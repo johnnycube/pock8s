@@ -1,0 +1,245 @@
+package io.github.johnnycube.pock8s.data.kube
+
+import io.github.johnnycube.pock8s.domain.model.AuthRef
+import io.github.johnnycube.pock8s.domain.model.CaFingerprint
+import io.github.johnnycube.pock8s.domain.model.ClusterConfig
+import io.github.johnnycube.pock8s.domain.model.Endpoint
+import io.github.johnnycube.pock8s.domain.model.IdentityId
+import io.github.johnnycube.pock8s.domain.model.IdentitySession
+import io.github.johnnycube.pock8s.domain.model.KubeFailure
+import io.github.johnnycube.pock8s.domain.model.OidcIdentity
+import io.github.johnnycube.pock8s.domain.model.Outcome
+import io.github.johnnycube.pock8s.domain.model.ProbeResult
+import io.github.johnnycube.pock8s.domain.model.SecretValue
+import io.github.johnnycube.pock8s.domain.model.ServerBinding
+import io.github.johnnycube.pock8s.domain.model.TlsMode
+import io.github.johnnycube.pock8s.domain.model.TrustRoots
+import io.github.johnnycube.pock8s.domain.model.VaultRef
+import io.github.johnnycube.pock8s.domain.model.VaultSecret
+import io.github.johnnycube.pock8s.domain.rbac.AccessQuery
+import io.github.johnnycube.pock8s.domain.testing.FakeClusterRepository
+import io.github.johnnycube.pock8s.domain.testing.FakeCredentialVault
+import io.github.johnnycube.pock8s.domain.testing.FakeIdentityConsentStore
+import io.github.johnnycube.pock8s.domain.testing.FakeIdentityRepository
+import io.github.johnnycube.pock8s.domain.testing.FakeLoginBrowser
+import io.github.johnnycube.pock8s.domain.testing.Fixtures
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
+import okhttp3.tls.HandshakeCertificates
+import okhttp3.tls.HeldCertificate
+import java.net.InetAddress
+import java.security.MessageDigest
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.time.Instant
+
+private const val VERSION = """{"major":"1","minor":"33","gitVersion":"v1.33.4+k3s1"}"""
+private const val ALLOWED = """{"apiVersion":"authorization.k8s.io/v1","kind":"SelfSubjectAccessReview","status":{"allowed":true}}"""
+
+private fun ca(name: String): HeldCertificate = HeldCertificate.Builder().certificateAuthority(1).commonName(name).ecdsa256().build()
+
+private fun leaf(issuer: HeldCertificate, name: String): HeldCertificate =
+    HeldCertificate.Builder().commonName(name).addSubjectAlternativeName(name).signedBy(issuer).ecdsa256().build()
+
+/** Computed independently of the gateway: SHA-256 over the DER SubjectPublicKeyInfo. */
+private fun pinOf(certificate: HeldCertificate): CaFingerprint =
+    CaFingerprint(MessageDigest.getInstance("SHA-256").digest(certificate.certificate.publicKey.encoded).toHexString())
+
+/**
+ * The gateway against a local TLS server with real certificates: the trust-on-first-use probe, token and client
+ * certificate sessions, and the OIDC wiring up to the point where a provider would be needed.
+ */
+class GatewayTlsTest {
+    private val root = ca("cluster-ca")
+    private val otherRoot = ca("other-ca")
+    private val servers = ArrayList<MockWebServer>()
+    private val vault = FakeCredentialVault()
+    private val identities = FakeIdentityRepository()
+    private val consent = FakeIdentityConsentStore()
+    private val clusters = FakeClusterRepository()
+    private val browser = FakeLoginBrowser()
+    private var clientKey: HeldCertificate? = null
+    private val gateway = KubeGateway.create(
+        GatewayPorts(vault, identities, consent, clusters, browser),
+        clientKeys = { ref ->
+            val key = clientKey ?: return@create Outcome.Failure(KubeFailure.NotFound(null))
+            val keyManager = HandshakeCertificates.Builder().heldCertificate(key).build().keyManager
+            Outcome.Success(ClientKeyManager("client-${ref.value}", keyManager))
+        },
+    )
+
+    @AfterTest
+    fun tearDown() {
+        runBlocking { gateway.close() }
+        servers.forEach { it.close() }
+    }
+
+    private fun server(issuer: HeldCertificate = root, clientCa: HeldCertificate? = null): MockWebServer {
+        val handshake = HandshakeCertificates.Builder()
+            .heldCertificate(leaf(issuer, "localhost"), issuer.certificate)
+            .apply { clientCa?.let { addTrustedCertificate(it.certificate) } }
+            .build()
+        val server = MockWebServer()
+        server.useHttps(handshake.sslSocketFactory())
+        if (clientCa != null) server.requireClientAuth()
+        server.start(InetAddress.getByName("127.0.0.1"), 0)
+        servers += server
+        return server
+    }
+
+    private fun MockWebServer.answer(body: String) =
+        enqueue(MockResponse.Builder().body(body).addHeader("Content-Type", "application/json").build())
+
+    private fun endpoint(server: MockWebServer, tls: TlsMode = TlsMode.Verified(TrustRoots.CustomCa(root.certificatePem()))): Endpoint =
+        Fixtures.endpoint("https://localhost:${server.port}", tls)
+
+    private fun pinned(server: MockWebServer, pin: CaFingerprint = pinOf(root)): Endpoint =
+        endpoint(server, TlsMode.Verified(TrustRoots.CustomCa(root.certificatePem()), pin = pin))
+
+    @Test
+    fun theProbeLearnsTheCaFingerprintWithoutSendingCredentials() = runBlocking<Unit> {
+        val server = server()
+        server.answer(VERSION)
+        val result = gateway.connectionProbe.probe(endpoint(server))
+        assertEquals(Outcome.Success(ProbeResult(pinOf(root), "v1.33.4+k3s1")), result)
+        val request = server.takeRequest()
+        assertEquals("/version", request.url.encodedPath)
+        assertNull(request.headers["Authorization"])
+    }
+
+    @Test
+    fun theProbeReportsAChangedCaAgainstThePin() = runBlocking<Unit> {
+        val server = server(otherRoot)
+        val tls = TlsMode.Verified(TrustRoots.CustomCa(otherRoot.certificatePem()), pin = pinOf(root))
+        val result = gateway.connectionProbe.probe(endpoint(server, tls))
+        assertEquals(Outcome.Failure(KubeFailure.CaChanged(pinOf(root), pinOf(otherRoot))), result)
+    }
+
+    @Test
+    fun theProbeNeverPinsAChainThatDoesNotVerify() = runBlocking<Unit> {
+        val server = server(otherRoot)
+        val failure = gateway.connectionProbe.probe(endpoint(server)).failureOrNull()
+        assertIs<KubeFailure.TlsUntrusted>(failure)
+        assertNull(failure.presented)
+        val system = gateway.connectionProbe.probe(endpoint(server, TlsMode.Verified(TrustRoots.System))).failureOrNull()
+        assertIs<KubeFailure.TlsUntrusted>(system)
+    }
+
+    @Test
+    fun anInsecureClusterIsProbedWithoutAFingerprint() = runBlocking<Unit> {
+        val server = server(otherRoot)
+        server.answer(VERSION)
+        val result = gateway.connectionProbe.probe(endpoint(server, TlsMode.InsecureSkipVerify(Instant.parse("2026-12-01T00:00:00Z"))))
+        assertEquals(Outcome.Success(ProbeResult(null, "v1.33.4+k3s1")), result)
+    }
+
+    @Test
+    fun aTokenSessionSendsTheTokenFromTheVault() = runBlocking<Unit> {
+        val server = server()
+        server.answer(ALLOWED)
+        val ref = VaultRef.forCluster(Fixtures.cluster().id, VaultRef.Purpose.TOKEN)
+        vault.entries[ref] = VaultSecret.BearerToken(SecretValue("token-from-vault"))
+        val session = gateway.sessionFactory.create(Fixtures.cluster(endpoint = pinned(server), auth = AuthRef.Token(ref)))
+        try {
+            assertTrue(session.access.canI("team-a", AccessQuery("list", "", "pods")))
+            val request = server.takeRequest()
+            assertEquals("Bearer token-from-vault", request.headers["Authorization"])
+            assertEquals("/apis/authorization.k8s.io/v1/selfsubjectaccessreviews", request.url.encodedPath)
+        } finally {
+            session.close()
+        }
+    }
+
+    @Test
+    fun aLockedVaultFailsTheRequestNotTheSession() = runBlocking<Unit> {
+        val server = server()
+        val ref = VaultRef.forCluster(Fixtures.cluster().id, VaultRef.Purpose.TOKEN)
+        vault.lock()
+        val session = gateway.sessionFactory.create(Fixtures.cluster(endpoint = pinned(server), auth = AuthRef.Token(ref)))
+        val failure = assertFailsWith<KubeFailureException> { session.access.canI("team-a", AccessQuery("list", "", "pods")) }
+        assertEquals(KubeFailure.VaultLocked, failure.failure)
+        session.close()
+        assertEquals(0, server.requestCount)
+    }
+
+    @Test
+    fun aClientCertificateSessionPresentsTheKeystoreIdentity() = runBlocking<Unit> {
+        val clientCa = ca("client-ca")
+        clientKey = HeldCertificate.Builder().commonName("system:admin").signedBy(clientCa).ecdsa256().build()
+        val server = server(clientCa = clientCa)
+        server.answer(ALLOWED)
+        val ref = VaultRef.forCluster(Fixtures.cluster().id, VaultRef.Purpose.CLIENT_CERTIFICATE)
+        val session = gateway.sessionFactory.create(Fixtures.cluster(endpoint = pinned(server), auth = AuthRef.ClientCertificate(ref)))
+        try {
+            assertTrue(session.access.canI(null, AccessQuery("list", "", "nodes")))
+            val request = server.takeRequest()
+            assertEquals("CN=system:admin", assertNotNull(request.handshake).peerPrincipal?.name)
+            assertNull(request.headers["Authorization"])
+        } finally {
+            session.close()
+        }
+    }
+
+    private val identity = OidcIdentity(IdentityId("ops"), "https://127.0.0.1:1/realms/ops", "kubernetes", listOf("openid"))
+
+    private fun oidcCluster(endpoint: Endpoint): ClusterConfig = Fixtures.cluster(endpoint = endpoint, auth = AuthRef.Oidc(identity.id))
+
+    @Test
+    fun anOidcClusterAsksForConsentThenForALoginAndSendsNothing() = runBlocking<Unit> {
+        identities.save(identity)
+        val server = server()
+        val cluster = oidcCluster(pinned(server))
+        clusters.save(cluster)
+        val session = gateway.sessionFactory.create(cluster)
+        try {
+            val consentNeeded = assertFailsWith<KubeFailureException> { session.access.canI(null, AccessQuery("list", "", "pods")) }
+            assertEquals(KubeFailure.ConsentRequired(identity.id, cluster.endpoint.origin, 0), consentNeeded.failure)
+            consent.allow(identity.id, ServerBinding.of(cluster.endpoint))
+            val loginNeeded = assertFailsWith<KubeFailureException> { session.access.canI(null, AccessQuery("list", "", "pods")) }
+            assertEquals(KubeFailure.LoginRequired(identity.id), loginNeeded.failure)
+            assertEquals(IdentitySession.LoginRequired, gateway.oidcLogin.session(identity.id).first())
+            assertEquals(0, server.requestCount)
+        } finally {
+            session.close()
+        }
+    }
+
+    @Test
+    fun anOidcLoginIsNeverSentToAnUnpinnedServer() = runBlocking<Unit> {
+        identities.save(identity)
+        val server = server()
+        val session = gateway.sessionFactory.create(oidcCluster(endpoint(server)))
+        val failure = assertFailsWith<KubeFailureException> { session.access.canI(null, AccessQuery("list", "", "pods")) }
+        assertIs<KubeFailure.Unexpected>(failure.failure)
+        session.close()
+    }
+
+    @Test
+    fun anIdentitySessionFollowsTheVault() = runBlocking<Unit> {
+        identities.save(identity)
+        val login = gateway.oidcLogin
+        assertEquals(IdentitySession.LoggedOut, login.session(identity.id).first())
+        val expiresAt = Instant.parse("2026-12-05T11:00:00Z")
+        vault.entries[VaultTokenStore.ref(identity.id)] =
+            VaultSecret.OidcTokens(SecretValue("refresh"), SecretValue("id"), expiresAt = expiresAt)
+        assertEquals(IdentitySession.Active(expiresAt), login.session(identity.id).first())
+        assertEquals(Outcome.Success(Unit), login.logout(identity.id))
+        assertTrue(VaultTokenStore.ref(identity.id) !in vault.entries)
+        assertEquals(IdentitySession.LoggedOut, login.session(identity.id).first())
+    }
+
+    @Test
+    fun aLoginWhoseProviderCannotBeReachedFailsBeforeTheBrowserOpens() = runBlocking<Unit> {
+        val failure = gateway.oidcLogin.login(identity).failureOrNull()
+        assertIs<KubeFailure.Unreachable>(failure)
+        assertEquals(emptyList(), browser.opened)
+    }
+}

@@ -87,6 +87,7 @@ dependencies {
     implementation(project(":ui-kit"))
     implementation(project(":data-db"))
     implementation(project(":data-vault"))
+    implementation(project(":data-kube"))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.fragment)
     implementation(libs.androidx.lifecycle.process)
