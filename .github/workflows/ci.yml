@@ -4,28 +4,108 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
+    inputs:
+      kube-kmp-ref:
+        description: Branch, tag or commit of johnnycube/kube-kmp to build against
+        type: string
+        required: false
+        default: main
 
+# The job only reads. Signing is not done in CI: release APKs are signed on the releaser's machine (docs/RELEASING.md).
+permissions:
+  contents: read
+
+# A newer push to a pull request cancels the older run. Runs on main always finish, so every commit there keeps a
+# result.
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+defaults:
+  run:
+    shell: bash
+
+# Actions are pinned by commit, with the release in a comment; they match the pins of kube-kmp's CI. To update one,
+# resolve the new release tag to its commit, dereference an annotated tag, and run actionlint and zizmor on this file.
+#
+# The app includes the client library as a composite build from ../kube-kmp, so the library is checked out beside the
+# app. kube-kmp is private: the checkout uses the read-only deploy key in the secret KUBE_KMP_DEPLOY_KEY
+# (docs/RELEASING.md, "CI").
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    name: Build, test, lint and assemble (Linux)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - name: Check that the kube-kmp deploy key is set
+        env:
+          HAS_DEPLOY_KEY: ${{ secrets.KUBE_KMP_DEPLOY_KEY != '' }}
+        run: |
+          if [[ "$HAS_DEPLOY_KEY" != "true" ]]; then
+            echo "::error::Secret KUBE_KMP_DEPLOY_KEY is missing; it is needed to check out the private kube-kmp. See docs/RELEASING.md, section CI."
+            exit 1
+          fi
+
+      - name: Check out pock8s
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: pock8s
-      # The app builds the client library from a sibling checkout (composite build).
-      - uses: actions/checkout@v4
+          persist-credentials: false
+
+      - name: Check out kube-kmp
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: johnnycube/kube-kmp
+          ref: ${{ inputs.kube-kmp-ref || 'main' }}
           path: kube-kmp
-      - uses: actions/setup-java@v4
+          ssh-key: ${{ secrets.KUBE_KMP_DEPLOY_KEY }}
+          persist-credentials: false
+
+      - name: Show the kube-kmp commit
+        working-directory: kube-kmp
+        run: echo "kube-kmp at $(git rev-parse HEAD)" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Set up JDK 27
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
-          java-version: 21
-      - uses: gradle/actions/setup-gradle@v4
-      - name: Build and test
+          java-version: '27'
+          verify-signature: true
+
+      # compileSdk 37.2 and build tools 37.0.0 (gradle/libs.versions.toml) are installed explicitly rather than left to
+      # AGP's download on demand. sdkmanager checks the packages against the SDK repository's checksums; Gradle's
+      # dependency verification does not cover them.
+      - name: Install Android SDK packages
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-37.2" "build-tools;37.0.0" | tail -n 5
+
+      # Validates every gradle-wrapper.jar of both checkouts against the checksums Gradle publishes. The basic cache
+      # provider is the open-source one; it writes the cache only on main.
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          cache-provider: basic
+          validate-wrappers: true
+
+      # build runs the unit and Robolectric tests, the screenshot comparison against the goldens, lint, the module
+      # dependency rule, the build-logic tests, assembleDebug and assembleRelease. Without the release key the release
+      # APK is unsigned. Every dependency is checked against gradle/verification-metadata.xml.
+      - name: Build
         working-directory: pock8s
-        run: ./gradlew build --stacktrace
+        run: ./gradlew build --continue --stacktrace
+
+      - name: Upload test reports and screenshot differences
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: reports
+          path: |
+            pock8s/**/build/reports/
+            pock8s/**/build/test-results/
+            pock8s/**/build/outputs/roborazzi/
+            kube-kmp/**/build/reports/
+            kube-kmp/**/build/test-results/
+          if-no-files-found: ignore
+          retention-days: 14
