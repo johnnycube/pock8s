@@ -1,0 +1,185 @@
+package io.github.johnnycube.pock8s.feature.detail
+
+import androidx.lifecycle.SavedStateHandle
+import io.github.johnnycube.pock8s.domain.model.ClusterId
+import io.github.johnnycube.pock8s.domain.model.Field
+import io.github.johnnycube.pock8s.domain.model.FieldNode
+import io.github.johnnycube.pock8s.domain.model.GroupKind
+import io.github.johnnycube.pock8s.domain.model.ObjectDetail
+import io.github.johnnycube.pock8s.domain.model.ObjectRef
+import io.github.johnnycube.pock8s.domain.model.ObjectState
+import io.github.johnnycube.pock8s.domain.model.OwnerRef
+import io.github.johnnycube.pock8s.domain.status.ConditionView
+import io.github.johnnycube.pock8s.domain.status.HealthState
+import io.github.johnnycube.pock8s.domain.status.HealthVerdict
+import io.github.johnnycube.pock8s.domain.testing.FakeClusterSessions
+import io.github.johnnycube.pock8s.domain.testing.FakeNavigationStateStore
+import io.github.johnnycube.pock8s.domain.testing.Fixtures
+import io.github.johnnycube.pock8s.domain.testing.Fixtures.fields
+import io.github.johnnycube.pock8s.domain.testing.Fixtures.text
+import io.github.johnnycube.pock8s.domain.testing.TestTime
+import io.github.johnnycube.pock8s.domain.usecase.browse.ResolveDrill
+import io.github.johnnycube.pock8s.domain.usecase.browse.SwitchNamespace
+import io.github.johnnycube.pock8s.domain.usecase.resource.GetObjectYaml
+import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveEvents
+import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveKinds
+import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveObject
+import io.github.johnnycube.pock8s.navigation.DrillStack
+import io.github.johnnycube.pock8s.navigation.Navigator
+import io.github.johnnycube.pock8s.navigation.Route
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.flowOf
+
+/** Records every move instead of keeping a real back stack. */
+class RecordingNavigator(root: Route = Route.Home) : Navigator {
+    private val mutableStack = MutableStateFlow(DrillStack(root))
+    override val stack: StateFlow<DrillStack> = mutableStack
+    val drilled: MutableList<Route> = mutableListOf()
+
+    override fun navigate(route: Route) {
+        mutableStack.value = DrillStack(route)
+    }
+
+    override fun drill(route: Route) {
+        drilled += route
+        mutableStack.value = mutableStack.value.push(route)
+    }
+
+    override fun back(): Boolean {
+        val canPop = mutableStack.value.canPop
+        mutableStack.value = mutableStack.value.pop()
+        return canPop
+    }
+
+    override fun reset(root: Route) {
+        mutableStack.value = DrillStack(root)
+    }
+}
+
+/** One cluster with discovery ready and the detail use cases wired to fakes. */
+class DetailHarness(val time: TestTime = TestTime()) {
+    val cluster: ClusterId = ClusterId("lab")
+    val sessions: FakeClusterSessions = FakeClusterSessions()
+    val session = sessions.session(cluster).also { it.discovery.ready(Fixtures.catalog) }
+    val store: FakeNavigationStateStore = FakeNavigationStateStore()
+    val navigator: RecordingNavigator = RecordingNavigator()
+
+    fun obj(ref: ObjectRef): MutableStateFlow<ObjectState> = session.resources.obj(ref)
+
+    fun viewModel(
+        ref: ObjectRef,
+        computation: CoroutineDispatcher,
+        args: DetailArgs = DetailArgs(cluster, ref),
+        access: DetailAccess = DetailAccess.Unknown,
+        savedState: SavedStateHandle = SavedStateHandle(),
+        scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+    ): DetailViewModel = DetailUseCases(
+        observeObject = ObserveObject(sessions, time),
+        observeEvents = ObserveEvents(sessions, time),
+        getObjectYaml = GetObjectYaml(sessions),
+        observeKinds = ObserveKinds(sessions),
+        resolveDrill = ResolveDrill(sessions),
+        switchNamespace = SwitchNamespace(store),
+    ).viewModel(
+        args = args,
+        navigator = navigator,
+        access = access,
+        savedState = savedState,
+        clock = time,
+        ages = flowOf(time.now()),
+        computation = computation,
+        scope = scope,
+    )
+
+    companion object {
+        val deployment: ObjectRef = ObjectRef(GroupKind.DEPLOYMENT, "shop", "api")
+        val replicaSet: ObjectRef = ObjectRef(GroupKind("apps", "ReplicaSet"), "shop", "api-7d9c")
+        val pod: ObjectRef = ObjectRef(GroupKind.POD, "shop", "api-7d9c-x1")
+        val widget: ObjectRef = ObjectRef(Fixtures.widgets.groupKind, "shop", "blue")
+        val secret: ObjectRef = ObjectRef(GroupKind.SECRET, "shop", "db")
+
+        /** The Fixtures deployment with what a real one reports: labels, conditions, a status. */
+        val deploymentDetail: ObjectDetail = Fixtures.deploymentDetail().let { base ->
+            base.copy(
+                labels = mapOf("app" to "api", "team" to "shop"),
+                annotations = mapOf("deployment.kubernetes.io/revision" to "4"),
+                conditions = listOf(
+                    ConditionView("Available", "True", "MinimumReplicasAvailable", "Deployment has minimum availability."),
+                    ConditionView("Progressing", "True", "NewReplicaSetAvailable", null),
+                ),
+                health = HealthVerdict(HealthState.HEALTHY, "Available"),
+                content = FieldNode.Fields(base.content.entries + Field("status", fields("readyReplicas" to FieldNode.Numeric("3")))),
+            )
+        }
+
+        val replicaSetDetail: ObjectDetail = ObjectDetail(
+            ref = replicaSet,
+            uid = "uid-rs",
+            resourceVersion = "11",
+            owners = listOf(OwnerRef(deployment, "uid-deploy-api", controller = true)),
+        )
+
+        /** A Pod owned by [replicaSet] with an init container, a crashing and a running container. */
+        val podDetail: ObjectDetail = ObjectDetail(
+            ref = pod,
+            uid = "uid-pod",
+            resourceVersion = "99",
+            owners = listOf(OwnerRef(replicaSet, "uid-rs", controller = true)),
+            health = HealthVerdict(HealthState.FAILED, "CrashLoopBackOff"),
+            content = fields(
+                "spec" to fields(
+                    "initContainers" to FieldNode.Items(listOf(fields("name" to text("migrate"), "image" to text("api:1.4.2")))),
+                    "containers" to FieldNode.Items(
+                        listOf(
+                            fields(
+                                "name" to text("api"),
+                                "image" to text("registry.example.com/api:1.4.2"),
+                                "ports" to FieldNode.Items(listOf(fields(
+                                    "name" to text("http"),
+                                    "containerPort" to FieldNode.Numeric("8080"),
+                                ))),
+                            ),
+                            fields("name" to text("sidecar"), "image" to text("envoy:1.30")),
+                        ),
+                    ),
+                ),
+                "status" to fields(
+                    "initContainerStatuses" to FieldNode.Items(
+                        listOf(
+                            fields(
+                                "name" to text("migrate"),
+                                "ready" to FieldNode.Bool(false),
+                                "restartCount" to FieldNode.Numeric("0"),
+                                "state" to fields("terminated" to fields(
+                                    "exitCode" to FieldNode.Numeric("0"),
+                                    "reason" to text("Completed"),
+                                )),
+                            ),
+                        ),
+                    ),
+                    "containerStatuses" to FieldNode.Items(
+                        listOf(
+                            fields(
+                                "name" to text("api"),
+                                "ready" to FieldNode.Bool(false),
+                                "restartCount" to FieldNode.Numeric("7"),
+                                "state" to fields("waiting" to fields("reason" to text("CrashLoopBackOff"))),
+                            ),
+                            fields(
+                                "name" to text("sidecar"),
+                                "ready" to FieldNode.Bool(true),
+                                "restartCount" to FieldNode.Numeric("0"),
+                                "state" to fields("running" to fields("startedAt" to text("2026-12-05T09:00:00Z"))),
+                            ),
+                        ),
+                    ),
+                ),
+            ),
+        )
+    }
+}

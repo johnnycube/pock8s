@@ -1,0 +1,194 @@
+package io.github.johnnycube.pock8s.feature.resources
+
+import androidx.compose.runtime.Immutable
+import io.github.johnnycube.pock8s.domain.model.KubeFailure
+import io.github.johnnycube.pock8s.domain.model.NamespaceScope
+import io.github.johnnycube.pock8s.domain.model.ObjectRef
+import io.github.johnnycube.pock8s.domain.model.QuickFilter
+import io.github.johnnycube.pock8s.domain.model.SortKey
+import io.github.johnnycube.pock8s.domain.model.SortOrder
+import io.github.johnnycube.pock8s.domain.status.HealthState
+import kotlin.time.Instant
+
+/**
+ * Everything the list screen draws. Rows are already filtered, sorted and turned into display strings off the main
+ * thread, so the screen only lays out what it gets and 5,000 rows scroll without work per frame.
+ */
+@Immutable
+data class ResourceListState(
+    /** Lower-case plural from discovery, for example `pods`; the kind name until discovery answered. */
+    val kindLabel: String,
+    val scope: NamespaceScope,
+    val phase: ListPhase = ListPhase.Syncing,
+    /** True while a relist runs and the previous rows stay on screen. */
+    val refreshing: Boolean = false,
+    val columns: List<ColumnModel> = emptyList(),
+    val rows: List<RowModel> = emptyList(),
+    /** Rows the server sent before the client-side filters. */
+    val totalRows: Int = 0,
+    val sort: SortOrder = SortOrder(),
+    val filter: FilterModel = FilterModel(),
+    /** Healthy rows drill on a tap on the body; the info zone exists only when they do (spec, "Row interaction"). */
+    val drills: Boolean = false,
+    val now: Instant = Instant.DISTANT_PAST,
+    val sheet: ActionSheetModel? = null,
+    val message: ListMessage? = null,
+) {
+    /** Rows that the text or quick filters hide. Shown as a counter row: nothing is hidden silently. */
+    val hiddenByFilter: Int get() = totalRows - rows.size
+
+    /** What the body shows. Empty, filtered empty, syncing, forbidden and unreachable never stand in for each other. */
+    val content: ListContent
+        get() = when (val phase = phase) {
+            ListPhase.Syncing -> if (totalRows > 0) rowsOrFilteredEmpty() else ListContent.Syncing
+            ListPhase.Ready -> if (totalRows == 0) ListContent.Empty else rowsOrFilteredEmpty()
+            is ListPhase.Unreachable -> if (totalRows > 0) rowsOrFilteredEmpty() else ListContent.UnreachableNoData(phase.cause)
+            is ListPhase.Forbidden -> ListContent.Forbidden(phase.failure)
+            is ListPhase.Failed -> ListContent.Failed(phase.failure)
+        }
+
+    private fun rowsOrFilteredEmpty(): ListContent = if (rows.isEmpty()) ListContent.FilteredEmpty else ListContent.Rows
+}
+
+/** Where the live list stands, independent of what the filters leave over. */
+sealed interface ListPhase {
+    data object Syncing : ListPhase
+
+    data object Ready : ListPhase
+
+    data class Forbidden(val failure: KubeFailure.Forbidden) : ListPhase
+
+    /** Rows, if any, are the last good ones; [since] is when the cluster stopped answering. */
+    data class Unreachable(val since: Instant, val cause: KubeFailure) : ListPhase
+
+    data class Failed(val failure: KubeFailure) : ListPhase
+}
+
+sealed interface ListContent {
+    data object Rows : ListContent
+
+    data object Syncing : ListContent
+
+    data object Empty : ListContent
+
+    data object FilteredEmpty : ListContent
+
+    data class Forbidden(val failure: KubeFailure.Forbidden) : ListContent
+
+    data class UnreachableNoData(val cause: KubeFailure) : ListContent
+
+    data class Failed(val failure: KubeFailure) : ListContent
+}
+
+/** One server column. [priority] above 0 is shown on expanded layouts only, like `kubectl get -o wide`. */
+@Immutable
+data class ColumnModel(val name: String, val priority: Int, val numeric: Boolean) {
+    val sortKey: SortKey get() = SortKey.Column(name)
+}
+
+/**
+ * One row, display-ready. [key] is the stable row key from the table, so scroll position and selection survive live
+ * updates. [cells] follow [ResourceListState.columns].
+ */
+@Immutable
+data class RowModel(
+    val key: String,
+    val ref: ObjectRef,
+    val health: HealthState,
+    /** Reason from the health verdict; the screen shows the state's own word when it is null. */
+    val reason: String?,
+    /** Line one, trailing: the most telling column, for example `3/3` ready. */
+    val primary: String?,
+    /** Line two after the reason: restarts, age, node. */
+    val secondary: List<String>,
+    val cells: List<String>,
+)
+
+@Immutable
+data class FilterModel(
+    /** What the filter field shows. `-l app=api` stays a draft until submitted as a label selector. */
+    val draft: String = "",
+    val text: String? = null,
+    val inverse: Boolean = false,
+    /** Label selector the user chose; sent to the server. */
+    val labelSelector: String? = null,
+    /** Selector that came with the drill, for example the pods of a Deployment. Part of the route, not removable. */
+    val routeSelector: String? = null,
+    val fieldSelector: String? = null,
+    val quick: Set<QuickFilter> = emptySet(),
+    val failing: Int = 0,
+    val warnings: Int = 0,
+) {
+    val active: Boolean get() = text != null || labelSelector != null || quick.isNotEmpty()
+
+    val draftIsLabelSelector: Boolean get() = draft.trimStart().startsWith(LABEL_PREFIX)
+
+    companion object {
+        const val LABEL_PREFIX: String = "-l "
+    }
+}
+
+/** The read-only action sheet of one row (long press, right click). */
+@Immutable
+data class ActionSheetModel(
+    val row: RowModel,
+    val cluster: String,
+    val drill: Boolean,
+    val writes: List<WriteActionModel>,
+)
+
+/**
+ * A write action, listed so the sheet shows what exists, and disabled: v0.1 is read-only. [missingPermission] adds
+ * what RBAC would deny on top, for example `delete on pods in namespace shop`.
+ */
+@Immutable
+data class WriteActionModel(val verb: WriteVerb, val missingPermission: String? = null, val kubectl: String? = null)
+
+enum class WriteVerb { RESTART, SCALE, EDIT, DELETE }
+
+enum class ReadAction { DETAILS, DRILL, YAML, EVENTS }
+
+sealed interface ListMessage {
+    data class DrillFailed(val failure: KubeFailure) : ListMessage
+
+    data object NameCopied : ListMessage
+}
+
+sealed interface ListIntent {
+    data class FilterChanged(val text: String) : ListIntent
+
+    /** Enter in the filter field: `-l app=api` becomes a label selector. */
+    data object FilterSubmitted : ListIntent
+
+    data object RemoveTextFilter : ListIntent
+
+    data object RemoveLabelFilter : ListIntent
+
+    data class ToggleQuickFilter(val filter: QuickFilter) : ListIntent
+
+    data object ClearFilters : ListIntent
+
+    /** The same key again flips the direction, as a header click does in every table. */
+    data class SortBy(val key: SortKey) : ListIntent
+
+    /** Tap on a row body. */
+    data class Drill(val key: String) : ListIntent
+
+    /** Tap on the info zone, or on a leaf row, without a detail pane. */
+    data class OpenDetail(val key: String) : ListIntent
+
+    data class ShowActions(val key: String) : ListIntent
+
+    data object DismissActions : ListIntent
+
+    data class Read(val key: String, val action: ReadAction) : ListIntent
+
+    data object NameCopied : ListIntent
+
+    /** A finger rests on the list: live updates change content but keep the order until it lifts. */
+    data class HoldOrder(val held: Boolean) : ListIntent
+
+    data object Retry : ListIntent
+
+    data object DismissMessage : ListIntent
+}

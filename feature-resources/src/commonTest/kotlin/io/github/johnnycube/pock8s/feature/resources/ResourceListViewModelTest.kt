@@ -1,0 +1,367 @@
+package io.github.johnnycube.pock8s.feature.resources
+
+import io.github.johnnycube.pock8s.domain.model.DetailTab
+import io.github.johnnycube.pock8s.domain.model.GroupKind
+import io.github.johnnycube.pock8s.domain.model.KubeFailure
+import io.github.johnnycube.pock8s.domain.model.ListFilter
+import io.github.johnnycube.pock8s.domain.model.ListState
+import io.github.johnnycube.pock8s.domain.model.NamespaceScope
+import io.github.johnnycube.pock8s.domain.model.ObjectState
+import io.github.johnnycube.pock8s.domain.model.QuickFilter
+import io.github.johnnycube.pock8s.domain.model.Selectors
+import io.github.johnnycube.pock8s.domain.model.SortKey
+import io.github.johnnycube.pock8s.domain.model.SortOrder
+import io.github.johnnycube.pock8s.domain.rbac.AccessQuery
+import io.github.johnnycube.pock8s.domain.rbac.AccessRules
+import io.github.johnnycube.pock8s.domain.rbac.ResourceRule
+import io.github.johnnycube.pock8s.domain.status.HealthState
+import io.github.johnnycube.pock8s.domain.testing.Fixtures
+import io.github.johnnycube.pock8s.navigation.Route
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.minutes
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class ResourceListViewModelTest {
+    private val dispatcher = UnconfinedTestDispatcher()
+    private val harness = ListHarness()
+
+    @BeforeTest
+    fun setUp() = Dispatchers.setMain(dispatcher)
+
+    @AfterTest
+    fun tearDown() = Dispatchers.resetMain()
+
+    private fun TestScope.listOf(kind: GroupKind = GroupKind.POD, args: ResourceListArgs? = null): ResourceListViewModel {
+        val viewModel = if (args == null) harness.viewModel(kind, computation = dispatcher) else harness.viewModel(
+            computation = dispatcher,
+            args = args,
+        )
+        backgroundScope.launch(dispatcher) { viewModel.state.collect {} }
+        return viewModel
+    }
+
+    @Test
+    fun syncingFirstThenRows() = runTest(dispatcher) {
+        val viewModel = listOf()
+        assertEquals(ListContent.Syncing, viewModel.state.value.content)
+
+        harness.table(GroupKind.POD).value = ListState.Ready(Fixtures.podTable(Fixtures.podRow("api-1"), Fixtures.podRow("web-1")))
+
+        val state = viewModel.state.value
+        assertEquals(ListContent.Rows, state.content)
+        assertEquals(listOf("api-1", "web-1"), state.rows.map { it.ref.name })
+        assertEquals("pods", state.kindLabel)
+    }
+
+    /** Acceptance M3-4: the list reflects a change on the cluster as soon as the port emits it, with no delay of its own. */
+    @Test
+    fun listReflectsAChangeOnTheClusterWithoutDelay() = runTest(dispatcher) {
+        val viewModel = listOf()
+        val table = harness.table(GroupKind.POD)
+        table.value = ListState.Ready(Fixtures.podTable(Fixtures.podRow("api-1", reason = "Running")))
+        val before = testScheduler.currentTime
+
+        table.value = ListState.Ready(
+            Fixtures.podTable(Fixtures.podRow("api-1", state = HealthState.FAILED, reason = "CrashLoopBackOff"), Fixtures.podRow("api-2")),
+        )
+
+        val rows = viewModel.state.value.rows
+        assertEquals(listOf("api-1", "api-2"), rows.map { it.ref.name })
+        assertEquals(HealthState.FAILED, rows.first().health)
+        assertEquals("CrashLoopBackOff", rows.first().reason)
+        assertEquals(before, testScheduler.currentTime, "no virtual time may pass between the event and the state")
+    }
+
+    @Test
+    fun emptyAndFilteredEmptyAreDistinct() = runTest(dispatcher) {
+        val viewModel = listOf()
+        harness.table(GroupKind.POD).value = ListState.Ready(Fixtures.podTable())
+        assertEquals(ListContent.Empty, viewModel.state.value.content)
+
+        harness.table(GroupKind.POD).value = ListState.Ready(Fixtures.podTable(Fixtures.podRow("api-1"), Fixtures.podRow("web-1")))
+        viewModel.onIntent(ListIntent.FilterChanged("nothing-matches"))
+
+        val state = viewModel.state.value
+        assertEquals(ListContent.FilteredEmpty, state.content)
+        assertEquals(2, state.hiddenByFilter)
+    }
+
+    @Test
+    fun forbiddenNamesTheMissingPermission() = runTest(dispatcher) {
+        val viewModel = listOf()
+        val failure = KubeFailure.Forbidden(AccessQuery("list", "", "pods"), "shop")
+        harness.table(GroupKind.POD).value = ListState.Forbidden(failure)
+
+        assertEquals(ListContent.Forbidden(failure), viewModel.state.value.content)
+        assertTrue(viewModel.state.value.rows.isEmpty())
+    }
+
+    @Test
+    fun unreachableKeepsTheLastRowsWithTheirAge() = runTest(dispatcher) {
+        val viewModel = listOf()
+        val table = harness.table(GroupKind.POD)
+        table.value = ListState.Ready(Fixtures.podTable(Fixtures.podRow("api-1")))
+        harness.time.advanceBy(3.minutes)
+
+        table.value = ListState.Failed(KubeFailure.Unreachable("no route to host"))
+
+        val state = viewModel.state.value
+        val phase = assertIs<ListPhase.Unreachable>(state.phase)
+        assertEquals(harness.time.now(), phase.since)
+        assertEquals(ListContent.Rows, state.content)
+        assertEquals(listOf("api-1"), state.rows.map { it.ref.name })
+    }
+
+    @Test
+    fun unreachableWithoutDataIsItsOwnState() = runTest(dispatcher) {
+        val viewModel = listOf()
+        harness.table(GroupKind.POD).value = ListState.Failed(KubeFailure.Timeout)
+
+        assertEquals(ListContent.UnreachableNoData(KubeFailure.Timeout), viewModel.state.value.content)
+    }
+
+    @Test
+    fun failedIsNotEmpty() = runTest(dispatcher) {
+        val viewModel = listOf()
+        harness.table(GroupKind.POD).value = ListState.Failed(KubeFailure.Server(500, "etcd timeout"))
+
+        assertEquals(ListContent.Failed(KubeFailure.Server(500, "etcd timeout")), viewModel.state.value.content)
+    }
+
+    @Test
+    fun relistKeepsRowsOnScreenWhileSyncing() = runTest(dispatcher) {
+        val viewModel = listOf()
+        val table = harness.table(GroupKind.POD)
+        table.value = ListState.Ready(Fixtures.podTable(Fixtures.podRow("api-1")))
+
+        table.value = ListState.Syncing()
+
+        val state = viewModel.state.value
+        assertTrue(state.refreshing)
+        assertEquals(ListContent.Rows, state.content)
+    }
+
+    @Test
+    fun textFilterIsSavedPerKindAndInverts() = runTest(dispatcher) {
+        val viewModel = listOf()
+        harness.table(GroupKind.POD).value = ListState.Ready(Fixtures.podTable(Fixtures.podRow("api-1"), Fixtures.podRow("web-1")))
+
+        viewModel.onIntent(ListIntent.FilterChanged("api"))
+        assertEquals(listOf("api-1"), viewModel.state.value.rows.map { it.ref.name })
+        assertEquals(ListFilter.Text("api"), harness.store.prefsOf(harness.cluster, GroupKind.POD).value.text)
+
+        viewModel.onIntent(ListIntent.FilterChanged("!api"))
+        assertEquals(listOf("web-1"), viewModel.state.value.rows.map { it.ref.name })
+        assertTrue(viewModel.state.value.filter.inverse)
+
+        viewModel.onIntent(ListIntent.RemoveTextFilter)
+        assertEquals(2, viewModel.state.value.rows.size)
+        assertEquals("", viewModel.state.value.filter.draft)
+    }
+
+    @Test
+    fun labelFilterGoesToTheServerOnSubmit() = runTest(dispatcher) {
+        val viewModel = listOf()
+        harness.table(GroupKind.POD).value = ListState.Ready(Fixtures.podTable(Fixtures.podRow("api-1"), Fixtures.podRow("web-1")))
+        harness.table(
+            GroupKind.POD,
+            selectors = Selectors(labels = "app=api"),
+        ).value = ListState.Ready(Fixtures.podTable(Fixtures.podRow("api-1")))
+
+        viewModel.onIntent(ListIntent.FilterChanged("-l app=api"))
+        assertEquals(2, viewModel.state.value.rows.size, "a label draft is not a text filter")
+
+        viewModel.onIntent(ListIntent.FilterSubmitted)
+
+        val state = viewModel.state.value
+        assertEquals("app=api", state.filter.labelSelector)
+        assertEquals(listOf("api-1"), state.rows.map { it.ref.name })
+        assertEquals(Selectors(labels = "app=api"), harness.session.resources.watchRequests.last().selectors)
+    }
+
+    @Test
+    fun drillSelectorAndUserSelectorCombine() = runTest(dispatcher) {
+        harness.store.prefsOf(harness.cluster, GroupKind.POD).value = harness.store.prefsOf(harness.cluster, GroupKind.POD).value
+            .copy(labelSelector = "tier=web")
+        val args = ResourceListArgs(harness.cluster, GroupKind.POD, ListHarness.shop, filter = ListFilter.Label("app=api"))
+        val viewModel = listOf(args = args)
+
+        assertEquals(Selectors(labels = "app=api,tier=web"), harness.session.resources.watchRequests.last().selectors)
+        assertEquals("app=api", viewModel.state.value.filter.routeSelector)
+    }
+
+    @Test
+    fun quickFilterFailingCountsAndFilters() = runTest(dispatcher) {
+        val viewModel = listOf()
+        harness.table(GroupKind.POD).value = ListState.Ready(
+            Fixtures.podTable(
+                Fixtures.podRow("api-1"),
+                Fixtures.podRow("api-2", state = HealthState.FAILED, reason = "CrashLoopBackOff"),
+                Fixtures.podRow("api-3", state = HealthState.WARNING, reason = "Restarting"),
+            ),
+        )
+        assertEquals(1, viewModel.state.value.filter.failing)
+        assertEquals(2, viewModel.state.value.filter.warnings)
+
+        viewModel.onIntent(ListIntent.ToggleQuickFilter(QuickFilter.FAILING))
+
+        assertEquals(listOf("api-2"), viewModel.state.value.rows.map { it.ref.name })
+        viewModel.onIntent(ListIntent.ClearFilters)
+        assertEquals(3, viewModel.state.value.rows.size)
+    }
+
+    @Test
+    fun sortByColumnTogglesDirectionAndIsSaved() = runTest(dispatcher) {
+        val viewModel = listOf()
+        harness.table(GroupKind.POD).value = ListState.Ready(
+            Fixtures.podTable(Fixtures.podRow("a", restarts = 5), Fixtures.podRow("b", restarts = 1), Fixtures.podRow("c", restarts = 9)),
+        )
+
+        viewModel.onIntent(ListIntent.SortBy(SortKey.Column("Restarts")))
+        assertEquals(listOf("b", "a", "c"), viewModel.state.value.rows.map { it.ref.name })
+
+        viewModel.onIntent(ListIntent.SortBy(SortKey.Column("Restarts")))
+        assertEquals(listOf("c", "a", "b"), viewModel.state.value.rows.map { it.ref.name })
+        assertEquals(
+            SortOrder(SortKey.Column("Restarts"), descending = true),
+            harness.store.prefsOf(harness.cluster, GroupKind.POD).value.sort,
+        )
+    }
+
+    @Test
+    fun liveUpdatesWaitWithReorderingWhileAFingerRestsOnTheList() = runTest(dispatcher) {
+        val viewModel = listOf()
+        val table = harness.table(GroupKind.POD)
+        table.value = ListState.Ready(Fixtures.podTable(Fixtures.podRow("a"), Fixtures.podRow("b"), Fixtures.podRow("c")))
+        viewModel.onIntent(ListIntent.SortBy(SortKey.Health))
+        viewModel.onIntent(ListIntent.HoldOrder(true))
+
+        table.value = ListState.Ready(
+            Fixtures.podTable(
+                Fixtures.podRow("a"),
+                Fixtures.podRow("b"),
+                Fixtures.podRow("c", state = HealthState.FAILED),
+                Fixtures.podRow("d"),
+            ),
+        )
+        assertEquals(listOf("a", "b", "c", "d"), viewModel.state.value.rows.map { it.ref.name })
+        assertEquals(HealthState.FAILED, viewModel.state.value.rows[2].health, "content updates while the order holds")
+
+        viewModel.onIntent(ListIntent.HoldOrder(false))
+        assertEquals("c", viewModel.state.value.rows.first().ref.name)
+    }
+
+    @Test
+    fun drillOnADeploymentOpensItsPods() = runTest(dispatcher) {
+        val viewModel = listOf(GroupKind.DEPLOYMENT)
+        harness.table(GroupKind.DEPLOYMENT).value = ListState.Ready(ListHarness.deploymentTable(ListHarness.deploymentRow("api")))
+        harness.session.resources.obj(Fixtures.deploymentDetail().ref).value = ObjectState.Ready(Fixtures.deploymentDetail())
+        assertTrue(viewModel.state.value.drills)
+
+        viewModel.onIntent(ListIntent.Drill(viewModel.state.value.rows.single().key))
+
+        val route = assertIs<Route.ResourceList>(harness.navigator.drilled.single())
+        assertEquals(GroupKind.POD, route.kind)
+        assertEquals(ListFilter.Label("app=api,tier in (web)"), route.filter)
+    }
+
+    @Test
+    fun drillOnAPodOpensItsContainers() = runTest(dispatcher) {
+        val viewModel = listOf()
+        harness.table(GroupKind.POD).value = ListState.Ready(Fixtures.podTable(Fixtures.podRow("api-1")))
+
+        viewModel.onIntent(ListIntent.Drill(viewModel.state.value.rows.single().key))
+
+        val route = assertIs<Route.Detail>(harness.navigator.drilled.single())
+        assertEquals(DetailTab.CONTAINERS, route.tab)
+    }
+
+    @Test
+    fun drillOnANamespaceSwitchesTheNamespaceWithoutAStackEntry() = runTest(dispatcher) {
+        val viewModel = listOf(GroupKind.NAMESPACE)
+        harness.table(GroupKind.NAMESPACE, NamespaceScope.ClusterWide).value = ListState.Ready(Fixtures.namespaceTable("payments"))
+
+        viewModel.onIntent(ListIntent.Drill(viewModel.state.value.rows.single().key))
+
+        assertEquals(NamespaceScope.Named("payments"), harness.store.state(harness.cluster).value.namespace)
+        assertTrue(harness.navigator.drilled.isEmpty())
+    }
+
+    @Test
+    fun aFailedDrillIsShownNotSwallowed() = runTest(dispatcher) {
+        val viewModel = listOf(GroupKind.DEPLOYMENT)
+        harness.table(GroupKind.DEPLOYMENT).value = ListState.Ready(ListHarness.deploymentTable(ListHarness.deploymentRow("api")))
+        val failure = KubeFailure.Forbidden(AccessQuery("get", "apps", "deployments"), "shop")
+        harness.session.resources.obj(Fixtures.deploymentDetail().ref).value = ObjectState.Forbidden(failure)
+
+        viewModel.onIntent(ListIntent.Drill(viewModel.state.value.rows.single().key))
+
+        assertEquals(ListMessage.DrillFailed(failure), viewModel.state.value.message)
+        viewModel.onIntent(ListIntent.DismissMessage)
+        assertNull(viewModel.state.value.message)
+    }
+
+    @Test
+    fun leafKindsHaveNoInfoZoneAndCrdsWithScaleDo() = runTest(dispatcher) {
+        val configMaps = listOf(GroupKind.CONFIG_MAP)
+        harness.table(GroupKind.CONFIG_MAP).value = ListState.Ready(ListHarness.configMapTable("settings"))
+        assertFalse(configMaps.state.value.drills)
+
+        val widgets = listOf(Fixtures.widgets.groupKind)
+        harness.table(Fixtures.widgets.groupKind).value = ListState.Ready(
+            io.github.johnnycube.pock8s.domain.model.ResourceTable(Fixtures.widgets, Fixtures.podColumns, emptyList()),
+        )
+        assertTrue(widgets.state.value.drills)
+    }
+
+    @Test
+    fun infoZoneOpensTheDetail() = runTest(dispatcher) {
+        val viewModel = listOf()
+        harness.table(GroupKind.POD).value = ListState.Ready(Fixtures.podTable(Fixtures.podRow("api-1")))
+
+        viewModel.onIntent(ListIntent.OpenDetail(viewModel.state.value.rows.single().key))
+
+        assertEquals(Route.Detail(harness.cluster, Fixtures.podRow("api-1").ref), harness.navigator.drilled.single())
+    }
+
+    @Test
+    fun actionSheetListsWritesDisabledWithTheMissingPermission() = runTest(dispatcher) {
+        harness.session.access.rules["shop"] = AccessRules(listOf(ResourceRule(
+            setOf("get", "list", "watch", "patch"),
+            setOf("apps"),
+            setOf("deployments"),
+        )))
+        val viewModel = listOf(GroupKind.DEPLOYMENT)
+        harness.table(GroupKind.DEPLOYMENT).value = ListState.Ready(ListHarness.deploymentTable(ListHarness.deploymentRow("api")))
+        val key = viewModel.state.value.rows.single().key
+
+        viewModel.onIntent(ListIntent.ShowActions(key))
+
+        val sheet = viewModel.state.value.sheet!!
+        assertTrue(sheet.drill)
+        assertEquals(listOf(WriteVerb.RESTART, WriteVerb.SCALE, WriteVerb.EDIT, WriteVerb.DELETE), sheet.writes.map { it.verb })
+        val delete = sheet.writes.last()
+        assertEquals("needs delete on deployments.apps in namespace shop", delete.missingPermission)
+        assertEquals("kubectl auth can-i delete deployments.apps -n shop", delete.kubectl)
+        assertNull(sheet.writes.first { it.verb == WriteVerb.EDIT }.missingPermission, "allowed actions are disabled for the release only")
+
+        viewModel.onIntent(ListIntent.Read(key, ReadAction.YAML))
+        assertNull(viewModel.state.value.sheet)
+        assertEquals(DetailTab.YAML, assertIs<Route.Detail>(harness.navigator.drilled.single()).tab)
+    }
+}

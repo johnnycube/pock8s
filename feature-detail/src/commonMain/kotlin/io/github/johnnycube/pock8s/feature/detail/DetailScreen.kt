@@ -1,0 +1,810 @@
+package io.github.johnnycube.pock8s.feature.detail
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.PrimaryScrollableTabRow
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.VerticalDivider
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import io.github.johnnycube.pock8s.domain.model.DetailTab
+import io.github.johnnycube.pock8s.domain.model.EventType
+import io.github.johnnycube.pock8s.domain.model.KubeFailure
+import io.github.johnnycube.pock8s.domain.model.ObjectRef
+import io.github.johnnycube.pock8s.domain.model.SecretMasking
+import io.github.johnnycube.pock8s.domain.status.HealthState
+import io.github.johnnycube.pock8s.feature.detail.generated.Res
+import io.github.johnnycube.pock8s.feature.detail.generated.action_containers
+import io.github.johnnycube.pock8s.feature.detail.generated.action_copy_name
+import io.github.johnnycube.pock8s.feature.detail.generated.action_delete
+import io.github.johnnycube.pock8s.feature.detail.generated.action_edit
+import io.github.johnnycube.pock8s.feature.detail.generated.action_jobs
+import io.github.johnnycube.pock8s.feature.detail.generated.action_missing_permission
+import io.github.johnnycube.pock8s.feature.detail.generated.action_namespace
+import io.github.johnnycube.pock8s.feature.detail.generated.action_not_in_release
+import io.github.johnnycube.pock8s.feature.detail.generated.action_pods
+import io.github.johnnycube.pock8s.feature.detail.generated.action_restart
+import io.github.johnnycube.pock8s.feature.detail.generated.action_scale
+import io.github.johnnycube.pock8s.feature.detail.generated.back
+import io.github.johnnycube.pock8s.feature.detail.generated.branch_list
+import io.github.johnnycube.pock8s.feature.detail.generated.branch_map
+import io.github.johnnycube.pock8s.feature.detail.generated.close
+import io.github.johnnycube.pock8s.feature.detail.generated.collapse
+import io.github.johnnycube.pock8s.feature.detail.generated.container_ephemeral
+import io.github.johnnycube.pock8s.feature.detail.generated.container_init
+import io.github.johnnycube.pock8s.feature.detail.generated.container_not_ready
+import io.github.johnnycube.pock8s.feature.detail.generated.container_ready
+import io.github.johnnycube.pock8s.feature.detail.generated.container_restarts
+import io.github.johnnycube.pock8s.feature.detail.generated.copied
+import io.github.johnnycube.pock8s.feature.detail.generated.copy_command
+import io.github.johnnycube.pock8s.feature.detail.generated.deleted_banner
+import io.github.johnnycube.pock8s.feature.detail.generated.deleted_gone
+import io.github.johnnycube.pock8s.feature.detail.generated.dismiss
+import io.github.johnnycube.pock8s.feature.detail.generated.drill_failed
+import io.github.johnnycube.pock8s.feature.detail.generated.event_count
+import io.github.johnnycube.pock8s.feature.detail.generated.event_last_seen
+import io.github.johnnycube.pock8s.feature.detail.generated.event_normal
+import io.github.johnnycube.pock8s.feature.detail.generated.event_warning
+import io.github.johnnycube.pock8s.feature.detail.generated.events_empty
+import io.github.johnnycube.pock8s.feature.detail.generated.events_forbidden
+import io.github.johnnycube.pock8s.feature.detail.generated.events_loading
+import io.github.johnnycube.pock8s.feature.detail.generated.events_unreachable
+import io.github.johnnycube.pock8s.feature.detail.generated.expand
+import io.github.johnnycube.pock8s.feature.detail.generated.failed_title
+import io.github.johnnycube.pock8s.feature.detail.generated.forbidden_counter
+import io.github.johnnycube.pock8s.feature.detail.generated.forbidden_title
+import io.github.johnnycube.pock8s.feature.detail.generated.hidden_value
+import io.github.johnnycube.pock8s.feature.detail.generated.hidden_value_length
+import io.github.johnnycube.pock8s.feature.detail.generated.loading
+import io.github.johnnycube.pock8s.feature.detail.generated.meta_age
+import io.github.johnnycube.pock8s.feature.detail.generated.meta_created
+import io.github.johnnycube.pock8s.feature.detail.generated.meta_deletion
+import io.github.johnnycube.pock8s.feature.detail.generated.meta_generation
+import io.github.johnnycube.pock8s.feature.detail.generated.meta_namespace
+import io.github.johnnycube.pock8s.feature.detail.generated.meta_resource_version
+import io.github.johnnycube.pock8s.feature.detail.generated.meta_uid
+import io.github.johnnycube.pock8s.feature.detail.generated.no_conditions
+import io.github.johnnycube.pock8s.feature.detail.generated.no_containers
+import io.github.johnnycube.pock8s.feature.detail.generated.retry
+import io.github.johnnycube.pock8s.feature.detail.generated.section_annotations
+import io.github.johnnycube.pock8s.feature.detail.generated.section_conditions
+import io.github.johnnycube.pock8s.feature.detail.generated.section_data
+import io.github.johnnycube.pock8s.feature.detail.generated.section_finalizers
+import io.github.johnnycube.pock8s.feature.detail.generated.section_labels
+import io.github.johnnycube.pock8s.feature.detail.generated.section_metadata
+import io.github.johnnycube.pock8s.feature.detail.generated.section_owners
+import io.github.johnnycube.pock8s.feature.detail.generated.section_spec
+import io.github.johnnycube.pock8s.feature.detail.generated.section_status
+import io.github.johnnycube.pock8s.feature.detail.generated.tab_containers
+import io.github.johnnycube.pock8s.feature.detail.generated.tab_events
+import io.github.johnnycube.pock8s.feature.detail.generated.tab_overview
+import io.github.johnnycube.pock8s.feature.detail.generated.tab_yaml
+import io.github.johnnycube.pock8s.feature.detail.generated.unreachable_banner
+import io.github.johnnycube.pock8s.feature.detail.generated.writes_note
+import io.github.johnnycube.pock8s.feature.detail.generated.yaml_failed
+import io.github.johnnycube.pock8s.feature.detail.generated.yaml_loading
+import io.github.johnnycube.pock8s.feature.detail.yaml.YamlViewer
+import io.github.johnnycube.pock8s.feature.detail.yaml.YamlViewerState
+import io.github.johnnycube.pock8s.feature.detail.yaml.rememberYamlViewerState
+import io.github.johnnycube.pock8s.ui.chips.IconAction
+import io.github.johnnycube.pock8s.ui.failure.failureText
+import io.github.johnnycube.pock8s.ui.failure.kubectl
+import io.github.johnnycube.pock8s.ui.failure.missingPermission
+import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
+import io.github.johnnycube.pock8s.ui.layout.LayoutClass
+import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
+import io.github.johnnycube.pock8s.ui.status.StatusBadge
+import io.github.johnnycube.pock8s.ui.status.StatusGlyph
+import io.github.johnnycube.pock8s.ui.status.statusWord
+import io.github.johnnycube.pock8s.ui.text.UntrustedText
+import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
+import io.github.johnnycube.pock8s.ui.time.formatAge
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.pluralStringResource
+import org.jetbrains.compose.resources.stringResource
+import kotlin.time.Instant
+
+const val DETAIL_TAG = "detail"
+internal const val OVERVIEW_TAG = "detail-overview"
+
+/** Cap for messages and condition texts: long enough for a real controller message, short enough for one row. */
+internal const val MESSAGE_LENGTH: Int = 4096
+
+/** The field trees' column, when the overview is wide enough to have two. */
+internal const val TREES_TAG = "detail-trees"
+internal const val WRITE_ACTIONS_TAG = "detail-writes"
+
+internal fun treeLineTag(id: String): String = "tree:$id"
+
+/** View state of the detail that is not in the ViewModel: folds, sections and scroll positions, all saved. */
+class DetailViewState(
+    val overview: LazyListState,
+    /** The field trees' own column when the overview is split in two. */
+    val trees: LazyListState,
+    val yaml: YamlViewerState,
+)
+
+@Composable
+fun rememberDetailViewState(): DetailViewState {
+    val overview = rememberLazyListState()
+    val trees = rememberLazyListState()
+    val yaml = rememberYamlViewerState()
+    return remember(overview, trees, yaml) { DetailViewState(overview, trees, yaml) }
+}
+
+/**
+ * The detail of any object (backlog M3-5). Stateless: [state] in, [onIntent] out. [onClose] is the pane's close
+ * button on medium and expanded windows; [onBack] the full-screen back on compact windows. Exactly one is set by the
+ * shell, and neither when a screenshot shows the content alone.
+ */
+@Composable
+fun DetailScreen(
+    state: DetailState,
+    onIntent: (DetailIntent) -> Unit,
+    modifier: Modifier = Modifier,
+    onCopy: (String) -> Unit = {},
+    onBack: (() -> Unit)? = null,
+    onClose: (() -> Unit)? = null,
+    view: DetailViewState = rememberDetailViewState(),
+) {
+    val layout = LocalLayoutClass.current
+    Column(modifier.fillMaxSize().testTag(DETAIL_TAG)) {
+        Header(state, onBack, onClose)
+        if (state.tabs.size > 1) {
+            PrimaryScrollableTabRow(selectedTabIndex = state.tabs.indexOf(state.tab).coerceAtLeast(0), edgePadding = 8.dp) {
+                state.tabs.forEach { tab ->
+                    Tab(
+                        selected = tab == state.tab,
+                        onClick = { onIntent(DetailIntent.SelectTab(tab)) },
+                        text = { Text(stringResource(tab.title())) },
+                    )
+                }
+            }
+        }
+        PhaseBanner(state, onIntent)
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            val overview = state.overview
+            when {
+                overview == null -> Unavailable(state, onIntent, onCopy)
+                state.tab == DetailTab.OVERVIEW -> Overview(state, overview, layout, onIntent, onCopy, view)
+                state.tab == DetailTab.CONTAINERS -> ContainersTab(state.containers)
+                state.tab == DetailTab.EVENTS -> EventsTab(state.events, state.now)
+                state.tab == DetailTab.YAML -> YamlTab(state.yaml, onIntent, onCopy, view.yaml)
+            }
+        }
+        state.message?.let { MessageBar(it, onIntent) }
+    }
+}
+
+private fun DetailTab.title(): StringResource = when (this) {
+    DetailTab.OVERVIEW -> Res.string.tab_overview
+    DetailTab.CONTAINERS -> Res.string.tab_containers
+    DetailTab.EVENTS -> Res.string.tab_events
+    DetailTab.YAML -> Res.string.tab_yaml
+}
+
+@Composable
+private fun Header(state: DetailState, onBack: (() -> Unit)?, onClose: (() -> Unit)?) {
+    Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (onBack != null) IconAction(Pock8sIcons.Back, stringResource(Res.string.back), onBack) else Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            UntrustedText(state.ref.label, style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
+            UntrustedText(
+                listOfNotNull(state.ref.namespace, state.cluster).joinToString(" · "),
+                style = MaterialTheme.typography.bodySmall,
+                color = Pock8sTheme.colors.textMuted,
+            )
+        }
+        state.overview?.let { StatusBadge(it.health, reason = it.reason, style = MaterialTheme.typography.labelLarge) }
+        if (onClose != null) IconAction(Pock8sIcons.Close, stringResource(Res.string.close), onClose, tint = Pock8sTheme.colors.textMuted)
+    }
+}
+
+@Composable
+private fun PhaseBanner(state: DetailState, onIntent: (DetailIntent) -> Unit) {
+    val phase = state.phase
+    val text = when {
+        phase is DetailPhase.Deleted && state.overview != null -> stringResource(Res.string.deleted_banner)
+        phase is DetailPhase.Unreachable && state.overview != null -> stringResource(
+            Res.string.unreachable_banner,
+            formatAge(phase.since, state.now),
+        )
+        else -> null
+    } ?: return
+    Surface(color = Pock8sTheme.colors.raised, modifier = Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            StatusGlyph(if (phase is DetailPhase.Deleted) HealthState.SUSPENDED else HealthState.UNKNOWN, size = 16.dp)
+            Text(text, Modifier.weight(1f).padding(start = 8.dp), style = MaterialTheme.typography.bodySmall)
+            if (phase is DetailPhase.Unreachable) {
+                TextButton(onClick = { onIntent(DetailIntent.Retry) }) { Text(stringResource(Res.string.retry)) }
+            }
+        }
+    }
+}
+
+/** No object to show: loading, gone, forbidden, unreachable without data, or failed. Each says what happened. */
+@Composable
+private fun Unavailable(state: DetailState, onIntent: (DetailIntent) -> Unit, onCopy: (String) -> Unit) {
+    Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        when (val phase = state.phase) {
+            DetailPhase.Loading, DetailPhase.Ready -> {
+                Text(stringResource(Res.string.loading, state.ref.label))
+            }
+            DetailPhase.Deleted -> Text(stringResource(Res.string.deleted_gone), style = MaterialTheme.typography.titleMedium)
+            is DetailPhase.Forbidden -> {
+                Headline(HealthState.SUSPENDED, stringResource(Res.string.forbidden_title))
+                Text(stringResource(Res.string.forbidden_counter, phase.failure.missingPermission()))
+                Text(phase.failure.kubectl(), style = Pock8sTheme.type.monoSmall)
+                OutlinedButton(onClick = { onCopy(phase.failure.kubectl()) }) { Text(stringResource(Res.string.copy_command)) }
+            }
+            is DetailPhase.Unreachable -> FailureBlock(
+                stringResource(Res.string.unreachable_banner, formatAge(phase.since, state.now)),
+                phase.cause,
+                onIntent,
+            )
+            is DetailPhase.Failed -> FailureBlock(stringResource(Res.string.failed_title), phase.failure, onIntent)
+        }
+    }
+}
+
+@Composable
+private fun FailureBlock(title: String, failure: KubeFailure, onIntent: (DetailIntent) -> Unit) {
+    Headline(HealthState.FAILED, title)
+    UntrustedText(
+        failureText(failure),
+        allowLineBreaks = true,
+        maxLength = MESSAGE_LENGTH,
+        maxLines = Int.MAX_VALUE,
+        overflow = TextOverflow.Ellipsis,
+    )
+    OutlinedButton(onClick = { onIntent(DetailIntent.Retry) }) { Text(stringResource(Res.string.retry)) }
+}
+
+@Composable
+private fun Overview(
+    state: DetailState,
+    overview: OverviewModel,
+    layout: LayoutClass,
+    onIntent: (DetailIntent) -> Unit,
+    onCopy: (String) -> Unit,
+    view: DetailViewState,
+) {
+    var labelsOpen by rememberSaveable { mutableStateOf(true) }
+    var annotationsOpen by rememberSaveable { mutableStateOf(false) }
+    // Branches below the first level start closed; this holds the ones the user toggled, so updates keep the folds.
+    var toggled by rememberSaveable { mutableStateOf(listOf<String>()) }
+    val toggledSet = toggled.toSet()
+    fun collapsed(lines: List<TreeLine>): Set<String> =
+        lines.filter { it.value is TreeValue.Branch && ((it.depth >= 1) != (it.id in toggledSet)) }.mapTo(HashSet()) { it.id }
+    val toggle: (String) -> Unit = { id -> toggled = if (id in toggledSet) toggled - id else toggled + id }
+    val horizontal = if (layout == LayoutClass.COMPACT) 16.dp else 24.dp
+    val summary: LazyListScope.() -> Unit = {
+        item(key = "actions") { ActionsBlock(state, onIntent, onCopy) }
+        if (overview.owners.isNotEmpty()) {
+            section("owners", Res.string.section_owners)
+            item(key = "owners-chain") { OwnerChain(overview.owners, state.ref, onIntent) }
+        }
+        section("metadata", Res.string.section_metadata)
+        item(key = "metadata-body") { Metadata(state, overview) }
+        section("conditions", Res.string.section_conditions)
+        if (overview.conditions.isEmpty()) {
+            item(key = "conditions-none") { Muted(stringResource(Res.string.no_conditions)) }
+        } else {
+            items(overview.conditions, key = { "condition:" + it.type }) { ConditionRow(it) }
+        }
+        item(key = "labels") {
+            Toggle(stringResource(Res.string.section_labels, overview.labels.size), labelsOpen) { labelsOpen = !labelsOpen }
+        }
+        if (labelsOpen) items(overview.labels, key = { "label:" + it.first }) { (key, value) -> KeyValue(key, value) }
+        item(key = "annotations") {
+            Toggle(stringResource(Res.string.section_annotations, overview.annotations.size), annotationsOpen) {
+                annotationsOpen = !annotationsOpen
+            }
+        }
+        if (annotationsOpen) items(overview.annotations, key = { "annotation:" + it.first }) { (key, value) -> KeyValue(key, value) }
+        if (overview.finalizers.isNotEmpty()) {
+            section("finalizers", Res.string.section_finalizers)
+            items(overview.finalizers, key = { "finalizer:$it" }) {
+                UntrustedText(it, style = Pock8sTheme.type.monoSmall)
+            }
+        }
+    }
+    val trees: LazyListScope.() -> Unit = {
+        tree("spec", Res.string.section_spec, overview.spec, collapsed(overview.spec), toggle)
+        tree("status", Res.string.section_status, overview.status, collapsed(overview.status), toggle)
+        tree("other", Res.string.section_data, overview.other, collapsed(overview.other), toggle)
+    }
+    val padding = PaddingValues(horizontal = horizontal, vertical = 12.dp)
+
+    // Wide containers (a full-screen detail on an expanded window) put the field trees beside the summary instead of
+    // stretching one phone-width column across the screen.
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        if (maxWidth >= TWO_COLUMNS) {
+            Row(Modifier.fillMaxSize()) {
+                LazyColumn(
+                    Modifier.weight(0.45f).fillMaxSize().testTag(OVERVIEW_TAG),
+                    view.overview,
+                    padding,
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    content = summary,
+                )
+                VerticalDivider()
+                LazyColumn(
+                    Modifier.weight(0.55f).fillMaxSize().testTag(TREES_TAG),
+                    view.trees,
+                    padding,
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    content = trees,
+                )
+            }
+        } else {
+            LazyColumn(
+                Modifier.fillMaxSize().testTag(OVERVIEW_TAG),
+                view.overview,
+                padding,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                summary()
+                trees()
+            }
+        }
+    }
+}
+
+private val TWO_COLUMNS = 840.dp
+
+private fun LazyListScope.section(key: String, title: StringResource) {
+    item(key = key) { SectionTitle(stringResource(title)) }
+}
+
+private fun LazyListScope.tree(
+    key: String,
+    title: StringResource,
+    lines: List<TreeLine>,
+    collapsed: Set<String>,
+    toggle: (String) -> Unit,
+) {
+    if (lines.isEmpty()) return
+    section(key, title)
+    items(FieldTree.visible(lines, collapsed), key = { "$key:" + it.id }, contentType = { "tree" }) { line ->
+        TreeRow(line, line.id in collapsed, toggle, Modifier.testTag(treeLineTag("$key.${line.id}")))
+    }
+}
+
+@Composable
+private fun SectionTitle(text: String) {
+    Text(
+        text,
+        modifier = Modifier.padding(top = 16.dp, bottom = 4.dp).semantics { heading() },
+        style = MaterialTheme.typography.titleSmall,
+        color = Pock8sTheme.colors.accent,
+    )
+}
+
+@Composable
+private fun Muted(text: String) {
+    Text(text, style = MaterialTheme.typography.bodyMedium, color = Pock8sTheme.colors.textMuted)
+}
+
+@Composable
+private fun Toggle(text: String, open: Boolean, onToggle: () -> Unit) {
+    val description = stringResource(if (open) Res.string.collapse else Res.string.expand, text)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clickable(role = Role.Button, onClickLabel = description, onClick = onToggle)
+            .padding(top = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(if (open) "▾ " else "▸ ", color = Pock8sTheme.colors.accent)
+        Text(text, style = MaterialTheme.typography.titleSmall, color = Pock8sTheme.colors.accent)
+    }
+}
+
+@Composable
+private fun KeyValue(key: String, value: String) {
+    val hidden = value == SecretMasking.MASK
+    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        UntrustedText(
+            key,
+            Modifier.weight(0.45f),
+            style = MaterialTheme.typography.bodySmall,
+            color = Pock8sTheme.colors.textMuted,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (hidden) {
+            HiddenValue(null, Modifier.weight(0.55f))
+        } else {
+            UntrustedText(
+                value,
+                Modifier.weight(0.55f),
+                style = MaterialTheme.typography.bodySmall,
+                allowLineBreaks = true,
+                maxLines = 4,
+                maxLength = MESSAGE_LENGTH,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun HiddenValue(length: Int?, modifier: Modifier = Modifier) {
+    Text(
+        "•••• " + if (length == null) stringResource(Res.string.hidden_value) else stringResource(Res.string.hidden_value_length, length),
+        modifier = modifier,
+        style = MaterialTheme.typography.bodySmall,
+        color = Pock8sTheme.colors.textMuted,
+    )
+}
+
+@Composable
+private fun Metadata(state: DetailState, overview: OverviewModel) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        state.ref.namespace?.let { KeyValue(stringResource(Res.string.meta_namespace), it) }
+        overview.createdAt?.let {
+            KeyValue(
+                stringResource(Res.string.meta_created),
+                stringResource(Res.string.meta_age, formatAge(it, state.now)) + "  ($it)",
+            )
+        }
+        overview.deletionRequestedAt?.let { KeyValue(stringResource(Res.string.meta_deletion), it.toString()) }
+        KeyValue(stringResource(Res.string.meta_uid), overview.uid)
+        overview.resourceVersion?.let { KeyValue(stringResource(Res.string.meta_resource_version), it) }
+        overview.generation?.let { KeyValue(stringResource(Res.string.meta_generation), it.toString()) }
+    }
+}
+
+@Composable
+private fun OwnerChain(owners: List<ObjectRef>, self: ObjectRef, onIntent: (DetailIntent) -> Unit) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.Center) {
+        owners.forEach { owner ->
+            TextButton(onClick = { onIntent(DetailIntent.OpenOwner(owner)) }) { UntrustedText(owner.label) }
+            Text("›", Modifier.align(Alignment.CenterVertically), color = Pock8sTheme.colors.textMuted)
+        }
+        UntrustedText(self.label, Modifier.align(Alignment.CenterVertically), color = Pock8sTheme.colors.textMuted)
+    }
+}
+
+@Composable
+private fun ConditionRow(condition: ConditionModel) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        StatusGlyph(condition.health, size = 16.dp)
+        Column(Modifier.weight(1f)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                UntrustedText(condition.type, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium))
+                UntrustedText(
+                    condition.status,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Pock8sTheme.colors.textMuted,
+                )
+                condition.reason?.let { UntrustedText(it, style = MaterialTheme.typography.bodyMedium) }
+            }
+            condition.message?.takeIf { it.isNotBlank() }?.let {
+                UntrustedText(
+                    it,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Pock8sTheme.colors.textMuted,
+                    allowLineBreaks = true,
+                    maxLines = 4,
+                    maxLength = MESSAGE_LENGTH,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TreeRow(line: TreeLine, collapsed: Boolean, toggle: (String) -> Unit, modifier: Modifier) {
+    val mono = Pock8sTheme.type.monoSmall
+    val branch = line.value as? TreeValue.Branch
+    val description = branch?.let { stringResource(if (collapsed) Res.string.expand else Res.string.collapse, line.key) }
+    Row(
+        modifier
+            .fillMaxWidth()
+            .then(if (branch != null) Modifier.clickable(role = Role.Button, onClickLabel = description) { toggle(line.id) } else Modifier)
+            .padding(start = (line.depth * 16).dp, top = 2.dp, bottom = 2.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(
+            when {
+                branch == null -> " "
+                collapsed -> "▸"
+                else -> "▾"
+            },
+            style = mono,
+            color = Pock8sTheme.colors.textMuted,
+        )
+        UntrustedText(line.key, style = mono, color = Pock8sTheme.colors.accent)
+        when (val value = line.value) {
+            is TreeValue.Branch -> Text(
+                pluralStringResource(if (value.list) Res.plurals.branch_list else Res.plurals.branch_map, value.size, value.size),
+                style = mono,
+                color = Pock8sTheme.colors.textMuted,
+            )
+            is TreeValue.Hidden -> HiddenValue(value.length)
+            is TreeValue.Scalar -> UntrustedText(
+                value.text,
+                Modifier.weight(1f),
+                style = mono,
+                color = when (value.kind) {
+                    ScalarKind.TEXT -> Pock8sTheme.colors.text
+                    ScalarKind.NUMBER -> Pock8sTheme.colors.textMuted
+                    ScalarKind.BOOLEAN, ScalarKind.NULL -> Pock8sTheme.colors.status(HealthState.FAILED)
+                },
+                allowLineBreaks = true,
+                maxLines = 6,
+                maxLength = MESSAGE_LENGTH,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+/**
+ * The detail's actions: the same read actions as the list's sheet, and the write actions listed but disabled with
+ * the reason (product rule: forbidden actions stay visible and disabled).
+ */
+@Composable
+private fun ActionsBlock(state: DetailState, onIntent: (DetailIntent) -> Unit, onCopy: (String) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            state.actions.drill?.let { drill ->
+                OutlinedButton(onClick = { onIntent(DetailIntent.Drill) }) { Text(stringResource(drill.title())) }
+            }
+            OutlinedButton(onClick = {
+                onCopy(state.ref.name)
+                onIntent(DetailIntent.Copied)
+            }) { Text(stringResource(Res.string.action_copy_name)) }
+        }
+        if (state.actions.writes.isNotEmpty()) {
+            val reason = stringResource(Res.string.action_not_in_release)
+            FlowRow(Modifier.testTag(WRITE_ACTIONS_TAG), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                state.actions.writes.forEach { write ->
+                    val missing = write.missingPermission?.let { stringResource(Res.string.action_missing_permission, it) }
+                    OutlinedButton(
+                        onClick = {},
+                        enabled = false,
+                        modifier = Modifier.semantics { stateDescription = listOfNotNull(reason, missing).joinToString(". ") },
+                    ) { Text(stringResource(write.verb.title())) }
+                }
+            }
+            Muted(stringResource(Res.string.writes_note))
+            state.actions.writes.firstNotNullOfOrNull { write -> write.missingPermission?.let { it to write.kubectl } }?.let { (
+                missing,
+                command,
+            ) ->
+                Text(
+                    stringResource(Res.string.action_missing_permission, missing),
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 3,
+                )
+                if (command != null) TextButton(onClick = { onCopy(command) }) { Text(stringResource(Res.string.copy_command)) }
+            }
+        }
+        HorizontalDivider(Modifier.padding(top = 8.dp))
+    }
+}
+
+private fun DrillWord.title(): StringResource = when (this) {
+    DrillWord.PODS -> Res.string.action_pods
+    DrillWord.CONTAINERS -> Res.string.action_containers
+    DrillWord.JOBS -> Res.string.action_jobs
+    DrillWord.NAMESPACE -> Res.string.action_namespace
+}
+
+private fun WriteVerb.title(): StringResource = when (this) {
+    WriteVerb.RESTART -> Res.string.action_restart
+    WriteVerb.SCALE -> Res.string.action_scale
+    WriteVerb.EDIT -> Res.string.action_edit
+    WriteVerb.DELETE -> Res.string.action_delete
+}
+
+@Composable
+private fun ContainersTab(containers: List<ContainerModel>) {
+    if (containers.isEmpty()) {
+        Box(Modifier.fillMaxSize().padding(24.dp)) { Muted(stringResource(Res.string.no_containers)) }
+        return
+    }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        items(containers, key = { it.kind.name + ":" + it.name }) { container ->
+            Surface(tonalElevation = 1.dp, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        UntrustedText(container.name, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                        when (container.kind) {
+                            ContainerKind.INIT -> Muted(stringResource(Res.string.container_init))
+                            ContainerKind.EPHEMERAL -> Muted(stringResource(Res.string.container_ephemeral))
+                            ContainerKind.MAIN -> Unit
+                        }
+                        StatusBadge(container.health, reason = container.reason)
+                    }
+                    container.image?.let {
+                        UntrustedText(
+                            it,
+                            style = Pock8sTheme.type.monoSmall,
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Muted(stringResource(if (container.ready) Res.string.container_ready else Res.string.container_not_ready))
+                        Muted(pluralStringResource(Res.plurals.container_restarts, container.restarts, container.restarts))
+                        if (container.ports.isNotEmpty()) UntrustedText(
+                            container.ports.joinToString(", "),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EventsTab(state: EventsTabState, now: Instant) {
+    val groups = when (state) {
+        EventsTabState.Loading -> return Box(Modifier.fillMaxSize().padding(24.dp)) { Muted(stringResource(Res.string.events_loading)) }
+        is EventsTabState.Forbidden -> return Box(Modifier.fillMaxSize().padding(24.dp)) {
+            Text(stringResource(Res.string.events_forbidden, state.failure.missingPermission()))
+        }
+        is EventsTabState.Failed -> return Box(Modifier.fillMaxSize().padding(24.dp)) {
+            UntrustedText(
+                failureText(state.failure),
+                allowLineBreaks = true,
+                maxLines = Int.MAX_VALUE,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        is EventsTabState.Ready -> state.groups
+        is EventsTabState.Unreachable -> state.groups
+    }
+    Column(Modifier.fillMaxSize()) {
+        if (state is EventsTabState.Unreachable) {
+            Surface(color = Pock8sTheme.colors.raised, modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    stringResource(Res.string.events_unreachable, formatAge(state.since, now)),
+                    Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                )
+            }
+        }
+        if (groups.isEmpty()) {
+            Box(Modifier.padding(24.dp)) { Muted(stringResource(Res.string.events_empty)) }
+        } else {
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 8.dp)) {
+                items(groups, key = { it.reason + ":" + it.type }) { group -> EventGroupRow(group, now) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EventGroupRow(group: EventGroupModel, now: Instant) {
+    val warning = group.type == EventType.WARNING
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        StatusGlyph(if (warning) HealthState.WARNING else HealthState.HEALTHY, size = 16.dp)
+        Column(Modifier.weight(1f)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    stringResource(if (warning) Res.string.event_warning else Res.string.event_normal),
+                    style = MaterialTheme.typography.labelMedium,
+                )
+                UntrustedText(
+                    group.reason,
+                    Modifier.weight(1f),
+                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                )
+                Text(stringResource(Res.string.event_count, group.count), style = MaterialTheme.typography.labelMedium)
+                group.lastSeen?.let {
+                    Text(
+                        stringResource(Res.string.event_last_seen, formatAge(it, now)),
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                }
+            }
+            UntrustedText(
+                group.message,
+                style = MaterialTheme.typography.bodySmall,
+                allowLineBreaks = true,
+                maxLines = 3,
+                maxLength = MESSAGE_LENGTH,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun YamlTab(state: YamlTabState, onIntent: (DetailIntent) -> Unit, onCopy: (String) -> Unit, view: YamlViewerState) {
+    when (state) {
+        YamlTabState.NotLoaded, YamlTabState.Loading -> Box(Modifier.fillMaxSize().padding(24.dp)) {
+            Muted(stringResource(Res.string.yaml_loading))
+        }
+        is YamlTabState.Failed -> Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(Res.string.yaml_failed), style = MaterialTheme.typography.titleMedium)
+            UntrustedText(failureText(state.failure), allowLineBreaks = true, maxLines = Int.MAX_VALUE, overflow = TextOverflow.Ellipsis)
+            OutlinedButton(onClick = { onIntent(DetailIntent.ReloadYaml) }) { Text(stringResource(Res.string.retry)) }
+        }
+        is YamlTabState.Ready -> YamlViewer(
+            document = state.document,
+            onCopy = {
+                onCopy(state.text)
+                onIntent(DetailIntent.Copied)
+            },
+            state = view,
+        )
+    }
+}
+
+@Composable
+private fun MessageBar(message: DetailMessage, onIntent: (DetailIntent) -> Unit) {
+    val text = when (message) {
+        DetailMessage.Copied -> stringResource(Res.string.copied)
+        is DetailMessage.DrillFailed -> stringResource(Res.string.drill_failed, failureText(message.failure))
+    }
+    Surface(color = Pock8sTheme.colors.raised, modifier = Modifier.fillMaxWidth().widthIn(max = 600.dp)) {
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(text, Modifier.weight(1f).semantics { contentDescription = text }, color = Pock8sTheme.colors.text)
+            TextButton(onClick = { onIntent(DetailIntent.DismissMessage) }) {
+                Text(stringResource(Res.string.dismiss), color = Pock8sTheme.colors.accent)
+            }
+        }
+    }
+}
+
+/**
+ * A state headline that wraps: `StatusBadge` keeps its words on one line, which cuts a long failure title on phones.
+ * The glyph is decorative; the status word is the spoken state, so the headline still never relies on colour.
+ */
+@Composable
+private fun Headline(state: HealthState, title: String) {
+    val word = statusWord(state)
+    Row(
+        Modifier.semantics(mergeDescendants = true) { stateDescription = word },
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        StatusGlyph(state, size = 20.dp)
+        Text(title, style = MaterialTheme.typography.titleMedium)
+    }
+}

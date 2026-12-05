@@ -1,0 +1,34 @@
+<resources>
+    <string name="title">Events</string>
+    <string name="all_namespaces">all namespaces</string>
+    <string name="cluster_scope">cluster scope</string>
+    <string name="warnings_only">Warnings (%1$d)</string>
+    <string name="grouped">Grouped</string>
+    <string name="syncing">Loading events…</string>
+    <string name="empty">No events. The server keeps events for about an hour.</string>
+    <string name="filtered_empty">No warnings among %1$d events.</string>
+    <string name="show_all">Show all events</string>
+    <string name="forbidden_title">Listing events is restricted by RBAC</string>
+    <string name="forbidden_counter">Nothing is shown because the server denied the list. Ask for: %1$s</string>
+    <string name="copy_command">Copy command</string>
+    <string name="unreachable_banner">Unreachable for %1$s. Showing the last known events.</string>
+    <string name="unreachable_title">The cluster cannot be reached</string>
+    <string name="failed_title">Could not load events</string>
+    <string name="retry">Retry</string>
+    <string name="type_warning">Warning</string>
+    <string name="type_normal">Normal</string>
+    <string name="type_other">Other</string>
+    <string name="count">%1$d×</string>
+    <string name="last_seen">%1$s ago</string>
+    <string name="open_object">Open %1$s</string>
+    <string name="column_type">Type</string>
+    <string name="column_object">Object</string>
+    <string name="column_reason">Reason</string>
+    <string name="column_count">Count</string>
+    <string name="column_last_seen">Last seen</string>
+    <string name="column_message">Message</string>
+    <plurals name="shown">
+        <item quantity="one">%1$d line</item>
+        <item quantity="other">%1$d lines</item>
+    </plurals>
+</resources>

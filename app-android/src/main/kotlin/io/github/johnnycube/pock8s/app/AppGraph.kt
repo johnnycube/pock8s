@@ -63,9 +63,12 @@ import io.github.johnnycube.pock8s.domain.port.SecurityLog
 import io.github.johnnycube.pock8s.domain.session.DefaultClusterSessions
 import io.github.johnnycube.pock8s.domain.usecase.browse.ObserveBrowseContext
 import io.github.johnnycube.pock8s.domain.usecase.browse.ObserveHistory
+import io.github.johnnycube.pock8s.domain.usecase.browse.ObserveListPrefs
 import io.github.johnnycube.pock8s.domain.usecase.browse.ObserveNamespaces
 import io.github.johnnycube.pock8s.domain.usecase.browse.RecordPaletteCommand
+import io.github.johnnycube.pock8s.domain.usecase.browse.ResolveDrill
 import io.github.johnnycube.pock8s.domain.usecase.browse.ResolvePaletteCommand
+import io.github.johnnycube.pock8s.domain.usecase.browse.SaveListPrefs
 import io.github.johnnycube.pock8s.domain.usecase.browse.SetFavourite
 import io.github.johnnycube.pock8s.domain.usecase.browse.SwitchCluster
 import io.github.johnnycube.pock8s.domain.usecase.browse.SwitchKind
@@ -87,10 +90,16 @@ import io.github.johnnycube.pock8s.domain.usecase.cluster.RemoveCluster
 import io.github.johnnycube.pock8s.domain.usecase.cluster.RenameCluster
 import io.github.johnnycube.pock8s.domain.usecase.lock.LockApp
 import io.github.johnnycube.pock8s.domain.usecase.lock.UnlockApp
+import io.github.johnnycube.pock8s.domain.usecase.resource.GetObjectYaml
+import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveEvents
 import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveKinds
+import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveObject
 import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveResourceList
 import io.github.johnnycube.pock8s.feature.clusters.ClustersUseCases
+import io.github.johnnycube.pock8s.feature.detail.DetailUseCases
+import io.github.johnnycube.pock8s.feature.events.EventsUseCases
 import io.github.johnnycube.pock8s.feature.palette.PaletteUseCases
+import io.github.johnnycube.pock8s.feature.resources.ResourceListUseCases
 import io.github.johnnycube.pock8s.feature.shell.ShellUseCases
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -102,8 +111,8 @@ import kotlin.time.TimeSource
 
 /**
  * Singletons of the app: clocks, guard, the persistence, vault and gateway adapters behind the domain's ports, the app
- * lock, and the use cases of the shell and the palette. The session factory goes through [BuildVariant]: the gateway's
- * own in release, the demo clusters in front of it in debug.
+ * lock, and the use cases of the shell, the palette and the browse screens (list, detail, events). The session factory
+ * goes through [BuildVariant]: the gateway's own in release, the demo clusters in front of it in debug.
  */
 @DependencyGraph(AppScope::class)
 interface AppGraph {
@@ -117,6 +126,9 @@ interface AppGraph {
     val paletteUseCases: PaletteUseCases
     val clustersUseCases: ClustersUseCases
     val kubeconfigPickers: AndroidKubeconfigPickers
+    val resourceListUseCases: ResourceListUseCases
+    val detailUseCases: DetailUseCases
+    val eventsUseCases: EventsUseCases
     val clusterRepository: ClusterRepository
     val navigationStateStore: NavigationStateStore
 
@@ -186,6 +198,28 @@ interface AppGraph {
     @Provides
     @SingleIn(AppScope::class)
     fun provideKubeconfigPickers(application: Application): AndroidKubeconfigPickers = AndroidKubeconfigPickers(application)
+
+    @Provides
+    fun provideResourceListUseCases(
+        observeResourceList: ObserveResourceList,
+        observeListPrefs: ObserveListPrefs,
+        saveListPrefs: SaveListPrefs,
+        resolveDrill: ResolveDrill,
+        switchNamespace: SwitchNamespace,
+    ): ResourceListUseCases = ResourceListUseCases(observeResourceList, observeListPrefs, saveListPrefs, resolveDrill, switchNamespace)
+
+    @Provides
+    fun provideDetailUseCases(
+        observeObject: ObserveObject,
+        observeEvents: ObserveEvents,
+        getObjectYaml: GetObjectYaml,
+        observeKinds: ObserveKinds,
+        resolveDrill: ResolveDrill,
+        switchNamespace: SwitchNamespace,
+    ): DetailUseCases = DetailUseCases(observeObject, observeEvents, getObjectYaml, observeKinds, resolveDrill, switchNamespace)
+
+    @Provides
+    fun provideEventsUseCases(observeEvents: ObserveEvents): EventsUseCases = EventsUseCases(observeEvents)
 
     @Provides
     @SingleIn(AppScope::class)

@@ -1,0 +1,115 @@
+package io.github.johnnycube.pock8s.feature.resources
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.dp
+import io.github.johnnycube.pock8s.domain.model.KubeFailure
+import io.github.johnnycube.pock8s.domain.model.ListPrefs
+import io.github.johnnycube.pock8s.domain.model.NamespaceScope
+import io.github.johnnycube.pock8s.domain.model.ResourceTable
+import io.github.johnnycube.pock8s.domain.model.RowView
+import io.github.johnnycube.pock8s.domain.status.HealthState
+import io.github.johnnycube.pock8s.domain.testing.Fixtures
+import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
+import kotlin.time.Duration.Companion.minutes
+
+/** Display states built the way the ViewModel builds them, for screen tests that need no use cases. */
+object ListFixtures {
+    val now = Fixtures.Now
+
+    val pods: ResourceTable = Fixtures.podTable(
+        Fixtures.podRow("api-7d9f8-x2k4q", restarts = 0),
+        Fixtures.podRow("api-7d9f8-q8w2e", state = HealthState.FAILED, reason = "CrashLoopBackOff", restarts = 14),
+        Fixtures.podRow("web-5c6b7-m3n4p", state = HealthState.WARNING, reason = "Restarting", restarts = 3),
+        Fixtures.podRow("worker-0", state = HealthState.PROGRESSING, reason = "ContainerCreating"),
+        Fixtures.podRow("backup-29871-abcde", state = HealthState.SUSPENDED, reason = null),
+        Fixtures.podRow("legacy-‮evil‬-pod", state = HealthState.UNKNOWN, reason = "Unknown"),
+        Fixtures.podRow("cache-0"),
+        Fixtures.podRow("cache-1"),
+    )
+
+    fun ready(table: ResourceTable = pods, prefs: ListPrefs = ListPrefs(), drills: Boolean = true): ResourceListState {
+        val visible = RowView.apply(table, prefs)
+        return ResourceListState(
+            kindLabel = table.type.plural,
+            scope = NamespaceScope.Named("shop"),
+            phase = ListPhase.Ready,
+            columns = RowModels.columns(table),
+            rows = RowModels.build(table, visible),
+            totalRows = table.rows.size,
+            sort = prefs.sort,
+            filter = FilterModel(
+                draft = prefs.text?.pattern.orEmpty(),
+                text = prefs.text?.pattern,
+                quick = prefs.quickFilters,
+                failing = table.rows.count { it.health.state == HealthState.FAILED },
+                warnings = table.rows.count { it.health.state == HealthState.WARNING || it.health.state == HealthState.FAILED },
+            ),
+            drills = drills,
+            now = now,
+        )
+    }
+
+    fun deployments(): ResourceListState = ready(
+        ListHarness.deploymentTable(
+            ListHarness.deploymentRow("api"),
+            ListHarness.deploymentRow("checkout", ready = 1, desired = 3, state = HealthState.WARNING),
+            ListHarness.deploymentRow("payments", ready = 0, desired = 2, state = HealthState.FAILED),
+            ListHarness.deploymentRow("web"),
+        ),
+    )
+
+    fun unreachable(): ResourceListState = ready().copy(phase = ListPhase.Unreachable(now - 3.minutes, KubeFailure.Unreachable("no route")))
+
+    fun forbidden(): ResourceListState = ResourceListState(
+        kindLabel = "secrets",
+        scope = NamespaceScope.Named("shop"),
+        phase = ListPhase.Forbidden(
+            KubeFailure.Forbidden(io.github.johnnycube.pock8s.domain.rbac.AccessQuery("list", "", "secrets"), "shop"),
+        ),
+        now = now,
+    )
+
+    fun withSheet(state: ResourceListState = deployments()): ResourceListState = state.copy(
+        sheet = ActionSheetModel(
+            row = state.rows.first(),
+            cluster = "LAB",
+            drill = true,
+            writes = listOf(
+                WriteActionModel(WriteVerb.RESTART),
+                WriteActionModel(WriteVerb.SCALE),
+                WriteActionModel(WriteVerb.EDIT),
+                WriteActionModel(
+                    WriteVerb.DELETE,
+                    "needs delete on deployments.apps in namespace shop",
+                    "kubectl auth can-i delete deployments.apps -n shop",
+                ),
+            ),
+        ),
+    )
+
+    /** What the app puts in the pane; here a minimal stand-in, because features never depend on each other. */
+    val stubDetail: DetailPane = { ref, _ ->
+        Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(ref.label, style = MaterialTheme.typography.titleLarge.copy(fontFamily = FontFamily.Monospace))
+            Text("Detail pane (filled by the detail feature in the app)", color = Pock8sTheme.colors.textMuted)
+        }
+    }
+
+    @Composable
+    fun Screen(state: ResourceListState, withPane: Boolean = true) {
+        ResourceListScreen(
+            state = state,
+            onIntent = {},
+            selection = if (withPane) state.rows.firstOrNull()?.ref else null,
+            detailPane = if (withPane) stubDetail else null,
+        )
+    }
+}

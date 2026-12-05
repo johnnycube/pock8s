@@ -17,6 +17,8 @@ import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.johnnycube.pock8s.app.lock.LockGate
 import io.github.johnnycube.pock8s.data.vault.KeySecurityLevel
+import io.github.johnnycube.pock8s.domain.model.ClusterId
+import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.feature.clusters.AddClusterRoute
 import io.github.johnnycube.pock8s.feature.clusters.ClusterListRoute
 import io.github.johnnycube.pock8s.feature.clusters.ClusterLoginRoute
@@ -27,17 +29,26 @@ import io.github.johnnycube.pock8s.feature.clusters.list.ClusterListViewModel
 import io.github.johnnycube.pock8s.feature.clusters.login.ClusterLoginViewModel
 import io.github.johnnycube.pock8s.feature.clusters.settings.ClusterSettingsViewModel
 import io.github.johnnycube.pock8s.feature.clusters.trust.ServerTrustViewModel
+import io.github.johnnycube.pock8s.feature.detail.DetailArgs
+import io.github.johnnycube.pock8s.feature.detail.DetailRoute
+import io.github.johnnycube.pock8s.feature.events.EventsArgs
+import io.github.johnnycube.pock8s.feature.events.EventsRoute
 import io.github.johnnycube.pock8s.feature.palette.PaletteEffect
 import io.github.johnnycube.pock8s.feature.palette.PaletteIntent
 import io.github.johnnycube.pock8s.feature.palette.PaletteScreen
 import io.github.johnnycube.pock8s.feature.palette.PaletteViewModel
+import io.github.johnnycube.pock8s.feature.resources.ResourceListArgs
+import io.github.johnnycube.pock8s.feature.resources.ResourceListRoute
 import io.github.johnnycube.pock8s.feature.shell.PaletteRequest
 import io.github.johnnycube.pock8s.feature.shell.ShellIntent
 import io.github.johnnycube.pock8s.feature.shell.ShellRouteContent
 import io.github.johnnycube.pock8s.feature.shell.ShellScreen
+import io.github.johnnycube.pock8s.feature.shell.ShellState
 import io.github.johnnycube.pock8s.feature.shell.ShellViewModel
+import io.github.johnnycube.pock8s.navigation.ClusterRoute
 import io.github.johnnycube.pock8s.navigation.Route
 import io.github.johnnycube.pock8s.ui.layout.AdaptiveLayout
+import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import io.github.johnnycube.pock8s.ui.theme.ThemeVariant
 import kotlinx.coroutines.launch
@@ -96,36 +107,86 @@ private fun Unlocked(graph: AppGraph) {
         state = state,
         onIntent = shell::onIntent,
         palette = { state.palette?.let { PaletteHost(palette, it, shell::onIntent) } },
-        routeContent = { route -> RouteContent(graph, shell, route) { ShellRouteContent(route, state, shell::onIntent) } },
+        routeContent = { route -> RouteContent(route, graph, shell, state) },
     )
 }
 
 /**
- * The feature screens that plug into the shell's pane. The add flow's ViewModel belongs to the activity, so a picked
- * file or a half-filled form survives the user stepping out to the trust or login screen and back; it drops its secrets
- * itself when the route leaves the stack. The per-cluster screens are keyed by route, one ViewModel per cluster.
+ * The browse screens behind the shell's routes. Each route gets its own ViewModel, keyed by the route, so two lists of
+ * different kinds on the stack keep their own state, and Back returns to a list as it was left.
+ *
+ * Tablets show a detail beside its list in one of two ways, never both: when the list is the top route, its own pane
+ * follows the selected row (the info zone selects); when a detail was drilled onto the stack above the list, the shell
+ * splits the content area and the list gets no pane of its own.
+ *
+ * The add flow's ViewModel is not keyed, so a picked file or a half-filled form survives a step out to the trust or login
+ * screen and back; it drops its secrets itself when the route leaves the stack. The per-cluster screens are keyed by
+ * route, one ViewModel per cluster.
  */
 @Composable
-private fun RouteContent(graph: AppGraph, shell: ShellViewModel, route: Route, fallback: @Composable () -> Unit) {
-    val useCases = graph.clustersUseCases
+private fun RouteContent(route: Route, graph: AppGraph, shell: ShellViewModel, state: ShellState) {
+    val label = state.clusters.firstOrNull { it.badge.id == (route as? ClusterRoute)?.cluster }?.badge?.code
     when (route) {
+        is Route.ResourceList -> {
+            val list = viewModel(key = "list:$route") {
+                graph.resourceListUseCases.viewModel(ResourceListArgs.of(route, label ?: route.cluster.value), shell.navigator)
+            }
+            val ownsPane = state.stack.top == route
+            ResourceListRoute(
+                viewModel = list,
+                detailPane = if (ownsPane) { ref, onClose -> PaneDetail(route.cluster, ref, label, graph, shell, onClose) } else null,
+            )
+        }
+        is Route.Detail -> {
+            val detail = viewModel(key = "detail:$route") {
+                val args = DetailArgs.of(route, label ?: route.cluster.value)
+                graph.detailUseCases.viewModel(args, shell.navigator, createSavedStateHandle())
+            }
+            val routes = state.stack.routes
+            val besideList = LocalLayoutClass.current.showsListAndDetail && routes.getOrNull(routes.lastIndex - 1) is Route.ResourceList
+            DetailRoute(
+                viewModel = detail,
+                onBack = if (besideList) null else ({ shell.back() }),
+                onClose = if (besideList) ({ shell.back() }) else null,
+            )
+        }
+        is Route.Events -> {
+            val events = viewModel(key = "events:$route") {
+                val args = EventsArgs(route.cluster, route.scope, label ?: route.cluster.value)
+                graph.eventsUseCases.viewModel(args, shell.navigator, createSavedStateHandle())
+            }
+            EventsRoute(events)
+        }
         Route.ImportCluster -> AddClusterRoute(
-            viewModel { AddClusterViewModel(createSavedStateHandle(), useCases, shell.navigator, graph.kubeconfigPickers) },
+            viewModel { AddClusterViewModel(createSavedStateHandle(), graph.clustersUseCases, shell.navigator, graph.kubeconfigPickers) },
         )
-        Route.Clusters -> ClusterListRoute(viewModel { ClusterListViewModel(useCases, shell.navigator) }, onBack = { shell.back() })
+        Route.Clusters -> ClusterListRoute(
+            viewModel { ClusterListViewModel(graph.clustersUseCases, shell.navigator) },
+            onBack = { shell.back() },
+        )
         is Route.ServerTrust -> ServerTrustRoute(
-            viewModel(key = route.toString()) { ServerTrustViewModel(route.cluster, useCases, shell.navigator) },
+            viewModel(key = "trust:$route") { ServerTrustViewModel(route.cluster, graph.clustersUseCases, shell.navigator) },
         )
         is Route.ClusterLogin -> ClusterLoginRoute(
-            viewModel(key = route.toString()) { ClusterLoginViewModel(route.cluster, useCases, shell.navigator) },
+            viewModel(key = "login:$route") { ClusterLoginViewModel(route.cluster, graph.clustersUseCases, shell.navigator) },
         )
         is Route.ClusterSettings -> ClusterSettingsRoute(
-            viewModel(key = route.toString()) {
-                ClusterSettingsViewModel(route.cluster, createSavedStateHandle(), useCases, shell.navigator)
+            viewModel(key = "settings:$route") {
+                ClusterSettingsViewModel(route.cluster, createSavedStateHandle(), graph.clustersUseCases, shell.navigator)
             },
         )
-        else -> fallback()
+        else -> ShellRouteContent(route, state, shell::onIntent)
     }
+}
+
+/** The detail in a list's own pane: closing it clears the selection instead of popping the stack. */
+@Composable
+private fun PaneDetail(cluster: ClusterId, ref: ObjectRef, label: String?, graph: AppGraph, shell: ShellViewModel, onClose: () -> Unit) {
+    val route = Route.Detail(cluster, ref)
+    val detail = viewModel(key = "pane:$route") {
+        graph.detailUseCases.viewModel(DetailArgs.of(route, label ?: cluster.value), shell.navigator, createSavedStateHandle())
+    }
+    DetailRoute(viewModel = detail, onClose = onClose)
 }
 
 /** Connects the palette to the shell: the shell says when it opens, the palette says when it is done. */

@@ -1,0 +1,405 @@
+package io.github.johnnycube.pock8s.feature.detail
+
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import io.github.johnnycube.pock8s.domain.drill.DrillRules
+import io.github.johnnycube.pock8s.domain.drill.DrillTarget
+import io.github.johnnycube.pock8s.domain.model.ClusterId
+import io.github.johnnycube.pock8s.domain.model.DetailTab
+import io.github.johnnycube.pock8s.domain.model.EventGrouping
+import io.github.johnnycube.pock8s.domain.model.EventsQuery
+import io.github.johnnycube.pock8s.domain.model.EventsState
+import io.github.johnnycube.pock8s.domain.model.FieldNode
+import io.github.johnnycube.pock8s.domain.model.GroupKind
+import io.github.johnnycube.pock8s.domain.model.KindsState
+import io.github.johnnycube.pock8s.domain.model.KubeEvent
+import io.github.johnnycube.pock8s.domain.model.NamespaceScope
+import io.github.johnnycube.pock8s.domain.model.NavTarget
+import io.github.johnnycube.pock8s.domain.model.ObjectDetail
+import io.github.johnnycube.pock8s.domain.model.ObjectRef
+import io.github.johnnycube.pock8s.domain.model.ObjectState
+import io.github.johnnycube.pock8s.domain.model.Outcome
+import io.github.johnnycube.pock8s.domain.model.ResourceRow
+import io.github.johnnycube.pock8s.domain.model.ResourceType
+import io.github.johnnycube.pock8s.domain.model.RowKey
+import io.github.johnnycube.pock8s.domain.model.SecretMasking
+import io.github.johnnycube.pock8s.domain.rbac.AccessAnswer
+import io.github.johnnycube.pock8s.domain.rbac.AccessQuery
+import io.github.johnnycube.pock8s.domain.status.ConditionView
+import io.github.johnnycube.pock8s.domain.status.HealthState
+import io.github.johnnycube.pock8s.domain.usecase.browse.DrillResolution
+import io.github.johnnycube.pock8s.domain.usecase.browse.NamespaceTarget
+import io.github.johnnycube.pock8s.domain.usecase.browse.ResolveDrill
+import io.github.johnnycube.pock8s.domain.usecase.browse.SwitchNamespace
+import io.github.johnnycube.pock8s.domain.usecase.resource.GetObjectYaml
+import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveEvents
+import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveKinds
+import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveObject
+import io.github.johnnycube.pock8s.feature.detail.yaml.YamlDocument
+import io.github.johnnycube.pock8s.navigation.Navigator
+import io.github.johnnycube.pock8s.navigation.Route
+import io.github.johnnycube.pock8s.ui.time.ageTicker
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterIsInstance
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.shareIn
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Instant
+
+/** What a detail route carries, plus the cluster's short code for the header. */
+data class DetailArgs(
+    val cluster: ClusterId,
+    val ref: ObjectRef,
+    val tab: DetailTab = DetailTab.OVERVIEW,
+    val clusterLabel: String = cluster.value,
+) {
+    companion object {
+        fun of(route: Route.Detail, clusterLabel: String = route.cluster.value): DetailArgs =
+            DetailArgs(route.cluster, route.ref, route.tab, clusterLabel)
+    }
+}
+
+/** Answers one permission question for the current cluster, bound by the app to the cluster graph's `CheckAccess`. */
+fun interface DetailAccess {
+    suspend fun check(namespace: String?, query: AccessQuery): AccessAnswer
+
+    companion object {
+        val Unknown: DetailAccess = DetailAccess { _, _ -> AccessAnswer.Unknown }
+    }
+}
+
+/**
+ * The detail of one object (backlog M3-5): overview with conditions, owner chain and the generic field tree,
+ * containers for Pods, the object's events and its YAML.
+ *
+ * Events and YAML load the first time their tab opens, so a detail pane that follows the list selection on a tablet
+ * does not open a watch and fetch a YAML for every row the user passes. The YAML is highlighted and folded on
+ * [computation]. The selected tab lives in [savedState], so it survives process death as well as rotation.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+class DetailViewModel(
+    private val args: DetailArgs,
+    private val observeObject: ObserveObject,
+    private val observeEvents: ObserveEvents,
+    private val getObjectYaml: GetObjectYaml,
+    private val observeKinds: ObserveKinds,
+    private val resolveDrill: ResolveDrill,
+    private val switchNamespace: SwitchNamespace,
+    private val navigator: Navigator,
+    private val access: DetailAccess = DetailAccess.Unknown,
+    private val savedState: SavedStateHandle = SavedStateHandle(),
+    clock: Clock = Clock.System,
+    ages: Flow<Instant> = ageTicker(clock),
+    private val computation: CoroutineDispatcher = Dispatchers.Default,
+    scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+) : ViewModel(scope) {
+    private val ref = args.ref
+    private val tab = MutableStateFlow(
+        savedState.get<String>(TAB_KEY)?.let { saved -> DetailTab.entries.firstOrNull { it.name == saved } } ?: args.tab,
+    )
+    private val retries = MutableStateFlow(0)
+    private val eventsWanted = MutableStateFlow(false)
+    private val yaml = MutableStateFlow<YamlTabState>(YamlTabState.NotLoaded)
+    private val actions = MutableStateFlow(DetailActions(drill = drillWordOf(null)))
+    private val message = MutableStateFlow<DetailMessage?>(null)
+    private val latest = MutableStateFlow<ObjectDetail?>(null)
+    private var type: ResourceType? = null
+    private var yamlJob: Job? = null
+
+    /** One watch for the core state and the owner chain. */
+    private val objectStates: Flow<ObjectState> = retries.flatMapLatest { observeObject(args.cluster, ref) }
+        .shareIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), replay = 1)
+
+    private val core: Flow<Core> = objectStates.map { build(it) }.flowOn(computation)
+
+    /**
+     * Walks up controller owners (`pod › rs › deploy`) so the breadcrumb shows the whole chain. Each step waits a few
+     * seconds at most; a missing or forbidden owner ends the chain where it is, never the screen.
+     */
+    private val owners: Flow<List<ObjectRef>> = objectStates
+        .map { state -> detailOf(state)?.let(::controllerOwner) }
+        .distinctUntilChanged()
+        .flatMapLatest { direct ->
+            if (direct == null) {
+                flowOf(emptyList())
+            } else {
+                flow {
+                    val chain = ArrayDeque(listOf(direct))
+                    emit(chain.toList())
+                    repeat(MAX_OWNER_DEPTH) {
+                        val parent = withTimeoutOrNull(OWNER_TIMEOUT) {
+                            observeObject(args.cluster, chain.first()).firstOrNull { it !is ObjectState.Loading }
+                        }
+                        val next = (parent as? ObjectState.Ready)?.detail?.let(::controllerOwner) ?: return@flow
+                        if (next in chain) return@flow
+                        chain.addFirst(next)
+                        emit(chain.toList())
+                    }
+                }
+            }
+        }
+
+    private val events: Flow<EventsTabState> = eventsWanted.flatMapLatest { wanted ->
+        if (!wanted) {
+            flowOf(EventsTabState.Loading)
+        } else {
+            val scope = ref.namespace?.let { NamespaceScope.Named(it) } ?: NamespaceScope.All
+            observeEvents(args.cluster, EventsQuery(scope, involved = ref)).map(::eventsTab)
+        }
+    }
+
+    private class Core(val phase: DetailPhase, val overview: OverviewModel?, val containers: List<ContainerModel>)
+
+    private data class Extras(val events: EventsTabState, val yaml: YamlTabState, val actions: DetailActions, val message: DetailMessage?)
+
+    private val extras: Flow<Extras> = combine(events, yaml, actions, message, ::Extras)
+
+    val state: StateFlow<DetailState> = combine(core, owners, tab, extras, ages) { core, owners, tab, extras, now ->
+        DetailState(
+            ref = ref,
+            cluster = args.clusterLabel,
+            tab = tab,
+            phase = core.phase,
+            overview = core.overview?.copy(owners = owners),
+            containers = core.containers,
+            events = extras.events,
+            yaml = extras.yaml,
+            actions = extras.actions,
+            now = now,
+            message = extras.message,
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), DetailState(ref, args.clusterLabel, tab = tab.value))
+
+    init {
+        tabOpened(tab.value)
+        viewModelScope.launch { loadActions() }
+    }
+
+    fun onIntent(intent: DetailIntent) {
+        when (intent) {
+            is DetailIntent.SelectTab -> {
+                tab.value = intent.tab
+                savedState[TAB_KEY] = intent.tab.name
+                tabOpened(intent.tab)
+            }
+            is DetailIntent.OpenOwner -> navigator.drill(Route.from(NavTarget.Detail(args.cluster, intent.ref)))
+            DetailIntent.Drill -> drill()
+            DetailIntent.Copied -> message.value = DetailMessage.Copied
+            DetailIntent.ReloadYaml -> loadYaml()
+            DetailIntent.Retry -> retries.update { it + 1 }
+            DetailIntent.DismissMessage -> message.value = null
+        }
+    }
+
+    private fun tabOpened(tab: DetailTab) {
+        when (tab) {
+            DetailTab.EVENTS -> eventsWanted.value = true
+            DetailTab.YAML -> if (yaml.value is YamlTabState.NotLoaded) loadYaml()
+            DetailTab.OVERVIEW, DetailTab.CONTAINERS -> Unit
+        }
+    }
+
+    private fun loadYaml() {
+        yamlJob?.cancel()
+        yaml.value = YamlTabState.Loading
+        yamlJob = viewModelScope.launch {
+            yaml.value = when (val outcome = getObjectYaml(args.cluster, ref)) {
+                is Outcome.Failure -> YamlTabState.Failed(outcome.failure)
+                is Outcome.Success -> YamlTabState.Ready(withContext(computation) { YamlDocument.parse(outcome.value) }, outcome.value)
+            }
+        }
+    }
+
+    private fun build(state: ObjectState): Core {
+        val phase = when (state) {
+            ObjectState.Loading -> DetailPhase.Loading
+            is ObjectState.Ready -> DetailPhase.Ready
+            is ObjectState.Deleted -> DetailPhase.Deleted
+            is ObjectState.Forbidden -> DetailPhase.Forbidden(state.failure)
+            is ObjectState.Unreachable -> DetailPhase.Unreachable(state.since, state.cause)
+            is ObjectState.Failed -> DetailPhase.Failed(state.failure)
+        }
+        val detail = detailOf(state)
+        if (detail != null) latest.value = detail
+        // The domain masks every ObjectDetail; masking again is cheap insurance for a screen that shows Secrets.
+        val shown = detail?.let(SecretMasking::mask)
+        return Core(
+            phase = phase,
+            overview = shown?.let(::overview),
+            containers = if (ref.kind == GroupKind.POD && shown != null) Containers.of(shown.content) else emptyList(),
+        )
+    }
+
+    private fun detailOf(state: ObjectState): ObjectDetail? = when (state) {
+        is ObjectState.Ready -> state.detail
+        is ObjectState.Deleted -> state.lastKnown
+        is ObjectState.Unreachable -> state.stale
+        ObjectState.Loading, is ObjectState.Forbidden, is ObjectState.Failed -> null
+    }
+
+    private fun overview(detail: ObjectDetail): OverviewModel = OverviewModel(
+        health = detail.health.state,
+        reason = detail.health.reason,
+        uid = detail.uid,
+        resourceVersion = detail.resourceVersion,
+        generation = detail.generation,
+        createdAt = detail.createdAt,
+        deletionRequestedAt = detail.deletionRequestedAt,
+        labels = detail.labels.toList().sortedBy { it.first },
+        annotations = detail.annotations.toList().sortedBy { it.first },
+        owners = listOfNotNull(controllerOwner(detail)),
+        conditions = detail.conditions.map(::condition),
+        finalizers = detail.finalizers,
+        spec = FieldTree.lines(detail.spec),
+        status = FieldTree.lines(detail.status),
+        other = FieldTree.lines(
+            FieldNode.Fields(
+                detail.content.entries.filter { it.name !in setOf("metadata", "spec", "status", "apiVersion", "kind") },
+            ),
+        ),
+    )
+
+    private fun controllerOwner(detail: ObjectDetail): ObjectRef? =
+        (detail.owners.firstOrNull { it.controller } ?: detail.owners.firstOrNull())?.ref
+
+    private suspend fun loadActions() {
+        val kinds = observeKinds(args.cluster, ref.namespace?.let { NamespaceScope.Named(it) } ?: NamespaceScope.ClusterWide)
+            .filterIsInstance<KindsState.Ready>()
+            .first()
+        val found = kinds.catalog.find(ref.kind) ?: return
+        type = found
+        val writes = WriteActions.of(found)
+        actions.value = DetailActions(drillWordOf(found), writes.map { (verb, _) -> WriteActionModel(verb) })
+        val answered = writes.map { (verb, query) ->
+            when (val answer = access.check(ref.namespace, query)) {
+                is AccessAnswer.Denied -> WriteActionModel(verb, answer.missing.describe(), answer.missing.kubectl())
+                AccessAnswer.Allowed, AccessAnswer.Unknown -> WriteActionModel(verb)
+            }
+        }
+        actions.update { it.copy(writes = answered) }
+    }
+
+    private fun drillWordOf(type: ResourceType?): DrillWord? {
+        val target = DrillRules.resolve(ref.kind.group, ref.kind.kind, hasScaleSelector = type?.hasScale ?: false)
+        return when (target) {
+            DrillTarget.Containers -> DrillWord.CONTAINERS
+            DrillTarget.OwnedJobs -> DrillWord.JOBS
+            DrillTarget.SetNamespace -> DrillWord.NAMESPACE
+            DrillTarget.PodsBySelector, DrillTarget.PodsOnNode -> DrillWord.PODS
+            DrillTarget.PodsMountingClaim, DrillTarget.ManagedObjects, DrillTarget.Logs, DrillTarget.None -> null
+        }
+    }
+
+    private fun drill() {
+        val detail = latest.value ?: return
+        val type = type ?: return
+        val row = ResourceRow(
+            key = RowKey.of(detail.uid, ref),
+            ref = ref,
+            uid = detail.uid,
+            cells = emptyList(),
+            health = detail.health,
+            labels = detail.labels,
+            createdAt = detail.createdAt,
+            owners = detail.owners,
+        )
+        viewModelScope.launch {
+            when (val resolved = resolveDrill(args.cluster, type, row)) {
+                is Outcome.Failure -> message.value = DetailMessage.DrillFailed(resolved.failure)
+                is Outcome.Success -> when (val resolution = resolved.value) {
+                    is DrillResolution.Navigate -> {
+                        val target = resolution.target
+                        // A Pod drills to its own Containers tab: switch the tab instead of stacking the same object.
+                        if (target is NavTarget.Detail && target.ref == ref) {
+                            onIntent(DetailIntent.SelectTab(target.tab))
+                        } else {
+                            navigator.drill(Route.from(target))
+                        }
+                    }
+                    is DrillResolution.ChangeContext -> resolution.change.namespace?.let {
+                        switchNamespace(args.cluster, NamespaceTarget.To(it))
+                    }
+                }
+            }
+        }
+    }
+
+    private fun eventsTab(state: EventsState): EventsTabState = when (state) {
+        EventsState.Syncing -> EventsTabState.Loading
+        is EventsState.Ready -> EventsTabState.Ready(groups(state.events))
+        is EventsState.Forbidden -> EventsTabState.Forbidden(state.failure)
+        is EventsState.Unreachable -> EventsTabState.Unreachable(groups(state.stale), state.since)
+        is EventsState.Failed -> EventsTabState.Failed(state.failure)
+    }
+
+    private fun groups(events: List<KubeEvent>): List<EventGroupModel> =
+        EventGrouping.group(events).map { EventGroupModel(it.reason, it.type, it.count, it.lastSeen, it.latestMessage) }
+
+    private fun condition(view: ConditionView): ConditionModel = ConditionModel(
+        view.type,
+        view.status,
+        view.reason,
+        view.message,
+        Conditions.health(view),
+    )
+
+    private companion object {
+        const val TAB_KEY = "detail.tab"
+        const val STOP_TIMEOUT_MILLIS = 5_000L
+        const val MAX_OWNER_DEPTH = 4
+        val OWNER_TIMEOUT = 3.seconds
+    }
+}
+
+/**
+ * Health of one condition for the glyph beside it. Most conditions say something good when `True` (`Ready`,
+ * `Available`); pressure and failure conditions say something bad, so their polarity is reversed.
+ */
+internal object Conditions {
+    private val negative = listOf("Pressure", "Failed", "Failure", "Degraded", "Stalled", "Unavailable", "Error")
+
+    fun health(view: ConditionView): HealthState {
+        val inverted = negative.any { view.type.endsWith(it) } || view.type == "NetworkUnavailable"
+        return when (view.status) {
+            "True" -> if (inverted) HealthState.WARNING else HealthState.HEALTHY
+            "False" -> if (inverted) HealthState.HEALTHY else HealthState.WARNING
+            else -> HealthState.UNKNOWN
+        }
+    }
+}
+
+/** The write actions of a kind with the API call each needs; listed disabled in v0.1. */
+internal object WriteActions {
+    private val restartable = setOf(GroupKind.DEPLOYMENT, GroupKind.STATEFUL_SET, GroupKind.DAEMON_SET)
+
+    fun of(type: ResourceType): List<Pair<WriteVerb, AccessQuery>> = buildList {
+        if (type.groupKind in restartable) add(WriteVerb.RESTART to AccessQuery("patch", type.group, type.plural))
+        if (type.hasScale) add(WriteVerb.SCALE to AccessQuery("patch", type.group, type.plural, subresource = "scale"))
+        add(WriteVerb.EDIT to AccessQuery("patch", type.group, type.plural))
+        add(WriteVerb.DELETE to AccessQuery("delete", type.group, type.plural))
+    }
+}

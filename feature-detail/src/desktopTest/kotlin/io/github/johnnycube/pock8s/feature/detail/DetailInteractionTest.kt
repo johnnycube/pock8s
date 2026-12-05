@@ -1,0 +1,114 @@
+package io.github.johnnycube.pock8s.feature.detail
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextInput
+import io.github.johnnycube.pock8s.domain.model.DetailTab
+import io.github.johnnycube.pock8s.feature.detail.yaml.YAML_LIST_TAG
+import io.github.johnnycube.pock8s.feature.detail.yaml.YAML_SEARCH_TAG
+import io.github.johnnycube.pock8s.feature.detail.yaml.YamlDocument
+import io.github.johnnycube.pock8s.feature.detail.yaml.YamlSamples
+import io.github.johnnycube.pock8s.feature.detail.yaml.YamlViewer
+import io.github.johnnycube.pock8s.feature.detail.yaml.yamlLineTag
+import io.github.johnnycube.pock8s.ui.testing.ScreenshotSize
+import io.github.johnnycube.pock8s.ui.testing.Themed
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+@OptIn(ExperimentalTestApi::class)
+class DetailInteractionTest {
+    private fun stateContains(text: String) = SemanticsMatcher("stateDescription contains '$text'") {
+        it.config.getOrNull(SemanticsProperties.StateDescription)?.contains(text) == true
+    }
+
+    /** Product rule: forbidden actions stay visible and disabled, and say why. */
+    @Test
+    fun writeActionsAreVisibleDisabledAndSayWhy() = uiTest(compactLight) {
+        setContent { Themed(compactLight) { DetailFixtures.Screen(DetailFixtures.deploymentOverview(), ScreenshotSize.COMPACT) } }
+
+        val delete = onNode(hasText("Delete") and hasAnyAncestor(hasTestTag(WRITE_ACTIONS_TAG)))
+        delete.assertIsDisplayed().assertIsNotEnabled()
+        delete.assert(stateContains("Not in this release"))
+        delete.assert(stateContains("needs delete on deployments.apps in namespace shop"))
+        onNode(hasText("Restart") and hasAnyAncestor(hasTestTag(WRITE_ACTIONS_TAG))).assertIsNotEnabled()
+    }
+
+    @Test
+    fun tabsSendIntentsAndOwnersOpenTheirDetail() = uiTest(mediumLight) {
+        val intents = mutableListOf<DetailIntent>()
+        setContent { Themed(mediumLight) { DetailFixtures.Screen(DetailFixtures.podOverview(), ScreenshotSize.MEDIUM) { intents += it } } }
+
+        onNode(hasText("Containers") and hasClickAction() and !hasAnyAncestor(hasTestTag(OVERVIEW_TAG))).performClick()
+        onNodeWithText("deployment/api", substring = true).performClick()
+
+        assertEquals(
+            listOf(DetailIntent.SelectTab(DetailTab.CONTAINERS), DetailIntent.OpenOwner(DetailHarness.deployment)),
+            intents,
+        )
+    }
+
+    @Test
+    fun treeBranchesFold() = uiTest(compactLight) {
+        setContent { Themed(compactLight) { DetailFixtures.Screen(DetailFixtures.deploymentOverview(), ScreenshotSize.COMPACT) } }
+        val selector = treeLineTag("spec.selector.matchLabels")
+        val label = treeLineTag("spec.selector.matchLabels.app")
+
+        onNodeWithTag(OVERVIEW_TAG).performScrollToNode(hasTestTag(selector))
+        assertEquals(0, onAllNodesWithTag(label).fetchSemanticsNodes().size, "deeper branches start closed")
+        onNodeWithTag(selector).performClick()
+        onNodeWithTag(OVERVIEW_TAG).performScrollToNode(hasTestTag(label))
+        onNodeWithTag(label).assertIsDisplayed()
+    }
+
+    @Test
+    fun yamlSearchRevealsAHitInsideAClosedFold() = uiTest(mediumLight) {
+        val document = YamlDocument.parse(YamlSamples.deployment)
+        setContent { Themed(mediumLight) { YamlViewer(document, onCopy = {}) } }
+        val spec = document.lines.indexOfFirst { it.text == "spec:" }
+        val port = document.lines.indexOfFirst { it.text.contains("--port=8080") }
+
+        onNodeWithTag(yamlLineTag(spec)).performClick()
+        assertEquals(0, onAllNodesWithTag(yamlLineTag(port)).fetchSemanticsNodes().size, "folded away")
+
+        onNodeWithTag(YAML_SEARCH_TAG).performTextInput("8080")
+        waitUntil(timeoutMillis = 5_000) { onAllNodesWithTag(yamlLineTag(port)).fetchSemanticsNodes().isNotEmpty() }
+        onNodeWithTag(yamlLineTag(port)).assertIsDisplayed()
+        onNodeWithText("1 of 1").assertIsDisplayed()
+    }
+
+    /** M3-7: a 5,000-line object scrolls through without work proportional to its length. */
+    @Test
+    fun fiveThousandLineYamlScrollsWithinBudget() = uiTest(expandedDark) {
+        val document = YamlDocument.parse(YamlSamples.large(5_000))
+        var shown by mutableStateOf(document)
+        setContent { Themed(expandedDark) { YamlViewer(shown, onCopy = {}) } }
+        waitForIdle()
+
+        val elapsed = cpuTime {
+            for (index in 0 until document.lineCount step 250) onNodeWithTag(YAML_LIST_TAG).performScrollToIndex(index)
+            onNodeWithTag(YAML_LIST_TAG).performScrollToIndex(document.lineCount - 1)
+        }
+
+        onNodeWithTag(yamlLineTag(document.lineCount - 1)).assertIsDisplayed()
+        assertTrue(elapsed < CPU_BUDGET, "jumps through ${document.lineCount} lines took $elapsed of CPU")
+    }
+}

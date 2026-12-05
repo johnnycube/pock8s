@@ -47,6 +47,10 @@ object Pock8sIcons {
         outline("kind", "M4 4 H10 V10 H4 Z", "M17 4 A3 3 0 1 0 17 10 A3 3 0 1 0 17 4 Z", "M7 13.5 L10.5 20 H3.5 Z", "M14 14 H20 V20 H14 Z")
     }
     val Add: ImageVector by lazy { outline("add", "M12 5 V19", "M5 12 H19") }
+    /** The info zone of a list row: opens the detail. */
+    val Info: ImageVector by lazy {
+        outline("info", "M12 3.8 A8.2 8.2 0 1 0 12 20.2 A8.2 8.2 0 1 0 12 3.8 Z", "M12 11 V16.5", "M12 7.6 V7.7")
+    }
     val Blocked: ImageVector by lazy { outline("blocked", "M12 4 A8 8 0 1 0 12 20 A8 8 0 1 0 12 4 Z", "M6.4 6.4 L17.6 17.6") }
 
     private const val STAR = "M12 3.5 L14.6 9 L20.5 9.6 L16 13.6 L17.3 19.5 L12 16.5 L6.7 19.5 L8 13.6 L3.5 9.6 L9.4 9 Z"

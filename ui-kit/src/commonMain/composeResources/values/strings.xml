@@ -49,4 +49,23 @@
         <item quantity="one">%1$d more character</item>
         <item quantity="other">%1$d more characters</item>
     </plurals>
+
+    <!-- Failures: one sentence per KubeFailure, shared by every screen. -->
+    <string name="failure_unauthorized">The cluster rejected the credentials.</string>
+    <string name="failure_login_required">The login expired. Sign in again.</string>
+    <string name="failure_vault_locked">The vault is locked. Unlock the app to continue.</string>
+    <string name="failure_auth_cancelled">Authentication was cancelled.</string>
+    <string name="failure_forbidden">RBAC denies %1$s.</string>
+    <string name="failure_not_found">The object does not exist (any more).</string>
+    <string name="failure_unreachable">The cluster cannot be reached.</string>
+    <string name="failure_timeout">The cluster did not answer in time.</string>
+    <string name="failure_tls">The server certificate is not trusted.</string>
+    <string name="failure_ca_changed">The cluster CA changed. Confirm it in the cluster settings.</string>
+    <string name="failure_consent">This login needs your consent for this server.</string>
+    <string name="failure_credential_unsupported">This credential type is not supported yet.</string>
+    <string name="failure_server">The server answered %1$d: %2$s</string>
+    <string name="failure_unknown_cluster">The cluster is no longer configured.</string>
+    <string name="failure_unknown_kind">The cluster does not serve %1$s.</string>
+    <string name="failure_session_closed">The cluster session was closed.</string>
+    <string name="failure_unexpected">Unexpected failure: %1$s</string>
 </resources>

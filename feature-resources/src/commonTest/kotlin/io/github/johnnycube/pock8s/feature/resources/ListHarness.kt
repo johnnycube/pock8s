@@ -1,0 +1,172 @@
+package io.github.johnnycube.pock8s.feature.resources
+
+import io.github.johnnycube.pock8s.domain.model.CellValue
+import io.github.johnnycube.pock8s.domain.model.ClusterId
+import io.github.johnnycube.pock8s.domain.model.GroupKind
+import io.github.johnnycube.pock8s.domain.model.ListState
+import io.github.johnnycube.pock8s.domain.model.NamespaceScope
+import io.github.johnnycube.pock8s.domain.model.ObjectRef
+import io.github.johnnycube.pock8s.domain.model.ResourceRow
+import io.github.johnnycube.pock8s.domain.model.ResourceTable
+import io.github.johnnycube.pock8s.domain.model.ResourceType
+import io.github.johnnycube.pock8s.domain.model.RowKey
+import io.github.johnnycube.pock8s.domain.model.Selectors
+import io.github.johnnycube.pock8s.domain.model.TableColumn
+import io.github.johnnycube.pock8s.domain.rbac.AccessCache
+import io.github.johnnycube.pock8s.domain.rbac.CheckAccess
+import io.github.johnnycube.pock8s.domain.status.HealthState
+import io.github.johnnycube.pock8s.domain.status.HealthVerdict
+import io.github.johnnycube.pock8s.domain.testing.FakeClusterSessions
+import io.github.johnnycube.pock8s.domain.testing.FakeNavigationStateStore
+import io.github.johnnycube.pock8s.domain.testing.Fixtures
+import io.github.johnnycube.pock8s.domain.testing.TestTime
+import io.github.johnnycube.pock8s.domain.usecase.browse.ObserveListPrefs
+import io.github.johnnycube.pock8s.domain.usecase.browse.ResolveDrill
+import io.github.johnnycube.pock8s.domain.usecase.browse.SaveListPrefs
+import io.github.johnnycube.pock8s.domain.usecase.browse.SwitchNamespace
+import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveResourceList
+import io.github.johnnycube.pock8s.navigation.DrillStack
+import io.github.johnnycube.pock8s.navigation.Navigator
+import io.github.johnnycube.pock8s.navigation.Route
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.flowOf
+import kotlin.time.Instant
+
+/** Records every move instead of keeping a real back stack. */
+class RecordingNavigator(root: Route = Route.Home) : Navigator {
+    private val mutableStack = MutableStateFlow(DrillStack(root))
+    override val stack: StateFlow<DrillStack> = mutableStack
+    val drilled: MutableList<Route> = mutableListOf()
+    val navigated: MutableList<Route> = mutableListOf()
+
+    override fun navigate(route: Route) {
+        navigated += route
+        mutableStack.value = DrillStack(route)
+    }
+
+    override fun drill(route: Route) {
+        drilled += route
+        mutableStack.value = mutableStack.value.push(route)
+    }
+
+    override fun back(): Boolean {
+        val canPop = mutableStack.value.canPop
+        mutableStack.value = mutableStack.value.pop()
+        return canPop
+    }
+
+    override fun reset(root: Route) {
+        mutableStack.value = DrillStack(root)
+    }
+}
+
+/** One cluster with discovery ready, a prefs store and the list use cases wired to fakes. */
+class ListHarness(val time: TestTime = TestTime()) {
+    val cluster: ClusterId = ClusterId("lab")
+    val sessions: FakeClusterSessions = FakeClusterSessions()
+    val session = sessions.session(cluster).also { it.discovery.ready(Fixtures.catalog.copy(types = Fixtures.catalog.types + configMaps)) }
+    val store: FakeNavigationStateStore = FakeNavigationStateStore()
+    val navigator: RecordingNavigator = RecordingNavigator()
+    val access: ActionAccess = CheckAccess(AccessCache(session.access, time)).let { check -> ActionAccess { ns, q -> check(ns, q) } }
+
+    fun table(kind: GroupKind, scope: NamespaceScope = shop, selectors: Selectors = Selectors.None): MutableStateFlow<ListState> =
+        session.resources.table(kind, scope, selectors)
+
+    fun viewModel(
+        kind: GroupKind = GroupKind.POD,
+        scope: NamespaceScope = shop,
+        computation: CoroutineDispatcher,
+        args: ResourceListArgs = ResourceListArgs(cluster, kind, scope),
+        ages: Flow<Instant> = flowOf(time.now()),
+        viewModelScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+    ): ResourceListViewModel = ResourceListUseCases(
+        observeResourceList = ObserveResourceList(sessions, time),
+        observeListPrefs = ObserveListPrefs(store),
+        saveListPrefs = SaveListPrefs(store),
+        resolveDrill = ResolveDrill(sessions),
+        switchNamespace = SwitchNamespace(store),
+    ).viewModel(
+        args = args,
+        navigator = navigator,
+        access = access,
+        clock = time,
+        ages = ages,
+        computation = computation,
+        scope = viewModelScope,
+    )
+
+    companion object {
+        val shop: NamespaceScope.Named = NamespaceScope.Named("shop")
+
+        /** A leaf kind: no drill rule, no info zone. */
+        val configMaps: ResourceType = ResourceType(Fixtures.gvk("", "v1", "ConfigMap"), "configmaps", namespaced = true,
+            verbs = setOf("get", "list", "watch"), singular = "configmap", shortNames = listOf("cm"))
+
+        val deploymentColumns: List<TableColumn> = listOf(
+            TableColumn("Name", "string"),
+            TableColumn("Ready", "string"),
+            TableColumn("Up-to-date", "integer"),
+            TableColumn("Available", "integer"),
+            TableColumn("Age", "string"),
+            TableColumn("Containers", "string", priority = 1),
+            TableColumn("Images", "string", priority = 1),
+        )
+
+        fun deploymentRow(name: String, ready: Int = 3, desired: Int = 3, state: HealthState = HealthState.HEALTHY): ResourceRow {
+            val ref = ObjectRef(GroupKind.DEPLOYMENT, "shop", name)
+            return ResourceRow(
+                key = RowKey.of("uid-deploy-$name", ref),
+                ref = ref,
+                uid = "uid-deploy-$name",
+                cells = listOf(
+                    CellValue.Text(name),
+                    CellValue.Text("$ready/$desired"),
+                    CellValue.Integer(ready.toLong()),
+                    CellValue.Integer(ready.toLong()),
+                    CellValue.Text("14d"),
+                    CellValue.Text(name),
+                    CellValue.Text("registry.example.com/$name:1.4.2"),
+                ),
+                health = HealthVerdict(state, if (state == HealthState.HEALTHY) "Available" else "MinimumReplicasUnavailable"),
+                labels = mapOf("app" to name),
+            )
+        }
+
+        fun deploymentTable(vararg rows: ResourceRow): ResourceTable = ResourceTable(Fixtures.deployments, deploymentColumns, rows.toList())
+
+        fun configMapTable(vararg names: String): ResourceTable = ResourceTable(
+            configMaps,
+            listOf(TableColumn("Name", "string"), TableColumn("Data", "integer"), TableColumn("Age", "string")),
+            names.map { name ->
+                val ref = ObjectRef(GroupKind.CONFIG_MAP, "shop", name)
+                ResourceRow(RowKey.of("uid-cm-$name", ref), ref, "uid-cm-$name",
+                    listOf(CellValue.Text(name), CellValue.Integer(2), CellValue.Text("3d")), HealthVerdict(HealthState.HEALTHY))
+            },
+        )
+
+        /** A list of [count] pods with a mix of states, as a busy namespace has. */
+        fun manyPods(count: Int): ResourceTable = Fixtures.podTable(
+            *Array(count) { index ->
+                val state = when {
+                    index % 97 == 0 -> HealthState.FAILED
+                    index % 31 == 0 -> HealthState.WARNING
+                    index % 13 == 0 -> HealthState.PROGRESSING
+                    else -> HealthState.HEALTHY
+                }
+                val reason = when (state) {
+                    HealthState.FAILED -> "CrashLoopBackOff"
+                    HealthState.WARNING -> "Restarting"
+                    HealthState.PROGRESSING -> "ContainerCreating"
+                    else -> "Running"
+                }
+                Fixtures.podRow("api-${index.toString().padStart(5, '0')}", state = state, reason = reason, restarts = (index % 7).toLong())
+            },
+        )
+    }
+}

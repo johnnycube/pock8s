@@ -1,0 +1,296 @@
+package io.github.johnnycube.pock8s.feature.resources
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import io.github.johnnycube.pock8s.domain.drill.DrillRules
+import io.github.johnnycube.pock8s.domain.model.ClusterId
+import io.github.johnnycube.pock8s.domain.model.DetailTab
+import io.github.johnnycube.pock8s.domain.model.GroupKind
+import io.github.johnnycube.pock8s.domain.model.ListFilter
+import io.github.johnnycube.pock8s.domain.model.ListPrefs
+import io.github.johnnycube.pock8s.domain.model.ListQuery
+import io.github.johnnycube.pock8s.domain.model.ListState
+import io.github.johnnycube.pock8s.domain.model.NamespaceScope
+import io.github.johnnycube.pock8s.domain.model.NavTarget
+import io.github.johnnycube.pock8s.domain.model.Outcome
+import io.github.johnnycube.pock8s.domain.model.ResourceTable
+import io.github.johnnycube.pock8s.domain.model.RowView
+import io.github.johnnycube.pock8s.domain.model.Selectors
+import io.github.johnnycube.pock8s.domain.model.SortKey
+import io.github.johnnycube.pock8s.domain.model.SortOrder
+import io.github.johnnycube.pock8s.domain.rbac.AccessAnswer
+import io.github.johnnycube.pock8s.domain.status.HealthState
+import io.github.johnnycube.pock8s.domain.usecase.browse.DrillResolution
+import io.github.johnnycube.pock8s.domain.usecase.browse.NamespaceTarget
+import io.github.johnnycube.pock8s.domain.usecase.browse.ObserveListPrefs
+import io.github.johnnycube.pock8s.domain.usecase.browse.ResolveDrill
+import io.github.johnnycube.pock8s.domain.usecase.browse.SaveListPrefs
+import io.github.johnnycube.pock8s.domain.usecase.browse.SwitchNamespace
+import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveResourceList
+import io.github.johnnycube.pock8s.navigation.Navigator
+import io.github.johnnycube.pock8s.navigation.Route
+import io.github.johnnycube.pock8s.ui.time.ageTicker
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlin.time.Clock
+import kotlin.time.Instant
+
+/** What a list route carries, plus the cluster's short code for the action sheet header. */
+data class ResourceListArgs(
+    val cluster: ClusterId,
+    val kind: GroupKind,
+    val scope: NamespaceScope,
+    val filter: ListFilter? = null,
+    val fieldSelector: String? = null,
+    val ownerUid: String? = null,
+    val clusterLabel: String = cluster.value,
+) {
+    companion object {
+        fun of(route: Route.ResourceList, clusterLabel: String = route.cluster.value): ResourceListArgs =
+            ResourceListArgs(route.cluster, route.kind, route.scope, route.filter, route.fieldSelector, route.ownerUid, clusterLabel)
+    }
+}
+
+/**
+ * The generic list of any kind (backlog M3-4): the live server Table, the persisted sort and filters of this kind,
+ * drill-down and the read-only action sheet.
+ *
+ * Filtering and sorting run on [computation] for every watch event, so the main thread only lays out rows. The label
+ * selector is the one filter that goes to the server: changing it restarts the watch, changing anything else does not.
+ * Ages are joined last from [ages], so a ticking "since" label never rebuilds rows. [scope] is the usual
+ * `viewModelScope`; screen tests pass one that does not need the UI thread their test body blocks.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+class ResourceListViewModel(
+    private val args: ResourceListArgs,
+    private val observeResourceList: ObserveResourceList,
+    observeListPrefs: ObserveListPrefs,
+    private val saveListPrefs: SaveListPrefs,
+    private val resolveDrill: ResolveDrill,
+    private val switchNamespace: SwitchNamespace,
+    private val navigator: Navigator,
+    private val access: ActionAccess = ActionAccess.Unknown,
+    clock: Clock = Clock.System,
+    ages: Flow<Instant> = ageTicker(clock),
+    private val computation: CoroutineDispatcher = Dispatchers.Default,
+    scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+) : ViewModel(scope) {
+    private class Ui(
+        val draft: String? = null,
+        val sheet: ActionSheetModel? = null,
+        val message: ListMessage? = null,
+    )
+
+    private val prefs: StateFlow<ListPrefs?> =
+        observeListPrefs(args.cluster, args.kind).stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    /** A text filter that came with the route (palette `po /crash`). It is not saved until the user edits the filter. */
+    private val routeText = MutableStateFlow(args.filter as? ListFilter.Text)
+    private val hold = MutableStateFlow(false)
+    private val retries = MutableStateFlow(0)
+    private val ui = MutableStateFlow(Ui())
+    private val table = MutableStateFlow<ResourceTable?>(null)
+    private var heldKeys: List<String> = emptyList()
+
+    private val routeSelector: String? = (args.filter as? ListFilter.Label)?.selector
+
+    private val listStates: Flow<ListState> = combine(
+        prefs.filterNotNull().map { it.labelSelector }.distinctUntilChanged(),
+        retries,
+    ) { selector, _ ->
+        selector
+    }.flatMapLatest { selector ->
+        val labels = listOfNotNull(routeSelector, selector).joinToString(",").ifEmpty { null }
+        observeResourceList(args.cluster, ListQuery(args.kind, args.scope, Selectors(labels, args.fieldSelector), args.ownerUid))
+    }
+
+    private val core: Flow<ResourceListState> = combine(listStates, prefs.filterNotNull(), routeText, hold) { list, prefs, text, held ->
+        build(list, prefs, text, held)
+    }.flowOn(computation)
+
+    val state: StateFlow<ResourceListState> = combine(core, ui, ages) { core, ui, now ->
+        core.copy(now = now, sheet = ui.sheet, message = ui.message, filter = core.filter.copy(draft = ui.draft ?: core.filter.draft))
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), initialState())
+
+    fun onIntent(intent: ListIntent) {
+        when (intent) {
+            is ListIntent.FilterChanged -> filterChanged(intent.text)
+            ListIntent.FilterSubmitted -> submitFilter()
+            ListIntent.RemoveTextFilter -> {
+                routeText.value = null
+                ui.update { Ui("", it.sheet, it.message) }
+                savePrefs { it.copy(text = null) }
+            }
+            ListIntent.RemoveLabelFilter -> savePrefs { it.copy(labelSelector = null) }
+            is ListIntent.ToggleQuickFilter -> savePrefs { prefs ->
+                val filters = prefs.quickFilters
+                val quick = if (intent.filter in filters) filters - intent.filter else filters + intent.filter
+                prefs.copy(quickFilters = quick)
+            }
+            ListIntent.ClearFilters -> {
+                routeText.value = null
+                ui.update { Ui("", it.sheet, it.message) }
+                savePrefs { it.copy(text = null, labelSelector = null, quickFilters = emptySet()) }
+            }
+            is ListIntent.SortBy -> savePrefs { prefs ->
+                val current = prefs.sort
+                prefs.copy(sort = if (current.key == intent.key) current.copy(descending = !current.descending) else SortOrder(intent.key))
+            }
+            is ListIntent.Drill -> drill(intent.key)
+            is ListIntent.OpenDetail -> openDetail(intent.key, DetailTab.OVERVIEW)
+            is ListIntent.ShowActions -> showActions(intent.key)
+            ListIntent.DismissActions -> ui.update { Ui(it.draft, null, it.message) }
+            is ListIntent.Read -> {
+                ui.update { Ui(it.draft, null, it.message) }
+                when (intent.action) {
+                    ReadAction.DETAILS -> openDetail(intent.key, DetailTab.OVERVIEW)
+                    ReadAction.DRILL -> drill(intent.key)
+                    ReadAction.YAML -> openDetail(intent.key, DetailTab.YAML)
+                    ReadAction.EVENTS -> openDetail(intent.key, DetailTab.EVENTS)
+                }
+            }
+            ListIntent.NameCopied -> ui.update { Ui(it.draft, null, ListMessage.NameCopied) }
+            is ListIntent.HoldOrder -> hold.value = intent.held
+            ListIntent.Retry -> retries.update { it + 1 }
+            ListIntent.DismissMessage -> ui.update { Ui(it.draft, it.sheet, null) }
+        }
+    }
+
+    private fun initialState(): ResourceListState = ResourceListState(
+        kindLabel = args.kind.kind.lowercase(),
+        scope = args.scope,
+        filter = FilterModel(routeSelector = routeSelector, fieldSelector = args.fieldSelector),
+    )
+
+    private fun build(list: ListState, prefs: ListPrefs, routeText: ListFilter.Text?, held: Boolean): ResourceListState {
+        val (phase, shown, refreshing) = when (list) {
+            is ListState.Syncing -> Triple(ListPhase.Syncing, list.previous, list.previous != null)
+            is ListState.Ready -> Triple(ListPhase.Ready, list.table, false)
+            is ListState.Forbidden -> Triple(ListPhase.Forbidden(list.failure), null, false)
+            is ListState.Unreachable -> Triple(ListPhase.Unreachable(list.since, list.cause), list.stale, false)
+            is ListState.Failed -> Triple(ListPhase.Failed(list.failure), null, false)
+        }
+        table.value = shown
+        val text = routeText ?: prefs.text
+        val visible = shown?.let { RowView.apply(it, prefs.copy(text = text)) }.orEmpty()
+        var rows = shown?.let { RowModels.build(it, visible) }.orEmpty()
+        if (held) rows = RowOrder.hold(heldKeys, rows)
+        heldKeys = rows.map { it.key }
+        val type = shown?.type
+        return ResourceListState(
+            kindLabel = type?.plural ?: args.kind.kind.lowercase(),
+            scope = args.scope,
+            phase = phase,
+            refreshing = refreshing,
+            columns = shown?.let(RowModels::columns).orEmpty(),
+            rows = rows,
+            totalRows = shown?.rows?.size ?: 0,
+            sort = prefs.sort,
+            filter = FilterModel(
+                draft = text?.let { if (it.inverse) "!${it.pattern}" else it.pattern }.orEmpty(),
+                text = text?.pattern,
+                inverse = text?.inverse ?: false,
+                labelSelector = prefs.labelSelector,
+                routeSelector = routeSelector,
+                fieldSelector = args.fieldSelector,
+                quick = prefs.quickFilters,
+                failing = shown?.rows?.count { it.health.state == HealthState.FAILED } ?: 0,
+                warnings = shown?.rows?.count { it.health.state == HealthState.WARNING || it.health.state == HealthState.FAILED } ?: 0,
+            ),
+            drills = type?.let { DrillRules.hasInfoZone(DrillRules.resolve(it.group, it.kind, hasScaleSelector = it.hasScale)) } ?: false,
+        )
+    }
+
+    private fun filterChanged(text: String) {
+        ui.update { Ui(text, it.sheet, it.message) }
+        if (text.trimStart().startsWith(FilterModel.LABEL_PREFIX)) return
+        routeText.value = null
+        val inverse = text.startsWith("!")
+        val pattern = if (inverse) text.drop(1) else text
+        savePrefs { it.copy(text = pattern.takeIf { p -> p.isNotBlank() }?.let { p -> ListFilter.Text(p, inverse) }) }
+    }
+
+    private fun submitFilter() {
+        val draft = ui.value.draft ?: return
+        if (!draft.trimStart().startsWith(FilterModel.LABEL_PREFIX)) return
+        val selector = draft.trimStart().removePrefix(FilterModel.LABEL_PREFIX).trim()
+        if (selector.isEmpty()) return
+        ui.update { Ui("", it.sheet, it.message) }
+        savePrefs { it.copy(labelSelector = selector) }
+    }
+
+    private fun savePrefs(change: (ListPrefs) -> ListPrefs) {
+        val current = prefs.value ?: ListPrefs()
+        viewModelScope.launch { saveListPrefs(args.cluster, args.kind, change(current)) }
+    }
+
+    private fun drill(key: String) {
+        val shown = table.value ?: return
+        val row = shown.rows.firstOrNull { it.key.value == key } ?: return
+        viewModelScope.launch {
+            when (val resolved = resolveDrill(args.cluster, shown.type, row)) {
+                is Outcome.Failure -> ui.update { Ui(it.draft, it.sheet, ListMessage.DrillFailed(resolved.failure)) }
+                is Outcome.Success -> when (val resolution = resolved.value) {
+                    is DrillResolution.Navigate -> navigator.drill(Route.from(resolution.target))
+                    // The shell follows the browse context and replaces the list in place: no back stack entry.
+                    is DrillResolution.ChangeContext -> resolution.change.namespace?.let {
+                        switchNamespace(args.cluster, NamespaceTarget.To(it))
+                    }
+                }
+            }
+        }
+    }
+
+    private fun openDetail(key: String, tab: DetailTab) {
+        val row = table.value?.rows?.firstOrNull { it.key.value == key } ?: return
+        navigator.drill(Route.from(NavTarget.Detail(args.cluster, row.ref, tab)))
+    }
+
+    private fun showActions(key: String) {
+        val shown = table.value ?: return
+        val row = state.value.rows.firstOrNull { it.key == key } ?: return
+        val writes = WriteActions.of(shown.type)
+        ui.update {
+            Ui(
+                it.draft,
+                ActionSheetModel(row, args.clusterLabel, state.value.drills, writes.map { (verb, _) -> WriteActionModel(verb) }),
+                it.message,
+            )
+        }
+        viewModelScope.launch {
+            val answered = writes.map { (verb, query) ->
+                when (val answer = access.check(row.ref.namespace, query)) {
+                    is AccessAnswer.Denied -> WriteActionModel(verb, answer.missing.describe(), answer.missing.kubectl())
+                    AccessAnswer.Allowed, AccessAnswer.Unknown -> WriteActionModel(verb)
+                }
+            }
+            ui.update { current ->
+                if (current.sheet?.row?.key == key) Ui(current.draft, current.sheet.copy(writes = answered), current.message) else current
+            }
+        }
+    }
+
+    private companion object {
+        /** Keeps the watch through a rotation or a short trip to another app. */
+        const val STOP_TIMEOUT_MILLIS = 5_000L
+    }
+}
+
+/** Sort keys every kind has, offered in the sort menu next to the server columns. */
+internal val BuiltInSortKeys: List<SortKey> = listOf(SortKey.Name, SortKey.Age, SortKey.Health)
