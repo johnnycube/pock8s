@@ -42,6 +42,21 @@
     <string name="palette_section_objects">Objects</string>
     <string name="palette_section_pinned">Pinned</string>
     <string name="palette_section_recent">Recent</string>
+    <string name="palette_section_namespaces">Namespaces</string>
+    <string name="palette_section_clusters">Clusters</string>
+    <string name="palette_section_next">Add to the command</string>
+    <string name="palette_namespace_picker">Choose from all namespaces</string>
+    <string name="palette_current">current</string>
+    <string name="palette_part_context">On another cluster</string>
+    <string name="palette_part_filter">Filter by name</string>
+    <string name="palette_part_selector">Filter by labels</string>
+    <string name="palette_insert">Insert into command</string>
+    <string name="palette_insert_value">Insert %1$s into the command</string>
+
+    <!-- Why the namespace list is not the cluster's own. Typing a name always works. -->
+    <string name="palette_namespaces_loading">Loading the namespaces of this cluster…</string>
+    <string name="palette_namespaces_forbidden">Your access does not include listing namespaces. Type a name, or pick one used before.</string>
+    <string name="palette_namespaces_unavailable">The namespaces cannot be listed right now. Type a name, or pick one used before.</string>
     <string name="palette_pin">Pin %1$s</string>
     <string name="palette_unpin">Unpin %1$s</string>
     <string name="palette_run">Run</string>

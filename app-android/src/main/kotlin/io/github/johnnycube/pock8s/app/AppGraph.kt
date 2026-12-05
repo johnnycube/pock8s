@@ -65,6 +65,7 @@ import io.github.johnnycube.pock8s.domain.usecase.browse.ObserveBrowseContext
 import io.github.johnnycube.pock8s.domain.usecase.browse.ObserveHistory
 import io.github.johnnycube.pock8s.domain.usecase.browse.ObserveListPrefs
 import io.github.johnnycube.pock8s.domain.usecase.browse.ObserveNamespaces
+import io.github.johnnycube.pock8s.domain.usecase.browse.ObservePaletteSuggestions
 import io.github.johnnycube.pock8s.domain.usecase.browse.RecordPaletteCommand
 import io.github.johnnycube.pock8s.domain.usecase.browse.ResolveDrill
 import io.github.johnnycube.pock8s.domain.usecase.browse.ResolvePaletteCommand
@@ -156,6 +157,7 @@ interface AppGraph {
     @Provides
     fun providePaletteUseCases(
         resolve: ResolvePaletteCommand,
+        suggest: ObservePaletteSuggestions,
         observeBrowseContext: ObserveBrowseContext,
         observeClusters: ObserveClusters,
         observeKinds: ObserveKinds,
@@ -167,7 +169,7 @@ interface AppGraph {
         switchNamespace: SwitchNamespace,
         switchKind: SwitchKind,
     ): PaletteUseCases = PaletteUseCases(
-        resolve, observeBrowseContext, observeClusters, observeKinds, observeResourceList, observeHistory,
+        resolve, suggest, observeBrowseContext, observeClusters, observeKinds, observeResourceList, observeHistory,
         recordCommand, setFavourite, switchCluster, switchNamespace, switchKind,
     )
 

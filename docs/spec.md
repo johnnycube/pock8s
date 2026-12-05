@@ -116,6 +116,53 @@ The red edge and the lock mark a production cluster in read-only mode. The dock 
 - Name clashes: the core group wins, so no CRD short name or alias can take over `po` or `svc`. A clash between non-core kinds asks which one was meant. The qualified `plural.group` always works.
 - Verb arguments are parsed and bounded: `scale` takes 0 to 999 in ASCII digits, `pf` takes a port or `local:remote` from 1 to 65535.
 
+#### Completion
+
+The palette completes the word at the caret by its place in the grammar. Touch and keyboard get the same suggestions.
+
+- Slots:
+  - The first word is the kind slot: kinds and their aliases. A kind is completed with the shortest of its names that
+    extends the typed word and names that kind alone, so `dep` becomes `deployments`.
+  - The word after a complete kind is the namespace slot, unless it starts with `@`, `/` or `-l`. The word after `ns`
+    is one too. A cluster-scoped kind has no namespace slot.
+  - A word starting with `@` is the context slot, and so is the word after `ctx`.
+  - An empty word after a given namespace offers the parts still missing: `@`, `/` and `-l`.
+  - Nothing is suggested for verbs, plain search text, the filter (everything after `/`), a selector after `-l`, a
+    second namespace or a second context.
+  - The caret may stand anywhere. The whole word under it belongs to the slot, and `@context` may come before or
+    after the namespace.
+- Namespaces come from the target cluster: the `@context` of the line, else the active cluster.
+  - They match without regard to case: prefix first, then substring, then the typed characters in order as in k9s.
+    The matched characters are highlighted.
+  - With an empty word the current namespace and the recent ones come first, then favourites, then the rest.
+  - At most eight are shown, followed by `-A` and by a row that opens the full namespace picker with the rest of the
+    line applied.
+  - Names go through `UntrustedText`.
+- When the cluster cannot list its namespaces, forbidden or not reachable, the palette offers the namespaces it knows
+  without listing: the kubeconfig namespace, the current, previous, favourite and recent ones. A typed name still
+  runs, and a quiet line under the "Namespaces" header says why. While the list loads, the remembered names show at
+  once and a loading line follows after 400 ms.
+- Clusters for the context slot are matched by name and code and shown with their environment badge, the read-only
+  lock and "current". Completion inserts the name, or the code when the name has spaces or is not unique.
+- Top hit. When the namespace slot holds a word and the cluster listed its namespaces, the top hit is the line with
+  the best match, so Enter on `deploy kub` opens deployments in `kube-system`. The best cluster works the same in the
+  context slot. Three things stay as typed: a remembered name never replaces a partial word, a lone `-` (the previous
+  namespace) is kept, and plain text in the kind slot is a search.
+- Ghost text after the caret shows the rest of the best match, or of the highlighted row.
+- Acting and completing work the same on every suggestion row: kind, namespace, `-A`, cluster, recent and pinned
+  lines.
+  - A tap acts, and so does Enter. A kind opens its list in the current scope, a namespace runs the line with it, a
+    cluster switches to it, and a recent or pinned line runs.
+  - Completion inserts the row's word in place of the word at the caret and adds a space. The caret moves after it,
+    and the keyboard and the palette stay open with the next slot's suggestions. Several inputs complete:
+    - a long press, with haptic feedback and without also tapping, or a secondary click;
+    - the trailing insert arrow;
+    - the accessibility action "Insert into command";
+    - Tab, or the right arrow while ghost text shows.
+  - A grammar row (`@`, `/`, `-l`) inserts its token on a tap as well. Up and Down move through the rows.
+- Example: `:`, `dep`, long press on deployments (or Tab) gives `deployments ` and the namespaces of the cluster;
+  `kub`, then a tap on kube-system, opens deployments in kube-system.
+
 ### Lists and drill-down
 
 - A tap on a workload row drills straight to its pods, as Enter does in k9s. Pod leads to containers, container leads to logs.
@@ -663,6 +710,7 @@ The backlog has ten milestones, and each task is sized for one working session w
 | M3-1 | Design system and status vocabulary | Screenshot tests in light and dark at compact, medium and expanded width |
 | M3-2 | Adaptive navigation shell with cluster, namespace and kind switching: dock on phones and small tablets, rail and breadcrumb on large windows | UI test: each switch within two interactions at compact, medium and expanded width |
 | M3-3 | Command palette with kinds, aliases, objects, recents | `po`, `deploy` and a CRD short name resolve |
+| M3-3a | Palette completion by the word at the caret: namespaces after a kind, clusters after `@`, the parts that follow; a long press completes, a tap acts | `dep`, complete, `kub`, tap kube-system opens deployments in kube-system; without list permission typed names still run |
 | M3-4 | Generic resource list on Table data with live updates, sort, filter, two-target rows and action sheet | List reflects a change on the cluster within one second |
 | M3-5 | Generic detail from OpenAPI with conditions, relations, events | Detail renders for a Deployment and an unknown CRD, and sits beside the list on a tablet |
 | M3-6 | Event stream per cluster and namespace | Grouping and warning filter verified |

@@ -12,6 +12,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import io.github.johnnycube.pock8s.ui.resources.Res
@@ -25,12 +26,18 @@ private const val FSI = '⁨'
 /** Pop directional isolate: closes [FSI]. */
 private const val PDI = '⁩'
 
+/** First code point drawn from a surrogate pair, two chars wide in the raw string. */
+private const val SUPPLEMENTARY = 0x10000
+
 /**
  * The one renderer for strings from a cluster or a file (decision 0001). The value is isolated with FSI…PDI so a
  * right-to-left name cannot reorder the row around it, invisible and control characters show as `‹U+XXXX›` markers in
  * the accent tint, the length is capped with a visible count of what was cut, and the text is never a link.
  *
  * Screen readers and tests see the visible text without the isolation marks.
+ *
+ * [highlights] are ranges of [value] that matched a search, drawn in the accent colour and a heavier weight, so a match
+ * reads without colour alone. They index the raw string; an escaped character counts as its own width.
  */
 @Composable
 fun UntrustedText(
@@ -42,9 +49,10 @@ fun UntrustedText(
     maxLines: Int = 1,
     overflow: TextOverflow = TextOverflow.MiddleEllipsis,
     allowLineBreaks: Boolean = false,
+    highlights: List<IntRange> = emptyList(),
 ) {
     val untrusted = remember(value, maxLength, allowLineBreaks) { UntrustedString.of(value, maxLength, allowLineBreaks) }
-    UntrustedText(untrusted, modifier, style, color, maxLines, overflow)
+    UntrustedText(untrusted, modifier, style, color, maxLines, overflow, highlights)
 }
 
 @Composable
@@ -55,11 +63,15 @@ fun UntrustedText(
     color: Color = Color.Unspecified,
     maxLines: Int = 1,
     overflow: TextOverflow = TextOverflow.MiddleEllipsis,
+    highlights: List<IntRange> = emptyList(),
 ) {
     val colors = Pock8sTheme.colors
     val escapeStyle = Pock8sTheme.type.monoSmall.toSpanStyle().copy(color = colors.textMuted, background = colors.escapeBackground)
+    val highlightStyle = SpanStyle(color = colors.accent, fontWeight = FontWeight.SemiBold)
     val omittedText = if (value.omitted > 0) pluralStringResource(Res.plurals.untrusted_omitted, value.omitted, value.omitted) else null
-    val rendered = remember(value, escapeStyle, omittedText) { render(value, escapeStyle, omittedText) }
+    val rendered = remember(value, escapeStyle, omittedText, highlights, highlightStyle) {
+        render(value, escapeStyle, omittedText, highlights, highlightStyle)
+    }
     val spoken = value.visibleText + (omittedText?.let { " $it" } ?: "")
     Text(
         text = rendered,
@@ -72,12 +84,32 @@ fun UntrustedText(
     )
 }
 
-internal fun render(value: UntrustedString, escapeStyle: SpanStyle, omitted: String?): AnnotatedString = buildAnnotatedString {
+internal fun render(
+    value: UntrustedString,
+    escapeStyle: SpanStyle,
+    omitted: String?,
+    highlights: List<IntRange> = emptyList(),
+    highlightStyle: SpanStyle = SpanStyle(),
+): AnnotatedString = buildAnnotatedString {
     append(FSI)
+    // Position in the raw string, which the highlight ranges index; escapes draw longer than the character they stand for.
+    var raw = 0
     value.segments.forEach { segment ->
         when (segment) {
-            is UntrustedString.Segment.Plain -> append(segment.text)
-            is UntrustedString.Segment.Escaped -> withStyle(escapeStyle) { append("‹${segment.label}›") }
+            is UntrustedString.Segment.Plain -> {
+                val start = length
+                append(segment.text)
+                highlights.forEach { range ->
+                    val from = maxOf(range.first, raw)
+                    val to = minOf(range.last + 1, raw + segment.text.length)
+                    if (from < to) addStyle(highlightStyle, start + from - raw, start + to - raw)
+                }
+                raw += segment.text.length
+            }
+            is UntrustedString.Segment.Escaped -> {
+                withStyle(escapeStyle) { append("‹${segment.label}›") }
+                raw += if (segment.codePoint >= SUPPLEMENTARY) 2 else 1
+            }
         }
     }
     append(PDI)

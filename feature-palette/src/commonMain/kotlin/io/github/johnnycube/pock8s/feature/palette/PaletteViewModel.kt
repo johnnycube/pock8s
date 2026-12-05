@@ -18,11 +18,17 @@ import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.model.PickerHistory
 import io.github.johnnycube.pock8s.domain.model.ResourceRow
+import io.github.johnnycube.pock8s.domain.palette.PaletteEdit
 import io.github.johnnycube.pock8s.domain.usecase.browse.ClusterTarget
 import io.github.johnnycube.pock8s.domain.usecase.browse.KindTarget
 import io.github.johnnycube.pock8s.domain.usecase.browse.NamespaceTarget
 import io.github.johnnycube.pock8s.domain.usecase.browse.PaletteContext
 import io.github.johnnycube.pock8s.domain.usecase.browse.PaletteResolution
+import io.github.johnnycube.pock8s.domain.usecase.browse.PaletteSuggestions
+import io.github.johnnycube.pock8s.domain.usecase.browse.Picker
+import io.github.johnnycube.pock8s.domain.usecase.browse.SuggestionRequest
+import io.github.johnnycube.pock8s.domain.usecase.browse.SuggestionStatus
+import io.github.johnnycube.pock8s.ui.context.ContextSlot
 import io.github.johnnycube.pock8s.navigation.Navigator
 import io.github.johnnycube.pock8s.navigation.Route
 import kotlinx.coroutines.CoroutineScope
@@ -30,7 +36,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -43,6 +51,7 @@ import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.launch
 
 /**
@@ -51,8 +60,13 @@ import kotlinx.coroutines.launch
  * `kubectl` would make of them on that cluster. Enter runs the line through the same switch use cases as the chips;
  * nothing here decides or writes on its own, and write verbs only say they are not available in v0.1.
  *
- * App-scoped like the shell. The typed line lives in the [SavedStateHandle], and each opening carries the shell's
- * request id, so rotation keeps a half-typed line while a new opening starts from its prefill.
+ * While typing, `ObservePaletteSuggestions` offers what fits the word at the caret: kinds, the target cluster's
+ * namespaces, clusters, the parts that may follow. A tap on a suggestion runs the line with it; a completion (long-press,
+ * the insert arrow, Tab) puts it into the line and stays open for the next word. Where the namespaces are listed, the
+ * top row already runs the best match, so `deploy kub` Enter goes to `kube-system`.
+ *
+ * App-scoped like the shell. The typed line and its caret live in the [SavedStateHandle], and each opening carries the
+ * shell's request id, so rotation keeps a half-typed line while a new opening starts from its prefill.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class PaletteViewModel(
@@ -61,7 +75,9 @@ class PaletteViewModel(
     private val navigator: Navigator,
     scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
 ) : ViewModel(scope) {
-    private val input = savedState.getMutableStateFlow(KEY_INPUT, "")
+    private val line = MutableStateFlow(
+        savedState.get<String>(KEY_INPUT).orEmpty().let { text -> Line(text, savedState.get<Int>(KEY_CARET) ?: text.length) },
+    )
     private val effectChannel = Channel<PaletteEffect>(Channel.BUFFERED)
 
     /** One-off requests to the shell around the palette: close it, open a picker instead. */
@@ -93,37 +109,69 @@ class PaletteViewModel(
         PaletteContext(browse, catalog, clusters, selection = (stack.top as? Route.Detail)?.ref)
     }.shareIn(scope, sharing, replay = 1)
 
-    private val resolution: Flow<PaletteResolution> = combine(input, context) { line, context -> useCases.resolve(line, context) }
+    private val suggestions: Flow<PaletteSuggestions> = useCases.suggest(
+        combine(line, context) { line, context -> SuggestionRequest(line.text, line.caret, context) },
+    ).onStart { emit(PaletteSuggestions()) }.shareIn(scope, sharing, replay = 1)
+
+    /** The line, its suggestions and what the top row would do. Suggestions made for an older line are not used. */
+    private val current: Flow<Current> = combine(line, context, suggestions) { line, context, suggestions ->
+        val fresh = suggestions.takeIf { it.input == line.text && it.caret == line.caret } ?: PaletteSuggestions(line.text, line.caret)
+        val command = fresh.topHit ?: line.text
+        Current(line, context, fresh, command, useCases.resolve(command, context))
+    }.shareIn(scope, sharing, replay = 1)
+
+    /** The loading notice waits, so a list that arrives quickly never flashes it. */
+    private val notice: Flow<PaletteNotice?> = current.map { it.suggestions.status }.distinctUntilChanged().transformLatest { status ->
+        when (status) {
+            SuggestionStatus.READY -> emit(null)
+            SuggestionStatus.FORBIDDEN -> emit(PaletteNotice.FORBIDDEN)
+            SuggestionStatus.UNAVAILABLE -> emit(PaletteNotice.UNAVAILABLE)
+            SuggestionStatus.LOADING -> {
+                emit(null)
+                delay(LOADING_NOTICE_DELAY_MILLIS)
+                emit(PaletteNotice.LOADING)
+            }
+        }
+    }.onStart { emit(null) }
 
     /** Objects of the list in view, while the line is a name search. */
-    private val objects: Flow<List<ResourceRow>> = combine(resolution, browse, catalog) { resolution, browse, catalog ->
-        val text = (resolution as? PaletteResolution.Search)?.text
+    private val objects: Flow<List<ResourceRow>> = combine(current, browse, catalog) { current, browse, catalog ->
+        val text = (current.resolution as? PaletteResolution.Search)?.text
         if (text == null || text.length < MIN_SEARCH || browse == null) null else listQuery(browse, catalog)
     }.distinctUntilChanged().flatMapLatest { target ->
         target?.let { (cluster, query) -> useCases.observeResourceList(cluster, query).map(::rowsOf) } ?: flowOf(emptyList())
     }.onStart { emit(emptyList()) }
 
-    val state: StateFlow<PaletteState> = combine(
-        input,
-        resolution,
-        context,
-        history,
-        objects,
-    ) { line, resolution, context, history, objects ->
+    val state: StateFlow<PaletteState> = combine(current, history, objects, notice) { current, history, objects, notice ->
+        val context = current.context
         PaletteState(
-            input = line,
-            rows = PaletteRows.build(line, resolution, context.catalog, context.clusters, history, objects),
+            input = current.line.text,
+            caret = current.line.caret,
+            rows = PaletteRows.build(
+                current.line.text,
+                current.command,
+                current.resolution,
+                current.suggestions,
+                context.catalog,
+                context.clusters,
+                history,
+                objects,
+            ),
             kindsKnown = context.catalog != null,
+            accept = current.suggestions.accept,
+            ghost = current.suggestions.ghost,
+            notice = notice,
         )
-    }.stateIn(scope, sharing, PaletteState(input = input.value))
+    }.stateIn(scope, sharing, PaletteState(input = line.value.text, caret = line.value.caret))
 
     fun onIntent(intent: PaletteIntent) {
         when (intent) {
             is PaletteIntent.Open -> if (savedState.get<Long>(KEY_REQUEST) != intent.requestId) {
                 savedState[KEY_REQUEST] = intent.requestId
-                input.value = intent.prefill
+                setLine(intent.prefill, intent.prefill.length)
             }
-            is PaletteIntent.Type -> input.value = intent.input.take(MAX_INPUT)
+            is PaletteIntent.Type -> setLine(intent.input.take(MAX_INPUT), intent.caret)
+            is PaletteIntent.Complete -> (intent.row?.edit ?: state.value.accept.takeIf { intent.row == null })?.let(::edit)
             is PaletteIntent.Run -> viewModelScope.launch { run(intent.row) }
             is PaletteIntent.Pin -> viewModelScope.launch {
                 val cluster = activeCluster() ?: return@launch
@@ -133,15 +181,45 @@ class PaletteViewModel(
         }
     }
 
+    private fun setLine(text: String, caret: Int) {
+        val next = Line(text, caret.coerceIn(0, text.length))
+        line.value = next
+        savedState[KEY_INPUT] = next.text
+        savedState[KEY_CARET] = next.caret
+    }
+
+    private fun edit(edit: PaletteEdit) = setLine(edit.text.take(MAX_INPUT), edit.caret)
+
+    /** A tap acts: a suggestion runs the line it would make, so `deploy kub` and a tap on `kube-system` go there. */
     private suspend fun run(row: PaletteRow) {
         when (row) {
-            is PaletteRow.Object -> openObject(row.ref, record = input.value)
+            is PaletteRow.Object -> openObject(row.ref, record = line.value.text)
             is PaletteRow.Command -> runLine(row.input)
-            is PaletteRow.Kind -> runLine(row.input)
-            is PaletteRow.Choice -> runLine(row.input)
+            is PaletteRow.Kind -> runLine(row.edit.line)
+            is PaletteRow.Choice -> runLine(row.edit.line)
+            is PaletteRow.Namespace -> runLine(row.edit.line)
+            is PaletteRow.AllNamespaces -> runLine(row.edit.line)
+            is PaletteRow.Cluster -> runLine(row.edit.line)
+            // Nothing to run yet: the part needs its value first.
+            is PaletteRow.Grammar -> edit(row.edit)
+            is PaletteRow.NamespacePicker -> pickNamespace(row.line)
             is PaletteRow.Recent -> runLine(row.input)
             is PaletteRow.Pin -> runLine(row.input)
         }
+    }
+
+    /**
+     * The full picker lists the active cluster's namespaces and switches only the namespace, so the rest of the line
+     * (kind, `@context`) is applied first; the picker then completes it.
+     */
+    private suspend fun pickNamespace(line: String) {
+        when (val resolution = useCases.resolve(line, context.first())) {
+            is PaletteResolution.ChangeContext -> if (!apply(resolution.change, resolution.filter)) return
+            is PaletteResolution.OpenPicker -> if (resolution.picker != Picker.NAMESPACE) return
+            else -> return
+        }
+        setLine("", 0)
+        effectChannel.send(PaletteEffect.OpenPicker(ContextSlot.NAMESPACE))
     }
 
     /** Resolves [line] again at the moment it runs: the rows on screen may be one keystroke old. */
@@ -213,7 +291,7 @@ class PaletteViewModel(
     }
 
     private suspend fun finish() {
-        input.value = ""
+        setLine("", 0)
         effectChannel.send(PaletteEffect.Close)
     }
 
@@ -231,11 +309,26 @@ class PaletteViewModel(
         is ListState.Forbidden, is ListState.Failed -> emptyList()
     }
 
-    private companion object {
-        const val STOP_TIMEOUT_MILLIS = 5_000L
-        const val MIN_SEARCH = 2
-        const val MAX_INPUT = 512
-        const val KEY_INPUT = "palette.input"
-        const val KEY_REQUEST = "palette.request"
+    private data class Line(val text: String, val caret: Int)
+
+    private class Current(
+        val line: Line,
+        val context: PaletteContext,
+        val suggestions: PaletteSuggestions,
+        /** What the top row runs: the typed line, or the line with the best listed match filled in. */
+        val command: String,
+        val resolution: PaletteResolution,
+    )
+
+    companion object {
+        /** How long the namespace list may take before the palette says it is loading. */
+        const val LOADING_NOTICE_DELAY_MILLIS: Long = 400L
+
+        private const val STOP_TIMEOUT_MILLIS = 5_000L
+        private const val MIN_SEARCH = 2
+        private const val MAX_INPUT = 512
+        private const val KEY_INPUT = "palette.input"
+        private const val KEY_CARET = "palette.caret"
+        private const val KEY_REQUEST = "palette.request"
     }
 }

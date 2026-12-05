@@ -1,6 +1,7 @@
 package io.github.johnnycube.pock8s.feature.palette
 
 import androidx.lifecycle.SavedStateHandle
+import io.github.johnnycube.pock8s.domain.model.ClusterConfig
 import io.github.johnnycube.pock8s.domain.model.ClusterSelection
 import io.github.johnnycube.pock8s.domain.model.Environment
 import io.github.johnnycube.pock8s.domain.model.KindCatalog
@@ -16,6 +17,8 @@ import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.TestTime
 import io.github.johnnycube.pock8s.domain.usecase.browse.ObserveBrowseContext
 import io.github.johnnycube.pock8s.domain.usecase.browse.ObserveHistory
+import io.github.johnnycube.pock8s.domain.usecase.browse.ObserveNamespaces
+import io.github.johnnycube.pock8s.domain.usecase.browse.ObservePaletteSuggestions
 import io.github.johnnycube.pock8s.domain.usecase.browse.RecordPaletteCommand
 import io.github.johnnycube.pock8s.domain.usecase.browse.ResolvePaletteCommand
 import io.github.johnnycube.pock8s.domain.usecase.browse.SetFavourite
@@ -33,7 +36,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-/** The palette over the domain-testing fakes: two clusters, the fixture catalog with its CRD, pods in `default`. */
+/**
+ * The palette over the domain-testing fakes: two clusters, the fixture catalog with its CRD, pods in `default`, and
+ * namespace listings on both clusters.
+ */
 class PaletteHarness(catalog: KindCatalog = Fixtures.catalog) {
     val lab = Fixtures.cluster(writePolicy = WritePolicy.OPEN, defaultNamespace = "default")
     val prod = Fixtures.cluster(
@@ -50,6 +56,7 @@ class PaletteHarness(catalog: KindCatalog = Fixtures.catalog) {
 
     val useCases = PaletteUseCases(
         resolve = ResolvePaletteCommand(),
+        suggest = ObservePaletteSuggestions(sessions, repository, navigation),
         observeBrowseContext = ObserveBrowseContext(repository, navigation),
         observeClusters = ObserveClusters(repository),
         observeKinds = ObserveKinds(sessions),
@@ -68,6 +75,8 @@ class PaletteHarness(catalog: KindCatalog = Fixtures.catalog) {
             session.discovery.ready(catalog)
             listOf("default", "kube-system", "shop").forEach { session.access.rules[it] = ALL_READ }
         }
+        namespaces(lab).value = ListState.Ready(Fixtures.namespaceTable("default", "kube-public", "kube-system", "shop"))
+        namespaces(prod).value = ListState.Ready(Fixtures.namespaceTable("kube-system", "prod-apps"))
         sessions.session(lab.id).resources.table(Fixtures.pods.groupKind, NamespaceScope.Named("default")).value = ListState.Ready(
             Fixtures.podTable(
                 Fixtures.podRow("api-7d9f8-x2k4q", namespace = "default"),
@@ -76,6 +85,10 @@ class PaletteHarness(catalog: KindCatalog = Fixtures.catalog) {
             ),
         )
     }
+
+    /** The namespace listing of [cluster]; `Ready` with a few names unless a test changes it. */
+    fun namespaces(cluster: ClusterConfig): MutableStateFlow<ListState> =
+        sessions.session(cluster.id).resources.table(ObserveNamespaces.NAMESPACES.groupKind, NamespaceScope.ClusterWide)
 
     fun viewModel(scope: CoroutineScope, savedState: SavedStateHandle = SavedStateHandle()): PaletteViewModel =
         PaletteViewModel(savedState, useCases, navigator, scope)

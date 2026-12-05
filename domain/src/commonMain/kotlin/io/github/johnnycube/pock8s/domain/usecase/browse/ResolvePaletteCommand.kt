@@ -165,8 +165,9 @@ class ResolvePaletteCommand {
         return PaletteResolution.Navigate(NavTarget.Detail(cluster, selection, tab))
     }
 
-    /** By exact name first, then by code, both ignoring case. */
-    private fun findCluster(name: String, clusters: List<ClusterConfig>): ClusterConfig? =
-        clusters.firstOrNull { it.name.equals(name, ignoreCase = true) }
-            ?: clusters.firstOrNull { it.profile.code.equals(name, ignoreCase = true) }
+    private fun findCluster(name: String, clusters: List<ClusterConfig>): ClusterConfig? = clusters.byNameOrCode(name)
 }
+
+/** How `@context` and `ctx` find a cluster: by exact name first, then by code, both ignoring case. */
+internal fun List<ClusterConfig>.byNameOrCode(name: String): ClusterConfig? =
+    firstOrNull { it.name.equals(name, ignoreCase = true) } ?: firstOrNull { it.profile.code.equals(name, ignoreCase = true) }

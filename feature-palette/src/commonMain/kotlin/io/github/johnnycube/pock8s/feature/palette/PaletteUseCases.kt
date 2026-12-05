@@ -2,6 +2,7 @@ package io.github.johnnycube.pock8s.feature.palette
 
 import io.github.johnnycube.pock8s.domain.usecase.browse.ObserveBrowseContext
 import io.github.johnnycube.pock8s.domain.usecase.browse.ObserveHistory
+import io.github.johnnycube.pock8s.domain.usecase.browse.ObservePaletteSuggestions
 import io.github.johnnycube.pock8s.domain.usecase.browse.RecordPaletteCommand
 import io.github.johnnycube.pock8s.domain.usecase.browse.ResolvePaletteCommand
 import io.github.johnnycube.pock8s.domain.usecase.browse.SetFavourite
@@ -13,11 +14,13 @@ import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveKinds
 import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveResourceList
 
 /**
- * The use cases behind the palette. Resolution is the domain's ([ResolvePaletteCommand]); the palette only shows what a
- * line would do, offers completions and runs the result through the same switch use cases as the chips.
+ * The use cases behind the palette. Resolution is the domain's ([ResolvePaletteCommand]), and so are the suggestions for
+ * the word at the caret ([ObservePaletteSuggestions]); the palette only shows what a line would do and runs the result
+ * through the same switch use cases as the chips.
  */
 class PaletteUseCases(
     val resolve: ResolvePaletteCommand,
+    val suggest: ObservePaletteSuggestions,
     val observeBrowseContext: ObserveBrowseContext,
     val observeClusters: ObserveClusters,
     val observeKinds: ObserveKinds,

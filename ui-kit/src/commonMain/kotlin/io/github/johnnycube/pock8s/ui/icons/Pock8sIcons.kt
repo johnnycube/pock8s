@@ -54,6 +54,9 @@ object Pock8sIcons {
     }
     val Blocked: ImageVector by lazy { outline("blocked", "M12 4 A8 8 0 1 0 12 20 A8 8 0 1 0 12 4 Z", "M6.4 6.4 L17.6 17.6") }
 
+    /** The search-suggestion arrow, pointing up into the field: puts a suggestion into the input to continue from there. */
+    val InsertIntoField: ImageVector by lazy { outline("insert-into-field", "M17.5 17.5 L7 7", "M7 14.5 V7 H14.5") }
+
     private const val STAR = "M12 3.5 L14.6 9 L20.5 9.6 L16 13.6 L17.3 19.5 L12 16.5 L6.7 19.5 L8 13.6 L3.5 9.6 L9.4 9 Z"
 
     private fun outline(name: String, vararg paths: String): ImageVector = build(name) { builder ->

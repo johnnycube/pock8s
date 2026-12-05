@@ -1,7 +1,9 @@
 package io.github.johnnycube.pock8s.feature.palette
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.rememberScrollState
@@ -43,28 +46,53 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.OffsetMapping
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.input.TransformedText
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import io.github.johnnycube.pock8s.domain.palette.GrammarPart
 import io.github.johnnycube.pock8s.feature.palette.resources.Res
+import io.github.johnnycube.pock8s.feature.palette.resources.palette_all_namespaces
+import io.github.johnnycube.pock8s.feature.palette.resources.palette_current
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_empty
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_footer_close
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_footer_complete
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_footer_run
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_hint
+import io.github.johnnycube.pock8s.feature.palette.resources.palette_insert
+import io.github.johnnycube.pock8s.feature.palette.resources.palette_insert_value
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_key_close
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_key_complete
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_key_run
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_kinds_loading
+import io.github.johnnycube.pock8s.feature.palette.resources.palette_namespace_picker
+import io.github.johnnycube.pock8s.feature.palette.resources.palette_namespaces_forbidden
+import io.github.johnnycube.pock8s.feature.palette.resources.palette_namespaces_loading
+import io.github.johnnycube.pock8s.feature.palette.resources.palette_namespaces_unavailable
+import io.github.johnnycube.pock8s.feature.palette.resources.palette_part_context
+import io.github.johnnycube.pock8s.feature.palette.resources.palette_part_filter
+import io.github.johnnycube.pock8s.feature.palette.resources.palette_part_selector
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_pin
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_section_choices
+import io.github.johnnycube.pock8s.feature.palette.resources.palette_section_clusters
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_section_kinds
+import io.github.johnnycube.pock8s.feature.palette.resources.palette_section_namespaces
+import io.github.johnnycube.pock8s.feature.palette.resources.palette_section_next
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_section_objects
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_section_pinned
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_section_recent
@@ -77,7 +105,9 @@ import io.github.johnnycube.pock8s.feature.palette.resources.palette_token_names
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_unpin
 import io.github.johnnycube.pock8s.ui.chips.IconAction
 import io.github.johnnycube.pock8s.ui.chips.TokenKey
+import io.github.johnnycube.pock8s.ui.environment.EnvironmentSwatch
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
+import io.github.johnnycube.pock8s.ui.input.onSecondaryClick
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
 import io.github.johnnycube.pock8s.ui.overlay.Overlay
@@ -91,10 +121,15 @@ import org.jetbrains.compose.resources.stringResource
 
 private const val HIGHLIGHT_ALPHA = 0.14f
 
+/** The token of the all-namespaces row: the grammar's own word, not text to translate. */
+private const val ALL_NAMESPACES = "-A"
+
 object PaletteTags {
     const val INPUT = "palette-input"
     const val LIST = "palette-list"
+    const val NOTICE = "palette-notice"
     fun row(row: PaletteRow): String = "palette-row-${row.key}"
+    fun insert(row: PaletteRow): String = "palette-insert-${row.key}"
     fun token(token: String): String = "palette-token-$token"
 }
 
@@ -103,8 +138,12 @@ object PaletteTags {
  * keyboard and the thumb, and a row of grammar tokens above it so `@`, `-A` or `/` is one tap rather than a hunt on a
  * phone keyboard. Expanded windows show a dialog under the top edge with the input first, as in desktop tools.
  *
- * It opens with the keyboard up (spec, open question answered: chips open without it, the palette with it). Enter runs
- * the highlighted row, the arrows move the highlight, Tab completes a kind or a past line, Esc closes.
+ * It opens with the keyboard up (spec, open question answered: chips open without it, the palette with it), and the
+ * list stays reachable above the keyboard. A tap on a row acts, Enter does the same for the highlighted row. A row that
+ * completes (a kind, a namespace, a cluster, a past line) also has a trailing insert arrow; long-press, a right click,
+ * the arrow, its accessibility action and Tab put it into the line instead and keep the palette open for the next
+ * word. The best completion shows as ghost text after the caret, Tab or the right arrow takes it, the arrows move the
+ * highlight, Esc closes.
  */
 @Composable
 fun PaletteScreen(state: PaletteState, onIntent: (PaletteIntent) -> Unit, modifier: Modifier = Modifier) {
@@ -115,6 +154,13 @@ fun PaletteScreen(state: PaletteState, onIntent: (PaletteIntent) -> Unit, modifi
     var moved by rememberSaveable(state.input) { mutableIntStateOf(-1) }
     val highlight = if (moved >= 0) moved else rows.indexOfFirst { it !is PaletteRow.Command || it.runnable }.coerceAtLeast(0)
     val selected = rows.getOrNull(highlight.coerceAtMost(rows.lastIndex))
+    // Tab takes the highlighted row when it completes, else the best match; the ghost text shows which one.
+    val target = selected?.takeIf { it.edit != null }
+    val ghost = when {
+        target != null -> target.ghost
+        selected == null || selected is PaletteRow.Command -> state.ghost
+        else -> null
+    }
     Overlay(
         title = stringResource(Res.string.palette_title),
         placement = placement,
@@ -126,10 +172,12 @@ fun PaletteScreen(state: PaletteState, onIntent: (PaletteIntent) -> Unit, modifi
         val input = @Composable {
             CommandInput(
                 text = state.input,
-                onChange = { onIntent(PaletteIntent.Type(it)) },
+                caret = state.caret,
+                ghost = ghost,
+                onChange = { text, caret -> onIntent(PaletteIntent.Type(text, caret)) },
                 onRun = { selected?.let { onIntent(PaletteIntent.Run(it)) } },
                 onMove = { delta -> if (rows.isNotEmpty()) moved = (highlight + delta).coerceIn(0, rows.lastIndex) },
-                onComplete = { completion(selected)?.let { onIntent(PaletteIntent.Type(it)) } },
+                onComplete = { onIntent(PaletteIntent.Complete(target)) },
                 onClose = { onIntent(PaletteIntent.Close) },
             )
         }
@@ -146,11 +194,11 @@ fun PaletteScreen(state: PaletteState, onIntent: (PaletteIntent) -> Unit, modifi
             reverseLayout = placement.growsUpward,
             contentPadding = PaddingValues(vertical = 6.dp),
         ) {
-            sections(rows, selected, placement.growsUpward, onIntent)
+            sections(rows, selected, state.notice, placement.growsUpward, onIntent)
         }
         if (placement.growsUpward) {
             HorizontalDivider(color = Pock8sTheme.colors.line)
-            Tokens(state.input) { onIntent(PaletteIntent.Type(it)) }
+            Tokens(state.input, state.caret) { text, caret -> onIntent(PaletteIntent.Type(text, caret)) }
             input()
         } else {
             Footer()
@@ -158,13 +206,47 @@ fun PaletteScreen(state: PaletteState, onIntent: (PaletteIntent) -> Unit, modifi
     }
 }
 
-/** Groups rows under headers, in the order [PaletteRows] built them; sheets stack them upward from the input. */
-private fun LazyListScope.sections(rows: List<PaletteRow>, selected: PaletteRow?, upward: Boolean, onIntent: (PaletteIntent) -> Unit) {
-    val groups = rows.groupBy { it::class }.entries.toList()
-    groups.forEach { (_, members) ->
-        val header = headerOf(members.first())
+private enum class Section(val header: StringResource?) {
+    TOP(null),
+    CHOICES(Res.string.palette_section_choices),
+    KINDS(Res.string.palette_section_kinds),
+    NAMESPACES(Res.string.palette_section_namespaces),
+    CLUSTERS(Res.string.palette_section_clusters),
+    NEXT(Res.string.palette_section_next),
+    OBJECTS(Res.string.palette_section_objects),
+    PINNED(Res.string.palette_section_pinned),
+    RECENT(Res.string.palette_section_recent),
+}
+
+private fun sectionOf(row: PaletteRow): Section = when (row) {
+    is PaletteRow.Command -> Section.TOP
+    is PaletteRow.Choice -> Section.CHOICES
+    is PaletteRow.Kind -> Section.KINDS
+    is PaletteRow.Namespace, is PaletteRow.AllNamespaces, is PaletteRow.NamespacePicker -> Section.NAMESPACES
+    is PaletteRow.Cluster -> Section.CLUSTERS
+    is PaletteRow.Grammar -> Section.NEXT
+    is PaletteRow.Object -> Section.OBJECTS
+    is PaletteRow.Pin -> Section.PINNED
+    is PaletteRow.Recent -> Section.RECENT
+}
+
+/**
+ * Groups rows under headers, in the order [PaletteRows] built them; sheets stack them upward from the input. The
+ * namespace header carries the [notice] when the list is not the cluster's own.
+ */
+private fun LazyListScope.sections(
+    rows: List<PaletteRow>,
+    selected: PaletteRow?,
+    notice: PaletteNotice?,
+    upward: Boolean,
+    onIntent: (PaletteIntent) -> Unit,
+) {
+    rows.groupBy(::sectionOf).forEach { (section, members) ->
         val headerItem: LazyListScope.() -> Unit = {
-            if (header != null) item(key = "header-${members.first()::class.simpleName}") { SectionHeader(header) }
+            val header = section.header
+            if (header != null) {
+                item(key = "header-$section") { SectionHeader(header, notice.takeIf { section == Section.NAMESPACES }) }
+            }
         }
         if (!upward) headerItem()
         // Within a group the most relevant row sits nearest the input: lowest in a sheet, highest in a dialog.
@@ -175,38 +257,39 @@ private fun LazyListScope.sections(rows: List<PaletteRow>, selected: PaletteRow?
     }
 }
 
-private fun headerOf(row: PaletteRow) = when (row) {
-    is PaletteRow.Command -> null
-    is PaletteRow.Choice -> Res.string.palette_section_choices
-    is PaletteRow.Kind -> Res.string.palette_section_kinds
-    is PaletteRow.Object -> Res.string.palette_section_objects
-    is PaletteRow.Pin -> Res.string.palette_section_pinned
-    is PaletteRow.Recent -> Res.string.palette_section_recent
-}
-
-/** What Tab puts in the input: the row's line and a space, ready for the next word. */
-private fun completion(row: PaletteRow?): String? = when (row) {
-    is PaletteRow.Kind -> row.input + " "
-    is PaletteRow.Choice -> row.input + " "
-    is PaletteRow.Recent -> row.input
-    is PaletteRow.Pin -> row.input
-    else -> null
-}
-
 @Composable
-private fun SectionHeader(text: StringResource) {
-    Text(
-        stringResource(text),
-        style = MaterialTheme.typography.labelMedium,
-        color = Pock8sTheme.colors.textMuted,
-        modifier = Modifier.padding(start = 20.dp, top = 10.dp, bottom = 2.dp).semantics { heading() },
-    )
+private fun SectionHeader(text: StringResource, notice: PaletteNotice?) {
+    Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 2.dp)) {
+        Text(
+            stringResource(text),
+            style = MaterialTheme.typography.labelMedium,
+            color = Pock8sTheme.colors.textMuted,
+            modifier = Modifier.semantics { heading() },
+        )
+        if (notice != null) {
+            Text(
+                stringResource(
+                    when (notice) {
+                        PaletteNotice.LOADING -> Res.string.palette_namespaces_loading
+                        PaletteNotice.FORBIDDEN -> Res.string.palette_namespaces_forbidden
+                        PaletteNotice.UNAVAILABLE -> Res.string.palette_namespaces_unavailable
+                    },
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = Pock8sTheme.colors.textMuted,
+                modifier = Modifier.padding(top = 2.dp).testTag(PaletteTags.NOTICE),
+            )
+        }
+    }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun PaletteRowItem(row: PaletteRow, highlighted: Boolean, onIntent: (PaletteIntent) -> Unit) {
     val colors = Pock8sTheme.colors
     val enabled = (row as? PaletteRow.Command)?.runnable ?: true
+    val insertLabel = stringResource(Res.string.palette_insert)
+    val complete: (() -> Unit)? = if (row.edit != null) ({ onIntent(PaletteIntent.Complete(row)) }) else null
     Row(
         Modifier
             .fillMaxWidth()
@@ -214,20 +297,67 @@ private fun PaletteRowItem(row: PaletteRow, highlighted: Boolean, onIntent: (Pal
             .testTag(PaletteTags.row(row))
             // Enter runs this row: a tint of the accent, plus the selected state for screen readers.
             .background(if (highlighted) colors.accent.copy(alpha = HIGHLIGHT_ALPHA) else Color.Transparent)
-            .semantics(mergeDescendants = true) { selected = highlighted }
-            .clickable(enabled = enabled, role = Role.Button) { onIntent(PaletteIntent.Run(row)) }
+            .semantics(mergeDescendants = true) {
+                selected = highlighted
+                if (complete != null) {
+                    customActions = listOf(
+                        CustomAccessibilityAction(insertLabel) {
+                            complete()
+                            true
+                        },
+                    )
+                }
+            }
+            // Long-press gives the LongPress haptic and gives way to a scroll that starts first.
+            .combinedClickable(
+                enabled = enabled,
+                role = Role.Button,
+                onLongClickLabel = insertLabel.takeIf { complete != null },
+                onLongClick = complete,
+                onClick = { onIntent(PaletteIntent.Run(row)) },
+            )
+            .then(if (complete != null) Modifier.onSecondaryClick(complete) else Modifier)
             .padding(start = 20.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         PaletteRowContent(row, Modifier.weight(1f))
-        when (row) {
-            is PaletteRow.Command -> if (row.runnable) PinToggle(row.input, row.pinned, onIntent)
-            is PaletteRow.Recent -> PinToggle(row.input, row.pinned, onIntent)
-            is PaletteRow.Pin -> PinToggle(row.input, pinned = true, onIntent)
-            else -> Box(Modifier.size(Dimensions.MinTouchTarget))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            when (row) {
+                is PaletteRow.Command -> if (row.runnable) PinToggle(row.input, row.pinned, onIntent) else NoAction()
+                is PaletteRow.Recent -> {
+                    PinToggle(row.input, row.pinned, onIntent)
+                    InsertButton(row.input, row, onIntent)
+                }
+                is PaletteRow.Pin -> {
+                    PinToggle(row.input, pinned = true, onIntent)
+                    InsertButton(row.input, row, onIntent)
+                }
+                is PaletteRow.Kind -> InsertButton(row.plural, row, onIntent)
+                is PaletteRow.Choice -> InsertButton(row.qualifiedName, row, onIntent)
+                is PaletteRow.Namespace -> InsertButton(row.name, row, onIntent)
+                is PaletteRow.AllNamespaces -> InsertButton(ALL_NAMESPACES, row, onIntent)
+                is PaletteRow.Cluster -> InsertButton(row.cluster.name, row, onIntent)
+                // A tap on a grammar row already inserts; objects and the picker have nothing to insert.
+                is PaletteRow.Grammar, is PaletteRow.Object, is PaletteRow.NamespacePicker -> NoAction()
+            }
         }
     }
+}
+
+@Composable
+private fun NoAction() = Box(Modifier.size(Dimensions.MinTouchTarget))
+
+/** The visible twin of long-press: no completion is reachable by a hidden gesture only. */
+@Composable
+private fun InsertButton(value: String, row: PaletteRow, onIntent: (PaletteIntent) -> Unit) {
+    IconAction(
+        Pock8sIcons.InsertIntoField,
+        stringResource(Res.string.palette_insert_value, value),
+        onClick = { onIntent(PaletteIntent.Complete(row)) },
+        tint = Pock8sTheme.colors.textMuted,
+        modifier = Modifier.testTag(PaletteTags.insert(row)),
+    )
 }
 
 @Composable
@@ -250,7 +380,7 @@ private fun PaletteRowContent(row: PaletteRow, modifier: Modifier) {
             }
             is PaletteRow.Kind -> {
                 Icon(Pock8sIcons.Kind, contentDescription = null, tint = colors.textMuted, modifier = Modifier.size(20.dp))
-                Text(row.plural, style = type.mono)
+                UntrustedText(row.plural, style = type.mono, highlights = row.match?.ranges.orEmpty())
                 if (row.shortNames.isNotEmpty()) Text(row.shortNames.joinToString(" "), style = type.monoSmall, color = colors.accent)
                 Box(Modifier.weight(1f))
                 if (row.group.isNotEmpty()) UntrustedText(row.group, style = type.monoSmall, color = colors.textMuted)
@@ -258,6 +388,56 @@ private fun PaletteRowContent(row: PaletteRow, modifier: Modifier) {
             is PaletteRow.Choice -> {
                 Icon(Pock8sIcons.Kind, contentDescription = null, tint = colors.accent, modifier = Modifier.size(20.dp))
                 UntrustedText(row.qualifiedName, style = type.mono)
+            }
+            is PaletteRow.Namespace -> {
+                Icon(Pock8sIcons.Namespace, contentDescription = null, tint = colors.textMuted, modifier = Modifier.size(20.dp))
+                UntrustedText(row.name, style = type.mono, highlights = row.match.ranges, modifier = Modifier.weight(1f, fill = false))
+                if (row.current) CurrentTag()
+            }
+            is PaletteRow.AllNamespaces -> {
+                Icon(Pock8sIcons.Namespace, contentDescription = null, tint = colors.textMuted, modifier = Modifier.size(20.dp))
+                Text(ALL_NAMESPACES, style = type.mono, color = colors.accent)
+                val all = stringResource(Res.string.palette_all_namespaces)
+                Text(all, style = MaterialTheme.typography.bodyMedium, color = colors.textMuted)
+                if (row.current) CurrentTag()
+            }
+            is PaletteRow.NamespacePicker -> {
+                Icon(Pock8sIcons.ChevronRight, contentDescription = null, tint = colors.accent, modifier = Modifier.size(20.dp))
+                Text(stringResource(Res.string.palette_namespace_picker), style = MaterialTheme.typography.bodyMedium)
+            }
+            is PaletteRow.Cluster -> {
+                EnvironmentSwatch(row.cluster.environment, size = 10.dp)
+                Text(highlighted(row.cluster.code, row.codeMatch?.ranges.orEmpty()), style = type.code, modifier = Modifier.width(44.dp))
+                UntrustedText(
+                    row.cluster.name,
+                    style = type.mono,
+                    highlights = row.nameMatch?.ranges.orEmpty(),
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (row.cluster.readOnly) {
+                    Icon(Pock8sIcons.Lock, contentDescription = null, tint = colors.textMuted, modifier = Modifier.size(16.dp))
+                }
+                if (row.active) CurrentTag()
+            }
+            is PaletteRow.Grammar -> {
+                Text(
+                    row.part.token,
+                    style = type.monoSmall,
+                    modifier = Modifier
+                        .border(1.dp, colors.line, RoundedCornerShape(8.dp))
+                        .background(colors.raised, RoundedCornerShape(8.dp))
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                )
+                Text(
+                    stringResource(
+                        when (row.part) {
+                            GrammarPart.CONTEXT -> Res.string.palette_part_context
+                            GrammarPart.FILTER -> Res.string.palette_part_filter
+                            GrammarPart.SELECTOR -> Res.string.palette_part_selector
+                        },
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
             }
             is PaletteRow.Object -> {
                 StatusGlyph(row.health, size = 18.dp)
@@ -279,6 +459,26 @@ private fun PaletteRowContent(row: PaletteRow, modifier: Modifier) {
     }
 }
 
+/** The cluster code is the user's own, checked to `[A-Z0-9]{2,4}`, so it needs no untrusted rendering. */
+@Composable
+private fun highlighted(text: String, ranges: List<IntRange>): AnnotatedString {
+    val accent = Pock8sTheme.colors.accent
+    return remember(text, ranges, accent) {
+        buildAnnotatedString {
+            append(text)
+            ranges.forEach { range ->
+                val end = minOf(range.last + 1, text.length)
+                if (range.first < end) addStyle(SpanStyle(color = accent, fontWeight = FontWeight.SemiBold), range.first, end)
+            }
+        }
+    }
+}
+
+@Composable
+private fun CurrentTag() {
+    Text(stringResource(Res.string.palette_current), style = MaterialTheme.typography.labelSmall, color = Pock8sTheme.colors.textMuted)
+}
+
 @Composable
 private fun PinToggle(line: String, pinned: Boolean, onIntent: (PaletteIntent) -> Unit) {
     IconAction(
@@ -292,7 +492,9 @@ private fun PinToggle(line: String, pinned: Boolean, onIntent: (PaletteIntent) -
 @Composable
 private fun CommandInput(
     text: String,
-    onChange: (String) -> Unit,
+    caret: Int,
+    ghost: String?,
+    onChange: (String, Int) -> Unit,
     onRun: () -> Unit,
     onMove: (Int) -> Unit,
     onComplete: () -> Unit,
@@ -300,10 +502,16 @@ private fun CommandInput(
 ) {
     val colors = Pock8sTheme.colors
     val focus = remember { FocusRequester() }
-    // The field owns its selection; the ViewModel owns the text. A text set from outside (Tab, a token) moves the cursor
-    // to the end.
-    var field by remember { mutableStateOf(TextFieldValue(text, TextRange(text.length))) }
-    if (field.text != text) field = TextFieldValue(text, TextRange(text.length))
+    // The field owns its selection and composition while typing; the ViewModel owns text and caret. The field takes the
+    // ViewModel's values only when those change (a completion, a token), never because they lag a keystroke behind.
+    var field by remember { mutableStateOf(TextFieldValue(text, TextRange(caret))) }
+    var applied by remember { mutableStateOf(text to caret) }
+    if (applied != (text to caret)) {
+        applied = text to caret
+        if (field.text != text || field.selection.end != caret) field = TextFieldValue(text, TextRange(caret))
+    }
+    val showGhost = !ghost.isNullOrEmpty() && field.selection.collapsed && field.selection.end == caret && field.text == text
+    val ghostStyle = SpanStyle(color = colors.textMuted)
     val hint = stringResource(Res.string.palette_hint)
     Row(
         Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(horizontal = 20.dp),
@@ -317,13 +525,14 @@ private fun CommandInput(
                 value = field,
                 onValueChange = {
                     field = it
-                    onChange(it.text)
+                    onChange(it.text, it.selection.end)
                 },
                 singleLine = true,
                 textStyle = Pock8sTheme.type.command.copy(color = colors.text),
                 cursorBrush = SolidColor(colors.accent),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go, autoCorrectEnabled = false),
                 keyboardActions = KeyboardActions(onGo = { onRun() }),
+                visualTransformation = if (showGhost) GhostText(ghost.orEmpty(), caret, ghostStyle) else VisualTransformation.None,
                 modifier = Modifier
                     .fillMaxWidth()
                     .focusRequester(focus)
@@ -336,6 +545,8 @@ private fun CommandInput(
                             Key.DirectionDown -> true.also { onMove(1) }
                             Key.DirectionUp -> true.also { onMove(-1) }
                             Key.Tab -> true.also { onComplete() }
+                            // Only while ghost text shows; otherwise the arrow moves the caret as usual.
+                            Key.DirectionRight -> showGhost.also { if (it) onComplete() }
                             Key.Escape -> true.also { onClose() }
                             else -> false
                         }
@@ -346,9 +557,33 @@ private fun CommandInput(
     LaunchedEffect(Unit) { focus.requestFocus() }
 }
 
-/** The grammar's punctuation, one tap each, for phone keyboards that bury `@`, `-` and `/`. */
+/**
+ * Draws [ghost] after the caret in a muted colour without making it part of the text: the caret stays before it and
+ * no offset inside it can be selected.
+ */
+private data class GhostText(val ghost: String, val at: Int, val style: SpanStyle) : VisualTransformation {
+    override fun filter(text: AnnotatedString): TransformedText {
+        val position = at.coerceIn(0, text.length)
+        val shown = buildAnnotatedString {
+            append(text.subSequence(0, position))
+            withStyle(style) { append(ghost) }
+            append(text.subSequence(position, text.length))
+        }
+        val mapping = object : OffsetMapping {
+            override fun originalToTransformed(offset: Int): Int = if (offset <= position) offset else offset + ghost.length
+            override fun transformedToOriginal(offset: Int): Int = when {
+                offset <= position -> offset
+                offset <= position + ghost.length -> position
+                else -> offset - ghost.length
+            }
+        }
+        return TransformedText(shown, mapping)
+    }
+}
+
+/** The grammar's punctuation, one tap each, for phone keyboards that bury `@`, `-` and `/`. Inserted at the caret. */
 @Composable
-private fun Tokens(text: String, onChange: (String) -> Unit) {
+private fun Tokens(text: String, caret: Int, onChange: (String, Int) -> Unit) {
     val tokens = listOf(
         "@" to Res.string.palette_token_context,
         "ns " to Res.string.palette_token_namespace,
@@ -362,8 +597,10 @@ private fun Tokens(text: String, onChange: (String) -> Unit) {
     ) {
         tokens.forEach { (token, description) ->
             TokenKey(token.trim(), stringResource(description), onClick = {
-                val separator = if (text.isEmpty() || text.endsWith(' ')) "" else " "
-                onChange(text + separator + token)
+                val before = text.substring(0, caret.coerceIn(0, text.length))
+                val separator = if (before.isEmpty() || before.last().isWhitespace()) "" else " "
+                val inserted = before + separator + token
+                onChange(inserted + text.substring(before.length), inserted.length)
             }, modifier = Modifier.testTag(PaletteTags.token(token.trim())))
         }
     }

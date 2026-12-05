@@ -4,10 +4,15 @@ import androidx.lifecycle.SavedStateHandle
 import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.HistoryType
 import io.github.johnnycube.pock8s.domain.model.KindCatalog
+import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.ListFilter
+import io.github.johnnycube.pock8s.domain.model.ListState
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.palette.Destination
+import io.github.johnnycube.pock8s.domain.palette.GrammarPart
+import io.github.johnnycube.pock8s.domain.palette.PaletteEdit
+import io.github.johnnycube.pock8s.domain.rbac.AccessQuery
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.usecase.browse.Unavailable
 import io.github.johnnycube.pock8s.navigation.Route
@@ -16,6 +21,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -84,13 +90,14 @@ class PaletteViewModelTest {
     }
 
     @Test
-    fun `the first word is completed with kinds and the qualified name included`() = paletteTest { _, run ->
+    fun `the first word is completed with kinds by a name that extends it`() = paletteTest { _, run ->
         run.type("dep")
         val kinds = run.viewModel.state.value.rows.filterIsInstance<PaletteRow.Kind>()
         assertEquals("deployments", kinds.first().plural)
-        assertEquals("deployments.apps", kinds.first().input)
+        assertEquals(PaletteEdit("deployments ", 12), kinds.first().edit)
+        assertEquals("loyments", kinds.first().ghost)
         run.type("w")
-        assertEquals("widgets.example.com", run.viewModel.state.value.rows.filterIsInstance<PaletteRow.Kind>().single().input)
+        assertEquals("widgets", run.viewModel.state.value.rows.filterIsInstance<PaletteRow.Kind>().single().edit.line)
     }
 
     @Test
@@ -106,6 +113,11 @@ class PaletteViewModelTest {
             run.runTop()
             assertTrue(run.effects.isEmpty(), "nothing runs on an ambiguous word")
 
+            run.viewModel.onIntent(PaletteIntent.Complete(choices.last()))
+            assertEquals("widgets.other.io ", run.viewModel.state.value.input)
+            assertTrue(run.effects.isEmpty(), "completing a choice keeps the palette open")
+
+            run.type("wd")
             run.viewModel.onIntent(PaletteIntent.Run(choices.last()))
             assertEquals(GroupKind("other.io", "Widget"), harness.kind())
         }
@@ -178,15 +190,244 @@ class PaletteViewModelTest {
     }
 
     @Test
-    fun `the typed line survives process death`() {
+    fun `the typed line and its caret survive process death`() {
         val saved = SavedStateHandle()
         runTest(UnconfinedTestDispatcher()) {
-            PaletteHarness().viewModel(backgroundScope, saved).onIntent(PaletteIntent.Type("deploy kube"))
+            PaletteHarness().viewModel(backgroundScope, saved).onIntent(PaletteIntent.Type("deploy kube @PRD", caret = 11))
         }
         runTest(UnconfinedTestDispatcher()) {
             val restored = PaletteHarness().viewModel(backgroundScope, SavedStateHandle(saved.keys().associateWith { saved.get<Any?>(it) }))
             backgroundScope.launch { restored.state.collect {} }
-            assertEquals("deploy kube", restored.state.value.input)
+            assertEquals("deploy kube @PRD", restored.state.value.input)
+            assertEquals(11, restored.state.value.caret)
         }
+    }
+
+    // Completion (spec, "Command palette", "Completion"): a tap acts, a completion fills the line and stays open.
+
+    private fun Run.rows(): List<PaletteRow> = viewModel.state.value.rows
+
+    private inline fun <reified T : PaletteRow> Run.row(predicate: (T) -> Boolean = { true }): T =
+        rows().filterIsInstance<T>().first(predicate)
+
+    private fun Run.namespaceRows(): List<String> = rows().filterIsInstance<PaletteRow.Namespace>().map { it.name }
+
+    @Test
+    fun `the owner's flow - dep then complete deployments then kub then tap kube-system`() = paletteTest { harness, run ->
+        run.type("dep")
+        run.viewModel.onIntent(PaletteIntent.Complete(run.row<PaletteRow.Kind> { it.kind == GroupKind.DEPLOYMENT }))
+
+        assertEquals("deployments ", run.viewModel.state.value.input)
+        assertEquals(12, run.viewModel.state.value.caret)
+        assertEquals(listOf("default", "kube-public", "kube-system", "shop"), run.namespaceRows())
+        assertTrue(run.rows().any { it is PaletteRow.AllNamespaces } && run.rows().any { it is PaletteRow.NamespacePicker })
+        assertEquals(Preview.GoTo(GroupKind.DEPLOYMENT, "deployments"), (run.rows().first() as PaletteRow.Command).preview)
+        assertTrue(run.effects.isEmpty(), "completing keeps the palette open")
+
+        run.type("deployments kub")
+        assertEquals(listOf("kube-public", "kube-system"), run.namespaceRows())
+        run.viewModel.onIntent(PaletteIntent.Run(run.row<PaletteRow.Namespace> { it.name == "kube-system" }))
+
+        assertEquals(GroupKind.DEPLOYMENT, harness.kind())
+        assertEquals(NamespaceScope.Named("kube-system"), harness.navigation.state(harness.lab.id).value.namespace)
+        assertEquals(listOf<PaletteEffect>(PaletteEffect.Close), run.effects)
+        assertEquals(listOf("deployments kube-system"), harness.navigation.recentList(harness.lab.id, HistoryType.COMMAND).value)
+    }
+
+    @Test
+    fun `the top hit runs the best listed namespace so Enter on a partial word goes there`() = paletteTest { harness, run ->
+        harness.navigation.recentList(harness.lab.id, HistoryType.NAMESPACE).value = listOf("kube-system")
+        val top = run.type("deploy kub")
+
+        assertEquals("deploy kube-system", top?.input)
+        assertEquals(NamespaceScope.Named("kube-system"), assertIs<Preview.GoTo>(top?.preview).namespace)
+        assertEquals("e-system", run.viewModel.state.value.ghost)
+
+        run.runTop()
+        assertEquals(NamespaceScope.Named("kube-system"), harness.navigation.state(harness.lab.id).value.namespace)
+    }
+
+    @Test
+    fun `Tab takes the best match and after a complete kind only adds the space`() = paletteTest { _, run ->
+        run.type("dep")
+        run.viewModel.onIntent(PaletteIntent.Complete())
+        assertEquals("deployments ", run.viewModel.state.value.input)
+
+        run.type("deploy")
+        run.viewModel.onIntent(PaletteIntent.Complete())
+        assertEquals("deploy ", run.viewModel.state.value.input)
+
+        run.type("deploy kube-s")
+        run.viewModel.onIntent(PaletteIntent.Complete())
+        assertEquals("deploy kube-system ", run.viewModel.state.value.input)
+        assertIs<PaletteRow.Grammar>(run.rows()[1], "after the namespace, the parts that may follow")
+
+        // Nothing typed in the slot: nothing to take.
+        run.viewModel.onIntent(PaletteIntent.Complete())
+        assertEquals("deploy kube-system ", run.viewModel.state.value.input)
+        assertTrue(run.effects.isEmpty())
+    }
+
+    @Test
+    fun `a kind row runs on tap and completes on long-press`() = paletteTest { harness, run ->
+        run.type("dep")
+        val kind = run.row<PaletteRow.Kind> { it.kind == GroupKind.DEPLOYMENT }
+        run.viewModel.onIntent(PaletteIntent.Complete(kind))
+        assertEquals("deployments ", run.viewModel.state.value.input)
+        assertEquals(null, harness.kind(), "completing changes nothing on the cluster")
+
+        run.type("dep")
+        run.viewModel.onIntent(PaletteIntent.Run(run.row<PaletteRow.Kind> { it.kind == GroupKind.DEPLOYMENT }))
+        assertEquals(GroupKind.DEPLOYMENT, harness.kind())
+        val list = Route.ResourceList(harness.lab.id, GroupKind.DEPLOYMENT, NamespaceScope.Named("default"))
+        assertEquals(list, harness.navigator.stack.value.top)
+        assertEquals(listOf<PaletteEffect>(PaletteEffect.Close), run.effects)
+    }
+
+    @Test
+    fun `a namespace row completes on long-press and keeps the rest of the line`() = paletteTest { _, run ->
+        run.viewModel.onIntent(PaletteIntent.Type("po kub @PRD", caret = 6))
+        assertEquals(listOf("kube-system"), run.namespaceRows(), "namespaces of the cluster the line names")
+
+        run.viewModel.onIntent(PaletteIntent.Complete(run.row<PaletteRow.Namespace>()))
+        assertEquals("po kube-system @PRD", run.viewModel.state.value.input)
+        assertEquals(15, run.viewModel.state.value.caret)
+        assertTrue(run.effects.isEmpty())
+    }
+
+    @Test
+    fun `all namespaces is offered and runs as -A`() = paletteTest { harness, run ->
+        run.type("deploy ")
+        run.viewModel.onIntent(PaletteIntent.Complete(run.row<PaletteRow.AllNamespaces>()))
+        assertEquals("deploy -A ", run.viewModel.state.value.input)
+
+        run.type("deploy ")
+        run.viewModel.onIntent(PaletteIntent.Run(run.row<PaletteRow.AllNamespaces>()))
+        assertEquals(NamespaceScope.All, harness.navigation.state(harness.lab.id).value.namespace)
+    }
+
+    @Test
+    fun `a cluster row completes the context on long-press and switches on tap`() = paletteTest { harness, run ->
+        run.type("po @pr")
+        val prod = run.row<PaletteRow.Cluster>()
+        assertEquals("PRD", prod.cluster.code)
+        assertEquals("od-eu-1", run.viewModel.state.value.ghost)
+
+        run.viewModel.onIntent(PaletteIntent.Complete(prod))
+        assertEquals("po @prod-eu-1 ", run.viewModel.state.value.input)
+        assertEquals(listOf("kube-system", "prod-apps"), run.namespaceRows(), "the next slot lists that cluster's namespaces")
+
+        run.type("po @pr")
+        run.viewModel.onIntent(PaletteIntent.Run(run.row<PaletteRow.Cluster>()))
+        assertEquals(harness.prod.id, harness.navigation.selection.value.active)
+        assertEquals(GroupKind.POD, harness.navigation.state(harness.prod.id).value.kind)
+    }
+
+    @Test
+    fun `a lone at sign shows the clusters and no line that is not a command yet`() = paletteTest { _, run ->
+        run.type("po kube-system @")
+        assertTrue(run.rows().none { it is PaletteRow.Command })
+        assertEquals(listOf("homelab", "prod-eu-1"), run.rows().filterIsInstance<PaletteRow.Cluster>().map { it.cluster.name })
+
+        // A finished mistake still says so.
+        assertIs<Preview.Invalid>(run.type("po kube-system kube-public")?.preview)
+    }
+
+    @Test
+    fun `a grammar row inserts its token on tap as on long-press`() = paletteTest { _, run ->
+        run.type("po kube-system ")
+        run.viewModel.onIntent(PaletteIntent.Run(run.row<PaletteRow.Grammar> { it.part == GrammarPart.CONTEXT }))
+        assertEquals("po kube-system @", run.viewModel.state.value.input)
+        assertTrue(run.rows().any { it is PaletteRow.Cluster }, "the context slot lists the clusters")
+
+        run.type("po kube-system ")
+        run.viewModel.onIntent(PaletteIntent.Complete(run.row<PaletteRow.Grammar> { it.part == GrammarPart.SELECTOR }))
+        assertEquals("po kube-system -l ", run.viewModel.state.value.input)
+        assertTrue(run.effects.isEmpty())
+    }
+
+    @Test
+    fun `a recent line runs on tap and is put into the line to edit on long-press`() = paletteTest { harness, run ->
+        harness.navigation.recentList(harness.lab.id, HistoryType.COMMAND).value = listOf("deploy shop")
+        run.type("")
+        val recent = run.row<PaletteRow.Recent>()
+
+        run.viewModel.onIntent(PaletteIntent.Complete(recent))
+        assertEquals("deploy shop ", run.viewModel.state.value.input)
+        assertTrue(run.effects.isEmpty())
+
+        run.type("")
+        run.viewModel.onIntent(PaletteIntent.Run(run.row<PaletteRow.Recent>()))
+        assertEquals(NamespaceScope.Named("shop"), harness.navigation.state(harness.lab.id).value.namespace)
+    }
+
+    @Test
+    fun `the namespace picker row goes to the kind and opens the full picker`() = paletteTest { harness, run ->
+        run.type("deploy zz")
+        run.viewModel.onIntent(PaletteIntent.Run(run.row<PaletteRow.NamespacePicker>()))
+
+        assertEquals(GroupKind.DEPLOYMENT, harness.kind())
+        assertEquals(listOf<PaletteEffect>(PaletteEffect.OpenPicker(ContextSlot.NAMESPACE)), run.effects)
+    }
+
+    @Test
+    fun `without list permission typed names still run and remembered ones are offered with a notice`() {
+        val harness = PaletteHarness()
+        harness.namespaces(harness.lab).value = ListState.Forbidden(KubeFailure.Forbidden(AccessQuery("list", "", "namespaces"), null))
+        harness.navigation.recentList(harness.lab.id, HistoryType.NAMESPACE).value = listOf("team-a")
+        paletteTest(harness) { _, run ->
+            run.type("deploy ")
+            assertEquals(PaletteNotice.FORBIDDEN, run.viewModel.state.value.notice)
+            assertEquals(listOf("team-a", "default"), run.namespaceRows())
+
+            // A partial word is never swapped for a remembered name: the list is not the cluster's.
+            val top = run.type("deploy team")
+            assertEquals("deploy team", top?.input)
+            assertEquals("-a", run.viewModel.state.value.ghost)
+
+            run.type("deploy my-namespace")
+            run.runTop()
+            assertEquals(NamespaceScope.Named("my-namespace"), harness.navigation.state(harness.lab.id).value.namespace)
+        }
+    }
+
+    @Test
+    fun `an unreachable cluster gets the same fallback and its own notice`() {
+        val harness = PaletteHarness()
+        harness.namespaces(harness.lab).value = ListState.Failed(KubeFailure.Unreachable("offline"))
+        paletteTest(harness) { _, run ->
+            run.type("deploy ")
+            assertEquals(PaletteNotice.UNAVAILABLE, run.viewModel.state.value.notice)
+            assertEquals(listOf("default"), run.namespaceRows())
+        }
+    }
+
+    @Test
+    fun `the loading notice waits before it shows and leaves when the list arrives`() {
+        val harness = PaletteHarness()
+        harness.namespaces(harness.lab).value = ListState.Syncing()
+        paletteTest(harness) { _, run ->
+            run.type("deploy ")
+            assertEquals(null, run.viewModel.state.value.notice)
+            assertEquals(listOf("default"), run.namespaceRows(), "remembered names show at once")
+
+            advanceTimeBy(PaletteViewModel.LOADING_NOTICE_DELAY_MILLIS - 1)
+            assertEquals(null, run.viewModel.state.value.notice)
+            advanceTimeBy(2)
+            assertEquals(PaletteNotice.LOADING, run.viewModel.state.value.notice)
+
+            harness.namespaces(harness.lab).value = ListState.Ready(Fixtures.namespaceTable("default", "shop"))
+            assertEquals(null, run.viewModel.state.value.notice)
+            assertEquals(listOf("default", "shop"), run.namespaceRows())
+        }
+    }
+
+    @Test
+    fun `verbs get no namespace suggestions`() = paletteTest { harness, run ->
+        listOf("logs ", "scale ", "delete ", "yaml ").forEach { line ->
+            run.type(line)
+            assertTrue(run.rows().none { it is PaletteRow.Namespace || it is PaletteRow.AllNamespaces }, line)
+        }
+        assertTrue(harness.sessions.session(harness.lab.id).resources.watchRequests.none { it.kind == GroupKind.NAMESPACE })
     }
 }

@@ -6,6 +6,9 @@ import io.github.johnnycube.pock8s.domain.model.ListFilter
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.palette.Destination
+import io.github.johnnycube.pock8s.domain.palette.GrammarPart
+import io.github.johnnycube.pock8s.domain.palette.PaletteEdit
+import io.github.johnnycube.pock8s.domain.palette.TextMatch
 import io.github.johnnycube.pock8s.domain.status.HealthState
 import io.github.johnnycube.pock8s.domain.usecase.browse.Unavailable
 import io.github.johnnycube.pock8s.ui.context.ClusterBadge
@@ -48,12 +51,22 @@ sealed interface Preview {
     data class OpenDetail(val ref: ObjectRef) : Preview
 }
 
-/** One row of the palette. Every row runs a line of text, except objects, which open directly. */
+/**
+ * One row of the palette. A tap (or Enter) acts: it runs the line the row stands for. A row with an [edit] also
+ * completes: long-press, its trailing insert arrow, its accessibility action and Tab put [edit] into the input and keep
+ * the palette open for the next word.
+ */
 @Immutable
 sealed interface PaletteRow {
     val key: String
 
-    /** The resolved line itself, at the top. Enter runs it. */
+    /** The input after completing this row; null for rows that only act. */
+    val edit: PaletteEdit? get() = null
+
+    /** What [edit] adds after the caret, drawn as ghost text while the row is the completion Tab would take. */
+    val ghost: String? get() = null
+
+    /** The resolved line itself, at the top: the top hit. Enter runs it. */
     data class Command(val input: String, val preview: Preview, val pinned: Boolean) : PaletteRow {
         override val key: String get() = "command"
         val runnable: Boolean get() = preview !is Preview.NotAvailable && preview !is Preview.Invalid && preview !is Preview.Choose
@@ -65,14 +78,54 @@ sealed interface PaletteRow {
         val plural: String,
         val shortNames: List<String>,
         val group: String,
-        val input: String,
+        val match: TextMatch?,
+        override val edit: PaletteEdit,
+        override val ghost: String?,
     ) : PaletteRow {
         override val key: String get() = "kind-$kind"
     }
 
     /** One of several kinds the word names; the palette never guesses between groups. */
-    data class Choice(val qualifiedName: String, val input: String) : PaletteRow {
+    data class Choice(val qualifiedName: String, override val edit: PaletteEdit) : PaletteRow {
         override val key: String get() = "choice-$qualifiedName"
+    }
+
+    /** A namespace of the target cluster for the word at the caret. */
+    data class Namespace(
+        val name: String,
+        val match: TextMatch,
+        val current: Boolean,
+        override val edit: PaletteEdit,
+        override val ghost: String?,
+    ) : PaletteRow {
+        override val key: String get() = "namespace-$name"
+    }
+
+    /** `-A`, in every namespace slot. */
+    data class AllNamespaces(val current: Boolean, override val edit: PaletteEdit, override val ghost: String?) : PaletteRow {
+        override val key: String get() = "namespace-all"
+    }
+
+    /** Goes to [line] and opens the full namespace picker, for the names beyond the list. */
+    data class NamespacePicker(val line: String) : PaletteRow {
+        override val key: String get() = "namespace-picker"
+    }
+
+    /** A cluster for `@context` or `ctx`, with its code and environment. */
+    data class Cluster(
+        val cluster: ClusterBadge,
+        val nameMatch: TextMatch?,
+        val codeMatch: TextMatch?,
+        val active: Boolean,
+        override val edit: PaletteEdit,
+        override val ghost: String?,
+    ) : PaletteRow {
+        override val key: String get() = "cluster-${cluster.id.value}"
+    }
+
+    /** A part of the grammar that may follow: `@`, `/` or `-l`. Tapping inserts it; there is nothing to run yet. */
+    data class Grammar(val part: GrammarPart, override val edit: PaletteEdit) : PaletteRow {
+        override val key: String get() = "grammar-$part"
     }
 
     /** An object of the list in view whose name matches the text. */
@@ -82,28 +135,52 @@ sealed interface PaletteRow {
 
     data class Recent(val input: String, val pinned: Boolean) : PaletteRow {
         override val key: String get() = "recent-$input"
+        override val edit: PaletteEdit get() = lineEdit(input)
     }
 
     data class Pin(val input: String) : PaletteRow {
         override val key: String get() = "pin-$input"
+        override val edit: PaletteEdit get() = lineEdit(input)
     }
+}
+
+/** A past line to edit on: the whole line, a space, the caret at the end. */
+private fun lineEdit(line: String): PaletteEdit = PaletteEdit("$line ", line.length + 1)
+
+/** Why the namespace list is not the cluster's own, said quietly in the namespace section. */
+enum class PaletteNotice {
+    /** Shown only after a short delay, so a fast list never flashes it. */
+    LOADING,
+    FORBIDDEN,
+    UNAVAILABLE,
 }
 
 @Immutable
 data class PaletteState(
     val input: String = "",
+    /** Where the caret is in [input]; completions replace the word it touches. */
+    val caret: Int = input.length,
     val rows: List<PaletteRow> = emptyList(),
     /** False until the active cluster's kinds are known; kind words cannot resolve before that. */
     val kindsKnown: Boolean = false,
+    /** What Tab takes while no completing row is highlighted: the best match, or the space after a complete kind. */
+    val accept: PaletteEdit? = null,
+    /** Ghost text of [accept]. */
+    val ghost: String? = null,
+    val notice: PaletteNotice? = null,
 )
 
 sealed interface PaletteIntent {
     data class Open(val requestId: Long, val prefill: String) : PaletteIntent
 
-    data class Type(val input: String) : PaletteIntent
+    /** The field changed: new text, or only the caret moved. */
+    data class Type(val input: String, val caret: Int = input.length) : PaletteIntent
 
-    /** Runs a row; [PaletteRow.Command] runs the line typed. */
+    /** A tap or Enter on a row: runs it. [PaletteRow.Command] runs the line typed; a grammar row inserts its token. */
     data class Run(val row: PaletteRow) : PaletteIntent
+
+    /** Long-press, the insert arrow or Tab: puts [row]'s edit into the input; null takes [PaletteState.accept]. */
+    data class Complete(val row: PaletteRow? = null) : PaletteIntent
 
     data class Pin(val input: String, val pinned: Boolean) : PaletteIntent
 
