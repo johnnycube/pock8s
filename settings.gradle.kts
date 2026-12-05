@@ -28,6 +28,7 @@ include(
     ":navigation",
     ":descriptors",
     ":data-db",
+    ":data-vault",
     ":ui-kit",
     ":app-android",
 )

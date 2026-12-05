@@ -35,7 +35,9 @@ object SqlCipherDatabases {
         return AndroidSqliteDriver(
             schema = schema,
             context = context,
-            name = FILE_NAME,
+            // SQLCipher's open helper ignores useNoBackupDirectory and would put a relative name into the backed-up
+            // databases directory; Context.getDatabasePath takes an absolute path as it is.
+            name = context.noBackupFilesDir.resolve(FILE_NAME).absolutePath,
             factory = SupportOpenHelperFactory(rawKey(key)),
             callback = object : AndroidSqliteDriver.Callback(schema) {
                 override fun onConfigure(db: SupportSQLiteDatabase) {
@@ -44,7 +46,6 @@ object SqlCipherDatabases {
                     db.query("PRAGMA secure_delete = ON").close()
                 }
             },
-            useNoBackupDirectory = true,
         )
     }
 
