@@ -1,5 +1,3 @@
-// NOT BUILT YET. Written without access to the Android toolchain.
-// Expect small fixes on the first build.
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -11,7 +9,12 @@ plugins {
 
 android {
     namespace = "io.github.johnnycube.pock8s"
-    compileSdk = libs.versions.android.compile.sdk.get().toInt()
+    compileSdk {
+        version = release(libs.versions.android.compile.sdk.major.get().toInt()) {
+            minorApiLevel = libs.versions.android.compile.sdk.minor.get().toInt()
+        }
+    }
+    buildToolsVersion = libs.versions.android.build.tools.get()
 
     defaultConfig {
         applicationId = "io.github.johnnycube.pock8s"
@@ -50,7 +53,8 @@ dependencies {
     implementation(project(":descriptors"))
     implementation(project(":ui-kit"))
     implementation(libs.androidx.activity.compose)
-    implementation(compose.runtime)
-    implementation(compose.foundation)
-    implementation(compose.material3)
+    implementation(libs.compose.runtime)
+    implementation(libs.compose.foundation)
+    implementation(libs.compose.ui)
+    implementation(libs.compose.material3)
 }

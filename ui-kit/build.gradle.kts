@@ -1,5 +1,3 @@
-// NOT BUILT YET. Written without access to the Android and Compose toolchains.
-// Expect small fixes on the first build.
 plugins {
     alias(libs.plugins.kotlin.multiplatform)
     alias(libs.plugins.android.kmp.library)
@@ -8,9 +6,14 @@ plugins {
 }
 
 kotlin {
-    androidLibrary {
+    android {
         namespace = "io.github.johnnycube.pock8s.ui"
-        compileSdk = libs.versions.android.compile.sdk.get().toInt()
+        compileSdk {
+            version = release(libs.versions.android.compile.sdk.major.get().toInt()) {
+                minorApiLevel = libs.versions.android.compile.sdk.minor.get().toInt()
+            }
+        }
+        buildToolsVersion = libs.versions.android.build.tools.get()
         minSdk = libs.versions.android.min.sdk.get().toInt()
     }
     jvm("desktop")
@@ -20,9 +23,10 @@ kotlin {
     sourceSets {
         commonMain.dependencies {
             api(project(":domain"))
-            implementation(compose.runtime)
-            implementation(compose.foundation)
-            implementation(compose.material3)
+            implementation(libs.compose.runtime)
+            implementation(libs.compose.foundation)
+            implementation(libs.compose.ui)
+            implementation(libs.compose.material3)
         }
         commonTest.dependencies {
             implementation(kotlin("test"))

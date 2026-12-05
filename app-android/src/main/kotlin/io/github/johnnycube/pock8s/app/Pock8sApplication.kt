@@ -1,4 +1,3 @@
-// NOT COMPILED YET.
 package io.github.johnnycube.pock8s.app
 
 import android.app.Application

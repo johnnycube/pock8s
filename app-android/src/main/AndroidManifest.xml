@@ -8,9 +8,11 @@
         android:name=".app.Pock8sApplication"
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="@xml/backup_rules"
+        android:icon="@android:drawable/sym_def_app_icon"
         android:label="@string/app_name"
         android:supportsRtl="true"
-        android:theme="@android:style/Theme.Material.NoActionBar">
+        android:theme="@style/Theme.Pock8s">
 
         <!-- The launcher activity is the only exported component. The OAuth redirect
              activity joins it with task M2-4. -->

@@ -1,4 +1,3 @@
-// NOT COMPILED YET. Metro API as documented for 1.6.1.
 package io.github.johnnycube.pock8s.app
 
 import dev.zacsweers.metro.AppScope

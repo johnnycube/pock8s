@@ -1,4 +1,4 @@
-// NOT COMPILED YET. Placeholder screen that shows the context dock.
+// Placeholder screen that shows the context dock.
 package io.github.johnnycube.pock8s.app
 
 import android.os.Bundle

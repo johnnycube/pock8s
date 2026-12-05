@@ -1,7 +1,6 @@
-// NOT COMPILED YET. The layout follows the spec, section "Context dock".
+// The layout follows the spec, section "Context dock".
 package io.github.johnnycube.pock8s.ui.dock
 
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -122,7 +121,6 @@ private fun clusterLabel(state: DockState): String = when {
     else -> state.clusterCode
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun RowScope.DockChip(
     text: String,
@@ -166,7 +164,6 @@ private fun RowScope.DockChip(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun DockButton(label: String, description: String, onClick: () -> Unit, emphasized: Boolean = false) {
     val colors = MaterialTheme.colorScheme

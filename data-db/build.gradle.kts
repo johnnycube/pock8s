@@ -37,8 +37,11 @@ sqldelight {
     databases {
         create("Pock8sDatabase") {
             packageName.set("io.github.johnnycube.pock8s.data.db")
-            // Every schema change ships as a migration file. CI checks them against the
-            // stored schema history once the first .db snapshot is committed (task M0-4).
+            // Every schema change ships as a migration file. `check` applies the migrations to
+            // each committed schema snapshot and compares the result with the current schema.
+            // After a schema change, add the next .sqm migration and run
+            // generateCommonMainPock8sDatabaseSchema to commit the new snapshot.
+            schemaOutputDirectory.set(layout.projectDirectory.dir("src/commonMain/sqldelight/databases"))
             verifyMigrations.set(true)
         }
     }
