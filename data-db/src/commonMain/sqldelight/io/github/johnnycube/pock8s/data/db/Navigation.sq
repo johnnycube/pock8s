@@ -1,0 +1,205 @@
+-- Where the user was: active cluster, last namespace and kind per cluster, recents, favourites and list preferences.
+-- Kept out of the cluster row so saving a cluster never resets navigation (architecture review, finding 8). Every
+-- per-cluster table references the cluster and cascades, so removing a cluster leaves nothing behind (security
+-- review, finding 22).
+
+-- One row at most. Ids of removed clusters become null through the foreign keys.
+CREATE TABLE selection (
+    id INTEGER NOT NULL PRIMARY KEY CHECK (id = 1),
+    active_cluster_id TEXT REFERENCES cluster (id) ON DELETE SET NULL,
+    previous_cluster_id TEXT REFERENCES cluster (id) ON DELETE SET NULL
+);
+
+CREATE TABLE cluster_nav_state (
+    cluster_id TEXT NOT NULL PRIMARY KEY REFERENCES cluster (id) ON DELETE CASCADE,
+    namespace_scope TEXT CHECK (namespace_scope IN ('ALL', 'NAMED', 'CLUSTER_WIDE')),
+    namespace_name TEXT,
+    previous_namespace_scope TEXT CHECK (previous_namespace_scope IN ('ALL', 'NAMED', 'CLUSTER_WIDE')),
+    previous_namespace_name TEXT,
+    kind_group TEXT,
+    kind_name TEXT,
+    previous_kind_group TEXT,
+    previous_kind_name TEXT,
+    -- A name exactly for a named scope; a kind is group and name together.
+    CHECK (coalesce(namespace_scope = 'NAMED', 0) = (namespace_name IS NOT NULL)),
+    CHECK (coalesce(previous_namespace_scope = 'NAMED', 0) = (previous_namespace_name IS NOT NULL)),
+    CHECK ((kind_group IS NULL) = (kind_name IS NULL)),
+    CHECK ((previous_kind_group IS NULL) = (previous_kind_name IS NULL))
+);
+
+-- Per-cluster recents, most recent first by sequence (not by wall clock, which can jump).
+CREATE TABLE recent (
+    cluster_id TEXT NOT NULL REFERENCES cluster (id) ON DELETE CASCADE,
+    type TEXT NOT NULL CHECK (type IN ('NAMESPACE', 'KIND', 'COMMAND')),
+    value TEXT NOT NULL CHECK (length(value) > 0),
+    used_seq INTEGER NOT NULL,
+    PRIMARY KEY (cluster_id, type, value)
+);
+
+-- Per-cluster favourites in the order the user added them.
+CREATE TABLE favourite (
+    cluster_id TEXT NOT NULL REFERENCES cluster (id) ON DELETE CASCADE,
+    type TEXT NOT NULL CHECK (type IN ('NAMESPACE', 'KIND', 'COMMAND')),
+    value TEXT NOT NULL CHECK (length(value) > 0),
+    position INTEGER NOT NULL,
+    PRIMARY KEY (cluster_id, type, value)
+);
+
+-- Recently used clusters, for the cluster picker. Favourite clusters are the pinned ones (cluster.pinned).
+CREATE TABLE cluster_recent (
+    cluster_id TEXT NOT NULL PRIMARY KEY REFERENCES cluster (id) ON DELETE CASCADE,
+    used_seq INTEGER NOT NULL
+);
+
+-- Kinds the user uses or favours on every cluster, for example `Deployment.apps`. Only kinds are global: names of
+-- namespaces and objects belong to one cluster and must go with it.
+CREATE TABLE global_recent (
+    type TEXT NOT NULL CHECK (type = 'KIND'),
+    value TEXT NOT NULL CHECK (length(value) > 0),
+    used_seq INTEGER NOT NULL,
+    PRIMARY KEY (type, value)
+);
+
+CREATE TABLE global_favourite (
+    type TEXT NOT NULL CHECK (type = 'KIND'),
+    value TEXT NOT NULL CHECK (length(value) > 0),
+    position INTEGER NOT NULL,
+    PRIMARY KEY (type, value)
+);
+
+-- Sort and filters of one kind in one cluster.
+CREATE TABLE list_prefs (
+    cluster_id TEXT NOT NULL REFERENCES cluster (id) ON DELETE CASCADE,
+    kind_group TEXT NOT NULL,
+    kind_name TEXT NOT NULL,
+    sort_key TEXT NOT NULL CHECK (sort_key IN ('NAME', 'AGE', 'HEALTH', 'COLUMN')),
+    sort_column TEXT,
+    sort_descending INTEGER NOT NULL CHECK (sort_descending IN (0, 1)),
+    -- Comma separated QuickFilter names. Unknown names are ignored on load.
+    quick_filters TEXT NOT NULL,
+    text_pattern TEXT,
+    text_inverse INTEGER NOT NULL CHECK (text_inverse IN (0, 1)),
+    label_selector TEXT,
+    wide_columns INTEGER NOT NULL CHECK (wide_columns IN (0, 1)),
+    CHECK ((sort_key = 'COLUMN') = (sort_column IS NOT NULL)),
+    PRIMARY KEY (cluster_id, kind_group, kind_name)
+);
+
+clusterExists:
+SELECT count(*) > 0 FROM cluster WHERE id = ?;
+
+selectSelection:
+SELECT active_cluster_id, previous_cluster_id FROM selection WHERE id = 1;
+
+upsertSelection:
+INSERT INTO selection (id, active_cluster_id, previous_cluster_id) VALUES (1, ?, ?)
+ON CONFLICT (id) DO UPDATE SET
+    active_cluster_id = excluded.active_cluster_id,
+    previous_cluster_id = excluded.previous_cluster_id;
+
+selectNavState:
+SELECT * FROM cluster_nav_state WHERE cluster_id = ?;
+
+upsertNavState:
+INSERT INTO cluster_nav_state (
+    cluster_id, namespace_scope, namespace_name, previous_namespace_scope, previous_namespace_name,
+    kind_group, kind_name, previous_kind_group, previous_kind_name
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT (cluster_id) DO UPDATE SET
+    namespace_scope = excluded.namespace_scope,
+    namespace_name = excluded.namespace_name,
+    previous_namespace_scope = excluded.previous_namespace_scope,
+    previous_namespace_name = excluded.previous_namespace_name,
+    kind_group = excluded.kind_group,
+    kind_name = excluded.kind_name,
+    previous_kind_group = excluded.previous_kind_group,
+    previous_kind_name = excluded.previous_kind_name;
+
+selectRecents:
+SELECT value FROM recent WHERE cluster_id = ? AND type = ? ORDER BY used_seq DESC;
+
+nextRecentSeq:
+SELECT coalesce(max(used_seq), 0) + 1 FROM recent WHERE cluster_id = ? AND type = ?;
+
+upsertRecent:
+INSERT INTO recent (cluster_id, type, value, used_seq) VALUES (?, ?, ?, ?)
+ON CONFLICT (cluster_id, type, value) DO UPDATE SET used_seq = excluded.used_seq;
+
+-- Keeps the newest :keep entries of one list.
+trimRecents:
+DELETE FROM recent
+WHERE cluster_id = :clusterId AND type = :type AND used_seq <= (
+    SELECT used_seq FROM recent WHERE cluster_id = :clusterId AND type = :type
+    ORDER BY used_seq DESC LIMIT 1 OFFSET :keep
+);
+
+selectFavourites:
+SELECT value FROM favourite WHERE cluster_id = ? AND type = ? ORDER BY position, value;
+
+nextFavouritePosition:
+SELECT coalesce(max(position), 0) + 1 FROM favourite WHERE cluster_id = ? AND type = ?;
+
+-- A favourite that exists keeps its place.
+insertFavourite:
+INSERT INTO favourite (cluster_id, type, value, position) VALUES (?, ?, ?, ?)
+ON CONFLICT (cluster_id, type, value) DO NOTHING;
+
+deleteFavourite:
+DELETE FROM favourite WHERE cluster_id = ? AND type = ? AND value = ?;
+
+selectClusterRecents:
+SELECT cluster_id FROM cluster_recent ORDER BY used_seq DESC;
+
+nextClusterRecentSeq:
+SELECT coalesce(max(used_seq), 0) + 1 FROM cluster_recent;
+
+upsertClusterRecent:
+INSERT INTO cluster_recent (cluster_id, used_seq) VALUES (?, ?)
+ON CONFLICT (cluster_id) DO UPDATE SET used_seq = excluded.used_seq;
+
+selectGlobalRecents:
+SELECT value FROM global_recent WHERE type = ? ORDER BY used_seq DESC;
+
+nextGlobalRecentSeq:
+SELECT coalesce(max(used_seq), 0) + 1 FROM global_recent WHERE type = ?;
+
+upsertGlobalRecent:
+INSERT INTO global_recent (type, value, used_seq) VALUES (?, ?, ?)
+ON CONFLICT (type, value) DO UPDATE SET used_seq = excluded.used_seq;
+
+trimGlobalRecents:
+DELETE FROM global_recent
+WHERE type = :type AND used_seq <= (
+    SELECT used_seq FROM global_recent WHERE type = :type ORDER BY used_seq DESC LIMIT 1 OFFSET :keep
+);
+
+selectGlobalFavourites:
+SELECT value FROM global_favourite WHERE type = ? ORDER BY position, value;
+
+nextGlobalFavouritePosition:
+SELECT coalesce(max(position), 0) + 1 FROM global_favourite WHERE type = ?;
+
+insertGlobalFavourite:
+INSERT INTO global_favourite (type, value, position) VALUES (?, ?, ?)
+ON CONFLICT (type, value) DO NOTHING;
+
+deleteGlobalFavourite:
+DELETE FROM global_favourite WHERE type = ? AND value = ?;
+
+selectListPrefs:
+SELECT * FROM list_prefs WHERE cluster_id = ? AND kind_group = ? AND kind_name = ?;
+
+upsertListPrefs:
+INSERT INTO list_prefs (
+    cluster_id, kind_group, kind_name, sort_key, sort_column, sort_descending, quick_filters, text_pattern,
+    text_inverse, label_selector, wide_columns
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT (cluster_id, kind_group, kind_name) DO UPDATE SET
+    sort_key = excluded.sort_key,
+    sort_column = excluded.sort_column,
+    sort_descending = excluded.sort_descending,
+    quick_filters = excluded.quick_filters,
+    text_pattern = excluded.text_pattern,
+    text_inverse = excluded.text_inverse,
+    label_selector = excluded.label_selector,
+    wide_columns = excluded.wide_columns;

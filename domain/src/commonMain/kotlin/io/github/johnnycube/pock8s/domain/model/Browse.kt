@@ -50,7 +50,16 @@ data class ClusterNavState(
     fun withKind(next: GroupKind): ClusterNavState = if (next == kind) this else copy(kind = next, previousKind = kind ?: previousKind)
 }
 
-enum class HistoryType { NAMESPACE, KIND }
+enum class HistoryType {
+    NAMESPACE,
+    KIND,
+
+    /** Palette input, stored as typed and parsed again on every run. Favourites of this type are the pinned commands. */
+    COMMAND,
+}
+
+/** Favourites and recents of one cluster for one picker or the palette, most recent first. */
+data class PickerHistory(val favourites: List<String> = emptyList(), val recents: List<String> = emptyList())
 
 enum class QuickFilter {
     /** Rows in state FAILED. */

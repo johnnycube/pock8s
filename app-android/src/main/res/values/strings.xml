@@ -1,4 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">pock8s</string>
+
+    <!-- System prompts. -->
+    <string name="prompt_unlock_title">Unlock pock8s</string>
+    <string name="prompt_unlock_subtitle">Confirm it is you to open your clusters</string>
+    <string name="prompt_write_window_title">Open a write window</string>
+    <string name="prompt_security_settings_title">Confirm security settings change</string>
 </resources>

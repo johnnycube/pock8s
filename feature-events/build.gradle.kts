@@ -58,7 +58,7 @@ kotlin {
         }
         getByName("desktopTest").dependencies {
             // Skia natives for every desktop OS, so the tests run the same on any developer machine and in CI.
-            implementation(libs.skiko.awt.runtime.all)
+            implementation(compose.desktop.currentOs)
             // Dispatchers.Main for ViewModels in end-to-end screen tests, as a desktop app has it.
             implementation(libs.kotlinx.coroutines.swing)
             implementation(libs.compose.ui.test)

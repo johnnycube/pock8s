@@ -131,9 +131,12 @@ without editing their build files. The rule reads declared dependencies from the
 | `ui-kit` | `domain`, `navigation` |
 | `data-*` | `domain`; only `data-kube` may use `kube-kmp-*` |
 | `feature-*` | `domain`, `ui-kit`, `navigation` |
-| `app-*` | every module except other shells and `domain-testing` |
+| `ui-testing` | `domain`, `navigation`, `ui-kit` |
+| `app-*` | every module except other shells, `domain-testing` and `ui-testing` |
 
-Test configurations (names containing `test`) may also use `domain-testing`. No module but `data-kube` may declare a
+Test configurations (names containing `test`) may also use `domain-testing` and `ui-testing`. Debug configurations of
+the app (names starting with `debug`) may use `domain-testing`, which serves the demo clusters until `data-kube`
+exists; release configurations may not. No module but `data-kube` may declare a
 `kube-kmp-*` artifact, in any configuration, the app shell included. A module whose name fits no row fails the check.
 
 Adding a module: name it after its layer (`data-…`, `feature-…`, `app-…`) and it is classified by prefix. A module of

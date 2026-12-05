@@ -1,0 +1,326 @@
+package io.github.johnnycube.pock8s.feature.shell
+
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import io.github.johnnycube.pock8s.domain.model.BrowseContext
+import io.github.johnnycube.pock8s.domain.model.ClusterConfig
+import io.github.johnnycube.pock8s.domain.model.ClusterId
+import io.github.johnnycube.pock8s.domain.model.GroupKind
+import io.github.johnnycube.pock8s.domain.model.HistoryType
+import io.github.johnnycube.pock8s.domain.model.KindCatalog
+import io.github.johnnycube.pock8s.domain.model.KindsState
+import io.github.johnnycube.pock8s.domain.model.KubeFailure
+import io.github.johnnycube.pock8s.domain.model.NamespaceScope
+import io.github.johnnycube.pock8s.domain.model.Outcome
+import io.github.johnnycube.pock8s.domain.model.PickerHistory
+import io.github.johnnycube.pock8s.domain.usecase.browse.ClusterTarget
+import io.github.johnnycube.pock8s.domain.usecase.browse.KindTarget
+import io.github.johnnycube.pock8s.domain.usecase.browse.NamespaceTarget
+import io.github.johnnycube.pock8s.feature.shell.picker.PickerContent
+import io.github.johnnycube.pock8s.feature.shell.picker.PickerContents
+import io.github.johnnycube.pock8s.navigation.ClusterRoute
+import io.github.johnnycube.pock8s.navigation.DrillStack
+import io.github.johnnycube.pock8s.navigation.Navigator
+import io.github.johnnycube.pock8s.navigation.Route
+import io.github.johnnycube.pock8s.ui.context.ContextBarState
+import io.github.johnnycube.pock8s.ui.context.ContextSlot
+import io.github.johnnycube.pock8s.ui.context.Crumb
+import io.github.johnnycube.pock8s.ui.context.KindBadge
+import io.github.johnnycube.pock8s.ui.context.RailState
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.shareIn
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+/**
+ * State of the adaptive shell: the three context values, the pickers, the palette's open state and the drill stack.
+ *
+ * App-scoped (decision 0001): one instance follows whichever cluster is active through `flatMapLatest`, so switching
+ * clusters never recreates it and rotation keeps it. What must survive process death (the stack, the open picker,
+ * the open palette) lives in the [SavedStateHandle]; everything else is re-derived from the use cases.
+ *
+ * The shell owns one rule the spec states for every way of switching: a context change replaces the list in place
+ * and returns to the list root for the new context, whether it came from a chip, the rail, a key or the palette.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+class ShellViewModel(
+    private val savedState: SavedStateHandle,
+    private val useCases: ShellUseCases,
+    scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+) : ViewModel(scope) {
+    private val navigatorImpl = ShellNavigator(savedState)
+
+    /** The navigator features drill with. The palette gets this one, so there is one stack. */
+    val navigator: Navigator get() = navigatorImpl
+
+    private val openPicker = MutableStateFlow(
+        savedState.get<String>(KEY_PICKER)?.let { name -> ContextSlot.entries.firstOrNull { it.name == name } },
+    )
+    private val palette = MutableStateFlow(
+        savedState.get<Long>(KEY_PALETTE)?.let { PaletteRequest(it, savedState.get<String>(KEY_PREFILL).orEmpty()) },
+    )
+    private val notice = MutableStateFlow<ShellNotice?>(null)
+
+    private val sharing = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS)
+
+    private val browse: StateFlow<BrowseContext?> = useCases.observeBrowseContext().stateIn(scope, sharing, null)
+    private val loaded: Flow<Boolean> = useCases.observeBrowseContext().map { true }.onStart { emit(false) }.distinctUntilChanged()
+    private val clusters: Flow<List<ClusterConfig>> = useCases.observeClusters().shareIn(scope, sharing, replay = 1)
+
+    private val kinds: Flow<KindsState?> = browse
+        .map { context -> context?.let { it.cluster.id to it.namespace } }
+        .distinctUntilChanged()
+        .flatMapLatest { key -> key?.let { (cluster, namespace) -> useCases.observeKinds(cluster, namespace) } ?: flowOf(null) }
+        .onStart { emit(null) }
+        .shareIn(scope, sharing, replay = 1)
+
+    private val kindHistory: Flow<PickerHistory> = browse
+        .map { it?.cluster?.id }
+        .distinctUntilChanged()
+        .flatMapLatest { cluster -> cluster?.let { useCases.observeHistory(it, HistoryType.KIND) } ?: flowOf(PickerHistory()) }
+        .onStart { emit(PickerHistory()) }
+
+    private val pickerContent: Flow<PickerContent?> = openPicker.flatMapLatest { slot ->
+        when (slot) {
+            null -> flowOf(null)
+            ContextSlot.CLUSTER -> combine(clusters, browse) { all, context ->
+                PickerContents.clusters(all, context?.cluster?.id, context?.previousCluster)
+            }
+            ContextSlot.NAMESPACE -> browse.map { it?.cluster?.id }.distinctUntilChanged().flatMapLatest { cluster ->
+                if (cluster == null) {
+                    flowOf(PickerContents.namespaces(null))
+                } else {
+                    useCases.observeNamespaces(cluster).map(PickerContents::namespaces)
+                }
+            }.onStart { emit(PickerContents.namespaces(null)) }
+            ContextSlot.KIND -> combine(kinds, kindHistory, browse) { state, history, context ->
+                PickerContents.kinds(state, history, context?.kind, context?.previousKind)
+            }
+        }
+    }
+
+    private val chrome: Flow<Chrome> = combine(browse, clusters.onStart { emit(emptyList()) }, kinds, kindHistory, navigatorImpl.stack) {
+            context, all, kindsState, history, stack ->
+        chromeOf(context, all, (kindsState as? KindsState.Ready)?.catalog, history, stack)
+    }
+
+    val state: StateFlow<ShellState> = combine(chrome, loaded, pickerContent, palette, notice) { chrome, ready, picker, palette, notice ->
+        ShellState(
+            ready = ready,
+            bar = chrome.bar,
+            rail = chrome.rail,
+            clusters = chrome.clusters,
+            stack = chrome.stack,
+            picker = picker,
+            palette = palette,
+            notice = notice,
+        )
+    }.stateIn(scope, sharing, ShellState(stack = navigatorImpl.stack.value))
+
+    init {
+        // Every context change after the first emission returns to the list root of the new context. The first emission
+        // is the restored state, which must not throw away a restored drill stack.
+        scope.launch {
+            useCases.observeBrowseContext()
+                .map { context -> context?.let(::listRoute) }
+                .distinctUntilChanged()
+                .drop(1)
+                .collect { route -> if (route == null) navigatorImpl.reset(Route.Home) else navigatorImpl.navigate(route) }
+        }
+        // A removed cluster takes its routes with it.
+        scope.launch {
+            useCases.observeClusters().map { list -> list.map { it.id }.toSet() }.distinctUntilChanged().collect { ids ->
+                navigatorImpl.stack.value.routes.filterIsInstance<ClusterRoute>().map { it.cluster }.filter { it !in ids }.forEach {
+                    navigatorImpl.forget(it)
+                }
+            }
+        }
+    }
+
+    fun onIntent(intent: ShellIntent) {
+        when (intent) {
+            ShellIntent.GoHome -> {
+                closeOverlays()
+                navigatorImpl.navigate(Route.Home)
+            }
+            is ShellIntent.OpenPicker -> {
+                setPalette(null)
+                setPicker(intent.slot)
+            }
+            ShellIntent.ClosePicker -> setPicker(null)
+            is ShellIntent.SelectCluster -> switch { useCases.switchCluster(ClusterTarget.To(intent.id)) }
+            is ShellIntent.SelectClusterAt -> viewModelScope.launch {
+                val target = useCases.observeClusters().first().getOrNull(intent.index) ?: return@launch
+                onIntent(ShellIntent.SelectCluster(target.id))
+            }
+            is ShellIntent.SelectNamespace -> switchInCluster { useCases.switchNamespace(it, NamespaceTarget.To(intent.scope)) }
+            is ShellIntent.SelectKind -> switchInCluster { cluster -> useCases.switchKind(cluster, KindTarget.To(intent.kind)) }
+            is ShellIntent.Previous -> previous(intent.slot)
+            is ShellIntent.ToggleFavourite -> viewModelScope.launch {
+                val cluster = useCases.observeBrowseContext().first()?.cluster?.id ?: return@launch
+                val type = when (intent.slot) {
+                    ContextSlot.NAMESPACE -> HistoryType.NAMESPACE
+                    ContextSlot.KIND -> HistoryType.KIND
+                    ContextSlot.CLUSTER -> return@launch
+                }
+                useCases.setFavourite(cluster, type, intent.value, intent.favourite)
+            }
+            is ShellIntent.OpenPalette -> {
+                setPicker(null)
+                setPalette(
+                    PaletteRequest(id = (palette.value?.id ?: savedState.get<Long>(KEY_LAST_PALETTE) ?: 0L) + 1, prefill = intent.prefill),
+                )
+            }
+            ShellIntent.ClosePalette -> setPalette(null)
+            ShellIntent.Back -> back()
+            is ShellIntent.PopTo -> navigatorImpl.popTo(intent.level)
+            is ShellIntent.Navigate -> {
+                closeOverlays()
+                navigatorImpl.navigate(intent.route)
+            }
+            ShellIntent.DismissNotice -> notice.value = null
+        }
+    }
+
+    /** True when the intent did something; false on Home with nothing open, where Back belongs to the platform. */
+    fun back(): Boolean = when {
+        palette.value != null -> true.also { setPalette(null) }
+        openPicker.value != null -> true.also { setPicker(null) }
+        navigatorImpl.back() -> true
+        navigatorImpl.stack.value.top != Route.Home -> true.also { navigatorImpl.navigate(Route.Home) }
+        else -> false
+    }
+
+    private fun previous(slot: ContextSlot) = when (slot) {
+        ContextSlot.CLUSTER -> switch(failure = ShellNotice.NO_PREVIOUS) { useCases.switchCluster(ClusterTarget.Previous) }
+        ContextSlot.NAMESPACE -> switchInCluster(ShellNotice.NO_PREVIOUS) { useCases.switchNamespace(it, NamespaceTarget.Previous) }
+        ContextSlot.KIND -> switchInCluster(ShellNotice.NO_PREVIOUS) { useCases.switchKind(it, KindTarget.Previous) }
+    }
+
+    private fun switchInCluster(
+        failure: ShellNotice = ShellNotice.SWITCH_FAILED,
+        block: suspend (ClusterId) -> Outcome<*>,
+    ) = switch(failure) {
+        val cluster = useCases.observeBrowseContext().first()?.cluster?.id
+        if (cluster == null) Outcome.Failure(KubeFailure.Unexpected("no cluster")) else block(cluster)
+    }
+
+    /**
+     * Runs a switch, closes the picker and shows the list of the resulting context. Navigating here as well as in the
+     * observer covers picking the value that is already set: from Home, that still has to open the list.
+     */
+    private fun switch(failure: ShellNotice = ShellNotice.SWITCH_FAILED, block: suspend () -> Outcome<*>) {
+        setPicker(null)
+        viewModelScope.launch {
+            when (block()) {
+                is Outcome.Success -> {
+                    notice.value = null
+                    useCases.observeBrowseContext().first()?.let { navigatorImpl.navigate(listRoute(it)) }
+                }
+                is Outcome.Failure -> notice.value = failure
+            }
+        }
+    }
+
+    private fun closeOverlays() {
+        setPicker(null)
+        setPalette(null)
+    }
+
+    private fun setPicker(slot: ContextSlot?) {
+        openPicker.value = slot
+        savedState[KEY_PICKER] = slot?.name
+    }
+
+    private fun setPalette(request: PaletteRequest?) {
+        palette.value = request
+        savedState[KEY_PALETTE] = request?.id
+        savedState[KEY_PREFILL] = request?.prefill
+        if (request != null) savedState[KEY_LAST_PALETTE] = request.id
+    }
+
+    private class Chrome(val bar: ContextBarState, val rail: RailState, val clusters: List<ClusterRow>, val stack: DrillStack)
+
+    private fun chromeOf(
+        context: BrowseContext?,
+        clusters: List<ClusterConfig>,
+        catalog: KindCatalog?,
+        kindHistory: PickerHistory,
+        stack: DrillStack,
+    ): Chrome {
+        val active = context?.cluster?.id
+        val kind = context?.kind?.let { ShellBadges.kind(it, catalog) }
+        val bar = ContextBarState(
+            cluster = context?.let { ShellBadges.cluster(it.cluster) },
+            namespace = context?.let { scopeShown(it, catalog) },
+            kind = kind,
+            crumbs = crumbsOf(stack),
+            hasPrevious = buildSet {
+                if (context?.previousCluster != null) add(ContextSlot.CLUSTER)
+                if (context?.previousNamespace != null) add(ContextSlot.NAMESPACE)
+                if (context?.previousKind != null) add(ContextSlot.KIND)
+            },
+        )
+        val rail = RailState(clusters.map(ShellBadges::cluster), railKinds(catalog, kindHistory, kind))
+        val rows = clusters.map { ClusterRow(ShellBadges.cluster(it), it.endpoint.origin.toString(), active = it.id == active) }
+        return Chrome(bar, rail, rows, stack)
+    }
+
+    /** A cluster-scoped kind shows a dash in the namespace chip; the chosen namespace stays for the next kind. */
+    private fun scopeShown(context: BrowseContext, catalog: KindCatalog?): NamespaceScope {
+        val type = catalog?.find(context.kind) ?: return context.namespace
+        return NamespaceScope.effective(type, context.namespace)
+    }
+
+    /** Pinned kinds first, then recent ones, at most eight, the current kind always among them. */
+    private fun railKinds(catalog: KindCatalog?, history: PickerHistory, current: KindBadge?): List<KindBadge> {
+        if (catalog == null) return listOfNotNull(current)
+        val byName = catalog.preferred.associateBy { it.groupKind.toString() }
+        val picked = (history.favourites + history.recents).distinct().mapNotNull(byName::get).map(ShellBadges::kind)
+        val defaults = DEFAULT_RAIL_KINDS.mapNotNull(catalog::find).map(ShellBadges::kind)
+        return (listOfNotNull(current) + picked + defaults).distinctBy { it.kind }.take(MAX_RAIL_KINDS)
+    }
+
+    /** Breadcrumb segments above the list root: `deploy/api`, `pod/api-7d9f8-x2k4q`. */
+    private fun crumbsOf(stack: DrillStack): List<Crumb> = stack.above.map { route ->
+        when (route) {
+            is Route.Detail -> Crumb("${ShellBadges.kind(route.ref.kind, null).shortName}/${route.ref.name}")
+            is Route.ResourceList -> Crumb(ShellBadges.kind(route.kind, null).plural)
+            is Route.Events -> Crumb("events")
+            else -> Crumb(route.toString())
+        }
+    }
+
+    private fun listRoute(context: BrowseContext): Route.ResourceList = Route.ResourceList(
+        context.cluster.id,
+        context.kind,
+        context.namespace,
+    )
+
+    private companion object {
+        const val STOP_TIMEOUT_MILLIS = 5_000L
+        const val MAX_RAIL_KINDS = 8
+        const val KEY_PICKER = "shell.picker"
+        const val KEY_PALETTE = "shell.palette"
+        const val KEY_PREFILL = "shell.palette.prefill"
+        const val KEY_LAST_PALETTE = "shell.palette.last"
+        val DEFAULT_RAIL_KINDS = listOf(GroupKind.POD, GroupKind.DEPLOYMENT, GroupKind.SERVICE, GroupKind.NODE)
+    }
+}

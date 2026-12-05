@@ -1,16 +1,21 @@
 package io.github.johnnycube.pock8s.app
 
 import android.app.Application
-import dev.zacsweers.metro.createGraph
+import dev.zacsweers.metro.createGraphFactory
+import io.github.johnnycube.pock8s.app.lock.LockTriggers
 import io.github.johnnycube.pock8s.app.security.SecureWindowPolicy
 
 class Pock8sApplication : Application() {
     /** The compile-time checked dependency graph of the app. */
-    val graph: AppGraph by lazy { createGraph<AppGraph>() }
+    val graph: AppGraph by lazy { createGraphFactory<AppGraph.Factory>().create(this) }
 
     override fun onCreate() {
         super.onCreate()
         // Before any activity exists, so every window of the app is protected from its first frame.
         registerActivityLifecycleCallbacks(SecureWindowPolicy())
+        // The vault's prompt needs the resumed activity; the lock needs to hear about background, screen off and keyguard.
+        registerActivityLifecycleCallbacks(graph.foregroundActivities)
+        LockTriggers(this, graph.appLock).register()
+        BuildVariant.onCreate(this)
     }
 }

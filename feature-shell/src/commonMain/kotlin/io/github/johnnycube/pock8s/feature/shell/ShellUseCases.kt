@@ -1,0 +1,27 @@
+package io.github.johnnycube.pock8s.feature.shell
+
+import io.github.johnnycube.pock8s.domain.usecase.browse.ObserveBrowseContext
+import io.github.johnnycube.pock8s.domain.usecase.browse.ObserveHistory
+import io.github.johnnycube.pock8s.domain.usecase.browse.ObserveNamespaces
+import io.github.johnnycube.pock8s.domain.usecase.browse.SetFavourite
+import io.github.johnnycube.pock8s.domain.usecase.browse.SwitchCluster
+import io.github.johnnycube.pock8s.domain.usecase.browse.SwitchKind
+import io.github.johnnycube.pock8s.domain.usecase.browse.SwitchNamespace
+import io.github.johnnycube.pock8s.domain.usecase.cluster.ObserveClusters
+import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveKinds
+
+/**
+ * The use cases behind the shell (contracts, "Screens of v0.1": shell, namespace picker, kind picker). One holder so
+ * the composition root passes them in one go; the shell sees use cases only, never a port.
+ */
+class ShellUseCases(
+    val observeBrowseContext: ObserveBrowseContext,
+    val observeClusters: ObserveClusters,
+    val observeNamespaces: ObserveNamespaces,
+    val observeKinds: ObserveKinds,
+    val observeHistory: ObserveHistory,
+    val switchCluster: SwitchCluster,
+    val switchNamespace: SwitchNamespace,
+    val switchKind: SwitchKind,
+    val setFavourite: SetFavourite,
+)

@@ -1,0 +1,251 @@
+package io.github.johnnycube.pock8s.data.vault
+
+import io.github.johnnycube.pock8s.domain.model.KubeFailure
+import io.github.johnnycube.pock8s.domain.model.Outcome
+import io.github.johnnycube.pock8s.domain.model.SecretValue
+import io.github.johnnycube.pock8s.domain.model.VaultRef
+import io.github.johnnycube.pock8s.domain.model.VaultSecret
+import io.github.johnnycube.pock8s.domain.model.VaultState
+import io.github.johnnycube.pock8s.domain.port.CredentialVault
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.IOException
+import java.security.GeneralSecurityException
+import java.security.ProviderException
+import java.security.SecureRandom
+import kotlin.coroutines.CoroutineContext
+
+/**
+ * The [CredentialVault] of Android (backlog M2-1, security review "Requirements for v0.1.0", Vault 1 to 7).
+ *
+ * Two keys:
+ * - the vault key, AES-256-GCM in the AndroidKeyStore ([KeystoreWrappingKey]): StrongBox or TEE, never software,
+ *   `setUnlockedDeviceRequired`, invalidated by biometric enrolment, and usable only for one operation after a strong
+ *   biometric or device credential prompt (`AUTH_BIOMETRIC_STRONG | AUTH_DEVICE_CREDENTIAL`, timeout 0);
+ * - a random 256-bit content key, stored only wrapped by the vault key, held in memory while unlocked.
+ *
+ * [unlock] passes the vault key's cipher through BiometricPrompt as a `CryptoObject` and unwraps the content key with
+ * it, so "unlocked" means the Keystore itself saw the authentication: an authenticator that only claims success gets a
+ * cipher the Keystore refuses. Per-use authentication on the vault key with one wrapped content key is what lets one
+ * prompt unlock many entries: GCM allows one operation per cipher, and a prompt per credential would make every
+ * reconnect ask the user.
+ *
+ * Every entry is sealed with the content key and associated data binding format version, owner and entry name
+ * ([VaultAad]). [lock] overwrites the content key; nothing decrypted is cached here, so after a lock no entry can be
+ * read without a new prompt. Decrypted values handed out live in the cluster sessions, which `LockApp` closes first.
+ *
+ * Client certificate keys are imported into the Keystore as non-exportable keys ([ClientKeyStore]); the entry keeps the
+ * certificate and the alias. [get] returns such an entry with an empty `privateKeyPem`, and [clientIdentity] gives the
+ * connection layer an `X509KeyManager` over the Keystore key.
+ */
+class KeystoreCredentialVault internal constructor(
+    private val store: VaultFileStore,
+    private val vaultKey: WrappingKey,
+    private val clientKeys: ClientKeyStore,
+    private val authenticator: UserAuthenticator,
+    private val unlockPrompt: AuthPrompt,
+    private val ioContext: CoroutineContext,
+    private val random: SecureRandom,
+) : CredentialVault {
+    constructor(
+        file: File,
+        vaultKey: WrappingKey,
+        clientKeys: ClientKeyStore,
+        authenticator: UserAuthenticator,
+        unlockPrompt: AuthPrompt,
+        ioContext: CoroutineContext,
+    ) : this(VaultFileStore(file), vaultKey, clientKeys, authenticator, unlockPrompt, ioContext, SecureRandom())
+
+    private val mutex = Mutex()
+    private val mutableState = MutableStateFlow<VaultState>(VaultState.Locked)
+    private val mutableSecurityLevel = MutableStateFlow<KeySecurityLevel?>(null)
+
+    /** Wiped by [lock]. Only touched under [mutex]. */
+    private var contentKey: ByteArray? = null
+
+    override val state: StateFlow<VaultState> = mutableState.asStateFlow()
+
+    /** Where the vault key lives, for the settings screen (security review, Vault 1). Null until the key exists. */
+    val securityLevel: StateFlow<KeySecurityLevel?> = mutableSecurityLevel.asStateFlow()
+
+    override suspend fun unlock(): Outcome<Unit> = mutex.withLock {
+        if (contentKey != null) return@withLock Outcome.Success(Unit)
+        val document = withContext(ioContext) { readDocument() } ?: return@withLock corrupted()
+        val wrapped = document.wrappedKey
+        val cipher = try {
+            withContext(ioContext) { if (wrapped == null) vaultKey.encryptCipher() else vaultKey.decryptCipher(wrapped.iv) }
+        } catch (e: GeneralSecurityException) {
+            return@withLock Outcome.Failure(keyFailure(e))
+        }
+        mutableSecurityLevel.value = vaultKey.securityLevel()
+        val cipherAfterPrompt = when (val result = authenticator.authenticate(unlockPrompt, cipher)) {
+            is AuthResult.Authenticated -> result.cipher
+            AuthResult.Cancelled -> return@withLock Outcome.Failure(KubeFailure.AuthenticationCancelled)
+            is AuthResult.Unavailable -> return@withLock Outcome.Failure(KubeFailure.Unexpected(result.reason))
+            is AuthResult.Failed -> return@withLock Outcome.Failure(KubeFailure.Unexpected(result.reason))
+        }
+        try {
+            cipherAfterPrompt.updateAAD(VaultAad.contentKey())
+            val key = if (wrapped == null) {
+                val fresh = Aead.newKey(random)
+                val sealed = Sealed(cipherAfterPrompt.iv, cipherAfterPrompt.doFinal(fresh))
+                withContext(ioContext) { store.write(VaultDocument(sealed, document.entries)) }
+                fresh
+            } else {
+                cipherAfterPrompt.doFinal(wrapped.ciphertext)
+            }
+            check(key.size == Aead.KEY_BYTES) { "content key of the wrong size" }
+            contentKey = key
+            mutableState.value = VaultState.Unlocked
+            Outcome.Success(Unit)
+        } catch (e: GeneralSecurityException) {
+            // The Keystore refused the operation: the prompt did not authenticate this cipher, or the key was invalidated
+            // between init and use. Either way nothing was decrypted.
+            Outcome.Failure(keyFailure(e))
+        } catch (e: ProviderException) {
+            Outcome.Failure(keyFailure(e))
+        } catch (e: IOException) {
+            Outcome.Failure(KubeFailure.Unexpected("the vault file cannot be written"))
+        }
+    }
+
+    override suspend fun lock(): Unit = mutex.withLock {
+        contentKey?.fill(0)
+        contentKey = null
+        mutableState.value = VaultState.Locked
+    }
+
+    override suspend fun put(ref: VaultRef, secret: VaultSecret): Outcome<Unit> = mutex.withLock {
+        val key = contentKey ?: return@withLock Outcome.Failure(KubeFailure.VaultLocked)
+        withContext(ioContext) {
+            val stored = try {
+                stored(ref, secret)
+            } catch (e: UnsupportedClientKeyException) {
+                return@withContext Outcome.Failure(KubeFailure.InvalidKubeconfig(e.message ?: "unsupported client key"))
+            } catch (e: GeneralSecurityException) {
+                return@withContext Outcome.Failure(KubeFailure.Unexpected("the client key cannot be stored in the keystore"))
+            }
+            val plaintext = SecretCodec.encode(stored)
+            try {
+                val document = readDocument() ?: return@withContext corrupted()
+                store.write(document.with(ref.value, Aead.seal(key, plaintext, VaultAad.entry(ref))))
+                if (stored !is StoredSecret.ClientCertificate) clientKeys.delete(ClientKeyAliases.of(ref))
+                Outcome.Success(Unit)
+            } catch (e: IOException) {
+                if (stored is StoredSecret.ClientCertificate) clientKeys.delete(stored.keyAlias)
+                Outcome.Failure(KubeFailure.Unexpected("the vault file cannot be written"))
+            } finally {
+                plaintext.fill(0)
+            }
+        }
+    }
+
+    override suspend fun get(ref: VaultRef): Outcome<VaultSecret> = mutex.withLock {
+        val key = contentKey ?: return@withLock Outcome.Failure(KubeFailure.VaultLocked)
+        withContext(ioContext) {
+            val document = readDocument() ?: return@withContext corrupted()
+            val sealed = document.entries[ref.value] ?: return@withContext Outcome.Failure(KubeFailure.NotFound(null))
+            val plaintext = try {
+                Aead.open(key, sealed, VaultAad.entry(ref))
+            } catch (e: GeneralSecurityException) {
+                return@withContext Outcome.Failure(KubeFailure.Unexpected("a vault entry failed authentication"))
+            }
+            try {
+                Outcome.Success(secret(SecretCodec.decode(plaintext)))
+            } catch (e: IllegalArgumentException) {
+                Outcome.Failure(KubeFailure.Unexpected("a vault entry cannot be read"))
+            } finally {
+                plaintext.fill(0)
+            }
+        }
+    }
+
+    override suspend fun delete(ref: VaultRef): Unit = mutex.withLock {
+        withContext(ioContext) {
+            val document = readDocument()
+            if (document != null && ref.value in document.entries) store.write(document.without(ref.value))
+            clientKeys.delete(ClientKeyAliases.of(ref))
+        }
+    }
+
+    /** The mTLS identity of a client certificate entry. Needs the vault unlocked, like reading the entry. */
+    suspend fun clientIdentity(ref: VaultRef): Outcome<KeystoreClientIdentity> {
+        val certificate = when (val entry = get(ref)) {
+            is Outcome.Failure -> return Outcome.Failure(entry.failure)
+            is Outcome.Success -> entry.value as? VaultSecret.ClientCertificate
+                ?: return Outcome.Failure(KubeFailure.Unexpected("not a client certificate"))
+        }
+        val alias = ClientKeyAliases.of(ref)
+        val chain = try {
+            PemKeys.certificates(certificate.certificatePem)
+        } catch (e: GeneralSecurityException) {
+            return Outcome.Failure(KubeFailure.InvalidKubeconfig("the client certificate cannot be read"))
+        }
+        if (withContext(ioContext) { clientKeys.privateKey(alias) } == null) return Outcome.Failure(KubeFailure.VaultKeyInvalidated)
+        return Outcome.Success(
+            object : KeystoreClientIdentity {
+                override val id: String = alias
+
+                override fun keyManager() = KeystoreKeyManager(alias, chain, clientKeys)
+            },
+        )
+    }
+
+    /**
+     * Starts over after `VaultKeyInvalidated`: deletes the vault key, the file and every client key it names. Stored
+     * credentials are lost, which is the point of invalidation; clusters stay and ask for their credential again.
+     */
+    suspend fun reset(): Unit = mutex.withLock {
+        contentKey?.fill(0)
+        contentKey = null
+        mutableState.value = VaultState.Locked
+        withContext(ioContext) {
+            readDocument()?.entries?.keys?.forEach { clientKeys.delete(ClientKeyAliases.of(VaultRef(it))) }
+            store.delete()
+            vaultKey.delete()
+        }
+        mutableSecurityLevel.value = null
+    }
+
+    private fun readDocument(): VaultDocument? = try {
+        store.read()
+    } catch (_: VaultFileCorruptedException) {
+        null
+    }
+
+    private fun <T> corrupted(): Outcome<T> = Outcome.Failure(KubeFailure.Unexpected("the vault file is damaged; reset the vault"))
+
+    private fun stored(ref: VaultRef, secret: VaultSecret): StoredSecret = when (secret) {
+        is VaultSecret.BearerToken -> StoredSecret.Token(secret.token.reveal())
+        is VaultSecret.ClientSecret -> StoredSecret.ClientSecret(secret.value.reveal())
+        is VaultSecret.OidcTokens -> StoredSecret.OidcTokens(secret.refreshToken?.reveal(), secret.idToken?.reveal())
+        is VaultSecret.ClientCertificate -> {
+            val chain = PemKeys.certificates(secret.certificatePem)
+            val key = PemKeys.privateKey(secret.privateKeyPem.reveal())
+            if (!PemKeys.matches(key, chain.first())) throw UnsupportedClientKeyException("the client key does not match the certificate")
+            val alias = ClientKeyAliases.of(ref)
+            clientKeys.import(alias, key, chain)
+            StoredSecret.ClientCertificate(secret.certificatePem, alias)
+        }
+    }
+
+    private fun secret(stored: StoredSecret): VaultSecret = when (stored) {
+        is StoredSecret.Token -> VaultSecret.BearerToken(SecretValue(stored.token))
+        is StoredSecret.ClientSecret -> VaultSecret.ClientSecret(SecretValue(stored.value))
+        is StoredSecret.OidcTokens -> VaultSecret.OidcTokens(stored.refreshToken?.let(::SecretValue), stored.idToken?.let(::SecretValue))
+        // The private key never leaves the Keystore; clientIdentity() is the way to use it.
+        is StoredSecret.ClientCertificate -> VaultSecret.ClientCertificate(stored.certificatePem, SecretValue(""))
+    }
+
+    private fun keyFailure(e: Exception): KubeFailure = when (e) {
+        is WrappingKeyInvalidatedException -> KubeFailure.VaultKeyInvalidated
+        is NoScreenLockException -> KubeFailure.Unexpected("set a screen lock to use the vault")
+        is InsecureKeystoreException -> KubeFailure.Unexpected("this device has no hardware-backed keystore")
+        else -> KubeFailure.Unexpected("the keystore refused the vault key")
+    }
+}

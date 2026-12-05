@@ -1,0 +1,28 @@
+-- The local security log: lifecycle events (SecurityLog) and settings changes (the guard's SecurityAuditLog) in one
+-- append-only table. Never uploaded; `detail` never holds a secret.
+--
+-- No foreign key on cluster_id on purpose: the log outlives the cluster it names, and CLUSTER_REMOVED is written after
+-- the cluster row is gone. Rows are never updated; only the oldest are trimmed beyond the retention limit.
+CREATE TABLE security_log (
+    seq INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+    at INTEGER NOT NULL,
+    source TEXT NOT NULL CHECK (source IN ('LIFECYCLE', 'SETTINGS')),
+    kind TEXT NOT NULL CHECK (length(kind) > 0),
+    cluster_id TEXT,
+    detail TEXT NOT NULL
+);
+
+CREATE TRIGGER security_log_append_only
+BEFORE UPDATE ON security_log
+BEGIN
+    SELECT RAISE(ABORT, 'security_log is append-only');
+END;
+
+insert:
+INSERT INTO security_log (at, source, kind, cluster_id, detail) VALUES (?, ?, ?, ?, ?);
+
+selectNewest:
+SELECT * FROM security_log ORDER BY seq DESC LIMIT ?;
+
+trim:
+DELETE FROM security_log WHERE seq <= (SELECT seq FROM security_log ORDER BY seq DESC LIMIT 1 OFFSET ?);

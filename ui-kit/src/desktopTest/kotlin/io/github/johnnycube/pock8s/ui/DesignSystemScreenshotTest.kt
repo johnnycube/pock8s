@@ -1,0 +1,189 @@
+package io.github.johnnycube.pock8s.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import io.github.johnnycube.pock8s.domain.model.ClusterId
+import io.github.johnnycube.pock8s.domain.model.Environment
+import io.github.johnnycube.pock8s.domain.model.GroupKind
+import io.github.johnnycube.pock8s.domain.model.NamespaceScope
+import io.github.johnnycube.pock8s.domain.status.HealthState
+import io.github.johnnycube.pock8s.ui.chips.ScopePill
+import io.github.johnnycube.pock8s.ui.chips.TokenKey
+import io.github.johnnycube.pock8s.ui.context.ClusterBadge
+import io.github.johnnycube.pock8s.ui.context.ContextBarActions
+import io.github.johnnycube.pock8s.ui.context.ContextBarState
+import io.github.johnnycube.pock8s.ui.context.ContextBreadcrumb
+import io.github.johnnycube.pock8s.ui.context.ContextDock
+import io.github.johnnycube.pock8s.ui.context.ContextRail
+import io.github.johnnycube.pock8s.ui.context.ContextSlot
+import io.github.johnnycube.pock8s.ui.context.Crumb
+import io.github.johnnycube.pock8s.ui.context.KindBadge
+import io.github.johnnycube.pock8s.ui.context.RailState
+import io.github.johnnycube.pock8s.ui.environment.EnvironmentBand
+import io.github.johnnycube.pock8s.ui.environment.EnvironmentTag
+import io.github.johnnycube.pock8s.ui.layout.LayoutClass
+import io.github.johnnycube.pock8s.ui.overlay.Overlay
+import io.github.johnnycube.pock8s.ui.overlay.OverlayPlacement
+import io.github.johnnycube.pock8s.ui.status.StatusBadge
+import io.github.johnnycube.pock8s.ui.testing.ScreenshotMatrix
+import io.github.johnnycube.pock8s.ui.testing.ScreenshotSize
+import io.github.johnnycube.pock8s.ui.testing.ScreenshotTheme
+import io.github.johnnycube.pock8s.ui.text.UntrustedText
+import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
+import kotlin.test.Test
+import kotlin.time.Duration.Companion.seconds
+
+class DesignSystemScreenshotTest {
+    private val prod = ClusterBadge(ClusterId("prod"), "PRD", "prod-eu-west", Environment.PRODUCTION, readOnly = true)
+    private val staging = ClusterBadge(
+        ClusterId("stg"),
+        "STG",
+        "staging",
+        Environment.STAGING,
+        readOnly = false,
+        writeWindowLeft = 461.seconds,
+    )
+    private val dev = ClusterBadge(ClusterId("dev"), "DEV", "dev-k3s", Environment.DEVELOPMENT, readOnly = false)
+    private val lab = ClusterBadge(ClusterId("lab"), "LAB", "homelab", Environment.LAB, readOnly = false, insecure = true)
+    private val pods = KindBadge(GroupKind.POD, "po", "pods")
+    private val deployments = KindBadge(GroupKind.DEPLOYMENT, "deploy", "deployments")
+    private val nodes = KindBadge(GroupKind.NODE, "no", "nodes")
+    private val helmReleases = KindBadge(GroupKind("helm.toolkit.fluxcd.io", "HelmRelease"), "hr", "helmreleases")
+    private val all = setOf(ContextSlot.CLUSTER, ContextSlot.NAMESPACE, ContextSlot.KIND)
+
+    private val bars = listOf(
+        ContextBarState(prod, NamespaceScope.Named("payments"), pods, hasPrevious = all),
+        ContextBarState(staging, NamespaceScope.All, deployments, activityCount = 2),
+        ContextBarState(dev, NamespaceScope.ClusterWide, nodes),
+        ContextBarState(lab, NamespaceScope.Named("observability-and-a-rather-long-namespace"), helmReleases),
+        ContextBarState(),
+    )
+
+    @Test
+    fun statusVocabulary() = ScreenshotMatrix.capture("status-vocabulary", height = 360) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            HealthState.entries.forEach { state ->
+                Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                    StatusBadge(state, Modifier.width(140.dp))
+                    StatusBadge(state, reason = reasons.getValue(state))
+                }
+            }
+        }
+    }
+
+    @Test
+    fun environments() = ScreenshotMatrix.capture("environments", height = 260) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Environment.entries.forEach { environment ->
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Box(Modifier.width(120.dp)) { EnvironmentTag(environment) }
+                    EnvironmentBand(environment, Modifier.fillMaxWidth().height(6.dp).padding(top = 0.dp))
+                }
+            }
+        }
+    }
+
+    /** The chrome each size class uses: the dock on compact and medium, breadcrumb and rail on expanded. */
+    @Test
+    fun contextChrome() = ScreenshotMatrix.capture("context-chrome", height = 520) { variant ->
+        if (variant.layoutClass == LayoutClass.EXPANDED) {
+            Row(Modifier.fillMaxSize()) {
+                ContextRail(
+                    bars[0],
+                    RailState(listOf(prod, staging, dev, lab), listOf(pods, deployments, helmReleases)),
+                    ContextBarActions(),
+                )
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    bars.forEach { bar ->
+                        ContextBreadcrumb(bar.copy(crumbs = if (bar.cluster == prod) crumbs else emptyList()), ContextBarActions())
+                    }
+                }
+            }
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                bars.forEach { ContextDock(it, ContextBarActions()) }
+            }
+        }
+    }
+
+    @Test
+    fun untrustedText() = ScreenshotMatrix.capture("untrusted-text", height = 300, sizes = listOf(ScreenshotSize.COMPACT)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            UntrustedText("api-7d9f8-x2k4q", style = Pock8sTheme.type.mono)
+            UntrustedText("invoice‮txt.exe", style = Pock8sTheme.type.mono)
+            UntrustedText("kube​system", style = Pock8sTheme.type.mono)
+            UntrustedText("first\nsecond", style = Pock8sTheme.type.mono)
+            UntrustedText("שלום-api", style = Pock8sTheme.type.mono)
+            UntrustedText("x".repeat(80), style = Pock8sTheme.type.mono, maxLength = 24)
+        }
+    }
+
+    @Test
+    fun typeAndControls() = ScreenshotMatrix.capture("type-and-controls", height = 420, sizes = listOf(ScreenshotSize.COMPACT)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Clusters", style = MaterialTheme.typography.displaySmall)
+            Text("Needs attention", style = MaterialTheme.typography.titleLarge)
+            Text("Pods in payments", style = MaterialTheme.typography.titleMedium)
+            Text("The list follows the namespace you pick in the dock.", style = MaterialTheme.typography.bodyMedium)
+            Text("api-7d9f8-x2k4q  0O 1lI rnm", style = Pock8sTheme.type.mono)
+            Text("CrashLoopBackOff · 37 restarts · 4m", style = Pock8sTheme.type.monoSmall, color = Pock8sTheme.colors.textMuted)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ScopePill("PRD", "Remove cluster scope", {})
+                ScopePill("payments", "Remove namespace scope", {})
+            }
+            Row {
+                listOf("@ctx", "ns", "-A", "/", "-l").forEach { TokenKey(it, it, {}) }
+            }
+        }
+    }
+
+    @Test
+    fun overlays() = ScreenshotMatrix.capture("overlay") { variant ->
+        Box(Modifier.fillMaxSize()) {
+            Text("Content behind the overlay", Modifier.padding(24.dp), style = MaterialTheme.typography.titleLarge)
+            Overlay("Namespace", OverlayPlacement.forPicker(variant.layoutClass), onDismiss = {}) {
+                listOf("default", "kube-system", "payments").forEach {
+                    Text(it, style = Pock8sTheme.type.mono, modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp))
+                }
+            }
+        }
+    }
+
+    @Test
+    fun trueBlack() = ScreenshotMatrix.capture(
+        "true-black",
+        sizes = listOf(ScreenshotSize.COMPACT),
+        themes = listOf(ScreenshotTheme.TRUE_BLACK),
+        height = 300,
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                HealthState.entries.forEach { StatusBadge(it) }
+            }
+            ContextDock(bars[0], ContextBarActions())
+        }
+    }
+
+    private val crumbs = listOf(Crumb("deploy/api"), Crumb("pod/api-7d9f8-x2k4q"))
+
+    private val reasons = mapOf(
+        HealthState.HEALTHY to "Running",
+        HealthState.PROGRESSING to "ContainerCreating",
+        HealthState.WARNING to "Unschedulable",
+        HealthState.FAILED to "CrashLoopBackOff",
+        HealthState.SUSPENDED to "SchedulingDisabled",
+        HealthState.UNKNOWN to "Unreachable",
+    )
+}

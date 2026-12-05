@@ -1,0 +1,235 @@
+package io.github.johnnycube.pock8s.feature.shell
+
+import androidx.lifecycle.SavedStateHandle
+import io.github.johnnycube.pock8s.domain.model.ClusterId
+import io.github.johnnycube.pock8s.domain.model.ClusterNavState
+import io.github.johnnycube.pock8s.domain.model.Environment
+import io.github.johnnycube.pock8s.domain.model.GroupKind
+import io.github.johnnycube.pock8s.domain.model.HistoryType
+import io.github.johnnycube.pock8s.domain.model.NamespaceScope
+import io.github.johnnycube.pock8s.domain.model.ObjectRef
+import io.github.johnnycube.pock8s.feature.shell.picker.PickerValue
+import io.github.johnnycube.pock8s.feature.shell.picker.SectionKind
+import io.github.johnnycube.pock8s.navigation.DrillStack
+import io.github.johnnycube.pock8s.navigation.Route
+import io.github.johnnycube.pock8s.ui.context.ContextSlot
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class ShellViewModelTest {
+    private val harness = ShellHarness()
+    private val lab = ShellHarness.LAB.id
+
+    private fun shellTest(savedState: SavedStateHandle = SavedStateHandle(), block: suspend TestScope.(ShellViewModel) -> Unit) =
+        runTest(UnconfinedTestDispatcher()) {
+            val viewModel = harness.viewModel(backgroundScope, savedState)
+            backgroundScope.launch { viewModel.state.collect {} }
+            block(viewModel)
+        }
+
+    private fun list(kind: GroupKind, scope: NamespaceScope, cluster: ClusterId = lab) = Route.ResourceList(cluster, kind, scope)
+
+    @Test
+    fun `the bar shows the active cluster and its namespace and the kind with its discovery short name`() = shellTest { viewModel ->
+        val bar = viewModel.state.value.bar
+        assertTrue(viewModel.state.value.ready)
+        assertEquals("LAB", bar.cluster?.code)
+        assertEquals(Environment.LAB, bar.cluster?.environment)
+        assertEquals(NamespaceScope.Named("default"), bar.namespace)
+        assertEquals("po", bar.kind?.shortName)
+        assertEquals(listOf("PRD", "LAB", "STG"), viewModel.state.value.rail.clusters.map { it.code }.sortedBy { it != "PRD" })
+    }
+
+    @Test
+    fun `a cluster behind a write window is read-only in the chrome`() = shellTest { viewModel ->
+        val prod = viewModel.state.value.rail.clusters.single { it.code == "PRD" }
+        assertTrue(prod.readOnly)
+        assertFalse(viewModel.state.value.rail.clusters.single { it.code == "LAB" }.readOnly)
+    }
+
+    @Test
+    fun `picking a namespace closes the picker and shows the list of the new context`() = shellTest { viewModel ->
+        viewModel.onIntent(ShellIntent.OpenPicker(ContextSlot.NAMESPACE))
+        val picker = assertNotNull(viewModel.state.value.picker)
+        assertEquals(ShellHarness.NAMESPACES, picker.sections.single { it.kind == SectionKind.ALL }.rows.map { it.label })
+
+        viewModel.onIntent(ShellIntent.SelectNamespace(NamespaceScope.Named("payments")))
+
+        assertNull(viewModel.state.value.picker)
+        assertEquals(NamespaceScope.Named("payments"), viewModel.state.value.bar.namespace)
+        assertEquals(DrillStack(list(GroupKind.POD, NamespaceScope.Named("payments"))), viewModel.state.value.stack)
+    }
+
+    @Test
+    fun `picking a kind from Home opens its list even when the kind does not change`() = shellTest { viewModel ->
+        assertEquals(Route.Home, viewModel.state.value.stack.top)
+        viewModel.onIntent(ShellIntent.OpenPicker(ContextSlot.KIND))
+        viewModel.onIntent(ShellIntent.SelectKind(GroupKind.POD))
+        assertEquals(list(GroupKind.POD, NamespaceScope.Named("default")), viewModel.state.value.stack.top)
+    }
+
+    @Test
+    fun `the kind picker lists the CRD with its short name and marks the current kind`() = shellTest { viewModel ->
+        viewModel.onIntent(ShellIntent.OpenPicker(ContextSlot.KIND))
+        val rows = assertNotNull(viewModel.state.value.picker).sections.single { it.kind == SectionKind.ALL }.rows
+        val widgets = rows.single { it.label == "widgets" }
+        assertEquals("wd", widgets.shortNames)
+        assertEquals("example.com", widgets.detail)
+        assertTrue(rows.single { it.label == "pods" }.selected)
+        val groups = rows.map { it.detail.orEmpty() }
+        assertEquals(
+            groups.sortedBy { if (it.isEmpty()) 0 else if (it.contains('.')) 2 else 1 },
+            groups,
+            "core, then built-in groups, then CRDs",
+        )
+        assertEquals("widgets", rows.last().label)
+    }
+
+    @Test
+    fun `a context change from anywhere returns to the list root and drops the drill stack`() = shellTest { viewModel ->
+        viewModel.onIntent(ShellIntent.SelectKind(GroupKind.DEPLOYMENT))
+        viewModel.navigator.drill(Route.Detail(lab, ObjectRef(GroupKind.DEPLOYMENT, "default", "api")))
+        assertEquals(2, viewModel.state.value.stack.size)
+
+        // Another caller (the palette, a key) switches through the store, not through the shell's intents.
+        harness.navigation.state(lab).value = harness.navigation.state(lab).value.copy(namespace = NamespaceScope.Named("shop"))
+
+        assertEquals(DrillStack(list(GroupKind.DEPLOYMENT, NamespaceScope.Named("shop"))), viewModel.state.value.stack)
+    }
+
+    @Test
+    fun `previous goes back to the last value and says so when there is none`() = shellTest { viewModel ->
+        viewModel.onIntent(ShellIntent.Previous(ContextSlot.NAMESPACE))
+        assertEquals(ShellNotice.NO_PREVIOUS, viewModel.state.value.notice)
+        viewModel.onIntent(ShellIntent.DismissNotice)
+
+        viewModel.onIntent(ShellIntent.SelectNamespace(NamespaceScope.Named("payments")))
+        viewModel.onIntent(ShellIntent.SelectNamespace(NamespaceScope.Named("shop")))
+        assertTrue(ContextSlot.NAMESPACE in viewModel.state.value.bar.hasPrevious)
+        viewModel.onIntent(ShellIntent.Previous(ContextSlot.NAMESPACE))
+
+        assertEquals(NamespaceScope.Named("payments"), viewModel.state.value.bar.namespace)
+        assertNull(viewModel.state.value.notice)
+    }
+
+    @Test
+    fun `switching cluster restores that cluster's own namespace and kind`() = shellTest { viewModel ->
+        val staging = ShellHarness.STAGING.id
+        harness.navigation.state(staging).value = ClusterNavState(namespace = NamespaceScope.Named("shop"), kind = GroupKind.DEPLOYMENT)
+
+        viewModel.onIntent(ShellIntent.SelectCluster(staging))
+
+        val bar = viewModel.state.value.bar
+        assertEquals("STG", bar.cluster?.code)
+        assertEquals(NamespaceScope.Named("shop"), bar.namespace)
+        assertEquals("deploy", bar.kind?.shortName)
+        assertEquals(list(GroupKind.DEPLOYMENT, NamespaceScope.Named("shop"), staging), viewModel.state.value.stack.top)
+        viewModel.onIntent(ShellIntent.Previous(ContextSlot.CLUSTER))
+        assertEquals("LAB", viewModel.state.value.bar.cluster?.code)
+    }
+
+    @Test
+    fun `Ctrl with a digit picks the cluster at that position of the list`() = shellTest { viewModel ->
+        viewModel.onIntent(ShellIntent.SelectClusterAt(0))
+        assertEquals("LAB", viewModel.state.value.bar.cluster?.code, "the fake repository sorts by name: homelab first")
+        viewModel.onIntent(ShellIntent.SelectClusterAt(1))
+        assertEquals("PRD", viewModel.state.value.bar.cluster?.code)
+        viewModel.onIntent(ShellIntent.SelectClusterAt(8))
+        assertEquals("PRD", viewModel.state.value.bar.cluster?.code)
+    }
+
+    @Test
+    fun `a cluster-scoped kind shows the cluster-wide dash and keeps the chosen namespace for the next kind`() = shellTest { viewModel ->
+        viewModel.onIntent(ShellIntent.SelectKind(GroupKind.NODE))
+        assertEquals(NamespaceScope.ClusterWide, viewModel.state.value.bar.namespace)
+        viewModel.onIntent(ShellIntent.SelectKind(GroupKind.POD))
+        assertEquals(NamespaceScope.Named("default"), viewModel.state.value.bar.namespace)
+    }
+
+    @Test
+    fun `a favourite kind is starred in the picker and joins the rail`() = shellTest { viewModel ->
+        viewModel.onIntent(ShellIntent.ToggleFavourite(ContextSlot.KIND, "Widget.example.com", favourite = true))
+        viewModel.onIntent(ShellIntent.OpenPicker(ContextSlot.KIND))
+
+        val favourites = assertNotNull(viewModel.state.value.picker).sections.single { it.kind == SectionKind.FAVOURITES }
+        assertEquals(listOf(PickerValue.Kind(GroupKind("example.com", "Widget"))), favourites.rows.map { it.value })
+        assertEquals(true, favourites.rows.single().favourite)
+        assertTrue(viewModel.state.value.rail.kinds.any { it.shortName == "wd" })
+        assertEquals(listOf("Widget.example.com"), harness.navigation.favouriteList(lab, HistoryType.KIND).value)
+    }
+
+    @Test
+    fun `back closes the palette then the picker then pops then goes Home then belongs to the platform`() = shellTest { viewModel ->
+        viewModel.onIntent(ShellIntent.SelectKind(GroupKind.DEPLOYMENT))
+        viewModel.navigator.drill(Route.Detail(lab, ObjectRef(GroupKind.DEPLOYMENT, "default", "api")))
+        viewModel.onIntent(ShellIntent.OpenPicker(ContextSlot.KIND))
+        viewModel.onIntent(ShellIntent.OpenPalette())
+        assertNull(viewModel.state.value.picker, "one overlay at a time")
+
+        assertTrue(viewModel.back())
+        assertNull(viewModel.state.value.palette)
+        assertTrue(viewModel.back())
+        assertEquals(1, viewModel.state.value.stack.size)
+        assertTrue(viewModel.back())
+        assertEquals(Route.Home, viewModel.state.value.stack.top)
+        assertFalse(viewModel.back())
+    }
+
+    @Test
+    fun `each palette request has a new id so the palette knows a new opening from a restored one`() = shellTest { viewModel ->
+        viewModel.onIntent(ShellIntent.OpenPalette())
+        val first = assertNotNull(viewModel.state.value.palette)
+        viewModel.onIntent(ShellIntent.ClosePalette)
+        viewModel.onIntent(ShellIntent.OpenPalette(prefill = "/"))
+        val second = assertNotNull(viewModel.state.value.palette)
+        assertTrue(second.id > first.id)
+        assertEquals("/", second.prefill)
+    }
+
+    @Test
+    fun `the stack and the open picker and the open palette survive process death`() {
+        val saved = SavedStateHandle()
+        shellTest(saved) { viewModel ->
+            viewModel.onIntent(ShellIntent.SelectKind(GroupKind.DEPLOYMENT))
+            viewModel.navigator.drill(Route.Detail(lab, ObjectRef(GroupKind.DEPLOYMENT, "default", "api")))
+            viewModel.onIntent(ShellIntent.OpenPalette(prefill = "deploy "))
+        }
+        val restoredState = SavedStateHandle(saved.keys().associateWith { saved.get<Any?>(it) })
+        shellTest(restoredState) { restored ->
+            assertEquals(2, restored.state.value.stack.size)
+            assertEquals(Route.Detail(lab, ObjectRef(GroupKind.DEPLOYMENT, "default", "api")), restored.state.value.stack.top)
+            assertEquals("deploy ", restored.state.value.palette?.prefill)
+            assertEquals(listOf("deploy/api"), restored.state.value.bar.crumbs.map { it.label })
+        }
+    }
+
+    @Test
+    fun `removing the shown cluster drops its routes`() = shellTest { viewModel ->
+        viewModel.onIntent(ShellIntent.SelectKind(GroupKind.POD))
+        assertEquals(lab, (viewModel.state.value.stack.top as Route.ResourceList).cluster)
+        harness.navigation.selection.value = harness.navigation.selection.value.copy(active = null)
+        harness.repository.remove(lab)
+        assertEquals(DrillStack(Route.Home), viewModel.state.value.stack)
+    }
+
+    @Test
+    fun `without clusters the shell is ready and empty`() = runTest(UnconfinedTestDispatcher()) {
+        val empty = ShellHarness(clusters = emptyList(), active = null)
+        val viewModel = empty.viewModel(backgroundScope)
+        backgroundScope.launch { viewModel.state.collect {} }
+        assertTrue(viewModel.state.value.ready)
+        assertTrue(viewModel.state.value.clusters.isEmpty())
+        assertNull(viewModel.state.value.bar.cluster)
+    }
+
+}

@@ -1,0 +1,109 @@
+package io.github.johnnycube.pock8s.feature.shell
+
+import io.github.johnnycube.pock8s.domain.model.GroupKind
+import io.github.johnnycube.pock8s.domain.model.KindsState
+import io.github.johnnycube.pock8s.domain.model.NamespaceChoices
+import io.github.johnnycube.pock8s.domain.model.NamespaceScope
+import io.github.johnnycube.pock8s.domain.model.NamespaceSource
+import io.github.johnnycube.pock8s.domain.model.ObjectRef
+import io.github.johnnycube.pock8s.domain.model.PickerHistory
+import io.github.johnnycube.pock8s.domain.testing.Fixtures
+import io.github.johnnycube.pock8s.feature.shell.picker.PickerContents
+import io.github.johnnycube.pock8s.navigation.DrillStack
+import io.github.johnnycube.pock8s.navigation.Route
+import io.github.johnnycube.pock8s.ui.context.ContextBarState
+import io.github.johnnycube.pock8s.ui.context.ContextSlot
+import io.github.johnnycube.pock8s.ui.context.Crumb
+import io.github.johnnycube.pock8s.ui.context.RailState
+import kotlin.time.Duration.Companion.minutes
+
+/** Fixed shell states for screenshots: production cluster in `payments`, looking at deployments. */
+internal object ShellSamples {
+    private val configs = listOf(ShellHarness.PROD, ShellHarness.STAGING, ShellHarness.LAB)
+    private val prod = ShellBadges.cluster(ShellHarness.PROD)
+    private val kinds = listOf(Fixtures.pods, Fixtures.deployments, Fixtures.services, Fixtures.widgets, Fixtures.nodes)
+        .map(ShellBadges::kind)
+
+    val bar = ContextBarState(
+        cluster = prod,
+        namespace = NamespaceScope.Named("payments"),
+        kind = ShellBadges.kind(Fixtures.deployments),
+        hasPrevious = setOf(ContextSlot.NAMESPACE),
+    )
+
+    private val clusters = configs.map { ClusterRow(ShellBadges.cluster(it), it.endpoint.origin.toString(), active = it.id == prod.id) }
+    private val list = Route.ResourceList(prod.id, GroupKind.DEPLOYMENT, NamespaceScope.Named("payments"))
+    private val detail = Route.Detail(prod.id, ObjectRef(GroupKind.DEPLOYMENT, "payments", "checkout-api"))
+
+    val home = ShellState(
+        ready = true,
+        bar = bar,
+        rail = RailState(clusters.map { it.badge }, kinds),
+        clusters = clusters,
+        stack = DrillStack(Route.Home),
+    )
+
+    val emptyHome = ShellState(ready = true)
+
+    val listShown = home.copy(stack = DrillStack(list))
+
+    val detailShown = home.copy(
+        stack = DrillStack(list).push(detail),
+        bar = bar.copy(crumbs = listOf(Crumb("deploy/checkout-api")), activityCount = 2),
+    )
+
+    /** A write window open on the lab cluster, with the TLS warning: the chrome's busiest state. */
+    val writeWindow = listShown.copy(
+        stack = DrillStack(Route.ResourceList(ShellHarness.LAB.id, Fixtures.widgets.groupKind, NamespaceScope.All)),
+        bar = bar.copy(
+            cluster = ShellBadges.cluster(ShellHarness.LAB).copy(insecure = true, writeWindowLeft = 4.minutes),
+            namespace = NamespaceScope.All,
+            kind = ShellBadges.kind(Fixtures.widgets),
+        ),
+        notice = ShellNotice.NO_PREVIOUS,
+    )
+
+    val namespacePicker = listShown.copy(
+        picker = PickerContents.namespaces(
+            NamespaceChoices(
+                names = listOf("cert-manager", "default", "ingress-nginx", "kube-system", "monitoring", "payments", "shop"),
+                source = NamespaceSource.LISTED,
+                current = NamespaceScope.Named("payments"),
+                previous = NamespaceScope.Named("shop"),
+                favourites = listOf("payments", "monitoring"),
+                recents = listOf("shop", "kube-system"),
+                manualEntry = false,
+            ),
+        ),
+    )
+
+    val kindPicker = listShown.copy(
+        picker = PickerContents.kinds(
+            KindsState.Ready(
+                catalog = Fixtures.catalog,
+                listable = Fixtures.catalog.preferred - Fixtures.secrets,
+                restricted = listOf(Fixtures.secrets),
+                rulesKnown = true,
+            ),
+            PickerHistory(favourites = listOf("Widget.example.com"), recents = listOf("Pod")),
+            current = GroupKind.DEPLOYMENT,
+            previous = GroupKind.POD,
+        ),
+    )
+
+    val clusterPicker = listShown.copy(picker = PickerContents.clusters(configs, active = prod.id, previous = ShellHarness.LAB.id))
+
+    val fallbackNamespaces = listShown.copy(
+        picker = PickerContents.namespaces(
+            NamespaceChoices(
+                names = listOf("payments", "shop"),
+                source = NamespaceSource.FALLBACK,
+                current = NamespaceScope.Named("payments"),
+                previous = null,
+                favourites = emptyList(),
+                recents = emptyList(),
+                manualEntry = true,
+            ),
+        ),
+    )
+}
