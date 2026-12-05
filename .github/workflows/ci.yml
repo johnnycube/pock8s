@@ -12,7 +12,8 @@ on:
         required: false
         default: main
 
-# The job only reads. Signing is not done in CI: release APKs are signed on the releaser's machine (docs/RELEASING.md).
+# The job only reads, and it never signs: its release APK is unsigned. release.yml builds, signs and publishes tagged
+# versions (docs/RELEASING.md).
 permissions:
   contents: read
 
@@ -31,7 +32,8 @@ defaults:
 #
 # The app includes the client library as a composite build from ../kube-kmp, so the library is checked out beside the
 # app. kube-kmp is private: the checkout uses the read-only deploy key in the secret KUBE_KMP_DEPLOY_KEY
-# (docs/RELEASING.md, "CI").
+# (docs/RELEASING.md, "Secrets"). Linux only: the app ships for Android, and the shared modules' iOS klibs compile on
+# Linux.
 
 jobs:
   build:

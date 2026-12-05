@@ -134,6 +134,8 @@ androidComponents {
             description = "Copies the signed release APK to build/outputs/release/$apkName with its SHA-256."
             from(variant.artifacts.get(SingleArtifact.APK)) {
                 include("*.apk")
+                // An unsigned build of the same variant may have left its APK in the directory.
+                exclude("*-unsigned.apk")
                 rename { apkName }
             }
             into(outputDir)
