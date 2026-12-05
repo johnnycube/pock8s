@@ -1,0 +1,195 @@
+# Releasing pock8s
+
+A release is a `v<version>` tag in kube-kmp and the same tag in this repository. Pushing the app's tag starts
+`.github/workflows/release.yml`, which tests, builds, signs and verifies the APK and publishes it as a GitHub
+Release. Obtainium follows those releases. Nothing is published to a store yet.
+
+## The release key
+
+| What | Where |
+| --- | --- |
+| Keystore | `~/keys/pock8s/release.jks` on the owner's machine, PKCS12, alias `pock8s` |
+| Password | `~/keys/pock8s/release.jks.password`, mode 0600; the same password protects store and key |
+| In CI | the repository secrets `RELEASE_KEYSTORE_BASE64` and `RELEASE_KEYSTORE_PASSWORD` |
+| Certificate SHA-256 | `EA:CA:20:7A:7A:F7:B7:1D:02:79:74:80:7C:2C:44:AC:34:63:B6:6C:8B:4D:6F:98:3B:1B:14:D5:33:60:05:E7` |
+
+The build reads the key from `~/keys/pock8s` by default. Each setting can be overridden by a Gradle property
+(`-P` or `~/.gradle/gradle.properties`) or by an environment variable of the same name; the release workflow uses
+the variables:
+
+| Setting | Default |
+| --- | --- |
+| `POCK8S_RELEASE_KEYSTORE` | `~/keys/pock8s/release.jks` |
+| `POCK8S_RELEASE_KEYSTORE_PASSWORD_FILE` | the keystore path plus `.password` |
+| `POCK8S_RELEASE_KEYSTORE_PASSWORD` | not set; wins over the password file. Prefer the file: a value on the command line ends up in the shell history and the process list |
+| `POCK8S_RELEASE_KEY_ALIAS` | `pock8s` |
+
+What the build does with them (`ReleaseSigning` in `build-logic`, wired in `app-android/build.gradle.kts`):
+
+- **Keystore found:** the release APK is signed with APK Signature Scheme v2 and v3. v1 (JAR signing) is off,
+  because every Android version since 7 verifies v2 or v3 instead and minSdk is 30; v4 is off, it only serves
+  incremental installs from a computer.
+- **No keystore and no setting** (`ci.yml`, every contributor): `assembleRelease` and `./gradlew build` still work
+  and produce an unsigned APK, `app-android-release-unsigned.apk`. Only `releaseApk` refuses to run.
+- **A setting is present but cannot sign** (a missing keystore, no password, an empty password file): configuration
+  and every other task still work, but `packageRelease` fails in `checkReleaseSigning` with the reason. The build
+  never falls back to an unsigned APK when signing was asked for.
+
+`releaseApk` copies the signed APK to `app-android/build/outputs/release/pock8s-<version>.apk` and writes
+`pock8s-<version>.apk.sha256` beside it.
+
+The password is read at configuration time and handed to the Android Gradle plugin. It is never printed, never put
+into `BuildConfig` or resources, and `ReleaseSigning.Key.toString()` leaves it out. After a signed build of 0.1.0 it
+was found nowhere in `build/`, `.gradle/` or the build log. The configuration cache is off in this repository; if it
+is ever turned on, Gradle keeps the password in its encrypted cache under `.gradle/configuration-cache`. Keystores
+and password files are git-ignored (`*.jks`, `*.keystore`, `*.p12`, `*.pfx`, `*.password`) as a second line; they
+belong outside the repository anyway.
+
+### Backup
+
+Losing the key means no update can ever be installed over an existing installation: every user would have to
+uninstall, which deletes the vault and all imported clusters. A leaked key lets anyone ship an "update". The copy in
+the GitHub secrets cannot be read back, so it is no backup. So:
+
+- Keep two offline copies of `release.jks` (for example an encrypted USB stick and a second one stored elsewhere)
+  and keep the password apart from them, in a password manager. Never put either into a cloud drive, a repository
+  or a chat; the repository secrets are the only online copy.
+- After making a backup, check it: `keytool -list -v -storetype PKCS12 -keystore <backup>/release.jks` must show the
+  alias `pock8s` and the certificate SHA-256 above.
+- If the key is ever leaked, stop releasing with it, delete the secrets and rotate it with `apksigner rotate`: the
+  signing lineage that the v3 scheme carries lets installed apps accept updates signed with the new key. A lost key
+  cannot be recovered or rotated.
+
+## Secrets
+
+The workflows need three repository secrets (Settings, Secrets and variables, Actions). The owner sets them; no
+workflow creates or prints them.
+
+| Secret | Content | Used by |
+| --- | --- | --- |
+| `KUBE_KMP_DEPLOY_KEY` | private half of a read-only deploy key of johnnycube/kube-kmp | `ci.yml`, `release.yml` |
+| `RELEASE_KEYSTORE_BASE64` | `release.jks`, base64 | `release.yml` |
+| `RELEASE_KEYSTORE_PASSWORD` | the store and key password | `release.yml` |
+
+```
+ssh-keygen -t ed25519 -N "" -C "pock8s CI, read-only" -f kube-kmp-deploy
+gh repo deploy-key add kube-kmp-deploy.pub --repo johnnycube/kube-kmp --title "pock8s CI (read-only)"
+gh secret set KUBE_KMP_DEPLOY_KEY --repo johnnycube/pock8s < kube-kmp-deploy
+shred -u kube-kmp-deploy kube-kmp-deploy.pub
+
+base64 -w0 ~/keys/pock8s/release.jks | gh secret set RELEASE_KEYSTORE_BASE64 --repo johnnycube/pock8s
+gh secret set RELEASE_KEYSTORE_PASSWORD --repo johnnycube/pock8s < ~/keys/pock8s/release.jks.password
+```
+
+`gh repo deploy-key add` creates a read-only key unless `--allow-write` is given; do not give it. The workflow writes
+the password into a file, and the build drops a trailing line break of a password file, so the line break that the
+password file may end with does no harm.
+
+Anyone who can push a workflow to this repository can read repository secrets. While the owner is the only one with
+write access that is acceptable. With more collaborators, move the two signing secrets into an environment `release`
+that only `v*` tags may deploy to, and add `environment: release` to the build job of `release.yml` (environments in
+private repositories need a paid GitHub plan).
+
+## Release steps
+
+1. **Prepare.** Both repositories are on `main`, clean, and CI is green. On `main` of this repository:
+   `versionName` and `versionCode` in `app-android/build.gradle.kts` are the new version (see "Versions"),
+   `docs/releases/v<version>.md` holds the release notes, and `README.md` and the maintainer's task list say what the release
+   contains. The workflow refuses a tag whose notes are missing or whose `versionName` differs.
+
+2. **Tag kube-kmp,** at the commit the app was tested against, and push the tag:
+
+   ```
+   git -C ../kube-kmp tag -a v0.1.0 -m "kube-kmp 0.1.0"
+   git -C ../kube-kmp push origin v0.1.0
+   ```
+
+   Optionally run the app's CI against it first: `gh workflow run ci.yml -f kube-kmp-ref=v0.1.0`.
+
+3. **Tag the app** and push the tag:
+
+   ```
+   git tag -a v0.1.0 -m "pock8s 0.1.0"
+   git push origin v0.1.0
+   ```
+
+4. **CI does the rest** (`gh run watch`). The build job checks that the secrets exist and that the tag looks like
+   `v1.2.3`, checks out the app and kube-kmp at that same tag, checks the release notes and `versionName`, and runs
+   `./gradlew build` without the key, so tests, screenshots and lint gate the release. Then it writes the keystore
+   and password into `$RUNNER_TEMP` (mode 0600), runs `:app-android:releaseApk`, and removes both files and stops
+   the Gradle daemon, also when a step failed. Before anything is published it verifies that there is exactly one APK
+   named `pock8s-<version>.apk`, its checksum, that the only signer is the certificate above (hard-coded in the
+   workflow), that v2 and v3 signatures are present, and that the package is `io.github.johnnycube.pock8s` with the
+   tag's `versionName`. It uses no Gradle cache. The publish job, the only one with `contents: write`, gets the APK as
+   an artifact and runs `gh release create --verify-tag` with the notes file: not a draft and not a prerelease,
+   because Obtainium skips prereleases by default, and with the APK as the only `.apk` asset.
+
+5. **Check the published release:** download the APK and run the commands of "Verify" below. Optionally publish a
+   release of the library too: `gh release create v0.1.0 --repo johnnycube/kube-kmp --notes "Built into pock8s 0.1.0."`
+
+A run that failed for a reason outside the code (a missing secret, a network error) can be repeated with
+`gh workflow run release.yml -f tag=v0.1.0`, as long as no release exists for the tag. A fix in the code needs a new
+version; a tag is never moved.
+
+### Verify
+
+With `$ANDROID_HOME/build-tools/37.0.0/` on the path:
+
+```
+sha256sum -c pock8s-0.1.0.apk.sha256
+apksigner verify --verbose --print-certs pock8s-0.1.0.apk
+apksigner verify --verbose --min-sdk-version 24 pock8s-0.1.0.apk
+aapt2 dump badging pock8s-0.1.0.apk | head -1
+```
+
+- `apksigner`: "Verifies", v1 false, v3 true, one signer, and the signer's "certificate SHA-256 digest" equal to the
+  fingerprint above (apksigner prints it in lower case without colons:
+  `eaca207a7af7b71d027974807c2c44ac3463b66c8b4d6f983b1b14d5336005e7`). The first command reports v2 as false because
+  it only checks what Android 11 and newer read, and they read v3; the second one, for older platforms, shows that
+  the v2 signature is there and valid.
+- `aapt2`: `package: name='io.github.johnnycube.pock8s' versionCode='1' versionName='0.1.0'`.
+- Install it on a real device, unlock, import a cluster and browse it. The emulator is not enough: release builds
+  refuse its software-only Keystore, so the app stops at the lock screen there ("Unlock failed"). That still shows
+  that the minified app starts; `adb logcat` must show no crash.
+
+### Fallback: build and publish locally
+
+If CI cannot release, the owner's machine can, with both repositories checked out side by side at the tags, JDK 27
+and the Android SDK (platform 37.2, build tools 37.0.0):
+
+```
+git -C ../kube-kmp checkout --detach v0.1.0
+git checkout --detach v0.1.0
+./gradlew clean build :app-android:releaseApk
+cd app-android/build/outputs/release    # then run the commands of "Verify"
+gh release create v0.1.0 --repo johnnycube/pock8s --title "pock8s 0.1.0" --verify-tag \
+  --notes-file ../../../../docs/releases/v0.1.0.md pock8s-0.1.0.apk pock8s-0.1.0.apk.sha256
+```
+
+The key comes from `~/keys/pock8s`; `releaseApk` fails if it is not there.
+
+## Versions
+
+`versionName` and `versionCode` are set in `app-android/build.gradle.kts`. `versionName` follows semantic versioning
+and equals the tag without the `v`. `versionCode` starts at 1 for 0.1.0 and grows by one with every published
+release; a code is never reused, because Android refuses to install a lower one over a higher one.
+
+## CI
+
+`.github/workflows/ci.yml` runs `./gradlew build` on Linux for every push to `main`, every pull request and on
+demand. It never signs: the release APK it builds is unsigned. It checks out this repository and johnnycube/kube-kmp
+side by side, because the app includes the library from `../kube-kmp`. The library ref is `main` unless the manual
+run's `kube-kmp-ref` input names a branch, tag or commit; the job summary records the library commit.
+
+kube-kmp is private, and a workflow's own token cannot read another private repository, so both workflows check it
+out with the read-only deploy key `KUBE_KMP_DEPLOY_KEY`. Without the secret their first step fails and says so. Pull
+requests from forks and Dependabot do not receive Actions secrets; if Dependabot is enabled, add the deploy key as a
+Dependabot secret of the same name. When kube-kmp becomes public, delete the secret, the deploy key and the
+`ssh-key` lines. A fine-grained personal access token limited to johnnycube/kube-kmp with "Contents: read" works too
+(as `token:` instead of `ssh-key:`), but it is tied to a person and expires; the deploy key is preferred.
+
+Both workflows run on Linux only. Their permissions are `contents: read` (the release's publish job alone gets
+`contents: write`), every action is pinned to a commit with its release in a comment, checkouts do not persist
+credentials, and `setup-gradle` validates both wrapper jars. Gradle checks every dependency against
+`gradle/verification-metadata.xml` (see `CONTRIBUTING.md`). On failure, test reports, lint reports and the screenshot
+differences are uploaded as the `reports` artifact.

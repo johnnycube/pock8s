@@ -3,19 +3,69 @@
 A Kubernetes admin app for people who love k9s and want the same speed on a phone.
 Android first, then iOS, desktop and web. Kotlin Multiplatform, Compose Multiplatform.
 
-Status: scaffold. Domain logic and the descriptor engine exist and are tested. There is
-no usable app yet.
+## Status: 0.1.0, a read-only browser
 
-- Multi cluster with a bottom context dock: cluster, namespace and kind are two taps away.
-- k9s-style command palette: `po`, `deploy kube-system`, `hr -A`, `ks @homelab`, `po /crash`.
-- Every CRD works without extensions. Declarative descriptors add comfort for Flux,
-  Argo CD, CloudNativePG, cert-manager and Cilium.
-- Secure by default: no account, no telemetry, production clusters read-only until unlocked.
-- The UI respects RBAC and explains what is missing.
+0.1.0 is the first release. It reads clusters; it never changes them.
 
-See `docs/spec.md` for the full spec and the maintainer's task list for the plan.
+What it does:
 
-The Kubernetes client is a separate library, [kube-kmp](https://github.com/johnnycube/kube-kmp).
-Check both repositories out side by side.
+- **Import clusters** from a kubeconfig file, pasted text, a QR code or manual entry. A review screen shows
+  every context, its findings and what is kept before anything is saved or any network call is made. The
+  server's certificate is checked and pinned on first use; a changed CA blocks the connection.
+- **Credentials:** bearer tokens, client certificates (the private key becomes a non-exportable Keystore key)
+  and OIDC login with PKCE through a Custom Tab and a loopback redirect, with refresh.
+- **Vault and app lock:** credentials live in an AES-256-GCM vault whose Keystore key needs strong biometrics
+  or the device credential. The local database is encrypted with SQLCipher. The app starts locked and locks
+  again after 60 seconds in the background, on screen off and on device lock.
+- **Adaptive shell:** a context dock on phones, a rail and breadcrumb on tablets and large windows; cluster,
+  namespace and kind are two taps away.
+- **Command palette:** k9s-style commands such as `po`, `deploy kube-system` or a CRD short name.
+- **Browse every kind,** CRDs included: live lists from the server's Table data with sort and filters, object
+  detail with conditions, owners and containers, events per cluster, namespace and object, and a YAML viewer
+  with highlighting, folding and search. Secret values are masked.
+- **Secure by default:** no account, no analytics, no crash upload, no user-installed CAs, screenshots and screen
+  recording blocked. Plain `http://` only for a homelab cluster you opt in at import, never for production and never
+  with credentials.
 
-License: Apache 2.0.
+What it does not do yet:
+
+- No writes of any kind: no edit, apply, scale, restart or delete.
+- No pod logs, exec, attach or port-forward.
+- No cloud logins (EKS, GKE, AKS) and no kubeconfig exec plugins; such users are imported as unsupported. The
+  exception is kubelogin's `oidc-login`, whose OIDC login pock8s does itself.
+- No iOS, desktop or web app yet; the shared modules compile for iOS, but there is no app for it.
+- No Play Store or F-Droid listing. The APK is attached to each GitHub Release.
+
+The plan for later versions is in `docs/spec.md` and the maintainer's task list.
+
+## Requirements
+
+Android 11 (API 30) or newer, with a screen lock set: the vault refuses to work without one. Release builds also
+refuse devices whose Keystore is software only, which includes the Android emulator; use a debug build there.
+
+## Install
+
+Download `pock8s-<version>.apk` from the GitHub Releases and check its signature before installing it; the
+certificate fingerprint is in [SECURITY.md](SECURITY.md). Obtainium can follow the releases and install updates;
+each release has exactly one APK. While the repository is private, Obtainium needs a GitHub token that can read it.
+
+## Build
+
+Check out this repository and [kube-kmp](https://github.com/johnnycube/kube-kmp), the Kubernetes client library,
+side by side; the app builds the library from `../kube-kmp`. With JDK 27 and the Android SDK:
+
+```
+./gradlew build                          tests, screenshot comparison, lint, debug and release APKs
+./gradlew :app-android:assembleDebug     debug APK with demo clusters
+```
+
+`CONTRIBUTING.md` describes the modules and the rules of the code base, `docs/RELEASING.md` how a release is built and
+signed.
+
+## Security
+
+Report vulnerabilities privately, see [SECURITY.md](SECURITY.md).
+
+## License
+
+Apache License 2.0, see [LICENSE](LICENSE).
