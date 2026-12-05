@@ -1,0 +1,27 @@
+<resources>
+    <!-- Stand-in strings of the local kit; they move to ui-kit with the components that use them. -->
+    <string name="kit_truncated"> … +%1$d characters</string>
+    <string name="kit_health_healthy">Ready</string>
+    <string name="kit_health_progressing">Progressing</string>
+    <string name="kit_health_warning">Warning</string>
+    <string name="kit_health_failed">Failed</string>
+    <string name="kit_health_suspended">Suspended</string>
+    <string name="kit_health_unknown">Unknown</string>
+    <string name="kit_failure_unauthorized">The cluster rejected the credentials.</string>
+    <string name="kit_failure_login_required">The login expired. Sign in again.</string>
+    <string name="kit_failure_vault_locked">The vault is locked. Unlock the app to continue.</string>
+    <string name="kit_failure_auth_cancelled">Authentication was cancelled.</string>
+    <string name="kit_failure_forbidden">RBAC denies %1$s.</string>
+    <string name="kit_failure_not_found">The object does not exist (any more).</string>
+    <string name="kit_failure_unreachable">The cluster cannot be reached.</string>
+    <string name="kit_failure_timeout">The cluster did not answer in time.</string>
+    <string name="kit_failure_tls">The server certificate is not trusted.</string>
+    <string name="kit_failure_ca_changed">The cluster CA changed. Confirm it in the cluster settings.</string>
+    <string name="kit_failure_consent">This login needs your consent for this server.</string>
+    <string name="kit_failure_credential_unsupported">This credential type is not supported yet.</string>
+    <string name="kit_failure_server">The server answered %1$d: %2$s</string>
+    <string name="kit_failure_unknown_cluster">The cluster is no longer configured.</string>
+    <string name="kit_failure_unknown_kind">The cluster does not serve %1$s.</string>
+    <string name="kit_failure_session_closed">The cluster session was closed.</string>
+    <string name="kit_failure_unexpected">Unexpected failure: %1$s</string>
+</resources>

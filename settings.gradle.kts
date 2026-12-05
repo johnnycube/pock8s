@@ -29,5 +29,6 @@ include(
     ":descriptors",
     ":data-db",
     ":ui-kit",
+    ":feature-resources",
     ":app-android",
 )

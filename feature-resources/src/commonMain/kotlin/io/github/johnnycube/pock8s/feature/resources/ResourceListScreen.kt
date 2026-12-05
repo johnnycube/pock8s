@@ -1,0 +1,409 @@
+package io.github.johnnycube.pock8s.feature.resources
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.VerticalDivider
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.dp
+import io.github.johnnycube.pock8s.domain.model.KubeFailure
+import io.github.johnnycube.pock8s.domain.model.NamespaceScope
+import io.github.johnnycube.pock8s.domain.model.ObjectRef
+import io.github.johnnycube.pock8s.domain.model.SortKey
+import io.github.johnnycube.pock8s.domain.status.HealthState
+import io.github.johnnycube.pock8s.feature.resources.generated.Res
+import io.github.johnnycube.pock8s.feature.resources.generated.copy_command
+import io.github.johnnycube.pock8s.feature.resources.generated.detail_placeholder
+import io.github.johnnycube.pock8s.feature.resources.generated.dismiss
+import io.github.johnnycube.pock8s.feature.resources.generated.drill_failed
+import io.github.johnnycube.pock8s.feature.resources.generated.empty
+import io.github.johnnycube.pock8s.feature.resources.generated.empty_selector
+import io.github.johnnycube.pock8s.feature.resources.generated.failed_title
+import io.github.johnnycube.pock8s.feature.resources.generated.filter_clear
+import io.github.johnnycube.pock8s.feature.resources.generated.filtered_empty
+import io.github.johnnycube.pock8s.feature.resources.generated.forbidden_counter
+import io.github.johnnycube.pock8s.feature.resources.generated.forbidden_title
+import io.github.johnnycube.pock8s.feature.resources.generated.hidden_by_filter
+import io.github.johnnycube.pock8s.feature.resources.generated.name_copied
+import io.github.johnnycube.pock8s.feature.resources.generated.refreshing
+import io.github.johnnycube.pock8s.feature.resources.generated.retry
+import io.github.johnnycube.pock8s.feature.resources.generated.row_count
+import io.github.johnnycube.pock8s.feature.resources.generated.row_count_of
+import io.github.johnnycube.pock8s.feature.resources.generated.scope_all
+import io.github.johnnycube.pock8s.feature.resources.generated.scope_cluster
+import io.github.johnnycube.pock8s.feature.resources.generated.sort_age
+import io.github.johnnycube.pock8s.feature.resources.generated.sort_health
+import io.github.johnnycube.pock8s.feature.resources.generated.sort_label
+import io.github.johnnycube.pock8s.feature.resources.generated.sort_name
+import io.github.johnnycube.pock8s.feature.resources.generated.syncing
+import io.github.johnnycube.pock8s.feature.resources.generated.unreachable_banner
+import io.github.johnnycube.pock8s.feature.resources.generated.unreachable_title
+import io.github.johnnycube.pock8s.feature.resources.kit.HealthGlyph
+import io.github.johnnycube.pock8s.feature.resources.kit.LayoutClass
+import io.github.johnnycube.pock8s.feature.resources.kit.UntrustedText
+import io.github.johnnycube.pock8s.feature.resources.kit.currentLayoutClass
+import io.github.johnnycube.pock8s.feature.resources.kit.failureText
+import io.github.johnnycube.pock8s.feature.resources.kit.formatAge
+import io.github.johnnycube.pock8s.feature.resources.kit.kubectl
+import io.github.johnnycube.pock8s.feature.resources.kit.missingPermission
+import io.github.johnnycube.pock8s.feature.resources.kit.rememberCopyText
+import org.jetbrains.compose.resources.stringResource
+
+internal const val LIST_TAG = "resource-list"
+internal const val DETAIL_PANE_TAG = "detail-pane"
+internal const val LIST_PANE_TAG = "list-pane"
+
+/** The detail shown beside the list on medium and expanded windows. The app fills it with the detail feature. */
+typealias DetailPane = @Composable (ref: ObjectRef, onClose: () -> Unit) -> Unit
+
+/**
+ * The resource list, stateless: it draws [state] and reports intents.
+ *
+ * Per window size class (spec, "Adaptive layout" and "Tablet requirements"):
+ * - compact: two-line rows; the info zone opens the detail full screen through the navigator.
+ * - medium: list and detail side by side; two-line rows while the detail is open, a table while it is closed.
+ * - expanded: a full table with sortable headers and the wide columns; the detail opens beside it.
+ *
+ * With a [detailPane] the info zone selects the row and the pane follows the selection; a tap on the body still
+ * drills. [selection] and [listState] are hoisted so the caller can save them across rotation and resizing.
+ */
+@Composable
+fun ResourceListScreen(
+    state: ResourceListState,
+    onIntent: (ListIntent) -> Unit,
+    modifier: Modifier = Modifier,
+    selection: ObjectRef? = null,
+    onSelect: (ObjectRef?) -> Unit = {},
+    listState: LazyListState = rememberLazyListState(),
+    detailPane: DetailPane? = null,
+) {
+    val layout = currentLayoutClass()
+    val paneAvailable = detailPane != null && layout != LayoutClass.COMPACT
+    val paneOpen = paneAvailable && selection != null
+    val currentIntent by rememberUpdatedState(onIntent)
+    val currentSelect by rememberUpdatedState(onSelect)
+    val callbacks = remember(paneAvailable) {
+        RowCallbacks(
+            onBody = { row -> currentIntent(ListIntent.Drill(row.key)) },
+            onInfo = { row -> if (paneAvailable) currentSelect(row.ref) else currentIntent(ListIntent.OpenDetail(row.key)) },
+            onActions = { row -> currentIntent(ListIntent.ShowActions(row.key)) },
+        )
+    }
+    val presentation = when {
+        layout == LayoutClass.COMPACT -> Presentation.TwoLine
+        layout == LayoutClass.MEDIUM && paneOpen -> Presentation.TwoLine
+        layout == LayoutClass.EXPANDED && !paneOpen -> Presentation.Table(wide = true)
+        else -> Presentation.Table(wide = false)
+    }
+    Box(modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxSize()) {
+            ListPane(
+                state = state,
+                onIntent = onIntent,
+                presentation = presentation,
+                selection = selection,
+                callbacks = callbacks,
+                listState = listState,
+                modifier = Modifier.weight(if (layout == LayoutClass.EXPANDED) 1.4f else 1f).testTag(LIST_PANE_TAG),
+            )
+            if (paneAvailable) {
+                VerticalDivider()
+                Box(Modifier.weight(1f).fillMaxSize().testTag(DETAIL_PANE_TAG)) {
+                    if (selection != null) {
+                        detailPane(selection) { onSelect(null) }
+                    } else {
+                        Text(
+                            stringResource(Res.string.detail_placeholder),
+                            modifier = Modifier.align(Alignment.Center).padding(24.dp),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        }
+        state.message?.let { MessageBar(it, onIntent, Modifier.align(Alignment.BottomCenter)) }
+        state.sheet?.let { ActionSheet(it, layout, onIntent) }
+    }
+}
+
+private sealed interface Presentation {
+    data object TwoLine : Presentation
+
+    data class Table(val wide: Boolean) : Presentation
+}
+
+@Composable
+private fun ListPane(
+    state: ResourceListState,
+    onIntent: (ListIntent) -> Unit,
+    presentation: Presentation,
+    selection: ObjectRef?,
+    callbacks: RowCallbacks,
+    listState: LazyListState,
+    modifier: Modifier,
+) {
+    Column(modifier.fillMaxSize()) {
+        ListHeader(state, onIntent, showSortMenu = presentation == Presentation.TwoLine)
+        FilterBar(state.filter, onIntent)
+        if (state.refreshing) Banner(HealthState.PROGRESSING, stringResource(Res.string.refreshing))
+        (state.phase as? ListPhase.Unreachable)?.takeIf { state.totalRows > 0 }?.let { phase ->
+            Banner(HealthState.UNKNOWN, stringResource(Res.string.unreachable_banner, formatAge(phase.since, state.now)))
+        }
+        HorizontalDivider()
+        val scope = scopeLabel(state.scope)
+        when (val content = state.content) {
+            ListContent.Rows -> Rows(state, onIntent, presentation, selection, callbacks, listState)
+            ListContent.Syncing -> StateBlock(HealthState.PROGRESSING, stringResource(Res.string.syncing, state.kindLabel, scope))
+            ListContent.Empty -> StateBlock(
+                HealthState.HEALTHY,
+                state.filter.routeSelector?.let { stringResource(Res.string.empty_selector, state.kindLabel, it) }
+                    ?: stringResource(Res.string.empty, state.kindLabel, scope),
+            )
+            ListContent.FilteredEmpty -> StateBlock(HealthState.UNKNOWN, stringResource(Res.string.filtered_empty, state.kindLabel)) {
+                Text(stringResource(Res.string.hidden_by_filter, state.hiddenByFilter, state.kindLabel))
+                OutlinedButton(onClick = { onIntent(ListIntent.ClearFilters) }) { Text(stringResource(Res.string.filter_clear)) }
+            }
+            is ListContent.Forbidden -> Forbidden(state.kindLabel, content.failure)
+            is ListContent.UnreachableNoData -> StateBlock(HealthState.UNKNOWN, stringResource(Res.string.unreachable_title)) {
+                UntrustedText(failureText(content.cause), multiline = true)
+                OutlinedButton(onClick = { onIntent(ListIntent.Retry) }) { Text(stringResource(Res.string.retry)) }
+            }
+            is ListContent.Failed -> StateBlock(HealthState.FAILED, stringResource(Res.string.failed_title, state.kindLabel)) {
+                UntrustedText(failureText(content.failure), multiline = true, maxLength = 1024)
+                OutlinedButton(onClick = { onIntent(ListIntent.Retry) }) { Text(stringResource(Res.string.retry)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun scopeLabel(scope: NamespaceScope): String = when (scope) {
+    NamespaceScope.All -> stringResource(Res.string.scope_all)
+    NamespaceScope.ClusterWide -> stringResource(Res.string.scope_cluster)
+    is NamespaceScope.Named -> scope.name
+}
+
+@Composable
+private fun ListHeader(state: ResourceListState, onIntent: (ListIntent) -> Unit, showSortMenu: Boolean) {
+    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(state.kindLabel, style = MaterialTheme.typography.titleLarge)
+                UntrustedText(
+                    scopeLabel(state.scope),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (state.totalRows > 0) {
+                Text(
+                    if (state.hiddenByFilter > 0) {
+                        stringResource(Res.string.row_count_of, state.rows.size, state.totalRows)
+                    } else {
+                        stringResource(Res.string.row_count, state.rows.size)
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        if (showSortMenu) SortMenu(state, onIntent)
+    }
+}
+
+@Composable
+private fun SortMenu(state: ResourceListState, onIntent: (ListIntent) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val keys = BuiltInSortKeys + state.columns.filter { it.priority == 0 }.map(::sortKeyOf).filter { it !in BuiltInSortKeys }
+    Box {
+        TextButton(onClick = { open = true }) {
+            Text(stringResource(Res.string.sort_label, sortName(state.sort.key)) + if (state.sort.descending) " ▼" else " ▲")
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            keys.forEach { key ->
+                DropdownMenuItem(text = { Text(sortName(key)) }, onClick = {
+                    open = false
+                    onIntent(ListIntent.SortBy(key))
+                })
+            }
+        }
+    }
+}
+
+@Composable
+private fun sortName(key: SortKey): String = when (key) {
+    SortKey.Name -> stringResource(Res.string.sort_name)
+    SortKey.Age -> stringResource(Res.string.sort_age)
+    SortKey.Health -> stringResource(Res.string.sort_health)
+    is SortKey.Column -> key.name
+}
+
+@Composable
+private fun Rows(
+    state: ResourceListState,
+    onIntent: (ListIntent) -> Unit,
+    presentation: Presentation,
+    selection: ObjectRef?,
+    callbacks: RowCallbacks,
+    listState: LazyListState,
+) {
+    val currentIntent by rememberUpdatedState(onIntent)
+    val visible = remember(state.columns, presentation) {
+        val wide = (presentation as? Presentation.Table)?.wide ?: false
+        state.columns.indices.filter { state.columns[it].priority == 0 || wide }
+    }
+    Column(Modifier.fillMaxSize()) {
+        if (presentation is Presentation.Table) {
+            TableHeader(state.columns, visible, state.sort, state.drills, onSort = { onIntent(ListIntent.SortBy(it)) })
+            HorizontalDivider()
+        }
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag(LIST_TAG)
+                .pointerInput(Unit) {
+                    // Reordering waits while a finger rests on the list (spec, "Lists and drill-down").
+                    awaitEachGesture {
+                        awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                        currentIntent(ListIntent.HoldOrder(true))
+                        do {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                        } while (event.changes.any { it.pressed })
+                        currentIntent(ListIntent.HoldOrder(false))
+                    }
+                },
+        ) {
+            items(state.rows, key = { it.key }, contentType = { "row" }) { row ->
+                val selected = row.ref == selection
+                when (presentation) {
+                    Presentation.TwoLine -> TwoLineRow(row, state.drills, selected, callbacks)
+                    is Presentation.Table -> TableRow(row, state.columns, visible, state.drills, selected, callbacks)
+                }
+            }
+            if (state.hiddenByFilter > 0) {
+                item(key = "hidden-counter", contentType = "counter") {
+                    // Nothing is hidden silently: filtered rows are counted at the end of the list.
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            stringResource(Res.string.hidden_by_filter, state.hiddenByFilter, state.kindLabel),
+                            modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        TextButton(onClick = { onIntent(ListIntent.ClearFilters) }) { Text(stringResource(Res.string.filter_clear)) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Banner(state: HealthState, text: String) {
+    Row(
+        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant).padding(horizontal = 16.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        HealthGlyph(state, size = 16.dp)
+        Text(text, style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+@Composable
+private fun StateBlock(glyph: HealthState, title: String, extra: @Composable () -> Unit = {}) {
+    Column(
+        Modifier.fillMaxSize().padding(24.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        StateGlyph(glyph)
+        Column(
+            Modifier.widthIn(max = 480.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            StateText(title)
+            extra()
+        }
+    }
+}
+
+/** The forbidden state is a visible counter row with the missing permission, never an empty list (CONTRIBUTING.md). */
+@Composable
+private fun Forbidden(kindLabel: String, failure: KubeFailure.Forbidden) {
+    val copy = rememberCopyText()
+    StateBlock(HealthState.WARNING, stringResource(Res.string.forbidden_title, kindLabel)) {
+        UntrustedText(stringResource(Res.string.forbidden_counter, failure.missingPermission()), multiline = true)
+        Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = MaterialTheme.shapes.small) {
+            UntrustedText(
+                failure.kubectl(),
+                modifier = Modifier.padding(8.dp),
+                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                multiline = true,
+            )
+        }
+        OutlinedButton(onClick = { copy(failure.kubectl()) }) { Text(stringResource(Res.string.copy_command)) }
+    }
+}
+
+@Composable
+private fun MessageBar(message: ListMessage, onIntent: (ListIntent) -> Unit, modifier: Modifier) {
+    Surface(
+        modifier.padding(16.dp).widthIn(max = 560.dp).fillMaxWidth(),
+        color = MaterialTheme.colorScheme.inverseSurface,
+        contentColor = MaterialTheme.colorScheme.inverseOnSurface,
+        shape = MaterialTheme.shapes.small,
+    ) {
+        Row(Modifier.padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            when (message) {
+                is ListMessage.DrillFailed -> UntrustedText(
+                    stringResource(Res.string.drill_failed, failureText(message.failure)),
+                    modifier = Modifier.weight(1f).padding(vertical = 12.dp),
+                    multiline = true,
+                    maxLines = 3,
+                )
+                ListMessage.NameCopied -> Text(stringResource(Res.string.name_copied), Modifier.weight(1f).padding(vertical = 12.dp))
+            }
+            TextButton(onClick = { onIntent(ListIntent.DismissMessage) }) {
+                Text(stringResource(Res.string.dismiss), color = MaterialTheme.colorScheme.inversePrimary)
+            }
+        }
+    }
+}
