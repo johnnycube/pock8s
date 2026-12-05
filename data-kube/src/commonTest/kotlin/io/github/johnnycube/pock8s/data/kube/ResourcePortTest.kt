@@ -89,7 +89,8 @@ class ResourcePortTest {
             val watch = rig.client.awaitTableWatch()
             val virtualStart = testScheduler.currentTime
             val wallStart = TimeSource.Monotonic.markNow()
-            watch.send(TableWatchEvent(POD_COLUMNS, WatchEvent.Modified(podRow(pod("web-1", ready = false, restarts = 3, resourceVersion = "11")))))
+            val restarted = pod("web-1", ready = false, restarts = 3, resourceVersion = "11")
+            watch.send(TableWatchEvent(POD_COLUMNS, WatchEvent.Modified(podRow(restarted))))
             val changed = assertIs<ListState.Ready>(awaitItem()).table
             assertTrue(testScheduler.currentTime - virtualStart < 1_000, "no delay between event and state")
             assertTrue(wallStart.elapsedNow() < 1.seconds, "state within one second")

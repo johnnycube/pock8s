@@ -60,7 +60,10 @@ internal class KubeEventPort(
                 when (phase) {
                     is Phase.Syncing -> EventsState.Syncing
                     is Phase.Ready -> EventsState.Ready(events(phase.snapshot.items, involved))
-                    is Phase.Unreachable -> EventsState.Unreachable(phase.stale?.let { events(it.items, involved) }.orEmpty(), phase.since, phase.cause)
+                    is Phase.Unreachable -> {
+                        val stale = phase.stale?.let { events(it.items, involved) }.orEmpty()
+                        EventsState.Unreachable(stale, phase.since, phase.cause)
+                    }
                     is Phase.Forbidden -> EventsState.Forbidden(phase.failure)
                     is Phase.Failed -> EventsState.Failed(phase.failure)
                 }
@@ -103,7 +106,8 @@ internal class KubeEventPort(
                 count = (obj.long("count") ?: obj.long("series", "count") ?: 1L).toInt(),
                 firstSeen = first,
                 lastSeen = last,
-                source = obj.string("source", "component")?.takeIf { it.isNotEmpty() } ?: obj.string("reportingComponent")?.takeIf { it.isNotEmpty() },
+                source = obj.string("source", "component")?.takeIf { it.isNotEmpty() }
+                    ?: obj.string("reportingComponent")?.takeIf { it.isNotEmpty() },
             )
         }
     }

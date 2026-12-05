@@ -73,7 +73,8 @@ internal object Tables {
     }
 
     private fun cell(type: String, value: JsonElement?): CellValue {
-        val primitive = value as? JsonPrimitive ?: return if (value == null || value == JsonNull) CellValue.Missing else CellValue.Text(value.toString())
+        val primitive = value as? JsonPrimitive
+            ?: return if (value == null || value == JsonNull) CellValue.Missing else CellValue.Text(value.toString())
         if (primitive == JsonNull) return CellValue.Missing
         return when (type) {
             "integer" -> primitive.longOrNull?.let(CellValue::Integer) ?: CellValue.Text(primitive.content)

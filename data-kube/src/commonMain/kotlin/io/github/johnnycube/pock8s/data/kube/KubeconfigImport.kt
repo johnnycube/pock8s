@@ -61,12 +61,17 @@ internal class KubeKubeconfigReader(private val context: CoroutineContext) : Kub
         val duplicates = contexts.groupingBy { it.contextName }.eachCount().filterValues { it > 1 }.keys
         fileIssues += duplicates.map(ImportIssue::DuplicateName)
         val marked = contexts.map { context ->
-            if (context.contextName in duplicates) context.copy(issues = context.issues + ImportIssue.DuplicateName(context.contextName)) else context
+            val name = context.contextName
+            if (name !in duplicates) context else context.copy(issues = context.issues + ImportIssue.DuplicateName(name))
         }
         Outcome.Success(KubeconfigPreview(marked, configs.firstNotNullOfOrNull { it.currentContext }, fileIssues))
     }
 
-    private fun preview(config: Kubeconfig, report: ContextReport, credentials: MutableMap<CredentialPlan, ImportedCredential?>): ContextPreview {
+    private fun preview(
+        config: Kubeconfig,
+        report: ContextReport,
+        credentials: MutableMap<CredentialPlan, ImportedCredential?>,
+    ): ContextPreview {
         val cluster = config.cluster(report.clusterName)
         val raw = cluster?.server.orEmpty()
         val parsed = report.server?.let { ServerAddress.parse(it.url) }
@@ -122,7 +127,8 @@ internal class KubeKubeconfigReader(private val context: CoroutineContext) : Kub
         RejectionReason.INVALID_ISSUER_URL -> ImportIssue.IssuerNotHttps
         RejectionReason.INVALID_CERTIFICATE_DATA -> ImportIssue.InvalidCredential("the client certificate is not a PEM certificate")
         RejectionReason.INVALID_KEY_DATA -> ImportIssue.InvalidCredential("the client key is not a PEM private key")
-        RejectionReason.INCOMPLETE_CLIENT_CERTIFICATE -> ImportIssue.InvalidCredential("the client certificate and its key must both be given")
+        RejectionReason.INCOMPLETE_CLIENT_CERTIFICATE ->
+            ImportIssue.InvalidCredential("the client certificate and its key must both be given")
         null -> ImportIssue.InvalidCredential("the credential is not valid")
     }
 
@@ -140,7 +146,8 @@ internal class KubeKubeconfigReader(private val context: CoroutineContext) : Kub
         is CredentialPlan.Oidc -> oidc(plan, report.issuerHost, embeddedTokens = false)
         is CredentialPlan.ImportedOidcSession -> oidc(plan.oidc, report.issuerHost, embeddedTokens = true)
         is CredentialPlan.UnsupportedUntilCloudLogin -> AuthPreview.Cloud(provider(plan.cloud))
-        is CredentialPlan.NeedsFiles -> if (plan.references.any { it.field == FileField.TOKEN_FILE }) AuthPreview.Token else AuthPreview.ClientCertificate
+        is CredentialPlan.NeedsFiles ->
+            if (plan.references.any { it.field == FileField.TOKEN_FILE }) AuthPreview.Token else AuthPreview.ClientCertificate
         is CredentialPlan.UnsupportedExec -> AuthPreview.UnsupportedExec(commandName(plan.command))
         is CredentialPlan.UnsupportedAuthProvider -> AuthPreview.UnsupportedAuthProvider(plan.name)
         CredentialPlan.BasicAuthUnsupported -> AuthPreview.BasicAuth

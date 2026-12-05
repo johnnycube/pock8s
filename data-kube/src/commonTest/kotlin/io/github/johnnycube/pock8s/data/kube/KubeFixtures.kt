@@ -24,7 +24,13 @@ import kotlinx.serialization.json.putJsonObject
 internal object KubeFixtures {
     private val VERBS = setOf("get", "list", "watch", "create", "update", "patch", "delete")
 
-    val PODS = ResourceType(GroupVersionKind(GroupKind("", "Pod"), "v1"), "pods", namespaced = true, verbs = VERBS, subresources = setOf("log", "status"))
+    val PODS = ResourceType(
+        GroupVersionKind(GroupKind("", "Pod"), "v1"),
+        "pods",
+        namespaced = true,
+        verbs = VERBS,
+        subresources = setOf("log", "status"),
+    )
     val SECRETS = ResourceType(GroupVersionKind(GroupKind("", "Secret"), "v1"), "secrets", namespaced = true, verbs = VERBS)
     val DEPLOYMENTS = ResourceType(
         GroupVersionKind(GroupKind("apps", "Deployment"), "v1"),

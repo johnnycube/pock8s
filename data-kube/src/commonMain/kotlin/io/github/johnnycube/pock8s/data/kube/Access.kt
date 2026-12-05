@@ -11,6 +11,7 @@ import io.github.johnnycube.pock8s.domain.rbac.ResourceRule
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -46,7 +47,7 @@ internal class KubeAccessReviewPort(
         }.also { identity = it }
     }
 
-    override suspend fun rules(namespace: String): AccessRules = call(RequestSubject("create", "authorization.k8s.io", "selfsubjectrulesreviews", null)) {
+    override suspend fun rules(namespace: String): AccessRules = call(RULES_SUBJECT) {
         val body = review("SelfSubjectRulesReview", "authorization.k8s.io/v1") { put("namespace", namespace) }
         val answer = holder.get().create(SELF_SUBJECT_RULES_REVIEWS.clusterWide(), body)
         AccessRules(
@@ -64,7 +65,7 @@ internal class KubeAccessReviewPort(
     }
 
     override suspend fun canI(namespace: String?, query: AccessQuery): Boolean =
-        call(RequestSubject("create", "authorization.k8s.io", "selfsubjectaccessreviews", null)) {
+        call(ACCESS_SUBJECT) {
             val body = review("SelfSubjectAccessReview", "authorization.k8s.io/v1") {
                 putJsonObject("resourceAttributes") {
                     namespace?.let { put("namespace", it) }
@@ -86,7 +87,7 @@ internal class KubeAccessReviewPort(
         throw KubeFailureException(KubeFailures.of(error, subject, auth))
     }
 
-    private fun review(kind: String, apiVersion: String, spec: (kotlinx.serialization.json.JsonObjectBuilder.() -> Unit)? = null): KubeObject =
+    private fun review(kind: String, apiVersion: String, spec: (JsonObjectBuilder.() -> Unit)? = null): KubeObject =
         KubeObject(
             buildJsonObject {
                 put("apiVersion", apiVersion)
@@ -97,7 +98,10 @@ internal class KubeAccessReviewPort(
         )
 
     private companion object {
-        val SELF_SUBJECT_REVIEWS = ResourceRef(GroupVersionResource("authentication.k8s.io", "v1", "selfsubjectreviews"), namespaced = false)
+        val SELF_SUBJECT_REVIEWS =
+            ResourceRef(GroupVersionResource("authentication.k8s.io", "v1", "selfsubjectreviews"), namespaced = false)
+        val RULES_SUBJECT = RequestSubject("create", "authorization.k8s.io", "selfsubjectrulesreviews", null)
+        val ACCESS_SUBJECT = RequestSubject("create", "authorization.k8s.io", "selfsubjectaccessreviews", null)
         val SELF_SUBJECT_RULES_REVIEWS =
             ResourceRef(GroupVersionResource("authorization.k8s.io", "v1", "selfsubjectrulesreviews"), namespaced = false)
         val SELF_SUBJECT_ACCESS_REVIEWS =

@@ -19,6 +19,7 @@ import java.security.GeneralSecurityException
 import java.security.ProviderException
 import java.security.SecureRandom
 import kotlin.coroutines.CoroutineContext
+import kotlin.time.Instant
 
 /**
  * The [CredentialVault] of Android (backlog M2-1, security review "Requirements for v0.1.0", Vault 1 to 7).
@@ -223,7 +224,14 @@ class KeystoreCredentialVault internal constructor(
     private fun stored(ref: VaultRef, secret: VaultSecret): StoredSecret = when (secret) {
         is VaultSecret.BearerToken -> StoredSecret.Token(secret.token.reveal())
         is VaultSecret.ClientSecret -> StoredSecret.ClientSecret(secret.value.reveal())
-        is VaultSecret.OidcTokens -> StoredSecret.OidcTokens(secret.refreshToken?.reveal(), secret.idToken?.reveal())
+        is VaultSecret.OidcTokens -> StoredSecret.OidcTokens(
+            refreshToken = secret.refreshToken?.reveal(),
+            idToken = secret.idToken?.reveal(),
+            accessToken = secret.accessToken?.reveal(),
+            expiresAt = secret.expiresAt?.epochSeconds?.toString(),
+            obtainedAt = secret.obtainedAt?.epochSeconds?.toString(),
+            needsReauthentication = secret.needsReauthentication,
+        )
         is VaultSecret.ClientCertificate -> {
             val chain = PemKeys.certificates(secret.certificatePem)
             val key = PemKeys.privateKey(secret.privateKeyPem.reveal())
@@ -237,7 +245,14 @@ class KeystoreCredentialVault internal constructor(
     private fun secret(stored: StoredSecret): VaultSecret = when (stored) {
         is StoredSecret.Token -> VaultSecret.BearerToken(SecretValue(stored.token))
         is StoredSecret.ClientSecret -> VaultSecret.ClientSecret(SecretValue(stored.value))
-        is StoredSecret.OidcTokens -> VaultSecret.OidcTokens(stored.refreshToken?.let(::SecretValue), stored.idToken?.let(::SecretValue))
+        is StoredSecret.OidcTokens -> VaultSecret.OidcTokens(
+            refreshToken = stored.refreshToken?.let(::SecretValue),
+            idToken = stored.idToken?.let(::SecretValue),
+            accessToken = stored.accessToken?.let(::SecretValue),
+            expiresAt = stored.expiresAt?.toLongOrNull()?.let(Instant::fromEpochSeconds),
+            obtainedAt = stored.obtainedAt?.toLongOrNull()?.let(Instant::fromEpochSeconds),
+            needsReauthentication = stored.needsReauthentication,
+        )
         // The private key never leaves the Keystore; clientIdentity() is the way to use it.
         is StoredSecret.ClientCertificate -> VaultSecret.ClientCertificate(stored.certificatePem, SecretValue(""))
     }

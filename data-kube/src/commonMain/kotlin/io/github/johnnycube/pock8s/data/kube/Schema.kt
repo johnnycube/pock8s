@@ -89,7 +89,9 @@ internal object OpenApiSchemas {
             val schema = element.asObjectOrNull() ?: return@firstNotNullOfOrNull null
             val kinds = schema.array("x-kubernetes-group-version-kind").orEmpty().mapNotNull { it.asObjectOrNull() }
             schema.takeIf {
-                kinds.any { it.string("group").orEmpty() == gvk.group && it.string("version") == gvk.version && it.string("kind") == gvk.kind }
+                kinds.any { kind ->
+                    kind.string("group").orEmpty() == gvk.group && kind.string("version") == gvk.version && kind.string("kind") == gvk.kind
+                }
             }
         } ?: return null
         return convert(match, schemas, depth = 0, visiting = emptySet())

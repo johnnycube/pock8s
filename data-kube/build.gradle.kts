@@ -25,6 +25,9 @@ kotlin {
             implementation(libs.kube.kmp.client)
             implementation(libs.kube.kmp.config)
             implementation(libs.kube.kmp.yaml)
+            implementation(libs.kube.kmp.auth)
+            implementation(libs.kube.kmp.auth.ktor)
+            implementation(libs.kube.kmp.crypto)
         }
         commonTest.dependencies {
             implementation(project(":domain-testing"))

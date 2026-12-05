@@ -1,5 +1,6 @@
 package io.github.johnnycube.pock8s.data.kube
 
+import io.github.johnnycube.kubekmp.auth.http.LoopbackRedirectReceiver
 import io.github.johnnycube.kubekmp.client.KubeEngines
 import io.github.johnnycube.kubekmp.client.platformDefault
 import io.github.johnnycube.kubekmp.transport.ClientIdentity
@@ -7,7 +8,6 @@ import io.github.johnnycube.kubekmp.transport.JvmClientIdentity
 import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.model.VaultRef
 import io.github.johnnycube.pock8s.domain.model.map
-import io.github.johnnycube.pock8s.domain.port.CredentialVault
 import kotlinx.coroutines.Dispatchers
 import javax.net.ssl.X509KeyManager
 import kotlin.coroutines.CoroutineContext
@@ -41,11 +41,18 @@ internal class JvmClientIdentitySource(private val keyManagers: ClientKeyManager
 /**
  * The gateway of the JVM and Android: OkHttp for TLS clusters (it obeys Android's network security config, which
  * forbids cleartext), CIO only for clusters opted into plain http, which never carry credentials (decision 0003).
+ * Logins redirect to the loopback receiver on port 8000, or 18000 when 8000 is taken, as kubelogin does.
  */
 fun KubeGateway.Companion.create(
-    vault: CredentialVault,
+    ports: GatewayPorts,
     clientKeys: ClientKeyManagers,
-    cache: ApiDocumentCache,
     clock: Clock = Clock.System,
     context: CoroutineContext = Dispatchers.Default,
-): KubeGateway = KubeGateway(KubeEngines.platformDefault(), vault, JvmClientIdentitySource(clientKeys), cache, clock, context)
+): KubeGateway = KubeGateway(
+    engines = KubeEngines.platformDefault(),
+    ports = ports,
+    identities = JvmClientIdentitySource(clientKeys),
+    receivers = LoopbackRedirectReceiver.factory(),
+    clock = clock,
+    context = context,
+)

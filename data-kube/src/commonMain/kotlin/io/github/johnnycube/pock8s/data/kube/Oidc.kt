@@ -1,0 +1,406 @@
+package io.github.johnnycube.pock8s.data.kube
+
+import io.github.johnnycube.kubekmp.auth.http.KtorOidcClient
+import io.github.johnnycube.kubekmp.auth.http.LoginResult
+import io.github.johnnycube.kubekmp.auth.http.OidcClientSettings
+import io.github.johnnycube.kubekmp.auth.http.OidcCredentialSource
+import io.github.johnnycube.kubekmp.auth.http.OidcHttpException
+import io.github.johnnycube.kubekmp.auth.http.OidcHttpProblem
+import io.github.johnnycube.kubekmp.auth.http.OidcLoginFlow
+import io.github.johnnycube.kubekmp.auth.http.RedirectPortUnavailableException
+import io.github.johnnycube.kubekmp.auth.http.RedirectReceiverFactory
+import io.github.johnnycube.kubekmp.auth.http.RedirectTimeoutException
+import io.github.johnnycube.kubekmp.auth.http.ServerAllowListStore
+import io.github.johnnycube.kubekmp.auth.oidc.EpochClock
+import io.github.johnnycube.kubekmp.auth.oidc.IdTokenClaims
+import io.github.johnnycube.kubekmp.auth.oidc.OidcSessionRegistry
+import io.github.johnnycube.kubekmp.auth.oidc.ServerAllowList
+import io.github.johnnycube.kubekmp.auth.oidc.TokenSet
+import io.github.johnnycube.kubekmp.auth.oidc.TokenStore
+import io.github.johnnycube.kubekmp.core.Secret
+import io.github.johnnycube.kubekmp.crypto.PlatformCrypto
+import io.github.johnnycube.kubekmp.transport.CredentialSource
+import io.github.johnnycube.kubekmp.transport.Credentials
+import io.github.johnnycube.pock8s.domain.model.AuthRef
+import io.github.johnnycube.pock8s.domain.model.CaFingerprint
+import io.github.johnnycube.pock8s.domain.model.ClusterConfig
+import io.github.johnnycube.pock8s.domain.model.IdentityId
+import io.github.johnnycube.pock8s.domain.model.IdentityOrigin
+import io.github.johnnycube.pock8s.domain.model.IdentitySession
+import io.github.johnnycube.pock8s.domain.model.KubeFailure
+import io.github.johnnycube.pock8s.domain.model.OidcIdentity
+import io.github.johnnycube.pock8s.domain.model.Outcome
+import io.github.johnnycube.pock8s.domain.model.ServerBinding
+import io.github.johnnycube.pock8s.domain.model.ServerOrigin
+import io.github.johnnycube.pock8s.domain.model.ServerScheme
+import io.github.johnnycube.pock8s.domain.model.TlsMode
+import io.github.johnnycube.pock8s.domain.model.VaultRef
+import io.github.johnnycube.pock8s.domain.model.VaultSecret
+import io.github.johnnycube.pock8s.domain.model.VaultState
+import io.github.johnnycube.pock8s.domain.model.SecretValue
+import io.github.johnnycube.pock8s.domain.port.ClusterRepository
+import io.github.johnnycube.pock8s.domain.port.CredentialVault
+import io.github.johnnycube.pock8s.domain.port.IdentityConsentStore
+import io.github.johnnycube.pock8s.domain.port.IdentityRepository
+import io.github.johnnycube.pock8s.domain.port.LoginBrowser
+import io.github.johnnycube.pock8s.domain.port.OidcLogin
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.flow.update
+import kotlin.concurrent.Volatile
+import kotlin.coroutines.cancellation.CancellationException
+import kotlin.time.Clock
+import kotlin.time.Instant
+import io.github.johnnycube.kubekmp.auth.oidc.OidcIdentity as LibraryIdentity
+import io.github.johnnycube.kubekmp.core.ServerOrigin as LibraryOrigin
+
+/**
+ * The library's sessions are keyed by [LibraryIdentity.key], the vault and the consent store by [IdentityId]. This
+ * remembers which domain identity a key belongs to; every path that hands an identity to the library registers it
+ * first. Two domain identities with the same issuer, client and scopes share one key and so one session, which is
+ * what the domain's "reuse this login" offers; the vault entry of the identity registered last is used.
+ */
+internal class IdentityKeys {
+    private val ids = MutableStateFlow<Map<String, IdentityId>>(emptyMap())
+
+    /** The library identity of [identity]. Throws [IllegalArgumentException] for settings the library rejects. */
+    fun register(identity: OidcIdentity): LibraryIdentity {
+        val base = LibraryIdentity(identity.issuer, identity.clientId, identity.scopes.toSet())
+        // Tokens from a file are an identity of their own (decision 0001): never mixed with a login's session.
+        val library = if (identity.origin == IdentityOrigin.IMPORTED_TOKENS) base.imported(importedSessionId(identity.id)) else base
+        ids.update { it + (library.key to identity.id) }
+        return library
+    }
+
+    fun idOf(key: String): IdentityId? = ids.value[key]
+
+    companion object {
+        /** A value the library accepts (16 to 128 of `[A-Za-z0-9_-]`) that differs for every identity id. */
+        fun importedSessionId(id: IdentityId): String =
+            id.value.encodeToByteArray().joinToString("") { (it.toInt() and BYTE_MASK).toString(HEX).padStart(2, '0') }
+                .padEnd(MIN_SESSION_ID, '_').take(MAX_SESSION_ID)
+
+        private const val BYTE_MASK = 0xff
+        private const val HEX = 16
+        private const val MIN_SESSION_ID = 16
+        private const val MAX_SESSION_ID = 128
+    }
+}
+
+/**
+ * What the identities' sessions look like to the domain. The library keeps its session state private, so this is
+ * derived from what passes through: the vault entry, and "login required" answers seen by the clusters' requests.
+ */
+internal class SessionStates {
+    private val version = MutableStateFlow(0L)
+    private val loginRequired = MutableStateFlow<Set<IdentityId>>(emptySet())
+
+    val changes: Flow<Pair<Long, Set<IdentityId>>> = combine(version, loginRequired) { v, ids -> v to ids }
+
+    fun changed() = version.update { it + 1 }
+
+    fun loginRequired(id: IdentityId) = loginRequired.update { it + id }
+
+    fun loggedIn(id: IdentityId) {
+        loginRequired.update { it - id }
+        changed()
+    }
+
+    fun isLoginRequired(id: IdentityId): Boolean = id in loginRequired.value
+}
+
+/**
+ * The library's [TokenStore] on the [CredentialVault], under the identity's `OIDC_TOKENS` ref. Every field of a
+ * [TokenSet] is persisted, so a restart resumes the session. Vault failures are thrown as [KubeFailureException];
+ * the library turns them into "credentials unavailable", and the cluster's request reports the vault failure.
+ */
+internal class VaultTokenStore(
+    private val vault: CredentialVault,
+    private val keys: IdentityKeys,
+    private val states: SessionStates,
+) : TokenStore {
+    override suspend fun load(identityKey: String): TokenSet? {
+        val id = keys.idOf(identityKey) ?: return null
+        return when (val stored = vault.get(ref(id))) {
+            is Outcome.Success -> (stored.value as? VaultSecret.OidcTokens)?.let(::tokenSet)
+            is Outcome.Failure -> if (stored.failure is KubeFailure.NotFound) null else throw KubeFailureException(stored.failure)
+        }
+    }
+
+    override suspend fun save(identityKey: String, tokens: TokenSet) {
+        val id = keys.idOf(identityKey) ?: throw KubeFailureException(KubeFailure.Unexpected("unknown identity"))
+        val secret = VaultSecret.OidcTokens(
+            refreshToken = tokens.refreshToken?.let { SecretValue(it.reveal()) },
+            idToken = tokens.idToken?.let { SecretValue(it.reveal()) },
+            accessToken = tokens.accessToken?.let { SecretValue(it.reveal()) },
+            expiresAt = Instant.fromEpochSeconds(tokens.expiresAtEpochSeconds),
+            obtainedAt = Instant.fromEpochSeconds(tokens.obtainedAtEpochSeconds),
+            needsReauthentication = tokens.needsReauthentication,
+        )
+        when (val saved = vault.put(ref(id), secret)) {
+            is Outcome.Success -> states.changed()
+            is Outcome.Failure -> throw KubeFailureException(saved.failure)
+        }
+    }
+
+    override suspend fun clear(identityKey: String) {
+        val id = keys.idOf(identityKey) ?: return
+        vault.delete(ref(id))
+        states.changed()
+    }
+
+    companion object {
+        fun ref(id: IdentityId): VaultRef = VaultRef.forIdentity(id, VaultRef.Purpose.OIDC_TOKENS)
+
+        /**
+         * Tokens imported from a kubeconfig carry no times: the expiry is the ID token's `exp` (zero, so expired, when
+         * it has none) and the issue time unknown (zero), which lets the library refresh at once.
+         */
+        fun tokenSet(stored: VaultSecret.OidcTokens): TokenSet {
+            val idToken = stored.idToken?.let { Secret(it.reveal()) }
+            return TokenSet(
+                idToken = idToken,
+                refreshToken = stored.refreshToken?.let { Secret(it.reveal()) },
+                expiresAtEpochSeconds = stored.expiresAt?.epochSeconds ?: idToken?.let(IdTokenClaims::decode)?.expiresAt ?: 0L,
+                obtainedAtEpochSeconds = stored.obtainedAt?.epochSeconds ?: 0L,
+                accessToken = stored.accessToken?.let { Secret(it.reveal()) },
+                needsReauthentication = stored.needsReauthentication,
+            )
+        }
+    }
+}
+
+/**
+ * The library's per-identity server allow-list on the domain's [IdentityConsentStore], so the consent screen and the
+ * library's check before every token read the same list.
+ */
+internal class ConsentAllowLists(private val consent: IdentityConsentStore, private val keys: IdentityKeys) : ServerAllowListStore {
+    override suspend fun load(identityKey: String): ServerAllowList {
+        val id = keys.idOf(identityKey) ?: return ServerAllowList(identityKey)
+        return ServerAllowList(identityKey, consent.allowed(id).map(::libraryOrigin))
+    }
+
+    override suspend fun save(list: ServerAllowList) {
+        val id = keys.idOf(list.identityKey) ?: return
+        val current = consent.allowed(id)
+        val wanted = list.servers.map { ServerBinding(domainOrigin(it), it.caSpkiSha256?.let(::CaFingerprint)) }
+        wanted.filterNot { it in current }.forEach { consent.allow(id, it) }
+        current.filter { binding -> wanted.none { it.origin == binding.origin } }.forEach { consent.revoke(id, it.origin) }
+    }
+
+    companion object {
+        fun libraryOrigin(binding: ServerBinding): LibraryOrigin =
+            libraryOrigin(binding.origin, binding.caFingerprint)
+
+        fun libraryOrigin(origin: ServerOrigin, pin: CaFingerprint?): LibraryOrigin =
+            LibraryOrigin.of(origin.scheme.name.lowercase(), origin.host, origin.port, pin?.sha256Hex)
+
+        fun domainOrigin(origin: LibraryOrigin): ServerOrigin =
+            ServerOrigin(if (origin.isHttps) ServerScheme.HTTPS else ServerScheme.HTTP, origin.host, origin.port)
+    }
+}
+
+/** The last credential failure of one session, read by [KubeFailures] to name the failure precisely. */
+internal class CredentialFailures {
+    @Volatile
+    var last: KubeFailure? = null
+}
+
+/**
+ * Wraps the library's [OidcCredentialSource] to remember why it gave no token: the transport only says "login
+ * required" or "unavailable", while the screens need to know whether to show the login, the consent screen or the
+ * lock screen. Passes every answer through unchanged.
+ */
+internal class RecordingCredentialSource(
+    private val delegate: CredentialSource,
+    private val identity: IdentityId,
+    private val failures: CredentialFailures,
+    private val states: SessionStates,
+    /** The consent failure when the cluster's server is not on the identity's allow-list, else null. */
+    private val consentFailure: suspend () -> KubeFailure.ConsentRequired?,
+) : CredentialSource {
+    override suspend fun credentials(): Credentials = record(delegate.credentials())
+
+    override suspend fun onUnauthorized(rejected: Credentials): Credentials = record(delegate.onUnauthorized(rejected))
+
+    private suspend fun record(credentials: Credentials): Credentials {
+        failures.last = when (credentials) {
+            is Credentials.LoginRequired -> consentOrNull() ?: KubeFailure.LoginRequired(identity).also { states.loginRequired(identity) }
+            is Credentials.Unavailable -> (credentials.cause as? KubeFailureException)?.failure
+                ?: KubeFailure.Unreachable("The login cannot be renewed right now")
+            else -> null
+        }
+        return credentials
+    }
+
+    private suspend fun consentOrNull(): KubeFailure? = try {
+        consentFailure()
+    } catch (cancellation: CancellationException) {
+        throw cancellation
+    } catch (_: Exception) {
+        null
+    }
+
+    override fun toString(): String = "RecordingCredentialSource($delegate)"
+}
+
+/**
+ * Everything OIDC in the gateway: one HTTP client and one session registry per process (the library's rule), the
+ * login flow, the domain's [OidcLogin] port and the credential sources of clusters that use an identity.
+ *
+ * Redirects use the loopback receiver kubelogin uses (`http://localhost:8000`, then `:18000`), the owner's decision
+ * for v0.1.0, whatever [OidcIdentity.redirect] says; app links come later.
+ */
+internal class OidcRuntime(
+    engines: io.github.johnnycube.kubekmp.client.KubeEngines,
+    private val vault: CredentialVault,
+    private val identities: IdentityRepository,
+    private val consent: IdentityConsentStore,
+    private val clusters: ClusterRepository,
+    private val browser: LoginBrowser,
+    private val receivers: RedirectReceiverFactory,
+    clock: Clock,
+    scope: CoroutineScope,
+) {
+    private val keys = IdentityKeys()
+    private val states = SessionStates()
+    private val epoch = EpochClock { clock.now().epochSeconds }
+    private val http = KtorOidcClient(engines.tls, settings = { identity -> settingsFor(identity) })
+    private val registry = OidcSessionRegistry(VaultTokenStore(vault, keys, states), http, epoch, scope, revocation = http)
+    private val flow = OidcLoginFlow(http, registry, PlatformCrypto.secureRandom, PlatformCrypto.sha256, epoch)
+    private val allowLists = ConsentAllowLists(consent, keys)
+
+    val login: OidcLogin = object : OidcLogin {
+        override fun session(identity: IdentityId): Flow<IdentitySession> = combine(vault.state, states.changes) { state, _ -> state }
+            .mapNotNull { state -> if (state == VaultState.Locked) null else sessionOf(identity) }
+            .distinctUntilChanged()
+
+        override suspend fun login(identity: OidcIdentity): Outcome<Unit> = this@OidcRuntime.login(identity)
+
+        override suspend fun logout(identity: IdentityId): Outcome<Unit> = this@OidcRuntime.logout(identity)
+    }
+
+    /** For the session factory: the credential source of a cluster that authenticates as [identity]. */
+    val credentials: OidcCredentials = OidcCredentials { identity, config, failures -> source(identity, config, failures) }
+
+    private suspend fun source(id: IdentityId, config: ClusterConfig, failures: CredentialFailures): Outcome<CredentialSource> {
+        val identity = identities.find(id) ?: return Outcome.Failure(KubeFailure.Unexpected("Unknown identity"))
+        val pin = config.endpoint.pin
+        // The library refuses to send a login to a server whose CA is not verified and pinned; say so up front.
+        if (config.endpoint.tls !is TlsMode.Verified || pin == null) {
+            return Outcome.Failure(KubeFailure.Unexpected("A login is only sent to a server with a pinned certificate authority"))
+        }
+        val library = registered(identity) ?: return Outcome.Failure(KubeFailure.Unexpected("The identity's settings are not valid"))
+        val server = ConsentAllowLists.libraryOrigin(config.endpoint.origin, pin)
+        val source = OidcCredentialSource(registry.session(library), server, allowLists)
+        return Outcome.Success(RecordingCredentialSource(source, id, failures, states) { consentFailure(id, config) })
+    }
+
+    private suspend fun consentFailure(id: IdentityId, config: ClusterConfig): KubeFailure.ConsentRequired? {
+        if (consent.allowed(id).any { it.covers(config.endpoint) }) return null
+        val others = clusters.observeAll().first().count { it.id != config.id && (it.auth as? AuthRef.Oidc)?.identity == id }
+        return KubeFailure.ConsentRequired(id, config.endpoint.origin, others)
+    }
+
+    private suspend fun login(identity: OidcIdentity): Outcome<Unit> {
+        val library = registered(identity) ?: return Outcome.Failure(KubeFailure.Unexpected("The identity's settings are not valid"))
+        return try {
+            val result = flow.login(library, receivers, openBrowser = { url ->
+                when (val opened = browser.open(url)) {
+                    is Outcome.Success -> Unit
+                    is Outcome.Failure -> throw KubeFailureException(opened.failure)
+                }
+            })
+            when (result) {
+                is LoginResult.Success -> {
+                    states.loggedIn(identity.id)
+                    Outcome.Success(Unit)
+                }
+                is LoginResult.ProviderError -> Outcome.Failure(providerError(result.error))
+                is LoginResult.CallbackRejected, is LoginResult.IdTokenRejected ->
+                    Outcome.Failure(KubeFailure.Unexpected("The login failed"))
+            }
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (error: Exception) {
+            Outcome.Failure(loginFailure(error))
+        }
+    }
+
+    private suspend fun logout(id: IdentityId): Outcome<Unit> {
+        val identity = identities.find(id)
+        val library = identity?.let(::registered)
+        try {
+            // Revocation is best effort: the local session is gone either way, which is what the user asked for.
+            library?.let { registry.session(it).logout() }
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (_: Exception) {
+            // The vault entry is deleted below in every case.
+        }
+        vault.delete(VaultTokenStore.ref(id))
+        states.loggedIn(id)
+        return Outcome.Success(Unit)
+    }
+
+    private suspend fun sessionOf(id: IdentityId): IdentitySession? {
+        if (states.isLoginRequired(id)) return IdentitySession.LoginRequired
+        return when (val stored = vault.get(VaultTokenStore.ref(id))) {
+            is Outcome.Success -> when (val tokens = stored.value) {
+                is VaultSecret.OidcTokens -> when {
+                    tokens.needsReauthentication -> IdentitySession.LoginRequired
+                    tokens.refreshToken == null && tokens.idToken == null -> IdentitySession.LoggedOut
+                    else -> IdentitySession.Active(tokens.expiresAt ?: VaultTokenStore.tokenSet(tokens).expiry())
+                }
+                else -> IdentitySession.LoggedOut
+            }
+            is Outcome.Failure -> if (stored.failure is KubeFailure.NotFound) IdentitySession.LoggedOut else null
+        }
+    }
+
+    private fun TokenSet.expiry(): Instant? = expiresAtEpochSeconds.takeIf { it > 0 }?.let(Instant::fromEpochSeconds)
+
+    private fun registered(identity: OidcIdentity): io.github.johnnycube.kubekmp.auth.oidc.OidcIdentity? = try {
+        keys.register(identity)
+    } catch (_: IllegalArgumentException) {
+        null
+    }
+
+    /** The client secret of a confidential client, from the vault. Providers are verified against the system roots. */
+    private suspend fun settingsFor(identity: io.github.johnnycube.kubekmp.auth.oidc.OidcIdentity): OidcClientSettings {
+        val id = keys.idOf(identity.key) ?: return OidcClientSettings()
+        if (identities.find(id)?.hasClientSecret != true) return OidcClientSettings()
+        return when (val stored = vault.get(VaultRef.forIdentity(id, VaultRef.Purpose.CLIENT_SECRET))) {
+            is Outcome.Success ->
+                OidcClientSettings(clientSecret = (stored.value as? VaultSecret.ClientSecret)?.value?.let { Secret(it.reveal()) })
+            is Outcome.Failure -> throw KubeFailureException(stored.failure)
+        }
+    }
+
+    companion object {
+        fun providerError(error: String): KubeFailure = when (error) {
+            "access_denied" -> KubeFailure.AuthenticationCancelled
+            // The error code is a fixed OAuth token, never provider prose.
+            else -> KubeFailure.Unexpected("The provider refused the login ($error)")
+        }
+
+        fun loginFailure(error: Exception): KubeFailure = when (error) {
+            is KubeFailureException -> error.failure
+            is RedirectTimeoutException -> KubeFailure.Timeout
+            is RedirectPortUnavailableException -> KubeFailure.Unexpected("Ports 8000 and 18000 are in use by another app")
+            is OidcHttpException -> when (error.problem) {
+                OidcHttpProblem.TRANSPORT -> KubeFailure.Unreachable("identity provider")
+                OidcHttpProblem.TIMEOUT -> KubeFailure.Timeout
+                OidcHttpProblem.METADATA_REJECTED -> KubeFailure.Unexpected("The identity provider's configuration is not valid")
+                OidcHttpProblem.OAUTH_ERROR -> KubeFailure.Unexpected("The provider refused the login (${error.oauthError ?: "error"})")
+                else -> KubeFailure.Unexpected("The identity provider sent an unexpected answer")
+            }
+            else -> KubeFailure.Unexpected("The login failed")
+        }
+    }
+}

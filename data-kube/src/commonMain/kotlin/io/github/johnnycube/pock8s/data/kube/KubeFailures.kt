@@ -81,7 +81,9 @@ internal object KubeFailures {
     }
 
     private fun unauthenticated(error: KubeException.Unauthenticated, auth: AuthContext): KubeFailure = when (error.reason) {
-        UnauthenticatedReason.LOGIN_REQUIRED -> auth.identity?.let { KubeFailure.LoginRequired(it) } ?: KubeFailure.Unauthorized
+        // The credential source knows whether the login, the consent screen or the lock screen is needed.
+        UnauthenticatedReason.LOGIN_REQUIRED ->
+            auth.credentialFailure() ?: auth.identity?.let { KubeFailure.LoginRequired(it) } ?: KubeFailure.Unauthorized
         UnauthenticatedReason.CREDENTIALS_UNAVAILABLE -> auth.credentialFailure() ?: KubeFailure.VaultLocked
         UnauthenticatedReason.REJECTED -> KubeFailure.Unauthorized
     }

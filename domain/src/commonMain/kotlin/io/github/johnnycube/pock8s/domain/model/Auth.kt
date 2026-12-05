@@ -1,6 +1,7 @@
 package io.github.johnnycube.pock8s.domain.model
 
 import kotlin.jvm.JvmInline
+import kotlin.time.Instant
 
 @JvmInline
 value class IdentityId(val value: String)
@@ -153,7 +154,20 @@ sealed interface VaultSecret {
 
     data class ClientCertificate(val certificatePem: String, val privateKeyPem: SecretValue) : VaultSecret
 
-    data class OidcTokens(val refreshToken: SecretValue?, val idToken: SecretValue?) : VaultSecret
+    /**
+     * The tokens of one identity. A login stores every field, so a restart resumes the session exactly: [expiresAt]
+     * and [obtainedAt] decide when to refresh, and [needsReauthentication] stops refresh attempts the provider has
+     * already answered without an ID token. Tokens imported from a kubeconfig have only the two tokens; the
+     * adapter then reads the expiry from the ID token.
+     */
+    data class OidcTokens(
+        val refreshToken: SecretValue?,
+        val idToken: SecretValue?,
+        val accessToken: SecretValue? = null,
+        val expiresAt: Instant? = null,
+        val obtainedAt: Instant? = null,
+        val needsReauthentication: Boolean = false,
+    ) : VaultSecret
 
     data class ClientSecret(val value: SecretValue) : VaultSecret
 }
