@@ -1,0 +1,31 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: pock8s
+      # The app builds the client library from a sibling checkout (composite build).
+      - uses: actions/checkout@v4
+        with:
+          repository: johnnycube/kube-kmp
+          path: kube-kmp
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build and test
+        working-directory: pock8s
+        run: ./gradlew build --stacktrace

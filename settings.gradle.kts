@@ -1,0 +1,29 @@
+pluginManagement {
+    repositories {
+        google()
+        gradlePluginPortal()
+        mavenCentral()
+    }
+}
+
+dependencyResolutionManagement {
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+
+rootProject.name = "pock8s"
+
+// The client library lives in its own repository. During development it is built from
+// the sibling checkout, so a change in the library is visible in the app at once.
+// Gradle replaces io.github.johnnycube:kube-kmp-* with the included projects.
+includeBuild("../kube-kmp")
+
+include(
+    ":domain",
+    ":descriptors",
+    ":data-db",
+    ":ui-kit",
+    ":app-android",
+)

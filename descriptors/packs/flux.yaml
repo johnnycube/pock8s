@@ -1,0 +1,104 @@
+# Flux descriptor pack. FIRST DRAFT.
+#
+# Field paths and the reconcile annotation come from prior knowledge of Flux and were not
+# checked against a live operator. Task M6-3 adds contract tests that run every action
+# against a kind cluster with Flux installed. Until those pass, treat this file as a draft.
+apiVersion: descriptors.pock8s.johnnycube.github.io/v1alpha1
+kind: ResourceDescriptor
+metadata:
+  name: flux-kustomization
+spec:
+  match: { group: kustomize.toolkit.fluxcd.io, kind: Kustomization }
+  aliases: [ks]
+  drill: managedObjects
+  columns:
+    - { name: Ready, path: '.status.conditions[?(@.type=="Ready")].status', as: status }
+    - { name: Revision, path: .status.lastAppliedRevision }
+    - { name: Suspended, path: .spec.suspend, as: flag }
+  health:
+    paused: { path: .spec.suspend, equals: true }
+    failed:
+      anyOf:
+        - { path: '.status.conditions[?(@.type=="Stalled")].status', equals: 'True' }
+        - { path: '.status.conditions[?(@.type=="Ready")].status', equals: 'False' }
+    progressing: { path: '.status.conditions[?(@.type=="Reconciling")].status', equals: 'True' }
+    healthy: { path: '.status.conditions[?(@.type=="Ready")].status', equals: 'True' }
+  relations:
+    - { name: Source, ref: .spec.sourceRef }
+    - { name: Inventory, list: .status.inventory.entries }
+  actions:
+    - id: reconcile
+      label: Reconcile
+      call: { verb: patch, type: merge }
+      body: { metadata: { annotations: { reconcile.fluxcd.io/requestedAt: '{{ now }}' } } }
+    - id: suspend
+      label: Suspend
+      when: { path: .spec.suspend, notEquals: true }
+      call: { verb: patch, type: merge }
+      body: { spec: { suspend: true } }
+    - id: resume
+      label: Resume
+      when: { path: .spec.suspend, equals: true }
+      call: { verb: patch, type: merge }
+      body: { spec: { suspend: false } }
+---
+apiVersion: descriptors.pock8s.johnnycube.github.io/v1alpha1
+kind: ResourceDescriptor
+metadata:
+  name: flux-helmrelease
+spec:
+  match: { group: helm.toolkit.fluxcd.io, kind: HelmRelease }
+  aliases: [hr]
+  drill: managedObjects
+  columns:
+    - { name: Ready, path: '.status.conditions[?(@.type=="Ready")].status', as: status }
+    - { name: Chart, path: .spec.chart.spec.chart }
+    - { name: Version, path: .spec.chart.spec.version }
+    - { name: Suspended, path: .spec.suspend, as: flag }
+  health:
+    paused: { path: .spec.suspend, equals: true }
+    failed:
+      anyOf:
+        - { path: '.status.conditions[?(@.type=="Stalled")].status', equals: 'True' }
+        - { path: '.status.conditions[?(@.type=="Ready")].status', equals: 'False' }
+    progressing: { path: '.status.conditions[?(@.type=="Reconciling")].status', equals: 'True' }
+    healthy: { path: '.status.conditions[?(@.type=="Ready")].status', equals: 'True' }
+  relations:
+    - { name: Source, ref: .spec.chart.spec.sourceRef }
+  actions:
+    - id: reconcile
+      label: Reconcile
+      call: { verb: patch, type: merge }
+      body: { metadata: { annotations: { reconcile.fluxcd.io/requestedAt: '{{ now }}' } } }
+    - id: suspend
+      label: Suspend
+      when: { path: .spec.suspend, notEquals: true }
+      call: { verb: patch, type: merge }
+      body: { spec: { suspend: true } }
+    - id: resume
+      label: Resume
+      when: { path: .spec.suspend, equals: true }
+      call: { verb: patch, type: merge }
+      body: { spec: { suspend: false } }
+---
+apiVersion: descriptors.pock8s.johnnycube.github.io/v1alpha1
+kind: ResourceDescriptor
+metadata:
+  name: flux-gitrepository
+spec:
+  match: { group: source.toolkit.fluxcd.io, kind: GitRepository }
+  aliases: [gitrepo]
+  columns:
+    - { name: Ready, path: '.status.conditions[?(@.type=="Ready")].status', as: status }
+    - { name: URL, path: .spec.url }
+    - { name: Revision, path: .status.artifact.revision }
+    - { name: Suspended, path: .spec.suspend, as: flag }
+  health:
+    paused: { path: .spec.suspend, equals: true }
+    failed: { path: '.status.conditions[?(@.type=="Ready")].status', equals: 'False' }
+    healthy: { path: '.status.conditions[?(@.type=="Ready")].status', equals: 'True' }
+  actions:
+    - id: reconcile
+      label: Reconcile
+      call: { verb: patch, type: merge }
+      body: { metadata: { annotations: { reconcile.fluxcd.io/requestedAt: '{{ now }}' } } }

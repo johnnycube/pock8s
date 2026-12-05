@@ -1,0 +1,40 @@
+# Versions looked up on 4 December 2026. "verified" means the version number was read from
+# the project's own release page. No version was resolved by a real build yet.
+[versions]
+kotlin = "2.5.0"                 # verified
+coroutines = "1.11.0"            # verified
+serialization = "1.12.0"         # verified
+agp = "9.5.3"                    # verified, needs Gradle 9.6.0 or newer
+compose-multiplatform = "1.12.2" # verified stable. 1.13.0 is listed as latest, check and bump
+metro = "1.6.1"                  # verified, supports Kotlin 2.5.0
+sqldelight = "2.4.1"             # verified
+kube-kmp = "0.1.0-SNAPSHOT"
+androidx-activity = "1.11.0"     # NOT verified, check on first build
+android-compile-sdk = "37"
+android-target-sdk = "37"
+android-min-sdk = "28"
+
+[libraries]
+kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
+kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "coroutines" }
+kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "serialization" }
+kube-kmp-core = { module = "io.github.johnnycube:kube-kmp-core", version.ref = "kube-kmp" }
+kube-kmp-client = { module = "io.github.johnnycube:kube-kmp-client", version.ref = "kube-kmp" }
+kube-kmp-stream = { module = "io.github.johnnycube:kube-kmp-stream", version.ref = "kube-kmp" }
+kube-kmp-auth = { module = "io.github.johnnycube:kube-kmp-auth", version.ref = "kube-kmp" }
+kube-kmp-config = { module = "io.github.johnnycube:kube-kmp-config", version.ref = "kube-kmp" }
+sqldelight-runtime = { module = "app.cash.sqldelight:runtime", version.ref = "sqldelight" }
+sqldelight-coroutines = { module = "app.cash.sqldelight:coroutines-extensions", version.ref = "sqldelight" }
+sqldelight-driver-android = { module = "app.cash.sqldelight:android-driver", version.ref = "sqldelight" }
+sqldelight-driver-jvm = { module = "app.cash.sqldelight:sqlite-driver", version.ref = "sqldelight" }
+sqldelight-driver-native = { module = "app.cash.sqldelight:native-driver", version.ref = "sqldelight" }
+androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "androidx-activity" }
+
+[plugins]
+kotlin-multiplatform = { id = "org.jetbrains.kotlin.multiplatform", version.ref = "kotlin" }
+kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
+compose-multiplatform = { id = "org.jetbrains.compose", version.ref = "compose-multiplatform" }
+android-application = { id = "com.android.application", version.ref = "agp" }
+android-kmp-library = { id = "com.android.kotlin.multiplatform.library", version.ref = "agp" }
+metro = { id = "dev.zacsweers.metro", version.ref = "metro" }
+sqldelight = { id = "app.cash.sqldelight", version.ref = "sqldelight" }

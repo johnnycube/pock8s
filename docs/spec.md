@@ -1,0 +1,686 @@
+# Kubernetes Admin App: Product and Architecture Spec
+
+Dec 4, 2026
+
+## Summary and decision log
+
+The app is an open source Kubernetes admin client for Android first, built with Kotlin Multiplatform and Compose Multiplatform, on top of a standalone pure Kotlin Kubernetes client library. It targets experienced admins and homelab users who want k9s speed on a touch device.
+
+| Topic | Decision |
+| --- | --- |
+| Kubernetes client | Pure Kotlin on Ktor, planned and published as a dedicated standalone library. Discovery and OpenAPI v3 driven, dynamic resources. |
+| UI toolkit | Compose Multiplatform, one shared UI for Android, iOS, desktop and web. |
+| Auth in v1 | OIDC with PKCE, client certificate, static token, native cloud logins for EKS, GKE and AKS, kubeconfig import by file, paste and QR code. |
+| Network in v1 | Direct connection or OS-level VPN. SSH tunnel, HTTP or SOCKS proxy and identity-aware proxies are prepared as transport ports and stay in the backlog. |
+| Navigation | Bottom context dock with cluster, namespace and kind chips, plus a k9s-style command palette. The dock replaces the tab bar. |
+| Row tap | A tap on a workload row drills straight to its pods, as Enter does in k9s. A trailing info zone opens the detail, and long-press opens the action sheet. |
+| Multi cluster | One active cluster with two-tap switching, plus a cross-cluster home and search. |
+| CRDs | Generic view for every CRD from schema and printer columns. Rich support through declarative descriptors. Flux, Argo CD, CloudNativePG, cert-manager and Cilium ship as built-in descriptors. |
+| Hard actions in v1 | Logs, exec terminal, port-forward, metrics and top. Drain, debug containers and cp are backlog. |
+| Extras in v1 | Helm releases, Prometheus charts, home screen widgets, background alerts as an opt-in feature that is off by default. |
+| Helm | Read-only for all releases. Rollback through Flux or Argo CD where they manage the release. Users without GitOps get the matching helm command to copy. Native rollback is backlog. |
+| Production clusters | Read-only by default. Biometrics open a 10-minute write window. Exec and port-forward count as writes. |
+| RBAC in the UI | Forbidden resource kinds are hidden behind a permanent, visible counter row that reveals them in one tap. Forbidden actions stay visible, disabled, with the missing verb. |
+| Backup | Passphrase-encrypted export file. No sync backend. |
+| Local data | Configs, favourites, history, descriptors and discovery cache in SQLDelight. Resource snapshots only as opt-in per cluster, encrypted, never with Secret contents. |
+| License | Apache 2.0 for app and library. Play Store, F-Droid and GitHub releases. |
+| Team | One maintainer. Backlog is cut into small tasks with acceptance tests. |
+| Process | Spec review first, repository scaffold after approval. |
+
+## Product scope
+
+Version 1 is an Android app for phones and tablets that covers daily cluster administration without a laptop. The code is structured for iOS, desktop and web from the first commit, in that order.
+
+### Principles
+
+- **Speed first.** Any cluster, namespace or resource kind is reachable in at most two interactions from any screen.
+- **Live by default.** Lists and details are fed by watches. There is no manual refresh as the normal path.
+- **Nothing dumbed down.** Every object offers YAML, events, relations and every action that RBAC permits.
+- **Generic first.** Every feature works on unknown CRDs. Descriptors only add comfort.
+- **Secure by default.** All protections are active at first launch. Opt-outs are explicit and per cluster.
+- **No backend.** No account, no telemetry, no relay server. The app talks only to the clusters and identity providers the user configured.
+
+### Scope
+
+| Area | Version 1 | Backlog |
+| --- | --- | --- |
+| Platforms | Android phone and tablet | iOS, desktop, web |
+| Clusters | Unlimited clusters, groups, colour tags, production flag, cross-cluster home and search | Fully merged multi-cluster lists |
+| Authentication | OIDC with PKCE, client certificate, static token, EKS, GKE, AKS, kubeconfig import | Exec credential plugins on desktop |
+| Network | Direct, OS-level VPN | SSH tunnel, HTTP and SOCKS proxy, identity-aware proxy |
+| Resources | All built-in kinds, every CRD generically, descriptor packs for Flux, Argo CD, CloudNativePG, cert-manager, Cilium, user descriptors from file | More packs such as Gateway API, Longhorn, Traefik. Descriptors loaded from a ConfigMap |
+| Standard actions | Get, describe, YAML edit with dry run and diff, apply, create, delete, scale, rollout restart, undo, pause and resume, cordon and uncordon, trigger CronJob | Drain, debug containers, cp, attach |
+| Streaming | Logs across pods and containers, exec terminal, port-forward | Session recording |
+| Observability | Events everywhere, metrics-server top, Prometheus charts | Custom dashboards |
+| Helm | Releases, values, manifest, notes, history, revision diff. Rollback through Flux or Argo CD where they manage the release | Native Helm rollback for releases without GitOps |
+| Background | Opt-in alerts, off by default. Home screen health widget | Push relay |
+| Data | Encrypted export and import of configuration, opt-in encrypted snapshots per cluster | End-to-end encrypted sync |
+
+## UX and navigation
+
+Navigation is a bottom context dock plus a command palette. The dock replaces the tab bar and shows cluster, namespace and kind on every screen, so each switch costs two taps from anywhere.
+
+### What the research found
+
+- kubenav keeps the namespace choice inside each resource list, and favourite namespaces are typed by hand in settings. A user review and the developer's reply confirm this ([App Store](https://apps.apple.com/us/app/kubenav/id1494512160)).
+- Lens shows the opposite failure. Its multi-select namespace picker turned one switch into four interactions, and one user reported two incidents after the change ([Lens forum](https://forums.k8slens.dev/t/namespace-dropdown-selector-sucks/3737)).
+- Android is thinly served: kubenav plus two small closed apps. No touch app reproduces k9s command mode. The closest is an iOS app with a kind shorthand search ([Foredeck](https://apps.apple.com/app/id6807166709)).
+- Material guidance advises against stacking a toolbar on a navigation bar ([9to5Google](https://9to5google.com/2025/05/18/material-3-expressive-toolbars/)). The dock therefore is the navigation.
+- From Android 17, apps cannot opt out of resizing on screens of 600dp and wider ([Android Developers Blog](https://android-developers.googleblog.com/2026/02/prepare-your-app-for-resizability-and.html?hl=en)). Adaptive layout is mandatory.
+
+### Context dock
+
+- Content from left to right: Home, cluster chip, namespace chip, kind chip, activity badge, command button.
+- The cluster chip shows a short code in the environment colour, plus a lock while the cluster is read-only.
+- The kind chip shows the short name, for example `po`, `deploy`, `hr`.
+- The activity badge appears only while logs, terminals or port-forwards are running. It opens the activity tray.
+- A chip opens a bottom sheet. Rows are ordered from the thumb upward: previous value, favourites, recents, full list. The search field sits at the bottom of the sheet.
+- Long-press on a chip jumps back to the previous value.
+- Namespace is a single namespace or all. There is no multi-select in version 1.
+- Last namespace, last kind, favourites, sort and filters persist per cluster across restarts.
+- Changing a chip replaces the list in place and adds no back stack entry.
+- In logs, terminal and editor the dock gives way to the keyboard. A thin strip with cluster colour, code, namespace and target stays visible.
+- A setting mirrors the dock for left-handed use.
+
+[Drawing in the online spec, not exported: Pod list on a phone with the context dock · production cluster, read-only]
+
+The red edge and the lock mark a production cluster in read-only mode. The dock keeps this place and shape on every screen.
+
+### Switching cost
+
+| Task | Touch | Keyboard |
+| --- | --- | --- |
+| Namespace from favourites or recents | 2 taps | `:ns name` Enter |
+| Any namespace | 2 taps plus 2 to 3 characters | `:ns name` Enter |
+| Previous namespace | 1 long-press | `:ns -` |
+| All namespaces | 2 taps | `0` |
+| Pinned kind | 2 taps | `:po` Enter |
+| Any kind by alias | 1 tap, type `hr`, Enter | `:hr` Enter |
+| Cluster from favourites or recents | 2 taps | `:ctx name` Enter |
+| Kind, namespace and cluster at once | Palette: `po kube-system @homelab` | Same string |
+| Problem on Home to the failing object | 1 tap | Arrows, Enter |
+
+### Command palette
+
+- Entry points: the `:` button in the dock. On a keyboard `:` for kinds, `/` to filter the current list, Ctrl or Cmd with K for everything.
+- Grammar, compatible with k9s where k9s defines it: `<kind-or-alias> [namespace | -A] [@context] [/filter | -l selector]`.
+- Examples: `po`, `deploy kube-system`, `hr -A`, `ks @homelab`, `po /crash`, `po -l app=api`.
+- Verbs act on the current object or selection: `logs`, `sh`, `restart`, `scale 3`, `cordon`, `reconcile`, `suspend`, `yaml`, `pf 8080`. Destructive verbs open the normal confirmation.
+- Plain text searches object names in the active scope.
+- Touch aids: a token key row with `@ctx`, `ns`, `-A`, `/`, `-l`, removable scope pills for cluster and namespace, and one top hit row.
+- Removing the namespace pill searches all namespaces. Removing the cluster pill searches all clusters.
+- The empty state shows pinned commands and the last ten commands, so the palette works without typing.
+- Aliases come from discovery short names, descriptors and user aliases. A k9s `aliases.yaml` can be imported.
+- Any palette string can be pinned, named and bound to a hardware hotkey.
+
+### Lists and drill-down
+
+- A tap on a workload row drills straight to its pods, as Enter does in k9s. Pod leads to containers, container leads to logs.
+- Rows have two lines at 56dp. Line one: status glyph, name in monospace, primary value such as ready count. Line two: status reason, then restarts, age, node or usage.
+- A compact one-line density is a setting.
+- Columns come from the server-side Table data. Descriptors can override placement.
+- Quick filter chips sit under the header: Failing, Warnings, and every active label or text filter as a removable chip.
+- Labels are tappable everywhere and filter the current list.
+- Lists update live. Row keys are stable, and reordering waits while a finger is on the list.
+- Every list state is distinct: syncing, empty, filtered empty, forbidden, unreachable. An empty list never stands in for another state.
+- All lists are virtualised and paged.
+- System back pops one drill level. From the list root it leads to Home. Scroll position and filters are restored.
+- Every object shows its owner chain as a tappable breadcrumb, for example `deploy/api`, `rs/api-7d9f8`, `pod/api-7d9f8-x2k4q`.
+
+### Row interaction
+
+A row has two targets and one accelerator: the body drills down, a trailing info zone opens the detail, and long-press opens the actions. The second research pass combined both candidate ideas, because each covers what the other lacks.
+
+[Drawing in the online spec, not exported: List row with two targets · body and info zone]
+
+- **Body.** A tap drills to the children. On a 360dp phone the body keeps 87 percent of the row width.
+- **Info zone.** A trailing zone of 48 by 56dp with a thin divider and an info icon opens the detail view. It exists only on kinds that drill.
+- **Leaf kinds.** ConfigMap, Secret, Ingress and CRDs without a drill rule show no divider and no icon. The whole row opens the detail. The divider therefore always means two targets.
+- **Long-press.** A haptic tick, then a bottom sheet for this object: header with object and cluster, read actions, reversible actions, Select and Copy, destructive actions last. Right click opens the same set.
+- **No hidden-only function.** Every action in the sheet is also on the detail view. Long-press only saves experts one screen. Platform guidance treats hidden gestures as accelerators for exactly this reason ([Apple HIG](https://developer.apple.com/design/human-interface-guidelines/context-menus), [NN/g](https://www.nngroup.com/articles/3d-touch/)).
+- **Selection.** An explicit mode, entered from the sheet, with Space or with Ctrl or Cmd click. Rows then show checkboxes and the dock becomes a selection bar. Long-press never selects, because an accidental selection mode would turn the next drill tap into a bulk selection.
+- **Status glyph.** Not a target. One extra target per row is the limit at this row height ([Compose accessibility defaults](https://developer.android.com/develop/ui/compose/accessibility/api-defaults)).
+- **Swipe.** No swipe actions in version 1.
+- **Precedent.** Apple's list guidance separates a row that drills from an info button that shows details ([Apple HIG](https://developer.apple.com/design/human-interface-guidelines/lists-and-tables)). Android Settings ships rows with two click targets ([AOSP](https://source.android.com/docs/core/settings/patterns-components)).
+
+| Kind | Tap on the body drills to |
+| --- | --- |
+| Deployment, StatefulSet, DaemonSet, ReplicaSet, Job | Pods |
+| CronJob | Jobs |
+| Pod | Containers, including init and ephemeral containers |
+| Container | Logs |
+| Node | Pods on the node |
+| Namespace | Sets the namespace chip and shows the last used kind there |
+| Service | Pods behind the selector |
+| PersistentVolumeClaim | Pods that mount it |
+| HelmRelease, Kustomization, Argo CD Application | Managed objects as a mixed list |
+| CloudNativePG Cluster | Instance pods |
+| ConfigMap, Secret, Ingress, PV, HPA, RBAC kinds | Nothing. The row opens the detail |
+| Unknown CRD | Pods if the CRD has a scale subresource with a selector, otherwise the detail |
+
+- A descriptor can declare the drill target of its kind, for example by selector, owner reference or inventory.
+- Teaching without a tutorial: one annotated example row after the first cluster connects, one hint line for long-press shown at most twice, and a `?` overlay with all gestures and keys.
+- Screen readers get one stop per row with named custom actions for detail, logs, YAML and select.
+
+### Home across clusters
+
+- **Needs attention** is one merged feed across clusters, sorted by severity, then recency. One tap opens the object and switches the active cluster.
+- Built-in rules: failing pods, workloads below desired replicas, nodes not ready. Descriptors add rules, for example failed HelmReleases, expiring certificates, unhealthy database clusters.
+- **Pinned** objects show live status.
+- One row per cluster: status, code, name, version, nodes ready, failed and warning counts, latency, age of data.
+- The app does not connect to every cluster at cold start. Pinned clusters refresh in parallel with a short timeout, the rest on demand.
+- An unreachable cluster is a normal state on mobile and is shown calmly with its last known data.
+
+### Logs, terminal and editing
+
+- **Logs.** Source chips per pod and container, each with a colour and a two-character tag. Wrap is on in portrait and off in landscape, with a one-tap toggle. Scrolling up pauses follow and shows a pill with the count of new lines.
+- **Log lines.** A tap opens the full line with timestamp, source and pretty-printed JSON when it parses. The buffer is a ring of 5,000 lines by default.
+- **Terminal.** Full screen with identity strip. Key row in two pages: `ESC TAB CTRL ALT` and arrows, then `| / - ~ HOME END PGUP PGDN`. Ctrl and Alt are sticky. Pinch changes font size. A dropped connection shows a clear state with one-tap reconnect.
+- **Editing in three tiers.** Action forms for frequent edits such as scale, image tag, environment, resources, labels. Field edit by tapping a value in the YAML tree, with an input typed from the schema. Full text editor as the last resort on a phone.
+- **One apply pipeline for all tiers.** Local schema check, server-side dry run with strict field validation, diff against the live object, apply.
+- **GitOps banner.** An object managed by Flux or Argo CD shows who owns it and that manual changes will be reverted, with buttons to open or suspend the owner.
+
+### Production guard rails
+
+- Each cluster has a profile: environment, colour, a code of two to four characters. On import the app suggests production when the context name contains `prod`, `prd` or `live`.
+- A production cluster starts read-only. Biometrics open a write window of 10 minutes with a countdown in the cluster chip. The window closes on timeout and when the app goes to the background.
+- Exec and port-forward count as writes. The default can be overridden per cluster.
+
+| Tier | Examples | Outside production | Production, inside the write window |
+| --- | --- | --- | --- |
+| T0 read | List, describe, logs, events | No friction | No friction |
+| T1 reversible, one object | Scale, rollout restart, cordon, suspend, resume, reconcile | Runs at once, snackbar with undo where an inverse exists | Confirmation sheet, hold to confirm for one second |
+| T2 destructive, small or self-healing | Delete a pod owned by a controller, delete a job, apply an edit to one namespaced object | Confirmation sheet with outcome labels | Sheet plus hold to confirm. For apply, the diff screen is the confirmation |
+| T3 destructive, wide or unrecoverable | Delete namespace, PVC, PV, CRD, node or workload controller. Any bulk delete. Apply to cluster-scoped objects | Dry-run preview of what goes, then typing the object name | Same, with counts of owned objects. Bulk needs the number of objects typed |
+
+- A confirmation names cluster with colour and code, namespace, object and consequence. Buttons carry the outcome, for example "Delete namespace" and "Keep".
+- Every delete waits five seconds in a cancellable snackbar before the request is sent.
+- Delete is never a swipe action, and no hotkey deletes without confirmation.
+- A local append-only action log records time, cluster, identity, verb, object and result. It can be exported.
+
+### Status language
+
+Six states are used identically in lists, details, Home and descriptors. Each has its own shape, so the set works in greyscale and for colour-blind users.
+
+| State | Glyph | Colour | Word shown |
+| --- | --- | --- | --- |
+| Healthy | Check in circle | Green | Ready or Running |
+| Progressing | Half-filled circle | Blue | Progressing or Pending |
+| Warning | Triangle | Amber | The reason |
+| Failed | Cross in octagon | Red | The reason |
+| Suspended | Pause | Grey | Suspended |
+| Unknown | Question mark in diamond | Grey outline | Unknown or Unreachable |
+
+The theme is dark by default with an optional true black variant, and a light theme ships from the first release. Identifiers, YAML and logs use a monospace face.
+
+### Adaptive layout
+
+| Window | Navigation | Panes | Pickers and palette | Lists |
+| --- | --- | --- | --- | --- |
+| Compact, phone portrait | Bottom context dock | One | Bottom sheets, palette input above the keyboard | Two-line rows |
+| Medium, foldable, small tablet, phone landscape | Bottom context dock | List and detail side by side | Sheets anchored to the dock, at most 480dp wide | Two-line rows, table when detail is closed |
+| Expanded, tablet landscape, desktop, web | Left rail with clusters and pinned kinds, context breadcrumb on top | List, detail, bottom panel for logs, terminals and port-forwards | Popovers, palette as centred dialog | Full table with sortable headers |
+
+- The model is the same at every size: three context values, one palette, one drill stack, one activity surface.
+- Dock, rail and breadcrumb are own composables switched by window size class in common code.
+- With a hardware keyboard the k9s keys work on every platform: `:` palette, `/` filter, Esc up, Enter drill, `d` describe, `y` YAML, `e` edit, `l` logs, `s` shell, Shift with F port-forward.
+- iOS uses the same custom dock, not a native tab bar.
+
+### Tablet requirements
+
+Tablets are a first-class target of version 1. A stretched phone layout counts as a defect.
+
+- The layout follows the window size class, not the device type. Split screen, foldables and desktop windows therefore behave the same way.
+- Medium width keeps the dock and shows list and detail side by side. Expanded width switches to the left rail, the breadcrumb, full tables and a bottom panel for logs, terminals and port-forwards.
+- The detail pane follows the selected row. A tap on the row body still drills down.
+- Extra width is used for more information, never for bigger elements. Tables show their lower priority columns. Sheets, forms and text keep a maximum width.
+- Keyboard and pointer are first class: the k9s keys, right click for the action menu, hover for full values.
+- Rotation, resizing and multi-window never lose state. Scroll position, selection, filters, palette input and running sessions survive.
+- Touch targets stay at 48dp at every size.
+- Every screen has screenshot tests at compact, medium and expanded width, in light and dark. A UI task is not done without them.
+
+### Anti-patterns the design rules out
+
+1. Namespace choice buried per list or in settings.
+2. Multi-select pickers for a value that is switched one at a time.
+3. Picker order and selection that reset on restart.
+4. Lists without status or actions, which force opening every object.
+5. "No resources" shown while syncing or forbidden.
+6. Connecting to every cluster at start, and rendering every row.
+7. A code editor as the only way to change something on a phone.
+8. A palette without a visible touch entry point.
+9. Generic "Are you sure?" dialogs on everything.
+10. Status by colour alone.
+11. Accounts, relay servers and paywalled basics.
+12. GitOps and operator objects shown as anonymous YAML.
+
+## Architecture
+
+The system is two repositories: a standalone Kubernetes client library and the app. The app follows hexagonal architecture with one class per use case, and Metro wires everything at compile time.
+
+[Drawing in the online spec, not exported: Architecture · shells, features, domain, adapters, client library]
+
+Features and adapters both depend on the domain, never on each other. Only the Kubernetes gateway adapter knows the client library.
+
+### Layers and dependency rule
+
+- **Domain** is pure Kotlin in `commonMain`. It holds the model, the use cases and the port interfaces. It depends on nothing but coroutines.
+- **Adapters** implement outbound ports: Kubernetes gateway on top of the client library, SQLDelight store, credential vault, OIDC browser launcher, Prometheus source, Helm decoder.
+- **Features** are Compose Multiplatform screens with a ViewModel per screen. State flows one way: intent, use case, state. Features call use cases only, never adapters.
+- **App shells** per platform create the Metro graph and host platform services such as the Android foreground service for port-forward.
+- Dependencies point inward only. Gradle module boundaries enforce this, and Konsist architecture tests fail the build on a violation.
+
+### Use cases
+
+Each use case is one class with a single `invoke` operator, constructor-injected ports, and its own test class. Examples: `ObserveResourceList`, `SwitchNamespace`, `ScaleWorkload`, `StreamLogs`, `OpenExecSession`, `StartPortForward`, `RunDescriptorAction`, `CheckAccess`, `RefreshOidcSession`, `ImportKubeconfig`, `ExportBackup`.
+
+### Dependency injection with Metro
+
+- `AppGraph` per platform shell holds singletons: database, vault, cluster registry, descriptor registry.
+- `ClusterGraph` is a graph extension created per active cluster. It owns the API client, watch caches, permission cache and streaming sessions. Locking the app or removing a cluster disposes it and cancels its coroutine scope.
+- Feature modules contribute bindings with `@ContributesBinding` and `@ContributesTo`, so shells need no manual wiring.
+- Tests build small graphs with fake ports instead of mocking.
+
+### Modules of the app repository
+
+| Module | Content |
+| --- | --- |
+| `domain` | Model, ports, use cases. No platform code |
+| `descriptors` | Descriptor schema, parser, path and condition evaluator, built-in packs |
+| `data-kube` | Gateway adapter over the client library, watch-backed stores |
+| `data-db` | SQLDelight schema, queries, migrations |
+| `data-vault` | Credential vault per platform, backup crypto |
+| `data-observability` | metrics-server and Prometheus adapters |
+| `data-helm` | Helm release decoding |
+| `ui-kit` | Design system, list rows, status chips, terminal and log views, YAML editor |
+| `feature-*` | home, clusters, resources, detail, palette, logs, terminal, portforward, yaml, helm, metrics, access, settings |
+| `background` | Alert checks and widget data, Android WorkManager and Glance in the shell |
+| `app-android`, later `app-ios`, `app-desktop`, `app-web` | Shells, Metro graph creation, platform services |
+
+### Targets
+
+- Android and desktop run on the JVM. iOS uses Kotlin/Native. Web uses Kotlin/Wasm.
+- The browser cannot talk to an API server with a private CA or client certificate, and API servers rarely allow cross-origin calls. The web target therefore needs a small gateway deployed in the cluster. That is why web comes last.
+
+## Standalone Kotlin Kubernetes client library
+
+The library is a pure Kotlin Multiplatform Kubernetes client on Ktor, published under Apache 2.0 to Maven Central with its own repository, versioning and documentation. The app is its first consumer, not its owner.
+
+### Design
+
+- **Dynamic first.** Every object is a `KubeObject` over a JSON tree with typed accessors for metadata, owner references and conditions. Typed models for core kinds are generated from OpenAPI later and stay optional.
+- **Discovery driven.** The client reads aggregated discovery, falls back to legacy discovery, and caches by ETag. Kinds, short names, verbs and scope come from the server, never from a hard-coded list.
+- **Server-side tables.** Lists can be requested in the Table format of `meta.k8s.io/v1`. The server then returns the same columns as `kubectl get`, including printer columns of CRDs.
+- **OpenAPI v3 on demand.** Schemas are fetched per group version when a detail view or editor needs them, and cached by hash.
+- **Watches done properly.** List then watch with resource versions, bookmarks, paging with continue tokens, recovery from `410 Gone`, backoff with jitter. An informer-style store exposes a `Flow` of consistent snapshots.
+- **All write paths.** Create, update, delete with propagation policy, JSON patch, merge patch, strategic merge patch, server-side apply with field manager and dry run.
+- **Subresources.** Scale, status, log, exec, attach, port-forward, eviction, ephemeral containers, token request, proxy.
+- **Access reviews.** `SelfSubjectAccessReview` and `SelfSubjectRulesReview` as first-class calls.
+
+### Streaming
+
+- Exec, attach and port-forward use WebSocket. kubectl switched its default from SPDY to WebSocket in Kubernetes 1.31, with subprotocol `v5.channel.k8s.io`.
+- The client negotiates `v5.channel.k8s.io` and falls back to `v4.channel.k8s.io`. Supported are the last four Kubernetes minor versions. Older clusters work on a best-effort basis through the fallback.
+- Port-forward needs a spike before estimation. The current server path tunnels SPDY framing inside WebSocket messages. The library needs a minimal SPDY framer or the older WebSocket port-forward protocol as fallback.
+- Logs are plain HTTP streaming with follow, previous, since, tail and timestamps.
+
+### Modules
+
+| Module | Content |
+| --- | --- |
+| `kube-core` | `KubeObject`, group version kind and resource, list and status types, errors |
+| `kube-client` | REST verbs, discovery, OpenAPI, Table format, watch, informer store, access reviews |
+| `kube-stream` | Logs, exec, attach, port-forward |
+| `kube-auth` | Credential sources: token, client certificate, OIDC, EKS, GKE, AKS |
+| `kube-config` | Kubeconfig parsing and mapping of known exec plugins to native credential sources |
+| `kube-transport` | Transport SPI and TLS configuration per engine |
+| `kube-testing` | Fake API server, fixtures, conformance suite against real clusters |
+
+### Engines and quality bar
+
+- OkHttp engine on Android and JVM, Darwin engine on iOS, JS engine on Wasm. Client certificates and custom CAs are wired per engine behind one TLS configuration type.
+- Explicit API mode, binary compatibility validation, semantic versioning.
+- The conformance suite runs against kind clusters for the last four Kubernetes minor versions in CI.
+
+## Authentication and connectivity
+
+Every credential type implements one port, `CredentialSource`, which returns valid credentials or a typed failure. OIDC gets the most care, because broken refresh handling is the main complaint about existing apps.
+
+### OIDC session rules
+
+1. Login uses authorization code with PKCE (S256) in the system browser: Custom Tabs on Android, `ASWebAuthenticationSession` on iOS, loopback redirect on desktop.
+2. The app supports two redirect styles: an app link, and a loopback listener on `localhost`. The loopback style lets users reuse the client registration they already have for kubelogin.
+3. Device code flow is the fallback for identity providers that block mobile browsers.
+4. `offline_access` is requested by default. The scope list is editable per identity.
+5. Tokens live only in the credential vault. The database stores issuer, client id and scopes, never tokens.
+6. Refresh is single flight: one mutex per identity, so parallel requests never burn a rotated refresh token twice.
+7. Refresh is proactive, 60 seconds before expiry, and reactive once on a `401`.
+8. A rotated refresh token is persisted before the new ID token is used. A crash between the two steps cannot lose the session.
+9. `invalid_grant` ends the session cleanly. The user sees one re-login prompt, never a retry loop.
+10. Clusters with the same issuer, client id and scopes share one identity. One login covers all of them.
+11. The API server receives the ID token as bearer, as kubectl does. If a refresh response carries no new ID token, the app falls back to a silent re-authorization.
+
+### Other credential types
+
+| Type | Handling |
+| --- | --- |
+| Client certificate | PEM or PKCS#12 import. The private key is imported non-exportable into the platform keystore where the key type allows it, otherwise stored encrypted in the vault |
+| Static token | Service account or bootstrap token in the vault. The app shows expiry when the token is a JWT |
+| EKS | Token generated natively by presigning an STS request, with credentials from IAM Identity Center device login or access keys |
+| GKE | Google OAuth login with PKCE, access token as bearer |
+| AKS | Microsoft Entra login with PKCE for the AKS server application, as kubelogin does |
+| Cloud cluster discovery | After cloud login the app lists the account's clusters and imports endpoint and CA |
+
+### Kubeconfig import
+
+- Sources: file picker, paste, QR code. A config with several contexts becomes several clusters in one step.
+- Known exec plugins are mapped to native credential sources: `kubectl oidc-login`, `aws eks get-token`, `gke-gcloud-auth-plugin`, `kubelogin` for Azure, and the legacy `auth-provider: oidc`.
+- Unknown exec plugins cannot run on a phone. The import lists them and asks for a replacement credential.
+- Embedded secrets move straight into the vault. The imported file is not kept.
+
+### Transport
+
+- `Transport` is a port that produces the connection for a cluster. Version 1 ships `DirectTransport`, which also covers an OS-level VPN.
+- Per cluster settings: server URL, CA bundle, TLS server name, optional pinned CA fingerprint.
+- Skipping TLS verification is possible only per cluster, with a permanent warning badge, and never on a cluster flagged as production.
+- Backlog adapters behind the same port: SSH tunnel through a bastion, HTTP and SOCKS proxy, header or mTLS injection for Cloudflare Access, Teleport, Pomerium.
+
+## Security model
+
+A lost or borrowed phone must not give access to any cluster, and nothing about a cluster leaves the device unless the user exports it. All controls below are on at first launch.
+
+| Threat | Control |
+| --- | --- |
+| Lost or stolen device | Vault encrypted with AES-256-GCM. The key sits in the Android Keystore, StrongBox when present, and needs biometric or device credential authentication |
+| Unlocked phone in other hands | App lock on launch and after 60 seconds in the background. Re-authentication before revealing Secrets on production and before opening a write window |
+| Shoulder surfing and screenshots | Secret values masked, reveal per value. Screenshots and the recents preview blocked. Copied secrets are flagged sensitive and cleared from the clipboard after 60 seconds |
+| Cloud and device backups | Android backup and device transfer excluded for all app data |
+| Export file | Passphrase stretched with Argon2id, content sealed with an AEAD cipher, versioned format |
+| Man in the middle | TLS verification always on by default. CA pinned on first use, a changed CA blocks the connection until confirmed |
+| Malicious app on the device | No exported components except the OAuth redirect. `state` and PKCE verified. Port-forwards bind to `127.0.0.1` only and show a persistent notification |
+| Hostile content from a cluster | Terminal ignores clipboard and title escape sequences. Logs and annotations are rendered as text, never as markup. Links open only after confirmation |
+| Hostile descriptor | Descriptors are data without scripting. An action can only issue the API calls it declares, and the app shows the exact call before the first run |
+| Mistakes on production | Production clusters start read-only with a constant colour marker. Biometrics open a 10-minute write window. Friction rises with risk, up to typing the object name for wide or unrecoverable deletes. Dry run and diff precede every apply |
+| Data at rest | The database holds no credentials and no resource data. Opt-in snapshots are sealed per row with a vault key and never contain Secret contents |
+| Background access | The vault key cannot be used without the user. Alerts need a separate credential that the user provides on purpose, ideally a read-only service account |
+| Privacy | No analytics, no crash upload. Crash logs stay local and can be shared by hand. Release builds log no headers or bodies |
+| Supply chain | Gradle dependency verification, pinned versions, automated update PRs, SBOM, signed and reproducible release builds for F-Droid |
+
+The app treats RBAC pre-checks as a UX feature only. The API server stays the single authority.
+
+## Resources, CRDs and declarative descriptors
+
+Every kind the cluster serves is usable without any extension, and a descriptor is a data file that makes one kind more comfortable. The built-in support for Flux, Argo CD, CloudNativePG, cert-manager and Cilium uses the same descriptor format that users can write themselves.
+
+### Generic tier, for every kind
+
+- List columns from the server-side Table format, so CRD printer columns appear without configuration.
+- Detail view built from the OpenAPI schema: spec and status as a foldable tree with field descriptions.
+- Conventions the app understands everywhere: `status.conditions`, `observedGeneration`, owner references, finalizers, labels, annotations, managed fields hidden by default.
+- Events, YAML, edit, delete and relations to owners and owned objects.
+- Short names and categories from discovery feed the command palette, so `hr`, `ks` or `cnp` work as in kubectl.
+
+### Descriptor tier
+
+A descriptor matches one group and kind and can add columns, a health rule, relations, detail sections, charts and actions.
+
+```yaml
+apiVersion: descriptors.pock8s.johnnycube.github.io/v1alpha1
+kind: ResourceDescriptor
+metadata:
+  name: flux-kustomization
+spec:
+  match: { group: kustomize.toolkit.fluxcd.io, kind: Kustomization }
+  aliases: [ks]
+  columns:
+    - { name: Ready, path: '.status.conditions[?(@.type=="Ready")].status', as: status }
+    - { name: Revision, path: .status.lastAppliedRevision }
+    - { name: Suspended, path: .spec.suspend, as: flag }
+  health:
+    healthy: { path: '.status.conditions[?(@.type=="Ready")].status', equals: 'True' }
+    paused: { path: .spec.suspend, equals: true }
+  relations:
+    - { name: Source, ref: .spec.sourceRef }
+    - { name: Inventory, list: .status.inventory.entries }
+  actions:
+    - id: reconcile
+      label: Reconcile
+      call: { verb: patch, type: merge }
+      body: { metadata: { annotations: { reconcile.fluxcd.io/requestedAt: '{{ now }}' } } }
+    - id: suspend
+      label: Suspend
+      when: { path: .spec.suspend, notEquals: true }
+      call: { verb: patch, type: merge }
+      body: { spec: { suspend: true } }
+```
+
+- Paths use the JSONPath subset that kubectl supports. Conditions are plain data with `equals`, `notEquals`, `exists`, `in`, `allOf`, `anyOf`. There is no scripting.
+- An action is one declared API call: patch, create from template, delete or a subresource call. RBAC checks use the same declaration, so a forbidden action is disabled like any built-in one.
+- Precedence: user descriptor over built-in pack over generic view. A broken descriptor falls back to the generic view and reports the error.
+- Descriptors are validated against a published JSON schema. The same schema drives editor support for authors.
+
+### Built-in packs
+
+| Pack | Kinds | Actions |
+| --- | --- | --- |
+| Flux | GitRepository, OCIRepository, HelmRepository, HelmChart, Bucket, Kustomization, HelmRelease, image automation kinds, notification kinds | Reconcile, reconcile with source, suspend, resume |
+| Argo CD | Application, ApplicationSet, AppProject | Sync, refresh, hard refresh, rollback to a history entry. Sync and health status columns, resource tree as relations |
+| CloudNativePG | Cluster, Backup, ScheduledBackup, Pooler, Database | Backup now, switchover, restart, reload, hibernate on and off |
+| cert-manager | Certificate, CertificateRequest, Issuer, ClusterIssuer, Order, Challenge | Renew. Expiry column and the chain from certificate to challenge |
+| Cilium | Network policies, endpoints, identities, nodes, load balancer IP pools, BGP kinds | Views and status only |
+
+Each pack has contract tests that run against a kind cluster with the real operator installed. The exact patch for every action is verified there, not assumed.
+
+## Features
+
+Each feature below is a vertical slice with its own use cases, and all of them work on generic resources first.
+
+| Feature | Behaviour in version 1 |
+| --- | --- |
+| Events | Live event stream per cluster and namespace with a warnings filter. Events tab on every object. Repeated events grouped by reason with count and last seen. Warnings of all clusters on the home screen |
+| Logs | Follow, previous container, since, tail, timestamps. One container, all containers of a pod, or all pods of a workload merged with a coloured prefix. Text and regex filter, wrap toggle, pause, share as file |
+| Exec terminal | TTY with resize, shell detection, extra key row with Esc, Ctrl, Tab, arrows and common symbols, hardware keyboard support. Terminal emulator core in common Kotlin, rendered on a Compose canvas |
+| Port-forward | Pod or service target, chosen or random local port, open in browser, presets per cluster. Runs in an Android foreground service with a notification that lists and stops forwards |
+| Metrics and top | CPU and memory for nodes, pods and containers from metrics-server. Usage against requests and limits. Short in-memory history as sparkline |
+| Prometheus charts | Data source per cluster through the API server service proxy, so no extra exposure. Auto-detection of common installs. Built-in queries for nodes, workloads and pods. Descriptors can declare charts |
+| YAML | Highlighting, folding, search. Edit, server-side dry run, diff against live object, then apply. Conflict view on `409`. Create from paste, file or template |
+| Standard actions | Scale, rollout restart, undo, pause and resume, cordon and uncordon, delete with propagation policy, trigger CronJob, edit labels and annotations |
+| Helm | Releases decoded from Helm storage Secrets. Values, manifest, notes, history, diff between revisions. Rollback is offered where Flux or Argo CD manages the release. For other releases the app offers the matching helm rollback command to copy |
+| Search and palette | Kinds by name, short name and alias. Objects by name from the live caches. Actions, recent items and favourites. Scope switch to all clusters |
+| Alerts, opt-in | Off by default, enabled per cluster. Periodic check with WorkManager for warning events, nodes not ready, failing workloads, expiring certificates, failed GitOps objects. Local notifications only |
+| Widget | Health per cluster as counts only, no object names on the home screen. Shows the age of the data |
+| Backup | Encrypted export and import of clusters, identities, favourites, descriptors and settings. Credentials are included only on explicit choice |
+
+Two technical risks need a spike before estimation: the terminal emulator core in common Kotlin, and the port-forward protocol in the client library.
+
+## RBAC-aware UI
+
+The UI never hides anything silently: kinds the user cannot list sit behind a permanent counter row, and actions the user cannot run stay visible but disabled with the reason.
+
+### Rules
+
+- **Kinds.** The kind picker shows listable kinds. Its last row reads, for example, "12 kinds restricted by RBAC". One tap reveals them dimmed with a lock. The palette still finds them and labels them restricted.
+- **Actions.** A forbidden action is greyed out. Tapping it names the missing permission, for example "needs patch on deployments/scale in namespace shop", with a copy button for the matching `kubectl auth can-i` command.
+- **Namespaces.** If listing namespaces is forbidden, the switcher offers the namespace from the kubeconfig context, remembered namespaces and manual entry.
+- **Runtime 403.** Shown inline with verb, resource and namespace. It also invalidates the cached permission.
+- **My Access.** One screen per cluster and namespace mirrors `kubectl auth can-i --list`.
+
+### Mechanics
+
+- On connect and on namespace switch the app sends one `SelfSubjectRulesReview` for the namespace.
+- Checks that the rules review cannot answer use `SelfSubjectAccessReview`, lazily when a kind or action menu is opened.
+- Results are cached per cluster graph for five minutes.
+- An incomplete rules review, common with webhook authorizers, means unknown. Unknown is treated as allowed until the server denies it.
+- Descriptor actions declare their API call, so they pass through the same check.
+
+## Persistence
+
+SQLDelight stores configuration and UI state only. Credentials live in the vault, and live resource data stays in memory unless the user enables snapshots for a cluster.
+
+| Table group | Content |
+| --- | --- |
+| Clusters | Cluster, group, colour, production flag, server URL, CA, transport settings, reference to a vault entry |
+| Identities | OIDC and cloud identity settings without tokens: issuer, client id, scopes, redirect style |
+| Navigation state | Favourites, recents, palette history, last namespace and kind per cluster, list sort and filter per kind |
+| Descriptors | Imported user descriptors with source and validation state |
+| Caches | Discovery and OpenAPI documents by ETag or hash, safe to delete at any time |
+| Presets | Port-forward presets, Prometheus data sources, alert settings |
+| Snapshots, opt-in | Last seen lists per cluster as sealed rows with timestamp. Secrets are stored as metadata only |
+
+- Schema changes ship as SQLDelight migration files. CI verifies every migration against the stored schema history.
+- Snapshot views show a stale badge with the age of the data and never offer write actions.
+- Disabling snapshots for a cluster deletes its rows at once. Removing a cluster deletes its rows and its vault entries.
+- Drivers: Android SQLite driver, native driver for iOS, JDBC driver for desktop. The web target uses the worker driver later.
+
+## Test strategy
+
+Every task ships with tests, and a pull request without them does not merge. Tests use fakes of ports instead of mocks, so they survive refactoring.
+
+| Layer | What is tested | Tools |
+| --- | --- | --- |
+| Domain and use cases | Every use case, every model rule, in `commonTest` on all targets | kotlin.test, coroutines test, Turbine, hand-written fakes |
+| Client library, unit | Request building, paging, patch types, watch recovery, discovery parsing, Table parsing, kubeconfig golden files | Ktor MockEngine, recorded fixtures |
+| Client library, protocol | WebSocket channel framing, resize, exit codes, port-forward framing | In-process fake stream server |
+| Client library, conformance | The same suite against real clusters for the last four Kubernetes minors | kind in CI |
+| OIDC | Login, rotation, parallel refresh, expired refresh token, missing ID token on refresh, clock skew | Mock identity provider in a container, plus Dex and Keycloak nightly |
+| Persistence | Queries, migrations against schema history, snapshot sealing | SQLDelight in-memory driver, migration verification |
+| Vault | Encrypt, decrypt, key invalidation, lock behaviour | Instrumented tests on emulator |
+| Descriptors | Schema validation, path and condition evaluation, golden rendering per pack | Fixtures from real CRDs |
+| Descriptor packs, contract | Every action against the real operator | kind with Flux, Argo CD, CloudNativePG, cert-manager, Cilium, nightly |
+| UI | State to screen for every screen, RBAC denied states, production guard rails | Compose UI tests in common code, screenshot tests |
+| Architecture | Layer dependencies, naming of use cases, no adapter imports in features | Konsist |
+| End to end | Add cluster, browse, scale, logs, exec, port-forward on an emulator against kind | Maestro, nightly |
+
+- Coverage gates with Kover: 90 percent for domain and descriptors, 80 percent for the client library and adapters.
+- Static checks on every pull request: detekt, ktlint, Android lint, API dump check for the library.
+- Definition of done for a task: failing test first, implementation, green CI on all configured targets, no new warnings, public API dump updated. A UI task also needs screenshot tests at compact, medium and expanded width.
+
+## Tech stack and versions
+
+All core components are stable releases as of December 2026. Exact versions are pinned in a Gradle version catalog when the scaffold is created.
+
+| Component | Choice | State in December 2026 |
+| --- | --- | --- |
+| Language | Kotlin 2.5.0 | Released 2 December 2026 ([releases](https://kotlinlang.org/docs/releases.html)) |
+| UI | Compose Multiplatform 1.13.0, fallback 1.12.2 | 1.13.0 is the latest listed release. iOS is stable since 1.8.0, web is Beta since 1.9.0 ([compatibility](https://kotlinlang.org/docs/multiplatform/compose-compatibility-and-versioning.html), [iOS stable](https://blog.jetbrains.com/kotlin/2025/05/compose-multiplatform-1-8-0-released-compose-multiplatform-for-ios-is-stable-and-production-ready/), [web Beta](https://blog.jetbrains.com/kotlin/2025/09/compose-multiplatform-1-9-0-compose-for-web-beta/)) |
+| Dependency injection | Metro 1.6.x | Stable API since 1.0. Kotlin 2.5.0 is supported from Metro 1.6.0 ([compatibility](https://zacsweers.github.io/metro/latest/compatibility/)) |
+| Database | SQLDelight 2.4.1 | Latest release. Wasm support for the web worker driver exists since 2.1.0 ([releases](https://www.github.com/cashapp/sqldelight/releases)) |
+| HTTP and WebSocket | Ktor client 3.6.2 | Released 25 November 2026 ([releases](https://ktor.io/docs/releases.html)) |
+| Serialization | kotlinx.serialization JSON, a multiplatform YAML parser | YAML library is chosen in a spike |
+| Async and IO | kotlinx.coroutines, kotlinx-io, kotlinx-datetime |  |
+| Crypto | Platform keystores for keys. A multiplatform crypto library for AEAD and Argon2id | Library is chosen in a spike |
+| Android | minSdk 28, compile and target SDK at the level Compose requires | API level 28 is the first with BiometricPrompt and StrongBox support |
+| Build | Gradle with version catalog and convention plugins, JDK 21 |  |
+| Quality | detekt, ktlint, Kover, Konsist, binary compatibility validator |  |
+| CI | GitHub Actions with kind for cluster tests, Renovate for updates |  |
+
+Kotlin compiler plugins have no stable API, so Metro releases follow Kotlin releases. A Kotlin upgrade always waits for the matching Metro release.
+
+## Backlog
+
+The backlog has ten milestones, and each task is sized for one working session with an acceptance test that proves it. The first usable build is the read-only browser at the end of M3.
+
+### Milestones
+
+1. **M0 Foundations.** Both repositories build, test and lint in CI. Spikes are decided.
+2. **M1 Client library core.** Read, watch and write any resource on a real cluster.
+3. **M2 Vault and authentication.** Clusters can be added securely with token, certificate and OIDC.
+4. **M3 Shell and generic resources.** Read-only browser for every kind with events and YAML.
+5. **M4 Write actions and guard rails.** Edit, apply and standard actions, RBAC states, production protection.
+6. **M5 Streaming.** Logs, exec terminal, port-forward.
+7. **M6 Descriptors.** Engine, five built-in packs, user import.
+8. **M7 Multi cluster and observability.** Home, cross-cluster search, metrics, Prometheus, Helm.
+9. **M8 Cloud logins and background.** EKS, GKE, AKS, alerts, widget, backup, snapshots.
+10. **M9 Release.** Accessibility, performance, store and F-Droid release, documentation.
+
+### Tasks
+
+| ID | Task | Acceptance test |
+| --- | --- | --- |
+| M0-1 | Create library and app repositories with convention plugins and version catalog | `./gradlew build` passes for Android and JVM targets in CI |
+| M0-2 | Add detekt, ktlint, Kover, Konsist with layer rules | A deliberate layer violation fails CI |
+| M0-3 | Metro `AppGraph` and `ClusterGraph` skeleton with one fake binding | Graph test creates and disposes a cluster graph |
+| M0-4 | SQLDelight setup with first schema and migration check | Migration verification runs in CI |
+| M0-5 | Spike: YAML library and crypto library | Decision record with benchmark and target coverage |
+| M0-6 | Spike: terminal emulator core in common Kotlin | vttest subset passes on a prototype |
+| M0-7 | Spike: port-forward over WebSocket | Prototype forwards HTTP to a pod on the oldest and newest supported kind version |
+| M1-1 | `KubeObject`, group version types, status and error model | Round trip of fixtures without field loss |
+| M1-2 | REST verbs with paging and all patch types | Conformance suite green on kind |
+| M1-3 | Aggregated discovery with legacy fallback and ETag cache | Short names and verbs resolved for built-in kinds and a CRD |
+| M1-4 | Table format lists | CRD printer columns match `kubectl get` output |
+| M1-5 | Watch with bookmarks and `410` recovery, informer store | Store stays consistent through forced disconnects |
+| M1-6 | Server-side apply and dry run | Conflict and field manager cases covered |
+| M1-7 | Access reviews | Results match `kubectl auth can-i` for three test roles |
+| M1-8 | Kubeconfig parser with exec plugin mapping | Golden files for k3s, Talos, kubeadm, EKS, GKE, AKS, kubelogin |
+| M2-1 | Vault on Android with user-bound key | Instrumented test: no decrypt without authentication |
+| M2-2 | App lock and re-authentication gate | UI test: content hidden after background timeout |
+| M2-3 | Token and client certificate sources with per-cluster TLS | Connects to kind with each credential type |
+| M2-4 | OIDC login with PKCE, app link and loopback redirect | Login against mock identity provider |
+| M2-5 | OIDC refresh: single flight, rotation, failure handling | Parallel refresh test burns no token, `invalid_grant` ends session once |
+| M2-6 | Add-cluster and kubeconfig import flows with QR | Import of a five-context config creates five clusters |
+| M3-1 | Design system and status vocabulary | Screenshot tests in light and dark at compact, medium and expanded width |
+| M3-2 | Adaptive navigation shell with cluster, namespace and kind switching: dock on phones and small tablets, rail and breadcrumb on large windows | UI test: each switch within two interactions at compact, medium and expanded width |
+| M3-3 | Command palette with kinds, aliases, objects, recents | `po`, `deploy` and a CRD short name resolve |
+| M3-4 | Generic resource list on Table data with live updates, sort, filter, two-target rows and action sheet | List reflects a change on the cluster within one second |
+| M3-5 | Generic detail from OpenAPI with conditions, relations, events | Detail renders for a Deployment and an unknown CRD, and sits beside the list on a tablet |
+| M3-6 | Event stream per cluster and namespace | Grouping and warning filter verified |
+| M3-7 | YAML viewer with highlighting and folding | 5,000 line object scrolls without dropped frames on a mid-range device |
+| M4-1 | YAML edit, dry run, diff, apply, conflict view | Conflict on concurrent change shown and resolvable |
+| M4-2 | Standard actions | Each action verified on kind |
+| M4-3 | RBAC states: counter row, disabled actions, My Access | Three test roles render as specified |
+| M4-4 | Production profile with read-only default, write window and risk tiers | No write reaches a production cluster outside the write window |
+| M5-1 | Log viewer for container, pod and workload | Merged follow of three pods keeps order per pod |
+| M5-2 | Exec session in the library | Resize and exit code verified |
+| M5-3 | Terminal UI with key row | Interactive shell and `vi` usable in UI test |
+| M5-4 | Port-forward in library and foreground service | Forward survives app background, stops from notification |
+| M6-1 | Descriptor schema, parser, path and condition evaluator | Invalid descriptors rejected with line and reason |
+| M6-2 | Descriptor-driven columns, health, relations, actions | Generic fallback on broken descriptor |
+| M6-3 | Packs: Flux, Argo CD, CloudNativePG, cert-manager, Cilium | Contract tests green against real operators |
+| M6-4 | User descriptor import with trust prompt | Imported action shows its API call before first run |
+| M7-1 | Cross-cluster home with health and warnings | Unreachable cluster does not block the others |
+| M7-2 | Cross-cluster search | Object found across three clusters |
+| M7-3 | metrics-server top with sparklines | Values match `kubectl top` |
+| M7-4 | Prometheus data source, detection, built-in charts | Charts render against kube-prometheus-stack |
+| M7-5 | Helm releases, values, history, revision diff | Decoding verified for Helm 3 and Helm 4 releases |
+| M8-1 | EKS, GKE and AKS logins with cluster discovery | Manual verification checklist per provider plus unit tests for token generation |
+| M8-2 | Opt-in alerts with background credential | No background network call while the feature is off |
+| M8-3 | Health widget | Widget shows counts and data age only |
+| M8-4 | Encrypted export and import | Wrong passphrase fails closed, round trip restores all settings |
+| M8-5 | Opt-in snapshots | Secret contents never written, verified by database inspection test |
+| M9-1 | Accessibility, large font and tablet pass | TalkBack walk-through of the core flows on a phone and on a tablet, plus split screen and rotation checks |
+| M9-2 | Startup and list performance budget | Cold start under 1.5 seconds on a mid-range device, 5,000 row list at 60 fps |
+| M9-3 | Reproducible build, F-Droid metadata, Play listing | Two independent builds give identical APKs |
+| M9-4 | User and contributor documentation | Descriptor authoring guide with tested examples |
+
+## Open questions
+
+Nine points are still open. Each has a recommended answer that the scaffold follows unless changed. The names are decided.
+
+| Question | Recommended answer |
+| --- | --- |
+| Names of app and library, base package, application ID | Decided: the app is pock8s with application ID io.github.johnnycube.pock8s, the library is kube-kmp in the Maven group io.github.johnnycube. Both live under github.com/johnnycube. Store listings use the form pock8s for Kubernetes |
+| OIDC implementation: own code or an existing multiplatform OIDC library | Own token logic in `kube-auth`, platform code only for launching the browser. Refresh correctness is the core requirement, and the existing libraries are young and cover Android and iOS only |
+| Default OIDC redirect style | App link by default. Loopback as an option per identity, for reuse of an existing kubelogin client registration |
+| Descriptor conditions: small vocabulary or CEL | Field paths plus the small condition vocabulary now. CEL only if real descriptors need it |
+| Descriptors loaded from a ConfigMap in the cluster | Backlog, and only with an explicit trust prompt per cluster |
+| Keyboard on opening a picker | Palette opens with keyboard. Chip pickers open without, with a setting for users with hundreds of namespaces |
+| Friction tiers on production | As specified: hold to confirm for reversible actions, typed object name only for wide or unrecoverable deletes |
+| Credential for background alerts | A dedicated read-only service account token per cluster that the user adds on purpose. The main credential is never usable in the background |
+| Re-apply of an old Helm revision manifest for users without GitOps | Not in version 1. It is not identical to a helm rollback and would mislead |
+| Minimum Android version | Android 9, API level 28 |
+
+## Sources
+
+- Kotlin: [release table](https://kotlinlang.org/docs/releases.html)
+- Compose Multiplatform: [compatibility and versioning](https://kotlinlang.org/docs/multiplatform/compose-compatibility-and-versioning.html), [1.8.0, iOS stable](https://blog.jetbrains.com/kotlin/2025/05/compose-multiplatform-1-8-0-released-compose-multiplatform-for-ios-is-stable-and-production-ready/), [1.9.0, web Beta](https://blog.jetbrains.com/kotlin/2025/09/compose-multiplatform-1-9-0-compose-for-web-beta/), [1.12.0](https://blog.jetbrains.com/kotlin/2026/08/compose-multiplatform-1-12-0/)
+- Metro: [documentation](https://zacsweers.github.io/metro/), [compatibility table](https://zacsweers.github.io/metro/latest/compatibility/)
+- SQLDelight: [releases](https://www.github.com/cashapp/sqldelight/releases)
+- Ktor: [releases](https://ktor.io/docs/releases.html)
+- Kubernetes streaming: [SPDY to WebSocket transition in 1.31](https://kubernetes.io/blog/2024/08/20/websockets-transition), [KEP-4006](https://www.kubernetes.dev/resources/keps/4006/), [streaming protocol versions](https://kubernetes.io/blog/2024/05/01/cri-streaming-explained/)
+- Kubernetes API: [dry run, field validation, Table format](https://kubernetes.io/docs/reference/using-api/api-concepts/), [authorization and self review APIs](https://kubernetes.io/docs/reference/access-authn-authz/authorization/)
+- k9s: [commands](https://k9scli.io/topics/commands/), [aliases](https://k9scli.io/topics/aliases/), [configuration](https://k9scli.io/topics/config/)
+- Existing tools: [kubenav on the App Store](https://apps.apple.com/us/app/kubenav/id1494512160), [Lens namespace selector thread](https://forums.k8slens.dev/t/namespace-dropdown-selector-sucks/3737), [Foredeck](https://apps.apple.com/app/id6807166709)
+- Platform guidance: [Material 3 Expressive toolbars](https://9to5google.com/2025/05/18/material-3-expressive-toolbars/), [Android 17 resizability](https://android-developers.googleblog.com/2026/02/prepare-your-app-for-resizability-and.html?hl=en)
+- Safety patterns: [NN/g on confirmation dialogs](https://www.nngroup.com/articles/confirmation-dialog/), [Smashing Magazine on dangerous actions](https://www.smashingmagazine.com/2024/09/how-manage-dangerous-actions-user-interfaces)
+
+The UX research files list about 90 further sources. Cloud login details, descriptor action patches and the Helm storage format are design intent from prior knowledge and are verified by the contract tests named in the backlog.
