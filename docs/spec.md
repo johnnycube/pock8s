@@ -268,7 +268,7 @@ Features and adapters both depend on the domain, never on each other. Only the K
 - **Adapters** implement outbound ports: Kubernetes gateway on top of the client library, SQLDelight store, credential vault, OIDC browser launcher, Prometheus source, Helm decoder.
 - **Features** are Compose Multiplatform screens with a ViewModel per screen. State flows one way: intent, use case, state. Features call use cases only, never adapters.
 - **App shells** per platform create the Metro graph and host platform services such as the Android foreground service for port-forward.
-- Dependencies point inward only. Gradle module boundaries enforce this, and Konsist architecture tests fail the build on a violation.
+- Dependencies point inward only. Gradle module boundaries enforce this: `checkModuleDependencies` runs with `check` in every module and fails the build on a forbidden module edge (`docs/decisions/0003`). Konsist architecture tests on imports follow.
 
 ### Use cases
 
