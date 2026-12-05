@@ -1,0 +1,121 @@
+package io.github.johnnycube.pock8s.data.kube
+
+import io.github.johnnycube.kubekmp.core.InvalidPathException
+import io.github.johnnycube.kubekmp.core.KubeException
+import io.github.johnnycube.kubekmp.core.Sha256Fingerprint
+import io.github.johnnycube.kubekmp.core.TransportFailure
+import io.github.johnnycube.kubekmp.core.UnauthenticatedReason
+import io.github.johnnycube.pock8s.domain.model.CaFingerprint
+import io.github.johnnycube.pock8s.domain.model.IdentityId
+import io.github.johnnycube.pock8s.domain.model.KubeFailure
+import io.github.johnnycube.pock8s.domain.model.ObjectRef
+import io.github.johnnycube.pock8s.domain.model.Outcome
+import io.github.johnnycube.pock8s.domain.rbac.AccessQuery
+import kotlin.coroutines.cancellation.CancellationException
+
+/**
+ * A [KubeFailure] travelling as an exception: thrown by [io.github.johnnycube.pock8s.domain.rbac.AccessReviewPort],
+ * whose contract is to throw, and by the session's lazy client when a credential cannot be loaded. The message is the
+ * failure's own text, which never carries secrets.
+ */
+class KubeFailureException(val failure: KubeFailure) : Exception(failure.toString())
+
+/**
+ * What a request was about. A 403 becomes "needs list on deployments.apps in namespace shop" only if the mapping knows
+ * verb, resource and namespace; the library's exception does not carry them, because it never echoes the request.
+ */
+internal data class RequestSubject(
+    val verb: String,
+    val group: String,
+    val resource: String,
+    val namespace: String?,
+    val name: String? = null,
+    val subresource: String? = null,
+    val ref: ObjectRef? = null,
+) {
+    val query: AccessQuery get() = AccessQuery(verb, group, resource, subresource, name)
+}
+
+/**
+ * Who a session speaks as and what it trusts, for the failures that depend on it: an OIDC identity turns "login
+ * required" into a prompt for that identity, and a CA change is reported against the pin the cluster has.
+ */
+internal data class AuthContext(
+    val identity: IdentityId? = null,
+    val pin: CaFingerprint? = null,
+    /** The failure the credential source recorded when it could not produce credentials, for example a locked vault. */
+    val credentialFailure: () -> KubeFailure? = { null },
+) {
+    companion object {
+        val None: AuthContext = AuthContext()
+    }
+}
+
+/**
+ * The one place where library failures become domain failures. Every port goes through it, so "forbidden",
+ * "unreachable", "CA changed" and "login required" are told apart the same way on every screen, and nothing from a
+ * response body except the server's capped `Status.message` reaches the UI.
+ */
+internal object KubeFailures {
+    fun of(error: Throwable, subject: RequestSubject? = null, auth: AuthContext = AuthContext.None): KubeFailure {
+        if (error is CancellationException) throw error
+        return when (error) {
+            is KubeFailureException -> error.failure
+            is KubeException.Api -> api(error, subject)
+            is KubeException.Unauthenticated -> unauthenticated(error, auth)
+            is KubeException.Transport -> transport(error.failure, auth)
+            is KubeException.Decode -> KubeFailure.Unexpected("The cluster sent a response that cannot be read")
+            is InvalidPathException -> KubeFailure.InvalidName(error.reason)
+            // A call on a closed client: the session was disposed while a flow or call was still running.
+            is IllegalStateException -> KubeFailure.SessionClosed
+            else -> KubeFailure.Unexpected(error::class.simpleName ?: "unknown error")
+        }
+    }
+
+    private fun api(error: KubeException.Api, subject: RequestSubject?): KubeFailure = when {
+        error.isUnauthorized -> KubeFailure.Unauthorized
+        error.isForbidden && subject != null -> KubeFailure.Forbidden(subject.query, subject.namespace)
+        error.isNotFound -> KubeFailure.NotFound(subject?.ref)
+        error.isServerTimeout -> KubeFailure.Timeout
+        else -> KubeFailure.Server(error.code, error.status.message)
+    }
+
+    private fun unauthenticated(error: KubeException.Unauthenticated, auth: AuthContext): KubeFailure = when (error.reason) {
+        // The credential source knows whether the login, the consent screen or the lock screen is needed.
+        UnauthenticatedReason.LOGIN_REQUIRED ->
+            auth.credentialFailure() ?: auth.identity?.let { KubeFailure.LoginRequired(it) } ?: KubeFailure.Unauthorized
+        UnauthenticatedReason.CREDENTIALS_UNAVAILABLE -> auth.credentialFailure() ?: KubeFailure.VaultLocked
+        UnauthenticatedReason.REJECTED -> KubeFailure.Unauthorized
+    }
+
+    private fun transport(failure: TransportFailure, auth: AuthContext): KubeFailure = when (failure) {
+        TransportFailure.Tls -> KubeFailure.TlsUntrusted()
+        is TransportFailure.CaChanged -> {
+            val presented = presentedCa(failure.presentedSpkiSha256)
+            val pinned = auth.pin ?: failure.pinnedSpkiSha256.firstOrNull()?.let { CaFingerprint(it.hex) }
+            if (presented != null && pinned != null) KubeFailure.CaChanged(pinned, presented) else KubeFailure.TlsUntrusted(presented)
+        }
+        is TransportFailure.Timeout -> KubeFailure.Timeout
+        TransportFailure.Unreachable -> KubeFailure.Unreachable()
+        TransportFailure.ConnectionLost -> KubeFailure.Unreachable("connection lost")
+        is TransportFailure.ResponseTooLarge -> KubeFailure.Unexpected("The response is larger than the app accepts")
+        TransportFailure.RedirectRefused -> KubeFailure.Unexpected("The cluster answered with a redirect, which the app never follows")
+        TransportFailure.InsecureTransportRefused -> KubeFailure.Unexpected("Credentials are never sent over http")
+        is TransportFailure.Protocol -> KubeFailure.Unexpected("The cluster broke the protocol")
+    }
+
+    /**
+     * The CA to pin or to compare with: the trust anchor at the end of the verified chain. Pinning the anchor survives
+     * the rotation of an intermediate, and for a kubeconfig CA it is that CA itself.
+     */
+    fun presentedCa(presented: List<Sha256Fingerprint>): CaFingerprint? = presented.lastOrNull()?.let { CaFingerprint(it.hex) }
+}
+
+/** Runs a one-shot call and returns its result as an [Outcome]. Cancellation propagates. */
+internal suspend fun <T> outcomeOf(subject: RequestSubject?, auth: AuthContext, block: suspend () -> T): Outcome<T> = try {
+    Outcome.Success(block())
+} catch (cancellation: CancellationException) {
+    throw cancellation
+} catch (error: Exception) {
+    Outcome.Failure(KubeFailures.of(error, subject, auth))
+}

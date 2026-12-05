@@ -9,7 +9,18 @@ internal sealed interface StoredSecret {
 
     class ClientCertificate(val certificatePem: String, val keyAlias: String) : StoredSecret
 
-    class OidcTokens(val refreshToken: String?, val idToken: String?) : StoredSecret
+    /**
+     * Times are epoch seconds as decimal text. Entries written before the session fields existed hold only the two
+     * tokens; they decode with the other fields null.
+     */
+    class OidcTokens(
+        val refreshToken: String?,
+        val idToken: String?,
+        val accessToken: String? = null,
+        val expiresAt: String? = null,
+        val obtainedAt: String? = null,
+        val needsReauthentication: Boolean = false,
+    ) : StoredSecret
 
     class ClientSecret(val value: String) : StoredSecret
 }
@@ -23,12 +34,20 @@ internal object SecretCodec {
     private const val CLIENT_CERTIFICATE: Byte = 2
     private const val OIDC_TOKENS: Byte = 3
     private const val CLIENT_SECRET: Byte = 4
+    private const val REAUTHENTICATE = "1"
 
     fun encode(secret: StoredSecret): ByteArray {
         val (type, fields) = when (secret) {
             is StoredSecret.Token -> TOKEN to listOf(secret.token)
             is StoredSecret.ClientCertificate -> CLIENT_CERTIFICATE to listOf(secret.certificatePem, secret.keyAlias)
-            is StoredSecret.OidcTokens -> OIDC_TOKENS to listOf(secret.refreshToken, secret.idToken)
+            is StoredSecret.OidcTokens -> OIDC_TOKENS to listOf(
+                secret.refreshToken,
+                secret.idToken,
+                secret.accessToken,
+                secret.expiresAt,
+                secret.obtainedAt,
+                if (secret.needsReauthentication) REAUTHENTICATE else null,
+            )
             is StoredSecret.ClientSecret -> CLIENT_SECRET to listOf(secret.value)
         }
         val encoded = fields.map { it?.encodeToByteArray() }
@@ -47,6 +66,8 @@ internal object SecretCodec {
 
     fun decode(bytes: ByteArray): StoredSecret {
         var offset = 1
+        fun hasMore(): Boolean = offset < bytes.size
+
         fun field(): String? {
             require(offset + 4 <= bytes.size) { "truncated vault entry" }
             var size = 0
@@ -59,7 +80,15 @@ internal object SecretCodec {
         return when (bytes[0]) {
             TOKEN -> StoredSecret.Token(requireNotNull(field()))
             CLIENT_CERTIFICATE -> StoredSecret.ClientCertificate(requireNotNull(field()), requireNotNull(field()))
-            OIDC_TOKENS -> StoredSecret.OidcTokens(field(), field())
+            OIDC_TOKENS -> {
+                val refresh = field()
+                val id = field()
+                if (!hasMore()) {
+                    StoredSecret.OidcTokens(refresh, id)
+                } else {
+                    StoredSecret.OidcTokens(refresh, id, field(), field(), field(), field() == REAUTHENTICATE)
+                }
+            }
             CLIENT_SECRET -> StoredSecret.ClientSecret(requireNotNull(field()))
             else -> throw IllegalArgumentException("unknown vault entry type")
         }

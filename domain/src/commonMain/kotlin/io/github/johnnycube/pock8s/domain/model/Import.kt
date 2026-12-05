@@ -150,6 +150,53 @@ sealed interface ImportIssue {
     data object EmbeddedOidcTokens : ImportIssue {
         override val severity: IssueSeverity get() = IssueSeverity.INFO
     }
+
+    /** `certificate-authority-data` is not a PEM certificate. Verification against it is impossible. */
+    data object InvalidCaData : ImportIssue {
+        override val severity: IssueSeverity get() = IssueSeverity.BLOCKING
+    }
+
+    /** `tls-server-name` is not a host name, so it cannot stand in for the URL host during verification. */
+    data object InvalidTlsServerName : ImportIssue {
+        override val severity: IssueSeverity get() = IssueSeverity.BLOCKING
+    }
+
+    /**
+     * The user entry is recognised but broken, for example a client certificate without its key. [reason] is a fixed
+     * text from the reader, never file content. Blocking, so a broken credential is never imported as anonymous access.
+     */
+    data class InvalidCredential(val reason: String) : ImportIssue {
+        override val severity: IssueSeverity get() = IssueSeverity.BLOCKING
+    }
+
+    /**
+     * The server address is a loopback or unspecified address (`127.0.0.1`, `localhost`, `::1`, `0.0.0.0` as k3d and
+     * kind write it). It works on the computer the file came from, never from the phone, which would connect to
+     * itself. Shown so the user can change the address after import instead of wondering why the cluster is unreachable.
+     */
+    data class LoopbackServer(val host: String) : ImportIssue {
+        override val severity: IssueSeverity get() = IssueSeverity.INFO
+    }
+
+    /** `as`, `as-groups` and the like are ignored: requests run as the user itself, which may have more rights. */
+    data object ImpersonationIgnored : ImportIssue {
+        override val severity: IssueSeverity get() = IssueSeverity.INFO
+    }
+
+    /** The context's default namespace is not a valid name and was dropped. */
+    data object NamespaceDropped : ImportIssue {
+        override val severity: IssueSeverity get() = IssueSeverity.INFO
+    }
+
+    /** A cloud plugin setting failed validation and was dropped. [field] names the setting, never its value. */
+    data class CloudParameterDropped(val field: String) : ImportIssue {
+        override val severity: IssueSeverity get() = IssueSeverity.INFO
+    }
+
+    /** A file-level note: an entry without name, server or cluster reference was skipped. [location] like `clusters[2]`. */
+    data class SkippedEntry(val location: String) : ImportIssue {
+        override val severity: IssueSeverity get() = IssueSeverity.INFO
+    }
 }
 
 enum class InsecureOptIn { INSECURE_SKIP_VERIFY, PLAIN_HTTP }
