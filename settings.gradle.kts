@@ -31,5 +31,6 @@ include(
     ":ui-kit",
     ":feature-resources",
     ":feature-detail",
+    ":feature-events",
     ":app-android",
 )

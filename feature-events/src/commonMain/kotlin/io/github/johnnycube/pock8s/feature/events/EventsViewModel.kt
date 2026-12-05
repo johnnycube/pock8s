@@ -1,0 +1,145 @@
+package io.github.johnnycube.pock8s.feature.events
+
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import io.github.johnnycube.pock8s.domain.model.ClusterId
+import io.github.johnnycube.pock8s.domain.model.DetailTab
+import io.github.johnnycube.pock8s.domain.model.EventGrouping
+import io.github.johnnycube.pock8s.domain.model.EventType
+import io.github.johnnycube.pock8s.domain.model.EventsQuery
+import io.github.johnnycube.pock8s.domain.model.EventsState
+import io.github.johnnycube.pock8s.domain.model.KubeEvent
+import io.github.johnnycube.pock8s.domain.model.NamespaceScope
+import io.github.johnnycube.pock8s.domain.model.NavTarget
+import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveEvents
+import io.github.johnnycube.pock8s.feature.events.kit.ageTicker
+import io.github.johnnycube.pock8s.navigation.Navigator
+import io.github.johnnycube.pock8s.navigation.Route
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlin.time.Clock
+import kotlin.time.Instant
+
+data class EventsArgs(val cluster: ClusterId, val scope: NamespaceScope, val clusterLabel: String = cluster.value) {
+    companion object {
+        fun of(
+            route: Route.Events,
+            clusterLabel: String = route.cluster.value,
+        ): EventsArgs = EventsArgs(route.cluster, route.scope, clusterLabel)
+    }
+}
+
+/**
+ * The event stream of one cluster and namespace (backlog M3-6): grouped by involved object and reason with counts
+ * and last-seen age, or one line per event; optionally warnings only.
+ *
+ * The warning filter is applied here, not in the watch: toggling it must not reopen the watch (and flash a syncing
+ * state), and the chip shows the warning count either way. Both toggles live in [savedState], so they survive process
+ * death as well as rotation.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+class EventsViewModel(
+    private val args: EventsArgs,
+    private val observeEvents: ObserveEvents,
+    private val navigator: Navigator,
+    private val savedState: SavedStateHandle = SavedStateHandle(),
+    clock: Clock = Clock.System,
+    ages: Flow<Instant> = ageTicker(clock),
+    computation: CoroutineDispatcher = Dispatchers.Default,
+    scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+) : ViewModel(scope) {
+    private val retries = MutableStateFlow(0)
+    private val warningsOnly = MutableStateFlow(savedState.get<Boolean>(WARNINGS_KEY) ?: false)
+    private val grouped = MutableStateFlow(savedState.get<Boolean>(GROUPED_KEY) ?: true)
+
+    private val stream: Flow<EventsState> = retries.flatMapLatest { observeEvents(args.cluster, EventsQuery(args.scope)) }
+
+    private val core: Flow<EventsScreenState> = combine(stream, warningsOnly, grouped) { state, warnings, grouped ->
+        build(state, warnings, grouped)
+    }.flowOn(computation)
+
+    val state: StateFlow<EventsScreenState> = combine(core, ages) { core, now -> core.copy(now = now) }
+        .stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+            EventsScreenState(args.clusterLabel, args.scope, grouped = grouped.value, warningsOnly = warningsOnly.value),
+        )
+
+    fun onIntent(intent: EventsIntent) {
+        when (intent) {
+            EventsIntent.ToggleWarnings -> {
+                warningsOnly.update { !it }
+                savedState[WARNINGS_KEY] = warningsOnly.value
+            }
+            EventsIntent.ToggleGrouped -> {
+                grouped.update { !it }
+                savedState[GROUPED_KEY] = grouped.value
+            }
+            is EventsIntent.OpenInvolved -> navigator.drill(Route.from(NavTarget.Detail(args.cluster, intent.ref, DetailTab.EVENTS)))
+            EventsIntent.Retry -> retries.update { it + 1 }
+        }
+    }
+
+    private fun build(state: EventsState, warningsOnly: Boolean, grouped: Boolean): EventsScreenState {
+        val (phase, events) = when (state) {
+            EventsState.Syncing -> EventsPhase.Syncing to emptyList()
+            is EventsState.Ready -> EventsPhase.Ready to state.events
+            is EventsState.Forbidden -> EventsPhase.Forbidden(state.failure) to emptyList()
+            is EventsState.Unreachable -> EventsPhase.Unreachable(state.since, state.cause) to state.stale
+            is EventsState.Failed -> EventsPhase.Failed(state.failure) to emptyList()
+        }
+        val shown = if (warningsOnly) events.filter { it.type == EventType.WARNING } else events
+        return EventsScreenState(
+            cluster = args.clusterLabel,
+            scope = args.scope,
+            phase = phase,
+            rows = if (grouped) groups(shown) else shown.map(::single),
+            grouped = grouped,
+            warningsOnly = warningsOnly,
+            total = events.size,
+            warnings = events.count { it.type == EventType.WARNING },
+        )
+    }
+
+    private fun groups(events: List<KubeEvent>): List<EventRow> = EventGrouping.group(events).map { group ->
+        EventRow(
+            key = with(group.involved) { "${kind.group}/${kind.kind}/$namespace/$name" } + "/${group.reason}/${group.type}",
+            involved = group.involved,
+            type = group.type,
+            reason = group.reason,
+            count = group.count,
+            lastSeen = group.lastSeen,
+            message = group.latestMessage,
+        )
+    }
+
+    private fun single(event: KubeEvent): EventRow = EventRow(
+        key = event.key,
+        involved = event.involved,
+        type = event.type,
+        reason = event.reason,
+        count = event.count,
+        lastSeen = event.lastSeen ?: event.firstSeen,
+        message = event.message,
+        source = event.source,
+    )
+
+    private companion object {
+        const val WARNINGS_KEY = "events.warningsOnly"
+        const val GROUPED_KEY = "events.grouped"
+        const val STOP_TIMEOUT_MILLIS = 5_000L
+    }
+}

@@ -1,0 +1,167 @@
+package io.github.johnnycube.pock8s.feature.events
+
+import androidx.lifecycle.SavedStateHandle
+import io.github.johnnycube.pock8s.domain.model.DetailTab
+import io.github.johnnycube.pock8s.domain.model.EventType
+import io.github.johnnycube.pock8s.domain.model.EventsState
+import io.github.johnnycube.pock8s.domain.model.KubeFailure
+import io.github.johnnycube.pock8s.domain.model.NamespaceScope
+import io.github.johnnycube.pock8s.domain.rbac.AccessQuery
+import io.github.johnnycube.pock8s.domain.testing.Fixtures
+import io.github.johnnycube.pock8s.feature.events.EventsHarness.Companion.otherPod
+import io.github.johnnycube.pock8s.feature.events.EventsHarness.Companion.pod
+import io.github.johnnycube.pock8s.feature.events.EventsHarness.Companion.stream
+import io.github.johnnycube.pock8s.navigation.Route
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertTrue
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class EventsViewModelTest {
+    private val dispatcher = UnconfinedTestDispatcher()
+    private val harness = EventsHarness()
+
+    @BeforeTest
+    fun setUp() = Dispatchers.setMain(dispatcher)
+
+    @AfterTest
+    fun tearDown() = Dispatchers.resetMain()
+
+    private fun TestScope.events(
+        scope: NamespaceScope = EventsHarness.shop,
+        savedState: SavedStateHandle = SavedStateHandle(),
+    ): EventsViewModel {
+        val viewModel = harness.viewModel(dispatcher, scope, savedState)
+        backgroundScope.launch(dispatcher) { viewModel.state.collect {} }
+        return viewModel
+    }
+
+    /** Acceptance M3-6, grouping: repeats of one object and reason are one line with the summed count and last seen. */
+    @Test
+    fun repeatedEventsAreGroupedByObjectAndReason() = runTest(dispatcher) {
+        val viewModel = events()
+        harness.stream().value = EventsState.Ready(stream)
+
+        val rows = viewModel.state.value.rows
+        assertEquals(listOf("BackOff", "Unhealthy", "ScalingReplicaSet", "Pulled"), rows.map { it.reason }, "newest group first")
+        val backOff = rows.first()
+        assertEquals(pod, backOff.involved)
+        assertEquals(15, backOff.count)
+        assertEquals(Fixtures.Now - kotlin.time.Duration.parse("20s"), backOff.lastSeen)
+        assertEquals("Back-off restarting failed container api in pod api-7d9c-x1_shop", backOff.message, "the latest message")
+        assertEquals(5, viewModel.state.value.total)
+        assertEquals(3, viewModel.state.value.warnings)
+    }
+
+    @Test
+    fun ungroupedShowsEveryEvent() = runTest(dispatcher) {
+        val viewModel = events()
+        harness.stream().value = EventsState.Ready(stream)
+
+        viewModel.onIntent(EventsIntent.ToggleGrouped)
+
+        assertEquals(listOf("e1", "e3", "e2", "e4", "e5"), viewModel.state.value.rows.map { it.key })
+        assertEquals("kubelet", viewModel.state.value.rows.first().source)
+    }
+
+    /** Acceptance M3-6, warning filter: only warnings remain, without reopening the watch, and the counts stay. */
+    @Test
+    fun warningFilterKeepsOnlyWarnings() = runTest(dispatcher) {
+        val viewModel = events()
+        harness.stream().value = EventsState.Ready(stream)
+
+        viewModel.onIntent(EventsIntent.ToggleWarnings)
+
+        val state = viewModel.state.value
+        assertTrue(state.warningsOnly)
+        assertEquals(listOf("BackOff", "Unhealthy"), state.rows.map { it.reason })
+        assertTrue(state.rows.all { it.type == EventType.WARNING })
+        assertEquals(5, state.total)
+        assertEquals(EventsContent.Rows, state.content)
+    }
+
+    @Test
+    fun noWarningsIsFilteredEmptyNotEmpty() = runTest(dispatcher) {
+        val viewModel = events()
+        harness.stream().value = EventsState.Ready(stream.filter { it.type == EventType.NORMAL })
+        viewModel.onIntent(EventsIntent.ToggleWarnings)
+        assertEquals(EventsContent.FilteredEmpty, viewModel.state.value.content)
+
+        harness.stream().value = EventsState.Ready(emptyList())
+        assertEquals(EventsContent.Empty, viewModel.state.value.content)
+    }
+
+    /** Acceptance M3-6, live updates: a new event shows as soon as the port emits it, with no delay of its own. */
+    @Test
+    fun newEventsAppearWithoutDelay() = runTest(dispatcher) {
+        val viewModel = events()
+        val port = harness.stream()
+        port.value = EventsState.Ready(stream)
+        val before = testScheduler.currentTime
+
+        port.value = EventsState.Ready(listOf(Fixtures.event("OOMKilling", otherPod, EventType.WARNING, key = "e6")) + stream)
+
+        assertEquals("OOMKilling", viewModel.state.value.rows.first().reason)
+        assertEquals(before, testScheduler.currentTime)
+    }
+
+    @Test
+    fun statesAreDistinct() = runTest(dispatcher) {
+        val viewModel = events()
+        assertEquals(EventsContent.Syncing, viewModel.state.value.content)
+
+        val denied = KubeFailure.Forbidden(AccessQuery("list", "", "events"), "shop")
+        harness.stream().value = EventsState.Forbidden(denied)
+        assertEquals(EventsPhase.Forbidden(denied), viewModel.state.value.phase)
+        assertEquals(EventsContent.Forbidden, viewModel.state.value.content)
+
+        harness.stream().value = EventsState.Unreachable(stream, Fixtures.Now, KubeFailure.Unreachable("no route to host"))
+        assertIs<EventsPhase.Unreachable>(viewModel.state.value.phase)
+        assertEquals(EventsContent.Rows, viewModel.state.value.content, "stale rows stay")
+
+        harness.stream().value = EventsState.Unreachable(emptyList(), Fixtures.Now, KubeFailure.Unreachable("no route to host"))
+        assertEquals(EventsContent.UnreachableNoData, viewModel.state.value.content)
+
+        harness.stream().value = EventsState.Failed(KubeFailure.Server(500, "boom"))
+        assertEquals(EventsContent.Failed, viewModel.state.value.content)
+    }
+
+    @Test
+    fun aRowOpensItsObjectOnTheEventsTab() = runTest(dispatcher) {
+        val viewModel = events()
+        viewModel.onIntent(EventsIntent.OpenInvolved(pod))
+        assertEquals(Route.Detail(harness.cluster, pod, DetailTab.EVENTS), harness.navigator.drilled.single())
+    }
+
+    @Test
+    fun togglesSurviveProcessDeath() = runTest(dispatcher) {
+        val saved = SavedStateHandle()
+        val first = events(savedState = saved)
+        first.onIntent(EventsIntent.ToggleWarnings)
+        first.onIntent(EventsIntent.ToggleGrouped)
+
+        val recreated = events(savedState = saved)
+
+        assertTrue(recreated.state.value.warningsOnly)
+        assertTrue(!recreated.state.value.grouped)
+    }
+
+    @Test
+    fun watchesTheChosenScope() = runTest(dispatcher) {
+        val viewModel = events(NamespaceScope.All)
+        harness.stream(NamespaceScope.All).value = EventsState.Ready(stream)
+        assertEquals(4, viewModel.state.value.rows.size)
+        assertEquals(NamespaceScope.All, viewModel.state.value.scope)
+    }
+}
