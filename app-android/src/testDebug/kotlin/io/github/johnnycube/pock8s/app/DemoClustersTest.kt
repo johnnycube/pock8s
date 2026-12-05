@@ -2,9 +2,16 @@ package io.github.johnnycube.pock8s.app
 
 import io.github.johnnycube.pock8s.domain.model.ClusterSelection
 import io.github.johnnycube.pock8s.domain.model.DiscoveryState
+import io.github.johnnycube.pock8s.domain.model.EventsState
+import io.github.johnnycube.pock8s.domain.model.GroupKind
+import io.github.johnnycube.pock8s.domain.model.ListState
+import io.github.johnnycube.pock8s.domain.model.NamespaceScope
+import io.github.johnnycube.pock8s.domain.model.ObjectState
 import io.github.johnnycube.pock8s.domain.model.Outcome
+import io.github.johnnycube.pock8s.domain.model.SecretMasking
 import io.github.johnnycube.pock8s.domain.port.ClusterSession
 import io.github.johnnycube.pock8s.domain.session.DefaultClusterSessions
+import io.github.johnnycube.pock8s.domain.status.HealthState
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterRepository
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterSessionFactory
 import io.github.johnnycube.pock8s.domain.testing.FakeConnectionProbe
@@ -66,5 +73,34 @@ class DemoClustersTest {
         assertFalse(DemoClusters.isDemo(real))
         sessions.open(real.id)
         assertEquals(listOf(real.id), gateway.configs.map { it.id })
+    }
+
+    @Test
+    fun `every demo pod has a detail, its YAML and its events, so the browse screens show real content`() = runTest {
+        val session = DemoClusters.session(DemoClusters.prod.id)
+        val pods = assertIs<ListState.Ready>(session.resources.table(GroupKind.POD, NamespaceScope.Named("payments")).value).table.rows
+        pods.forEach { row ->
+            val detail = assertIs<ObjectState.Ready>(session.resources.observe(row.ref).first()).detail
+            assertEquals(row.health.state, detail.health.state, "the detail agrees with the row about ${row.ref.name}")
+            assertTrue(detail.owners.isNotEmpty(), "${row.ref.name} has an owner chain")
+            val yaml = assertIs<Outcome.Success<String>>(session.resources.yaml(row.ref, SecretMasking.policyFor(GroupKind.POD))).value
+            assertTrue("name: ${row.ref.name}" in yaml)
+            val events = assertIs<EventsState.Ready>(session.events.watch(NamespaceScope.Named("payments"), row.ref).first())
+            assertTrue(events.events.all { it.involved == row.ref })
+        }
+        val crashing = pods.single { it.health.state == HealthState.FAILED }.ref
+        val crashEvents = assertIs<EventsState.Ready>(session.events.watch(NamespaceScope.Named("payments"), crashing).first()).events
+        assertTrue(crashEvents.any { it.reason == "BackOff" })
+    }
+
+    @Test
+    fun `the deployments the prod cluster opens on are listed and have a detail`() = runTest {
+        val session = DemoClusters.session(DemoClusters.prod.id)
+        val table = assertIs<ListState.Ready>(session.resources.table(GroupKind.DEPLOYMENT, NamespaceScope.Named("payments")).value).table
+        assertEquals(listOf("api", "worker"), table.rows.map { it.ref.name })
+        table.rows.forEach { assertIs<ObjectState.Ready>(session.resources.observe(it.ref).first()) }
+        assertIs<EventsState.Ready>(session.events.watch(NamespaceScope.Named("payments")).first())
+        val everywhere = assertIs<ListState.Ready>(session.resources.table(GroupKind.POD, NamespaceScope.All).value).table.rows
+        assertEquals(3 * 7, everywhere.size, "three pods in each of the seven namespaces")
     }
 }
