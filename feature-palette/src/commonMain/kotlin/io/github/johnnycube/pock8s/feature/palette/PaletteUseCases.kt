@@ -1,0 +1,31 @@
+package io.github.johnnycube.pock8s.feature.palette
+
+import io.github.johnnycube.pock8s.domain.usecase.browse.ObserveBrowseContext
+import io.github.johnnycube.pock8s.domain.usecase.browse.ObserveHistory
+import io.github.johnnycube.pock8s.domain.usecase.browse.RecordPaletteCommand
+import io.github.johnnycube.pock8s.domain.usecase.browse.ResolvePaletteCommand
+import io.github.johnnycube.pock8s.domain.usecase.browse.SetFavourite
+import io.github.johnnycube.pock8s.domain.usecase.browse.SwitchCluster
+import io.github.johnnycube.pock8s.domain.usecase.browse.SwitchKind
+import io.github.johnnycube.pock8s.domain.usecase.browse.SwitchNamespace
+import io.github.johnnycube.pock8s.domain.usecase.cluster.ObserveClusters
+import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveKinds
+import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveResourceList
+
+/**
+ * The use cases behind the palette. Resolution is the domain's ([ResolvePaletteCommand]); the palette only shows what a
+ * line would do, offers completions and runs the result through the same switch use cases as the chips.
+ */
+class PaletteUseCases(
+    val resolve: ResolvePaletteCommand,
+    val observeBrowseContext: ObserveBrowseContext,
+    val observeClusters: ObserveClusters,
+    val observeKinds: ObserveKinds,
+    val observeResourceList: ObserveResourceList,
+    val observeHistory: ObserveHistory,
+    val recordCommand: RecordPaletteCommand,
+    val setFavourite: SetFavourite,
+    val switchCluster: SwitchCluster,
+    val switchNamespace: SwitchNamespace,
+    val switchKind: SwitchKind,
+)

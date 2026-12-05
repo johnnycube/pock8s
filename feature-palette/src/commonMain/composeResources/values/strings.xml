@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="palette_title">Command palette</string>
+    <string name="palette_hint">Kind, namespace, object or command</string>
+    <string name="palette_empty">Type a kind such as po or deploy, ns to change namespace, @ for a cluster, or / to filter the list.</string>
+    <string name="palette_kinds_loading">The kinds of this cluster are still loading. Kind names work once they are known.</string>
+
+    <!-- What the line would do. -->
+    <string name="palette_go_to">Go to %1$s</string>
+    <string name="palette_go_to_in">Go to %1$s in %2$s</string>
+    <string name="palette_go_to_on">Go to %1$s on %2$s</string>
+    <string name="palette_go_to_in_on">Go to %1$s in %2$s on %3$s</string>
+    <string name="palette_filtered">filtered by %1$s</string>
+    <string name="palette_switch_cluster">Switch to cluster %1$s</string>
+    <string name="palette_switch_namespace">Switch to namespace %1$s</string>
+    <string name="palette_all_namespaces">all namespaces</string>
+    <string name="palette_pick_cluster">Choose a cluster</string>
+    <string name="palette_pick_namespace">Choose a namespace</string>
+    <string name="palette_pick_kind">Choose a kind</string>
+    <string name="palette_open_home">Open Home</string>
+    <string name="palette_open_activity">Open Activity</string>
+    <string name="palette_open_settings">Open Settings</string>
+    <string name="palette_open_port_forwards">Open port-forwards</string>
+    <string name="palette_filter">Filter this list by %1$s</string>
+    <string name="palette_filter_inverse">Hide rows matching %1$s</string>
+    <string name="palette_filter_labels">Filter this list by labels %1$s</string>
+    <string name="palette_search">Find objects named %1$s</string>
+    <string name="palette_open_detail">Open %1$s</string>
+    <string name="palette_choose">%1$s names kinds of several API groups. Pick one.</string>
+    <string name="palette_invalid">Not a kind or command: %1$s</string>
+    <string name="palette_not_available">%1$s is not available in this release</string>
+    <string name="palette_not_available_body">This release only reads. Changes to the cluster arrive with write windows.</string>
+    <string name="palette_later">%1$s is not available in this release</string>
+    <string name="palette_later_body">Logs, shells and port-forwards arrive in a later release.</string>
+    <string name="palette_needs_selection">%1$s needs an object</string>
+    <string name="palette_needs_selection_body">Open an object first, then run it again.</string>
+
+    <!-- Sections and rows. -->
+    <string name="palette_section_kinds">Kinds</string>
+    <string name="palette_section_choices">Which kind?</string>
+    <string name="palette_section_objects">Objects</string>
+    <string name="palette_section_pinned">Pinned</string>
+    <string name="palette_section_recent">Recent</string>
+    <string name="palette_pin">Pin %1$s</string>
+    <string name="palette_unpin">Unpin %1$s</string>
+    <string name="palette_run">Run</string>
+    <string name="palette_key_run">Enter</string>
+    <string name="palette_key_complete">Tab</string>
+    <string name="palette_key_close">Esc</string>
+    <string name="palette_footer_run">run</string>
+    <string name="palette_footer_complete">complete</string>
+    <string name="palette_footer_close">close</string>
+
+    <!-- Tokens above the input on touch screens. -->
+    <string name="palette_token_context">Insert @ to name a cluster</string>
+    <string name="palette_token_namespace">Insert ns to change namespace</string>
+    <string name="palette_token_all">Insert -A for all namespaces</string>
+    <string name="palette_token_filter">Insert / to filter</string>
+    <string name="palette_token_labels">Insert -l for a label selector</string>
+</resources>
