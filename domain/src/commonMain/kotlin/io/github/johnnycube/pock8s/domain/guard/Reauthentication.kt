@@ -1,0 +1,48 @@
+package io.github.johnnycube.pock8s.domain.guard
+
+import io.github.johnnycube.pock8s.domain.model.ClusterId
+
+/** What the user re-authenticated for. A proof is good for exactly one purpose, so it cannot be replayed elsewhere. */
+sealed interface ReauthPurpose {
+    data class OpenWriteWindow(val cluster: ClusterId) : ReauthPurpose
+
+    /** The prompt names these changes. A proof for one set of changes does not cover another. */
+    data class ChangeSecuritySettings(val cluster: ClusterId, val changes: List<SecuritySettingChange>) : ReauthPurpose
+}
+
+/**
+ * Evidence that the user just passed a strong biometric or device credential prompt.
+ *
+ * It is an interface because the prompt is platform code. Anyone can implement it, so the type alone proves
+ * nothing: a proof counts only when the [ReauthProofVerifier] that issued it redeems it. A feature that builds
+ * its own object gets it rejected.
+ */
+interface ReauthProof {
+    val purpose: ReauthPurpose
+}
+
+/**
+ * Implemented by the platform biometric adapter, which is also the only place that issues proofs.
+ *
+ * Contract for [redeem]: true only for a proof this adapter issued after a successful `BIOMETRIC_STRONG` or
+ * device credential prompt, for exactly [purpose], within the last 30 seconds on a monotonic clock, and only
+ * the first time. Any other call returns false.
+ */
+fun interface ReauthProofVerifier {
+    suspend fun redeem(proof: ReauthProof, purpose: ReauthPurpose): Boolean
+}
+
+/** Opens a write window. The only way to open one. */
+class OpenWriteWindow(private val window: WriteWindow, private val verifier: ReauthProofVerifier) {
+    sealed interface Result {
+        data class Opened(val window: OpenWindow) : Result
+
+        /** The proof was forged, used, stale or issued for something else. Prompt again. */
+        data object ProofRejected : Result
+    }
+
+    suspend operator fun invoke(cluster: ClusterId, proof: ReauthProof): Result {
+        if (!verifier.redeem(proof, ReauthPurpose.OpenWriteWindow(cluster))) return Result.ProofRejected
+        return Result.Opened(window.open(cluster))
+    }
+}

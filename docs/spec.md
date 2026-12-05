@@ -111,7 +111,10 @@ The red edge and the lock mark a production cluster in read-only mode. The dock 
 - Removing the namespace pill searches all namespaces. Removing the cluster pill searches all clusters.
 - The empty state shows pinned commands and the last ten commands, so the palette works without typing.
 - Aliases come from discovery short names, descriptors and user aliases. A k9s `aliases.yaml` can be imported.
-- Any palette string can be pinned, named and bound to a hardware hotkey.
+- Any palette string can be pinned, named and bound to a hardware hotkey. A pinned command stores text only and is parsed again on every run, so its verbs pass `ActionGuard` like typed input. A hotkey is never a confirmation.
+- Reserved words are matched before any kind: `ctx`, `context`, `ns`, `namespace`, `home`, `activity`, `settings`, `pf` and every verb word (`logs`, `log`, `sh`, `shell`, `exec`, `restart`, `scale`, `cordon`, `uncordon`, `reconcile`, `suspend`, `resume`, `yaml`, `describe`, `desc`, `delete`, `del`). An alias that is a reserved word is rejected and reported.
+- Name clashes: the core group wins, so no CRD short name or alias can take over `po` or `svc`. A clash between non-core kinds asks which one was meant. The qualified `plural.group` always works.
+- Verb arguments are parsed and bounded: `scale` takes 0 to 999 in ASCII digits, `pf` takes a port or `local:remote` from 1 to 65535.
 
 ### Lists and drill-down
 
@@ -456,7 +459,11 @@ spec:
 
 - Paths use the JSONPath subset that kubectl supports. Conditions are plain data with `equals`, `notEquals`, `exists`, `in`, `allOf`, `anyOf`. There is no scripting.
 - An action is one declared API call: patch, create from template, delete or a subresource call. RBAC checks use the same declaration, so a forbidden action is disabled like any built-in one.
-- Precedence: user descriptor over built-in pack over generic view. A broken descriptor falls back to the generic view and reports the error.
+- Precedence: user descriptor over built-in pack over generic view. A broken descriptor falls back to the generic view and reports the error. A user descriptor that replaces a built-in one is shown with a badge.
+- Until v1, imported descriptors are view-only: only built-in packs carry actions. Approval of an action is keyed by the SHA-256 of its canonical match, call, target and body template, not by its name.
+- Action rules: patch, create or delete of the matched object; a create names an explicit `target` (group, version, kind) and its body must have that `apiVersion` and `kind`; subresources `scale` and `status` only. The risk tier is classified from the rendered call, never from the id or label; patches that touch finalizers or owner references, or JSON patch `remove`/`replace` under `/metadata`, are T3. An optional `risk` can raise the tier, never lower it.
+- Templates use only the app-supplied variables `now`, `name` and `namespace`, in string values only: never in keys or in a JSON patch `op` or `path`. A descriptor is limited to 64 KiB, nesting depth 16 and fixed counts of columns, conditions and actions.
+- Descriptors for core Secrets are refused, and descriptor paths on a Secret see its metadata only.
 - Descriptors are validated against a published JSON schema. The same schema drives editor support for authors.
 
 ### Built-in packs
