@@ -12,6 +12,8 @@ metro = "1.6.1"                  # supports Kotlin 2.5.0
 sqldelight = "2.4.1"
 turbine = "1.2.1"                # latest stable on Maven Central, 5 December 2026
 kube-kmp = "0.1.0-SNAPSHOT"
+# MockWebServer and HeldCertificate for the TLS probe tests of data-kube; the same release kube-kmp tests with.
+okhttp = "5.5.1"
 androidx-activity = "1.13.0"
 # The JetBrains ui-test-junit4 resolves to androidx Compose UI 1.13.x on Android. The test
 # manifest only declares ComponentActivity for Compose tests and has to come from androidx.
@@ -50,6 +52,12 @@ kube-kmp-client = { module = "io.github.johnnycube:kube-kmp-client", version.ref
 kube-kmp-stream = { module = "io.github.johnnycube:kube-kmp-stream", version.ref = "kube-kmp" }
 kube-kmp-auth = { module = "io.github.johnnycube:kube-kmp-auth", version.ref = "kube-kmp" }
 kube-kmp-config = { module = "io.github.johnnycube:kube-kmp-config", version.ref = "kube-kmp" }
+kube-kmp-transport = { module = "io.github.johnnycube:kube-kmp-transport", version.ref = "kube-kmp" }
+kube-kmp-yaml = { module = "io.github.johnnycube:kube-kmp-yaml", version.ref = "kube-kmp" }
+kube-kmp-crypto = { module = "io.github.johnnycube:kube-kmp-crypto", version.ref = "kube-kmp" }
+kube-kmp-testing = { module = "io.github.johnnycube:kube-kmp-testing", version.ref = "kube-kmp" }
+okhttp-mockwebserver = { module = "com.squareup.okhttp3:mockwebserver3", version.ref = "okhttp" }
+okhttp-tls = { module = "com.squareup.okhttp3:okhttp-tls", version.ref = "okhttp" }
 sqldelight-runtime = { module = "app.cash.sqldelight:runtime", version.ref = "sqldelight" }
 sqldelight-coroutines = { module = "app.cash.sqldelight:coroutines-extensions", version.ref = "sqldelight" }
 sqldelight-driver-android = { module = "app.cash.sqldelight:android-driver", version.ref = "sqldelight" }

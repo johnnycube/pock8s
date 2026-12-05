@@ -1,0 +1,84 @@
+package io.github.johnnycube.pock8s.data.kube
+
+import io.github.johnnycube.kubekmp.client.informer.InformerSnapshot
+import io.github.johnnycube.kubekmp.client.informer.InformerState
+import io.github.johnnycube.pock8s.domain.model.KubeFailure
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
+import kotlin.time.Clock
+import kotlin.time.Instant
+
+/**
+ * Where a live collection stands, in the terms every port state shares: lists, objects and events all have syncing,
+ * ready, unreachable with stale data, forbidden and failed. Mapping the informer once keeps their rules equal.
+ */
+internal sealed interface Phase<out T> {
+    /** First load or relist. [previous] is set once the collection was synced before. */
+    data class Syncing<T>(val previous: InformerSnapshot<T>?) : Phase<T>
+
+    data class Ready<T>(val snapshot: InformerSnapshot<T>) : Phase<T>
+
+    /** The connection failed and the informer retries. [stale] is the last synced data, [since] the first failure. */
+    data class Unreachable<T>(val stale: InformerSnapshot<T>?, val since: Instant, val cause: KubeFailure) : Phase<T>
+
+    data class Forbidden(val failure: KubeFailure.Forbidden) : Phase<Nothing>
+
+    data class Failed(val failure: KubeFailure) : Phase<Nothing>
+}
+
+internal object Phases {
+    /**
+     * Failures that no retry fixes: the user has to act (log in, unlock, confirm a CA). They replace the data instead
+     * of showing it as stale, because the prompt is the point.
+     */
+    private fun needsUser(failure: KubeFailure): Boolean = when (failure) {
+        is KubeFailure.CaChanged, is KubeFailure.TlsUntrusted, KubeFailure.Unauthorized, is KubeFailure.LoginRequired,
+        KubeFailure.VaultLocked, KubeFailure.VaultKeyInvalidated, is KubeFailure.CredentialUnsupported,
+        is KubeFailure.ConsentRequired, KubeFailure.SessionClosed,
+        -> true
+        else -> false
+    }
+
+    /**
+     * The phases of [snapshots]. The flow never completes and never throws except for cancellation: after a terminal
+     * snapshot (no credentials) it keeps the failure on screen until the collector leaves.
+     */
+    fun <T> of(snapshots: Flow<InformerSnapshot<T>>, clock: Clock, subject: RequestSubject, auth: AuthContext): Flow<Phase<T>> = flow {
+        var since: Instant? = null
+        emitAll(
+            snapshots.map { snapshot ->
+                val synced = snapshot.takeIf { it.hasSynced }
+                when (val state = snapshot.state) {
+                    InformerState.Loading -> Phase.Syncing(synced)
+                    InformerState.Synced -> {
+                        since = null
+                        Phase.Ready(snapshot)
+                    }
+                    is InformerState.Reconnecting -> {
+                        val failure = KubeFailures.of(state.cause, subject, auth)
+                        if (needsUser(failure)) {
+                            Phase.Failed(failure)
+                        } else {
+                            val first = since ?: clock.now().also { since = it }
+                            Phase.Unreachable(synced, first, failure)
+                        }
+                    }
+                    is InformerState.Forbidden -> Phase.Forbidden(KubeFailure.Forbidden(subject.query, subject.namespace))
+                    is InformerState.NotFound -> Phase.Failed(KubeFailures.of(state.error, subject, auth))
+                    is InformerState.Unauthenticated -> Phase.Failed(KubeFailures.of(state.error, subject, auth))
+                }
+            }.catch { error -> emit(Phase.Failed(KubeFailures.of(error, subject, auth))) },
+        )
+        awaitCancellation()
+    }
+
+    /** A flow that reports [failure] and then waits, for ports whose client could not be opened. */
+    fun <T> failed(failure: KubeFailure): Flow<Phase<T>> = flow {
+        emit(Phase.Failed(failure))
+        awaitCancellation()
+    }
+}

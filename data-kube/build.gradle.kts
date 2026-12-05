@@ -1,0 +1,46 @@
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+
+// The Kubernetes gateway: the only module that knows kube-kmp. It implements the cluster ports of the domain (sessions,
+// discovery, live tables, objects, events, YAML, schemas, access reviews), the kubeconfig reader and the connection
+// probe. Logic lives in commonMain; jvmMain holds what needs JSSE (client certificates). The JVM target also serves
+// Android: kube-kmp ships one JVM artifact for both, with OkHttp and CIO engines.
+plugins {
+    alias(libs.plugins.kotlin.multiplatform)
+}
+
+kotlin {
+    jvm {
+        compilerOptions {
+            jvmTarget.set(JvmTarget.JVM_17)
+        }
+    }
+
+    sourceSets {
+        commonMain.dependencies {
+            implementation(project(":domain"))
+            implementation(libs.kotlinx.coroutines.core)
+            implementation(libs.kotlinx.serialization.json)
+            implementation(libs.kube.kmp.core)
+            implementation(libs.kube.kmp.transport)
+            implementation(libs.kube.kmp.client)
+            implementation(libs.kube.kmp.config)
+            implementation(libs.kube.kmp.yaml)
+        }
+        commonTest.dependencies {
+            implementation(project(":domain-testing"))
+            implementation(kotlin("test"))
+            implementation(libs.kotlinx.coroutines.test)
+            implementation(libs.turbine)
+            implementation(libs.kube.kmp.testing)
+        }
+        jvmTest.dependencies {
+            implementation(libs.okhttp.mockwebserver)
+            implementation(libs.okhttp.tls)
+        }
+    }
+}
+
+tasks.withType<Test>().configureEach {
+    // Live tests against a throwaway cluster run only when this names its kubeconfig (see LiveClusterTest).
+    environment("POCK8S_IT_KUBECONFIG", System.getenv("POCK8S_IT_KUBECONFIG") ?: "")
+}

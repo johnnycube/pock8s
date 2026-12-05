@@ -72,6 +72,18 @@ class PreviewKubeconfigTest {
     }
 
     @Test
+    fun aLoopbackServerIsANoteAndABrokenCredentialBlocks() = runTest {
+        val k3d = Fixtures.tokenContext("k3d", server = "https://0.0.0.0:41245", issues = listOf(ImportIssue.LoopbackServer("0.0.0.0")))
+        val broken = Fixtures.tokenContext(
+            "broken",
+            issues = listOf(ImportIssue.InvalidCredential("client certificate without key"), ImportIssue.ImpersonationIgnored),
+        )
+        val candidates = review(k3d, broken).candidates
+        assertTrue(candidates[0].importable)
+        assertEquals(listOf(ImportIssue.InvalidCredential("client certificate without key")), candidates[1].blockers)
+    }
+
+    @Test
     fun anIssuerOverHttpBlocks() = runTest {
         val candidate = review(Fixtures.oidcContext("a", "https://a.example", issuer = "http://login.example.com")).candidates.single()
         assertEquals(listOf(ImportIssue.IssuerNotHttps), candidate.blockers)

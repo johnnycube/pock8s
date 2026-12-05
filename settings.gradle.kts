@@ -29,6 +29,7 @@ include(
     ":descriptors",
     ":data-db",
     ":data-vault",
+    ":data-kube",
     ":ui-kit",
     ":app-android",
 )
