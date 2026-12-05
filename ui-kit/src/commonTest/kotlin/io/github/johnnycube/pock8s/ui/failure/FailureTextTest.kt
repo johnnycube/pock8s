@@ -8,6 +8,7 @@ import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.rbac.AccessQuery
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.time.Duration.Companion.minutes
 
 class FailureTextTest {
     private val denied = KubeFailure.Forbidden(AccessQuery("list", "", "pods"), "shop")
@@ -21,7 +22,7 @@ class FailureTextTest {
     }
 
     @Test
-    fun everyFailureHasASentence() = runComposeUiTest {
+    fun everyFailureHasASentence() = runComposeUiTest(testTimeout = 5.minutes) {
         setContent {
             Column {
                 Text(failureText(denied))

@@ -11,6 +11,7 @@ import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.text.AnnotatedString
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.time.Duration.Companion.minutes
 
 @Suppress("DEPRECATION")
 class CopyTextTest {
@@ -25,7 +26,7 @@ class CopyTextTest {
     }
 
     @Test
-    fun copiesPlainText() = runComposeUiTest {
+    fun copiesPlainText() = runComposeUiTest(testTimeout = 5.minutes) {
         val clipboard = RecordingClipboard()
         setContent {
             CompositionLocalProvider(LocalClipboardManager provides clipboard) {

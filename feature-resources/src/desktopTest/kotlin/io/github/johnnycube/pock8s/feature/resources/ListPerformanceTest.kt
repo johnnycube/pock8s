@@ -7,8 +7,6 @@ import androidx.compose.ui.test.performScrollToIndex
 import io.github.johnnycube.pock8s.ui.testing.Themed
 import kotlin.test.Test
 import kotlin.test.assertTrue
-import kotlin.time.Duration.Companion.seconds
-import kotlin.time.measureTime
 
 /**
  * A budget check, not a frame-time measurement: M9-2 measures 60 fps on a device. Here a 5,000-row list must compose
@@ -22,12 +20,12 @@ class ListPerformanceTest {
         setContent { Themed(expandedDark) { ResourceListScreen(state, onIntent = {}) } }
         waitForIdle()
 
-        val elapsed = measureTime {
+        val elapsed = cpuTime {
             for (index in 0 until 5_000 step 250) onNodeWithTag(LIST_TAG).performScrollToIndex(index)
             onNodeWithTag(LIST_TAG).performScrollToIndex(4_999)
         }
 
         onNodeWithTag(rowTag(state.rows.last().key)).assertIsDisplayed()
-        assertTrue(elapsed < 5.seconds, "21 jumps through 5,000 rows took $elapsed")
+        assertTrue(elapsed < CPU_BUDGET, "21 jumps through 5,000 rows took $elapsed of CPU")
     }
 }

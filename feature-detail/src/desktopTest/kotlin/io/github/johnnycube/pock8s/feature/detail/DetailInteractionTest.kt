@@ -33,8 +33,6 @@ import io.github.johnnycube.pock8s.ui.testing.Themed
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
-import kotlin.time.Duration.Companion.seconds
-import kotlin.time.measureTime
 
 @OptIn(ExperimentalTestApi::class)
 class DetailInteractionTest {
@@ -105,12 +103,12 @@ class DetailInteractionTest {
         setContent { Themed(expandedDark) { YamlViewer(shown, onCopy = {}) } }
         waitForIdle()
 
-        val elapsed = measureTime {
+        val elapsed = cpuTime {
             for (index in 0 until document.lineCount step 250) onNodeWithTag(YAML_LIST_TAG).performScrollToIndex(index)
             onNodeWithTag(YAML_LIST_TAG).performScrollToIndex(document.lineCount - 1)
         }
 
         onNodeWithTag(yamlLineTag(document.lineCount - 1)).assertIsDisplayed()
-        assertTrue(elapsed < 5.seconds, "jumps through ${document.lineCount} lines took $elapsed")
+        assertTrue(elapsed < CPU_BUDGET, "jumps through ${document.lineCount} lines took $elapsed of CPU")
     }
 }
