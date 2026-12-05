@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Pickers of the context chips. -->
+    <string name="picker_cluster">Cluster</string>
+    <string name="picker_namespace">Namespace</string>
+    <string name="picker_kind">Kind</string>
+    <string name="picker_search_cluster">Find a cluster</string>
+    <string name="picker_search_namespace">Find or type a namespace</string>
+    <string name="picker_search_kind">Find a kind</string>
+    <string name="picker_section_previous">Previous</string>
+    <string name="picker_section_favourites">Favourites</string>
+    <string name="picker_section_recents">Recent</string>
+    <string name="picker_section_all_clusters">All clusters</string>
+    <string name="picker_section_all_namespaces">Namespaces</string>
+    <string name="picker_section_all_kinds">Kinds</string>
+    <string name="picker_all_namespaces">All namespaces</string>
+    <string name="picker_use_namespace">Use namespace %1$s</string>
+    <string name="picker_favourite_add">Add %1$s to favourites</string>
+    <string name="picker_favourite_remove">Remove %1$s from favourites</string>
+    <string name="picker_selected">Current</string>
+    <string name="picker_loading">Asking the cluster</string>
+    <string name="picker_no_match">Nothing matches %1$s</string>
+    <string name="picker_not_allowed">You cannot list this kind</string>
+    <string name="picker_notice_namespaces_stale">The cluster is unreachable. These are the namespaces it listed last.</string>
+    <string name="picker_notice_namespaces_fallback">Your permissions do not allow listing namespaces. Pick a known one or type its name.</string>
+    <string name="picker_notice_rules_unknown">Your permissions could not be checked, so every kind is shown. The cluster decides.</string>
+    <string name="picker_notice_kinds_failed">The cluster did not say which kinds it serves. Try again when it is reachable.</string>
+    <string name="picker_failed_groups">Kinds of these API groups are missing: %1$s</string>
+    <plurals name="picker_restricted">
+        <item quantity="one">%1$d kind you cannot list</item>
+        <item quantity="other">%1$d kinds you cannot list</item>
+    </plurals>
+
+    <!-- Shell. -->
+    <string name="shell_back">Back</string>
+    <string name="shell_dismiss">Dismiss</string>
+    <string name="shell_notice_no_previous">There is no previous value yet.</string>
+    <string name="shell_notice_switch_failed">That value cannot be set. Check the name and try again.</string>
+    <string name="shell_activity_none">Nothing is running. Logs, terminals and port-forwards will show here.</string>
+    <string name="shell_activity">Activity</string>
+
+    <!-- Home. -->
+    <string name="home_title">Clusters</string>
+    <string name="home_empty_title">No clusters yet</string>
+    <string name="home_empty_body">Import a kubeconfig to add your clusters. Credentials stay in the vault on this device.</string>
+    <string name="home_import">Import a kubeconfig</string>
+    <string name="home_active">Active</string>
+    <string name="home_column_cluster">Cluster</string>
+    <string name="home_column_environment">Environment</string>
+    <string name="home_column_server">Server</string>
+    <string name="home_column_access">Access</string>
+    <string name="home_read_only">Read-only</string>
+    <string name="home_writable">Writable</string>
+    <string name="home_insecure">TLS not verified</string>
+
+    <!-- Screens that later tasks build. -->
+    <string name="pending_list">%1$s in %2$s</string>
+    <string name="pending_list_cluster_scoped">%1$s</string>
+    <string name="pending_events">Events</string>
+    <string name="pending_settings">Settings</string>
+    <string name="pending_import">Import a kubeconfig</string>
+    <string name="pending_clusters">Clusters</string>
+    <string name="pending_activity">Activity</string>
+    <string name="pending_body">This view is not built yet. The context above is live: switch cluster, namespace or kind and this pane follows.</string>
+
+    <!-- Lock screen. Shows nothing about clusters. -->
+    <string name="lock_title">pock8s is locked</string>
+    <string name="lock_body">Unlock with your fingerprint, face or device credential. Nothing about your clusters is shown until then.</string>
+    <string name="lock_unlock">Unlock</string>
+    <string name="lock_unlocking">Waiting for the system prompt</string>
+    <string name="lock_failed_cancelled">Unlock was cancelled. Try again when you are ready.</string>
+    <string name="lock_failed_invalidated">The device lock changed, so the vault key is gone. Add your credentials again after unlocking.</string>
+    <string name="lock_failed">Unlock failed. Try again.</string>
+</resources>
