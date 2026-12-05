@@ -1,0 +1,45 @@
+package io.github.johnnycube.pock8s.feature.detail
+
+import androidx.lifecycle.SavedStateHandle
+import io.github.johnnycube.pock8s.domain.usecase.browse.ResolveDrill
+import io.github.johnnycube.pock8s.domain.usecase.browse.SwitchNamespace
+import io.github.johnnycube.pock8s.domain.usecase.resource.GetObjectYaml
+import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveEvents
+import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveKinds
+import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveObject
+import io.github.johnnycube.pock8s.navigation.Navigator
+import io.github.johnnycube.pock8s.ui.time.ageTicker
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.Flow
+import kotlin.time.Clock
+import kotlin.time.Instant
+
+/**
+ * The use cases of the detail as one object, provided by the app graph like the shell's. The route's arguments, the
+ * shell's navigator and the ViewModel's saved state come per call.
+ */
+class DetailUseCases(
+    val observeObject: ObserveObject,
+    val observeEvents: ObserveEvents,
+    val getObjectYaml: GetObjectYaml,
+    val observeKinds: ObserveKinds,
+    val resolveDrill: ResolveDrill,
+    val switchNamespace: SwitchNamespace,
+) {
+    fun viewModel(
+        args: DetailArgs,
+        navigator: Navigator,
+        savedState: SavedStateHandle = SavedStateHandle(),
+        access: DetailAccess = DetailAccess.Unknown,
+        clock: Clock = Clock.System,
+        ages: Flow<Instant> = ageTicker(clock),
+        computation: CoroutineDispatcher = Dispatchers.Default,
+        scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+    ): DetailViewModel = DetailViewModel(
+        args, observeObject, observeEvents, getObjectYaml, observeKinds, resolveDrill, switchNamespace, navigator, access,
+        savedState, clock, ages, computation, scope,
+    )
+}

@@ -85,13 +85,14 @@ class ListHarness(val time: TestTime = TestTime()) {
         args: ResourceListArgs = ResourceListArgs(cluster, kind, scope),
         ages: Flow<Instant> = flowOf(time.now()),
         viewModelScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
-    ): ResourceListViewModel = ResourceListViewModel(
-        args = args,
+    ): ResourceListViewModel = ResourceListUseCases(
         observeResourceList = ObserveResourceList(sessions, time),
         observeListPrefs = ObserveListPrefs(store),
         saveListPrefs = SaveListPrefs(store),
         resolveDrill = ResolveDrill(sessions),
         switchNamespace = SwitchNamespace(store),
+    ).viewModel(
+        args = args,
         navigator = navigator,
         access = access,
         clock = time,

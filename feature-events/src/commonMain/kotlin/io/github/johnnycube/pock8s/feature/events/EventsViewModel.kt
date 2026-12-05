@@ -13,9 +13,9 @@ import io.github.johnnycube.pock8s.domain.model.KubeEvent
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.model.NavTarget
 import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveEvents
-import io.github.johnnycube.pock8s.feature.events.kit.ageTicker
 import io.github.johnnycube.pock8s.navigation.Navigator
 import io.github.johnnycube.pock8s.navigation.Route
+import io.github.johnnycube.pock8s.ui.time.ageTicker
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers

@@ -4,7 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import io.github.johnnycube.pock8s.feature.detail.kit.rememberCopyText
+import io.github.johnnycube.pock8s.ui.clipboard.rememberCopyText
 
 /**
  * The detail as the shell shows it: full screen with [onBack] on compact windows, or in the list's pane with

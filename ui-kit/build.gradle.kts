@@ -50,6 +50,7 @@ kotlin {
         commonTest.dependencies {
             implementation(kotlin("test"))
             implementation(libs.compose.ui.test)
+            implementation(libs.kotlinx.coroutines.test)
         }
         getByName("desktopTest").dependencies {
             implementation(project(":ui-testing"))

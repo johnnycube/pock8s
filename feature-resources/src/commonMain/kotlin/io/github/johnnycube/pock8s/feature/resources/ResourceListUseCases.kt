@@ -1,0 +1,41 @@
+package io.github.johnnycube.pock8s.feature.resources
+
+import io.github.johnnycube.pock8s.domain.usecase.browse.ObserveListPrefs
+import io.github.johnnycube.pock8s.domain.usecase.browse.ResolveDrill
+import io.github.johnnycube.pock8s.domain.usecase.browse.SaveListPrefs
+import io.github.johnnycube.pock8s.domain.usecase.browse.SwitchNamespace
+import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveResourceList
+import io.github.johnnycube.pock8s.navigation.Navigator
+import io.github.johnnycube.pock8s.ui.time.ageTicker
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.Flow
+import kotlin.time.Clock
+import kotlin.time.Instant
+
+/**
+ * The use cases of the list as one object, so the app graph provides them the way it provides the shell's, and a list
+ * per route is one call. The route's arguments and the shell's navigator are not in the graph; they come per call.
+ */
+class ResourceListUseCases(
+    val observeResourceList: ObserveResourceList,
+    val observeListPrefs: ObserveListPrefs,
+    val saveListPrefs: SaveListPrefs,
+    val resolveDrill: ResolveDrill,
+    val switchNamespace: SwitchNamespace,
+) {
+    fun viewModel(
+        args: ResourceListArgs,
+        navigator: Navigator,
+        access: ActionAccess = ActionAccess.Unknown,
+        clock: Clock = Clock.System,
+        ages: Flow<Instant> = ageTicker(clock),
+        computation: CoroutineDispatcher = Dispatchers.Default,
+        scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+    ): ResourceListViewModel = ResourceListViewModel(
+        args, observeResourceList, observeListPrefs, saveListPrefs, resolveDrill, switchNamespace, navigator, access,
+        clock, ages, computation, scope,
+    )
+}

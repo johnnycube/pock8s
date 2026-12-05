@@ -12,19 +12,20 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
-import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import io.github.johnnycube.pock8s.domain.model.EventType
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
+import io.github.johnnycube.pock8s.ui.testing.RecreationTester
+import io.github.johnnycube.pock8s.ui.testing.Themed
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
 @OptIn(ExperimentalTestApi::class)
 class EventsScreenTest {
     @Test
-    fun rowsAndChipsSendIntents() = runDesktopComposeUiTest(WindowSize.COMPACT.width, WindowSize.COMPACT.height) {
+    fun rowsAndChipsSendIntents() = uiTest(compactLight) {
         val intents = mutableListOf<EventsIntent>()
         val state = EventsFixtures.ready()
-        setContent { TestTheme(dark = false) { EventsScreen(state, onIntent = { intents += it }) } }
+        setContent { Themed(compactLight) { EventsScreen(state, onIntent = { intents += it }) } }
 
         onNodeWithTag(eventRowTag(state.rows.first().key)).performClick()
         onNodeWithText("Warnings (3)").performClick()
@@ -38,10 +39,10 @@ class EventsScreenTest {
 
     /** A live update above the viewport keeps what the user reads in place: rows are keyed. */
     @Test
-    fun liveUpdatesKeepTheScrollPosition() = runDesktopComposeUiTest(WindowSize.COMPACT.width, WindowSize.COMPACT.height) {
+    fun liveUpdatesKeepTheScrollPosition() = uiTest(compactLight) {
         val events = EventsHarness.many(300)
         var state by mutableStateOf(EventsFixtures.ready(events, grouped = false))
-        setContent { TestTheme(dark = false) { EventsScreen(state, onIntent = {}, listState = rememberLazyListState()) } }
+        setContent { Themed(compactLight) { EventsScreen(state, onIntent = {}, listState = rememberLazyListState()) } }
         onNodeWithTag(EVENTS_LIST_TAG).performScrollToIndex(120)
         val reading = state.rows[120].key
 
@@ -56,21 +57,21 @@ class EventsScreenTest {
     }
 
     @Test
-    fun scrollSurvivesRecreation() = runDesktopComposeUiTest(WindowSize.MEDIUM.width, WindowSize.MEDIUM.height) {
-        val restoration = SaveRestoreTester(this)
+    fun scrollSurvivesRecreation() = uiTest(mediumLight) {
+        val restoration = RecreationTester(this)
         val state = EventsFixtures.ready(EventsHarness.many(300), grouped = false)
-        restoration.setContent { TestTheme(dark = false) { EventsScreen(state, onIntent = {}, listState = rememberLazyListState()) } }
+        restoration.setContent { Themed(mediumLight) { EventsScreen(state, onIntent = {}, listState = rememberLazyListState()) } }
         onNodeWithTag(EVENTS_LIST_TAG).performScrollToIndex(200)
 
-        restoration.emulateSaveAndRestore()
+        restoration.recreate()
 
         onNodeWithTag(eventRowTag(state.rows[200].key)).assertIsDisplayed()
         assertEquals(0, onAllNodesWithTag(eventRowTag(state.rows[0].key)).fetchSemanticsNodes().size)
     }
 
     @Test
-    fun expandedShowsATable() = runDesktopComposeUiTest(WindowSize.EXPANDED.width, WindowSize.EXPANDED.height) {
-        setContent { TestTheme(dark = false) { EventsScreen(EventsFixtures.ready(), onIntent = {}) } }
+    fun expandedShowsATable() = uiTest(expandedLight) {
+        setContent { Themed(expandedLight) { EventsScreen(EventsFixtures.ready(), onIntent = {}) } }
         onNode(hasText("Last seen")).assertIsDisplayed()
         onNode(hasText("Readiness probe failed", substring = true)).assertIsDisplayed()
     }

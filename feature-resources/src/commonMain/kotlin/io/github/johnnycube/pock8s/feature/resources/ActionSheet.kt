@@ -1,31 +1,21 @@
 package io.github.johnnycube.pock8s.feature.resources
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -33,8 +23,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import io.github.johnnycube.pock8s.domain.status.HealthState
 import io.github.johnnycube.pock8s.feature.resources.generated.Res
 import io.github.johnnycube.pock8s.feature.resources.generated.action_copy_kubectl
 import io.github.johnnycube.pock8s.feature.resources.generated.action_copy_name
@@ -48,11 +39,14 @@ import io.github.johnnycube.pock8s.feature.resources.generated.action_scale
 import io.github.johnnycube.pock8s.feature.resources.generated.action_yaml
 import io.github.johnnycube.pock8s.feature.resources.generated.copy_command
 import io.github.johnnycube.pock8s.feature.resources.generated.details
-import io.github.johnnycube.pock8s.feature.resources.generated.sheet_close
-import io.github.johnnycube.pock8s.feature.resources.kit.HealthBadge
-import io.github.johnnycube.pock8s.feature.resources.kit.LayoutClass
-import io.github.johnnycube.pock8s.feature.resources.kit.UntrustedText
-import io.github.johnnycube.pock8s.feature.resources.kit.rememberCopyText
+import io.github.johnnycube.pock8s.feature.resources.generated.sheet_title
+import io.github.johnnycube.pock8s.ui.clipboard.rememberCopyText
+import io.github.johnnycube.pock8s.ui.layout.LayoutClass
+import io.github.johnnycube.pock8s.ui.overlay.Overlay
+import io.github.johnnycube.pock8s.ui.overlay.OverlayPlacement
+import io.github.johnnycube.pock8s.ui.status.StatusBadge
+import io.github.johnnycube.pock8s.ui.text.UntrustedText
+import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -66,17 +60,23 @@ internal const val ACTION_SHEET_TAG = "action-sheet"
  * at most 480dp, as the spec's sheets are.
  */
 @Composable
-internal fun BoxScope.ActionSheet(sheet: ActionSheetModel, layout: LayoutClass, onIntent: (ListIntent) -> Unit) {
+internal fun ActionSheet(sheet: ActionSheetModel, layout: LayoutClass, onIntent: (ListIntent) -> Unit) {
     val copy = rememberCopyText()
     val key = sheet.row.key
     val ref = sheet.row.ref
-    Box(
-        Modifier
-            .matchParentSize()
-            .background(Color.Black.copy(alpha = 0.32f))
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
-                onIntent(ListIntent.DismissActions)
-            }
+    // Sheets rise from the thumb on phones and small tablets; a row's actions are a centred dialog on wide windows,
+    // because a popover under the breadcrumb would sit far from the row it belongs to.
+    val placement = when (layout) {
+        LayoutClass.COMPACT -> OverlayPlacement.BOTTOM_SHEET
+        LayoutClass.MEDIUM -> OverlayPlacement.ANCHORED_SHEET
+        LayoutClass.EXPANDED -> OverlayPlacement.DIALOG
+    }
+    Overlay(
+        title = stringResource(Res.string.sheet_title),
+        placement = placement,
+        onDismiss = { onIntent(ListIntent.DismissActions) },
+        modifier = Modifier
+            .testTag(ACTION_SHEET_TAG)
             .onPreviewKeyEvent { event ->
                 if (event.key == Key.Escape) {
                     onIntent(ListIntent.DismissActions)
@@ -85,19 +85,9 @@ internal fun BoxScope.ActionSheet(sheet: ActionSheetModel, layout: LayoutClass, 
                     false
                 }
             },
-    )
-    val compact = layout == LayoutClass.COMPACT
-    Surface(
-        modifier = Modifier
-            .align(if (compact) Alignment.BottomCenter else Alignment.Center)
-            .then(if (compact) Modifier.fillMaxWidth() else Modifier.widthIn(max = 480.dp).fillMaxWidth())
-            .heightIn(max = 640.dp)
-            .testTag(ACTION_SHEET_TAG),
-        shape = if (compact) RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp) else RoundedCornerShape(28.dp),
-        tonalElevation = 6.dp,
-        shadowElevation = 6.dp,
+        heightFraction = 0.85f,
     ) {
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical = 12.dp)) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 12.dp)) {
             Row(
                 Modifier
                     .fillMaxWidth()
@@ -106,14 +96,14 @@ internal fun BoxScope.ActionSheet(sheet: ActionSheetModel, layout: LayoutClass, 
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f)) {
-                    UntrustedText(ref.label, style = MaterialTheme.typography.titleMedium.copy(fontFamily = FontFamily.Monospace))
+                    UntrustedText(ref.label, style = Pock8sTheme.type.mono)
                     UntrustedText(
                         listOfNotNull(ref.namespace, sheet.cluster).joinToString(" · "),
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = Pock8sTheme.colors.textMuted,
                     )
                 }
-                HealthBadge(sheet.row.health, sheet.row.reason, style = MaterialTheme.typography.bodySmall)
+                StatusBadge(sheet.row.health, reason = sheet.row.reason, style = MaterialTheme.typography.bodySmall)
             }
             HorizontalDivider(Modifier.padding(vertical = 4.dp))
             SheetItem(Res.string.details) { onIntent(ListIntent.Read(key, ReadAction.DETAILS)) }
@@ -133,9 +123,6 @@ internal fun BoxScope.ActionSheet(sheet: ActionSheetModel, layout: LayoutClass, 
             sheet.writes.filter { it.verb == WriteVerb.DELETE }.forEach {
                 HorizontalDivider(Modifier.padding(vertical = 4.dp))
                 WriteItem(it, copy)
-            }
-            TextButton(onClick = { onIntent(ListIntent.DismissActions) }, modifier = Modifier.align(Alignment.End).padding(end = 12.dp)) {
-                Text(stringResource(Res.string.sheet_close))
             }
         }
     }
@@ -171,7 +158,7 @@ private fun WriteItem(action: WriteActionModel, copy: (String) -> Unit) {
     val notInRelease = stringResource(Res.string.action_not_in_release)
     val missing = action.missingPermission?.let { stringResource(Res.string.action_missing_permission, it) }
     val reason = listOfNotNull(notInRelease, missing).joinToString(". ")
-    val disabledColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+    val disabledColor = Pock8sTheme.colors.text.copy(alpha = 0.38f)
     Row(
         Modifier
             .fillMaxWidth()
@@ -186,15 +173,20 @@ private fun WriteItem(action: WriteActionModel, copy: (String) -> Unit) {
             Text(
                 stringResource(action.verb.label()),
                 style = MaterialTheme.typography.bodyLarge,
-                color = if (action.verb == WriteVerb.DELETE) MaterialTheme.colorScheme.error.copy(alpha = 0.5f) else disabledColor,
+                color = if (action.verb == WriteVerb.DELETE) {
+                    Pock8sTheme.colors.status(HealthState.FAILED).copy(alpha = 0.5f)
+                } else {
+                    disabledColor
+                },
             )
-            Text(notInRelease, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(notInRelease, style = MaterialTheme.typography.bodySmall, color = Pock8sTheme.colors.textMuted)
             missing?.let {
                 UntrustedText(
                     it,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = Pock8sTheme.colors.textMuted,
                     maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }

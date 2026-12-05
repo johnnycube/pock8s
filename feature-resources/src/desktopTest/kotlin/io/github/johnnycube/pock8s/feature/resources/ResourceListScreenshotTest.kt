@@ -5,36 +5,38 @@ import io.github.johnnycube.pock8s.domain.model.ListFilter
 import io.github.johnnycube.pock8s.domain.model.ListPrefs
 import io.github.johnnycube.pock8s.domain.model.SortKey
 import io.github.johnnycube.pock8s.domain.model.SortOrder
+import io.github.johnnycube.pock8s.ui.testing.ScreenshotMatrix
+import io.github.johnnycube.pock8s.ui.testing.ScreenshotSize
 import kotlin.test.Test
 
 /** Every list state at compact, medium and expanded width in light and dark (CONTRIBUTING.md, testing rules). */
 class ResourceListScreenshotTest {
     @Test
-    fun podsWithoutPane() = screenshotMatrix("list_pods") { ListFixtures.Screen(ListFixtures.ready(), withPane = false) }
+    fun podsWithoutPane() = ScreenshotMatrix.capture("list-pods") { ListFixtures.Screen(ListFixtures.ready(), withPane = false) }
 
     @Test
-    fun podsWithDetailPane() = screenshotMatrix("list_pods_detail") { ListFixtures.Screen(ListFixtures.ready()) }
+    fun podsWithDetailPane() = ScreenshotMatrix.capture("list-pods-detail") { ListFixtures.Screen(ListFixtures.ready()) }
 
     @Test
-    fun deploymentsSortedByReadyWithSheet() = screenshotMatrix("list_sheet") {
+    fun deploymentsSortedByReadyWithSheet() = ScreenshotMatrix.capture("list-sheet") {
         ListFixtures.Screen(ListFixtures.withSheet(), withPane = false)
     }
 
     @Test
-    fun syncing() = screenshotMatrix("list_syncing") {
+    fun syncing() = ScreenshotMatrix.capture("list-syncing") {
         ListFixtures.Screen(ResourceListState(kindLabel = "pods", scope = ListFixtures.ready().scope), withPane = false)
     }
 
     @Test
-    fun empty() = screenshotMatrix("list_empty") { ListFixtures.Screen(ListFixtures.ready(Fixtures2.emptyPods), withPane = false) }
+    fun empty() = ScreenshotMatrix.capture("list-empty") { ListFixtures.Screen(ListFixtures.ready(Fixtures2.emptyPods), withPane = false) }
 
     @Test
-    fun filteredEmpty() = screenshotMatrix("list_filtered_empty") {
+    fun filteredEmpty() = ScreenshotMatrix.capture("list-filtered-empty") {
         ListFixtures.Screen(ListFixtures.ready(prefs = ListPrefs(text = ListFilter.Text("nothing-matches"))), withPane = false)
     }
 
     @Test
-    fun filteredWithCounterRow() = screenshotMatrix("list_filtered", sizes = listOf(WindowSize.COMPACT)) {
+    fun filteredWithCounterRow() = ScreenshotMatrix.capture("list-filtered", sizes = listOf(ScreenshotSize.COMPACT)) {
         ListFixtures.Screen(
             ListFixtures.ready(prefs = ListPrefs(
                 text = ListFilter.Text("api"),
@@ -45,10 +47,10 @@ class ResourceListScreenshotTest {
     }
 
     @Test
-    fun forbidden() = screenshotMatrix("list_forbidden") { ListFixtures.Screen(ListFixtures.forbidden(), withPane = false) }
+    fun forbidden() = ScreenshotMatrix.capture("list-forbidden") { ListFixtures.Screen(ListFixtures.forbidden(), withPane = false) }
 
     @Test
-    fun unreachableWithStaleRows() = screenshotMatrix("list_unreachable") {
+    fun unreachableWithStaleRows() = ScreenshotMatrix.capture("list-unreachable") {
         ListFixtures.Screen(
             ListFixtures.unreachable(),
             withPane = false,
@@ -56,7 +58,7 @@ class ResourceListScreenshotTest {
     }
 
     @Test
-    fun failed() = screenshotMatrix("list_failed", sizes = listOf(WindowSize.COMPACT, WindowSize.EXPANDED)) {
+    fun failed() = ScreenshotMatrix.capture("list-failed", sizes = listOf(ScreenshotSize.COMPACT, ScreenshotSize.EXPANDED)) {
         ListFixtures.Screen(
             ResourceListState(
                 kindLabel = "widgets",

@@ -4,7 +4,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performScrollToIndex
-import androidx.compose.ui.test.v2.runDesktopComposeUiTest
+import io.github.johnnycube.pock8s.ui.testing.Themed
 import kotlin.test.Test
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
@@ -17,9 +17,9 @@ import kotlin.time.measureTime
 @OptIn(ExperimentalTestApi::class)
 class ListPerformanceTest {
     @Test
-    fun fiveThousandRowsScrollWithinBudget() = runDesktopComposeUiTest(WindowSize.EXPANDED.width, WindowSize.EXPANDED.height) {
+    fun fiveThousandRowsScrollWithinBudget() = uiTest(expandedDark) {
         val state = ListFixtures.ready(ListHarness.manyPods(5_000))
-        setContent { TestTheme(dark = true) { ResourceListScreen(state, onIntent = {}) } }
+        setContent { Themed(expandedDark) { ResourceListScreen(state, onIntent = {}) } }
         waitForIdle()
 
         val elapsed = measureTime {

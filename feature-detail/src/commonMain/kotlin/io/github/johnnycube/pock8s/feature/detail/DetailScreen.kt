@@ -43,8 +43,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.johnnycube.pock8s.domain.model.DetailTab
 import io.github.johnnycube.pock8s.domain.model.EventType
@@ -122,19 +122,22 @@ import io.github.johnnycube.pock8s.feature.detail.generated.unreachable_banner
 import io.github.johnnycube.pock8s.feature.detail.generated.writes_note
 import io.github.johnnycube.pock8s.feature.detail.generated.yaml_failed
 import io.github.johnnycube.pock8s.feature.detail.generated.yaml_loading
-import io.github.johnnycube.pock8s.feature.detail.kit.HealthBadge
-import io.github.johnnycube.pock8s.feature.detail.kit.HealthGlyph
-import io.github.johnnycube.pock8s.feature.detail.kit.LayoutClass
-import io.github.johnnycube.pock8s.feature.detail.kit.UntrustedText
-import io.github.johnnycube.pock8s.feature.detail.kit.Untrusted
-import io.github.johnnycube.pock8s.feature.detail.kit.currentLayoutClass
-import io.github.johnnycube.pock8s.feature.detail.kit.failureText
-import io.github.johnnycube.pock8s.feature.detail.kit.formatAge
-import io.github.johnnycube.pock8s.feature.detail.kit.kubectl
-import io.github.johnnycube.pock8s.feature.detail.kit.missingPermission
 import io.github.johnnycube.pock8s.feature.detail.yaml.YamlViewer
 import io.github.johnnycube.pock8s.feature.detail.yaml.YamlViewerState
 import io.github.johnnycube.pock8s.feature.detail.yaml.rememberYamlViewerState
+import io.github.johnnycube.pock8s.ui.chips.IconAction
+import io.github.johnnycube.pock8s.ui.failure.failureText
+import io.github.johnnycube.pock8s.ui.failure.kubectl
+import io.github.johnnycube.pock8s.ui.failure.missingPermission
+import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
+import io.github.johnnycube.pock8s.ui.layout.LayoutClass
+import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
+import io.github.johnnycube.pock8s.ui.status.StatusBadge
+import io.github.johnnycube.pock8s.ui.status.StatusGlyph
+import io.github.johnnycube.pock8s.ui.status.statusWord
+import io.github.johnnycube.pock8s.ui.text.UntrustedText
+import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
+import io.github.johnnycube.pock8s.ui.time.formatAge
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
@@ -142,6 +145,9 @@ import kotlin.time.Instant
 
 const val DETAIL_TAG = "detail"
 internal const val OVERVIEW_TAG = "detail-overview"
+
+/** Cap for messages and condition texts: long enough for a real controller message, short enough for one row. */
+internal const val MESSAGE_LENGTH: Int = 4096
 
 /** The field trees' column, when the overview is wide enough to have two. */
 internal const val TREES_TAG = "detail-trees"
@@ -180,7 +186,7 @@ fun DetailScreen(
     onClose: (() -> Unit)? = null,
     view: DetailViewState = rememberDetailViewState(),
 ) {
-    val layout = currentLayoutClass()
+    val layout = LocalLayoutClass.current
     Column(modifier.fillMaxSize().testTag(DETAIL_TAG)) {
         Header(state, onBack, onClose)
         if (state.tabs.size > 1) {
@@ -219,17 +225,17 @@ private fun DetailTab.title(): StringResource = when (this) {
 @Composable
 private fun Header(state: DetailState, onBack: (() -> Unit)?, onClose: (() -> Unit)?) {
     Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (onBack != null) TextButton(onClick = onBack) { Text("‹ " + stringResource(Res.string.back)) } else Spacer(Modifier.width(12.dp))
+        if (onBack != null) IconAction(Pock8sIcons.Back, stringResource(Res.string.back), onBack) else Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             UntrustedText(state.ref.label, style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
             UntrustedText(
                 listOfNotNull(state.ref.namespace, state.cluster).joinToString(" · "),
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = Pock8sTheme.colors.textMuted,
             )
         }
-        state.overview?.let { HealthBadge(it.health, it.reason, style = MaterialTheme.typography.labelLarge) }
-        if (onClose != null) TextButton(onClick = onClose) { Text(stringResource(Res.string.close)) }
+        state.overview?.let { StatusBadge(it.health, reason = it.reason, style = MaterialTheme.typography.labelLarge) }
+        if (onClose != null) IconAction(Pock8sIcons.Close, stringResource(Res.string.close), onClose, tint = Pock8sTheme.colors.textMuted)
     }
 }
 
@@ -244,9 +250,9 @@ private fun PhaseBanner(state: DetailState, onIntent: (DetailIntent) -> Unit) {
         )
         else -> null
     } ?: return
-    Surface(color = MaterialTheme.colorScheme.errorContainer, modifier = Modifier.fillMaxWidth()) {
+    Surface(color = Pock8sTheme.colors.raised, modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            HealthGlyph(if (phase is DetailPhase.Deleted) HealthState.SUSPENDED else HealthState.UNKNOWN, size = 16.dp)
+            StatusGlyph(if (phase is DetailPhase.Deleted) HealthState.SUSPENDED else HealthState.UNKNOWN, size = 16.dp)
             Text(text, Modifier.weight(1f).padding(start = 8.dp), style = MaterialTheme.typography.bodySmall)
             if (phase is DetailPhase.Unreachable) {
                 TextButton(onClick = { onIntent(DetailIntent.Retry) }) { Text(stringResource(Res.string.retry)) }
@@ -265,9 +271,9 @@ private fun Unavailable(state: DetailState, onIntent: (DetailIntent) -> Unit, on
             }
             DetailPhase.Deleted -> Text(stringResource(Res.string.deleted_gone), style = MaterialTheme.typography.titleMedium)
             is DetailPhase.Forbidden -> {
-                HealthBadge(HealthState.SUSPENDED, stringResource(Res.string.forbidden_title), style = MaterialTheme.typography.titleMedium)
+                Headline(HealthState.SUSPENDED, stringResource(Res.string.forbidden_title))
                 Text(stringResource(Res.string.forbidden_counter, phase.failure.missingPermission()))
-                Text(phase.failure.kubectl(), fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
+                Text(phase.failure.kubectl(), style = Pock8sTheme.type.monoSmall)
                 OutlinedButton(onClick = { onCopy(phase.failure.kubectl()) }) { Text(stringResource(Res.string.copy_command)) }
             }
             is DetailPhase.Unreachable -> FailureBlock(
@@ -282,8 +288,14 @@ private fun Unavailable(state: DetailState, onIntent: (DetailIntent) -> Unit, on
 
 @Composable
 private fun FailureBlock(title: String, failure: KubeFailure, onIntent: (DetailIntent) -> Unit) {
-    HealthBadge(HealthState.FAILED, title, style = MaterialTheme.typography.titleMedium)
-    UntrustedText(failureText(failure), multiline = true, maxLength = Untrusted.LONG)
+    Headline(HealthState.FAILED, title)
+    UntrustedText(
+        failureText(failure),
+        allowLineBreaks = true,
+        maxLength = MESSAGE_LENGTH,
+        maxLines = Int.MAX_VALUE,
+        overflow = TextOverflow.Ellipsis,
+    )
     OutlinedButton(onClick = { onIntent(DetailIntent.Retry) }) { Text(stringResource(Res.string.retry)) }
 }
 
@@ -332,7 +344,7 @@ private fun Overview(
         if (overview.finalizers.isNotEmpty()) {
             section("finalizers", Res.string.section_finalizers)
             items(overview.finalizers, key = { "finalizer:$it" }) {
-                UntrustedText(it, style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace))
+                UntrustedText(it, style = Pock8sTheme.type.monoSmall)
             }
         }
     }
@@ -404,13 +416,13 @@ private fun SectionTitle(text: String) {
         text,
         modifier = Modifier.padding(top = 16.dp, bottom = 4.dp).semantics { heading() },
         style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.primary,
+        color = Pock8sTheme.colors.accent,
     )
 }
 
 @Composable
 private fun Muted(text: String) {
-    Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text(text, style = MaterialTheme.typography.bodyMedium, color = Pock8sTheme.colors.textMuted)
 }
 
 @Composable
@@ -424,8 +436,8 @@ private fun Toggle(text: String, open: Boolean, onToggle: () -> Unit) {
             .padding(top = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(if (open) "▾ " else "▸ ", color = MaterialTheme.colorScheme.primary)
-        Text(text, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+        Text(if (open) "▾ " else "▸ ", color = Pock8sTheme.colors.accent)
+        Text(text, style = MaterialTheme.typography.titleSmall, color = Pock8sTheme.colors.accent)
     }
 }
 
@@ -437,8 +449,9 @@ private fun KeyValue(key: String, value: String) {
             key,
             Modifier.weight(0.45f),
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = Pock8sTheme.colors.textMuted,
             maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
         )
         if (hidden) {
             HiddenValue(null, Modifier.weight(0.55f))
@@ -447,9 +460,10 @@ private fun KeyValue(key: String, value: String) {
                 value,
                 Modifier.weight(0.55f),
                 style = MaterialTheme.typography.bodySmall,
-                multiline = true,
+                allowLineBreaks = true,
                 maxLines = 4,
-                maxLength = Untrusted.LONG,
+                maxLength = MESSAGE_LENGTH,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -461,7 +475,7 @@ private fun HiddenValue(length: Int?, modifier: Modifier = Modifier) {
         "•••• " + if (length == null) stringResource(Res.string.hidden_value) else stringResource(Res.string.hidden_value_length, length),
         modifier = modifier,
         style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        color = Pock8sTheme.colors.textMuted,
     )
 }
 
@@ -487,23 +501,23 @@ private fun OwnerChain(owners: List<ObjectRef>, self: ObjectRef, onIntent: (Deta
     FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.Center) {
         owners.forEach { owner ->
             TextButton(onClick = { onIntent(DetailIntent.OpenOwner(owner)) }) { UntrustedText(owner.label) }
-            Text("›", Modifier.align(Alignment.CenterVertically), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("›", Modifier.align(Alignment.CenterVertically), color = Pock8sTheme.colors.textMuted)
         }
-        UntrustedText(self.label, Modifier.align(Alignment.CenterVertically), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        UntrustedText(self.label, Modifier.align(Alignment.CenterVertically), color = Pock8sTheme.colors.textMuted)
     }
 }
 
 @Composable
 private fun ConditionRow(condition: ConditionModel) {
     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        HealthGlyph(condition.health, size = 16.dp, description = null)
+        StatusGlyph(condition.health, size = 16.dp)
         Column(Modifier.weight(1f)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 UntrustedText(condition.type, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium))
                 UntrustedText(
                     condition.status,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = Pock8sTheme.colors.textMuted,
                 )
                 condition.reason?.let { UntrustedText(it, style = MaterialTheme.typography.bodyMedium) }
             }
@@ -511,10 +525,11 @@ private fun ConditionRow(condition: ConditionModel) {
                 UntrustedText(
                     it,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    multiline = true,
+                    color = Pock8sTheme.colors.textMuted,
+                    allowLineBreaks = true,
                     maxLines = 4,
-                    maxLength = Untrusted.LONG,
+                    maxLength = MESSAGE_LENGTH,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
@@ -523,7 +538,7 @@ private fun ConditionRow(condition: ConditionModel) {
 
 @Composable
 private fun TreeRow(line: TreeLine, collapsed: Boolean, toggle: (String) -> Unit, modifier: Modifier) {
-    val mono = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace)
+    val mono = Pock8sTheme.type.monoSmall
     val branch = line.value as? TreeValue.Branch
     val description = branch?.let { stringResource(if (collapsed) Res.string.expand else Res.string.collapse, line.key) }
     Row(
@@ -540,14 +555,14 @@ private fun TreeRow(line: TreeLine, collapsed: Boolean, toggle: (String) -> Unit
                 else -> "▾"
             },
             style = mono,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = Pock8sTheme.colors.textMuted,
         )
-        UntrustedText(line.key, style = mono, color = MaterialTheme.colorScheme.primary)
+        UntrustedText(line.key, style = mono, color = Pock8sTheme.colors.accent)
         when (val value = line.value) {
             is TreeValue.Branch -> Text(
                 pluralStringResource(if (value.list) Res.plurals.branch_list else Res.plurals.branch_map, value.size, value.size),
                 style = mono,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = Pock8sTheme.colors.textMuted,
             )
             is TreeValue.Hidden -> HiddenValue(value.length)
             is TreeValue.Scalar -> UntrustedText(
@@ -555,13 +570,14 @@ private fun TreeRow(line: TreeLine, collapsed: Boolean, toggle: (String) -> Unit
                 Modifier.weight(1f),
                 style = mono,
                 color = when (value.kind) {
-                    ScalarKind.TEXT -> MaterialTheme.colorScheme.onSurface
-                    ScalarKind.NUMBER -> MaterialTheme.colorScheme.secondary
-                    ScalarKind.BOOLEAN, ScalarKind.NULL -> MaterialTheme.colorScheme.error
+                    ScalarKind.TEXT -> Pock8sTheme.colors.text
+                    ScalarKind.NUMBER -> Pock8sTheme.colors.textMuted
+                    ScalarKind.BOOLEAN, ScalarKind.NULL -> Pock8sTheme.colors.status(HealthState.FAILED)
                 },
-                multiline = true,
+                allowLineBreaks = true,
                 maxLines = 6,
-                maxLength = Untrusted.LONG,
+                maxLength = MESSAGE_LENGTH,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -643,12 +659,12 @@ private fun ContainersTab(containers: List<ContainerModel>) {
                             ContainerKind.EPHEMERAL -> Muted(stringResource(Res.string.container_ephemeral))
                             ContainerKind.MAIN -> Unit
                         }
-                        HealthBadge(container.health, container.reason)
+                        StatusBadge(container.health, reason = container.reason)
                     }
                     container.image?.let {
                         UntrustedText(
                             it,
-                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                            style = Pock8sTheme.type.monoSmall,
                         )
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -675,7 +691,9 @@ private fun EventsTab(state: EventsTabState, now: Instant) {
         is EventsTabState.Failed -> return Box(Modifier.fillMaxSize().padding(24.dp)) {
             UntrustedText(
                 failureText(state.failure),
-                multiline = true,
+                allowLineBreaks = true,
+                maxLines = Int.MAX_VALUE,
+                overflow = TextOverflow.Ellipsis,
             )
         }
         is EventsTabState.Ready -> state.groups
@@ -683,7 +701,7 @@ private fun EventsTab(state: EventsTabState, now: Instant) {
     }
     Column(Modifier.fillMaxSize()) {
         if (state is EventsTabState.Unreachable) {
-            Surface(color = MaterialTheme.colorScheme.errorContainer, modifier = Modifier.fillMaxWidth()) {
+            Surface(color = Pock8sTheme.colors.raised, modifier = Modifier.fillMaxWidth()) {
                 Text(
                     stringResource(Res.string.events_unreachable, formatAge(state.since, now)),
                     Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
@@ -704,7 +722,7 @@ private fun EventsTab(state: EventsTabState, now: Instant) {
 private fun EventGroupRow(group: EventGroupModel, now: Instant) {
     val warning = group.type == EventType.WARNING
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        HealthGlyph(if (warning) HealthState.WARNING else HealthState.HEALTHY, size = 16.dp)
+        StatusGlyph(if (warning) HealthState.WARNING else HealthState.HEALTHY, size = 16.dp)
         Column(Modifier.weight(1f)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
@@ -727,9 +745,10 @@ private fun EventGroupRow(group: EventGroupModel, now: Instant) {
             UntrustedText(
                 group.message,
                 style = MaterialTheme.typography.bodySmall,
-                multiline = true,
+                allowLineBreaks = true,
                 maxLines = 3,
-                maxLength = Untrusted.LONG,
+                maxLength = MESSAGE_LENGTH,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -743,7 +762,7 @@ private fun YamlTab(state: YamlTabState, onIntent: (DetailIntent) -> Unit, onCop
         }
         is YamlTabState.Failed -> Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(Res.string.yaml_failed), style = MaterialTheme.typography.titleMedium)
-            UntrustedText(failureText(state.failure), multiline = true)
+            UntrustedText(failureText(state.failure), allowLineBreaks = true, maxLines = Int.MAX_VALUE, overflow = TextOverflow.Ellipsis)
             OutlinedButton(onClick = { onIntent(DetailIntent.ReloadYaml) }) { Text(stringResource(Res.string.retry)) }
         }
         is YamlTabState.Ready -> YamlViewer(
@@ -763,12 +782,29 @@ private fun MessageBar(message: DetailMessage, onIntent: (DetailIntent) -> Unit)
         DetailMessage.Copied -> stringResource(Res.string.copied)
         is DetailMessage.DrillFailed -> stringResource(Res.string.drill_failed, failureText(message.failure))
     }
-    Surface(color = MaterialTheme.colorScheme.inverseSurface, modifier = Modifier.fillMaxWidth().widthIn(max = 600.dp)) {
+    Surface(color = Pock8sTheme.colors.raised, modifier = Modifier.fillMaxWidth().widthIn(max = 600.dp)) {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(text, Modifier.weight(1f).semantics { contentDescription = text }, color = MaterialTheme.colorScheme.inverseOnSurface)
+            Text(text, Modifier.weight(1f).semantics { contentDescription = text }, color = Pock8sTheme.colors.text)
             TextButton(onClick = { onIntent(DetailIntent.DismissMessage) }) {
-                Text(stringResource(Res.string.dismiss), color = MaterialTheme.colorScheme.inversePrimary)
+                Text(stringResource(Res.string.dismiss), color = Pock8sTheme.colors.accent)
             }
         }
+    }
+}
+
+/**
+ * A state headline that wraps: `StatusBadge` keeps its words on one line, which cuts a long failure title on phones.
+ * The glyph is decorative; the status word is the spoken state, so the headline still never relies on colour.
+ */
+@Composable
+private fun Headline(state: HealthState, title: String) {
+    val word = statusWord(state)
+    Row(
+        Modifier.semantics(mergeDescendants = true) { stateDescription = word },
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        StatusGlyph(state, size = 20.dp)
+        Text(title, style = MaterialTheme.typography.titleMedium)
     }
 }

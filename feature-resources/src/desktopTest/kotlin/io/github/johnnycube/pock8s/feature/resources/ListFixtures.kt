@@ -11,12 +11,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
-import io.github.johnnycube.pock8s.domain.model.ResourceTable
-import io.github.johnnycube.pock8s.domain.model.RowView
 import io.github.johnnycube.pock8s.domain.model.ListPrefs
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
+import io.github.johnnycube.pock8s.domain.model.ResourceTable
+import io.github.johnnycube.pock8s.domain.model.RowView
 import io.github.johnnycube.pock8s.domain.status.HealthState
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
+import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import kotlin.time.Duration.Companion.minutes
 
 /** Display states built the way the ViewModel builds them, for screen tests that need no use cases. */
@@ -98,7 +99,7 @@ object ListFixtures {
     val stubDetail: DetailPane = { ref, _ ->
         Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(ref.label, style = MaterialTheme.typography.titleLarge.copy(fontFamily = FontFamily.Monospace))
-            Text("Detail pane (filled by the detail feature in the app)", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Detail pane (filled by the detail feature in the app)", color = Pock8sTheme.colors.textMuted)
         }
     }
 

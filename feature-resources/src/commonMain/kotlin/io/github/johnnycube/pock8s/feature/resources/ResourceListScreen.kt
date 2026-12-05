@@ -35,7 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
@@ -69,15 +69,16 @@ import io.github.johnnycube.pock8s.feature.resources.generated.sort_name
 import io.github.johnnycube.pock8s.feature.resources.generated.syncing
 import io.github.johnnycube.pock8s.feature.resources.generated.unreachable_banner
 import io.github.johnnycube.pock8s.feature.resources.generated.unreachable_title
-import io.github.johnnycube.pock8s.feature.resources.kit.HealthGlyph
-import io.github.johnnycube.pock8s.feature.resources.kit.LayoutClass
-import io.github.johnnycube.pock8s.feature.resources.kit.UntrustedText
-import io.github.johnnycube.pock8s.feature.resources.kit.currentLayoutClass
-import io.github.johnnycube.pock8s.feature.resources.kit.failureText
-import io.github.johnnycube.pock8s.feature.resources.kit.formatAge
-import io.github.johnnycube.pock8s.feature.resources.kit.kubectl
-import io.github.johnnycube.pock8s.feature.resources.kit.missingPermission
-import io.github.johnnycube.pock8s.feature.resources.kit.rememberCopyText
+import io.github.johnnycube.pock8s.ui.clipboard.rememberCopyText
+import io.github.johnnycube.pock8s.ui.failure.failureText
+import io.github.johnnycube.pock8s.ui.failure.kubectl
+import io.github.johnnycube.pock8s.ui.failure.missingPermission
+import io.github.johnnycube.pock8s.ui.layout.LayoutClass
+import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
+import io.github.johnnycube.pock8s.ui.status.StatusGlyph
+import io.github.johnnycube.pock8s.ui.text.UntrustedText
+import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
+import io.github.johnnycube.pock8s.ui.time.formatAge
 import org.jetbrains.compose.resources.stringResource
 
 internal const val LIST_TAG = "resource-list"
@@ -108,7 +109,7 @@ fun ResourceListScreen(
     listState: LazyListState = rememberLazyListState(),
     detailPane: DetailPane? = null,
 ) {
-    val layout = currentLayoutClass()
+    val layout = LocalLayoutClass.current
     val paneAvailable = detailPane != null && layout != LayoutClass.COMPACT
     val paneOpen = paneAvailable && selection != null
     val currentIntent by rememberUpdatedState(onIntent)
@@ -147,7 +148,7 @@ fun ResourceListScreen(
                             stringResource(Res.string.detail_placeholder),
                             modifier = Modifier.align(Alignment.Center).padding(24.dp),
                             style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = Pock8sTheme.colors.textMuted,
                         )
                     }
                 }
@@ -197,11 +198,22 @@ private fun ListPane(
             }
             is ListContent.Forbidden -> Forbidden(state.kindLabel, content.failure)
             is ListContent.UnreachableNoData -> StateBlock(HealthState.UNKNOWN, stringResource(Res.string.unreachable_title)) {
-                UntrustedText(failureText(content.cause), multiline = true)
+                UntrustedText(
+                    failureText(content.cause),
+                    allowLineBreaks = true,
+                    maxLines = Int.MAX_VALUE,
+                    overflow = TextOverflow.Ellipsis,
+                )
                 OutlinedButton(onClick = { onIntent(ListIntent.Retry) }) { Text(stringResource(Res.string.retry)) }
             }
             is ListContent.Failed -> StateBlock(HealthState.FAILED, stringResource(Res.string.failed_title, state.kindLabel)) {
-                UntrustedText(failureText(content.failure), multiline = true, maxLength = 1024)
+                UntrustedText(
+                    failureText(content.failure),
+                    allowLineBreaks = true,
+                    maxLength = 1024,
+                    maxLines = Int.MAX_VALUE,
+                    overflow = TextOverflow.Ellipsis,
+                )
                 OutlinedButton(onClick = { onIntent(ListIntent.Retry) }) { Text(stringResource(Res.string.retry)) }
             }
         }
@@ -224,7 +236,7 @@ private fun ListHeader(state: ResourceListState, onIntent: (ListIntent) -> Unit,
                 UntrustedText(
                     scopeLabel(state.scope),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = Pock8sTheme.colors.textMuted,
                 )
             }
             if (state.totalRows > 0) {
@@ -235,7 +247,7 @@ private fun ListHeader(state: ResourceListState, onIntent: (ListIntent) -> Unit,
                         stringResource(Res.string.row_count, state.rows.size)
                     },
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = Pock8sTheme.colors.textMuted,
                 )
             }
         }
@@ -324,7 +336,7 @@ private fun Rows(
                             stringResource(Res.string.hidden_by_filter, state.hiddenByFilter, state.kindLabel),
                             modifier = Modifier.weight(1f),
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = Pock8sTheme.colors.textMuted,
                         )
                         TextButton(onClick = { onIntent(ListIntent.ClearFilters) }) { Text(stringResource(Res.string.filter_clear)) }
                     }
@@ -337,11 +349,11 @@ private fun Rows(
 @Composable
 private fun Banner(state: HealthState, text: String) {
     Row(
-        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant).padding(horizontal = 16.dp, vertical = 6.dp),
+        Modifier.fillMaxWidth().background(Pock8sTheme.colors.raised).padding(horizontal = 16.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        HealthGlyph(state, size = 16.dp)
+        StatusGlyph(state, size = 16.dp)
         Text(text, style = MaterialTheme.typography.bodySmall)
     }
 }
@@ -370,13 +382,20 @@ private fun StateBlock(glyph: HealthState, title: String, extra: @Composable () 
 private fun Forbidden(kindLabel: String, failure: KubeFailure.Forbidden) {
     val copy = rememberCopyText()
     StateBlock(HealthState.WARNING, stringResource(Res.string.forbidden_title, kindLabel)) {
-        UntrustedText(stringResource(Res.string.forbidden_counter, failure.missingPermission()), multiline = true)
-        Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = MaterialTheme.shapes.small) {
+        UntrustedText(
+            stringResource(Res.string.forbidden_counter, failure.missingPermission()),
+            allowLineBreaks = true,
+            maxLines = Int.MAX_VALUE,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Surface(color = Pock8sTheme.colors.raised, shape = MaterialTheme.shapes.small) {
             UntrustedText(
                 failure.kubectl(),
                 modifier = Modifier.padding(8.dp),
-                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                multiline = true,
+                style = Pock8sTheme.type.monoSmall,
+                allowLineBreaks = true,
+                maxLines = Int.MAX_VALUE,
+                overflow = TextOverflow.Ellipsis,
             )
         }
         OutlinedButton(onClick = { copy(failure.kubectl()) }) { Text(stringResource(Res.string.copy_command)) }
@@ -387,8 +406,8 @@ private fun Forbidden(kindLabel: String, failure: KubeFailure.Forbidden) {
 private fun MessageBar(message: ListMessage, onIntent: (ListIntent) -> Unit, modifier: Modifier) {
     Surface(
         modifier.padding(16.dp).widthIn(max = 560.dp).fillMaxWidth(),
-        color = MaterialTheme.colorScheme.inverseSurface,
-        contentColor = MaterialTheme.colorScheme.inverseOnSurface,
+        color = Pock8sTheme.colors.raised,
+        contentColor = Pock8sTheme.colors.text,
         shape = MaterialTheme.shapes.small,
     ) {
         Row(Modifier.padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -396,13 +415,14 @@ private fun MessageBar(message: ListMessage, onIntent: (ListIntent) -> Unit, mod
                 is ListMessage.DrillFailed -> UntrustedText(
                     stringResource(Res.string.drill_failed, failureText(message.failure)),
                     modifier = Modifier.weight(1f).padding(vertical = 12.dp),
-                    multiline = true,
+                    allowLineBreaks = true,
                     maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 ListMessage.NameCopied -> Text(stringResource(Res.string.name_copied), Modifier.weight(1f).padding(vertical = 12.dp))
             }
             TextButton(onClick = { onIntent(ListIntent.DismissMessage) }) {
-                Text(stringResource(Res.string.dismiss), color = MaterialTheme.colorScheme.inversePrimary)
+                Text(stringResource(Res.string.dismiss), color = Pock8sTheme.colors.accent)
             }
         }
     }

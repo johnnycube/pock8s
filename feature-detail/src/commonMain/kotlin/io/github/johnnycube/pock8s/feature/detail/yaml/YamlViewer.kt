@@ -41,12 +41,13 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import io.github.johnnycube.pock8s.domain.status.HealthState
 import io.github.johnnycube.pock8s.feature.detail.generated.Res
 import io.github.johnnycube.pock8s.feature.detail.generated.yaml_collapse_all
 import io.github.johnnycube.pock8s.feature.detail.generated.yaml_copy
@@ -58,8 +59,8 @@ import io.github.johnnycube.pock8s.feature.detail.generated.yaml_next
 import io.github.johnnycube.pock8s.feature.detail.generated.yaml_no_matches
 import io.github.johnnycube.pock8s.feature.detail.generated.yaml_previous
 import io.github.johnnycube.pock8s.feature.detail.generated.yaml_search
-import io.github.johnnycube.pock8s.feature.detail.kit.Untrusted
-import io.github.johnnycube.pock8s.feature.detail.kit.untrustedEscapeStyle
+import io.github.johnnycube.pock8s.ui.text.UntrustedString
+import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import org.jetbrains.compose.resources.stringResource
 
 internal const val YAML_LIST_TAG = "yaml-lines"
@@ -102,21 +103,24 @@ fun rememberYamlViewerState(): YamlViewerState {
     return rememberSaveable(saver = YamlViewerState.saver(listState)) { YamlViewerState(emptySet(), "", 0, listState) }
 }
 
-/** Colours of the token kinds, from the theme so light and dark both read. */
+/**
+ * Colours of the token kinds. Keys carry the accent and values stay in the text colour, so the structure reads first;
+ * numbers, booleans and nulls borrow two status hues only as a tint, and every kind also differs in weight or style.
+ */
 @Composable
 private fun tokenStyles(): Map<YamlTokenKind, SpanStyle> {
-    val colors = MaterialTheme.colorScheme
+    val colors = Pock8sTheme.colors
     return remember(colors) {
         mapOf(
-            YamlTokenKind.KEY to SpanStyle(color = colors.primary),
-            YamlTokenKind.STRING to SpanStyle(color = colors.tertiary),
-            YamlTokenKind.NUMBER to SpanStyle(color = colors.secondary),
-            YamlTokenKind.BOOLEAN to SpanStyle(color = colors.error),
-            YamlTokenKind.NULL to SpanStyle(color = colors.error, fontStyle = FontStyle.Italic),
-            YamlTokenKind.COMMENT to SpanStyle(color = colors.onSurfaceVariant, fontStyle = FontStyle.Italic),
-            YamlTokenKind.PUNCTUATION to SpanStyle(color = colors.onSurfaceVariant),
-            YamlTokenKind.META to SpanStyle(color = colors.secondary, fontStyle = FontStyle.Italic),
-            YamlTokenKind.TEXT to SpanStyle(color = colors.onSurface),
+            YamlTokenKind.KEY to SpanStyle(color = colors.accent),
+            YamlTokenKind.STRING to SpanStyle(color = colors.text),
+            YamlTokenKind.NUMBER to SpanStyle(color = colors.status(HealthState.PROGRESSING)),
+            YamlTokenKind.BOOLEAN to SpanStyle(color = colors.status(HealthState.WARNING), fontWeight = FontWeight.SemiBold),
+            YamlTokenKind.NULL to SpanStyle(color = colors.status(HealthState.WARNING), fontStyle = FontStyle.Italic),
+            YamlTokenKind.COMMENT to SpanStyle(color = colors.textMuted, fontStyle = FontStyle.Italic),
+            YamlTokenKind.PUNCTUATION to SpanStyle(color = colors.textMuted),
+            YamlTokenKind.META to SpanStyle(color = colors.textMuted, fontStyle = FontStyle.Italic),
+            YamlTokenKind.TEXT to SpanStyle(color = colors.text),
         )
     }
 }
@@ -135,12 +139,15 @@ fun YamlViewer(
     state: YamlViewerState = rememberYamlViewerState(),
 ) {
     val styles = tokenStyles()
-    val escape = untrustedEscapeStyle()
+    val escape = Pock8sTheme.type.monoSmall.toSpanStyle().copy(
+        color = Pock8sTheme.colors.textMuted,
+        background = Pock8sTheme.colors.escapeBackground,
+    )
     val matches = remember(document, state.query) { document.search(state.query) }
     val visible = remember(document, state.collapsed) { document.visibleLines(state.collapsed) }
     val currentLine = matches.getOrNull(state.current)?.line
     val gutterDigits = document.lineCount.toString().length
-    val highlight = MaterialTheme.colorScheme.secondaryContainer
+    val highlight = MaterialTheme.colorScheme.primaryContainer
 
     LaunchedEffect(currentLine, visible) {
         val line = currentLine ?: return@LaunchedEffect
@@ -190,14 +197,14 @@ fun YamlViewer(
                 stringResource(Res.string.yaml_lines, document.lineCount),
                 modifier = Modifier.weight(1f).padding(start = 4.dp),
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = Pock8sTheme.colors.textMuted,
             )
             TextButton(onClick = { state.collapsed = document.foldStarts() }) { Text(stringResource(Res.string.yaml_collapse_all)) }
             TextButton(onClick = { state.collapsed = emptySet() }) { Text(stringResource(Res.string.yaml_expand_all)) }
             TextButton(onClick = onCopy) { Text(stringResource(Res.string.yaml_copy)) }
         }
         HorizontalDivider()
-        val lineStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace)
+        val lineStyle = Pock8sTheme.type.monoSmall
         LazyColumn(Modifier.fillMaxSize().testTag(YAML_LIST_TAG), state = state.listState) {
             items(count = visible.size, key = { visible[it] }, contentType = { "line" }) { position ->
                 val line = visible[position]
@@ -235,7 +242,7 @@ private fun YamlLineRow(
     onToggle: (() -> Unit)?,
     modifier: Modifier,
 ) {
-    val gutter = MaterialTheme.colorScheme.onSurfaceVariant
+    val gutter = Pock8sTheme.colors.textMuted
     Row(
         modifier
             .fillMaxWidth()
@@ -260,32 +267,36 @@ private fun YamlLineRow(
     }
 }
 
-/** Highlights one line from its tokens, escaping each span as untrusted text and isolating the line as a whole. */
+/**
+ * Highlights one line from its tokens. Each span goes through [UntrustedString], so control, bidi and zero-width
+ * characters show as `⟨U+XXXX⟩` in [escape] style, as everywhere else in the app; the line as a whole is isolated
+ * (FSI ... PDI), so right-to-left text in it cannot reorder the gutter.
+ */
 internal fun render(line: YamlLine, styles: Map<YamlTokenKind, SpanStyle>, escape: SpanStyle): AnnotatedString = buildAnnotatedString {
-    append(Untrusted.FSI)
+    append(FIRST_STRONG_ISOLATE)
     val text = line.text
     val limit = minOf(text.length, MAX_LINE)
     var position = 0
     for (token in line.tokens) {
         if (token.start >= limit) break
-        if (token.start > position) append(Untrusted.escape(
-            text.substring(position, token.start),
-            isolate = false,
-            maxLength = MAX_LINE,
-            escapeStyle = escape,
-        ))
+        if (token.start > position) appendUntrusted(text.substring(position, token.start), escape)
         val end = minOf(token.end, limit)
-        withStyle(styles.getValue(token.kind)) {
-            append(Untrusted.escape(text.substring(token.start, end), isolate = false, maxLength = MAX_LINE, escapeStyle = escape))
-        }
+        withStyle(styles.getValue(token.kind)) { appendUntrusted(text.substring(token.start, end), escape) }
         position = end
     }
-    if (position < limit) append(Untrusted.escape(
-        text.substring(position, limit),
-        isolate = false,
-        maxLength = MAX_LINE,
-        escapeStyle = escape,
-    ))
+    if (position < limit) appendUntrusted(text.substring(position, limit), escape)
     if (limit < text.length) withStyle(escape) { append(" … +${text.length - limit}") }
-    append(Untrusted.PDI)
+    append(POP_DIRECTIONAL_ISOLATE)
 }
+
+private fun AnnotatedString.Builder.appendUntrusted(raw: String, escape: SpanStyle) {
+    UntrustedString.of(raw, maxLength = MAX_LINE).segments.forEach { segment ->
+        when (segment) {
+            is UntrustedString.Segment.Plain -> append(segment.text)
+            is UntrustedString.Segment.Escaped -> withStyle(escape) { append("⟨${segment.label}⟩") }
+        }
+    }
+}
+
+private const val FIRST_STRONG_ISOLATE = '\u2068'
+private const val POP_DIRECTIONAL_ISOLATE = '\u2069'

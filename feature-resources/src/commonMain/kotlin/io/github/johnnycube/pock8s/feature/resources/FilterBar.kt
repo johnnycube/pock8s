@@ -36,7 +36,7 @@ import io.github.johnnycube.pock8s.feature.resources.generated.filter_route_chip
 import io.github.johnnycube.pock8s.feature.resources.generated.filter_text_chip
 import io.github.johnnycube.pock8s.feature.resources.generated.filter_text_chip_inverse
 import io.github.johnnycube.pock8s.feature.resources.generated.filter_warnings
-import io.github.johnnycube.pock8s.feature.resources.kit.UntrustedText
+import io.github.johnnycube.pock8s.ui.text.UntrustedText
 import org.jetbrains.compose.resources.stringResource
 
 internal const val FILTER_FIELD_TAG = "list-filter"

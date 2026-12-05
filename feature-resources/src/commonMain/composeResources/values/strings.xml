@@ -1,4 +1,5 @@
 <resources>
+    <string name="sheet_title">Actions</string>
     <string name="list_title">%1$s</string>
     <string name="scope_all">all namespaces</string>
     <string name="scope_cluster">cluster</string>
@@ -60,6 +61,5 @@
     <string name="action_delete">Delete</string>
     <string name="action_not_in_release">Not in this release (read-only)</string>
     <string name="action_missing_permission">Also %1$s</string>
-    <string name="sheet_close">Close actions</string>
     <string name="detail_placeholder">Select an object to see its details here.</string>
 </resources>

@@ -78,14 +78,15 @@ class DetailHarness(val time: TestTime = TestTime()) {
         access: DetailAccess = DetailAccess.Unknown,
         savedState: SavedStateHandle = SavedStateHandle(),
         scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
-    ): DetailViewModel = DetailViewModel(
-        args = args,
+    ): DetailViewModel = DetailUseCases(
         observeObject = ObserveObject(sessions, time),
         observeEvents = ObserveEvents(sessions, time),
         getObjectYaml = GetObjectYaml(sessions),
         observeKinds = ObserveKinds(sessions),
         resolveDrill = ResolveDrill(sessions),
         switchNamespace = SwitchNamespace(store),
+    ).viewModel(
+        args = args,
         navigator = navigator,
         access = access,
         savedState = savedState,

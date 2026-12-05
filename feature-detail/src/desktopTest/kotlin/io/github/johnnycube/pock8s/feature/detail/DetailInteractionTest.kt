@@ -21,14 +21,15 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
-import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import io.github.johnnycube.pock8s.domain.model.DetailTab
 import io.github.johnnycube.pock8s.feature.detail.yaml.YAML_LIST_TAG
 import io.github.johnnycube.pock8s.feature.detail.yaml.YAML_SEARCH_TAG
+import io.github.johnnycube.pock8s.feature.detail.yaml.YamlDocument
 import io.github.johnnycube.pock8s.feature.detail.yaml.YamlSamples
 import io.github.johnnycube.pock8s.feature.detail.yaml.YamlViewer
-import io.github.johnnycube.pock8s.feature.detail.yaml.YamlDocument
 import io.github.johnnycube.pock8s.feature.detail.yaml.yamlLineTag
+import io.github.johnnycube.pock8s.ui.testing.ScreenshotSize
+import io.github.johnnycube.pock8s.ui.testing.Themed
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -43,8 +44,8 @@ class DetailInteractionTest {
 
     /** Product rule: forbidden actions stay visible and disabled, and say why. */
     @Test
-    fun writeActionsAreVisibleDisabledAndSayWhy() = runDesktopComposeUiTest(WindowSize.COMPACT.width, WindowSize.COMPACT.height) {
-        setContent { TestTheme(dark = false) { DetailFixtures.Screen(DetailFixtures.deploymentOverview(), WindowSize.COMPACT) } }
+    fun writeActionsAreVisibleDisabledAndSayWhy() = uiTest(compactLight) {
+        setContent { Themed(compactLight) { DetailFixtures.Screen(DetailFixtures.deploymentOverview(), ScreenshotSize.COMPACT) } }
 
         val delete = onNode(hasText("Delete") and hasAnyAncestor(hasTestTag(WRITE_ACTIONS_TAG)))
         delete.assertIsDisplayed().assertIsNotEnabled()
@@ -54,9 +55,9 @@ class DetailInteractionTest {
     }
 
     @Test
-    fun tabsSendIntentsAndOwnersOpenTheirDetail() = runDesktopComposeUiTest(WindowSize.MEDIUM.width, WindowSize.MEDIUM.height) {
+    fun tabsSendIntentsAndOwnersOpenTheirDetail() = uiTest(mediumLight) {
         val intents = mutableListOf<DetailIntent>()
-        setContent { TestTheme(dark = false) { DetailFixtures.Screen(DetailFixtures.podOverview(), WindowSize.MEDIUM) { intents += it } } }
+        setContent { Themed(mediumLight) { DetailFixtures.Screen(DetailFixtures.podOverview(), ScreenshotSize.MEDIUM) { intents += it } } }
 
         onNode(hasText("Containers") and hasClickAction() and !hasAnyAncestor(hasTestTag(OVERVIEW_TAG))).performClick()
         onNodeWithText("deployment/api", substring = true).performClick()
@@ -68,8 +69,8 @@ class DetailInteractionTest {
     }
 
     @Test
-    fun treeBranchesFold() = runDesktopComposeUiTest(WindowSize.COMPACT.width, WindowSize.COMPACT.height) {
-        setContent { TestTheme(dark = false) { DetailFixtures.Screen(DetailFixtures.deploymentOverview(), WindowSize.COMPACT) } }
+    fun treeBranchesFold() = uiTest(compactLight) {
+        setContent { Themed(compactLight) { DetailFixtures.Screen(DetailFixtures.deploymentOverview(), ScreenshotSize.COMPACT) } }
         val selector = treeLineTag("spec.selector.matchLabels")
         val label = treeLineTag("spec.selector.matchLabels.app")
 
@@ -81,9 +82,9 @@ class DetailInteractionTest {
     }
 
     @Test
-    fun yamlSearchRevealsAHitInsideAClosedFold() = runDesktopComposeUiTest(WindowSize.MEDIUM.width, WindowSize.MEDIUM.height) {
+    fun yamlSearchRevealsAHitInsideAClosedFold() = uiTest(mediumLight) {
         val document = YamlDocument.parse(YamlSamples.deployment)
-        setContent { TestTheme(dark = false) { YamlViewer(document, onCopy = {}) } }
+        setContent { Themed(mediumLight) { YamlViewer(document, onCopy = {}) } }
         val spec = document.lines.indexOfFirst { it.text == "spec:" }
         val port = document.lines.indexOfFirst { it.text.contains("--port=8080") }
 
@@ -98,10 +99,10 @@ class DetailInteractionTest {
 
     /** M3-7: a 5,000-line object scrolls through without work proportional to its length. */
     @Test
-    fun fiveThousandLineYamlScrollsWithinBudget() = runDesktopComposeUiTest(WindowSize.EXPANDED.width, WindowSize.EXPANDED.height) {
+    fun fiveThousandLineYamlScrollsWithinBudget() = uiTest(expandedDark) {
         val document = YamlDocument.parse(YamlSamples.large(5_000))
         var shown by mutableStateOf(document)
-        setContent { TestTheme(dark = true) { YamlViewer(shown, onCopy = {}) } }
+        setContent { Themed(expandedDark) { YamlViewer(shown, onCopy = {}) } }
         waitForIdle()
 
         val elapsed = measureTime {

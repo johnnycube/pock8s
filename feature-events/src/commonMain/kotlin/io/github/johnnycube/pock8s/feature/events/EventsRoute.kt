@@ -5,7 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import io.github.johnnycube.pock8s.feature.events.kit.rememberCopyText
+import io.github.johnnycube.pock8s.ui.clipboard.rememberCopyText
 
 /** The stream as the shell shows it. Scroll is saved here; the toggles in the ViewModel's saved state. */
 @Composable

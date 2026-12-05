@@ -19,9 +19,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -44,11 +44,11 @@ import io.github.johnnycube.pock8s.feature.resources.generated.header_status
 import io.github.johnnycube.pock8s.feature.resources.generated.sort_ascending
 import io.github.johnnycube.pock8s.feature.resources.generated.sort_descending
 import io.github.johnnycube.pock8s.feature.resources.generated.sort_not_sorted
-import io.github.johnnycube.pock8s.feature.resources.kit.HealthBadge
-import io.github.johnnycube.pock8s.feature.resources.kit.HealthGlyph
-import io.github.johnnycube.pock8s.feature.resources.kit.UntrustedText
-import io.github.johnnycube.pock8s.feature.resources.kit.defaultWord
-import io.github.johnnycube.pock8s.feature.resources.kit.healthColor
+import io.github.johnnycube.pock8s.ui.status.StatusBadge
+import io.github.johnnycube.pock8s.ui.status.StatusGlyph
+import io.github.johnnycube.pock8s.ui.status.statusWord
+import io.github.johnnycube.pock8s.ui.text.UntrustedText
+import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -89,14 +89,14 @@ internal fun TwoLineRow(row: RowModel, drills: Boolean, selected: Boolean, callb
         modifier = modifier.testTag(rowTag(row.key)),
     ) {
         Spacer(Modifier.width(12.dp))
-        HealthGlyph(row.health)
+        StatusGlyph(row.health)
         Spacer(Modifier.width(8.dp))
         Column(Modifier.weight(1f).padding(end = 8.dp), verticalArrangement = Arrangement.Center) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 UntrustedText(
                     row.ref.name,
                     modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace),
+                    style = Pock8sTheme.type.mono,
                 )
                 row.primary?.let {
                     Spacer(Modifier.width(8.dp))
@@ -105,15 +105,15 @@ internal fun TwoLineRow(row: RowModel, drills: Boolean, selected: Boolean, callb
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 UntrustedText(
-                    row.reason ?: stringResource(row.health.defaultWord()),
+                    row.reason ?: statusWord(row.health),
                     style = MaterialTheme.typography.bodySmall,
-                    color = healthColor(row.health),
+                    color = Pock8sTheme.colors.status(row.health),
                 )
                 if (row.secondary.isNotEmpty()) {
                     UntrustedText(
                         row.secondary.joinToString(prefix = " · ", separator = " · "),
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = Pock8sTheme.colors.textMuted,
                     )
                 }
             }
@@ -192,7 +192,7 @@ private fun RowScope.HeaderCell(
         UntrustedText(
             name + arrow,
             style = MaterialTheme.typography.labelLarge,
-            color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            color = if (active) Pock8sTheme.colors.accent else Pock8sTheme.colors.textMuted,
         )
     }
 }
@@ -222,9 +222,9 @@ internal fun TableRow(
         modifier = modifier.testTag(rowTag(row.key)),
     ) {
         Spacer(Modifier.width(12.dp))
-        HealthBadge(
+        StatusBadge(
             row.health,
-            row.reason,
+            reason = row.reason,
             modifier = Modifier.weight(StatusWeight).padding(horizontal = 6.dp),
             style = MaterialTheme.typography.bodySmall,
         )
@@ -238,7 +238,7 @@ internal fun TableRow(
                 UntrustedText(
                     if (isName) row.ref.name else row.cells.getOrElse(index) { "" },
                     style = if (isName) {
-                        MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace)
+                        Pock8sTheme.type.mono
                     } else {
                         MaterialTheme.typography.bodyMedium
                     },
@@ -251,7 +251,8 @@ internal fun TableRow(
 /** A status glyph that stands alone, for headers of states. Spoken as the state's word. */
 @Composable
 internal fun StateGlyph(state: HealthState) {
-    HealthGlyph(state, size = 32.dp, description = stringResource(state.defaultWord()))
+    val word = statusWord(state)
+    StatusGlyph(state, Modifier.semantics { contentDescription = word }, size = 32.dp)
 }
 
 /** Centred text block for empty, syncing and failure states. */

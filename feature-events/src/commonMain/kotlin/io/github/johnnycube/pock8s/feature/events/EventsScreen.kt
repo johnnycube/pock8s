@@ -24,11 +24,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.johnnycube.pock8s.domain.model.EventType
@@ -65,16 +67,17 @@ import io.github.johnnycube.pock8s.feature.events.generated.type_warning
 import io.github.johnnycube.pock8s.feature.events.generated.unreachable_banner
 import io.github.johnnycube.pock8s.feature.events.generated.unreachable_title
 import io.github.johnnycube.pock8s.feature.events.generated.warnings_only
-import io.github.johnnycube.pock8s.feature.events.kit.HealthBadge
-import io.github.johnnycube.pock8s.feature.events.kit.HealthGlyph
-import io.github.johnnycube.pock8s.feature.events.kit.LayoutClass
-import io.github.johnnycube.pock8s.feature.events.kit.Untrusted
-import io.github.johnnycube.pock8s.feature.events.kit.UntrustedText
-import io.github.johnnycube.pock8s.feature.events.kit.currentLayoutClass
-import io.github.johnnycube.pock8s.feature.events.kit.failureText
-import io.github.johnnycube.pock8s.feature.events.kit.formatAge
-import io.github.johnnycube.pock8s.feature.events.kit.kubectl
-import io.github.johnnycube.pock8s.feature.events.kit.missingPermission
+import io.github.johnnycube.pock8s.ui.failure.failureText
+import io.github.johnnycube.pock8s.ui.failure.kubectl
+import io.github.johnnycube.pock8s.ui.failure.missingPermission
+import io.github.johnnycube.pock8s.ui.layout.LayoutClass
+import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
+import io.github.johnnycube.pock8s.ui.status.StatusBadge
+import io.github.johnnycube.pock8s.ui.status.StatusGlyph
+import io.github.johnnycube.pock8s.ui.status.statusWord
+import io.github.johnnycube.pock8s.ui.text.UntrustedText
+import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
+import io.github.johnnycube.pock8s.ui.time.formatAge
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import kotlin.time.Instant
@@ -82,6 +85,9 @@ import kotlin.time.Instant
 const val EVENTS_LIST_TAG = "events-list"
 
 internal fun eventRowTag(key: String): String = "event:$key"
+
+/** Cap for messages and condition texts: long enough for a real controller message, short enough for one row. */
+internal const val MESSAGE_LENGTH: Int = 4096
 
 /**
  * The event stream (backlog M3-6). Stateless: [state] in, [onIntent] out. Compact and medium windows show two-line
@@ -96,15 +102,15 @@ fun EventsScreen(
     onCopy: (String) -> Unit = {},
     listState: LazyListState = rememberLazyListState(),
 ) {
-    val layout = currentLayoutClass()
+    val layout = LocalLayoutClass.current
     val horizontal = if (layout == LayoutClass.COMPACT) 16.dp else 24.dp
     Column(modifier.fillMaxSize()) {
         Header(state, onIntent, horizontal)
         val phase = state.phase
         if (phase is EventsPhase.Unreachable && state.content == EventsContent.Rows) {
-            Surface(color = MaterialTheme.colorScheme.errorContainer, modifier = Modifier.fillMaxWidth()) {
+            Surface(color = Pock8sTheme.colors.raised, modifier = Modifier.fillMaxWidth()) {
                 Row(Modifier.padding(horizontal = horizontal, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    HealthGlyph(HealthState.UNKNOWN, size = 16.dp)
+                    StatusGlyph(HealthState.UNKNOWN, size = 16.dp)
                     Text(
                         stringResource(Res.string.unreachable_banner, formatAge(phase.since, state.now)),
                         Modifier.weight(1f).padding(start = 8.dp),
@@ -129,13 +135,9 @@ fun EventsScreen(
             EventsContent.Forbidden -> {
                 val failure = (phase as EventsPhase.Forbidden).failure
                 Column(Modifier.padding(horizontal = horizontal, vertical = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    HealthBadge(
-                        HealthState.SUSPENDED,
-                        stringResource(Res.string.forbidden_title),
-                        style = MaterialTheme.typography.titleMedium,
-                    )
+                    Headline(HealthState.SUSPENDED, stringResource(Res.string.forbidden_title))
                     Text(stringResource(Res.string.forbidden_counter, failure.missingPermission()))
-                    Text(failure.kubectl(), fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
+                    Text(failure.kubectl(), style = Pock8sTheme.type.monoSmall)
                     OutlinedButton(onClick = { onCopy(failure.kubectl()) }) { Text(stringResource(Res.string.copy_command)) }
                 }
             }
@@ -173,13 +175,13 @@ private fun Header(state: EventsScreenState, onIntent: (EventsIntent) -> Unit, h
                 "  $scope · ${state.cluster}",
                 Modifier.weight(1f),
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = Pock8sTheme.colors.textMuted,
             )
             if (state.content == EventsContent.Rows) {
                 Text(
                     pluralStringResource(Res.plurals.shown, state.rows.size, state.rows.size),
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = Pock8sTheme.colors.textMuted,
                 )
             }
         }
@@ -188,7 +190,7 @@ private fun Header(state: EventsScreenState, onIntent: (EventsIntent) -> Unit, h
                 selected = state.warningsOnly,
                 onClick = { onIntent(EventsIntent.ToggleWarnings) },
                 label = { Text(stringResource(Res.string.warnings_only, state.warnings)) },
-                leadingIcon = { HealthGlyph(HealthState.WARNING, size = 16.dp) },
+                leadingIcon = { StatusGlyph(HealthState.WARNING, size = 16.dp) },
             )
             FilterChip(
                 selected = state.grouped,
@@ -201,14 +203,20 @@ private fun Header(state: EventsScreenState, onIntent: (EventsIntent) -> Unit, h
 
 @Composable
 private fun Message(text: String, horizontal: Dp) {
-    Text(text, Modifier.padding(horizontal = horizontal, vertical = 24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text(text, Modifier.padding(horizontal = horizontal, vertical = 24.dp), color = Pock8sTheme.colors.textMuted)
 }
 
 @Composable
 private fun Failure(title: String, failure: KubeFailure, onIntent: (EventsIntent) -> Unit, horizontal: Dp) {
     Column(Modifier.padding(horizontal = horizontal, vertical = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        HealthBadge(HealthState.FAILED, title, style = MaterialTheme.typography.titleMedium)
-        UntrustedText(failureText(failure), multiline = true, maxLength = Untrusted.LONG)
+        Headline(HealthState.FAILED, title)
+        UntrustedText(
+            failureText(failure),
+            allowLineBreaks = true,
+            maxLength = MESSAGE_LENGTH,
+            maxLines = Int.MAX_VALUE,
+            overflow = TextOverflow.Ellipsis,
+        )
         OutlinedButton(onClick = { onIntent(EventsIntent.Retry) }) { Text(stringResource(Res.string.retry)) }
     }
 }
@@ -262,7 +270,8 @@ private fun TwoLineRow(row: EventRow, now: Instant, modifier: Modifier, horizont
         modifier.heightIn(min = 64.dp).padding(horizontal = horizontal, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        HealthGlyph(row.type.health(), size = 20.dp, description = row.type.word())
+        val word = row.type.word()
+        StatusGlyph(row.type.health(), Modifier.semantics { contentDescription = word }, size = 20.dp)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 UntrustedText(
@@ -271,15 +280,16 @@ private fun TwoLineRow(row: EventRow, now: Instant, modifier: Modifier, horizont
                     style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
                 )
                 if (row.count > 1) Text(stringResource(Res.string.count, row.count), style = MaterialTheme.typography.labelMedium)
-                Text(lastSeen(row, now), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(lastSeen(row, now), style = MaterialTheme.typography.labelMedium, color = Pock8sTheme.colors.textMuted)
             }
-            UntrustedText(row.involved.label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+            UntrustedText(row.involved.label, style = MaterialTheme.typography.bodySmall, color = Pock8sTheme.colors.accent)
             UntrustedText(
                 row.message,
                 style = MaterialTheme.typography.bodySmall,
-                multiline = true,
+                allowLineBreaks = true,
                 maxLines = 2,
-                maxLength = Untrusted.LONG,
+                maxLength = MESSAGE_LENGTH,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -292,7 +302,7 @@ private val SeenWidth = 96.dp
 @Composable
 private fun TableHeader(horizontal: Dp) {
     val style = MaterialTheme.typography.labelMedium
-    val color = MaterialTheme.colorScheme.onSurfaceVariant
+    val color = Pock8sTheme.colors.textMuted
     Row(Modifier.fillMaxWidth().padding(horizontal = horizontal, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(stringResource(Res.string.column_type), Modifier.width(TypeWidth), style = style, color = color)
         Text(stringResource(Res.string.column_object), Modifier.weight(1.2f), style = style, color = color)
@@ -312,8 +322,8 @@ private fun TableRow(row: EventRow, now: Instant, modifier: Modifier, horizontal
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        HealthBadge(row.type.health(), row.type.word(), Modifier.width(TypeWidth), style = style)
-        UntrustedText(row.involved.label, Modifier.weight(1.2f), style = style, color = MaterialTheme.colorScheme.primary)
+        StatusBadge(row.type.health(), Modifier.width(TypeWidth), reason = row.type.word(), style = style)
+        UntrustedText(row.involved.label, Modifier.weight(1.2f), style = style, color = Pock8sTheme.colors.accent)
         UntrustedText(row.reason, Modifier.weight(0.9f), style = style.copy(fontWeight = FontWeight.Medium))
         Text(
             if (row.count > 1) stringResource(Res.string.count, row.count) else "",
@@ -321,14 +331,32 @@ private fun TableRow(row: EventRow, now: Instant, modifier: Modifier, horizontal
             style = style,
             textAlign = TextAlign.End,
         )
-        Text(lastSeen(row, now), Modifier.width(SeenWidth), style = style, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(lastSeen(row, now), Modifier.width(SeenWidth), style = style, color = Pock8sTheme.colors.textMuted)
         UntrustedText(
             row.message,
             Modifier.weight(2.4f),
             style = MaterialTheme.typography.bodySmall,
-            multiline = true,
+            allowLineBreaks = true,
             maxLines = 2,
-            maxLength = Untrusted.LONG,
+            maxLength = MESSAGE_LENGTH,
+            overflow = TextOverflow.Ellipsis,
         )
+    }
+}
+
+/**
+ * A state headline that wraps: `StatusBadge` keeps its words on one line, which cuts a long failure title on phones.
+ * The glyph is decorative; the status word is the spoken state, so the headline still never relies on colour.
+ */
+@Composable
+private fun Headline(state: HealthState, title: String) {
+    val word = statusWord(state)
+    Row(
+        Modifier.semantics(mergeDescendants = true) { stateDescription = word },
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        StatusGlyph(state, size = 20.dp)
+        Text(title, style = MaterialTheme.typography.titleMedium)
     }
 }

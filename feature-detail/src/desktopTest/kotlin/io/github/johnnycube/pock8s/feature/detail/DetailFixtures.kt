@@ -21,6 +21,7 @@ import io.github.johnnycube.pock8s.feature.detail.DetailHarness.Companion.podDet
 import io.github.johnnycube.pock8s.feature.detail.DetailHarness.Companion.replicaSet
 import io.github.johnnycube.pock8s.feature.detail.DetailHarness.Companion.replicaSetDetail
 import io.github.johnnycube.pock8s.feature.detail.yaml.YamlSamples
+import io.github.johnnycube.pock8s.ui.testing.ScreenshotSize
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -109,9 +110,9 @@ object DetailFixtures {
     }
 
     @Composable
-    fun Screen(state: DetailState, size: WindowSize, onIntent: (DetailIntent) -> Unit = {}) {
+    fun Screen(state: DetailState, size: ScreenshotSize, onIntent: (DetailIntent) -> Unit = {}) {
         // Phones show the detail full screen with back; tablets show it in the list's pane with close.
-        val compact = size == WindowSize.COMPACT
+        val compact = size == ScreenshotSize.COMPACT
         DetailScreen(state, onIntent, onBack = if (compact) ({}) else null, onClose = if (compact) null else ({}))
     }
 }

@@ -2,48 +2,56 @@ package io.github.johnnycube.pock8s.feature.detail
 
 import io.github.johnnycube.pock8s.domain.model.DetailTab
 import io.github.johnnycube.pock8s.feature.detail.yaml.YamlSamples
+import io.github.johnnycube.pock8s.ui.testing.ScreenshotMatrix
+import io.github.johnnycube.pock8s.ui.testing.ScreenshotSize
 import kotlin.test.Test
 
 /** The detail's tabs and states at compact, medium and expanded width in light and dark (CONTRIBUTING.md, testing rules). */
 class DetailScreenshotTest {
     @Test
-    fun deploymentOverview() = screenshotMatrix("detail_deployment") { DetailFixtures.Screen(DetailFixtures.deploymentOverview(), it) }
-
-    @Test
-    fun unknownCrdOverview() = screenshotMatrix("detail_crd") { DetailFixtures.Screen(DetailFixtures.widgetOverview(), it) }
-
-    @Test
-    fun podOverviewWithOwnerChain() = screenshotMatrix("detail_pod") { DetailFixtures.Screen(DetailFixtures.podOverview(), it) }
-
-    @Test
-    fun podContainers() = screenshotMatrix("detail_containers") {
-        DetailFixtures.Screen(DetailFixtures.podOverview(DetailTab.CONTAINERS), it)
+    fun deploymentOverview() = ScreenshotMatrix.capture("detail-deployment") {
+        DetailFixtures.Screen(DetailFixtures.deploymentOverview(), it.size)
     }
 
     @Test
-    fun events() = screenshotMatrix("detail_events") { DetailFixtures.Screen(DetailFixtures.deploymentEvents(), it) }
+    fun unknownCrdOverview() = ScreenshotMatrix.capture("detail-crd") { DetailFixtures.Screen(DetailFixtures.widgetOverview(), it.size) }
 
     @Test
-    fun yaml() = screenshotMatrix("detail_yaml") { DetailFixtures.Screen(DetailFixtures.deploymentYaml(), it) }
-
-    @Test
-    fun largeYaml() = screenshotMatrix("detail_yaml_large", sizes = listOf(WindowSize.EXPANDED)) {
-        DetailFixtures.Screen(DetailFixtures.deploymentYaml(YamlSamples.large(5_000)), it)
+    fun podOverviewWithOwnerChain() = ScreenshotMatrix.capture("detail-pod") {
+        DetailFixtures.Screen(DetailFixtures.podOverview(), it.size)
     }
 
     @Test
-    fun secretMasked() = screenshotMatrix("detail_secret", sizes = listOf(WindowSize.COMPACT, WindowSize.EXPANDED)) {
-        DetailFixtures.Screen(DetailFixtures.secretOverview(), it)
+    fun podContainers() = ScreenshotMatrix.capture("detail-containers") {
+        DetailFixtures.Screen(DetailFixtures.podOverview(DetailTab.CONTAINERS), it.size)
     }
 
     @Test
-    fun unreachableWithLastKnownState() = screenshotMatrix("detail_unreachable") { DetailFixtures.Screen(DetailFixtures.unreachable(), it) }
+    fun events() = ScreenshotMatrix.capture("detail-events") { DetailFixtures.Screen(DetailFixtures.deploymentEvents(), it.size) }
 
     @Test
-    fun forbidden() = screenshotMatrix("detail_forbidden") { DetailFixtures.Screen(DetailFixtures.forbidden(), it) }
+    fun yaml() = ScreenshotMatrix.capture("detail-yaml") { DetailFixtures.Screen(DetailFixtures.deploymentYaml(), it.size) }
 
     @Test
-    fun deleted() = screenshotMatrix("detail_deleted", sizes = listOf(WindowSize.COMPACT, WindowSize.EXPANDED)) {
-        DetailFixtures.Screen(DetailFixtures.deleted(), it)
+    fun largeYaml() = ScreenshotMatrix.capture("detail-yaml-large", sizes = listOf(ScreenshotSize.EXPANDED)) {
+        DetailFixtures.Screen(DetailFixtures.deploymentYaml(YamlSamples.large(5_000)), it.size)
+    }
+
+    @Test
+    fun secretMasked() = ScreenshotMatrix.capture("detail-secret", sizes = listOf(ScreenshotSize.COMPACT, ScreenshotSize.EXPANDED)) {
+        DetailFixtures.Screen(DetailFixtures.secretOverview(), it.size)
+    }
+
+    @Test
+    fun unreachableWithLastKnownState() = ScreenshotMatrix.capture("detail-unreachable") {
+        DetailFixtures.Screen(DetailFixtures.unreachable(), it.size)
+    }
+
+    @Test
+    fun forbidden() = ScreenshotMatrix.capture("detail-forbidden") { DetailFixtures.Screen(DetailFixtures.forbidden(), it.size) }
+
+    @Test
+    fun deleted() = ScreenshotMatrix.capture("detail-deleted", sizes = listOf(ScreenshotSize.COMPACT, ScreenshotSize.EXPANDED)) {
+        DetailFixtures.Screen(DetailFixtures.deleted(), it.size)
     }
 }

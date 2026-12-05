@@ -64,9 +64,8 @@ class EventsHarness(val time: TestTime = TestTime()) {
         scope: NamespaceScope = shop,
         savedState: SavedStateHandle = SavedStateHandle(),
         viewModelScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
-    ): EventsViewModel = EventsViewModel(
+    ): EventsViewModel = EventsUseCases(ObserveEvents(sessions, time)).viewModel(
         args = EventsArgs(cluster, scope, clusterLabel = "LAB"),
-        observeEvents = ObserveEvents(sessions, time),
         navigator = navigator,
         savedState = savedState,
         clock = time,

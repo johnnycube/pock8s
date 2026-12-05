@@ -38,13 +38,14 @@ kotlin {
     iosSimulatorArm64()
 
     sourceSets {
+        // The multiplatform Compose test API (runComposeUiTest) is still marked experimental.
+        matching { it.name.endsWith("Test") }.configureEach {
+            languageSettings.optIn("androidx.compose.ui.test.ExperimentalTestApi")
+        }
         commonMain.dependencies {
             implementation(project(":domain"))
             implementation(project(":navigation"))
-            implementation(libs.compose.runtime)
-            implementation(libs.compose.foundation)
-            implementation(libs.compose.ui)
-            implementation(libs.compose.material3)
+            implementation(project(":ui-kit"))
             implementation(libs.compose.components.resources)
             implementation(libs.lifecycle.viewmodel)
             implementation(libs.lifecycle.viewmodel.compose)
@@ -57,14 +58,9 @@ kotlin {
             implementation(libs.kotlinx.coroutines.test)
         }
         getByName("desktopTest").dependencies {
-            // Skia natives for every desktop OS, so the tests run the same on any developer machine and in CI.
-            implementation(compose.desktop.currentOs)
+            implementation(project(":ui-testing"))
             // Dispatchers.Main for ViewModels in end-to-end screen tests, as a desktop app has it.
             implementation(libs.kotlinx.coroutines.swing)
-            implementation(libs.compose.ui.test)
-            implementation(libs.compose.ui.test.junit4)
-            implementation(libs.roborazzi.compose.desktop)
-            implementation(libs.junit4)
         }
     }
 }
@@ -78,8 +74,3 @@ compose.resources {
     packageOfResClass = "io.github.johnnycube.pock8s.feature.events.generated"
 }
 
-// Baseline images live next to the tests so a review shows every changed screen. Record with
-// ./gradlew :feature-eventsecordRoborazziDesktop, compare with verifyRoborazziDesktop.
-roborazzi {
-    outputDir.set(layout.projectDirectory.dir("src/desktopTest/screenshots"))
-}

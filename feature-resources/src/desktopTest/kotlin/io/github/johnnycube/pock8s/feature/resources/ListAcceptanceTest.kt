@@ -1,22 +1,23 @@
 package io.github.johnnycube.pock8s.feature.resources
 
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextInput
-import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.test.click
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import androidx.lifecycle.viewModelScope
 import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.ListState
 import io.github.johnnycube.pock8s.domain.status.HealthState
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
+import io.github.johnnycube.pock8s.ui.testing.RecreationTester
+import io.github.johnnycube.pock8s.ui.testing.Themed
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -33,14 +34,14 @@ class ListAcceptanceTest {
 
     /** Acceptance test of M3-4: the list reflects a change on the cluster within one second of the port emitting it. */
     @Test
-    fun listReflectsAChangeOnTheClusterWithinOneSecond() = runDesktopComposeUiTest(WindowSize.COMPACT.width, WindowSize.COMPACT.height) {
+    fun listReflectsAChangeOnTheClusterWithinOneSecond() = uiTest(compactLight) {
         val table = harness.table(GroupKind.POD)
         table.value = ListState.Ready(Fixtures.podTable(Fixtures.podRow("api-1")))
         val viewModel = harness.viewModel(
             computation = Dispatchers.Default,
             viewModelScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
         )
-        setContent { TestTheme(dark = false) { ResourceListRoute(viewModel) } }
+        setContent { Themed(compactLight) { ResourceListRoute(viewModel) } }
         waitUntil(timeoutMillis = 5_000) { onAllNodes(hasText("api-1", substring = true)).fetchSemanticsNodes().isNotEmpty() }
 
         val emitted = TimeSource.Monotonic.markNow()
@@ -61,14 +62,14 @@ class ListAcceptanceTest {
      * pane selection and the filter must come back (CONTRIBUTING.md, testing rules).
      */
     @Test
-    fun scrollSelectionAndFilterSurviveRecreation() = runDesktopComposeUiTest(WindowSize.MEDIUM.width, WindowSize.MEDIUM.height) {
+    fun scrollSelectionAndFilterSurviveRecreation() = uiTest(mediumLight) {
         harness.table(GroupKind.POD).value = ListState.Ready(ListHarness.manyPods(500))
         val viewModel = harness.viewModel(
             computation = Dispatchers.Default,
             viewModelScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
         )
-        val restoration = SaveRestoreTester(this)
-        restoration.setContent { TestTheme(dark = false) { ResourceListRoute(viewModel, detailPane = ListFixtures.stubDetail) } }
+        val restoration = RecreationTester(this)
+        restoration.setContent { Themed(mediumLight) { ResourceListRoute(viewModel, detailPane = ListFixtures.stubDetail) } }
         waitUntil(timeoutMillis = 5_000) { onAllNodes(hasText("api-00000", substring = true)).fetchSemanticsNodes().isNotEmpty() }
 
         onNodeWithTag(FILTER_FIELD_TAG).performTextInput("api-001")
@@ -78,7 +79,7 @@ class ListAcceptanceTest {
         onNodeWithTag(rowTag(selectedKey)).performTouchInput { click(Offset(width - 24f, centerY)) }
         onNodeWithText("pod/api-00162").assertIsDisplayed()
 
-        restoration.emulateSaveAndRestore()
+        restoration.recreate()
 
         onNodeWithTag(rowTag(selectedKey)).assertIsDisplayed()
         assertTrue(onAllNodes(hasText("api-00100", substring = true)).fetchSemanticsNodes().isEmpty(), "the list is still scrolled")

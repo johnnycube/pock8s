@@ -2,42 +2,46 @@ package io.github.johnnycube.pock8s.feature.events
 
 import io.github.johnnycube.pock8s.domain.model.EventType
 import io.github.johnnycube.pock8s.domain.model.EventsState
+import io.github.johnnycube.pock8s.ui.testing.ScreenshotMatrix
+import io.github.johnnycube.pock8s.ui.testing.ScreenshotSize
 import kotlin.test.Test
 
 /** Every event stream state at compact, medium and expanded width in light and dark (CONTRIBUTING.md, testing rules). */
 class EventsScreenshotTest {
     @Test
-    fun grouped() = screenshotMatrix("events_grouped") { EventsScreen(EventsFixtures.ready(), onIntent = {}) }
+    fun grouped() = ScreenshotMatrix.capture("events-grouped") { EventsScreen(EventsFixtures.ready(), onIntent = {}) }
 
     @Test
-    fun ungrouped() = screenshotMatrix("events_stream") { EventsScreen(EventsFixtures.ready(grouped = false), onIntent = {}) }
+    fun ungrouped() = ScreenshotMatrix.capture("events-stream") { EventsScreen(EventsFixtures.ready(grouped = false), onIntent = {}) }
 
     @Test
-    fun warningsOnly() = screenshotMatrix("events_warnings") { EventsScreen(EventsFixtures.ready(warningsOnly = true), onIntent = {}) }
+    fun warningsOnly() = ScreenshotMatrix.capture("events-warnings") {
+        EventsScreen(EventsFixtures.ready(warningsOnly = true), onIntent = {})
+    }
 
     @Test
-    fun noWarnings() = screenshotMatrix("events_filtered_empty", sizes = listOf(WindowSize.COMPACT, WindowSize.EXPANDED)) {
+    fun noWarnings() = ScreenshotMatrix.capture("events-filtered-empty", sizes = listOf(ScreenshotSize.COMPACT, ScreenshotSize.EXPANDED)) {
         EventsScreen(EventsFixtures.ready(EventsHarness.stream.filter { it.type == EventType.NORMAL }, warningsOnly = true), onIntent = {})
     }
 
     @Test
-    fun syncing() = screenshotMatrix("events_syncing", sizes = listOf(WindowSize.COMPACT)) {
+    fun syncing() = ScreenshotMatrix.capture("events-syncing", sizes = listOf(ScreenshotSize.COMPACT)) {
         EventsScreen(EventsFixtures.state(EventsState.Syncing), onIntent = {})
     }
 
     @Test
-    fun empty() = screenshotMatrix("events_empty", sizes = listOf(WindowSize.COMPACT, WindowSize.EXPANDED)) {
+    fun empty() = ScreenshotMatrix.capture("events-empty", sizes = listOf(ScreenshotSize.COMPACT, ScreenshotSize.EXPANDED)) {
         EventsScreen(EventsFixtures.ready(emptyList()), onIntent = {})
     }
 
     @Test
-    fun unreachable() = screenshotMatrix("events_unreachable") { EventsScreen(EventsFixtures.unreachable(), onIntent = {}) }
+    fun unreachable() = ScreenshotMatrix.capture("events-unreachable") { EventsScreen(EventsFixtures.unreachable(), onIntent = {}) }
 
     @Test
-    fun forbidden() = screenshotMatrix("events_forbidden") { EventsScreen(EventsFixtures.forbidden(), onIntent = {}) }
+    fun forbidden() = ScreenshotMatrix.capture("events-forbidden") { EventsScreen(EventsFixtures.forbidden(), onIntent = {}) }
 
     @Test
-    fun failed() = screenshotMatrix("events_failed", sizes = listOf(WindowSize.COMPACT, WindowSize.EXPANDED)) {
+    fun failed() = ScreenshotMatrix.capture("events-failed", sizes = listOf(ScreenshotSize.COMPACT, ScreenshotSize.EXPANDED)) {
         EventsScreen(EventsFixtures.failed(), onIntent = {})
     }
 }

@@ -8,11 +8,11 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.click
-import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
@@ -20,8 +20,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.rightClick
-import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
+import io.github.johnnycube.pock8s.ui.testing.Themed
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -39,10 +39,10 @@ class RowInteractionTest {
     private fun SemanticsNodeInteraction.clickInfoZone() = performTouchInput { click(Offset(width - 24f, centerY)) }
 
     @Test
-    fun bodyDrillsAndInfoZoneOpensTheDetailOnPhones() = runDesktopComposeUiTest(WindowSize.COMPACT.width, WindowSize.COMPACT.height) {
+    fun bodyDrillsAndInfoZoneOpensTheDetailOnPhones() = uiTest(compactLight) {
         val state = ListFixtures.ready()
         val key = state.rows.first().key
-        setContent { TestTheme(dark = false) { ResourceListScreen(state, onIntent = { intents += it }) } }
+        setContent { Themed(compactLight) { ResourceListScreen(state, onIntent = { intents += it }) } }
 
         onNodeWithTag(rowTag(key)).clickBody()
         onNodeWithTag(rowTag(key)).clickInfoZone()
@@ -51,10 +51,10 @@ class RowInteractionTest {
     }
 
     @Test
-    fun longPressAndRightClickOpenTheSheetAndNeverSelect() = runDesktopComposeUiTest(WindowSize.COMPACT.width, WindowSize.COMPACT.height) {
+    fun longPressAndRightClickOpenTheSheetAndNeverSelect() = uiTest(compactLight) {
         val state = ListFixtures.ready()
         val key = state.rows.first().key
-        setContent { TestTheme(dark = false) { ResourceListScreen(state, onIntent = { intents += it }) } }
+        setContent { Themed(compactLight) { ResourceListScreen(state, onIntent = { intents += it }) } }
 
         onNodeWithTag(rowTag(key)).performTouchInput { longClick(Offset(60f, centerY)) }
         onNodeWithTag(rowTag(key)).performMouseInput { rightClick(Offset(60f, 20f)) }
@@ -63,10 +63,10 @@ class RowInteractionTest {
     }
 
     @Test
-    fun leafRowsAreOneTargetThatOpensTheDetail() = runDesktopComposeUiTest(WindowSize.COMPACT.width, WindowSize.COMPACT.height) {
+    fun leafRowsAreOneTargetThatOpensTheDetail() = uiTest(compactLight) {
         val state = ListFixtures.ready(drills = false)
         val key = state.rows.first().key
-        setContent { TestTheme(dark = false) { ResourceListScreen(state, onIntent = { intents += it }) } }
+        setContent { Themed(compactLight) { ResourceListScreen(state, onIntent = { intents += it }) } }
 
         onNodeWithTag(rowTag(key)).clickBody()
         onNodeWithTag(rowTag(key)).clickInfoZone()
@@ -75,15 +75,12 @@ class RowInteractionTest {
     }
 
     @Test
-    fun onTabletsTheInfoZoneSelectsAndTheDetailSitsBesideTheList() = runDesktopComposeUiTest(
-        WindowSize.MEDIUM.width,
-        WindowSize.MEDIUM.height,
-    ) {
+    fun onTabletsTheInfoZoneSelectsAndTheDetailSitsBesideTheList() = uiTest(mediumLight) {
         val state = ListFixtures.ready()
         val row = state.rows[1]
         var selection by mutableStateOf<ObjectRef?>(null)
         setContent {
-            TestTheme(dark = false) {
+            Themed(mediumLight) {
                 ResourceListScreen(
                     state,
                     onIntent = { intents += it },
@@ -106,10 +103,10 @@ class RowInteractionTest {
     }
 
     @Test
-    fun onPhonesThereIsNoPaneEvenWhenTheAppProvidesOne() = runDesktopComposeUiTest(WindowSize.COMPACT.width, WindowSize.COMPACT.height) {
+    fun onPhonesThereIsNoPaneEvenWhenTheAppProvidesOne() = uiTest(compactLight) {
         val state = ListFixtures.ready()
         setContent {
-            TestTheme(dark = false) { ResourceListScreen(state, onIntent = { intents += it }, detailPane = ListFixtures.stubDetail) }
+            Themed(compactLight) { ResourceListScreen(state, onIntent = { intents += it }, detailPane = ListFixtures.stubDetail) }
         }
 
         onNodeWithTag(rowTag(state.rows.first().key)).clickInfoZone()
@@ -119,9 +116,9 @@ class RowInteractionTest {
     }
 
     @Test
-    fun screenReadersGetOneStopPerRowWithNamedActions() = runDesktopComposeUiTest(WindowSize.COMPACT.width, WindowSize.COMPACT.height) {
+    fun screenReadersGetOneStopPerRowWithNamedActions() = uiTest(compactLight) {
         val state = ListFixtures.ready()
-        setContent { TestTheme(dark = false) { ResourceListScreen(state, onIntent = { intents += it }) } }
+        setContent { Themed(compactLight) { ResourceListScreen(state, onIntent = { intents += it }) } }
 
         val node = onNodeWithTag(rowTag(state.rows.first().key)).fetchSemanticsNode()
         val actions = node.config.getOrNull(SemanticsActions.CustomActions).orEmpty().map { it.label }
@@ -131,8 +128,8 @@ class RowInteractionTest {
     }
 
     @Test
-    fun writeActionsAreVisibleButDisabledWithTheReason() = runDesktopComposeUiTest(WindowSize.COMPACT.width, WindowSize.COMPACT.height) {
-        setContent { TestTheme(dark = false) { ResourceListScreen(ListFixtures.withSheet(), onIntent = { intents += it }) } }
+    fun writeActionsAreVisibleButDisabledWithTheReason() = uiTest(compactLight) {
+        setContent { Themed(compactLight) { ResourceListScreen(ListFixtures.withSheet(), onIntent = { intents += it }) } }
 
         for (verb in listOf("Restart", "Scale", "Edit", "Delete")) {
             onNode(hasText(verb) and stateContains("Not in this release (read-only)")).assertIsNotEnabled()
