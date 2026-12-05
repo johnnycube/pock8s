@@ -123,10 +123,31 @@ jobs:
           cache-disabled: true
           validate-wrappers: true
 
+      # A standard runner for a private repository has 2 cores, about 7 GB of memory and a small disk, and a cold build
+      # downloads several GB (Gradle home, Kotlin/Native) while the Gradle daemon, the Kotlin daemon and test JVMs run
+      # side by side. Unbounded, they took the whole machine: the first release run of v0.1.0 failed mid-build and its
+      # runner stopped answering, logs lost. The heaps below fit next to each other, a JVM that runs out of memory exits
+      # instead of thrashing, and the preinstalled toolchains this build never uses (.NET, Haskell, Boost, CodeQL) make
+      # room on the disk. The user home's gradle.properties takes precedence over the repository's.
+      - name: Fit the build into the runner
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost "$AGENT_TOOLSDIRECTORY/CodeQL"
+          gradle_home="${GRADLE_USER_HOME:-$HOME/.gradle}"
+          mkdir -p "$gradle_home"
+          {
+            echo 'org.gradle.jvmargs=-Xmx3g -XX:MaxMetaspaceSize=1g -XX:+ExitOnOutOfMemoryError -Dfile.encoding=UTF-8'
+            echo 'kotlin.daemon.jvmargs=-Xmx2g -XX:+ExitOnOutOfMemoryError'
+            echo 'org.gradle.workers.max=2'
+          } >> "$gradle_home/gradle.properties"
+          nproc
+          free -m
+          df -h / "$RUNNER_TEMP"
+
       # The release key is not on the runner yet: tests, screenshots and lint gate the release, and the release APK
       # built here is unsigned.
       - name: Build and test
         working-directory: pock8s
+        timeout-minutes: 50
         run: ./gradlew build --continue --stacktrace
 
       # The secrets reach no command line: the keystore and its password go to files in the runner's temporary
@@ -144,18 +165,28 @@ jobs:
 
       - name: Build the signed APK
         working-directory: pock8s
+        timeout-minutes: 20
         run: |
           export POCK8S_RELEASE_KEYSTORE="$RUNNER_TEMP/pock8s-release.jks"
           export POCK8S_RELEASE_KEYSTORE_PASSWORD_FILE="$RUNNER_TEMP/pock8s-release.jks.password"
           export POCK8S_RELEASE_KEY_ALIAS=pock8s
           ./gradlew :app-android:releaseApk --stacktrace
 
-      # The Gradle daemon read the password; it stops with the key files.
+      # The Gradle daemon read the password; it stops with the key files. The files go first, and stopping the daemon is
+      # bounded, so a wedged daemon cannot hold the job.
       - name: Remove the release key
         if: always()
+        timeout-minutes: 3
         run: |
           rm -f "$RUNNER_TEMP/pock8s-release.jks" "$RUNNER_TEMP/pock8s-release.jks.password"
-          if [[ -x pock8s/gradlew ]]; then (cd pock8s && ./gradlew --stop) || true; fi
+          if [[ -x pock8s/gradlew ]]; then (cd pock8s && timeout 60 ./gradlew --stop) || true; fi
+
+      - name: Show memory and disk after the build
+        if: always()
+        timeout-minutes: 1
+        run: |
+          free -m
+          df -h / "$RUNNER_TEMP"
 
       - name: Verify the APK
         working-directory: pock8s/app-android/build/outputs/release
