@@ -112,7 +112,7 @@ The red edge and the lock mark a production cluster in read-only mode. The dock 
 - The empty state shows pinned commands and the last ten commands, so the palette works without typing.
 - Aliases come from discovery short names, descriptors and user aliases. A k9s `aliases.yaml` can be imported.
 - Any palette string can be pinned, named and bound to a hardware hotkey. A pinned command stores text only and is parsed again on every run, so its verbs pass `ActionGuard` like typed input. A hotkey is never a confirmation.
-- Reserved words are matched before any kind: `ctx`, `context`, `ns`, `namespace`, `home`, `activity`, `settings`, `pf` and every verb word (`logs`, `log`, `sh`, `shell`, `exec`, `restart`, `scale`, `cordon`, `uncordon`, `reconcile`, `suspend`, `resume`, `yaml`, `describe`, `desc`, `delete`, `del`). An alias that is a reserved word is rejected and reported.
+- Reserved words are matched before any kind: `ctx`, `context`, `ns`, `namespace`, `home`, `activity`, `settings`, `import` (add a cluster), `pf` and every verb word (`logs`, `log`, `sh`, `shell`, `exec`, `restart`, `scale`, `cordon`, `uncordon`, `reconcile`, `suspend`, `resume`, `yaml`, `describe`, `desc`, `delete`, `del`). An alias that is a reserved word is rejected and reported.
 - Name clashes: the core group wins, so no CRD short name or alias can take over `po` or `svc`. A clash between non-core kinds asks which one was meant. The qualified `plural.group` always works.
 - Verb arguments are parsed and bounded: `scale` takes 0 to 999 in ASCII digits, `pf` takes a port or `local:remote` from 1 to 65535.
 

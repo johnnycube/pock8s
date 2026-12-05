@@ -84,6 +84,7 @@ class ResolvePaletteCommandTest {
     @Test
     fun destinationsSearchAndEmptyInput() {
         assertEquals(PaletteResolution.Navigate(NavTarget.Home), resolve("home", context))
+        assertEquals(PaletteResolution.Navigate(NavTarget.ImportCluster), resolve("import", context))
         assertEquals(PaletteResolution.Empty, resolve("  ", context))
         assertEquals(PaletteResolution.Search("api-gateway"), resolve("api-gateway", context))
         // Without discovery no word is a kind, so it is a search rather than an error.

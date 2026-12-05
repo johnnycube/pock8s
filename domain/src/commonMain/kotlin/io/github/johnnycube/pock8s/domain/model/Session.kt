@@ -42,7 +42,11 @@ sealed interface VaultState {
 sealed interface IdentitySession {
     data object LoggedOut : IdentitySession
 
-    data class Active(val expiresAt: Instant?) : IdentitySession
+    /**
+     * [account] is the `email` claim of the ID token, else its `sub`, for the consent and login screens. Display only:
+     * nothing is authorised by it.
+     */
+    data class Active(val expiresAt: Instant?, val account: String? = null) : IdentitySession
 
     /** Refresh failed for good. One prompt, no retry loop. */
     data object LoginRequired : IdentitySession

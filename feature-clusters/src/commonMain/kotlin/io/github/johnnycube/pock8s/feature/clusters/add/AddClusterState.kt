@@ -1,0 +1,136 @@
+package io.github.johnnycube.pock8s.feature.clusters.add
+
+import androidx.compose.runtime.Immutable
+import io.github.johnnycube.pock8s.domain.model.ClusterId
+import io.github.johnnycube.pock8s.domain.model.Environment
+import io.github.johnnycube.pock8s.domain.model.ImportRejection
+import io.github.johnnycube.pock8s.domain.model.InsecureOptIn
+import io.github.johnnycube.pock8s.domain.model.KubeFailure
+import io.github.johnnycube.pock8s.feature.clusters.PickResult
+import io.github.johnnycube.pock8s.feature.clusters.SecretText
+
+enum class AddStep { CHOOSE, PASTE, MANUAL, REVIEW, DONE }
+
+/** Where a kubeconfig came from. File and QR need the platform ([io.github.johnnycube.pock8s.feature.clusters.KubeconfigPickers]). */
+enum class SourceKind { FILE, PASTE, QR, MANUAL }
+
+/** A message about the last step. Problems with one context show on its row instead. */
+sealed interface AddNotice {
+    data object TooLarge : AddNotice
+
+    data object NotText : AddNotice
+
+    data object Unreadable : AddNotice
+
+    data object CameraDenied : AddNotice
+
+    data object CameraUnavailable : AddNotice
+
+    data object SourceUnavailable : AddNotice
+
+    /** The text is not a kubeconfig. [reason] is the reader's fixed text, never file content. */
+    data class NotKubeconfig(val reason: String) : AddNotice
+
+    data object NoContexts : AddNotice
+
+    /** The review was dropped: the vault locked or the app restarted. The file is never kept, so it has to be loaded again. */
+    data object ReviewLost : AddNotice
+
+    /** The manual cluster was refused by the import rules. */
+    data class Rejected(val rejection: ImportRejection) : AddNotice
+
+    data class Failed(val failure: KubeFailure) : AddNotice
+}
+
+/** The paste field. The text is secret and untrusted; the screen masks it and shows only its size. */
+@Immutable
+data class PasteState(val text: SecretText = SecretText(), val tooLarge: Boolean = false) {
+    val lines: Int get() = if (text.isEmpty) 0 else text.value.count { it == '\n' } + 1
+}
+
+/** One line of the result: a stored cluster with its next steps, or a context that was refused. */
+@Immutable
+sealed interface ResultRow {
+    data class Imported(
+        val id: ClusterId,
+        val name: String,
+        val code: String,
+        val environment: Environment,
+        val server: String,
+        /** Verified TLS: the next step is confirming the server's CA. */
+        val needsTrust: Boolean,
+        /** An OIDC cluster: the next step is the login. */
+        val needsLogin: Boolean,
+        val insecure: Boolean,
+    ) : ResultRow
+
+    data class Rejected(val contextName: String, val rejection: ImportRejection) : ResultRow
+}
+
+@Immutable
+data class AddClusterState(
+    val step: AddStep = AddStep.CHOOSE,
+    /** The source of the review on screen, so Back returns to it. */
+    val source: SourceKind? = null,
+    val busy: Boolean = false,
+    val notice: AddNotice? = null,
+    val paste: PasteState = PasteState(),
+    val manual: ManualForm = ManualForm(),
+    /** Shown after the first attempt to add, so an untouched form is not covered in errors. */
+    val manualErrors: Set<ManualError> = emptySet(),
+    val review: ReviewState? = null,
+    val result: List<ResultRow> = emptyList(),
+    /** Contexts of the file that were deselected or blocked, for the result's summary. */
+    val dropped: Int = 0,
+)
+
+sealed interface AddClusterIntent {
+    data class Choose(val source: SourceKind) : AddClusterIntent
+
+    /** The platform picker or scanner returned. */
+    data class Picked(val source: SourceKind, val result: PickResult) : AddClusterIntent
+
+    data class Paste(val text: String) : AddClusterIntent
+
+    data object SubmitPaste : AddClusterIntent
+
+    data class EditManual(val field: ManualField, val value: String) : AddClusterIntent
+
+    data class EditSecret(val field: SecretField, val value: String) : AddClusterIntent
+
+    data class ManualEnvironment(val environment: Environment) : AddClusterIntent
+
+    data class ManualTlsChoice(val tls: ManualTls) : AddClusterIntent
+
+    data class ManualAuthChoice(val auth: ManualAuth) : AddClusterIntent
+
+    data class AcknowledgeHomelab(val acknowledged: Boolean) : AddClusterIntent
+
+    data object SubmitManual : AddClusterIntent
+
+    data class Select(val contextName: String, val selected: Boolean) : AddClusterIntent
+
+    data class Rename(val contextName: String, val name: String) : AddClusterIntent
+
+    data class Recode(val contextName: String, val code: String) : AddClusterIntent
+
+    data class SetEnvironment(val contextName: String, val environment: Environment) : AddClusterIntent
+
+    data class SetOptIn(val contextName: String, val optIn: InsecureOptIn, val enabled: Boolean) : AddClusterIntent
+
+    data class Share(val contextName: String, val share: Boolean) : AddClusterIntent
+
+    data object Import : AddClusterIntent
+
+    data class OpenTrust(val id: ClusterId) : AddClusterIntent
+
+    data class OpenLogin(val id: ClusterId) : AddClusterIntent
+
+    /** Leaves the flow from the result. */
+    data object Finish : AddClusterIntent
+
+    /** The screen's own back arrow: one step back inside the flow, then out of it. */
+    data object Back : AddClusterIntent
+
+    data object DismissNotice : AddClusterIntent
+}

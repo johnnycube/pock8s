@@ -1,0 +1,133 @@
+package io.github.johnnycube.pock8s.domain.usecase.cluster
+
+import io.github.johnnycube.pock8s.domain.model.AuthRef
+import io.github.johnnycube.pock8s.domain.model.CaFingerprint
+import io.github.johnnycube.pock8s.domain.model.IdentityId
+import io.github.johnnycube.pock8s.domain.model.KubeFailure
+import io.github.johnnycube.pock8s.domain.model.Outcome
+import io.github.johnnycube.pock8s.domain.model.ProbeResult
+import io.github.johnnycube.pock8s.domain.model.SecurityEventKind
+import io.github.johnnycube.pock8s.domain.model.ServerBinding
+import io.github.johnnycube.pock8s.domain.model.ServerCheck
+import io.github.johnnycube.pock8s.domain.model.TlsMode
+import io.github.johnnycube.pock8s.domain.model.TrustRoots
+import io.github.johnnycube.pock8s.domain.model.TrustVerdict
+import io.github.johnnycube.pock8s.domain.testing.FakeClusterRepository
+import io.github.johnnycube.pock8s.domain.testing.FakeConnectionProbe
+import io.github.johnnycube.pock8s.domain.testing.FakeIdentityConsentStore
+import io.github.johnnycube.pock8s.domain.testing.FakeSecurityLog
+import io.github.johnnycube.pock8s.domain.testing.Fixtures
+import io.github.johnnycube.pock8s.domain.testing.TestTime
+import kotlinx.coroutines.test.runTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.time.Instant
+
+private val first = CaFingerprint("aa".repeat(32))
+private val other = CaFingerprint("bb".repeat(32))
+
+class ProbeServerTest {
+    private val clusters = FakeClusterRepository()
+    private val probe = FakeConnectionProbe()
+    private val check = ProbeServer(clusters, probe)
+
+    private suspend fun verdictFor(pin: CaFingerprint?, presented: Outcome<ProbeResult>): ServerCheck {
+        val lab = Fixtures.cluster(endpoint = Fixtures.endpoint(tls = TlsMode.Verified(TrustRoots.System, pin = pin)))
+        clusters.save(lab)
+        probe.default = presented
+        return assertIs<Outcome.Success<ServerCheck>>(check(lab.id)).value
+    }
+
+    @Test
+    fun anUnpinnedClusterIsFirstUseWithFingerprintAndVersion() = runTest {
+        val result = verdictFor(null, Outcome.Success(ProbeResult(first, "v1.33.2+k3s1")))
+        assertEquals(TrustVerdict.FIRST_USE, result.verdict)
+        assertEquals(first, result.presented)
+        assertEquals("v1.33.2+k3s1", result.serverVersion)
+    }
+
+    @Test
+    fun theProbeIgnoresTheStoredPinSoItReportsWhatTheServerPresents() = runTest {
+        verdictFor(first, Outcome.Success(ProbeResult(first)))
+        assertNull(probe.probes.single().pin)
+    }
+
+    @Test
+    fun theSamePinMatchesAndAnotherIsAChange() = runTest {
+        assertEquals(TrustVerdict.MATCHES_PIN, verdictFor(first, Outcome.Success(ProbeResult(first))).verdict)
+        val changed = verdictFor(first, Outcome.Success(ProbeResult(other)))
+        assertEquals(TrustVerdict.CA_CHANGED, changed.verdict)
+        assertEquals(first, changed.pinned)
+        assertEquals(other, changed.presented)
+    }
+
+    @Test
+    fun anAdapterThatReportsTheChangeAsAFailureIsAChangeAsWell() = runTest {
+        assertEquals(TrustVerdict.CA_CHANGED, verdictFor(first, Outcome.Failure(KubeFailure.CaChanged(first, other))).verdict)
+    }
+
+    @Test
+    fun anUntrustedChainIsAFailureAndNothingIsSaved() = runTest {
+        val lab = Fixtures.cluster()
+        clusters.save(lab)
+        probe.default = Outcome.Failure(KubeFailure.TlsUntrusted(other))
+        assertEquals(KubeFailure.TlsUntrusted(other), check(lab.id).failureOrNull())
+        assertEquals(lab, clusters[lab.id])
+    }
+
+    @Test
+    fun insecureClustersHaveNothingToPin() = runTest {
+        val lab = Fixtures.cluster(endpoint = Fixtures.endpoint(tls = TlsMode.InsecureSkipVerify(Instant.parse("2026-12-05T10:00:00Z"))))
+        clusters.save(lab)
+        probe.default = Outcome.Success(ProbeResult(null, "v1.32.0"))
+        assertEquals(TrustVerdict.NOT_PINNABLE, assertIs<Outcome.Success<ServerCheck>>(check(lab.id)).value.verdict)
+    }
+}
+
+class PinServerCaTest {
+    private val clusters = FakeClusterRepository()
+    private val consent = FakeIdentityConsentStore()
+    private val log = FakeSecurityLog()
+    private val pinCa = PinServerCa(clusters, consent, TestTime(), log)
+
+    @Test
+    fun theFirstConfirmedFingerprintIsPinnedLoggedAndBoundToTheConsent() = runTest {
+        val identity = IdentityId("i1")
+        val lab = Fixtures.cluster(auth = AuthRef.Oidc(identity))
+        clusters.save(lab)
+        consent.allow(identity, ServerBinding(lab.endpoint.origin))
+
+        assertEquals(Outcome.Success(Unit), pinCa(lab.id, first))
+
+        assertEquals(first, clusters[lab.id]?.endpoint?.pin)
+        assertEquals(setOf(ServerBinding(lab.endpoint.origin, first)), consent.allowed(identity))
+        assertEquals(listOf(SecurityEventKind.CA_PINNED), log.events.map { it.kind })
+    }
+
+    @Test
+    fun aDifferentPinIsNeverOverwrittenHere() = runTest {
+        val lab = Fixtures.cluster(endpoint = Fixtures.endpoint(tls = TlsMode.Verified(TrustRoots.System, pin = first)))
+        clusters.save(lab)
+        assertEquals(KubeFailure.CaChanged(first, other), pinCa(lab.id, other).failureOrNull())
+        assertEquals(first, clusters[lab.id]?.endpoint?.pin)
+        assertTrue(log.events.isEmpty())
+    }
+
+    @Test
+    fun pinningTheSameFingerprintAgainChangesNothing() = runTest {
+        val lab = Fixtures.cluster(endpoint = Fixtures.endpoint(tls = TlsMode.Verified(TrustRoots.System, pin = first)))
+        clusters.save(lab)
+        assertEquals(Outcome.Success(Unit), pinCa(lab.id, first))
+        assertTrue(log.events.isEmpty())
+    }
+
+    @Test
+    fun insecureClustersCannotBePinned() = runTest {
+        val lab = Fixtures.cluster(endpoint = Fixtures.endpoint(tls = TlsMode.InsecureSkipVerify(Instant.parse("2026-12-05T10:00:00Z"))))
+        clusters.save(lab)
+        assertIs<KubeFailure.Unexpected>(pinCa(lab.id, first).failureOrNull())
+    }
+}

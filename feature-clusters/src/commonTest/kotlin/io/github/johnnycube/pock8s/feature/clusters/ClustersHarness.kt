@@ -1,0 +1,175 @@
+package io.github.johnnycube.pock8s.feature.clusters
+
+import androidx.lifecycle.SavedStateHandle
+import io.github.johnnycube.pock8s.domain.guard.AuthorizeSecuritySettings
+import io.github.johnnycube.pock8s.domain.model.AuthPreview
+import io.github.johnnycube.pock8s.domain.model.ClusterId
+import io.github.johnnycube.pock8s.domain.model.ContextPreview
+import io.github.johnnycube.pock8s.domain.model.ImportIssue
+import io.github.johnnycube.pock8s.domain.model.ImportedCredential
+import io.github.johnnycube.pock8s.domain.model.KubeconfigPreview
+import io.github.johnnycube.pock8s.domain.model.Outcome
+import io.github.johnnycube.pock8s.domain.model.SecretValue
+import io.github.johnnycube.pock8s.domain.model.ServerAddress
+import io.github.johnnycube.pock8s.domain.model.TlsPreview
+import io.github.johnnycube.pock8s.domain.model.TlsPreviewMode
+import io.github.johnnycube.pock8s.domain.port.OidcLogin
+import io.github.johnnycube.pock8s.domain.testing.FakeClusterRepository
+import io.github.johnnycube.pock8s.domain.testing.FakeClusterSessions
+import io.github.johnnycube.pock8s.domain.testing.FakeConnectionProbe
+import io.github.johnnycube.pock8s.domain.testing.FakeCredentialVault
+import io.github.johnnycube.pock8s.domain.testing.FakeIdentityConsentStore
+import io.github.johnnycube.pock8s.domain.testing.FakeIdentityRepository
+import io.github.johnnycube.pock8s.domain.testing.FakeKubeconfigReader
+import io.github.johnnycube.pock8s.domain.testing.FakeNavigationStateStore
+import io.github.johnnycube.pock8s.domain.testing.FakeOidcLogin
+import io.github.johnnycube.pock8s.domain.testing.FakeReauthPrompt
+import io.github.johnnycube.pock8s.domain.testing.FakeReauthProofVerifier
+import io.github.johnnycube.pock8s.domain.testing.FakeSecurityAuditLog
+import io.github.johnnycube.pock8s.domain.testing.FakeSecurityLog
+import io.github.johnnycube.pock8s.domain.testing.FakeSha256
+import io.github.johnnycube.pock8s.domain.testing.Fixtures
+import io.github.johnnycube.pock8s.domain.testing.SequentialIds
+import io.github.johnnycube.pock8s.domain.testing.TestTime
+import io.github.johnnycube.pock8s.domain.usecase.cluster.AcceptCaChange
+import io.github.johnnycube.pock8s.domain.usecase.cluster.AddCluster
+import io.github.johnnycube.pock8s.domain.usecase.cluster.ChangeClusterSafety
+import io.github.johnnycube.pock8s.domain.usecase.cluster.GrantServerConsent
+import io.github.johnnycube.pock8s.domain.usecase.cluster.ImportKubeconfig
+import io.github.johnnycube.pock8s.domain.usecase.cluster.LoginIdentity
+import io.github.johnnycube.pock8s.domain.usecase.cluster.ObserveClusterIdentity
+import io.github.johnnycube.pock8s.domain.usecase.cluster.ObserveClusters
+import io.github.johnnycube.pock8s.domain.usecase.cluster.ObserveVaultState
+import io.github.johnnycube.pock8s.domain.usecase.cluster.PinServerCa
+import io.github.johnnycube.pock8s.domain.usecase.cluster.PreviewKubeconfig
+import io.github.johnnycube.pock8s.domain.usecase.cluster.ProbeServer
+import io.github.johnnycube.pock8s.domain.usecase.cluster.Reauthenticate
+import io.github.johnnycube.pock8s.domain.usecase.cluster.RemoveCluster
+import io.github.johnnycube.pock8s.domain.usecase.cluster.RenameCluster
+import io.github.johnnycube.pock8s.feature.clusters.add.AddClusterViewModel
+import io.github.johnnycube.pock8s.feature.clusters.list.ClusterListViewModel
+import io.github.johnnycube.pock8s.feature.clusters.login.ClusterLoginViewModel
+import io.github.johnnycube.pock8s.feature.clusters.settings.ClusterSettingsViewModel
+import io.github.johnnycube.pock8s.feature.clusters.trust.ServerTrustViewModel
+import io.github.johnnycube.pock8s.navigation.DrillStack
+import io.github.johnnycube.pock8s.navigation.Navigator
+import io.github.johnnycube.pock8s.navigation.Route
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+/** The cluster screens over the domain-testing fakes and the real use cases. */
+class ClustersHarness(val oidc: OidcLogin = FakeOidcLogin(), root: Route = Route.ImportCluster) {
+    val time = TestTime()
+    val clusters = FakeClusterRepository()
+    val identities = FakeIdentityRepository()
+    val consent = FakeIdentityConsentStore()
+    val vault = FakeCredentialVault()
+    val reader = FakeKubeconfigReader()
+    val probe = FakeConnectionProbe()
+    val log = FakeSecurityLog()
+    val sessions = FakeClusterSessions()
+    val navigation = FakeNavigationStateStore()
+    val verifier = FakeReauthProofVerifier()
+    val prompt = FakeReauthPrompt(verifier)
+    val audit = FakeSecurityAuditLog()
+    val navigator = TestNavigator(root)
+
+    private val import = ImportKubeconfig(clusters, identities, consent, vault, SequentialIds("c"), time, log)
+    private val authorize = AuthorizeSecuritySettings(verifier, audit)
+
+    val useCases = ClustersUseCases(
+        observeClusters = ObserveClusters(clusters),
+        previewKubeconfig = PreviewKubeconfig(reader, clusters, identities),
+        importKubeconfig = import,
+        addCluster = AddCluster(clusters, consent, import, time, log),
+        probeServer = ProbeServer(clusters, probe),
+        pinServerCa = PinServerCa(clusters, consent, time, log),
+        acceptCaChange = AcceptCaChange(clusters, authorize, FakeSha256, consent, sessions),
+        observeClusterIdentity = ObserveClusterIdentity(clusters, identities, consent, oidc),
+        grantServerConsent = GrantServerConsent(clusters, consent, time, log),
+        loginIdentity = LoginIdentity(identities, vault, oidc),
+        renameCluster = RenameCluster(clusters),
+        changeClusterSafety = ChangeClusterSafety(clusters, authorize, FakeSha256, sessions),
+        reauthenticate = Reauthenticate(prompt),
+        removeCluster = RemoveCluster(clusters, identities, consent, vault, sessions, navigation, oidc, time, log),
+        observeVaultState = ObserveVaultState(vault),
+    )
+
+    fun add(scope: CoroutineScope, saved: SavedStateHandle = SavedStateHandle()) = AddClusterViewModel(saved, useCases, navigator, scope)
+
+    fun trust(scope: CoroutineScope, cluster: ClusterId) = ServerTrustViewModel(cluster, useCases, navigator, scope)
+
+    fun login(scope: CoroutineScope, cluster: ClusterId) = ClusterLoginViewModel(cluster, useCases, navigator, scope)
+
+    fun settings(scope: CoroutineScope, cluster: ClusterId, saved: SavedStateHandle = SavedStateHandle()) =
+        ClusterSettingsViewModel(cluster, saved, useCases, navigator, scope)
+
+    fun list(scope: CoroutineScope) = ClusterListViewModel(useCases, navigator, scope)
+
+    /** The reader answers with these contexts, whatever text it gets. */
+    fun file(vararg contexts: ContextPreview) {
+        reader.result = Outcome.Success(KubeconfigPreview(contexts.toList()))
+    }
+
+    companion object {
+        /** Text handed to the reader. The fake ignores it; the size and character checks do not. */
+        val FILE_TEXT: SecretValue = SecretValue("apiVersion: v1\nkind: Config\n")
+
+        /** One context of every kind the import knows: token, client certificate, OIDC, skip-verify and anonymous http. */
+        val fiveContexts: List<ContextPreview> = listOf(
+            Fixtures.tokenContext("prod-eu", server = "https://prod-eu.example.com:6443"),
+            context("staging", "https://staging.example.com:6443", AuthPreview.ClientCertificate,
+                ImportedCredential.ClientCertificate("-----BEGIN CERTIFICATE-----", SecretValue("key-of-staging"))),
+            Fixtures.oidcContext("dev", "https://dev.example.com:6443"),
+            context(
+                "homelab", "https://192.168.1.10:6443", AuthPreview.Token, ImportedCredential.Token(SecretValue("token-of-homelab")),
+                TlsPreview(TlsPreviewMode.INSECURE_SKIP_VERIFY), listOf(ImportIssue.InsecureSkipVerify),
+            ),
+            context(
+                "proxy", "http://10.0.0.5:8001", AuthPreview.Anonymous, null,
+                TlsPreview(TlsPreviewMode.PLAIN_HTTP), listOf(ImportIssue.PlainHttp),
+            ),
+        )
+
+        fun context(
+            name: String,
+            server: String,
+            auth: AuthPreview,
+            credential: ImportedCredential?,
+            tls: TlsPreview = TlsPreview(TlsPreviewMode.SYSTEM_ROOTS),
+            issues: List<ImportIssue> = emptyList(),
+        ): ContextPreview = ContextPreview(
+            contextName = name,
+            clusterName = name,
+            userName = "$name-user",
+            server = server,
+            serverAddress = (ServerAddress.parse(server) as? ServerAddress.Parsed.Valid)?.address,
+            tls = tls,
+            auth = auth,
+            credential = credential,
+            issues = issues,
+        )
+    }
+}
+
+/** A navigator that keeps its stack, as the shell's does, without the shell. */
+class TestNavigator(root: Route = Route.Home) : Navigator {
+    private val mutableStack = MutableStateFlow(DrillStack(root))
+    override val stack: StateFlow<DrillStack> = mutableStack.asStateFlow()
+
+    override fun navigate(route: Route) {
+        mutableStack.value = DrillStack(route)
+    }
+
+    override fun drill(route: Route) {
+        mutableStack.value = mutableStack.value.push(route)
+    }
+
+    override fun back(): Boolean = mutableStack.value.canPop.also { if (it) mutableStack.value = mutableStack.value.pop() }
+
+    override fun reset(root: Route) {
+        mutableStack.value = DrillStack(root)
+    }
+}

@@ -33,5 +33,6 @@ include(
     ":ui-testing",
     ":feature-shell",
     ":feature-palette",
+    ":feature-clusters",
     ":app-android",
 )

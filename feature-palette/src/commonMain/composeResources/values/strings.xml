@@ -21,6 +21,7 @@
     <string name="palette_open_activity">Open Activity</string>
     <string name="palette_open_settings">Open Settings</string>
     <string name="palette_open_port_forwards">Open port-forwards</string>
+    <string name="palette_open_add_cluster">Add a cluster</string>
     <string name="palette_filter">Filter this list by %1$s</string>
     <string name="palette_filter_inverse">Hide rows matching %1$s</string>
     <string name="palette_filter_labels">Filter this list by labels %1$s</string>

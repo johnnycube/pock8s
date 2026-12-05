@@ -33,6 +33,9 @@ class RouteTest {
         Route.Detail(lab, ObjectRef(widget, "shop", "w1"), DetailTab.YAML),
         Route.Detail(lab, ObjectRef(GroupKind.NODE, null, "n1")),
         Route.Events(lab, NamespaceScope.Named("shop")),
+        Route.ClusterSettings(lab),
+        Route.ServerTrust(lab),
+        Route.ClusterLogin(lab),
     )
 
     @Test
@@ -57,7 +60,7 @@ class RouteTest {
     @Test
     fun clusterRoutesCarryTheirCluster() {
         everyRoute.filterIsInstance<ClusterRoute>().forEach { assertEquals(lab, it.cluster) }
-        assertEquals(7, everyRoute.filterIsInstance<ClusterRoute>().size)
+        assertEquals(10, everyRoute.filterIsInstance<ClusterRoute>().size)
     }
 
     @Test

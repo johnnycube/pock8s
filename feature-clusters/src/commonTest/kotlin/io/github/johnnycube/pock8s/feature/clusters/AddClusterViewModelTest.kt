@@ -1,0 +1,297 @@
+package io.github.johnnycube.pock8s.feature.clusters
+
+import androidx.lifecycle.SavedStateHandle
+import io.github.johnnycube.pock8s.domain.model.AuthRef
+import io.github.johnnycube.pock8s.domain.model.Environment
+import io.github.johnnycube.pock8s.domain.model.ImportIssue
+import io.github.johnnycube.pock8s.domain.model.InsecureOptIn
+import io.github.johnnycube.pock8s.domain.model.KubeFailure
+import io.github.johnnycube.pock8s.domain.model.Outcome
+import io.github.johnnycube.pock8s.domain.model.SecretValue
+import io.github.johnnycube.pock8s.domain.model.TlsMode
+import io.github.johnnycube.pock8s.domain.model.WritePolicy
+import io.github.johnnycube.pock8s.domain.testing.Fixtures
+import io.github.johnnycube.pock8s.feature.clusters.add.AddClusterIntent
+import io.github.johnnycube.pock8s.feature.clusters.add.AddClusterViewModel
+import io.github.johnnycube.pock8s.feature.clusters.add.AddNotice
+import io.github.johnnycube.pock8s.feature.clusters.add.AddStep
+import io.github.johnnycube.pock8s.feature.clusters.add.ChoiceError
+import io.github.johnnycube.pock8s.feature.clusters.add.OptInBlock
+import io.github.johnnycube.pock8s.feature.clusters.add.ResultRow
+import io.github.johnnycube.pock8s.feature.clusters.add.ReviewRow
+import io.github.johnnycube.pock8s.feature.clusters.add.SourceKind
+import io.github.johnnycube.pock8s.navigation.Route
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/** M2-6: the add-cluster flow from a kubeconfig file to stored clusters, over the domain-testing fakes. */
+@OptIn(ExperimentalCoroutinesApi::class)
+class AddClusterViewModelTest {
+    private fun addTest(
+        harness: ClustersHarness = ClustersHarness(),
+        saved: SavedStateHandle = SavedStateHandle(),
+        block: suspend TestScope.(ClustersHarness, AddClusterViewModel) -> Unit,
+    ) = runTest(UnconfinedTestDispatcher()) {
+        val viewModel = harness.add(backgroundScope, saved)
+        backgroundScope.launch { viewModel.state.collect {} }
+        block(harness, viewModel)
+    }
+
+    private fun AddClusterViewModel.load(content: SecretValue = ClustersHarness.FILE_TEXT) =
+        onIntent(AddClusterIntent.Picked(SourceKind.FILE, PickResult.Picked(content)))
+
+    private fun AddClusterViewModel.row(context: String): ReviewRow = assertNotNull(state.value.review?.rows?.firstOrNull { it.contextName == context })
+
+    @Test
+    fun `importing a five-context kubeconfig creates five clusters`() = addTest { harness, viewModel ->
+        harness.file(*ClustersHarness.fiveContexts.toTypedArray())
+        viewModel.load()
+
+        val review = assertNotNull(viewModel.state.value.review)
+        assertEquals(AddStep.REVIEW, viewModel.state.value.step)
+        assertEquals(listOf("prod-eu", "staging", "dev", "homelab", "proxy"), review.rows.map { it.contextName })
+        // The two homelab contexts wait for their opt-in; ticking it chooses them.
+        assertEquals(listOf(true, true, true, false, false), review.rows.map { it.willImport })
+        viewModel.onIntent(AddClusterIntent.SetOptIn("homelab", InsecureOptIn.INSECURE_SKIP_VERIFY, true))
+        viewModel.onIntent(AddClusterIntent.SetOptIn("proxy", InsecureOptIn.PLAIN_HTTP, true))
+        assertEquals(5, viewModel.state.value.review?.importCount)
+
+        viewModel.onIntent(AddClusterIntent.Import)
+
+        val stored = harness.clusters.clusters.value.values
+        assertEquals(5, stored.size)
+        assertEquals(setOf("prod-eu", "staging", "dev", "homelab", "proxy"), stored.map { it.name }.toSet())
+        assertTrue(stored.all { it.profile.writePolicy == WritePolicy.WRITE_WINDOW })
+        assertEquals(AddStep.DONE, viewModel.state.value.step)
+        assertEquals(5, viewModel.state.value.result.filterIsInstance<ResultRow.Imported>().size)
+        assertNull(viewModel.state.value.review)
+    }
+
+    @Test
+    fun `the result names the next steps of each cluster`() = addTest { harness, viewModel ->
+        harness.file(*ClustersHarness.fiveContexts.toTypedArray())
+        viewModel.load()
+        viewModel.onIntent(AddClusterIntent.SetOptIn("homelab", InsecureOptIn.INSECURE_SKIP_VERIFY, true))
+        viewModel.onIntent(AddClusterIntent.Import)
+
+        val rows = viewModel.state.value.result.filterIsInstance<ResultRow.Imported>().associateBy { it.name }
+        assertTrue(assertNotNull(rows["prod-eu"]).needsTrust)
+        assertTrue(assertNotNull(rows["dev"]).needsLogin)
+        assertTrue(assertNotNull(rows["homelab"]).insecure)
+        assertFalse(assertNotNull(rows["homelab"]).needsTrust)
+        assertEquals(1, viewModel.state.value.dropped)
+
+        val dev = assertNotNull(rows["dev"])
+        viewModel.onIntent(AddClusterIntent.OpenLogin(dev.id))
+        assertEquals(Route.ClusterLogin(dev.id), harness.navigator.stack.value.top)
+    }
+
+    @Test
+    fun `blocked contexts are shown with their findings and never imported`() = addTest { harness, viewModel ->
+        harness.file(
+            Fixtures.tokenContext("lab"),
+            Fixtures.tokenContext("sso", issues = listOf(ImportIssue.FileReference("token-file"))),
+            ClustersHarness.context(
+                "leaky", "http://10.0.0.9:8080", io.github.johnnycube.pock8s.domain.model.AuthPreview.Token,
+                io.github.johnnycube.pock8s.domain.model.ImportedCredential.Token(SecretValue("t")),
+                io.github.johnnycube.pock8s.domain.model.TlsPreview(io.github.johnnycube.pock8s.domain.model.TlsPreviewMode.PLAIN_HTTP),
+                listOf(ImportIssue.PlainHttp),
+            ),
+        )
+        viewModel.load()
+        assertEquals(listOf(ImportIssue.FileReference("token-file")), viewModel.row("sso").blockers)
+        assertTrue(ImportIssue.CredentialsOverPlainHttp in viewModel.row("leaky").blockers)
+        assertEquals(OptInBlock.CREDENTIALS, viewModel.row("leaky").optInBlock(InsecureOptIn.PLAIN_HTTP))
+
+        viewModel.onIntent(AddClusterIntent.Select("sso", true))
+        viewModel.onIntent(AddClusterIntent.SetOptIn("leaky", InsecureOptIn.PLAIN_HTTP, true))
+        assertFalse(viewModel.row("sso").willImport)
+        assertFalse(viewModel.row("leaky").willImport)
+
+        viewModel.onIntent(AddClusterIntent.Import)
+        assertEquals(listOf("lab"), harness.clusters.clusters.value.values.map { it.name })
+        assertEquals(2, viewModel.state.value.dropped)
+    }
+
+    @Test
+    fun `homelab opt-ins are unavailable for production and withdrawn when a context becomes production`() = addTest { harness, viewModel ->
+        harness.file(*ClustersHarness.fiveContexts.toTypedArray())
+        viewModel.load()
+        viewModel.onIntent(AddClusterIntent.SetOptIn("homelab", InsecureOptIn.INSECURE_SKIP_VERIFY, true))
+        assertTrue(viewModel.row("homelab").willImport)
+
+        viewModel.onIntent(AddClusterIntent.SetEnvironment("homelab", Environment.PRODUCTION))
+        val row = viewModel.row("homelab")
+        assertEquals(OptInBlock.PRODUCTION, row.optInBlock(InsecureOptIn.INSECURE_SKIP_VERIFY))
+        assertTrue(row.choice.optIns.isEmpty())
+        assertTrue(ChoiceError.OPT_IN_MISSING in row.errors)
+        assertFalse(viewModel.state.value.review!!.canImport)
+
+        viewModel.onIntent(AddClusterIntent.SetOptIn("homelab", InsecureOptIn.INSECURE_SKIP_VERIFY, true))
+        assertTrue(viewModel.row("homelab").choice.optIns.isEmpty())
+
+        // Deselecting the production homelab lets the rest go; nothing insecure reaches production.
+        viewModel.onIntent(AddClusterIntent.Select("homelab", false))
+        viewModel.onIntent(AddClusterIntent.Import)
+        assertTrue(harness.clusters.clusters.value.values.none { it.profile.isProduction && it.insecure })
+    }
+
+    @Test
+    fun `duplicate names wait for a rename`() = addTest { harness, viewModel ->
+        harness.clusters.save(Fixtures.cluster(name = "lab"))
+        harness.file(Fixtures.tokenContext("a"), Fixtures.tokenContext("b"))
+        viewModel.load()
+        viewModel.onIntent(AddClusterIntent.Rename("a", "LAB"))
+        viewModel.onIntent(AddClusterIntent.Rename("b", "edge"))
+        viewModel.onIntent(AddClusterIntent.Recode("b", "e"))
+        assertEquals(setOf(ChoiceError.DUPLICATE_NAME), viewModel.row("a").errors)
+        assertEquals(setOf(ChoiceError.INVALID_CODE), viewModel.row("b").errors)
+        assertFalse(viewModel.state.value.review!!.canImport)
+
+        viewModel.onIntent(AddClusterIntent.Import)
+        assertEquals(1, harness.clusters.clusters.value.size)
+
+        viewModel.onIntent(AddClusterIntent.Rename("a", "attic"))
+        viewModel.onIntent(AddClusterIntent.Recode("b", "edg"))
+        viewModel.onIntent(AddClusterIntent.Import)
+        assertEquals(setOf("lab", "attic", "edge"), harness.clusters.clusters.value.values.map { it.name }.toSet())
+        assertEquals("EDG", harness.clusters.clusters.value.values.first { it.name == "edge" }.profile.code)
+    }
+
+    @Test
+    fun `no secret reaches the state or the saved state`() {
+        val saved = SavedStateHandle()
+        addTest(saved = saved) { harness, viewModel ->
+            harness.file(*ClustersHarness.fiveContexts.toTypedArray())
+            viewModel.onIntent(AddClusterIntent.Choose(SourceKind.PASTE))
+            viewModel.onIntent(AddClusterIntent.Paste("token: pasted-secret"))
+            viewModel.onIntent(AddClusterIntent.SubmitPaste)
+            val dump = viewModel.state.value.toString()
+            listOf("token-of-prod-eu", "key-of-staging", "token-of-homelab", "pasted-secret").forEach { secret ->
+                assertFalse(secret in dump, secret)
+                assertFalse(saved.keys().any { key -> secret in saved.get<Any?>(key).toString() }, secret)
+            }
+        }
+    }
+
+    @Test
+    fun `oversized and binary content never reaches the reader`() = addTest { harness, viewModel ->
+        viewModel.load(SecretValue("x".repeat(KubeconfigLimits.MAX_CHARS + 1)))
+        assertEquals(AddNotice.TooLarge, viewModel.state.value.notice)
+        viewModel.load(SecretValue("apiVersion: v1\u0000\u0001"))
+        assertEquals(AddNotice.NotText, viewModel.state.value.notice)
+        viewModel.onIntent(AddClusterIntent.Choose(SourceKind.PASTE))
+        viewModel.onIntent(AddClusterIntent.Paste("y".repeat(KubeconfigLimits.MAX_CHARS + 10)))
+        assertTrue(viewModel.state.value.paste.tooLarge)
+        viewModel.onIntent(AddClusterIntent.SubmitPaste)
+        assertEquals(AddNotice.TooLarge, viewModel.state.value.notice)
+        assertTrue(harness.reader.reads.isEmpty())
+    }
+
+    @Test
+    fun `a file that is not a kubeconfig says so and the platform failures are named`() = addTest { harness, viewModel ->
+        harness.reader.result = Outcome.Failure(KubeFailure.InvalidKubeconfig("not a kubeconfig"))
+        viewModel.load()
+        assertEquals(AddNotice.NotKubeconfig("not a kubeconfig"), viewModel.state.value.notice)
+        viewModel.onIntent(AddClusterIntent.Picked(SourceKind.QR, PickResult.Failed(PickFailure.CAMERA_DENIED)))
+        assertEquals(AddNotice.CameraDenied, viewModel.state.value.notice)
+        viewModel.onIntent(AddClusterIntent.Picked(SourceKind.FILE, PickResult.Cancelled))
+        assertEquals(AddStep.CHOOSE, viewModel.state.value.step)
+    }
+
+    @Test
+    fun `the choices survive a new ViewModel on the same saved state`() {
+        val saved = SavedStateHandle()
+        val harness = ClustersHarness()
+        harness.file(*ClustersHarness.fiveContexts.toTypedArray())
+        runTest(UnconfinedTestDispatcher()) {
+            val first = harness.add(backgroundScope, saved)
+            first.load()
+            first.onIntent(AddClusterIntent.Rename("prod-eu", "frankfurt"))
+            first.onIntent(AddClusterIntent.SetEnvironment("prod-eu", Environment.STAGING))
+            first.onIntent(AddClusterIntent.Select("dev", false))
+        }
+        runTest(UnconfinedTestDispatcher()) {
+            val second = harness.add(backgroundScope, saved)
+            backgroundScope.launch { second.state.collect {} }
+            // The review held the file's secrets and was not saved: it is lost and says so.
+            assertEquals(AddStep.CHOOSE, second.state.value.step)
+            assertEquals(AddNotice.ReviewLost, second.state.value.notice)
+            second.load()
+            assertEquals("frankfurt", second.row("prod-eu").choice.name)
+            assertEquals(Environment.STAGING, second.row("prod-eu").choice.environment)
+            assertFalse(second.row("dev").choice.selected)
+        }
+    }
+
+    @Test
+    fun `a locked vault drops the review and the typed secrets`() = addTest { harness, viewModel ->
+        harness.file(Fixtures.tokenContext("lab"))
+        viewModel.onIntent(AddClusterIntent.Choose(SourceKind.MANUAL))
+        viewModel.onIntent(AddClusterIntent.EditSecret(io.github.johnnycube.pock8s.feature.clusters.add.SecretField.TOKEN, "typed-token"))
+        viewModel.load()
+        assertEquals(AddStep.REVIEW, viewModel.state.value.step)
+
+        harness.vault.lock()
+
+        assertNull(viewModel.state.value.review)
+        assertEquals(AddStep.CHOOSE, viewModel.state.value.step)
+        assertEquals(AddNotice.ReviewLost, viewModel.state.value.notice)
+        assertTrue(viewModel.state.value.manual.secrets.token.isEmpty)
+    }
+
+    @Test
+    fun `leaving the flow forgets everything`() {
+        val saved = SavedStateHandle()
+        addTest(saved = saved) { harness, viewModel ->
+            harness.file(Fixtures.tokenContext("lab"))
+            viewModel.onIntent(AddClusterIntent.Choose(SourceKind.MANUAL))
+            viewModel.onIntent(AddClusterIntent.EditManual(io.github.johnnycube.pock8s.feature.clusters.add.ManualField.NAME, "half"))
+            viewModel.load()
+            harness.navigator.navigate(Route.Home)
+            assertEquals(AddStep.CHOOSE, viewModel.state.value.step)
+            assertNull(viewModel.state.value.review)
+            assertEquals("", viewModel.state.value.manual[io.github.johnnycube.pock8s.feature.clusters.add.ManualField.NAME])
+            assertTrue(saved.keys().none { it.startsWith("add.") && saved.get<Any?>(it) != null })
+        }
+    }
+
+    @Test
+    fun `a pasted kubeconfig goes to the review`() = addTest { harness, viewModel ->
+        harness.file(Fixtures.tokenContext("lab"))
+        viewModel.onIntent(AddClusterIntent.Choose(SourceKind.PASTE))
+        viewModel.onIntent(AddClusterIntent.Paste("apiVersion: v1\nkind: Config\n"))
+        assertEquals(3, viewModel.state.value.paste.lines)
+        viewModel.onIntent(AddClusterIntent.SubmitPaste)
+        assertEquals(AddStep.REVIEW, viewModel.state.value.step)
+        assertEquals("apiVersion: v1\nkind: Config\n", harness.reader.reads.single().content.reveal())
+        viewModel.onIntent(AddClusterIntent.Back)
+        assertEquals(AddStep.PASTE, viewModel.state.value.step)
+        assertNull(viewModel.state.value.review)
+    }
+
+    @Test
+    fun `sharing a login with a new server is off until the user consents`() = addTest { harness, viewModel ->
+        harness.file(Fixtures.oidcContext("a", "https://a.example.com"), Fixtures.oidcContext("b", "https://b.example.com"))
+        viewModel.load()
+        val b = viewModel.row("b")
+        assertEquals(listOf("a"), b.identityReuse?.sharedWithContexts)
+        assertFalse(b.choice.share)
+        viewModel.onIntent(AddClusterIntent.Share("b", true))
+        viewModel.onIntent(AddClusterIntent.Import)
+        val stored = harness.clusters.clusters.value.values.associateBy { it.name }
+        assertEquals(stored.getValue("a").auth, stored.getValue("b").auth)
+        assertIs<AuthRef.Oidc>(stored.getValue("a").auth)
+        assertIs<TlsMode.Verified>(stored.getValue("b").endpoint.tls)
+    }
+}

@@ -22,6 +22,7 @@ import io.github.johnnycube.pock8s.domain.model.ServerOrigin
 import io.github.johnnycube.pock8s.domain.model.VaultRef
 import io.github.johnnycube.pock8s.domain.model.VaultSecret
 import io.github.johnnycube.pock8s.domain.model.VaultState
+import io.github.johnnycube.pock8s.domain.port.AuthorizationBrowser
 import io.github.johnnycube.pock8s.domain.port.ClusterRepository
 import io.github.johnnycube.pock8s.domain.port.ConnectionProbe
 import io.github.johnnycube.pock8s.domain.port.CredentialVault
@@ -245,4 +246,14 @@ class SequentialIds(private val prefix: String = "id") : IdGenerator {
     private var next = 1
 
     override fun newId(): String = "$prefix-${next++}"
+}
+
+/** Records the URLs a login adapter would open in Custom Tabs. */
+class FakeAuthorizationBrowser(var result: Outcome<Unit> = Outcome.Success(Unit)) : AuthorizationBrowser {
+    val opened: MutableList<String> = mutableListOf()
+
+    override suspend fun open(url: String): Outcome<Unit> {
+        opened += url
+        return result
+    }
 }

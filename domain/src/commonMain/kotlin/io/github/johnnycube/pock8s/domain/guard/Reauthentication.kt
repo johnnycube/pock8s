@@ -1,6 +1,7 @@
 package io.github.johnnycube.pock8s.domain.guard
 
 import io.github.johnnycube.pock8s.domain.model.ClusterId
+import io.github.johnnycube.pock8s.domain.model.Outcome
 
 /** What the user re-authenticated for. A proof is good for exactly one purpose, so it cannot be replayed elsewhere. */
 sealed interface ReauthPurpose {
@@ -30,6 +31,16 @@ interface ReauthProof {
  */
 fun interface ReauthProofVerifier {
     suspend fun redeem(proof: ReauthProof, purpose: ReauthPurpose): Boolean
+}
+
+/**
+ * Shows the platform's biometric or device credential prompt for exactly [ReauthPurpose] and issues a proof that the
+ * matching [ReauthProofVerifier] redeems once. The port lets a feature answer `RequiresReauth` without seeing the
+ * platform: the settings screen asks for a proof, then repeats the change with it.
+ */
+fun interface ReauthPrompt {
+    /** Fails with `AuthenticationCancelled` when the user dismisses the prompt. */
+    suspend fun authenticate(purpose: ReauthPurpose): Outcome<ReauthProof>
 }
 
 /** Opens a write window. The only way to open one. */

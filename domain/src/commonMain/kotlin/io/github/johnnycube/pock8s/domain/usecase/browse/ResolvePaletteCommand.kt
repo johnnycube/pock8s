@@ -146,6 +146,7 @@ class ResolvePaletteCommand {
         Destination.HOME -> PaletteResolution.Navigate(NavTarget.Home)
         Destination.ACTIVITY -> PaletteResolution.Navigate(NavTarget.Activity)
         Destination.SETTINGS -> PaletteResolution.Navigate(NavTarget.Settings)
+        Destination.ADD_CLUSTER -> PaletteResolution.Navigate(NavTarget.ImportCluster)
         Destination.PORT_FORWARDS -> PaletteResolution.NotAvailable(PaletteVerb.PORT_FORWARD, Unavailable.LATER_MILESTONE)
     }
 

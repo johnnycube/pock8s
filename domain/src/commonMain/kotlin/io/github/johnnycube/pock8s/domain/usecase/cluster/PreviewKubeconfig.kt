@@ -10,13 +10,10 @@ import io.github.johnnycube.pock8s.domain.model.Environment
 import io.github.johnnycube.pock8s.domain.model.IdentityOrigin
 import io.github.johnnycube.pock8s.domain.model.IdentityReuse
 import io.github.johnnycube.pock8s.domain.model.ImportCandidate
-import io.github.johnnycube.pock8s.domain.model.ImportIssue
 import io.github.johnnycube.pock8s.domain.model.ImportReview
-import io.github.johnnycube.pock8s.domain.model.IssueSeverity
 import io.github.johnnycube.pock8s.domain.model.KubeconfigSource
 import io.github.johnnycube.pock8s.domain.model.OidcIdentity
 import io.github.johnnycube.pock8s.domain.model.Outcome
-import io.github.johnnycube.pock8s.domain.model.TlsPreviewMode
 import io.github.johnnycube.pock8s.domain.port.ClusterRepository
 import io.github.johnnycube.pock8s.domain.port.IdentityRepository
 import io.github.johnnycube.pock8s.domain.port.KubeconfigReader
@@ -47,25 +44,13 @@ class PreviewKubeconfig(
                 suggestedName = name,
                 suggestedCode = ClusterProfile.defaultCode(name),
                 suggestedEnvironment = Environment.suggestFor(context.contextName),
-                blockers = blockers(context),
+                blockers = blockersOf(context),
                 requiredOptIns = optInsFor(context),
                 identityReuse = identityReuse(context, preview.contexts.take(index), knownIdentities, existing),
             )
         }
         return Outcome.Success(ImportReview(candidates, preview.fileIssues))
     }
-
-    private fun blockers(context: ContextPreview): List<ImportIssue> = buildList {
-        addAll(context.issues.filter { it.severity == IssueSeverity.BLOCKING })
-        if (context.serverAddress == null && none { it is ImportIssue.InvalidServerUrl }) {
-            add(ImportIssue.InvalidServerUrl("invalid server URL"))
-        }
-        if (context.tls.mode == TlsPreviewMode.PLAIN_HTTP && sendsCredentials(context.auth)) add(ImportIssue.CredentialsOverPlainHttp)
-        val auth = context.auth
-        if (auth is AuthPreview.Oidc && !auth.issuer.startsWith("https://") && ImportIssue.IssuerNotHttps !in this) {
-            add(ImportIssue.IssuerNotHttps)
-        }
-    }.distinct()
 
     private fun identityReuse(
         context: ContextPreview,

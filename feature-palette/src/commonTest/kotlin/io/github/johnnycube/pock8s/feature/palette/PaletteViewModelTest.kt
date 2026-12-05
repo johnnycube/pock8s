@@ -7,6 +7,7 @@ import io.github.johnnycube.pock8s.domain.model.KindCatalog
 import io.github.johnnycube.pock8s.domain.model.ListFilter
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
+import io.github.johnnycube.pock8s.domain.palette.Destination
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.usecase.browse.Unavailable
 import io.github.johnnycube.pock8s.navigation.Route
@@ -108,6 +109,14 @@ class PaletteViewModelTest {
             run.viewModel.onIntent(PaletteIntent.Run(choices.last()))
             assertEquals(GroupKind("other.io", "Widget"), harness.kind())
         }
+    }
+
+    @Test
+    fun `import opens the add-cluster flow`() = paletteTest { harness, run ->
+        assertEquals(Preview.Open(Destination.ADD_CLUSTER), run.type("import")?.preview)
+        run.runTop()
+        assertEquals(Route.ImportCluster, harness.navigator.stack.value.top)
+        assertEquals(listOf<PaletteEffect>(PaletteEffect.Close), run.effects)
     }
 
     @Test
