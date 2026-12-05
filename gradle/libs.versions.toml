@@ -41,6 +41,12 @@ sqlcipher-android = "4.21.0"
 androidx-sqlite = "2.7.1"
 junit4 = "4.13.2"
 robolectric = "4.18.1"
+# The Android framework jars Robolectric runs the app-android tests on, one per SDK named in a @Config. Robolectric would
+# download them at test time, outside Gradle's dependency verification; the build resolves them instead and runs
+# Robolectric offline (app-android/build.gradle.kts). Robolectric's DefaultSdkProvider maps each SDK to its version, and
+# a missing one fails the test with "Unable to locate dependency" and the file name it wanted.
+robolectric-android-all-sdk30 = "11-robolectric-6757853-i7"
+robolectric-android-all-sdk36 = "16-robolectric-13921718-2-i7"
 android-compile-sdk-major = "37"
 android-compile-sdk-minor = "2"
 android-build-tools = "37.0.0"
@@ -106,6 +112,8 @@ androidx-compose-ui-test-manifest = { module = "androidx.compose.ui:ui-test-mani
 androidx-test-core = { module = "androidx.test:core", version.ref = "androidx-test-core" }
 junit4 = { module = "junit:junit", version.ref = "junit4" }
 robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
+robolectric-android-all-sdk30 = { module = "org.robolectric:android-all-instrumented", version.ref = "robolectric-android-all-sdk30" }
+robolectric-android-all-sdk36 = { module = "org.robolectric:android-all-instrumented", version.ref = "robolectric-android-all-sdk36" }
 
 [plugins]
 kotlin-multiplatform = { id = "org.jetbrains.kotlin.multiplatform", version.ref = "kotlin" }

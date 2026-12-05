@@ -159,6 +159,25 @@ kotlin {
     }
 }
 
+// Robolectric's Android framework jars come through Gradle, so gradle/verification-metadata.xml checks them, and the
+// tests run Robolectric offline from that directory instead of letting it download from Maven Central.
+// One configuration per jar: in a single one, Gradle's conflict resolution would keep only the highest version.
+val robolectricAndroidAll = listOf(libs.robolectric.android.all.sdk30, libs.robolectric.android.all.sdk36).map { jar ->
+    configurations.detachedConfiguration(dependencies.create("${jar.get().module}:${jar.get().version}")).apply {
+        isTransitive = false
+    }
+}
+val robolectricJars = tasks.register<Sync>("robolectricAndroidAll") {
+    from(robolectricAndroidAll)
+    into(layout.buildDirectory.dir("robolectric/android-all"))
+}
+tasks.withType<Test>().configureEach {
+    val jarDir = robolectricJars.map { it.destinationDir.absolutePath }
+    inputs.files(robolectricJars).withPropertyName("robolectricAndroidAll").withNormalizer(ClasspathNormalizer::class)
+    systemProperty("robolectric.offline", "true")
+    jvmArgumentProviders.add(CommandLineArgumentProvider { listOf("-Drobolectric.dependency.dir=${jarDir.get()}") })
+}
+
 dependencies {
     // `descriptors` returns with M6 through data-kube; v0.1 ships no descriptor pack (architecture review, A25).
     implementation(project(":domain"))
