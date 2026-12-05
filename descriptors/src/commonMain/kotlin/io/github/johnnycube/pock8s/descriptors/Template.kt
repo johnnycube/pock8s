@@ -1,0 +1,115 @@
+package io.github.johnnycube.pock8s.descriptors
+
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+
+/**
+ * The only values a body template may use. The app supplies them; a descriptor cannot add one, so a
+ * template can never pull a field of the object, a Secret or the environment into a request.
+ */
+enum class TemplateVariable(val key: String) {
+    /** The wall clock as RFC 3339, for example for `reconcile.fluxcd.io/requestedAt`. */
+    NOW("now"),
+
+    /** The name of the object the action runs on. */
+    NAME("name"),
+
+    /** The namespace of the object the action runs on. */
+    NAMESPACE("namespace"),
+    ;
+
+    companion object {
+        fun forKey(key: String): TemplateVariable? = entries.firstOrNull { it.key == key }
+    }
+}
+
+/** Limits that keep a hostile or broken descriptor from exhausting the parser, the renderer or the user. */
+object DescriptorLimits {
+    const val MAX_BYTES: Int = 64 * 1024
+    const val MAX_DEPTH: Int = 16
+    const val MAX_ALIASES: Int = 8
+    const val MAX_COLUMNS: Int = 32
+    const val MAX_RELATIONS: Int = 16
+    const val MAX_ACTIONS: Int = 16
+    const val MAX_CONDITIONS: Int = 64
+    const val MAX_JSON_PATCH_OPERATIONS: Int = 16
+    const val MAX_PATH_LENGTH: Int = 512
+}
+
+/**
+ * JSON pointers (RFC 6901) as JSON patches use them. Decoding before comparing matters: a check for
+ * `/metadata/finalizers` must not be fooled by an escaped spelling of the same location.
+ */
+object JsonPointer {
+    /** Escapes one reference token, for example an annotation key `a/b` becomes `a~1b`. */
+    fun escape(token: String): String = token.replace("~", "~0").replace("/", "~1")
+
+    /** The decoded tokens, or null when [pointer] is not a valid pointer. `""` is the whole document. */
+    fun decode(pointer: String): List<String>? {
+        if (pointer.isEmpty()) return emptyList()
+        if (!pointer.startsWith("/")) return null
+        return pointer.substring(1).split('/').map { token ->
+            val decoded = StringBuilder()
+            var index = 0
+            while (index < token.length) {
+                val char = token[index]
+                if (char == '~') {
+                    when (token.getOrNull(index + 1)) {
+                        '0' -> decoded.append('~')
+                        '1' -> decoded.append('/')
+                        else -> return null
+                    }
+                    index += 2
+                } else {
+                    decoded.append(char)
+                    index++
+                }
+            }
+            decoded.toString()
+        }
+    }
+}
+
+internal object Templates {
+    private val placeholder = Regex("\\{\\{\\s*([A-Za-z0-9_.-]*)\\s*}}")
+
+    /** Throws when a string uses a variable outside [TemplateVariable] or a malformed placeholder. */
+    fun checkValue(text: String, where: String) {
+        for (match in placeholder.findAll(text)) {
+            val key = match.groupValues[1]
+            if (TemplateVariable.forKey(key) == null) {
+                throw DescriptorException(
+                    where,
+                    "uses the unknown variable '$key'. Use ${TemplateVariable.entries.joinToString { it.key }}",
+                )
+            }
+        }
+        if ("{{" in placeholder.replace(text, "")) throw DescriptorException(where, "has a malformed placeholder")
+    }
+
+    fun hasPlaceholder(text: String): Boolean = "{{" in text || "}}" in text
+
+    /** Fills placeholders in string values. Keys are never templated; the parser refuses placeholders there. */
+    fun render(element: JsonElement, values: Map<TemplateVariable, String>): JsonElement = when (element) {
+        is JsonObject -> JsonObject(element.mapValues { render(it.value, values) })
+        is JsonArray -> JsonArray(element.map { render(it, values) })
+        is JsonNull -> element
+        is JsonPrimitive -> if (!element.isString) {
+            element
+        } else {
+            JsonPrimitive(
+                placeholder.replace(element.content) { match ->
+                    val variable = TemplateVariable.forKey(match.groupValues[1])
+                        ?: throw DescriptorException(null, "unknown variable ${match.groupValues[1]}")
+                    values[variable] ?: throw MissingVariable(variable)
+                },
+            )
+        }
+    }
+
+    /** The object has no value for [variable], for example no namespace on a cluster-scoped object. */
+    class MissingVariable(val variable: TemplateVariable) : IllegalStateException("No value for ${variable.key}")
+}

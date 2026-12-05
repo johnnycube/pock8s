@@ -30,7 +30,7 @@ class JsonPath private constructor(val expression: String, private val steps: Li
     }
 
     /** All values the path selects, in document order. Missing fields select nothing. */
-    fun evaluate(root: JsonElement): List<JsonElement> {
+    internal fun evaluate(root: JsonElement): List<JsonElement> {
         var current = listOf(root)
         for (step in steps) {
             if (current.isEmpty()) return current
@@ -39,10 +39,10 @@ class JsonPath private constructor(val expression: String, private val steps: Li
         return current
     }
 
-    fun first(root: JsonElement): JsonElement? = evaluate(root).firstOrNull()
+    internal fun first(root: JsonElement): JsonElement? = evaluate(root).firstOrNull()
 
     /** The first selected value as text, or null when nothing or a non-primitive was selected. */
-    fun firstText(root: JsonElement): String? {
+    internal fun firstText(root: JsonElement): String? {
         val value = first(root)
         return if (value is JsonPrimitive && value !is JsonNull) value.content else null
     }
