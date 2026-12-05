@@ -1,41 +1,102 @@
 package io.github.johnnycube.pock8s.app
 
+import android.app.Application
 import dev.zacsweers.metro.AppScope
+import dev.zacsweers.metro.Binds
 import dev.zacsweers.metro.ContributesTo
 import dev.zacsweers.metro.DependencyGraph
 import dev.zacsweers.metro.GraphExtension
 import dev.zacsweers.metro.Provides
 import dev.zacsweers.metro.SingleIn
+import io.github.johnnycube.pock8s.R
+import io.github.johnnycube.pock8s.app.lock.AppLock
+import io.github.johnnycube.pock8s.app.lock.SensitiveClipboard
+import io.github.johnnycube.pock8s.app.platform.ElapsedRealtimeTimeSource
+import io.github.johnnycube.pock8s.app.platform.PendingClusterSessionFactory
+import io.github.johnnycube.pock8s.app.platform.PendingConnectionProbe
+import io.github.johnnycube.pock8s.app.platform.Storage
+import io.github.johnnycube.pock8s.data.db.Pock8sDatabase
+import io.github.johnnycube.pock8s.data.db.SqlClusterRepository
+import io.github.johnnycube.pock8s.data.db.SqlHttpCache
+import io.github.johnnycube.pock8s.data.db.SqlIdentityConsentStore
+import io.github.johnnycube.pock8s.data.db.SqlIdentityRepository
+import io.github.johnnycube.pock8s.data.db.SqlNavigationStateStore
+import io.github.johnnycube.pock8s.data.db.SqlSecurityLog
+import io.github.johnnycube.pock8s.data.vault.AndroidClientKeyStore
+import io.github.johnnycube.pock8s.data.vault.AuthPrompt
+import io.github.johnnycube.pock8s.data.vault.BiometricPromptAuthenticator
+import io.github.johnnycube.pock8s.data.vault.ForegroundActivities
+import io.github.johnnycube.pock8s.data.vault.KeystoreCredentialVault
+import io.github.johnnycube.pock8s.data.vault.KeystoreReauthVerifier
+import io.github.johnnycube.pock8s.data.vault.KeystoreWrappingKey
+import io.github.johnnycube.pock8s.data.vault.SoftwareKeyPolicy
+import io.github.johnnycube.pock8s.data.vault.UserAuthenticator
+import io.github.johnnycube.pock8s.data.vault.WrappingKey
 import io.github.johnnycube.pock8s.domain.di.ClusterScope
 import io.github.johnnycube.pock8s.domain.guard.ActionGuard
+import io.github.johnnycube.pock8s.domain.guard.ReauthProofVerifier
+import io.github.johnnycube.pock8s.domain.guard.ReauthPurpose
+import io.github.johnnycube.pock8s.domain.guard.SecurityAuditLog
 import io.github.johnnycube.pock8s.domain.guard.Sha256
 import io.github.johnnycube.pock8s.domain.guard.WriteWindow
 import io.github.johnnycube.pock8s.domain.model.ClusterId
+import io.github.johnnycube.pock8s.domain.port.ClusterRepository
+import io.github.johnnycube.pock8s.domain.port.ClusterSessionFactory
+import io.github.johnnycube.pock8s.domain.port.ClusterSessions
+import io.github.johnnycube.pock8s.domain.port.ConnectionProbe
+import io.github.johnnycube.pock8s.domain.port.CredentialVault
+import io.github.johnnycube.pock8s.domain.port.IdGenerator
+import io.github.johnnycube.pock8s.domain.port.IdentityConsentStore
+import io.github.johnnycube.pock8s.domain.port.IdentityRepository
+import io.github.johnnycube.pock8s.domain.port.NavigationStateStore
+import io.github.johnnycube.pock8s.domain.port.SecurityLog
+import io.github.johnnycube.pock8s.domain.session.DefaultClusterSessions
+import io.github.johnnycube.pock8s.domain.usecase.lock.LockApp
+import io.github.johnnycube.pock8s.domain.usecase.lock.UnlockApp
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import java.security.MessageDigest
+import java.util.UUID
 import kotlin.time.Clock
 import kotlin.time.TimeSource
 
 /**
- * Singletons of the app: clock, write windows, guard. Database, vault, cluster registry
- * and descriptor registry join as their adapters are built.
+ * Singletons of the app: clocks, guard, the persistence and vault adapters behind the domain's ports, and the app lock.
+ * Still missing: the gateway adapter (`data-kube`) for `ClusterSessionFactory`, `ConnectionProbe`, `KubeconfigReader`
+ * and `OidcLogin`; the first two are bound to refusing stand-ins so `ClusterSessions` and `LockApp` exist.
  */
 @DependencyGraph(AppScope::class)
 interface AppGraph {
     val actionGuard: ActionGuard
     val writeWindow: WriteWindow
+    val appLock: AppLock
+    val credentialVault: KeystoreCredentialVault
+    val reauthVerifier: KeystoreReauthVerifier
+    val foregroundActivities: ForegroundActivities
+
+    @DependencyGraph.Factory
+    fun interface Factory {
+        fun create(@Provides application: Application): AppGraph
+    }
 
     @Provides
     @SingleIn(AppScope::class)
     fun provideClock(): Clock = Clock.System
 
-    /** Monotonic time for idle timeouts and TTLs, which must not move when the user changes the device clock. */
+    /** Monotonic time for idle timeouts and TTLs that keeps counting in deep sleep and ignores the user's clock. */
     @Provides
     @SingleIn(AppScope::class)
-    fun provideTimeSource(): TimeSource.WithComparableMarks = TimeSource.Monotonic
+    fun provideTimeSource(): TimeSource.WithComparableMarks = ElapsedRealtimeTimeSource
+
+    /** Main-thread scope for the app lock, whose state must change before the next frame. */
+    @Provides
+    @SingleIn(AppScope::class)
+    fun provideAppScope(): CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     @Provides
     @SingleIn(AppScope::class)
-    fun provideWriteWindow(): WriteWindow = WriteWindow()
+    fun provideWriteWindow(timeSource: TimeSource.WithComparableMarks): WriteWindow = WriteWindow(timeSource)
 
     @Provides
     fun provideSha256(): Sha256 = Sha256 { input -> MessageDigest.getInstance("SHA-256").digest(input) }
@@ -43,6 +104,140 @@ interface AppGraph {
     @Provides
     @SingleIn(AppScope::class)
     fun provideActionGuard(writeWindow: WriteWindow, sha256: Sha256): ActionGuard = ActionGuard(writeWindow, sha256)
+
+    @Provides
+    fun provideIdGenerator(): IdGenerator = IdGenerator { UUID.randomUUID().toString() }
+
+    // Persistence (data-db). Statements run on the IO dispatcher; the database opens on the first one.
+
+    @Provides
+    @SingleIn(AppScope::class)
+    fun provideDatabase(application: Application): Pock8sDatabase = Storage.database(application)
+
+    @Provides
+    @SingleIn(AppScope::class)
+    fun provideClusterRepository(database: Pock8sDatabase): ClusterRepository = SqlClusterRepository(database, Dispatchers.IO)
+
+    @Provides
+    @SingleIn(AppScope::class)
+    fun provideIdentityRepository(database: Pock8sDatabase): IdentityRepository = SqlIdentityRepository(database, Dispatchers.IO)
+
+    @Provides
+    @SingleIn(AppScope::class)
+    fun provideConsentStore(database: Pock8sDatabase): IdentityConsentStore = SqlIdentityConsentStore(database, Dispatchers.IO)
+
+    @Provides
+    @SingleIn(AppScope::class)
+    fun provideNavigationStateStore(database: Pock8sDatabase): NavigationStateStore =
+        SqlNavigationStateStore(database, Dispatchers.IO)
+
+    @Provides
+    @SingleIn(AppScope::class)
+    fun provideSecurityLog(database: Pock8sDatabase, clock: Clock): SqlSecurityLog = SqlSecurityLog(database, Dispatchers.IO, clock)
+
+    @Binds
+    val SqlSecurityLog.bindSecurityLog: SecurityLog
+
+    @Binds
+    val SqlSecurityLog.bindSecurityAuditLog: SecurityAuditLog
+
+    /** For the gateway adapter's discovery and OpenAPI lookups. */
+    @Provides
+    @SingleIn(AppScope::class)
+    fun provideHttpCache(database: Pock8sDatabase, clock: Clock): SqlHttpCache = SqlHttpCache(database, Dispatchers.IO, clock)
+
+    // Vault and re-authentication (data-vault).
+
+    @Provides
+    @SingleIn(AppScope::class)
+    fun provideForegroundActivities(): ForegroundActivities = ForegroundActivities()
+
+    @Provides
+    @SingleIn(AppScope::class)
+    fun provideUserAuthenticator(activities: ForegroundActivities): UserAuthenticator = BiometricPromptAuthenticator(activities)
+
+    /**
+     * Software keys only in a debuggable build, which the policy checks itself: the emulator's KeyMint is software, and
+     * the lock screen says so whenever it is in use. A release build refuses them.
+     */
+    @Provides
+    fun provideSoftwareKeyPolicy(application: Application): SoftwareKeyPolicy = SoftwareKeyPolicy.allowWhenDebuggable(application)
+
+    @Provides
+    @SingleIn(AppScope::class)
+    fun provideVaultKey(application: Application, softwareKeys: SoftwareKeyPolicy): WrappingKey =
+        KeystoreWrappingKey(application, KeystoreWrappingKey.VAULT_ALIAS, userAuthentication = true, softwareKeys = softwareKeys)
+
+    @Provides
+    @SingleIn(AppScope::class)
+    fun provideCredentialVault(
+        application: Application,
+        vaultKey: WrappingKey,
+        authenticator: UserAuthenticator,
+        softwareKeys: SoftwareKeyPolicy,
+    ): KeystoreCredentialVault =
+        KeystoreCredentialVault(
+            file = Storage.vaultFile(application),
+            vaultKey = vaultKey,
+            clientKeys = AndroidClientKeyStore(application, softwareKeys),
+            authenticator = authenticator,
+            unlockPrompt = AuthPrompt(
+                title = application.getString(R.string.prompt_unlock_title),
+                subtitle = application.getString(R.string.prompt_unlock_subtitle),
+            ),
+            ioContext = Dispatchers.IO,
+        )
+
+    @Binds
+    val KeystoreCredentialVault.bindCredentialVault: CredentialVault
+
+    @Provides
+    @SingleIn(AppScope::class)
+    fun provideReauthVerifier(
+        application: Application,
+        vaultKey: WrappingKey,
+        authenticator: UserAuthenticator,
+        timeSource: TimeSource.WithComparableMarks,
+    ): KeystoreReauthVerifier = KeystoreReauthVerifier(vaultKey, authenticator, timeSource, Dispatchers.IO, { purpose ->
+        when (purpose) {
+            is ReauthPurpose.OpenWriteWindow -> AuthPrompt(application.getString(R.string.prompt_write_window_title))
+            is ReauthPurpose.ChangeSecuritySettings -> AuthPrompt(application.getString(R.string.prompt_security_settings_title))
+        }
+    })
+
+    @Binds
+    val KeystoreReauthVerifier.bindReauthProofVerifier: ReauthProofVerifier
+
+    // Sessions and the lock.
+
+    @Binds
+    val DefaultClusterSessions.bindClusterSessions: ClusterSessions
+
+    @Provides
+    fun provideClusterSessionFactory(): ClusterSessionFactory = PendingClusterSessionFactory
+
+    @Provides
+    fun provideConnectionProbe(): ConnectionProbe = PendingConnectionProbe
+
+    @Provides
+    @SingleIn(AppScope::class)
+    fun provideSensitiveClipboard(application: Application): SensitiveClipboard = SensitiveClipboard(application)
+
+    @Provides
+    @SingleIn(AppScope::class)
+    fun provideAppLock(
+        unlockApp: UnlockApp,
+        lockApp: LockApp,
+        vault: KeystoreCredentialVault,
+        writeWindow: WriteWindow,
+        timeSource: TimeSource.WithComparableMarks,
+        scope: CoroutineScope,
+        clipboard: SensitiveClipboard,
+        reauth: KeystoreReauthVerifier,
+    ): AppLock = AppLock(unlockApp, lockApp, vault.state, writeWindow, timeSource, scope, onLock = {
+        clipboard.clearIfOurs()
+        reauth.revokeAll()
+    })
 }
 
 /**

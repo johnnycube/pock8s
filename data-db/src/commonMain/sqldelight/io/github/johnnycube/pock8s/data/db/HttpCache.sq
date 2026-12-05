@@ -1,0 +1,54 @@
+-- Discovery and OpenAPI documents of a cluster, by ETag. Safe to delete at any time.
+--
+-- Only these documents: an object GET can hold Secret data, and Secret contents are never written to disk (security
+-- review, finding 14). HttpCachePolicy decides in code; the CHECK on `path` refuses any other path even if a caller
+-- bypasses it. Allowed: /api, /apis, /api/<version>, /apis/<group>, /apis/<group>/<version>, /openapi/v2, /openapi/v3 and below.
+CREATE TABLE http_cache (
+    cluster_id TEXT NOT NULL REFERENCES cluster (id) ON DELETE CASCADE,
+    path TEXT NOT NULL CHECK (
+        path NOT GLOB '*[^A-Za-z0-9./_-]*' AND path NOT GLOB '*..*' AND path NOT GLOB '*//*' AND (
+            path IN ('/api', '/apis', '/openapi/v2', '/openapi/v3')
+            OR (path GLOB '/api/?*' AND length(path) - length(replace(path, '/', '')) = 2)
+            OR (path GLOB '/apis/?*' AND length(path) - length(replace(path, '/', '')) = 2)
+            OR (path GLOB '/apis/?*/?*' AND length(path) - length(replace(path, '/', '')) = 3)
+            OR path GLOB '/openapi/v3/?*'
+        )
+    ),
+    etag TEXT,
+    body BLOB NOT NULL,
+    size INTEGER NOT NULL CHECK (size = length(body) AND size <= 8388608),
+    stored_at INTEGER NOT NULL,
+    used_seq INTEGER NOT NULL,
+    PRIMARY KEY (cluster_id, path)
+);
+
+selectEntry:
+SELECT etag, body, stored_at FROM http_cache WHERE cluster_id = ? AND path = ?;
+
+nextUseSeq:
+SELECT coalesce(max(used_seq), 0) + 1 FROM http_cache;
+
+touch:
+UPDATE http_cache SET used_seq = ? WHERE cluster_id = ? AND path = ?;
+
+upsert:
+INSERT INTO http_cache (cluster_id, path, etag, body, size, stored_at, used_seq) VALUES (?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT (cluster_id, path) DO UPDATE SET
+    etag = excluded.etag,
+    body = excluded.body,
+    size = excluded.size,
+    stored_at = excluded.stored_at,
+    used_seq = excluded.used_seq;
+
+-- Newest first, for eviction of the least recently used entries beyond the total cap.
+selectSizesByRecency:
+SELECT cluster_id, path, size FROM http_cache ORDER BY used_seq DESC;
+
+deleteEntry:
+DELETE FROM http_cache WHERE cluster_id = ? AND path = ?;
+
+deleteForCluster:
+DELETE FROM http_cache WHERE cluster_id = ?;
+
+totalSize:
+SELECT coalesce(sum(size), 0) FROM http_cache;
