@@ -11,6 +11,7 @@ plugins {
     alias(libs.plugins.android.kmp.library) apply false
     alias(libs.plugins.metro) apply false
     alias(libs.plugins.sqldelight) apply false
+    alias(libs.plugins.roborazzi) apply false
 }
 
 allprojects {
@@ -20,4 +21,14 @@ allprojects {
 
 tasks.named("check") {
     dependsOn(gradle.includedBuild("build-logic").task(":check"))
+}
+
+// Golden screenshots are inputs of the tests that compare against them (ui-testing's ScreenshotMatrix): a changed or
+// deleted golden reruns the comparison instead of reusing a cached pass.
+subprojects {
+    pluginManager.withPlugin("io.github.takahirom.roborazzi") {
+        tasks.withType<Test>().configureEach {
+            inputs.files(fileTree("screenshots")).withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("screenshotGoldens")
+        }
+    }
 }

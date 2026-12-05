@@ -1,0 +1,126 @@
+package io.github.johnnycube.pock8s.ui.context
+
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import io.github.johnnycube.pock8s.domain.model.NamespaceScope
+import io.github.johnnycube.pock8s.domain.status.HealthState
+import io.github.johnnycube.pock8s.ui.chips.ContextChip
+import io.github.johnnycube.pock8s.ui.environment.EnvironmentSwatch
+import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
+import io.github.johnnycube.pock8s.ui.resources.Res
+import io.github.johnnycube.pock8s.ui.resources.context_choose
+import io.github.johnnycube.pock8s.ui.resources.context_no_cluster_hint
+import io.github.johnnycube.pock8s.ui.resources.context_previous
+import io.github.johnnycube.pock8s.ui.text.UntrustedText
+import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
+import org.jetbrains.compose.resources.stringResource
+
+/** Test tags of the context chips, shared by the dock and the breadcrumb so tests find them at every width. */
+object ContextTags {
+    const val CLUSTER = "context-cluster"
+    const val NAMESPACE = "context-namespace"
+    const val KIND = "context-kind"
+    const val COMMAND = "context-command"
+    const val HOME = "context-home"
+    fun railCluster(code: String): String = "rail-cluster-$code"
+    fun railKind(shortName: String): String = "rail-kind-$shortName"
+}
+
+/**
+ * Cluster chip: environment swatch, code, lock while read-only, warning while TLS is not verified, countdown while a
+ * write window is open. The border takes the environment colour; the swatch and the description name it.
+ */
+@Composable
+fun ClusterChip(
+    cluster: ClusterBadge?,
+    state: ContextBarState,
+    actions: ContextBarActions,
+    modifier: Modifier = Modifier,
+    showName: Boolean = false,
+) {
+    val colors = Pock8sTheme.colors
+    if (cluster == null) {
+        val hint = stringResource(Res.string.context_no_cluster_hint)
+        ContextChip(description = hint, onClick = { actions.onPick(ContextSlot.CLUSTER) }, modifier = modifier) {
+            Icon(Pock8sIcons.Add, contentDescription = null, modifier = Modifier.size(16.dp), tint = colors.textMuted)
+            Text(hint, style = MaterialTheme.typography.labelLarge)
+        }
+        return
+    }
+    ContextChip(
+        description = clusterDescription(cluster),
+        onClick = { actions.onPick(ContextSlot.CLUSTER) },
+        clickLabel = stringResource(Res.string.context_choose),
+        onLongClick = if (ContextSlot.CLUSTER in state.hasPrevious) ({ actions.onPrevious(ContextSlot.CLUSTER) }) else null,
+        longClickLabel = stringResource(Res.string.context_previous),
+        border = colors.environment(cluster.environment),
+        modifier = modifier,
+    ) {
+        EnvironmentSwatch(cluster.environment, size = 10.dp)
+        Text(cluster.code, style = Pock8sTheme.type.code, maxLines = 1)
+        if (showName) UntrustedText(cluster.name, style = MaterialTheme.typography.labelLarge, color = colors.textMuted, maxLength = 40)
+        val window = cluster.writeWindowLeft
+        when {
+            window != null -> Text(countdown(window), style = Pock8sTheme.type.monoSmall, color = colors.environment(cluster.environment))
+            cluster.readOnly -> Icon(Pock8sIcons.Lock, contentDescription = null, modifier = Modifier.size(15.dp), tint = colors.textMuted)
+        }
+        if (cluster.insecure) {
+            Icon(
+                Pock8sIcons.Insecure,
+                contentDescription = null,
+                modifier = Modifier.size(15.dp),
+                tint = colors.status(HealthState.WARNING),
+            )
+        }
+    }
+}
+
+@Composable
+fun NamespaceChip(state: ContextBarState, actions: ContextBarActions, modifier: Modifier = Modifier, compact: Boolean = false) {
+    val colors = Pock8sTheme.colors
+    val namespace = state.namespace
+    ContextChip(
+        description = namespaceDescription(namespace),
+        onClick = { actions.onPick(ContextSlot.NAMESPACE) },
+        clickLabel = stringResource(Res.string.context_choose),
+        onLongClick = if (ContextSlot.NAMESPACE in state.hasPrevious) ({ actions.onPrevious(ContextSlot.NAMESPACE) }) else null,
+        longClickLabel = stringResource(Res.string.context_previous),
+        modifier = modifier,
+    ) {
+        // On a phone every dp of the dock goes to the name; the breadcrumb has room for the icon.
+        if (!compact) Icon(Pock8sIcons.Namespace, contentDescription = null, modifier = Modifier.size(15.dp), tint = colors.textMuted)
+        if (namespace is NamespaceScope.Named) {
+            // Weight without fill: a long namespace shrinks with a middle ellipsis instead of pushing the kind chip away.
+            UntrustedText(namespace.name, style = Pock8sTheme.type.mono, maxLength = 63, modifier = Modifier.weight(1f, fill = false))
+        } else {
+            Text(
+                namespaceLabel(namespace),
+                style = Pock8sTheme.type.mono,
+                color = if (namespace == NamespaceScope.All) colors.text else colors.textMuted,
+            )
+        }
+    }
+}
+
+@Composable
+fun KindChip(state: ContextBarState, actions: ContextBarActions, modifier: Modifier = Modifier, showPlural: Boolean = false) {
+    val kind = state.kind
+    ContextChip(
+        description = kind?.let { kindDescription(it) } ?: stringResource(Res.string.context_choose),
+        onClick = { actions.onPick(ContextSlot.KIND) },
+        clickLabel = stringResource(Res.string.context_choose),
+        onLongClick = if (ContextSlot.KIND in state.hasPrevious) ({ actions.onPrevious(ContextSlot.KIND) }) else null,
+        longClickLabel = stringResource(Res.string.context_previous),
+        modifier = modifier,
+    ) {
+        Text(kind?.shortName ?: "–", style = Pock8sTheme.type.code, maxLines = 1)
+        if (showPlural && kind != null && kind.plural != kind.shortName) {
+            Text(kind.plural, style = MaterialTheme.typography.labelLarge, color = Pock8sTheme.colors.textMuted, maxLines = 1)
+        }
+    }
+}
