@@ -74,6 +74,27 @@ sealed interface Route {
     @SerialName("events")
     data class Events(override val cluster: ClusterId, val scope: NamespaceScope) : ClusterRoute
 
+    /** Name, environment, server and TLS of one cluster, and its removal. */
+    @Serializable
+    @SerialName("cluster-settings")
+    data class ClusterSettings(override val cluster: ClusterId) : ClusterRoute
+
+    /**
+     * The CA the cluster's server presents: confirm it on first use, or see why a changed CA blocks the cluster. Cluster
+     * screens open it on `CaChanged` and `TlsUntrusted`.
+     */
+    @Serializable
+    @SerialName("server-trust")
+    data class ServerTrust(override val cluster: ClusterId) : ClusterRoute
+
+    /**
+     * The cluster's OIDC identity: its state, the login in the browser and the consent for this server. Cluster screens
+     * open it on `LoginRequired` and `ConsentRequired`.
+     */
+    @Serializable
+    @SerialName("cluster-login")
+    data class ClusterLogin(override val cluster: ClusterId) : ClusterRoute
+
     companion object {
         fun from(target: NavTarget): Route = when (target) {
             NavTarget.Home -> Home

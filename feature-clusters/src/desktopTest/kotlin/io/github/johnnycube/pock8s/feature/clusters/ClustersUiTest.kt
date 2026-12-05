@@ -1,0 +1,201 @@
+package io.github.johnnycube.pock8s.feature.clusters
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.DesktopComposeUiTest
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
+import io.github.johnnycube.pock8s.domain.model.AuthRef
+import io.github.johnnycube.pock8s.domain.model.Outcome
+import io.github.johnnycube.pock8s.domain.model.ProbeResult
+import io.github.johnnycube.pock8s.domain.model.TlsMode
+import io.github.johnnycube.pock8s.domain.model.TrustRoots
+import io.github.johnnycube.pock8s.domain.testing.Fixtures
+import io.github.johnnycube.pock8s.feature.clusters.add.AddTags
+import io.github.johnnycube.pock8s.feature.clusters.add.ManualField
+import io.github.johnnycube.pock8s.feature.clusters.add.SecretField
+import io.github.johnnycube.pock8s.feature.clusters.add.SourceKind
+import io.github.johnnycube.pock8s.feature.clusters.login.LoginTags
+import io.github.johnnycube.pock8s.feature.clusters.settings.SettingsTags
+import io.github.johnnycube.pock8s.feature.clusters.trust.TrustTags
+import io.github.johnnycube.pock8s.navigation.Route
+import io.github.johnnycube.pock8s.ui.testing.ScreenshotMatrix
+import io.github.johnnycube.pock8s.ui.testing.ScreenshotSize
+import io.github.johnnycube.pock8s.ui.testing.ScreenshotTheme
+import io.github.johnnycube.pock8s.ui.testing.ScreenshotVariant
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/** The cluster screens driven by touch, over live ViewModels and the domain-testing fakes. */
+@OptIn(ExperimentalTestApi::class)
+class ClustersUiTest {
+    private val compact = ScreenshotVariant(ScreenshotSize.COMPACT, ScreenshotTheme.DARK)
+    private val expanded = ScreenshotVariant(ScreenshotSize.EXPANDED, ScreenshotTheme.DARK)
+
+    /** Renders [content] with ViewModels in a scope that ends with the test. */
+    private fun live(
+        variant: ScreenshotVariant = compact,
+        content: @Composable (CoroutineScope) -> Unit,
+        block: DesktopComposeUiTest.() -> Unit,
+    ) {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            ScreenshotMatrix.render(variant, content = { content(scope) }, block = block)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `a pasted five-context kubeconfig becomes five clusters through the screens`() {
+        val harness = ClustersHarness()
+        harness.file(*ClustersHarness.fiveContexts.toTypedArray())
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val viewModel = harness.add(scope)
+        try {
+            ScreenshotMatrix.render(expanded, height = 4000, content = { LiveAdd(viewModel) }) {
+                onNodeWithTag(AddTags.source(SourceKind.PASTE)).performClick()
+                onNodeWithTag(AddTags.PASTE_FIELD).performTextInput("apiVersion: v1\nkind: Config\n")
+                onNodeWithTag(AddTags.PASTE_SUBMIT).performClick()
+                onNodeWithTag(AddTags.optIn("homelab")).performScrollTo().performClick()
+                onNodeWithTag(AddTags.optIn("proxy")).performScrollTo().performClick()
+                onNodeWithTag(AddTags.IMPORT).performScrollTo().assertIsEnabled().performClick()
+                onNodeWithTag(AddTags.FINISH).assertExists()
+            }
+            assertEquals(5, harness.clusters.clusters.value.size)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `a typed secret lives only in a field marked as a password`() {
+        val harness = ClustersHarness()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val viewModel = harness.add(scope)
+        try {
+            ScreenshotMatrix.render(compact, content = { LiveAdd(viewModel) }) {
+                onNodeWithTag(AddTags.source(SourceKind.MANUAL)).performClick()
+                onNodeWithTag(AddTags.secret(SecretField.TOKEN)).performScrollTo().performTextInput("typed-token-value")
+                // Accessibility services read a password node masked; no other node may carry the value.
+                val carriers = onAllNodes(hasText("typed-token-value", substring = true), useUnmergedTree = true).fetchSemanticsNodes()
+                assertTrue(carriers.all { SemanticsProperties.Password in it.config })
+                onNodeWithTag(AddTags.secret(SecretField.TOKEN)).assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Password))
+            }
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `the manual form adds nothing until the homelab warning is acknowledged`() {
+        val harness = ClustersHarness()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val viewModel = harness.add(scope)
+        try {
+            ScreenshotMatrix.render(compact, height = 2600, content = { LiveAdd(viewModel) }) {
+                onNodeWithTag(AddTags.source(SourceKind.MANUAL)).performClick()
+                onNodeWithTag(AddTags.manual(ManualField.NAME)).performTextInput("pi")
+                onNodeWithTag(AddTags.manual(ManualField.SERVER)).performTextInput("https://192.168.1.10:6443")
+                onNodeWithTag("add-tls-skip_verify").performScrollTo().performClick()
+                onNodeWithTag(AddTags.secret(SecretField.TOKEN)).performScrollTo().performTextInput("t")
+                onNodeWithTag(AddTags.MANUAL_SUBMIT).performScrollTo().performClick()
+                assertTrue(harness.clusters.clusters.value.isEmpty())
+                onNodeWithTag(AddTags.HOMELAB_ACK).performScrollTo().performClick()
+                onNodeWithTag(AddTags.MANUAL_SUBMIT).performScrollTo().performClick()
+                onNodeWithTag(AddTags.FINISH).assertExists()
+            }
+            assertTrue(harness.clusters.clusters.value.values.single().insecure)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `pinning takes a tap on the fingerprint screen`() {
+        val harness = ClustersHarness(root = Route.Clusters)
+        val lab = Fixtures.cluster()
+        harness.seed(lab)
+        harness.probe.default = Outcome.Success(ProbeResult(ClustersSamples.first, "v1.33.2"))
+        live(content = { scope -> LiveTrust(remember { harness.trust(scope, lab.id) }) }) {
+            onNodeWithText(ClustersSamples.first.display.substring(0, 19)).assertExists()
+            onNodeWithTag(TrustTags.PIN).performScrollTo().performClick()
+            onNodeWithTag(TrustTags.PIN).assertDoesNotExist()
+        }
+        assertEquals(ClustersSamples.first, harness.clusters.clusters.value.getValue(lab.id).endpoint.pin)
+    }
+
+    @Test
+    fun `a changed CA offers no pin, only accepting with re-authentication`() {
+        val harness = ClustersHarness(root = Route.Clusters)
+        val lab = Fixtures.cluster(endpoint = Fixtures.endpoint(tls = TlsMode.Verified(TrustRoots.System, pin = ClustersSamples.first)))
+        harness.seed(lab)
+        harness.probe.default = Outcome.Success(ProbeResult(ClustersSamples.other))
+        harness.prompt.cancel = true
+        live(variant = expanded, content = { scope -> LiveTrust(remember { harness.trust(scope, lab.id) }) }) {
+            onNodeWithTag(TrustTags.PIN).assertDoesNotExist()
+            onNodeWithTag(TrustTags.ACCEPT).performClick()
+        }
+        assertEquals(1, harness.prompt.asked.size)
+        assertEquals(ClustersSamples.first, harness.clusters.clusters.value.getValue(lab.id).endpoint.pin)
+    }
+
+    @Test
+    fun `consent comes before the login button`() {
+        val harness = ClustersHarness(root = Route.Clusters)
+        harness.seed(ClustersSamples.oidcCluster)
+        harness.seed(ClustersSamples.identity)
+        live(content = { scope -> LiveLogin(remember { harness.login(scope, ClustersSamples.oidcCluster.id) }) }) {
+            onNodeWithTag(LoginTags.LOG_IN).assertDoesNotExist()
+            onNodeWithTag(LoginTags.ALLOW).performScrollTo().performClick()
+            onNodeWithTag(LoginTags.LOG_IN).performScrollTo().performClick()
+        }
+        assertEquals(setOf(ClustersSamples.oidcCluster.endpoint.origin), harness.consent.origins(ClustersSamples.identity.id))
+    }
+
+    @Test
+    fun `removal needs the named confirmation and Keep keeps the cluster`() {
+        val harness = ClustersHarness(root = Route.Clusters)
+        val lab = Fixtures.cluster()
+        harness.seed(lab)
+        harness.navigator.drill(Route.ClusterSettings(lab.id))
+        live(content = { scope -> LiveSettings(remember { harness.settings(scope, lab.id) }) }) {
+            onNodeWithTag(SettingsTags.REMOVE).performScrollTo().performClick()
+            onNodeWithTag(SettingsTags.KEEP).performClick()
+            assertTrue(lab.id in harness.clusters.clusters.value)
+            onNodeWithTag(SettingsTags.REMOVE).performScrollTo().performClick()
+            onNodeWithText("Remove homelab").assertExists()
+            onNodeWithTag(SettingsTags.CONFIRM_REMOVE).performClick()
+        }
+        assertTrue(harness.clusters.clusters.value.isEmpty())
+        assertEquals(Route.Clusters, harness.navigator.stack.value.top)
+    }
+
+    @Test
+    fun `the save button waits for a change of name`() {
+        val harness = ClustersHarness(root = Route.Clusters)
+        harness.seed(Fixtures.cluster(auth = AuthRef.Anonymous))
+        live(content = { scope -> LiveSettings(remember { harness.settings(scope, Fixtures.cluster().id) }) }) {
+            onNodeWithTag(SettingsTags.SAVE_NAME).assertIsNotEnabled()
+            onNodeWithTag(SettingsTags.NAME).performTextReplacement("homelab-2")
+            onNodeWithTag(SettingsTags.SAVE_NAME).assertIsEnabled().performClick()
+        }
+        assertEquals("homelab-2", harness.clusters.clusters.value.values.single().name)
+    }
+}

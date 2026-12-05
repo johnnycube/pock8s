@@ -1,0 +1,48 @@
+package io.github.johnnycube.pock8s.app.clusters
+
+import io.github.johnnycube.pock8s.feature.clusters.KubeconfigLimits
+import io.github.johnnycube.pock8s.feature.clusters.PickFailure
+import io.github.johnnycube.pock8s.feature.clusters.PickResult
+import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertTrue
+
+/** The platform halves of the add flow: what the login tab may open and what a picked file may contain. */
+class ClusterPlatformRulesTest {
+    @Test
+    fun `the login tab opens https pages and loopback http only`() {
+        assertTrue(isAllowedLoginPage("https", "login.example.com"))
+        assertTrue(isAllowedLoginPage("HTTPS", "login.example.com"))
+        assertTrue(isAllowedLoginPage("http", "127.0.0.1"))
+        assertTrue(isAllowedLoginPage("http", "localhost"))
+        assertFalse(isAllowedLoginPage("http", "login.example.com"))
+        assertFalse(isAllowedLoginPage("https", null))
+        assertFalse(isAllowedLoginPage("javascript", null))
+        assertFalse(isAllowedLoginPage("intent", "login.example.com"))
+        assertFalse(isAllowedLoginPage("file", ""))
+        assertFalse(isAllowedLoginPage(null, "login.example.com"))
+    }
+
+    @Test
+    fun `a UTF-8 kubeconfig file is picked as a secret`() {
+        val text = "apiVersion: v1\nkind: Config\n# Grüße\n"
+        val picked = assertIs<PickResult.Picked>(kubeconfigFromBytes(text.toByteArray()))
+        assertEquals(text, picked.content.reveal())
+        assertFalse(picked.toString().contains("apiVersion"))
+    }
+
+    @Test
+    fun `binary data and malformed UTF-8 are not a kubeconfig`() {
+        assertEquals(PickResult.Failed(PickFailure.NOT_TEXT), kubeconfigFromBytes(byteArrayOf(0x50, 0x4b, 0x03, 0x04, 0x00)))
+        assertEquals(PickResult.Failed(PickFailure.NOT_TEXT), kubeconfigFromBytes(byteArrayOf(0x61, 0xc3.toByte(), 0x28)))
+    }
+
+    @Test
+    fun `files and scans over the limit are refused`() {
+        assertEquals(PickResult.Failed(PickFailure.TOO_LARGE), kubeconfigFromBytes(ByteArray(MAX_BYTES + 1) { 'a'.code.toByte() }))
+        assertEquals(PickResult.Failed(PickFailure.TOO_LARGE), kubeconfigFromText("a".repeat(KubeconfigLimits.MAX_CHARS + 1)))
+        assertIs<PickResult.Picked>(kubeconfigFromText("a".repeat(KubeconfigLimits.MAX_CHARS)))
+    }
+}

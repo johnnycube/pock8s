@@ -5,6 +5,10 @@
     <!-- Lets every window hide overlays of other apps (Window.setHideOverlayWindows, API 31+), so a
          tapjacking overlay cannot sit over a confirmation. Normal protection level, granted at install. -->
     <uses-permission android:name="android.permission.HIDE_OVERLAY_WINDOWS" />
+    <!-- Only for scanning a kubeconfig QR code; asked by QrScanActivity when the user picks that source. The camera is
+         optional, so devices without one still install the app and import from a file or by pasting. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera.any" android:required="false" />
 
     <!-- Secure by default: nothing about a cluster leaves the device through backups, no cleartext
          traffic and no user-installed CA (docs/decisions/0003). -->
@@ -31,5 +35,12 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Started only by the add flow; not exported, so no other app can start it or receive what it scans. -->
+        <activity
+            android:name=".app.clusters.QrScanActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity="" />
     </application>
 </manifest>

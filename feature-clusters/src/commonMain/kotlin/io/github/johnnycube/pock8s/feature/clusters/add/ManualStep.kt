@@ -1,0 +1,255 @@
+package io.github.johnnycube.pock8s.feature.clusters.add
+
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
+import io.github.johnnycube.pock8s.domain.status.HealthState
+import io.github.johnnycube.pock8s.feature.clusters.common.ChoiceChips
+import io.github.johnnycube.pock8s.feature.clusters.common.Columns
+import io.github.johnnycube.pock8s.feature.clusters.common.EnvironmentChoice
+import io.github.johnnycube.pock8s.feature.clusters.common.FormField
+import io.github.johnnycube.pock8s.feature.clusters.common.IconLine
+import io.github.johnnycube.pock8s.feature.clusters.common.PrimaryButton
+import io.github.johnnycube.pock8s.feature.clusters.common.SecretFormField
+import io.github.johnnycube.pock8s.feature.clusters.common.Section
+import io.github.johnnycube.pock8s.feature.clusters.common.optInBlockText
+import io.github.johnnycube.pock8s.feature.clusters.resources.Res
+import io.github.johnnycube.pock8s.feature.clusters.resources.error_certificate_missing
+import io.github.johnnycube.pock8s.feature.clusters.resources.error_client_id_missing
+import io.github.johnnycube.pock8s.feature.clusters.resources.error_code_invalid
+import io.github.johnnycube.pock8s.feature.clusters.resources.error_homelab_ack
+import io.github.johnnycube.pock8s.feature.clusters.resources.error_http_needs_opt_in
+import io.github.johnnycube.pock8s.feature.clusters.resources.error_issuer_not_https
+import io.github.johnnycube.pock8s.feature.clusters.resources.error_key_missing
+import io.github.johnnycube.pock8s.feature.clusters.resources.error_name_blank
+import io.github.johnnycube.pock8s.feature.clusters.resources.error_pin_invalid
+import io.github.johnnycube.pock8s.feature.clusters.resources.error_server_invalid
+import io.github.johnnycube.pock8s.feature.clusters.resources.error_server_needs_http
+import io.github.johnnycube.pock8s.feature.clusters.resources.error_token_missing
+import io.github.johnnycube.pock8s.feature.clusters.resources.homelab_warning
+import io.github.johnnycube.pock8s.feature.clusters.resources.manual_add
+import io.github.johnnycube.pock8s.feature.clusters.resources.manual_auth_certificate
+import io.github.johnnycube.pock8s.feature.clusters.resources.manual_auth_none
+import io.github.johnnycube.pock8s.feature.clusters.resources.manual_auth_oidc
+import io.github.johnnycube.pock8s.feature.clusters.resources.manual_auth_token
+import io.github.johnnycube.pock8s.feature.clusters.resources.manual_ca
+import io.github.johnnycube.pock8s.feature.clusters.resources.manual_certificate
+import io.github.johnnycube.pock8s.feature.clusters.resources.manual_client_id
+import io.github.johnnycube.pock8s.feature.clusters.resources.manual_client_secret
+import io.github.johnnycube.pock8s.feature.clusters.resources.manual_code
+import io.github.johnnycube.pock8s.feature.clusters.resources.manual_code_hint
+import io.github.johnnycube.pock8s.feature.clusters.resources.manual_environment
+import io.github.johnnycube.pock8s.feature.clusters.resources.manual_homelab_ack
+import io.github.johnnycube.pock8s.feature.clusters.resources.manual_issuer
+import io.github.johnnycube.pock8s.feature.clusters.resources.manual_key
+import io.github.johnnycube.pock8s.feature.clusters.resources.manual_name
+import io.github.johnnycube.pock8s.feature.clusters.resources.manual_namespace
+import io.github.johnnycube.pock8s.feature.clusters.resources.manual_oidc_hint
+import io.github.johnnycube.pock8s.feature.clusters.resources.manual_pin
+import io.github.johnnycube.pock8s.feature.clusters.resources.manual_pin_hint
+import io.github.johnnycube.pock8s.feature.clusters.resources.manual_scopes
+import io.github.johnnycube.pock8s.feature.clusters.resources.manual_section_auth
+import io.github.johnnycube.pock8s.feature.clusters.resources.manual_section_cluster
+import io.github.johnnycube.pock8s.feature.clusters.resources.manual_section_tls
+import io.github.johnnycube.pock8s.feature.clusters.resources.manual_server
+import io.github.johnnycube.pock8s.feature.clusters.resources.manual_server_name
+import io.github.johnnycube.pock8s.feature.clusters.resources.manual_tls_http
+import io.github.johnnycube.pock8s.feature.clusters.resources.manual_tls_skip
+import io.github.johnnycube.pock8s.feature.clusters.resources.manual_tls_verified
+import io.github.johnnycube.pock8s.feature.clusters.resources.manual_token
+import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
+import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.stringResource
+
+/**
+ * One cluster by hand. Errors appear after the first attempt to add. The homelab choices are offered only where the
+ * rules allow them and need the explicit acknowledgement of the warning; production and credentials withdraw them.
+ */
+@Composable
+internal fun ManualStep(form: ManualForm, errors: Set<ManualError>, busy: Boolean, onIntent: (AddClusterIntent) -> Unit) {
+    val shown = @Composable { error: ManualError -> if (error in errors) errorText(error) else null }
+    val field = @Composable { field: ManualField, label: StringResource, error: String?, mono: Boolean ->
+        FormField(
+            value = form[field],
+            onChange = { onIntent(AddClusterIntent.EditManual(field, it)) },
+            label = stringResource(label),
+            tag = AddTags.manual(field),
+            error = error,
+            mono = mono,
+            singleLine = field != ManualField.CA_PEM && field != ManualField.CERTIFICATE_PEM,
+            keyboardType = if (field == ManualField.SERVER || field == ManualField.ISSUER) KeyboardType.Uri else KeyboardType.Text,
+        )
+    }
+    val secretField = @Composable { field: SecretField, label: StringResource, error: String? ->
+        SecretFormField(
+            value = form.secrets.of(field).value,
+            onChange = { onIntent(AddClusterIntent.EditSecret(field, it)) },
+            label = stringResource(label),
+            tag = AddTags.secret(field),
+            error = error,
+            singleLine = field != SecretField.PRIVATE_KEY,
+        )
+    }
+    Columns(
+        first = {
+            Section(stringResource(Res.string.manual_section_cluster)) {
+                field(ManualField.NAME, Res.string.manual_name, shown(ManualError.NAME_BLANK), false)
+                FormField(
+                    value = form[ManualField.CODE],
+                    onChange = { onIntent(AddClusterIntent.EditManual(ManualField.CODE, it)) },
+                    label = stringResource(Res.string.manual_code),
+                    tag = AddTags.manual(ManualField.CODE),
+                    error = shown(ManualError.CODE_INVALID),
+                    hint = stringResource(Res.string.manual_code_hint),
+                    mono = true,
+                    capitalization = KeyboardCapitalization.Characters,
+                )
+                Text(stringResource(Res.string.manual_environment), style = MaterialTheme.typography.labelLarge)
+                EnvironmentChoice(form.environment, { onIntent(AddClusterIntent.ManualEnvironment(it)) })
+                val serverError = shown(ManualError.SERVER_INVALID) ?: shown(ManualError.SERVER_NEEDS_HTTP)
+                field(ManualField.SERVER, Res.string.manual_server, serverError ?: shown(ManualError.HTTP_NEEDS_OPT_IN), true)
+                field(ManualField.NAMESPACE, Res.string.manual_namespace, null, true)
+            }
+            TlsSection(form, errors, shown, field, onIntent)
+        },
+        second = {
+            Section(stringResource(Res.string.manual_section_auth)) {
+                ChoiceChips(
+                    options = ManualAuth.entries,
+                    selected = form.auth,
+                    label = { authLabel(it) },
+                    onSelect = { onIntent(AddClusterIntent.ManualAuthChoice(it)) },
+                    tag = { "add-auth-${it.name.lowercase()}" },
+                )
+                // Choosing a credential withdraws plain http (HomelabRules); TLS falls back to verified.
+                when (form.auth) {
+                    ManualAuth.TOKEN -> secretField(SecretField.TOKEN, Res.string.manual_token, shown(ManualError.TOKEN_MISSING))
+                    ManualAuth.CLIENT_CERTIFICATE -> {
+                        field(ManualField.CERTIFICATE_PEM, Res.string.manual_certificate, shown(ManualError.CERTIFICATE_MISSING), true)
+                        secretField(SecretField.PRIVATE_KEY, Res.string.manual_key, shown(ManualError.KEY_MISSING))
+                    }
+                    ManualAuth.OIDC -> {
+                        field(ManualField.ISSUER, Res.string.manual_issuer, shown(ManualError.ISSUER_NOT_HTTPS), true)
+                        field(ManualField.CLIENT_ID, Res.string.manual_client_id, shown(ManualError.CLIENT_ID_MISSING), true)
+                        secretField(SecretField.CLIENT_SECRET, Res.string.manual_client_secret, null)
+                        field(ManualField.SCOPES, Res.string.manual_scopes, null, true)
+                        Text(
+                            stringResource(Res.string.manual_oidc_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Pock8sTheme.colors.textMuted,
+                        )
+                    }
+                    ManualAuth.NONE -> Unit
+                }
+            }
+            PrimaryButton(
+                stringResource(Res.string.manual_add),
+                onClick = { onIntent(AddClusterIntent.SubmitManual) },
+                enabled = !busy,
+                modifier = Modifier.testTag(AddTags.MANUAL_SUBMIT),
+            )
+        },
+    )
+}
+
+@Composable
+private fun TlsSection(
+    form: ManualForm,
+    errors: Set<ManualError>,
+    shown: @Composable (ManualError) -> String?,
+    field: @Composable (ManualField, StringResource, String?, Boolean) -> Unit,
+    onIntent: (AddClusterIntent) -> Unit,
+) {
+    Section(stringResource(Res.string.manual_section_tls)) {
+        val blockOf = { tls: ManualTls ->
+            form.copy(tls = tls).optIn?.let { HomelabRules.block(it, form.environment, form.sendsCredentials) }
+        }
+        ChoiceChips(
+            options = ManualTls.entries,
+            selected = form.tls,
+            label = { tlsLabel(it) },
+            onSelect = { onIntent(AddClusterIntent.ManualTlsChoice(it)) },
+            enabled = { blockOf(it) == null },
+            tag = { "add-tls-${it.name.lowercase()}" },
+        )
+        ManualTls.entries.mapNotNull(blockOf).distinct().forEach { block ->
+            Text(optInBlockText(block), style = MaterialTheme.typography.bodySmall, color = Pock8sTheme.colors.textMuted)
+        }
+        when (form.tls) {
+            ManualTls.VERIFIED -> {
+                FormField(
+                    value = form[ManualField.PIN],
+                    onChange = { onIntent(AddClusterIntent.EditManual(ManualField.PIN, it)) },
+                    label = stringResource(Res.string.manual_pin),
+                    tag = AddTags.manual(ManualField.PIN),
+                    error = shown(ManualError.PIN_INVALID),
+                    hint = stringResource(Res.string.manual_pin_hint),
+                    mono = true,
+                )
+                field(ManualField.CA_PEM, Res.string.manual_ca, null, true)
+                field(ManualField.SERVER_NAME, Res.string.manual_server_name, null, true)
+            }
+            ManualTls.SKIP_VERIFY, ManualTls.PLAIN_HTTP -> {
+                IconLine(Pock8sIcons.Insecure, Pock8sTheme.colors.status(HealthState.WARNING)) {
+                    Text(stringResource(Res.string.homelab_warning), style = MaterialTheme.typography.bodyMedium)
+                }
+                LabelledCheckbox(
+                    form.homelabAcknowledged,
+                    { onIntent(AddClusterIntent.AcknowledgeHomelab(it)) },
+                    stringResource(Res.string.manual_homelab_ack),
+                    AddTags.HOMELAB_ACK,
+                )
+                if (ManualError.HOMELAB_NOT_ACKNOWLEDGED in errors) {
+                    Text(
+                        errorText(ManualError.HOMELAB_NOT_ACKNOWLEDGED),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun tlsLabel(tls: ManualTls): String = stringResource(
+    when (tls) {
+        ManualTls.VERIFIED -> Res.string.manual_tls_verified
+        ManualTls.SKIP_VERIFY -> Res.string.manual_tls_skip
+        ManualTls.PLAIN_HTTP -> Res.string.manual_tls_http
+    },
+)
+
+@Composable
+private fun authLabel(auth: ManualAuth): String = stringResource(
+    when (auth) {
+        ManualAuth.TOKEN -> Res.string.manual_auth_token
+        ManualAuth.CLIENT_CERTIFICATE -> Res.string.manual_auth_certificate
+        ManualAuth.OIDC -> Res.string.manual_auth_oidc
+        ManualAuth.NONE -> Res.string.manual_auth_none
+    },
+)
+
+@Composable
+private fun errorText(error: ManualError): String = stringResource(
+    when (error) {
+        ManualError.NAME_BLANK -> Res.string.error_name_blank
+        ManualError.CODE_INVALID -> Res.string.error_code_invalid
+        ManualError.SERVER_INVALID -> Res.string.error_server_invalid
+        ManualError.SERVER_NEEDS_HTTP -> Res.string.error_server_needs_http
+        ManualError.HTTP_NEEDS_OPT_IN -> Res.string.error_http_needs_opt_in
+        ManualError.PIN_INVALID -> Res.string.error_pin_invalid
+        ManualError.TOKEN_MISSING -> Res.string.error_token_missing
+        ManualError.CERTIFICATE_MISSING -> Res.string.error_certificate_missing
+        ManualError.KEY_MISSING -> Res.string.error_key_missing
+        ManualError.ISSUER_NOT_HTTPS -> Res.string.error_issuer_not_https
+        ManualError.CLIENT_ID_MISSING -> Res.string.error_client_id_missing
+        ManualError.HOMELAB_NOT_ACKNOWLEDGED -> Res.string.error_homelab_ack
+    },
+)
+

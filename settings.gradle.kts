@@ -34,6 +34,7 @@ include(
     ":ui-testing",
     ":feature-shell",
     ":feature-palette",
+    ":feature-clusters",
     ":feature-resources",
     ":feature-detail",
     ":feature-events",

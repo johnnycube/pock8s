@@ -10,13 +10,10 @@ import io.github.johnnycube.pock8s.domain.model.Environment
 import io.github.johnnycube.pock8s.domain.model.IdentityOrigin
 import io.github.johnnycube.pock8s.domain.model.IdentityReuse
 import io.github.johnnycube.pock8s.domain.model.ImportCandidate
-import io.github.johnnycube.pock8s.domain.model.ImportIssue
 import io.github.johnnycube.pock8s.domain.model.ImportReview
-import io.github.johnnycube.pock8s.domain.model.IssueSeverity
 import io.github.johnnycube.pock8s.domain.model.KubeconfigSource
 import io.github.johnnycube.pock8s.domain.model.OidcIdentity
 import io.github.johnnycube.pock8s.domain.model.Outcome
-import io.github.johnnycube.pock8s.domain.model.TlsPreviewMode
 import io.github.johnnycube.pock8s.domain.port.ClusterRepository
 import io.github.johnnycube.pock8s.domain.port.IdentityRepository
 import io.github.johnnycube.pock8s.domain.port.KubeconfigReader
@@ -39,33 +36,23 @@ class PreviewKubeconfig(
         }
         val existing = clusters.observeAll().first()
         val taken = existing.map { it.name.lowercase() }.toMutableSet()
+        // The dock and the rail tell clusters apart by their code, so suggestions never repeat one.
+        val takenCodes = existing.map { it.profile.code }.toMutableSet()
         val knownIdentities = identities.observeAll().first().filter { it.origin == IdentityOrigin.LOGIN }
         val candidates = preview.contexts.mapIndexed { index, context ->
             val name = uniqueName(context.contextName, taken).also { taken += it.lowercase() }
             ImportCandidate(
                 context = context,
                 suggestedName = name,
-                suggestedCode = ClusterProfile.defaultCode(name),
+                suggestedCode = uniqueCode(ClusterProfile.defaultCode(name), takenCodes).also { takenCodes += it },
                 suggestedEnvironment = Environment.suggestFor(context.contextName),
-                blockers = blockers(context),
+                blockers = blockersOf(context),
                 requiredOptIns = optInsFor(context),
                 identityReuse = identityReuse(context, preview.contexts.take(index), knownIdentities, existing),
             )
         }
         return Outcome.Success(ImportReview(candidates, preview.fileIssues))
     }
-
-    private fun blockers(context: ContextPreview): List<ImportIssue> = buildList {
-        addAll(context.issues.filter { it.severity == IssueSeverity.BLOCKING })
-        if (context.serverAddress == null && none { it is ImportIssue.InvalidServerUrl }) {
-            add(ImportIssue.InvalidServerUrl("invalid server URL"))
-        }
-        if (context.tls.mode == TlsPreviewMode.PLAIN_HTTP && sendsCredentials(context.auth)) add(ImportIssue.CredentialsOverPlainHttp)
-        val auth = context.auth
-        if (auth is AuthPreview.Oidc && !auth.issuer.startsWith("https://") && ImportIssue.IssuerNotHttps !in this) {
-            add(ImportIssue.IssuerNotHttps)
-        }
-    }.distinct()
 
     private fun identityReuse(
         context: ContextPreview,
@@ -85,6 +72,13 @@ class PreviewKubeconfig(
         return IdentityReuse(existing?.id, mates, using)
     }
 
+    /** `CTX`, then `CTX2` to `CTX9`; codes have at most four characters, so a longer stem gives up its last one. */
+    private fun uniqueCode(base: String, taken: Set<String>): String {
+        if (base !in taken) return base
+        val stem = base.take(MAX_CODE_LENGTH - 1)
+        return (2..9).map { "$stem$it" }.firstOrNull { it !in taken } ?: base
+    }
+
     private fun uniqueName(base: String, taken: Set<String>): String {
         val name = base.trim().ifEmpty { "cluster" }
         if (name.lowercase() !in taken) return name
@@ -92,5 +86,8 @@ class PreviewKubeconfig(
         while ("$name-$suffix".lowercase() in taken) suffix++
         return "$name-$suffix"
     }
-}
 
+    private companion object {
+        const val MAX_CODE_LENGTH = 4
+    }
+}

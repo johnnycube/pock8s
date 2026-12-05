@@ -9,6 +9,7 @@ import io.github.johnnycube.kubekmp.transport.Credentials
 import io.github.johnnycube.pock8s.domain.model.CaFingerprint
 import io.github.johnnycube.pock8s.domain.model.IdentityId
 import io.github.johnnycube.pock8s.domain.model.IdentityOrigin
+import io.github.johnnycube.pock8s.domain.model.IdentitySession
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.OidcIdentity
 import io.github.johnnycube.pock8s.domain.model.SecretValue
@@ -81,6 +82,47 @@ class OidcAdaptersTest {
         assertTrue(loaded.needsReauthentication)
         store.clear(key)
         assertNull(store.load(key))
+    }
+
+    @Test
+    fun theAccountOfALoginIsStoredAndOutlivesARefresh() = runTest {
+        val vault = FakeCredentialVault()
+        val keys = IdentityKeys()
+        val key = keys.register(login).key
+        val store = VaultTokenStore(vault, keys, SessionStates())
+        val tokens = TokenSet(
+            Secret("id"),
+            Secret("refresh"),
+            expiresAtEpochSeconds = 1_796_000_000,
+            obtainedAtEpochSeconds = 1_795_990_000,
+        )
+        store.save(key, tokens)
+        store.rememberAccount(login.id, "ada@example.com")
+        store.save(key, tokens.copy(idToken = Secret("id-2"), expiresAtEpochSeconds = 1_796_003_600))
+        val stored = vault.entries.getValue(VaultTokenStore.ref(login.id)) as VaultSecret.OidcTokens
+        assertEquals("ada@example.com", stored.account)
+        assertEquals(SecretValue("id-2"), stored.idToken)
+        assertEquals(IdentitySession.Active(Instant.fromEpochSeconds(1_796_003_600), "ada@example.com"), VaultTokenStore.session(stored))
+    }
+
+    @Test
+    fun noAccountIsRememberedWithoutTokens() = runTest {
+        val vault = FakeCredentialVault()
+        val keys = IdentityKeys()
+        keys.register(login)
+        VaultTokenStore(vault, keys, SessionStates()).rememberAccount(login.id, "ada@example.com")
+        assertTrue(vault.entries.isEmpty())
+    }
+
+    @Test
+    fun aStoredEntryStandsForItsSession() {
+        val refresh = SecretValue("refresh")
+        assertEquals(IdentitySession.LoggedOut, VaultTokenStore.session(VaultSecret.OidcTokens(null, null)))
+        assertEquals(
+            IdentitySession.LoginRequired,
+            VaultTokenStore.session(VaultSecret.OidcTokens(refresh, null, needsReauthentication = true, account = "ada")),
+        )
+        assertEquals(IdentitySession.Active(null, null), VaultTokenStore.session(VaultSecret.OidcTokens(refresh, null)))
     }
 
     @Test

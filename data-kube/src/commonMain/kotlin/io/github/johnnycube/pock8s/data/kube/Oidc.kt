@@ -118,6 +118,9 @@ internal class SessionStates {
  * The library's [TokenStore] on the [CredentialVault], under the identity's `OIDC_TOKENS` ref. Every field of a
  * [TokenSet] is persisted, so a restart resumes the session. Vault failures are thrown as [KubeFailureException];
  * the library turns them into "credentials unavailable", and the cluster's request reports the vault failure.
+ *
+ * The entry also keeps the account a login named ([rememberAccount]); the library knows nothing of it, so a refresh
+ * carries it over from the stored entry.
  */
 internal class VaultTokenStore(
     private val vault: CredentialVault,
@@ -134,6 +137,7 @@ internal class VaultTokenStore(
 
     override suspend fun save(identityKey: String, tokens: TokenSet) {
         val id = keys.idOf(identityKey) ?: throw KubeFailureException(KubeFailure.Unexpected("unknown identity"))
+        val account = (vault.get(ref(id)) as? Outcome.Success)?.let { (it.value as? VaultSecret.OidcTokens)?.account }
         val secret = VaultSecret.OidcTokens(
             refreshToken = tokens.refreshToken?.let { SecretValue(it.reveal()) },
             idToken = tokens.idToken?.let { SecretValue(it.reveal()) },
@@ -141,11 +145,22 @@ internal class VaultTokenStore(
             expiresAt = Instant.fromEpochSeconds(tokens.expiresAtEpochSeconds),
             obtainedAt = Instant.fromEpochSeconds(tokens.obtainedAtEpochSeconds),
             needsReauthentication = tokens.needsReauthentication,
+            account = account,
         )
         when (val saved = vault.put(ref(id), secret)) {
             is Outcome.Success -> states.changed()
             is Outcome.Failure -> throw KubeFailureException(saved.failure)
         }
+    }
+
+    /**
+     * Stores who logged in as [id] next to the tokens the login just saved. Best effort: the login has succeeded, and
+     * a vault that cannot take the name only costs the consent screen the account.
+     */
+    suspend fun rememberAccount(id: IdentityId, account: String) {
+        val stored = (vault.get(ref(id)) as? Outcome.Success)?.value as? VaultSecret.OidcTokens ?: return
+        if (stored.account == account) return
+        if (vault.put(ref(id), stored.copy(account = account)) is Outcome.Success) states.changed()
     }
 
     override suspend fun clear(identityKey: String) {
@@ -156,6 +171,16 @@ internal class VaultTokenStore(
 
     companion object {
         fun ref(id: IdentityId): VaultRef = VaultRef.forIdentity(id, VaultRef.Purpose.OIDC_TOKENS)
+
+        /** The session a stored entry stands for, with the account its login named. */
+        fun session(tokens: VaultSecret.OidcTokens): IdentitySession = when {
+            tokens.needsReauthentication -> IdentitySession.LoginRequired
+            tokens.refreshToken == null && tokens.idToken == null -> IdentitySession.LoggedOut
+            else -> IdentitySession.Active(
+                tokens.expiresAt ?: tokenSet(tokens).expiresAtEpochSeconds.takeIf { it > 0 }?.let(Instant::fromEpochSeconds),
+                tokens.account,
+            )
+        }
 
         /**
          * Tokens imported from a kubeconfig carry no times: the expiry is the ID token's `exp` (zero, so expired, when
@@ -271,7 +296,8 @@ internal class OidcRuntime(
     private val states = SessionStates()
     private val epoch = EpochClock { clock.now().epochSeconds }
     private val http = KtorOidcClient(engines.tls, settings = { identity -> settingsFor(identity) })
-    private val registry = OidcSessionRegistry(VaultTokenStore(vault, keys, states), http, epoch, scope, revocation = http)
+    private val tokens = VaultTokenStore(vault, keys, states)
+    private val registry = OidcSessionRegistry(tokens, http, epoch, scope, revocation = http)
     private val flow = OidcLoginFlow(http, registry, PlatformCrypto.secureRandom, PlatformCrypto.sha256, epoch)
     private val allowLists = ConsentAllowLists(consent, keys)
 
@@ -318,6 +344,7 @@ internal class OidcRuntime(
             })
             when (result) {
                 is LoginResult.Success -> {
+                    tokens.rememberAccount(identity.id, result.loggedIn.displayName)
                     states.loggedIn(identity.id)
                     Outcome.Success(Unit)
                 }
@@ -351,14 +378,7 @@ internal class OidcRuntime(
     private suspend fun sessionOf(id: IdentityId): IdentitySession? {
         if (states.isLoginRequired(id)) return IdentitySession.LoginRequired
         return when (val stored = vault.get(VaultTokenStore.ref(id))) {
-            is Outcome.Success -> when (val tokens = stored.value) {
-                is VaultSecret.OidcTokens -> when {
-                    tokens.needsReauthentication -> IdentitySession.LoginRequired
-                    tokens.refreshToken == null && tokens.idToken == null -> IdentitySession.LoggedOut
-                    else -> IdentitySession.Active(tokens.expiresAt ?: VaultTokenStore.tokenSet(tokens).expiry())
-                }
-                else -> IdentitySession.LoggedOut
-            }
+            is Outcome.Success -> (stored.value as? VaultSecret.OidcTokens)?.let(VaultTokenStore::session) ?: IdentitySession.LoggedOut
             is Outcome.Failure -> if (stored.failure is KubeFailure.NotFound) IdentitySession.LoggedOut else null
         }
     }

@@ -16,6 +16,8 @@ class MainActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
         // FLAG_SECURE and overlay hiding come from SecureWindowPolicy, registered in Pock8sApplication.
         val graph = (application as Pock8sApplication).graph
+        // Before the activity starts: result launchers must be registered on every creation, rotation included.
+        graph.kubeconfigPickers.attach(this)
         setContent { Pock8sApp(graph) }
     }
 }

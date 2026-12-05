@@ -41,6 +41,7 @@ import io.github.johnnycube.pock8s.domain.model.Names
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.feature.shell.ShellIntent
 import io.github.johnnycube.pock8s.feature.shell.resources.Res
+import io.github.johnnycube.pock8s.feature.shell.resources.picker_add_cluster
 import io.github.johnnycube.pock8s.feature.shell.resources.picker_all_namespaces
 import io.github.johnnycube.pock8s.feature.shell.resources.picker_cluster
 import io.github.johnnycube.pock8s.feature.shell.resources.picker_failed_groups
@@ -66,6 +67,7 @@ import io.github.johnnycube.pock8s.feature.shell.resources.picker_section_favour
 import io.github.johnnycube.pock8s.feature.shell.resources.picker_section_previous
 import io.github.johnnycube.pock8s.feature.shell.resources.picker_section_recents
 import io.github.johnnycube.pock8s.feature.shell.resources.picker_use_namespace
+import io.github.johnnycube.pock8s.navigation.Route
 import io.github.johnnycube.pock8s.ui.chips.IconAction
 import io.github.johnnycube.pock8s.ui.context.ContextSlot
 import io.github.johnnycube.pock8s.ui.environment.EnvironmentSwatch
@@ -84,6 +86,7 @@ object PickerTags {
     const val SEARCH = "picker-search"
     const val LIST = "picker-list"
     const val RESTRICTED = "picker-restricted"
+    const val ADD_CLUSTER = "picker-add-cluster"
     fun row(section: SectionKind, value: PickerValue): String =
         "picker-row-${section.name}-${value.historyValue.ifEmpty { "all" }}"
 }
@@ -151,6 +154,9 @@ fun PickerOverlay(content: PickerContent, layoutClass: LayoutClass, onIntent: (S
             if (query.isNotEmpty() && sections.isEmpty() && manual == null && !content.loading) {
                 item(key = "no-match") { Muted(stringResource(Res.string.picker_no_match, query)) }
             }
+            if (content.slot == ContextSlot.CLUSTER && query.isEmpty() && !content.loading) {
+                item(key = "add-cluster") { AddClusterRow { onIntent(ShellIntent.Navigate(Route.ImportCluster)) } }
+            }
             if (content.restricted.isNotEmpty()) {
                 item(key = "restricted") {
                     RestrictedCounter(content.restricted.size, expanded = showRestricted) { showRestricted = !showRestricted }
@@ -163,6 +169,27 @@ fun PickerOverlay(content: PickerContent, layoutClass: LayoutClass, onIntent: (S
             }
         }
         if (placement.growsUpward) search()
+    }
+}
+
+/** The cluster picker's way to a new cluster: the add flow, from the place where clusters are chosen. */
+@Composable
+private fun AddClusterRow(onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .testTag(PickerTags.ADD_CLUSTER)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 20.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Pock8sIcons.Add, contentDescription = null, modifier = Modifier.size(18.dp), tint = Pock8sTheme.colors.accent)
+        Text(
+            stringResource(Res.string.picker_add_cluster),
+            style = MaterialTheme.typography.bodyLarge,
+            modifier = Modifier.padding(start = 12.dp),
+        )
     }
 }
 

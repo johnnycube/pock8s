@@ -49,7 +49,7 @@ fun PendingScreen(route: Route, bar: ContextBarState, modifier: Modifier = Modif
         is Route.Events -> stringResource(Res.string.pending_events)
         Route.Settings -> stringResource(Res.string.pending_settings)
         Route.ImportCluster -> stringResource(Res.string.pending_import)
-        Route.Clusters -> stringResource(Res.string.pending_clusters)
+        Route.Clusters, is Route.ClusterSettings, is Route.ServerTrust, is Route.ClusterLogin -> stringResource(Res.string.pending_clusters)
         Route.Activity -> stringResource(Res.string.pending_activity)
         Route.Home, Route.Lock -> ""
     }

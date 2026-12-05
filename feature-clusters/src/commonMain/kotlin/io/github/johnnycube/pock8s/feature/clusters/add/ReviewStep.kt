@@ -1,0 +1,199 @@
+package io.github.johnnycube.pock8s.feature.clusters.add
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.unit.dp
+import io.github.johnnycube.pock8s.domain.model.ImportIssue
+import io.github.johnnycube.pock8s.domain.model.IssueSeverity
+import io.github.johnnycube.pock8s.domain.status.HealthState
+import io.github.johnnycube.pock8s.feature.clusters.common.Columns
+import io.github.johnnycube.pock8s.feature.clusters.common.EnvironmentChoice
+import io.github.johnnycube.pock8s.feature.clusters.common.FormField
+import io.github.johnnycube.pock8s.feature.clusters.common.IconLine
+import io.github.johnnycube.pock8s.feature.clusters.common.PrimaryButton
+import io.github.johnnycube.pock8s.feature.clusters.common.Section
+import io.github.johnnycube.pock8s.feature.clusters.common.authPreviewText
+import io.github.johnnycube.pock8s.feature.clusters.common.issueText
+import io.github.johnnycube.pock8s.feature.clusters.common.optInBlockText
+import io.github.johnnycube.pock8s.feature.clusters.common.optInText
+import io.github.johnnycube.pock8s.feature.clusters.common.tlsPreviewText
+import io.github.johnnycube.pock8s.feature.clusters.common.wideLayout
+import io.github.johnnycube.pock8s.feature.clusters.resources.Res
+import io.github.johnnycube.pock8s.feature.clusters.resources.homelab_warning
+import io.github.johnnycube.pock8s.feature.clusters.resources.review_blocked
+import io.github.johnnycube.pock8s.feature.clusters.resources.review_choice_blank_name
+import io.github.johnnycube.pock8s.feature.clusters.resources.review_choice_code
+import io.github.johnnycube.pock8s.feature.clusters.resources.review_choice_duplicate
+import io.github.johnnycube.pock8s.feature.clusters.resources.review_choice_opt_in
+import io.github.johnnycube.pock8s.feature.clusters.resources.review_code
+import io.github.johnnycube.pock8s.feature.clusters.resources.review_context
+import io.github.johnnycube.pock8s.feature.clusters.resources.review_dropped
+import io.github.johnnycube.pock8s.feature.clusters.resources.review_file_notes
+import io.github.johnnycube.pock8s.feature.clusters.resources.review_import
+import io.github.johnnycube.pock8s.feature.clusters.resources.review_import_one
+import io.github.johnnycube.pock8s.feature.clusters.resources.review_kept
+import io.github.johnnycube.pock8s.feature.clusters.resources.review_name
+import io.github.johnnycube.pock8s.feature.clusters.resources.review_namespace
+import io.github.johnnycube.pock8s.feature.clusters.resources.review_nothing
+import io.github.johnnycube.pock8s.feature.clusters.resources.review_select
+import io.github.johnnycube.pock8s.feature.clusters.resources.review_share
+import io.github.johnnycube.pock8s.feature.clusters.resources.review_share_body
+import io.github.johnnycube.pock8s.feature.clusters.resources.review_summary
+import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
+import io.github.johnnycube.pock8s.ui.text.UntrustedText
+import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
+import org.jetbrains.compose.resources.stringResource
+
+/**
+ * The import review: what the file holds, context by context, with server, credential kind, TLS and every finding,
+ * a choice, name, code and environment per context, and in plain words what is added and what is dropped. Values
+ * from the file are untrusted text; secrets are never shown, only their kind.
+ */
+@Composable
+internal fun ReviewStep(review: ReviewState, busy: Boolean, onIntent: (AddClusterIntent) -> Unit) {
+    Text(stringResource(Res.string.review_summary, review.importCount, review.rows.size), style = MaterialTheme.typography.titleMedium)
+    Text(stringResource(Res.string.review_kept), style = MaterialTheme.typography.bodyMedium, color = Pock8sTheme.colors.textMuted)
+    Text(stringResource(Res.string.review_dropped), style = MaterialTheme.typography.bodyMedium, color = Pock8sTheme.colors.textMuted)
+    if (review.fileNotes.isNotEmpty()) {
+        Section(stringResource(Res.string.review_file_notes)) { review.fileNotes.forEach { IssueLine(it) } }
+    }
+    review.rows.forEach { row -> ReviewCard(row, onIntent) }
+    val label = when (review.importCount) {
+        0 -> stringResource(Res.string.review_nothing)
+        1 -> stringResource(Res.string.review_import_one)
+        else -> stringResource(Res.string.review_import, review.importCount)
+    }
+    PrimaryButton(
+        label,
+        onClick = { onIntent(AddClusterIntent.Import) },
+        enabled = !busy && review.canImport,
+        modifier = Modifier.testTag(AddTags.IMPORT),
+    )
+}
+
+@Composable
+private fun ReviewCard(row: ReviewRow, onIntent: (AddClusterIntent) -> Unit) {
+    val context = row.contextName
+    Section(title = null, modifier = Modifier.testTag(AddTags.row(context))) {
+        Text(stringResource(Res.string.review_context), style = MaterialTheme.typography.labelMedium, color = Pock8sTheme.colors.textMuted)
+        UntrustedText(context, style = MaterialTheme.typography.titleMedium)
+        Columns(
+            first = { ContextFacts(row) },
+            second = {
+                if (row.importable) Choices(row, onIntent) else BlockedFacts(row)
+            },
+        )
+    }
+}
+
+@Composable
+private fun ContextFacts(row: ReviewRow) {
+    val muted = Pock8sTheme.colors.textMuted
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        UntrustedText(row.server, style = Pock8sTheme.type.mono, maxLines = 2)
+        Text(authPreviewText(row.auth), style = MaterialTheme.typography.bodyMedium)
+        Text(tlsPreviewText(row.tls), style = MaterialTheme.typography.bodyMedium, color = muted)
+        row.namespace?.let { Text(
+            stringResource(Res.string.review_namespace, it),
+            style = MaterialTheme.typography.bodySmall,
+            color = muted,
+        ) }
+        row.notes.forEach { IssueLine(it) }
+    }
+}
+
+@Composable
+private fun BlockedFacts(row: ReviewRow) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        IconLine(Pock8sIcons.Blocked, Pock8sTheme.colors.status(HealthState.FAILED)) {
+            Text(stringResource(Res.string.review_blocked), style = MaterialTheme.typography.titleSmall)
+        }
+        row.blockers.forEach { IssueLine(it) }
+    }
+}
+
+@Composable
+private fun Choices(row: ReviewRow, onIntent: (AddClusterIntent) -> Unit) {
+    val context = row.contextName
+    val choice = row.choice
+    row.requiredOptIns.forEach { optIn ->
+        val block = row.optInBlock(optIn)
+        IconLine(Pock8sIcons.Insecure, Pock8sTheme.colors.status(HealthState.WARNING)) {
+            Text(stringResource(Res.string.homelab_warning), style = MaterialTheme.typography.bodySmall)
+        }
+        LabelledCheckbox(
+            checked = optIn in choice.optIns,
+            onChange = { onIntent(AddClusterIntent.SetOptIn(context, optIn, it)) },
+            text = optInText(optIn),
+            tag = AddTags.optIn(context),
+            enabled = block == null,
+        )
+        block?.let { Text(optInBlockText(it), style = MaterialTheme.typography.bodySmall, color = Pock8sTheme.colors.textMuted) }
+    }
+    LabelledCheckbox(
+        checked = choice.selected,
+        onChange = { onIntent(AddClusterIntent.Select(context, it)) },
+        text = stringResource(Res.string.review_select),
+        tag = AddTags.select(context),
+    )
+    if (!choice.selected) return
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FormField(
+            choice.name, { onIntent(AddClusterIntent.Rename(context, it)) }, stringResource(Res.string.review_name), AddTags.name(context),
+            modifier = Modifier.weight(1f),
+            error = when {
+                ChoiceError.BLANK_NAME in row.errors -> stringResource(Res.string.review_choice_blank_name)
+                ChoiceError.DUPLICATE_NAME in row.errors -> stringResource(Res.string.review_choice_duplicate)
+                else -> null
+            },
+        )
+        FormField(
+            choice.code, { onIntent(AddClusterIntent.Recode(context, it)) }, stringResource(Res.string.review_code), AddTags.code(context),
+            modifier = Modifier.width(if (wideLayout()) 120.dp else 96.dp),
+            error = if (ChoiceError.INVALID_CODE in row.errors) stringResource(Res.string.review_choice_code) else null,
+            mono = true,
+            capitalization = KeyboardCapitalization.Characters,
+        )
+    }
+    EnvironmentChoice(choice.environment, { onIntent(AddClusterIntent.SetEnvironment(context, it)) })
+    if (ChoiceError.OPT_IN_MISSING in row.errors) {
+        Text(
+            stringResource(Res.string.review_choice_opt_in),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.error,
+        )
+    }
+    row.identityReuse?.let { reuse ->
+        LabelledCheckbox(
+            checked = choice.share,
+            onChange = { onIntent(AddClusterIntent.Share(context, it)) },
+            text = stringResource(Res.string.review_share, reuse.sharedWithContexts.joinToString(", ")),
+            tag = AddTags.share(context),
+        )
+        Text(stringResource(Res.string.review_share_body), style = MaterialTheme.typography.bodySmall, color = Pock8sTheme.colors.textMuted)
+    }
+}
+
+@Composable
+private fun IssueLine(issue: ImportIssue) {
+    val colors = Pock8sTheme.colors
+    val (icon, tint) = when (issue.severity) {
+        IssueSeverity.BLOCKING -> Pock8sIcons.Blocked to colors.status(HealthState.FAILED)
+        IssueSeverity.NEEDS_OPT_IN -> Pock8sIcons.Insecure to colors.status(HealthState.WARNING)
+        IssueSeverity.INFO -> Pock8sIcons.Activity to colors.textMuted
+    }
+    IconLine(icon, tint) { UntrustedText(
+        issueText(issue),
+        style = MaterialTheme.typography.bodySmall,
+        maxLines = 4,
+        allowLineBreaks = false,
+    ) }
+}

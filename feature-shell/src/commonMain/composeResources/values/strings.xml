@@ -54,6 +54,9 @@
     <string name="home_insecure">TLS not verified</string>
 
     <!-- Screens that later tasks build. -->
+    <string name="home_add_cluster">Add cluster</string>
+    <string name="home_manage">Manage</string>
+    <string name="picker_add_cluster">Add a cluster</string>
     <string name="pending_list">%1$s in %2$s</string>
     <string name="pending_list_cluster_scoped">%1$s</string>
     <string name="pending_events">Events</string>

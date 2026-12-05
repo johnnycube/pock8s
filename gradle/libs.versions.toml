@@ -31,6 +31,11 @@ androidx-test-uiautomator = "2.4.1"
 androidx-biometric = "1.4.0"
 androidx-fragment = "1.9.1"
 androidx-lifecycle = "2.11.1"
+# Add-cluster flow (backlog M2-6): Custom Tabs for the OIDC login, CameraX with ZXing for kubeconfig QR codes. ZXing
+# decodes on the device and needs no Play services and no downloaded model.
+androidx-browser = "1.10.0"
+androidx-camera = "1.7.0"
+zxing = "3.5.4"
 # SQLCipher for Android (docs/decisions/0003). Its androidx.sqlite meets the one of SQLDelight's android-driver.
 sqlcipher-android = "4.21.0"
 androidx-sqlite = "2.7.1"
@@ -73,6 +78,11 @@ sqlcipher-android = { module = "net.zetetic:sqlcipher-android", version.ref = "s
 androidx-sqlite = { module = "androidx.sqlite:sqlite", version.ref = "androidx-sqlite" }
 androidx-biometric = { module = "androidx.biometric:biometric", version.ref = "androidx-biometric" }
 androidx-fragment = { module = "androidx.fragment:fragment", version.ref = "androidx-fragment" }
+androidx-browser = { module = "androidx.browser:browser", version.ref = "androidx-browser" }
+androidx-camera-camera2 = { module = "androidx.camera:camera-camera2", version.ref = "androidx-camera" }
+androidx-camera-lifecycle = { module = "androidx.camera:camera-lifecycle", version.ref = "androidx-camera" }
+androidx-camera-view = { module = "androidx.camera:camera-view", version.ref = "androidx-camera" }
+zxing-core = { module = "com.google.zxing:core", version.ref = "zxing" }
 androidx-lifecycle-process = { module = "androidx.lifecycle:lifecycle-process", version.ref = "androidx-lifecycle" }
 androidx-lifecycle-runtime-compose = { module = "androidx.lifecycle:lifecycle-runtime-compose", version.ref = "androidx-lifecycle" }
 androidx-test-runner = { module = "androidx.test:runner", version.ref = "androidx-test-runner" }

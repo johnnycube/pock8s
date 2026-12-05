@@ -304,6 +304,9 @@ class ShellViewModel(
             is Route.Detail -> Crumb("${ShellBadges.kind(route.ref.kind, null).shortName}/${route.ref.name}")
             is Route.ResourceList -> Crumb(ShellBadges.kind(route.kind, null).plural)
             is Route.Events -> Crumb("events")
+            is Route.ClusterSettings -> Crumb("settings")
+            is Route.ServerTrust -> Crumb("server trust")
+            is Route.ClusterLogin -> Crumb("login")
             else -> Crumb(route.toString())
         }
     }

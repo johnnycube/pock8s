@@ -167,6 +167,8 @@ sealed interface VaultSecret {
         val expiresAt: Instant? = null,
         val obtainedAt: Instant? = null,
         val needsReauthentication: Boolean = false,
+        /** Who logged in, for display: the email, else the preferred user name, else the subject. Not a secret. */
+        val account: String? = null,
     ) : VaultSecret
 
     data class ClientSecret(val value: SecretValue) : VaultSecret

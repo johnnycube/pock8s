@@ -1,6 +1,7 @@
 package io.github.johnnycube.pock8s.domain.usecase.cluster
 
 import io.github.johnnycube.pock8s.domain.model.AuthRef
+import io.github.johnnycube.pock8s.domain.model.ClusterProfile
 import io.github.johnnycube.pock8s.domain.model.ContextPreview
 import io.github.johnnycube.pock8s.domain.model.Environment
 import io.github.johnnycube.pock8s.domain.model.IdentityId
@@ -51,6 +52,14 @@ class PreviewKubeconfigTest {
         assertEquals("HOM", candidates[0].suggestedCode)
         assertEquals(Environment.PRODUCTION, candidates[1].suggestedEnvironment)
         assertTrue(candidates.all { it.importable })
+    }
+
+    @Test
+    fun suggestedCodesDifferFromEachOtherAndFromStoredClusters() = runTest {
+        // ctx-a and ctx-b both shorten to CTX; the stored homelab cluster already uses LAB.
+        val candidates = review(Fixtures.tokenContext("ctx-a"), Fixtures.tokenContext("ctx-b"), Fixtures.tokenContext("lab")).candidates
+        assertEquals(listOf("CTX", "CTX2", "LAB2"), candidates.map { it.suggestedCode })
+        assertTrue(candidates.all { ClusterProfile.isValidCode(it.suggestedCode) })
     }
 
     @Test

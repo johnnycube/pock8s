@@ -85,6 +85,7 @@ internal object PaletteRows {
                 NavTarget.Home -> Preview.Open(Destination.HOME)
                 NavTarget.Activity -> Preview.Open(Destination.ACTIVITY)
                 NavTarget.Settings -> Preview.Open(Destination.SETTINGS)
+                NavTarget.ImportCluster -> Preview.Open(Destination.ADD_CLUSTER)
                 is NavTarget.Detail -> Preview.OpenDetail(target.ref)
                 else -> Preview.Invalid(line)
             }

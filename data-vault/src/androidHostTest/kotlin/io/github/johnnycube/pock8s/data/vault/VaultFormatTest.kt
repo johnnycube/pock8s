@@ -80,6 +80,7 @@ class VaultFormatTest {
             StoredSecret.OidcTokens(refreshToken = null, idToken = "äöü id"),
             StoredSecret.OidcTokens("refresh", "id", "access", "1796000000", "1795990000", needsReauthentication = true),
             StoredSecret.OidcTokens("refresh", "id", accessToken = null, expiresAt = "1796000000", obtainedAt = null),
+            StoredSecret.OidcTokens("refresh", "id", "access", "1796000000", "1795990000", account = "ada@example.com"),
             StoredSecret.ClientSecret(""),
         )
         secrets.forEach { secret ->
@@ -96,14 +97,23 @@ class VaultFormatTest {
         // Type 3, then the two length-prefixed tokens only, as the first vault version wrote them.
         val old = byteArrayOf(3, 0, 0, 0, 1, 'r'.code.toByte(), -1, -1, -1, -1)
         val decoded = SecretCodec.decode(old) as StoredSecret.OidcTokens
-        assertEquals("oidc r null null null null false", describe(decoded))
+        assertEquals("oidc r null null null null false null", describe(decoded))
+    }
+
+    @Test
+    fun `oidc entries written before the account field still decode`() {
+        // Type 3, then six fields: two tokens, access token, expiry, issue time and the re-auth flag, all null but the first.
+        val none = byteArrayOf(-1, -1, -1, -1)
+        val old = byteArrayOf(3, 0, 0, 0, 1, 'r'.code.toByte()) + none + none + none + none + none
+        val decoded = SecretCodec.decode(old) as StoredSecret.OidcTokens
+        assertEquals("oidc r null null null null false null", describe(decoded))
     }
 
     private fun describe(secret: StoredSecret): String = when (secret) {
         is StoredSecret.Token -> "token ${secret.token}"
         is StoredSecret.ClientCertificate -> "cert ${secret.certificatePem} ${secret.keyAlias}"
         is StoredSecret.OidcTokens -> "oidc ${secret.refreshToken} ${secret.idToken} ${secret.accessToken} ${secret.expiresAt} " +
-            "${secret.obtainedAt} ${secret.needsReauthentication}"
+            "${secret.obtainedAt} ${secret.needsReauthentication} ${secret.account}"
         is StoredSecret.ClientSecret -> "client secret ${secret.value}"
     }
 }

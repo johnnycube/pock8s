@@ -19,6 +19,17 @@ import io.github.johnnycube.pock8s.app.lock.LockGate
 import io.github.johnnycube.pock8s.data.vault.KeySecurityLevel
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
+import io.github.johnnycube.pock8s.feature.clusters.AddClusterRoute
+import io.github.johnnycube.pock8s.feature.clusters.ClusterListRoute
+import io.github.johnnycube.pock8s.feature.clusters.ClusterLoginRoute
+import io.github.johnnycube.pock8s.feature.clusters.ClusterSettingsRoute
+import io.github.johnnycube.pock8s.feature.clusters.ServerTrustRoute
+import io.github.johnnycube.pock8s.feature.clusters.add.AddClusterIntent
+import io.github.johnnycube.pock8s.feature.clusters.add.AddClusterViewModel
+import io.github.johnnycube.pock8s.feature.clusters.list.ClusterListViewModel
+import io.github.johnnycube.pock8s.feature.clusters.login.ClusterLoginViewModel
+import io.github.johnnycube.pock8s.feature.clusters.settings.ClusterSettingsViewModel
+import io.github.johnnycube.pock8s.feature.clusters.trust.ServerTrustViewModel
 import io.github.johnnycube.pock8s.feature.detail.DetailArgs
 import io.github.johnnycube.pock8s.feature.detail.DetailRoute
 import io.github.johnnycube.pock8s.feature.events.EventsArgs
@@ -108,6 +119,10 @@ private fun Unlocked(graph: AppGraph) {
  * Tablets show a detail beside its list in one of two ways, never both: when the list is the top route, its own pane
  * follows the selected row (the info zone selects); when a detail was drilled onto the stack above the list, the shell
  * splits the content area and the list gets no pane of its own.
+ *
+ * The add flow's ViewModel is not keyed, so a picked file or a half-filled form survives a step out to the trust or login
+ * screen and back; it drops its secrets itself when the route leaves the stack. The per-cluster screens are keyed by
+ * route, one ViewModel per cluster.
  */
 @Composable
 private fun RouteContent(route: Route, graph: AppGraph, shell: ShellViewModel, state: ShellState) {
@@ -143,6 +158,32 @@ private fun RouteContent(route: Route, graph: AppGraph, shell: ShellViewModel, s
             }
             EventsRoute(events)
         }
+        Route.ImportCluster -> {
+            val add = viewModel {
+                AddClusterViewModel(createSavedStateHandle(), graph.clustersUseCases, shell.navigator, graph.kubeconfigPickers)
+            }
+            val addState by add.state.collectAsStateWithLifecycle()
+            // Composed after the shell's handler, so it wins while enabled: Back steps through the flow, and on the
+            // first step and the result the shell's handler leaves it. An open palette or picker closes first.
+            val overlay = state.palette != null || state.picker != null
+            BackHandler(enabled = addState.backStaysInFlow && !overlay) { add.onIntent(AddClusterIntent.Back) }
+            AddClusterRoute(add)
+        }
+        Route.Clusters -> ClusterListRoute(
+            viewModel { ClusterListViewModel(graph.clustersUseCases, shell.navigator) },
+            onBack = { shell.back() },
+        )
+        is Route.ServerTrust -> ServerTrustRoute(
+            viewModel(key = "trust:$route") { ServerTrustViewModel(route.cluster, graph.clustersUseCases, shell.navigator) },
+        )
+        is Route.ClusterLogin -> ClusterLoginRoute(
+            viewModel(key = "login:$route") { ClusterLoginViewModel(route.cluster, graph.clustersUseCases, shell.navigator) },
+        )
+        is Route.ClusterSettings -> ClusterSettingsRoute(
+            viewModel(key = "settings:$route") {
+                ClusterSettingsViewModel(route.cluster, createSavedStateHandle(), graph.clustersUseCases, shell.navigator)
+            },
+        )
         else -> ShellRouteContent(route, state, shell::onIntent)
     }
 }
