@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Network security config of pock8s (security review, finding 17; docs/decisions/0003).
+
+    - No cleartext. OkHttp and HttpURLConnection refuse http:// to every host under this config.
+    - System trust anchors only. User-installed CAs are never trusted, in debug builds neither,
+      so a CA pushed by a device admin or a malicious profile cannot intercept cluster traffic.
+    - No domain-config and no debug-overrides. Cluster hosts are user data and unknown at build
+      time, so per-host exceptions cannot live here.
+
+    Per-cluster opt-ins (owner decision) are enforced by the app's own transport, not here:
+    - A kubeconfig CA replaces the system roots for that cluster only, through the cluster's own
+      X509TrustManager. Trust anchors below apply only to clusters on system roots.
+    - An http:// homelab cluster, after explicit opt-in on the import review screen, goes through
+      a dedicated client that does not consult this policy and is bound to that one host and port.
+      The strict base config stays as the fail-closed guard for every other request. See 0003.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

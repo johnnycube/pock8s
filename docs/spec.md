@@ -397,7 +397,7 @@ A lost or borrowed phone must not give access to any cluster, and nothing about 
 | Cloud and device backups | Android backup and device transfer excluded for all app data |
 | Export file | Passphrase stretched with Argon2id, content sealed with an AEAD cipher, versioned format |
 | Man in the middle | TLS verification always on by default. CA pinned on first use, a changed CA blocks the connection until confirmed |
-| Malicious app on the device | No exported components except the OAuth redirect. `state` and PKCE verified. Port-forwards bind to `127.0.0.1` only and show a persistent notification |
+| Malicious app on the device | No exported components except the launcher and the OAuth redirect, both with an empty task affinity. Overlays of other apps hidden on API 31+, obscured taps rejected on sensitive controls. Cleartext and user-installed CAs refused by the network security config. `state` and PKCE verified. Port-forwards bind to `127.0.0.1` only and show a persistent notification |
 | Hostile content from a cluster | Terminal ignores clipboard and title escape sequences. Logs and annotations are rendered as text, never as markup. Links open only after confirmation |
 | Hostile descriptor | Descriptors are data without scripting. An action can only issue the API calls it declares, and the app shows the exact call before the first run |
 | Mistakes on production | Production clusters start read-only with a constant colour marker. Biometrics open a 10-minute write window. Friction rises with risk, up to typing the object name for wide or unrecoverable deletes. Dry run and diff precede every apply |

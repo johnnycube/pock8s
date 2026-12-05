@@ -1,3 +1,5 @@
+import com.android.build.api.artifact.SingleArtifact
+import io.github.johnnycube.pock8s.buildlogic.VerifyReleaseManifest
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -40,6 +42,36 @@ android {
     buildFeatures {
         compose = true
     }
+
+    testOptions {
+        // Robolectric tests read the real manifest and the XML resources (network security config, backup rules).
+        unitTests.isIncludeAndroidResources = true
+    }
+}
+
+androidComponents {
+    // Release hygiene (security review, finding 24). A debuggable release must not even configure, so the check sits
+    // on the finalized DSL; the merged manifest check below catches what libraries or manifest edits add.
+    finalizeDsl { extension ->
+        val release = extension.buildTypes.getByName("release")
+        check(!release.isDebuggable && !release.isJniDebuggable) { "The release build type must not be debuggable." }
+    }
+
+    onVariants(selector().withBuildType("release")) { variant ->
+        val taskName = "verify${variant.name.replaceFirstChar { it.uppercase() }}Manifest"
+        val verify = tasks.register<VerifyReleaseManifest>(taskName) {
+            group = "verification"
+            description = "Fails if the merged ${variant.name} manifest is debuggable or exports more than the launcher."
+            mergedManifest.set(variant.artifacts.get(SingleArtifact.MERGED_MANIFEST))
+            // The OAuth redirect activity of task M2-4 joins this list; see docs/decisions/0003.
+            allowedExported.set(setOf("io.github.johnnycube.pock8s.app.MainActivity"))
+            // Only the system and the shell hold DUMP; the profile installer receiver of androidx uses it.
+            allowedGuardPermissions.set(setOf("android.permission.DUMP"))
+            report.set(layout.buildDirectory.file("reports/release-manifest/${variant.name}.txt"))
+        }
+        tasks.matching { it.name == "check" || it.name == "assemble${variant.name.replaceFirstChar { c -> c.uppercase() }}" }
+            .configureEach { dependsOn(verify) }
+    }
 }
 
 kotlin {
@@ -57,4 +89,10 @@ dependencies {
     implementation(libs.compose.foundation)
     implementation(libs.compose.ui)
     implementation(libs.compose.material3)
+
+    testImplementation(libs.junit4)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.core)
+    testImplementation(libs.compose.ui.test.junit4)
+    debugImplementation(libs.androidx.compose.ui.test.manifest)
 }

@@ -1,0 +1,193 @@
+# 0003: Android platform hardening, network security and database encryption wiring
+
+Date: 5 December 2026. Status: accepted.
+Inputs: the security and architecture reviews of 5 December 2026, the v0.1.0 requirements and the decisions in `0001`.
+
+This record says what the Android shell enforces today, how a user-approved `http://` homelab cluster can work
+under a strict network security config, and how SQLCipher is to be wired. Code references are to `app-android`
+and `build-logic` unless stated otherwise.
+
+## minSdk 30
+
+Owner decision in `0001`. `gradle/libs.versions.toml` sets `android-min-sdk = "30"` for every Android module. API 30
+is the first level with `setUserAuthenticationParameters(timeout, AUTH_BIOMETRIC_STRONG | AUTH_DEVICE_CREDENTIAL)`
+for per-use device credential authentication, which the vault needs. It also lets the shell use
+`onActivityPreCreated` (API 29) without a version check.
+
+## Network security config
+
+`res/xml/network_security_config.xml`, referenced from the manifest:
+
+- `base-config cleartextTrafficPermitted="false"`. No `domain-config`: cluster hosts are user data and unknown at
+  build time, so a per-host exception cannot live in a resource.
+- Trust anchors `system` only. No `user` source and no `debug-overrides`, in debug builds neither: a CA installed by a
+  device administrator or a malicious profile can never intercept cluster or identity provider traffic.
+- `PlatformConfigTest` pins the file, so a `domain-config` added while debugging fails the build.
+
+What the trust anchors cover: only TLS connections that use the platform default `TrustManager`, which means
+clusters on `SystemRoots` and the OIDC identity providers. A kubeconfig CA replaces the system roots for its cluster
+only (owner decision) through that cluster's own `X509TrustManager` in the transport. The network security config is
+not consulted for it and user CAs stay out of it because the trust manager is built from the kubeconfig bytes alone.
+Pinning (`Pinned`, TOFU) is likewise done in the transport, not with `<pin-set>`, because pins are per cluster and
+created at run time.
+
+Certificate transparency enforcement in the network security config of newer Android releases is to be evaluated
+when the transport exists; it only applies to system roots and must not affect private homelab CAs.
+
+### How an opted-in `http://` homelab cluster works
+
+Owner decision: `http://` only after an explicit opt-in per cluster on the import review screen, with a permanent
+badge, never on production, and never with credentials. Findings from the OkHttp 5.5.1 and Ktor 3.6.2 sources:
+
+1. OkHttp enforces the policy. `RealRoutePlanner.planConnectToRoute` throws
+   `UnknownServiceException("CLEARTEXT communication to <host> not permitted by network security policy")` for every
+   plain-text route when `Platform.get().isCleartextTrafficPermitted(host)` is false. On Android that method is
+   `NetworkSecurityPolicy.getInstance().isCleartextTrafficPermitted(hostname)` (`Android10Platform`,
+   `AndroidPlatform`). `Platform` is a process-wide singleton (`resetForTests` is internal API), so there is no
+   per-client override. The Ktor OkHttp engine inherits this, and so does `HttpURLConnection`.
+2. The policy cannot change at run time. `NetworkSecurityPolicy` has no public setter and `domain-config` is a
+   compiled resource; matching by IP range does not exist.
+3. Loosening the base config (`cleartextTrafficPermitted="true"`) would allow cleartext to every host, including
+   identity providers and every https cluster after a redirect. Rejected.
+4. The Ktor CIO engine does not consult the policy. `ktor-client-cio` and `ktor-network` contain no reference to
+   `NetworkSecurityPolicy` and open plain NIO socket channels; Android documents the flag as best effort that plain
+   sockets do not honour. (A debug `StrictMode` policy with `detectCleartextNetwork().penaltyDeath()` would still
+   kill the process; do not enable that penalty.)
+
+Recommendation for `kube-kmp-transport` and `data-kube`:
+
+- All `https://` clusters and all identity providers use the OkHttp engine. The strict policy stays a fail-closed
+  second line: if any bug, redirect or misconfiguration sends one of these requests over `http://`, OkHttp refuses
+  it. Configure `followSslRedirects(false)` as well.
+- An `http://` cluster with the opt-in gets its own Ktor client on the CIO engine, created only from a domain value
+  that proves the opt-in (for example a `Transport.PlainHttpAcknowledged(host, port)` case that the import review
+  screen alone can build, mirroring `InsecureAcknowledged`). That client:
+  - accepts requests only for the exact scheme, host and port of that cluster and fails anything else (an
+    interceptor or a request validator, not convention);
+  - never follows redirects (`followRedirects = false`);
+  - has no `Authorization`, client certificate or cookie handling installed: no `CredentialSource` is attached to
+    the cluster at all, which the domain rejects at import (typical setups are `kubectl proxy` or an anonymous
+    read-only endpoint);
+  - is created per `ClusterGraph` and closed with it.
+- The domain invariant "production never allows insecure TLS or http" stays the authority; the SQL CHECK backs it.
+- Instrumented test for M2-3: a request to `http://` through the OkHttp-based client fails with the cleartext
+  error, and the CIO client refuses a request to any host but its own.
+
+## Window protection
+
+- `SecureWindowPolicy` is registered in `Pock8sApplication.onCreate` with `registerActivityLifecycleCallbacks` and
+  hardens every activity in `onActivityPreCreated`, before the first frame: `FLAG_SECURE` (screenshots, screen
+  recording, casting to insecure displays, recents preview) and, on API 31+, `Window.setHideOverlayWindows(true)`.
+  The manifest requests `HIDE_OVERLAY_WINDOWS` (normal permission, granted at install). Activities do nothing
+  themselves. Compose dialogs and popups inherit `FLAG_SECURE` through their default `SecureFlagPolicy.Inherit`; a
+  raw `android.app.Dialog` must call `SecureWindowPolicy.harden(window)`.
+- Obscured touches: `Modifier.rejectObscuredTouches(onRejected)` in `app/security/ObscuredTouch.kt` drops every
+  pointer event that carries `FLAG_WINDOW_IS_OBSCURED` or `FLAG_WINDOW_IS_PARTIALLY_OBSCURED` in the initial pass and
+  reports once per gesture. Apply it to the unlock button, open write window, delete confirmation, reveal Secret,
+  descriptor approval and the OIDC consent screen. It is deliberately not app-wide: screen dimmers and
+  accessibility overlays set the same flags. It moves to `ui-kit` `androidMain` (no-op actual elsewhere) with the
+  first feature that needs it.
+- Notifications (port-forward, alerts, later): channels are created with
+  `lockscreenVisibility = Notification.VISIBILITY_PRIVATE`, every notification sets `VISIBILITY_PRIVATE` and a
+  public version without cluster names, namespaces or object names. Nothing secret is put into a notification, a
+  `PendingIntent` extra or a shortcut.
+- Keyboard and clipboard hygiene (also finding 15) is for the UI work: secret and token fields use password
+  keyboard options with autocorrect off; copied secrets set `ClipDescription.EXTRA_IS_SENSITIVE` (API 33+) and are
+  cleared after 60 seconds (spec, "Security model").
+
+## Backups
+
+`allowBackup="false"` stays. `data_extraction_rules.xml` (API 31+) excludes `root`, `file`, `database`, `sharedpref`,
+`external` and the device-protected `device_root`, `device_file`, `device_database`, `device_sharedpref` from both
+`cloud-backup` (with `disableIfNoEncryptionCapabilities`) and `device-transfer`. `backup_rules.xml` (API 30) excludes
+the same nine domains. `PlatformConfigTest` checks both files.
+
+## Release hygiene
+
+- R8 (`proguard-rules.pro`): `-assumenosideeffects` removes every `android.util.Log` call, `-assumevalues` makes
+  `Log.isLoggable` false so guarded blocks disappear. The release APK of this change contains no `android.util.Log`
+  invocation (checked with `dexdump`). Ktor logging is never installed in release builds.
+- A release build type with `isDebuggable` or `isJniDebuggable` fails configuration (`androidComponents.finalizeDsl`).
+- `verifyReleaseManifest` (task class in `build-logic`, run by `check` and `assembleRelease`) reads the merged release
+  manifest and fails if it is debuggable, if a component is exported that is not on the allow-list (today only
+  `MainActivity`; components guarded by `android.permission.DUMP`, such as the androidx profile installer receiver,
+  are accepted because only the system holds it), or if an exported activity lacks `android:taskAffinity=""`.
+- The OAuth redirect activity of task M2-4 is the second exported component. When it is added: add its class to
+  `allowedExported` in `app-android/build.gradle.kts`, give it `android:taskAffinity=""`,
+  `android:excludeFromRecents="true"`, an `autoVerify` app link with exact host and path, and follow the "OIDC
+  redirect" requirements of the security review. Nothing for it is in the manifest before then.
+
+## Module dependency rule (architecture review, finding 14)
+
+`build-logic` is an included build with the plugin `pock8s.module-dependencies`, applied once in the root build
+file. It adds `checkModuleDependencies` to every module and makes `check` depend on it, so new modules are covered
+without editing their build files. The rule reads declared dependencies from the declaration configurations
+(`*Api`, `*Implementation`, `*CompileOnly`, `*RuntimeOnly`) and ignores plugin tool configurations.
+
+| Module | May depend on (production) |
+| --- | --- |
+| `domain` | no module; externals `kotlin-stdlib`, `kotlinx-coroutines-core`, Metro `runtime` |
+| `domain-testing`, `navigation`, `descriptors` | `domain` |
+| `ui-kit` | `domain`, `navigation` |
+| `data-*` | `domain`; only `data-kube` may use `kube-kmp-*` |
+| `feature-*` | `domain`, `ui-kit`, `navigation` |
+| `app-*` | every module except other shells and `domain-testing` |
+
+Test configurations (names containing `test`) may also use `domain-testing`. No module but `data-kube` may declare a
+`kube-kmp-*` artifact, in any configuration, the app shell included. A module whose name fits no row fails the check.
+
+Adding a module: name it after its layer (`data-…`, `feature-…`, `app-…`) and it is classified by prefix. A module of
+a new kind needs a `ModuleKind` entry and a row in `allowedProjectKinds` in `ModuleDependencyRules.kt`, plus a unit
+test. The planned `background` module of the spec is such a case and must be classified when it is created.
+`ModuleDependenciesPluginTest` builds throwaway projects with Gradle TestKit and shows that a feature depending
+on an adapter fails `check`, as do `kube-kmp` outside `data-kube` and an unclassified module. Konsist rules on
+imports (backlog M0-2) are still open; this check covers module edges only.
+
+## Database encryption: SQLCipher wiring (owner decision, not implemented yet)
+
+Artifacts checked on Maven Central on 5 December 2026:
+
+- `net.zetetic:sqlcipher-android:4.21.0` (latest stable). Depends on `androidx.sqlite:sqlite:2.7.0` at runtime.
+- `app.cash.sqldelight:android-driver:2.4.1` (in the catalog). Depends on `androidx.sqlite:sqlite` and
+  `sqlite-framework` 2.7.1, so both meet on `androidx.sqlite` 2.7.1, the latest stable.
+- Do not use `net.zetetic:android-database-sqlcipher`; it is the deprecated predecessor.
+
+Wiring, in the Android source set of `data-db` (which gains an Android target, architecture review 17):
+
+```kotlin
+// Once per process, before the first database access.
+System.loadLibrary("sqlcipher")
+
+val key: ByteArray = databaseKeyStore.unwrapDatabaseKey() // see below; the vault engineer owns this
+val driver = AndroidSqliteDriver(
+    schema = Pock8sDatabase.Schema,
+    context = context,
+    name = "pock8s.db",
+    factory = SupportOpenHelperFactory(key), // net.zetetic.database.sqlcipher
+    callback = object : AndroidSqliteDriver.Callback(Pock8sDatabase.Schema) {
+        override fun onConfigure(db: SupportSQLiteDatabase) {
+            db.setForeignKeyConstraintsEnabled(true)
+            db.query("PRAGMA secure_delete = ON").close()
+        }
+    },
+    useNoBackupDirectory = true,
+)
+```
+
+- Key: 32 random bytes from `SecureRandom`, wrapped with an AES-256-GCM AndroidKeyStore key (StrongBox when
+  available, else TEE, never software), `setUnlockedDeviceRequired(true)`, no per-use authentication; the wrapped
+  blob lives in `noBackupFilesDir`. Pass the key to SQLCipher as a raw key, the UTF-8 bytes of `x'<64 hex chars>'`,
+  so SQLCipher skips its PBKDF2 step that only makes sense for passphrases.
+- `SupportOpenHelperFactory` keeps the byte array and uses it whenever the helper opens the database. Overwrite it
+  with zeros only after the driver is closed, and keep the factory and driver in `AppGraph` so the key exists once.
+- `useNoBackupDirectory` is a flag of the `SupportSQLiteOpenHelper.Configuration`; check in the first instrumented
+  test that SQLCipher's helper honours it and the file lands in `noBackupFilesDir`, else pass an absolute path in
+  that directory as `name`. Backups are off either way.
+- WAL: the three-argument constructor `SupportOpenHelperFactory(key, hook, enableWriteAheadLogging = true)` if the
+  store needs concurrent readers. `SQLiteDatabaseHook.postKey` can set `PRAGMA cipher_memory_security = ON` if the
+  cost is acceptable; measure first.
+- R8: check that the AAR's consumer rules keep the JNI-called classes of `net.zetetic.database`; add a `-keep` rule
+  in `app-android` only if a release build crashes on open.
+- `PRAGMA cipher_integrity_check` is not run on open; a corrupted or wrong-key database surfaces as an exception
+  on the first query, which the store maps to "reset local data" because the database holds no credentials.
+- Desktop and iOS keep their own drivers; key handling there is decided when those targets start.
