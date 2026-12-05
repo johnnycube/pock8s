@@ -98,7 +98,7 @@ object SecretMasking {
 
     /** The last-applied annotation repeats the whole object, Secret data included, so it is masked on every kind. */
     fun policyFor(kind: GroupKind): MaskingPolicy = MaskingPolicy(
-        maskedFields = if (kind == GroupKind.Secret) setOf("data", "stringData") else emptySet(),
+        maskedFields = if (kind == GroupKind.SECRET) setOf("data", "stringData") else emptySet(),
         maskedAnnotations = setOf(LAST_APPLIED),
     )
 

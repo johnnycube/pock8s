@@ -111,7 +111,10 @@ The red edge and the lock mark a production cluster in read-only mode. The dock 
 - Removing the namespace pill searches all namespaces. Removing the cluster pill searches all clusters.
 - The empty state shows pinned commands and the last ten commands, so the palette works without typing.
 - Aliases come from discovery short names, descriptors and user aliases. A k9s `aliases.yaml` can be imported.
-- Any palette string can be pinned, named and bound to a hardware hotkey.
+- Any palette string can be pinned, named and bound to a hardware hotkey. A pinned command stores text only and is parsed again on every run, so its verbs pass `ActionGuard` like typed input. A hotkey is never a confirmation.
+- Reserved words are matched before any kind: `ctx`, `context`, `ns`, `namespace`, `home`, `activity`, `settings`, `pf` and every verb word (`logs`, `log`, `sh`, `shell`, `exec`, `restart`, `scale`, `cordon`, `uncordon`, `reconcile`, `suspend`, `resume`, `yaml`, `describe`, `desc`, `delete`, `del`). An alias that is a reserved word is rejected and reported.
+- Name clashes: the core group wins, so no CRD short name or alias can take over `po` or `svc`. A clash between non-core kinds asks which one was meant. The qualified `plural.group` always works.
+- Verb arguments are parsed and bounded: `scale` takes 0 to 999 in ASCII digits, `pf` takes a port or `local:remote` from 1 to 65535.
 
 ### Lists and drill-down
 
@@ -268,7 +271,7 @@ Features and adapters both depend on the domain, never on each other. Only the K
 - **Adapters** implement outbound ports: Kubernetes gateway on top of the client library, SQLDelight store, credential vault, OIDC browser launcher, Prometheus source, Helm decoder.
 - **Features** are Compose Multiplatform screens with a ViewModel per screen. State flows one way: intent, use case, state. Features call use cases only, never adapters.
 - **App shells** per platform create the Metro graph and host platform services such as the Android foreground service for port-forward.
-- Dependencies point inward only. Gradle module boundaries enforce this, and Konsist architecture tests fail the build on a violation.
+- Dependencies point inward only. Gradle module boundaries enforce this: `checkModuleDependencies` runs with `check` in every module and fails the build on a forbidden module edge (`docs/decisions/0003`). Konsist architecture tests on imports follow.
 
 ### Use cases
 
@@ -397,7 +400,7 @@ A lost or borrowed phone must not give access to any cluster, and nothing about 
 | Cloud and device backups | Android backup and device transfer excluded for all app data |
 | Export file | Passphrase stretched with Argon2id, content sealed with an AEAD cipher, versioned format |
 | Man in the middle | TLS verification always on by default. CA pinned on first use, a changed CA blocks the connection until confirmed |
-| Malicious app on the device | No exported components except the OAuth redirect. `state` and PKCE verified. Port-forwards bind to `127.0.0.1` only and show a persistent notification |
+| Malicious app on the device | No exported components except the launcher and the OAuth redirect, both with an empty task affinity. Overlays of other apps hidden on API 31+, obscured taps rejected on sensitive controls. Cleartext and user-installed CAs refused by the network security config. `state` and PKCE verified. Port-forwards bind to `127.0.0.1` only and show a persistent notification |
 | Hostile content from a cluster | Terminal ignores clipboard and title escape sequences. Logs and annotations are rendered as text, never as markup. Links open only after confirmation |
 | Hostile descriptor | Descriptors are data without scripting. An action can only issue the API calls it declares, and the app shows the exact call before the first run |
 | Mistakes on production | Production clusters start read-only with a constant colour marker. Biometrics open a 10-minute write window. Friction rises with risk, up to typing the object name for wide or unrecoverable deletes. Dry run and diff precede every apply |
@@ -456,7 +459,11 @@ spec:
 
 - Paths use the JSONPath subset that kubectl supports. Conditions are plain data with `equals`, `notEquals`, `exists`, `in`, `allOf`, `anyOf`. There is no scripting.
 - An action is one declared API call: patch, create from template, delete or a subresource call. RBAC checks use the same declaration, so a forbidden action is disabled like any built-in one.
-- Precedence: user descriptor over built-in pack over generic view. A broken descriptor falls back to the generic view and reports the error.
+- Precedence: user descriptor over built-in pack over generic view. A broken descriptor falls back to the generic view and reports the error. A user descriptor that replaces a built-in one is shown with a badge.
+- Until v1, imported descriptors are view-only: only built-in packs carry actions. Approval of an action is keyed by the SHA-256 of its canonical match, call, target and body template, not by its name.
+- Action rules: patch, create or delete of the matched object; a create names an explicit `target` (group, version, kind) and its body must have that `apiVersion` and `kind`; subresources `scale` and `status` only. The risk tier is classified from the rendered call, never from the id or label; patches that touch finalizers or owner references, or JSON patch `remove`/`replace` under `/metadata`, are T3. An optional `risk` can raise the tier, never lower it.
+- Templates use only the app-supplied variables `now`, `name` and `namespace`, in string values only: never in keys or in a JSON patch `op` or `path`. A descriptor is limited to 64 KiB, nesting depth 16 and fixed counts of columns, conditions and actions.
+- Descriptors for core Secrets are refused, and descriptor paths on a Secret see its metadata only.
 - Descriptors are validated against a published JSON schema. The same schema drives editor support for authors.
 
 ### Built-in packs
@@ -569,7 +576,7 @@ All core components are stable releases as of December 2026. Exact versions are 
 | Serialization | kotlinx.serialization JSON, a multiplatform YAML parser | YAML library is chosen in a spike |
 | Async and IO | kotlinx.coroutines, kotlinx-io, kotlinx-datetime |  |
 | Crypto | Platform keystores for keys. A multiplatform crypto library for AEAD and Argon2id | Library is chosen in a spike |
-| Android | minSdk 28, compile and target SDK at the level Compose requires | API level 28 is the first with BiometricPrompt and StrongBox support |
+| Android | minSdk 30, compile and target SDK at the level Compose requires | API level 30 is the first that lets a Keystore key require strong biometrics or the device credential per use. Owner decision, see `docs/decisions/0001` |
 | Build | Gradle with version catalog and convention plugins, JDK 21 |  |
 | Quality | detekt, ktlint, Kover, Konsist, binary compatibility validator |  |
 | CI | GitHub Actions with kind for cluster tests, Renovate for updates |  |
@@ -654,7 +661,7 @@ The backlog has ten milestones, and each task is sized for one working session w
 
 ## Open questions
 
-Nine points are still open. Each has a recommended answer that the scaffold follows unless changed. The names are decided.
+Eight points are still open. Each has a recommended answer that the scaffold follows unless changed. The names and the minimum Android version are decided.
 
 | Question | Recommended answer |
 | --- | --- |
@@ -667,7 +674,7 @@ Nine points are still open. Each has a recommended answer that the scaffold foll
 | Friction tiers on production | As specified: hold to confirm for reversible actions, typed object name only for wide or unrecoverable deletes |
 | Credential for background alerts | A dedicated read-only service account token per cluster that the user adds on purpose. The main credential is never usable in the background |
 | Re-apply of an old Helm revision manifest for users without GitOps | Not in version 1. It is not identical to a helm rollback and would mislead |
-| Minimum Android version | Android 9, API level 28 |
+| Minimum Android version | Decided: Android 11, API level 30. Per-use authentication with strong biometrics or device credential needs it, see `docs/decisions/0001` |
 
 ## Sources
 

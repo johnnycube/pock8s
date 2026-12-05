@@ -32,10 +32,10 @@ class ObserveKinds(private val sessions: ClusterSessions) {
                     is DiscoveryState.Ready -> {
                         val candidates = discovery.catalog.preferred.filter { it.canList }
                         val rules = (namespace as? NamespaceScope.Named)?.let { rulesOrNull { session.access.rules(it.name) } }
-                        val restricted = if (rules == null) {
+                        val restricted = if (rules == null || namespace !is NamespaceScope.Named) {
                             emptyList()
                         } else {
-                            candidates.filter { rules.check(AccessQuery("list", it.group, it.plural)) == AccessAnswer.DENIED }
+                            candidates.filter { rules.check(AccessQuery("list", it.group, it.plural), namespace.name) is AccessAnswer.Denied }
                         }
                         emit(
                             KindsState.Ready(

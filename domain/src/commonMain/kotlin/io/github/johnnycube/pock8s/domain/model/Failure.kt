@@ -59,6 +59,9 @@ sealed interface KubeFailure {
     /** Discovery does not know the kind, for example a CRD that was removed. */
     data class UnknownKind(val input: String) : KubeFailure
 
+    /** Several non-core kinds share the name. The app asks with [choices] (qualified names); it never guesses. */
+    data class AmbiguousKind(val input: String, val choices: List<String>) : KubeFailure
+
     /** A domain rule refused the change, for example insecure TLS on a production cluster. */
     data class PolicyViolation(val violations: List<ClusterViolation>) : KubeFailure
 

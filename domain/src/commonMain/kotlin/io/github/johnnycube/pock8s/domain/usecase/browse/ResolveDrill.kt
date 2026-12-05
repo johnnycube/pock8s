@@ -6,8 +6,8 @@ import io.github.johnnycube.pock8s.domain.drill.DrillTarget
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.ContextChange
 import io.github.johnnycube.pock8s.domain.model.DetailTab
-import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.FieldNode
+import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.LabelSelectors
 import io.github.johnnycube.pock8s.domain.model.ListFilter
@@ -16,9 +16,9 @@ import io.github.johnnycube.pock8s.domain.model.NavTarget
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.ObjectState
 import io.github.johnnycube.pock8s.domain.model.Outcome
-import io.github.johnnycube.pock8s.domain.model.map
 import io.github.johnnycube.pock8s.domain.model.ResourceRow
 import io.github.johnnycube.pock8s.domain.model.ResourceType
+import io.github.johnnycube.pock8s.domain.model.map
 import io.github.johnnycube.pock8s.domain.port.ClusterSession
 import io.github.johnnycube.pock8s.domain.port.ClusterSessions
 import kotlinx.coroutines.flow.first
@@ -63,10 +63,10 @@ class ResolveDrill(private val sessions: ClusterSessions) {
                 selector?.let { podsList(cluster, ref.namespace, ListFilter.Label(it)) } ?: detail
             }
             DrillTarget.PodsOnNode -> DrillResolution.Navigate(
-                NavTarget.ResourceList(cluster, GroupKind.Pod, NamespaceScope.All, fieldSelector = "spec.nodeName=${ref.name}"),
+                NavTarget.ResourceList(cluster, GroupKind.POD, NamespaceScope.All, fieldSelector = "spec.nodeName=${ref.name}"),
             )
             DrillTarget.OwnedJobs -> row.uid?.let { uid ->
-                DrillResolution.Navigate(NavTarget.ResourceList(cluster, GroupKind.Job, scopeOf(ref.namespace), ownerUid = uid))
+                DrillResolution.Navigate(NavTarget.ResourceList(cluster, GroupKind.JOB, scopeOf(ref.namespace), ownerUid = uid))
             } ?: detail
             DrillTarget.Containers -> DrillResolution.Navigate(NavTarget.Detail(cluster, ref, DetailTab.CONTAINERS))
             DrillTarget.SetNamespace -> DrillResolution.ChangeContext(ContextChange(namespace = NamespaceScope.Named(ref.name)))
@@ -96,12 +96,12 @@ class ResolveDrill(private val sessions: ClusterSessions) {
         }
 
     private fun podsList(cluster: ClusterId, namespace: String?, filter: ListFilter.Label): DrillResolution =
-        DrillResolution.Navigate(NavTarget.ResourceList(cluster, GroupKind.Pod, scopeOf(namespace), filter = filter))
+        DrillResolution.Navigate(NavTarget.ResourceList(cluster, GroupKind.POD, scopeOf(namespace), filter = filter))
 
     private fun scopeOf(namespace: String?): NamespaceScope = namespace?.let { NamespaceScope.Named(it) } ?: NamespaceScope.All
 
     private companion object {
-        val MAP_SELECTOR_KINDS = setOf(GroupKind.Service, GroupKind("", "ReplicationController"))
-        val LABEL_SELECTOR_KINDS = setOf(GroupKind.Deployment, GroupKind.StatefulSet, GroupKind.DaemonSet, GroupKind.ReplicaSet, GroupKind.Job)
+        val MAP_SELECTOR_KINDS = setOf(GroupKind.SERVICE, GroupKind("", "ReplicationController"))
+        val LABEL_SELECTOR_KINDS = setOf(GroupKind.DEPLOYMENT, GroupKind.STATEFUL_SET, GroupKind.DAEMON_SET, GroupKind.REPLICA_SET, GroupKind.JOB)
     }
 }

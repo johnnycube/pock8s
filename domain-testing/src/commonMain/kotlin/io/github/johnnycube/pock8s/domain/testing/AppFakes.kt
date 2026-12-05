@@ -16,7 +16,6 @@ import io.github.johnnycube.pock8s.domain.model.ListPrefs
 import io.github.johnnycube.pock8s.domain.model.OidcIdentity
 import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.model.ProbeResult
-import io.github.johnnycube.pock8s.domain.model.ReauthReason
 import io.github.johnnycube.pock8s.domain.model.SecurityEvent
 import io.github.johnnycube.pock8s.domain.model.ServerBinding
 import io.github.johnnycube.pock8s.domain.model.ServerOrigin
@@ -33,7 +32,6 @@ import io.github.johnnycube.pock8s.domain.port.KubeconfigReader
 import io.github.johnnycube.pock8s.domain.port.NavigationStateStore
 import io.github.johnnycube.pock8s.domain.port.OidcLogin
 import io.github.johnnycube.pock8s.domain.port.SecurityLog
-import io.github.johnnycube.pock8s.domain.port.UserAuthenticator
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -230,15 +228,6 @@ class FakeOidcLogin : OidcLogin {
         logouts += identity
         sessionOf(identity).value = IdentitySession.LoggedOut
         return Outcome.Success(Unit)
-    }
-}
-
-class FakeUserAuthenticator(var result: Outcome<Unit> = Outcome.Success(Unit)) : UserAuthenticator {
-    val reasons: MutableList<ReauthReason> = mutableListOf()
-
-    override suspend fun reauthenticate(reason: ReauthReason): Outcome<Unit> {
-        reasons += reason
-        return result
     }
 }
 

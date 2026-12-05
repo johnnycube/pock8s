@@ -67,7 +67,7 @@ class ObserveNamespaces(
     companion object {
         /** Namespaces are core `v1` everywhere, so the picker needs no discovery round trip. */
         val NAMESPACES: ResourceType = ResourceType(
-            gvk = GroupVersionKind(GroupKind.Namespace, "v1"),
+            gvk = GroupVersionKind(GroupKind.NAMESPACE, "v1"),
             plural = "namespaces",
             namespaced = false,
             verbs = setOf("get", "list", "watch"),

@@ -1,4 +1,6 @@
 pluginManagement {
+    // Build checks of this repository: the module dependency rule and the release manifest check.
+    includeBuild("build-logic")
     repositories {
         google()
         gradlePluginPortal()

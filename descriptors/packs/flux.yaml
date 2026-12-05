@@ -3,6 +3,11 @@
 # Field paths and the reconcile annotation come from prior knowledge of Flux and were not
 # checked against a live operator. Task M6-3 adds contract tests that run every action
 # against a kind cluster with Flux installed. Until those pass, treat this file as a draft.
+#
+# Rules every built-in action follows (see DescriptorParser): one patch, create or delete of the
+# matched object; subresources `scale` and `status` only; template variables `now`, `name` and
+# `namespace` only, in string values, never in keys or JSON patch `op` and `path`. The tier comes
+# from the rendered call. A JSON mirror of this file is checked in FluxPackTest; change both.
 apiVersion: descriptors.pock8s.johnnycube.github.io/v1alpha1
 kind: ResourceDescriptor
 metadata:
@@ -10,7 +15,7 @@ metadata:
 spec:
   match: { group: kustomize.toolkit.fluxcd.io, kind: Kustomization }
   aliases: [ks]
-  drill: managedObjects
+  drill: { inventory: .status.inventory.entries }
   columns:
     - { name: Ready, path: '.status.conditions[?(@.type=="Ready")].status', as: status }
     - { name: Revision, path: .status.lastAppliedRevision }

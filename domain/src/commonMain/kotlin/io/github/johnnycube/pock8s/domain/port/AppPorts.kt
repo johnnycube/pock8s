@@ -15,7 +15,6 @@ import io.github.johnnycube.pock8s.domain.model.ListPrefs
 import io.github.johnnycube.pock8s.domain.model.OidcIdentity
 import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.model.ProbeResult
-import io.github.johnnycube.pock8s.domain.model.ReauthReason
 import io.github.johnnycube.pock8s.domain.model.SecurityEvent
 import io.github.johnnycube.pock8s.domain.model.ServerBinding
 import io.github.johnnycube.pock8s.domain.model.VaultRef
@@ -147,12 +146,10 @@ interface OidcLogin {
     suspend fun logout(identity: IdentityId): Outcome<Unit>
 }
 
-/** Biometrics or device credential for sensitive changes (decision 0001: lowering safety needs re-authentication). */
-fun interface UserAuthenticator {
-    suspend fun reauthenticate(reason: ReauthReason): Outcome<Unit>
-}
-
-/** Local append-only log of security-relevant changes. Exportable by the user, never uploaded. */
+/**
+ * Local append-only log of security-relevant lifecycle events. Exportable by the user, never uploaded. Settings
+ * changes go to the guard's `SecurityAuditLog`; re-authentication is the guard's `ReauthProofVerifier`.
+ */
 fun interface SecurityLog {
     suspend fun record(event: SecurityEvent)
 }

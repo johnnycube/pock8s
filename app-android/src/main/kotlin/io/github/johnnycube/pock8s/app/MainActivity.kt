@@ -2,7 +2,6 @@
 package io.github.johnnycube.pock8s.app
 
 import android.os.Bundle
-import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
@@ -22,8 +21,7 @@ import io.github.johnnycube.pock8s.ui.dock.DockState
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Secure by default: no screenshots and no content in the recents preview.
-        window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
+        // FLAG_SECURE and overlay hiding come from SecureWindowPolicy, registered in Pock8sApplication.
 
         val noop = {}
         val actions = DockActions(noop, noop, noop, noop, noop, noop, noop, noop, noop)

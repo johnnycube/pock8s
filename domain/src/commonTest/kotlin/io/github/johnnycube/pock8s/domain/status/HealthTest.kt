@@ -61,14 +61,14 @@ class PodHealthTest {
     private fun waiting(reason: String, restarts: Int = 0) = ContainerFacts("app", ready = false, restartCount = restarts, state = ContainerState.Waiting(reason))
 
     private fun pod(phase: String?, vararg containers: ContainerFacts, init: List<ContainerFacts> = emptyList(), reason: String? = null, conditions: List<ConditionView> = emptyList()) =
-        HealthRules.evaluate(HealthInput(GroupKind.Pod, conditions, facts = KindFacts.Pod(phase, reason, containers.toList(), init)))
+        HealthRules.evaluate(HealthInput(GroupKind.POD, conditions, facts = KindFacts.Pod(phase, reason, containers.toList(), init)))
 
     @Test
     fun completedPodIsHealthyNotFailed() {
         val completed = ContainerFacts("app", ready = false, state = ContainerState.Terminated("Completed", 0))
         // Ready=False is what the generic rule would see; the pod strategy must not.
         val verdict = HealthRules.evaluate(
-            HealthInput(GroupKind.Pod, listOf(ConditionView("Ready", "False", "PodCompleted")), facts = KindFacts.Pod("Succeeded", containers = listOf(completed))),
+            HealthInput(GroupKind.POD, listOf(ConditionView("Ready", "False", "PodCompleted")), facts = KindFacts.Pod("Succeeded", containers = listOf(completed))),
         )
         assertEquals(HealthVerdict(HealthState.HEALTHY, "Completed"), verdict)
     }
@@ -125,14 +125,14 @@ class PodHealthTest {
     @Test
     fun unknownPhaseAndTerminating() {
         assertEquals(HealthState.UNKNOWN, pod("Unknown").state)
-        val deleting = HealthRules.evaluate(HealthInput(GroupKind.Pod, deleting = true, facts = KindFacts.Pod("Running", containers = listOf(running()))))
+        val deleting = HealthRules.evaluate(HealthInput(GroupKind.POD, deleting = true, facts = KindFacts.Pod("Running", containers = listOf(running()))))
         assertEquals(HealthVerdict(HealthState.PROGRESSING, "Terminating"), deleting)
     }
 }
 
 class ReplicaHealthTest {
     private fun eval(
-        kind: GroupKind = GroupKind.Deployment,
+        kind: GroupKind = GroupKind.DEPLOYMENT,
         replicas: KindFacts.Replicas,
         conditions: List<ConditionView> = emptyList(),
         suspended: Boolean = false,
@@ -142,7 +142,7 @@ class ReplicaHealthTest {
 
     @Test
     fun allReplicasReadyIsHealthy() {
-        for (kind in listOf(GroupKind.Deployment, GroupKind.StatefulSet, GroupKind.DaemonSet, GroupKind.ReplicaSet)) {
+        for (kind in listOf(GroupKind.DEPLOYMENT, GroupKind.STATEFUL_SET, GroupKind.DAEMON_SET, GroupKind.REPLICA_SET)) {
             assertEquals(HealthVerdict(HealthState.HEALTHY, "Ready"), eval(kind, KindFacts.Replicas(3, 3, 3, 3)), kind.toString())
         }
     }
@@ -166,7 +166,7 @@ class ReplicaHealthTest {
     @Test
     fun replicaFailureIsFailed() {
         val conditions = listOf(ConditionView("ReplicaFailure", "True", "FailedCreate"))
-        assertEquals(HealthVerdict(HealthState.FAILED, "FailedCreate"), eval(GroupKind.ReplicaSet, KindFacts.Replicas(3, 0), conditions))
+        assertEquals(HealthVerdict(HealthState.FAILED, "FailedCreate"), eval(GroupKind.REPLICA_SET, KindFacts.Replicas(3, 0), conditions))
     }
 
     @Test
@@ -186,7 +186,7 @@ class JobAndNodeHealthTest {
     @Test
     fun jobConditionsDecide() {
         fun job(conditions: List<ConditionView>, facts: KindFacts.Job? = null, suspended: Boolean = false) =
-            HealthRules.evaluate(HealthInput(GroupKind.Job, conditions, suspended = suspended, facts = facts))
+            HealthRules.evaluate(HealthInput(GroupKind.JOB, conditions, suspended = suspended, facts = facts))
         assertEquals(HealthVerdict(HealthState.HEALTHY, "Completed"), job(listOf(ConditionView("Complete", "True"))))
         assertEquals(HealthVerdict(HealthState.FAILED, "BackoffLimitExceeded"), job(listOf(ConditionView("Failed", "True", "BackoffLimitExceeded"))))
         assertEquals(HealthVerdict(HealthState.PROGRESSING, "Running"), job(emptyList(), KindFacts.Job(active = 1, succeeded = 0, failed = 0)))
@@ -196,14 +196,14 @@ class JobAndNodeHealthTest {
 
     @Test
     fun cronJobIsScheduledOrSuspended() {
-        assertEquals(HealthState.HEALTHY, HealthRules.evaluate(HealthInput(GroupKind.CronJob)).state)
-        assertEquals(HealthState.SUSPENDED, HealthRules.evaluate(HealthInput(GroupKind.CronJob, suspended = true)).state)
+        assertEquals(HealthState.HEALTHY, HealthRules.evaluate(HealthInput(GroupKind.CRON_JOB)).state)
+        assertEquals(HealthState.SUSPENDED, HealthRules.evaluate(HealthInput(GroupKind.CRON_JOB, suspended = true)).state)
     }
 
     @Test
     fun nodeReadyAndPressure() {
         fun node(vararg conditions: ConditionView, cordoned: Boolean = false) =
-            HealthRules.evaluate(HealthInput(GroupKind.Node, conditions.toList(), facts = KindFacts.Node(cordoned)))
+            HealthRules.evaluate(HealthInput(GroupKind.NODE, conditions.toList(), facts = KindFacts.Node(cordoned)))
         val ready = ConditionView("Ready", "True", "KubeletReady")
         assertEquals(HealthVerdict(HealthState.HEALTHY, "Ready"), node(ready))
         assertEquals(HealthVerdict(HealthState.FAILED, "NotReady"), node(ConditionView("Ready", "False")))
@@ -220,6 +220,6 @@ class JobAndNodeHealthTest {
         val descriptor = HealthStrategy { HealthVerdict(HealthState.WARNING, "from descriptor") }
         assertEquals(HealthVerdict(HealthState.WARNING, "from descriptor"), HealthRules.evaluate(HealthInput(crd), descriptor))
         // Without facts a core kind still gets the generic tier instead of a guess.
-        assertEquals(HealthState.HEALTHY, HealthRules.evaluate(HealthInput(GroupKind.Pod, listOf(ConditionView("Ready", "True")))).state)
+        assertEquals(HealthState.HEALTHY, HealthRules.evaluate(HealthInput(GroupKind.POD, listOf(ConditionView("Ready", "True")))).state)
     }
 }

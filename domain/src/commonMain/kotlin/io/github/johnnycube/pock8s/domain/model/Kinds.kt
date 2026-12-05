@@ -1,50 +1,62 @@
 package io.github.johnnycube.pock8s.domain.model
 
 /**
- * API group and kind, for example `apps` and `Deployment`.
+ * API group and kind, for example `apps` and `Deployment`. The one identity of a kind in the app: routes, preferences,
+ * recents, drill rules, the guard and descriptors all key on it.
  *
- * This is the identity of a kind across versions. Routes, preferences, recents and drill rules key on it, so a
- * server that moves a CRD from `v1beta1` to `v1` keeps the user's place. The version is resolved through
- * discovery when a request is made.
+ * It carries no version, so a server that moves a CRD from `v1beta1` to `v1` keeps the user's place; the version is
+ * resolved through discovery when a request is made.
  *
- * The core group is always the empty string. Kubeconfig files, k9s aliases and users also write it as `core`,
- * so the factory normalises that spelling; two values for one group would split caches and favourites.
+ * Kubernetes spells the core group as the empty string (`apiVersion: v1`), while RBAC tooling, kubectl output, k9s
+ * aliases and hand-written descriptors often say `core`. Comparing raw strings would let `core/Secret` slip past a
+ * guard rule written for `""/Secret` and split caches and favourites, so the group is normalised here and nowhere
+ * else. The constructor normalises instead of rejecting, because these strings come from clusters and files.
  */
-class GroupKind private constructor(val group: String, val kind: String) {
-    val isCore: Boolean get() = group.isEmpty()
+class GroupKind(group: String, kind: String) {
+    /** Lower case, `""` for the core group. API groups are DNS names, so case carries no meaning. */
+    val group: String = normaliseGroup(group)
+
+    val kind: String = kind.trim()
+
+    val isCore: Boolean get() = group == CORE_GROUP
 
     override fun equals(other: Any?): Boolean = other is GroupKind && other.group == group && other.kind == kind
 
     override fun hashCode(): Int = 31 * group.hashCode() + kind.hashCode()
 
-    /** `Deployment.apps` or `Pod`, the form kubectl prints in error messages. */
+    /** The form kubectl accepts, for example `Deployment.apps`, or `Pod` for the core group. */
     override fun toString(): String = if (isCore) kind else "$kind.$group"
 
     companion object {
-        operator fun invoke(group: String, kind: String): GroupKind = GroupKind(normaliseGroup(group), kind.trim())
-
-        /** `core` and blank mean the legacy core group served under `/api`. */
-        fun normaliseGroup(group: String): String {
-            val trimmed = group.trim()
-            return if (trimmed == CORE_ALIAS) "" else trimmed
-        }
+        const val CORE_GROUP: String = ""
 
         private const val CORE_ALIAS = "core"
 
-        val Pod: GroupKind = GroupKind("", "Pod")
-        val Node: GroupKind = GroupKind("", "Node")
-        val Namespace: GroupKind = GroupKind("", "Namespace")
-        val Service: GroupKind = GroupKind("", "Service")
-        val Secret: GroupKind = GroupKind("", "Secret")
-        val ConfigMap: GroupKind = GroupKind("", "ConfigMap")
-        val Event: GroupKind = GroupKind("", "Event")
-        val PersistentVolumeClaim: GroupKind = GroupKind("", "PersistentVolumeClaim")
-        val Deployment: GroupKind = GroupKind("apps", "Deployment")
-        val StatefulSet: GroupKind = GroupKind("apps", "StatefulSet")
-        val DaemonSet: GroupKind = GroupKind("apps", "DaemonSet")
-        val ReplicaSet: GroupKind = GroupKind("apps", "ReplicaSet")
-        val Job: GroupKind = GroupKind("batch", "Job")
-        val CronJob: GroupKind = GroupKind("batch", "CronJob")
+        fun normaliseGroup(group: String): String {
+            val trimmed = group.trim().lowercase()
+            return if (trimmed == CORE_ALIAS) CORE_GROUP else trimmed
+        }
+
+        /** `v1` is the core group, `apps/v1` is `apps`. Use [GroupVersionKind.fromApiVersion] when the version matters. */
+        fun fromApiVersion(apiVersion: String, kind: String): GroupKind {
+            val slash = apiVersion.indexOf('/')
+            return GroupKind(if (slash < 0) CORE_GROUP else apiVersion.substring(0, slash), kind)
+        }
+
+        val POD: GroupKind = GroupKind(CORE_GROUP, "Pod")
+        val NODE: GroupKind = GroupKind(CORE_GROUP, "Node")
+        val NAMESPACE: GroupKind = GroupKind(CORE_GROUP, "Namespace")
+        val SERVICE: GroupKind = GroupKind(CORE_GROUP, "Service")
+        val SECRET: GroupKind = GroupKind(CORE_GROUP, "Secret")
+        val CONFIG_MAP: GroupKind = GroupKind(CORE_GROUP, "ConfigMap")
+        val EVENT: GroupKind = GroupKind(CORE_GROUP, "Event")
+        val PERSISTENT_VOLUME_CLAIM: GroupKind = GroupKind(CORE_GROUP, "PersistentVolumeClaim")
+        val DEPLOYMENT: GroupKind = GroupKind("apps", "Deployment")
+        val STATEFUL_SET: GroupKind = GroupKind("apps", "StatefulSet")
+        val DAEMON_SET: GroupKind = GroupKind("apps", "DaemonSet")
+        val REPLICA_SET: GroupKind = GroupKind("apps", "ReplicaSet")
+        val JOB: GroupKind = GroupKind("batch", "Job")
+        val CRON_JOB: GroupKind = GroupKind("batch", "CronJob")
     }
 }
 
@@ -142,47 +154,13 @@ data class KindCatalog(
     /** Preferred version of each kind, in discovery order. This is what pickers show. */
     val preferred: List<ResourceType> get() = types.filter { it.preferred }
 
+    /**
+     * The served type of [kind], preferring the preferred version. Names typed by users resolve through the palette's
+     * `KindIndex` (see `ResolveKind`), the one place that decides which kind a word means.
+     */
     fun find(kind: GroupKind): ResourceType? =
         types.firstOrNull { it.groupKind == kind && it.preferred } ?: types.firstOrNull { it.groupKind == kind }
 
-    /** The best match for what the user typed, or null. */
-    fun resolve(input: String): ResourceType? = resolveAll(input).firstOrNull()
-
-    /** Every match for what the user typed, best first. Accepts `deploy`, `deployments`, `deployments.apps`, `Deployment`. */
-    fun resolveAll(input: String): List<ResourceType> {
-        val text = input.trim().lowercase()
-        if (text.isEmpty()) return emptyList()
-        val qualified = text.indexOf('.').takeIf { it > 0 }?.let { dot ->
-            val name = text.substring(0, dot)
-            val qualifier = text.substring(dot + 1)
-            types.filter { type ->
-                name in type.names && (qualifier == type.group.lowercase() || qualifier == "${type.gvk.version.lowercase()}.${type.group.lowercase()}")
-            }
-        }.orEmpty()
-        val plain = types.filter { text in it.names }
-        return (qualified + plain).distinct().sortedWith(
-            compareBy<ResourceType>(
-                { groupRank(it.group) },
-                { matchRank(it, text) },
-                { if (it.preferred) 0 else 1 },
-            ),
-        )
-    }
-
-    /** True when the word names a kind. Backs the palette parser. */
-    fun isKind(word: String): Boolean = resolve(word) != null
-
-    private fun matchRank(type: ResourceType, text: String): Int = when {
-        type.plural.lowercase() == text -> 0
-        type.singular.lowercase() == text || type.kind.lowercase() == text -> 1
-        else -> 2
-    }
-
-    private fun groupRank(group: String): Int = when {
-        group.isEmpty() -> 0
-        '.' !in group || group.endsWith(".k8s.io") -> 1
-        else -> 2
-    }
 }
 
 /** Discovery of one cluster. A cached catalog is served first and replaced when the refresh arrives. */

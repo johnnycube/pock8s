@@ -3,6 +3,7 @@ package io.github.johnnycube.pock8s.domain.port
 import io.github.johnnycube.pock8s.domain.model.ClusterConfig
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.Outcome
+import io.github.johnnycube.pock8s.domain.rbac.AccessReviewPort
 import kotlinx.coroutines.flow.StateFlow
 
 /**

@@ -1,4 +1,8 @@
 plugins {
+    // Root lifecycle tasks, so `./gradlew build` also runs the checks of the build logic itself.
+    base
+    // Adds checkModuleDependencies to every module and runs it with `check`. See docs/decisions/0003.
+    id("pock8s.module-dependencies")
     alias(libs.plugins.kotlin.multiplatform) apply false
     alias(libs.plugins.kotlin.compose) apply false
     alias(libs.plugins.kotlin.serialization) apply false
@@ -12,4 +16,8 @@ plugins {
 allprojects {
     group = "io.github.johnnycube.pock8s"
     version = "0.1.0-SNAPSHOT"
+}
+
+tasks.named("check") {
+    dependsOn(gradle.includedBuild("build-logic").task(":check"))
 }

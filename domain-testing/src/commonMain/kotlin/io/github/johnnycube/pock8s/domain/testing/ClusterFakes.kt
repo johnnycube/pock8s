@@ -17,7 +17,6 @@ import io.github.johnnycube.pock8s.domain.model.ObjectState
 import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.model.ResourceType
 import io.github.johnnycube.pock8s.domain.model.Selectors
-import io.github.johnnycube.pock8s.domain.port.AccessReviewPort
 import io.github.johnnycube.pock8s.domain.port.ClusterSession
 import io.github.johnnycube.pock8s.domain.port.ClusterSessionFactory
 import io.github.johnnycube.pock8s.domain.port.ClusterSessions
@@ -26,7 +25,9 @@ import io.github.johnnycube.pock8s.domain.port.EventPort
 import io.github.johnnycube.pock8s.domain.port.ManagedClusterSession
 import io.github.johnnycube.pock8s.domain.port.ResourcePort
 import io.github.johnnycube.pock8s.domain.port.SchemaPort
+import io.github.johnnycube.pock8s.domain.rbac.AccessIdentity
 import io.github.johnnycube.pock8s.domain.rbac.AccessQuery
+import io.github.johnnycube.pock8s.domain.rbac.AccessReviewPort
 import io.github.johnnycube.pock8s.domain.rbac.AccessRules
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -102,8 +103,11 @@ class FakeAccessReviewPort : AccessReviewPort {
     /** Missing namespace means the review fails, which callers must treat as unknown. */
     val rules: MutableMap<String, AccessRules> = mutableMapOf()
     val answers: MutableMap<AccessQuery, Boolean> = mutableMapOf()
+    var identity: AccessIdentity = AccessIdentity("fake-identity")
     var rulesCalls: Int = 0
         private set
+
+    override suspend fun identity(): AccessIdentity = identity
 
     override suspend fun rules(namespace: String): AccessRules {
         rulesCalls++

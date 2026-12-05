@@ -116,7 +116,7 @@ object Fixtures {
         owners: List<OwnerRef> = emptyList(),
         createdAt: Instant = Now,
     ): ResourceRow {
-        val ref = ObjectRef(GroupKind.Pod, namespace, name)
+        val ref = ObjectRef(GroupKind.POD, namespace, name)
         return ResourceRow(
             key = RowKey.of("uid-$namespace-$name", ref),
             ref = ref,
@@ -142,7 +142,7 @@ object Fixtures {
         namespaces,
         listOf(TableColumn("Name", "string"), TableColumn("Status", "string")),
         names.map { name ->
-            val ref = ObjectRef(GroupKind.Namespace, null, name)
+            val ref = ObjectRef(GroupKind.NAMESPACE, null, name)
             ResourceRow(
                 key = RowKey.of("uid-ns-$name", ref),
                 ref = ref,
@@ -159,7 +159,7 @@ object Fixtures {
 
     /** A Deployment `api` in `shop` selecting `app=api,tier in (web)`. */
     fun deploymentDetail(name: String = "api", namespace: String = "shop"): ObjectDetail = ObjectDetail(
-        ref = ObjectRef(GroupKind.Deployment, namespace, name),
+        ref = ObjectRef(GroupKind.DEPLOYMENT, namespace, name),
         uid = "uid-deploy-$name",
         resourceVersion = "42",
         content = fields(
@@ -179,7 +179,7 @@ object Fixtures {
     )
 
     fun serviceDetail(name: String = "api", namespace: String = "shop"): ObjectDetail = ObjectDetail(
-        ref = ObjectRef(GroupKind.Service, namespace, name),
+        ref = ObjectRef(GroupKind.SERVICE, namespace, name),
         uid = "uid-svc-$name",
         resourceVersion = "7",
         content = fields("spec" to fields("selector" to fields("app" to text(name)))),
@@ -194,7 +194,7 @@ object Fixtures {
 
     /** A Secret with data, stringData and a last-applied annotation that repeats the data. */
     fun secretDetail(name: String = "db", namespace: String = "shop"): ObjectDetail = ObjectDetail(
-        ref = ObjectRef(GroupKind.Secret, namespace, name),
+        ref = ObjectRef(GroupKind.SECRET, namespace, name),
         uid = "uid-secret-$name",
         resourceVersion = "9",
         annotations = mapOf("kubectl.kubernetes.io/last-applied-configuration" to "{\"data\":{\"password\":\"aHVudGVyMg==\"}}"),
@@ -212,7 +212,7 @@ object Fixtures {
 
     fun event(
         reason: String,
-        involved: ObjectRef = ObjectRef(GroupKind.Pod, "shop", "api-1"),
+        involved: ObjectRef = ObjectRef(GroupKind.POD, "shop", "api-1"),
         type: EventType = EventType.NORMAL,
         count: Int = 1,
         lastSeen: Instant = Now,

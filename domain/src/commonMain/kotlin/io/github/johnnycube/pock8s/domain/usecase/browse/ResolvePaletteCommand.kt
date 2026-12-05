@@ -6,15 +6,20 @@ import io.github.johnnycube.pock8s.domain.model.ClusterConfig
 import io.github.johnnycube.pock8s.domain.model.ContextChange
 import io.github.johnnycube.pock8s.domain.model.DetailTab
 import io.github.johnnycube.pock8s.domain.model.KindCatalog
+import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.ListFilter
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.model.NavTarget
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
+import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.palette.Destination
+import io.github.johnnycube.pock8s.domain.palette.KindIndex
 import io.github.johnnycube.pock8s.domain.palette.PaletteCommand
 import io.github.johnnycube.pock8s.domain.palette.PaletteParser
 import io.github.johnnycube.pock8s.domain.palette.PaletteVerb
 import io.github.johnnycube.pock8s.domain.palette.SwitchTarget
+import io.github.johnnycube.pock8s.domain.usecase.kindIndex
+import io.github.johnnycube.pock8s.domain.usecase.resolveName
 
 /** What the palette sees: the dock's values, the active cluster's kinds and the selected object, if any. */
 data class PaletteContext(
@@ -56,16 +61,18 @@ sealed interface PaletteResolution {
     data class NotAvailable(val verb: PaletteVerb, val reason: Unavailable) : PaletteResolution
 
     data class Invalid(val input: String, val reason: String) : PaletteResolution
+
+    /** The word names kinds of several non-core groups. The palette offers [choices]; it never guesses. */
+    data class ChooseKind(val word: String, val choices: List<String>) : PaletteResolution
 }
 
 /**
  * Turns palette input into an intent (A22). The grammar is the parser's; this adds meaning: aliases resolve through
  * discovery, `@context` through cluster names and codes, `-` through the previous values.
  *
- * Reserved words win over kind aliases, as in k9s, so a CRD with the short name `ns` cannot hijack the namespace
- * switch: `ctx`, `context`, `ns`, `namespace`, `home`, `activity`, `settings`, `pf`, and the verbs `logs`, `log`, `sh`,
- * `shell`, `exec`, `restart`, `scale`, `cordon`, `uncordon`, `reconcile`, `suspend`, `resume`, `yaml`, `describe`,
- * `desc`, `delete`, `del`. A kind with such an alias stays reachable by its plural or qualified name.
+ * Reserved words ([PaletteParser.RESERVED_WORDS]) win over kind aliases, as in k9s, so a CRD with the short name `ns`
+ * cannot hijack the namespace switch; such a kind stays reachable by its plural or qualified name. Kind words resolve
+ * through the palette's [KindIndex], so a clash between non-core groups becomes [PaletteResolution.ChooseKind].
  *
  * `@context` with a kind looks the kind up in the active cluster's catalog, the only one loaded; the target cluster
  * resolves it again when its list opens and shows "unknown kind" if it differs.
@@ -74,10 +81,11 @@ sealed interface PaletteResolution {
 class ResolvePaletteCommand {
     operator fun invoke(input: String, context: PaletteContext): PaletteResolution {
         val catalog = context.catalog
-        val parser = PaletteParser { word -> catalog?.isKind(word) == true }
+        val index = catalog?.kindIndex()
+        val parser = PaletteParser { word -> index?.isKind(word) == true }
         return when (val command = parser.parse(input)) {
             PaletteCommand.Empty -> PaletteResolution.Empty
-            is PaletteCommand.GoToKind -> goToKind(command, context, input)
+            is PaletteCommand.GoToKind -> goToKind(command, context, index, input)
             is PaletteCommand.FilterCurrent -> PaletteResolution.ApplyFilter(command.filter)
             is PaletteCommand.SwitchContext -> switchContext(command.target, context, input)
             is PaletteCommand.SwitchNamespace -> switchNamespace(command, context, input)
@@ -88,8 +96,15 @@ class ResolvePaletteCommand {
         }
     }
 
-    private fun goToKind(command: PaletteCommand.GoToKind, context: PaletteContext, input: String): PaletteResolution {
-        val type = context.catalog?.resolve(command.kind) ?: return PaletteResolution.Invalid(input, "Unknown kind ${command.kind}")
+    private fun goToKind(command: PaletteCommand.GoToKind, context: PaletteContext, index: KindIndex?, input: String): PaletteResolution {
+        val catalog = context.catalog ?: return PaletteResolution.Invalid(input, "Unknown kind ${command.kind}")
+        val type = when (val resolved = catalog.resolveName(command.kind, index ?: catalog.kindIndex())) {
+            is Outcome.Success -> resolved.value
+            is Outcome.Failure -> return when (val failure = resolved.failure) {
+                is KubeFailure.AmbiguousKind -> PaletteResolution.ChooseKind(command.kind, failure.choices)
+                else -> PaletteResolution.Invalid(input, "Unknown kind ${command.kind}")
+            }
+        }
         val cluster = command.context?.let { name ->
             findCluster(name, context.clusters)?.id ?: return PaletteResolution.Invalid(input, "Unknown context @$name")
         }

@@ -1,50 +1,52 @@
 package io.github.johnnycube.pock8s.domain.usecase.cluster
 
 import dev.zacsweers.metro.Inject
+import io.github.johnnycube.pock8s.domain.guard.AuthorizeSecuritySettings
+import io.github.johnnycube.pock8s.domain.guard.ReauthProof
+import io.github.johnnycube.pock8s.domain.guard.SecuritySettings
+import io.github.johnnycube.pock8s.domain.guard.SettingsDecision
+import io.github.johnnycube.pock8s.domain.guard.Sha256
 import io.github.johnnycube.pock8s.domain.model.AuthRef
 import io.github.johnnycube.pock8s.domain.model.CaFingerprint
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.Outcome
-import io.github.johnnycube.pock8s.domain.model.ReauthReason
-import io.github.johnnycube.pock8s.domain.model.SecurityEvent
-import io.github.johnnycube.pock8s.domain.model.SecurityEventKind
 import io.github.johnnycube.pock8s.domain.model.ServerBinding
 import io.github.johnnycube.pock8s.domain.model.TlsMode
 import io.github.johnnycube.pock8s.domain.port.ClusterRepository
 import io.github.johnnycube.pock8s.domain.port.ClusterSessions
 import io.github.johnnycube.pock8s.domain.port.IdentityConsentStore
-import io.github.johnnycube.pock8s.domain.port.SecurityLog
-import io.github.johnnycube.pock8s.domain.port.UserAuthenticator
-import kotlin.time.Clock
 
 /**
- * The user confirms a changed CA after a `CaChanged` failure. Needs re-authentication, re-pins, moves the OIDC consent
- * binding to the new CA (it is the same server the user already trusts) and closes the session so the next connection
- * uses the new pin. Both fingerprints are logged.
+ * The user confirms a changed CA after a [KubeFailure.CaChanged]. A new pin is a trust change, so it goes through
+ * [AuthorizeSecuritySettings] like every other one: re-authentication, then an audit entry with both fingerprints.
+ *
+ * Once allowed it re-pins, moves the OIDC consent binding to the new CA (the user already trusts this server, so a
+ * second consent prompt would only teach them to click through) and closes the session, so the next connection uses
+ * the new pin. Same two-step protocol as [ChangeClusterSafety].
  */
 @Inject
 class AcceptCaChange(
     private val clusters: ClusterRepository,
-    private val authenticator: UserAuthenticator,
+    private val authorize: AuthorizeSecuritySettings,
+    private val sha256: Sha256,
     private val consent: IdentityConsentStore,
     private val sessions: ClusterSessions,
-    private val clock: Clock,
-    private val log: SecurityLog,
 ) {
-    suspend operator fun invoke(id: ClusterId, presented: CaFingerprint): Outcome<Unit> {
+    suspend operator fun invoke(id: ClusterId, presented: CaFingerprint, proof: ReauthProof? = null): Outcome<SettingsDecision> {
         val config = clusters.find(id) ?: return Outcome.Failure(KubeFailure.UnknownCluster(id))
         if (config.endpoint.tls !is TlsMode.Verified) return Outcome.Failure(KubeFailure.Unexpected("Only verified TLS has a pin"))
-        val auth = authenticator.reauthenticate(ReauthReason.ACCEPT_CHANGED_CA)
-        if (auth is Outcome.Failure) return auth
-        val previous = config.endpoint.pin
-        clusters.save(config.copy(endpoint = config.endpoint.withPin(presented)))
-        val clusterAuth = config.auth
-        if (clusterAuth is AuthRef.Oidc && consent.allowed(clusterAuth.identity).any { it.origin == config.endpoint.origin }) {
-            consent.allow(clusterAuth.identity, ServerBinding(config.endpoint.origin, presented))
+        val updated = config.copy(endpoint = config.endpoint.withPin(presented))
+        if (updated == config) return Outcome.Success(SettingsDecision.Allowed(emptyList()))
+
+        val decision = authorize(id, SecuritySettings.of(config, sha256), SecuritySettings.of(updated, sha256), proof)
+        if (decision !is SettingsDecision.Allowed) return Outcome.Success(decision)
+        clusters.save(updated)
+        val auth = config.auth
+        if (auth is AuthRef.Oidc && consent.allowed(auth.identity).any { it.origin == config.endpoint.origin }) {
+            consent.allow(auth.identity, ServerBinding(config.endpoint.origin, presented))
         }
         sessions.dispose(id)
-        log.record(SecurityEvent(clock.now(), SecurityEventKind.CA_CHANGE_ACCEPTED, id, "${previous?.display} -> ${presented.display}"))
-        return Outcome.Success(Unit)
+        return Outcome.Success(decision)
     }
 }

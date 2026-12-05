@@ -12,8 +12,6 @@ import io.github.johnnycube.pock8s.domain.model.ObjectState
 import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.model.ResourceType
 import io.github.johnnycube.pock8s.domain.model.Selectors
-import io.github.johnnycube.pock8s.domain.rbac.AccessQuery
-import io.github.johnnycube.pock8s.domain.rbac.AccessRules
 import kotlinx.coroutines.flow.Flow
 
 // Cluster-scoped ports. One instance per cluster session, bound in ClusterGraph (ClusterScope); none takes a
@@ -23,6 +21,9 @@ import kotlinx.coroutines.flow.Flow
 // Every failure is a state of the flow's type, so a list can show "forbidden" or "unreachable" instead of an error.
 // The adapter shares one upstream watch per distinct argument set within the session and stops it when the last
 // collector leaves. None of these ports writes.
+//
+// The access review port of a session is `rbac.AccessReviewPort`, next to the cache and the guard rails that use it.
+// Its calls are one-shot and throw on failure; `AccessCache` and `ObserveKinds` turn a failure into "unknown".
 
 interface DiscoveryPort {
     /** Cached catalog first when there is one, then the refreshed one. */
@@ -56,18 +57,6 @@ interface ResourcePort {
 interface EventPort {
     /** Events of [scope], or of one object when [involved] is set. Newest first. */
     fun watch(scope: NamespaceScope, involved: ObjectRef? = null): Flow<EventsState>
-}
-
-/**
- * Access reviews against this cluster. Throws on failure (callers treat a failed review as unknown, never as
- * denied); a `CancellationException` always propagates.
- */
-interface AccessReviewPort {
-    /** One `SelfSubjectRulesReview` for the namespace. */
-    suspend fun rules(namespace: String): AccessRules
-
-    /** One `SelfSubjectAccessReview` for a precise question. A null [namespace] asks about cluster scope. */
-    suspend fun canI(namespace: String?, query: AccessQuery): Boolean
 }
 
 interface SchemaPort {

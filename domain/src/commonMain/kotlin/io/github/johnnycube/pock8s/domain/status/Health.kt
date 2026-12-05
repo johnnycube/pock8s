@@ -114,16 +114,16 @@ fun interface HealthStrategy {
  */
 object HealthRules {
     private val builtIn: Map<GroupKind, HealthStrategy> = mapOf(
-        GroupKind.Pod to HealthStrategy(PodHealth::evaluate),
-        GroupKind.Deployment to HealthStrategy(ReplicaHealth::evaluate),
-        GroupKind.StatefulSet to HealthStrategy(ReplicaHealth::evaluate),
-        GroupKind.DaemonSet to HealthStrategy(ReplicaHealth::evaluate),
-        GroupKind.ReplicaSet to HealthStrategy(ReplicaHealth::evaluate),
-        GroupKind.Job to HealthStrategy(JobHealth::evaluate),
-        GroupKind.CronJob to HealthStrategy { input ->
+        GroupKind.POD to HealthStrategy(PodHealth::evaluate),
+        GroupKind.DEPLOYMENT to HealthStrategy(ReplicaHealth::evaluate),
+        GroupKind.STATEFUL_SET to HealthStrategy(ReplicaHealth::evaluate),
+        GroupKind.DAEMON_SET to HealthStrategy(ReplicaHealth::evaluate),
+        GroupKind.REPLICA_SET to HealthStrategy(ReplicaHealth::evaluate),
+        GroupKind.JOB to HealthStrategy(JobHealth::evaluate),
+        GroupKind.CRON_JOB to HealthStrategy { input ->
             if (input.suspended) HealthVerdict(HealthState.SUSPENDED, "Suspended") else HealthVerdict(HealthState.HEALTHY, "Scheduled")
         },
-        GroupKind.Node to HealthStrategy(NodeHealth::evaluate),
+        GroupKind.NODE to HealthStrategy(NodeHealth::evaluate),
     )
 
     fun evaluate(input: HealthInput, descriptor: HealthStrategy? = null): HealthVerdict {

@@ -17,7 +17,7 @@ data class BrowseContext(
 ) {
     companion object {
         /** Kind shown when a cluster has none remembered: pods, as k9s starts. */
-        val DEFAULT_KIND: GroupKind = GroupKind.Pod
+        val DEFAULT_KIND: GroupKind = GroupKind.POD
 
         /** Namespace when none is remembered: the kubeconfig context's, else `default`. */
         fun defaultNamespace(cluster: ClusterConfig): NamespaceScope =

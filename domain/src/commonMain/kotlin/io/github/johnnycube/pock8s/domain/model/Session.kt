@@ -56,24 +56,16 @@ data class ProbeResult(
     val serverVersion: String? = null,
 )
 
-/** Why the app asks for biometrics or the device credential again. Shown in the prompt. */
-enum class ReauthReason {
-    LOWER_ENVIRONMENT,
-    LOWER_WRITE_POLICY,
-    ENABLE_INSECURE_TLS,
-    CHANGE_SERVER_OR_TRUST,
-    ACCEPT_CHANGED_CA,
-}
-
+/**
+ * Lifecycle events of the security log. Changes of stored settings (environment, policy, server, CA, pin) are not
+ * here: they go through `AuthorizeSecuritySettings`, which writes them to `SecurityAuditLog` with before and after.
+ * One adapter stores both ports in the same append-only table.
+ */
 enum class SecurityEventKind {
     CLUSTER_IMPORTED,
     CLUSTER_REMOVED,
     INSECURE_TLS_ACCEPTED,
-    SAFETY_LOWERED,
-    SAFETY_RAISED,
-    TRUST_CHANGED,
     CA_PINNED,
-    CA_CHANGE_ACCEPTED,
     SERVER_CONSENT_GRANTED,
     IDENTITY_REMOVED,
 }

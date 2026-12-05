@@ -1,0 +1,110 @@
+package io.github.johnnycube.pock8s.domain.guard
+
+import io.github.johnnycube.pock8s.domain.model.ClusterId
+import io.github.johnnycube.pock8s.domain.model.WritePolicy
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertTrue
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TestTimeSource
+
+class WriteWindowTest {
+    private val time = TestTimeSource()
+    private val window = WriteWindow(time)
+    private val prod = ClusterId("prod")
+
+    @Test
+    fun expiresOnTheMonotonicClock() {
+        window.open(prod)
+        assertEquals(10.minutes, window.remaining(prod))
+        time += 599.seconds
+        assertTrue(window.isOpen(prod))
+        time += 1.seconds
+        assertFalse(window.isOpen(prod))
+        assertEquals(Duration.ZERO, window.remaining(prod))
+        assertTrue(prod !in window.windows.value)
+    }
+
+    @Test
+    fun isObservable() {
+        assertTrue(window.windows.value.isEmpty())
+        window.open(prod)
+        assertEquals(setOf(prod), window.windows.value.keys)
+        window.close(prod)
+        assertTrue(window.windows.value.isEmpty())
+    }
+
+    @Test
+    fun closeAllClosesEveryWindow() {
+        window.open(prod)
+        window.open(ClusterId("prod-us"))
+        window.closeAll()
+        assertTrue(window.windows.value.isEmpty())
+        assertFalse(window.isOpen(prod))
+    }
+
+    @Test
+    fun concurrentOpensAndClosesKeepTheStateConsistent() = runTest {
+        val clusters = (1..50).map { ClusterId("c$it") }
+        withContext(Dispatchers.Default) {
+            clusters.map { cluster ->
+                async {
+                    repeat(20) {
+                        window.open(cluster)
+                        window.close(cluster)
+                    }
+                    window.open(cluster)
+                }
+            }.awaitAll()
+        }
+        assertEquals(clusters.toSet(), window.windows.value.keys)
+        assertEquals(clusters.size, window.windows.value.values.map { it.session }.toSet().size)
+    }
+}
+
+class OpenWriteWindowTest {
+    private val window = WriteWindow(TestTimeSource())
+    private val verifier = FakeVerifier()
+    private val openWriteWindow = OpenWriteWindow(window, verifier)
+    private val prod = ClusterId("prod")
+
+    @Test
+    fun opensWithAProofTheBiometricAdapterIssued() = runTest {
+        val proof = verifier.issue(ReauthPurpose.OpenWriteWindow(prod))
+        assertIs<OpenWriteWindow.Result.Opened>(openWriteWindow(prod, proof))
+        assertTrue(window.isOpen(prod))
+    }
+
+    @Test
+    fun aForgedProofOpensNothing() = runTest {
+        val result = openWriteWindow(prod, ForgedProof(ReauthPurpose.OpenWriteWindow(prod)))
+        assertEquals(OpenWriteWindow.Result.ProofRejected, result)
+        assertFalse(window.isOpen(prod))
+    }
+
+    @Test
+    fun aProofIsBoundToItsClusterAndWorksOnce() = runTest {
+        val proof = verifier.issue(ReauthPurpose.OpenWriteWindow(prod))
+        assertEquals(OpenWriteWindow.Result.ProofRejected, openWriteWindow(ClusterId("prod-us"), proof))
+        assertIs<OpenWriteWindow.Result.Opened>(openWriteWindow(prod, proof))
+        window.close(prod)
+        assertEquals(OpenWriteWindow.Result.ProofRejected, openWriteWindow(prod, proof))
+        assertFalse(window.isOpen(prod))
+    }
+
+    @Test
+    fun aProofForASettingsChangeDoesNotOpenAWindow() = runTest {
+        val change = SecuritySettingChange.WritePolicyChange(WritePolicy.WRITE_WINDOW, WritePolicy.OPEN)
+        val proof = verifier.issue(ReauthPurpose.ChangeSecuritySettings(prod, listOf(change)))
+        assertEquals(OpenWriteWindow.Result.ProofRejected, openWriteWindow(prod, proof))
+    }
+}

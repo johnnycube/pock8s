@@ -1,23 +1,21 @@
 package io.github.johnnycube.pock8s.domain.usecase.cluster
 
 import dev.zacsweers.metro.Inject
-import io.github.johnnycube.pock8s.domain.model.ClusterConfig
+import io.github.johnnycube.pock8s.domain.guard.AuthorizeSecuritySettings
+import io.github.johnnycube.pock8s.domain.guard.ReauthProof
+import io.github.johnnycube.pock8s.domain.guard.SecuritySettings
+import io.github.johnnycube.pock8s.domain.guard.SettingsDecision
+import io.github.johnnycube.pock8s.domain.guard.Sha256
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.ClusterRules
 import io.github.johnnycube.pock8s.domain.model.Environment
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.Outcome
-import io.github.johnnycube.pock8s.domain.model.ReauthReason
-import io.github.johnnycube.pock8s.domain.model.SecurityEvent
-import io.github.johnnycube.pock8s.domain.model.SecurityEventKind
 import io.github.johnnycube.pock8s.domain.model.ServerAddress
 import io.github.johnnycube.pock8s.domain.model.TlsMode
 import io.github.johnnycube.pock8s.domain.model.WritePolicy
 import io.github.johnnycube.pock8s.domain.port.ClusterRepository
 import io.github.johnnycube.pock8s.domain.port.ClusterSessions
-import io.github.johnnycube.pock8s.domain.port.SecurityLog
-import io.github.johnnycube.pock8s.domain.port.UserAuthenticator
-import kotlin.time.Clock
 
 /** Changes to a cluster's guard rails and trust. Null fields stay as they are. */
 data class SafetyChange(
@@ -28,20 +26,26 @@ data class SafetyChange(
 )
 
 /**
- * The only way to change environment, write policy, server or TLS trust of a cluster (decision 0001): lowering the
- * environment or policy, enabling insecure TLS, or changing server, CA or pin needs re-authentication and is logged.
- * Raising protection needs nothing. Production never accepts insecure TLS. A trust change closes the live session,
- * so no connection keeps running on the old trust.
+ * The only way to change environment, write policy, server or TLS trust of a stored cluster (decision 0001).
+ *
+ * The guard decides: the stored [io.github.johnnycube.pock8s.domain.model.ClusterConfig] is mapped onto
+ * [SecuritySettings] before and after, and [AuthorizeSecuritySettings] asks for a re-authentication proof for anything
+ * that lowers protection and logs it. Call without a proof first; on [SettingsDecision.RequiresReauth] prompt for that
+ * purpose and call again with the proof. Only [SettingsDecision.Allowed] saves.
+ *
+ * The cluster invariants run first, so a change that would break one (production with insecure TLS, credentials over
+ * http) fails as a [KubeFailure.PolicyViolation] before anyone is prompted. Only new violations count: a stored cluster
+ * that already breaks a rule can still be made safer. A trust change closes the live session, so no connection keeps
+ * running on the old trust.
  */
 @Inject
 class ChangeClusterSafety(
     private val clusters: ClusterRepository,
-    private val authenticator: UserAuthenticator,
+    private val authorize: AuthorizeSecuritySettings,
+    private val sha256: Sha256,
     private val sessions: ClusterSessions,
-    private val clock: Clock,
-    private val log: SecurityLog,
 ) {
-    suspend operator fun invoke(id: ClusterId, change: SafetyChange): Outcome<ClusterConfig> {
+    suspend operator fun invoke(id: ClusterId, change: SafetyChange, proof: ReauthProof? = null): Outcome<SettingsDecision> {
         val config = clusters.find(id) ?: return Outcome.Failure(KubeFailure.UnknownCluster(id))
         val profile = config.profile
         val updated = config.copy(
@@ -51,38 +55,15 @@ class ChangeClusterSafety(
             ),
             endpoint = config.endpoint.copy(server = change.server ?: config.endpoint.server, tls = change.tls ?: config.endpoint.tls),
         )
-        if (updated == config) return Outcome.Success(config)
-        val violations = ClusterRules.violations(updated)
-        if (violations.isNotEmpty()) return Outcome.Failure(KubeFailure.PolicyViolation(violations))
+        if (updated == config) return Outcome.Success(SettingsDecision.Allowed(emptyList()))
+        val introduced = ClusterRules.violations(updated) - ClusterRules.violations(config).toSet()
+        if (introduced.isNotEmpty()) return Outcome.Failure(KubeFailure.PolicyViolation(introduced))
 
-        val reasons = reasonsFor(config, updated)
-        if (reasons.isNotEmpty()) {
-            val auth = authenticator.reauthenticate(reasons.first())
-            if (auth is Outcome.Failure) return auth
+        val decision = authorize(id, SecuritySettings.of(config, sha256), SecuritySettings.of(updated, sha256), proof)
+        if (decision is SettingsDecision.Allowed) {
+            clusters.save(updated)
+            if (updated.endpoint != config.endpoint) sessions.dispose(id)
         }
-        clusters.save(updated)
-        val trustChanged = updated.endpoint != config.endpoint
-        if (trustChanged) sessions.dispose(id)
-        val kind = when {
-            ReauthReason.LOWER_ENVIRONMENT in reasons || ReauthReason.LOWER_WRITE_POLICY in reasons -> SecurityEventKind.SAFETY_LOWERED
-            trustChanged -> SecurityEventKind.TRUST_CHANGED
-            else -> SecurityEventKind.SAFETY_RAISED
-        }
-        log.record(SecurityEvent(clock.now(), kind, id, describe(config, updated)))
-        return Outcome.Success(updated)
+        return Outcome.Success(decision)
     }
-
-    private fun reasonsFor(old: ClusterConfig, new: ClusterConfig): List<ReauthReason> = buildList {
-        if (new.profile.environment.strictness < old.profile.environment.strictness) add(ReauthReason.LOWER_ENVIRONMENT)
-        if (new.profile.writePolicy.strictness < old.profile.writePolicy.strictness) add(ReauthReason.LOWER_WRITE_POLICY)
-        if (new.endpoint.tls.isInsecure && !old.endpoint.tls.isInsecure) add(ReauthReason.ENABLE_INSECURE_TLS)
-        if (new.endpoint != old.endpoint && ReauthReason.ENABLE_INSECURE_TLS !in this) add(ReauthReason.CHANGE_SERVER_OR_TRUST)
-    }
-
-    private fun describe(old: ClusterConfig, new: ClusterConfig): String = buildList {
-        if (old.profile.environment != new.profile.environment) add("environment ${old.profile.environment} -> ${new.profile.environment}")
-        if (old.profile.writePolicy != new.profile.writePolicy) add("policy ${old.profile.writePolicy} -> ${new.profile.writePolicy}")
-        if (old.endpoint.server != new.endpoint.server) add("server ${old.endpoint.server.url} -> ${new.endpoint.server.url}")
-        if (old.endpoint.tls != new.endpoint.tls) add("tls ${old.endpoint.tls::class.simpleName} -> ${new.endpoint.tls::class.simpleName}")
-    }.joinToString("; ")
 }

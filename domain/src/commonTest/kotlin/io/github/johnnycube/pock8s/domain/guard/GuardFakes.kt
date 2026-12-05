@@ -1,0 +1,42 @@
+package io.github.johnnycube.pock8s.domain.guard
+
+import io.github.johnnycube.pock8s.domain.model.ClusterId
+import io.github.johnnycube.pock8s.domain.model.ClusterProfile
+import io.github.johnnycube.pock8s.domain.model.Environment
+import io.github.johnnycube.pock8s.domain.model.WritePolicy
+
+/** Not a hash, but injective, which is all the permit binding needs in a test. */
+internal val fakeSha256 = Sha256 { input -> input.copyOf() }
+
+internal val prodCluster = ClusterProfile(ClusterId("prod"), "prod-eu", "PRD", Environment.PRODUCTION, WritePolicy.WRITE_WINDOW)
+internal val labCluster = ClusterProfile(ClusterId("lab"), "homelab", "LAB", Environment.LAB, WritePolicy.OPEN)
+
+/** A proof the fake verifier issued. Features cannot build one the verifier accepts. */
+internal class FakeProof(override val purpose: ReauthPurpose) : ReauthProof
+
+/** A proof a feature forged by implementing the interface itself. */
+internal class ForgedProof(override val purpose: ReauthPurpose) : ReauthProof
+
+/** Stands in for the biometric adapter: accepts only proofs it issued, once, for the purpose they were issued for. */
+internal class FakeVerifier : ReauthProofVerifier {
+    private val issued = mutableListOf<ReauthProof>()
+    val redeemed = mutableListOf<ReauthPurpose>()
+
+    fun issue(purpose: ReauthPurpose): ReauthProof = FakeProof(purpose).also { issued += it }
+
+    override suspend fun redeem(proof: ReauthProof, purpose: ReauthPurpose): Boolean {
+        val known = issued.any { it === proof }
+        if (!known || proof.purpose != purpose) return false
+        issued.removeAll { it === proof }
+        redeemed += purpose
+        return true
+    }
+}
+
+internal class FakeAuditLog : SecurityAuditLog {
+    val entries = mutableListOf<Pair<ClusterId, SecuritySettingChange>>()
+
+    override suspend fun record(cluster: ClusterId, change: SecuritySettingChange) {
+        entries += cluster to change
+    }
+}

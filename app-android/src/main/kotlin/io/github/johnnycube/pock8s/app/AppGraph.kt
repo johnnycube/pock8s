@@ -6,10 +6,14 @@ import dev.zacsweers.metro.DependencyGraph
 import dev.zacsweers.metro.GraphExtension
 import dev.zacsweers.metro.Provides
 import dev.zacsweers.metro.SingleIn
+import io.github.johnnycube.pock8s.domain.di.ClusterScope
 import io.github.johnnycube.pock8s.domain.guard.ActionGuard
+import io.github.johnnycube.pock8s.domain.guard.Sha256
 import io.github.johnnycube.pock8s.domain.guard.WriteWindow
 import io.github.johnnycube.pock8s.domain.model.ClusterId
-import io.github.johnnycube.pock8s.domain.port.Clock
+import java.security.MessageDigest
+import kotlin.time.Clock
+import kotlin.time.TimeSource
 
 /**
  * Singletons of the app: clock, write windows, guard. Database, vault, cluster registry
@@ -22,19 +26,24 @@ interface AppGraph {
 
     @Provides
     @SingleIn(AppScope::class)
-    fun provideClock(): Clock = Clock { System.currentTimeMillis() / 1000 }
+    fun provideClock(): Clock = Clock.System
+
+    /** Monotonic time for idle timeouts and TTLs, which must not move when the user changes the device clock. */
+    @Provides
+    @SingleIn(AppScope::class)
+    fun provideTimeSource(): TimeSource.WithComparableMarks = TimeSource.Monotonic
 
     @Provides
     @SingleIn(AppScope::class)
-    fun provideWriteWindow(clock: Clock): WriteWindow = WriteWindow(clock)
+    fun provideWriteWindow(): WriteWindow = WriteWindow()
+
+    @Provides
+    fun provideSha256(): Sha256 = Sha256 { input -> MessageDigest.getInstance("SHA-256").digest(input) }
 
     @Provides
     @SingleIn(AppScope::class)
-    fun provideActionGuard(writeWindow: WriteWindow): ActionGuard = ActionGuard(writeWindow)
+    fun provideActionGuard(writeWindow: WriteWindow, sha256: Sha256): ActionGuard = ActionGuard(writeWindow, sha256)
 }
-
-/** Scope of everything that belongs to one connected cluster. */
-abstract class ClusterScope private constructor()
 
 /**
  * Created per active cluster. It will own the API client, watch caches, permission cache

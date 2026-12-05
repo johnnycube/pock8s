@@ -24,12 +24,12 @@ class BrowseModelTest {
         val state = ClusterNavState()
             .withNamespace(NamespaceScope.Named("shop"))
             .withNamespace(NamespaceScope.All)
-            .withKind(GroupKind.Pod)
-            .withKind(GroupKind.Deployment)
+            .withKind(GroupKind.POD)
+            .withKind(GroupKind.DEPLOYMENT)
         assertEquals(NamespaceScope.All, state.namespace)
         assertEquals(NamespaceScope.Named("shop"), state.previousNamespace)
-        assertEquals(GroupKind.Pod, state.previousKind)
-        assertEquals(state, state.withKind(GroupKind.Deployment))
+        assertEquals(GroupKind.POD, state.previousKind)
+        assertEquals(state, state.withKind(GroupKind.DEPLOYMENT))
     }
 
     @Test
@@ -122,10 +122,10 @@ class BrowseModelTest {
 
     @Test
     fun lastAppliedIsMaskedOnEveryKindButDataOnlyOnSecrets() {
-        val policy = SecretMasking.policyFor(GroupKind.ConfigMap)
+        val policy = SecretMasking.policyFor(GroupKind.CONFIG_MAP)
         assertEquals(emptySet(), policy.maskedFields)
         assertEquals(setOf(SecretMasking.LAST_APPLIED), policy.maskedAnnotations)
-        assertEquals(setOf("data", "stringData"), SecretMasking.policyFor(GroupKind.Secret).maskedFields)
+        assertEquals(setOf("data", "stringData"), SecretMasking.policyFor(GroupKind.SECRET).maskedFields)
     }
 
     @Test
