@@ -49,8 +49,8 @@ kotlin {
 }
 
 dependencies {
+    // `descriptors` returns with M6 through data-kube; v0.1 ships no descriptor pack (architecture review, A25).
     implementation(project(":domain"))
-    implementation(project(":descriptors"))
     implementation(project(":ui-kit"))
     implementation(libs.androidx.activity.compose)
     implementation(libs.compose.runtime)
