@@ -1,0 +1,117 @@
+package io.github.johnnycube.pock8s.feature.detail
+
+import androidx.compose.runtime.Composable
+import androidx.lifecycle.SavedStateHandle
+import io.github.johnnycube.pock8s.domain.model.DetailTab
+import io.github.johnnycube.pock8s.domain.model.EventType
+import io.github.johnnycube.pock8s.domain.model.EventsState
+import io.github.johnnycube.pock8s.domain.model.KubeFailure
+import io.github.johnnycube.pock8s.domain.model.NamespaceScope
+import io.github.johnnycube.pock8s.domain.model.ObjectRef
+import io.github.johnnycube.pock8s.domain.model.ObjectState
+import io.github.johnnycube.pock8s.domain.model.Outcome
+import io.github.johnnycube.pock8s.domain.rbac.AccessAnswer
+import io.github.johnnycube.pock8s.domain.rbac.AccessQuery
+import io.github.johnnycube.pock8s.domain.rbac.MissingPermission
+import io.github.johnnycube.pock8s.domain.testing.Fixtures
+import io.github.johnnycube.pock8s.feature.detail.DetailHarness.Companion.deployment
+import io.github.johnnycube.pock8s.feature.detail.DetailHarness.Companion.deploymentDetail
+import io.github.johnnycube.pock8s.feature.detail.DetailHarness.Companion.pod
+import io.github.johnnycube.pock8s.feature.detail.DetailHarness.Companion.podDetail
+import io.github.johnnycube.pock8s.feature.detail.DetailHarness.Companion.replicaSet
+import io.github.johnnycube.pock8s.feature.detail.DetailHarness.Companion.replicaSetDetail
+import io.github.johnnycube.pock8s.feature.detail.yaml.YamlSamples
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlin.time.Duration.Companion.minutes
+
+/**
+ * Screen states produced by the real ViewModel over fakes, so screenshots show what the pipeline builds, not a
+ * hand-made state that could drift from it.
+ */
+object DetailFixtures {
+    /** Deletes on Deployments are denied, so the overview shows a disabled action with its missing permission. */
+    private val access = DetailAccess { namespace, query ->
+        if (query.verb == "delete") AccessAnswer.Denied(MissingPermission(query, namespace)) else AccessAnswer.Allowed
+    }
+
+    fun state(ref: ObjectRef, tab: DetailTab = DetailTab.OVERVIEW, setup: DetailHarness.() -> Unit): DetailState {
+        val harness = DetailHarness()
+        harness.setup()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val viewModel = harness.viewModel(
+                ref,
+                Dispatchers.Unconfined,
+                DetailArgs(harness.cluster, ref, tab, clusterLabel = "LAB"),
+                access,
+                SavedStateHandle(),
+                scope,
+            )
+            scope.launch { viewModel.state.collect {} }
+            return viewModel.state.value
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    fun deploymentOverview(): DetailState = state(deployment) {
+        obj(deployment).value = ObjectState.Ready(deploymentDetail)
+    }
+
+    fun widgetOverview(): DetailState = state(DetailHarness.widget) {
+        obj(DetailHarness.widget).value = ObjectState.Ready(Fixtures.widgetDetail())
+    }
+
+    fun podOverview(tab: DetailTab = DetailTab.OVERVIEW): DetailState = state(pod, tab) {
+        obj(replicaSet).value = ObjectState.Ready(replicaSetDetail)
+        obj(deployment).value = ObjectState.Ready(deploymentDetail)
+        obj(pod).value = ObjectState.Ready(podDetail)
+    }
+
+    fun secretOverview(): DetailState = state(DetailHarness.secret) {
+        obj(DetailHarness.secret).value = ObjectState.Ready(Fixtures.secretDetail())
+    }
+
+    fun deploymentEvents(): DetailState = state(deployment, DetailTab.EVENTS) {
+        obj(deployment).value = ObjectState.Ready(deploymentDetail)
+        session.events.stream(NamespaceScope.Named("shop"), deployment).value = EventsState.Ready(
+            listOf(
+                Fixtures.event("FailedCreate", deployment, EventType.WARNING, count = 4, lastSeen = Fixtures.Now - 2.minutes,
+                    message = "Error creating: pods \"api-7d9c-\" is forbidden: exceeded quota: compute, requested: cpu=500m"),
+                Fixtures.event("ScalingReplicaSet", deployment, count = 2, lastSeen = Fixtures.Now - 9.minutes,
+                    message = "Scaled up replica set api-7d9c to 3"),
+            ),
+        )
+    }
+
+    fun deploymentYaml(text: String = YamlSamples.deployment): DetailState = state(deployment, DetailTab.YAML) {
+        obj(deployment).value = ObjectState.Ready(deploymentDetail)
+        session.resources.yamls[deployment] = Outcome.Success(text)
+    }
+
+    fun unreachable(): DetailState = state(deployment) {
+        obj(deployment).value = ObjectState.Ready(deploymentDetail)
+        time.advanceBy(3.minutes)
+        obj(deployment).value = ObjectState.Unreachable(null, Fixtures.Now, KubeFailure.Unreachable("connection refused"))
+    }
+
+    fun forbidden(): DetailState = state(DetailHarness.secret) {
+        obj(DetailHarness.secret).value = ObjectState.Forbidden(KubeFailure.Forbidden(AccessQuery("get", "", "secrets"), "shop"))
+    }
+
+    fun deleted(): DetailState = state(deployment) {
+        obj(deployment).value = ObjectState.Ready(deploymentDetail)
+        obj(deployment).value = ObjectState.Deleted(null)
+    }
+
+    @Composable
+    fun Screen(state: DetailState, size: WindowSize, onIntent: (DetailIntent) -> Unit = {}) {
+        // Phones show the detail full screen with back; tablets show it in the list's pane with close.
+        val compact = size == WindowSize.COMPACT
+        DetailScreen(state, onIntent, onBack = if (compact) ({}) else null, onClose = if (compact) null else ({}))
+    }
+}
