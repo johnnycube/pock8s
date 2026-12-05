@@ -1,0 +1,107 @@
+package io.github.johnnycube.pock8s.feature.palette
+
+import androidx.lifecycle.SavedStateHandle
+import io.github.johnnycube.pock8s.domain.model.ClusterSelection
+import io.github.johnnycube.pock8s.domain.model.Environment
+import io.github.johnnycube.pock8s.domain.model.KindCatalog
+import io.github.johnnycube.pock8s.domain.model.ListState
+import io.github.johnnycube.pock8s.domain.model.NamespaceScope
+import io.github.johnnycube.pock8s.domain.model.WritePolicy
+import io.github.johnnycube.pock8s.domain.rbac.AccessRules
+import io.github.johnnycube.pock8s.domain.rbac.ResourceRule
+import io.github.johnnycube.pock8s.domain.testing.FakeClusterRepository
+import io.github.johnnycube.pock8s.domain.testing.FakeClusterSessions
+import io.github.johnnycube.pock8s.domain.testing.FakeNavigationStateStore
+import io.github.johnnycube.pock8s.domain.testing.Fixtures
+import io.github.johnnycube.pock8s.domain.testing.TestTime
+import io.github.johnnycube.pock8s.domain.usecase.browse.ObserveBrowseContext
+import io.github.johnnycube.pock8s.domain.usecase.browse.ObserveHistory
+import io.github.johnnycube.pock8s.domain.usecase.browse.RecordPaletteCommand
+import io.github.johnnycube.pock8s.domain.usecase.browse.ResolvePaletteCommand
+import io.github.johnnycube.pock8s.domain.usecase.browse.SetFavourite
+import io.github.johnnycube.pock8s.domain.usecase.browse.SwitchCluster
+import io.github.johnnycube.pock8s.domain.usecase.browse.SwitchKind
+import io.github.johnnycube.pock8s.domain.usecase.browse.SwitchNamespace
+import io.github.johnnycube.pock8s.domain.usecase.cluster.ObserveClusters
+import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveKinds
+import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveResourceList
+import io.github.johnnycube.pock8s.navigation.DrillStack
+import io.github.johnnycube.pock8s.navigation.Navigator
+import io.github.johnnycube.pock8s.navigation.Route
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+/** The palette over the domain-testing fakes: two clusters, the fixture catalog with its CRD, pods in `default`. */
+class PaletteHarness(catalog: KindCatalog = Fixtures.catalog) {
+    val lab = Fixtures.cluster(writePolicy = WritePolicy.OPEN, defaultNamespace = "default")
+    val prod = Fixtures.cluster(
+        id = "prod",
+        name = "prod-eu-1",
+        code = "PRD",
+        environment = Environment.PRODUCTION,
+        endpoint = Fixtures.endpoint("https://prod-eu-1.example.com:6443"),
+    )
+    val repository = FakeClusterRepository(listOf(lab, prod))
+    val navigation = FakeNavigationStateStore().apply { selection.value = ClusterSelection(active = lab.id) }
+    val sessions = FakeClusterSessions()
+    val navigator = TestNavigator()
+
+    val useCases = PaletteUseCases(
+        resolve = ResolvePaletteCommand(),
+        observeBrowseContext = ObserveBrowseContext(repository, navigation),
+        observeClusters = ObserveClusters(repository),
+        observeKinds = ObserveKinds(sessions),
+        observeResourceList = ObserveResourceList(sessions, TestTime()),
+        observeHistory = ObserveHistory(navigation),
+        recordCommand = RecordPaletteCommand(navigation),
+        setFavourite = SetFavourite(navigation),
+        switchCluster = SwitchCluster(repository, navigation),
+        switchNamespace = SwitchNamespace(navigation),
+        switchKind = SwitchKind(navigation),
+    )
+
+    init {
+        listOf(lab, prod).forEach { config ->
+            val session = sessions.session(config.id)
+            session.discovery.ready(catalog)
+            listOf("default", "kube-system", "shop").forEach { session.access.rules[it] = ALL_READ }
+        }
+        sessions.session(lab.id).resources.table(Fixtures.pods.groupKind, NamespaceScope.Named("default")).value = ListState.Ready(
+            Fixtures.podTable(
+                Fixtures.podRow("api-7d9f8-x2k4q", namespace = "default"),
+                Fixtures.podRow("api-7d9f8-9mzt1", namespace = "default"),
+                Fixtures.podRow("worker-55c6-ql8vp", namespace = "default"),
+            ),
+        )
+    }
+
+    fun viewModel(scope: CoroutineScope, savedState: SavedStateHandle = SavedStateHandle()): PaletteViewModel =
+        PaletteViewModel(savedState, useCases, navigator, scope)
+
+    companion object {
+        val ALL_READ = AccessRules(listOf(ResourceRule(setOf("get", "list", "watch"), setOf("*"), setOf("*"))))
+    }
+}
+
+/** A navigator that keeps its stack, as the shell's does, without the shell. */
+class TestNavigator : Navigator {
+    private val mutableStack = MutableStateFlow(DrillStack(Route.Home))
+    override val stack: StateFlow<DrillStack> = mutableStack.asStateFlow()
+
+    override fun navigate(route: Route) {
+        if (mutableStack.value.root == route && !mutableStack.value.canPop) return
+        mutableStack.value = DrillStack(route)
+    }
+
+    override fun drill(route: Route) {
+        mutableStack.value = mutableStack.value.push(route)
+    }
+
+    override fun back(): Boolean = mutableStack.value.canPop.also { if (it) mutableStack.value = mutableStack.value.pop() }
+
+    override fun reset(root: Route) {
+        mutableStack.value = DrillStack(root)
+    }
+}

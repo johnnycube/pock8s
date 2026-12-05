@@ -1,0 +1,144 @@
+package io.github.johnnycube.pock8s.feature.palette
+
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import io.github.johnnycube.pock8s.domain.model.ListFilter
+import io.github.johnnycube.pock8s.domain.model.NamespaceScope
+import io.github.johnnycube.pock8s.domain.palette.Destination
+import io.github.johnnycube.pock8s.domain.usecase.browse.Unavailable
+import io.github.johnnycube.pock8s.feature.palette.resources.Res
+import io.github.johnnycube.pock8s.feature.palette.resources.palette_all_namespaces
+import io.github.johnnycube.pock8s.feature.palette.resources.palette_choose
+import io.github.johnnycube.pock8s.feature.palette.resources.palette_filter
+import io.github.johnnycube.pock8s.feature.palette.resources.palette_filter_inverse
+import io.github.johnnycube.pock8s.feature.palette.resources.palette_filter_labels
+import io.github.johnnycube.pock8s.feature.palette.resources.palette_filtered
+import io.github.johnnycube.pock8s.feature.palette.resources.palette_go_to
+import io.github.johnnycube.pock8s.feature.palette.resources.palette_go_to_in
+import io.github.johnnycube.pock8s.feature.palette.resources.palette_go_to_in_on
+import io.github.johnnycube.pock8s.feature.palette.resources.palette_go_to_on
+import io.github.johnnycube.pock8s.feature.palette.resources.palette_invalid
+import io.github.johnnycube.pock8s.feature.palette.resources.palette_later
+import io.github.johnnycube.pock8s.feature.palette.resources.palette_later_body
+import io.github.johnnycube.pock8s.feature.palette.resources.palette_needs_selection
+import io.github.johnnycube.pock8s.feature.palette.resources.palette_needs_selection_body
+import io.github.johnnycube.pock8s.feature.palette.resources.palette_not_available
+import io.github.johnnycube.pock8s.feature.palette.resources.palette_not_available_body
+import io.github.johnnycube.pock8s.feature.palette.resources.palette_open_activity
+import io.github.johnnycube.pock8s.feature.palette.resources.palette_open_detail
+import io.github.johnnycube.pock8s.feature.palette.resources.palette_open_home
+import io.github.johnnycube.pock8s.feature.palette.resources.palette_open_port_forwards
+import io.github.johnnycube.pock8s.feature.palette.resources.palette_open_settings
+import io.github.johnnycube.pock8s.feature.palette.resources.palette_pick_cluster
+import io.github.johnnycube.pock8s.feature.palette.resources.palette_pick_kind
+import io.github.johnnycube.pock8s.feature.palette.resources.palette_pick_namespace
+import io.github.johnnycube.pock8s.feature.palette.resources.palette_search
+import io.github.johnnycube.pock8s.feature.palette.resources.palette_switch_cluster
+import io.github.johnnycube.pock8s.feature.palette.resources.palette_switch_namespace
+import io.github.johnnycube.pock8s.ui.context.ContextSlot
+import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
+import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
+import org.jetbrains.compose.resources.stringResource
+
+/** Words and icons for a [Preview]. Names from the cluster are passed through as arguments, never translated. */
+internal object PreviewText {
+    fun icon(preview: Preview): ImageVector = when (preview) {
+        is Preview.GoTo, is Preview.Choose -> Pock8sIcons.Kind
+        is Preview.SwitchCluster -> Pock8sIcons.Cluster
+        is Preview.SwitchNamespace -> Pock8sIcons.Namespace
+        is Preview.OpenPicker -> when (preview.slot) {
+            ContextSlot.CLUSTER -> Pock8sIcons.Cluster
+            ContextSlot.NAMESPACE -> Pock8sIcons.Namespace
+            ContextSlot.KIND -> Pock8sIcons.Kind
+        }
+        is Preview.Open -> when (preview.destination) {
+            Destination.HOME -> Pock8sIcons.Home
+            Destination.SETTINGS -> Pock8sIcons.Settings
+            Destination.ACTIVITY, Destination.PORT_FORWARDS -> Pock8sIcons.Activity
+        }
+        is Preview.Filter, is Preview.Search -> Pock8sIcons.Search
+        is Preview.OpenDetail -> Pock8sIcons.ChevronRight
+        is Preview.NotAvailable, is Preview.Invalid -> Pock8sIcons.Blocked
+    }
+
+    @Composable
+    fun tint(preview: Preview): Color = when (preview) {
+        is Preview.NotAvailable, is Preview.Invalid -> Pock8sTheme.colors.textMuted
+        else -> Pock8sTheme.colors.accent
+    }
+
+    @Composable
+    fun title(preview: Preview): String = when (preview) {
+        is Preview.GoTo -> {
+            val namespace = preview.namespace?.let { namespaceText(it) }
+            val cluster = preview.cluster?.name
+            val base = when {
+                namespace != null && cluster != null -> stringResource(Res.string.palette_go_to_in_on, preview.plural, namespace, cluster)
+                namespace != null -> stringResource(Res.string.palette_go_to_in, preview.plural, namespace)
+                cluster != null -> stringResource(Res.string.palette_go_to_on, preview.plural, cluster)
+                else -> stringResource(Res.string.palette_go_to, preview.plural)
+            }
+            preview.filter?.let { "$base, ${stringResource(Res.string.palette_filtered, filterText(it))}" } ?: base
+        }
+        is Preview.SwitchCluster -> stringResource(Res.string.palette_switch_cluster, preview.cluster.name)
+        is Preview.SwitchNamespace -> stringResource(Res.string.palette_switch_namespace, namespaceText(preview.scope))
+        is Preview.OpenPicker -> stringResource(
+            when (preview.slot) {
+                ContextSlot.CLUSTER -> Res.string.palette_pick_cluster
+                ContextSlot.NAMESPACE -> Res.string.palette_pick_namespace
+                ContextSlot.KIND -> Res.string.palette_pick_kind
+            },
+        )
+        is Preview.Open -> stringResource(
+            when (preview.destination) {
+                Destination.HOME -> Res.string.palette_open_home
+                Destination.ACTIVITY -> Res.string.palette_open_activity
+                Destination.SETTINGS -> Res.string.palette_open_settings
+                Destination.PORT_FORWARDS -> Res.string.palette_open_port_forwards
+            },
+        )
+        is Preview.Filter -> when (val filter = preview.filter) {
+            is ListFilter.Text -> stringResource(
+                if (filter.inverse) Res.string.palette_filter_inverse else Res.string.palette_filter,
+                filter.pattern,
+            )
+            is ListFilter.Label -> stringResource(Res.string.palette_filter_labels, filter.selector)
+        }
+        is Preview.Search -> stringResource(Res.string.palette_search, preview.text)
+        is Preview.OpenDetail -> stringResource(Res.string.palette_open_detail, preview.ref.label)
+        is Preview.NotAvailable -> stringResource(
+            when (preview.reason) {
+                Unavailable.READ_ONLY_RELEASE -> Res.string.palette_not_available
+                Unavailable.LATER_MILESTONE -> Res.string.palette_later
+                Unavailable.NEEDS_SELECTION -> Res.string.palette_needs_selection
+            },
+            preview.verb,
+        )
+        is Preview.Choose -> stringResource(Res.string.palette_choose, preview.word)
+        is Preview.Invalid -> stringResource(Res.string.palette_invalid, preview.input)
+    }
+
+    @Composable
+    fun body(preview: Preview): String? = when (preview) {
+        is Preview.NotAvailable -> stringResource(
+            when (preview.reason) {
+                Unavailable.READ_ONLY_RELEASE -> Res.string.palette_not_available_body
+                Unavailable.LATER_MILESTONE -> Res.string.palette_later_body
+                Unavailable.NEEDS_SELECTION -> Res.string.palette_needs_selection_body
+            },
+        )
+        else -> null
+    }
+
+    @Composable
+    private fun namespaceText(scope: NamespaceScope): String = when (scope) {
+        is NamespaceScope.Named -> scope.name
+        NamespaceScope.All, NamespaceScope.ClusterWide -> stringResource(Res.string.palette_all_namespaces)
+    }
+
+    private fun filterText(filter: ListFilter): String = when (filter) {
+        is ListFilter.Text -> (if (filter.inverse) "!" else "") + filter.pattern
+        is ListFilter.Label -> "-l ${filter.selector}"
+    }
+}

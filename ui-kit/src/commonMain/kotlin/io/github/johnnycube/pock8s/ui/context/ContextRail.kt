@@ -1,0 +1,163 @@
+package io.github.johnnycube.pock8s.ui.context
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.isTraversalGroup
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import io.github.johnnycube.pock8s.ui.chips.CommandButton
+import io.github.johnnycube.pock8s.ui.chips.IconAction
+import io.github.johnnycube.pock8s.ui.environment.EnvironmentBand
+import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
+import io.github.johnnycube.pock8s.ui.resources.Res
+import io.github.johnnycube.pock8s.ui.resources.context_clusters
+import io.github.johnnycube.pock8s.ui.resources.context_command
+import io.github.johnnycube.pock8s.ui.resources.context_home
+import io.github.johnnycube.pock8s.ui.resources.context_pinned_kinds
+import io.github.johnnycube.pock8s.ui.resources.context_settings
+import io.github.johnnycube.pock8s.ui.text.UntrustedText
+import io.github.johnnycube.pock8s.ui.theme.Dimensions
+import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
+import org.jetbrains.compose.resources.stringResource
+
+/**
+ * The left rail of expanded windows (spec, "Adaptive layout"): every cluster as a tile with its environment edge, then
+ * the pinned and recent kinds of the active cluster. A tile switches in one interaction; the breadcrumb chips keep the
+ * full pickers. The rail stays mounted while a desktop window is resized across the breakpoint's neighbourhood, so it
+ * does not jump.
+ */
+@Composable
+fun ContextRail(state: ContextBarState, rail: RailState, actions: ContextBarActions, modifier: Modifier = Modifier) {
+    val colors = Pock8sTheme.colors
+    Surface(color = colors.raised, contentColor = colors.text, modifier = modifier.fillMaxHeight().width(Dimensions.RailWidth)) {
+        Column(
+            Modifier.fillMaxSize().semantics { isTraversalGroup = true }.padding(vertical = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            IconAction(Pock8sIcons.Home, stringResource(Res.string.context_home), actions.onHome, Modifier.testTag(ContextTags.HOME))
+            CommandButton(stringResource(Res.string.context_command), actions.onCommand, Modifier.testTag(ContextTags.COMMAND))
+            Column(
+                Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(top = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                RailHeading(stringResource(Res.string.context_clusters))
+                rail.clusters.forEach { cluster ->
+                    RailCluster(cluster, active = cluster.id == state.cluster?.id) { actions.onCluster(cluster.id) }
+                }
+                if (rail.kinds.isNotEmpty()) {
+                    HorizontalDivider(Modifier.padding(horizontal = 16.dp, vertical = 6.dp), color = colors.line)
+                    RailHeading(stringResource(Res.string.context_pinned_kinds))
+                    rail.kinds.forEach { kind ->
+                        RailKind(kind, active = kind.kind == state.kind?.kind) { actions.onKind(kind.kind) }
+                    }
+                }
+            }
+            if (state.activityCount > 0) ActivityButton(state.activityCount, actions.onActivity)
+            IconAction(Pock8sIcons.Settings, stringResource(Res.string.context_settings), actions.onSettings)
+        }
+    }
+}
+
+@Composable
+private fun RailHeading(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.labelSmall,
+        color = Pock8sTheme.colors.textMuted,
+        modifier = Modifier.padding(top = 4.dp, bottom = 2.dp).semantics { heading() },
+    )
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun RailCluster(cluster: ClusterBadge, active: Boolean, onClick: () -> Unit) {
+    val colors = Pock8sTheme.colors
+    val description = clusterDescription(cluster)
+    RailTile(active, description, onClick, Modifier.testTag(ContextTags.railCluster(cluster.code))) {
+        Row(Modifier.fillMaxSize()) {
+            EnvironmentBand(cluster.environment, Modifier.width(Dimensions.EnvironmentBand).fillMaxHeight())
+            Column(Modifier.weight(1f).padding(horizontal = 6.dp, vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(cluster.code, style = Pock8sTheme.type.code)
+                    if (cluster.readOnly && cluster.writeWindowLeft == null) {
+                        Icon(Pock8sIcons.Lock, contentDescription = null, modifier = Modifier.size(12.dp), tint = colors.textMuted)
+                    }
+                }
+                // Extra width shows more information, never bigger elements: the name under the code.
+                UntrustedText(cluster.name, style = MaterialTheme.typography.labelSmall, color = colors.textMuted, maxLength = 24)
+            }
+        }
+    }
+}
+
+@Composable
+private fun RailKind(kind: KindBadge, active: Boolean, onClick: () -> Unit) {
+    RailTile(active, kindDescription(kind), onClick, Modifier.testTag(ContextTags.railKind(kind.shortName)), height = 44.dp) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Text(kind.shortName, style = Pock8sTheme.type.code)
+        }
+    }
+}
+
+@Composable
+private fun RailTile(
+    active: Boolean,
+    description: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    height: androidx.compose.ui.unit.Dp = 56.dp,
+    content: @Composable () -> Unit,
+) {
+    val colors = Pock8sTheme.colors
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = if (active) colors.accent.copy(alpha = 0.16f) else Color.Transparent,
+        border = if (active) BorderStroke(2.dp, colors.accent) else BorderStroke(1.dp, colors.line),
+        contentColor = colors.text,
+        modifier = modifier
+            .width(Dimensions.RailWidth - 16.dp)
+            .heightIn(min = Dimensions.MinTouchTarget)
+            .height(height)
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(onClickLabel = description, role = Role.Tab, onClick = onClick)
+            .clearAndSetSemantics {
+                contentDescription = description
+                selected = active
+            },
+    ) {
+        content()
+    }
+}

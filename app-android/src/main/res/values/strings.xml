@@ -2,17 +2,6 @@
 <resources>
     <string name="app_name">pock8s</string>
 
-    <!-- App lock. The shell's lock screen replaces this minimal one; the texts stay. -->
-    <string name="lock_title">pock8s is locked</string>
-    <string name="lock_unlock">Unlock</string>
-    <string name="lock_unlocking">Waiting for authentication…</string>
-    <string name="lock_failed">Not unlocked: %1$s</string>
-    <string name="lock_cancelled">Authentication was cancelled.</string>
-    <string name="lock_obscured">Another app is drawing over pock8s. Close it to unlock.</string>
-    <string name="lock_invalidated">Your screen lock or biometrics changed, so the stored credentials can no longer be decrypted. Reset the vault and add the credentials again; your clusters stay.</string>
-    <string name="lock_reset_vault">Reset vault</string>
-    <string name="lock_software_keys">This debug build keeps the vault key in software, not in secure hardware. Do not add real credentials.</string>
-
     <!-- System prompts. -->
     <string name="prompt_unlock_title">Unlock pock8s</string>
     <string name="prompt_unlock_subtitle">Confirm it is you to open your clusters</string>

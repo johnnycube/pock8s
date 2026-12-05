@@ -5,6 +5,7 @@ plugins {
     alias(libs.plugins.android.kmp.library)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.compose.multiplatform)
+    alias(libs.plugins.roborazzi)
 }
 
 kotlin {
@@ -17,6 +18,10 @@ kotlin {
         }
         buildToolsVersion = libs.versions.android.build.tools.get()
         minSdk = libs.versions.android.min.sdk.get().toInt()
+        // Compose resources (strings, the bundled fonts) are packaged as Android resources.
+        androidResources {
+            enable = true
+        }
         compilerOptions {
             jvmTarget.set(JvmTarget.JVM_17)
         }
@@ -30,15 +35,30 @@ kotlin {
     iosSimulatorArm64()
 
     sourceSets {
+        // The multiplatform Compose test API (runComposeUiTest) is still marked experimental.
+        matching { it.name.endsWith("Test") }.configureEach {
+            languageSettings.optIn("androidx.compose.ui.test.ExperimentalTestApi")
+        }
         commonMain.dependencies {
             api(project(":domain"))
-            implementation(libs.compose.runtime)
-            implementation(libs.compose.foundation)
-            implementation(libs.compose.ui)
-            implementation(libs.compose.material3)
+            api(libs.compose.runtime)
+            api(libs.compose.foundation)
+            api(libs.compose.ui)
+            api(libs.compose.material3)
+            api(libs.compose.components.resources)
         }
         commonTest.dependencies {
             implementation(kotlin("test"))
+            implementation(libs.compose.ui.test)
+        }
+        getByName("desktopTest").dependencies {
+            implementation(project(":ui-testing"))
         }
     }
+}
+
+compose.resources {
+    // Feature modules use the shared strings (status words, environment names, picker labels) through ui-kit's API,
+    // never through this generated class, so it stays internal.
+    packageOfResClass = "io.github.johnnycube.pock8s.ui.resources"
 }

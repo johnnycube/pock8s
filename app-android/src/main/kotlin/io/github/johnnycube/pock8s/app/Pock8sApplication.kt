@@ -16,5 +16,6 @@ class Pock8sApplication : Application() {
         // The vault's prompt needs the resumed activity; the lock needs to hear about background, screen off and keyguard.
         registerActivityLifecycleCallbacks(graph.foregroundActivities)
         LockTriggers(this, graph.appLock).register()
+        BuildVariant.onCreate(this)
     }
 }

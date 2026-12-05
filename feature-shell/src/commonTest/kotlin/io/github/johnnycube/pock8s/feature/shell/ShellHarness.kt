@@ -1,0 +1,85 @@
+package io.github.johnnycube.pock8s.feature.shell
+
+import androidx.lifecycle.SavedStateHandle
+import io.github.johnnycube.pock8s.domain.model.ClusterConfig
+import io.github.johnnycube.pock8s.domain.model.Environment
+import io.github.johnnycube.pock8s.domain.model.WritePolicy
+import io.github.johnnycube.pock8s.domain.model.ClusterSelection
+import io.github.johnnycube.pock8s.domain.model.ListState
+import io.github.johnnycube.pock8s.domain.model.NamespaceScope
+import io.github.johnnycube.pock8s.domain.rbac.AccessRules
+import io.github.johnnycube.pock8s.domain.rbac.ResourceRule
+import io.github.johnnycube.pock8s.domain.testing.FakeClusterRepository
+import io.github.johnnycube.pock8s.domain.testing.FakeClusterSessions
+import io.github.johnnycube.pock8s.domain.testing.FakeNavigationStateStore
+import io.github.johnnycube.pock8s.domain.testing.Fixtures
+import io.github.johnnycube.pock8s.domain.usecase.browse.ObserveBrowseContext
+import io.github.johnnycube.pock8s.domain.usecase.browse.ObserveHistory
+import io.github.johnnycube.pock8s.domain.usecase.browse.ObserveNamespaces
+import io.github.johnnycube.pock8s.domain.usecase.browse.SetFavourite
+import io.github.johnnycube.pock8s.domain.usecase.browse.SwitchCluster
+import io.github.johnnycube.pock8s.domain.usecase.browse.SwitchKind
+import io.github.johnnycube.pock8s.domain.usecase.browse.SwitchNamespace
+import io.github.johnnycube.pock8s.domain.usecase.cluster.ObserveClusters
+import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveKinds
+import kotlinx.coroutines.CoroutineScope
+
+/**
+ * The shell over the domain-testing fakes: three clusters (production, staging, lab), the fixture catalog with its
+ * CRD, a few namespaces, and full read rights. Tests script the fakes further where they need to.
+ */
+class ShellHarness(
+    clusters: List<ClusterConfig> = listOf(PROD, STAGING, LAB),
+    active: ClusterConfig? = LAB,
+) {
+    val repository = FakeClusterRepository(clusters)
+    val navigation = FakeNavigationStateStore().apply { selection.value = ClusterSelection(active = active?.id) }
+    val sessions = FakeClusterSessions()
+
+    val useCases = ShellUseCases(
+        observeBrowseContext = ObserveBrowseContext(repository, navigation),
+        observeClusters = ObserveClusters(repository),
+        observeNamespaces = ObserveNamespaces(sessions, repository, navigation),
+        observeKinds = ObserveKinds(sessions),
+        observeHistory = ObserveHistory(navigation),
+        switchCluster = SwitchCluster(repository, navigation),
+        switchNamespace = SwitchNamespace(navigation),
+        switchKind = SwitchKind(navigation),
+        setFavourite = SetFavourite(navigation),
+    )
+
+    init {
+        clusters.forEach { config ->
+            val session = sessions.session(config.id)
+            session.discovery.ready(Fixtures.catalog)
+            NAMESPACES.forEach { session.access.rules[it] = ALL_READ }
+            session.resources.table(Fixtures.namespaces.groupKind, NamespaceScope.ClusterWide).value =
+                ListState.Ready(Fixtures.namespaceTable(*NAMESPACES.toTypedArray()))
+        }
+    }
+
+    fun viewModel(scope: CoroutineScope, savedState: SavedStateHandle = SavedStateHandle()): ShellViewModel =
+        ShellViewModel(savedState, useCases, scope)
+
+    companion object {
+        val NAMESPACES = listOf("default", "kube-system", "payments", "shop")
+        val ALL_READ = AccessRules(listOf(ResourceRule(setOf("get", "list", "watch"), setOf("*"), setOf("*"))))
+        val PROD = Fixtures.cluster(
+            id = "prod",
+            name = "prod-eu-1",
+            code = "PRD",
+            environment = Environment.PRODUCTION,
+            writePolicy = WritePolicy.WRITE_WINDOW,
+            endpoint = Fixtures.endpoint("https://prod-eu-1.example.com:6443"),
+        )
+        val STAGING = Fixtures.cluster(
+            id = "staging",
+            name = "staging",
+            code = "STG",
+            environment = Environment.STAGING,
+            writePolicy = WritePolicy.OPEN,
+            endpoint = Fixtures.endpoint("https://staging.example.com:6443"),
+        )
+        val LAB = Fixtures.cluster(writePolicy = WritePolicy.OPEN, defaultNamespace = "default")
+    }
+}

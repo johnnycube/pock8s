@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Status language, spec "Status language". The word shown when no reason is known. -->
+    <string name="status_healthy">Ready</string>
+    <string name="status_progressing">Progressing</string>
+    <string name="status_warning">Warning</string>
+    <string name="status_failed">Failed</string>
+    <string name="status_suspended">Suspended</string>
+    <string name="status_unknown">Unknown</string>
+
+    <!-- Environments of a cluster profile. -->
+    <string name="environment_production">Production</string>
+    <string name="environment_staging">Staging</string>
+    <string name="environment_development">Development</string>
+    <string name="environment_lab">Lab</string>
+
+    <!-- Context dock, rail and breadcrumb. -->
+    <string name="context_home">Home</string>
+    <string name="context_command">Command palette</string>
+    <string name="context_command_hint">Go to a kind, namespace or object</string>
+    <string name="context_command_shortcut">Ctrl K</string>
+    <string name="context_no_cluster">No cluster</string>
+    <string name="context_no_cluster_hint">Add a cluster</string>
+    <string name="context_cluster_description">Cluster %1$s, %2$s</string>
+    <string name="context_cluster_read_only">read-only</string>
+    <string name="context_cluster_insecure">TLS not verified</string>
+    <string name="context_cluster_write_window">write window open, %1$s left</string>
+    <string name="context_namespace_all">all</string>
+    <string name="context_namespace_all_description">All namespaces</string>
+    <string name="context_namespace_cluster_scoped">Cluster-scoped kind, no namespace</string>
+    <string name="context_namespace_description">Namespace %1$s</string>
+    <string name="context_kind_description">Kind %1$s</string>
+    <string name="context_choose">Choose</string>
+    <string name="context_previous">Switch to the previous value</string>
+    <string name="context_clusters">Clusters</string>
+    <string name="context_pinned_kinds">Kinds</string>
+    <string name="context_settings">Settings</string>
+    <string name="context_breadcrumb">Location</string>
+    <plurals name="context_activity">
+        <item quantity="one">%1$d running session</item>
+        <item quantity="other">%1$d running sessions</item>
+    </plurals>
+
+    <!-- Overlays. -->
+    <string name="overlay_close">Close</string>
+
+    <!-- Untrusted text: the count of characters cut by the length cap. -->
+    <plurals name="untrusted_omitted">
+        <item quantity="one">%1$d more character</item>
+        <item quantity="other">%1$d more characters</item>
+    </plurals>
+</resources>

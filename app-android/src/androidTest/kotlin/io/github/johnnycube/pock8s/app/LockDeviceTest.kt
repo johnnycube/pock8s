@@ -143,8 +143,8 @@ class LockDeviceTest {
         assertTrue(device.wait(Until.hasObject(content()), TIMEOUT), "content after unlock")
     }
 
-    /** The placeholder content's text, in the app's own window: the system prompt shows the app name too. */
-    private fun content() = By.pkg(context.packageName).text(CONTENT_TEXT)
+    /** The root of the shell, which the lock gate composes only while unlocked; its test tag is its resource id. */
+    private fun content() = By.pkg(context.packageName).res(APP_CONTENT_TAG)
 
     private fun waitFor(condition: () -> Boolean) {
         val end = System.currentTimeMillis() + TIMEOUT
@@ -162,7 +162,6 @@ class LockDeviceTest {
     private companion object {
         const val TAG = "pock8s-lock-test"
         const val PIN = "1111"
-        const val CONTENT_TEXT = "pock8s"
         const val LOCK_TEXT = "pock8s is locked"
         const val PROMPT_TITLE = "Unlock pock8s"
         const val TIMEOUT = 15_000L

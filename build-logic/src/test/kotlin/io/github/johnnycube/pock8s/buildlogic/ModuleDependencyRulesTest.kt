@@ -81,6 +81,33 @@ class ModuleDependencyRulesTest {
     }
 
     @Test
+    fun `ui-testing is a test-only module like domain-testing`() {
+        assertEquals(ModuleKind.UI_TESTING, ModuleKind.of("ui-testing"))
+        val production = listOf(":domain", ":navigation", ":ui-kit").map { project("desktopMainApi", it) }
+        assertEquals(emptyList(), ModuleDependencyRules.violations(":ui-testing", production))
+        assertEquals(1, ModuleDependencyRules.violations(":ui-testing", listOf(project("desktopMainApi", ":feature-shell"))).size)
+        assertEquals(
+            emptyList(),
+            ModuleDependencyRules.violations(":feature-shell", listOf(project("desktopTestImplementation", ":ui-testing"))),
+        )
+        assertEquals(emptyList(), ModuleDependencyRules.violations(":ui-kit", listOf(project("desktopTestImplementation", ":ui-testing"))))
+        assertEquals(1, ModuleDependencyRules.violations(":feature-shell", listOf(project("commonMainImplementation", ":ui-testing"))).size)
+        assertEquals(1, ModuleDependencyRules.violations(":app-android", listOf(project("implementation", ":ui-testing"))).size)
+    }
+
+    @Test
+    fun `the debug build of the app may wire the fakes, the release build may not`() {
+        assertEquals(
+            emptyList(),
+            ModuleDependencyRules.violations(":app-android", listOf(project("debugImplementation", ":domain-testing"))),
+        )
+        assertEquals(1, ModuleDependencyRules.violations(":app-android", listOf(project("releaseImplementation", ":domain-testing"))).size)
+        assertEquals(1, ModuleDependencyRules.violations(":app-android", listOf(project("implementation", ":domain-testing"))).size)
+        // Debug is an exception of the composition root only: a feature's debug build ships the same code as its release.
+        assertEquals(1, ModuleDependencyRules.violations(":data-db", listOf(project("debugImplementation", ":domain-testing"))).size)
+    }
+
+    @Test
     fun `ui-kit may use navigation but navigation may not use ui-kit`() {
         assertEquals(emptyList(), ModuleDependencyRules.violations(":ui-kit", listOf(project("commonMainApi", ":navigation"))))
         assertEquals(1, ModuleDependencyRules.violations(":navigation", listOf(project("commonMainApi", ":ui-kit"))).size)

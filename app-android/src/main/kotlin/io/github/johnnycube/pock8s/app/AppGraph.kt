@@ -12,7 +12,6 @@ import io.github.johnnycube.pock8s.R
 import io.github.johnnycube.pock8s.app.lock.AppLock
 import io.github.johnnycube.pock8s.app.lock.SensitiveClipboard
 import io.github.johnnycube.pock8s.app.platform.ElapsedRealtimeTimeSource
-import io.github.johnnycube.pock8s.app.platform.PendingClusterSessionFactory
 import io.github.johnnycube.pock8s.app.platform.PendingConnectionProbe
 import io.github.johnnycube.pock8s.app.platform.Storage
 import io.github.johnnycube.pock8s.data.db.Pock8sDatabase
@@ -51,8 +50,22 @@ import io.github.johnnycube.pock8s.domain.port.IdentityRepository
 import io.github.johnnycube.pock8s.domain.port.NavigationStateStore
 import io.github.johnnycube.pock8s.domain.port.SecurityLog
 import io.github.johnnycube.pock8s.domain.session.DefaultClusterSessions
+import io.github.johnnycube.pock8s.domain.usecase.browse.ObserveBrowseContext
+import io.github.johnnycube.pock8s.domain.usecase.browse.ObserveHistory
+import io.github.johnnycube.pock8s.domain.usecase.browse.ObserveNamespaces
+import io.github.johnnycube.pock8s.domain.usecase.browse.RecordPaletteCommand
+import io.github.johnnycube.pock8s.domain.usecase.browse.ResolvePaletteCommand
+import io.github.johnnycube.pock8s.domain.usecase.browse.SetFavourite
+import io.github.johnnycube.pock8s.domain.usecase.browse.SwitchCluster
+import io.github.johnnycube.pock8s.domain.usecase.browse.SwitchKind
+import io.github.johnnycube.pock8s.domain.usecase.browse.SwitchNamespace
+import io.github.johnnycube.pock8s.domain.usecase.cluster.ObserveClusters
 import io.github.johnnycube.pock8s.domain.usecase.lock.LockApp
 import io.github.johnnycube.pock8s.domain.usecase.lock.UnlockApp
+import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveKinds
+import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveResourceList
+import io.github.johnnycube.pock8s.feature.palette.PaletteUseCases
+import io.github.johnnycube.pock8s.feature.shell.ShellUseCases
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -62,9 +75,10 @@ import kotlin.time.Clock
 import kotlin.time.TimeSource
 
 /**
- * Singletons of the app: clocks, guard, the persistence and vault adapters behind the domain's ports, and the app lock.
- * Still missing: the gateway adapter (`data-kube`) for `ClusterSessionFactory`, `ConnectionProbe`, `KubeconfigReader`
- * and `OidcLogin`; the first two are bound to refusing stand-ins so `ClusterSessions` and `LockApp` exist.
+ * Singletons of the app: clocks, guard, the persistence and vault adapters behind the domain's ports, the app lock, and
+ * the use cases of the shell and the palette. Still missing: the gateway adapter (`data-kube`) for
+ * `ClusterSessionFactory`, `ConnectionProbe`, `KubeconfigReader` and `OidcLogin`. The probe is bound to a refusing
+ * stand-in; the session factory comes from [BuildVariant]: refusing in release, demo clusters in debug.
  */
 @DependencyGraph(AppScope::class)
 interface AppGraph {
@@ -74,11 +88,49 @@ interface AppGraph {
     val credentialVault: KeystoreCredentialVault
     val reauthVerifier: KeystoreReauthVerifier
     val foregroundActivities: ForegroundActivities
+    val shellUseCases: ShellUseCases
+    val paletteUseCases: PaletteUseCases
+    val clusterRepository: ClusterRepository
+    val navigationStateStore: NavigationStateStore
 
     @DependencyGraph.Factory
     fun interface Factory {
         fun create(@Provides application: Application): AppGraph
     }
+
+    @Provides
+    fun provideShellUseCases(
+        observeBrowseContext: ObserveBrowseContext,
+        observeClusters: ObserveClusters,
+        observeNamespaces: ObserveNamespaces,
+        observeKinds: ObserveKinds,
+        observeHistory: ObserveHistory,
+        switchCluster: SwitchCluster,
+        switchNamespace: SwitchNamespace,
+        switchKind: SwitchKind,
+        setFavourite: SetFavourite,
+    ): ShellUseCases = ShellUseCases(
+        observeBrowseContext, observeClusters, observeNamespaces, observeKinds, observeHistory,
+        switchCluster, switchNamespace, switchKind, setFavourite,
+    )
+
+    @Provides
+    fun providePaletteUseCases(
+        resolve: ResolvePaletteCommand,
+        observeBrowseContext: ObserveBrowseContext,
+        observeClusters: ObserveClusters,
+        observeKinds: ObserveKinds,
+        observeResourceList: ObserveResourceList,
+        observeHistory: ObserveHistory,
+        recordCommand: RecordPaletteCommand,
+        setFavourite: SetFavourite,
+        switchCluster: SwitchCluster,
+        switchNamespace: SwitchNamespace,
+        switchKind: SwitchKind,
+    ): PaletteUseCases = PaletteUseCases(
+        resolve, observeBrowseContext, observeClusters, observeKinds, observeResourceList, observeHistory,
+        recordCommand, setFavourite, switchCluster, switchNamespace, switchKind,
+    )
 
     @Provides
     @SingleIn(AppScope::class)
@@ -213,8 +265,10 @@ interface AppGraph {
     @Binds
     val DefaultClusterSessions.bindClusterSessions: ClusterSessions
 
+    /** Refuses every cluster in release; in debug serves the demo clusters from the fakes and refuses the rest. */
     @Provides
-    fun provideClusterSessionFactory(): ClusterSessionFactory = PendingClusterSessionFactory
+    @SingleIn(AppScope::class)
+    fun provideClusterSessionFactory(): ClusterSessionFactory = BuildVariant.clusterSessionFactory()
 
     @Provides
     fun provideConnectionProbe(): ConnectionProbe = PendingConnectionProbe

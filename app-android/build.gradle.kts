@@ -84,18 +84,27 @@ kotlin {
 dependencies {
     // `descriptors` returns with M6 through data-kube; v0.1 ships no descriptor pack (architecture review, A25).
     implementation(project(":domain"))
+    implementation(project(":navigation"))
     implementation(project(":ui-kit"))
+    implementation(project(":feature-shell"))
+    implementation(project(":feature-palette"))
     implementation(project(":data-db"))
     implementation(project(":data-vault"))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.fragment)
     implementation(libs.androidx.lifecycle.process)
     implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.lifecycle.viewmodel.compose)
+    implementation(libs.lifecycle.viewmodel.savedstate)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.compose.runtime)
     implementation(libs.compose.foundation)
     implementation(libs.compose.ui)
     implementation(libs.compose.material3)
+
+    // The demo clusters of debug builds are served by the hand-written fakes until data-kube exists (src/debug).
+    // Release never sees them; build-logic fails any release configuration that reaches domain-testing.
+    debugImplementation(project(":domain-testing"))
 
     testImplementation(libs.junit4)
     testImplementation(libs.robolectric)

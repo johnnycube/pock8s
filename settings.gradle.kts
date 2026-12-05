@@ -30,5 +30,8 @@ include(
     ":data-db",
     ":data-vault",
     ":ui-kit",
+    ":ui-testing",
+    ":feature-shell",
+    ":feature-palette",
     ":app-android",
 )

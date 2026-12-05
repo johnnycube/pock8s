@@ -12,6 +12,9 @@ enum class ModuleKind {
     NAVIGATION,
     DESCRIPTORS,
     UI_KIT,
+
+    /** Screenshot and Compose test helpers shared by the UI modules. Test configurations only, like [DOMAIN_TESTING]. */
+    UI_TESTING,
     DATA,
     DATA_KUBE,
     FEATURE,
@@ -25,6 +28,7 @@ enum class ModuleKind {
             "navigation" to NAVIGATION,
             "descriptors" to DESCRIPTORS,
             "ui-kit" to UI_KIT,
+            "ui-testing" to UI_TESTING,
             "data-kube" to DATA_KUBE,
         )
 
@@ -72,12 +76,16 @@ object ModuleDependencyRules {
         ModuleKind.NAVIGATION to setOf(ModuleKind.DOMAIN),
         ModuleKind.DESCRIPTORS to setOf(ModuleKind.DOMAIN),
         ModuleKind.UI_KIT to setOf(ModuleKind.DOMAIN, ModuleKind.NAVIGATION),
+        ModuleKind.UI_TESTING to setOf(ModuleKind.DOMAIN, ModuleKind.NAVIGATION, ModuleKind.UI_KIT),
         ModuleKind.DATA to setOf(ModuleKind.DOMAIN),
         ModuleKind.DATA_KUBE to setOf(ModuleKind.DOMAIN),
         ModuleKind.FEATURE to setOf(ModuleKind.DOMAIN, ModuleKind.UI_KIT, ModuleKind.NAVIGATION),
-        // Everything except another shell and the fakes: test doubles must never ship in the app.
-        ModuleKind.APP to ModuleKind.entries.toSet() - ModuleKind.APP - ModuleKind.DOMAIN_TESTING,
+        // Everything except another shell and the test helpers: test doubles must never ship in the app.
+        ModuleKind.APP to ModuleKind.entries.toSet() - ModuleKind.APP - ModuleKind.DOMAIN_TESTING - ModuleKind.UI_TESTING,
     )
+
+    /** Modules every test source set may use on top of its production dependencies. */
+    private val testOnlyKinds = setOf(ModuleKind.DOMAIN_TESTING, ModuleKind.UI_TESTING)
 
     /**
      * External libraries `domain` may use in production code. The domain stays pure Kotlin: coroutines and the
@@ -107,6 +115,14 @@ object ModuleDependencyRules {
     fun isTestConfiguration(configuration: String): Boolean = configuration.contains("test", ignoreCase = true)
 
     /**
+     * `debugImplementation` and friends of the app. Until the data adapters exist, the debug app runs on the fakes of
+     * `domain-testing` so it launches and is navigable; the release variant never sees them, because its classpath is
+     * built from `releaseImplementation` and the shared buckets only. Only the composition root gets this exception: a
+     * library's debug build is the code it publishes.
+     */
+    fun isDebugConfiguration(configuration: String): Boolean = configuration.startsWith("debug")
+
+    /**
      * Returns one human-readable line per broken rule; an empty list means the module is fine. Lines name the
      * module, the configuration and the target, so a failing build tells the author exactly which line to change.
      */
@@ -115,7 +131,7 @@ object ModuleDependencyRules {
         val kind = ModuleKind.of(moduleName)
             ?: return listOf(
                 "$modulePath: no layer for module name '$moduleName'. Use domain, domain-testing, navigation, descriptors, " +
-                    "ui-kit, data-*, feature-* or app-*, or add the module to ModuleKind in build-logic.",
+                    "ui-kit, ui-testing, data-*, feature-* or app-*, or add the module to ModuleKind in build-logic.",
             )
         return dependencies
             .filter { isDeclarationBucket(it.configuration) }
@@ -134,7 +150,10 @@ object ModuleDependencyRules {
         val targetKind = ModuleKind.of(targetName)
             ?: return "$modulePath: ${dependency.configuration} uses ${dependency.target}, which has no layer."
         val allowed = allowedProjectKinds.getValue(kind).toMutableSet()
-        if (isTestConfiguration(dependency.configuration) && kind != ModuleKind.DOMAIN_TESTING) {
+        if (isTestConfiguration(dependency.configuration)) {
+            allowed += testOnlyKinds - kind
+        }
+        if (kind == ModuleKind.APP && isDebugConfiguration(dependency.configuration)) {
             allowed += ModuleKind.DOMAIN_TESTING
         }
         return if (targetKind in allowed) {
