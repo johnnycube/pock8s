@@ -1,0 +1,174 @@
+package io.github.johnnycube.pock8s.data.kube
+
+import io.github.johnnycube.kubekmp.client.informer.Informer
+import io.github.johnnycube.kubekmp.client.informer.InformerOptions
+import io.github.johnnycube.kubekmp.client.informer.TableRowIdentity
+import io.github.johnnycube.kubekmp.client.informer.informer
+import io.github.johnnycube.kubekmp.client.informer.tableInformer
+import io.github.johnnycube.kubekmp.core.CollectionRef
+import io.github.johnnycube.kubekmp.core.GroupVersionResource
+import io.github.johnnycube.kubekmp.core.KubeObject
+import io.github.johnnycube.kubekmp.core.ResourceRef
+import io.github.johnnycube.kubekmp.yaml.KubeYaml
+import io.github.johnnycube.pock8s.domain.model.DiscoveryState
+import io.github.johnnycube.pock8s.domain.model.FieldNode
+import io.github.johnnycube.pock8s.domain.model.GroupKind
+import io.github.johnnycube.pock8s.domain.model.KubeFailure
+import io.github.johnnycube.pock8s.domain.model.ListState
+import io.github.johnnycube.pock8s.domain.model.MaskingPolicy
+import io.github.johnnycube.pock8s.domain.model.NamespaceScope
+import io.github.johnnycube.pock8s.domain.model.ObjectDetail
+import io.github.johnnycube.pock8s.domain.model.ObjectRef
+import io.github.johnnycube.pock8s.domain.model.ObjectState
+import io.github.johnnycube.pock8s.domain.model.Outcome
+import io.github.johnnycube.pock8s.domain.model.ResourceType
+import io.github.johnnycube.pock8s.domain.model.SecretMasking
+import io.github.johnnycube.pock8s.domain.model.Selectors
+import io.github.johnnycube.pock8s.domain.model.flatMap
+import io.github.johnnycube.pock8s.domain.port.DiscoveryPort
+import io.github.johnnycube.pock8s.domain.port.ResourcePort
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
+import kotlin.coroutines.cancellation.CancellationException
+import kotlin.time.Clock
+
+/**
+ * Live lists, live objects, YAML and the scale selector of one session. Lists are server-side Table watches (decision
+ * 0001), so CRD printer columns appear without configuration; objects are watched with a name field selector, which is
+ * the cheapest way the API offers to follow one object.
+ */
+internal class KubeResourcePort(
+    private val holder: ClientHolder,
+    private val discovery: DiscoveryPort,
+    private val clock: Clock,
+    private val auth: AuthContext,
+    scope: CoroutineScope,
+    private val informerOptions: InformerOptions = InformerOptions(),
+) : ResourcePort {
+    private data class TableKey(val type: ResourceType, val scope: NamespaceScope, val selectors: Selectors)
+
+    private val tables = SharedFlows<TableKey, ListState>(scope)
+    private val objects = SharedFlows<ObjectRef, ObjectState>(scope)
+
+    override fun watchTable(type: ResourceType, scope: NamespaceScope, selectors: Selectors): Flow<ListState> =
+        tables.get(TableKey(type, scope, selectors)) { tableStates(type, scope, selectors) }
+
+    private fun tableStates(type: ResourceType, scope: NamespaceScope, selectors: Selectors): Flow<ListState> = flow {
+        val subject = RequestSubject("list", type.group, type.plural, (scope as? NamespaceScope.Named)?.name)
+        val phases = try {
+            val client = holder.get()
+            val target = collection(type, scope)
+            val options = informerOptions.copy(labelSelector = selectors.labels, fieldSelector = selectors.fields)
+            // Secrets are listed from Table data only (decision 0001); every other kind carries its object for health.
+            val informer = if (type.groupKind == GroupKind.SECRET) {
+                Informer(MetadataTableSource(client, target), TableRowIdentity, options)
+            } else {
+                client.tableInformer(target, options)
+            }
+            Phases.of(informer.snapshots, clock, subject, auth)
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (error: Exception) {
+            Phases.failed(KubeFailures.of(error, subject, auth))
+        }
+        emitAll(Tables.states(phases, type))
+    }
+
+    override fun observe(ref: ObjectRef): Flow<ObjectState> = objects.get(ref) { objectStates(ref) }
+
+    private fun objectStates(ref: ObjectRef): Flow<ObjectState> = flow {
+        val type = when (val resolved = resolve(ref.kind)) {
+            is Outcome.Failure -> {
+                emit(ObjectState.Failed(resolved.failure))
+                awaitCancellation()
+            }
+            is Outcome.Success -> resolved.value
+        }
+        val subject = RequestSubject("list", type.group, type.plural, ref.namespace, ref = ref)
+        val phases = try {
+            val client = holder.get()
+            val target = collection(type, ref.namespace?.let(NamespaceScope::Named) ?: NamespaceScope.ClusterWide)
+            val informer = client.informer(target, informerOptions.copy(fieldSelector = "metadata.name=${ref.name}"))
+            Phases.of(informer.snapshots, clock, subject, auth)
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (error: Exception) {
+            Phases.failed(KubeFailures.of(error, subject, auth))
+        }
+        var lastKnown: ObjectDetail? = null
+        emitAll(
+            phases.map { phase ->
+                fun detailOf(items: List<KubeObject>): ObjectDetail? =
+                    items.firstOrNull { it.name == ref.name }?.let { Objects.detail(type.groupKind, it) }
+                when (phase) {
+                    is Phase.Syncing -> ObjectState.Loading
+                    is Phase.Ready -> when (val detail = detailOf(phase.snapshot.items)) {
+                        null -> ObjectState.Deleted(lastKnown)
+                        else -> ObjectState.Ready(detail).also { lastKnown = detail }
+                    }
+                    is Phase.Unreachable -> {
+                        val stale = phase.stale?.let { detailOf(it.items) } ?: lastKnown
+                        ObjectState.Unreachable(stale, phase.since, phase.cause)
+                    }
+                    is Phase.Forbidden -> ObjectState.Forbidden(phase.failure)
+                    is Phase.Failed -> ObjectState.Failed(phase.failure)
+                }
+            },
+        )
+    }
+
+    override suspend fun yaml(ref: ObjectRef, masking: MaskingPolicy): Outcome<String> = resolve(ref.kind).flatMap { type ->
+        val subject = RequestSubject("get", type.group, type.plural, ref.namespace, ref.name, ref = ref)
+        outcomeOf(subject, auth) {
+            val obj = holder.get().get(resourceRef(type).obj(ref.name, ref.namespace.takeIf { type.namespaced }))
+            // The domain's policy plus the kind's own: a caller that forgets the Secret rules cannot leak a value.
+            val kindPolicy = SecretMasking.policyFor(ref.kind)
+            val policy = MaskingPolicy(
+                maskedFields = masking.maskedFields + kindPolicy.maskedFields,
+                maskedAnnotations = masking.maskedAnnotations + kindPolicy.maskedAnnotations,
+                dropManagedFields = true,
+            )
+            val masked: FieldNode.Fields = SecretMasking.mask(Objects.fields(obj.raw), policy)
+            KubeYaml.encode(Objects.json(masked))
+        }
+    }
+
+    override suspend fun scaleSelector(ref: ObjectRef): Outcome<String?> = resolve(ref.kind).flatMap { type ->
+        if (!type.hasScale) return@flatMap Outcome.Success(null)
+        val subject = RequestSubject("get", type.group, type.plural, ref.namespace, ref.name, subresource = "scale", ref = ref)
+        outcomeOf(subject, auth) {
+            val target = resourceRef(type).obj(ref.name, ref.namespace.takeIf { type.namespaced }).subresource("scale")
+            val scale = holder.get().get(target)
+            scale.string("status", "selector")?.takeIf { it.isNotEmpty() }
+        }
+    }
+
+    private suspend fun resolve(kind: GroupKind): Outcome<ResourceType> {
+        val ready = discovery.catalog().first { it !is DiscoveryState.Loading }
+        return when (ready) {
+            is DiscoveryState.Ready -> ready.catalog.find(kind)?.let { Outcome.Success(it) }
+                ?: Outcome.Failure(KubeFailure.UnknownKind(kind.toString()))
+            is DiscoveryState.Failed -> Outcome.Failure(ready.failure)
+            DiscoveryState.Loading -> Outcome.Failure(KubeFailure.UnknownKind(kind.toString()))
+        }
+    }
+
+    companion object {
+        fun resourceRef(type: ResourceType): ResourceRef =
+            ResourceRef(GroupVersionResource(type.group, type.gvk.version, type.plural), type.namespaced)
+
+        fun collection(type: ResourceType, scope: NamespaceScope): CollectionRef {
+            val resource = resourceRef(type)
+            return when {
+                !type.namespaced -> resource.clusterWide()
+                scope is NamespaceScope.Named -> resource.inNamespace(scope.name)
+                else -> resource.allNamespaces()
+            }
+        }
+    }
+}

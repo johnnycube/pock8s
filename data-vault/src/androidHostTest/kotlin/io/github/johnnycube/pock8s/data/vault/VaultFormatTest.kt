@@ -78,6 +78,8 @@ class VaultFormatTest {
             StoredSecret.ClientCertificate("-----BEGIN CERTIFICATE-----", "pock8s.client.abc"),
             StoredSecret.OidcTokens(refreshToken = "refresh", idToken = null),
             StoredSecret.OidcTokens(refreshToken = null, idToken = "äöü id"),
+            StoredSecret.OidcTokens("refresh", "id", "access", "1796000000", "1795990000", needsReauthentication = true),
+            StoredSecret.OidcTokens("refresh", "id", accessToken = null, expiresAt = "1796000000", obtainedAt = null),
             StoredSecret.ClientSecret(""),
         )
         secrets.forEach { secret ->
@@ -89,10 +91,19 @@ class VaultFormatTest {
         assertTrue(SecretCodec.encode(StoredSecret.Token("x")).size > 1)
     }
 
+    @Test
+    fun `oidc entries written before the session fields still decode`() {
+        // Type 3, then the two length-prefixed tokens only, as the first vault version wrote them.
+        val old = byteArrayOf(3, 0, 0, 0, 1, 'r'.code.toByte(), -1, -1, -1, -1)
+        val decoded = SecretCodec.decode(old) as StoredSecret.OidcTokens
+        assertEquals("oidc r null null null null false", describe(decoded))
+    }
+
     private fun describe(secret: StoredSecret): String = when (secret) {
         is StoredSecret.Token -> "token ${secret.token}"
         is StoredSecret.ClientCertificate -> "cert ${secret.certificatePem} ${secret.keyAlias}"
-        is StoredSecret.OidcTokens -> "oidc ${secret.refreshToken} ${secret.idToken}"
+        is StoredSecret.OidcTokens -> "oidc ${secret.refreshToken} ${secret.idToken} ${secret.accessToken} ${secret.expiresAt} " +
+            "${secret.obtainedAt} ${secret.needsReauthentication}"
         is StoredSecret.ClientSecret -> "client secret ${secret.value}"
     }
 }
