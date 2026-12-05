@@ -83,12 +83,21 @@ kotlin {
 dependencies {
     // `descriptors` returns with M6 through data-kube; v0.1 ships no descriptor pack (architecture review, A25).
     implementation(project(":domain"))
+    implementation(project(":navigation"))
     implementation(project(":ui-kit"))
+    implementation(project(":feature-shell"))
+    implementation(project(":feature-palette"))
     implementation(libs.androidx.activity.compose)
+    implementation(libs.lifecycle.viewmodel.compose)
+    implementation(libs.lifecycle.viewmodel.savedstate)
+    implementation(libs.lifecycle.runtime.compose)
     implementation(libs.compose.runtime)
     implementation(libs.compose.foundation)
     implementation(libs.compose.ui)
     implementation(libs.compose.material3)
+
+    // The hand-written fakes run the debug build until the adapters exist (src/debug). Release never sees them.
+    debugImplementation(project(":domain-testing"))
 
     testImplementation(libs.junit4)
     testImplementation(libs.robolectric)
