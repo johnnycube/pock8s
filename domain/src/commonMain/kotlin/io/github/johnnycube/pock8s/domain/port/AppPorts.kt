@@ -166,16 +166,6 @@ interface OidcLogin {
 }
 
 /**
- * Opens an OIDC authorization URL in the system browser: Custom Tabs on Android, never a WebView, so the app never sees
- * the user's password. The login adapter calls it once its loopback listener is up (v0.1 redirects to the loopback
- * listener only; app links come later) and then waits for the redirect. Accepts `https` URLs only.
- */
-fun interface AuthorizationBrowser {
-    /** Fails with `Unexpected` when no browser can open the URL or the URL is not `https`. */
-    suspend fun open(url: String): Outcome<Unit>
-}
-
-/**
  * Local append-only log of security-relevant lifecycle events. Exportable by the user, never uploaded. Settings
  * changes go to the guard's `SecurityAuditLog`; re-authentication is the guard's `ReauthProofVerifier`.
  */

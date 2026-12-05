@@ -1,9 +1,6 @@
 package io.github.johnnycube.pock8s.app
 
 import android.app.Application
-import android.content.ActivityNotFoundException
-import android.content.Intent
-import android.net.Uri
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Binds
 import dev.zacsweers.metro.ContributesTo
@@ -12,6 +9,8 @@ import dev.zacsweers.metro.GraphExtension
 import dev.zacsweers.metro.Provides
 import dev.zacsweers.metro.SingleIn
 import io.github.johnnycube.pock8s.R
+import io.github.johnnycube.pock8s.app.clusters.AndroidKubeconfigPickers
+import io.github.johnnycube.pock8s.app.clusters.CustomTabsLoginBrowser
 import io.github.johnnycube.pock8s.app.lock.AppLock
 import io.github.johnnycube.pock8s.app.lock.SensitiveClipboard
 import io.github.johnnycube.pock8s.app.platform.ElapsedRealtimeTimeSource
@@ -41,14 +40,13 @@ import io.github.johnnycube.pock8s.data.vault.UserAuthenticator
 import io.github.johnnycube.pock8s.data.vault.WrappingKey
 import io.github.johnnycube.pock8s.domain.di.ClusterScope
 import io.github.johnnycube.pock8s.domain.guard.ActionGuard
+import io.github.johnnycube.pock8s.domain.guard.ReauthPrompt
 import io.github.johnnycube.pock8s.domain.guard.ReauthProofVerifier
 import io.github.johnnycube.pock8s.domain.guard.ReauthPurpose
 import io.github.johnnycube.pock8s.domain.guard.SecurityAuditLog
 import io.github.johnnycube.pock8s.domain.guard.Sha256
 import io.github.johnnycube.pock8s.domain.guard.WriteWindow
 import io.github.johnnycube.pock8s.domain.model.ClusterId
-import io.github.johnnycube.pock8s.domain.model.KubeFailure
-import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.model.map
 import io.github.johnnycube.pock8s.domain.port.ClusterRepository
 import io.github.johnnycube.pock8s.domain.port.ClusterSessionFactory
@@ -59,7 +57,6 @@ import io.github.johnnycube.pock8s.domain.port.IdGenerator
 import io.github.johnnycube.pock8s.domain.port.IdentityConsentStore
 import io.github.johnnycube.pock8s.domain.port.IdentityRepository
 import io.github.johnnycube.pock8s.domain.port.KubeconfigReader
-import io.github.johnnycube.pock8s.domain.port.LoginBrowser
 import io.github.johnnycube.pock8s.domain.port.NavigationStateStore
 import io.github.johnnycube.pock8s.domain.port.OidcLogin
 import io.github.johnnycube.pock8s.domain.port.SecurityLog
@@ -73,17 +70,31 @@ import io.github.johnnycube.pock8s.domain.usecase.browse.SetFavourite
 import io.github.johnnycube.pock8s.domain.usecase.browse.SwitchCluster
 import io.github.johnnycube.pock8s.domain.usecase.browse.SwitchKind
 import io.github.johnnycube.pock8s.domain.usecase.browse.SwitchNamespace
+import io.github.johnnycube.pock8s.domain.usecase.cluster.AcceptCaChange
+import io.github.johnnycube.pock8s.domain.usecase.cluster.AddCluster
+import io.github.johnnycube.pock8s.domain.usecase.cluster.ChangeClusterSafety
+import io.github.johnnycube.pock8s.domain.usecase.cluster.GrantServerConsent
+import io.github.johnnycube.pock8s.domain.usecase.cluster.ImportKubeconfig
+import io.github.johnnycube.pock8s.domain.usecase.cluster.LoginIdentity
+import io.github.johnnycube.pock8s.domain.usecase.cluster.ObserveClusterIdentity
 import io.github.johnnycube.pock8s.domain.usecase.cluster.ObserveClusters
+import io.github.johnnycube.pock8s.domain.usecase.cluster.ObserveVaultState
+import io.github.johnnycube.pock8s.domain.usecase.cluster.PinServerCa
+import io.github.johnnycube.pock8s.domain.usecase.cluster.PreviewKubeconfig
+import io.github.johnnycube.pock8s.domain.usecase.cluster.ProbeServer
+import io.github.johnnycube.pock8s.domain.usecase.cluster.Reauthenticate
+import io.github.johnnycube.pock8s.domain.usecase.cluster.RemoveCluster
+import io.github.johnnycube.pock8s.domain.usecase.cluster.RenameCluster
 import io.github.johnnycube.pock8s.domain.usecase.lock.LockApp
 import io.github.johnnycube.pock8s.domain.usecase.lock.UnlockApp
 import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveKinds
 import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveResourceList
+import io.github.johnnycube.pock8s.feature.clusters.ClustersUseCases
 import io.github.johnnycube.pock8s.feature.palette.PaletteUseCases
 import io.github.johnnycube.pock8s.feature.shell.ShellUseCases
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.withContext
 import java.security.MessageDigest
 import java.util.UUID
 import kotlin.time.Clock
@@ -104,6 +115,8 @@ interface AppGraph {
     val foregroundActivities: ForegroundActivities
     val shellUseCases: ShellUseCases
     val paletteUseCases: PaletteUseCases
+    val clustersUseCases: ClustersUseCases
+    val kubeconfigPickers: AndroidKubeconfigPickers
     val clusterRepository: ClusterRepository
     val navigationStateStore: NavigationStateStore
 
@@ -145,6 +158,34 @@ interface AppGraph {
         resolve, observeBrowseContext, observeClusters, observeKinds, observeResourceList, observeHistory,
         recordCommand, setFavourite, switchCluster, switchNamespace, switchKind,
     )
+
+    @Provides
+    fun provideClustersUseCases(
+        observeClusters: ObserveClusters,
+        previewKubeconfig: PreviewKubeconfig,
+        importKubeconfig: ImportKubeconfig,
+        addCluster: AddCluster,
+        probeServer: ProbeServer,
+        pinServerCa: PinServerCa,
+        acceptCaChange: AcceptCaChange,
+        observeClusterIdentity: ObserveClusterIdentity,
+        grantServerConsent: GrantServerConsent,
+        loginIdentity: LoginIdentity,
+        renameCluster: RenameCluster,
+        changeClusterSafety: ChangeClusterSafety,
+        reauthenticate: Reauthenticate,
+        removeCluster: RemoveCluster,
+        observeVaultState: ObserveVaultState,
+    ): ClustersUseCases = ClustersUseCases(
+        observeClusters, previewKubeconfig, importKubeconfig, addCluster, probeServer, pinServerCa, acceptCaChange,
+        observeClusterIdentity, grantServerConsent, loginIdentity, renameCluster, changeClusterSafety, reauthenticate,
+        removeCluster, observeVaultState,
+    )
+
+    /** The document picker and the QR scanner of the add flow; app-scoped so a result survives a rotation. */
+    @Provides
+    @SingleIn(AppScope::class)
+    fun provideKubeconfigPickers(application: Application): AndroidKubeconfigPickers = AndroidKubeconfigPickers(application)
 
     @Provides
     @SingleIn(AppScope::class)
@@ -274,6 +315,10 @@ interface AppGraph {
     @Binds
     val KeystoreReauthVerifier.bindReauthProofVerifier: ReauthProofVerifier
 
+    /** The same verifier issues the proofs the settings screen asks for and redeems them in the guard. */
+    @Provides
+    fun provideReauthPrompt(verifier: KeystoreReauthVerifier): ReauthPrompt = ReauthPrompt { purpose -> verifier.authenticate(purpose) }
+
     // Sessions and the lock.
 
     @Binds
@@ -283,7 +328,7 @@ interface AppGraph {
 
     /**
      * The gateway sees the vault's client certificates and the database's document cache through its own small ports,
-     * because data-kube may not depend on data-vault or data-db. Logins open in the system browser.
+     * because data-kube may not depend on data-vault or data-db. Logins open in a Custom Tab of the user's browser.
      */
     @Provides
     @SingleIn(AppScope::class)
@@ -294,6 +339,7 @@ interface AppGraph {
         consent: IdentityConsentStore,
         clusters: ClusterRepository,
         httpCache: SqlHttpCache,
+        activities: ForegroundActivities,
         clock: Clock,
     ): KubeGateway {
         val cache = object : ApiDocumentCache {
@@ -304,16 +350,7 @@ interface AppGraph {
                 httpCache.put(cluster, path, etag, body)
             }
         }
-        val browser = LoginBrowser { url ->
-            withContext(Dispatchers.Main) {
-                try {
-                    application.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                    Outcome.Success(Unit)
-                } catch (_: ActivityNotFoundException) {
-                    Outcome.Failure(KubeFailure.Unexpected("No browser is installed to show the login page"))
-                }
-            }
-        }
+        val browser = CustomTabsLoginBrowser(application, activities)
         return KubeGateway.create(
             GatewayPorts(vault, identities, consent, clusters, browser, cache),
             clientKeys = { ref -> vault.clientIdentity(ref).map { ClientKeyManager(it.id, it.keyManager()) } },

@@ -31,7 +31,11 @@ private val other = CaFingerprint("bb".repeat(32))
 /** Decision 0001, trust on first use: the fingerprint is pinned only on confirmation, a change blocks until accepted. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class ServerTrustViewModelTest {
-    private fun trustTest(pin: CaFingerprint?, presented: Outcome<ProbeResult>, block: suspend TestScope.(ClustersHarness, ServerTrustViewModel) -> Unit) =
+    private fun trustTest(
+        pin: CaFingerprint?,
+        presented: Outcome<ProbeResult>,
+        block: suspend TestScope.(ClustersHarness, ServerTrustViewModel) -> Unit,
+    ) =
         runTest(UnconfinedTestDispatcher()) {
             val harness = ClustersHarness()
             harness.clusters.save(Fixtures.cluster(endpoint = Fixtures.endpoint(tls = TlsMode.Verified(TrustRoots.System, pin = pin))))

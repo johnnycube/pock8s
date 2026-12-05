@@ -115,7 +115,10 @@ class AddCluster(
                 if (credential.certificatePem.isBlank() || credential.privateKeyPem.reveal().isBlank()) {
                     issues += ImportIssue.InvalidCredential("client certificate or key missing")
                 }
-                AuthPreview.ClientCertificate to ImportedCredential.ClientCertificate(credential.certificatePem.trim(), credential.privateKeyPem)
+                AuthPreview.ClientCertificate to ImportedCredential.ClientCertificate(
+                    credential.certificatePem.trim(),
+                    credential.privateKeyPem,
+                )
             }
             is DraftCredential.Oidc -> {
                 val issuer = credential.issuer.trim()

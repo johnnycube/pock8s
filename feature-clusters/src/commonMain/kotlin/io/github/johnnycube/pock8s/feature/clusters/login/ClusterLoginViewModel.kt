@@ -40,7 +40,11 @@ class ClusterLoginViewModel(
     private val navigator: Navigator,
     scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
 ) : ViewModel(scope) {
-    private data class Local(val phase: LoginPhase = LoginPhase.Idle, val lastFailure: KubeFailure? = null, val consentBusy: Boolean = false)
+    private data class Local(
+        val phase: LoginPhase = LoginPhase.Idle,
+        val lastFailure: KubeFailure? = null,
+        val consentBusy: Boolean = false,
+    )
 
     private val local = MutableStateFlow(Local())
 

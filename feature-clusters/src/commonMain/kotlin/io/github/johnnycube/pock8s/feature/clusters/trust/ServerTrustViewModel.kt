@@ -88,7 +88,10 @@ class ServerTrustViewModel(
                     val changed = pinned.failure as? KubeFailure.CaChanged
                     local.update {
                         if (changed != null) {
-                            it.copy(busy = false, phase = TrustPhase.Checked(check.copy(pinned = changed.pinned, verdict = TrustVerdict.CA_CHANGED)))
+                            it.copy(
+                                busy = false,
+                                phase = TrustPhase.Checked(check.copy(pinned = changed.pinned, verdict = TrustVerdict.CA_CHANGED)),
+                            )
                         } else {
                             it.copy(busy = false, notice = TrustNotice.FAILED)
                         }

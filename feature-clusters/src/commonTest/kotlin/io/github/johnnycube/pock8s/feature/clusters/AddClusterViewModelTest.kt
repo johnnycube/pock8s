@@ -50,7 +50,9 @@ class AddClusterViewModelTest {
     private fun AddClusterViewModel.load(content: SecretValue = ClustersHarness.FILE_TEXT) =
         onIntent(AddClusterIntent.Picked(SourceKind.FILE, PickResult.Picked(content)))
 
-    private fun AddClusterViewModel.row(context: String): ReviewRow = assertNotNull(state.value.review?.rows?.firstOrNull { it.contextName == context })
+    private fun AddClusterViewModel.row(context: String): ReviewRow = assertNotNull(
+        state.value.review?.rows?.firstOrNull { it.contextName == context },
+    )
 
     @Test
     fun `importing a five-context kubeconfig creates five clusters`() = addTest { harness, viewModel ->
@@ -202,7 +204,7 @@ class AddClusterViewModelTest {
     fun `a file that is not a kubeconfig says so and the platform failures are named`() = addTest { harness, viewModel ->
         harness.reader.result = Outcome.Failure(KubeFailure.InvalidKubeconfig("not a kubeconfig"))
         viewModel.load()
-        assertEquals(AddNotice.NotKubeconfig("not a kubeconfig"), viewModel.state.value.notice)
+        assertEquals(AddNotice.NotKubeconfig, viewModel.state.value.notice)
         viewModel.onIntent(AddClusterIntent.Picked(SourceKind.QR, PickResult.Failed(PickFailure.CAMERA_DENIED)))
         assertEquals(AddNotice.CameraDenied, viewModel.state.value.notice)
         viewModel.onIntent(AddClusterIntent.Picked(SourceKind.FILE, PickResult.Cancelled))
@@ -264,6 +266,21 @@ class AddClusterViewModelTest {
             assertEquals("", viewModel.state.value.manual[io.github.johnnycube.pock8s.feature.clusters.add.ManualField.NAME])
             assertTrue(saved.keys().none { it.startsWith("add.") && saved.get<Any?>(it) != null })
         }
+    }
+
+    @Test
+    fun `file and QR run the platform pickers and the camera is asked for only by the QR choice`() = addTest { harness, viewModel ->
+        harness.file(Fixtures.tokenContext("lab"))
+        harness.pickers.qr = PickResult.Picked(ClustersHarness.FILE_TEXT)
+        viewModel.onIntent(AddClusterIntent.Choose(SourceKind.FILE))
+        assertEquals(1, harness.pickers.fileOpened)
+        assertEquals(0, harness.pickers.qrOpened)
+        assertEquals(AddStep.CHOOSE, viewModel.state.value.step)
+
+        viewModel.onIntent(AddClusterIntent.Choose(SourceKind.QR))
+        assertEquals(1, harness.pickers.qrOpened)
+        assertEquals(AddStep.REVIEW, viewModel.state.value.step)
+        assertEquals(SourceKind.QR, viewModel.state.value.source)
     }
 
     @Test

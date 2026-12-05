@@ -115,7 +115,8 @@ data class ManualForm(
     /** A homelab choice that the new environment or credential rules out is withdrawn, with its acknowledgement. */
     fun normalised(): ManualForm {
         val optIn = optIn ?: return this
-        return if (HomelabRules.block(optIn, environment, sendsCredentials) == null) this else copy(tls = ManualTls.VERIFIED, homelabAcknowledged = false)
+        val blocked = HomelabRules.block(optIn, environment, sendsCredentials) != null
+        return if (blocked) copy(tls = ManualTls.VERIFIED, homelabAcknowledged = false) else this
     }
 
     fun errors(): Set<ManualError> = buildSet {
@@ -163,7 +164,10 @@ data class ManualForm(
         namespace = this[ManualField.NAMESPACE].takeIf { it.isNotBlank() },
         credential = when (auth) {
             ManualAuth.TOKEN -> DraftCredential.Token(secrets.token.toSecret())
-            ManualAuth.CLIENT_CERTIFICATE -> DraftCredential.ClientCertificate(this[ManualField.CERTIFICATE_PEM], secrets.privateKey.toSecret())
+            ManualAuth.CLIENT_CERTIFICATE -> DraftCredential.ClientCertificate(
+                this[ManualField.CERTIFICATE_PEM],
+                secrets.privateKey.toSecret(),
+            )
             ManualAuth.OIDC -> DraftCredential.Oidc(
                 issuer = this[ManualField.ISSUER].trim(),
                 clientId = this[ManualField.CLIENT_ID].trim(),

@@ -3,11 +3,13 @@ package io.github.johnnycube.pock8s.feature.clusters
 import androidx.lifecycle.SavedStateHandle
 import io.github.johnnycube.pock8s.domain.guard.AuthorizeSecuritySettings
 import io.github.johnnycube.pock8s.domain.model.AuthPreview
+import io.github.johnnycube.pock8s.domain.model.ClusterConfig
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.ContextPreview
 import io.github.johnnycube.pock8s.domain.model.ImportIssue
 import io.github.johnnycube.pock8s.domain.model.ImportedCredential
 import io.github.johnnycube.pock8s.domain.model.KubeconfigPreview
+import io.github.johnnycube.pock8s.domain.model.OidcIdentity
 import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.model.SecretValue
 import io.github.johnnycube.pock8s.domain.model.ServerAddress
@@ -97,7 +99,12 @@ class ClustersHarness(val oidc: OidcLogin = FakeOidcLogin(), root: Route = Route
         observeVaultState = ObserveVaultState(vault),
     )
 
-    fun add(scope: CoroutineScope, saved: SavedStateHandle = SavedStateHandle()) = AddClusterViewModel(saved, useCases, navigator, scope)
+    val pickers = FakePickers()
+
+    fun add(
+        scope: CoroutineScope,
+        saved: SavedStateHandle = SavedStateHandle(),
+    ) = AddClusterViewModel(saved, useCases, navigator, pickers, scope)
 
     fun trust(scope: CoroutineScope, cluster: ClusterId) = ServerTrustViewModel(cluster, useCases, navigator, scope)
 
@@ -107,6 +114,15 @@ class ClustersHarness(val oidc: OidcLogin = FakeOidcLogin(), root: Route = Route
         ClusterSettingsViewModel(cluster, saved, useCases, navigator, scope)
 
     fun list(scope: CoroutineScope) = ClusterListViewModel(useCases, navigator, scope)
+
+    /** Stores [config] without a coroutine, for UI tests that set up before composing. */
+    fun seed(config: ClusterConfig) {
+        clusters.clusters.value += config.id to config
+    }
+
+    fun seed(identity: OidcIdentity) {
+        identities.identities.value += identity.id to identity
+    }
 
     /** The reader answers with these contexts, whatever text it gets. */
     fun file(vararg contexts: ContextPreview) {
@@ -152,6 +168,16 @@ class ClustersHarness(val oidc: OidcLogin = FakeOidcLogin(), root: Route = Route
             issues = issues,
         )
     }
+}
+
+/** The platform sources, scripted. */
+class FakePickers(var file: PickResult = PickResult.Cancelled, var qr: PickResult = PickResult.Cancelled) : KubeconfigPickers {
+    var fileOpened: Int = 0
+    var qrOpened: Int = 0
+
+    override suspend fun pickFile(): PickResult = file.also { fileOpened++ }
+
+    override suspend fun scanQr(): PickResult = qr.also { qrOpened++ }
 }
 
 /** A navigator that keeps its stack, as the shell's does, without the shell. */

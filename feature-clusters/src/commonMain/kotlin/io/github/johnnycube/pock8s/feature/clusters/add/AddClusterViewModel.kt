@@ -18,6 +18,7 @@ import io.github.johnnycube.pock8s.domain.model.TlsMode
 import io.github.johnnycube.pock8s.domain.model.VaultState
 import io.github.johnnycube.pock8s.feature.clusters.ClustersUseCases
 import io.github.johnnycube.pock8s.feature.clusters.KubeconfigLimits
+import io.github.johnnycube.pock8s.feature.clusters.KubeconfigPickers
 import io.github.johnnycube.pock8s.feature.clusters.PickFailure
 import io.github.johnnycube.pock8s.feature.clusters.PickResult
 import io.github.johnnycube.pock8s.feature.clusters.SecretText
@@ -52,6 +53,7 @@ class AddClusterViewModel(
     private val savedState: SavedStateHandle,
     private val useCases: ClustersUseCases,
     private val navigator: Navigator,
+    private val pickers: KubeconfigPickers = KubeconfigPickers.Unavailable,
     scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
 ) : ViewModel(scope) {
     private data class Model(
@@ -123,14 +125,21 @@ class AddClusterViewModel(
                 if (chosen.normalised() == chosen) chosen else form
             }
             is AddClusterIntent.ManualAuthChoice -> editManual { it.copy(auth = intent.auth).normalised() }
-            is AddClusterIntent.AcknowledgeHomelab -> editManual { it.copy(homelabAcknowledged = intent.acknowledged && it.tls != ManualTls.VERIFIED) }
+            is AddClusterIntent.AcknowledgeHomelab -> editManual { form ->
+                form.copy(homelabAcknowledged = intent.acknowledged && form.tls != ManualTls.VERIFIED)
+            }
             AddClusterIntent.SubmitManual -> submitManual()
             is AddClusterIntent.Select -> choice(intent.contextName) { it.copy(selected = intent.selected) }
             is AddClusterIntent.Rename -> choice(intent.contextName) { it.copy(name = intent.name.take(ManualField.NAME.maxLength)) }
-            is AddClusterIntent.Recode -> choice(intent.contextName) { it.copy(code = intent.code.uppercase().take(ManualField.CODE.maxLength)) }
+            is AddClusterIntent.Recode -> choice(intent.contextName) { choice ->
+                choice.copy(code = intent.code.uppercase().take(ManualField.CODE.maxLength))
+            }
             is AddClusterIntent.SetEnvironment -> choice(intent.contextName) { choice ->
                 val row = row(intent.contextName)
-                choice.copy(environment = intent.environment, optIns = HomelabRules.keep(choice.optIns, intent.environment, row?.sendsCredentials == true))
+                choice.copy(
+                    environment = intent.environment,
+                    optIns = HomelabRules.keep(choice.optIns, intent.environment, row?.sendsCredentials == true),
+                )
             }
             is AddClusterIntent.SetOptIn -> choice(intent.contextName) { choice ->
                 val row = row(intent.contextName) ?: return@choice choice
@@ -155,8 +164,15 @@ class AddClusterViewModel(
         when (source) {
             SourceKind.PASTE -> setStep(AddStep.PASTE, source)
             SourceKind.MANUAL -> setStep(AddStep.MANUAL, source)
-            // The screen runs the platform picker and answers with Picked.
-            SourceKind.FILE, SourceKind.QR -> update { it.copy(notice = null) }
+            // The picker runs in this ViewModel's scope, so a rotation while it is open does not lose the result.
+            SourceKind.FILE, SourceKind.QR -> {
+                if (model.value.busy) return
+                update { it.copy(notice = null) }
+                viewModelScope.launch {
+                    val result = if (source == SourceKind.FILE) pickers.pickFile() else pickers.scanQr()
+                    picked(source, result)
+                }
+            }
         }
     }
 
@@ -188,7 +204,7 @@ class AddClusterViewModel(
             when (val preview = useCases.previewKubeconfig(KubeconfigSource(content))) {
                 is Outcome.Failure -> update {
                     val failure = preview.failure
-                    val notice = if (failure is KubeFailure.InvalidKubeconfig) AddNotice.NotKubeconfig(failure.reason) else AddNotice.Failed(failure)
+                    val notice = if (failure is KubeFailure.InvalidKubeconfig) AddNotice.NotKubeconfig else AddNotice.Failed(failure)
                     it.copy(busy = false, notice = notice)
                 }
                 is Outcome.Success -> {
@@ -206,7 +222,9 @@ class AddClusterViewModel(
     }
 
     private fun row(contextName: String): ReviewRow? =
-        model.value.review?.let { review -> ReviewRows.build(review, model.value.choices, emptySet()).rows.firstOrNull { it.contextName == contextName } }
+        model.value.review?.let { review ->
+            ReviewRows.build(review, model.value.choices, emptySet()).rows.firstOrNull { it.contextName == contextName }
+        }
 
     private fun choice(contextName: String, change: (ContextChoice) -> ContextChoice) {
         val current = model.value.choices[contextName] ?: return
@@ -345,7 +363,8 @@ class AddClusterViewModel(
 
     private fun restore(): Model {
         val manual = ManualForm(
-            values = ManualField.entries.filter { it.saved }.mapNotNull { field -> savedState.get<String>(manualKey(field))?.let { field to it } }
+            values = ManualField.entries.filter { it.saved }
+                .mapNotNull { field -> savedState.get<String>(manualKey(field))?.let { field to it } }
                 .toMap()
                 .let { if (ManualField.SCOPES in it) it else it + (ManualField.SCOPES to ManualForm.DEFAULT_SCOPES) },
             codeEdited = savedState.get<Boolean>(KEY_CODE_EDITED) ?: false,

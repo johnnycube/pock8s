@@ -33,7 +33,10 @@ class ClusterLoginViewModelTest {
     private val identity = OidcIdentity(IdentityId("i1"), "https://login.example.com/realms/ops", "kubernetes", listOf("openid"))
     private val lab = Fixtures.cluster(auth = AuthRef.Oidc(identity.id))
 
-    private fun loginTest(oidc: FakeOidcLogin = FakeOidcLogin(), block: suspend TestScope.(ClustersHarness, ClusterLoginViewModel) -> Unit) =
+    private fun loginTest(
+        oidc: FakeOidcLogin = FakeOidcLogin(),
+        block: suspend TestScope.(ClustersHarness, ClusterLoginViewModel) -> Unit,
+    ) =
         runTest(UnconfinedTestDispatcher()) {
             val harness = ClustersHarness(oidc, root = Route.ClusterSettings(lab.id))
             harness.clusters.save(lab)
@@ -46,7 +49,7 @@ class ClusterLoginViewModelTest {
         }
 
     @Test
-    fun `consent names the issuer, the server and the clusters sharing the identity before any login`() = loginTest { harness, viewModel ->
+    fun `consent names the issuer and the server and the clusters sharing the identity before login`() = loginTest { harness, viewModel ->
         val state = viewModel.state.value
         assertTrue(state.needsConsent)
         val shown = assertNotNull(state.identity)
@@ -81,7 +84,7 @@ class ClusterLoginViewModelTest {
     }
 
     @Test
-    fun `a refused login is shown as rejected, a cancelled one is not`() {
+    fun `a refused login is shown as rejected and a cancelled one is not`() {
         val oidc = FakeOidcLogin()
         loginTest(oidc) { _, viewModel ->
             oidc.loginResult = Outcome.Failure(KubeFailure.AuthenticationCancelled)

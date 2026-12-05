@@ -17,14 +17,26 @@ import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.johnnycube.pock8s.app.lock.LockGate
 import io.github.johnnycube.pock8s.data.vault.KeySecurityLevel
+import io.github.johnnycube.pock8s.feature.clusters.AddClusterRoute
+import io.github.johnnycube.pock8s.feature.clusters.ClusterListRoute
+import io.github.johnnycube.pock8s.feature.clusters.ClusterLoginRoute
+import io.github.johnnycube.pock8s.feature.clusters.ClusterSettingsRoute
+import io.github.johnnycube.pock8s.feature.clusters.ServerTrustRoute
+import io.github.johnnycube.pock8s.feature.clusters.add.AddClusterViewModel
+import io.github.johnnycube.pock8s.feature.clusters.list.ClusterListViewModel
+import io.github.johnnycube.pock8s.feature.clusters.login.ClusterLoginViewModel
+import io.github.johnnycube.pock8s.feature.clusters.settings.ClusterSettingsViewModel
+import io.github.johnnycube.pock8s.feature.clusters.trust.ServerTrustViewModel
 import io.github.johnnycube.pock8s.feature.palette.PaletteEffect
 import io.github.johnnycube.pock8s.feature.palette.PaletteIntent
 import io.github.johnnycube.pock8s.feature.palette.PaletteScreen
 import io.github.johnnycube.pock8s.feature.palette.PaletteViewModel
 import io.github.johnnycube.pock8s.feature.shell.PaletteRequest
 import io.github.johnnycube.pock8s.feature.shell.ShellIntent
+import io.github.johnnycube.pock8s.feature.shell.ShellRouteContent
 import io.github.johnnycube.pock8s.feature.shell.ShellScreen
 import io.github.johnnycube.pock8s.feature.shell.ShellViewModel
+import io.github.johnnycube.pock8s.navigation.Route
 import io.github.johnnycube.pock8s.ui.layout.AdaptiveLayout
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import io.github.johnnycube.pock8s.ui.theme.ThemeVariant
@@ -84,7 +96,36 @@ private fun Unlocked(graph: AppGraph) {
         state = state,
         onIntent = shell::onIntent,
         palette = { state.palette?.let { PaletteHost(palette, it, shell::onIntent) } },
+        routeContent = { route -> RouteContent(graph, shell, route) { ShellRouteContent(route, state, shell::onIntent) } },
     )
+}
+
+/**
+ * The feature screens that plug into the shell's pane. The add flow's ViewModel belongs to the activity, so a picked
+ * file or a half-filled form survives the user stepping out to the trust or login screen and back; it drops its secrets
+ * itself when the route leaves the stack. The per-cluster screens are keyed by route, one ViewModel per cluster.
+ */
+@Composable
+private fun RouteContent(graph: AppGraph, shell: ShellViewModel, route: Route, fallback: @Composable () -> Unit) {
+    val useCases = graph.clustersUseCases
+    when (route) {
+        Route.ImportCluster -> AddClusterRoute(
+            viewModel { AddClusterViewModel(createSavedStateHandle(), useCases, shell.navigator, graph.kubeconfigPickers) },
+        )
+        Route.Clusters -> ClusterListRoute(viewModel { ClusterListViewModel(useCases, shell.navigator) }, onBack = { shell.back() })
+        is Route.ServerTrust -> ServerTrustRoute(
+            viewModel(key = route.toString()) { ServerTrustViewModel(route.cluster, useCases, shell.navigator) },
+        )
+        is Route.ClusterLogin -> ClusterLoginRoute(
+            viewModel(key = route.toString()) { ClusterLoginViewModel(route.cluster, useCases, shell.navigator) },
+        )
+        is Route.ClusterSettings -> ClusterSettingsRoute(
+            viewModel(key = route.toString()) {
+                ClusterSettingsViewModel(route.cluster, createSavedStateHandle(), useCases, shell.navigator)
+            },
+        )
+        else -> fallback()
+    }
 }
 
 /** Connects the palette to the shell: the shell says when it opens, the palette says when it is done. */

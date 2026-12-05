@@ -43,7 +43,7 @@ class ManualAddTest {
     private fun AddClusterViewModel.type(field: ManualField, value: String) = onIntent(AddClusterIntent.EditManual(field, value))
 
     @Test
-    fun `a token cluster goes to the vault and the store, never to the saved state`() {
+    fun `a token cluster goes to the vault and the store and never to the saved state`() {
         val saved = SavedStateHandle()
         manualTest(saved) { harness, viewModel ->
             viewModel.type(ManualField.NAME, "edge")

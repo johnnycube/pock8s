@@ -21,6 +21,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,6 +36,7 @@ import io.github.johnnycube.pock8s.feature.shell.ClusterRow
 import io.github.johnnycube.pock8s.feature.shell.ShellIntent
 import io.github.johnnycube.pock8s.feature.shell.resources.Res
 import io.github.johnnycube.pock8s.feature.shell.resources.home_active
+import io.github.johnnycube.pock8s.feature.shell.resources.home_add_cluster
 import io.github.johnnycube.pock8s.feature.shell.resources.home_column_access
 import io.github.johnnycube.pock8s.feature.shell.resources.home_column_cluster
 import io.github.johnnycube.pock8s.feature.shell.resources.home_column_environment
@@ -43,6 +45,7 @@ import io.github.johnnycube.pock8s.feature.shell.resources.home_empty_body
 import io.github.johnnycube.pock8s.feature.shell.resources.home_empty_title
 import io.github.johnnycube.pock8s.feature.shell.resources.home_import
 import io.github.johnnycube.pock8s.feature.shell.resources.home_insecure
+import io.github.johnnycube.pock8s.feature.shell.resources.home_manage
 import io.github.johnnycube.pock8s.feature.shell.resources.home_read_only
 import io.github.johnnycube.pock8s.feature.shell.resources.home_title
 import io.github.johnnycube.pock8s.feature.shell.resources.home_writable
@@ -59,6 +62,8 @@ import org.jetbrains.compose.resources.stringResource
 
 object HomeTags {
     const val IMPORT = "home-import"
+    const val ADD = "home-add-cluster"
+    const val MANAGE = "home-manage-clusters"
     fun cluster(code: String): String = "home-cluster-$code"
 }
 
@@ -76,11 +81,27 @@ fun HomeScreen(clusters: List<ClusterRow>, ready: Boolean, onIntent: (ShellInten
     val wide = LocalLayoutClass.current != LayoutClass.COMPACT
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
         item(key = "title") {
-            Text(
-                stringResource(Res.string.home_title),
-                style = MaterialTheme.typography.headlineSmall,
-                modifier = Modifier.padding(start = 20.dp, top = 20.dp, bottom = 12.dp).semantics { heading() },
-            )
+            Row(
+                Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 12.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    stringResource(Res.string.home_title),
+                    style = MaterialTheme.typography.headlineSmall,
+                    modifier = Modifier.weight(1f).semantics { heading() },
+                )
+                TextButton(
+                    onClick = { onIntent(ShellIntent.Navigate(Route.Clusters)) },
+                    modifier = Modifier.heightIn(min = Dimensions.MinTouchTarget).testTag(HomeTags.MANAGE),
+                ) { Text(stringResource(Res.string.home_manage)) }
+                TextButton(
+                    onClick = { onIntent(ShellIntent.Navigate(Route.ImportCluster)) },
+                    modifier = Modifier.heightIn(min = Dimensions.MinTouchTarget).testTag(HomeTags.ADD),
+                ) {
+                    Icon(Pock8sIcons.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Text(stringResource(Res.string.home_add_cluster), modifier = Modifier.padding(start = 6.dp))
+                }
+            }
         }
         if (wide) item(key = "header") { HeaderRow() }
         items(clusters, key = { it.badge.id.value }) { row ->

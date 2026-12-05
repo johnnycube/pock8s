@@ -106,7 +106,8 @@ object ReviewRows {
             val name = choice.name.trim()
             val errors = buildSet {
                 if (name.isEmpty()) add(ChoiceError.BLANK_NAME)
-                if (name.isNotEmpty() && (name.lowercase() in existingNames || (names[name.lowercase()] ?: 0) > 1)) add(ChoiceError.DUPLICATE_NAME)
+                val duplicate = name.lowercase() in existingNames || (names[name.lowercase()] ?: 0) > 1
+                if (name.isNotEmpty() && duplicate) add(ChoiceError.DUPLICATE_NAME)
                 if (!ClusterProfile.isValidCode(choice.code.trim())) add(ChoiceError.INVALID_CODE)
                 if (!choice.optIns.containsAll(candidate.requiredOptIns)) add(ChoiceError.OPT_IN_MISSING)
             }

@@ -46,7 +46,10 @@ class RenameClusterTest {
             KubeFailure.PolicyViolation(listOf(ClusterViolation.DUPLICATE_NAME)),
             rename(ClusterId("lab"), "PROD-EU", "LAB").failureOrNull(),
         )
-        assertEquals(KubeFailure.PolicyViolation(listOf(ClusterViolation.INVALID_CODE)), rename(ClusterId("lab"), "lab", "x").failureOrNull())
+        assertEquals(
+            KubeFailure.PolicyViolation(listOf(ClusterViolation.INVALID_CODE)),
+            rename(ClusterId("lab"), "lab", "x").failureOrNull(),
+        )
         assertEquals("homelab", clusters[ClusterId("lab")]?.name)
     }
 
@@ -109,7 +112,10 @@ class ReauthenticateTest {
     @Test
     fun aCancelledPromptIsAFailure() = runTest {
         val prompt = FakeReauthPrompt(FakeReauthProofVerifier()).apply { cancel = true }
-        assertEquals(KubeFailure.AuthenticationCancelled, Reauthenticate(prompt)(ReauthPurpose.OpenWriteWindow(ClusterId("x"))).failureOrNull())
+        assertEquals(
+            KubeFailure.AuthenticationCancelled,
+            Reauthenticate(prompt)(ReauthPurpose.OpenWriteWindow(ClusterId("x"))).failureOrNull(),
+        )
     }
 }
 

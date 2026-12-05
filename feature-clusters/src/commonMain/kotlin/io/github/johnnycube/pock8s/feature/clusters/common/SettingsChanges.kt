@@ -33,7 +33,9 @@ object SettingsChanges {
             else -> return resultOf(first)
         }
         val proof = when (val prompt = reauthenticate(purpose)) {
-            is Outcome.Failure -> return if (prompt.failure == KubeFailure.AuthenticationCancelled) Result.Cancelled else failed(prompt.failure)
+            is Outcome.Failure -> {
+                return if (prompt.failure == KubeFailure.AuthenticationCancelled) Result.Cancelled else failed(prompt.failure)
+            }
             is Outcome.Success -> prompt.value
         }
         return when (val second = change(proof)) {

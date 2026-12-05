@@ -28,8 +28,8 @@ sealed interface AddNotice {
 
     data object SourceUnavailable : AddNotice
 
-    /** The text is not a kubeconfig. [reason] is the reader's fixed text, never file content. */
-    data class NotKubeconfig(val reason: String) : AddNotice
+    /** The text is not a kubeconfig. The reader's reason is not shown: a parser message may quote the text. */
+    data object NotKubeconfig : AddNotice
 
     data object NoContexts : AddNotice
 
@@ -87,7 +87,7 @@ data class AddClusterState(
 sealed interface AddClusterIntent {
     data class Choose(val source: SourceKind) : AddClusterIntent
 
-    /** The platform picker or scanner returned. */
+    /** The platform picker or scanner returned. Sent by the ViewModel itself after [Choose]; public for tests. */
     data class Picked(val source: SourceKind, val result: PickResult) : AddClusterIntent
 
     data class Paste(val text: String) : AddClusterIntent
