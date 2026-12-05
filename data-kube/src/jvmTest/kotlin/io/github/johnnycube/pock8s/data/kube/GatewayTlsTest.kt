@@ -43,6 +43,7 @@ import kotlin.time.Instant
 
 private const val VERSION = """{"major":"1","minor":"33","gitVersion":"v1.33.4+k3s1"}"""
 private const val ALLOWED = """{"apiVersion":"authorization.k8s.io/v1","kind":"SelfSubjectAccessReview","status":{"allowed":true}}"""
+private const val UNAUTHORIZED = """{"kind":"Status","apiVersion":"v1","status":"Failure","message":"Unauthorized","reason":"Unauthorized","code":401}"""
 
 private fun ca(name: String): HeldCertificate = HeldCertificate.Builder().certificateAuthority(1).commonName(name).ecdsa256().build()
 
@@ -113,6 +114,16 @@ class GatewayTlsTest {
         val request = server.takeRequest()
         assertEquals("/version", request.url.encodedPath)
         assertNull(request.headers["Authorization"])
+    }
+
+    /** k3s and many hardened clusters answer an anonymous `/version` with 401; the pinned handshake still held. */
+    @Test
+    fun theProbeAcceptsAServerThatRefusesAnonymousVersion() = runBlocking<Unit> {
+        val server = server()
+        server.enqueue(MockResponse.Builder().code(401).body(UNAUTHORIZED).addHeader("Content-Type", "application/json").build())
+        val result = gateway.connectionProbe.probe(endpoint(server))
+        assertEquals(Outcome.Success(ProbeResult(pinOf(root), null)), result)
+        assertNull(server.takeRequest().headers["Authorization"])
     }
 
     @Test

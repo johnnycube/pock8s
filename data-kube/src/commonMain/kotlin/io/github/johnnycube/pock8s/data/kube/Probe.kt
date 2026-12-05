@@ -70,6 +70,10 @@ internal class KubeConnectionProbe(private val connections: Connections) : Conne
             Outcome.Success(client.serverVersion().gitVersion)
         } catch (error: KubeException.Api) {
             if (error.isUnauthorized || error.isForbidden) Outcome.Success(null) else Outcome.Failure(KubeFailures.of(error))
+        } catch (_: KubeException.Unauthenticated) {
+            // The library reports a 401 to a caller without credentials as Unauthenticated, not as an Api error.
+            // The response came over the verified, pinned connection, which is all the probe has to prove.
+            Outcome.Success(null)
         } catch (error: KubeException) {
             Outcome.Failure(KubeFailures.of(error, auth = AuthContext(pin = pin)))
         } finally {

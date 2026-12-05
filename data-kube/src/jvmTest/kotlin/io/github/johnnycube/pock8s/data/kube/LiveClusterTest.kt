@@ -56,6 +56,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
+import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -99,8 +100,12 @@ class LiveClusterTest {
         val address = requireNotNull(context.serverAddress)
         val local = (ServerAddress.parse("https://127.0.0.1:${address.origin.port}") as ServerAddress.Parsed.Valid).address
         val endpoint = Endpoint(local, TlsMode.Verified(TrustRoots.CustomCa(requireNotNull(context.tls.caPem))))
-        val probed = (gateway.connectionProbe.probe(endpoint) as Outcome.Success).value
-        assertTrue(probed.serverVersion.orEmpty().startsWith("v1."))
+        val probed = when (val result = gateway.connectionProbe.probe(endpoint)) {
+            is Outcome.Success -> result.value
+            is Outcome.Failure -> fail("probe failed: ${result.failure}")
+        }
+        // k3s refuses anonymous /version, so the probe proves the pinned handshake and leaves the version empty.
+        assertTrue(probed.serverVersion == null || probed.serverVersion.orEmpty().startsWith("v1."), probed.toString())
         return endpoint.withPin(probed.caFingerprint)
     }
 
