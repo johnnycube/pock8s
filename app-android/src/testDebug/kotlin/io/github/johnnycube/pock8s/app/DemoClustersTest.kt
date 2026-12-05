@@ -1,13 +1,13 @@
 package io.github.johnnycube.pock8s.app
 
-import io.github.johnnycube.pock8s.app.platform.PendingConnectionProbe
 import io.github.johnnycube.pock8s.domain.model.ClusterSelection
 import io.github.johnnycube.pock8s.domain.model.DiscoveryState
-import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.port.ClusterSession
 import io.github.johnnycube.pock8s.domain.session.DefaultClusterSessions
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterRepository
+import io.github.johnnycube.pock8s.domain.testing.FakeClusterSessionFactory
+import io.github.johnnycube.pock8s.domain.testing.FakeConnectionProbe
 import io.github.johnnycube.pock8s.domain.testing.FakeCredentialVault
 import io.github.johnnycube.pock8s.domain.testing.FakeIdentityConsentStore
 import io.github.johnnycube.pock8s.domain.testing.FakeNavigationStateStore
@@ -22,17 +22,18 @@ import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
-/** The debug build's demo clusters run through the real session gate; everything else is still refused. */
+/** The debug build's demo clusters run through the real session gate; everything else goes to the gateway. */
 class DemoClustersTest {
     private val time = TestTime()
     private val clusters = FakeClusterRepository()
     private val navigation = FakeNavigationStateStore()
+    private val gateway = FakeClusterSessionFactory()
     private val sessions = DefaultClusterSessions(
-        factory = BuildVariant.clusterSessionFactory(),
+        factory = BuildVariant.clusterSessionFactory(gateway),
         clusters = clusters,
         consent = FakeIdentityConsentStore(),
         vault = FakeCredentialVault(),
-        probe = PendingConnectionProbe,
+        probe = FakeConnectionProbe(),
         log = FakeSecurityLog(),
         clock = time,
         timeSource = time,
@@ -59,11 +60,11 @@ class DemoClustersTest {
     }
 
     @Test
-    fun `any other cluster is refused until data-kube exists`() = runTest {
+    fun `any other cluster goes to the gateway`() = runTest {
         val real = Fixtures.cluster()
         clusters.save(real.copy(endpoint = real.endpoint.withPin(DemoClusters.prod.endpoint.pin)))
         assertFalse(DemoClusters.isDemo(real))
-        val outcome = assertIs<Outcome.Failure>(sessions.open(real.id))
-        assertIs<KubeFailure.Unexpected>(outcome.failure)
+        sessions.open(real.id)
+        assertEquals(listOf(real.id), gateway.configs.map { it.id })
     }
 }

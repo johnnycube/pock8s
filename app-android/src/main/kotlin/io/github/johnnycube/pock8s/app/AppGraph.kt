@@ -1,6 +1,9 @@
 package io.github.johnnycube.pock8s.app
 
 import android.app.Application
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.net.Uri
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Binds
 import dev.zacsweers.metro.ContributesTo
@@ -12,7 +15,6 @@ import io.github.johnnycube.pock8s.R
 import io.github.johnnycube.pock8s.app.lock.AppLock
 import io.github.johnnycube.pock8s.app.lock.SensitiveClipboard
 import io.github.johnnycube.pock8s.app.platform.ElapsedRealtimeTimeSource
-import io.github.johnnycube.pock8s.app.platform.PendingConnectionProbe
 import io.github.johnnycube.pock8s.app.platform.Storage
 import io.github.johnnycube.pock8s.data.db.Pock8sDatabase
 import io.github.johnnycube.pock8s.data.db.SqlClusterRepository
@@ -21,6 +23,12 @@ import io.github.johnnycube.pock8s.data.db.SqlIdentityConsentStore
 import io.github.johnnycube.pock8s.data.db.SqlIdentityRepository
 import io.github.johnnycube.pock8s.data.db.SqlNavigationStateStore
 import io.github.johnnycube.pock8s.data.db.SqlSecurityLog
+import io.github.johnnycube.pock8s.data.kube.ApiDocument
+import io.github.johnnycube.pock8s.data.kube.ApiDocumentCache
+import io.github.johnnycube.pock8s.data.kube.ClientKeyManager
+import io.github.johnnycube.pock8s.data.kube.GatewayPorts
+import io.github.johnnycube.pock8s.data.kube.KubeGateway
+import io.github.johnnycube.pock8s.data.kube.create
 import io.github.johnnycube.pock8s.data.vault.AndroidClientKeyStore
 import io.github.johnnycube.pock8s.data.vault.AuthPrompt
 import io.github.johnnycube.pock8s.data.vault.BiometricPromptAuthenticator
@@ -39,6 +47,9 @@ import io.github.johnnycube.pock8s.domain.guard.SecurityAuditLog
 import io.github.johnnycube.pock8s.domain.guard.Sha256
 import io.github.johnnycube.pock8s.domain.guard.WriteWindow
 import io.github.johnnycube.pock8s.domain.model.ClusterId
+import io.github.johnnycube.pock8s.domain.model.KubeFailure
+import io.github.johnnycube.pock8s.domain.model.Outcome
+import io.github.johnnycube.pock8s.domain.model.map
 import io.github.johnnycube.pock8s.domain.port.ClusterRepository
 import io.github.johnnycube.pock8s.domain.port.ClusterSessionFactory
 import io.github.johnnycube.pock8s.domain.port.ClusterSessions
@@ -47,7 +58,10 @@ import io.github.johnnycube.pock8s.domain.port.CredentialVault
 import io.github.johnnycube.pock8s.domain.port.IdGenerator
 import io.github.johnnycube.pock8s.domain.port.IdentityConsentStore
 import io.github.johnnycube.pock8s.domain.port.IdentityRepository
+import io.github.johnnycube.pock8s.domain.port.KubeconfigReader
+import io.github.johnnycube.pock8s.domain.port.LoginBrowser
 import io.github.johnnycube.pock8s.domain.port.NavigationStateStore
+import io.github.johnnycube.pock8s.domain.port.OidcLogin
 import io.github.johnnycube.pock8s.domain.port.SecurityLog
 import io.github.johnnycube.pock8s.domain.session.DefaultClusterSessions
 import io.github.johnnycube.pock8s.domain.usecase.browse.ObserveBrowseContext
@@ -69,16 +83,16 @@ import io.github.johnnycube.pock8s.feature.shell.ShellUseCases
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.withContext
 import java.security.MessageDigest
 import java.util.UUID
 import kotlin.time.Clock
 import kotlin.time.TimeSource
 
 /**
- * Singletons of the app: clocks, guard, the persistence and vault adapters behind the domain's ports, the app lock, and
- * the use cases of the shell and the palette. Still missing: the gateway adapter (`data-kube`) for
- * `ClusterSessionFactory`, `ConnectionProbe`, `KubeconfigReader` and `OidcLogin`. The probe is bound to a refusing
- * stand-in; the session factory comes from [BuildVariant]: refusing in release, demo clusters in debug.
+ * Singletons of the app: clocks, guard, the persistence, vault and gateway adapters behind the domain's ports, the app
+ * lock, and the use cases of the shell and the palette. The session factory goes through [BuildVariant]: the gateway's
+ * own in release, the demo clusters in front of it in debug.
  */
 @DependencyGraph(AppScope::class)
 interface AppGraph {
@@ -265,13 +279,60 @@ interface AppGraph {
     @Binds
     val DefaultClusterSessions.bindClusterSessions: ClusterSessions
 
-    /** Refuses every cluster in release; in debug serves the demo clusters from the fakes and refuses the rest. */
+    // Gateway (data-kube): one set of HTTP engines and one OIDC session registry for the process.
+
+    /**
+     * The gateway sees the vault's client certificates and the database's document cache through its own small ports,
+     * because data-kube may not depend on data-vault or data-db. Logins open in the system browser.
+     */
     @Provides
     @SingleIn(AppScope::class)
-    fun provideClusterSessionFactory(): ClusterSessionFactory = BuildVariant.clusterSessionFactory()
+    fun provideKubeGateway(
+        application: Application,
+        vault: KeystoreCredentialVault,
+        identities: IdentityRepository,
+        consent: IdentityConsentStore,
+        clusters: ClusterRepository,
+        httpCache: SqlHttpCache,
+        clock: Clock,
+    ): KubeGateway {
+        val cache = object : ApiDocumentCache {
+            override suspend fun get(cluster: ClusterId, path: String): ApiDocument? =
+                httpCache.get(cluster, path)?.let { ApiDocument(it.etag, it.body) }
+
+            override suspend fun put(cluster: ClusterId, path: String, etag: String?, body: ByteArray) {
+                httpCache.put(cluster, path, etag, body)
+            }
+        }
+        val browser = LoginBrowser { url ->
+            withContext(Dispatchers.Main) {
+                try {
+                    application.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    Outcome.Success(Unit)
+                } catch (_: ActivityNotFoundException) {
+                    Outcome.Failure(KubeFailure.Unexpected("No browser is installed to show the login page"))
+                }
+            }
+        }
+        return KubeGateway.create(
+            GatewayPorts(vault, identities, consent, clusters, browser, cache),
+            clientKeys = { ref -> vault.clientIdentity(ref).map { ClientKeyManager(it.id, it.keyManager()) } },
+            clock = clock,
+        )
+    }
 
     @Provides
-    fun provideConnectionProbe(): ConnectionProbe = PendingConnectionProbe
+    fun provideClusterSessionFactory(gateway: KubeGateway): ClusterSessionFactory =
+        BuildVariant.clusterSessionFactory(gateway.sessionFactory)
+
+    @Provides
+    fun provideConnectionProbe(gateway: KubeGateway): ConnectionProbe = gateway.connectionProbe
+
+    @Provides
+    fun provideKubeconfigReader(gateway: KubeGateway): KubeconfigReader = gateway.kubeconfigReader
+
+    @Provides
+    fun provideOidcLogin(gateway: KubeGateway): OidcLogin = gateway.oidcLogin
 
     @Provides
     @SingleIn(AppScope::class)

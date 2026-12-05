@@ -138,7 +138,24 @@ interface ConnectionProbe {
     suspend fun probe(endpoint: Endpoint): Outcome<ProbeResult>
 }
 
-/** OIDC login with PKCE in the system browser. The adapter stores tokens in the vault itself. */
+/**
+ * Shows an authorization URL in the system browser (Custom Tabs on Android). A port because only the app can start an
+ * activity, while the login flow lives in the gateway. The URL carries the login's state and PKCE challenge: open it,
+ * never store it, log it or put it into saved state. Returns once the browser was launched, not when the login ends.
+ */
+fun interface LoginBrowser {
+    /** Fails when no browser can show the page; the login is then abandoned. */
+    suspend fun open(authorizationUrl: String): Outcome<Unit>
+}
+
+/**
+ * OIDC login with PKCE in the system browser. The adapter stores tokens in the vault itself.
+ *
+ * [login] suspends while the user is in the browser (up to five minutes), so call it from a scope that survives a
+ * configuration change. Failures: `AuthenticationCancelled` when the user cancels at the provider, `Timeout` when the
+ * login is not completed in time, `Unreachable` when the provider cannot be reached, `VaultLocked` when the tokens
+ * cannot be stored, and `Unexpected` with a short reason for everything else.
+ */
 interface OidcLogin {
     fun session(identity: IdentityId): Flow<IdentitySession>
 

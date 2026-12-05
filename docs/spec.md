@@ -293,7 +293,7 @@ No port of v0.1 writes to a cluster. Every `Flow` of a cluster port is cold, nev
 
 | Scope | Ports |
 | --- | --- |
-| App | `ClusterRepository`, `IdentityRepository`, `IdentityConsentStore`, `NavigationStateStore`, `CredentialVault`, `KubeconfigReader`, `ConnectionProbe`, `OidcLogin`, `SecurityLog`, `IdGenerator`, `ClusterSessionFactory`, `ClusterSessions`; from the guard `ReauthProofVerifier`, `SecurityAuditLog`, `Sha256` |
+| App | `ClusterRepository`, `IdentityRepository`, `IdentityConsentStore`, `NavigationStateStore`, `CredentialVault`, `KubeconfigReader`, `ConnectionProbe`, `OidcLogin`, `LoginBrowser`, `SecurityLog`, `IdGenerator`, `ClusterSessionFactory`, `ClusterSessions`; from the guard `ReauthProofVerifier`, `SecurityAuditLog`, `Sha256` |
 | Cluster, one per live session | `DiscoveryPort`, `ResourcePort` (`watchTable`, `observe`, `yaml`, `scaleSelector`), `EventPort`, `AccessReviewPort` (in `domain.rbac`), `SchemaPort` |
 
 One type per concept, shared by every package of the domain:

@@ -19,6 +19,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Instant
 
 class KeystoreCredentialVaultTest {
     @get:Rule
@@ -53,7 +54,8 @@ class KeystoreCredentialVaultTest {
         assertEquals(VaultState.Unlocked, first.state.value)
         assertEquals(KeySecurityLevel.TRUSTED_ENVIRONMENT, first.securityLevel.value)
         first.put(token, VaultSecret.BearerToken(SecretValue("token-1")))
-        first.put(oidc, VaultSecret.OidcTokens(SecretValue("refresh"), null))
+        val expiresAt = Instant.fromEpochSeconds(1_796_000_000)
+        first.put(oidc, VaultSecret.OidcTokens(SecretValue("refresh"), null, expiresAt = expiresAt, needsReauthentication = true))
 
         val second = vault()
         assertEquals(Outcome.Success(Unit), second.unlock())
@@ -63,6 +65,9 @@ class KeystoreCredentialVaultTest {
         val tokens = second.get(oidc).getOrNull() as VaultSecret.OidcTokens
         assertEquals(SecretValue("refresh"), tokens.refreshToken)
         assertNull(tokens.idToken)
+        assertEquals(expiresAt, tokens.expiresAt)
+        assertNull(tokens.obtainedAt)
+        assertTrue(tokens.needsReauthentication)
         assertEquals(Outcome.Failure(KubeFailure.NotFound(null)), second.get(VaultRef("cluster/other/token")))
     }
 

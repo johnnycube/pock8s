@@ -30,6 +30,7 @@ import io.github.johnnycube.pock8s.domain.port.IdGenerator
 import io.github.johnnycube.pock8s.domain.port.IdentityConsentStore
 import io.github.johnnycube.pock8s.domain.port.IdentityRepository
 import io.github.johnnycube.pock8s.domain.port.KubeconfigReader
+import io.github.johnnycube.pock8s.domain.port.LoginBrowser
 import io.github.johnnycube.pock8s.domain.port.NavigationStateStore
 import io.github.johnnycube.pock8s.domain.port.OidcLogin
 import io.github.johnnycube.pock8s.domain.port.SecurityLog
@@ -230,6 +231,16 @@ class FakeOidcLogin : OidcLogin {
         logouts += identity
         sessionOf(identity).value = IdentitySession.LoggedOut
         return Outcome.Success(Unit)
+    }
+}
+
+/** Records the URLs it was asked to open; [result] decides whether the browser "opened". */
+class FakeLoginBrowser(var result: Outcome<Unit> = Outcome.Success(Unit)) : LoginBrowser {
+    val opened: MutableList<String> = mutableListOf()
+
+    override suspend fun open(authorizationUrl: String): Outcome<Unit> {
+        opened += authorizationUrl
+        return result
     }
 }
 
