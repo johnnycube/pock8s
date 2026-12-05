@@ -35,8 +35,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
@@ -48,6 +46,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import io.github.johnnycube.pock8s.domain.status.HealthState
+import io.github.johnnycube.pock8s.feature.detail.FoldMarker
 import io.github.johnnycube.pock8s.feature.detail.generated.Res
 import io.github.johnnycube.pock8s.feature.detail.generated.yaml_collapse_all
 import io.github.johnnycube.pock8s.feature.detail.generated.yaml_copy
@@ -59,6 +58,8 @@ import io.github.johnnycube.pock8s.feature.detail.generated.yaml_next
 import io.github.johnnycube.pock8s.feature.detail.generated.yaml_no_matches
 import io.github.johnnycube.pock8s.feature.detail.generated.yaml_previous
 import io.github.johnnycube.pock8s.feature.detail.generated.yaml_search
+import io.github.johnnycube.pock8s.ui.chips.IconAction
+import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
 import io.github.johnnycube.pock8s.ui.text.UntrustedString
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import org.jetbrains.compose.resources.stringResource
@@ -182,14 +183,8 @@ fun YamlViewer(
                 )
                 val previous = stringResource(Res.string.yaml_previous)
                 val next = stringResource(Res.string.yaml_next)
-                TextButton(
-                    onClick = { state.step(-1, matches.size) },
-                    modifier = Modifier.semantics { contentDescription = previous },
-                ) { Text("▲") }
-                TextButton(
-                    onClick = { state.step(1, matches.size) },
-                    modifier = Modifier.semantics { contentDescription = next },
-                ) { Text("▼") }
+                IconAction(Pock8sIcons.ChevronUp, previous, onClick = { state.step(-1, matches.size) })
+                IconAction(Pock8sIcons.ChevronDown, next, onClick = { state.step(1, matches.size) })
             }
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -214,11 +209,7 @@ fun YamlViewer(
                     number = line + 1,
                     digits = gutterDigits,
                     text = remember(document, line, styles, escape) { render(document.lines[line], styles, escape) },
-                    marker = when {
-                        foldEnd == null -> " "
-                        collapsed -> "▸"
-                        else -> "▾"
-                    },
+                    fold = if (foldEnd == null) null else collapsed,
                     folded = if (collapsed && foldEnd != null) stringResource(Res.string.yaml_folded, foldEnd - line) else null,
                     background = if (line == currentLine) highlight else Color.Transparent,
                     style = lineStyle,
@@ -235,7 +226,7 @@ private fun YamlLineRow(
     number: Int,
     digits: Int,
     text: AnnotatedString,
-    marker: String,
+    fold: Boolean?,
     folded: String?,
     background: Color,
     style: TextStyle,
@@ -258,7 +249,7 @@ private fun YamlLineRow(
             color = gutter,
             textAlign = TextAlign.End,
         )
-        Text(marker, style = style, color = gutter)
+        FoldMarker(fold, style, gutter)
         Text(
             if (folded == null) text else text + AnnotatedString("  $folded"),
             modifier = Modifier.weight(1f),
@@ -269,7 +260,7 @@ private fun YamlLineRow(
 
 /**
  * Highlights one line from its tokens. Each span goes through [UntrustedString], so control, bidi and zero-width
- * characters show as `⟨U+XXXX⟩` in [escape] style, as everywhere else in the app; the line as a whole is isolated
+ * characters show as `‹U+XXXX›` in [escape] style, as everywhere else in the app; the line as a whole is isolated
  * (FSI ... PDI), so right-to-left text in it cannot reorder the gutter.
  */
 internal fun render(line: YamlLine, styles: Map<YamlTokenKind, SpanStyle>, escape: SpanStyle): AnnotatedString = buildAnnotatedString {
@@ -293,7 +284,7 @@ private fun AnnotatedString.Builder.appendUntrusted(raw: String, escape: SpanSty
     UntrustedString.of(raw, maxLength = MAX_LINE).segments.forEach { segment ->
         when (segment) {
             is UntrustedString.Segment.Plain -> append(segment.text)
-            is UntrustedString.Segment.Escaped -> withStyle(escape) { append("⟨${segment.label}⟩") }
+            is UntrustedString.Segment.Escaped -> withStyle(escape) { append("‹${segment.label}›") }
         }
     }
 }

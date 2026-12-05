@@ -11,12 +11,15 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -44,6 +47,7 @@ import io.github.johnnycube.pock8s.feature.resources.generated.header_status
 import io.github.johnnycube.pock8s.feature.resources.generated.sort_ascending
 import io.github.johnnycube.pock8s.feature.resources.generated.sort_descending
 import io.github.johnnycube.pock8s.feature.resources.generated.sort_not_sorted
+import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
 import io.github.johnnycube.pock8s.ui.status.StatusBadge
 import io.github.johnnycube.pock8s.ui.status.StatusGlyph
 import io.github.johnnycube.pock8s.ui.status.statusWord
@@ -169,11 +173,6 @@ private fun RowScope.HeaderCell(
     numeric: Boolean = false,
 ) {
     val active = sort.key == key
-    val arrow = when {
-        !active -> ""
-        sort.descending -> " ▼"
-        else -> " ▲"
-    }
     val state = stringResource(
         when {
             !active -> Res.string.sort_not_sorted
@@ -189,12 +188,26 @@ private fun RowScope.HeaderCell(
             .padding(horizontal = 6.dp),
         contentAlignment = if (numeric) Alignment.CenterEnd else Alignment.CenterStart,
     ) {
-        UntrustedText(
-            name + arrow,
-            style = MaterialTheme.typography.labelLarge,
-            color = if (active) Pock8sTheme.colors.accent else Pock8sTheme.colors.textMuted,
-        )
+        val color = if (active) Pock8sTheme.colors.accent else Pock8sTheme.colors.textMuted
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(2.dp, if (numeric) Alignment.End else Alignment.Start),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            UntrustedText(name, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.labelLarge, color = color)
+            // The state description already says the direction; the chevron shows it without relying on the colour.
+            if (active) SortDirectionIcon(sort.descending, contentDescription = null, tint = color)
+        }
     }
+}
+
+/**
+ * Up for ascending, down for descending. A vector, not a triangle character: the bundled fonts have none, and a system
+ * font's triangle differs per platform (BundledGlyphsTest in ui-kit).
+ */
+@Composable
+internal fun SortDirectionIcon(descending: Boolean, contentDescription: String?, tint: Color, modifier: Modifier = Modifier) {
+    Icon(if (descending) Pock8sIcons.ChevronDown else Pock8sIcons.ChevronUp, contentDescription, modifier.size(16.dp), tint)
 }
 
 /** One table row on wide windows. Same two targets and the same sheet as the phone row. */

@@ -27,7 +27,7 @@ private const val PDI = '⁩'
 
 /**
  * The one renderer for strings from a cluster or a file (decision 0001). The value is isolated with FSI…PDI so a
- * right-to-left name cannot reorder the row around it, invisible and control characters show as `⟨U+XXXX⟩` markers in
+ * right-to-left name cannot reorder the row around it, invisible and control characters show as `‹U+XXXX›` markers in
  * the accent tint, the length is capped with a visible count of what was cut, and the text is never a link.
  *
  * Screen readers and tests see the visible text without the isolation marks.
@@ -72,12 +72,12 @@ fun UntrustedText(
     )
 }
 
-private fun render(value: UntrustedString, escapeStyle: SpanStyle, omitted: String?): AnnotatedString = buildAnnotatedString {
+internal fun render(value: UntrustedString, escapeStyle: SpanStyle, omitted: String?): AnnotatedString = buildAnnotatedString {
     append(FSI)
     value.segments.forEach { segment ->
         when (segment) {
             is UntrustedString.Segment.Plain -> append(segment.text)
-            is UntrustedString.Segment.Escaped -> withStyle(escapeStyle) { append("⟨${segment.label}⟩") }
+            is UntrustedString.Segment.Escaped -> withStyle(escapeStyle) { append("‹${segment.label}›") }
         }
     }
     append(PDI)

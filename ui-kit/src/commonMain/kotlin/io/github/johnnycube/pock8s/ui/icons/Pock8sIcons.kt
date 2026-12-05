@@ -22,6 +22,7 @@ object Pock8sIcons {
     val Back: ImageVector by lazy { outline("back", "M15 5 L8 12 L15 19") }
     val ChevronRight: ImageVector by lazy { outline("chevron-right", "M9.5 5.5 L16 12 L9.5 18.5") }
     val ChevronDown: ImageVector by lazy { outline("chevron-down", "M6.5 9.5 L12 15 L17.5 9.5") }
+    val ChevronUp: ImageVector by lazy { outline("chevron-up", "M6.5 14.5 L12 9 L17.5 14.5") }
     val Star: ImageVector by lazy { outline("star", STAR) }
     val StarFilled: ImageVector by lazy { filled("star-filled", STAR) }
     val History: ImageVector by lazy { outline("history", "M4.6 13 A7.5 7.5 0 1 0 6.7 6.7", "M4.5 4.2 V8.4 H8.7", "M12 8 V12.2 L15 14") }

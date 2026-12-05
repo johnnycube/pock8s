@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -21,6 +22,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.PrimaryScrollableTabRow
@@ -436,7 +438,12 @@ private fun Toggle(text: String, open: Boolean, onToggle: () -> Unit) {
             .padding(top = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(if (open) "▾ " else "▸ ", color = Pock8sTheme.colors.accent)
+        Icon(
+            if (open) Pock8sIcons.ChevronDown else Pock8sIcons.ChevronRight,
+            contentDescription = null,
+            tint = Pock8sTheme.colors.accent,
+            modifier = Modifier.padding(end = 6.dp).size(18.dp),
+        )
         Text(text, style = MaterialTheme.typography.titleSmall, color = Pock8sTheme.colors.accent)
     }
 }
@@ -548,15 +555,7 @@ private fun TreeRow(line: TreeLine, collapsed: Boolean, toggle: (String) -> Unit
             .padding(start = (line.depth * 16).dp, top = 2.dp, bottom = 2.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Text(
-            when {
-                branch == null -> " "
-                collapsed -> "▸"
-                else -> "▾"
-            },
-            style = mono,
-            color = Pock8sTheme.colors.textMuted,
-        )
+        FoldMarker(if (branch == null) null else collapsed, mono, Pock8sTheme.colors.textMuted)
         UntrustedText(line.key, style = mono, color = Pock8sTheme.colors.accent)
         when (val value = line.value) {
             is TreeValue.Branch -> Text(

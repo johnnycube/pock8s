@@ -118,6 +118,10 @@ class DesignSystemScreenshotTest {
         }
     }
 
+    /**
+     * No right-to-left sample: the bundled fonts have no Hebrew or Arabic, so a system font would draw it and the golden
+     * would differ per OS. `UntrustedTextRenderTest` covers the isolation instead.
+     */
     @Test
     fun untrustedText() = ScreenshotMatrix.capture("untrusted-text", height = 300, sizes = listOf(ScreenshotSize.COMPACT)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -125,7 +129,6 @@ class DesignSystemScreenshotTest {
             UntrustedText("invoice‮txt.exe", style = Pock8sTheme.type.mono)
             UntrustedText("kube​system", style = Pock8sTheme.type.mono)
             UntrustedText("first\nsecond", style = Pock8sTheme.type.mono)
-            UntrustedText("שלום-api", style = Pock8sTheme.type.mono)
             UntrustedText("x".repeat(80), style = Pock8sTheme.type.mono, maxLength = 24)
         }
     }

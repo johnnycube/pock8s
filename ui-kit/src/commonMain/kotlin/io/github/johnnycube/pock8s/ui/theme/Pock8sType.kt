@@ -59,10 +59,15 @@ private fun style(family: FontFamily, size: TextUnit, line: TextUnit, weight: Fo
 
 /**
  * A compact scale for a dense tool: body at 15sp, steps of roughly a minor third, no display sizes beyond 28sp. All
- * sizes are in sp, so the system font scale applies everywhere.
+ * sizes are in sp, so the system font scale applies everywhere. The larger display and headline slots are capped at 28sp
+ * and still set: Material's defaults for them use the platform's default family, which differs per OS.
  */
 internal fun materialTypography(sans: FontFamily): Typography = Typography(
+    displayLarge = style(sans, 28.sp, 34.sp, FontWeight.SemiBold, (-0.2).sp),
+    displayMedium = style(sans, 28.sp, 34.sp, FontWeight.SemiBold, (-0.2).sp),
     displaySmall = style(sans, 28.sp, 34.sp, FontWeight.SemiBold, (-0.2).sp),
+    headlineLarge = style(sans, 24.sp, 30.sp, FontWeight.SemiBold),
+    headlineMedium = style(sans, 24.sp, 30.sp, FontWeight.SemiBold),
     headlineSmall = style(sans, 22.sp, 28.sp, FontWeight.SemiBold),
     titleLarge = style(sans, 20.sp, 26.sp, FontWeight.SemiBold),
     titleMedium = style(sans, 16.sp, 22.sp, FontWeight.SemiBold),

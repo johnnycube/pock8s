@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -63,6 +64,8 @@ import io.github.johnnycube.pock8s.feature.resources.generated.row_count_of
 import io.github.johnnycube.pock8s.feature.resources.generated.scope_all
 import io.github.johnnycube.pock8s.feature.resources.generated.scope_cluster
 import io.github.johnnycube.pock8s.feature.resources.generated.sort_age
+import io.github.johnnycube.pock8s.feature.resources.generated.sort_ascending
+import io.github.johnnycube.pock8s.feature.resources.generated.sort_descending
 import io.github.johnnycube.pock8s.feature.resources.generated.sort_health
 import io.github.johnnycube.pock8s.feature.resources.generated.sort_label
 import io.github.johnnycube.pock8s.feature.resources.generated.sort_name
@@ -261,7 +264,13 @@ private fun SortMenu(state: ResourceListState, onIntent: (ListIntent) -> Unit) {
     val keys = BuiltInSortKeys + state.columns.filter { it.priority == 0 }.map(::sortKeyOf).filter { it !in BuiltInSortKeys }
     Box {
         TextButton(onClick = { open = true }) {
-            Text(stringResource(Res.string.sort_label, sortName(state.sort.key)) + if (state.sort.descending) " ▼" else " ▲")
+            Text(stringResource(Res.string.sort_label, sortName(state.sort.key)))
+            SortDirectionIcon(
+                state.sort.descending,
+                contentDescription = stringResource(if (state.sort.descending) Res.string.sort_descending else Res.string.sort_ascending),
+                tint = LocalContentColor.current,
+                modifier = Modifier.padding(start = 4.dp),
+            )
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             keys.forEach { key ->

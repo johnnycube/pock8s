@@ -8,7 +8,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.ListPrefs
@@ -98,7 +97,7 @@ object ListFixtures {
     /** What the app puts in the pane; here a minimal stand-in, because features never depend on each other. */
     val stubDetail: DetailPane = { ref, _ ->
         Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(ref.label, style = MaterialTheme.typography.titleLarge.copy(fontFamily = FontFamily.Monospace))
+            Text(ref.label, style = MaterialTheme.typography.titleLarge.copy(fontFamily = Pock8sTheme.type.mono.fontFamily))
             Text("Detail pane (filled by the detail feature in the app)", color = Pock8sTheme.colors.textMuted)
         }
     }

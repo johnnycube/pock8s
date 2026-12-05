@@ -6,12 +6,15 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.InputChip
+import androidx.compose.material3.InputChipDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -36,6 +39,7 @@ import io.github.johnnycube.pock8s.feature.resources.generated.filter_route_chip
 import io.github.johnnycube.pock8s.feature.resources.generated.filter_text_chip
 import io.github.johnnycube.pock8s.feature.resources.generated.filter_text_chip_inverse
 import io.github.johnnycube.pock8s.feature.resources.generated.filter_warnings
+import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
 import org.jetbrains.compose.resources.stringResource
 
@@ -104,7 +108,7 @@ private fun RemovableChip(label: String, onRemove: () -> Unit) {
         selected = true,
         onClick = onRemove,
         label = { UntrustedText(label) },
-        trailingIcon = { Text("✕") },
+        trailingIcon = { Icon(Pock8sIcons.Close, contentDescription = null, modifier = Modifier.size(InputChipDefaults.IconSize)) },
         modifier = Modifier.semantics { contentDescription = description },
     )
 }

@@ -6,7 +6,7 @@ package io.github.johnnycube.pock8s.ui.text
  * Cluster strings are untrusted (decision 0001): a pod named with a right-to-left override can make `exe.txt` read as
  * `txt.exe`, a zero-width space can make two different namespaces look identical, and a control character can break a
  * row. So every such string goes through this one place: characters that change direction, hide, or control the
- * terminal are replaced by a visible `⟨U+XXXX⟩` marker instead of being applied, and the length is capped with a count
+ * terminal are replaced by a visible `‹U+XXXX›` marker instead of being applied, and the length is capped with a count
  * of what was cut. Nothing here interprets the text, and it is never turned into a link.
  */
 class UntrustedString private constructor(
@@ -30,7 +30,7 @@ class UntrustedString private constructor(
         get() = segments.joinToString("") { segment ->
             when (segment) {
                 is Segment.Plain -> segment.text
-                is Segment.Escaped -> "⟨${segment.label}⟩"
+                is Segment.Escaped -> "‹${segment.label}›"
             }
         }
 

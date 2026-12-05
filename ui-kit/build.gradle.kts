@@ -58,6 +58,21 @@ kotlin {
     }
 }
 
+/** Passes the repository root to the glyph guard; the absolute path is internal, so it stays out of the cache key. */
+class RootDirArgument(@get:Internal val rootDir: File) : CommandLineArgumentProvider {
+    override fun asArguments(): List<String> = listOf("-Dpock8s.rootDir=${rootDir.absolutePath}")
+}
+
+// BundledGlyphsTest checks every character of ui-kit and the feature modules against the bundled fonts, and every UI
+// source set, tests included, for generic font families. Those sources are inputs, so a change in any of them reruns
+// the test instead of reusing a cached pass.
+tasks.withType<Test>().matching { it.name == "desktopTest" }.configureEach {
+    inputs.files(fileTree(rootDir) { include("ui-kit/src/**", "ui-testing/src/**", "feature-*/src/**") })
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+        .withPropertyName("uiSources")
+    jvmArgumentProviders += RootDirArgument(rootDir)
+}
+
 compose.resources {
     // Feature modules use the shared strings (status words, environment names, picker labels) through ui-kit's API,
     // never through this generated class, so it stays internal.

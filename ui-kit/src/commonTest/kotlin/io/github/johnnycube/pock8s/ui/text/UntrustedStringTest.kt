@@ -21,7 +21,7 @@ class UntrustedStringTest {
         // "Trojan source": a right-to-left override would make `exe.txt` render as `txt.exe`.
         val text = UntrustedString.of("invoice‮txt.exe")
         assertEquals(listOf(Segment.Plain("invoice"), Segment.Escaped(0x202E), Segment.Plain("txt.exe")), text.segments)
-        assertEquals("invoice⟨U+202E⟩txt.exe", text.visibleText)
+        assertEquals("invoice‹U+202E›txt.exe", text.visibleText)
         assertTrue(text.hasEscapes)
     }
 
@@ -65,7 +65,7 @@ class UntrustedStringTest {
         // U+E0041 is TAG LATIN CAPITAL LETTER A, invisible in most fonts.
         val tag = "ok\uDB40\uDC41"
         assertEquals(listOf(Segment.Plain("ok"), Segment.Escaped(0xE0041)), UntrustedString.of(tag).segments)
-        assertEquals("ok⟨U+E0041⟩", UntrustedString.of(tag).visibleText)
+        assertEquals("ok‹U+E0041›", UntrustedString.of(tag).visibleText)
     }
 
     @Test
