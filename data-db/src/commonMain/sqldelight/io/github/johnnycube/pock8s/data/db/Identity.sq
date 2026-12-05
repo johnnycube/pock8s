@@ -1,0 +1,56 @@
+-- OIDC identity settings without tokens. Tokens and the client secret live in the vault under refs of the identity.
+
+CREATE TABLE identity (
+    id TEXT NOT NULL PRIMARY KEY CHECK (length(id) > 0),
+    issuer TEXT NOT NULL CHECK (length(issuer) > 0),
+    client_id TEXT NOT NULL CHECK (length(client_id) > 0),
+    -- Space separated, as OAuth writes them. Scope tokens never contain a space.
+    scopes TEXT NOT NULL,
+    redirect TEXT NOT NULL CHECK (redirect IN ('APP_LINK', 'LOOPBACK')),
+    origin TEXT NOT NULL CHECK (origin IN ('LOGIN', 'IMPORTED_TOKENS')),
+    has_client_secret INTEGER NOT NULL CHECK (has_client_secret IN (0, 1))
+);
+
+-- The server allow-list of an identity (owner decision: consent per new server). One binding per origin.
+CREATE TABLE identity_server_binding (
+    identity_id TEXT NOT NULL REFERENCES identity (id) ON DELETE CASCADE,
+    -- An identity sends tokens, and credentials never travel over http.
+    scheme TEXT NOT NULL CHECK (scheme = 'HTTPS'),
+    host TEXT NOT NULL CHECK (length(host) > 0),
+    port INTEGER NOT NULL CHECK (port BETWEEN 1 AND 65535),
+    ca_sha256 TEXT CHECK (ca_sha256 IS NULL OR (length(ca_sha256) = 64 AND ca_sha256 NOT GLOB '*[^0-9a-f]*')),
+    PRIMARY KEY (identity_id, scheme, host, port)
+);
+
+selectAll:
+SELECT * FROM identity ORDER BY issuer, client_id, id;
+
+selectById:
+SELECT * FROM identity WHERE id = ?;
+
+upsert:
+INSERT INTO identity (id, issuer, client_id, scopes, redirect, origin, has_client_secret)
+VALUES (?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT (id) DO UPDATE SET
+    issuer = excluded.issuer,
+    client_id = excluded.client_id,
+    scopes = excluded.scopes,
+    redirect = excluded.redirect,
+    origin = excluded.origin,
+    has_client_secret = excluded.has_client_secret;
+
+deleteById:
+DELETE FROM identity WHERE id = ?;
+
+selectBindings:
+SELECT scheme, host, port, ca_sha256 FROM identity_server_binding WHERE identity_id = ? ORDER BY host, port;
+
+upsertBinding:
+INSERT INTO identity_server_binding (identity_id, scheme, host, port, ca_sha256) VALUES (?, ?, ?, ?, ?)
+ON CONFLICT (identity_id, scheme, host, port) DO UPDATE SET ca_sha256 = excluded.ca_sha256;
+
+deleteBinding:
+DELETE FROM identity_server_binding WHERE identity_id = ? AND scheme = ? AND host = ? AND port = ?;
+
+deleteBindings:
+DELETE FROM identity_server_binding WHERE identity_id = ?;
