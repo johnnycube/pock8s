@@ -36,13 +36,15 @@ class PreviewKubeconfig(
         }
         val existing = clusters.observeAll().first()
         val taken = existing.map { it.name.lowercase() }.toMutableSet()
+        // The dock and the rail tell clusters apart by their code, so suggestions never repeat one.
+        val takenCodes = existing.map { it.profile.code }.toMutableSet()
         val knownIdentities = identities.observeAll().first().filter { it.origin == IdentityOrigin.LOGIN }
         val candidates = preview.contexts.mapIndexed { index, context ->
             val name = uniqueName(context.contextName, taken).also { taken += it.lowercase() }
             ImportCandidate(
                 context = context,
                 suggestedName = name,
-                suggestedCode = ClusterProfile.defaultCode(name),
+                suggestedCode = uniqueCode(ClusterProfile.defaultCode(name), takenCodes).also { takenCodes += it },
                 suggestedEnvironment = Environment.suggestFor(context.contextName),
                 blockers = blockersOf(context),
                 requiredOptIns = optInsFor(context),
@@ -70,6 +72,13 @@ class PreviewKubeconfig(
         return IdentityReuse(existing?.id, mates, using)
     }
 
+    /** `CTX`, then `CTX2` to `CTX9`; codes have at most four characters, so a longer stem gives up its last one. */
+    private fun uniqueCode(base: String, taken: Set<String>): String {
+        if (base !in taken) return base
+        val stem = base.take(MAX_CODE_LENGTH - 1)
+        return (2..9).map { "$stem$it" }.firstOrNull { it !in taken } ?: base
+    }
+
     private fun uniqueName(base: String, taken: Set<String>): String {
         val name = base.trim().ifEmpty { "cluster" }
         if (name.lowercase() !in taken) return name
@@ -77,5 +86,8 @@ class PreviewKubeconfig(
         while ("$name-$suffix".lowercase() in taken) suffix++
         return "$name-$suffix"
     }
-}
 
+    private companion object {
+        const val MAX_CODE_LENGTH = 4
+    }
+}

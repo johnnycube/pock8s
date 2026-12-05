@@ -82,7 +82,10 @@ data class AddClusterState(
     val result: List<ResultRow> = emptyList(),
     /** Contexts of the file that were deselected or blocked, for the result's summary. */
     val dropped: Int = 0,
-)
+) {
+    /** True on the steps where system Back goes to the previous step; on the first step and the result it leaves. */
+    val backStaysInFlow: Boolean get() = step == AddStep.PASTE || step == AddStep.MANUAL || step == AddStep.REVIEW
+}
 
 sealed interface AddClusterIntent {
     data class Choose(val source: SourceKind) : AddClusterIntent

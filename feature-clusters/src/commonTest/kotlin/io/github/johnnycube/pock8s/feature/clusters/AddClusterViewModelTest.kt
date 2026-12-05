@@ -292,9 +292,56 @@ class AddClusterViewModelTest {
         viewModel.onIntent(AddClusterIntent.SubmitPaste)
         assertEquals(AddStep.REVIEW, viewModel.state.value.step)
         assertEquals("apiVersion: v1\nkind: Config\n", harness.reader.reads.single().content.reveal())
+    }
+
+    @Test
+    fun `back from the review returns to the paste with the text and the choices kept`() = addTest { harness, viewModel ->
+        harness.file(Fixtures.tokenContext("lab"))
+        val text = "apiVersion: v1\nkind: Config\n"
+        viewModel.onIntent(AddClusterIntent.Choose(SourceKind.PASTE))
+        viewModel.onIntent(AddClusterIntent.Paste(text))
+        viewModel.onIntent(AddClusterIntent.SubmitPaste)
+        viewModel.onIntent(AddClusterIntent.Rename("lab", "my-lab"))
+        assertTrue(viewModel.state.value.backStaysInFlow)
+
         viewModel.onIntent(AddClusterIntent.Back)
+
         assertEquals(AddStep.PASTE, viewModel.state.value.step)
         assertNull(viewModel.state.value.review)
+        assertEquals(text, viewModel.state.value.paste.text.toSecret().reveal())
+        assertEquals(listOf(SourceKind.PASTE), listOfNotNull(viewModel.state.value.source))
+        viewModel.onIntent(AddClusterIntent.SubmitPaste)
+        assertEquals("my-lab", viewModel.row("lab").choice.name)
+    }
+
+    @Test
+    fun `a changed paste does not inherit the choices made for the previous one`() = addTest { harness, viewModel ->
+        harness.file(Fixtures.tokenContext("lab"))
+        viewModel.onIntent(AddClusterIntent.Choose(SourceKind.PASTE))
+        viewModel.onIntent(AddClusterIntent.Paste("apiVersion: v1\n"))
+        viewModel.onIntent(AddClusterIntent.SubmitPaste)
+        val suggested = viewModel.row("lab").choice.environment
+        val other = Environment.entries.first { it != suggested }
+        viewModel.onIntent(AddClusterIntent.SetEnvironment("lab", other))
+        viewModel.onIntent(AddClusterIntent.Back)
+        viewModel.onIntent(AddClusterIntent.Paste("apiVersion: v1\nkind: Config\n"))
+        viewModel.onIntent(AddClusterIntent.SubmitPaste)
+        assertEquals(suggested, viewModel.row("lab").choice.environment)
+    }
+
+    @Test
+    fun `back from a file review returns to the sources and back there leaves the flow`() = addTest(
+        ClustersHarness(root = Route.ImportCluster),
+    ) { harness, viewModel ->
+        harness.file(Fixtures.tokenContext("lab"))
+        assertFalse(viewModel.state.value.backStaysInFlow)
+        viewModel.load()
+        assertTrue(viewModel.state.value.backStaysInFlow)
+        viewModel.onIntent(AddClusterIntent.Back)
+        assertEquals(AddStep.CHOOSE, viewModel.state.value.step)
+        assertFalse(viewModel.state.value.backStaysInFlow)
+        viewModel.onIntent(AddClusterIntent.Back)
+        assertEquals(Route.Home, harness.navigator.stack.value.top)
     }
 
     @Test

@@ -11,6 +11,7 @@ import io.github.johnnycube.pock8s.feature.clusters.resources.Res
 import io.github.johnnycube.pock8s.feature.clusters.resources.notice_too_large
 import io.github.johnnycube.pock8s.feature.clusters.resources.paste_empty
 import io.github.johnnycube.pock8s.feature.clusters.resources.paste_hint
+import io.github.johnnycube.pock8s.feature.clusters.resources.paste_hint_one
 import io.github.johnnycube.pock8s.feature.clusters.resources.paste_label
 import io.github.johnnycube.pock8s.feature.clusters.resources.paste_review
 import io.github.johnnycube.pock8s.feature.clusters.resources.source_paste_body
@@ -28,11 +29,11 @@ internal fun PasteStep(paste: PasteState, busy: Boolean, onIntent: (AddClusterIn
         tag = AddTags.PASTE_FIELD,
         singleLine = false,
         error = if (paste.tooLarge) stringResource(Res.string.notice_too_large) else null,
-        hint = if (paste.text.isEmpty) stringResource(Res.string.paste_empty) else stringResource(
-            Res.string.paste_hint,
-            paste.lines,
-            paste.text.value.length,
-        ),
+        hint = when {
+            paste.text.isEmpty -> stringResource(Res.string.paste_empty)
+            paste.lines == 1 -> stringResource(Res.string.paste_hint_one, paste.text.value.length)
+            else -> stringResource(Res.string.paste_hint, paste.lines, paste.text.value.length)
+        },
     )
     PrimaryButton(
         stringResource(Res.string.paste_review),

@@ -15,6 +15,8 @@ import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.BinaryBitmap
 import com.google.zxing.DecodeHintType
@@ -69,7 +71,13 @@ class QrScanActivity : ComponentActivity() {
         val hint = TextView(this).apply {
             setText(R.string.qr_scan_hint)
             setTextColor(0xFFFFFFFF.toInt())
-            setPadding(PADDING, PADDING, PADDING, PADDING)
+            setBackgroundColor(HINT_BACKGROUND)
+        }
+        // Windows are edge to edge: keep the hint clear of the status bar and the camera cutout.
+        ViewCompat.setOnApplyWindowInsetsListener(hint) { view, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+            view.setPadding(bars.left + PADDING, bars.top + PADDING, bars.right + PADDING, PADDING)
+            insets
         }
         setContentView(
             FrameLayout(this).apply {
@@ -133,6 +141,7 @@ class QrScanActivity : ComponentActivity() {
         const val RESULT_CAMERA_DENIED = RESULT_FIRST_USER + 1
         const val RESULT_NO_CAMERA = RESULT_FIRST_USER + 2
         private const val PADDING = 48
+        private const val HINT_BACKGROUND = 0x99000000.toInt()
         private val HINTS = mapOf(
             DecodeHintType.POSSIBLE_FORMATS to listOf(BarcodeFormat.QR_CODE),
             DecodeHintType.TRY_HARDER to true,

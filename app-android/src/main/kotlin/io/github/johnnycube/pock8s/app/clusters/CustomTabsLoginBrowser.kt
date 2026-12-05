@@ -23,7 +23,9 @@ import kotlinx.coroutines.withContext
 class CustomTabsLoginBrowser(private val application: Application, private val activities: ForegroundActivities) : LoginBrowser {
     override suspend fun open(authorizationUrl: String): Outcome<Unit> = withContext(Dispatchers.Main) {
         val uri = Uri.parse(authorizationUrl)
-        if (!isAllowedLoginPage(uri.scheme, uri.host)) return@withContext Outcome.Failure(KubeFailure.Unexpected("The login page is not https"))
+        if (!isAllowedLoginPage(uri.scheme, uri.host)) {
+            return@withContext Outcome.Failure(KubeFailure.Unexpected("The login page is not https"))
+        }
         val tab = CustomTabsIntent.Builder()
             .setShowTitle(true)
             .setUrlBarHidingEnabled(false)

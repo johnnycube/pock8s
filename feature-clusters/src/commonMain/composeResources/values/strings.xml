@@ -70,6 +70,7 @@
     <string name="paste_title">Paste a kubeconfig</string>
     <string name="paste_label">Kubeconfig</string>
     <string name="paste_hint">Hidden. %1$d lines, %2$d characters.</string>
+    <string name="paste_hint_one">Hidden. 1 line, %1$d characters.</string>
     <string name="paste_empty">Paste the whole file, including users and clusters.</string>
     <string name="paste_review">Review</string>
 

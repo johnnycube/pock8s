@@ -109,6 +109,8 @@ class AddClusterViewModel(
             is AddClusterIntent.Paste -> {
                 val tooLarge = intent.text.length > KubeconfigLimits.MAX_CHARS
                 val text = SecretText(intent.text.take(KubeconfigLimits.MAX_CHARS))
+                // Choices belong to the text they were made for: another kubeconfig starts from the suggestions again.
+                if (text.value != model.value.paste.text.value) clearChoices()
                 update { it.copy(paste = PasteState(text, tooLarge), notice = null) }
             }
             AddClusterIntent.SubmitPaste -> {
@@ -167,6 +169,7 @@ class AddClusterViewModel(
             // The picker runs in this ViewModel's scope, so a rotation while it is open does not lose the result.
             SourceKind.FILE, SourceKind.QR -> {
                 if (model.value.busy) return
+                clearChoices()
                 update { it.copy(notice = null) }
                 viewModelScope.launch {
                     val result = if (source == SourceKind.FILE) pickers.pickFile() else pickers.scanQr()
@@ -214,7 +217,7 @@ class AddClusterViewModel(
                         val name = candidate.context.contextName
                         name to (ContextChoice.fromSaved(savedState.get<List<String>>(choiceKey(name))) ?: ContextChoice.default(candidate))
                     }
-                    update { it.copy(busy = false, review = review, choices = choices, paste = PasteState()) }
+                    update { it.copy(busy = false, review = review, choices = choices) }
                     setStep(AddStep.REVIEW, source)
                 }
             }
@@ -286,15 +289,24 @@ class AddClusterViewModel(
         setStep(AddStep.DONE, model.value.source)
     }
 
+    /**
+     * One step back without losing the draft: the pasted text, the manual form and, for an unchanged paste, the review's
+     * choices stay. A file or QR review goes back to the sources and its choices go with it. The first step and the
+     * result leave the flow; going back from the result would offer to import the same clusters twice.
+     */
     private fun back() {
         when (model.value.step) {
             AddStep.CHOOSE -> leave()
             AddStep.PASTE, AddStep.MANUAL -> setStep(AddStep.CHOOSE, null)
             AddStep.REVIEW -> {
-                val source = model.value.source
+                val pasted = model.value.source == SourceKind.PASTE
                 update { it.copy(review = null, choices = emptyMap(), notice = null) }
-                clearChoices()
-                setStep(if (source == SourceKind.PASTE) AddStep.PASTE else AddStep.CHOOSE, source.takeIf { it == SourceKind.PASTE })
+                if (pasted) {
+                    setStep(AddStep.PASTE, SourceKind.PASTE)
+                } else {
+                    clearChoices()
+                    setStep(AddStep.CHOOSE, null)
+                }
             }
             AddStep.DONE -> leave()
         }

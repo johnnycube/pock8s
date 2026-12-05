@@ -24,6 +24,7 @@ import io.github.johnnycube.pock8s.feature.clusters.ClusterListRoute
 import io.github.johnnycube.pock8s.feature.clusters.ClusterLoginRoute
 import io.github.johnnycube.pock8s.feature.clusters.ClusterSettingsRoute
 import io.github.johnnycube.pock8s.feature.clusters.ServerTrustRoute
+import io.github.johnnycube.pock8s.feature.clusters.add.AddClusterIntent
 import io.github.johnnycube.pock8s.feature.clusters.add.AddClusterViewModel
 import io.github.johnnycube.pock8s.feature.clusters.list.ClusterListViewModel
 import io.github.johnnycube.pock8s.feature.clusters.login.ClusterLoginViewModel
@@ -157,9 +158,17 @@ private fun RouteContent(route: Route, graph: AppGraph, shell: ShellViewModel, s
             }
             EventsRoute(events)
         }
-        Route.ImportCluster -> AddClusterRoute(
-            viewModel { AddClusterViewModel(createSavedStateHandle(), graph.clustersUseCases, shell.navigator, graph.kubeconfigPickers) },
-        )
+        Route.ImportCluster -> {
+            val add = viewModel {
+                AddClusterViewModel(createSavedStateHandle(), graph.clustersUseCases, shell.navigator, graph.kubeconfigPickers)
+            }
+            val addState by add.state.collectAsStateWithLifecycle()
+            // Composed after the shell's handler, so it wins while enabled: Back steps through the flow, and on the
+            // first step and the result the shell's handler leaves it. An open palette or picker closes first.
+            val overlay = state.palette != null || state.picker != null
+            BackHandler(enabled = addState.backStaysInFlow && !overlay) { add.onIntent(AddClusterIntent.Back) }
+            AddClusterRoute(add)
+        }
         Route.Clusters -> ClusterListRoute(
             viewModel { ClusterListViewModel(graph.clustersUseCases, shell.navigator) },
             onBack = { shell.back() },

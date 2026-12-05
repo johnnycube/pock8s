@@ -231,6 +231,7 @@ class KeystoreCredentialVault internal constructor(
             expiresAt = secret.expiresAt?.epochSeconds?.toString(),
             obtainedAt = secret.obtainedAt?.epochSeconds?.toString(),
             needsReauthentication = secret.needsReauthentication,
+            account = secret.account,
         )
         is VaultSecret.ClientCertificate -> {
             val chain = PemKeys.certificates(secret.certificatePem)
@@ -252,6 +253,7 @@ class KeystoreCredentialVault internal constructor(
             expiresAt = stored.expiresAt?.toLongOrNull()?.let(Instant::fromEpochSeconds),
             obtainedAt = stored.obtainedAt?.toLongOrNull()?.let(Instant::fromEpochSeconds),
             needsReauthentication = stored.needsReauthentication,
+            account = stored.account,
         )
         // The private key never leaves the Keystore; clientIdentity() is the way to use it.
         is StoredSecret.ClientCertificate -> VaultSecret.ClientCertificate(stored.certificatePem, SecretValue(""))

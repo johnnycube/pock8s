@@ -11,7 +11,7 @@ internal sealed interface StoredSecret {
 
     /**
      * Times are epoch seconds as decimal text. Entries written before the session fields existed hold only the two
-     * tokens; they decode with the other fields null.
+     * tokens; they decode with the other fields null. Entries written before [account] existed decode with it null.
      */
     class OidcTokens(
         val refreshToken: String?,
@@ -20,6 +20,7 @@ internal sealed interface StoredSecret {
         val expiresAt: String? = null,
         val obtainedAt: String? = null,
         val needsReauthentication: Boolean = false,
+        val account: String? = null,
     ) : StoredSecret
 
     class ClientSecret(val value: String) : StoredSecret
@@ -47,6 +48,7 @@ internal object SecretCodec {
                 secret.expiresAt,
                 secret.obtainedAt,
                 if (secret.needsReauthentication) REAUTHENTICATE else null,
+                secret.account,
             )
             is StoredSecret.ClientSecret -> CLIENT_SECRET to listOf(secret.value)
         }
@@ -86,7 +88,11 @@ internal object SecretCodec {
                 if (!hasMore()) {
                     StoredSecret.OidcTokens(refresh, id)
                 } else {
-                    StoredSecret.OidcTokens(refresh, id, field(), field(), field(), field() == REAUTHENTICATE)
+                    val access = field()
+                    val expires = field()
+                    val obtained = field()
+                    val reauthenticate = field() == REAUTHENTICATE
+                    StoredSecret.OidcTokens(refresh, id, access, expires, obtained, reauthenticate, if (hasMore()) field() else null)
                 }
             }
             CLIENT_SECRET -> StoredSecret.ClientSecret(requireNotNull(field()))
