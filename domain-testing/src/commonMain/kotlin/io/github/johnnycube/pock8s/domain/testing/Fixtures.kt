@@ -201,7 +201,9 @@ object Fixtures {
         content = fields(
             "metadata" to fields(
                 "name" to text(name),
-                "annotations" to fields("kubectl.kubernetes.io/last-applied-configuration" to text("{\"data\":{\"password\":\"aHVudGVyMg==\"}}")),
+                "annotations" to fields(
+                    "kubectl.kubernetes.io/last-applied-configuration" to text("{\"data\":{\"password\":\"aHVudGVyMg==\"}}"),
+                ),
                 "managedFields" to FieldNode.Items(emptyList()),
             ),
             "type" to text("Opaque"),
@@ -252,7 +254,13 @@ object Fixtures {
         server = server,
         serverAddress = (ServerAddress.parse(server) as? ServerAddress.Parsed.Valid)?.address,
         tls = TlsPreview(TlsPreviewMode.SYSTEM_ROOTS),
-        auth = AuthPreview.Oidc(issuer, issuer.substringAfter("://").substringBefore('/'), clientId, listOf("openid", "email"), embeddedTokens),
+        auth = AuthPreview.Oidc(
+            issuer,
+            issuer.substringAfter("://").substringBefore('/'),
+            clientId,
+            listOf("openid", "email"),
+            embeddedTokens,
+        ),
         credential = if (embeddedTokens) {
             ImportedCredential.Oidc(clientSecret = null, refreshToken = SecretValue("refresh-$name"), idToken = SecretValue("id-$name"))
         } else {

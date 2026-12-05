@@ -1,0 +1,92 @@
+package io.github.johnnycube.pock8s.domain.usecase.browse
+
+import io.github.johnnycube.pock8s.domain.model.BrowseContext
+import io.github.johnnycube.pock8s.domain.model.ContextChange
+import io.github.johnnycube.pock8s.domain.model.DetailTab
+import io.github.johnnycube.pock8s.domain.model.GroupKind
+import io.github.johnnycube.pock8s.domain.model.KindCatalog
+import io.github.johnnycube.pock8s.domain.model.ListFilter
+import io.github.johnnycube.pock8s.domain.model.NamespaceScope
+import io.github.johnnycube.pock8s.domain.model.NavTarget
+import io.github.johnnycube.pock8s.domain.model.ObjectRef
+import io.github.johnnycube.pock8s.domain.palette.PaletteVerb
+import io.github.johnnycube.pock8s.domain.testing.Fixtures
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+
+class ResolvePaletteCommandTest {
+    private val lab = Fixtures.cluster(id = "lab", name = "homelab", code = "LAB")
+    private val prod = Fixtures.cluster(id = "prod", name = "prod-eu", code = "PRD")
+    private val context = PaletteContext(
+        browse = BrowseContext(
+            lab,
+            NamespaceScope.Named("shop"),
+            GroupKind.POD,
+            previousCluster = prod.id,
+            previousNamespace = NamespaceScope.All,
+        ),
+        catalog = Fixtures.catalog,
+        clusters = listOf(lab, prod),
+    )
+    private val resolve = ResolvePaletteCommand()
+
+    @Test
+    fun kindAliasesResolveThroughDiscovery() {
+        assertEquals(PaletteResolution.ChangeContext(ContextChange(kind = GroupKind.DEPLOYMENT)), resolve("deploy", context))
+        assertEquals(PaletteResolution.ChangeContext(ContextChange(kind = Fixtures.widgets.groupKind)), resolve("wd", context))
+        assertEquals(
+            PaletteResolution.ChangeContext(
+                ContextChange(cluster = prod.id, namespace = NamespaceScope.All, kind = GroupKind.POD),
+                ListFilter.Text("crash"),
+            ),
+            resolve("po -A @PRD /crash", context),
+        )
+    }
+
+    @Test
+    fun coreWinsAndOtherClashesAreAskedNotGuessed() {
+        val withPotatoes = context.copy(catalog = KindCatalog(Fixtures.catalog.types + Fixtures.potatoes))
+        assertEquals(PaletteResolution.ChangeContext(ContextChange(kind = GroupKind.POD)), resolve("po", withPotatoes))
+        val gadgets = Fixtures.widgets.copy(gvk = Fixtures.gvk("other.example.org", "v1", "Widget"))
+        val clash = context.copy(catalog = KindCatalog(Fixtures.catalog.types + gadgets))
+        assertEquals(PaletteResolution.ChooseKind("wd", listOf("widgets.example.com", "widgets.other.example.org")), resolve("wd", clash))
+    }
+
+    @Test
+    fun contextAndNamespaceSwitches() {
+        assertEquals(PaletteResolution.OpenPicker(Picker.CLUSTER), resolve("ctx", context))
+        assertEquals(PaletteResolution.ChangeContext(ContextChange(cluster = prod.id)), resolve("ctx -", context))
+        assertEquals(PaletteResolution.ChangeContext(ContextChange(cluster = prod.id)), resolve("ctx prod-eu", context))
+        assertIs<PaletteResolution.Invalid>(resolve("ctx nope", context))
+        assertEquals(PaletteResolution.ChangeContext(ContextChange(namespace = NamespaceScope.All)), resolve("ns -", context))
+        assertEquals(
+            PaletteResolution.ChangeContext(ContextChange(namespace = NamespaceScope.Named("payments"))),
+            resolve("ns payments", context),
+        )
+        assertEquals(PaletteResolution.OpenPicker(Picker.NAMESPACE), resolve("ns", context))
+        assertEquals(PaletteResolution.ApplyFilter(ListFilter.Label("app=api")), resolve("/-l app=api", context))
+    }
+
+    @Test
+    fun writesAreUnavailableInThisReleaseAndViewsNeedASelection() {
+        assertEquals(PaletteResolution.NotAvailable(PaletteVerb.DELETE, Unavailable.READ_ONLY_RELEASE), resolve("delete", context))
+        assertEquals(PaletteResolution.NotAvailable(PaletteVerb.SCALE, Unavailable.READ_ONLY_RELEASE), resolve("scale 3", context))
+        assertEquals(PaletteResolution.NotAvailable(PaletteVerb.LOGS, Unavailable.LATER_MILESTONE), resolve("logs", context))
+        assertEquals(PaletteResolution.NotAvailable(PaletteVerb.YAML, Unavailable.NEEDS_SELECTION), resolve("yaml", context))
+        val selected = ObjectRef(GroupKind.POD, "shop", "api-1")
+        assertEquals(
+            PaletteResolution.Navigate(NavTarget.Detail(lab.id, selected, DetailTab.YAML)),
+            resolve("yaml", context.copy(selection = selected)),
+        )
+    }
+
+    @Test
+    fun destinationsSearchAndEmptyInput() {
+        assertEquals(PaletteResolution.Navigate(NavTarget.Home), resolve("home", context))
+        assertEquals(PaletteResolution.Empty, resolve("  ", context))
+        assertEquals(PaletteResolution.Search("api-gateway"), resolve("api-gateway", context))
+        // Without discovery no word is a kind, so it is a search rather than an error.
+        assertEquals(PaletteResolution.Search("deploy"), resolve("deploy", context.copy(catalog = null)))
+    }
+}

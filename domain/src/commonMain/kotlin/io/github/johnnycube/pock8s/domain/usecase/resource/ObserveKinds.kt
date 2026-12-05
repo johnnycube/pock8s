@@ -31,11 +31,12 @@ class ObserveKinds(private val sessions: ClusterSessions) {
                     is DiscoveryState.Failed -> emit(KindsState.Failed(discovery.failure))
                     is DiscoveryState.Ready -> {
                         val candidates = discovery.catalog.preferred.filter { it.canList }
-                        val rules = (namespace as? NamespaceScope.Named)?.let { rulesOrNull { session.access.rules(it.name) } }
-                        val restricted = if (rules == null || namespace !is NamespaceScope.Named) {
+                        val named = namespace as? NamespaceScope.Named
+                        val rules = named?.let { rulesOrNull { session.access.rules(it.name) } }
+                        val restricted = if (named == null || rules == null) {
                             emptyList()
                         } else {
-                            candidates.filter { rules.check(AccessQuery("list", it.group, it.plural), namespace.name) is AccessAnswer.Denied }
+                            candidates.filter { rules.check(AccessQuery("list", it.group, it.plural), named.name) is AccessAnswer.Denied }
                         }
                         emit(
                             KindsState.Ready(

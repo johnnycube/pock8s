@@ -72,14 +72,19 @@ class ClusterModelTest {
     @Test
     fun tlsModeMustFitTheScheme() {
         val mismatch = Fixtures.endpoint("http://pi.local:8080", TlsMode.Verified(TrustRoots.System))
-        assertTrue(ClusterViolation.SCHEME_MISMATCH in ClusterRules.violations(Fixtures.cluster(endpoint = mismatch, auth = AuthRef.Anonymous)))
+        assertTrue(
+            ClusterViolation.SCHEME_MISMATCH in ClusterRules.violations(Fixtures.cluster(endpoint = mismatch, auth = AuthRef.Anonymous)),
+        )
         val httpsAsPlain = Fixtures.endpoint("https://a.example", TlsMode.PlainHttp(acknowledged))
         assertTrue(ClusterViolation.SCHEME_MISMATCH in ClusterRules.violations(Fixtures.cluster(endpoint = httpsAsPlain)))
     }
 
     @Test
     fun defaultNamespaceMustBeADnsLabel() {
-        assertEquals(listOf(ClusterViolation.INVALID_DEFAULT_NAMESPACE), ClusterRules.violations(Fixtures.cluster(defaultNamespace = "Shop_1")))
+        assertEquals(
+            listOf(ClusterViolation.INVALID_DEFAULT_NAMESPACE),
+            ClusterRules.violations(Fixtures.cluster(defaultNamespace = "Shop_1")),
+        )
         assertEquals(emptyList(), ClusterRules.violations(Fixtures.cluster(defaultNamespace = "shop-1")))
     }
 

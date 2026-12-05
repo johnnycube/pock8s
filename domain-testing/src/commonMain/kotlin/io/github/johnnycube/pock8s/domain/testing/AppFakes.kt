@@ -87,8 +87,8 @@ class FakeIdentityConsentStore : IdentityConsentStore {
         set += binding
     }
 
-    override suspend fun revoke(identity: IdentityId, binding: ServerBinding) {
-        bindings[identity]?.removeAll { it.origin == binding.origin }
+    override suspend fun revoke(identity: IdentityId, origin: ServerOrigin) {
+        bindings[identity]?.removeAll { it.origin == origin }
     }
 
     override suspend fun removeAll(identity: IdentityId) {
@@ -137,7 +137,8 @@ class FakeNavigationStateStore : NavigationStateStore {
         favouriteList(cluster, type).update { if (favourite) (it - value) + value else it - value }
     }
 
-    fun prefsOf(cluster: ClusterId, kind: GroupKind): MutableStateFlow<ListPrefs> = prefs.getOrPut(cluster to kind) { MutableStateFlow(ListPrefs()) }
+    fun prefsOf(cluster: ClusterId, kind: GroupKind): MutableStateFlow<ListPrefs> =
+        prefs.getOrPut(cluster to kind) { MutableStateFlow(ListPrefs()) }
 
     override fun listPrefs(cluster: ClusterId, kind: GroupKind): Flow<ListPrefs> = prefsOf(cluster, kind)
 

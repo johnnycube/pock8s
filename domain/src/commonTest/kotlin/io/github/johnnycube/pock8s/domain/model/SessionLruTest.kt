@@ -18,7 +18,10 @@ class SessionLruTest {
 
     @Test
     fun touchingMovesToTheFront() {
-        val lru = SessionLru().touch(ClusterId("a"), time.markNow()).touch(ClusterId("b"), time.markNow()).touch(ClusterId("a"), time.markNow())
+        val lru = SessionLru()
+            .touch(ClusterId("a"), time.markNow())
+            .touch(ClusterId("b"), time.markNow())
+            .touch(ClusterId("a"), time.markNow())
         assertEquals(listOf("a", "b"), lru.ids.map { it.value })
     }
 

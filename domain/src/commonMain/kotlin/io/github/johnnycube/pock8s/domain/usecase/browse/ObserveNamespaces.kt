@@ -34,7 +34,9 @@ class ObserveNamespaces(
 ) {
     operator fun invoke(cluster: ClusterId): Flow<NamespaceChoices> = flow {
         val defaultNamespace = clusters.find(cluster)?.defaultNamespace
-        val listing = sessions.flowIn<ListState>(cluster, { ListState.Failed(it) }) { it.resources.watchTable(NAMESPACES, NamespaceScope.ClusterWide) }
+        val listing = sessions.flowIn<ListState>(cluster, { ListState.Failed(it) }) { session ->
+            session.resources.watchTable(NAMESPACES, NamespaceScope.ClusterWide)
+        }
         emitAll(
             combine(
                 listing,

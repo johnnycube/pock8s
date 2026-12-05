@@ -1,0 +1,159 @@
+package io.github.johnnycube.pock8s.domain.usecase.cluster
+
+import app.cash.turbine.test
+import io.github.johnnycube.pock8s.domain.model.AuthRef
+import io.github.johnnycube.pock8s.domain.model.ClusterId
+import io.github.johnnycube.pock8s.domain.model.ClusterSelection
+import io.github.johnnycube.pock8s.domain.model.IdentityId
+import io.github.johnnycube.pock8s.domain.model.IdentitySession
+import io.github.johnnycube.pock8s.domain.model.KubeFailure
+import io.github.johnnycube.pock8s.domain.model.OidcIdentity
+import io.github.johnnycube.pock8s.domain.model.Outcome
+import io.github.johnnycube.pock8s.domain.model.SecretValue
+import io.github.johnnycube.pock8s.domain.model.SecurityEventKind
+import io.github.johnnycube.pock8s.domain.model.ServerBinding
+import io.github.johnnycube.pock8s.domain.model.VaultRef
+import io.github.johnnycube.pock8s.domain.model.VaultSecret
+import io.github.johnnycube.pock8s.domain.testing.FakeClusterRepository
+import io.github.johnnycube.pock8s.domain.testing.FakeClusterSessions
+import io.github.johnnycube.pock8s.domain.testing.FakeCredentialVault
+import io.github.johnnycube.pock8s.domain.testing.FakeIdentityConsentStore
+import io.github.johnnycube.pock8s.domain.testing.FakeIdentityRepository
+import io.github.johnnycube.pock8s.domain.testing.FakeNavigationStateStore
+import io.github.johnnycube.pock8s.domain.testing.FakeOidcLogin
+import io.github.johnnycube.pock8s.domain.testing.FakeSecurityLog
+import io.github.johnnycube.pock8s.domain.testing.Fixtures
+import io.github.johnnycube.pock8s.domain.testing.TestTime
+import kotlinx.coroutines.test.runTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+private val login = OidcIdentity(IdentityId("i1"), "https://login.example.com", "kubernetes", listOf("openid"))
+
+class ObserveClustersTest {
+    @Test
+    fun followsTheRepository() = runTest {
+        val clusters = FakeClusterRepository()
+        ObserveClusters(clusters)().test {
+            assertEquals(emptyList(), awaitItem())
+            clusters.save(Fixtures.cluster())
+            assertEquals(listOf(Fixtures.cluster()), awaitItem())
+        }
+    }
+}
+
+class RemoveClusterTest {
+    private val clusters = FakeClusterRepository()
+    private val identities = FakeIdentityRepository(listOf(login))
+    private val consent = FakeIdentityConsentStore()
+    private val vault = FakeCredentialVault()
+    private val sessions = FakeClusterSessions()
+    private val navigation = FakeNavigationStateStore()
+    private val oidc = FakeOidcLogin()
+    private val log = FakeSecurityLog()
+    private val remove = RemoveCluster(clusters, identities, consent, vault, sessions, navigation, oidc, TestTime(), log)
+
+    @Test
+    fun closesTheSessionAndDeletesSecretsAndSelection() = runTest {
+        val lab = Fixtures.cluster()
+        clusters.save(lab)
+        val ref = (lab.auth as AuthRef.Token).vault
+        vault.put(ref, VaultSecret.BearerToken(SecretValue("t")))
+        navigation.selection.value = ClusterSelection(lab.id, ClusterId("other"))
+
+        assertEquals(Outcome.Success(Unit), remove(lab.id))
+        assertEquals(listOf(lab.id), sessions.disposed)
+        assertTrue(ref in vault.deleted)
+        assertNull(clusters[lab.id])
+        assertEquals(ClusterSelection(ClusterId("other"), null), navigation.selection.value)
+        assertEquals(listOf(SecurityEventKind.CLUSTER_REMOVED), log.events.map { it.kind })
+    }
+
+    @Test
+    fun aSharedIdentityLosesOnlyThisServer() = runTest {
+        val a = Fixtures.cluster(id = "a", name = "a", endpoint = Fixtures.endpoint("https://a.example"), auth = AuthRef.Oidc(login.id))
+        val b = Fixtures.cluster(id = "b", name = "b", endpoint = Fixtures.endpoint("https://b.example"), auth = AuthRef.Oidc(login.id))
+        clusters.save(a)
+        clusters.save(b)
+        consent.allow(login.id, ServerBinding(a.endpoint.origin))
+        consent.allow(login.id, ServerBinding(b.endpoint.origin))
+
+        remove(a.id)
+        assertEquals(setOf(b.endpoint.origin), consent.origins(login.id))
+        assertEquals(login, identities[login.id])
+        assertTrue(oidc.logouts.isEmpty())
+    }
+
+    @Test
+    fun theLastClusterOfAnIdentityTakesItAlong() = runTest {
+        val a = Fixtures.cluster(id = "a", name = "a", auth = AuthRef.Oidc(login.id))
+        clusters.save(a)
+        consent.allow(login.id, ServerBinding(a.endpoint.origin))
+
+        remove(a.id)
+        assertNull(identities[login.id])
+        assertEquals(listOf(login.id), oidc.logouts)
+        assertTrue(consent.allowed(login.id).isEmpty())
+        assertTrue(VaultRef.forIdentity(login.id, VaultRef.Purpose.OIDC_TOKENS) in vault.deleted)
+        assertEquals(listOf(SecurityEventKind.IDENTITY_REMOVED, SecurityEventKind.CLUSTER_REMOVED), log.events.map { it.kind })
+    }
+
+    @Test
+    fun removingAnUnknownClusterIsANoOp() = runTest {
+        assertEquals(Outcome.Success(Unit), remove(ClusterId("gone")))
+        assertTrue(log.events.isEmpty())
+    }
+}
+
+class GrantServerConsentTest {
+    @Test
+    fun allowsTheIdentityOnThisServerAndCa() = runTest {
+        val clusters = FakeClusterRepository()
+        val consent = FakeIdentityConsentStore()
+        val log = FakeSecurityLog()
+        val pinned = Fixtures.endpoint().withPin(io.github.johnnycube.pock8s.domain.model.CaFingerprint("aa".repeat(32)))
+        val cluster = Fixtures.cluster(auth = AuthRef.Oidc(login.id), endpoint = pinned)
+        clusters.save(cluster)
+        val grant = GrantServerConsent(clusters, consent, TestTime(), log)
+
+        assertEquals(Outcome.Success(Unit), grant(cluster.id))
+        assertEquals(setOf(ServerBinding.of(pinned)), consent.allowed(login.id))
+        assertEquals(listOf(SecurityEventKind.SERVER_CONSENT_GRANTED), log.events.map { it.kind })
+        assertEquals(Outcome.Failure(KubeFailure.UnknownCluster(ClusterId("x"))), grant(ClusterId("x")))
+    }
+
+    @Test
+    fun onlyOidcClustersHaveConsent() = runTest {
+        val clusters = FakeClusterRepository(listOf(Fixtures.cluster()))
+        val result = GrantServerConsent(clusters, FakeIdentityConsentStore(), TestTime(), FakeSecurityLog())(Fixtures.cluster().id)
+        assertTrue(result is Outcome.Failure)
+    }
+}
+
+class LoginIdentityTest {
+    private val identities = FakeIdentityRepository(listOf(login))
+    private val vault = FakeCredentialVault()
+    private val oidc = FakeOidcLogin()
+    private val loginIdentity = LoginIdentity(identities, vault, oidc)
+
+    @Test
+    fun logsInThroughTheProvider() = runTest {
+        assertEquals(Outcome.Success(Unit), loginIdentity(login.id))
+        assertEquals(listOf(login.id), oidc.logins)
+        assertEquals(IdentitySession.Active(expiresAt = null), oidc.sessionOf(login.id).value)
+    }
+
+    @Test
+    fun refusesWhileTheVaultCannotStoreTheTokens() = runTest {
+        vault.lock()
+        assertEquals(Outcome.Failure(KubeFailure.VaultLocked), loginIdentity(login.id))
+        assertTrue(oidc.logins.isEmpty())
+    }
+
+    @Test
+    fun unknownIdentitiesFail() = runTest {
+        assertTrue(loginIdentity(IdentityId("nope")) is Outcome.Failure)
+    }
+}

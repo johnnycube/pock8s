@@ -185,7 +185,9 @@ internal object PodHealth {
     private fun failingContainer(containers: List<ContainerFacts>): HealthVerdict? {
         for (container in containers) {
             val state = container.state
-            if (state is ContainerState.Waiting && state.reason in failingWaitReasons) return HealthVerdict(HealthState.FAILED, state.reason)
+            if (state is ContainerState.Waiting && state.reason in failingWaitReasons) {
+                return HealthVerdict(HealthState.FAILED, state.reason)
+            }
             if (state is ContainerState.Terminated && state.exitCode != 0) return HealthVerdict(HealthState.FAILED, state.reason ?: "Error")
         }
         return null

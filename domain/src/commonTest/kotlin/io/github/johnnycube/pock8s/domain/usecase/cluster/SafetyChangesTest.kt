@@ -1,0 +1,169 @@
+package io.github.johnnycube.pock8s.domain.usecase.cluster
+
+import io.github.johnnycube.pock8s.domain.guard.AuthorizeSecuritySettings
+import io.github.johnnycube.pock8s.domain.guard.ReauthPurpose
+import io.github.johnnycube.pock8s.domain.guard.SecuritySettingChange
+import io.github.johnnycube.pock8s.domain.guard.SettingsDecision
+import io.github.johnnycube.pock8s.domain.model.AuthRef
+import io.github.johnnycube.pock8s.domain.model.CaFingerprint
+import io.github.johnnycube.pock8s.domain.model.ClusterId
+import io.github.johnnycube.pock8s.domain.model.ClusterViolation
+import io.github.johnnycube.pock8s.domain.model.Environment
+import io.github.johnnycube.pock8s.domain.model.IdentityId
+import io.github.johnnycube.pock8s.domain.model.KubeFailure
+import io.github.johnnycube.pock8s.domain.model.Outcome
+import io.github.johnnycube.pock8s.domain.model.ServerAddress
+import io.github.johnnycube.pock8s.domain.model.ServerBinding
+import io.github.johnnycube.pock8s.domain.model.TlsMode
+import io.github.johnnycube.pock8s.domain.model.TrustRoots
+import io.github.johnnycube.pock8s.domain.model.WritePolicy
+import io.github.johnnycube.pock8s.domain.testing.FakeClusterRepository
+import io.github.johnnycube.pock8s.domain.testing.FakeClusterSessions
+import io.github.johnnycube.pock8s.domain.testing.FakeIdentityConsentStore
+import io.github.johnnycube.pock8s.domain.testing.FakeReauthProofVerifier
+import io.github.johnnycube.pock8s.domain.testing.FakeSecurityAuditLog
+import io.github.johnnycube.pock8s.domain.testing.FakeSha256
+import io.github.johnnycube.pock8s.domain.testing.Fixtures
+import kotlinx.coroutines.test.runTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertTrue
+import kotlin.time.Instant
+
+private val pin = CaFingerprint("aa".repeat(32))
+private val newPin = CaFingerprint("bb".repeat(32))
+
+class ChangeClusterSafetyTest {
+    private val clusters = FakeClusterRepository()
+    private val verifier = FakeReauthProofVerifier()
+    private val audit = FakeSecurityAuditLog()
+    private val sessions = FakeClusterSessions()
+    private val change = ChangeClusterSafety(clusters, AuthorizeSecuritySettings(verifier, audit), FakeSha256, sessions)
+    private val prod = Fixtures.cluster(id = "prod", name = "prod-eu", code = "PRD", environment = Environment.PRODUCTION)
+
+    @Test
+    fun raisingProtectionNeedsNoProof() = runTest {
+        val lab = Fixtures.cluster(writePolicy = WritePolicy.OPEN)
+        clusters.save(lab)
+        val decision = change(lab.id, SafetyChange(environment = Environment.STAGING, writePolicy = WritePolicy.WRITE_WINDOW))
+        assertIs<SettingsDecision.Allowed>((decision as Outcome.Success).value)
+        assertEquals(Environment.STAGING, clusters[lab.id]?.profile?.environment)
+        assertTrue(audit.entries.isEmpty())
+    }
+
+    @Test
+    fun loweringAsksForAProofForExactlyTheseChangesThenSavesAndAudits() = runTest {
+        clusters.save(prod)
+        val lower = SafetyChange(environment = Environment.STAGING, writePolicy = WritePolicy.OPEN)
+        val first = assertIs<SettingsDecision.RequiresReauth>((change(prod.id, lower) as Outcome.Success).value)
+        assertEquals(Environment.PRODUCTION, clusters[prod.id]?.profile?.environment)
+        assertEquals(
+            listOf(
+                SecuritySettingChange.EnvironmentChange(Environment.PRODUCTION, Environment.STAGING),
+                SecuritySettingChange.WritePolicyChange(WritePolicy.WRITE_WINDOW, WritePolicy.OPEN),
+            ),
+            first.purpose.changes,
+        )
+
+        val proof = verifier.issue(first.purpose)
+        assertIs<SettingsDecision.Allowed>((change(prod.id, lower, proof) as Outcome.Success).value)
+        assertEquals(WritePolicy.OPEN, clusters[prod.id]?.profile?.writePolicy)
+        assertEquals(2, audit.entries.size)
+        // A proof is good once.
+        assertEquals(
+            SettingsDecision.ProofRejected,
+            (change(prod.id, SafetyChange(environment = Environment.LAB), proof) as Outcome.Success).value,
+        )
+    }
+
+    @Test
+    fun productionNeverGetsInsecureTlsNorCredentialsOverHttp() = runTest {
+        clusters.save(prod)
+        val insecure = change(prod.id, SafetyChange(tls = TlsMode.InsecureSkipVerify(Instant.parse("2026-12-05T00:00:00Z"))))
+        assertEquals(Outcome.Failure(KubeFailure.PolicyViolation(listOf(ClusterViolation.PRODUCTION_INSECURE_TLS))), insecure)
+        val http = (ServerAddress.parse("http://pi.local") as ServerAddress.Parsed.Valid).address
+        val plain = change(
+            prod.id,
+            SafetyChange(environment = Environment.LAB, server = http, tls = TlsMode.PlainHttp(Instant.parse("2026-12-05T00:00:00Z"))),
+        )
+        assertEquals(Outcome.Failure(KubeFailure.PolicyViolation(listOf(ClusterViolation.CREDENTIALS_OVER_PLAIN_HTTP))), plain)
+    }
+
+    @Test
+    fun aTrustChangeClosesTheLiveSession() = runTest {
+        val lab = Fixtures.cluster(endpoint = Fixtures.endpoint(tls = TlsMode.Verified(TrustRoots.System, pin = pin)))
+        clusters.save(lab)
+        val custom = SafetyChange(tls = TlsMode.Verified(TrustRoots.CustomCa("-----BEGIN CERTIFICATE-----"), serverName = "kube.internal"))
+        val required = assertIs<SettingsDecision.RequiresReauth>((change(lab.id, custom) as Outcome.Success).value)
+        assertEquals(
+            setOf(
+                SecuritySettingChange.CaChange::class,
+                SecuritySettingChange.PinChange::class,
+                SecuritySettingChange.ServerNameChange::class,
+            ),
+            required.purpose.changes.map { it::class }.toSet(),
+        )
+        change(lab.id, custom, verifier.issue(required.purpose))
+        assertEquals(listOf(lab.id), sessions.disposed)
+    }
+
+    @Test
+    fun anExistingViolationDoesNotBlockMakingTheClusterSafer() = runTest {
+        val broken = Fixtures.cluster(code = "TOOLONG", writePolicy = WritePolicy.OPEN)
+        clusters.save(broken)
+        assertIs<Outcome.Success<SettingsDecision>>(change(broken.id, SafetyChange(writePolicy = WritePolicy.WRITE_WINDOW)))
+        assertEquals(Outcome.Failure(KubeFailure.UnknownCluster(ClusterId("x"))), change(ClusterId("x"), SafetyChange()))
+    }
+}
+
+class AcceptCaChangeTest {
+    private val clusters = FakeClusterRepository()
+    private val verifier = FakeReauthProofVerifier()
+    private val audit = FakeSecurityAuditLog()
+    private val consent = FakeIdentityConsentStore()
+    private val sessions = FakeClusterSessions()
+    private val accept = AcceptCaChange(clusters, AuthorizeSecuritySettings(verifier, audit), FakeSha256, consent, sessions)
+    private val identity = IdentityId("i1")
+    private val cluster = Fixtures.cluster(endpoint = Fixtures.endpoint().withPin(pin), auth = AuthRef.Oidc(identity))
+
+    @Test
+    fun rePinsAfterReauthenticationAndKeepsTheConsent() = runTest {
+        clusters.save(cluster)
+        consent.allow(identity, ServerBinding(cluster.endpoint.origin, pin))
+
+        val required = assertIs<SettingsDecision.RequiresReauth>((accept(cluster.id, newPin) as Outcome.Success).value)
+        assertEquals(listOf(SecuritySettingChange.PinChange(pin.sha256Hex, newPin.sha256Hex)), required.purpose.changes)
+        assertEquals(pin, clusters[cluster.id]?.endpoint?.pin)
+
+        assertIs<SettingsDecision.Allowed>((accept(cluster.id, newPin, verifier.issue(required.purpose)) as Outcome.Success).value)
+        assertEquals(newPin, clusters[cluster.id]?.endpoint?.pin)
+        assertEquals(setOf(ServerBinding(cluster.endpoint.origin, newPin)), consent.allowed(identity))
+        assertEquals(listOf(cluster.id), sessions.disposed)
+        assertEquals<List<Pair<ClusterId, SecuritySettingChange>>>(
+            listOf(cluster.id to SecuritySettingChange.PinChange(pin.sha256Hex, newPin.sha256Hex)),
+            audit.entries,
+        )
+    }
+
+    @Test
+    fun aProofForAnotherClusterDoesNotCount() = runTest {
+        clusters.save(cluster)
+        val foreign = verifier.issue(
+            ReauthPurpose.ChangeSecuritySettings(
+                ClusterId("other"),
+                listOf(SecuritySettingChange.PinChange(pin.sha256Hex, newPin.sha256Hex)),
+            ),
+        )
+        assertEquals(SettingsDecision.ProofRejected, (accept(cluster.id, newPin, foreign) as Outcome.Success).value)
+        assertEquals(pin, clusters[cluster.id]?.endpoint?.pin)
+    }
+
+    @Test
+    fun onlyVerifiedTlsHasAPin() = runTest {
+        clusters.save(
+            Fixtures.cluster(endpoint = Fixtures.endpoint(tls = TlsMode.InsecureSkipVerify(Instant.parse("2026-12-05T00:00:00Z")))),
+        )
+        assertTrue(accept(Fixtures.cluster().id, newPin) is Outcome.Failure)
+    }
+}

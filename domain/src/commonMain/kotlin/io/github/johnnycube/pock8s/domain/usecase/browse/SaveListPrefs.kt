@@ -11,7 +11,10 @@ import io.github.johnnycube.pock8s.domain.port.NavigationStateStore
 class SaveListPrefs(private val navigation: NavigationStateStore) {
     suspend operator fun invoke(cluster: ClusterId, kind: GroupKind, prefs: ListPrefs) {
         // A blank text filter is no filter; storing it would show an empty removable chip.
-        val cleaned = prefs.copy(text = prefs.text?.takeIf { it.pattern.isNotBlank() }, labelSelector = prefs.labelSelector?.takeIf { it.isNotBlank() })
+        val cleaned = prefs.copy(
+            text = prefs.text?.takeIf { it.pattern.isNotBlank() },
+            labelSelector = prefs.labelSelector?.takeIf { it.isNotBlank() },
+        )
         navigation.saveListPrefs(cluster, kind, cleaned)
     }
 }

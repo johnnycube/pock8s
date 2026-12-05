@@ -100,7 +100,9 @@ class ImportKubeconfig(
         val missing = candidate.requiredOptIns - decision.optIns
         if (missing.isNotEmpty()) return reject(ImportRejection.OptInMissing(missing))
         val context = candidate.context
-        val address = context.serverAddress ?: return reject(ImportRejection.Blocked(listOf(ImportIssue.InvalidServerUrl("invalid server URL"))))
+        val address = context.serverAddress ?: return reject(
+            ImportRejection.Blocked(listOf(ImportIssue.InvalidServerUrl("invalid server URL"))),
+        )
 
         val id = ClusterId(ids.newId())
         val now = clock.now()
@@ -164,7 +166,10 @@ class ImportKubeconfig(
             if (credential == null) {
                 AuthPlan(AuthRef.Anonymous)
             } else {
-                AuthPlan(AuthRef.ClientCertificate(ref), listOf(ref to VaultSecret.ClientCertificate(credential.certificatePem, credential.privateKeyPem)))
+                AuthPlan(
+                    AuthRef.ClientCertificate(ref),
+                    listOf(ref to VaultSecret.ClientCertificate(credential.certificatePem, credential.privateKeyPem)),
+                )
             }
         }
         // Resolved in attachIdentity, after the cluster's own secrets are safely stored.
@@ -219,7 +224,7 @@ class ImportKubeconfig(
         }
         identities.save(identity)
         consent.allow(identity.id, binding)
-        if (identity.origin == IdentityOrigin.LOGIN) batch.newIdentities.getOrPut(key) { identity.id }
+        if (identity.origin == IdentityOrigin.LOGIN && key !in batch.newIdentities) batch.newIdentities[key] = identity.id
         return AuthRef.Oidc(identity.id)
     }
 

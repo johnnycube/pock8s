@@ -102,6 +102,12 @@ class ResolveDrill(private val sessions: ClusterSessions) {
 
     private companion object {
         val MAP_SELECTOR_KINDS = setOf(GroupKind.SERVICE, GroupKind("", "ReplicationController"))
-        val LABEL_SELECTOR_KINDS = setOf(GroupKind.DEPLOYMENT, GroupKind.STATEFUL_SET, GroupKind.DAEMON_SET, GroupKind.REPLICA_SET, GroupKind.JOB)
+        val LABEL_SELECTOR_KINDS = setOf(
+            GroupKind.DEPLOYMENT,
+            GroupKind.STATEFUL_SET,
+            GroupKind.DAEMON_SET,
+            GroupKind.REPLICA_SET,
+            GroupKind.JOB,
+        )
     }
 }

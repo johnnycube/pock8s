@@ -7,7 +7,6 @@ import io.github.johnnycube.pock8s.domain.model.IdentityId
 import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.model.SecurityEvent
 import io.github.johnnycube.pock8s.domain.model.SecurityEventKind
-import io.github.johnnycube.pock8s.domain.model.ServerBinding
 import io.github.johnnycube.pock8s.domain.model.VaultRef
 import io.github.johnnycube.pock8s.domain.port.ClusterRepository
 import io.github.johnnycube.pock8s.domain.port.ClusterSessions
@@ -45,7 +44,7 @@ class RemoveCluster(
         val auth = config.auth
         if (auth is AuthRef.Oidc) {
             val others = clusters.observeAll().first().filter { it.id != id && it.auth == auth }
-            if (others.none { it.endpoint.origin == config.endpoint.origin }) consent.revoke(auth.identity, ServerBinding(config.endpoint.origin))
+            if (others.none { it.endpoint.origin == config.endpoint.origin }) consent.revoke(auth.identity, config.endpoint.origin)
             if (others.isEmpty()) removeIdentity(auth.identity)
         }
         navigation.saveSelection(navigation.selection().first().forget(id))

@@ -1,0 +1,138 @@
+package io.github.johnnycube.pock8s.domain.session
+
+import io.github.johnnycube.pock8s.domain.model.AuthRef
+import io.github.johnnycube.pock8s.domain.model.CaFingerprint
+import io.github.johnnycube.pock8s.domain.model.ClusterConfig
+import io.github.johnnycube.pock8s.domain.model.ClusterId
+import io.github.johnnycube.pock8s.domain.model.Endpoint
+import io.github.johnnycube.pock8s.domain.model.IdentityId
+import io.github.johnnycube.pock8s.domain.model.KubeFailure
+import io.github.johnnycube.pock8s.domain.model.Outcome
+import io.github.johnnycube.pock8s.domain.model.ProbeResult
+import io.github.johnnycube.pock8s.domain.model.SecurityEventKind
+import io.github.johnnycube.pock8s.domain.model.ServerBinding
+import io.github.johnnycube.pock8s.domain.model.SessionPolicy
+import io.github.johnnycube.pock8s.domain.model.TlsMode
+import io.github.johnnycube.pock8s.domain.model.UnsupportedAuth
+import io.github.johnnycube.pock8s.domain.testing.FakeClusterRepository
+import io.github.johnnycube.pock8s.domain.testing.FakeClusterSessionFactory
+import io.github.johnnycube.pock8s.domain.testing.FakeConnectionProbe
+import io.github.johnnycube.pock8s.domain.testing.FakeCredentialVault
+import io.github.johnnycube.pock8s.domain.testing.FakeIdentityConsentStore
+import io.github.johnnycube.pock8s.domain.testing.FakeSecurityLog
+import io.github.johnnycube.pock8s.domain.testing.Fixtures
+import io.github.johnnycube.pock8s.domain.testing.TestTime
+import kotlinx.coroutines.test.runTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertSame
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.minutes
+
+class DefaultClusterSessionsTest {
+    private val pin = CaFingerprint("aa".repeat(32))
+    private val time = TestTime()
+    private val factory = FakeClusterSessionFactory()
+    private val clusters = FakeClusterRepository()
+    private val consent = FakeIdentityConsentStore()
+    private val vault = FakeCredentialVault()
+    private val probe = FakeConnectionProbe(Outcome.Success(ProbeResult(pin)))
+    private val log = FakeSecurityLog()
+    private val sessions = DefaultClusterSessions(factory, clusters, consent, vault, probe, log, time, time, SessionPolicy(3, 5.minutes))
+
+    private suspend fun add(id: String, endpoint: Endpoint = Fixtures.endpoint().withPin(pin), auth: AuthRef? = null): ClusterConfig {
+        val base = Fixtures.cluster(id = id, name = id, endpoint = endpoint)
+        return (if (auth == null) base else base.copy(auth = auth)).also { clusters.save(it) }
+    }
+
+    @Test
+    fun reusesALiveSessionAndKeepsAtMostThree() = runTest {
+        listOf("a", "b", "c", "d").forEach { add(it) }
+        val first = (sessions.open(ClusterId("a")) as Outcome.Success).value
+        assertSame(first, (sessions.open(ClusterId("a")) as Outcome.Success).value)
+        listOf("b", "c", "d").forEach { sessions.open(ClusterId(it)) }
+        assertEquals(listOf("d", "c", "b"), sessions.live.value.map { it.clusterId.value })
+        assertTrue(factory.created.first { it.clusterId == ClusterId("a") }.closed)
+        assertEquals(ClusterId("d"), sessions.current.value?.clusterId)
+    }
+
+    @Test
+    fun idleSessionsCloseOnTheNextOpen() = runTest {
+        add("a")
+        add("b")
+        sessions.open(ClusterId("a"))
+        time.advanceBy(6.minutes)
+        sessions.open(ClusterId("b"))
+        assertEquals(listOf(ClusterId("b")), sessions.live.value.map { it.clusterId })
+    }
+
+    @Test
+    fun noCredentialLeavesTheVaultWhileItIsLocked() = runTest {
+        add("a")
+        vault.lock()
+        assertEquals(Outcome.Failure(KubeFailure.VaultLocked), sessions.open(ClusterId("a")))
+        assertTrue(factory.created.isEmpty())
+        add("anon", auth = AuthRef.Anonymous)
+        assertIs<Outcome.Success<*>>(sessions.open(ClusterId("anon")))
+    }
+
+    @Test
+    fun unsupportedCredentialsAndUnknownClustersFailFirst() = runTest {
+        add("eks", auth = AuthRef.Unsupported(UnsupportedAuth.ExecPlugin("aws")))
+        assertEquals(Outcome.Failure(KubeFailure.CredentialUnsupported(UnsupportedAuth.ExecPlugin("aws"))), sessions.open(ClusterId("eks")))
+        assertEquals(Outcome.Failure(KubeFailure.UnknownCluster(ClusterId("x"))), sessions.open(ClusterId("x")))
+    }
+
+    @Test
+    fun anOidcIdentityNeedsConsentForEveryServer() = runTest {
+        val identity = IdentityId("i1")
+        val a = add("a", Fixtures.endpoint("https://a.example").withPin(pin), AuthRef.Oidc(identity))
+        add("b", Fixtures.endpoint("https://b.example").withPin(pin), AuthRef.Oidc(identity))
+        consent.allow(identity, ServerBinding(Fixtures.endpoint("https://b.example").origin, pin))
+
+        assertEquals(Outcome.Failure(KubeFailure.ConsentRequired(identity, a.endpoint.origin, 1)), sessions.open(a.id))
+        consent.allow(identity, ServerBinding(a.endpoint.origin, CaFingerprint("cc".repeat(32))))
+        assertIs<Outcome.Failure>(sessions.open(a.id), "consent for another CA does not count")
+        consent.allow(identity, ServerBinding(a.endpoint.origin, pin))
+        assertIs<Outcome.Success<*>>(sessions.open(a.id))
+    }
+
+    @Test
+    fun theFirstConnectionPinsTheCaBeforeAnyCredentialIsUsed() = runTest {
+        val identity = IdentityId("i1")
+        val config = add("a", Fixtures.endpoint(), AuthRef.Oidc(identity))
+        consent.allow(identity, ServerBinding(config.endpoint.origin))
+
+        assertIs<Outcome.Success<*>>(sessions.open(config.id))
+        assertEquals(listOf(config.endpoint), probe.probes)
+        assertEquals(pin, clusters[config.id]?.endpoint?.pin)
+        assertEquals(pin, factory.configs.single().endpoint.pin)
+        assertEquals(setOf(ServerBinding(config.endpoint.origin, pin)), consent.allowed(identity))
+        assertEquals(listOf(SecurityEventKind.CA_PINNED), log.events.map { it.kind })
+    }
+
+    @Test
+    fun aFailedProbeOpensNothing() = runTest {
+        val config = add("a", Fixtures.endpoint())
+        probe.default = Outcome.Failure(KubeFailure.TlsUntrusted(null))
+        assertEquals(Outcome.Failure(KubeFailure.TlsUntrusted(null)), sessions.open(config.id))
+        assertTrue(factory.created.isEmpty())
+        // Insecure modes have nothing to pin and skip the probe.
+        val insecure = add("b", Fixtures.endpoint(tls = TlsMode.InsecureSkipVerify(Fixtures.Now)))
+        assertIs<Outcome.Success<*>>(sessions.open(insecure.id))
+    }
+
+    @Test
+    fun disposeAndDisposeAllCloseSessions() = runTest {
+        add("a")
+        add("b")
+        sessions.open(ClusterId("a"))
+        sessions.open(ClusterId("b"))
+        sessions.dispose(ClusterId("b"))
+        assertEquals(ClusterId("a"), sessions.current.value?.clusterId)
+        sessions.disposeAll()
+        assertTrue(sessions.live.value.isEmpty())
+        assertTrue(factory.created.all { it.closed })
+    }
+}

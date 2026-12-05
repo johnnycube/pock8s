@@ -1,0 +1,110 @@
+package io.github.johnnycube.pock8s.domain.usecase.resource
+
+import app.cash.turbine.test
+import io.github.johnnycube.pock8s.domain.model.EventType
+import io.github.johnnycube.pock8s.domain.model.EventsQuery
+import io.github.johnnycube.pock8s.domain.model.EventsState
+import io.github.johnnycube.pock8s.domain.model.FieldNode
+import io.github.johnnycube.pock8s.domain.model.GroupKind
+import io.github.johnnycube.pock8s.domain.model.KubeFailure
+import io.github.johnnycube.pock8s.domain.model.NamespaceScope
+import io.github.johnnycube.pock8s.domain.model.ObjectRef
+import io.github.johnnycube.pock8s.domain.model.ObjectState
+import io.github.johnnycube.pock8s.domain.model.Outcome
+import io.github.johnnycube.pock8s.domain.model.SecretMasking
+import io.github.johnnycube.pock8s.domain.testing.FakeClusterSessions
+import io.github.johnnycube.pock8s.domain.testing.Fixtures
+import io.github.johnnycube.pock8s.domain.testing.TestTime
+import kotlinx.coroutines.test.runTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.time.Duration.Companion.minutes
+
+private val cluster = Fixtures.cluster().id
+
+class ObserveObjectTest {
+    private val time = TestTime()
+    private val sessions = FakeClusterSessions()
+    private val resources = sessions.session(cluster).resources
+    private val observe = ObserveObject(sessions, time)
+
+    @Test
+    fun secretsArriveMasked() = runTest {
+        val secret = Fixtures.secretDetail()
+        resources.obj(secret.ref).value = ObjectState.Ready(secret)
+        observe(cluster, secret.ref).test {
+            val shown = assertIs<ObjectState.Ready>(awaitItem()).detail
+            assertEquals(FieldNode.Masked(12), shown.content.at("data", "password"))
+            assertEquals(SecretMasking.mask(secret), shown)
+        }
+    }
+
+    @Test
+    fun deletionAndConnectionLossKeepTheLastKnownObject() = runTest {
+        val deployment = Fixtures.deploymentDetail()
+        val state = resources.obj(deployment.ref)
+        state.value = ObjectState.Ready(deployment)
+        observe(cluster, deployment.ref).test {
+            awaitItem()
+            state.value = ObjectState.Failed(KubeFailure.Timeout)
+            assertEquals(ObjectState.Unreachable(deployment, time.now(), KubeFailure.Timeout), awaitItem())
+            state.value = ObjectState.Deleted(null)
+            assertEquals(ObjectState.Deleted(deployment), awaitItem())
+            state.value = ObjectState.Failed(KubeFailure.Server(500, "boom"))
+            assertEquals(ObjectState.Failed(KubeFailure.Server(500, "boom")), awaitItem())
+        }
+    }
+}
+
+class GetObjectYamlTest {
+    @Test
+    fun asksTheAdapterToMaskByKind() = runTest {
+        val sessions = FakeClusterSessions()
+        val resources = sessions.session(cluster).resources
+        val secret = ObjectRef(GroupKind.SECRET, "shop", "db")
+        resources.yamls[secret] = Outcome.Success("data:\n  password: ***\n")
+        assertEquals(Outcome.Success("data:\n  password: ***\n"), GetObjectYaml(sessions)(cluster, secret))
+        val config = ObjectRef(GroupKind.CONFIG_MAP, "shop", "app")
+        GetObjectYaml(sessions)(cluster, config)
+        assertEquals(
+            listOf(SecretMasking.policyFor(GroupKind.SECRET), SecretMasking.policyFor(GroupKind.CONFIG_MAP)),
+            resources.yamlMasking,
+        )
+        sessions.failures[cluster] = KubeFailure.VaultLocked
+        assertEquals(Outcome.Failure(KubeFailure.VaultLocked), GetObjectYaml(sessions)(cluster, secret))
+    }
+}
+
+class ObserveEventsTest {
+    private val time = TestTime()
+    private val sessions = FakeClusterSessions()
+    private val events = sessions.session(cluster).events
+    private val observe = ObserveEvents(sessions, time)
+    private val shop = NamespaceScope.Named("shop")
+    private val old = Fixtures.event("Pulled", lastSeen = Fixtures.Now - 5.minutes)
+    private val warning = Fixtures.event("BackOff", type = EventType.WARNING)
+
+    @Test
+    fun newestFirstAndWarningsOnlyOnRequest() = runTest {
+        events.stream(shop).value = EventsState.Ready(listOf(old, warning))
+        observe(cluster, EventsQuery(shop)).test {
+            assertEquals(EventsState.Ready(listOf(warning, old)), awaitItem())
+        }
+        observe(cluster, EventsQuery(shop, warningsOnly = true)).test {
+            assertEquals(EventsState.Ready(listOf(warning)), awaitItem())
+        }
+    }
+
+    @Test
+    fun eventsOfOneObjectAndStaleEventsWhenOffline() = runTest {
+        val pod = ObjectRef(GroupKind.POD, "shop", "api-1")
+        val stream = events.stream(shop, pod)
+        stream.value = EventsState.Ready(listOf(warning))
+        observe(cluster, EventsQuery(shop, pod)).test {
+            awaitItem()
+            stream.value = EventsState.Failed(KubeFailure.Unreachable(null))
+            assertEquals(EventsState.Unreachable(listOf(warning), time.now(), KubeFailure.Unreachable(null)), awaitItem())
+        }
+    }
+}

@@ -267,7 +267,7 @@ Features and adapters both depend on the domain, never on each other. Only the K
 
 ### Layers and dependency rule
 
-- **Domain** is pure Kotlin in `commonMain`. It holds the model, the use cases and the port interfaces. It depends on nothing but coroutines.
+- **Domain** is pure Kotlin in `commonMain`. It holds the model, the use cases and the port interfaces. It depends on nothing but coroutines and the Metro runtime, for the `@Inject` and scope annotations on use cases (`docs/decisions/0001`). No JSON, no platform code.
 - **Adapters** implement outbound ports: Kubernetes gateway on top of the client library, SQLDelight store, credential vault, OIDC browser launcher, Prometheus source, Helm decoder.
 - **Features** are Compose Multiplatform screens with a ViewModel per screen. State flows one way: intent, use case, state. Features call use cases only, never adapters.
 - **App shells** per platform create the Metro graph and host platform services such as the Android foreground service for port-forward.
@@ -275,12 +275,45 @@ Features and adapters both depend on the domain, never on each other. Only the K
 
 ### Use cases
 
-Each use case is one class with a single `invoke` operator, constructor-injected ports, and its own test class. Examples: `ObserveResourceList`, `SwitchNamespace`, `ScaleWorkload`, `StreamLogs`, `OpenExecSession`, `StartPortForward`, `RunDescriptorAction`, `CheckAccess`, `RefreshOidcSession`, `ImportKubeconfig`, `ExportBackup`.
+Each use case is one class with a single `invoke` operator, constructor-injected ports, and its own test class. Use cases are app-scoped and reach a cluster through `ClusterSessions`, so a ViewModel follows the active cluster with `flatMapLatest`. Later examples: `ScaleWorkload`, `StreamLogs`, `OpenExecSession`, `StartPortForward`, `RunDescriptorAction`, `RefreshOidcSession`, `ExportBackup`.
+
+Use cases of v0.1, all read-only towards the cluster:
+
+| Area | Use cases |
+| --- | --- |
+| Clusters | `ObserveClusters`, `PreviewKubeconfig`, `ImportKubeconfig`, `RemoveCluster`, `ChangeClusterSafety`, `AcceptCaChange`, `GrantServerConsent`, `LoginIdentity` |
+| Lock | `UnlockApp`, `LockApp` |
+| Browse | `ObserveBrowseContext`, `SwitchCluster`, `SwitchNamespace`, `SwitchKind`, `ObserveNamespaces`, `ObserveListPrefs`, `SaveListPrefs`, `ResolvePaletteCommand`, `ResolveDrill` |
+| Resources | `ObserveKinds`, `ResolveKind`, `ObserveResourceList`, `ObserveObject`, `GetObjectYaml`, `ObserveEvents` |
+| Guard and RBAC | `CheckAccess`, `InvalidateAccess`, `OpenWriteWindow`, `AuthorizeSecuritySettings` |
+
+### Ports of v0.1
+
+No port of v0.1 writes to a cluster. Every `Flow` of a cluster port is cold, never throws except `CancellationException` and reports failures as states (`ListState`, `ObjectState`, `EventsState`, `DiscoveryState`), so a list can say forbidden or unreachable instead of failing. One-shot calls return `Outcome` with a `KubeFailure`.
+
+| Scope | Ports |
+| --- | --- |
+| App | `ClusterRepository`, `IdentityRepository`, `IdentityConsentStore`, `NavigationStateStore`, `CredentialVault`, `KubeconfigReader`, `ConnectionProbe`, `OidcLogin`, `SecurityLog`, `IdGenerator`, `ClusterSessionFactory`, `ClusterSessions`; from the guard `ReauthProofVerifier`, `SecurityAuditLog`, `Sha256` |
+| Cluster, one per live session | `DiscoveryPort`, `ResourcePort` (`watchTable`, `observe`, `yaml`, `scaleSelector`), `EventPort`, `AccessReviewPort` (in `domain.rbac`), `SchemaPort` |
+
+One type per concept, shared by every package of the domain:
+
+- `GroupKind` lives in `domain.model` and normalises the core group (`core` and `""`, any case). Guard, RBAC, palette and descriptors use it.
+- `AccessReviewPort` is the cluster-scoped port in `domain.rbac`. A `ClusterSession` exposes it, and `AccessCache` is built on it per session.
+- A stored cluster maps onto the guard's `SecuritySettings` with `SecuritySettings.of(config, sha256)`. `ChangeClusterSafety` and `AcceptCaChange` delegate to `AuthorizeSecuritySettings`: call without a proof, prompt on `RequiresReauth`, call again with the `ReauthProof`. There is no second re-authentication path.
+- The palette's `KindIndex` is the only resolver from a typed word to a kind. Core wins a clash, a clash between other groups is ambiguous and the app asks.
+- `SecurityLog` records lifecycle events (import, removal, CA pinned on first use, consent, insecure TLS accepted at import). `SecurityAuditLog` records settings changes with before and after. One adapter stores both in the same append-only table.
+
+### Sessions
+
+- The **active cluster** is the one selected in the browse context: the cluster chip, `SwitchCluster`, the previous cluster for `:ctx -`. Selecting a cluster opens no connection.
+- A **live session** is a cluster admitted by `ClusterSessions.open`. At most three are live, in LRU order. A session idle for five minutes on the monotonic clock closes on the next `open`; the most recent one never idles out. Lock, removal and trust changes close sessions at once.
+- Every session passes the gate in `DefaultClusterSessions` before any credential is used, in this order: the cluster exists and its auth type is supported; the vault is unlocked when the cluster sends credentials; an OIDC identity has this server on its allow-list (consent per new server); verified TLS has a CA pin, and on first use an unauthenticated probe pins it. A failed gate is a `KubeFailure`, shown as the state of the list that asked.
 
 ### Dependency injection with Metro
 
-- `AppGraph` per platform shell holds singletons: database, vault, cluster registry, descriptor registry.
-- `ClusterGraph` is a graph extension created per active cluster. It owns the API client, watch caches, permission cache and streaming sessions. Locking the app or removing a cluster disposes it and cancels its coroutine scope.
+- `AppGraph` per platform shell holds singletons. Today: `Clock`, a monotonic `TimeSource`, `WriteWindow`, `Sha256` and `ActionGuard`. `DefaultClusterSessions` is bound to `ClusterSessions` with `@Binds` once the adapters behind its ports exist; database, vault, cluster repository and descriptor registry join with their adapters.
+- `ClusterGraph` is a graph extension in `ClusterScope` (from `domain.di`), created per live cluster session by the `ClusterSessionFactory`. It owns the API client, watch caches, the `AccessCache` and streaming sessions. Lock, removal of the cluster or eviction from the session LRU disposes it and cancels its coroutine scope.
 - Feature modules contribute bindings with `@ContributesBinding` and `@ContributesTo`, so shells need no manual wiring.
 - Tests build small graphs with fake ports instead of mocking.
 
@@ -289,6 +322,8 @@ Each use case is one class with a single `invoke` operator, constructor-injected
 | Module | Content |
 | --- | --- |
 | `domain` | Model, ports, use cases. No platform code |
+| `domain-testing` | Hand-written fakes of every port, `TestTime`, fixtures. Test configurations only |
+| `navigation` | Serializable `Route`, `DrillStack`, `Navigator`. Depends on `domain` and kotlinx.serialization core |
 | `descriptors` | Descriptor schema, parser, path and condition evaluator, built-in packs |
 | `data-kube` | Gateway adapter over the client library, watch-backed stores |
 | `data-db` | SQLDelight schema, queries, migrations |
@@ -296,7 +331,7 @@ Each use case is one class with a single `invoke` operator, constructor-injected
 | `data-observability` | metrics-server and Prometheus adapters |
 | `data-helm` | Helm release decoding |
 | `ui-kit` | Design system, list rows, status chips, terminal and log views, YAML editor |
-| `feature-*` | home, clusters, resources, detail, palette, logs, terminal, portforward, yaml, helm, metrics, access, settings |
+| `feature-*` | v0.1: shell, clusters, palette, resources, detail, events. Later: home, logs, terminal, portforward, yaml, helm, metrics, access, settings |
 | `background` | Alert checks and widget data, Android WorkManager and Glance in the shell |
 | `app-android`, later `app-ios`, `app-desktop`, `app-web` | Shells, Metro graph creation, platform services |
 
@@ -347,7 +382,7 @@ The library is a pure Kotlin Multiplatform Kubernetes client on Ktor, published 
 
 ## Authentication and connectivity
 
-Every credential type implements one port, `CredentialSource`, which returns valid credentials or a typed failure. OIDC gets the most care, because broken refresh handling is the main complaint about existing apps.
+Every credential type implements the library's `CredentialSource` SPI in `kube-kmp-transport`, which returns valid credentials or a typed failure; only `data-kube` sees it. The domain speaks through its own ports: `CredentialVault` holds secrets, `OidcLogin` runs logins, `KubeconfigReader` previews imports, `ConnectionProbe` reaches a server without credentials, and `ClusterSessionFactory` builds the `ClusterGraph` of a live session. OIDC gets the most care, because broken refresh handling is the main complaint about existing apps.
 
 ### OIDC session rules
 
@@ -383,7 +418,7 @@ Every credential type implements one port, `CredentialSource`, which returns val
 
 ### Transport
 
-- `Transport` is a port that produces the connection for a cluster. Version 1 ships `DirectTransport`, which also covers an OS-level VPN.
+- `Transport` is the library's SPI in `kube-kmp-transport` that produces the connection for a cluster; the app reaches it only inside `data-kube`, through `ClusterSessionFactory`. Version 1 ships `DirectTransport`, which also covers an OS-level VPN.
 - Per cluster settings: server URL, CA bundle, TLS server name, optional pinned CA fingerprint.
 - Skipping TLS verification is possible only per cluster, with a permanent warning badge, and never on a cluster flagged as production.
 - Backlog adapters behind the same port: SSH tunnel through a bastion, HTTP and SOCKS proxy, header or mTLS injection for Cloudflare Access, Teleport, Pomerium.
@@ -516,7 +551,7 @@ The UI never hides anything silently: kinds the user cannot list sit behind a pe
 
 - On connect and on namespace switch the app sends one `SelfSubjectRulesReview` for the namespace.
 - Checks that the rules review cannot answer use `SelfSubjectAccessReview`, lazily when a kind or action menu is opened.
-- Results are cached per cluster graph for five minutes.
+- Results are cached by `AccessCache`, one per live cluster session, keyed by `AccessIdentity` so a credential switch never reuses answers. Answers live five minutes, failed reviews 15 seconds as unknown; concurrent questions share one review.
 - An incomplete rules review, common with webhook authorizers, means unknown. Unknown is treated as allowed until the server denies it.
 - Descriptor actions declare their API call, so they pass through the same check.
 
@@ -526,7 +561,7 @@ SQLDelight stores configuration and UI state only. Credentials live in the vault
 
 | Table group | Content |
 | --- | --- |
-| Clusters | Cluster, group, colour, production flag, server URL, CA, transport settings, reference to a vault entry |
+| Clusters | Cluster, group, colour, environment, write policy, server URL, TLS mode with CA and pin, auth reference (vault entry or identity) |
 | Identities | OIDC and cloud identity settings without tokens: issuer, client id, scopes, redirect style |
 | Navigation state | Favourites, recents, palette history, last namespace and kind per cluster, list sort and filter per kind |
 | Descriptors | Imported user descriptors with source and validation state |

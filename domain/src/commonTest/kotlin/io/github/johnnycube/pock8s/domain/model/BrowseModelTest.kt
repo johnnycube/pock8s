@@ -133,7 +133,13 @@ class BrowseModelTest {
         val schema = FieldSchema(
             properties = mapOf(
                 "spec" to FieldSchema(
-                    properties = mapOf("containers" to FieldSchema(type = "array", items = FieldSchema(properties = mapOf("image" to FieldSchema(description = "Image")))))),
+                    properties = mapOf(
+                        "containers" to FieldSchema(
+                            type = "array",
+                            items = FieldSchema(properties = mapOf("image" to FieldSchema(description = "Image"))),
+                        ),
+                    ),
+                ),
             ),
         )
         assertEquals("Image", schema.at(listOf("spec", "containers", "image"))?.description)

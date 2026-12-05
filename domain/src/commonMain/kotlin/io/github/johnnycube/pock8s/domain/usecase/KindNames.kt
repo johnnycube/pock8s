@@ -18,7 +18,8 @@ internal fun KindCatalog.kindIndex(aliases: Map<ResourceType, Set<String>> = emp
 
 internal fun KindCatalog.resolveName(input: String, index: KindIndex = kindIndex()): Outcome<ResourceType> =
     when (val resolution = index.resolve(input)) {
-        is KindResolution.Resolved -> find(resolution.entry.target)?.let { Outcome.Success(it) } ?: Outcome.Failure(KubeFailure.UnknownKind(input))
+        is KindResolution.Resolved ->
+            find(resolution.entry.target)?.let { Outcome.Success(it) } ?: Outcome.Failure(KubeFailure.UnknownKind(input))
         is KindResolution.Ambiguous -> Outcome.Failure(KubeFailure.AmbiguousKind(input, resolution.choices))
         KindResolution.Unknown -> Outcome.Failure(KubeFailure.UnknownKind(input))
     }

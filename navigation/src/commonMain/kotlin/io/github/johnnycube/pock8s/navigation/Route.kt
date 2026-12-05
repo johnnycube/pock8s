@@ -1,0 +1,100 @@
+@file:UseSerializers(
+    ClusterIdSerializer::class,
+    DetailTabSerializer::class,
+    GroupKindSerializer::class,
+    ListFilterSerializer::class,
+    NamespaceScopeSerializer::class,
+    ObjectRefSerializer::class,
+)
+
+package io.github.johnnycube.pock8s.navigation
+
+import io.github.johnnycube.pock8s.domain.model.ClusterId
+import io.github.johnnycube.pock8s.domain.model.DetailTab
+import io.github.johnnycube.pock8s.domain.model.GroupKind
+import io.github.johnnycube.pock8s.domain.model.ListFilter
+import io.github.johnnycube.pock8s.domain.model.NamespaceScope
+import io.github.johnnycube.pock8s.domain.model.NavTarget
+import io.github.johnnycube.pock8s.domain.model.ObjectRef
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.UseSerializers
+
+/**
+ * Every screen the app can show, as data. Features navigate by route, never by calling each other, so they stay
+ * independent modules. Routes are serializable so the back stack survives process death; the format is the shell's
+ * choice (this module depends on serialization core only).
+ *
+ * Use cases speak [NavTarget], because the domain cannot see this module; [from] is the one mapping.
+ */
+@Serializable
+sealed interface Route {
+    @Serializable
+    @SerialName("home")
+    data object Home : Route
+
+    @Serializable
+    @SerialName("clusters")
+    data object Clusters : Route
+
+    @Serializable
+    @SerialName("import")
+    data object ImportCluster : Route
+
+    @Serializable
+    @SerialName("settings")
+    data object Settings : Route
+
+    /** The app lock screen. No use case leads here; the shell shows it when the vault locks. */
+    @Serializable
+    @SerialName("lock")
+    data object Lock : Route
+
+    /** Running logs, terminals and port-forwards. Empty in v0.1. */
+    @Serializable
+    @SerialName("activity")
+    data object Activity : Route
+
+    @Serializable
+    @SerialName("list")
+    data class ResourceList(
+        override val cluster: ClusterId,
+        val kind: GroupKind,
+        val scope: NamespaceScope,
+        val filter: ListFilter? = null,
+        val fieldSelector: String? = null,
+        val ownerUid: String? = null,
+    ) : ClusterRoute
+
+    @Serializable
+    @SerialName("detail")
+    data class Detail(override val cluster: ClusterId, val ref: ObjectRef, val tab: DetailTab = DetailTab.OVERVIEW) : ClusterRoute
+
+    @Serializable
+    @SerialName("events")
+    data class Events(override val cluster: ClusterId, val scope: NamespaceScope) : ClusterRoute
+
+    companion object {
+        fun from(target: NavTarget): Route = when (target) {
+            NavTarget.Home -> Home
+            NavTarget.Clusters -> Clusters
+            NavTarget.ImportCluster -> ImportCluster
+            NavTarget.Settings -> Settings
+            NavTarget.Activity -> Activity
+            is NavTarget.ResourceList ->
+                ResourceList(target.cluster, target.kind, target.scope, target.filter, target.fieldSelector, target.ownerUid)
+            is NavTarget.Detail -> Detail(target.cluster, target.ref, target.tab)
+            is NavTarget.Events -> Events(target.cluster, target.scope)
+        }
+    }
+}
+
+/**
+ * A route that shows objects of one cluster. It carries the cluster id instead of following the active cluster, so a
+ * restored or deep back stack never shows one cluster's objects under another cluster's chip, and the shell can drop
+ * the routes of a removed cluster.
+ */
+@Serializable
+sealed interface ClusterRoute : Route {
+    val cluster: ClusterId
+}

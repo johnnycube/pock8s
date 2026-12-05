@@ -25,6 +25,7 @@ includeBuild("../kube-kmp")
 include(
     ":domain",
     ":domain-testing",
+    ":navigation",
     ":descriptors",
     ":data-db",
     ":ui-kit",

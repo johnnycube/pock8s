@@ -58,17 +58,27 @@ class PodHealthTest {
     private fun running(name: String = "app", ready: Boolean = true, restarts: Int = 0) =
         ContainerFacts(name, ready, restarts, ContainerState.Running)
 
-    private fun waiting(reason: String, restarts: Int = 0) = ContainerFacts("app", ready = false, restartCount = restarts, state = ContainerState.Waiting(reason))
+    private fun waiting(reason: String, restarts: Int = 0) =
+        ContainerFacts("app", ready = false, restartCount = restarts, state = ContainerState.Waiting(reason))
 
-    private fun pod(phase: String?, vararg containers: ContainerFacts, init: List<ContainerFacts> = emptyList(), reason: String? = null, conditions: List<ConditionView> = emptyList()) =
-        HealthRules.evaluate(HealthInput(GroupKind.POD, conditions, facts = KindFacts.Pod(phase, reason, containers.toList(), init)))
+    private fun pod(
+        phase: String?,
+        vararg containers: ContainerFacts,
+        init: List<ContainerFacts> = emptyList(),
+        reason: String? = null,
+        conditions: List<ConditionView> = emptyList(),
+    ) = HealthRules.evaluate(HealthInput(GroupKind.POD, conditions, facts = KindFacts.Pod(phase, reason, containers.toList(), init)))
 
     @Test
     fun completedPodIsHealthyNotFailed() {
         val completed = ContainerFacts("app", ready = false, state = ContainerState.Terminated("Completed", 0))
         // Ready=False is what the generic rule would see; the pod strategy must not.
         val verdict = HealthRules.evaluate(
-            HealthInput(GroupKind.POD, listOf(ConditionView("Ready", "False", "PodCompleted")), facts = KindFacts.Pod("Succeeded", containers = listOf(completed))),
+            HealthInput(
+                GroupKind.POD,
+                listOf(ConditionView("Ready", "False", "PodCompleted")),
+                facts = KindFacts.Pod("Succeeded", containers = listOf(completed)),
+            ),
         )
         assertEquals(HealthVerdict(HealthState.HEALTHY, "Completed"), verdict)
     }
@@ -82,7 +92,10 @@ class PodHealthTest {
 
     @Test
     fun crashLoopSurfacesAsTheReason() {
-        assertEquals(HealthVerdict(HealthState.FAILED, "CrashLoopBackOff"), pod("Running", running("sidecar"), waiting("CrashLoopBackOff", restarts = 7)))
+        assertEquals(
+            HealthVerdict(HealthState.FAILED, "CrashLoopBackOff"),
+            pod("Running", running("sidecar"), waiting("CrashLoopBackOff", restarts = 7)),
+        )
         assertEquals(HealthVerdict(HealthState.FAILED, "ImagePullBackOff"), pod("Pending", waiting("ImagePullBackOff")))
     }
 
@@ -101,7 +114,10 @@ class PodHealthTest {
         val crashed = ContainerFacts("app", ready = false, restartCount = 1, state = ContainerState.Terminated("OOMKilled", 137))
         assertEquals(HealthVerdict(HealthState.FAILED, "OOMKilled"), pod("Running", crashed))
         assertEquals(HealthVerdict(HealthState.FAILED, "Evicted"), pod("Failed", reason = "Evicted"))
-        assertEquals(HealthVerdict(HealthState.FAILED, "Error"), pod("Failed", ContainerFacts("app", false, 0, ContainerState.Terminated("Error", 1))))
+        assertEquals(
+            HealthVerdict(HealthState.FAILED, "Error"),
+            pod("Failed", ContainerFacts("app", false, 0, ContainerState.Terminated("Error", 1))),
+        )
     }
 
     @Test
@@ -114,9 +130,15 @@ class PodHealthTest {
     fun initContainersShowProgressAndFailures() {
         val done = ContainerFacts("migrate", ready = false, state = ContainerState.Terminated("Completed", 0))
         val runningInit = ContainerFacts("wait", ready = false, state = ContainerState.Running)
-        assertEquals(HealthVerdict(HealthState.PROGRESSING, "Init:1/2"), pod("Pending", waiting("PodInitializing"), init = listOf(done, runningInit)))
+        assertEquals(
+            HealthVerdict(HealthState.PROGRESSING, "Init:1/2"),
+            pod("Pending", waiting("PodInitializing"), init = listOf(done, runningInit)),
+        )
         val crashing = ContainerFacts("migrate", ready = false, restartCount = 3, state = ContainerState.Waiting("CrashLoopBackOff"))
-        assertEquals(HealthVerdict(HealthState.FAILED, "Init:CrashLoopBackOff"), pod("Pending", waiting("PodInitializing"), init = listOf(crashing)))
+        assertEquals(
+            HealthVerdict(HealthState.FAILED, "Init:CrashLoopBackOff"),
+            pod("Pending", waiting("PodInitializing"), init = listOf(crashing)),
+        )
         // A native sidecar keeps running as an init container and counts as done once ready.
         val sidecar = ContainerFacts("proxy", ready = true, state = ContainerState.Running)
         assertEquals(HealthVerdict(HealthState.HEALTHY, "Running"), pod("Running", running(), init = listOf(done, sidecar)))
@@ -125,7 +147,9 @@ class PodHealthTest {
     @Test
     fun unknownPhaseAndTerminating() {
         assertEquals(HealthState.UNKNOWN, pod("Unknown").state)
-        val deleting = HealthRules.evaluate(HealthInput(GroupKind.POD, deleting = true, facts = KindFacts.Pod("Running", containers = listOf(running()))))
+        val deleting = HealthRules.evaluate(
+            HealthInput(GroupKind.POD, deleting = true, facts = KindFacts.Pod("Running", containers = listOf(running()))),
+        )
         assertEquals(HealthVerdict(HealthState.PROGRESSING, "Terminating"), deleting)
     }
 }
@@ -160,7 +184,10 @@ class ReplicaHealthTest {
     @Test
     fun progressDeadlineExceededIsFailed() {
         val conditions = listOf(ConditionView("Progressing", "False", "ProgressDeadlineExceeded"), ConditionView("Available", "True"))
-        assertEquals(HealthVerdict(HealthState.FAILED, "ProgressDeadlineExceeded"), eval(replicas = KindFacts.Replicas(3, 2, 1, 2), conditions = conditions))
+        assertEquals(
+            HealthVerdict(HealthState.FAILED, "ProgressDeadlineExceeded"),
+            eval(replicas = KindFacts.Replicas(3, 2, 1, 2), conditions = conditions),
+        )
     }
 
     @Test
@@ -172,7 +199,10 @@ class ReplicaHealthTest {
     @Test
     fun unavailableWithoutProgressIsAWarning() {
         val conditions = listOf(ConditionView("Available", "False", "MinimumReplicasUnavailable"), ConditionView("Progressing", "Unknown"))
-        assertEquals(HealthVerdict(HealthState.WARNING, "MinimumReplicasUnavailable"), eval(replicas = KindFacts.Replicas(3, 1, 3, 1), conditions = conditions))
+        assertEquals(
+            HealthVerdict(HealthState.WARNING, "MinimumReplicasUnavailable"),
+            eval(replicas = KindFacts.Replicas(3, 1, 3, 1), conditions = conditions),
+        )
     }
 
     @Test
@@ -188,8 +218,14 @@ class JobAndNodeHealthTest {
         fun job(conditions: List<ConditionView>, facts: KindFacts.Job? = null, suspended: Boolean = false) =
             HealthRules.evaluate(HealthInput(GroupKind.JOB, conditions, suspended = suspended, facts = facts))
         assertEquals(HealthVerdict(HealthState.HEALTHY, "Completed"), job(listOf(ConditionView("Complete", "True"))))
-        assertEquals(HealthVerdict(HealthState.FAILED, "BackoffLimitExceeded"), job(listOf(ConditionView("Failed", "True", "BackoffLimitExceeded"))))
-        assertEquals(HealthVerdict(HealthState.PROGRESSING, "Running"), job(emptyList(), KindFacts.Job(active = 1, succeeded = 0, failed = 0)))
+        assertEquals(
+            HealthVerdict(HealthState.FAILED, "BackoffLimitExceeded"),
+            job(listOf(ConditionView("Failed", "True", "BackoffLimitExceeded"))),
+        )
+        assertEquals(
+            HealthVerdict(HealthState.PROGRESSING, "Running"),
+            job(emptyList(), KindFacts.Job(active = 1, succeeded = 0, failed = 0)),
+        )
         assertEquals(HealthState.WARNING, job(emptyList(), KindFacts.Job(active = 0, succeeded = 0, failed = 2)).state)
         assertEquals(HealthState.SUSPENDED, job(emptyList(), suspended = true).state)
     }

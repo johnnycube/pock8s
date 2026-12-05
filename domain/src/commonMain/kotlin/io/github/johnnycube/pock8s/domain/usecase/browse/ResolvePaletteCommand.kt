@@ -109,7 +109,8 @@ class ResolvePaletteCommand {
             findCluster(name, context.clusters)?.id ?: return PaletteResolution.Invalid(input, "Unknown context @$name")
         }
         val namespace = command.namespace?.let { scope ->
-            if (scope is NamespaceScope.Named) NamespaceScope.named(scope.name) ?: return PaletteResolution.Invalid(input, "Invalid namespace ${scope.name}") else scope
+            if (scope !is NamespaceScope.Named) return@let scope
+            NamespaceScope.named(scope.name) ?: return PaletteResolution.Invalid(input, "Invalid namespace ${scope.name}")
         }
         val change = ContextChange(
             cluster = cluster?.takeIf { it != context.browse?.cluster?.id },
@@ -123,7 +124,8 @@ class ResolvePaletteCommand {
         SwitchTarget.Pick -> PaletteResolution.OpenPicker(Picker.CLUSTER)
         SwitchTarget.Previous -> context.browse?.previousCluster?.let { PaletteResolution.ChangeContext(ContextChange(cluster = it)) }
             ?: PaletteResolution.Invalid(input, "No previous context")
-        is SwitchTarget.Named -> findCluster(target.name, context.clusters)?.let { PaletteResolution.ChangeContext(ContextChange(cluster = it.id)) }
+        is SwitchTarget.Named -> findCluster(target.name, context.clusters)
+            ?.let { PaletteResolution.ChangeContext(ContextChange(cluster = it.id)) }
             ?: PaletteResolution.Invalid(input, "Unknown context ${target.name}")
     }
 
@@ -131,9 +133,11 @@ class ResolvePaletteCommand {
         if (command.all) return PaletteResolution.ChangeContext(ContextChange(namespace = NamespaceScope.All))
         return when (val target = command.target) {
             null, SwitchTarget.Pick -> PaletteResolution.OpenPicker(Picker.NAMESPACE)
-            SwitchTarget.Previous -> context.browse?.previousNamespace?.let { PaletteResolution.ChangeContext(ContextChange(namespace = it)) }
+            SwitchTarget.Previous -> context.browse?.previousNamespace
+                ?.let { PaletteResolution.ChangeContext(ContextChange(namespace = it)) }
                 ?: PaletteResolution.Invalid(input, "No previous namespace")
-            is SwitchTarget.Named -> NamespaceScope.named(target.name)?.let { PaletteResolution.ChangeContext(ContextChange(namespace = it)) }
+            is SwitchTarget.Named -> NamespaceScope.named(target.name)
+                ?.let { PaletteResolution.ChangeContext(ContextChange(namespace = it)) }
                 ?: PaletteResolution.Invalid(input, "Invalid namespace ${target.name}")
         }
     }
@@ -162,5 +166,6 @@ class ResolvePaletteCommand {
 
     /** By exact name first, then by code, both ignoring case. */
     private fun findCluster(name: String, clusters: List<ClusterConfig>): ClusterConfig? =
-        clusters.firstOrNull { it.name.equals(name, ignoreCase = true) } ?: clusters.firstOrNull { it.profile.code.equals(name, ignoreCase = true) }
+        clusters.firstOrNull { it.name.equals(name, ignoreCase = true) }
+            ?: clusters.firstOrNull { it.profile.code.equals(name, ignoreCase = true) }
 }

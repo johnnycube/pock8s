@@ -17,6 +17,7 @@ import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.model.ProbeResult
 import io.github.johnnycube.pock8s.domain.model.SecurityEvent
 import io.github.johnnycube.pock8s.domain.model.ServerBinding
+import io.github.johnnycube.pock8s.domain.model.ServerOrigin
 import io.github.johnnycube.pock8s.domain.model.VaultRef
 import io.github.johnnycube.pock8s.domain.model.VaultSecret
 import io.github.johnnycube.pock8s.domain.model.VaultState
@@ -64,7 +65,8 @@ interface IdentityConsentStore {
     /** Adds or replaces the binding for the same origin. */
     suspend fun allow(identity: IdentityId, binding: ServerBinding)
 
-    suspend fun revoke(identity: IdentityId, binding: ServerBinding)
+    /** Removes the binding for [origin], whatever CA it was pinned to. */
+    suspend fun revoke(identity: IdentityId, origin: ServerOrigin)
 
     suspend fun removeAll(identity: IdentityId)
 }
