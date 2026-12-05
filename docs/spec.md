@@ -569,7 +569,7 @@ All core components are stable releases as of December 2026. Exact versions are 
 | Serialization | kotlinx.serialization JSON, a multiplatform YAML parser | YAML library is chosen in a spike |
 | Async and IO | kotlinx.coroutines, kotlinx-io, kotlinx-datetime |  |
 | Crypto | Platform keystores for keys. A multiplatform crypto library for AEAD and Argon2id | Library is chosen in a spike |
-| Android | minSdk 28, compile and target SDK at the level Compose requires | API level 28 is the first with BiometricPrompt and StrongBox support |
+| Android | minSdk 30, compile and target SDK at the level Compose requires | API level 30 is the first that lets a Keystore key require strong biometrics or the device credential per use. Owner decision, see `docs/decisions/0001` |
 | Build | Gradle with version catalog and convention plugins, JDK 21 |  |
 | Quality | detekt, ktlint, Kover, Konsist, binary compatibility validator |  |
 | CI | GitHub Actions with kind for cluster tests, Renovate for updates |  |
@@ -654,7 +654,7 @@ The backlog has ten milestones, and each task is sized for one working session w
 
 ## Open questions
 
-Nine points are still open. Each has a recommended answer that the scaffold follows unless changed. The names are decided.
+Eight points are still open. Each has a recommended answer that the scaffold follows unless changed. The names and the minimum Android version are decided.
 
 | Question | Recommended answer |
 | --- | --- |
@@ -667,7 +667,7 @@ Nine points are still open. Each has a recommended answer that the scaffold foll
 | Friction tiers on production | As specified: hold to confirm for reversible actions, typed object name only for wide or unrecoverable deletes |
 | Credential for background alerts | A dedicated read-only service account token per cluster that the user adds on purpose. The main credential is never usable in the background |
 | Re-apply of an old Helm revision manifest for users without GitOps | Not in version 1. It is not identical to a helm rollback and would mislead |
-| Minimum Android version | Android 9, API level 28 |
+| Minimum Android version | Decided: Android 11, API level 30. Per-use authentication with strong biometrics or device credential needs it, see `docs/decisions/0001` |
 
 ## Sources
 
