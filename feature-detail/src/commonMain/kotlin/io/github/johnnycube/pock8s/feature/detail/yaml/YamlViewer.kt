@@ -1,0 +1,291 @@
+// A ui-kit candidate: logs and the M4 editor will want the same line renderer. It stays here until a second user exists.
+package io.github.johnnycube.pock8s.feature.detail.yaml
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.dp
+import io.github.johnnycube.pock8s.feature.detail.generated.Res
+import io.github.johnnycube.pock8s.feature.detail.generated.yaml_collapse_all
+import io.github.johnnycube.pock8s.feature.detail.generated.yaml_copy
+import io.github.johnnycube.pock8s.feature.detail.generated.yaml_expand_all
+import io.github.johnnycube.pock8s.feature.detail.generated.yaml_folded
+import io.github.johnnycube.pock8s.feature.detail.generated.yaml_lines
+import io.github.johnnycube.pock8s.feature.detail.generated.yaml_matches
+import io.github.johnnycube.pock8s.feature.detail.generated.yaml_next
+import io.github.johnnycube.pock8s.feature.detail.generated.yaml_no_matches
+import io.github.johnnycube.pock8s.feature.detail.generated.yaml_previous
+import io.github.johnnycube.pock8s.feature.detail.generated.yaml_search
+import io.github.johnnycube.pock8s.feature.detail.kit.Untrusted
+import io.github.johnnycube.pock8s.feature.detail.kit.untrustedEscapeStyle
+import org.jetbrains.compose.resources.stringResource
+
+internal const val YAML_LIST_TAG = "yaml-lines"
+internal const val YAML_SEARCH_TAG = "yaml-search"
+
+internal fun yamlLineTag(line: Int): String = "yaml-line:$line"
+
+/** Longest line drawn in full. A base64 blob on one line would otherwise lay out megabytes of text per frame. */
+private const val MAX_LINE = 2_000
+
+/**
+ * View state of one YAML document: closed folds, the search query and the current hit. Saved, so a rotation keeps
+ * the user's place in a long object.
+ */
+@Stable
+class YamlViewerState(collapsed: Set<Int>, query: String, current: Int, val listState: LazyListState) {
+    var collapsed: Set<Int> by mutableStateOf(collapsed)
+    var query: String by mutableStateOf(query)
+    var current: Int by mutableIntStateOf(current)
+
+    /** Moves to the next ([by] 1) or previous ([by] -1) of [count] matches, wrapping around. */
+    fun step(by: Int, count: Int) {
+        if (count > 0) current = (current + by + count) % count
+    }
+
+    companion object {
+        fun saver(listState: LazyListState) = listSaver<YamlViewerState, Any>(
+            save = { listOf(it.collapsed.toList(), it.query, it.current) },
+            restore = {
+                @Suppress("UNCHECKED_CAST")
+                YamlViewerState((it[0] as List<Int>).toSet(), it[1] as String, it[2] as Int, listState)
+            },
+        )
+    }
+}
+
+@Composable
+fun rememberYamlViewerState(): YamlViewerState {
+    val listState = rememberLazyListState()
+    return rememberSaveable(saver = YamlViewerState.saver(listState)) { YamlViewerState(emptySet(), "", 0, listState) }
+}
+
+/** Colours of the token kinds, from the theme so light and dark both read. */
+@Composable
+private fun tokenStyles(): Map<YamlTokenKind, SpanStyle> {
+    val colors = MaterialTheme.colorScheme
+    return remember(colors) {
+        mapOf(
+            YamlTokenKind.KEY to SpanStyle(color = colors.primary),
+            YamlTokenKind.STRING to SpanStyle(color = colors.tertiary),
+            YamlTokenKind.NUMBER to SpanStyle(color = colors.secondary),
+            YamlTokenKind.BOOLEAN to SpanStyle(color = colors.error),
+            YamlTokenKind.NULL to SpanStyle(color = colors.error, fontStyle = FontStyle.Italic),
+            YamlTokenKind.COMMENT to SpanStyle(color = colors.onSurfaceVariant, fontStyle = FontStyle.Italic),
+            YamlTokenKind.PUNCTUATION to SpanStyle(color = colors.onSurfaceVariant),
+            YamlTokenKind.META to SpanStyle(color = colors.secondary, fontStyle = FontStyle.Italic),
+            YamlTokenKind.TEXT to SpanStyle(color = colors.onSurface),
+        )
+    }
+}
+
+/**
+ * Read-only YAML with highlighting, folding by indentation, line numbers, search and copy (backlog M3-7). Lines are
+ * a virtualised list keyed by line number; each visible line is highlighted from precomputed tokens, so scrolling a
+ * 5,000-line object does constant work per frame. Cluster text passes the untrusted-text escaping per token: control,
+ * bidi and zero-width characters show as `\uXXXX`.
+ */
+@Composable
+fun YamlViewer(
+    document: YamlDocument,
+    onCopy: () -> Unit,
+    modifier: Modifier = Modifier,
+    state: YamlViewerState = rememberYamlViewerState(),
+) {
+    val styles = tokenStyles()
+    val escape = untrustedEscapeStyle()
+    val matches = remember(document, state.query) { document.search(state.query) }
+    val visible = remember(document, state.collapsed) { document.visibleLines(state.collapsed) }
+    val currentLine = matches.getOrNull(state.current)?.line
+    val gutterDigits = document.lineCount.toString().length
+    val highlight = MaterialTheme.colorScheme.secondaryContainer
+
+    LaunchedEffect(currentLine, visible) {
+        val line = currentLine ?: return@LaunchedEffect
+        val index = visible.indexOf(line)
+        if (index >= 0) state.listState.animateScrollToItem(index) else state.collapsed -= document.foldsHiding(line, state.collapsed)
+    }
+
+    Column(modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                value = state.query,
+                onValueChange = {
+                    state.query = it
+                    state.current = 0
+                },
+                modifier = Modifier.weight(1f).testTag(YAML_SEARCH_TAG),
+                singleLine = true,
+                placeholder = { Text(stringResource(Res.string.yaml_search)) },
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { state.step(1, matches.size) }),
+                textStyle = MaterialTheme.typography.bodyMedium,
+            )
+            if (state.query.isNotEmpty()) {
+                Text(
+                    if (matches.isEmpty()) stringResource(Res.string.yaml_no_matches) else stringResource(
+                        Res.string.yaml_matches,
+                        state.current + 1,
+                        matches.size,
+                    ),
+                    modifier = Modifier.padding(horizontal = 8.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                val previous = stringResource(Res.string.yaml_previous)
+                val next = stringResource(Res.string.yaml_next)
+                TextButton(
+                    onClick = { state.step(-1, matches.size) },
+                    modifier = Modifier.semantics { contentDescription = previous },
+                ) { Text("▲") }
+                TextButton(
+                    onClick = { state.step(1, matches.size) },
+                    modifier = Modifier.semantics { contentDescription = next },
+                ) { Text("▼") }
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                stringResource(Res.string.yaml_lines, document.lineCount),
+                modifier = Modifier.weight(1f).padding(start = 4.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            TextButton(onClick = { state.collapsed = document.foldStarts() }) { Text(stringResource(Res.string.yaml_collapse_all)) }
+            TextButton(onClick = { state.collapsed = emptySet() }) { Text(stringResource(Res.string.yaml_expand_all)) }
+            TextButton(onClick = onCopy) { Text(stringResource(Res.string.yaml_copy)) }
+        }
+        HorizontalDivider()
+        val lineStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace)
+        LazyColumn(Modifier.fillMaxSize().testTag(YAML_LIST_TAG), state = state.listState) {
+            items(count = visible.size, key = { visible[it] }, contentType = { "line" }) { position ->
+                val line = visible[position]
+                val foldEnd = document.foldEnd(line)
+                val collapsed = line in state.collapsed
+                YamlLineRow(
+                    number = line + 1,
+                    digits = gutterDigits,
+                    text = remember(document, line, styles, escape) { render(document.lines[line], styles, escape) },
+                    marker = when {
+                        foldEnd == null -> " "
+                        collapsed -> "▸"
+                        else -> "▾"
+                    },
+                    folded = if (collapsed && foldEnd != null) stringResource(Res.string.yaml_folded, foldEnd - line) else null,
+                    background = if (line == currentLine) highlight else Color.Transparent,
+                    style = lineStyle,
+                    onToggle = foldEnd?.let { { state.collapsed = if (collapsed) state.collapsed - line else state.collapsed + line } },
+                    modifier = Modifier.testTag(yamlLineTag(line)),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun YamlLineRow(
+    number: Int,
+    digits: Int,
+    text: AnnotatedString,
+    marker: String,
+    folded: String?,
+    background: Color,
+    style: TextStyle,
+    onToggle: (() -> Unit)?,
+    modifier: Modifier,
+) {
+    val gutter = MaterialTheme.colorScheme.onSurfaceVariant
+    Row(
+        modifier
+            .fillMaxWidth()
+            .background(background)
+            .then(if (onToggle != null) Modifier.clickable(role = Role.Button, onClick = onToggle) else Modifier)
+            .padding(end = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Text(
+            number.toString().padStart(digits),
+            modifier = Modifier.width((digits * 8 + 12).dp),
+            style = style,
+            color = gutter,
+            textAlign = TextAlign.End,
+        )
+        Text(marker, style = style, color = gutter)
+        Text(
+            if (folded == null) text else text + AnnotatedString("  $folded"),
+            modifier = Modifier.weight(1f),
+            style = style,
+        )
+    }
+}
+
+/** Highlights one line from its tokens, escaping each span as untrusted text and isolating the line as a whole. */
+internal fun render(line: YamlLine, styles: Map<YamlTokenKind, SpanStyle>, escape: SpanStyle): AnnotatedString = buildAnnotatedString {
+    append(Untrusted.FSI)
+    val text = line.text
+    val limit = minOf(text.length, MAX_LINE)
+    var position = 0
+    for (token in line.tokens) {
+        if (token.start >= limit) break
+        if (token.start > position) append(Untrusted.escape(
+            text.substring(position, token.start),
+            isolate = false,
+            maxLength = MAX_LINE,
+            escapeStyle = escape,
+        ))
+        val end = minOf(token.end, limit)
+        withStyle(styles.getValue(token.kind)) {
+            append(Untrusted.escape(text.substring(token.start, end), isolate = false, maxLength = MAX_LINE, escapeStyle = escape))
+        }
+        position = end
+    }
+    if (position < limit) append(Untrusted.escape(
+        text.substring(position, limit),
+        isolate = false,
+        maxLength = MAX_LINE,
+        escapeStyle = escape,
+    ))
+    if (limit < text.length) withStyle(escape) { append(" … +${text.length - limit}") }
+    append(Untrusted.PDI)
+}
