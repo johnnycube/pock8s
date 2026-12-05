@@ -1,32 +1,14 @@
 package io.github.johnnycube.pock8s.domain.port
 
-import io.github.johnnycube.pock8s.domain.model.ClusterId
-import io.github.johnnycube.pock8s.domain.model.ClusterProfile
-import io.github.johnnycube.pock8s.domain.rbac.AccessQuery
-import io.github.johnnycube.pock8s.domain.rbac.AccessRules
-
-// Outbound ports. Adapters implement them. Tests use hand-written fakes, never mocks.
-
+/**
+ * Legacy seconds-only wall clock, still used by `guard.WriteWindow` and `rbac.CheckAccess`.
+ *
+ * New code takes `kotlin.time.Clock` for wall time (timestamps, "unreachable since") and
+ * `kotlin.time.TimeSource.WithComparableMarks` for durations (timeouts, TTLs, idle eviction): a wall clock jumps when
+ * the user or the network changes the time, a monotonic source does not (security finding 16). Both are stdlib
+ * interfaces and act as ports; `AppGraph` binds `Clock.System` and `TimeSource.Monotonic`, tests use `TestTime` from
+ * `domain-testing`. Remove this interface when guard and rbac have moved to the monotonic source.
+ */
 fun interface Clock {
     fun nowEpochSeconds(): Long
-}
-
-interface ClusterRepository {
-    suspend fun all(): List<ClusterProfile>
-
-    suspend fun find(id: ClusterId): ClusterProfile?
-
-    suspend fun save(profile: ClusterProfile)
-
-    /** Removes the cluster with everything that belongs to it, including its vault entries. */
-    suspend fun remove(id: ClusterId)
-}
-
-/** Access reviews against the API server of one cluster. */
-interface AccessReviewPort {
-    /** One `SelfSubjectRulesReview` for the namespace. */
-    suspend fun rules(cluster: ClusterId, namespace: String): AccessRules
-
-    /** One `SelfSubjectAccessReview` for a precise question. */
-    suspend fun canI(cluster: ClusterId, namespace: String?, query: AccessQuery): Boolean
 }

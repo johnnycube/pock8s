@@ -1,0 +1,87 @@
+package io.github.johnnycube.pock8s.domain.model
+
+import kotlin.time.ComparableTimeMark
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Instant
+
+/**
+ * How many cluster sessions stay alive (decision 0001: LRU with idle timeout). Three covers switching back and forth
+ * between a few clusters without reconnecting, and bounds memory and open watches on a phone. The most recently
+ * used session is never idled out: it is the one on screen.
+ */
+data class SessionPolicy(val maxLive: Int = 3, val idleTimeout: Duration = 5.minutes) {
+    companion object {
+        val Default: SessionPolicy = SessionPolicy()
+    }
+}
+
+/** Recency of live sessions, most recent first. Pure, so the eviction rules are tested without coroutines. */
+data class SessionLru(val entries: List<Entry> = emptyList()) {
+    data class Entry(val id: ClusterId, val lastUsed: ComparableTimeMark)
+
+    val ids: List<ClusterId> get() = entries.map { it.id }
+
+    fun touch(id: ClusterId, now: ComparableTimeMark): SessionLru = SessionLru(listOf(Entry(id, now)) + entries.filter { it.id != id })
+
+    fun remove(id: ClusterId): SessionLru = SessionLru(entries.filter { it.id != id })
+
+    /** Sessions to close: everything beyond [SessionPolicy.maxLive], and idle ones except the most recent. */
+    fun evictions(policy: SessionPolicy, now: ComparableTimeMark): List<ClusterId> = entries.withIndex()
+        .filter { (index, entry) -> index >= policy.maxLive || (index > 0 && now - entry.lastUsed >= policy.idleTimeout) }
+        .map { it.value.id }
+}
+
+sealed interface VaultState {
+    data object Locked : VaultState
+
+    data object Unlocked : VaultState
+}
+
+/** Session of one OIDC identity, as the login adapter tracks it. */
+sealed interface IdentitySession {
+    data object LoggedOut : IdentitySession
+
+    data class Active(val expiresAt: Instant?) : IdentitySession
+
+    /** Refresh failed for good. One prompt, no retry loop. */
+    data object LoginRequired : IdentitySession
+}
+
+/** What an unauthenticated probe learned. Nothing secret was sent to get it. */
+data class ProbeResult(
+    /** CA SPKI fingerprint for trust on first use. Null for plain http. */
+    val caFingerprint: CaFingerprint?,
+    /** `gitVersion` from `/version` when the server allows anonymous access to it. */
+    val serverVersion: String? = null,
+)
+
+/** Why the app asks for biometrics or the device credential again. Shown in the prompt. */
+enum class ReauthReason {
+    LOWER_ENVIRONMENT,
+    LOWER_WRITE_POLICY,
+    ENABLE_INSECURE_TLS,
+    CHANGE_SERVER_OR_TRUST,
+    ACCEPT_CHANGED_CA,
+}
+
+enum class SecurityEventKind {
+    CLUSTER_IMPORTED,
+    CLUSTER_REMOVED,
+    INSECURE_TLS_ACCEPTED,
+    SAFETY_LOWERED,
+    SAFETY_RAISED,
+    TRUST_CHANGED,
+    CA_PINNED,
+    CA_CHANGE_ACCEPTED,
+    SERVER_CONSENT_GRANTED,
+    IDENTITY_REMOVED,
+}
+
+/** One line of the local append-only security log. [detail] never contains secrets. */
+data class SecurityEvent(
+    val at: Instant,
+    val kind: SecurityEventKind,
+    val cluster: ClusterId? = null,
+    val detail: String = "",
+)

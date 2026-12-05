@@ -1,0 +1,163 @@
+package io.github.johnnycube.pock8s.domain.port
+
+import io.github.johnnycube.pock8s.domain.model.ClusterConfig
+import io.github.johnnycube.pock8s.domain.model.ClusterId
+import io.github.johnnycube.pock8s.domain.model.ClusterNavState
+import io.github.johnnycube.pock8s.domain.model.ClusterSelection
+import io.github.johnnycube.pock8s.domain.model.Endpoint
+import io.github.johnnycube.pock8s.domain.model.GroupKind
+import io.github.johnnycube.pock8s.domain.model.HistoryType
+import io.github.johnnycube.pock8s.domain.model.IdentityId
+import io.github.johnnycube.pock8s.domain.model.IdentitySession
+import io.github.johnnycube.pock8s.domain.model.KubeconfigPreview
+import io.github.johnnycube.pock8s.domain.model.KubeconfigSource
+import io.github.johnnycube.pock8s.domain.model.ListPrefs
+import io.github.johnnycube.pock8s.domain.model.OidcIdentity
+import io.github.johnnycube.pock8s.domain.model.Outcome
+import io.github.johnnycube.pock8s.domain.model.ProbeResult
+import io.github.johnnycube.pock8s.domain.model.ReauthReason
+import io.github.johnnycube.pock8s.domain.model.SecurityEvent
+import io.github.johnnycube.pock8s.domain.model.ServerBinding
+import io.github.johnnycube.pock8s.domain.model.VaultRef
+import io.github.johnnycube.pock8s.domain.model.VaultSecret
+import io.github.johnnycube.pock8s.domain.model.VaultState
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
+
+// App-scoped outbound ports. One instance each in AppGraph. Adapters implement them; tests use the hand-written
+// fakes of `domain-testing`, never mocks. No port of v0.1 writes to a cluster.
+
+/**
+ * Stored cluster configurations. Database only: it never touches the vault, sessions or the network, so removal of
+ * everything that belongs to a cluster is coordinated by the `RemoveCluster` use case, not hidden in here.
+ */
+interface ClusterRepository {
+    /** Pinned first, then by name. Emits on every change. */
+    fun observeAll(): Flow<List<ClusterConfig>>
+
+    suspend fun find(id: ClusterId): ClusterConfig?
+
+    /** Insert or update in place. Never delete-and-insert: that would cascade into the cluster's other rows. */
+    suspend fun save(config: ClusterConfig)
+
+    /** Removes the cluster row and its database rows (navigation state, caches). Not the vault entries. */
+    suspend fun remove(id: ClusterId)
+}
+
+/** OIDC identity settings without tokens. */
+interface IdentityRepository {
+    fun observeAll(): Flow<List<OidcIdentity>>
+
+    suspend fun find(id: IdentityId): OidcIdentity?
+
+    suspend fun save(identity: OidcIdentity)
+
+    suspend fun remove(id: IdentityId)
+}
+
+/**
+ * Per-identity server allow-list (owner decision: consent per new server). Kept apart from the identity row so the
+ * decision is explicit in every code path that sends a token.
+ */
+interface IdentityConsentStore {
+    suspend fun allowed(identity: IdentityId): Set<ServerBinding>
+
+    /** Adds or replaces the binding for the same origin. */
+    suspend fun allow(identity: IdentityId, binding: ServerBinding)
+
+    suspend fun revoke(identity: IdentityId, binding: ServerBinding)
+
+    suspend fun removeAll(identity: IdentityId)
+}
+
+/**
+ * Persisted navigation state: active cluster, last namespace and kind per cluster, recents, favourites and list
+ * preferences. Kept out of the cluster row so saving a cluster never resets where the user was (A8).
+ */
+interface NavigationStateStore {
+    fun selection(): Flow<ClusterSelection>
+
+    suspend fun saveSelection(selection: ClusterSelection)
+
+    fun clusterState(cluster: ClusterId): Flow<ClusterNavState>
+
+    suspend fun saveClusterState(cluster: ClusterId, state: ClusterNavState)
+
+    /** Most recent first. Values are namespace names or `GroupKind.toString()` forms. */
+    fun recents(cluster: ClusterId, type: HistoryType): Flow<List<String>>
+
+    suspend fun touchRecent(cluster: ClusterId, type: HistoryType, value: String)
+
+    fun favourites(cluster: ClusterId, type: HistoryType): Flow<List<String>>
+
+    suspend fun setFavourite(cluster: ClusterId, type: HistoryType, value: String, favourite: Boolean)
+
+    fun listPrefs(cluster: ClusterId, kind: GroupKind): Flow<ListPrefs>
+
+    suspend fun saveListPrefs(cluster: ClusterId, kind: GroupKind, prefs: ListPrefs)
+}
+
+/**
+ * The only place credentials are stored. Values are encrypted with a Keystore key that needs user authentication;
+ * decrypted values stay in memory inside cluster sessions and are wiped on lock.
+ */
+interface CredentialVault {
+    val state: StateFlow<VaultState>
+
+    /** Shows the biometric or device credential prompt. Fails with `AuthenticationCancelled` or `VaultKeyInvalidated`. */
+    suspend fun unlock(): Outcome<Unit>
+
+    /** Wipes decrypted material from memory. Idempotent. */
+    suspend fun lock()
+
+    /** Fails with `VaultLocked` while locked. Replaces an existing entry. */
+    suspend fun put(ref: VaultRef, secret: VaultSecret): Outcome<Unit>
+
+    /** Fails with `VaultLocked` while locked and `NotFound` for an unknown ref. */
+    suspend fun get(ref: VaultRef): Outcome<VaultSecret>
+
+    /** Works while locked: deleting needs no key. Idempotent. */
+    suspend fun delete(ref: VaultRef)
+}
+
+/**
+ * Parses a kubeconfig into a preview. Never reads file references, never opens a network connection, never keeps
+ * the text after returning. YAML parsing lives in the adapter (`data-kube`), not in the domain.
+ */
+interface KubeconfigReader {
+    /** Fails with `InvalidKubeconfig` when the text is not a kubeconfig at all. */
+    suspend fun read(source: KubeconfigSource): Outcome<KubeconfigPreview>
+}
+
+/**
+ * Connects without credentials to learn the server's CA for trust on first use. Verifies the chain against the
+ * endpoint's trust roots first: a chain that does not verify fails with `TlsUntrusted` and is never pinned.
+ */
+interface ConnectionProbe {
+    suspend fun probe(endpoint: Endpoint): Outcome<ProbeResult>
+}
+
+/** OIDC login with PKCE in the system browser. The adapter stores tokens in the vault itself. */
+interface OidcLogin {
+    fun session(identity: IdentityId): Flow<IdentitySession>
+
+    suspend fun login(identity: OidcIdentity): Outcome<Unit>
+
+    /** Revokes the refresh token where the provider supports RFC 7009, then deletes the tokens. */
+    suspend fun logout(identity: IdentityId): Outcome<Unit>
+}
+
+/** Biometrics or device credential for sensitive changes (decision 0001: lowering safety needs re-authentication). */
+fun interface UserAuthenticator {
+    suspend fun reauthenticate(reason: ReauthReason): Outcome<Unit>
+}
+
+/** Local append-only log of security-relevant changes. Exportable by the user, never uploaded. */
+fun interface SecurityLog {
+    suspend fun record(event: SecurityEvent)
+}
+
+/** Random identifiers for clusters and identities. A port so tests get stable ids. */
+fun interface IdGenerator {
+    fun newId(): String
+}

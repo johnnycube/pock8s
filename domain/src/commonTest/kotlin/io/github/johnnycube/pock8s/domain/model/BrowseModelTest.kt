@@ -1,0 +1,142 @@
+package io.github.johnnycube.pock8s.domain.model
+
+import io.github.johnnycube.pock8s.domain.status.HealthState
+import io.github.johnnycube.pock8s.domain.testing.Fixtures
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+
+class BrowseModelTest {
+    private val a = ClusterId("a")
+    private val b = ClusterId("b")
+
+    @Test
+    fun selectionRemembersThePreviousCluster() {
+        val selection = ClusterSelection().select(a).select(b)
+        assertEquals(ClusterSelection(b, a), selection)
+        assertEquals(selection, selection.select(b))
+        assertEquals(ClusterSelection(a, null), selection.forget(b))
+        assertEquals(ClusterSelection(b, null), selection.forget(a))
+    }
+
+    @Test
+    fun navStateShiftsPreviousValues() {
+        val state = ClusterNavState()
+            .withNamespace(NamespaceScope.Named("shop"))
+            .withNamespace(NamespaceScope.All)
+            .withKind(GroupKind.Pod)
+            .withKind(GroupKind.Deployment)
+        assertEquals(NamespaceScope.All, state.namespace)
+        assertEquals(NamespaceScope.Named("shop"), state.previousNamespace)
+        assertEquals(GroupKind.Pod, state.previousKind)
+        assertEquals(state, state.withKind(GroupKind.Deployment))
+    }
+
+    @Test
+    fun namespaceNamesAreValidatedWhereUsersTypeThem() {
+        assertEquals(NamespaceScope.Named("payments"), NamespaceScope.named(" payments "))
+        assertNull(NamespaceScope.named("Payments"))
+        assertNull(NamespaceScope.named("-x"))
+        assertNull(NamespaceScope.named("a".repeat(64)))
+    }
+
+    @Test
+    fun rowViewFiltersByTextAndQuickFilters() {
+        val table = Fixtures.podTable(
+            Fixtures.podRow("api-1"),
+            Fixtures.podRow("api-2", state = HealthState.FAILED, reason = "CrashLoopBackOff"),
+            Fixtures.podRow("web-1", state = HealthState.WARNING, reason = "NotReady"),
+        )
+        fun names(prefs: ListPrefs) = RowView.apply(table, prefs).map { it.ref.name }
+        assertEquals(listOf("api-1", "api-2"), names(ListPrefs(text = ListFilter.Text("api"))))
+        assertEquals(listOf("web-1"), names(ListPrefs(text = ListFilter.Text("api", inverse = true))))
+        assertEquals(listOf("api-2"), names(ListPrefs(text = ListFilter.Text("crash"))))
+        assertEquals(listOf("api-2"), names(ListPrefs(quickFilters = setOf(QuickFilter.FAILING))))
+        assertEquals(listOf("api-2", "web-1"), names(ListPrefs(quickFilters = setOf(QuickFilter.WARNINGS))))
+        // An invalid regex is matched literally instead of emptying the list.
+        assertEquals(emptyList(), names(ListPrefs(text = ListFilter.Text("["))))
+    }
+
+    @Test
+    fun rowViewSortsNumbersAsNumbersAndHealthByAttention() {
+        val table = Fixtures.podTable(
+            Fixtures.podRow("a", restarts = 10),
+            Fixtures.podRow("b", restarts = 9, state = HealthState.FAILED),
+            Fixtures.podRow("c", restarts = 100, state = HealthState.WARNING),
+        )
+        assertEquals(listOf("b", "a", "c"), RowView.sort(table, table.rows, SortOrder(SortKey.Column("Restarts"))).map { it.ref.name })
+        assertEquals(listOf("b", "c", "a"), RowView.sort(table, table.rows, SortOrder(SortKey.Health)).map { it.ref.name })
+        assertEquals(listOf("c", "b", "a"), RowView.sort(table, table.rows, SortOrder(SortKey.Name, descending = true)).map { it.ref.name })
+    }
+
+    @Test
+    fun labelSelectorsFromWorkloadsAndServices() {
+        assertEquals("app=api,tier in (web)", LabelSelectors.fromLabelSelector(Fixtures.deploymentDetail().content.at("spec", "selector")))
+        assertEquals("app=api", LabelSelectors.fromMap(Fixtures.serviceDetail().content.at("spec", "selector")))
+        val exists = Fixtures.fields(
+            "matchExpressions" to FieldNode.Items(
+                listOf(
+                    Fixtures.fields("key" to Fixtures.text("a"), "operator" to Fixtures.text("Exists")),
+                    Fixtures.fields("key" to Fixtures.text("b"), "operator" to Fixtures.text("DoesNotExist")),
+                    Fixtures.fields(
+                        "key" to Fixtures.text("c"),
+                        "operator" to Fixtures.text("NotIn"),
+                        "values" to FieldNode.Items(listOf(Fixtures.text("x"), Fixtures.text("y"))),
+                    ),
+                ),
+            ),
+        )
+        assertEquals("a,!b,c notin (x,y)", LabelSelectors.fromLabelSelector(exists))
+        // An empty selector selects everything, so it is no selector for a drill.
+        assertNull(LabelSelectors.fromLabelSelector(Fixtures.fields()))
+        assertNull(LabelSelectors.fromMap(null))
+    }
+
+    @Test
+    fun eventsGroupByObjectReasonAndType() {
+        val older = Fixtures.Now - kotlin.time.Duration.parse("10m")
+        val events = listOf(
+            Fixtures.event("BackOff", type = EventType.WARNING, count = 3, lastSeen = older, message = "old"),
+            Fixtures.event("BackOff", type = EventType.WARNING, count = 2, lastSeen = Fixtures.Now, message = "new"),
+            Fixtures.event("Pulled", lastSeen = older),
+        )
+        val groups = EventGrouping.group(events)
+        assertEquals(2, groups.size)
+        assertEquals(EventGroup(events[0].involved, "BackOff", EventType.WARNING, 5, Fixtures.Now, "new"), groups[0])
+        assertEquals("Pulled", groups[1].reason)
+    }
+
+    @Test
+    fun secretsAreMaskedButTheirKeysStayVisible() {
+        val masked = SecretMasking.mask(Fixtures.secretDetail())
+        val data = masked.content["data"] as FieldNode.Fields
+        assertEquals(listOf("password"), data.entries.map { it.name })
+        assertEquals(FieldNode.Masked(12), data["password"])
+        assertEquals(FieldNode.Fields(listOf(Field("user", FieldNode.Masked(5)))), masked.content["stringData"])
+        assertEquals(SecretMasking.MASK, masked.annotations[SecretMasking.LAST_APPLIED])
+        val metadata = masked.content["metadata"] as FieldNode.Fields
+        assertNull(metadata["managedFields"])
+        assertEquals(FieldNode.Masked(), metadata.at("annotations", SecretMasking.LAST_APPLIED))
+        assertEquals(Fixtures.text("Opaque"), masked.content["type"])
+    }
+
+    @Test
+    fun lastAppliedIsMaskedOnEveryKindButDataOnlyOnSecrets() {
+        val policy = SecretMasking.policyFor(GroupKind.ConfigMap)
+        assertEquals(emptySet(), policy.maskedFields)
+        assertEquals(setOf(SecretMasking.LAST_APPLIED), policy.maskedAnnotations)
+        assertEquals(setOf("data", "stringData"), SecretMasking.policyFor(GroupKind.Secret).maskedFields)
+    }
+
+    @Test
+    fun schemaFindsDescriptionsThroughArrays() {
+        val schema = FieldSchema(
+            properties = mapOf(
+                "spec" to FieldSchema(
+                    properties = mapOf("containers" to FieldSchema(type = "array", items = FieldSchema(properties = mapOf("image" to FieldSchema(description = "Image")))))),
+            ),
+        )
+        assertEquals("Image", schema.at(listOf("spec", "containers", "image"))?.description)
+        assertNull(schema.at(listOf("spec", "nope")))
+    }
+}

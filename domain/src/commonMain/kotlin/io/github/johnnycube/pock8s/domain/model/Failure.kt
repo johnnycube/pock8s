@@ -1,0 +1,105 @@
+package io.github.johnnycube.pock8s.domain.model
+
+import io.github.johnnycube.pock8s.domain.rbac.AccessQuery
+
+/**
+ * Everything that can go wrong between the app and a cluster, in words the UI can act on.
+ *
+ * Each member maps to one distinct screen state or prompt, which is why "unreachable", "forbidden" and "login
+ * required" are never folded into a generic error: the spec forbids an empty list standing in for any of them.
+ * Adapters translate library exceptions into these; a `CancellationException` is never translated, it propagates.
+ * Members carry no response bodies, headers or tokens, so a failure can be shown and logged safely.
+ */
+sealed interface KubeFailure {
+    /** The server rejected the credentials after the one permitted refresh and retry. */
+    data object Unauthorized : KubeFailure
+
+    /** The identity's session ended, for example `invalid_grant`. One re-login prompt, never a retry loop. */
+    data class LoginRequired(val identity: IdentityId) : KubeFailure
+
+    /** Credentials are needed and the vault is locked. The lock screen resolves it. */
+    data object VaultLocked : KubeFailure
+
+    /** The user cancelled the biometric or device credential prompt. */
+    data object AuthenticationCancelled : KubeFailure
+
+    /** The vault key is gone, typically after biometric enrolment changed. Credentials must be imported again. */
+    data object VaultKeyInvalidated : KubeFailure
+
+    /** RBAC denied the request. Shown inline with verb, resource and namespace, plus the kubectl command. */
+    data class Forbidden(val query: AccessQuery, val namespace: String?) : KubeFailure
+
+    data class NotFound(val ref: ObjectRef?) : KubeFailure
+
+    /** No connection: no network, DNS, refused, reset. Normal on mobile and shown calmly with last known data. */
+    data class Unreachable(val detail: String? = null) : KubeFailure
+
+    data object Timeout : KubeFailure
+
+    /** The certificate chain does not verify against the cluster's trust roots. [presented] is shown for comparison. */
+    data class TlsUntrusted(val presented: CaFingerprint? = null) : KubeFailure
+
+    /** The CA differs from the pinned one. The connection stays blocked until the user confirms after re-authentication. */
+    data class CaChanged(val pinned: CaFingerprint, val presented: CaFingerprint) : KubeFailure
+
+    /**
+     * The cluster uses an OIDC identity whose allow-list does not contain this server. A blocking consent screen
+     * names [server] and [otherClusters], the number of clusters already using the identity.
+     */
+    data class ConsentRequired(val identity: IdentityId, val server: ServerOrigin, val otherClusters: Int) : KubeFailure
+
+    /** The cluster's credential cannot be used in this version, for example a cloud login before M8. */
+    data class CredentialUnsupported(val reason: UnsupportedAuth) : KubeFailure
+
+    /** Any other status from the API server. [message] is the server's `Status.message`, already length-capped. */
+    data class Server(val code: Int, val message: String?) : KubeFailure
+
+    data class UnknownCluster(val id: ClusterId) : KubeFailure
+
+    /** Discovery does not know the kind, for example a CRD that was removed. */
+    data class UnknownKind(val input: String) : KubeFailure
+
+    /** A domain rule refused the change, for example insecure TLS on a production cluster. */
+    data class PolicyViolation(val violations: List<ClusterViolation>) : KubeFailure
+
+    /** User input that is not a valid Kubernetes name, for example `ns Payments`. */
+    data class InvalidName(val value: String) : KubeFailure
+
+    /** The kubeconfig could not be read at all. Per-context problems are import issues, not failures. */
+    data class InvalidKubeconfig(val reason: String) : KubeFailure
+
+    /** The session was closed while a flow still observed it, for example by eviction. Retrying opens a new one. */
+    data object SessionClosed : KubeFailure
+
+    /** Anything not covered above. [message] must not contain secrets. */
+    data class Unexpected(val message: String) : KubeFailure
+
+    /** True for failures that keep the last known data on screen with a stale badge. */
+    val isConnectivity: Boolean get() = this is Unreachable || this == Timeout
+}
+
+/**
+ * Result of a one-shot call. Flows carry failures in their state types instead; this type is for suspend calls,
+ * where a typed failure is part of the contract and an exception would hide it.
+ */
+sealed interface Outcome<out T> {
+    data class Success<out T>(val value: T) : Outcome<T>
+
+    data class Failure(val failure: KubeFailure) : Outcome<Nothing>
+
+    fun getOrNull(): T? = (this as? Success)?.value
+
+    fun failureOrNull(): KubeFailure? = (this as? Failure)?.failure
+}
+
+inline fun <T, R> Outcome<T>.map(transform: (T) -> R): Outcome<R> = when (this) {
+    is Outcome.Success -> Outcome.Success(transform(value))
+    is Outcome.Failure -> this
+}
+
+inline fun <T, R> Outcome<T>.flatMap(transform: (T) -> Outcome<R>): Outcome<R> = when (this) {
+    is Outcome.Success -> transform(value)
+    is Outcome.Failure -> this
+}
+
+fun KubeFailure.asOutcome(): Outcome<Nothing> = Outcome.Failure(this)

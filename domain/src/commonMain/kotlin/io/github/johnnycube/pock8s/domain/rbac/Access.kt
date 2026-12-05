@@ -1,6 +1,5 @@
 package io.github.johnnycube.pock8s.domain.rbac
 
-import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.port.AccessReviewPort
 import io.github.johnnycube.pock8s.domain.port.Clock
 import kotlin.coroutines.cancellation.CancellationException
@@ -87,7 +86,8 @@ data class AccessRules(val rules: List<ResourceRule>, val incomplete: Boolean = 
  * Answers permission questions for the UI. It is a comfort feature only. The API server
  * stays the single authority, and a 403 at runtime always wins.
  *
- * One rules review per cluster and namespace is cached for [ttlSeconds]. Questions the
+ * One instance per cluster session (it is given that cluster's [AccessReviewPort]). One rules review per namespace
+ * is cached for [ttlSeconds]. Questions the
  * rules cannot answer go to a precise access review, lazily, and are cached as well.
  * If the precise review fails, the answer is "allowed until the server denies it".
  */
@@ -96,7 +96,7 @@ class CheckAccess(
     private val clock: Clock,
     private val ttlSeconds: Long = DEFAULT_TTL_SECONDS,
 ) {
-    private data class Scope(val cluster: ClusterId, val namespace: String?)
+    private data class Scope(val namespace: String?)
 
     /** [rules] is null for cluster scope, where a rules review of one namespace would mislead. */
     private class Entry(val rules: AccessRules?, val loadedAt: Long) {
@@ -109,21 +109,21 @@ class CheckAccess(
      * A null [namespace] asks about cluster scope or all namespaces. Those questions always
      * go to a precise review, because a rules review only describes a single namespace.
      */
-    suspend operator fun invoke(cluster: ClusterId, namespace: String?, query: AccessQuery): Boolean {
-        val scope = Scope(cluster, namespace)
+    suspend operator fun invoke(namespace: String?, query: AccessQuery): Boolean {
+        val scope = Scope(namespace)
         val now = clock.nowEpochSeconds()
         val entry = cache[scope]?.takeIf { now - it.loadedAt < ttlSeconds }
-            ?: Entry(namespace?.let { reviews.rules(cluster, it) }, now).also { cache[scope] = it }
+            ?: Entry(namespace?.let { reviews.rules(it) }, now).also { cache[scope] = it }
         return when (entry.rules?.check(query) ?: AccessAnswer.UNKNOWN) {
             AccessAnswer.ALLOWED -> true
             AccessAnswer.DENIED -> false
-            AccessAnswer.UNKNOWN -> entry.precise[query] ?: askPrecisely(cluster, namespace, query, entry)
+            AccessAnswer.UNKNOWN -> entry.precise[query] ?: askPrecisely(namespace, query, entry)
         }
     }
 
-    private suspend fun askPrecisely(cluster: ClusterId, namespace: String?, query: AccessQuery, entry: Entry): Boolean =
+    private suspend fun askPrecisely(namespace: String?, query: AccessQuery, entry: Entry): Boolean =
         try {
-            reviews.canI(cluster, namespace, query).also { entry.precise[query] = it }
+            reviews.canI(namespace, query).also { entry.precise[query] = it }
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (_: Exception) {
@@ -132,12 +132,13 @@ class CheckAccess(
         }
 
     /** Call after a 403 at runtime, so the next question asks the server again. */
-    fun invalidate(cluster: ClusterId, namespace: String?) {
-        cache.remove(Scope(cluster, namespace))
+    fun invalidate(namespace: String?) {
+        cache.remove(Scope(namespace))
     }
 
-    fun invalidateCluster(cluster: ClusterId) {
-        cache.keys.removeAll { it.cluster == cluster }
+    /** After a credential change: every cached answer belonged to the old identity. */
+    fun invalidateAll() {
+        cache.clear()
     }
 
     companion object {

@@ -10,6 +10,7 @@ compose-multiplatform = "1.13.0" # needs compileSdk 37.1 or newer on Android
 compose-material3 = "1.13.0"
 metro = "1.6.1"                  # supports Kotlin 2.5.0
 sqldelight = "2.4.1"
+turbine = "1.2.1"                # latest stable on Maven Central, 5 December 2026
 kube-kmp = "0.1.0-SNAPSHOT"
 androidx-activity = "1.13.0"
 android-compile-sdk-major = "37"
@@ -21,7 +22,10 @@ android-min-sdk = "28"
 [libraries]
 kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
 kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "coroutines" }
+kotlinx-serialization-core = { module = "org.jetbrains.kotlinx:kotlinx-serialization-core", version.ref = "serialization" }
 kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "serialization" }
+metro-runtime = { module = "dev.zacsweers.metro:runtime", version.ref = "metro" }
+turbine = { module = "app.cash.turbine:turbine", version.ref = "turbine" }
 kube-kmp-core = { module = "io.github.johnnycube:kube-kmp-core", version.ref = "kube-kmp" }
 kube-kmp-client = { module = "io.github.johnnycube:kube-kmp-client", version.ref = "kube-kmp" }
 kube-kmp-stream = { module = "io.github.johnnycube:kube-kmp-stream", version.ref = "kube-kmp" }
@@ -40,6 +44,7 @@ androidx-activity-compose = { module = "androidx.activity:activity-compose", ver
 
 [plugins]
 kotlin-multiplatform = { id = "org.jetbrains.kotlin.multiplatform", version.ref = "kotlin" }
+kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 compose-multiplatform = { id = "org.jetbrains.compose", version.ref = "compose-multiplatform" }
 android-application = { id = "com.android.application", version.ref = "agp" }

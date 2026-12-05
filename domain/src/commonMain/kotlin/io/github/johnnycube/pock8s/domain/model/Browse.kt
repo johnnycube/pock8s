@@ -1,0 +1,204 @@
+package io.github.johnnycube.pock8s.domain.model
+
+import io.github.johnnycube.pock8s.domain.status.HealthState
+
+/**
+ * The three context values every screen shows: cluster, namespace and kind, plus the previous values a long press on
+ * a chip jumps back to. The spec calls the cluster "active"; it is the one the dock shows, whether or not a session
+ * to it is open right now.
+ */
+data class BrowseContext(
+    val cluster: ClusterConfig,
+    val namespace: NamespaceScope,
+    val kind: GroupKind,
+    val previousCluster: ClusterId? = null,
+    val previousNamespace: NamespaceScope? = null,
+    val previousKind: GroupKind? = null,
+) {
+    companion object {
+        /** Kind shown when a cluster has none remembered: pods, as k9s starts. */
+        val DEFAULT_KIND: GroupKind = GroupKind.Pod
+
+        /** Namespace when none is remembered: the kubeconfig context's, else `default`. */
+        fun defaultNamespace(cluster: ClusterConfig): NamespaceScope =
+            NamespaceScope.Named(cluster.defaultNamespace ?: "default")
+    }
+}
+
+/** The active cluster and the one before it. Switching to the active cluster again changes nothing. */
+data class ClusterSelection(val active: ClusterId? = null, val previous: ClusterId? = null) {
+    fun select(id: ClusterId): ClusterSelection = if (id == active) this else ClusterSelection(active = id, previous = active)
+
+    /** After [id] was removed. */
+    fun forget(id: ClusterId): ClusterSelection = when (id) {
+        active -> ClusterSelection(active = previous, previous = null)
+        previous -> copy(previous = null)
+        else -> this
+    }
+}
+
+/** Last namespace and kind of one cluster, persisted across restarts. */
+data class ClusterNavState(
+    val namespace: NamespaceScope? = null,
+    val previousNamespace: NamespaceScope? = null,
+    val kind: GroupKind? = null,
+    val previousKind: GroupKind? = null,
+) {
+    fun withNamespace(scope: NamespaceScope): ClusterNavState =
+        if (scope == namespace) this else copy(namespace = scope, previousNamespace = namespace ?: previousNamespace)
+
+    fun withKind(next: GroupKind): ClusterNavState = if (next == kind) this else copy(kind = next, previousKind = kind ?: previousKind)
+}
+
+enum class HistoryType { NAMESPACE, KIND }
+
+enum class QuickFilter {
+    /** Rows in state FAILED. */
+    FAILING,
+
+    /** Rows in state WARNING or FAILED. */
+    WARNINGS,
+}
+
+sealed interface SortKey {
+    data object Name : SortKey
+
+    data object Age : SortKey
+
+    /** Most attention first. */
+    data object Health : SortKey
+
+    data class Column(val name: String) : SortKey
+}
+
+data class SortOrder(val key: SortKey = SortKey.Name, val descending: Boolean = false)
+
+/** Sort and filters of one kind in one cluster. Persisted, so a list looks the same after a restart. */
+data class ListPrefs(
+    val sort: SortOrder = SortOrder(),
+    val quickFilters: Set<QuickFilter> = emptySet(),
+    val text: ListFilter.Text? = null,
+    val labelSelector: String? = null,
+    /** Show columns with priority above 0. Expanded layouts turn it on. */
+    val wideColumns: Boolean = false,
+)
+
+/** Client-side filtering and sorting of a live table, shared by every list so they behave the same. */
+object RowView {
+    fun apply(table: ResourceTable, prefs: ListPrefs): List<ResourceRow> =
+        sort(table, filter(table.rows, prefs.text, prefs.quickFilters), prefs.sort)
+
+    fun filter(rows: List<ResourceRow>, text: ListFilter.Text?, quick: Set<QuickFilter>): List<ResourceRow> {
+        val matcher = text?.let(::matcher)
+        return rows.filter { row ->
+            val state = row.health.state
+            val quickOk = when {
+                QuickFilter.FAILING in quick && state != HealthState.FAILED -> false
+                QuickFilter.WARNINGS in quick && state != HealthState.WARNING && state != HealthState.FAILED -> false
+                else -> true
+            }
+            quickOk && (matcher == null || matcher(row) != text.inverse)
+        }
+    }
+
+    fun sort(table: ResourceTable, rows: List<ResourceRow>, order: SortOrder): List<ResourceRow> {
+        val comparator: Comparator<ResourceRow> = when (val key = order.key) {
+            SortKey.Name -> compareBy({ it.ref.namespace.orEmpty() }, { it.ref.name })
+            // Oldest first ascending, as kubectl sorts by creation timestamp.
+            SortKey.Age -> compareBy(nullsLast()) { it.createdAt }
+            SortKey.Health -> compareByDescending<ResourceRow> { it.health.state.severity }.thenBy { it.ref.name }
+            is SortKey.Column -> Comparator { a, b -> compareCells(table.cell(a, key.name), table.cell(b, key.name)) }
+        }
+        return rows.sortedWith(if (order.descending) comparator.reversed() else comparator)
+    }
+
+    /**
+     * A pattern that is not a valid regex is matched literally, so typing `[` does not empty the list. Matches the
+     * name and every cell, as the k9s filter does.
+     */
+    private fun matcher(text: ListFilter.Text): (ResourceRow) -> Boolean {
+        val regex = runCatching { Regex(text.pattern, RegexOption.IGNORE_CASE) }.getOrNull()
+        return { row ->
+            val haystack = sequenceOf(row.ref.name) + row.cells.asSequence().map { it.display } + row.health.reason.orEmpty()
+            haystack.any { value -> regex?.containsMatchIn(value) ?: value.contains(text.pattern, ignoreCase = true) }
+        }
+    }
+
+    private fun compareCells(a: CellValue, b: CellValue): Int = when {
+        a is CellValue.Missing && b is CellValue.Missing -> 0
+        a is CellValue.Missing -> 1
+        b is CellValue.Missing -> -1
+        a is CellValue.Integer && b is CellValue.Integer -> a.value.compareTo(b.value)
+        a is CellValue.Decimal && b is CellValue.Decimal -> a.value.compareTo(b.value)
+        a is CellValue.Integer && b is CellValue.Decimal -> a.value.toDouble().compareTo(b.value)
+        a is CellValue.Decimal && b is CellValue.Integer -> a.value.compareTo(b.value.toDouble())
+        else -> a.display.compareTo(b.display, ignoreCase = true)
+    }
+}
+
+/** Tabs of the detail view. A drill to a pod's containers opens [CONTAINERS]. */
+enum class DetailTab { OVERVIEW, CONTAINERS, EVENTS, YAML }
+
+/**
+ * Where an intent leads, independent of the navigation library. The `navigation` module maps each target to its
+ * serialisable `Route`; the domain cannot see routes because `navigation` depends on the domain.
+ */
+sealed interface NavTarget {
+    data object Home : NavTarget
+
+    data object Clusters : NavTarget
+
+    data object ImportCluster : NavTarget
+
+    data object Settings : NavTarget
+
+    /** Running logs, terminals and port-forwards. Empty in v0.1. */
+    data object Activity : NavTarget
+
+    data class ResourceList(
+        val cluster: ClusterId,
+        val kind: GroupKind,
+        val scope: NamespaceScope,
+        val filter: ListFilter? = null,
+        val fieldSelector: String? = null,
+        val ownerUid: String? = null,
+    ) : NavTarget
+
+    data class Detail(val cluster: ClusterId, val ref: ObjectRef, val tab: DetailTab = DetailTab.OVERVIEW) : NavTarget
+
+    data class Events(val cluster: ClusterId, val scope: NamespaceScope) : NavTarget
+}
+
+/** Values to set on the context dock. Null fields stay as they are. A change replaces the list in place. */
+data class ContextChange(
+    val cluster: ClusterId? = null,
+    val namespace: NamespaceScope? = null,
+    val kind: GroupKind? = null,
+) {
+    val isEmpty: Boolean get() = cluster == null && namespace == null && kind == null
+}
+
+enum class NamespaceSource {
+    /** Listed from the cluster, live. */
+    LISTED,
+
+    /** Last listed values while the cluster is unreachable. */
+    STALE,
+
+    /** Listing namespaces is forbidden or failed: kubeconfig namespace, remembered namespaces and manual entry. */
+    FALLBACK,
+}
+
+/** Rows of the namespace picker, ordered from the thumb upward by the UI: previous, favourites, recents, all. */
+data class NamespaceChoices(
+    val names: List<String>,
+    val source: NamespaceSource,
+    val current: NamespaceScope?,
+    val previous: NamespaceScope?,
+    val favourites: List<String>,
+    val recents: List<String>,
+    /** True when the list may be incomplete and the user can type a name. */
+    val manualEntry: Boolean,
+    /** Why listing failed, when [source] is not [NamespaceSource.LISTED]. */
+    val failure: KubeFailure? = null,
+)

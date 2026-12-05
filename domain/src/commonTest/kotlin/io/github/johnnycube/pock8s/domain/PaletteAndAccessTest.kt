@@ -1,9 +1,8 @@
 package io.github.johnnycube.pock8s.domain
 
-import io.github.johnnycube.pock8s.domain.model.ClusterId
+import io.github.johnnycube.pock8s.domain.model.ListFilter
+import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.palette.Destination
-import io.github.johnnycube.pock8s.domain.palette.ListFilter
-import io.github.johnnycube.pock8s.domain.palette.NamespaceScope
 import io.github.johnnycube.pock8s.domain.palette.PaletteCommand
 import io.github.johnnycube.pock8s.domain.palette.PaletteParser
 import io.github.johnnycube.pock8s.domain.palette.PaletteVerb
@@ -177,12 +176,12 @@ private class FakeReviews(private var rules: AccessRules) : AccessReviewPort {
     var preciseAnswer = true
     var preciseFails = false
 
-    override suspend fun rules(cluster: ClusterId, namespace: String): AccessRules {
+    override suspend fun rules(namespace: String): AccessRules {
         rulesCalls++
         return rules
     }
 
-    override suspend fun canI(cluster: ClusterId, namespace: String?, query: AccessQuery): Boolean {
+    override suspend fun canI(namespace: String?, query: AccessQuery): Boolean {
         preciseCalls += query
         if (preciseFails) throw IllegalStateException("network down")
         return preciseAnswer
@@ -190,7 +189,6 @@ private class FakeReviews(private var rules: AccessRules) : AccessReviewPort {
 }
 
 class CheckAccessTest {
-    private val cluster = ClusterId("lab")
     private val listPods = AccessQuery("list", "", "pods")
     private val deletePods = AccessQuery("delete", "", "pods")
     private val podRules = AccessRules(listOf(ResourceRule(setOf("list"), setOf(""), setOf("pods"))))
@@ -200,8 +198,8 @@ class CheckAccessTest {
     fun answersFromOneCachedRulesReview() = runTest {
         val reviews = FakeReviews(podRules)
         val check = CheckAccess(reviews, clock = { now })
-        assertTrue(check(cluster, "shop", listPods))
-        assertFalse(check(cluster, "shop", deletePods))
+        assertTrue(check("shop", listPods))
+        assertFalse(check("shop", deletePods))
         assertEquals(1, reviews.rulesCalls)
         assertTrue(reviews.preciseCalls.isEmpty())
     }
@@ -210,14 +208,14 @@ class CheckAccessTest {
     fun cacheExpiresAfterFiveMinutesAndIsPerNamespace() = runTest {
         val reviews = FakeReviews(podRules)
         val check = CheckAccess(reviews, clock = { now })
-        check(cluster, "shop", listPods)
-        check(cluster, "other", listPods)
+        check("shop", listPods)
+        check("other", listPods)
         assertEquals(2, reviews.rulesCalls)
         now += 299
-        check(cluster, "shop", listPods)
+        check("shop", listPods)
         assertEquals(2, reviews.rulesCalls)
         now += 1
-        check(cluster, "shop", listPods)
+        check("shop", listPods)
         assertEquals(3, reviews.rulesCalls)
     }
 
@@ -225,8 +223,8 @@ class CheckAccessTest {
     fun incompleteRulesFallBackToOnePreciseReview() = runTest {
         val reviews = FakeReviews(podRules.copy(incomplete = true)).apply { preciseAnswer = false }
         val check = CheckAccess(reviews, clock = { now })
-        assertFalse(check(cluster, "shop", deletePods))
-        assertFalse(check(cluster, "shop", deletePods))
+        assertFalse(check("shop", deletePods))
+        assertFalse(check("shop", deletePods))
         assertEquals(listOf(deletePods), reviews.preciseCalls)
     }
 
@@ -234,7 +232,7 @@ class CheckAccessTest {
     fun clusterScopeSkipsTheRulesReview() = runTest {
         val reviews = FakeReviews(podRules)
         val check = CheckAccess(reviews, clock = { now })
-        assertTrue(check(cluster, null, AccessQuery("list", "", "nodes")))
+        assertTrue(check(null, AccessQuery("list", "", "nodes")))
         assertEquals(0, reviews.rulesCalls)
         assertEquals(1, reviews.preciseCalls.size)
     }
@@ -243,8 +241,8 @@ class CheckAccessTest {
     fun aFailingReviewMeansAllowedUntilTheServerDeniesAndIsNotCached() = runTest {
         val reviews = FakeReviews(podRules.copy(incomplete = true)).apply { preciseFails = true }
         val check = CheckAccess(reviews, clock = { now })
-        assertTrue(check(cluster, "shop", deletePods))
-        assertTrue(check(cluster, "shop", deletePods))
+        assertTrue(check("shop", deletePods))
+        assertTrue(check("shop", deletePods))
         assertEquals(2, reviews.preciseCalls.size)
     }
 
@@ -252,12 +250,12 @@ class CheckAccessTest {
     fun invalidateAfterA403AsksTheServerAgain() = runTest {
         val reviews = FakeReviews(podRules)
         val check = CheckAccess(reviews, clock = { now })
-        check(cluster, "shop", listPods)
-        check.invalidate(cluster, "shop")
-        check(cluster, "shop", listPods)
+        check("shop", listPods)
+        check.invalidate("shop")
+        check("shop", listPods)
         assertEquals(2, reviews.rulesCalls)
-        check.invalidateCluster(cluster)
-        check(cluster, "shop", listPods)
+        check.invalidateAll()
+        check("shop", listPods)
         assertEquals(3, reviews.rulesCalls)
     }
 }

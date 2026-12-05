@@ -1,0 +1,155 @@
+package io.github.johnnycube.pock8s.domain.session
+
+import dev.zacsweers.metro.AppScope
+import dev.zacsweers.metro.Inject
+import dev.zacsweers.metro.SingleIn
+import io.github.johnnycube.pock8s.domain.model.AuthRef
+import io.github.johnnycube.pock8s.domain.model.ClusterConfig
+import io.github.johnnycube.pock8s.domain.model.ClusterId
+import io.github.johnnycube.pock8s.domain.model.KubeFailure
+import io.github.johnnycube.pock8s.domain.model.Outcome
+import io.github.johnnycube.pock8s.domain.model.SecurityEvent
+import io.github.johnnycube.pock8s.domain.model.SecurityEventKind
+import io.github.johnnycube.pock8s.domain.model.ServerBinding
+import io.github.johnnycube.pock8s.domain.model.SessionLru
+import io.github.johnnycube.pock8s.domain.model.SessionPolicy
+import io.github.johnnycube.pock8s.domain.model.TlsMode
+import io.github.johnnycube.pock8s.domain.model.VaultState
+import io.github.johnnycube.pock8s.domain.port.ClusterRepository
+import io.github.johnnycube.pock8s.domain.port.ClusterSession
+import io.github.johnnycube.pock8s.domain.port.ClusterSessionFactory
+import io.github.johnnycube.pock8s.domain.port.ClusterSessions
+import io.github.johnnycube.pock8s.domain.port.ConnectionProbe
+import io.github.johnnycube.pock8s.domain.port.CredentialVault
+import io.github.johnnycube.pock8s.domain.port.IdentityConsentStore
+import io.github.johnnycube.pock8s.domain.port.ManagedClusterSession
+import io.github.johnnycube.pock8s.domain.port.SecurityLog
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlin.coroutines.cancellation.CancellationException
+import kotlin.time.Clock
+import kotlin.time.TimeSource
+
+/**
+ * The domain's [ClusterSessions]: LRU of live sessions with idle eviction, and the gate every session passes before
+ * any credential is used. The gate lives here, not in the shell, so no path can open a session that skips it:
+ *
+ * 1. the cluster exists and its credential type is supported in this version,
+ * 2. the vault is unlocked when the cluster sends credentials,
+ * 3. an OIDC identity has this server on its allow-list (owner decision: consent per new server),
+ * 4. verified TLS has a CA pin; on first use an unauthenticated probe pins it (trust on first use), so no token
+ *    is sent before verification and pinning succeeded.
+ *
+ * Idle eviction runs whenever a session is opened. The most recent session is never idled out, and lock disposes all,
+ * so no timer is needed. Bind it in `AppGraph` with `@Binds`.
+ */
+@SingleIn(AppScope::class)
+@Inject
+class DefaultClusterSessions(
+    private val factory: ClusterSessionFactory,
+    private val clusters: ClusterRepository,
+    private val consent: IdentityConsentStore,
+    private val vault: CredentialVault,
+    private val probe: ConnectionProbe,
+    private val log: SecurityLog,
+    private val clock: Clock,
+    private val timeSource: TimeSource.WithComparableMarks,
+    private val policy: SessionPolicy = SessionPolicy.Default,
+) : ClusterSessions {
+    private val mutex = Mutex()
+    private val sessions = mutableMapOf<ClusterId, ManagedClusterSession>()
+    private var lru = SessionLru()
+
+    private val mutableLive = MutableStateFlow<List<ClusterSession>>(emptyList())
+    private val mutableCurrent = MutableStateFlow<ClusterSession?>(null)
+    override val live: StateFlow<List<ClusterSession>> = mutableLive.asStateFlow()
+    override val current: StateFlow<ClusterSession?> = mutableCurrent.asStateFlow()
+
+    override suspend fun open(id: ClusterId): Outcome<ClusterSession> = mutex.withLock {
+        val now = timeSource.markNow()
+        close(lru.evictions(policy, now).filter { it != id })
+        sessions[id]?.let { existing ->
+            lru = lru.touch(id, now)
+            publish()
+            return@withLock Outcome.Success(existing)
+        }
+        val config = clusters.find(id) ?: return@withLock Outcome.Failure(KubeFailure.UnknownCluster(id))
+        val admitted = when (val gate = admit(config)) {
+            is Outcome.Failure -> return@withLock gate
+            is Outcome.Success -> gate.value
+        }
+        val session = try {
+            factory.create(admitted)
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (failure: Exception) {
+            return@withLock Outcome.Failure(KubeFailure.Unexpected("Session could not be created: ${failure::class.simpleName}"))
+        }
+        sessions[id] = session
+        lru = lru.touch(id, now)
+        close(lru.evictions(policy, now))
+        publish()
+        Outcome.Success(session)
+    }
+
+    override suspend fun dispose(id: ClusterId) {
+        mutex.withLock {
+            close(listOf(id))
+            publish()
+        }
+    }
+
+    override suspend fun disposeAll() {
+        mutex.withLock {
+            close(lru.ids + sessions.keys)
+            publish()
+        }
+    }
+
+    private suspend fun admit(config: ClusterConfig): Outcome<ClusterConfig> {
+        val auth = config.auth
+        if (auth is AuthRef.Unsupported) return Outcome.Failure(KubeFailure.CredentialUnsupported(auth.reason))
+        if (auth.sendsCredentials && vault.state.value == VaultState.Locked) return Outcome.Failure(KubeFailure.VaultLocked)
+        if (auth is AuthRef.Oidc) {
+            val allowed = consent.allowed(auth.identity).any { it.covers(config.endpoint) }
+            if (!allowed) {
+                val others = clusters.observeAll().first().count { it.id != config.id && it.auth == auth }
+                return Outcome.Failure(KubeFailure.ConsentRequired(auth.identity, config.endpoint.origin, others))
+            }
+        }
+        return pinOnFirstUse(config)
+    }
+
+    private suspend fun pinOnFirstUse(config: ClusterConfig): Outcome<ClusterConfig> {
+        val tls = config.endpoint.tls
+        if (tls !is TlsMode.Verified || tls.pin != null) return Outcome.Success(config)
+        val result = when (val probed = probe.probe(config.endpoint)) {
+            is Outcome.Failure -> return probed
+            is Outcome.Success -> probed.value
+        }
+        val fingerprint = result.caFingerprint ?: return Outcome.Success(config)
+        val pinned = config.copy(endpoint = config.endpoint.withPin(fingerprint))
+        clusters.save(pinned)
+        val auth = config.auth
+        if (auth is AuthRef.Oidc) consent.allow(auth.identity, ServerBinding(config.endpoint.origin, fingerprint))
+        log.record(SecurityEvent(clock.now(), SecurityEventKind.CA_PINNED, config.id, fingerprint.display))
+        return Outcome.Success(pinned)
+    }
+
+    private fun close(ids: Collection<ClusterId>) {
+        for (id in ids.toSet()) {
+            sessions.remove(id)?.close()
+            lru = lru.remove(id)
+        }
+    }
+
+    private fun publish() {
+        val ordered = lru.ids.mapNotNull { sessions[it] }
+        mutableLive.value = ordered
+        mutableCurrent.value = ordered.firstOrNull()
+    }
+}

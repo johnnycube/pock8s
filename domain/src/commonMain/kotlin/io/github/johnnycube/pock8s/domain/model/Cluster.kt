@@ -1,6 +1,7 @@
 package io.github.johnnycube.pock8s.domain.model
 
 import kotlin.jvm.JvmInline
+import kotlin.time.Instant
 
 @JvmInline
 value class ClusterId(val value: String)
@@ -12,15 +13,30 @@ enum class Environment {
     LAB,
     ;
 
+    /**
+     * Higher means more protection. Moving to a lower value is "lowering" the environment, which needs
+     * re-authentication and is logged (decision 0001).
+     */
+    val strictness: Int
+        get() = when (this) {
+            PRODUCTION -> 3
+            STAGING -> 2
+            DEVELOPMENT -> 1
+            LAB -> 0
+        }
+
     companion object {
         private val production = Regex("^(prod|production|prd|live)\\d*$")
         private val staging = Regex("^(stage|staging|stg|preprod|uat)\\d*$")
         private val development = Regex("^(dev|development|test|sandbox)\\d*$")
 
         /**
-         * Suggests an environment from a kubeconfig context name. It looks at whole name
-         * parts only, so `prod-eu` is production and `delivery` or `product-team` is not.
-         * The user confirms the suggestion on import.
+         * Suggests an environment from a kubeconfig context name for the import review screen. It looks at whole
+         * name parts only, so `prod-eu` is production and `delivery` or `product-team` is not.
+         *
+         * It is a suggestion for the colour and label only. The write policy never follows from it: a heuristic that
+         * misses a production cluster must not leave it writable, so every import starts with
+         * [WritePolicy.IMPORT_DEFAULT].
          */
         fun suggestFor(contextName: String): Environment {
             val parts = contextName.lowercase().split(Regex("[^a-z0-9]+")).filter { it.isNotEmpty() }
@@ -43,37 +59,103 @@ enum class WritePolicy {
     WRITE_WINDOW,
     ;
 
+    val strictness: Int get() = if (this == WRITE_WINDOW) 1 else 0
+
     companion object {
-        fun defaultFor(environment: Environment): WritePolicy =
-            if (environment == Environment.PRODUCTION) WRITE_WINDOW else OPEN
+        /**
+         * Every imported cluster starts here, whatever its name (decision 0001, replacing the name heuristic that
+         * failed open). Opening it up later is a lowering and needs re-authentication.
+         */
+        val IMPORT_DEFAULT: WritePolicy = WRITE_WINDOW
     }
 }
 
+/**
+ * The part of a cluster that guard rails and the context dock need.
+ *
+ * Plain data without checks in the constructor: rows loaded from the database must never crash the app (A21).
+ * Rules are checked by [ClusterRules] where values are created or changed.
+ */
 data class ClusterProfile(
     val id: ClusterId,
     val name: String,
     /** Two to four characters shown in the context dock, for example `PRD`. */
     val code: String,
     val environment: Environment,
-    val writePolicy: WritePolicy = WritePolicy.defaultFor(environment),
+    val writePolicy: WritePolicy,
 ) {
-    init {
-        require(code.length in CODE_LENGTH) { "Cluster code needs 2 to 4 characters: $code" }
-    }
-
     val isProduction: Boolean get() = environment == Environment.PRODUCTION
 
     companion object {
-        private val CODE_LENGTH = 2..4
+        private val CODE = Regex("^[A-Z0-9]{2,4}$")
+
+        fun isValidCode(code: String): Boolean = CODE.matches(code)
 
         /** Derives a default code from the cluster name, for example `homelab` gives `HOM`. */
         fun defaultCode(name: String): String {
-            val letters = name.filter { it.isLetterOrDigit() }.uppercase()
+            val letters = name.filter { it.isLetterOrDigit() && it.code < ASCII_LIMIT }.uppercase()
             return when {
                 letters.length >= 3 -> letters.take(3)
                 letters.length == 2 -> letters
                 else -> (letters + "XX").take(2)
             }
         }
+
+        private const val ASCII_LIMIT = 128
+    }
+}
+
+/**
+ * A configured cluster: everything stored in the database about it. Credentials are referenced, never contained.
+ */
+data class ClusterConfig(
+    val profile: ClusterProfile,
+    val endpoint: Endpoint,
+    val auth: AuthRef,
+    /** Namespace of the kubeconfig context. The namespace picker falls back to it when listing namespaces is forbidden. */
+    val defaultNamespace: String? = null,
+    /** Context name in the imported file, kept to recognise a re-import of the same context. */
+    val sourceContext: String? = null,
+    val addedAt: Instant,
+    /** Pinned clusters sort first and refresh on Home. */
+    val pinned: Boolean = false,
+) {
+    val id: ClusterId get() = profile.id
+    val name: String get() = profile.name
+
+    /** Drives the permanent warning badge next to the cluster code. */
+    val insecure: Boolean get() = endpoint.tls.isInsecure
+}
+
+/** A rule a cluster configuration breaks. The import review and settings screens show one message per value. */
+enum class ClusterViolation {
+    BLANK_NAME,
+    DUPLICATE_NAME,
+    INVALID_CODE,
+    INVALID_DEFAULT_NAMESPACE,
+
+    /** Production never allows `insecure-skip-tls-verify` or `http://` (decision 0001, also a SQL CHECK). */
+    PRODUCTION_INSECURE_TLS,
+
+    /** Credentials are never sent over `http://`. Only anonymous access may use it. */
+    CREDENTIALS_OVER_PLAIN_HTTP,
+
+    /** The TLS mode does not fit the scheme, for example verified TLS on an `http://` URL. */
+    SCHEME_MISMATCH,
+}
+
+/** Invariants of a cluster configuration. Checked by every use case that creates or changes one. */
+object ClusterRules {
+    fun violations(config: ClusterConfig): List<ClusterViolation> = buildList {
+        val profile = config.profile
+        if (profile.name.isBlank()) add(ClusterViolation.BLANK_NAME)
+        if (!ClusterProfile.isValidCode(profile.code)) add(ClusterViolation.INVALID_CODE)
+        val namespace = config.defaultNamespace
+        if (namespace != null && !Names.isDns1123Label(namespace)) add(ClusterViolation.INVALID_DEFAULT_NAMESPACE)
+        val tls = config.endpoint.tls
+        if (profile.isProduction && tls.isInsecure) add(ClusterViolation.PRODUCTION_INSECURE_TLS)
+        val http = config.endpoint.server.origin.scheme == ServerScheme.HTTP
+        if (http != (tls is TlsMode.PlainHttp)) add(ClusterViolation.SCHEME_MISMATCH)
+        if (http && config.auth.sendsCredentials) add(ClusterViolation.CREDENTIALS_OVER_PLAIN_HTTP)
     }
 }

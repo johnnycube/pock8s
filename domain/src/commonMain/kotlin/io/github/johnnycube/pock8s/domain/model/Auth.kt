@@ -1,0 +1,159 @@
+package io.github.johnnycube.pock8s.domain.model
+
+import kotlin.jvm.JvmInline
+
+@JvmInline
+value class IdentityId(val value: String)
+
+/**
+ * Key of one vault entry. Refs are derived from the owner, so removing a cluster or identity can delete its entries
+ * without a lookup table, and the vault can bind the owner into the AEAD associated data.
+ */
+@JvmInline
+value class VaultRef(val value: String) {
+    enum class Purpose { TOKEN, CLIENT_CERTIFICATE, OIDC_TOKENS, CLIENT_SECRET }
+
+    companion object {
+        fun forCluster(id: ClusterId, purpose: Purpose): VaultRef = VaultRef("cluster/${id.value}/${purpose.name.lowercase()}")
+
+        fun forIdentity(id: IdentityId, purpose: Purpose): VaultRef = VaultRef("identity/${id.value}/${purpose.name.lowercase()}")
+    }
+}
+
+enum class CloudProvider { EKS, GKE, AKS }
+
+/** Why a kubeconfig user cannot be used yet. Such clusters are imported but never receive a token. */
+sealed interface UnsupportedAuth {
+    /** Cloud logins arrive in M8. The kubeconfig never chooses a cloud audience (decision 0001). */
+    data class CloudLogin(val provider: CloudProvider) : UnsupportedAuth
+
+    /** An exec plugin that cannot run on a phone. Only the command's file name is kept; arguments may hold secrets. */
+    data class ExecPlugin(val command: String) : UnsupportedAuth
+
+    data class AuthProvider(val name: String) : UnsupportedAuth
+
+    /** Basic auth was removed from Kubernetes. */
+    data object BasicAuth : UnsupportedAuth
+}
+
+/** How a cluster authenticates. Points into the vault or at an identity; holds no secret itself. */
+sealed interface AuthRef {
+    /** True when requests carry a credential. Such clusters never use `http://`. */
+    val sendsCredentials: Boolean
+
+    /** Vault entries owned by the cluster itself. Identity entries belong to the identity. */
+    val vaultRefs: Set<VaultRef>
+
+    data class Token(val vault: VaultRef) : AuthRef {
+        override val sendsCredentials: Boolean get() = true
+        override val vaultRefs: Set<VaultRef> get() = setOf(vault)
+    }
+
+    /** The private key lives as a non-exportable Keystore key; the vault entry holds the certificate and the key alias. */
+    data class ClientCertificate(val vault: VaultRef) : AuthRef {
+        override val sendsCredentials: Boolean get() = true
+        override val vaultRefs: Set<VaultRef> get() = setOf(vault)
+    }
+
+    data class Oidc(val identity: IdentityId) : AuthRef {
+        override val sendsCredentials: Boolean get() = true
+        override val vaultRefs: Set<VaultRef> get() = emptySet()
+    }
+
+    data object Anonymous : AuthRef {
+        override val sendsCredentials: Boolean get() = false
+        override val vaultRefs: Set<VaultRef> get() = emptySet()
+    }
+
+    data class Unsupported(val reason: UnsupportedAuth) : AuthRef {
+        override val sendsCredentials: Boolean get() = false
+        override val vaultRefs: Set<VaultRef> get() = emptySet()
+    }
+}
+
+enum class RedirectStyle { APP_LINK, LOOPBACK }
+
+/** Where an identity came from. It decides whether its session may be shared. */
+enum class IdentityOrigin {
+    /** Settings typed or imported without tokens; the session comes from a login in this app. */
+    LOGIN,
+
+    /**
+     * Tokens found in an imported file (legacy `auth-provider: oidc`). They never overwrite another identity's
+     * session and are never shared with other servers (decision 0001).
+     */
+    IMPORTED_TOKENS,
+}
+
+/** OIDC settings without tokens. Tokens and the client secret live in the vault under refs of this identity. */
+data class OidcIdentity(
+    val id: IdentityId,
+    /** Validated https issuer URL. */
+    val issuer: String,
+    val clientId: String,
+    val scopes: List<String>,
+    val redirect: RedirectStyle = RedirectStyle.APP_LINK,
+    val origin: IdentityOrigin = IdentityOrigin.LOGIN,
+    val hasClientSecret: Boolean = false,
+) {
+    /** Clusters with the same issuer, client and scopes may share one login, but only after consent per server. */
+    fun sameSettingsAs(issuer: String, clientId: String, scopes: List<String>): Boolean =
+        this.issuer.trimEnd('/') == issuer.trimEnd('/') && this.clientId == clientId && this.scopes.toSet() == scopes.toSet()
+}
+
+/**
+ * One entry of an identity's server allow-list. [caFingerprint] is null until the server's CA is pinned; once set,
+ * a server with another CA is a different server and needs consent again.
+ */
+data class ServerBinding(val origin: ServerOrigin, val caFingerprint: CaFingerprint? = null) {
+    fun covers(endpoint: Endpoint): Boolean {
+        if (origin != endpoint.origin) return false
+        val pin = endpoint.pin
+        return caFingerprint == null || pin == null || caFingerprint == pin
+    }
+
+    companion object {
+        fun of(endpoint: Endpoint): ServerBinding = ServerBinding(endpoint.origin, endpoint.pin)
+    }
+}
+
+/**
+ * A secret value: token, key, password, client secret, kubeconfig text.
+ *
+ * Its `toString` is redacted so a secret never reaches a log line or crash report by accident, and equality runs in
+ * constant time. Never put one into saved state, a Bundle or a route.
+ */
+class SecretValue(private val value: String) {
+    /** The plain value. Call it only where the value leaves the process or enters the vault. */
+    fun reveal(): String = value
+
+    val isEmpty: Boolean get() = value.isEmpty()
+
+    override fun toString(): String = "SecretValue(***)"
+
+    override fun equals(other: Any?): Boolean {
+        if (other !is SecretValue) return false
+        val a = value
+        val b = other.value
+        var diff = a.length xor b.length
+        for (i in 0 until maxOf(a.length, b.length)) {
+            val ca = if (i < a.length) a[i].code else 0
+            val cb = if (i < b.length) b[i].code else 0
+            diff = diff or (ca xor cb)
+        }
+        return diff == 0
+    }
+
+    override fun hashCode(): Int = 0
+}
+
+/** What the vault stores. The vault adapter decides where each part lives, for example a key in the Keystore. */
+sealed interface VaultSecret {
+    data class BearerToken(val token: SecretValue) : VaultSecret
+
+    data class ClientCertificate(val certificatePem: String, val privateKeyPem: SecretValue) : VaultSecret
+
+    data class OidcTokens(val refreshToken: SecretValue?, val idToken: SecretValue?) : VaultSecret
+
+    data class ClientSecret(val value: SecretValue) : VaultSecret
+}

@@ -1,17 +1,7 @@
 package io.github.johnnycube.pock8s.domain.palette
 
-sealed interface NamespaceScope {
-    data object All : NamespaceScope
-    data class Named(val name: String) : NamespaceScope
-}
-
-sealed interface ListFilter {
-    /** `/text` filters by regex. `/!text` inverts the match. */
-    data class Text(val pattern: String, val inverse: Boolean = false) : ListFilter
-
-    /** `-l app=api` or `/-l app=api` filters by label selector. */
-    data class Label(val selector: String) : ListFilter
-}
+import io.github.johnnycube.pock8s.domain.model.ListFilter
+import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 
 /** A context or namespace to switch to. */
 sealed interface SwitchTarget {

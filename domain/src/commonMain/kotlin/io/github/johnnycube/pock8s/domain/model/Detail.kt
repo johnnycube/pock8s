@@ -1,0 +1,175 @@
+package io.github.johnnycube.pock8s.domain.model
+
+import io.github.johnnycube.pock8s.domain.status.ConditionView
+import io.github.johnnycube.pock8s.domain.status.HealthVerdict
+import kotlin.time.Instant
+
+/**
+ * Object content as a neutral tree (decision 0001: no JSON in the domain).
+ *
+ * The adapter converts the library's JSON into this tree after applying its size and depth limits and after dropping
+ * `managedFields`. Numbers keep their literal text, so nothing is lost to floating point. [Masked] stands where a
+ * secret value was; the UI shows it as hidden and never receives the value.
+ */
+sealed interface FieldNode {
+    data class Fields(val entries: List<Field>) : FieldNode {
+        operator fun get(name: String): FieldNode? = entries.firstOrNull { it.name == name }?.value
+
+        /** Follows object keys. Returns null as soon as a step is missing or not an object. */
+        fun at(vararg path: String): FieldNode? {
+            var node: FieldNode = this
+            for (step in path) node = (node as? Fields)?.get(step) ?: return null
+            return node
+        }
+
+        companion object {
+            val Empty: Fields = Fields(emptyList())
+        }
+    }
+
+    data class Items(val values: List<FieldNode>) : FieldNode
+
+    data class Text(val value: String) : FieldNode
+
+    data class Numeric(val literal: String) : FieldNode
+
+    data class Bool(val value: Boolean) : FieldNode
+
+    data object Null : FieldNode
+
+    /** A secret value that was removed. [length] is the original length in characters when known. */
+    data class Masked(val length: Int? = null) : FieldNode
+}
+
+data class Field(val name: String, val value: FieldNode)
+
+/** What the detail view shows. Conventions every controller follows are lifted out of [content]. */
+data class ObjectDetail(
+    val ref: ObjectRef,
+    val uid: String,
+    val resourceVersion: String?,
+    val generation: Long? = null,
+    val createdAt: Instant? = null,
+    val deletionRequestedAt: Instant? = null,
+    val labels: Map<String, String> = emptyMap(),
+    val annotations: Map<String, String> = emptyMap(),
+    val owners: List<OwnerRef> = emptyList(),
+    val finalizers: List<String> = emptyList(),
+    val conditions: List<ConditionView> = emptyList(),
+    val health: HealthVerdict = HealthVerdict.Unknown,
+    /** The whole object without `managedFields`, including `metadata`, `spec` and `status`. */
+    val content: FieldNode.Fields = FieldNode.Fields.Empty,
+) {
+    val spec: FieldNode? get() = content["spec"]
+    val status: FieldNode? get() = content["status"]
+}
+
+/** State of one observed object. Same distinctness rule as [ListState]. */
+sealed interface ObjectState {
+    data object Loading : ObjectState
+
+    data class Ready(val detail: ObjectDetail) : ObjectState
+
+    /** Absent on the server: deleted while observed ([lastKnown] set) or never there ([lastKnown] null). */
+    data class Deleted(val lastKnown: ObjectDetail?) : ObjectState
+
+    data class Forbidden(val failure: KubeFailure.Forbidden) : ObjectState
+
+    data class Unreachable(val stale: ObjectDetail?, val since: Instant, val cause: KubeFailure) : ObjectState
+
+    data class Failed(val failure: KubeFailure) : ObjectState
+}
+
+/**
+ * What must be hidden before object content reaches the screen or a YAML text. Passed to the YAML adapter and
+ * applied by the domain itself to every [ObjectDetail], so a forgotten adapter rule cannot leak a Secret.
+ */
+data class MaskingPolicy(
+    /** Top-level fields whose values are replaced, for example `data` of a Secret. */
+    val maskedFields: Set<String>,
+    /** Annotations whose values are replaced. */
+    val maskedAnnotations: Set<String>,
+    /** `metadata.managedFields` is noise for people and is always dropped. */
+    val dropManagedFields: Boolean = true,
+)
+
+object SecretMasking {
+    const val LAST_APPLIED: String = "kubectl.kubernetes.io/last-applied-configuration"
+
+    /** The last-applied annotation repeats the whole object, Secret data included, so it is masked on every kind. */
+    fun policyFor(kind: GroupKind): MaskingPolicy = MaskingPolicy(
+        maskedFields = if (kind == GroupKind.Secret) setOf("data", "stringData") else emptySet(),
+        maskedAnnotations = setOf(LAST_APPLIED),
+    )
+
+    fun mask(detail: ObjectDetail): ObjectDetail {
+        val policy = policyFor(detail.ref.kind)
+        return detail.copy(
+            annotations = detail.annotations.mapValues { (key, value) -> if (key in policy.maskedAnnotations) MASK else value },
+            content = mask(detail.content, policy),
+        )
+    }
+
+    fun mask(content: FieldNode.Fields, policy: MaskingPolicy): FieldNode.Fields = FieldNode.Fields(
+        content.entries.mapNotNull { field ->
+            when (field.name) {
+                in policy.maskedFields -> Field(field.name, maskValues(field.value))
+                METADATA -> Field(field.name, maskMetadata(field.value, policy))
+                else -> field
+            }
+        },
+    )
+
+    private fun maskMetadata(metadata: FieldNode, policy: MaskingPolicy): FieldNode {
+        val fields = metadata as? FieldNode.Fields ?: return metadata
+        return FieldNode.Fields(
+            fields.entries.mapNotNull { field ->
+                when {
+                    field.name == MANAGED_FIELDS && policy.dropManagedFields -> null
+                    field.name == ANNOTATIONS -> Field(field.name, maskAnnotations(field.value, policy))
+                    else -> field
+                }
+            },
+        )
+    }
+
+    private fun maskAnnotations(annotations: FieldNode, policy: MaskingPolicy): FieldNode {
+        val fields = annotations as? FieldNode.Fields ?: return annotations
+        return FieldNode.Fields(
+            fields.entries.map { if (it.name in policy.maskedAnnotations) Field(it.name, FieldNode.Masked()) else it },
+        )
+    }
+
+    /** Keeps the keys of a Secret visible, as `kubectl describe` does, and hides every value. */
+    private fun maskValues(node: FieldNode): FieldNode = when (node) {
+        is FieldNode.Fields -> FieldNode.Fields(node.entries.map { Field(it.name, FieldNode.Masked(lengthOf(it.value))) })
+        is FieldNode.Masked -> node
+        else -> FieldNode.Masked()
+    }
+
+    private fun lengthOf(node: FieldNode): Int? = (node as? FieldNode.Text)?.value?.length
+
+    const val MASK: String = "***"
+    private const val METADATA = "metadata"
+    private const val MANAGED_FIELDS = "managedFields"
+    private const val ANNOTATIONS = "annotations"
+}
+
+/**
+ * OpenAPI v3 schema of a kind, reduced to what the detail tree shows: field descriptions and types. The adapter
+ * resolves `$ref`s and caps depth.
+ */
+data class FieldSchema(
+    val type: String? = null,
+    val description: String? = null,
+    val properties: Map<String, FieldSchema> = emptyMap(),
+    val items: FieldSchema? = null,
+    val required: Set<String> = emptySet(),
+) {
+    /** Follows object properties and array items, so a path through the detail tree finds its description. */
+    fun at(path: List<String>): FieldSchema? {
+        var schema: FieldSchema = this
+        for (step in path) schema = schema.properties[step] ?: schema.items?.properties?.get(step) ?: return null
+        return schema
+    }
+}

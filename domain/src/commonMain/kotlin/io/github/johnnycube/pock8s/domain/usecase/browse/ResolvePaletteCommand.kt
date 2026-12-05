@@ -1,0 +1,151 @@
+package io.github.johnnycube.pock8s.domain.usecase.browse
+
+import dev.zacsweers.metro.Inject
+import io.github.johnnycube.pock8s.domain.model.BrowseContext
+import io.github.johnnycube.pock8s.domain.model.ClusterConfig
+import io.github.johnnycube.pock8s.domain.model.ContextChange
+import io.github.johnnycube.pock8s.domain.model.DetailTab
+import io.github.johnnycube.pock8s.domain.model.KindCatalog
+import io.github.johnnycube.pock8s.domain.model.ListFilter
+import io.github.johnnycube.pock8s.domain.model.NamespaceScope
+import io.github.johnnycube.pock8s.domain.model.NavTarget
+import io.github.johnnycube.pock8s.domain.model.ObjectRef
+import io.github.johnnycube.pock8s.domain.palette.Destination
+import io.github.johnnycube.pock8s.domain.palette.PaletteCommand
+import io.github.johnnycube.pock8s.domain.palette.PaletteParser
+import io.github.johnnycube.pock8s.domain.palette.PaletteVerb
+import io.github.johnnycube.pock8s.domain.palette.SwitchTarget
+
+/** What the palette sees: the dock's values, the active cluster's kinds and the selected object, if any. */
+data class PaletteContext(
+    val browse: BrowseContext?,
+    val catalog: KindCatalog?,
+    val clusters: List<ClusterConfig>,
+    val selection: ObjectRef? = null,
+)
+
+enum class Picker { CLUSTER, NAMESPACE, KIND }
+
+enum class Unavailable {
+    /** v0.1 is read-only. Write verbs arrive with M4 and go through `ActionGuard`. */
+    READ_ONLY_RELEASE,
+
+    /** Logs, shell and port-forward arrive with M5. */
+    LATER_MILESTONE,
+
+    /** The verb acts on an object and none is selected. */
+    NEEDS_SELECTION,
+}
+
+/** What one palette line does. The shell applies it; nothing here has side effects. */
+sealed interface PaletteResolution {
+    data object Empty : PaletteResolution
+
+    /** Set dock values (in place, no back stack entry), then apply [filter] to the list. */
+    data class ChangeContext(val change: ContextChange, val filter: ListFilter? = null) : PaletteResolution
+
+    data class ApplyFilter(val filter: ListFilter) : PaletteResolution
+
+    data class OpenPicker(val picker: Picker) : PaletteResolution
+
+    data class Navigate(val target: NavTarget) : PaletteResolution
+
+    data class Search(val text: String) : PaletteResolution
+
+    /** Shown in the palette with the reason; nothing runs. */
+    data class NotAvailable(val verb: PaletteVerb, val reason: Unavailable) : PaletteResolution
+
+    data class Invalid(val input: String, val reason: String) : PaletteResolution
+}
+
+/**
+ * Turns palette input into an intent (A22). The grammar is the parser's; this adds meaning: aliases resolve through
+ * discovery, `@context` through cluster names and codes, `-` through the previous values.
+ *
+ * Reserved words win over kind aliases, as in k9s, so a CRD with the short name `ns` cannot hijack the namespace
+ * switch: `ctx`, `context`, `ns`, `namespace`, `home`, `activity`, `settings`, `pf`, and the verbs `logs`, `log`, `sh`,
+ * `shell`, `exec`, `restart`, `scale`, `cordon`, `uncordon`, `reconcile`, `suspend`, `resume`, `yaml`, `describe`,
+ * `desc`, `delete`, `del`. A kind with such an alias stays reachable by its plural or qualified name.
+ *
+ * `@context` with a kind looks the kind up in the active cluster's catalog, the only one loaded; the target cluster
+ * resolves it again when its list opens and shows "unknown kind" if it differs.
+ */
+@Inject
+class ResolvePaletteCommand {
+    operator fun invoke(input: String, context: PaletteContext): PaletteResolution {
+        val catalog = context.catalog
+        val parser = PaletteParser { word -> catalog?.isKind(word) == true }
+        return when (val command = parser.parse(input)) {
+            PaletteCommand.Empty -> PaletteResolution.Empty
+            is PaletteCommand.GoToKind -> goToKind(command, context, input)
+            is PaletteCommand.FilterCurrent -> PaletteResolution.ApplyFilter(command.filter)
+            is PaletteCommand.SwitchContext -> switchContext(command.target, context, input)
+            is PaletteCommand.SwitchNamespace -> switchNamespace(command, context, input)
+            is PaletteCommand.Navigate -> navigate(command.destination)
+            is PaletteCommand.Verb -> verb(command.verb, context)
+            is PaletteCommand.Search -> PaletteResolution.Search(command.text)
+            is PaletteCommand.Invalid -> PaletteResolution.Invalid(command.input, command.reason)
+        }
+    }
+
+    private fun goToKind(command: PaletteCommand.GoToKind, context: PaletteContext, input: String): PaletteResolution {
+        val type = context.catalog?.resolve(command.kind) ?: return PaletteResolution.Invalid(input, "Unknown kind ${command.kind}")
+        val cluster = command.context?.let { name ->
+            findCluster(name, context.clusters)?.id ?: return PaletteResolution.Invalid(input, "Unknown context @$name")
+        }
+        val namespace = command.namespace?.let { scope ->
+            if (scope is NamespaceScope.Named) NamespaceScope.named(scope.name) ?: return PaletteResolution.Invalid(input, "Invalid namespace ${scope.name}") else scope
+        }
+        val change = ContextChange(
+            cluster = cluster?.takeIf { it != context.browse?.cluster?.id },
+            namespace = namespace,
+            kind = type.groupKind,
+        )
+        return PaletteResolution.ChangeContext(change, command.filter)
+    }
+
+    private fun switchContext(target: SwitchTarget, context: PaletteContext, input: String): PaletteResolution = when (target) {
+        SwitchTarget.Pick -> PaletteResolution.OpenPicker(Picker.CLUSTER)
+        SwitchTarget.Previous -> context.browse?.previousCluster?.let { PaletteResolution.ChangeContext(ContextChange(cluster = it)) }
+            ?: PaletteResolution.Invalid(input, "No previous context")
+        is SwitchTarget.Named -> findCluster(target.name, context.clusters)?.let { PaletteResolution.ChangeContext(ContextChange(cluster = it.id)) }
+            ?: PaletteResolution.Invalid(input, "Unknown context ${target.name}")
+    }
+
+    private fun switchNamespace(command: PaletteCommand.SwitchNamespace, context: PaletteContext, input: String): PaletteResolution {
+        if (command.all) return PaletteResolution.ChangeContext(ContextChange(namespace = NamespaceScope.All))
+        return when (val target = command.target) {
+            null, SwitchTarget.Pick -> PaletteResolution.OpenPicker(Picker.NAMESPACE)
+            SwitchTarget.Previous -> context.browse?.previousNamespace?.let { PaletteResolution.ChangeContext(ContextChange(namespace = it)) }
+                ?: PaletteResolution.Invalid(input, "No previous namespace")
+            is SwitchTarget.Named -> NamespaceScope.named(target.name)?.let { PaletteResolution.ChangeContext(ContextChange(namespace = it)) }
+                ?: PaletteResolution.Invalid(input, "Invalid namespace ${target.name}")
+        }
+    }
+
+    private fun navigate(destination: Destination): PaletteResolution = when (destination) {
+        Destination.HOME -> PaletteResolution.Navigate(NavTarget.Home)
+        Destination.ACTIVITY -> PaletteResolution.Navigate(NavTarget.Activity)
+        Destination.SETTINGS -> PaletteResolution.Navigate(NavTarget.Settings)
+        Destination.PORT_FORWARDS -> PaletteResolution.NotAvailable(PaletteVerb.PORT_FORWARD, Unavailable.LATER_MILESTONE)
+    }
+
+    private fun verb(verb: PaletteVerb, context: PaletteContext): PaletteResolution {
+        val tab = when (verb) {
+            PaletteVerb.YAML -> DetailTab.YAML
+            PaletteVerb.DESCRIBE -> DetailTab.OVERVIEW
+            PaletteVerb.LOGS, PaletteVerb.SHELL, PaletteVerb.PORT_FORWARD ->
+                return PaletteResolution.NotAvailable(verb, Unavailable.LATER_MILESTONE)
+            PaletteVerb.RESTART, PaletteVerb.SCALE, PaletteVerb.CORDON, PaletteVerb.UNCORDON, PaletteVerb.RECONCILE,
+            PaletteVerb.SUSPEND, PaletteVerb.RESUME, PaletteVerb.DELETE,
+            -> return PaletteResolution.NotAvailable(verb, Unavailable.READ_ONLY_RELEASE)
+        }
+        val selection = context.selection ?: return PaletteResolution.NotAvailable(verb, Unavailable.NEEDS_SELECTION)
+        val cluster = context.browse?.cluster?.id ?: return PaletteResolution.NotAvailable(verb, Unavailable.NEEDS_SELECTION)
+        return PaletteResolution.Navigate(NavTarget.Detail(cluster, selection, tab))
+    }
+
+    /** By exact name first, then by code, both ignoring case. */
+    private fun findCluster(name: String, clusters: List<ClusterConfig>): ClusterConfig? =
+        clusters.firstOrNull { it.name.equals(name, ignoreCase = true) } ?: clusters.firstOrNull { it.profile.code.equals(name, ignoreCase = true) }
+}

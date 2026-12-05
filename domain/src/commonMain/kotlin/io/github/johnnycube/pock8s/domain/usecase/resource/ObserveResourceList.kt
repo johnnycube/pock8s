@@ -1,0 +1,105 @@
+package io.github.johnnycube.pock8s.domain.usecase.resource
+
+import dev.zacsweers.metro.Inject
+import io.github.johnnycube.pock8s.domain.model.ClusterId
+import io.github.johnnycube.pock8s.domain.model.DiscoveryState
+import io.github.johnnycube.pock8s.domain.model.KubeFailure
+import io.github.johnnycube.pock8s.domain.model.ListQuery
+import io.github.johnnycube.pock8s.domain.model.ListState
+import io.github.johnnycube.pock8s.domain.model.NamespaceScope
+import io.github.johnnycube.pock8s.domain.model.Outcome
+import io.github.johnnycube.pock8s.domain.model.ResourceTable
+import io.github.johnnycube.pock8s.domain.model.ResourceType
+import io.github.johnnycube.pock8s.domain.port.ClusterSessions
+import io.github.johnnycube.pock8s.domain.usecase.flowIn
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlin.time.Clock
+import kotlin.time.Instant
+
+/**
+ * The live list of any kind, unknown CRDs included. Resolves the kind through discovery, so a route saved with only a
+ * group and kind still opens after a version change, and uses the effective scope (cluster-scoped kinds ignore the
+ * namespace chip).
+ *
+ * Unreachable is a normal mobile state: after a connectivity failure the last good rows stay on screen with the time
+ * the cluster became unreachable, instead of being replaced by an error. Owner filtering happens here because the API
+ * server cannot filter by owner.
+ */
+@Inject
+class ObserveResourceList(
+    private val sessions: ClusterSessions,
+    private val clock: Clock,
+) {
+    @OptIn(ExperimentalCoroutinesApi::class)
+    operator fun invoke(cluster: ClusterId, query: ListQuery): Flow<ListState> =
+        sessions.flowIn<ListState>(cluster, { ListState.Failed(it) }) { session ->
+            session.discovery.catalog()
+                .map { discovery -> resolve(discovery, query) }
+                .distinctUntilChanged()
+                .flatMapLatest { resolved ->
+                    when (resolved) {
+                        null -> flowOf(ListState.Syncing())
+                        is Outcome.Failure -> flowOf(ListState.Failed(resolved.failure))
+                        is Outcome.Success -> session.resources.watchTable(
+                            resolved.value,
+                            NamespaceScope.effective(resolved.value, query.scope),
+                            query.selectors,
+                        )
+                    }
+                }
+        }.keepLastGood(query.ownerUid)
+
+    private fun resolve(discovery: DiscoveryState, query: ListQuery): Outcome<ResourceType>? = when (discovery) {
+        DiscoveryState.Loading -> null
+        is DiscoveryState.Failed -> Outcome.Failure(discovery.failure)
+        is DiscoveryState.Ready -> discovery.catalog.find(query.kind)?.let { Outcome.Success(it) }
+            ?: Outcome.Failure(KubeFailure.UnknownKind(query.kind.toString()))
+    }
+
+    private fun Flow<ListState>.keepLastGood(ownerUid: String?): Flow<ListState> = flow {
+        var lastGood: ResourceTable? = null
+        var unreachableSince: Instant? = null
+        collect { raw ->
+            val state = raw.filterOwner(ownerUid)
+            val next = when (state) {
+                is ListState.Ready -> {
+                    lastGood = state.table
+                    unreachableSince = null
+                    state
+                }
+                is ListState.Syncing -> ListState.Syncing(state.previous ?: lastGood)
+                is ListState.Unreachable -> {
+                    val since = unreachableSince ?: state.since
+                    unreachableSince = since
+                    ListState.Unreachable(state.stale ?: lastGood, since, state.cause)
+                }
+                is ListState.Failed -> if (state.failure.isConnectivity) {
+                    val since = unreachableSince ?: clock.now()
+                    unreachableSince = since
+                    ListState.Unreachable(lastGood, since, state.failure)
+                } else {
+                    state
+                }
+                is ListState.Forbidden -> state
+            }
+            emit(next)
+        }
+    }
+
+    private fun ListState.filterOwner(ownerUid: String?): ListState {
+        if (ownerUid == null) return this
+        fun ResourceTable.owned() = copy(rows = rows.filter { row -> row.owners.any { it.uid == ownerUid } })
+        return when (this) {
+            is ListState.Ready -> ListState.Ready(table.owned())
+            is ListState.Syncing -> ListState.Syncing(previous?.owned())
+            is ListState.Unreachable -> copy(stale = stale?.owned())
+            is ListState.Forbidden, is ListState.Failed -> this
+        }
+    }
+}
