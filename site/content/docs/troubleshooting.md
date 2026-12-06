@@ -1,0 +1,69 @@
+---
+title: Troubleshooting and FAQ
+linkTitle: Troubleshooting
+weight: 9
+---
+
+## "The server's CA changed"
+
+The server presents a different CA than the one pinned for this cluster, so pock8s blocks the cluster. The server
+review opens from the screen that hit it and shows both fingerprints.
+
+If you expected a new CA, for example after the cluster's CA was rotated, compare the new fingerprint with your
+cluster admin's and tap **Accept the new CA**. It asks for your fingerprint or device PIN. If you did not expect it,
+keep the cluster blocked: someone may be intercepting the connection.
+
+## "The login expired. Sign in again."
+
+The OIDC session ended, for example because the refresh token expired or was revoked. pock8s opens the login by
+itself; log in and the screen comes back. If you went back instead, tap **Log in**. See [Sign in](../sign-in/).
+
+On Android 17 a login that takes longer than about 70 seconds in the browser can stay on "Waiting for the browser".
+Go back to the app and log in again.
+
+## "pock8s needs local network access to reach clusters on your LAN"
+
+You are on Android 17 and the cluster is on your local network. Tap **Grant access**, or **Open settings** if you
+denied it twice. See [Local network access](../local-network/).
+
+## "Listing pods is restricted by RBAC"
+
+Your credentials do not allow this. The screen names the missing permission and offers **Copy command**, so you can
+send the matching command to your cluster admin. Kinds you cannot list are counted in the last row of the kind
+picker.
+
+## "Logs are forbidden"
+
+Reading logs needs `get pods/log` in the namespace.
+
+## The app stops at "Unlock failed" on the emulator
+
+Release builds refuse a Keystore that lives in software instead of secure hardware, and the Android emulator only
+has such a Keystore. Use a real device. Builds from source in debug mode accept the emulator and warn about it on
+the lock screen.
+
+## pock8s does not work without a screen lock
+
+The vault key needs a screen lock (PIN, pattern or password). Set one in Android's settings, then open pock8s.
+
+## "Your screen lock or biometrics changed"
+
+Android invalidated the vault key. Tap **Reset vault** and add the credentials again; your clusters stay.
+
+## A cluster from my kubeconfig was left out
+
+The import review says why. Common reasons: the context reads a token or certificate from a file, it uses a proxy,
+or it sends credentials over plain http. Contexts with exec plugins or cloud logins are added without a credential.
+See [Add a cluster](../add-cluster/#review-the-import).
+
+## "Ports 8000 and 18000 are in use by another app"
+
+The OIDC login needs one of these ports on the phone for the redirect. Close the app that uses them and log in again.
+
+## Can I change anything on a cluster?
+
+Not in {{< version >}}. pock8s only reads. Write actions are listed but disabled.
+
+## Does pock8s send data anywhere?
+
+Only to the clusters and identity providers you configure. See [Privacy](/privacy/).

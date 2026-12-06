@@ -13,3 +13,7 @@ xcuserdata/
 *.password
 *.p12
 *.pfx
+# Website build output (site/README.md)
+site/public/
+site/resources/_gen/
+site/.hugo_build.lock
