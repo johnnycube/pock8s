@@ -22,6 +22,8 @@ apart. Change the constants at the top of `logo.py`, never the generated files.
 | `png/pock8s-icon-1024.png`, `png/pock8s-icon-512.png` | Raster app icon for listings that want PNG |
 | `png/pock8s-mark-512.png` | Raster mark |
 | `png/favicon.ico` | 16, 32 and 48 px favicon of the mark |
+| `png/favicon-16x16.png`, `png/favicon-32x32.png` | PNG favicons of the mark, for the website |
+| `png/android-chrome-192x192.png`, `png/android-chrome-512x512.png` | The app icon for the website's web manifest |
 | `png/apple-touch-icon.png` | 180 px, no transparency |
 | `png/social-preview.png` | 1280 x 640, GitHub's social preview (repository settings, "Social preview") |
 
@@ -64,6 +66,10 @@ magick -background none pock8s-mark.svg -resize 512x512 png/pock8s-mark-512.png
 magick -background '#0F131A' pock8s-icon.svg -resize 180x180 -flatten png/apple-touch-icon.png
 for s in 16 32 48; do magick -background none pock8s-mark.svg -resize ${s}x${s} /tmp/fav$s.png; done
 magick /tmp/fav16.png /tmp/fav32.png /tmp/fav48.png png/favicon.ico
+magick -background none pock8s-mark.svg -resize 16x16 png/favicon-16x16.png
+magick -background none pock8s-mark.svg -resize 32x32 png/favicon-32x32.png
+magick -background none pock8s-icon.svg -resize 192x192 png/android-chrome-192x192.png
+magick -background none pock8s-icon.svg -resize 512x512 png/android-chrome-512x512.png
 ```
 
 The logo is part of this repository and shares its licence (Apache 2.0).

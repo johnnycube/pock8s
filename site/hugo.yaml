@@ -42,6 +42,13 @@ module:
     - { source: ../branding/png/favicon.ico, target: static/favicon.ico }
     - { source: ../branding/png/apple-touch-icon.png, target: static/apple-touch-icon.png }
     - { source: ../branding/png/social-preview.png, target: static/images/social-preview.png }
+    # The theme ships its own icons under these names; the pock8s ones replace them, so nothing of Hextra's look is served.
+    - { source: ../branding/pock8s-mark.svg, target: static/images/logo.svg }
+    - { source: ../branding/pock8s-mark.svg, target: static/images/logo-dark.svg }
+    - { source: ../branding/png/favicon-16x16.png, target: static/favicon-16x16.png }
+    - { source: ../branding/png/favicon-32x32.png, target: static/favicon-32x32.png }
+    - { source: ../branding/png/android-chrome-192x192.png, target: static/android-chrome-192x192.png }
+    - { source: ../branding/png/android-chrome-512x512.png, target: static/android-chrome-512x512.png }
 
 markup:
   goldmark:
