@@ -42,6 +42,13 @@ class ResourceListScreenshotTest {
         )
     }
 
+    /** RBAC denies `get pods/log`: Logs stays in the sheet, disabled, with the permission to ask for. */
+    @Test
+    fun sheetWithDeniedLogs() = ScreenshotMatrix.capture("list-sheet-logs-denied", sizes = listOf(ScreenshotSize.COMPACT)) {
+        val denied = LogsActionModel("needs get on pods/log in namespace shop", "kubectl auth can-i get pods --subresource=log -n shop")
+        ListFixtures.Screen(ListFixtures.withSheet(logs = denied), withPane = false)
+    }
+
     @Test
     fun sheetWhileTheAccessReviewRuns() = ScreenshotMatrix.capture("list-sheet-checking", sizes = listOf(ScreenshotSize.COMPACT)) {
         val state = ListFixtures.withSheet()

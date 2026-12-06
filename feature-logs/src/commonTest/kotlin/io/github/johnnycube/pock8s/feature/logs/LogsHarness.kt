@@ -12,16 +12,24 @@ import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.ObjectState
 import io.github.johnnycube.pock8s.domain.model.Selectors
+import io.github.johnnycube.pock8s.domain.testing.FakeClusterRepository
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterSessions
+import io.github.johnnycube.pock8s.domain.testing.FakeLocalNetworkAccess
 import io.github.johnnycube.pock8s.domain.testing.FakeLogPort
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.LogFixtures
 import io.github.johnnycube.pock8s.domain.testing.TestTime
+import io.github.johnnycube.pock8s.domain.usecase.cluster.RequestLocalNetworkAccess
 import io.github.johnnycube.pock8s.domain.usecase.logs.FollowLogs
+import io.github.johnnycube.pock8s.navigation.DrillStack
+import io.github.johnnycube.pock8s.navigation.Navigator
+import io.github.johnnycube.pock8s.navigation.Route
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
@@ -31,6 +39,11 @@ class LogsHarness(val time: TestTime = TestTime()) {
     val sessions: FakeClusterSessions = FakeClusterSessions()
     val session = sessions.session(cluster)
     val port: FakeLogPort get() = session.logs
+    val localNetwork: FakeLocalNetworkAccess = FakeLocalNetworkAccess()
+    val clusters: FakeClusterRepository = FakeClusterRepository(listOf(Fixtures.cluster(id = "lab")))
+
+    /** On the log screen itself, so a failure that needs the login opens it ([FailurePrompt] drills only from there). */
+    val navigator: RecordingNavigator = RecordingNavigator(Route.Logs(cluster, container))
 
     fun viewModel(
         computation: CoroutineDispatcher,
@@ -39,8 +52,9 @@ class LogsHarness(val time: TestTime = TestTime()) {
         savedState: SavedStateHandle = SavedStateHandle(),
         limits: LogLimits = LogLimits(),
         scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
-    ): LogsViewModel = LogsUseCases(FollowLogs(sessions, time)).viewModel(
+    ): LogsViewModel = LogsUseCases(FollowLogs(sessions, time), RequestLocalNetworkAccess(localNetwork, sessions, clusters)).viewModel(
         args = LogsArgs(cluster, target, options, clusterLabel = "LAB"),
+        navigator = navigator,
         savedState = savedState,
         limits = limits,
         computation = computation,
@@ -64,5 +78,31 @@ class LogsHarness(val time: TestTime = TestTime()) {
         fun source(pod: String = "api-1", container: String = "api"): LogSource = LogSource("shop", pod, container)
 
         fun at(second: Int): Instant = Fixtures.Now + second.seconds
+    }
+}
+
+/** Records drills instead of keeping a real back stack. */
+class RecordingNavigator(root: Route = Route.Home) : Navigator {
+    private val mutableStack = MutableStateFlow(DrillStack(root))
+    override val stack: StateFlow<DrillStack> = mutableStack
+    val drilled: MutableList<Route> = mutableListOf()
+
+    override fun navigate(route: Route) {
+        mutableStack.value = DrillStack(route)
+    }
+
+    override fun drill(route: Route) {
+        drilled += route
+        mutableStack.value = mutableStack.value.push(route)
+    }
+
+    override fun back(): Boolean {
+        val canPop = mutableStack.value.canPop
+        mutableStack.value = mutableStack.value.pop()
+        return canPop
+    }
+
+    override fun reset(root: Route) {
+        mutableStack.value = DrillStack(root)
     }
 }

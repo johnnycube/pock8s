@@ -1,15 +1,20 @@
 package io.github.johnnycube.pock8s.feature.logs
 
 import androidx.lifecycle.SavedStateHandle
+import io.github.johnnycube.pock8s.domain.model.IdentityId
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
+import io.github.johnnycube.pock8s.domain.model.LocalNetworkPermission
 import io.github.johnnycube.pock8s.domain.model.LogFailure
 import io.github.johnnycube.pock8s.domain.model.LogLimits
 import io.github.johnnycube.pock8s.domain.model.LogMarker
 import io.github.johnnycube.pock8s.domain.model.LogOptions
 import io.github.johnnycube.pock8s.domain.model.LogSince
 import io.github.johnnycube.pock8s.domain.model.LogTarget
+import io.github.johnnycube.pock8s.domain.model.ServerOrigin
+import io.github.johnnycube.pock8s.domain.model.ServerScheme
 import io.github.johnnycube.pock8s.feature.logs.LogsHarness.Companion.at
 import io.github.johnnycube.pock8s.feature.logs.LogsHarness.Companion.source
+import io.github.johnnycube.pock8s.navigation.Route
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -222,6 +227,47 @@ class LogsViewModelTest {
         port.latest(source()).fail(LogFailure.NoPreviousContainer)
         settle()
         assertEquals(LogsContent.NO_PREVIOUS, viewModel.state.value.content)
+    }
+
+    /** An expired login stops the stream; the screen opens the login once and offers it again after Back. */
+    @Test
+    fun aLoginThatExpiredOpensTheLoginOnceAndTheScreenOffersIt() = runTest(dispatcher) {
+        val viewModel = harness.viewModel(dispatcher)
+        show(viewModel)
+        val expired = KubeFailure.LoginRequired(IdentityId("ada"))
+        port.latest(source()).fail(LogFailure.Other(expired))
+        settle()
+
+        assertEquals(expired, viewModel.state.value.resolvable)
+        val login = Route.ClusterLogin(harness.cluster)
+        assertEquals(listOf<Route>(login), harness.navigator.drilled)
+
+        harness.navigator.back()
+        settle()
+        assertEquals(listOf<Route>(login), harness.navigator.drilled, "Back from the login does not bounce into it")
+        viewModel.onIntent(LogsIntent.Resolve)
+        assertEquals(listOf<Route>(login, login), harness.navigator.drilled)
+    }
+
+    /** A blocked local network is explained on the log; the action asks for access in place and opens no screen. */
+    @Test
+    fun aBlockedLocalNetworkIsAskedForInPlace() = runTest(dispatcher) {
+        harness.localNetwork.permission = LocalNetworkPermission.NOT_ASKED
+        val viewModel = harness.viewModel(dispatcher)
+        show(viewModel)
+        val lan = ServerOrigin(ServerScheme.HTTPS, "192.168.10.100", 6443)
+        val blocked = KubeFailure.LocalNetworkDenied(lan, LocalNetworkPermission.NOT_ASKED)
+        port.latest(source()).fail(LogFailure.Other(blocked))
+        settle()
+
+        assertEquals(blocked, viewModel.state.value.resolvable)
+        assertTrue(harness.navigator.drilled.isEmpty(), "nothing opens by itself")
+        assertEquals(0, harness.localNetwork.requests, "the system dialog follows the user's tap only")
+
+        viewModel.onIntent(LogsIntent.Resolve)
+        settle()
+        assertEquals(1, harness.localNetwork.requests)
+        assertTrue(harness.navigator.drilled.isEmpty())
     }
 
     /** The streams stop in the background and come back with the buffer, a marker and a fresh tail after the last line. */

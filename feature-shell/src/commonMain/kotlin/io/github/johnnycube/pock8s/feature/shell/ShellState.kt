@@ -73,6 +73,12 @@ sealed interface ShellIntent {
 
     data object ClosePalette : ShellIntent
 
+    /**
+     * The `l` key: the log of the object on screen, as the detail's Logs action opens it. Without such an object the
+     * palette opens with `logs`, so its preview says what the verb needs instead of the key doing nothing.
+     */
+    data object OpenLogs : ShellIntent
+
     /** System back, Esc, the back arrow: closes an overlay first, then pops one level, then goes Home. */
     data object Back : ShellIntent
 

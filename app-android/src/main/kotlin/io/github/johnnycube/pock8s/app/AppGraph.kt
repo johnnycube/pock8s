@@ -95,6 +95,7 @@ import io.github.johnnycube.pock8s.domain.usecase.cluster.RenameCluster
 import io.github.johnnycube.pock8s.domain.usecase.cluster.RequestLocalNetworkAccess
 import io.github.johnnycube.pock8s.domain.usecase.lock.LockApp
 import io.github.johnnycube.pock8s.domain.usecase.lock.UnlockApp
+import io.github.johnnycube.pock8s.domain.usecase.logs.FollowLogs
 import io.github.johnnycube.pock8s.domain.usecase.resource.GetObjectYaml
 import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveEvents
 import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveKinds
@@ -103,6 +104,7 @@ import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveResourceList
 import io.github.johnnycube.pock8s.feature.clusters.ClustersUseCases
 import io.github.johnnycube.pock8s.feature.detail.DetailUseCases
 import io.github.johnnycube.pock8s.feature.events.EventsUseCases
+import io.github.johnnycube.pock8s.feature.logs.LogsUseCases
 import io.github.johnnycube.pock8s.feature.palette.PaletteUseCases
 import io.github.johnnycube.pock8s.feature.resources.ResourceListUseCases
 import io.github.johnnycube.pock8s.feature.shell.ShellUseCases
@@ -116,7 +118,7 @@ import kotlin.time.TimeSource
 
 /**
  * Singletons of the app: clocks, guard, the persistence, vault and gateway adapters behind the domain's ports, the app
- * lock, and the use cases of the shell, the palette and the browse screens (list, detail, events). The session factory
+ * lock, and the use cases of the shell, the palette and the browse screens (list, detail, events, logs). The session factory
  * goes through [BuildVariant]: the gateway's own in release, the demo clusters in front of it in debug.
  */
 @DependencyGraph(AppScope::class)
@@ -135,6 +137,7 @@ interface AppGraph {
     val resourceListUseCases: ResourceListUseCases
     val detailUseCases: DetailUseCases
     val eventsUseCases: EventsUseCases
+    val logsUseCases: LogsUseCases
     val clusterRepository: ClusterRepository
     val navigationStateStore: NavigationStateStore
 
@@ -242,6 +245,10 @@ interface AppGraph {
     @Provides
     fun provideEventsUseCases(observeEvents: ObserveEvents, requestLocalNetworkAccess: RequestLocalNetworkAccess): EventsUseCases =
         EventsUseCases(observeEvents, requestLocalNetworkAccess)
+
+    @Provides
+    fun provideLogsUseCases(followLogs: FollowLogs, requestLocalNetworkAccess: RequestLocalNetworkAccess): LogsUseCases =
+        LogsUseCases(followLogs, requestLocalNetworkAccess)
 
     @Provides
     @SingleIn(AppScope::class)

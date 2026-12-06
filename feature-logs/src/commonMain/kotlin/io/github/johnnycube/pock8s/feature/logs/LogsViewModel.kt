@@ -4,6 +4,8 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.johnnycube.pock8s.domain.model.ClusterId
+import io.github.johnnycube.pock8s.domain.model.FailureResolution
+import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.LogEntry
 import io.github.johnnycube.pock8s.domain.model.LogFailure
 import io.github.johnnycube.pock8s.domain.model.LogLimits
@@ -16,7 +18,10 @@ import io.github.johnnycube.pock8s.domain.model.LogSourceState
 import io.github.johnnycube.pock8s.domain.model.LogSourceStatus
 import io.github.johnnycube.pock8s.domain.model.LogTarget
 import io.github.johnnycube.pock8s.domain.model.LogsState
+import io.github.johnnycube.pock8s.domain.usecase.cluster.RequestLocalNetworkAccess
 import io.github.johnnycube.pock8s.domain.usecase.logs.FollowLogs
+import io.github.johnnycube.pock8s.navigation.FailurePrompt
+import io.github.johnnycube.pock8s.navigation.Navigator
 import io.github.johnnycube.pock8s.navigation.Route
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -38,6 +43,7 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
+import kotlinx.coroutines.launch
 
 data class LogsArgs(
     val cluster: ClusterId,
@@ -70,6 +76,8 @@ data class LogsArgs(
 class LogsViewModel(
     private val args: LogsArgs,
     private val followLogs: FollowLogs,
+    private val requestLocalNetworkAccess: RequestLocalNetworkAccess,
+    private val navigator: Navigator,
     private val savedState: SavedStateHandle = SavedStateHandle(),
     private val limits: LogLimits = LogLimits(),
     computation: CoroutineDispatcher = Dispatchers.Default,
@@ -131,8 +139,18 @@ class LogsViewModel(
         }
     }
 
+    /** A failure only the user can resolve opens the login or the server trust once ([FailurePrompt]). */
+    private val prompt = FailurePrompt(navigator)
+
     val state: StateFlow<LogsScreenState> = combine(follow, view, choice) { follow, view, choice -> build(follow, view, choice) }
         .flowOn(computation)
+        .onEach { screen ->
+            val resolvable = screen.resolvable
+            when {
+                resolvable != null -> prompt.failed(args.cluster, resolvable)
+                screen.content == LogsContent.LINES -> prompt.recovered()
+            }
+        }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), initial())
 
     fun onIntent(intent: LogsIntent) {
@@ -155,6 +173,16 @@ class LogsViewModel(
             LogsIntent.CloseSources -> updateView { it.copy(sourcesOpen = false) }
             LogsIntent.DismissNotice -> updateView { it.copy(notice = null) }
             LogsIntent.Retry -> attempts.update { it + 1 }
+            LogsIntent.Resolve -> state.value.resolvable?.let(::resolve)
+        }
+    }
+
+    /** Local network access is asked in place; its renewal reopens the streams. Every other failure has its screen. */
+    private fun resolve(failure: KubeFailure) {
+        if (failure.resolution == FailureResolution.LOCAL_NETWORK) {
+            viewModelScope.launch { requestLocalNetworkAccess() }
+        } else {
+            Route.resolving(args.cluster, failure)?.let(navigator::drill)
         }
     }
 

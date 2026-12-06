@@ -40,6 +40,14 @@ class ShellKeysTest {
     }
 
     @Test
+    fun `l opens the logs and a capital L or Ctrl with L does not`() {
+        assertEquals(ShellIntent.OpenLogs, ShellKeys.intentFor(char('l', Key.L)))
+        assertEquals(ShellIntent.OpenLogs, ShellKeys.intentFor(KeyPress(Key.L)))
+        assertNull(ShellKeys.intentFor(char('L', Key.L, shift = true)))
+        assertNull(ShellKeys.intentFor(KeyPress(Key.L, ctrl = true)))
+    }
+
+    @Test
     fun `Ctrl with a digit picks a cluster by position and other modified keys are left alone`() {
         assertEquals(ShellIntent.SelectClusterAt(0), ShellKeys.intentFor(KeyPress(Key.One, ctrl = true)))
         assertEquals(ShellIntent.SelectClusterAt(8), ShellKeys.intentFor(KeyPress(Key.Nine, meta = true)))

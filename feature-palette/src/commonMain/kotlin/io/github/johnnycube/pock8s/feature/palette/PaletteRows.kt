@@ -129,6 +129,7 @@ internal object PaletteRows {
                 NavTarget.Settings -> Preview.Open(Destination.SETTINGS)
                 NavTarget.ImportCluster -> Preview.Open(Destination.ADD_CLUSTER)
                 is NavTarget.Detail -> Preview.OpenDetail(target.ref)
+                is NavTarget.Logs -> Preview.OpenLogs(target.target.ref)
                 else -> Preview.Invalid(line)
             }
             is PaletteResolution.Search -> Preview.Search(resolution.text)

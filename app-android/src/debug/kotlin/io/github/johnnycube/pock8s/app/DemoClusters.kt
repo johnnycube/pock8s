@@ -75,10 +75,11 @@ object DemoClusters {
 
     /**
      * A fresh fake session for a demo cluster: read access everywhere, the fixture catalog, namespaces, and in each
-     * namespace the deployments, pods, details, YAML and events of [DemoNamespace].
+     * namespace the deployments, pods, details, YAML and events of [DemoNamespace], and the logs of [DemoLogs].
      */
     fun session(id: ClusterId): FakeClusterSession = FakeClusterSession(id).apply {
         discovery.ready(Fixtures.catalog)
+        logs.script = DemoLogs::script
         val readAll = AccessRules(listOf(ResourceRule(setOf("get", "list", "watch"), setOf("*"), setOf("*"))))
         namespaces.forEach { access.rules[it] = readAll }
         resources.table(GroupKind.NAMESPACE, NamespaceScope.ClusterWide).value =

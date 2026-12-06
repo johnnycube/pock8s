@@ -11,6 +11,7 @@ import io.github.johnnycube.pock8s.domain.model.HistoryType
 import io.github.johnnycube.pock8s.domain.model.KindCatalog
 import io.github.johnnycube.pock8s.domain.model.KindsState
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
+import io.github.johnnycube.pock8s.domain.model.LogTarget
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.model.PickerHistory
@@ -189,6 +190,7 @@ class ShellViewModel(
                 )
             }
             ShellIntent.ClosePalette -> setPalette(null)
+            ShellIntent.OpenLogs -> openLogs()
             ShellIntent.Back -> back()
             is ShellIntent.PopTo -> navigatorImpl.popTo(intent.level)
             is ShellIntent.Navigate -> {
@@ -196,6 +198,15 @@ class ShellViewModel(
                 navigatorImpl.navigate(intent.route)
             }
             ShellIntent.DismissNotice -> notice.value = null
+        }
+    }
+
+    private fun openLogs() {
+        when (val top = navigatorImpl.stack.value.top) {
+            is Route.Logs -> Unit
+            is Route.Detail -> LogTarget.of(top.ref)?.let { navigatorImpl.drill(Route.Logs(top.cluster, it)) }
+                ?: onIntent(ShellIntent.OpenPalette(prefill = LOGS_VERB))
+            else -> onIntent(ShellIntent.OpenPalette(prefill = LOGS_VERB))
         }
     }
 
@@ -325,6 +336,9 @@ class ShellViewModel(
         const val KEY_PALETTE = "shell.palette"
         const val KEY_PREFILL = "shell.palette.prefill"
         const val KEY_LAST_PALETTE = "shell.palette.last"
+
+        /** The palette verb the `l` key stands for; the palette explains it when there is nothing to show. */
+        const val LOGS_VERB = "logs"
         val DEFAULT_RAIL_KINDS = listOf(GroupKind.POD, GroupKind.DEPLOYMENT, GroupKind.SERVICE, GroupKind.NODE)
     }
 }

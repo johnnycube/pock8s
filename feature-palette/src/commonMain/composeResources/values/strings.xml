@@ -27,14 +27,17 @@
     <string name="palette_filter_labels">Filter this list by labels %1$s</string>
     <string name="palette_search">Find objects named %1$s</string>
     <string name="palette_open_detail">Open %1$s</string>
+    <string name="palette_open_logs">Logs of %1$s</string>
     <string name="palette_choose">%1$s names kinds of several API groups. Pick one.</string>
     <string name="palette_invalid">Not a kind or command: %1$s</string>
     <string name="palette_not_available">%1$s is not available in this release</string>
     <string name="palette_not_available_body">This release only reads. Changes to the cluster arrive with write windows.</string>
     <string name="palette_later">%1$s is not available in this release</string>
-    <string name="palette_later_body">Logs, shells and port-forwards arrive in a later release.</string>
+    <string name="palette_later_body">Shells and port-forwards arrive in a later release.</string>
     <string name="palette_needs_selection">%1$s needs an object</string>
     <string name="palette_needs_selection_body">Open an object first, then run it again.</string>
+    <string name="palette_no_logs">%1$s needs a pod or a workload</string>
+    <string name="palette_no_logs_body">Pods have logs, and so do the deployments, stateful sets, daemon sets, replica sets and jobs that run them.</string>
 
     <!-- Sections and rows. -->
     <string name="palette_section_kinds">Kinds</string>

@@ -6,6 +6,7 @@ import io.github.johnnycube.pock8s.domain.model.ClusterNavState
 import io.github.johnnycube.pock8s.domain.model.Environment
 import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.HistoryType
+import io.github.johnnycube.pock8s.domain.model.LogTarget
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.feature.shell.picker.PickerValue
@@ -183,6 +184,23 @@ class ShellViewModelTest {
         assertTrue(viewModel.back())
         assertEquals(Route.Home, viewModel.state.value.stack.top)
         assertFalse(viewModel.back())
+    }
+
+    @Test
+    fun `l opens the log of the object on screen and otherwise lets the palette explain the verb`() = shellTest { viewModel ->
+        viewModel.onIntent(ShellIntent.OpenLogs)
+        assertEquals("logs", assertNotNull(viewModel.state.value.palette).prefill)
+        viewModel.onIntent(ShellIntent.ClosePalette)
+
+        val api = ObjectRef(GroupKind.DEPLOYMENT, "default", "api")
+        viewModel.navigator.drill(Route.Detail(lab, api))
+        viewModel.onIntent(ShellIntent.OpenLogs)
+        assertEquals(Route.Logs(lab, LogTarget.Workload(api)), viewModel.state.value.stack.top)
+        assertNull(viewModel.state.value.palette)
+
+        viewModel.onIntent(ShellIntent.OpenLogs)
+        assertEquals(Route.Logs(lab, LogTarget.Workload(api)), viewModel.state.value.stack.top, "l on the log does nothing")
+        assertNull(viewModel.state.value.palette)
     }
 
     @Test

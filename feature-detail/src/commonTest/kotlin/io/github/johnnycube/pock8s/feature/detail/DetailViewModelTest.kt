@@ -8,6 +8,8 @@ import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.IdentityId
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.LocalNetworkPermission
+import io.github.johnnycube.pock8s.domain.model.LogFailure
+import io.github.johnnycube.pock8s.domain.model.LogTarget
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.ObjectState
@@ -44,6 +46,7 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -285,6 +288,41 @@ class DetailViewModelTest {
         assertNull(writes.getValue(WriteVerb.EDIT).missingPermission)
         assertEquals("needs delete on deployments.apps in namespace shop", writes.getValue(WriteVerb.DELETE).missingPermission)
         assertEquals("kubectl auth can-i delete deployments.apps -n shop", writes.getValue(WriteVerb.DELETE).kubectl)
+    }
+
+    /** Spec, "Lists and drill-down": pod leads to containers, container leads to logs; workloads have logs too. */
+    @Test
+    fun logsOpenForAContainerAPodAndAWorkloadOneLevelDeeper() = runTest(dispatcher) {
+        val podView = detailOf(pod)
+        harness.obj(pod).value = ObjectState.Ready(podDetail)
+        assertEquals(LogsActionModel(), podView.state.value.actions.logs)
+        podView.onIntent(DetailIntent.OpenLogs(container = "api"))
+        podView.onIntent(DetailIntent.OpenLogs())
+        val deploymentView = detailOf(deployment)
+        deploymentView.onIntent(DetailIntent.OpenLogs())
+
+        assertEquals(
+            listOf<Route>(
+                Route.Logs(harness.cluster, LogTarget.Container(pod, "api")),
+                Route.Logs(harness.cluster, LogTarget.Pod(pod)),
+                Route.Logs(harness.cluster, LogTarget.Workload(deployment)),
+            ),
+            harness.navigator.drilled,
+        )
+        assertNull(detailOf(secret).state.value.actions.logs, "a Secret has no log")
+    }
+
+    @Test
+    fun deniedLogsStayVisibleWithTheMissingPermission() = runTest(dispatcher) {
+        val access = DetailAccess { namespace, query ->
+            if (query == LogFailure.LOG_ACCESS) AccessAnswer.Denied(MissingPermission(query, namespace)) else AccessAnswer.Allowed
+        }
+        val viewModel = detailOf(pod, access = access)
+
+        val logs = assertNotNull(viewModel.state.value.actions.logs)
+        assertFalse(logs.enabled)
+        assertEquals("needs get on pods/log in namespace shop", logs.missingPermission)
+        assertEquals("kubectl auth can-i get pods --subresource=log -n shop", logs.kubectl)
     }
 
     @Test

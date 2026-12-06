@@ -12,6 +12,8 @@ import io.github.johnnycube.pock8s.domain.model.ListFilter
 import io.github.johnnycube.pock8s.domain.model.ListPrefs
 import io.github.johnnycube.pock8s.domain.model.ListQuery
 import io.github.johnnycube.pock8s.domain.model.ListState
+import io.github.johnnycube.pock8s.domain.model.LogFailure
+import io.github.johnnycube.pock8s.domain.model.LogTarget
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.model.NavTarget
 import io.github.johnnycube.pock8s.domain.model.Outcome
@@ -171,6 +173,7 @@ class ResourceListViewModel(
                 when (intent.action) {
                     ReadAction.DETAILS -> openDetail(intent.key, DetailTab.OVERVIEW)
                     ReadAction.DRILL -> drill(intent.key)
+                    ReadAction.LOGS -> openLogs(intent.key)
                     ReadAction.YAML -> openDetail(intent.key, DetailTab.YAML)
                     ReadAction.EVENTS -> openDetail(intent.key, DetailTab.EVENTS)
                 }
@@ -292,10 +295,17 @@ class ResourceListViewModel(
         navigator.drill(Route.from(NavTarget.Detail(args.cluster, row.ref, tab)))
     }
 
+    private fun openLogs(key: String) {
+        val row = table.value?.rows?.firstOrNull { it.key.value == key } ?: return
+        val target = LogTarget.of(row.ref) ?: return
+        navigator.drill(Route.Logs(args.cluster, target))
+    }
+
     private fun showActions(key: String) {
         val shown = table.value ?: return
         val row = state.value.rows.firstOrNull { it.key == key } ?: return
         val writes = WriteActions.of(shown.type)
+        val logs = LogTarget.of(row.ref)?.let { LogsActionModel() }
         ui.update {
             Ui(
                 it.draft,
@@ -304,7 +314,8 @@ class ResourceListViewModel(
                     args.clusterLabel,
                     state.value.drills,
                     writes.map { (verb, _) -> WriteActionModel(verb) },
-                    checking = writes.isNotEmpty(),
+                    logs = logs,
+                    checking = writes.isNotEmpty() || logs != null,
                 ),
                 it.message,
             )
@@ -316,9 +327,15 @@ class ResourceListViewModel(
                     AccessAnswer.Allowed, AccessAnswer.Unknown -> WriteActionModel(verb)
                 }
             }
+            val logsAnswer = logs?.let {
+                when (val answer = access.check(row.ref.namespace, LogFailure.LOG_ACCESS)) {
+                    is AccessAnswer.Denied -> LogsActionModel(answer.missing.describe(), answer.missing.kubectl())
+                    AccessAnswer.Allowed, AccessAnswer.Unknown -> it
+                }
+            }
             ui.update { current ->
                 if (current.sheet?.row?.key == key) {
-                    Ui(current.draft, current.sheet.copy(writes = answered, checking = false), current.message)
+                    Ui(current.draft, current.sheet.copy(writes = answered, logs = logsAnswer, checking = false), current.message)
                 } else {
                     current
                 }

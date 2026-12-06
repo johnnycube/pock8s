@@ -7,6 +7,8 @@ import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.ListFilter
 import io.github.johnnycube.pock8s.domain.model.ListState
 import io.github.johnnycube.pock8s.domain.model.LocalNetworkPermission
+import io.github.johnnycube.pock8s.domain.model.LogFailure
+import io.github.johnnycube.pock8s.domain.model.LogTarget
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.model.ObjectState
 import io.github.johnnycube.pock8s.domain.model.QuickFilter
@@ -15,8 +17,10 @@ import io.github.johnnycube.pock8s.domain.model.ServerOrigin
 import io.github.johnnycube.pock8s.domain.model.ServerScheme
 import io.github.johnnycube.pock8s.domain.model.SortKey
 import io.github.johnnycube.pock8s.domain.model.SortOrder
+import io.github.johnnycube.pock8s.domain.rbac.AccessAnswer
 import io.github.johnnycube.pock8s.domain.rbac.AccessQuery
 import io.github.johnnycube.pock8s.domain.rbac.AccessRules
+import io.github.johnnycube.pock8s.domain.rbac.MissingPermission
 import io.github.johnnycube.pock8s.domain.rbac.ResourceRule
 import io.github.johnnycube.pock8s.domain.status.HealthState
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
@@ -36,6 +40,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.minutes
@@ -369,6 +374,32 @@ class ResourceListViewModelTest {
         viewModel.onIntent(ListIntent.Read(key, ReadAction.YAML))
         assertNull(viewModel.state.value.sheet)
         assertEquals(DetailTab.YAML, assertIs<Route.Detail>(harness.navigator.drilled.single()).tab)
+    }
+
+    @Test
+    fun theSheetOpensTheLogsOfAPodOrAWorkloadAndNamesADeniedPermission() = runTest(dispatcher) {
+        var denyLogs = true
+        val access = ActionAccess { ns, query ->
+            if (query == LogFailure.LOG_ACCESS && denyLogs) AccessAnswer.Denied(MissingPermission(query, ns)) else AccessAnswer.Allowed
+        }
+        val viewModel = harness.viewModel(GroupKind.DEPLOYMENT, computation = dispatcher, access = access)
+        backgroundScope.launch(dispatcher) { viewModel.state.collect {} }
+        harness.table(GroupKind.DEPLOYMENT).value = ListState.Ready(ListHarness.deploymentTable(ListHarness.deploymentRow("api")))
+        val key = viewModel.state.value.rows.single().key
+
+        viewModel.onIntent(ListIntent.ShowActions(key))
+        val logs = assertNotNull(viewModel.state.value.sheet?.logs)
+        assertFalse(logs.enabled)
+        assertEquals("needs get on pods/log in namespace shop", logs.missingPermission)
+
+        denyLogs = false
+        viewModel.onIntent(ListIntent.ShowActions(key))
+        assertEquals(LogsActionModel(), viewModel.state.value.sheet?.logs)
+        viewModel.onIntent(ListIntent.Read(key, ReadAction.LOGS))
+
+        assertNull(viewModel.state.value.sheet)
+        val deployment = ListHarness.deploymentRow("api").ref
+        assertEquals(Route.Logs(harness.cluster, LogTarget.Workload(deployment)), harness.navigator.drilled.single())
     }
 
     /** Spec, "Loading and waiting": the bar runs while the list syncs or reconnects, never for a running watch. */
