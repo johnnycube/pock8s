@@ -60,6 +60,7 @@ interface LockSignals {
  *   unlock.
  * - On lock: the state flips synchronously, before the next frame; then write windows close, `LockApp` disposes every
  *   cluster session and wipes the vault's key material, and [onLock] clears the clipboard and pending re-auth proofs.
+ *   An unlock waits until that cleanup is done, so a lock never takes effect after the unlock that followed it.
  *
  * Call it from the main thread; [scope] runs on the main dispatcher.
  */
@@ -83,6 +84,9 @@ class AppLock(
     private var backgroundSince: ComparableTimeMark? = null
     private var backgroundTimer: Job? = null
 
+    /** The cleanup of the last lock. An unlock waits for it: the vault's lock must never land after the unlock. */
+    private var lockCleanup: Job? = null
+
     init {
         scope.launch {
             vaultState.collect { vault -> if (vault == VaultState.Locked && mutableState.value == LockState.Unlocked) lockNow() }
@@ -97,7 +101,11 @@ class AppLock(
         if (mutableState.value !is LockState.Locked) return
         val started = epoch
         mutableState.value = LockState.Unlocking
+        val cleanup = lockCleanup
         scope.launch {
+            // The vault's unlock holds its mutex through the prompt; a lock still closing sessions would wait behind it,
+            // lock the vault right after the fingerprint and ask a second time.
+            cleanup?.join()
             val result = unlockApp()
             when {
                 started != epoch -> lockApp()
@@ -155,9 +163,13 @@ class AppLock(
         epoch++
         backgroundTimer?.cancel()
         backgroundTimer = null
+        // Locked already: coming back must not lock a second time, which would bump the epoch and undo an unlock.
+        backgroundSince = null
         mutableState.value = LockState.Locked()
         writeWindow.closeAll()
-        scope.launch {
+        val previous = lockCleanup
+        lockCleanup = scope.launch {
+            previous?.join()
             lockApp()
             onLock()
         }

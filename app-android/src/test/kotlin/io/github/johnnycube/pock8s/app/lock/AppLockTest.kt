@@ -7,6 +7,7 @@ import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.model.VaultState
+import io.github.johnnycube.pock8s.domain.port.ClusterSessions
 import io.github.johnnycube.pock8s.domain.port.CredentialVault
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterSessions
 import io.github.johnnycube.pock8s.domain.testing.FakeCredentialVault
@@ -199,6 +200,70 @@ class AppLockTest {
         runCurrent()
         assertEquals(LockState.Locked(), lock.state.value)
         assertEquals(VaultState.Locked, vault.state.value)
+    }
+
+    /**
+     * A lock that is still closing the cluster sessions when the user unlocks must not lock the vault after the unlock:
+     * the real vault's lock waits behind the prompt on its mutex, locked the vault right after the fingerprint, and the
+     * lock screen asked a second time.
+     */
+    @Test
+    fun `an unlock that starts while a lock is still closing sessions stays unlocked`() = runTest {
+        val disposing = CompletableDeferred<Unit>()
+        val slowSessions = object : ClusterSessions by sessions {
+            override suspend fun disposeAll() {
+                disposing.await()
+                sessions.disposeAll()
+            }
+        }
+        var prompts = 0
+        val counting = object : CredentialVault by vault {
+            override suspend fun unlock(): Outcome<Unit> {
+                prompts++
+                return vault.unlock()
+            }
+        }
+        val lock = AppLock(UnlockApp(counting, slowSessions), LockApp(slowSessions, vault), vault.state, writeWindow, time, backgroundScope, {})
+        lock.unlock()
+        runCurrent()
+        assertEquals(LockState.Unlocked, lock.state.value)
+
+        lock.lockNow()
+        runCurrent()
+        lock.unlockOnResume()
+        runCurrent()
+        disposing.complete(Unit)
+        runCurrent()
+        lock.unlockOnResume()
+        runCurrent()
+
+        assertEquals(LockState.Unlocked, lock.state.value)
+        assertEquals(VaultState.Unlocked, vault.state.value)
+        assertEquals(2, prompts, "one prompt to open the app, one after the lock")
+    }
+
+    /** A lock while the app was away is enough: coming back after the timeout must not lock a second time. */
+    @Test
+    fun `coming back after a lock in the background does not lock again`() = runTest {
+        var locks = 0
+        val lock = AppLock(
+            UnlockApp(vault, sessions),
+            LockApp(sessions, vault),
+            vault.state,
+            writeWindow,
+            time,
+            backgroundScope,
+            onLock = { locks++ },
+        )
+        lock.unlock()
+        runCurrent()
+        lock.onBackground()
+        lock.lockNow()
+        runCurrent()
+        time.advanceBy(2.minutes)
+        lock.onForeground()
+        runCurrent()
+        assertEquals(1, locks)
     }
 
     @Test
