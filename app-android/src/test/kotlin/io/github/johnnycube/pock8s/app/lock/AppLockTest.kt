@@ -16,6 +16,7 @@ import io.github.johnnycube.pock8s.domain.testing.TestTime
 import io.github.johnnycube.pock8s.domain.usecase.lock.LockApp
 import io.github.johnnycube.pock8s.domain.usecase.lock.UnlockApp
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -240,6 +241,70 @@ class AppLockTest {
         assertEquals(LockState.Unlocked, lock.state.value)
         assertEquals(VaultState.Unlocked, vault.state.value)
         assertEquals(2, prompts, "one prompt to open the app, one after the lock")
+    }
+
+    /**
+     * A prompt that is still open when the app locks again (it came up as the screen turned off) must close: it held
+     * the vault, the next prompt failed behind it, and the lock screen asked a second time.
+     */
+    @Test
+    fun `a lock cancels a prompt that is still open`() = runTest {
+        var promptOpen = false
+        var cancelled = false
+        val waiting = object : CredentialVault by vault {
+            override suspend fun unlock(): Outcome<Unit> {
+                promptOpen = true
+                try {
+                    awaitCancellation()
+                } finally {
+                    promptOpen = false
+                    cancelled = true
+                }
+            }
+        }
+        val lock = AppLock(UnlockApp(waiting, sessions), LockApp(sessions, vault), vault.state, writeWindow, time, backgroundScope, {})
+        lock.unlock()
+        runCurrent()
+        assertTrue(promptOpen)
+
+        lock.lockNow()
+        runCurrent()
+
+        assertTrue(cancelled, "the open prompt was not closed")
+        assertEquals(LockState.Locked(), lock.state.value)
+    }
+
+    /** No prompt while the screen is off or behind the device's lock screen; it comes on the next return instead. */
+    @Test
+    fun `the lock screen does not prompt while the screen is off`() = runTest {
+        var prompts = 0
+        val counting = object : CredentialVault by vault {
+            override suspend fun unlock(): Outcome<Unit> {
+                prompts++
+                return vault.unlock()
+            }
+        }
+        var interactive = false
+        val lock = AppLock(
+            UnlockApp(counting, sessions),
+            LockApp(sessions, vault),
+            vault.state,
+            writeWindow,
+            time,
+            backgroundScope,
+            onLock = {},
+            canPrompt = { interactive },
+        )
+        lock.unlockOnResume()
+        runCurrent()
+        assertEquals(0, prompts)
+        assertEquals(LockState.Locked(), lock.state.value)
+
+        interactive = true
+        lock.unlockOnResume()
+        runCurrent()
+        assertEquals(1, prompts)
+        assertEquals(LockState.Unlocked, lock.state.value)
     }
 
     /** A lock while the app was away is enough: coming back after the timeout must not lock a second time. */
