@@ -176,6 +176,7 @@ class ResourceListViewModel(
         kindLabel = args.kind.kind.lowercase(),
         scope = args.scope,
         filter = FilterModel(routeSelector = routeSelector, fieldSelector = args.fieldSelector),
+        cluster = args.clusterLabel,
     )
 
     private fun build(list: ListState, prefs: ListPrefs, routeText: ListFilter.Text?, held: Boolean): ResourceListState {
@@ -183,7 +184,7 @@ class ResourceListViewModel(
             is ListState.Syncing -> Triple(ListPhase.Syncing, list.previous, list.previous != null)
             is ListState.Ready -> Triple(ListPhase.Ready, list.table, false)
             is ListState.Forbidden -> Triple(ListPhase.Forbidden(list.failure), null, false)
-            is ListState.Unreachable -> Triple(ListPhase.Unreachable(list.since, list.cause), list.stale, false)
+            is ListState.Unreachable -> Triple(ListPhase.Unreachable(list.since, list.cause, list.reconnecting), list.stale, false)
             is ListState.Failed -> Triple(ListPhase.Failed(list.failure), null, false)
         }
         table.value = shown
@@ -214,6 +215,7 @@ class ResourceListViewModel(
                 warnings = shown?.rows?.count { it.health.state == HealthState.WARNING || it.health.state == HealthState.FAILED } ?: 0,
             ),
             drills = type?.let { DrillRules.hasInfoZone(DrillRules.resolve(it.group, it.kind, hasScaleSelector = it.hasScale)) } ?: false,
+            cluster = args.clusterLabel,
         )
     }
 
@@ -269,7 +271,13 @@ class ResourceListViewModel(
         ui.update {
             Ui(
                 it.draft,
-                ActionSheetModel(row, args.clusterLabel, state.value.drills, writes.map { (verb, _) -> WriteActionModel(verb) }),
+                ActionSheetModel(
+                    row,
+                    args.clusterLabel,
+                    state.value.drills,
+                    writes.map { (verb, _) -> WriteActionModel(verb) },
+                    checking = writes.isNotEmpty(),
+                ),
                 it.message,
             )
         }
@@ -281,10 +289,20 @@ class ResourceListViewModel(
                 }
             }
             ui.update { current ->
-                if (current.sheet?.row?.key == key) Ui(current.draft, current.sheet.copy(writes = answered), current.message) else current
+                if (current.sheet?.row?.key == key) {
+                    Ui(current.draft, current.sheet.copy(writes = answered, checking = false), current.message)
+                } else {
+                    current
+                }
             }
         }
     }
+
+    /**
+     * Cluster and kind of this list. A namespace switch replaces the list's route and this ViewModel; the new list keeps
+     * the old rows on screen, dimmed, only when this key matches (`ResourceListRoute`).
+     */
+    internal val handoffKey: Any get() = args.cluster to args.kind
 
     private companion object {
         /** Keeps the watch through a rotation or a short trip to another app. */

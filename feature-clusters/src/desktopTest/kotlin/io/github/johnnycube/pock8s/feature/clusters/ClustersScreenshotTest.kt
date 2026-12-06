@@ -4,9 +4,12 @@ import io.github.johnnycube.pock8s.feature.clusters.add.AddClusterScreen
 import io.github.johnnycube.pock8s.feature.clusters.add.AddClusterState
 import io.github.johnnycube.pock8s.feature.clusters.list.ClusterListScreen
 import io.github.johnnycube.pock8s.feature.clusters.login.ClusterLoginScreen
+import io.github.johnnycube.pock8s.feature.clusters.login.LoginPhase
 import io.github.johnnycube.pock8s.feature.clusters.settings.ClusterSettingsScreen
 import io.github.johnnycube.pock8s.feature.clusters.trust.ServerTrustScreen
+import io.github.johnnycube.pock8s.feature.clusters.trust.TrustPhase
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotMatrix
+import io.github.johnnycube.pock8s.ui.testing.ScreenshotSize
 import kotlin.test.Test
 
 /** The screenshot matrix of every cluster screen: compact, medium and expanded, dark and light. */
@@ -24,6 +27,12 @@ class ClustersScreenshotTest {
 
     @Test
     fun addManualHomelab() = add("add-manual-homelab", ClustersSamples.addManualHomelab())
+
+    /** Spec, "Loading and waiting": the button that started the request shows it runs, at its own size. */
+    @Test
+    fun addManualBusy() = ScreenshotMatrix.capture("add-manual-busy", sizes = listOf(ScreenshotSize.COMPACT, ScreenshotSize.EXPANDED)) {
+        AddClusterScreen(ClustersSamples.addManual().copy(busy = true), onIntent = {})
+    }
 
     @Test
     fun addReview() = add("add-review", ClustersSamples.addReview())
@@ -47,6 +56,24 @@ class ClustersScreenshotTest {
     fun loginConsent() {
         val state = ClustersSamples.loginConsent()
         ScreenshotMatrix.capture("login-consent") { ClusterLoginScreen(state, onIntent = {}) }
+    }
+
+    @Test
+    fun loginConsentBusy() {
+        val state = ClustersSamples.loginConsent().copy(consentBusy = true)
+        ScreenshotMatrix.capture("login-consent-busy") { ClusterLoginScreen(state, onIntent = {}) }
+    }
+
+    @Test
+    fun loginWaitingForTheBrowser() {
+        val state = ClustersSamples.loginActive().copy(phase = LoginPhase.Waiting)
+        ScreenshotMatrix.capture("login-waiting") { ClusterLoginScreen(state, onIntent = {}) }
+    }
+
+    @Test
+    fun trustChecking() {
+        val state = ClustersSamples.trustFirstUse().copy(phase = TrustPhase.Checking, busy = true)
+        ScreenshotMatrix.capture("trust-checking", sizes = listOf(ScreenshotSize.COMPACT)) { ServerTrustScreen(state, onIntent = {}) }
     }
 
     @Test

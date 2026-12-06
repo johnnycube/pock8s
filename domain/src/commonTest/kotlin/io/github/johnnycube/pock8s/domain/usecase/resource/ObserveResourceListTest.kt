@@ -61,10 +61,14 @@ class ObserveResourceListTest {
             assertEquals(ListState.Ready(table), awaitItem())
             pods.value = ListState.Failed(KubeFailure.Unreachable("offline"))
             val since = time.now()
-            assertEquals(ListState.Unreachable(table, since, KubeFailure.Unreachable("offline")), awaitItem())
+            // A failed watch does not retry by itself, so nothing claims to reconnect.
+            assertEquals(ListState.Unreachable(table, since, KubeFailure.Unreachable("offline"), reconnecting = false), awaitItem())
             time.advanceBy(2.minutes)
             pods.value = ListState.Failed(KubeFailure.Timeout)
-            assertEquals(ListState.Unreachable(table, since, KubeFailure.Timeout), awaitItem())
+            assertEquals(ListState.Unreachable(table, since, KubeFailure.Timeout, reconnecting = false), awaitItem())
+            // The informer retrying with backoff: the same outage, now reconnecting.
+            pods.value = ListState.Unreachable(null, time.now(), KubeFailure.Timeout)
+            assertEquals(ListState.Unreachable(table, since, KubeFailure.Timeout, reconnecting = true), awaitItem())
             pods.value = ListState.Syncing()
             assertEquals(ListState.Syncing(table), awaitItem())
         }

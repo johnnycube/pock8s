@@ -10,11 +10,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -39,7 +41,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
-import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.SortKey
 import io.github.johnnycube.pock8s.domain.status.HealthState
@@ -57,21 +58,24 @@ import io.github.johnnycube.pock8s.feature.resources.generated.forbidden_counter
 import io.github.johnnycube.pock8s.feature.resources.generated.forbidden_title
 import io.github.johnnycube.pock8s.feature.resources.generated.hidden_by_filter
 import io.github.johnnycube.pock8s.feature.resources.generated.name_copied
-import io.github.johnnycube.pock8s.feature.resources.generated.refreshing
 import io.github.johnnycube.pock8s.feature.resources.generated.retry
 import io.github.johnnycube.pock8s.feature.resources.generated.row_count
 import io.github.johnnycube.pock8s.feature.resources.generated.row_count_of
-import io.github.johnnycube.pock8s.feature.resources.generated.scope_all
-import io.github.johnnycube.pock8s.feature.resources.generated.scope_cluster
 import io.github.johnnycube.pock8s.feature.resources.generated.sort_age
 import io.github.johnnycube.pock8s.feature.resources.generated.sort_ascending
 import io.github.johnnycube.pock8s.feature.resources.generated.sort_descending
 import io.github.johnnycube.pock8s.feature.resources.generated.sort_health
 import io.github.johnnycube.pock8s.feature.resources.generated.sort_label
 import io.github.johnnycube.pock8s.feature.resources.generated.sort_name
-import io.github.johnnycube.pock8s.feature.resources.generated.syncing
 import io.github.johnnycube.pock8s.feature.resources.generated.unreachable_banner
 import io.github.johnnycube.pock8s.feature.resources.generated.unreachable_title
+import io.github.johnnycube.pock8s.ui.activity.ActivityBar
+import io.github.johnnycube.pock8s.ui.activity.ButtonProgress
+import io.github.johnnycube.pock8s.ui.activity.SkeletonLine
+import io.github.johnnycube.pock8s.ui.activity.keptWhileBusy
+import io.github.johnnycube.pock8s.ui.activity.outlineKeptWhileBusy
+import io.github.johnnycube.pock8s.ui.activity.rememberActivityShown
+import io.github.johnnycube.pock8s.ui.activity.rememberRetryHold
 import io.github.johnnycube.pock8s.ui.clipboard.rememberCopyText
 import io.github.johnnycube.pock8s.ui.failure.failureText
 import io.github.johnnycube.pock8s.ui.failure.kubectl
@@ -87,12 +91,18 @@ import org.jetbrains.compose.resources.stringResource
 internal const val LIST_TAG = "resource-list"
 internal const val DETAIL_PANE_TAG = "detail-pane"
 internal const val LIST_PANE_TAG = "list-pane"
+internal const val RETRY_TAG = "list-retry"
 
 /** The detail shown beside the list on medium and expanded windows. The app fills it with the detail feature. */
 typealias DetailPane = @Composable (ref: ObjectRef, onClose: () -> Unit) -> Unit
 
 /**
  * The resource list, stateless: it draws [state] and reports intents.
+ *
+ * While the list syncs, an activity bar runs on the header's hairline. Without rows the list shows placeholder rows in
+ * the real rows' geometry, or [previous]: the rows of the list this one replaced (same cluster and kind, another
+ * namespace), dimmed and inert until the first rows of the new scope replace them in place. All of it appears only after
+ * the activity delay, so a fast answer goes straight to rows (spec, "Loading and waiting").
  *
  * Per window size class (spec, "Adaptive layout" and "Tablet requirements"):
  * - compact: two-line rows; the info zone opens the detail full screen through the navigator.
@@ -111,6 +121,7 @@ fun ResourceListScreen(
     onSelect: (ObjectRef?) -> Unit = {},
     listState: LazyListState = rememberLazyListState(),
     detailPane: DetailPane? = null,
+    previous: ResourceListState? = null,
 ) {
     val layout = LocalLayoutClass.current
     val paneAvailable = detailPane != null && layout != LayoutClass.COMPACT
@@ -140,6 +151,7 @@ fun ResourceListScreen(
                 callbacks = callbacks,
                 listState = listState,
                 modifier = Modifier.weight(if (layout == LayoutClass.EXPANDED) 1.4f else 1f).testTag(LIST_PANE_TAG),
+                previous = previous,
             )
             if (paneAvailable) {
                 VerticalDivider()
@@ -162,7 +174,7 @@ fun ResourceListScreen(
     }
 }
 
-private sealed interface Presentation {
+internal sealed interface Presentation {
     data object TwoLine : Presentation
 
     data class Table(val wide: Boolean) : Presentation
@@ -177,61 +189,99 @@ private fun ListPane(
     callbacks: RowCallbacks,
     listState: LazyListState,
     modifier: Modifier,
+    previous: ResourceListState?,
 ) {
+    val activity = state.activity
+    val shown = rememberActivityShown(activity != null)
+    val description = activityDescription(state, activity)
+    val syncingEmpty = state.content == ListContent.Syncing
+    // Rows of the replaced list are reused only while this one has nothing of its own, and only when it had rows.
+    val stale = previous?.takeIf { syncingEmpty && it.totalRows > 0 && it.columns.isNotEmpty() }
+    // A failure block stays in place while its Retry runs, with the button busy, instead of blinking to blank.
+    val content = state.content
+    val retryHold = rememberRetryHold<ListContent>(loading = syncingEmpty)
+    val retry = {
+        retryHold.hold(content)
+        onIntent(ListIntent.Retry)
+    }
+    val held = retryHold.heldWhile(syncingEmpty)
     Column(modifier.fillMaxSize()) {
-        ListHeader(state, onIntent, showSortMenu = presentation == Presentation.TwoLine)
+        ListHeader(state, onIntent, showSortMenu = presentation == Presentation.TwoLine, countPending = syncingEmpty, shown = shown)
         FilterBar(state.filter, onIntent)
-        if (state.refreshing) Banner(HealthState.PROGRESSING, stringResource(Res.string.refreshing))
         (state.phase as? ListPhase.Unreachable)?.takeIf { state.totalRows > 0 }?.let { phase ->
             Banner(HealthState.UNKNOWN, stringResource(Res.string.unreachable_banner, formatAge(phase.since, state.now)))
         }
+        // The skeleton or the stale rows carry the description for screen readers, so the bar does not repeat it.
+        val describedBelow = syncingEmpty && held == null && (stale != null || shown)
+        ActivityBar(activity != null, if (describedBelow) null else description, shown = shown)
         HorizontalDivider()
         val scope = scopeLabel(state.scope)
-        when (val content = state.content) {
-            ListContent.Rows -> Rows(state, onIntent, presentation, selection, callbacks, listState)
-            ListContent.Syncing -> StateBlock(HealthState.PROGRESSING, stringResource(Res.string.syncing, state.kindLabel, scope))
-            ListContent.Empty -> StateBlock(
-                HealthState.HEALTHY,
-                state.filter.routeSelector?.let { stringResource(Res.string.empty_selector, state.kindLabel, it) }
-                    ?: stringResource(Res.string.empty, state.kindLabel, scope),
-            )
-            ListContent.FilteredEmpty -> StateBlock(HealthState.UNKNOWN, stringResource(Res.string.filtered_empty, state.kindLabel)) {
-                Text(stringResource(Res.string.hidden_by_filter, state.hiddenByFilter, state.kindLabel))
-                OutlinedButton(onClick = { onIntent(ListIntent.ClearFilters) }) { Text(stringResource(Res.string.filter_clear)) }
-            }
-            is ListContent.Forbidden -> Forbidden(state.kindLabel, content.failure)
-            is ListContent.UnreachableNoData -> StateBlock(HealthState.UNKNOWN, stringResource(Res.string.unreachable_title)) {
-                UntrustedText(
-                    failureText(content.cause),
-                    allowLineBreaks = true,
-                    maxLines = Int.MAX_VALUE,
-                    overflow = TextOverflow.Ellipsis,
+        when {
+            held != null -> Failure(state, held, retry = retry, retrying = true)
+            stale != null -> StaleRows(stale, presentation, description.orEmpty())
+            else -> when (content) {
+                ListContent.Rows -> Rows(state, onIntent, presentation, selection, callbacks, listState)
+                ListContent.Syncing -> if (shown) {
+                    ListSkeleton(
+                        table = presentation is Presentation.Table,
+                        description = description.orEmpty(),
+                        modifier = Modifier.testTag(LIST_SKELETON_TAG),
+                    )
+                } else {
+                    Box(Modifier.fillMaxSize())
+                }
+                ListContent.Empty -> StateBlock(
+                    HealthState.HEALTHY,
+                    state.filter.routeSelector?.let { stringResource(Res.string.empty_selector, state.kindLabel, it) }
+                        ?: stringResource(Res.string.empty, state.kindLabel, scope),
                 )
-                OutlinedButton(onClick = { onIntent(ListIntent.Retry) }) { Text(stringResource(Res.string.retry)) }
-            }
-            is ListContent.Failed -> StateBlock(HealthState.FAILED, stringResource(Res.string.failed_title, state.kindLabel)) {
-                UntrustedText(
-                    failureText(content.failure),
-                    allowLineBreaks = true,
-                    maxLength = 1024,
-                    maxLines = Int.MAX_VALUE,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                OutlinedButton(onClick = { onIntent(ListIntent.Retry) }) { Text(stringResource(Res.string.retry)) }
+                ListContent.FilteredEmpty -> StateBlock(HealthState.UNKNOWN, stringResource(Res.string.filtered_empty, state.kindLabel)) {
+                    Text(stringResource(Res.string.hidden_by_filter, state.hiddenByFilter, state.kindLabel))
+                    OutlinedButton(onClick = { onIntent(ListIntent.ClearFilters) }) { Text(stringResource(Res.string.filter_clear)) }
+                }
+                is ListContent.Forbidden -> Forbidden(state.kindLabel, content.failure)
+                is ListContent.UnreachableNoData, is ListContent.Failed -> Failure(state, content, retry = retry, retrying = false)
             }
         }
     }
 }
 
+/** The two states a Retry can leave: the cluster unreachable with no rows, and a failed list. */
 @Composable
-private fun scopeLabel(scope: NamespaceScope): String = when (scope) {
-    NamespaceScope.All -> stringResource(Res.string.scope_all)
-    NamespaceScope.ClusterWide -> stringResource(Res.string.scope_cluster)
-    is NamespaceScope.Named -> scope.name
+private fun Failure(state: ResourceListState, content: ListContent, retry: () -> Unit, retrying: Boolean) {
+    val (glyph, title, failure) = when (content) {
+        is ListContent.UnreachableNoData -> Triple(HealthState.UNKNOWN, stringResource(Res.string.unreachable_title), content.cause)
+        is ListContent.Failed -> Triple(HealthState.FAILED, stringResource(Res.string.failed_title, state.kindLabel), content.failure)
+        else -> return
+    }
+    StateBlock(glyph, title) {
+        UntrustedText(
+            failureText(failure),
+            allowLineBreaks = true,
+            maxLength = 1024,
+            maxLines = Int.MAX_VALUE,
+            overflow = TextOverflow.Ellipsis,
+        )
+        OutlinedButton(
+            onClick = retry,
+            enabled = !retrying,
+            colors = ButtonDefaults.outlinedButtonColors().keptWhileBusy(retrying),
+            border = outlineKeptWhileBusy(enabled = true, busy = retrying),
+            modifier = Modifier.testTag(RETRY_TAG),
+        ) {
+            ButtonProgress(retrying) { Text(stringResource(Res.string.retry)) }
+        }
+    }
 }
 
 @Composable
-private fun ListHeader(state: ResourceListState, onIntent: (ListIntent) -> Unit, showSortMenu: Boolean) {
+private fun ListHeader(
+    state: ResourceListState,
+    onIntent: (ListIntent) -> Unit,
+    showSortMenu: Boolean,
+    countPending: Boolean,
+    shown: Boolean,
+) {
     Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -252,6 +302,9 @@ private fun ListHeader(state: ResourceListState, onIntent: (ListIntent) -> Unit,
                     style = MaterialTheme.typography.bodySmall,
                     color = Pock8sTheme.colors.textMuted,
                 )
+            } else if (countPending) {
+                // The count's line is kept from the start of the sync, so the header does not grow when rows arrive.
+                SkeletonLine(MaterialTheme.typography.bodySmall, Modifier.width(if (shown) 64.dp else 0.dp))
             }
         }
         if (showSortMenu) SortMenu(state, onIntent)
@@ -292,13 +345,14 @@ private fun sortName(key: SortKey): String = when (key) {
 }
 
 @Composable
-private fun Rows(
+internal fun Rows(
     state: ResourceListState,
     onIntent: (ListIntent) -> Unit,
     presentation: Presentation,
     selection: ObjectRef?,
     callbacks: RowCallbacks,
     listState: LazyListState,
+    tag: String = LIST_TAG,
 ) {
     val currentIntent by rememberUpdatedState(onIntent)
     val visible = remember(state.columns, presentation) {
@@ -314,7 +368,7 @@ private fun Rows(
             state = listState,
             modifier = Modifier
                 .fillMaxSize()
-                .testTag(LIST_TAG)
+                .testTag(tag)
                 .pointerInput(Unit) {
                     // Reordering waits while a finger rests on the list (spec, "Lists and drill-down").
                     awaitEachGesture {

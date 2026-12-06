@@ -36,12 +36,12 @@ class ObserveEvents(
                 is EventsState.Unreachable -> {
                     val since = unreachableSince ?: raw.since
                     unreachableSince = since
-                    EventsState.Unreachable(shape(raw.stale, query).ifEmpty { lastGood }, since, raw.cause)
+                    raw.copy(stale = shape(raw.stale, query).ifEmpty { lastGood }, since = since)
                 }
                 is EventsState.Failed -> if (raw.failure.isConnectivity) {
                     val since = unreachableSince ?: clock.now()
                     unreachableSince = since
-                    EventsState.Unreachable(lastGood, since, raw.failure)
+                    EventsState.Unreachable(lastGood, since, raw.failure, reconnecting = false)
                 } else {
                     raw
                 }

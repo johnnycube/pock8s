@@ -93,12 +93,18 @@ class EventsViewModel(
         }
     }
 
+    /**
+     * The cluster of this stream. A namespace switch replaces the route and this ViewModel; the new stream keeps the old
+     * rows on screen, dimmed, only for the same cluster (`EventsRoute`).
+     */
+    internal val handoffKey: Any get() = args.cluster
+
     private fun build(state: EventsState, warningsOnly: Boolean, grouped: Boolean): EventsScreenState {
         val (phase, events) = when (state) {
             EventsState.Syncing -> EventsPhase.Syncing to emptyList()
             is EventsState.Ready -> EventsPhase.Ready to state.events
             is EventsState.Forbidden -> EventsPhase.Forbidden(state.failure) to emptyList()
-            is EventsState.Unreachable -> EventsPhase.Unreachable(state.since, state.cause) to state.stale
+            is EventsState.Unreachable -> EventsPhase.Unreachable(state.since, state.cause, state.reconnecting) to state.stale
             is EventsState.Failed -> EventsPhase.Failed(state.failure) to emptyList()
         }
         val shown = if (warningsOnly) events.filter { it.type == EventType.WARNING } else events

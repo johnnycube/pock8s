@@ -75,7 +75,13 @@ sealed interface ObjectState {
 
     data class Forbidden(val failure: KubeFailure.Forbidden) : ObjectState
 
-    data class Unreachable(val stale: ObjectDetail?, val since: Instant, val cause: KubeFailure) : ObjectState
+    /** See [ListState.Unreachable], also for [reconnecting]. */
+    data class Unreachable(
+        val stale: ObjectDetail?,
+        val since: Instant,
+        val cause: KubeFailure,
+        val reconnecting: Boolean = true,
+    ) : ObjectState
 
     data class Failed(val failure: KubeFailure) : ObjectState
 }

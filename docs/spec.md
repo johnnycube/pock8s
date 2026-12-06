@@ -263,6 +263,19 @@ Six states are used identically in lists, details, Home and descriptors. Each ha
 
 The theme is dark by default with an optional true black variant, and a light theme ships from the first release. Identifiers, YAML and logs use a monospace face.
 
+### Loading and waiting
+
+Whenever the user waits for the cluster, the app shows that it is working, without the page flashing or jumping.
+
+- One indicator. A 2dp indeterminate bar in the accent colour runs on the hairline under a pane's header: the list's, the detail's tab row, the event stream's, a picker sheet's title, a cluster page's heading. It is an overlay of zero height, so showing or hiding it moves nothing. Each pane has its own, so a list and a detail side by side show their own waits.
+- No flash. The bar, the placeholders and button progress appear only after 400 ms of continuous waiting, stay at least 500 ms once shown and fade in 150 ms. A fast answer goes from blank straight to content. One state machine on the frame clock decides this for all of them (`ActivityGate` in `ui-kit`, tested with a fake clock).
+- What counts as waiting comes from the screen states, not from a separate activity port: the first sync and a relist of a list, the event stream or a picker, discovery and the opening session (all `Syncing`), a watch that reconnects on its own (`Unreachable` with `reconnecting`), the open tab's first load, the YAML request, the access review behind the action sheet, the server probe, the consent grant and the browser login. A running watch is idle however long it runs. A watch that gave up (`reconnecting` false) waits for the user's Retry, not for the cluster, and shows no bar.
+- Placeholders instead of a "Syncing" page. Without content, placeholder rows in the exact geometry of the real rows appear with the bar: the 56dp two-line rows, the table's 40dp header and 48dp rows (in the columns of pods, the kind opened most), event rows, picker rows, the overview's sections and the YAML lines. The rows that arrive take their places; the header keeps the count line's height from the start. Placeholders are static; there is no shimmer.
+- Scope changes keep the page. A namespace switch replaces the list or event stream; its pane slot hands the previous rows to the new one, which shows them dimmed (38 %), inert, not focusable and not announced, until the first rows of the new namespace replace them in place. The header names the new namespace at once. Rows are handed over only for the same cluster and kind; another kind gets placeholders, never rows that could pass for the new kind.
+- Buttons that start a request (Allow this server, Pin this CA, Add cluster, Review, Import, Retry) take no taps while it runs and, after the same delay, show a small spinner in place of their label at the same size and colours. A failure stays in place while its Retry runs instead of blinking through a blank page. Log in needs no spinner: it turns into the waiting card with Cancel at once, and the page's bar shows the wait.
+- Reduced motion. With animations off the bar shows a still segment and the spinner a still arc, so the screen still says it is busy.
+- Accessibility. The bar, the placeholders and the spinner are indeterminate progress with a description ("Loading pods in shop", "Reconnecting to lab", "Waiting for the browser login"), announced politely once when they appear. When placeholders or dimmed rows are shown they carry the description and the bar stays silent, so it is not read twice. Nothing moves the focus.
+
 ### Adaptive layout
 
 | Window | Navigation | Panes | Pickers and palette | Lists |

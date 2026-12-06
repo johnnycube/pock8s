@@ -22,6 +22,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
@@ -45,6 +46,8 @@ import io.github.johnnycube.pock8s.feature.shell.resources.shell_dismiss
 import io.github.johnnycube.pock8s.feature.shell.resources.shell_notice_no_previous
 import io.github.johnnycube.pock8s.feature.shell.resources.shell_notice_switch_failed
 import io.github.johnnycube.pock8s.navigation.Route
+import io.github.johnnycube.pock8s.ui.activity.LocalPaneHandoff
+import io.github.johnnycube.pock8s.ui.activity.PaneHandoff
 import io.github.johnnycube.pock8s.ui.context.ContextBarActions
 import io.github.johnnycube.pock8s.ui.context.ContextBreadcrumb
 import io.github.johnnycube.pock8s.ui.context.ContextDock
@@ -135,22 +138,31 @@ private fun actionsOf(onIntent: (ShellIntent) -> Unit) = ContextBarActions(
 /**
  * One or two panes from the drill stack. Each route keeps its saveable state (scroll position, filters) while it is
  * off screen, so popping back or resizing restores it.
+ *
+ * Each pane slot has its own [PaneHandoff]: a namespace or kind switch replaces the route in a slot, and the new
+ * content can keep what the old one showed on screen until its own data arrives (spec, "Loading and waiting").
  */
 @Composable
 private fun PaneArea(state: ShellState, layoutClass: LayoutClass, routeContent: @Composable (Route) -> Unit, modifier: Modifier) {
     val panes = PaneLayout.panesFor(state.stack, layoutClass)
     val holder = rememberSaveableStateHolder()
-    val pane: @Composable (Route) -> Unit = { route -> holder.SaveableStateProvider(route.toString()) { routeContent(route) } }
+    val primaryHandoff = remember { PaneHandoff() }
+    val secondaryHandoff = remember { PaneHandoff() }
+    val pane: @Composable (Route, PaneHandoff) -> Unit = { route, handoff ->
+        CompositionLocalProvider(LocalPaneHandoff provides handoff) {
+            holder.SaveableStateProvider(route.toString()) { routeContent(route) }
+        }
+    }
     val secondary = panes.secondary
     if (secondary == null) {
-        Box(modifier.fillMaxWidth().testTag(ShellTags.PRIMARY_PANE)) { pane(panes.primary) }
+        Box(modifier.fillMaxWidth().testTag(ShellTags.PRIMARY_PANE)) { pane(panes.primary, primaryHandoff) }
     } else {
         // The list keeps the narrower share; the detail has the long values.
         val listShare = if (layoutClass == LayoutClass.MEDIUM) 0.45f else 0.4f
         Row(modifier.fillMaxWidth()) {
-            Box(Modifier.weight(listShare).fillMaxHeight().testTag(ShellTags.PRIMARY_PANE)) { pane(panes.primary) }
+            Box(Modifier.weight(listShare).fillMaxHeight().testTag(ShellTags.PRIMARY_PANE)) { pane(panes.primary, primaryHandoff) }
             VerticalDivider(color = Pock8sTheme.colors.line)
-            Box(Modifier.weight(1f - listShare).fillMaxHeight().testTag(ShellTags.SECONDARY_PANE)) { pane(secondary) }
+            Box(Modifier.weight(1f - listShare).fillMaxHeight().testTag(ShellTags.SECONDARY_PANE)) { pane(secondary, secondaryHandoff) }
         }
     }
 }

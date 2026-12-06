@@ -18,7 +18,8 @@
     <string name="picker_favourite_add">Add %1$s to favourites</string>
     <string name="picker_favourite_remove">Remove %1$s from favourites</string>
     <string name="picker_selected">Current</string>
-    <string name="picker_loading">Asking the cluster</string>
+    <string name="picker_loading_namespaces">Loading the namespaces of the cluster</string>
+    <string name="picker_loading_kinds">Loading the kinds the cluster serves</string>
     <string name="picker_no_match">Nothing matches %1$s</string>
     <string name="picker_not_allowed">You cannot list this kind</string>
     <string name="picker_notice_namespaces_stale">The cluster is unreachable. These are the namespaces it listed last.</string>

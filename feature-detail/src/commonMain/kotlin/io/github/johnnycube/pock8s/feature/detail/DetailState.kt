@@ -29,7 +29,24 @@ data class DetailState(
     val actions: DetailActions = DetailActions(),
     val now: Instant = Instant.DISTANT_PAST,
     val message: DetailMessage? = null,
-)
+) {
+    /**
+     * What the detail does or waits for, for the activity bar: the object's first load, a reconnecting watch, and the
+     * open tab's own load (events, the one-shot YAML request). A watch that gave up waits for Retry, not the cluster.
+     */
+    val activity: DetailActivity?
+        get() = when {
+            phase == DetailPhase.Loading -> DetailActivity.LOADING
+            phase is DetailPhase.Unreachable && phase.reconnecting -> DetailActivity.RECONNECTING
+            tab == DetailTab.EVENTS && events == EventsTabState.Loading -> DetailActivity.LOADING_EVENTS
+            tab == DetailTab.EVENTS && events is EventsTabState.Unreachable && events.reconnecting -> DetailActivity.RECONNECTING
+            tab == DetailTab.YAML && (yaml == YamlTabState.Loading || yaml == YamlTabState.NotLoaded) -> DetailActivity.LOADING_YAML
+            else -> null
+        }
+}
+
+/** See [DetailState.activity]. */
+enum class DetailActivity { LOADING, RECONNECTING, LOADING_EVENTS, LOADING_YAML }
 
 object DetailTabs {
     /** Containers exist for Pods only; every kind has Overview, Events and YAML. */
@@ -47,7 +64,7 @@ sealed interface DetailPhase {
 
     data class Forbidden(val failure: KubeFailure.Forbidden) : DetailPhase
 
-    data class Unreachable(val since: Instant, val cause: KubeFailure) : DetailPhase
+    data class Unreachable(val since: Instant, val cause: KubeFailure, val reconnecting: Boolean = true) : DetailPhase
 
     data class Failed(val failure: KubeFailure) : DetailPhase
 }
@@ -120,7 +137,7 @@ sealed interface EventsTabState {
 
     data class Forbidden(val failure: KubeFailure.Forbidden) : EventsTabState
 
-    data class Unreachable(val groups: List<EventGroupModel>, val since: Instant) : EventsTabState
+    data class Unreachable(val groups: List<EventGroupModel>, val since: Instant, val reconnecting: Boolean = true) : EventsTabState
 
     data class Failed(val failure: KubeFailure) : EventsTabState
 }

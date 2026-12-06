@@ -12,7 +12,6 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -36,6 +35,9 @@ import io.github.johnnycube.pock8s.feature.clusters.common.failureText
 import io.github.johnnycube.pock8s.feature.clusters.common.violationText
 import io.github.johnnycube.pock8s.feature.clusters.common.wideLayout
 import io.github.johnnycube.pock8s.feature.clusters.resources.Res
+import io.github.johnnycube.pock8s.feature.clusters.resources.add_activity_adding
+import io.github.johnnycube.pock8s.feature.clusters.resources.add_activity_importing
+import io.github.johnnycube.pock8s.feature.clusters.resources.add_activity_reading
 import io.github.johnnycube.pock8s.feature.clusters.resources.add_body
 import io.github.johnnycube.pock8s.feature.clusters.resources.add_title
 import io.github.johnnycube.pock8s.feature.clusters.resources.done_check_server
@@ -128,8 +130,18 @@ fun AddClusterScreen(state: AddClusterState, onIntent: (AddClusterIntent) -> Uni
         AddStep.REVIEW -> Res.string.review_title
         AddStep.DONE -> Res.string.done_title
     }
-    ClusterPage(stringResource(title), onBack = { onIntent(AddClusterIntent.Back) }, modifier = modifier.testTag(AddTags.ROOT)) {
-        if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Pock8sTheme.colors.accent)
+    val activity = when {
+        !state.busy -> null
+        state.step == AddStep.MANUAL -> stringResource(Res.string.add_activity_adding)
+        state.step == AddStep.REVIEW -> stringResource(Res.string.add_activity_importing)
+        else -> stringResource(Res.string.add_activity_reading)
+    }
+    ClusterPage(
+        stringResource(title),
+        onBack = { onIntent(AddClusterIntent.Back) },
+        modifier = modifier.testTag(AddTags.ROOT),
+        activity = activity,
+    ) {
         state.notice?.let { notice ->
             NoticeCard(noticeText(notice), noticeTone(notice), onDismiss = { onIntent(AddClusterIntent.DismissNotice) })
         }

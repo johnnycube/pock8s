@@ -51,7 +51,13 @@ sealed interface EventsState {
 
     data class Forbidden(val failure: KubeFailure.Forbidden) : EventsState
 
-    data class Unreachable(val stale: List<KubeEvent>, val since: Instant, val cause: KubeFailure) : EventsState
+    /** See [ListState.Unreachable], also for [reconnecting]. */
+    data class Unreachable(
+        val stale: List<KubeEvent>,
+        val since: Instant,
+        val cause: KubeFailure,
+        val reconnecting: Boolean = true,
+    ) : EventsState
 
     data class Failed(val failure: KubeFailure) : EventsState
 }

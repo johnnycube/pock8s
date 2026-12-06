@@ -38,7 +38,8 @@ internal fun PasteStep(paste: PasteState, busy: Boolean, onIntent: (AddClusterIn
     PrimaryButton(
         stringResource(Res.string.paste_review),
         onClick = { onIntent(AddClusterIntent.SubmitPaste) },
-        enabled = !busy && !paste.text.isBlank && !paste.tooLarge,
+        enabled = !paste.text.isBlank && !paste.tooLarge,
+        busy = busy,
         modifier = Modifier.testTag(AddTags.PASTE_SUBMIT),
     )
 }

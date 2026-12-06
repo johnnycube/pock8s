@@ -2,9 +2,7 @@ package io.github.johnnycube.pock8s.feature.clusters.trust
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -34,6 +32,7 @@ import io.github.johnnycube.pock8s.feature.clusters.resources.retry
 import io.github.johnnycube.pock8s.feature.clusters.resources.settings_server
 import io.github.johnnycube.pock8s.feature.clusters.resources.trust_accept
 import io.github.johnnycube.pock8s.feature.clusters.resources.trust_accept_body
+import io.github.johnnycube.pock8s.feature.clusters.resources.trust_activity
 import io.github.johnnycube.pock8s.feature.clusters.resources.trust_changed_body
 import io.github.johnnycube.pock8s.feature.clusters.resources.trust_changed_title
 import io.github.johnnycube.pock8s.feature.clusters.resources.trust_checking
@@ -73,7 +72,13 @@ object TrustTags {
  */
 @Composable
 fun ServerTrustScreen(state: ServerTrustState, onIntent: (ServerTrustIntent) -> Unit, modifier: Modifier = Modifier) {
-    ClusterPage(stringResource(Res.string.trust_title), onBack = { onIntent(ServerTrustIntent.Back) }, modifier = modifier) {
+    val activity = if (state.phase is TrustPhase.Checking || state.busy) stringResource(Res.string.trust_activity) else null
+    ClusterPage(
+        stringResource(Res.string.trust_title),
+        onBack = { onIntent(ServerTrustIntent.Back) },
+        modifier = modifier,
+        activity = activity,
+    ) {
         val cluster = state.cluster
         if (cluster == null) {
             if (state.phase !is TrustPhase.Checking) Text(stringResource(Res.string.cluster_gone))
@@ -89,7 +94,6 @@ fun ServerTrustScreen(state: ServerTrustState, onIntent: (ServerTrustIntent) -> 
                 when (val phase = state.phase) {
                     TrustPhase.Checking -> {
                         Text(stringResource(Res.string.trust_checking), style = MaterialTheme.typography.bodyMedium)
-                        LinearProgressIndicator(Modifier.fillMaxWidth(), color = Pock8sTheme.colors.accent)
                     }
                     is TrustPhase.Failed -> {
                         IconLine(Pock8sIcons.Blocked, Pock8sTheme.colors.status(HealthState.FAILED)) {
@@ -133,8 +137,12 @@ private fun Verdict(check: ServerCheck, busy: Boolean, onIntent: (ServerTrustInt
                 Text(stringResource(Res.string.trust_first_title), style = MaterialTheme.typography.titleMedium)
                 check.presented?.let { FingerprintBlock(fingerprint, it) }
                 Text(stringResource(Res.string.trust_first_body), style = MaterialTheme.typography.bodyMedium, color = colors.textMuted)
-                PrimaryButton(stringResource(Res.string.trust_pin), onClick = { onIntent(ServerTrustIntent.Pin) }, enabled = !busy,
-                    modifier = Modifier.testTag(TrustTags.PIN))
+                PrimaryButton(
+                    stringResource(Res.string.trust_pin),
+                    onClick = { onIntent(ServerTrustIntent.Pin) },
+                    busy = busy,
+                    modifier = Modifier.testTag(TrustTags.PIN),
+                )
             }
             TrustVerdict.MATCHES_PIN -> {
                 IconLine(Pock8sIcons.Lock, colors.status(HealthState.HEALTHY)) {

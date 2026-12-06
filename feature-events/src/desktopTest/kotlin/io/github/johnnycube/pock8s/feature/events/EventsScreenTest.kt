@@ -4,7 +4,9 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -13,7 +15,10 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
 import io.github.johnnycube.pock8s.domain.model.EventType
+import io.github.johnnycube.pock8s.domain.model.EventsState
+import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
+import io.github.johnnycube.pock8s.ui.activity.BUTTON_PROGRESS_TAG
 import io.github.johnnycube.pock8s.ui.testing.RecreationTester
 import io.github.johnnycube.pock8s.ui.testing.Themed
 import kotlin.test.Test
@@ -74,5 +79,38 @@ class EventsScreenTest {
         setContent { Themed(expandedLight) { EventsScreen(EventsFixtures.ready(), onIntent = {}) } }
         onNode(hasText("Last seen")).assertIsDisplayed()
         onNode(hasText("Readiness probe failed", substring = true)).assertIsDisplayed()
+    }
+
+    /** After a namespace switch the old events hold the page, dimmed and inert, until the new ones arrive. */
+    @Test
+    fun aNamespaceSwitchKeepsTheOldEventsDimmedUntilTheNewOnesArrive() = uiTest(compactLight) {
+        val intents = mutableListOf<EventsIntent>()
+        val previous = EventsFixtures.ready()
+        var state by mutableStateOf(EventsFixtures.state(EventsState.Syncing).copy(scope = NamespaceScope.Named("kube-system")))
+        setContent { Themed(compactLight) { EventsScreen(state, onIntent = { intents += it }, previous = previous) } }
+
+        onNodeWithTag(EVENTS_STALE_TAG, useUnmergedTree = true).assertExists()
+        onNode(SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf("Loading events in kube-system")))
+            .performClick()
+        assertEquals(emptyList(), intents, "a stale row took a tap")
+
+        state = EventsFixtures.ready()
+        waitForIdle()
+        onNodeWithTag(EVENTS_LIST_TAG).assertIsDisplayed()
+        assertEquals(0, onAllNodesWithTag(EVENTS_STALE_TAG, useUnmergedTree = true).fetchSemanticsNodes().size)
+    }
+
+    @Test
+    fun retryKeepsTheFailureInPlaceWithABusyButton() = uiTest(compactLight) {
+        var state by mutableStateOf(EventsFixtures.failed())
+        setContent { Themed(compactLight) { EventsScreen(state, onIntent = {}) } }
+
+        onNodeWithText("Retry").performClick()
+        state = EventsFixtures.state(EventsState.Syncing)
+        waitForIdle()
+
+        onNodeWithText("etcdserver", substring = true).assertExists()
+        onNodeWithTag(BUTTON_PROGRESS_TAG, useUnmergedTree = true).assertExists()
+        assertEquals(0, onAllNodesWithTag(EVENTS_SKELETON_TAG).fetchSemanticsNodes().size)
     }
 }

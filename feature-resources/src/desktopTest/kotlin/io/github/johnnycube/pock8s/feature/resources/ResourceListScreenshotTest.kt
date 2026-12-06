@@ -3,6 +3,7 @@ package io.github.johnnycube.pock8s.feature.resources
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.ListFilter
 import io.github.johnnycube.pock8s.domain.model.ListPrefs
+import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.model.SortKey
 import io.github.johnnycube.pock8s.domain.model.SortOrder
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotMatrix
@@ -25,6 +26,22 @@ class ResourceListScreenshotTest {
     @Test
     fun syncing() = ScreenshotMatrix.capture("list-syncing") {
         ListFixtures.Screen(ResourceListState(kindLabel = "pods", scope = ListFixtures.ready().scope), withPane = false)
+    }
+
+    /** Pods in shop, then the namespace switched to kube-system: shop's rows stay, dimmed, until kube-system's arrive. */
+    @Test
+    fun scopeChange() = ScreenshotMatrix.capture("list-scope-change") {
+        ListFixtures.Screen(
+            ResourceListState(kindLabel = "pods", scope = NamespaceScope.Named("kube-system"), cluster = "LAB", now = ListFixtures.now),
+            withPane = false,
+            previous = ListFixtures.ready(),
+        )
+    }
+
+    @Test
+    fun sheetWhileTheAccessReviewRuns() = ScreenshotMatrix.capture("list-sheet-checking", sizes = listOf(ScreenshotSize.COMPACT)) {
+        val state = ListFixtures.withSheet()
+        ListFixtures.Screen(state.copy(sheet = state.sheet!!.copy(checking = true)), withPane = false)
     }
 
     @Test

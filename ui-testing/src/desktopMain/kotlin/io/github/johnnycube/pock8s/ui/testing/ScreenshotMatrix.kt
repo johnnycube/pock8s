@@ -3,6 +3,7 @@ package io.github.johnnycube.pock8s.ui.testing
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.DesktopComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -11,6 +12,8 @@ import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.ThresholdValidator
 import io.github.takahirom.roborazzi.captureRoboImage
+import io.github.johnnycube.pock8s.ui.activity.ActivityTiming
+import io.github.johnnycube.pock8s.ui.activity.LocalActivityTiming
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.layout.ProvideLayoutClass
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
@@ -113,13 +116,19 @@ object ScreenshotMatrix {
     }
 }
 
-/** Theme, size class and a canvas-coloured background, as the app provides them at its root. */
+/**
+ * Theme, size class and a canvas-coloured background, as the app provides them at its root. Activity indicators get
+ * [ActivityTiming.Still]: busy states show without the delay and draw one fixed frame, so their screenshots are
+ * deterministic. A test of the timing itself provides [ActivityTiming.Default] inside its content.
+ */
 @Composable
 fun Themed(variant: ScreenshotVariant, content: @Composable () -> Unit) {
     Pock8sTheme(variant.theme.variant) {
         ProvideLayoutClass(variant.layoutClass) {
-            Surface(Modifier.fillMaxSize(), color = Pock8sTheme.colors.canvas, contentColor = Pock8sTheme.colors.text) {
-                content()
+            CompositionLocalProvider(LocalActivityTiming provides ActivityTiming.Still) {
+                Surface(Modifier.fillMaxSize(), color = Pock8sTheme.colors.canvas, contentColor = Pock8sTheme.colors.text) {
+                    content()
+                }
             }
         }
     }

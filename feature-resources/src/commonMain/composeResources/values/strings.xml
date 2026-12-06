@@ -24,8 +24,11 @@
     <string name="sort_descending">descending</string>
     <string name="sort_not_sorted">not sorted</string>
     <string name="header_status">Status</string>
-    <string name="syncing">Syncing %1$s in %2$s…</string>
-    <string name="refreshing">Syncing…</string>
+    <!-- Activity: what the list does or waits for, for screen readers and the activity bar. -->
+    <string name="activity_loading">Loading %1$s in %2$s</string>
+    <string name="activity_reconnecting">Reconnecting to %1$s</string>
+    <string name="activity_reconnecting_unnamed">Reconnecting to the cluster</string>
+    <string name="activity_checking_access">Checking your permissions for these actions</string>
     <string name="empty">No %1$s in %2$s.</string>
     <string name="empty_selector">No %1$s match %2$s.</string>
     <string name="filtered_empty">No %1$s match the filters.</string>

@@ -150,7 +150,7 @@ internal fun ManualStep(form: ManualForm, errors: Set<ManualError>, busy: Boolea
             PrimaryButton(
                 stringResource(Res.string.manual_add),
                 onClick = { onIntent(AddClusterIntent.SubmitManual) },
-                enabled = !busy,
+                busy = busy,
                 modifier = Modifier.testTag(AddTags.MANUAL_SUBMIT),
             )
         },

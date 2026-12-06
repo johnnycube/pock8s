@@ -4,7 +4,8 @@
     <string name="cluster_scope">cluster scope</string>
     <string name="warnings_only">Warnings (%1$d)</string>
     <string name="grouped">Grouped</string>
-    <string name="syncing">Loading events…</string>
+    <string name="loading">Loading events in %1$s</string>
+    <string name="reconnecting">Reconnecting to %1$s</string>
     <string name="empty">No events. The server keeps events for about an hour.</string>
     <string name="filtered_empty">No warnings among %1$d events.</string>
     <string name="show_all">Show all events</string>

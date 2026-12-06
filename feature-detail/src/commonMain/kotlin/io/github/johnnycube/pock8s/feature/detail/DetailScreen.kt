@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -88,7 +89,6 @@ import io.github.johnnycube.pock8s.feature.detail.generated.event_normal
 import io.github.johnnycube.pock8s.feature.detail.generated.event_warning
 import io.github.johnnycube.pock8s.feature.detail.generated.events_empty
 import io.github.johnnycube.pock8s.feature.detail.generated.events_forbidden
-import io.github.johnnycube.pock8s.feature.detail.generated.events_loading
 import io.github.johnnycube.pock8s.feature.detail.generated.events_unreachable
 import io.github.johnnycube.pock8s.feature.detail.generated.expand
 import io.github.johnnycube.pock8s.feature.detail.generated.failed_title
@@ -96,7 +96,6 @@ import io.github.johnnycube.pock8s.feature.detail.generated.forbidden_counter
 import io.github.johnnycube.pock8s.feature.detail.generated.forbidden_title
 import io.github.johnnycube.pock8s.feature.detail.generated.hidden_value
 import io.github.johnnycube.pock8s.feature.detail.generated.hidden_value_length
-import io.github.johnnycube.pock8s.feature.detail.generated.loading
 import io.github.johnnycube.pock8s.feature.detail.generated.meta_age
 import io.github.johnnycube.pock8s.feature.detail.generated.meta_created
 import io.github.johnnycube.pock8s.feature.detail.generated.meta_deletion
@@ -123,10 +122,15 @@ import io.github.johnnycube.pock8s.feature.detail.generated.tab_yaml
 import io.github.johnnycube.pock8s.feature.detail.generated.unreachable_banner
 import io.github.johnnycube.pock8s.feature.detail.generated.writes_note
 import io.github.johnnycube.pock8s.feature.detail.generated.yaml_failed
-import io.github.johnnycube.pock8s.feature.detail.generated.yaml_loading
 import io.github.johnnycube.pock8s.feature.detail.yaml.YamlViewer
 import io.github.johnnycube.pock8s.feature.detail.yaml.YamlViewerState
 import io.github.johnnycube.pock8s.feature.detail.yaml.rememberYamlViewerState
+import io.github.johnnycube.pock8s.ui.activity.ActivityBar
+import io.github.johnnycube.pock8s.ui.activity.ButtonProgress
+import io.github.johnnycube.pock8s.ui.activity.keptWhileBusy
+import io.github.johnnycube.pock8s.ui.activity.outlineKeptWhileBusy
+import io.github.johnnycube.pock8s.ui.activity.rememberActivityShown
+import io.github.johnnycube.pock8s.ui.activity.rememberRetryHold
 import io.github.johnnycube.pock8s.ui.chips.IconAction
 import io.github.johnnycube.pock8s.ui.failure.failureText
 import io.github.johnnycube.pock8s.ui.failure.kubectl
@@ -189,6 +193,21 @@ fun DetailScreen(
     view: DetailViewState = rememberDetailViewState(),
 ) {
     val layout = LocalLayoutClass.current
+    val activity = state.activity
+    val shown = rememberActivityShown(activity != null)
+    val description = activityDescription(state, activity)
+    // A failure keeps its place while its Retry runs, instead of blinking through the loading state.
+    val retryHold = rememberRetryHold<DetailPhase>(loading = state.phase == DetailPhase.Loading)
+    val held = retryHold.heldWhile(state.phase == DetailPhase.Loading)
+    val retry: () -> Unit = {
+        retryHold.hold(state.phase)
+        onIntent(DetailIntent.Retry)
+    }
+    val skeletonShown = shown && when (activity) {
+        DetailActivity.LOADING -> state.overview == null && held == null
+        DetailActivity.LOADING_EVENTS, DetailActivity.LOADING_YAML -> state.overview != null
+        else -> false
+    }
     Column(modifier.fillMaxSize().testTag(DETAIL_TAG)) {
         Header(state, onBack, onClose)
         if (state.tabs.size > 1) {
@@ -202,15 +221,20 @@ fun DetailScreen(
                 }
             }
         }
-        PhaseBanner(state, onIntent)
+        // On the edge under the tabs; it takes no height, so nothing below moves when it comes or goes. A skeleton
+        // that is shown carries the description itself.
+        ActivityBar(activity != null, if (skeletonShown) null else description, shown = shown)
+        PhaseBanner(state, held ?: state.phase, retry, retrying = held != null)
         Box(Modifier.weight(1f).fillMaxWidth()) {
             val overview = state.overview
             when {
-                overview == null -> Unavailable(state, onIntent, onCopy)
+                overview == null && held != null -> Unavailable(state, held, onCopy, retry, retrying = true)
+                overview == null && state.phase == DetailPhase.Loading -> if (shown) OverviewSkeleton(layout, description.orEmpty())
+                overview == null -> Unavailable(state, state.phase, onCopy, retry, retrying = false)
                 state.tab == DetailTab.OVERVIEW -> Overview(state, overview, layout, onIntent, onCopy, view)
                 state.tab == DetailTab.CONTAINERS -> ContainersTab(state.containers)
-                state.tab == DetailTab.EVENTS -> EventsTab(state.events, state.now)
-                state.tab == DetailTab.YAML -> YamlTab(state.yaml, onIntent, onCopy, view.yaml)
+                state.tab == DetailTab.EVENTS -> EventsTab(state.events, state.now, shown, description.orEmpty())
+                state.tab == DetailTab.YAML -> YamlTab(state.yaml, onIntent, onCopy, view.yaml, shown, description.orEmpty())
             }
         }
         state.message?.let { MessageBar(it, onIntent) }
@@ -242,8 +266,7 @@ private fun Header(state: DetailState, onBack: (() -> Unit)?, onClose: (() -> Un
 }
 
 @Composable
-private fun PhaseBanner(state: DetailState, onIntent: (DetailIntent) -> Unit) {
-    val phase = state.phase
+private fun PhaseBanner(state: DetailState, phase: DetailPhase, retry: () -> Unit, retrying: Boolean) {
     val text = when {
         phase is DetailPhase.Deleted && state.overview != null -> stringResource(Res.string.deleted_banner)
         phase is DetailPhase.Unreachable && state.overview != null -> stringResource(
@@ -257,20 +280,29 @@ private fun PhaseBanner(state: DetailState, onIntent: (DetailIntent) -> Unit) {
             StatusGlyph(if (phase is DetailPhase.Deleted) HealthState.SUSPENDED else HealthState.UNKNOWN, size = 16.dp)
             Text(text, Modifier.weight(1f).padding(start = 8.dp), style = MaterialTheme.typography.bodySmall)
             if (phase is DetailPhase.Unreachable) {
-                TextButton(onClick = { onIntent(DetailIntent.Retry) }) { Text(stringResource(Res.string.retry)) }
+                TextButton(
+                    onClick = retry,
+                    enabled = !retrying,
+                    colors = ButtonDefaults.textButtonColors().keptWhileBusy(retrying),
+                ) { ButtonProgress(retrying) { Text(stringResource(Res.string.retry)) } }
             }
         }
     }
 }
 
-/** No object to show: loading, gone, forbidden, unreachable without data, or failed. Each says what happened. */
+/** No object to show: gone, forbidden, unreachable without data, or failed. Each says what happened. */
 @Composable
-private fun Unavailable(state: DetailState, onIntent: (DetailIntent) -> Unit, onCopy: (String) -> Unit) {
+private fun Unavailable(
+    state: DetailState,
+    phase: DetailPhase,
+    onCopy: (String) -> Unit,
+    retry: () -> Unit,
+    retrying: Boolean,
+) {
     Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        when (val phase = state.phase) {
-            DetailPhase.Loading, DetailPhase.Ready -> {
-                Text(stringResource(Res.string.loading, state.ref.label))
-            }
+        when (phase) {
+            // Loading shows the skeleton instead (DetailScreen); Ready always has an overview.
+            DetailPhase.Loading, DetailPhase.Ready -> Unit
             DetailPhase.Deleted -> Text(stringResource(Res.string.deleted_gone), style = MaterialTheme.typography.titleMedium)
             is DetailPhase.Forbidden -> {
                 Headline(HealthState.SUSPENDED, stringResource(Res.string.forbidden_title))
@@ -281,15 +313,16 @@ private fun Unavailable(state: DetailState, onIntent: (DetailIntent) -> Unit, on
             is DetailPhase.Unreachable -> FailureBlock(
                 stringResource(Res.string.unreachable_banner, formatAge(phase.since, state.now)),
                 phase.cause,
-                onIntent,
+                retry,
+                retrying,
             )
-            is DetailPhase.Failed -> FailureBlock(stringResource(Res.string.failed_title), phase.failure, onIntent)
+            is DetailPhase.Failed -> FailureBlock(stringResource(Res.string.failed_title), phase.failure, retry, retrying)
         }
     }
 }
 
 @Composable
-private fun FailureBlock(title: String, failure: KubeFailure, onIntent: (DetailIntent) -> Unit) {
+private fun FailureBlock(title: String, failure: KubeFailure, retry: () -> Unit, retrying: Boolean) {
     Headline(HealthState.FAILED, title)
     UntrustedText(
         failureText(failure),
@@ -298,7 +331,18 @@ private fun FailureBlock(title: String, failure: KubeFailure, onIntent: (DetailI
         maxLines = Int.MAX_VALUE,
         overflow = TextOverflow.Ellipsis,
     )
-    OutlinedButton(onClick = { onIntent(DetailIntent.Retry) }) { Text(stringResource(Res.string.retry)) }
+    RetryButton(retrying, retry)
+}
+
+/** Retry that shows its progress inside, at its own size, while the retry runs (spec, "Loading and waiting"). */
+@Composable
+private fun RetryButton(retrying: Boolean, onClick: () -> Unit) {
+    OutlinedButton(
+        onClick = onClick,
+        enabled = !retrying,
+        colors = ButtonDefaults.outlinedButtonColors().keptWhileBusy(retrying),
+        border = outlineKeptWhileBusy(enabled = true, busy = retrying),
+    ) { ButtonProgress(retrying) { Text(stringResource(Res.string.retry)) } }
 }
 
 @Composable
@@ -681,9 +725,9 @@ private fun ContainersTab(containers: List<ContainerModel>) {
 }
 
 @Composable
-private fun EventsTab(state: EventsTabState, now: Instant) {
+private fun EventsTab(state: EventsTabState, now: Instant, shown: Boolean, description: String) {
     val groups = when (state) {
-        EventsTabState.Loading -> return Box(Modifier.fillMaxSize().padding(24.dp)) { Muted(stringResource(Res.string.events_loading)) }
+        EventsTabState.Loading -> return if (shown) EventsTabSkeleton(description) else Unit
         is EventsTabState.Forbidden -> return Box(Modifier.fillMaxSize().padding(24.dp)) {
             Text(stringResource(Res.string.events_forbidden, state.failure.missingPermission()))
         }
@@ -754,17 +798,28 @@ private fun EventGroupRow(group: EventGroupModel, now: Instant) {
 }
 
 @Composable
-private fun YamlTab(state: YamlTabState, onIntent: (DetailIntent) -> Unit, onCopy: (String) -> Unit, view: YamlViewerState) {
-    when (state) {
-        YamlTabState.NotLoaded, YamlTabState.Loading -> Box(Modifier.fillMaxSize().padding(24.dp)) {
-            Muted(stringResource(Res.string.yaml_loading))
-        }
-        is YamlTabState.Failed -> Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+private fun YamlTab(
+    state: YamlTabState,
+    onIntent: (DetailIntent) -> Unit,
+    onCopy: (String) -> Unit,
+    view: YamlViewerState,
+    shown: Boolean,
+    description: String,
+) {
+    val loading = state == YamlTabState.NotLoaded || state == YamlTabState.Loading
+    val retryHold = rememberRetryHold<YamlTabState.Failed>(loading)
+    val failed = retryHold.heldWhile(loading) ?: state as? YamlTabState.Failed
+    when {
+        failed != null -> Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(Res.string.yaml_failed), style = MaterialTheme.typography.titleMedium)
-            UntrustedText(failureText(state.failure), allowLineBreaks = true, maxLines = Int.MAX_VALUE, overflow = TextOverflow.Ellipsis)
-            OutlinedButton(onClick = { onIntent(DetailIntent.ReloadYaml) }) { Text(stringResource(Res.string.retry)) }
+            UntrustedText(failureText(failed.failure), allowLineBreaks = true, maxLines = Int.MAX_VALUE, overflow = TextOverflow.Ellipsis)
+            RetryButton(retrying = loading) {
+                retryHold.hold(failed)
+                onIntent(DetailIntent.ReloadYaml)
+            }
         }
-        is YamlTabState.Ready -> YamlViewer(
+        loading -> if (shown) YamlSkeleton(description)
+        state is YamlTabState.Ready -> YamlViewer(
             document = state.document,
             onCopy = {
                 onCopy(state.text)

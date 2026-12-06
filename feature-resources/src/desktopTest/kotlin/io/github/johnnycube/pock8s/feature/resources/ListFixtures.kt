@@ -103,12 +103,13 @@ object ListFixtures {
     }
 
     @Composable
-    fun Screen(state: ResourceListState, withPane: Boolean = true) {
+    fun Screen(state: ResourceListState, withPane: Boolean = true, previous: ResourceListState? = null) {
         ResourceListScreen(
             state = state,
             onIntent = {},
             selection = if (withPane) state.rows.firstOrNull()?.ref else null,
             detailPane = if (withPane) stubDetail else null,
+            previous = previous,
         )
     }
 }

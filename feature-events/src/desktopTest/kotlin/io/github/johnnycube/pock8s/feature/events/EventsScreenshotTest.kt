@@ -2,6 +2,7 @@ package io.github.johnnycube.pock8s.feature.events
 
 import io.github.johnnycube.pock8s.domain.model.EventType
 import io.github.johnnycube.pock8s.domain.model.EventsState
+import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotMatrix
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotSize
 import kotlin.test.Test
@@ -24,9 +25,20 @@ class EventsScreenshotTest {
         EventsScreen(EventsFixtures.ready(EventsHarness.stream.filter { it.type == EventType.NORMAL }, warningsOnly = true), onIntent = {})
     }
 
+    /** Spec, "Loading and waiting": placeholder rows in the rows' geometry under the activity bar. */
     @Test
-    fun syncing() = ScreenshotMatrix.capture("events-syncing", sizes = listOf(ScreenshotSize.COMPACT)) {
+    fun syncing() = ScreenshotMatrix.capture("events-syncing") {
         EventsScreen(EventsFixtures.state(EventsState.Syncing), onIntent = {})
+    }
+
+    /** The namespace switched from shop to kube-system: shop's events stay, dimmed, until kube-system's arrive. */
+    @Test
+    fun scopeChange() = ScreenshotMatrix.capture("events-scope-change", sizes = listOf(ScreenshotSize.COMPACT, ScreenshotSize.EXPANDED)) {
+        EventsScreen(
+            EventsFixtures.state(EventsState.Syncing).copy(scope = NamespaceScope.Named("kube-system")),
+            onIntent = {},
+            previous = EventsFixtures.ready(),
+        )
     }
 
     @Test

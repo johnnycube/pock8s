@@ -2,9 +2,7 @@ package io.github.johnnycube.pock8s.feature.clusters.login
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -25,6 +23,7 @@ import io.github.johnnycube.pock8s.feature.clusters.common.Section
 import io.github.johnnycube.pock8s.feature.clusters.common.failureText
 import io.github.johnnycube.pock8s.feature.clusters.resources.Res
 import io.github.johnnycube.pock8s.feature.clusters.resources.cluster_gone
+import io.github.johnnycube.pock8s.feature.clusters.resources.login_activity
 import io.github.johnnycube.pock8s.feature.clusters.resources.login_allow
 import io.github.johnnycube.pock8s.feature.clusters.resources.login_cancel
 import io.github.johnnycube.pock8s.feature.clusters.resources.login_consent_body
@@ -65,7 +64,13 @@ object LoginTags {
  */
 @Composable
 fun ClusterLoginScreen(state: ClusterLoginState, onIntent: (ClusterLoginIntent) -> Unit, modifier: Modifier = Modifier) {
-    ClusterPage(stringResource(Res.string.login_title), onBack = { onIntent(ClusterLoginIntent.Back) }, modifier = modifier) {
+    val activity = if (state.phase == LoginPhase.Waiting) stringResource(Res.string.login_activity) else null
+    ClusterPage(
+        stringResource(Res.string.login_title),
+        onBack = { onIntent(ClusterLoginIntent.Back) },
+        modifier = modifier,
+        activity = activity,
+    ) {
         val cluster = state.cluster
         val identity = state.identity
         when {
@@ -124,8 +129,12 @@ private fun Consent(identity: ClusterIdentity, busy: Boolean, onIntent: (Cluster
             )
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            PrimaryButton(stringResource(Res.string.login_allow), onClick = { onIntent(ClusterLoginIntent.AllowServer) }, enabled = !busy,
-                modifier = Modifier.testTag(LoginTags.ALLOW))
+            PrimaryButton(
+                stringResource(Res.string.login_allow),
+                onClick = { onIntent(ClusterLoginIntent.AllowServer) },
+                busy = busy,
+                modifier = Modifier.testTag(LoginTags.ALLOW),
+            )
             TextButton(
                 onClick = { onIntent(ClusterLoginIntent.DenyServer) },
                 modifier = Modifier.heightIn(min = Dimensions.MinTouchTarget).testTag(LoginTags.DENY),
@@ -139,8 +148,8 @@ private fun LoginActions(state: ClusterLoginState, onIntent: (ClusterLoginIntent
     Section(title = null) {
         when (state.phase) {
             LoginPhase.Waiting -> {
+                // The page's activity bar shows the wait; the text says what to do meanwhile.
                 Text(stringResource(Res.string.login_waiting), style = MaterialTheme.typography.bodyLarge)
-                LinearProgressIndicator(Modifier.fillMaxWidth(), color = Pock8sTheme.colors.accent)
                 OutlinedButton(
                     onClick = { onIntent(ClusterLoginIntent.CancelLogin) },
                     modifier = Modifier.heightIn(min = Dimensions.MinTouchTarget).testTag(LoginTags.CANCEL),

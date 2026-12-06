@@ -21,6 +21,17 @@ data class EventsScreenState(
     val warnings: Int = 0,
     val now: Instant = Instant.DISTANT_PAST,
 ) {
+    /**
+     * What the stream does or waits for, for the activity bar: the first sync and a relist ([EventsPhase.Syncing]), or a
+     * watch that reconnects on its own. A running watch is [EventsPhase.Ready] and idle.
+     */
+    val activity: EventsActivity?
+        get() = when (val phase = phase) {
+            EventsPhase.Syncing -> EventsActivity.LOADING
+            is EventsPhase.Unreachable -> if (phase.reconnecting) EventsActivity.RECONNECTING else null
+            else -> null
+        }
+
     val content: EventsContent
         get() = when (phase) {
             EventsPhase.Syncing -> EventsContent.Syncing
@@ -37,6 +48,9 @@ data class EventsScreenState(
 
 enum class EventsContent { Rows, Syncing, Empty, FilteredEmpty, Forbidden, UnreachableNoData, Failed }
 
+/** See [EventsScreenState.activity]. */
+enum class EventsActivity { LOADING, RECONNECTING }
+
 sealed interface EventsPhase {
     data object Syncing : EventsPhase
 
@@ -45,7 +59,7 @@ sealed interface EventsPhase {
     data class Forbidden(val failure: KubeFailure.Forbidden) : EventsPhase
 
     /** Stale rows stay with the age of the outage. */
-    data class Unreachable(val since: Instant, val cause: KubeFailure) : EventsPhase
+    data class Unreachable(val since: Instant, val cause: KubeFailure, val reconnecting: Boolean = true) : EventsPhase
 
     data class Failed(val failure: KubeFailure) : EventsPhase
 }

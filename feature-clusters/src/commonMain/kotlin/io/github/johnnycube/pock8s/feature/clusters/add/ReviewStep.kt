@@ -74,7 +74,8 @@ internal fun ReviewStep(review: ReviewState, busy: Boolean, onIntent: (AddCluste
     PrimaryButton(
         label,
         onClick = { onIntent(AddClusterIntent.Import) },
-        enabled = !busy && review.canImport,
+        enabled = review.canImport,
+        busy = busy,
         modifier = Modifier.testTag(AddTags.IMPORT),
     )
 }
