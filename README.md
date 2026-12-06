@@ -3,9 +3,10 @@
 A Kubernetes admin app for people who love k9s and want the same speed on a phone.
 Android first, then iOS, desktop and web. Kotlin Multiplatform, Compose Multiplatform.
 
-## Status: 0.1.0, a read-only browser
+## Status: 0.1.1, a read-only browser
 
-0.1.0 is the first release. It reads clusters; it never changes them.
+0.1.1 is the second release. It reads clusters and their logs; it never changes them. What changed since 0.1.0 is in
+`docs/releases/v0.1.1.md`.
 
 What it does:
 
@@ -19,10 +20,13 @@ What it does:
   again after 60 seconds in the background, on screen off and on device lock.
 - **Adaptive shell:** a context dock on phones, a rail and breadcrumb on tablets and large windows; cluster,
   namespace and kind are two taps away.
-- **Command palette:** k9s-style commands such as `po`, `deploy kube-system` or a CRD short name.
+- **Command palette:** k9s-style commands such as `po`, `deploy kube-system` or a CRD short name, with completion
+  of the namespace after the kind.
 - **Browse every kind,** CRDs included: live lists from the server's Table data with sort and filters, object
   detail with conditions, owners and containers, events per cluster, namespace and object, and a YAML viewer
   with highlighting, folding and search. Secret values are masked.
+- **Logs** of a container, a pod or a whole workload, merged across its pods and followed live, with previous
+  container logs, a filter and a JSON view of single lines.
 - **Secure by default:** no account, no analytics, no crash upload, no user-installed CAs, screenshots and screen
   recording blocked. Plain `http://` only for a homelab cluster you opt in at import, never for production and never
   with credentials.
@@ -30,7 +34,7 @@ What it does:
 What it does not do yet:
 
 - No writes of any kind: no edit, apply, scale, restart or delete.
-- No pod logs, exec, attach or port-forward.
+- No exec, attach or port-forward.
 - No cloud logins (EKS, GKE, AKS) and no kubeconfig exec plugins; such users are imported as unsupported. The
   exception is kubelogin's `oidc-login`, whose OIDC login pock8s does itself.
 - No iOS, desktop or web app yet; the shared modules compile for iOS, but there is no app for it.
