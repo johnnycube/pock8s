@@ -124,19 +124,22 @@ jobs:
           validate-wrappers: true
 
       # A standard runner for a private repository has 2 cores, about 7 GB of memory and a small disk, and a cold build
-      # downloads several GB (Gradle home, Kotlin/Native) while the Gradle daemon, the Kotlin daemon and test JVMs run
-      # side by side. Unbounded, they took the whole machine: the first release run of v0.1.0 failed mid-build and its
-      # runner stopped answering, logs lost. The heaps below fit next to each other, a JVM that runs out of memory exits
-      # instead of thrashing, and the preinstalled toolchains this build never uses (.NET, Haskell, Boost, CodeQL) make
-      # room on the disk. The user home's gradle.properties takes precedence over the repository's.
+      # downloads several GB (Gradle home, Kotlin/Native) while the Gradle daemon and test JVMs run side by side.
+      # Unbounded, they took the whole machine: the first release run of v0.1.0 failed mid-build and its runner stopped
+      # answering, logs lost. Kotlin compiles inside the Gradle daemon: separate Kotlin daemons (one for the build, one
+      # for build-logic's own Kotlin version) sat idle with about 2.3 GB after compiling, the runner swapped them out, and
+      # the CI run of the 0.1.1 commit lost its runner the same way. Measured in a cgroup of the runner's size, a cold
+      # build swapped 1.2 GB with the daemons and 0.1 GB without. A JVM that runs out of memory exits instead of
+      # thrashing, and the preinstalled toolchains this build never uses (.NET, Haskell, Boost, CodeQL) make room on the
+      # disk. The user home's gradle.properties takes precedence over the repository's.
       - name: Fit the build into the runner
         run: |
           sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost "$AGENT_TOOLSDIRECTORY/CodeQL"
           gradle_home="${GRADLE_USER_HOME:-$HOME/.gradle}"
           mkdir -p "$gradle_home"
           {
-            echo 'org.gradle.jvmargs=-Xmx3g -XX:MaxMetaspaceSize=1g -XX:+ExitOnOutOfMemoryError -Dfile.encoding=UTF-8'
-            echo 'kotlin.daemon.jvmargs=-Xmx2g -XX:+ExitOnOutOfMemoryError'
+            echo 'org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g -XX:+ExitOnOutOfMemoryError -Dfile.encoding=UTF-8'
+            echo 'kotlin.compiler.execution.strategy=in-process'
             echo 'org.gradle.workers.max=2'
           } >> "$gradle_home/gradle.properties"
           nproc
