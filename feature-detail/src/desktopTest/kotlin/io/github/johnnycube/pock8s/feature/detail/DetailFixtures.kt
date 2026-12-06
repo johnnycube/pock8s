@@ -14,6 +14,7 @@ import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.rbac.AccessAnswer
 import io.github.johnnycube.pock8s.domain.rbac.AccessQuery
 import io.github.johnnycube.pock8s.domain.rbac.MissingPermission
+import io.github.johnnycube.pock8s.domain.status.ConditionView
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.feature.detail.DetailHarness.Companion.deployment
 import io.github.johnnycube.pock8s.feature.detail.DetailHarness.Companion.deploymentDetail
@@ -63,6 +64,17 @@ object DetailFixtures {
     fun deploymentOverview(): DetailState = state(deployment) {
         obj(deployment).value = ObjectState.Ready(deploymentDetail)
     }
+
+    /** A cert-manager Certificate whose order failed: its condition message runs far past four lines. */
+    fun longConditionOverview(): DetailState = state(deployment) {
+        val failed = ConditionView("Ready", "False", "Failed", LONG_CONDITION_MESSAGE)
+        obj(deployment).value = ObjectState.Ready(deploymentDetail.copy(conditions = listOf(failed) + deploymentDetail.conditions))
+    }
+
+    const val LONG_CONDITION_MESSAGE = "The certificate request has failed to complete and will be retried: Failed to wait for order " +
+        "resource \"wildcard-internal-example-tls-8-898649572\" to become ready: order is in \"errored\" state: Failed to create " +
+        "Order: 400 urn:ietf:params:acme:error:malformed: Error creating new order :: Domain name \"vault.internal.example.com\" is " +
+        "redundant with a wildcard domain in the same request. Remove one or the other from the certificate request."
 
     fun widgetOverview(): DetailState = state(DetailHarness.widget) {
         obj(DetailHarness.widget).value = ObjectState.Ready(Fixtures.widgetDetail())
