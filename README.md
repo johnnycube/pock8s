@@ -1,4 +1,9 @@
-<p align="center"><img src="branding/pock8s-mark.svg" alt="pock8s logo" width="128"></p>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="branding/pock8s-lockup-dark.svg">
+    <img src="branding/pock8s-lockup.svg" alt="pock8s" width="360">
+  </picture>
+</p>
 
 # pock8s
 
