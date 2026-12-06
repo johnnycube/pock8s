@@ -13,6 +13,7 @@ import io.github.johnnycube.pock8s.app.clusters.AndroidKubeconfigPickers
 import io.github.johnnycube.pock8s.app.clusters.CustomTabsLoginBrowser
 import io.github.johnnycube.pock8s.app.lock.AppLock
 import io.github.johnnycube.pock8s.app.lock.SensitiveClipboard
+import io.github.johnnycube.pock8s.app.lock.screenOnAndDeviceUnlocked
 import io.github.johnnycube.pock8s.app.platform.AndroidLocalNetworkAccess
 import io.github.johnnycube.pock8s.app.platform.ElapsedRealtimeTimeSource
 import io.github.johnnycube.pock8s.app.platform.Storage
@@ -450,6 +451,7 @@ interface AppGraph {
         clipboard: SensitiveClipboard,
         reauth: KeystoreReauthVerifier,
         pendingLogins: PendingLogins,
+        application: Application,
     ): AppLock = AppLock(
         unlockApp,
         lockApp,
@@ -462,6 +464,7 @@ interface AppGraph {
             reauth.revokeAll()
         },
         pendingLogins = pendingLogins.count,
+        canPrompt = { screenOnAndDeviceUnlocked(application) },
     )
 }
 

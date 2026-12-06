@@ -62,6 +62,10 @@ interface LockSignals {
  *   cluster session and wipes the vault's key material, and [onLock] clears the clipboard and pending re-auth proofs.
  *   An unlock waits until that cleanup is done, so a lock never takes effect after the unlock that followed it.
  *
+ * - A lock closes a prompt that is still open, and the lock screen prompts by itself only when [canPrompt] says the
+ *   screen is on and the device unlocked. Otherwise a prompt started as the screen turned off waited, holding the
+ *   vault, until the user came back, and the next unlock failed behind it.
+ *
  * Call it from the main thread; [scope] runs on the main dispatcher.
  */
 class AppLock(
@@ -74,6 +78,7 @@ class AppLock(
     private val onLock: suspend () -> Unit,
     private val pendingLogins: StateFlow<Int> = MutableStateFlow(0),
     val backgroundTimeout: Duration = BACKGROUND_TIMEOUT,
+    private val canPrompt: () -> Boolean = { true },
 ) : LockSignals {
     private val mutableState = MutableStateFlow<LockState>(LockState.Locked())
     val state: StateFlow<LockState> = mutableState.asStateFlow()
@@ -86,6 +91,9 @@ class AppLock(
 
     /** The cleanup of the last lock. An unlock waits for it: the vault's lock must never land after the unlock. */
     private var lockCleanup: Job? = null
+
+    /** The open prompt, if any. A lock closes it: a prompt from before the lock must not hold the vault. */
+    private var unlockJob: Job? = null
 
     init {
         scope.launch {
@@ -102,7 +110,7 @@ class AppLock(
         val started = epoch
         mutableState.value = LockState.Unlocking
         val cleanup = lockCleanup
-        scope.launch {
+        unlockJob = scope.launch {
             // The vault's unlock holds its mutex through the prompt; a lock still closing sessions would wait behind it,
             // lock the vault right after the fingerprint and ask a second time.
             cleanup?.join()
@@ -121,6 +129,9 @@ class AppLock(
      */
     fun unlockOnResume() {
         val current = mutableState.value
+        // Not while the screen is off or the device's lock screen covers the app: the lock screen can be composed in
+        // that moment (the screen-off lock), and a prompt nobody sees stays open until the user comes back.
+        if (!canPrompt()) return
         if (current is LockState.Locked && current.failure == null && autoPromptedEpoch != epoch) {
             autoPromptedEpoch = epoch
             unlock()
@@ -161,6 +172,8 @@ class AppLock(
 
     override fun lockNow() {
         epoch++
+        unlockJob?.cancel()
+        unlockJob = null
         backgroundTimer?.cancel()
         backgroundTimer = null
         // Locked already: coming back must not lock a second time, which would bump the epoch and undo an unlock.

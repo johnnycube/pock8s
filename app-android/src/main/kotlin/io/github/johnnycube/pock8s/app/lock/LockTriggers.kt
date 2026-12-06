@@ -5,6 +5,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.os.PowerManager
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
@@ -36,4 +37,11 @@ class LockTriggers(private val context: Context, private val signals: LockSignal
     override fun onStop(owner: LifecycleOwner) {
         signals.onBackground()
     }
+}
+
+/** The screen is on and the device's own lock screen is not showing: a prompt now is one the user sees. */
+fun screenOnAndDeviceUnlocked(context: Context): Boolean {
+    val power = context.getSystemService(PowerManager::class.java)
+    val keyguard = context.getSystemService(KeyguardManager::class.java)
+    return power?.isInteractive != false && keyguard?.isKeyguardLocked != true
 }
