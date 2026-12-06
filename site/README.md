@@ -4,8 +4,7 @@ The public site and user guide at <https://pock8s.johanneskueber.com>, built wit
 [Hextra](https://github.com/imfing/hextra) theme. It is self-contained: the build needs no network, and the pages
 load nothing from another host.
 
-The owner builds and deploys it from a Gitea instance. This repository holds no deployment workflow, and the
-site is not part of the Gradle build.
+The site is not part of the Gradle build.
 
 ## Build
 
@@ -21,9 +20,8 @@ hugo --minify          # the site in public/
 `check-offline.sh` builds with `hugo --minify` inside `unshare -rn` (a user namespace without network), with
 `HUGO_MODULE_PROXY=off`, `GOFLAGS=-mod=vendor` and an empty Hugo cache, and fails on any build warning. Then it scans
 `public/`: anything that loads a resource (`src=`, `srcset=`, `<link href=`, `@import`, `url(`, iframes) must be
-on this site, and every other absolute URL must be on the allow-list at the top of the script. Run it before every
-deployment. Where unprivileged user namespaces are not available, it falls back to the environment variables alone
-and says so.
+on this site, and every other absolute URL must be on the allow-list at the top of the script. Where unprivileged
+user namespaces are not available, it falls back to the environment variables alone and says so.
 
 ## Where the content comes from
 
