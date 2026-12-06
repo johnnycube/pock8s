@@ -76,11 +76,12 @@ object ListFixtures {
         now = now,
     )
 
-    fun withSheet(state: ResourceListState = deployments()): ResourceListState = state.copy(
+    fun withSheet(state: ResourceListState = deployments(), logs: LogsActionModel = LogsActionModel()): ResourceListState = state.copy(
         sheet = ActionSheetModel(
             row = state.rows.first(),
             cluster = "LAB",
             drill = true,
+            logs = logs,
             writes = listOf(
                 WriteActionModel(WriteVerb.RESTART),
                 WriteActionModel(WriteVerb.SCALE),

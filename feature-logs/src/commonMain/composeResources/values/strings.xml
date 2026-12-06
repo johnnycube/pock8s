@@ -33,7 +33,8 @@
     <string name="source_over_cap">Not followed, limit reached</string>
 
     <!-- States of the screen -->
-    <string name="loading">Opening the log…</string>
+    <string name="loading">Opening the log of %1$s</string>
+    <string name="reconnecting">Reconnecting to the log of %1$s</string>
     <string name="no_lines">No lines yet. New lines appear here as the container writes them.</string>
     <string name="empty_log">The log is empty.</string>
     <string name="no_sources">No pod belongs to this workload right now. Their logs appear here when pods start.</string>

@@ -24,6 +24,8 @@
     <string name="action_containers">Containers</string>
     <string name="action_jobs">Jobs</string>
     <string name="action_namespace">Use this namespace</string>
+    <string name="action_logs">Logs</string>
+    <string name="logs_missing_permission">Denied by RBAC: %1$s</string>
     <string name="action_restart">Restart</string>
     <string name="action_scale">Scale</string>
     <string name="action_edit">Edit</string>
@@ -69,7 +71,7 @@
     </plurals>
     <string name="container_ready">ready</string>
     <string name="container_not_ready">not ready</string>
-    <string name="container_logs">Logs arrive in a later milestone</string>
+    <string name="container_logs">Open the logs of %1$s</string>
     <string name="no_containers">No containers reported yet.</string>
     <string name="events_loading">Loading the events of %1$s</string>
     <string name="events_empty">No events for this object. The server keeps events for about an hour.</string>

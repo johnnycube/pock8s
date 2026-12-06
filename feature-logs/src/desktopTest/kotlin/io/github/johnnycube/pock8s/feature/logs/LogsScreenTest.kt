@@ -20,6 +20,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import io.github.johnnycube.pock8s.domain.model.LogLine
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
+import io.github.johnnycube.pock8s.ui.activity.ACTIVITY_BAR_TAG
 import io.github.johnnycube.pock8s.ui.testing.RecreationTester
 import io.github.johnnycube.pock8s.ui.testing.Themed
 import kotlin.test.Test
@@ -52,6 +53,36 @@ class LogsScreenTest {
             ),
             intents,
         )
+    }
+
+    /** The shared activity bar runs under the header while the log opens and while a stream reconnects, never while waiting. */
+    @Test
+    fun theActivityBarAndPlaceholderLinesShowWhatTheScreenWaitsFor() {
+        uiTest(compactLight) {
+            setContent { Themed(compactLight) { LogsScreen(LogsFixtures.loading(), onIntent = {}) } }
+            onNodeWithTag(LOGS_SKELETON_TAG).assertIsDisplayed()
+            onNodeWithTag(ACTIVITY_BAR_TAG).assertExists()
+        }
+        uiTest(compactLight) {
+            setContent { Themed(compactLight) { LogsScreen(LogsFixtures.reconnecting(), onIntent = {}) } }
+            onNodeWithTag(ACTIVITY_BAR_TAG).assertExists()
+            onNodeWithTag(LOGS_SKELETON_TAG).assertDoesNotExist()
+        }
+        uiTest(compactLight) {
+            setContent { Themed(compactLight) { LogsScreen(LogsFixtures.waiting(), onIntent = {}) } }
+            onNodeWithTag(ACTIVITY_BAR_TAG).assertDoesNotExist()
+            onNodeWithText("Waiting for the container to start").assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun anExpiredLoginOffersTheLoginInsteadOfARetry() = uiTest(compactLight) {
+        val intents = mutableListOf<LogsIntent>()
+        setContent { Themed(compactLight) { LogsScreen(LogsFixtures.loginRequired(), onIntent = { intents += it }) } }
+
+        onNodeWithText("Log in").performClick()
+        onNodeWithText("Retry").assertDoesNotExist()
+        assertEquals(listOf<LogsIntent>(LogsIntent.Resolve), intents)
     }
 
     /** Scrolling towards older lines by hand pauses follow; the pill counts new lines and follows again. */

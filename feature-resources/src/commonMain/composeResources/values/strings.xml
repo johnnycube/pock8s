@@ -55,6 +55,8 @@
     <string name="drill_hint_namespace">switch to namespace</string>
     <string name="action_yaml">YAML</string>
     <string name="action_events">Events</string>
+    <string name="action_logs">Logs</string>
+    <string name="logs_missing_permission">Denied by RBAC: %1$s</string>
     <string name="action_copy_name">Copy name</string>
     <string name="action_copy_kubectl">Copy kubectl command</string>
     <string name="action_restart">Restart</string>

@@ -16,6 +16,7 @@ import io.github.johnnycube.pock8s.domain.model.OwnerRef
 import io.github.johnnycube.pock8s.domain.model.ResourceRow
 import io.github.johnnycube.pock8s.domain.model.ResourceTable
 import io.github.johnnycube.pock8s.domain.model.RowKey
+import io.github.johnnycube.pock8s.domain.model.Selectors
 import io.github.johnnycube.pock8s.domain.model.TableColumn
 import io.github.johnnycube.pock8s.domain.status.ConditionView
 import io.github.johnnycube.pock8s.domain.status.HealthState
@@ -32,7 +33,7 @@ import kotlin.time.Instant
 /**
  * The objects of one demo namespace: two Deployments, their ReplicaSets and three pods, each with a detail, its YAML
  * and its events, so every browse screen has real content to show (list, detail with the owner chain, containers,
- * events and YAML). Ages count from the moment the session opens, so they read as live.
+ * events and YAML). The api pods run a `proxy` beside `api`; their logs come from [DemoLogs]. Ages count from the moment the session opens, so they read as live.
  */
 internal class DemoNamespace(private val namespace: String, private val now: Instant = Clock.System.now()) {
     private class Pod(
@@ -54,6 +55,11 @@ internal class DemoNamespace(private val namespace: String, private val now: Ins
     fun seed(session: FakeClusterSession) {
         val scope = NamespaceScope.Named(namespace)
         session.resources.table(GroupKind.POD, scope).value = ListState.Ready(Fixtures.podTable(*pods.map(::row).toTypedArray()))
+        // The pods of one workload, as the log follow watches them by the workload's selector.
+        pods.groupBy { it.app }.forEach { (app, selected) ->
+            session.resources.table(GroupKind.POD, scope, Selectors(labels = "app=$app")).value =
+                ListState.Ready(Fixtures.podTable(*selected.map(::row).toTypedArray()))
+        }
         session.resources.table(GroupKind.DEPLOYMENT, scope).value = ListState.Ready(deploymentTable())
         val all = mutableListOf<KubeEvent>()
         pods.forEach { pod ->
@@ -66,7 +72,7 @@ internal class DemoNamespace(private val namespace: String, private val now: Ins
         }
         listOf("api" to "7d9f8", "worker" to "55c6").forEach { (app, hash) ->
             val replicaSet = ObjectRef(GroupKind.REPLICA_SET, namespace, "$app-$hash")
-            session.resources.obj(replicaSet).value = ObjectState.Ready(ownedDetail(replicaSet, ownerOf = deploymentRef(app)))
+            session.resources.obj(replicaSet).value = ObjectState.Ready(ownedDetail(replicaSet, ownerOf = deploymentRef(app), app))
             val deployment = deploymentRef(app)
             session.resources.obj(deployment).value = ObjectState.Ready(deploymentDetail(app))
             session.resources.yamls[deployment] = Outcome.Success(deploymentYaml(app))
@@ -100,19 +106,24 @@ internal class DemoNamespace(private val namespace: String, private val now: Ins
         val http = fields("name" to text("http"), "containerPort" to number(8080), "protocol" to text("TCP"))
         val ports = if (pod.app == "api") items(http) else null
         val container = fields(*listOfNotNull("name" to text(pod.app), "image" to text(image), ports?.let { "ports" to it }).toTypedArray())
+        val sidecar = fields("name" to text(PROXY), "image" to text(PROXY_IMAGE))
+        val containers = if (pod.app == "api") items(container, sidecar) else items(container)
         val status = pod.main?.let { state ->
-            fields(
-                "phase" to text("Running"),
-                "containerStatuses" to items(
-                    fields(
-                        "name" to text(pod.app),
-                        "image" to text(image),
-                        "ready" to FieldNode.Bool(pod.health.state == HealthState.HEALTHY),
-                        "restartCount" to number(pod.restarts),
-                        "state" to state,
-                    ),
-                ),
+            val main = fields(
+                "name" to text(pod.app),
+                "image" to text(image),
+                "ready" to FieldNode.Bool(pod.health.state == HealthState.HEALTHY),
+                "restartCount" to number(pod.restarts),
+                "state" to state,
             )
+            val proxy = fields(
+                "name" to text(PROXY),
+                "image" to text(PROXY_IMAGE),
+                "ready" to FieldNode.Bool(true),
+                "restartCount" to number(0),
+                "state" to running(),
+            )
+            fields("phase" to text("Running"), "containerStatuses" to if (pod.app == "api") items(main, proxy) else items(main))
         } ?: fields("phase" to text("Pending"))
         return ObjectDetail(
             ref = ref,
@@ -125,7 +136,7 @@ internal class DemoNamespace(private val namespace: String, private val now: Ins
             health = pod.health,
             content = fields(
                 "metadata" to fields("name" to text(pod.name), "namespace" to text(namespace)),
-                "spec" to fields("containers" to items(container), "nodeName" to text(if (pod.main == null) "" else "node-1")),
+                "spec" to fields("containers" to containers, "nodeName" to text(if (pod.main == null) "" else "node-1")),
                 "status" to status,
             ),
         )
@@ -154,15 +165,28 @@ internal class DemoNamespace(private val namespace: String, private val now: Ins
         }
     }
 
-    private fun ownedDetail(ref: ObjectRef, ownerOf: ObjectRef): ObjectDetail = ObjectDetail(
+    private fun ownedDetail(ref: ObjectRef, ownerOf: ObjectRef, app: String): ObjectDetail = ObjectDetail(
         ref = ref,
         uid = "uid-rs-${ownerOf.name}",
         resourceVersion = "77",
         createdAt = now - 2.days,
         owners = listOf(OwnerRef(ownerOf, "uid-deploy-${ownerOf.name}", true)),
         health = HealthVerdict(HealthState.HEALTHY),
-        content = fields("metadata" to fields("name" to text(ref.name), "namespace" to text(namespace))),
+        content = fields(
+            "metadata" to fields("name" to text(ref.name), "namespace" to text(namespace)),
+            "spec" to workloadSpec(app),
+        ),
     )
+
+    /** Selector and pod template, which the log follow reads to find a workload's pods and their containers. */
+    private fun workloadSpec(app: String): FieldNode.Fields {
+        val containers = listOfNotNull(app, PROXY.takeIf { app == "api" }).map { fields("name" to text(it)) }
+        return fields(
+            "replicas" to number(replicas(app)),
+            "selector" to fields("matchLabels" to fields("app" to text(app))),
+            "template" to fields("spec" to fields("containers" to FieldNode.Items(containers))),
+        )
+    }
 
     private fun deploymentDetail(app: String): ObjectDetail {
         val ready = if (app == "api") 1 else 0
@@ -190,10 +214,7 @@ internal class DemoNamespace(private val namespace: String, private val now: Ins
             health = health,
             content = fields(
                 "metadata" to fields("name" to text(app), "namespace" to text(namespace)),
-                "spec" to fields(
-                    "replicas" to number(replicas(app)),
-                    "selector" to fields("matchLabels" to fields("app" to text(app))),
-                ),
+                "spec" to workloadSpec(app),
                 "status" to fields("replicas" to number(replicas(app).toLong()), "readyReplicas" to number(ready.toLong())),
             ),
         )
@@ -278,7 +299,9 @@ internal class DemoNamespace(private val namespace: String, private val now: Ins
         }
     }
 
-    private fun deploymentYaml(app: String): String = """
+    private fun deploymentYaml(app: String): String {
+        val proxyYaml = if (app == "api") "\n      - name: $PROXY\n        image: $PROXY_IMAGE" else ""
+        return """
         |apiVersion: apps/v1
         |kind: Deployment
         |metadata:
@@ -294,11 +317,12 @@ internal class DemoNamespace(private val namespace: String, private val now: Ins
         |    spec:
         |      containers:
         |      - name: $app
-        |        image: registry.example.com/$app:1.4.2
+        |        image: registry.example.com/$app:1.4.2$proxyYaml
         |status:
         |  replicas: ${replicas(app)}
         |  readyReplicas: ${if (app == "api") 1 else 0}
         |""".trimMargin()
+    }
 
     private fun event(
         involved: ObjectRef,
@@ -320,6 +344,10 @@ internal class DemoNamespace(private val namespace: String, private val now: Ins
     )
 
     private companion object {
+        /** The web server in front of the api pods: two containers, so the log viewer shows its source tags. */
+        const val PROXY = "proxy"
+        const val PROXY_IMAGE = "nginx:1.27-alpine"
+
         fun running(): FieldNode.Fields = fields("running" to fields("startedAt" to text("2026-12-03T10:00:00Z")))
 
         fun crashing(): FieldNode.Fields = fields(

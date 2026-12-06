@@ -1,12 +1,10 @@
 package io.github.johnnycube.pock8s.domain.port
 
-import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.LogEvent
 import io.github.johnnycube.pock8s.domain.model.LogFailure
 import io.github.johnnycube.pock8s.domain.model.LogRequest
 import io.github.johnnycube.pock8s.domain.model.LogSource
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flowOf
 
 /**
  * The log subresource of one cluster session (backlog M5-1), reached through [ClusterSession.logs]. Which pods and
@@ -37,11 +35,4 @@ fun interface LogPort {
      * - Never logs or persists line content: logs may contain secrets.
      */
     fun stream(source: LogSource, request: LogRequest): Flow<LogEvent>
-
-    companion object {
-        /** Stands in until the gateway implements the port, so a session without logs fails visibly instead of hanging. */
-        val Unavailable: LogPort = LogPort { _, _ ->
-            flowOf(LogEvent.Failed(LogFailure.Other(KubeFailure.Unexpected("Logs are not available for this cluster yet"))))
-        }
-    }
 }

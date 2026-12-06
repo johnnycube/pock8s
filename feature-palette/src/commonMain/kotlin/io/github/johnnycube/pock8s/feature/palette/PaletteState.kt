@@ -49,6 +49,9 @@ sealed interface Preview {
 
     /** The detail of the selected object (`yaml`, `describe`). */
     data class OpenDetail(val ref: ObjectRef) : Preview
+
+    /** The log of the selected pod or workload (`logs`). */
+    data class OpenLogs(val ref: ObjectRef) : Preview
 }
 
 /**

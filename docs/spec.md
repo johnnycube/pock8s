@@ -225,6 +225,7 @@ A row has two targets and one accelerator: the body drills down, a trailing info
 
 - **Logs.** Source chips per pod and container, each with a colour and a two-character tag. Wrap is on in compact windows and off in medium and expanded ones, with a one-tap toggle. Scrolling up pauses follow and shows a pill with the count of new lines.
 - **Log lines.** A tap opens the full line with timestamp, source and pretty-printed JSON when it parses. The buffer is a ring of 5,000 lines by default.
+- **Log states.** A container that has not started says it waits, with the reason. A pod without a node counts as waiting too: the server answers its log with an empty 204, so the app reads the pod and shows the scheduler's reason instead of reconnecting in silence. A denied log names the missing `get pods/log`; the Logs actions stay visible and disabled when RBAC is known to deny it.
 - **Terminal.** Full screen with identity strip. Key row in two pages: `ESC TAB CTRL ALT` and arrows, then `| / - ~ HOME END PGUP PGDN`. Ctrl and Alt are sticky. Pinch changes font size. A dropped connection shows a clear state with one-tap reconnect.
 - **Editing in three tiers.** Action forms for frequent edits such as scale, image tag, environment, resources, labels. Field edit by tapping a value in the YAML tree, with an input typed from the schema. Full text editor as the last resort on a phone.
 - **One apply pipeline for all tiers.** Local schema check, server-side dry run with strict field validation, diff against the live object, apply.
@@ -393,7 +394,7 @@ One type per concept, shared by every package of the domain:
 | `data-observability` | metrics-server and Prometheus adapters |
 | `data-helm` | Helm release decoding |
 | `ui-kit` | Design system, list rows, status chips, terminal and log views, YAML editor |
-| `feature-*` | v0.1: shell, clusters, palette, resources, detail, events. Later: home, logs, terminal, portforward, yaml, helm, metrics, access, settings |
+| `feature-*` | v0.1: shell, clusters, palette, resources, detail, events. v0.1.1: logs. Later: home, terminal, portforward, yaml, helm, metrics, access, settings |
 | `background` | Alert checks and widget data, Android WorkManager and Glance in the shell |
 | `app-android`, later `app-ios`, `app-desktop`, `app-web` | Shells, Metro graph creation, platform services |
 

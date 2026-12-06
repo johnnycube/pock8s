@@ -1,5 +1,7 @@
 package io.github.johnnycube.pock8s.feature.palette
 
+import io.github.johnnycube.pock8s.domain.guard.ActionGuard
+import io.github.johnnycube.pock8s.domain.guard.WriteWindow
 import io.github.johnnycube.pock8s.domain.model.BrowseContext
 import io.github.johnnycube.pock8s.domain.model.Environment
 import io.github.johnnycube.pock8s.domain.model.GroupKind
@@ -13,6 +15,7 @@ import io.github.johnnycube.pock8s.domain.model.ResourceRow
 import io.github.johnnycube.pock8s.domain.model.WritePolicy
 import io.github.johnnycube.pock8s.domain.rbac.AccessQuery
 import io.github.johnnycube.pock8s.domain.status.HealthState
+import io.github.johnnycube.pock8s.domain.testing.FakeSha256
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.usecase.browse.PaletteContext
 import io.github.johnnycube.pock8s.domain.usecase.browse.PaletteSuggestions
@@ -73,7 +76,7 @@ class PaletteScreenshotTest {
         val context = PaletteContext(browse, catalog, clusters)
         val suggestions = PaletteSuggestions.of(SuggestionRequest(line, line.length, context), namespaces)
         val command = suggestions.topHit ?: line
-        val resolution = ResolvePaletteCommand()(command, context)
+        val resolution = ResolvePaletteCommand(ActionGuard(WriteWindow(), FakeSha256))(command, context)
         return PaletteState(
             input = line,
             caret = line.length,

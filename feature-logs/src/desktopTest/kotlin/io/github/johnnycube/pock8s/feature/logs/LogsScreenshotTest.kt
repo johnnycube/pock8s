@@ -35,6 +35,9 @@ class LogsScreenshotTest {
     fun loading() = capture("logs-loading", LogsFixtures.loading())
 
     @Test
+    fun reconnecting() = capture("logs-reconnecting", LogsFixtures.reconnecting())
+
+    @Test
     fun noLines() = capture("logs-no-lines", LogsFixtures.noLines())
 
     @Test
@@ -51,6 +54,9 @@ class LogsScreenshotTest {
 
     @Test
     fun connectionLost() = capture("logs-connection-lost", LogsFixtures.connectionLost())
+
+    @Test
+    fun loginRequired() = capture("logs-login-required", LogsFixtures.loginRequired())
 
     @Test
     fun failed() = capture("logs-failed", LogsFixtures.failed())
