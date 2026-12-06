@@ -78,7 +78,7 @@ params:
   # TODO(owner): set the URL of the imprint page. The footer links to it; until then it points to this placeholder.
   imprintURL: "/imprint-todo/"
 
-  version: "0.1.1"
+  version: "0.1.2"
   repoURL: https://github.com/johnnycube/pock8s
 
   navbar:

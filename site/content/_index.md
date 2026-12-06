@@ -4,7 +4,7 @@ layout: hextra-home
 description: A Kubernetes admin app for Android with k9s-style navigation, OIDC login, every CRD and a strict security model. Read-only for now.
 ---
 
-{{< hextra/hero-badge link="/releases/v0.1.1/" >}}
+{{< hextra/hero-badge link="/releases/v0.1.2/" >}}
   Version {{< version >}}: read the release notes
 {{< /hextra/hero-badge >}}
 
