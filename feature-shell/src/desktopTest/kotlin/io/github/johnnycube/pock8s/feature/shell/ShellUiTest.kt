@@ -6,6 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.DesktopComposeUiTest
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
@@ -31,6 +32,7 @@ import kotlinx.coroutines.cancel
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
 
 /**
  * M3-2 acceptance: every context switch is at most two interactions at compact, medium and expanded width. Each test
@@ -57,6 +59,16 @@ class ShellUiTest {
 
     private val payments = PickerValue.Namespace(NamespaceScope.Named("payments"))
     private val deployments = PickerValue.Kind(GroupKind.DEPLOYMENT)
+
+    /** The dock reads like the `:` command and k9s: kind first, then namespace (`:deploy shop`). */
+    @Test
+    fun `the dock shows the kind before the namespace`() = listOf(ScreenshotSize.COMPACT, ScreenshotSize.MEDIUM).forEach { size ->
+        shell(size) {
+            val kind = onNodeWithTag(ContextTags.KIND).getUnclippedBoundsInRoot()
+            val namespace = onNodeWithTag(ContextTags.NAMESPACE).getUnclippedBoundsInRoot()
+            assertTrue(kind.right <= namespace.left, "$size: kind at ${kind.left}..${kind.right}, namespace at ${namespace.left}")
+        }
+    }
 
     @Test
     fun `namespace in two taps at every width`() = ScreenshotSize.entries.forEach { size ->

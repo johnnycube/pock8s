@@ -12,7 +12,7 @@ The app is an open source Kubernetes admin client for Android first, built with 
 | UI toolkit | Compose Multiplatform, one shared UI for Android, iOS, desktop and web. |
 | Auth in v1 | OIDC with PKCE, client certificate, static token, native cloud logins for EKS, GKE and AKS, kubeconfig import by file, paste and QR code. |
 | Network in v1 | Direct connection or OS-level VPN. SSH tunnel, HTTP or SOCKS proxy and identity-aware proxies are prepared as transport ports and stay in the backlog. |
-| Navigation | Bottom context dock with cluster, namespace and kind chips, plus a k9s-style command palette. The dock replaces the tab bar. |
+| Navigation | Bottom context dock with cluster, kind and namespace chips, plus a k9s-style command palette. The dock replaces the tab bar. |
 | Row tap | A tap on a workload row drills straight to its pods, as Enter does in k9s. A trailing info zone opens the detail, and long-press opens the action sheet. |
 | Multi cluster | One active cluster with two-tap switching, plus a cross-cluster home and search. |
 | CRDs | Generic view for every CRD from schema and printer columns. Rich support through declarative descriptors. Flux, Argo CD, CloudNativePG, cert-manager and Cilium ship as built-in descriptors. |
@@ -58,7 +58,7 @@ Version 1 is an Android app for phones and tablets that covers daily cluster adm
 
 ## UX and navigation
 
-Navigation is a bottom context dock plus a command palette. The dock replaces the tab bar and shows cluster, namespace and kind on every screen, so each switch costs two taps from anywhere.
+Navigation is a bottom context dock plus a command palette. The dock replaces the tab bar and shows cluster, kind and namespace on every screen, so each switch costs two taps from anywhere.
 
 ### What the research found
 
@@ -70,7 +70,10 @@ Navigation is a bottom context dock plus a command palette. The dock replaces th
 
 ### Context dock
 
-- Content from left to right: Home, cluster chip, namespace chip, kind chip, activity badge, command button.
+- Content from left to right: Home, cluster chip, kind chip, namespace chip, activity badge, command button. Kind comes
+  before namespace so the dock reads like the palette's `:` command and k9s (`:deploy shop`); the owner asked for this
+  order after using 0.1.1. The breadcrumb on expanded windows stays cluster › namespace › kind, because it is a path
+  that the drill levels continue after the kind.
 - The cluster chip shows a short code in the environment colour, plus a lock while the cluster is read-only.
 - The kind chip shows the short name, for example `po`, `deploy`, `hr`.
 - The activity badge appears only while logs, terminals or port-forwards are running. It opens the activity tray.
