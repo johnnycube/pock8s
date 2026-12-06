@@ -38,5 +38,6 @@ include(
     ":feature-resources",
     ":feature-detail",
     ":feature-events",
+    ":feature-logs",
     ":app-android",
 )

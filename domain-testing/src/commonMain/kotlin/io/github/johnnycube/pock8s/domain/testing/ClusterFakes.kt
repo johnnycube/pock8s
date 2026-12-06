@@ -130,6 +130,7 @@ class FakeClusterSession(override val clusterId: ClusterId) : ManagedClusterSess
     override val events: FakeEventPort = FakeEventPort()
     override val access: FakeAccessReviewPort = FakeAccessReviewPort()
     override val schema: FakeSchemaPort = FakeSchemaPort()
+    override val logs: FakeLogPort = FakeLogPort()
 
     var closed: Boolean = false
         private set

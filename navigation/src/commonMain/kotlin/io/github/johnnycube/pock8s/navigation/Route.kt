@@ -3,6 +3,8 @@
     DetailTabSerializer::class,
     GroupKindSerializer::class,
     ListFilterSerializer::class,
+    LogOptionsSerializer::class,
+    LogTargetSerializer::class,
     NamespaceScopeSerializer::class,
     ObjectRefSerializer::class,
 )
@@ -13,6 +15,8 @@ import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.DetailTab
 import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.ListFilter
+import io.github.johnnycube.pock8s.domain.model.LogOptions
+import io.github.johnnycube.pock8s.domain.model.LogTarget
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.model.NavTarget
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
@@ -74,6 +78,14 @@ sealed interface Route {
     @SerialName("events")
     data class Events(override val cluster: ClusterId, val scope: NamespaceScope) : ClusterRoute
 
+    /**
+     * The log of a container, a pod or a workload's pods. Holds the target and the options only: the lines live in the
+     * screen's memory and never in saved state, because logs may contain secrets.
+     */
+    @Serializable
+    @SerialName("logs")
+    data class Logs(override val cluster: ClusterId, val target: LogTarget, val options: LogOptions = LogOptions()) : ClusterRoute
+
     /** Name, environment, server and TLS of one cluster, and its removal. */
     @Serializable
     @SerialName("cluster-settings")
@@ -106,6 +118,7 @@ sealed interface Route {
                 ResourceList(target.cluster, target.kind, target.scope, target.filter, target.fieldSelector, target.ownerUid)
             is NavTarget.Detail -> Detail(target.cluster, target.ref, target.tab)
             is NavTarget.Events -> Events(target.cluster, target.scope)
+            is NavTarget.Logs -> Logs(target.cluster, target.target, target.options)
         }
     }
 }

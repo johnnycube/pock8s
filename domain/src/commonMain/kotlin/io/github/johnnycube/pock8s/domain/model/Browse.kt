@@ -176,6 +176,8 @@ sealed interface NavTarget {
     data class Detail(val cluster: ClusterId, val ref: ObjectRef, val tab: DetailTab = DetailTab.OVERVIEW) : NavTarget
 
     data class Events(val cluster: ClusterId, val scope: NamespaceScope) : NavTarget
+
+    data class Logs(val cluster: ClusterId, val target: LogTarget, val options: LogOptions = LogOptions()) : NavTarget
 }
 
 /** Values to set on the context dock. Null fields stay as they are. A change replaces the list in place. */

@@ -31,6 +31,9 @@ private const val PDI = '⁩'
  * the accent tint, the length is capped with a visible count of what was cut, and the text is never a link.
  *
  * Screen readers and tests see the visible text without the isolation marks.
+ *
+ * [highlight] marks its matches within plain runs, for a filter the user typed; a match never spans an escape, so the
+ * marking cannot make an escaped character look like part of the text.
  */
 @Composable
 fun UntrustedText(
@@ -42,9 +45,10 @@ fun UntrustedText(
     maxLines: Int = 1,
     overflow: TextOverflow = TextOverflow.MiddleEllipsis,
     allowLineBreaks: Boolean = false,
+    highlight: Regex? = null,
 ) {
     val untrusted = remember(value, maxLength, allowLineBreaks) { UntrustedString.of(value, maxLength, allowLineBreaks) }
-    UntrustedText(untrusted, modifier, style, color, maxLines, overflow)
+    UntrustedText(untrusted, modifier, style, color, maxLines, overflow, highlight)
 }
 
 @Composable
@@ -55,11 +59,15 @@ fun UntrustedText(
     color: Color = Color.Unspecified,
     maxLines: Int = 1,
     overflow: TextOverflow = TextOverflow.MiddleEllipsis,
+    highlight: Regex? = null,
 ) {
     val colors = Pock8sTheme.colors
     val escapeStyle = Pock8sTheme.type.monoSmall.toSpanStyle().copy(color = colors.textMuted, background = colors.escapeBackground)
     val omittedText = if (value.omitted > 0) pluralStringResource(Res.plurals.untrusted_omitted, value.omitted, value.omitted) else null
-    val rendered = remember(value, escapeStyle, omittedText) { render(value, escapeStyle, omittedText) }
+    val accent = colors.accent
+    val rendered = remember(value, escapeStyle, omittedText, highlight, accent) {
+        render(value, escapeStyle, omittedText, highlight, SpanStyle(background = accent.copy(alpha = HIGHLIGHT_ALPHA)))
+    }
     val spoken = value.visibleText + (omittedText?.let { " $it" } ?: "")
     Text(
         text = rendered,
@@ -72,11 +80,25 @@ fun UntrustedText(
     )
 }
 
-internal fun render(value: UntrustedString, escapeStyle: SpanStyle, omitted: String?): AnnotatedString = buildAnnotatedString {
+private const val HIGHLIGHT_ALPHA = 0.32f
+
+internal fun render(
+    value: UntrustedString,
+    escapeStyle: SpanStyle,
+    omitted: String?,
+    highlight: Regex? = null,
+    highlightStyle: SpanStyle = SpanStyle(),
+): AnnotatedString = buildAnnotatedString {
     append(FSI)
     value.segments.forEach { segment ->
         when (segment) {
-            is UntrustedString.Segment.Plain -> append(segment.text)
+            is UntrustedString.Segment.Plain -> {
+                val start = length
+                append(segment.text)
+                highlight?.findAll(segment.text)?.forEach { match ->
+                    if (!match.range.isEmpty()) addStyle(highlightStyle, start + match.range.first, start + match.range.last + 1)
+                }
+            }
             is UntrustedString.Segment.Escaped -> withStyle(escapeStyle) { append("‹${segment.label}›") }
         }
     }

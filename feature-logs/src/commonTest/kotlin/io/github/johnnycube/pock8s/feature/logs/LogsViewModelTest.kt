@@ -1,0 +1,337 @@
+package io.github.johnnycube.pock8s.feature.logs
+
+import androidx.lifecycle.SavedStateHandle
+import io.github.johnnycube.pock8s.domain.model.KubeFailure
+import io.github.johnnycube.pock8s.domain.model.LogFailure
+import io.github.johnnycube.pock8s.domain.model.LogLimits
+import io.github.johnnycube.pock8s.domain.model.LogMarker
+import io.github.johnnycube.pock8s.domain.model.LogOptions
+import io.github.johnnycube.pock8s.domain.model.LogSince
+import io.github.johnnycube.pock8s.domain.model.LogTarget
+import io.github.johnnycube.pock8s.feature.logs.LogsHarness.Companion.at
+import io.github.johnnycube.pock8s.feature.logs.LogsHarness.Companion.source
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class LogsViewModelTest {
+    private val dispatcher = UnconfinedTestDispatcher()
+    private val harness = LogsHarness()
+    private val port get() = harness.port
+
+    @BeforeTest
+    fun setUp() = Dispatchers.setMain(dispatcher)
+
+    @AfterTest
+    fun tearDown() = Dispatchers.resetMain()
+
+    /** The screen collecting the state, as `collectAsStateWithLifecycle` does while the screen is started. */
+    private fun TestScope.show(viewModel: LogsViewModel): Job {
+        val job = backgroundScope.launch(dispatcher) { viewModel.state.collect {} }
+        settle()
+        return job
+    }
+
+    private fun TestScope.logs(
+        target: LogTarget = LogsHarness.container,
+        options: LogOptions = LogOptions(),
+        savedState: SavedStateHandle = SavedStateHandle(),
+        limits: LogLimits = LogLimits(),
+    ): LogsViewModel = harness.viewModel(dispatcher, target, options, savedState, limits).also { show(it) }
+
+    /** One batch window: the follow sends at most one state per 100 ms. Reconnect pauses (a second and more) do not pass. */
+    private fun TestScope.settle() {
+        advanceTimeBy(150.milliseconds)
+        runCurrent()
+    }
+
+    private fun LogsViewModel.texts(): List<String> = state.value.rows.filterIsInstance<LogRow.Line>().map { it.line.text }
+
+    private fun LogsViewModel.item(pod: String) = state.value.sources.first { it.source.pod == pod }
+
+    @Test
+    fun aContainerStreamsItsLinesWithoutTags() = runTest(dispatcher) {
+        val viewModel = logs()
+        assertEquals(LogsContent.LOADING, viewModel.state.value.content)
+
+        port.latest(source()).open()
+        settle()
+        assertEquals(LogsContent.NO_LINES, viewModel.state.value.content)
+
+        port.latest(source()).lines("listening on :8080", "GET /healthz 200")
+        settle()
+
+        val state = viewModel.state.value
+        assertEquals(LogsContent.LINES, state.content)
+        assertEquals(listOf("listening on :8080", "GET /healthz 200"), viewModel.texts())
+        assertFalse(state.multiSource, "one source needs no tags")
+        assertEquals("LAB", state.cluster)
+    }
+
+    /** Acceptance M5-1 on the screen: three pods merged, each in its order, each with its own tag and colour. */
+    @Test
+    fun aWorkloadMergesItsPodsWithATagAndColourEach() = runTest(dispatcher) {
+        harness.workloadWithPods("api-a", "api-b", "api-c")
+        val viewModel = logs(LogsHarness.workload)
+        listOf("api-a", "api-b", "api-c").forEach { port.latest(source(it)).open() }
+
+        repeat(5) { round ->
+            listOf("api-c", "api-a", "api-b").forEach { pod -> port.latest(source(pod)).line("$pod $round", at(round)) }
+        }
+        settle()
+
+        val state = viewModel.state.value
+        assertEquals(listOf("A1", "B1", "C1"), state.sources.map { it.style.tag })
+        assertEquals(listOf(0, 1, 2), state.sources.map { it.style.colour })
+        assertEquals(listOf("a", "b", "c"), state.sources.map { it.label }, "one container per pod: the pod's own part names it")
+        listOf("api-a", "api-b", "api-c").forEach { pod ->
+            val lines = state.rows.filterIsInstance<LogRow.Line>().filter { it.line.source.pod == pod }
+            assertEquals((0 until 5).map { "$pod $it" }, lines.map { it.line.text })
+            assertEquals(viewModel.item(pod).style, lines.first().style)
+        }
+        assertTrue(state.multiSource)
+    }
+
+    @Test
+    fun theFilterKeepsMatchingLinesWithoutReopeningTheStream() = runTest(dispatcher) {
+        val viewModel = logs()
+        port.latest(source()).apply {
+            open()
+            lines("GET /orders 200", "POST /orders 500", "GET /healthz 200")
+        }
+        settle()
+
+        viewModel.onIntent(LogsIntent.FilterChanged("orders"))
+        settle()
+        assertEquals(listOf("GET /orders 200", "POST /orders 500"), viewModel.texts())
+
+        viewModel.onIntent(LogsIntent.FilterChanged("PAYMENT"))
+        settle()
+        assertEquals(LogsContent.FILTERED_EMPTY, viewModel.state.value.content)
+        assertEquals(3, viewModel.state.value.shownLines)
+        assertEquals(1, port.connections.size)
+    }
+
+    @Test
+    fun hidingASourceStopsItAndHidesItsLinesUntilItIsShownAgain() = runTest(dispatcher) {
+        harness.workloadWithPods("api-a", "api-b")
+        val viewModel = logs(LogsHarness.workload)
+        port.latest(source("api-a")).apply { open(); line("a1", at(1)) }
+        port.latest(source("api-b")).apply { open(); line("b1", at(1)) }
+        settle()
+
+        viewModel.onIntent(LogsIntent.ToggleSource(source("api-b")))
+        settle()
+        assertEquals(listOf("a1"), viewModel.texts())
+        assertEquals(SourceCondition.HIDDEN, viewModel.item("api-b").condition)
+        assertFalse(source("api-b") in port.open, "a hidden source does not stream")
+
+        viewModel.onIntent(LogsIntent.ToggleSource(source("api-b")))
+        settle()
+        assertEquals(listOf("a1", "b1"), viewModel.texts(), "its lines were kept, only hidden")
+        assertTrue(source("api-b") in port.open)
+    }
+
+    @Test
+    fun sourcesOverTheCapAreCountedAndCanBeSwappedIn() = runTest(dispatcher) {
+        harness.workloadWithPods("api-a", "api-b", "api-c")
+        val viewModel = logs(LogsHarness.workload, limits = LogLimits(maxSources = 2))
+        assertEquals(1, viewModel.state.value.overCap)
+        assertEquals(SourceCondition.OVER_CAP, viewModel.item("api-c").condition)
+
+        viewModel.onIntent(LogsIntent.ToggleSource(source("api-c")))
+        settle()
+        assertTrue(viewModel.item("api-c").followed, "the pick comes first")
+        assertEquals(SourceCondition.OVER_CAP, viewModel.item("api-b").condition, "the last automatic source makes room")
+
+        viewModel.onIntent(LogsIntent.ToggleSource(source("api-b")))
+        settle()
+        assertEquals(SourceCondition.OVER_CAP, viewModel.item("api-a").condition)
+
+        viewModel.onIntent(LogsIntent.ToggleSource(source("api-a")))
+        settle()
+        assertEquals(LogsNotice.CapReached, viewModel.state.value.notice, "two picks fill the cap: the screen says so")
+        assertEquals(SourceCondition.OVER_CAP, viewModel.item("api-a").condition)
+        assertEquals(setOf(source("api-b"), source("api-c")), port.open)
+    }
+
+    @Test
+    fun scrollingAwayPausesAndCountsNewLinesUntilFollowResumes() = runTest(dispatcher) {
+        val viewModel = logs()
+        port.latest(source()).apply { open(); lines("one", "two") }
+        settle()
+
+        viewModel.onIntent(LogsIntent.Pause)
+        port.latest(source()).lines("three", "four", "five")
+        settle()
+        assertFalse(viewModel.state.value.following)
+        assertEquals(3, viewModel.state.value.newLines)
+
+        viewModel.onIntent(LogsIntent.Follow)
+        settle()
+        assertTrue(viewModel.state.value.following)
+        assertEquals(0, viewModel.state.value.newLines)
+    }
+
+    @Test
+    fun timestampsAreDisplayOnly() = runTest(dispatcher) {
+        val viewModel = logs()
+        port.latest(source()).apply { open(); line("one", at(1)) }
+        settle()
+
+        viewModel.onIntent(LogsIntent.ToggleTimestamps)
+        settle()
+
+        assertTrue(viewModel.state.value.timestamps)
+        assertEquals(1, port.connections.size, "the stream stays open")
+        assertEquals(at(1), (viewModel.state.value.rows.single() as LogRow.Line).line.timestamp)
+    }
+
+    @Test
+    fun previousReadsTheTerminatedContainerFromAnEmptyBuffer() = runTest(dispatcher) {
+        val viewModel = logs()
+        port.latest(source()).apply { open(); line("current", at(5)) }
+        settle()
+
+        viewModel.onIntent(LogsIntent.TogglePrevious)
+        settle()
+        val request = port.latest(source()).request
+        assertTrue(request.previous)
+        assertFalse(request.follow, "a terminated container's log is complete")
+        assertTrue(viewModel.state.value.rows.isEmpty(), "the current log's lines do not mix with the previous one")
+
+        port.latest(source()).fail(LogFailure.NoPreviousContainer)
+        settle()
+        assertEquals(LogsContent.NO_PREVIOUS, viewModel.state.value.content)
+    }
+
+    /** The streams stop in the background and come back with the buffer, a marker and a fresh tail after the last line. */
+    @Test
+    fun theBackgroundStopsTheStreamsAndTheReturnResumesThem() = runTest(dispatcher) {
+        val viewModel = harness.viewModel(dispatcher)
+        val screen = show(viewModel)
+        port.latest(source()).apply { open(); line("before", at(1)) }
+        settle()
+
+        screen.cancel()
+        advanceTimeBy(6.seconds)
+        runCurrent()
+        assertTrue(port.open.isEmpty(), "nothing streams while the screen is stopped")
+
+        show(viewModel)
+        val connection = port.latest(source())
+        assertEquals(LogSince.At(at(1)), connection.request.since)
+        assertEquals(LogOptions.DEFAULT_TAIL_LINES, connection.request.tailLines)
+        connection.apply { open(); line("before", at(1)); line("after", at(7)) }
+        settle()
+
+        assertEquals(listOf("before", "after"), viewModel.texts())
+        val markers = viewModel.state.value.rows.filterIsInstance<LogRow.Marker>().map { it.marker }
+        assertEquals(listOf<LogMarker>(LogMarker.Resumed), markers)
+    }
+
+    @Test
+    fun aRotationWithinTheTimeoutKeepsTheStreams() = runTest(dispatcher) {
+        val viewModel = harness.viewModel(dispatcher)
+        val screen = show(viewModel)
+        port.latest(source()).open()
+        screen.cancel()
+        advanceTimeBy(1.seconds)
+        show(viewModel)
+
+        assertEquals(1, port.connections.size)
+    }
+
+    @Test
+    fun forbiddenShowsThePermissionAndRetryReconnects() = runTest(dispatcher) {
+        val viewModel = logs()
+        val denied = KubeFailure.Forbidden(LogFailure.LOG_ACCESS, "shop")
+        port.latest(source()).fail(LogFailure.Forbidden(denied))
+        settle()
+        assertEquals(LogsContent.FORBIDDEN, viewModel.state.value.content)
+        assertEquals(LogFailure.Forbidden(denied), viewModel.state.value.failure)
+
+        viewModel.onIntent(LogsIntent.Retry)
+        settle()
+        assertEquals(2, port.connections.size)
+        assertEquals(LogsContent.LOADING, viewModel.state.value.content)
+        port.latest(source()).apply { open(); line("granted") }
+        settle()
+        assertEquals(listOf("granted"), viewModel.texts())
+        assertTrue(viewModel.state.value.rows.any { it is LogRow.Marker && it.marker == LogMarker.Reconnected })
+    }
+
+    @Test
+    fun aContainerThatHasNotStartedIsWaitingNotFailed() = runTest(dispatcher) {
+        val viewModel = logs()
+        port.latest(source()).fail(LogFailure.WaitingToStart("ContainerCreating"))
+        settle()
+
+        assertEquals(LogsContent.WAITING, viewModel.state.value.content)
+        assertEquals(SourceCondition.WAITING, viewModel.item("api-1").condition)
+        assertEquals(LogFailure.WaitingToStart("ContainerCreating"), viewModel.item("api-1").failure)
+    }
+
+    @Test
+    fun theLineSheetKeepsItsLineWhenTheRingMovesOn() = runTest(dispatcher) {
+        val viewModel = logs(limits = LogLimits(bufferLines = 3))
+        port.latest(source()).apply { open(); line("{\"msg\":\"first\"}", at(1)) }
+        settle()
+
+        viewModel.onIntent(LogsIntent.OpenLine(viewModel.state.value.rows.single().key))
+        port.latest(source()).lines("b", "c", "d", "e")
+        settle()
+
+        assertEquals("{\"msg\":\"first\"}", viewModel.state.value.selected?.line?.text)
+        assertFalse(viewModel.texts().contains("{\"msg\":\"first\"}"))
+        viewModel.onIntent(LogsIntent.CloseLine)
+        assertNull(viewModel.state.value.selected)
+    }
+
+    /** What the user chose survives process death through saved state; lines never enter it. */
+    @Test
+    fun savedStateKeepsTheChoicesAndNeverALine() = runTest(dispatcher) {
+        harness.workloadWithPods("api-a", "api-b")
+        val savedState = SavedStateHandle()
+        val first = logs(LogsHarness.workload, savedState = savedState)
+        port.latest(source("api-a")).apply { open(); line("secret=hunter2", at(1)) }
+        settle()
+        first.onIntent(LogsIntent.FilterChanged("hunter"))
+        first.onIntent(LogsIntent.ToggleTimestamps)
+        first.onIntent(LogsIntent.ToggleWrap(wrapping = true))
+        first.onIntent(LogsIntent.Pause)
+        first.onIntent(LogsIntent.ToggleSource(source("api-b")))
+        settle()
+
+        val saved = savedState.keys().associateWith { savedState.get<Any?>(it) }
+        assertTrue(saved.values.none { it.toString().contains("hunter2") }, "saved state holds no line: $saved")
+
+        val second = logs(LogsHarness.workload, savedState = savedState)
+        val restored = second.state.value
+        assertEquals("hunter", restored.filter)
+        assertTrue(restored.timestamps)
+        assertEquals(false, restored.wrap)
+        assertFalse(restored.following)
+        assertEquals(SourceCondition.HIDDEN, second.item("api-b").condition)
+        assertNotNull(restored.sources.firstOrNull { it.source.pod == "api-a" && it.followed })
+    }
+}

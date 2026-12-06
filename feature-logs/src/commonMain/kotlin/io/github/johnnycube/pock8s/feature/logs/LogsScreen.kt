@@ -1,0 +1,412 @@
+package io.github.johnnycube.pock8s.feature.logs
+
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.VerticalDivider
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import io.github.johnnycube.pock8s.domain.model.LogFailure
+import io.github.johnnycube.pock8s.domain.model.LogPhase
+import io.github.johnnycube.pock8s.domain.status.HealthState
+import io.github.johnnycube.pock8s.feature.logs.generated.Res
+import io.github.johnnycube.pock8s.feature.logs.generated.all_hidden
+import io.github.johnnycube.pock8s.feature.logs.generated.banner_cap_reached
+import io.github.johnnycube.pock8s.feature.logs.generated.banner_choose
+import io.github.johnnycube.pock8s.feature.logs.generated.banner_dismiss
+import io.github.johnnycube.pock8s.feature.logs.generated.banner_over_cap
+import io.github.johnnycube.pock8s.feature.logs.generated.banner_stopped
+import io.github.johnnycube.pock8s.feature.logs.generated.banner_stopped_more
+import io.github.johnnycube.pock8s.feature.logs.generated.connection_lost_title
+import io.github.johnnycube.pock8s.feature.logs.generated.copy_command
+import io.github.johnnycube.pock8s.feature.logs.generated.copy_visible
+import io.github.johnnycube.pock8s.feature.logs.generated.copy_visible_description
+import io.github.johnnycube.pock8s.feature.logs.generated.empty_log
+import io.github.johnnycube.pock8s.feature.logs.generated.failed_title
+import io.github.johnnycube.pock8s.feature.logs.generated.filter_clear
+import io.github.johnnycube.pock8s.feature.logs.generated.filter_placeholder
+import io.github.johnnycube.pock8s.feature.logs.generated.filtered_empty
+import io.github.johnnycube.pock8s.feature.logs.generated.forbidden_counter
+import io.github.johnnycube.pock8s.feature.logs.generated.forbidden_title
+import io.github.johnnycube.pock8s.feature.logs.generated.lines
+import io.github.johnnycube.pock8s.feature.logs.generated.loading
+import io.github.johnnycube.pock8s.feature.logs.generated.no_lines
+import io.github.johnnycube.pock8s.feature.logs.generated.no_previous_body
+import io.github.johnnycube.pock8s.feature.logs.generated.no_previous_title
+import io.github.johnnycube.pock8s.feature.logs.generated.no_sources
+import io.github.johnnycube.pock8s.feature.logs.generated.not_found_body
+import io.github.johnnycube.pock8s.feature.logs.generated.not_found_title
+import io.github.johnnycube.pock8s.feature.logs.generated.previous
+import io.github.johnnycube.pock8s.feature.logs.generated.retry
+import io.github.johnnycube.pock8s.feature.logs.generated.show_current
+import io.github.johnnycube.pock8s.feature.logs.generated.sources
+import io.github.johnnycube.pock8s.feature.logs.generated.timestamps
+import io.github.johnnycube.pock8s.feature.logs.generated.title
+import io.github.johnnycube.pock8s.feature.logs.generated.title_previous
+import io.github.johnnycube.pock8s.feature.logs.generated.waiting_body
+import io.github.johnnycube.pock8s.feature.logs.generated.waiting_reason
+import io.github.johnnycube.pock8s.feature.logs.generated.waiting_title
+import io.github.johnnycube.pock8s.feature.logs.generated.wrap
+import io.github.johnnycube.pock8s.ui.chips.IconAction
+import io.github.johnnycube.pock8s.ui.failure.failureText
+import io.github.johnnycube.pock8s.ui.failure.kubectl
+import io.github.johnnycube.pock8s.ui.failure.missingPermission
+import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
+import io.github.johnnycube.pock8s.ui.layout.LayoutClass
+import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
+import io.github.johnnycube.pock8s.ui.status.StatusGlyph
+import io.github.johnnycube.pock8s.ui.status.statusWord
+import io.github.johnnycube.pock8s.ui.text.UntrustedText
+import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
+import org.jetbrains.compose.resources.pluralStringResource
+import org.jetbrains.compose.resources.stringResource
+
+const val LOG_FILTER_TAG = "log-filter"
+
+/** Cap for failure texts: a server message, long enough to read, short enough for one block. */
+private const val MESSAGE_LENGTH = 4096
+
+private val SourcePaneWidth = 300.dp
+
+/**
+ * The log viewer (backlog M5-1; spec "Logs, terminal and editing"). Stateless: [state] in, [onIntent] out.
+ *
+ * Compact windows stack the filter, the toggles and the source chips above the log and wrap long lines. Medium windows
+ * put filter and toggles in one row and keep lines on one row each, scrolled sideways. Expanded windows show the source
+ * list beside the log, as the spec's tablet requirements ask, instead of chips. Every source carries a colour and a
+ * two-character tag, and every state of a source has a glyph and a word, never only a colour.
+ */
+@Composable
+fun LogsScreen(
+    state: LogsScreenState,
+    onIntent: (LogsIntent) -> Unit,
+    modifier: Modifier = Modifier,
+    onCopy: (String) -> Unit = {},
+    listState: LazyListState = rememberLazyListState(),
+) {
+    val layout = LocalLayoutClass.current
+    val horizontal = if (layout == LayoutClass.COMPACT) 16.dp else 24.dp
+    val wrap = state.wrap ?: (layout == LayoutClass.COMPACT)
+    val pane = layout == LayoutClass.EXPANDED && state.multiSource
+    // The field keeps its own text so typing never waits for the ViewModel; both are saved, so they agree after recreation.
+    var filter by rememberSaveable { mutableStateOf(state.filter) }
+    val setFilter: (String) -> Unit = { text ->
+        filter = text
+        onIntent(LogsIntent.FilterChanged(text))
+    }
+    Box(modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize()) {
+            Header(state, horizontal)
+            Toolbar(state, onIntent, filter, setFilter, wrap, layout, horizontal, onCopy)
+            if (state.multiSource && !pane) SourceChips(state, onIntent, horizontal)
+            HorizontalDivider()
+            Row(Modifier.fillMaxSize()) {
+                if (pane) {
+                    SourcePane(state, onIntent, Modifier.width(SourcePaneWidth).fillMaxHeight())
+                    VerticalDivider()
+                }
+                Column(Modifier.weight(1f).fillMaxHeight()) {
+                    Banners(state, onIntent, pane, horizontal)
+                    Body(state, onIntent, wrap, listState, horizontal, onCopy, clearFilter = { setFilter("") }, pane = pane)
+                }
+            }
+        }
+        if (state.sourcesOpen && state.multiSource && !pane) SourcesSheet(state, onIntent)
+        state.selected?.let { LineSheet(it, onIntent, onCopy) }
+    }
+}
+
+@Composable
+private fun Header(state: LogsScreenState, horizontal: Dp) {
+    Row(
+        Modifier.fillMaxWidth().padding(start = horizontal, end = horizontal, top = 8.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(stringResource(Res.string.title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
+        UntrustedText(
+            "${state.target.describe()} · ${state.cluster}",
+            Modifier.weight(1f),
+            style = MaterialTheme.typography.bodyMedium,
+            color = Pock8sTheme.colors.textMuted,
+        )
+        if (state.previous) Text(stringResource(Res.string.title_previous), style = MaterialTheme.typography.labelMedium)
+        if (state.content == LogsContent.LINES) {
+            Text(
+                pluralStringResource(Res.plurals.lines, state.lineRows, state.lineRows),
+                style = MaterialTheme.typography.bodySmall,
+                color = Pock8sTheme.colors.textMuted,
+            )
+        }
+    }
+}
+
+@Composable
+private fun Toolbar(
+    state: LogsScreenState,
+    onIntent: (LogsIntent) -> Unit,
+    filter: String,
+    setFilter: (String) -> Unit,
+    wrap: Boolean,
+    layout: LayoutClass,
+    horizontal: Dp,
+    onCopy: (String) -> Unit,
+) {
+    val toggles: @Composable () -> Unit = {
+        FilterChip(
+            selected = wrap,
+            onClick = { onIntent(LogsIntent.ToggleWrap(wrap)) },
+            label = { Text(stringResource(Res.string.wrap)) },
+        )
+        FilterChip(
+            selected = state.timestamps,
+            onClick = { onIntent(LogsIntent.ToggleTimestamps) },
+            label = { Text(stringResource(Res.string.timestamps)) },
+        )
+        FilterChip(
+            selected = state.previous,
+            onClick = { onIntent(LogsIntent.TogglePrevious) },
+            label = { Text(stringResource(Res.string.previous)) },
+        )
+        val copyDescription = stringResource(Res.string.copy_visible_description)
+        TextButton(
+            onClick = { onCopy(LogFormat.copy(state.rows, sources = state.multiSource, timestamps = state.timestamps)) },
+            enabled = state.lineRows > 0,
+            modifier = Modifier.semantics { contentDescription = copyDescription },
+        ) { Text(stringResource(Res.string.copy_visible)) }
+    }
+    if (layout == LayoutClass.COMPACT) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = horizontal)) {
+            FilterField(filter, setFilter, Modifier.fillMaxWidth())
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) { toggles() }
+        }
+    } else {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = horizontal),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            FilterField(filter, setFilter, Modifier.weight(1f).widthIn(max = 520.dp))
+            toggles()
+        }
+    }
+}
+
+@Composable
+private fun FilterField(filter: String, setFilter: (String) -> Unit, modifier: Modifier) {
+    OutlinedTextField(
+        value = filter,
+        onValueChange = setFilter,
+        modifier = modifier.testTag(LOG_FILTER_TAG),
+        singleLine = true,
+        placeholder = { Text(stringResource(Res.string.filter_placeholder)) },
+        leadingIcon = { Icon(Pock8sIcons.Search, contentDescription = null, modifier = Modifier.size(20.dp)) },
+        trailingIcon = if (filter.isNotEmpty()) {
+            {
+                val clear = stringResource(Res.string.filter_clear)
+                IconAction(Pock8sIcons.Close, clear, { setFilter("") }, tint = Pock8sTheme.colors.textMuted)
+            }
+        } else {
+            null
+        },
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+    )
+}
+
+/** Problems that leave the log readable: a stopped source, the cap, a refused pick. The log itself stays below. */
+@Composable
+private fun Banners(state: LogsScreenState, onIntent: (LogsIntent) -> Unit, pane: Boolean, horizontal: Dp) {
+    val readable = state.content == LogsContent.LINES || state.content == LogsContent.FILTERED_EMPTY
+    val phase = state.phase
+    if (readable && phase is LogPhase.Failed) {
+        Banner(HealthState.FAILED, reasonText(phase.failure), horizontal) {
+            TextButton(onClick = { onIntent(LogsIntent.Retry) }) { Text(stringResource(Res.string.retry)) }
+        }
+    }
+    val failed = state.failed
+    if (readable && failed.isNotEmpty()) {
+        val first = failed.first()
+        val reason = first.failure?.let { reasonText(it) }.orEmpty()
+        val text = if (failed.size == 1) {
+            stringResource(Res.string.banner_stopped, first.source.label, reason)
+        } else {
+            pluralStringResource(Res.plurals.banner_stopped_more, failed.size - 1, first.source.label, failed.size - 1, reason)
+        }
+        Banner(HealthState.FAILED, text, horizontal) {
+            TextButton(onClick = { onIntent(LogsIntent.Retry) }) { Text(stringResource(Res.string.retry)) }
+        }
+    }
+    if (state.overCap > 0) {
+        Banner(HealthState.SUSPENDED, stringResource(Res.string.banner_over_cap, state.followed, state.sources.size), horizontal) {
+            if (!pane) TextButton(onClick = { onIntent(LogsIntent.OpenSources) }) { Text(stringResource(Res.string.banner_choose)) }
+        }
+    }
+    if (state.notice == LogsNotice.CapReached) {
+        Banner(HealthState.WARNING, stringResource(Res.string.banner_cap_reached, state.maxSources), horizontal) {
+            IconAction(Pock8sIcons.Close, stringResource(Res.string.banner_dismiss), { onIntent(LogsIntent.DismissNotice) })
+        }
+    }
+}
+
+@Composable
+private fun Banner(health: HealthState, text: String, horizontal: Dp, action: @Composable () -> Unit) {
+    Surface(color = Pock8sTheme.colors.raised, modifier = Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(start = horizontal, end = 8.dp, top = 2.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            StatusGlyph(health, size = 16.dp)
+            UntrustedText(
+                text,
+                Modifier.weight(1f).padding(horizontal = 8.dp),
+                style = MaterialTheme.typography.bodySmall,
+                maxLength = MESSAGE_LENGTH,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+            )
+            action()
+        }
+    }
+    HorizontalDivider()
+}
+
+@Composable
+private fun Body(
+    state: LogsScreenState,
+    onIntent: (LogsIntent) -> Unit,
+    wrap: Boolean,
+    listState: LazyListState,
+    horizontal: Dp,
+    onCopy: (String) -> Unit,
+    clearFilter: () -> Unit,
+    pane: Boolean,
+) {
+    when (state.content) {
+        LogsContent.LINES -> LogList(state, onIntent, wrap, listState, horizontal)
+        LogsContent.FILTERED_EMPTY -> Block(horizontal) {
+            Message(stringResource(Res.string.filtered_empty))
+            OutlinedButton(onClick = clearFilter) { Text(stringResource(Res.string.filter_clear)) }
+        }
+        LogsContent.LOADING -> Block(horizontal) { Message(stringResource(Res.string.loading)) }
+        LogsContent.NO_LINES -> Block(horizontal) { Message(stringResource(Res.string.no_lines)) }
+        LogsContent.EMPTY_LOG -> Block(horizontal) { Message(stringResource(Res.string.empty_log)) }
+        LogsContent.NO_SOURCES -> Block(horizontal) { Message(stringResource(Res.string.no_sources)) }
+        LogsContent.ALL_HIDDEN -> Block(horizontal) {
+            Message(stringResource(Res.string.all_hidden))
+            if (!pane) OutlinedButton(onClick = { onIntent(LogsIntent.OpenSources) }) { Text(stringResource(Res.string.sources)) }
+        }
+        LogsContent.WAITING -> Block(horizontal) {
+            Headline(HealthState.PROGRESSING, stringResource(Res.string.waiting_title))
+            val waiting = state.sources.firstOrNull { it.condition == SourceCondition.WAITING }
+            val reason = (waiting?.failure as? LogFailure.WaitingToStart)?.reason
+            if (reason != null) UntrustedText(stringResource(Res.string.waiting_reason, reason), maxLength = MESSAGE_LENGTH)
+            Text(stringResource(Res.string.waiting_body), color = Pock8sTheme.colors.textMuted)
+        }
+        LogsContent.FORBIDDEN -> Block(horizontal) {
+            val failure = (state.failure as LogFailure.Forbidden).failure
+            Headline(HealthState.SUSPENDED, stringResource(Res.string.forbidden_title))
+            Text(stringResource(Res.string.forbidden_counter, failure.missingPermission()))
+            Text(failure.kubectl(), style = Pock8sTheme.type.monoSmall)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { onCopy(failure.kubectl()) }) { Text(stringResource(Res.string.copy_command)) }
+                TextButton(onClick = { onIntent(LogsIntent.Retry) }) { Text(stringResource(Res.string.retry)) }
+            }
+        }
+        LogsContent.NO_PREVIOUS -> Block(horizontal) {
+            Headline(HealthState.UNKNOWN, stringResource(Res.string.no_previous_title))
+            Text(stringResource(Res.string.no_previous_body))
+            OutlinedButton(onClick = { onIntent(LogsIntent.TogglePrevious) }) { Text(stringResource(Res.string.show_current)) }
+        }
+        LogsContent.CONNECTION_LOST ->
+            Failure(HealthState.FAILED, stringResource(Res.string.connection_lost_title), state, onIntent, horizontal)
+        LogsContent.NOT_FOUND -> Block(horizontal) {
+            Headline(HealthState.UNKNOWN, stringResource(Res.string.not_found_title))
+            Text(stringResource(Res.string.not_found_body))
+            OutlinedButton(onClick = { onIntent(LogsIntent.Retry) }) { Text(stringResource(Res.string.retry)) }
+        }
+        LogsContent.FAILED -> Failure(HealthState.FAILED, stringResource(Res.string.failed_title), state, onIntent, horizontal)
+    }
+}
+
+@Composable
+private fun Failure(health: HealthState, title: String, state: LogsScreenState, onIntent: (LogsIntent) -> Unit, horizontal: Dp) {
+    Block(horizontal) {
+        Headline(health, title)
+        state.failure?.let { failure ->
+            val detail = when (failure) {
+                is LogFailure.ConnectionLost -> failureText(failure.cause)
+                is LogFailure.Other -> failureText(failure.failure)
+                else -> reasonText(failure)
+            }
+            UntrustedText(
+                detail,
+                allowLineBreaks = true,
+                maxLength = MESSAGE_LENGTH,
+                maxLines = Int.MAX_VALUE,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        OutlinedButton(onClick = { onIntent(LogsIntent.Retry) }) { Text(stringResource(Res.string.retry)) }
+    }
+}
+
+@Composable
+private fun Block(horizontal: Dp, content: @Composable () -> Unit) {
+    Column(Modifier.padding(horizontal = horizontal, vertical = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { content() }
+}
+
+@Composable
+private fun Message(text: String) {
+    Text(text, color = Pock8sTheme.colors.textMuted)
+}
+
+/** A state headline that wraps. The glyph is decorative; the status word is spoken, so the state never relies on colour. */
+@Composable
+private fun Headline(health: HealthState, title: String) {
+    val word = statusWord(health)
+    Row(
+        Modifier.semantics(mergeDescendants = true) { stateDescription = word },
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        StatusGlyph(health, size = 20.dp)
+        Text(title, style = MaterialTheme.typography.titleMedium)
+    }
+}
