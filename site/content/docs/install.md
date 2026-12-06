@@ -53,7 +53,7 @@ EA:CA:20:7A:7A:F7:B7:1D:02:79:74:80:7C:2C:44:AC:34:63:B6:6C:8B:4D:6F:98:3B:1B:14
 `apksigner` is part of the Android SDK build tools. Run:
 
 ```
-apksigner verify --print-certs pock8s-0.1.2.apk
+apksigner verify --print-certs pock8s-0.1.3.apk
 ```
 
 The line `Signer #1 certificate SHA-256 digest` must show the fingerprint above. An APK signed with another key is
@@ -62,7 +62,7 @@ not from this project. Do not install it.
 To check that the download is complete, compare it with the checksum file:
 
 ```
-sha256sum -c pock8s-0.1.2.apk.sha256
+sha256sum -c pock8s-0.1.3.apk.sha256
 ```
 
 ## After the install
