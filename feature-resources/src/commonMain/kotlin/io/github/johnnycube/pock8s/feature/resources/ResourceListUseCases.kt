@@ -4,6 +4,7 @@ import io.github.johnnycube.pock8s.domain.usecase.browse.ObserveListPrefs
 import io.github.johnnycube.pock8s.domain.usecase.browse.ResolveDrill
 import io.github.johnnycube.pock8s.domain.usecase.browse.SaveListPrefs
 import io.github.johnnycube.pock8s.domain.usecase.browse.SwitchNamespace
+import io.github.johnnycube.pock8s.domain.usecase.cluster.RequestLocalNetworkAccess
 import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveResourceList
 import io.github.johnnycube.pock8s.navigation.Navigator
 import io.github.johnnycube.pock8s.ui.time.ageTicker
@@ -25,6 +26,7 @@ class ResourceListUseCases(
     val saveListPrefs: SaveListPrefs,
     val resolveDrill: ResolveDrill,
     val switchNamespace: SwitchNamespace,
+    val requestLocalNetworkAccess: RequestLocalNetworkAccess,
 ) {
     fun viewModel(
         args: ResourceListArgs,
@@ -35,7 +37,7 @@ class ResourceListUseCases(
         computation: CoroutineDispatcher = Dispatchers.Default,
         scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
     ): ResourceListViewModel = ResourceListViewModel(
-        args, observeResourceList, observeListPrefs, saveListPrefs, resolveDrill, switchNamespace, navigator, access,
-        clock, ages, computation, scope,
+        args, observeResourceList, observeListPrefs, saveListPrefs, resolveDrill, switchNamespace, requestLocalNetworkAccess, navigator,
+        access, clock, ages, computation, scope,
     )
 }

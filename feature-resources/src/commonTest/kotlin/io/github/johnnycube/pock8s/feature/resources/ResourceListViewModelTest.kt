@@ -6,12 +6,15 @@ import io.github.johnnycube.pock8s.domain.model.IdentityId
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.ListFilter
 import io.github.johnnycube.pock8s.domain.model.ListState
+import io.github.johnnycube.pock8s.domain.model.LocalNetworkPermission
 import io.github.johnnycube.pock8s.domain.model.LogFailure
 import io.github.johnnycube.pock8s.domain.model.LogTarget
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.model.ObjectState
 import io.github.johnnycube.pock8s.domain.model.QuickFilter
 import io.github.johnnycube.pock8s.domain.model.Selectors
+import io.github.johnnycube.pock8s.domain.model.ServerOrigin
+import io.github.johnnycube.pock8s.domain.model.ServerScheme
 import io.github.johnnycube.pock8s.domain.model.SortKey
 import io.github.johnnycube.pock8s.domain.model.SortOrder
 import io.github.johnnycube.pock8s.domain.rbac.AccessAnswer
@@ -491,6 +494,32 @@ class ResourceListViewModelTest {
         listOf()
         harness.table(GroupKind.POD).value = ListState.Failed(KubeFailure.TlsUntrusted())
         assertEquals(listOf<Route>(Route.ServerTrust(harness.cluster)), harness.navigator.drilled)
+    }
+
+    private val lanDenied = KubeFailure.LocalNetworkDenied(
+        ServerOrigin(ServerScheme.HTTPS, "192.168.10.100", 6443),
+        LocalNetworkPermission.NOT_ASKED,
+    )
+
+    /** Android 17: the list explains and waits for the tap; no screen opens and no system dialog shows by itself. */
+    @Test
+    fun aBlockedLocalNetworkIsExplainedInPlaceAndAskedOnlyOnTheTap() = runTest(dispatcher) {
+        harness.navigator.navigate(listRoute)
+        val viewModel = listOf()
+        harness.localNetwork.permission = LocalNetworkPermission.NOT_ASKED
+        harness.sessions.failures[harness.cluster] = lanDenied
+        harness.sessions.renew(kotlin.collections.listOf(harness.cluster))
+        assertEquals(ListContent.Failed(lanDenied), viewModel.state.value.content)
+        assertTrue(harness.navigator.drilled.isEmpty())
+        assertEquals(0, harness.localNetwork.requests)
+
+        // The user allows it in the system dialog: the gate lets the cluster through from now on.
+        harness.sessions.failures.remove(harness.cluster)
+        viewModel.onIntent(ListIntent.Resolve)
+        scriptReopenedSession()
+
+        assertEquals(1, harness.localNetwork.requests)
+        assertEquals(ListContent.Rows, viewModel.state.value.content, "the list reconnects without a retry")
     }
 
     @Test

@@ -1,5 +1,6 @@
 package io.github.johnnycube.pock8s.feature.clusters
 
+import io.github.johnnycube.pock8s.domain.model.LocalNetworkPermission
 import io.github.johnnycube.pock8s.feature.clusters.add.AddClusterScreen
 import io.github.johnnycube.pock8s.feature.clusters.add.AddClusterState
 import io.github.johnnycube.pock8s.feature.clusters.list.ClusterListScreen
@@ -50,6 +51,26 @@ class ClustersScreenshotTest {
     fun trustChanged() {
         val state = ClustersSamples.trustChanged()
         ScreenshotMatrix.capture("trust-ca-changed") { ServerTrustScreen(state, onIntent = {}) }
+    }
+
+    /** Android 17, before the first connection to a LAN cluster: the explanation, then the system dialog on the tap. */
+    @Test
+    fun trustLocalNetwork() {
+        val state = ClustersSamples.trustLocalNetwork(LocalNetworkPermission.NOT_ASKED)
+        ScreenshotMatrix.capture("trust-local-network") { ServerTrustScreen(state, onIntent = {}) }
+    }
+
+    @Test
+    fun trustLocalNetworkDenied() {
+        val state = ClustersSamples.trustLocalNetwork(LocalNetworkPermission.DENIED)
+        ScreenshotMatrix.capture("trust-local-network-denied") { ServerTrustScreen(state, onIntent = {}) }
+    }
+
+    /** "Don't ask again": only the app's settings are left. */
+    @Test
+    fun trustLocalNetworkBlocked() {
+        val state = ClustersSamples.trustLocalNetwork(LocalNetworkPermission.DENIED_PERMANENTLY)
+        ScreenshotMatrix.capture("trust-local-network-blocked") { ServerTrustScreen(state, onIntent = {}) }
     }
 
     @Test

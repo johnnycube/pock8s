@@ -2,6 +2,7 @@ package io.github.johnnycube.pock8s.feature.logs
 
 import androidx.lifecycle.SavedStateHandle
 import io.github.johnnycube.pock8s.domain.model.LogLimits
+import io.github.johnnycube.pock8s.domain.usecase.cluster.RequestLocalNetworkAccess
 import io.github.johnnycube.pock8s.domain.usecase.logs.FollowLogs
 import io.github.johnnycube.pock8s.navigation.Navigator
 import kotlinx.coroutines.CoroutineDispatcher
@@ -9,8 +10,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 
-/** The use case of the log viewer, provided by the app graph like the other features'; arguments per screen. */
-class LogsUseCases(val followLogs: FollowLogs) {
+/** The use cases of the log viewer, provided by the app graph like the other features'; arguments per screen. */
+class LogsUseCases(val followLogs: FollowLogs, val requestLocalNetworkAccess: RequestLocalNetworkAccess) {
     fun viewModel(
         args: LogsArgs,
         navigator: Navigator,
@@ -18,5 +19,5 @@ class LogsUseCases(val followLogs: FollowLogs) {
         limits: LogLimits = LogLimits(),
         computation: CoroutineDispatcher = Dispatchers.Default,
         scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
-    ): LogsViewModel = LogsViewModel(args, followLogs, navigator, savedState, limits, computation, scope)
+    ): LogsViewModel = LogsViewModel(args, followLogs, requestLocalNetworkAccess, navigator, savedState, limits, computation, scope)
 }

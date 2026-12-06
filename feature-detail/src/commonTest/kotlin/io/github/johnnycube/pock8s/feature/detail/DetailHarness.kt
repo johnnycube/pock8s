@@ -12,7 +12,9 @@ import io.github.johnnycube.pock8s.domain.model.OwnerRef
 import io.github.johnnycube.pock8s.domain.status.ConditionView
 import io.github.johnnycube.pock8s.domain.status.HealthState
 import io.github.johnnycube.pock8s.domain.status.HealthVerdict
+import io.github.johnnycube.pock8s.domain.testing.FakeClusterRepository
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterSessions
+import io.github.johnnycube.pock8s.domain.testing.FakeLocalNetworkAccess
 import io.github.johnnycube.pock8s.domain.testing.FakeNavigationStateStore
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.Fixtures.fields
@@ -20,6 +22,7 @@ import io.github.johnnycube.pock8s.domain.testing.Fixtures.text
 import io.github.johnnycube.pock8s.domain.testing.TestTime
 import io.github.johnnycube.pock8s.domain.usecase.browse.ResolveDrill
 import io.github.johnnycube.pock8s.domain.usecase.browse.SwitchNamespace
+import io.github.johnnycube.pock8s.domain.usecase.cluster.RequestLocalNetworkAccess
 import io.github.johnnycube.pock8s.domain.usecase.resource.GetObjectYaml
 import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveEvents
 import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveKinds
@@ -68,6 +71,8 @@ class DetailHarness(val time: TestTime = TestTime()) {
     val session = sessions.session(cluster).also { it.discovery.ready(Fixtures.catalog) }
     val store: FakeNavigationStateStore = FakeNavigationStateStore()
     val navigator: RecordingNavigator = RecordingNavigator()
+    val localNetwork: FakeLocalNetworkAccess = FakeLocalNetworkAccess()
+    val clusters: FakeClusterRepository = FakeClusterRepository(listOf(Fixtures.cluster(id = "lab")))
 
     fun obj(ref: ObjectRef): MutableStateFlow<ObjectState> = session.resources.obj(ref)
 
@@ -85,6 +90,7 @@ class DetailHarness(val time: TestTime = TestTime()) {
         observeKinds = ObserveKinds(sessions),
         resolveDrill = ResolveDrill(sessions),
         switchNamespace = SwitchNamespace(store),
+        requestLocalNetworkAccess = RequestLocalNetworkAccess(localNetwork, sessions, clusters),
     ).viewModel(
         args = args,
         navigator = navigator,

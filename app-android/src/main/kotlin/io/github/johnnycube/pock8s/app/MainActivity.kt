@@ -18,6 +18,7 @@ class MainActivity : FragmentActivity() {
         val graph = (application as Pock8sApplication).graph
         // Before the activity starts: result launchers must be registered on every creation, rotation included.
         graph.kubeconfigPickers.attach(this)
+        graph.localNetworkAccess.attach(this)
         setContent { Pock8sApp(graph) }
     }
 }

@@ -13,6 +13,7 @@ import io.github.johnnycube.pock8s.app.clusters.AndroidKubeconfigPickers
 import io.github.johnnycube.pock8s.app.clusters.CustomTabsLoginBrowser
 import io.github.johnnycube.pock8s.app.lock.AppLock
 import io.github.johnnycube.pock8s.app.lock.SensitiveClipboard
+import io.github.johnnycube.pock8s.app.platform.AndroidLocalNetworkAccess
 import io.github.johnnycube.pock8s.app.platform.ElapsedRealtimeTimeSource
 import io.github.johnnycube.pock8s.app.platform.Storage
 import io.github.johnnycube.pock8s.data.db.Pock8sDatabase
@@ -57,6 +58,7 @@ import io.github.johnnycube.pock8s.domain.port.IdGenerator
 import io.github.johnnycube.pock8s.domain.port.IdentityConsentStore
 import io.github.johnnycube.pock8s.domain.port.IdentityRepository
 import io.github.johnnycube.pock8s.domain.port.KubeconfigReader
+import io.github.johnnycube.pock8s.domain.port.LocalNetworkAccess
 import io.github.johnnycube.pock8s.domain.port.NavigationStateStore
 import io.github.johnnycube.pock8s.domain.port.OidcLogin
 import io.github.johnnycube.pock8s.domain.port.SecurityLog
@@ -90,6 +92,7 @@ import io.github.johnnycube.pock8s.domain.usecase.cluster.ProbeServer
 import io.github.johnnycube.pock8s.domain.usecase.cluster.Reauthenticate
 import io.github.johnnycube.pock8s.domain.usecase.cluster.RemoveCluster
 import io.github.johnnycube.pock8s.domain.usecase.cluster.RenameCluster
+import io.github.johnnycube.pock8s.domain.usecase.cluster.RequestLocalNetworkAccess
 import io.github.johnnycube.pock8s.domain.usecase.lock.LockApp
 import io.github.johnnycube.pock8s.domain.usecase.lock.UnlockApp
 import io.github.johnnycube.pock8s.domain.usecase.logs.FollowLogs
@@ -130,6 +133,7 @@ interface AppGraph {
     val paletteUseCases: PaletteUseCases
     val clustersUseCases: ClustersUseCases
     val kubeconfigPickers: AndroidKubeconfigPickers
+    val localNetworkAccess: AndroidLocalNetworkAccess
     val resourceListUseCases: ResourceListUseCases
     val detailUseCases: DetailUseCases
     val eventsUseCases: EventsUseCases
@@ -194,11 +198,20 @@ interface AppGraph {
         reauthenticate: Reauthenticate,
         removeCluster: RemoveCluster,
         observeVaultState: ObserveVaultState,
+        requestLocalNetworkAccess: RequestLocalNetworkAccess,
     ): ClustersUseCases = ClustersUseCases(
         observeClusters, previewKubeconfig, importKubeconfig, addCluster, probeServer, pinServerCa, acceptCaChange,
         observeClusterIdentity, grantServerConsent, loginIdentity, renameCluster, changeClusterSafety, reauthenticate,
-        removeCluster, observeVaultState,
+        removeCluster, observeVaultState, requestLocalNetworkAccess,
     )
+
+    /** Android 17's local network permission; app-scoped so an answer that arrives after a rotation finds its waiter. */
+    @Provides
+    @SingleIn(AppScope::class)
+    fun provideLocalNetworkAccess(application: Application): AndroidLocalNetworkAccess = AndroidLocalNetworkAccess(application)
+
+    @Binds
+    val AndroidLocalNetworkAccess.bindLocalNetworkAccess: LocalNetworkAccess
 
     /** The document picker and the QR scanner of the add flow; app-scoped so a result survives a rotation. */
     @Provides
@@ -212,7 +225,9 @@ interface AppGraph {
         saveListPrefs: SaveListPrefs,
         resolveDrill: ResolveDrill,
         switchNamespace: SwitchNamespace,
-    ): ResourceListUseCases = ResourceListUseCases(observeResourceList, observeListPrefs, saveListPrefs, resolveDrill, switchNamespace)
+        requestLocalNetworkAccess: RequestLocalNetworkAccess,
+    ): ResourceListUseCases =
+        ResourceListUseCases(observeResourceList, observeListPrefs, saveListPrefs, resolveDrill, switchNamespace, requestLocalNetworkAccess)
 
     @Provides
     fun provideDetailUseCases(
@@ -222,13 +237,18 @@ interface AppGraph {
         observeKinds: ObserveKinds,
         resolveDrill: ResolveDrill,
         switchNamespace: SwitchNamespace,
-    ): DetailUseCases = DetailUseCases(observeObject, observeEvents, getObjectYaml, observeKinds, resolveDrill, switchNamespace)
+        requestLocalNetworkAccess: RequestLocalNetworkAccess,
+    ): DetailUseCases = DetailUseCases(
+        observeObject, observeEvents, getObjectYaml, observeKinds, resolveDrill, switchNamespace, requestLocalNetworkAccess,
+    )
 
     @Provides
-    fun provideEventsUseCases(observeEvents: ObserveEvents): EventsUseCases = EventsUseCases(observeEvents)
+    fun provideEventsUseCases(observeEvents: ObserveEvents, requestLocalNetworkAccess: RequestLocalNetworkAccess): EventsUseCases =
+        EventsUseCases(observeEvents, requestLocalNetworkAccess)
 
     @Provides
-    fun provideLogsUseCases(followLogs: FollowLogs): LogsUseCases = LogsUseCases(followLogs)
+    fun provideLogsUseCases(followLogs: FollowLogs, requestLocalNetworkAccess: RequestLocalNetworkAccess): LogsUseCases =
+        LogsUseCases(followLogs, requestLocalNetworkAccess)
 
     @Provides
     @SingleIn(AppScope::class)

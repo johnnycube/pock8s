@@ -4,6 +4,8 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.johnnycube.pock8s.domain.model.ClusterId
+import io.github.johnnycube.pock8s.domain.model.FailureResolution
+import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.LogEntry
 import io.github.johnnycube.pock8s.domain.model.LogFailure
 import io.github.johnnycube.pock8s.domain.model.LogLimits
@@ -16,6 +18,7 @@ import io.github.johnnycube.pock8s.domain.model.LogSourceState
 import io.github.johnnycube.pock8s.domain.model.LogSourceStatus
 import io.github.johnnycube.pock8s.domain.model.LogTarget
 import io.github.johnnycube.pock8s.domain.model.LogsState
+import io.github.johnnycube.pock8s.domain.usecase.cluster.RequestLocalNetworkAccess
 import io.github.johnnycube.pock8s.domain.usecase.logs.FollowLogs
 import io.github.johnnycube.pock8s.navigation.FailurePrompt
 import io.github.johnnycube.pock8s.navigation.Navigator
@@ -40,6 +43,7 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
+import kotlinx.coroutines.launch
 
 data class LogsArgs(
     val cluster: ClusterId,
@@ -72,6 +76,7 @@ data class LogsArgs(
 class LogsViewModel(
     private val args: LogsArgs,
     private val followLogs: FollowLogs,
+    private val requestLocalNetworkAccess: RequestLocalNetworkAccess,
     private val navigator: Navigator,
     private val savedState: SavedStateHandle = SavedStateHandle(),
     private val limits: LogLimits = LogLimits(),
@@ -168,7 +173,16 @@ class LogsViewModel(
             LogsIntent.CloseSources -> updateView { it.copy(sourcesOpen = false) }
             LogsIntent.DismissNotice -> updateView { it.copy(notice = null) }
             LogsIntent.Retry -> attempts.update { it + 1 }
-            LogsIntent.Resolve -> state.value.resolvable?.let { Route.resolving(args.cluster, it) }?.let(navigator::drill)
+            LogsIntent.Resolve -> state.value.resolvable?.let(::resolve)
+        }
+    }
+
+    /** Local network access is asked in place; its renewal reopens the streams. Every other failure has its screen. */
+    private fun resolve(failure: KubeFailure) {
+        if (failure.resolution == FailureResolution.LOCAL_NETWORK) {
+            viewModelScope.launch { requestLocalNetworkAccess() }
+        } else {
+            Route.resolving(args.cluster, failure)?.let(navigator::drill)
         }
     }
 

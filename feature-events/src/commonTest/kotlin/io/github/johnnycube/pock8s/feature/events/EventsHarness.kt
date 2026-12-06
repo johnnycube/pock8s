@@ -8,9 +8,12 @@ import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.KubeEvent
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
+import io.github.johnnycube.pock8s.domain.testing.FakeClusterRepository
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterSessions
+import io.github.johnnycube.pock8s.domain.testing.FakeLocalNetworkAccess
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.TestTime
+import io.github.johnnycube.pock8s.domain.usecase.cluster.RequestLocalNetworkAccess
 import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveEvents
 import io.github.johnnycube.pock8s.navigation.DrillStack
 import io.github.johnnycube.pock8s.navigation.Navigator
@@ -56,6 +59,8 @@ class EventsHarness(val time: TestTime = TestTime()) {
     val sessions: FakeClusterSessions = FakeClusterSessions()
     val session = sessions.session(cluster)
     val navigator: RecordingNavigator = RecordingNavigator()
+    val localNetwork: FakeLocalNetworkAccess = FakeLocalNetworkAccess()
+    val clusters: FakeClusterRepository = FakeClusterRepository(listOf(Fixtures.cluster(id = "lab")))
 
     fun stream(scope: NamespaceScope = shop): MutableStateFlow<EventsState> = session.events.stream(scope)
 
@@ -64,7 +69,7 @@ class EventsHarness(val time: TestTime = TestTime()) {
         scope: NamespaceScope = shop,
         savedState: SavedStateHandle = SavedStateHandle(),
         viewModelScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
-    ): EventsViewModel = EventsUseCases(ObserveEvents(sessions, time)).viewModel(
+    ): EventsViewModel = EventsUseCases(ObserveEvents(sessions, time), RequestLocalNetworkAccess(localNetwork, sessions, clusters)).viewModel(
         args = EventsArgs(cluster, scope, clusterLabel = "LAB"),
         navigator = navigator,
         savedState = savedState,

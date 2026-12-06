@@ -48,6 +48,9 @@ sealed interface ServerTrustIntent {
     /** Accept a changed CA. Needs re-authentication. */
     data object AcceptChange : ServerTrustIntent
 
+    /** Allow local network access (Android 17): the system dialog or the app's settings, then the check again. */
+    data object GrantLocalNetwork : ServerTrustIntent
+
     data object Back : ServerTrustIntent
 
     data object DismissNotice : ServerTrustIntent

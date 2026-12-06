@@ -5,7 +5,9 @@ import androidx.lifecycle.viewModelScope
 import io.github.johnnycube.pock8s.domain.drill.DrillRules
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.DetailTab
+import io.github.johnnycube.pock8s.domain.model.FailureResolution
 import io.github.johnnycube.pock8s.domain.model.GroupKind
+import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.ListFilter
 import io.github.johnnycube.pock8s.domain.model.ListPrefs
 import io.github.johnnycube.pock8s.domain.model.ListQuery
@@ -28,6 +30,7 @@ import io.github.johnnycube.pock8s.domain.usecase.browse.ObserveListPrefs
 import io.github.johnnycube.pock8s.domain.usecase.browse.ResolveDrill
 import io.github.johnnycube.pock8s.domain.usecase.browse.SaveListPrefs
 import io.github.johnnycube.pock8s.domain.usecase.browse.SwitchNamespace
+import io.github.johnnycube.pock8s.domain.usecase.cluster.RequestLocalNetworkAccess
 import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveResourceList
 import io.github.johnnycube.pock8s.navigation.FailurePrompt
 import io.github.johnnycube.pock8s.navigation.Navigator
@@ -91,6 +94,7 @@ class ResourceListViewModel(
     private val saveListPrefs: SaveListPrefs,
     private val resolveDrill: ResolveDrill,
     private val switchNamespace: SwitchNamespace,
+    private val requestLocalNetworkAccess: RequestLocalNetworkAccess,
     private val navigator: Navigator,
     private val access: ActionAccess = ActionAccess.Unknown,
     clock: Clock = Clock.System,
@@ -177,8 +181,7 @@ class ResourceListViewModel(
             ListIntent.NameCopied -> ui.update { Ui(it.draft, null, ListMessage.NameCopied) }
             is ListIntent.HoldOrder -> hold.value = intent.held
             ListIntent.Retry -> retries.update { it + 1 }
-            ListIntent.Resolve -> (state.value.phase as? ListPhase.Failed)?.let { Route.resolving(args.cluster, it.failure) }
-                ?.let(navigator::drill)
+            ListIntent.Resolve -> (state.value.phase as? ListPhase.Failed)?.let { resolve(it.failure) }
             ListIntent.DismissMessage -> ui.update { Ui(it.draft, it.sheet, null) }
         }
     }
@@ -188,6 +191,15 @@ class ResourceListViewModel(
             is ListPhase.Failed -> prompt.failed(args.cluster, phase.failure)
             ListPhase.Ready -> prompt.recovered()
             else -> Unit
+        }
+    }
+
+    /** The login or server trust screen, or local network access in place; the list reconnects by itself after it. */
+    private fun resolve(failure: KubeFailure) {
+        if (failure.resolution == FailureResolution.LOCAL_NETWORK) {
+            viewModelScope.launch { requestLocalNetworkAccess() }
+        } else {
+            Route.resolving(args.cluster, failure)?.let(navigator::drill)
         }
     }
 

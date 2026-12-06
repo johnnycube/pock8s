@@ -4,7 +4,10 @@ import io.github.johnnycube.pock8s.domain.model.IdentityId
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.ListFilter
 import io.github.johnnycube.pock8s.domain.model.ListPrefs
+import io.github.johnnycube.pock8s.domain.model.LocalNetworkPermission
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
+import io.github.johnnycube.pock8s.domain.model.ServerOrigin
+import io.github.johnnycube.pock8s.domain.model.ServerScheme
 import io.github.johnnycube.pock8s.domain.model.SortKey
 import io.github.johnnycube.pock8s.domain.model.SortOrder
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotMatrix
@@ -102,6 +105,31 @@ class ResourceListScreenshotTest {
                 kindLabel = "widgets",
                 scope = ListFixtures.ready().scope,
                 phase = ListPhase.Failed(KubeFailure.LoginRequired(IdentityId("ada"))),
+            ),
+            withPane = false,
+        )
+    }
+
+    /**
+     * Android 17 without local network access, opening a homelab cluster: the explanation and "Grant access" first,
+     * the same after a denial, and "Open settings" once Android no longer shows its dialog.
+     */
+    @Test
+    fun localNetwork() = localNetwork("list-local-network", LocalNetworkPermission.NOT_ASKED)
+
+    @Test
+    fun localNetworkDenied() = localNetwork("list-local-network-denied", LocalNetworkPermission.DENIED)
+
+    @Test
+    fun localNetworkBlocked() = localNetwork("list-local-network-blocked", LocalNetworkPermission.DENIED_PERMANENTLY)
+
+    private fun localNetwork(name: String, permission: LocalNetworkPermission) = ScreenshotMatrix.capture(name) {
+        val lab = ServerOrigin(ServerScheme.HTTPS, "192.168.10.100", 6443)
+        ListFixtures.Screen(
+            ResourceListState(
+                kindLabel = "pods",
+                scope = ListFixtures.ready().scope,
+                phase = ListPhase.Failed(KubeFailure.LocalNetworkDenied(lab, permission)),
             ),
             withPane = false,
         )

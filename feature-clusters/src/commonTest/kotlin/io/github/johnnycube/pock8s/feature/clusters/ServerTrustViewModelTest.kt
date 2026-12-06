@@ -4,6 +4,7 @@ import io.github.johnnycube.pock8s.domain.guard.ReauthPurpose
 import io.github.johnnycube.pock8s.domain.model.CaFingerprint
 import io.github.johnnycube.pock8s.domain.model.ClusterConfig
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
+import io.github.johnnycube.pock8s.domain.model.LocalNetworkPermission
 import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.model.ProbeResult
 import io.github.johnnycube.pock8s.domain.model.TlsMode
@@ -122,4 +123,50 @@ class ServerTrustViewModelTest {
         assertNull(harness.stored().endpoint.pin)
         assertTrue(viewModel.state.value.cluster!!.insecure)
     }
+
+    private fun lanTest(permission: LocalNetworkPermission, block: suspend TestScope.(ClustersHarness, ServerTrustViewModel) -> Unit) =
+        runTest(UnconfinedTestDispatcher()) {
+            val harness = ClustersHarness()
+            harness.localNetwork.permission = permission
+            harness.clusters.save(Fixtures.cluster(endpoint = Fixtures.endpoint("https://192.168.10.100:6443")))
+            harness.probe.default = Outcome.Success(ProbeResult(first, "v1.33.2+k3s1"))
+            val viewModel = harness.trust(backgroundScope, lab)
+            backgroundScope.launch { viewModel.state.collect {} }
+            block(harness, viewModel)
+        }
+
+    @Test
+    fun `a LAN cluster on Android 17 explains first and probes only after access was granted`() =
+        lanTest(LocalNetworkPermission.NOT_ASKED) { harness, viewModel ->
+            val failure = assertIs<KubeFailure.LocalNetworkDenied>(assertIs<TrustPhase.Failed>(viewModel.state.value.phase).failure)
+            assertEquals(LocalNetworkPermission.NOT_ASKED, failure.permission)
+            assertEquals(0, harness.localNetwork.requests, "the system dialog waits for the tap")
+            assertTrue(harness.probe.probes.isEmpty())
+
+            viewModel.onIntent(ServerTrustIntent.GrantLocalNetwork)
+
+            assertEquals(1, harness.localNetwork.requests)
+            assertEquals(TrustVerdict.FIRST_USE, viewModel.verdict())
+        }
+
+    @Test
+    fun `a denial shows the next step and after dont ask again the settings`() =
+        lanTest(LocalNetworkPermission.NOT_ASKED) { harness, viewModel ->
+            harness.localNetwork.onRequest = LocalNetworkPermission.DENIED_PERMANENTLY
+            viewModel.onIntent(ServerTrustIntent.GrantLocalNetwork)
+            val failure = assertIs<KubeFailure.LocalNetworkDenied>(assertIs<TrustPhase.Failed>(viewModel.state.value.phase).failure)
+            assertEquals(LocalNetworkPermission.DENIED_PERMANENTLY, failure.permission)
+
+            viewModel.onIntent(ServerTrustIntent.GrantLocalNetwork)
+
+            assertEquals(1, harness.localNetwork.settingsOpened)
+            assertEquals(TrustVerdict.FIRST_USE, viewModel.verdict())
+        }
+
+    @Test
+    fun `below Android 17 a LAN cluster is probed without any prompt`() =
+        lanTest(LocalNetworkPermission.NOT_REQUIRED) { harness, viewModel ->
+            assertEquals(TrustVerdict.FIRST_USE, viewModel.verdict())
+            assertEquals(0, harness.localNetwork.requests + harness.localNetwork.settingsOpened)
+        }
 }

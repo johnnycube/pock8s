@@ -15,6 +15,7 @@ import io.github.johnnycube.pock8s.domain.usecase.cluster.ProbeServer
 import io.github.johnnycube.pock8s.domain.usecase.cluster.Reauthenticate
 import io.github.johnnycube.pock8s.domain.usecase.cluster.RemoveCluster
 import io.github.johnnycube.pock8s.domain.usecase.cluster.RenameCluster
+import io.github.johnnycube.pock8s.domain.usecase.cluster.RequestLocalNetworkAccess
 
 /**
  * The use cases behind adding, trusting, signing in to and configuring clusters (contracts, "Screens of v0.1": import
@@ -37,4 +38,5 @@ class ClustersUseCases(
     val reauthenticate: Reauthenticate,
     val removeCluster: RemoveCluster,
     val observeVaultState: ObserveVaultState,
+    val requestLocalNetworkAccess: RequestLocalNetworkAccess,
 )

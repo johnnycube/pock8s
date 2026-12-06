@@ -4,6 +4,7 @@ import io.github.johnnycube.pock8s.domain.model.AuthRef
 import io.github.johnnycube.pock8s.domain.model.CaFingerprint
 import io.github.johnnycube.pock8s.domain.model.IdentityId
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
+import io.github.johnnycube.pock8s.domain.model.LocalNetworkPermission
 import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.model.ProbeResult
 import io.github.johnnycube.pock8s.domain.model.SecurityEventKind
@@ -16,6 +17,7 @@ import io.github.johnnycube.pock8s.domain.testing.FakeClusterRepository
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterSessions
 import io.github.johnnycube.pock8s.domain.testing.FakeConnectionProbe
 import io.github.johnnycube.pock8s.domain.testing.FakeIdentityConsentStore
+import io.github.johnnycube.pock8s.domain.testing.FakeLocalNetworkAccess
 import io.github.johnnycube.pock8s.domain.testing.FakeSecurityLog
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.TestTime
@@ -33,7 +35,8 @@ private val other = CaFingerprint("bb".repeat(32))
 class ProbeServerTest {
     private val clusters = FakeClusterRepository()
     private val probe = FakeConnectionProbe()
-    private val check = ProbeServer(clusters, probe)
+    private val localNetwork = FakeLocalNetworkAccess()
+    private val check = ProbeServer(clusters, probe, CheckLocalNetwork(localNetwork))
 
     private suspend fun verdictFor(pin: CaFingerprint?, presented: Outcome<ProbeResult>): ServerCheck {
         val lab = Fixtures.cluster(endpoint = Fixtures.endpoint(tls = TlsMode.Verified(TrustRoots.System, pin = pin)))
@@ -68,6 +71,18 @@ class ProbeServerTest {
     @Test
     fun anAdapterThatReportsTheChangeAsAFailureIsAChangeAsWell() = runTest {
         assertEquals(TrustVerdict.CA_CHANGED, verdictFor(first, Outcome.Failure(KubeFailure.CaChanged(first, other))).verdict)
+    }
+
+    @Test
+    fun theFirstProbeOfALanClusterAsksForLocalNetworkAccessInsteadOfTimingOut() = runTest {
+        localNetwork.permission = LocalNetworkPermission.NOT_ASKED
+        val lab = Fixtures.cluster(endpoint = Fixtures.endpoint("https://172.30.0.11:6443"))
+        clusters.save(lab)
+        assertEquals(KubeFailure.LocalNetworkDenied(lab.endpoint.origin, LocalNetworkPermission.NOT_ASKED), check(lab.id).failureOrNull())
+        assertTrue(probe.probes.isEmpty())
+        localNetwork.permission = LocalNetworkPermission.GRANTED
+        probe.default = Outcome.Success(ProbeResult(first))
+        assertEquals(TrustVerdict.FIRST_USE, assertIs<Outcome.Success<ServerCheck>>(check(lab.id)).value.verdict)
     }
 
     @Test

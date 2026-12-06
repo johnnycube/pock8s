@@ -53,6 +53,7 @@ class ServerTrustViewModel(
             ServerTrustIntent.Check -> check()
             ServerTrustIntent.Pin -> pin()
             ServerTrustIntent.AcceptChange -> acceptChange()
+            ServerTrustIntent.GrantLocalNetwork -> grantLocalNetwork()
             ServerTrustIntent.Back -> if (!navigator.back()) navigator.navigate(Route.ClusterSettings(cluster))
             ServerTrustIntent.DismissNotice -> local.update { it.copy(notice = null) }
         }
@@ -66,6 +67,15 @@ class ServerTrustViewModel(
                 is Outcome.Failure -> TrustPhase.Failed(probed.failure)
             }
             local.update { it.copy(phase = phase, busy = false) }
+        }
+    }
+
+    private fun grantLocalNetwork() {
+        if ((local.value.phase as? TrustPhase.Failed)?.failure !is KubeFailure.LocalNetworkDenied || local.value.busy) return
+        local.update { it.copy(busy = true) }
+        viewModelScope.launch {
+            useCases.requestLocalNetworkAccess()
+            check()
         }
     }
 

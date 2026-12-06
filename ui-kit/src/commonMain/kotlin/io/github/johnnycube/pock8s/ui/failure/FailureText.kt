@@ -2,12 +2,16 @@ package io.github.johnnycube.pock8s.ui.failure
 
 import androidx.compose.runtime.Composable
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
+import io.github.johnnycube.pock8s.domain.model.LocalNetworkPermission
 import io.github.johnnycube.pock8s.ui.resources.Res
 import io.github.johnnycube.pock8s.ui.resources.failure_auth_cancelled
 import io.github.johnnycube.pock8s.ui.resources.failure_ca_changed
 import io.github.johnnycube.pock8s.ui.resources.failure_consent
 import io.github.johnnycube.pock8s.ui.resources.failure_credential_unsupported
 import io.github.johnnycube.pock8s.ui.resources.failure_forbidden
+import io.github.johnnycube.pock8s.ui.resources.failure_local_network
+import io.github.johnnycube.pock8s.ui.resources.failure_local_network_blocked
+import io.github.johnnycube.pock8s.ui.resources.failure_local_network_denied
 import io.github.johnnycube.pock8s.ui.resources.failure_login_required
 import io.github.johnnycube.pock8s.ui.resources.failure_not_found
 import io.github.johnnycube.pock8s.ui.resources.failure_server
@@ -36,6 +40,7 @@ fun failureText(failure: KubeFailure): String = when (failure) {
     is KubeFailure.NotFound -> stringResource(Res.string.failure_not_found)
     is KubeFailure.Unreachable -> stringResource(Res.string.failure_unreachable)
     KubeFailure.Timeout -> stringResource(Res.string.failure_timeout)
+    is KubeFailure.LocalNetworkDenied -> localNetworkText(failure)
     is KubeFailure.TlsUntrusted -> stringResource(Res.string.failure_tls)
     is KubeFailure.CaChanged -> stringResource(Res.string.failure_ca_changed)
     is KubeFailure.ConsentRequired -> stringResource(Res.string.failure_consent)
@@ -48,6 +53,21 @@ fun failureText(failure: KubeFailure): String = when (failure) {
     is KubeFailure.Unexpected,
     -> stringResource(Res.string.failure_unexpected, failure.toString())
 }
+
+/**
+ * The explanation the app shows before it asks for local network access, and after the user denied it: why it asks
+ * (homelab clusters live on the LAN), which host needs it, and, once Android no longer shows its dialog, where the user
+ * can still allow it. The host comes from the cluster's configuration, so the text goes through `UntrustedText`.
+ */
+@Composable
+fun localNetworkText(failure: KubeFailure.LocalNetworkDenied): String = stringResource(
+    when (failure.permission) {
+        LocalNetworkPermission.DENIED -> Res.string.failure_local_network_denied
+        LocalNetworkPermission.DENIED_PERMANENTLY -> Res.string.failure_local_network_blocked
+        else -> Res.string.failure_local_network
+    },
+    failure.server.host,
+)
 
 /**
  * What RBAC denied, as `list on pods in namespace shop`. Forbidden states and disabled actions show it, because the

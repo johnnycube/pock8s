@@ -8,6 +8,7 @@ import io.github.johnnycube.pock8s.domain.model.IdentitySession
 import io.github.johnnycube.pock8s.domain.model.ImportIssue
 import io.github.johnnycube.pock8s.domain.model.InsecureOptIn
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
+import io.github.johnnycube.pock8s.domain.model.LocalNetworkPermission
 import io.github.johnnycube.pock8s.domain.model.OidcIdentity
 import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.model.ProbeResult
@@ -109,6 +110,21 @@ object ClustersSamples {
     fun trustFirstUse(): ServerTrustState = trust(pin = null, presented = first)
 
     fun trustChanged(): ServerTrustState = trust(pin = first, presented = other)
+
+    /** A homelab cluster just added, on Android 17 without local network access: [permission] says how far the user got. */
+    fun trustLocalNetwork(permission: LocalNetworkPermission): ServerTrustState {
+        val harness = ClustersHarness(root = Route.Clusters)
+        val cluster = Fixtures.cluster(
+            id = "lab",
+            name = "homelab",
+            code = "LAB",
+            environment = Environment.LAB,
+            endpoint = Fixtures.endpoint("https://192.168.10.100:6443"),
+        )
+        harness.seed(cluster)
+        harness.localNetwork.permission = permission
+        return drive { scope -> harness.trust(scope, cluster.id).state to {} }
+    }
 
     fun loginConsent(): ClusterLoginState = login(allowed = false)
 

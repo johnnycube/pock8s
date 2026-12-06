@@ -214,6 +214,6 @@ sealed interface LogsIntent {
 
     data object Retry : LogsIntent
 
-    /** Opens the screen that resolves the failure shown ([LogsScreenState.resolvable]): the login or the server trust. */
+    /** Resolves the failure shown ([LogsScreenState.resolvable]): the login, the server trust, or local network access in place. */
     data object Resolve : LogsIntent
 }
