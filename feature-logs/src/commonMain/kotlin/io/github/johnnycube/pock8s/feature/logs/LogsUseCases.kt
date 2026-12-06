@@ -3,6 +3,7 @@ package io.github.johnnycube.pock8s.feature.logs
 import androidx.lifecycle.SavedStateHandle
 import io.github.johnnycube.pock8s.domain.model.LogLimits
 import io.github.johnnycube.pock8s.domain.usecase.logs.FollowLogs
+import io.github.johnnycube.pock8s.navigation.Navigator
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -12,9 +13,10 @@ import kotlinx.coroutines.SupervisorJob
 class LogsUseCases(val followLogs: FollowLogs) {
     fun viewModel(
         args: LogsArgs,
+        navigator: Navigator,
         savedState: SavedStateHandle = SavedStateHandle(),
         limits: LogLimits = LogLimits(),
         computation: CoroutineDispatcher = Dispatchers.Default,
         scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
-    ): LogsViewModel = LogsViewModel(args, followLogs, savedState, limits, computation, scope)
+    ): LogsViewModel = LogsViewModel(args, followLogs, navigator, savedState, limits, computation, scope)
 }

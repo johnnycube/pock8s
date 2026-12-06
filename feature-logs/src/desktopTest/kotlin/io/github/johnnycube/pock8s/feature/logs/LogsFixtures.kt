@@ -4,6 +4,7 @@ import androidx.compose.ui.test.DesktopComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import io.github.johnnycube.pock8s.domain.model.GroupKind
+import io.github.johnnycube.pock8s.domain.model.IdentityId
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.LogFailure
 import io.github.johnnycube.pock8s.domain.model.LogLine
@@ -223,6 +224,12 @@ internal object LogsFixtures {
     )
 
     fun connectionLost(): LogsScreenState = empty(LogPhase.Failed(LogFailure.ConnectionLost(KubeFailure.Timeout)), sources = emptyList())
+
+    /** The cluster's OIDC login expired: the screen offers the login, since a retry would fail the same way. */
+    fun loginRequired(): LogsScreenState = empty(
+        sources = singleSource(SourceCondition.FAILED, LogFailure.Other(KubeFailure.LoginRequired(IdentityId("ada")))),
+        target = container,
+    )
 
     fun failed(): LogsScreenState = empty(
         LogPhase.Failed(LogFailure.Other(KubeFailure.Server(500, "etcdserver: request timed out"))),

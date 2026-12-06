@@ -56,5 +56,8 @@ class LogsScreenshotTest {
     fun connectionLost() = capture("logs-connection-lost", LogsFixtures.connectionLost())
 
     @Test
+    fun loginRequired() = capture("logs-login-required", LogsFixtures.loginRequired())
+
+    @Test
     fun failed() = capture("logs-failed", LogsFixtures.failed())
 }

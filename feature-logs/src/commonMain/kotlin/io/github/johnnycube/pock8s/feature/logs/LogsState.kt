@@ -1,6 +1,7 @@
 package io.github.johnnycube.pock8s.feature.logs
 
 import androidx.compose.runtime.Immutable
+import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.LogFailure
 import io.github.johnnycube.pock8s.domain.model.LogLimits
 import io.github.johnnycube.pock8s.domain.model.LogLine
@@ -84,6 +85,15 @@ data class LogsScreenState(
     val failure: LogFailure?
         get() = (phase as? LogPhase.Failed)?.failure ?: sources.firstOrNull { it.followed && it.failure != null }?.failure
 
+    /**
+     * The failure on screen that only the user can resolve ([KubeFailure.resolution]): an expired login or a changed
+     * server certificate, of the follow itself or of a stream. A retry would fail the same way, so the screen offers
+     * the login or the server trust instead.
+     */
+    val resolvable: KubeFailure?
+        get() = (listOf((phase as? LogPhase.Failed)?.failure) + sources.filter { it.followed }.map { it.failure })
+            .firstNotNullOfOrNull { it?.kube?.takeIf { failure -> failure.resolution != null } }
+
     private fun contentOf(failure: LogFailure?): LogsContent = when (failure) {
         is LogFailure.Forbidden -> LogsContent.FORBIDDEN
         LogFailure.NoPreviousContainer -> LogsContent.NO_PREVIOUS
@@ -93,6 +103,15 @@ data class LogsScreenState(
         is LogFailure.Other, null -> LogsContent.FAILED
     }
 }
+
+/** The cluster's failure behind a log failure, where there is one. */
+internal val LogFailure.kube: KubeFailure?
+    get() = when (this) {
+        is LogFailure.Forbidden -> failure
+        is LogFailure.ConnectionLost -> cause
+        is LogFailure.Other -> failure
+        LogFailure.NoPreviousContainer, LogFailure.NotFound, is LogFailure.WaitingToStart -> null
+    }
 
 /** See [LogsScreenState.activity]. */
 enum class LogsActivity { LOADING, RECONNECTING }
@@ -194,4 +213,7 @@ sealed interface LogsIntent {
     data object DismissNotice : LogsIntent
 
     data object Retry : LogsIntent
+
+    /** Opens the screen that resolves the failure shown ([LogsScreenState.resolvable]): the login or the server trust. */
+    data object Resolve : LogsIntent
 }

@@ -75,6 +75,16 @@ class LogsScreenTest {
         }
     }
 
+    @Test
+    fun anExpiredLoginOffersTheLoginInsteadOfARetry() = uiTest(compactLight) {
+        val intents = mutableListOf<LogsIntent>()
+        setContent { Themed(compactLight) { LogsScreen(LogsFixtures.loginRequired(), onIntent = { intents += it }) } }
+
+        onNodeWithText("Log in").performClick()
+        onNodeWithText("Retry").assertDoesNotExist()
+        assertEquals(listOf<LogsIntent>(LogsIntent.Resolve), intents)
+    }
+
     /** Scrolling towards older lines by hand pauses follow; the pill counts new lines and follows again. */
     @Test
     fun scrollingUpPausesAndThePillFollowsAgain() = uiTest(compactLight) {

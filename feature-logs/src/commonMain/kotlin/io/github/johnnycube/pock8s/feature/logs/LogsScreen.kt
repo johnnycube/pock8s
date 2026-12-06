@@ -85,6 +85,7 @@ import io.github.johnnycube.pock8s.feature.logs.generated.wrap
 import io.github.johnnycube.pock8s.ui.activity.ActivityBar
 import io.github.johnnycube.pock8s.ui.activity.rememberActivityShown
 import io.github.johnnycube.pock8s.ui.chips.IconAction
+import io.github.johnnycube.pock8s.ui.failure.FailureAction
 import io.github.johnnycube.pock8s.ui.failure.failureText
 import io.github.johnnycube.pock8s.ui.failure.kubectl
 import io.github.johnnycube.pock8s.ui.failure.missingPermission
@@ -264,15 +265,24 @@ private fun FilterField(filter: String, setFilter: (String) -> Unit, modifier: M
     )
 }
 
+/** Retry under a stopped log, or the login or server trust when only the user can resolve it ([FailureAction]). */
+@Composable
+private fun BannerAction(failure: LogFailure?, onIntent: (LogsIntent) -> Unit) {
+    val kube = failure?.kube
+    if (kube?.resolution != null) {
+        FailureAction(kube, onRetry = { onIntent(LogsIntent.Retry) }, onResolve = { onIntent(LogsIntent.Resolve) })
+    } else {
+        TextButton(onClick = { onIntent(LogsIntent.Retry) }) { Text(stringResource(Res.string.retry)) }
+    }
+}
+
 /** Problems that leave the log readable: a stopped source, the cap, a refused pick. The log itself stays below. */
 @Composable
 private fun Banners(state: LogsScreenState, onIntent: (LogsIntent) -> Unit, pane: Boolean, horizontal: Dp) {
     val readable = state.content == LogsContent.LINES || state.content == LogsContent.FILTERED_EMPTY
     val phase = state.phase
     if (readable && phase is LogPhase.Failed) {
-        Banner(HealthState.FAILED, reasonText(phase.failure), horizontal) {
-            TextButton(onClick = { onIntent(LogsIntent.Retry) }) { Text(stringResource(Res.string.retry)) }
-        }
+        Banner(HealthState.FAILED, reasonText(phase.failure), horizontal) { BannerAction(phase.failure, onIntent) }
     }
     val failed = state.failed
     if (readable && failed.isNotEmpty()) {
@@ -283,9 +293,7 @@ private fun Banners(state: LogsScreenState, onIntent: (LogsIntent) -> Unit, pane
         } else {
             pluralStringResource(Res.plurals.banner_stopped_more, failed.size - 1, first.source.label, failed.size - 1, reason)
         }
-        Banner(HealthState.FAILED, text, horizontal) {
-            TextButton(onClick = { onIntent(LogsIntent.Retry) }) { Text(stringResource(Res.string.retry)) }
-        }
+        Banner(HealthState.FAILED, text, horizontal) { BannerAction(first.failure, onIntent) }
     }
     if (state.overCap > 0) {
         Banner(HealthState.SUSPENDED, stringResource(Res.string.banner_over_cap, state.followed, state.sources.size), horizontal) {
@@ -348,7 +356,14 @@ private fun Body(
             Headline(HealthState.PROGRESSING, stringResource(Res.string.waiting_title))
             val waiting = state.sources.firstOrNull { it.condition == SourceCondition.WAITING }
             val reason = (waiting?.failure as? LogFailure.WaitingToStart)?.reason
-            if (reason != null) UntrustedText(stringResource(Res.string.waiting_reason, reason), maxLength = MESSAGE_LENGTH)
+            if (reason != null) {
+                UntrustedText(
+                    stringResource(Res.string.waiting_reason, reason),
+                    maxLength = MESSAGE_LENGTH,
+                    maxLines = Int.MAX_VALUE,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
             Text(stringResource(Res.string.waiting_body), color = Pock8sTheme.colors.textMuted)
         }
         LogsContent.FORBIDDEN -> Block(horizontal) {
@@ -395,7 +410,12 @@ private fun Failure(health: HealthState, title: String, state: LogsScreenState, 
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        OutlinedButton(onClick = { onIntent(LogsIntent.Retry) }) { Text(stringResource(Res.string.retry)) }
+        val kube = state.failure?.kube
+        if (kube != null) {
+            FailureAction(kube, onRetry = { onIntent(LogsIntent.Retry) }, onResolve = { onIntent(LogsIntent.Resolve) })
+        } else {
+            OutlinedButton(onClick = { onIntent(LogsIntent.Retry) }) { Text(stringResource(Res.string.retry)) }
+        }
     }
 }
 

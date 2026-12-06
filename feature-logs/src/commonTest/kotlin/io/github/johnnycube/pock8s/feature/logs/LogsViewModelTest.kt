@@ -1,6 +1,7 @@
 package io.github.johnnycube.pock8s.feature.logs
 
 import androidx.lifecycle.SavedStateHandle
+import io.github.johnnycube.pock8s.domain.model.IdentityId
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.LogFailure
 import io.github.johnnycube.pock8s.domain.model.LogLimits
@@ -10,6 +11,7 @@ import io.github.johnnycube.pock8s.domain.model.LogSince
 import io.github.johnnycube.pock8s.domain.model.LogTarget
 import io.github.johnnycube.pock8s.feature.logs.LogsHarness.Companion.at
 import io.github.johnnycube.pock8s.feature.logs.LogsHarness.Companion.source
+import io.github.johnnycube.pock8s.navigation.Route
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -222,6 +224,26 @@ class LogsViewModelTest {
         port.latest(source()).fail(LogFailure.NoPreviousContainer)
         settle()
         assertEquals(LogsContent.NO_PREVIOUS, viewModel.state.value.content)
+    }
+
+    /** An expired login stops the stream; the screen opens the login once and offers it again after Back. */
+    @Test
+    fun aLoginThatExpiredOpensTheLoginOnceAndTheScreenOffersIt() = runTest(dispatcher) {
+        val viewModel = harness.viewModel(dispatcher)
+        show(viewModel)
+        val expired = KubeFailure.LoginRequired(IdentityId("ada"))
+        port.latest(source()).fail(LogFailure.Other(expired))
+        settle()
+
+        assertEquals(expired, viewModel.state.value.resolvable)
+        val login = Route.ClusterLogin(harness.cluster)
+        assertEquals(listOf<Route>(login), harness.navigator.drilled)
+
+        harness.navigator.back()
+        settle()
+        assertEquals(listOf<Route>(login), harness.navigator.drilled, "Back from the login does not bounce into it")
+        viewModel.onIntent(LogsIntent.Resolve)
+        assertEquals(listOf<Route>(login, login), harness.navigator.drilled)
     }
 
     /** The streams stop in the background and come back with the buffer, a marker and a fresh tail after the last line. */

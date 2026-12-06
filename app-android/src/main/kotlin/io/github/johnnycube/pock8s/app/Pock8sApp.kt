@@ -162,7 +162,8 @@ private fun RouteContent(route: Route, graph: AppGraph, shell: ShellViewModel, s
         }
         is Route.Logs -> {
             val logs = viewModel(key = "logs:$route") {
-                graph.logsUseCases.viewModel(LogsArgs.of(route, label ?: route.cluster.value), createSavedStateHandle())
+                val args = LogsArgs.of(route, label ?: route.cluster.value)
+                graph.logsUseCases.viewModel(args, shell.navigator, createSavedStateHandle())
             }
             LogsRoute(logs)
         }
