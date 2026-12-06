@@ -124,6 +124,46 @@ class DefaultClusterSessionsTest {
     }
 
     @Test
+    fun nothingOpensBetweenALockAndTheNextUnlock() = runTest {
+        add("a")
+        add("anon", auth = AuthRef.Anonymous)
+        sessions.open(ClusterId("a"))
+        val before = sessions.revisions.value
+
+        sessions.disposeAll()
+        assertTrue(sessions.live.value.isEmpty())
+        assertTrue(sessions.revisions.value.of(ClusterId("a")) != before.of(ClusterId("a")), "observers learn to open again")
+        // The vault is still unlocked here, as it is inside LockApp between closing the sessions and locking the vault.
+        assertEquals(Outcome.Failure(KubeFailure.VaultLocked), sessions.open(ClusterId("a")))
+        assertEquals(Outcome.Failure(KubeFailure.VaultLocked), sessions.open(ClusterId("anon")))
+        assertEquals(1, factory.created.size)
+
+        val locked = sessions.revisions.value
+        sessions.resume()
+        assertTrue(sessions.revisions.value.of(ClusterId("a")) != locked.of(ClusterId("a")))
+        assertIs<Outcome.Success<*>>(sessions.open(ClusterId("a")))
+        assertEquals(2, factory.created.size)
+    }
+
+    @Test
+    fun aRenewalClosesOnlyItsClustersAndMovesOnlyTheirRevisions() = runTest {
+        add("a")
+        add("b")
+        val a = (sessions.open(ClusterId("a")) as Outcome.Success).value
+        sessions.open(ClusterId("b"))
+        val before = sessions.revisions.value
+
+        sessions.renew(listOf(ClusterId("a")))
+
+        assertEquals(listOf(ClusterId("b")), sessions.live.value.map { it.clusterId })
+        assertTrue(factory.created.first { it === a }.closed)
+        assertTrue(sessions.revisions.value.of(ClusterId("a")) != before.of(ClusterId("a")))
+        assertEquals(before.of(ClusterId("b")), sessions.revisions.value.of(ClusterId("b")))
+        val reopened = (sessions.open(ClusterId("a")) as Outcome.Success).value
+        assertTrue(reopened !== a, "the gate runs again and the new session holds the new credentials")
+    }
+
+    @Test
     fun disposeAndDisposeAllCloseSessions() = runTest {
         add("a")
         add("b")

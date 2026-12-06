@@ -61,6 +61,7 @@ import io.github.johnnycube.pock8s.domain.port.NavigationStateStore
 import io.github.johnnycube.pock8s.domain.port.OidcLogin
 import io.github.johnnycube.pock8s.domain.port.SecurityLog
 import io.github.johnnycube.pock8s.domain.session.DefaultClusterSessions
+import io.github.johnnycube.pock8s.domain.session.PendingLogins
 import io.github.johnnycube.pock8s.domain.usecase.browse.ObserveBrowseContext
 import io.github.johnnycube.pock8s.domain.usecase.browse.ObserveHistory
 import io.github.johnnycube.pock8s.domain.usecase.browse.ObserveListPrefs
@@ -422,10 +423,20 @@ interface AppGraph {
         scope: CoroutineScope,
         clipboard: SensitiveClipboard,
         reauth: KeystoreReauthVerifier,
-    ): AppLock = AppLock(unlockApp, lockApp, vault.state, writeWindow, timeSource, scope, onLock = {
-        clipboard.clearIfOurs()
-        reauth.revokeAll()
-    })
+        pendingLogins: PendingLogins,
+    ): AppLock = AppLock(
+        unlockApp,
+        lockApp,
+        vault.state,
+        writeWindow,
+        timeSource,
+        scope,
+        onLock = {
+            clipboard.clearIfOurs()
+            reauth.revokeAll()
+        },
+        pendingLogins = pendingLogins.count,
+    )
 }
 
 /**

@@ -7,6 +7,7 @@ import io.github.johnnycube.pock8s.domain.model.IdentityId
 import io.github.johnnycube.pock8s.domain.model.IdentitySession
 import io.github.johnnycube.pock8s.domain.model.ImportIssue
 import io.github.johnnycube.pock8s.domain.model.InsecureOptIn
+import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.OidcIdentity
 import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.model.ProbeResult
@@ -113,6 +114,8 @@ object ClustersSamples {
 
     fun loginActive(): ClusterLoginState = login(allowed = true, session = IdentitySession.Active(null, account = "ada@example.com"))
 
+    fun loginInterrupted(): ClusterLoginState = login(allowed = true, loginResult = Outcome.Failure(KubeFailure.VaultLocked))
+
     fun settings(confirmRemove: Boolean = false): ClusterSettingsState {
         val oidc = FakeOidcLogin()
         oidc.sessionOf(identity.id).value = IdentitySession.Active(null, account = "ada@example.com")
@@ -156,16 +159,24 @@ object ClustersSamples {
         return drive { scope -> harness.trust(scope, cluster.id).state to {} }
     }
 
-    private fun login(allowed: Boolean, session: IdentitySession = IdentitySession.LoggedOut): ClusterLoginState {
+    private fun login(
+        allowed: Boolean,
+        session: IdentitySession = IdentitySession.LoggedOut,
+        loginResult: Outcome<Unit>? = null,
+    ): ClusterLoginState {
         val oidc = FakeOidcLogin()
         oidc.sessionOf(identity.id).value = session
+        loginResult?.let { oidc.loginResult = it }
         val harness = ClustersHarness(oidc, root = Route.Clusters)
         harness.seed(oidcCluster)
         harness.seed(Fixtures.cluster(id = "stg", name = "staging", code = "STG", auth = AuthRef.Oidc(identity.id)))
         harness.seed(identity)
         return drive { scope ->
             val viewModel = harness.login(scope, oidcCluster.id)
-            viewModel.state to { if (allowed) viewModel.onIntent(ClusterLoginIntent.AllowServer) }
+            viewModel.state to {
+                if (allowed) viewModel.onIntent(ClusterLoginIntent.AllowServer)
+                if (loginResult != null) viewModel.onIntent(ClusterLoginIntent.Login)
+            }
         }
     }
 }

@@ -22,8 +22,8 @@ import io.github.johnnycube.pock8s.domain.port.IdentityConsentStore
  * [AuthorizeSecuritySettings] like every other one: re-authentication, then an audit entry with both fingerprints.
  *
  * Once allowed it re-pins, moves the OIDC consent binding to the new CA (the user already trusts this server, so a
- * second consent prompt would only teach them to click through) and closes the session, so the next connection uses
- * the new pin. Same two-step protocol as [ChangeClusterSafety].
+ * second consent prompt would only teach them to click through) and renews the session, so the next connection uses
+ * the new pin and the cluster's screens reconnect by themselves. Same two-step protocol as [ChangeClusterSafety].
  */
 @Inject
 class AcceptCaChange(
@@ -46,7 +46,7 @@ class AcceptCaChange(
         if (auth is AuthRef.Oidc && consent.allowed(auth.identity).any { it.origin == config.endpoint.origin }) {
             consent.allow(auth.identity, ServerBinding(config.endpoint.origin, presented))
         }
-        sessions.dispose(id)
+        sessions.renew(listOf(id))
         return Outcome.Success(decision)
     }
 }

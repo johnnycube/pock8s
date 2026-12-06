@@ -13,6 +13,7 @@ import io.github.johnnycube.pock8s.domain.model.KubeEvent
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.model.NavTarget
 import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveEvents
+import io.github.johnnycube.pock8s.navigation.FailurePrompt
 import io.github.johnnycube.pock8s.navigation.Navigator
 import io.github.johnnycube.pock8s.navigation.Route
 import io.github.johnnycube.pock8s.ui.time.ageTicker
@@ -28,6 +29,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlin.time.Clock
@@ -62,14 +64,22 @@ class EventsViewModel(
     scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
 ) : ViewModel(scope) {
     private val retries = MutableStateFlow(0)
+    private val prompt = FailurePrompt(navigator)
     private val warningsOnly = MutableStateFlow(savedState.get<Boolean>(WARNINGS_KEY) ?: false)
     private val grouped = MutableStateFlow(savedState.get<Boolean>(GROUPED_KEY) ?: true)
 
     private val stream: Flow<EventsState> = retries.flatMapLatest { observeEvents(args.cluster, EventsQuery(args.scope)) }
 
+    /** A failure only the user can resolve opens the login or the server trust once ([FailurePrompt]). */
     private val core: Flow<EventsScreenState> = combine(stream, warningsOnly, grouped) { state, warnings, grouped ->
         build(state, warnings, grouped)
-    }.flowOn(computation)
+    }.flowOn(computation).onEach { core ->
+        when (val phase = core.phase) {
+            is EventsPhase.Failed -> prompt.failed(args.cluster, phase.failure)
+            EventsPhase.Ready -> prompt.recovered()
+            else -> Unit
+        }
+    }
 
     val state: StateFlow<EventsScreenState> = combine(core, ages) { core, now -> core.copy(now = now) }
         .stateIn(
@@ -90,6 +100,8 @@ class EventsViewModel(
             }
             is EventsIntent.OpenInvolved -> navigator.drill(Route.from(NavTarget.Detail(args.cluster, intent.ref, DetailTab.EVENTS)))
             EventsIntent.Retry -> retries.update { it + 1 }
+            EventsIntent.Resolve -> (state.value.phase as? EventsPhase.Failed)?.let { Route.resolving(args.cluster, it.failure) }
+                ?.let(navigator::drill)
         }
     }
 

@@ -11,6 +11,7 @@ import io.github.johnnycube.pock8s.domain.model.SecurityEventKind
 import io.github.johnnycube.pock8s.domain.model.ServerBinding
 import io.github.johnnycube.pock8s.domain.model.TlsMode
 import io.github.johnnycube.pock8s.domain.port.ClusterRepository
+import io.github.johnnycube.pock8s.domain.port.ClusterSessions
 import io.github.johnnycube.pock8s.domain.port.IdentityConsentStore
 import io.github.johnnycube.pock8s.domain.port.SecurityLog
 import kotlin.time.Clock
@@ -21,7 +22,7 @@ import kotlin.time.Clock
  * fails with [KubeFailure.CaChanged] and the screen moves to [AcceptCaChange].
  *
  * Like the session gate's pinning, it binds an OIDC consent for this server to the CA, so a later server with another CA
- * needs consent again.
+ * needs consent again. The cluster is renewed, so its screens connect with the new pin without a retry.
  */
 @Inject
 class PinServerCa(
@@ -29,6 +30,7 @@ class PinServerCa(
     private val consent: IdentityConsentStore,
     private val clock: Clock,
     private val log: SecurityLog,
+    private val sessions: ClusterSessions,
 ) {
     suspend operator fun invoke(id: ClusterId, fingerprint: CaFingerprint): Outcome<Unit> {
         val config = clusters.find(id) ?: return Outcome.Failure(KubeFailure.UnknownCluster(id))
@@ -42,6 +44,7 @@ class PinServerCa(
             consent.allow(auth.identity, ServerBinding(config.endpoint.origin, fingerprint))
         }
         log.record(SecurityEvent(clock.now(), SecurityEventKind.CA_PINNED, id, "${fingerprint.display} (confirmed)"))
+        sessions.renew(listOf(id))
         return Outcome.Success(Unit)
     }
 }

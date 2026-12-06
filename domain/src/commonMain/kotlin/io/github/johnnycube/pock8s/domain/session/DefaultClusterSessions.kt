@@ -13,6 +13,7 @@ import io.github.johnnycube.pock8s.domain.model.SecurityEventKind
 import io.github.johnnycube.pock8s.domain.model.ServerBinding
 import io.github.johnnycube.pock8s.domain.model.SessionLru
 import io.github.johnnycube.pock8s.domain.model.SessionPolicy
+import io.github.johnnycube.pock8s.domain.model.SessionRevisions
 import io.github.johnnycube.pock8s.domain.model.TlsMode
 import io.github.johnnycube.pock8s.domain.model.VaultState
 import io.github.johnnycube.pock8s.domain.port.ClusterRepository
@@ -28,6 +29,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlin.coroutines.cancellation.CancellationException
@@ -38,6 +40,8 @@ import kotlin.time.TimeSource
  * The domain's [ClusterSessions]: LRU of live sessions with idle eviction, and the gate every session passes before
  * any credential is used. The gate lives here, not in the shell, so no path can open a session that skips it:
  *
+ * 0. nothing opens between a lock ([disposeAll]) and the next unlock ([resume]): observers reopen what a lock closed
+ *    as soon as they may, and the lock closes the sessions before it locks the vault,
  * 1. the cluster exists and its credential type is supported in this version,
  * 2. the vault is unlocked when the cluster sends credentials,
  * 3. an OIDC identity has this server on its allow-list (owner decision: consent per new server),
@@ -63,13 +67,18 @@ class DefaultClusterSessions(
     private val mutex = Mutex()
     private val sessions = mutableMapOf<ClusterId, ManagedClusterSession>()
     private var lru = SessionLru()
+    private var suspended = false
 
     private val mutableLive = MutableStateFlow<List<ClusterSession>>(emptyList())
     private val mutableCurrent = MutableStateFlow<ClusterSession?>(null)
     override val live: StateFlow<List<ClusterSession>> = mutableLive.asStateFlow()
     override val current: StateFlow<ClusterSession?> = mutableCurrent.asStateFlow()
 
+    private val mutableRevisions = MutableStateFlow(SessionRevisions())
+    override val revisions: StateFlow<SessionRevisions> = mutableRevisions.asStateFlow()
+
     override suspend fun open(id: ClusterId): Outcome<ClusterSession> = mutex.withLock {
+        if (suspended) return@withLock Outcome.Failure(KubeFailure.VaultLocked)
         val now = timeSource.markNow()
         close(lru.evictions(policy, now).filter { it != id })
         sessions[id]?.let { existing ->
@@ -103,10 +112,28 @@ class DefaultClusterSessions(
         }
     }
 
+    /** The revisions move before the sessions close, so an observer that sees its session gone knows why. */
+    override suspend fun renew(ids: Collection<ClusterId>) {
+        mutex.withLock {
+            mutableRevisions.update { it.renewed(ids) }
+            close(ids)
+            publish()
+        }
+    }
+
     override suspend fun disposeAll() {
         mutex.withLock {
+            suspended = true
+            mutableRevisions.update { it.renewedAll() }
             close(lru.ids + sessions.keys)
             publish()
+        }
+    }
+
+    override suspend fun resume() {
+        mutex.withLock {
+            suspended = false
+            mutableRevisions.update { it.renewedAll() }
         }
     }
 

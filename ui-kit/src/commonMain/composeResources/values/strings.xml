@@ -68,4 +68,9 @@
     <string name="failure_unknown_kind">The cluster does not serve %1$s.</string>
     <string name="failure_session_closed">The cluster session was closed.</string>
     <string name="failure_unexpected">Unexpected failure: %1$s</string>
+
+    <!-- Failure actions: the button under a failure, the screen that resolves it or a retry. -->
+    <string name="failure_action_retry">Retry</string>
+    <string name="failure_action_log_in">Log in</string>
+    <string name="failure_action_review_server">Review server</string>
 </resources>

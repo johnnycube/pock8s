@@ -105,7 +105,7 @@ class ChangeClusterSafetyTest {
             required.purpose.changes.map { it::class }.toSet(),
         )
         change(lab.id, custom, verifier.issue(required.purpose))
-        assertEquals(listOf(lab.id), sessions.disposed)
+        assertEquals(listOf(lab.id), sessions.renewed)
     }
 
     @Test
@@ -139,7 +139,7 @@ class AcceptCaChangeTest {
         assertIs<SettingsDecision.Allowed>((accept(cluster.id, newPin, verifier.issue(required.purpose)) as Outcome.Success).value)
         assertEquals(newPin, clusters[cluster.id]?.endpoint?.pin)
         assertEquals(setOf(ServerBinding(cluster.endpoint.origin, newPin)), consent.allowed(identity))
-        assertEquals(listOf(cluster.id), sessions.disposed)
+        assertEquals(listOf(cluster.id), sessions.renewed)
         assertEquals<List<Pair<ClusterId, SecuritySettingChange>>>(
             listOf(cluster.id to SecuritySettingChange.PinChange(pin.sha256Hex, newPin.sha256Hex)),
             audit.entries,

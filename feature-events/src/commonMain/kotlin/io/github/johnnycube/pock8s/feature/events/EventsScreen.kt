@@ -13,7 +13,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -68,11 +67,9 @@ import io.github.johnnycube.pock8s.feature.events.generated.unreachable_banner
 import io.github.johnnycube.pock8s.feature.events.generated.unreachable_title
 import io.github.johnnycube.pock8s.feature.events.generated.warnings_only
 import io.github.johnnycube.pock8s.ui.activity.ActivityBar
-import io.github.johnnycube.pock8s.ui.activity.ButtonProgress
-import io.github.johnnycube.pock8s.ui.activity.keptWhileBusy
-import io.github.johnnycube.pock8s.ui.activity.outlineKeptWhileBusy
 import io.github.johnnycube.pock8s.ui.activity.rememberActivityShown
 import io.github.johnnycube.pock8s.ui.activity.rememberRetryHold
+import io.github.johnnycube.pock8s.ui.failure.FailureAction
 import io.github.johnnycube.pock8s.ui.failure.failureText
 import io.github.johnnycube.pock8s.ui.failure.kubectl
 import io.github.johnnycube.pock8s.ui.failure.missingPermission
@@ -124,6 +121,7 @@ fun EventsScreen(
         retryHold.hold(state.phase)
         onIntent(EventsIntent.Retry)
     }
+    val resolve: () -> Unit = { onIntent(EventsIntent.Resolve) }
     Column(modifier.fillMaxSize()) {
         Header(state, onIntent, horizontal)
         val phase = state.phase
@@ -145,7 +143,7 @@ fun EventsScreen(
         ActivityBar(activity != null, if (describedBelow) null else description, shown = shown)
         HorizontalDivider()
         when {
-            held != null -> Failure(held, retry, retrying = true, horizontal)
+            held != null -> Failure(held, retry, resolve, retrying = true, horizontal)
             stale != null -> StaleEvents(stale, table, horizontal, description.orEmpty())
             else -> when (state.content) {
                 EventsContent.Rows -> Rows(state, onIntent, listState, table, horizontal)
@@ -167,7 +165,7 @@ fun EventsScreen(
                         OutlinedButton(onClick = { onCopy(failure.kubectl()) }) { Text(stringResource(Res.string.copy_command)) }
                     }
                 }
-                EventsContent.UnreachableNoData, EventsContent.Failed -> Failure(phase, retry, retrying = false, horizontal)
+                EventsContent.UnreachableNoData, EventsContent.Failed -> Failure(phase, retry, resolve, retrying = false, horizontal)
             }
         }
     }
@@ -175,10 +173,12 @@ fun EventsScreen(
 
 /** The failure blocks a Retry can leave; [retrying] keeps one in place, its button busy, while the retry runs. */
 @Composable
-private fun Failure(phase: EventsPhase, retry: () -> Unit, retrying: Boolean, horizontal: Dp) {
+private fun Failure(phase: EventsPhase, retry: () -> Unit, resolve: () -> Unit, retrying: Boolean, horizontal: Dp) {
     when (phase) {
-        is EventsPhase.Unreachable -> Failure(stringResource(Res.string.unreachable_title), phase.cause, retry, retrying, horizontal)
-        is EventsPhase.Failed -> Failure(stringResource(Res.string.failed_title), phase.failure, retry, retrying, horizontal)
+        is EventsPhase.Unreachable -> {
+            Failure(stringResource(Res.string.unreachable_title), phase.cause, retry, resolve, retrying, horizontal)
+        }
+        is EventsPhase.Failed -> Failure(stringResource(Res.string.failed_title), phase.failure, retry, resolve, retrying, horizontal)
         else -> Unit
     }
 }
@@ -233,7 +233,14 @@ private fun Message(text: String, horizontal: Dp) {
 }
 
 @Composable
-private fun Failure(title: String, failure: KubeFailure, retry: () -> Unit, retrying: Boolean, horizontal: Dp) {
+private fun Failure(
+    title: String,
+    failure: KubeFailure,
+    retry: () -> Unit,
+    resolve: () -> Unit,
+    retrying: Boolean,
+    horizontal: Dp,
+) {
     Column(Modifier.padding(horizontal = horizontal, vertical = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Headline(HealthState.FAILED, title)
         UntrustedText(
@@ -243,12 +250,7 @@ private fun Failure(title: String, failure: KubeFailure, retry: () -> Unit, retr
             maxLines = Int.MAX_VALUE,
             overflow = TextOverflow.Ellipsis,
         )
-        OutlinedButton(
-            onClick = retry,
-            enabled = !retrying,
-            colors = ButtonDefaults.outlinedButtonColors().keptWhileBusy(retrying),
-            border = outlineKeptWhileBusy(enabled = true, busy = retrying),
-        ) { ButtonProgress(retrying) { Text(stringResource(Res.string.retry)) } }
+        FailureAction(failure, onRetry = retry, onResolve = resolve, retrying = retrying)
     }
 }
 

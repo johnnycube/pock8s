@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -32,6 +33,11 @@ import kotlinx.coroutines.launch
  * The login opens the authorization URL in Custom Tabs through the login adapter and waits for the loopback redirect;
  * the user can cancel the wait. Consent names the identity (issuer and account) and the server before any token is sent
  * to it; the session gate refuses the server until it is granted.
+ *
+ * Cluster screens open this one when they need a login or a consent. Once the identity is logged in and the server
+ * allowed, it returns to that screen, which reconnects by itself (the use cases renew the cluster's session). A login
+ * that a lock interrupted (the tokens arrived after the vault locked) says so after the unlock and offers the login
+ * again, instead of a "vault locked" failure that no longer applies.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class ClusterLoginViewModel(
@@ -44,6 +50,7 @@ class ClusterLoginViewModel(
         val phase: LoginPhase = LoginPhase.Idle,
         val lastFailure: KubeFailure? = null,
         val consentBusy: Boolean = false,
+        val interrupted: Boolean = false,
     )
 
     private val local = MutableStateFlow(Local())
@@ -65,6 +72,7 @@ class ClusterLoginViewModel(
             // A session that became active since the failure answers it.
             lastFailure = local.lastFailure.takeIf { identity?.session !is IdentitySession.Active },
             consentBusy = local.consentBusy,
+            interrupted = local.interrupted,
         )
     }.stateIn(scope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), ClusterLoginState())
 
@@ -87,13 +95,19 @@ class ClusterLoginViewModel(
     private fun startLogin() {
         if (login?.isActive == true) return
         val identity = state.value.identity?.identity?.id ?: return
-        local.update { it.copy(phase = LoginPhase.Waiting, lastFailure = null) }
+        local.update { it.copy(phase = LoginPhase.Waiting, lastFailure = null, interrupted = false) }
         login = viewModelScope.launch {
             val outcome = useCases.loginIdentity(identity)
+            val failure = (outcome as? Outcome.Failure)?.failure
+            val interrupted = failure == KubeFailure.VaultLocked
             local.update {
-                val failure = (outcome as? Outcome.Failure)?.failure?.takeIf { failure -> failure != KubeFailure.AuthenticationCancelled }
-                it.copy(phase = LoginPhase.Idle, lastFailure = failure)
+                it.copy(
+                    phase = LoginPhase.Idle,
+                    lastFailure = failure.takeUnless { interrupted || failure == KubeFailure.AuthenticationCancelled },
+                    interrupted = interrupted,
+                )
             }
+            if (outcome is Outcome.Success) returnToCaller()
         }
     }
 
@@ -104,7 +118,15 @@ class ClusterLoginViewModel(
             val outcome = useCases.grantServerConsent(cluster)
             local.update { it.copy(consentBusy = false, lastFailure = (outcome as? Outcome.Failure)?.failure) }
             revision.update { it + 1 }
+            val loggedIn = useCases.observeClusterIdentity(cluster).first()?.session is IdentitySession.Active
+            if (outcome is Outcome.Success && loggedIn) returnToCaller()
         }
+    }
+
+    /** Back to the screen that needed the login, if this screen is still the one on top. */
+    private fun returnToCaller() {
+        if (navigator.stack.value.top != Route.ClusterLogin(cluster)) return
+        if (!navigator.back()) navigator.navigate(Route.ClusterSettings(cluster))
     }
 
     private companion object {

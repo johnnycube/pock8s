@@ -26,6 +26,7 @@ import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.Outcome
+import io.github.johnnycube.pock8s.domain.model.SessionRevisions
 import io.github.johnnycube.pock8s.domain.port.ClusterSession
 import io.github.johnnycube.pock8s.domain.port.ClusterSessions
 import io.github.johnnycube.pock8s.domain.rbac.AccessIdentity
@@ -166,12 +167,17 @@ class ClusterPortsTest {
         val sessions = object : ClusterSessions {
             override val live: StateFlow<List<ClusterSession>> = MutableStateFlow(listOf(session))
             override val current: StateFlow<ClusterSession?> = MutableStateFlow(session)
+            override val revisions: StateFlow<SessionRevisions> = MutableStateFlow(SessionRevisions())
 
             override suspend fun open(id: ClusterId): Outcome<ClusterSession> = Outcome.Success(session)
 
             override suspend fun dispose(id: ClusterId) = Unit
 
+            override suspend fun renew(ids: Collection<ClusterId>) = Unit
+
             override suspend fun disposeAll() = Unit
+
+            override suspend fun resume() = Unit
         }
         val kinds = ObserveKinds(sessions)(cluster, NamespaceScope.Named("team-a")).first { it is KindsState.Ready } as KindsState.Ready
         assertEquals(listOf("pods", "events"), kinds.listable.map { it.plural })

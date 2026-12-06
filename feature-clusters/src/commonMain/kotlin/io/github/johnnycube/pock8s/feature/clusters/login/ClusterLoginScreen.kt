@@ -38,6 +38,7 @@ import io.github.johnnycube.pock8s.feature.clusters.resources.login_no_oidc
 import io.github.johnnycube.pock8s.feature.clusters.resources.login_server
 import io.github.johnnycube.pock8s.feature.clusters.resources.login_status_in
 import io.github.johnnycube.pock8s.feature.clusters.resources.login_status_in_as
+import io.github.johnnycube.pock8s.feature.clusters.resources.login_status_interrupted
 import io.github.johnnycube.pock8s.feature.clusters.resources.login_status_rejected
 import io.github.johnnycube.pock8s.feature.clusters.resources.login_status_required
 import io.github.johnnycube.pock8s.feature.clusters.resources.login_title
@@ -189,6 +190,9 @@ internal fun StatusLine(status: IdentityStatus) {
             }
             IdentityStatus.LoginRequired -> IconLine(Pock8sIcons.Lock, colors.status(HealthState.WARNING)) {
                 Text(stringResource(Res.string.login_status_required), style = MaterialTheme.typography.bodyLarge)
+            }
+            IdentityStatus.Interrupted -> IconLine(Pock8sIcons.Lock, colors.status(HealthState.WARNING)) {
+                Text(stringResource(Res.string.login_status_interrupted), style = MaterialTheme.typography.bodyLarge)
             }
             is IdentityStatus.Rejected -> IconLine(Pock8sIcons.Blocked, colors.status(HealthState.FAILED)) {
                 Text(
