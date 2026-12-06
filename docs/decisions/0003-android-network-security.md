@@ -112,6 +112,12 @@ How pock8s handles it:
   without a retry.
 - Tests: `adb shell pm grant|revoke io.github.johnnycube.pock8s android.permission.ACCESS_LOCAL_NETWORK`
   switches the state on an emulator; `pm clear-permission-flags ... user-fixed` resets "don't ask again".
+- Seen on the API 37 emulator (Google APIs image): without the permission a TCP connect from the app's uid to
+  `10.0.2.2` times out while the shell's succeeds, and loopback is reached. The system dialog uses the Nearby devices
+  wording ("find, connect to, and determine the relative position of nearby devices"), and the app settings list the
+  permission under "Nearby devices"; the app's own explanation is what names the LAN. The second denial sets
+  `USER_FIXED`, which the app reports as permanent and answers with "Open settings". A grant takes effect for the
+  app's running process (a `run-as` shell without a running app process stayed blocked); a revoke kills the process.
 
 ## Window protection
 
