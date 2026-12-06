@@ -78,6 +78,7 @@ import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
 import io.github.johnnycube.pock8s.ui.status.StatusBadge
 import io.github.johnnycube.pock8s.ui.status.StatusGlyph
 import io.github.johnnycube.pock8s.ui.status.statusWord
+import io.github.johnnycube.pock8s.ui.text.ExpandableUntrustedText
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import io.github.johnnycube.pock8s.ui.time.formatAge
@@ -317,13 +318,11 @@ private fun TwoLineRow(row: EventRow, now: Instant, modifier: Modifier, horizont
                 Text(lastSeen(row, now), style = MaterialTheme.typography.labelMedium, color = Pock8sTheme.colors.textMuted)
             }
             UntrustedText(row.involved.label, style = MaterialTheme.typography.bodySmall, color = Pock8sTheme.colors.accent)
-            UntrustedText(
+            ExpandableUntrustedText(
                 row.message,
+                collapsedLines = 2,
                 style = MaterialTheme.typography.bodySmall,
-                allowLineBreaks = true,
-                maxLines = 2,
                 maxLength = MESSAGE_LENGTH,
-                overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -366,14 +365,12 @@ private fun TableRow(row: EventRow, now: Instant, modifier: Modifier, horizontal
             textAlign = TextAlign.End,
         )
         Text(lastSeen(row, now), Modifier.width(SeenWidth), style = style, color = Pock8sTheme.colors.textMuted)
-        UntrustedText(
+        ExpandableUntrustedText(
             row.message,
-            Modifier.weight(2.4f),
+            collapsedLines = 2,
+            modifier = Modifier.weight(2.4f),
             style = MaterialTheme.typography.bodySmall,
-            allowLineBreaks = true,
-            maxLines = 2,
             maxLength = MESSAGE_LENGTH,
-            overflow = TextOverflow.Ellipsis,
         )
     }
 }

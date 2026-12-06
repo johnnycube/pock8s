@@ -146,6 +146,7 @@ import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
 import io.github.johnnycube.pock8s.ui.status.StatusBadge
 import io.github.johnnycube.pock8s.ui.status.StatusGlyph
 import io.github.johnnycube.pock8s.ui.status.statusWord
+import io.github.johnnycube.pock8s.ui.text.ExpandableUntrustedText
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import io.github.johnnycube.pock8s.ui.time.formatAge
@@ -519,14 +520,12 @@ private fun KeyValue(key: String, value: String) {
         if (hidden) {
             HiddenValue(null, Modifier.weight(0.55f))
         } else {
-            UntrustedText(
+            ExpandableUntrustedText(
                 value,
-                Modifier.weight(0.55f),
+                collapsedLines = 4,
+                modifier = Modifier.weight(0.55f),
                 style = MaterialTheme.typography.bodySmall,
-                allowLineBreaks = true,
-                maxLines = 4,
                 maxLength = MESSAGE_LENGTH,
-                overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -585,14 +584,12 @@ private fun ConditionRow(condition: ConditionModel) {
                 condition.reason?.let { UntrustedText(it, style = MaterialTheme.typography.bodyMedium) }
             }
             condition.message?.takeIf { it.isNotBlank() }?.let {
-                UntrustedText(
+                ExpandableUntrustedText(
                     it,
+                    collapsedLines = 4,
                     style = MaterialTheme.typography.bodySmall,
                     color = Pock8sTheme.colors.textMuted,
-                    allowLineBreaks = true,
-                    maxLines = 4,
                     maxLength = MESSAGE_LENGTH,
-                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
@@ -620,19 +617,17 @@ private fun TreeRow(line: TreeLine, collapsed: Boolean, toggle: (String) -> Unit
                 color = Pock8sTheme.colors.textMuted,
             )
             is TreeValue.Hidden -> HiddenValue(value.length)
-            is TreeValue.Scalar -> UntrustedText(
+            is TreeValue.Scalar -> ExpandableUntrustedText(
                 value.text,
-                Modifier.weight(1f),
+                collapsedLines = 6,
+                modifier = Modifier.weight(1f),
                 style = mono,
                 color = when (value.kind) {
                     ScalarKind.TEXT -> Pock8sTheme.colors.text
                     ScalarKind.NUMBER -> Pock8sTheme.colors.textMuted
                     ScalarKind.BOOLEAN, ScalarKind.NULL -> Pock8sTheme.colors.status(HealthState.FAILED)
                 },
-                allowLineBreaks = true,
-                maxLines = 6,
                 maxLength = MESSAGE_LENGTH,
-                overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -828,13 +823,11 @@ private fun EventGroupRow(group: EventGroupModel, now: Instant) {
                     )
                 }
             }
-            UntrustedText(
+            ExpandableUntrustedText(
                 group.message,
+                collapsedLines = 3,
                 style = MaterialTheme.typography.bodySmall,
-                allowLineBreaks = true,
-                maxLines = 3,
                 maxLength = MESSAGE_LENGTH,
-                overflow = TextOverflow.Ellipsis,
             )
         }
     }

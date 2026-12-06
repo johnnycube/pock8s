@@ -92,6 +92,9 @@ The detail of an object has these tabs:
   about an hour.
 - **YAML:** see below.
 
+Long texts from the cluster, such as a condition message, an event or an annotation, show their first lines. When a
+text is cut off, **Show all** below it opens the whole text in place, and **Show less** folds it again.
+
 Secret values are never shown in the overview: they read "hidden" with their length.
 
 If the object is deleted while you look at it, the detail says so and keeps the last known state.

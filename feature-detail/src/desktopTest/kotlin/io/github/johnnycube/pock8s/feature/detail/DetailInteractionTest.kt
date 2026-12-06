@@ -32,6 +32,7 @@ import io.github.johnnycube.pock8s.feature.detail.yaml.yamlLineTag
 import io.github.johnnycube.pock8s.ui.activity.ACTIVITY_BAR_TAG
 import io.github.johnnycube.pock8s.ui.activity.BUTTON_PROGRESS_TAG
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotSize
+import io.github.johnnycube.pock8s.ui.text.EXPANDABLE_TEXT_TAG
 import io.github.johnnycube.pock8s.ui.testing.Themed
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -41,6 +42,19 @@ import kotlin.test.assertTrue
 class DetailInteractionTest {
     private fun stateContains(text: String) = SemanticsMatcher("stateDescription contains '$text'") {
         it.config.getOrNull(SemanticsProperties.StateDescription)?.contains(text) == true
+    }
+
+    /** A controller message longer than its row folds to four lines and opens in full with "Show all". */
+    @Test
+    fun aLongConditionMessageOpensInFull() = uiTest(compactLight) {
+        setContent { Themed(compactLight) { DetailFixtures.Screen(DetailFixtures.longConditionOverview(), ScreenshotSize.COMPACT) } }
+
+        val message = onNode(hasText(DetailFixtures.LONG_CONDITION_MESSAGE) and hasTestTag(EXPANDABLE_TEXT_TAG))
+        val folded = message.fetchSemanticsNode().layoutInfo.height
+        onNodeWithText("Show all").performClick()
+        waitForIdle()
+        assertTrue(message.fetchSemanticsNode().layoutInfo.height > folded, "the message did not open")
+        onNodeWithText("Show less").assertIsDisplayed()
     }
 
     /** Product rule: forbidden actions stay visible and disabled, and say why. */

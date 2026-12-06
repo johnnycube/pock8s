@@ -10,6 +10,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -54,9 +55,10 @@ fun UntrustedText(
     allowLineBreaks: Boolean = false,
     highlights: List<IntRange> = emptyList(),
     highlight: Regex? = null,
+    onTextLayout: (TextLayoutResult) -> Unit = {},
 ) {
     val untrusted = remember(value, maxLength, allowLineBreaks) { UntrustedString.of(value, maxLength, allowLineBreaks) }
-    UntrustedText(untrusted, modifier, style, color, maxLines, overflow, highlights, highlight)
+    UntrustedText(untrusted, modifier, style, color, maxLines, overflow, highlights, highlight, onTextLayout)
 }
 
 @Composable
@@ -69,6 +71,7 @@ fun UntrustedText(
     overflow: TextOverflow = TextOverflow.MiddleEllipsis,
     highlights: List<IntRange> = emptyList(),
     highlight: Regex? = null,
+    onTextLayout: (TextLayoutResult) -> Unit = {},
 ) {
     val colors = Pock8sTheme.colors
     val escapeStyle = Pock8sTheme.type.monoSmall.toSpanStyle().copy(color = colors.textMuted, background = colors.escapeBackground)
@@ -87,6 +90,7 @@ fun UntrustedText(
         maxLines = maxLines,
         overflow = overflow,
         softWrap = maxLines > 1,
+        onTextLayout = onTextLayout,
     )
 }
 
