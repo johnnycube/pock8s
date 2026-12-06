@@ -1,3 +1,5 @@
+<p align="center"><img src="branding/pock8s-mark.svg" alt="pock8s logo" width="128"></p>
+
 # pock8s
 
 A Kubernetes admin app for people who love k9s and want the same speed on a phone.
