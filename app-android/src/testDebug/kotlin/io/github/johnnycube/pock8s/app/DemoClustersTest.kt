@@ -5,7 +5,14 @@ import io.github.johnnycube.pock8s.domain.model.DiscoveryState
 import io.github.johnnycube.pock8s.domain.model.EventsState
 import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.ListState
+import io.github.johnnycube.pock8s.domain.model.LogEntry
+import io.github.johnnycube.pock8s.domain.model.LogFailure
+import io.github.johnnycube.pock8s.domain.model.LogOptions
+import io.github.johnnycube.pock8s.domain.model.LogSourceState
+import io.github.johnnycube.pock8s.domain.model.LogTarget
+import io.github.johnnycube.pock8s.domain.model.LogsState
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
+import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.ObjectState
 import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.model.SecretMasking
@@ -21,6 +28,7 @@ import io.github.johnnycube.pock8s.domain.testing.FakeNavigationStateStore
 import io.github.johnnycube.pock8s.domain.testing.FakeSecurityLog
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.TestTime
+import io.github.johnnycube.pock8s.domain.usecase.logs.FollowLogs
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
@@ -102,5 +110,29 @@ class DemoClustersTest {
         assertIs<EventsState.Ready>(session.events.watch(NamespaceScope.Named("payments")).first())
         val everywhere = assertIs<ListState.Ready>(session.resources.table(GroupKind.POD, NamespaceScope.All).value).table.rows
         assertEquals(3 * 7, everywhere.size, "three pods in each of the seven namespaces")
+    }
+
+    @Test
+    fun `the demo logs show a workload's containers, a crash in the previous log and a pod that waits for a node`() = runTest {
+        DemoClusters.seedIfEmpty(clusters, navigation)
+        val follow = FollowLogs(sessions, time)
+        val prod = DemoClusters.prod.id
+        fun LogsState.texts() = entries.filterIsInstance<LogEntry.Line>().map { it.line.text }
+
+        val api = follow(prod, LogTarget.Workload(ObjectRef(GroupKind.DEPLOYMENT, "payments", "api")))
+            .first { state -> state.texts().any { it.startsWith("{") } && state.texts().any { "GET /" in it } }
+        assertEquals(
+            setOf("api-7d9f8-9mzt1/api", "api-7d9f8-9mzt1/proxy", "api-7d9f8-x2k4q/api", "api-7d9f8-x2k4q/proxy"),
+            api.sources.map { "${it.source.pod}/${it.source.container}" }.toSet(),
+        )
+
+        val crashing = LogTarget.Container(ObjectRef(GroupKind.POD, "payments", "api-7d9f8-9mzt1"), "api")
+        val previous = follow(prod, crashing, LogOptions(previous = true)).first { state -> state.texts().isNotEmpty() }
+        assertTrue(previous.texts().last().contains("database unreachable"))
+
+        val pending = follow(prod, LogTarget.Pod(ObjectRef(GroupKind.POD, "payments", "worker-55c6-ql8vp")))
+            .first { state -> state.sources.any { it.state is LogSourceState.Retrying } }
+        val waiting = assertIs<LogSourceState.Retrying>(pending.sources.single().state).failure
+        assertEquals(LogFailure.WaitingToStart("Unschedulable: 0/3 nodes are available: 3 Insufficient cpu."), waiting)
     }
 }

@@ -152,6 +152,8 @@ data class ActionSheetModel(
     val cluster: String,
     val drill: Boolean,
     val writes: List<WriteActionModel>,
+    /** The log of a pod or a workload's pods; null for kinds without logs. */
+    val logs: LogsActionModel? = null,
     /** True while the access review of the write actions runs. */
     val checking: Boolean = false,
 )
@@ -165,7 +167,13 @@ data class WriteActionModel(val verb: WriteVerb, val missingPermission: String? 
 
 enum class WriteVerb { RESTART, SCALE, EDIT, DELETE }
 
-enum class ReadAction { DETAILS, DRILL, YAML, EVENTS }
+/** A read, enabled unless RBAC is known to deny `get pods/log`; then it stays visible with the missing permission. */
+@Immutable
+data class LogsActionModel(val missingPermission: String? = null, val kubectl: String? = null) {
+    val enabled: Boolean get() = missingPermission == null
+}
+
+enum class ReadAction { DETAILS, DRILL, LOGS, YAML, EVENTS }
 
 sealed interface ListMessage {
     data class DrillFailed(val failure: KubeFailure) : ListMessage

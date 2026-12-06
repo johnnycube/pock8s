@@ -1,6 +1,10 @@
 package io.github.johnnycube.pock8s.domain.usecase.browse
 
 import dev.zacsweers.metro.Inject
+import io.github.johnnycube.pock8s.domain.guard.ActionGuard
+import io.github.johnnycube.pock8s.domain.guard.ActionRequest
+import io.github.johnnycube.pock8s.domain.guard.ActionVerb
+import io.github.johnnycube.pock8s.domain.guard.GuardDecision
 import io.github.johnnycube.pock8s.domain.model.BrowseContext
 import io.github.johnnycube.pock8s.domain.model.ClusterConfig
 import io.github.johnnycube.pock8s.domain.model.ContextChange
@@ -8,6 +12,7 @@ import io.github.johnnycube.pock8s.domain.model.DetailTab
 import io.github.johnnycube.pock8s.domain.model.KindCatalog
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.ListFilter
+import io.github.johnnycube.pock8s.domain.model.LogTarget
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.model.NavTarget
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
@@ -35,8 +40,11 @@ enum class Unavailable {
     /** v0.1 is read-only. Write verbs arrive with M4 and go through `ActionGuard`. */
     READ_ONLY_RELEASE,
 
-    /** Logs, shell and port-forward arrive with M5. */
+    /** Shell and port-forward arrive with M5. */
     LATER_MILESTONE,
+
+    /** The verb reads logs and the object has none: not a pod and not a workload that runs pods. */
+    NO_LOGS,
 
     /** The verb acts on an object and none is selected. */
     NEEDS_SELECTION,
@@ -76,9 +84,12 @@ sealed interface PaletteResolution {
  *
  * `@context` with a kind looks the kind up in the active cluster's catalog, the only one loaded; the target cluster
  * resolves it again when its list opens and shows "unknown kind" if it differs.
+ *
+ * Verbs that act on the cluster ask [guard] first, reads included, so a typed or pinned command never takes a path the
+ * guard does not see (product rule). `logs` is a read: the guard lets it through on every cluster.
  */
 @Inject
-class ResolvePaletteCommand {
+class ResolvePaletteCommand(private val guard: ActionGuard) {
     operator fun invoke(input: String, context: PaletteContext): PaletteResolution {
         val catalog = context.catalog
         val index = catalog?.kindIndex()
@@ -154,8 +165,8 @@ class ResolvePaletteCommand {
         val tab = when (verb) {
             PaletteVerb.YAML -> DetailTab.YAML
             PaletteVerb.DESCRIBE -> DetailTab.OVERVIEW
-            PaletteVerb.LOGS, PaletteVerb.SHELL, PaletteVerb.PORT_FORWARD ->
-                return PaletteResolution.NotAvailable(verb, Unavailable.LATER_MILESTONE)
+            PaletteVerb.LOGS -> return logs(verb, context)
+            PaletteVerb.SHELL, PaletteVerb.PORT_FORWARD -> return PaletteResolution.NotAvailable(verb, Unavailable.LATER_MILESTONE)
             PaletteVerb.RESTART, PaletteVerb.SCALE, PaletteVerb.CORDON, PaletteVerb.UNCORDON, PaletteVerb.RECONCILE,
             PaletteVerb.SUSPEND, PaletteVerb.RESUME, PaletteVerb.DELETE,
             -> return PaletteResolution.NotAvailable(verb, Unavailable.READ_ONLY_RELEASE)
@@ -163,6 +174,19 @@ class ResolvePaletteCommand {
         val selection = context.selection ?: return PaletteResolution.NotAvailable(verb, Unavailable.NEEDS_SELECTION)
         val cluster = context.browse?.cluster?.id ?: return PaletteResolution.NotAvailable(verb, Unavailable.NEEDS_SELECTION)
         return PaletteResolution.Navigate(NavTarget.Detail(cluster, selection, tab))
+    }
+
+    /** The log of the object on screen: a pod's containers, or the pods of a workload. */
+    private fun logs(verb: PaletteVerb, context: PaletteContext): PaletteResolution {
+        val selection = context.selection ?: return PaletteResolution.NotAvailable(verb, Unavailable.NEEDS_SELECTION)
+        val cluster = context.browse?.cluster ?: return PaletteResolution.NotAvailable(verb, Unavailable.NEEDS_SELECTION)
+        val target = LogTarget.of(selection) ?: return PaletteResolution.NotAvailable(verb, Unavailable.NO_LOGS)
+        val request = ActionRequest(ActionVerb.LOGS, selection.kind, selection.namespace, listOf(selection.name), subresource = "log")
+        return when (val decision = guard.decide(request, cluster.profile)) {
+            is GuardDecision.Proceed -> PaletteResolution.Navigate(NavTarget.Logs(cluster.id, target))
+            GuardDecision.RequiresWriteWindow -> PaletteResolution.NotAvailable(verb, Unavailable.READ_ONLY_RELEASE)
+            is GuardDecision.Refused -> PaletteResolution.Invalid(verb.words.first(), decision.reason)
+        }
     }
 
     private fun findCluster(name: String, clusters: List<ClusterConfig>): ClusterConfig? = clusters.byNameOrCode(name)

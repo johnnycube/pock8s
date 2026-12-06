@@ -40,6 +40,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -61,6 +62,7 @@ import io.github.johnnycube.pock8s.feature.detail.generated.action_copy_name
 import io.github.johnnycube.pock8s.feature.detail.generated.action_delete
 import io.github.johnnycube.pock8s.feature.detail.generated.action_edit
 import io.github.johnnycube.pock8s.feature.detail.generated.action_jobs
+import io.github.johnnycube.pock8s.feature.detail.generated.action_logs
 import io.github.johnnycube.pock8s.feature.detail.generated.action_missing_permission
 import io.github.johnnycube.pock8s.feature.detail.generated.action_namespace
 import io.github.johnnycube.pock8s.feature.detail.generated.action_not_in_release
@@ -74,6 +76,7 @@ import io.github.johnnycube.pock8s.feature.detail.generated.close
 import io.github.johnnycube.pock8s.feature.detail.generated.collapse
 import io.github.johnnycube.pock8s.feature.detail.generated.container_ephemeral
 import io.github.johnnycube.pock8s.feature.detail.generated.container_init
+import io.github.johnnycube.pock8s.feature.detail.generated.container_logs
 import io.github.johnnycube.pock8s.feature.detail.generated.container_not_ready
 import io.github.johnnycube.pock8s.feature.detail.generated.container_ready
 import io.github.johnnycube.pock8s.feature.detail.generated.container_restarts
@@ -96,6 +99,7 @@ import io.github.johnnycube.pock8s.feature.detail.generated.forbidden_counter
 import io.github.johnnycube.pock8s.feature.detail.generated.forbidden_title
 import io.github.johnnycube.pock8s.feature.detail.generated.hidden_value
 import io.github.johnnycube.pock8s.feature.detail.generated.hidden_value_length
+import io.github.johnnycube.pock8s.feature.detail.generated.logs_missing_permission
 import io.github.johnnycube.pock8s.feature.detail.generated.meta_age
 import io.github.johnnycube.pock8s.feature.detail.generated.meta_created
 import io.github.johnnycube.pock8s.feature.detail.generated.meta_deletion
@@ -160,6 +164,10 @@ internal const val TREES_TAG = "detail-trees"
 internal const val WRITE_ACTIONS_TAG = "detail-writes"
 
 internal fun treeLineTag(id: String): String = "tree:$id"
+
+internal fun containerTag(name: String): String = "container:$name"
+
+internal const val LOGS_ACTION_TAG = "detail-logs"
 
 /** View state of the detail that is not in the ViewModel: folds, sections and scroll positions, all saved. */
 class DetailViewState(
@@ -232,7 +240,7 @@ fun DetailScreen(
                 overview == null && state.phase == DetailPhase.Loading -> if (shown) OverviewSkeleton(layout, description.orEmpty())
                 overview == null -> Unavailable(state, state.phase, onCopy, retry, retrying = false)
                 state.tab == DetailTab.OVERVIEW -> Overview(state, overview, layout, onIntent, onCopy, view)
-                state.tab == DetailTab.CONTAINERS -> ContainersTab(state.containers)
+                state.tab == DetailTab.CONTAINERS -> ContainersTab(state.containers, state.actions.logs, onIntent)
                 state.tab == DetailTab.EVENTS -> EventsTab(state.events, state.now, shown, description.orEmpty())
                 state.tab == DetailTab.YAML -> YamlTab(state.yaml, onIntent, onCopy, view.yaml, shown, description.orEmpty())
             }
@@ -637,10 +645,24 @@ private fun ActionsBlock(state: DetailState, onIntent: (DetailIntent) -> Unit, o
             state.actions.drill?.let { drill ->
                 OutlinedButton(onClick = { onIntent(DetailIntent.Drill) }) { Text(stringResource(drill.title())) }
             }
+            state.actions.logs?.let { logs ->
+                val denied = logs.missingPermission?.let { stringResource(Res.string.logs_missing_permission, it) }
+                OutlinedButton(
+                    onClick = { onIntent(DetailIntent.OpenLogs()) },
+                    enabled = logs.enabled,
+                    modifier = Modifier.testTag(LOGS_ACTION_TAG).semantics { denied?.let { stateDescription = it } },
+                ) { Text(stringResource(Res.string.action_logs)) }
+            }
             OutlinedButton(onClick = {
                 onCopy(state.ref.name)
                 onIntent(DetailIntent.Copied)
             }) { Text(stringResource(Res.string.action_copy_name)) }
+        }
+        state.actions.logs?.missingPermission?.let { missing ->
+            Text(stringResource(Res.string.logs_missing_permission, missing), style = MaterialTheme.typography.bodySmall, maxLines = 3)
+            state.actions.logs.kubectl?.let { command ->
+                TextButton(onClick = { onCopy(command) }) { Text(stringResource(Res.string.copy_command)) }
+            }
         }
         if (state.actions.writes.isNotEmpty()) {
             val reason = stringResource(Res.string.action_not_in_release)
@@ -685,15 +707,31 @@ private fun WriteVerb.title(): StringResource = when (this) {
     WriteVerb.DELETE -> Res.string.action_delete
 }
 
+/**
+ * The containers of a Pod. A card opens its container's log, the last step of the drill ("container leads to logs");
+ * when RBAC denies the log, the cards stay as they are and the Logs action says why.
+ */
 @Composable
-private fun ContainersTab(containers: List<ContainerModel>) {
+private fun ContainersTab(containers: List<ContainerModel>, logs: LogsActionModel?, onIntent: (DetailIntent) -> Unit) {
     if (containers.isEmpty()) {
         Box(Modifier.fillMaxSize().padding(24.dp)) { Muted(stringResource(Res.string.no_containers)) }
         return
     }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         items(containers, key = { it.kind.name + ":" + it.name }) { container ->
-            Surface(tonalElevation = 1.dp, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) {
+            val openLogs = stringResource(Res.string.container_logs, container.name)
+            val opens = logs?.enabled == true
+            Surface(
+                tonalElevation = 1.dp,
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(MaterialTheme.shapes.medium)
+                    .clickable(enabled = opens, onClickLabel = openLogs, role = Role.Button) {
+                        onIntent(DetailIntent.OpenLogs(container.name))
+                    }
+                    .testTag(containerTag(container.name)),
+            ) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         UntrustedText(container.name, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
@@ -703,6 +741,7 @@ private fun ContainersTab(containers: List<ContainerModel>) {
                             ContainerKind.MAIN -> Unit
                         }
                         StatusBadge(container.health, reason = container.reason)
+                        if (opens) Icon(Pock8sIcons.ChevronRight, contentDescription = null, tint = Pock8sTheme.colors.textMuted)
                     }
                     container.image?.let {
                         UntrustedText(

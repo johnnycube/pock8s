@@ -23,12 +23,15 @@ import io.github.johnnycube.pock8s.feature.palette.resources.palette_later
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_later_body
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_needs_selection
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_needs_selection_body
+import io.github.johnnycube.pock8s.feature.palette.resources.palette_no_logs
+import io.github.johnnycube.pock8s.feature.palette.resources.palette_no_logs_body
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_not_available
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_not_available_body
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_open_activity
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_open_add_cluster
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_open_detail
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_open_home
+import io.github.johnnycube.pock8s.feature.palette.resources.palette_open_logs
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_open_port_forwards
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_open_settings
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_pick_cluster
@@ -60,7 +63,7 @@ internal object PreviewText {
             Destination.ACTIVITY, Destination.PORT_FORWARDS -> Pock8sIcons.Activity
         }
         is Preview.Filter, is Preview.Search -> Pock8sIcons.Search
-        is Preview.OpenDetail -> Pock8sIcons.ChevronRight
+        is Preview.OpenDetail, is Preview.OpenLogs -> Pock8sIcons.ChevronRight
         is Preview.NotAvailable, is Preview.Invalid -> Pock8sIcons.Blocked
     }
 
@@ -110,11 +113,13 @@ internal object PreviewText {
         }
         is Preview.Search -> stringResource(Res.string.palette_search, preview.text)
         is Preview.OpenDetail -> stringResource(Res.string.palette_open_detail, preview.ref.label)
+        is Preview.OpenLogs -> stringResource(Res.string.palette_open_logs, preview.ref.label)
         is Preview.NotAvailable -> stringResource(
             when (preview.reason) {
                 Unavailable.READ_ONLY_RELEASE -> Res.string.palette_not_available
                 Unavailable.LATER_MILESTONE -> Res.string.palette_later
                 Unavailable.NEEDS_SELECTION -> Res.string.palette_needs_selection
+                Unavailable.NO_LOGS -> Res.string.palette_no_logs
             },
             preview.verb,
         )
@@ -129,6 +134,7 @@ internal object PreviewText {
                 Unavailable.READ_ONLY_RELEASE -> Res.string.palette_not_available_body
                 Unavailable.LATER_MILESTONE -> Res.string.palette_later_body
                 Unavailable.NEEDS_SELECTION -> Res.string.palette_needs_selection_body
+                Unavailable.NO_LOGS -> Res.string.palette_no_logs_body
             },
         )
         else -> null

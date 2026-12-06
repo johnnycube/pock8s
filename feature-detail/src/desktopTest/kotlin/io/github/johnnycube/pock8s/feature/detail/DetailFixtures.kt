@@ -73,6 +73,12 @@ object DetailFixtures {
         obj(pod).value = ObjectState.Ready(podDetail)
     }
 
+    /** RBAC denies `get pods/log`: Logs stays, disabled, with the permission to ask for; containers do not open. */
+    fun logsDenied(tab: DetailTab = DetailTab.OVERVIEW): DetailState = podOverview(tab).let {
+        val denied = LogsActionModel("needs get on pods/log in namespace shop", "kubectl auth can-i get pods --subresource=log -n shop")
+        it.copy(actions = it.actions.copy(logs = denied))
+    }
+
     fun secretOverview(): DetailState = state(DetailHarness.secret) {
         obj(DetailHarness.secret).value = ObjectState.Ready(Fixtures.secretDetail())
     }

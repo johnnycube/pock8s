@@ -7,6 +7,7 @@ import io.github.johnnycube.pock8s.domain.model.KindCatalog
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.ListFilter
 import io.github.johnnycube.pock8s.domain.model.ListState
+import io.github.johnnycube.pock8s.domain.model.LogTarget
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.palette.Destination
@@ -141,6 +142,21 @@ class PaletteViewModelTest {
         }
         assertTrue(run.effects.isEmpty())
         assertEquals(Route.Home, harness.navigator.stack.value.top)
+    }
+
+    @Test
+    fun `logs open the log of the object on screen one level deeper`() = paletteTest { harness, run ->
+        assertEquals(Unavailable.NEEDS_SELECTION, assertIs<Preview.NotAvailable>(run.type("logs")?.preview).reason)
+        val deployment = ObjectRef(GroupKind.DEPLOYMENT, "default", "api")
+        val detail = Route.Detail(harness.lab.id, deployment)
+        harness.navigator.drill(detail)
+
+        assertEquals(Preview.OpenLogs(deployment), run.type("logs")?.preview)
+        run.runTop()
+
+        assertEquals(Route.Logs(harness.lab.id, LogTarget.Workload(deployment)), harness.navigator.stack.value.top)
+        assertEquals(detail, harness.navigator.stack.value.routes.dropLast(1).last(), "Back returns to the detail")
+        assertEquals(listOf<PaletteEffect>(PaletteEffect.Close), run.effects)
     }
 
     @Test

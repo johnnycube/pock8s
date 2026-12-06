@@ -65,7 +65,6 @@ import io.github.johnnycube.pock8s.feature.logs.generated.filtered_empty
 import io.github.johnnycube.pock8s.feature.logs.generated.forbidden_counter
 import io.github.johnnycube.pock8s.feature.logs.generated.forbidden_title
 import io.github.johnnycube.pock8s.feature.logs.generated.lines
-import io.github.johnnycube.pock8s.feature.logs.generated.loading
 import io.github.johnnycube.pock8s.feature.logs.generated.no_lines
 import io.github.johnnycube.pock8s.feature.logs.generated.no_previous_body
 import io.github.johnnycube.pock8s.feature.logs.generated.no_previous_title
@@ -83,6 +82,8 @@ import io.github.johnnycube.pock8s.feature.logs.generated.waiting_body
 import io.github.johnnycube.pock8s.feature.logs.generated.waiting_reason
 import io.github.johnnycube.pock8s.feature.logs.generated.waiting_title
 import io.github.johnnycube.pock8s.feature.logs.generated.wrap
+import io.github.johnnycube.pock8s.ui.activity.ActivityBar
+import io.github.johnnycube.pock8s.ui.activity.rememberActivityShown
 import io.github.johnnycube.pock8s.ui.chips.IconAction
 import io.github.johnnycube.pock8s.ui.failure.failureText
 import io.github.johnnycube.pock8s.ui.failure.kubectl
@@ -130,11 +131,17 @@ fun LogsScreen(
         filter = text
         onIntent(LogsIntent.FilterChanged(text))
     }
+    val activity = state.activity
+    val shown = rememberActivityShown(activity != null)
+    val description = activityDescription(state, activity)
+    val skeleton = shown && state.content == LogsContent.LOADING
     Box(modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             Header(state, horizontal)
             Toolbar(state, onIntent, filter, setFilter, wrap, layout, horizontal, onCopy)
             if (state.multiSource && !pane) SourceChips(state, onIntent, horizontal)
+            // On the hairline under the header, taking no height. Placeholder lines carry the description themselves.
+            ActivityBar(activity != null, if (skeleton) null else description, shown = shown)
             HorizontalDivider()
             Row(Modifier.fillMaxSize()) {
                 if (pane) {
@@ -143,7 +150,11 @@ fun LogsScreen(
                 }
                 Column(Modifier.weight(1f).fillMaxHeight()) {
                     Banners(state, onIntent, pane, horizontal)
-                    Body(state, onIntent, wrap, listState, horizontal, onCopy, clearFilter = { setFilter("") }, pane = pane)
+                    if (state.content == LogsContent.LOADING) {
+                        if (skeleton) LogsSkeleton(state.multiSource, horizontal, description.orEmpty())
+                    } else {
+                        Body(state, onIntent, wrap, listState, horizontal, onCopy, clearFilter = { setFilter("") }, pane = pane)
+                    }
                 }
             }
         }
@@ -324,7 +335,8 @@ private fun Body(
             Message(stringResource(Res.string.filtered_empty))
             OutlinedButton(onClick = clearFilter) { Text(stringResource(Res.string.filter_clear)) }
         }
-        LogsContent.LOADING -> Block(horizontal) { Message(stringResource(Res.string.loading)) }
+        // Drawn by LogsScreen: placeholder lines after the activity delay, blank before.
+        LogsContent.LOADING -> Unit
         LogsContent.NO_LINES -> Block(horizontal) { Message(stringResource(Res.string.no_lines)) }
         LogsContent.EMPTY_LOG -> Block(horizontal) { Message(stringResource(Res.string.empty_log)) }
         LogsContent.NO_SOURCES -> Block(horizontal) { Message(stringResource(Res.string.no_sources)) }

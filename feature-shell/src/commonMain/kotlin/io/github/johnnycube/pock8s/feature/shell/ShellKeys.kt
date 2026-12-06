@@ -31,7 +31,7 @@ data class KeyPress(
 }
 
 /**
- * The k9s keys of the shell (spec, "Adaptive layout"): `:` palette, `/` filter, Esc back, `0` all namespaces,
+ * The k9s keys of the shell (spec, "Adaptive layout"): `:` palette, `/` filter, Esc back, `0` all namespaces, `l` logs,
  * Ctrl or Cmd with K for the palette and with 1 to 9 for a cluster. They only see keys no text field consumed, so typing
  * a colon into the palette never reopens it.
  *
@@ -52,6 +52,7 @@ internal object ShellKeys {
             char == ':' || (char == null && press.key == Key.Semicolon && press.shift) -> ShellIntent.OpenPalette()
             char == '/' || (char == null && press.key == Key.Slash && !press.shift) -> ShellIntent.OpenPalette(prefill = "/")
             char == '0' || (char == null && press.key == Key.Zero && !press.shift) -> ShellIntent.SelectNamespace(NamespaceScope.All)
+            char == 'l' || (char == null && press.key == Key.L && !press.shift) -> ShellIntent.OpenLogs
             else -> null
         }
     }

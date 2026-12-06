@@ -1,16 +1,22 @@
 package io.github.johnnycube.pock8s.domain.usecase.browse
 
+import io.github.johnnycube.pock8s.domain.guard.ActionGuard
+import io.github.johnnycube.pock8s.domain.guard.WriteWindow
 import io.github.johnnycube.pock8s.domain.model.BrowseContext
 import io.github.johnnycube.pock8s.domain.model.ContextChange
 import io.github.johnnycube.pock8s.domain.model.DetailTab
+import io.github.johnnycube.pock8s.domain.model.Environment
 import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.KindCatalog
 import io.github.johnnycube.pock8s.domain.model.ListFilter
+import io.github.johnnycube.pock8s.domain.model.LogTarget
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.model.NavTarget
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.palette.PaletteVerb
+import io.github.johnnycube.pock8s.domain.testing.FakeSha256
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
+import io.github.johnnycube.pock8s.domain.testing.TestTime
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -29,7 +35,7 @@ class ResolvePaletteCommandTest {
         catalog = Fixtures.catalog,
         clusters = listOf(lab, prod),
     )
-    private val resolve = ResolvePaletteCommand()
+    private val resolve = ResolvePaletteCommand(ActionGuard(WriteWindow(TestTime()), FakeSha256))
 
     @Test
     fun kindAliasesResolveThroughDiscovery() {
@@ -72,7 +78,7 @@ class ResolvePaletteCommandTest {
     fun writesAreUnavailableInThisReleaseAndViewsNeedASelection() {
         assertEquals(PaletteResolution.NotAvailable(PaletteVerb.DELETE, Unavailable.READ_ONLY_RELEASE), resolve("delete", context))
         assertEquals(PaletteResolution.NotAvailable(PaletteVerb.SCALE, Unavailable.READ_ONLY_RELEASE), resolve("scale 3", context))
-        assertEquals(PaletteResolution.NotAvailable(PaletteVerb.LOGS, Unavailable.LATER_MILESTONE), resolve("logs", context))
+        assertEquals(PaletteResolution.NotAvailable(PaletteVerb.SHELL, Unavailable.LATER_MILESTONE), resolve("sh", context))
         assertEquals(PaletteResolution.NotAvailable(PaletteVerb.YAML, Unavailable.NEEDS_SELECTION), resolve("yaml", context))
         val selected = ObjectRef(GroupKind.POD, "shop", "api-1")
         assertEquals(
@@ -89,5 +95,26 @@ class ResolvePaletteCommandTest {
         assertEquals(PaletteResolution.Search("api-gateway"), resolve("api-gateway", context))
         // Without discovery no word is a kind, so it is a search rather than an error.
         assertEquals(PaletteResolution.Search("deploy"), resolve("deploy", context.copy(catalog = null)))
+    }
+
+    @Test
+    fun logsActOnTheObjectOnScreenThroughTheGuard() {
+        assertEquals(PaletteResolution.NotAvailable(PaletteVerb.LOGS, Unavailable.NEEDS_SELECTION), resolve("logs", context))
+        val pod = ObjectRef(GroupKind.POD, "shop", "api-1")
+        assertEquals(PaletteResolution.Navigate(NavTarget.Logs(lab.id, LogTarget.Pod(pod))), resolve("logs", context.copy(selection = pod)))
+        val deployment = ObjectRef(GroupKind.DEPLOYMENT, "shop", "web")
+        assertEquals(
+            PaletteResolution.Navigate(NavTarget.Logs(lab.id, LogTarget.Workload(deployment))),
+            resolve("log", context.copy(selection = deployment)),
+        )
+        // A read: production clusters without a write window still show logs.
+        val live = Fixtures.cluster(id = "live", name = "live", code = "LIV", environment = Environment.PRODUCTION)
+        val onProd = context.copy(browse = context.browse!!.copy(cluster = live), selection = deployment)
+        assertEquals(PaletteResolution.Navigate(NavTarget.Logs(live.id, LogTarget.Workload(deployment))), resolve("logs", onProd))
+        val configMap = ObjectRef(GroupKind("", "ConfigMap"), "shop", "web-config")
+        assertEquals(
+            PaletteResolution.NotAvailable(PaletteVerb.LOGS, Unavailable.NO_LOGS),
+            resolve("logs", context.copy(selection = configMap)),
+        )
     }
 }

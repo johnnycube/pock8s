@@ -27,6 +27,11 @@ class DetailScreenshotTest {
     }
 
     @Test
+    fun logsDenied() = ScreenshotMatrix.capture("detail-logs-denied", sizes = listOf(ScreenshotSize.COMPACT)) {
+        DetailFixtures.Screen(DetailFixtures.logsDenied(), it.size)
+    }
+
+    @Test
     fun events() = ScreenshotMatrix.capture("detail-events") { DetailFixtures.Screen(DetailFixtures.deploymentEvents(), it.size) }
 
     @Test

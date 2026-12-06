@@ -1,6 +1,8 @@
 package io.github.johnnycube.pock8s.feature.palette
 
 import androidx.lifecycle.SavedStateHandle
+import io.github.johnnycube.pock8s.domain.guard.ActionGuard
+import io.github.johnnycube.pock8s.domain.guard.WriteWindow
 import io.github.johnnycube.pock8s.domain.model.ClusterConfig
 import io.github.johnnycube.pock8s.domain.model.ClusterSelection
 import io.github.johnnycube.pock8s.domain.model.Environment
@@ -13,6 +15,7 @@ import io.github.johnnycube.pock8s.domain.rbac.ResourceRule
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterRepository
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterSessions
 import io.github.johnnycube.pock8s.domain.testing.FakeNavigationStateStore
+import io.github.johnnycube.pock8s.domain.testing.FakeSha256
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.TestTime
 import io.github.johnnycube.pock8s.domain.usecase.browse.ObserveBrowseContext
@@ -55,7 +58,7 @@ class PaletteHarness(catalog: KindCatalog = Fixtures.catalog) {
     val navigator = TestNavigator()
 
     val useCases = PaletteUseCases(
-        resolve = ResolvePaletteCommand(),
+        resolve = ResolvePaletteCommand(ActionGuard(WriteWindow(), FakeSha256)),
         suggest = ObservePaletteSuggestions(sessions, repository, navigation),
         observeBrowseContext = ObserveBrowseContext(repository, navigation),
         observeClusters = ObserveClusters(repository),

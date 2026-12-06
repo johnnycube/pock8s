@@ -67,6 +67,19 @@ data class LogsScreenState(
             }
         }
 
+    /**
+     * What the screen waits for, for the activity bar: opening the log (the target's pods, the first answer of the
+     * streams), and streams that reconnect on their own while lines are shown. A container that waits to start, a
+     * finished or failed stream wait for the cluster or for Retry, and say so in words instead.
+     */
+    val activity: LogsActivity?
+        get() = when {
+            content == LogsContent.LOADING -> LogsActivity.LOADING
+            content == LogsContent.LINES || content == LogsContent.FILTERED_EMPTY ->
+                LogsActivity.RECONNECTING.takeIf { sources.any { it.condition == SourceCondition.RECONNECTING } }
+            else -> null
+        }
+
     /** The failure the content shows: the target's, or the first stopped source's when every source stopped. */
     val failure: LogFailure?
         get() = (phase as? LogPhase.Failed)?.failure ?: sources.firstOrNull { it.followed && it.failure != null }?.failure
@@ -80,6 +93,9 @@ data class LogsScreenState(
         is LogFailure.Other, null -> LogsContent.FAILED
     }
 }
+
+/** See [LogsScreenState.activity]. */
+enum class LogsActivity { LOADING, RECONNECTING }
 
 enum class LogsContent {
     LINES,

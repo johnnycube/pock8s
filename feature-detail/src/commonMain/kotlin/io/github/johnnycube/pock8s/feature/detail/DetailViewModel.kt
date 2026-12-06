@@ -14,6 +14,8 @@ import io.github.johnnycube.pock8s.domain.model.FieldNode
 import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.KindsState
 import io.github.johnnycube.pock8s.domain.model.KubeEvent
+import io.github.johnnycube.pock8s.domain.model.LogFailure
+import io.github.johnnycube.pock8s.domain.model.LogTarget
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.model.NavTarget
 import io.github.johnnycube.pock8s.domain.model.ObjectDetail
@@ -124,7 +126,7 @@ class DetailViewModel(
     private val retries = MutableStateFlow(0)
     private val eventsWanted = MutableStateFlow(false)
     private val yaml = MutableStateFlow<YamlTabState>(YamlTabState.NotLoaded)
-    private val actions = MutableStateFlow(DetailActions(drill = drillWordOf(null)))
+    private val actions = MutableStateFlow(DetailActions(drill = drillWordOf(null), logs = logsAction()))
     private val message = MutableStateFlow<DetailMessage?>(null)
     private val latest = MutableStateFlow<ObjectDetail?>(null)
     private var type: ResourceType? = null
@@ -208,6 +210,7 @@ class DetailViewModel(
             }
             is DetailIntent.OpenOwner -> navigator.drill(Route.from(NavTarget.Detail(args.cluster, intent.ref)))
             DetailIntent.Drill -> drill()
+            is DetailIntent.OpenLogs -> LogTarget.of(ref, intent.container)?.let { navigator.drill(Route.Logs(args.cluster, it)) }
             DetailIntent.Copied -> message.value = DetailMessage.Copied
             DetailIntent.ReloadYaml -> loadYaml()
             DetailIntent.Retry -> retries.update { it + 1 }
@@ -293,7 +296,11 @@ class DetailViewModel(
         val found = kinds.catalog.find(ref.kind) ?: return
         type = found
         val writes = WriteActions.of(found)
-        actions.value = DetailActions(drillWordOf(found), writes.map { (verb, _) -> WriteActionModel(verb) })
+        actions.value = DetailActions(drillWordOf(found), logsAction(), writes.map { (verb, _) -> WriteActionModel(verb) })
+        if (actions.value.logs != null) {
+            val denied = access.check(ref.namespace, LogFailure.LOG_ACCESS) as? AccessAnswer.Denied
+            if (denied != null) actions.update { it.copy(logs = LogsActionModel(denied.missing.describe(), denied.missing.kubectl())) }
+        }
         val answered = writes.map { (verb, query) ->
             when (val answer = access.check(ref.namespace, query)) {
                 is AccessAnswer.Denied -> WriteActionModel(verb, answer.missing.describe(), answer.missing.kubectl())
@@ -302,6 +309,8 @@ class DetailViewModel(
         }
         actions.update { it.copy(writes = answered) }
     }
+
+    private fun logsAction(): LogsActionModel? = LogTarget.of(ref)?.let { LogsActionModel() }
 
     private fun drillWordOf(type: ResourceType?): DrillWord? {
         val target = DrillRules.resolve(ref.kind.group, ref.kind.kind, hasScaleSelector = type?.hasScale ?: false)

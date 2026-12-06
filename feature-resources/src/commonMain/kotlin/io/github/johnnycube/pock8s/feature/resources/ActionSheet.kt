@@ -32,6 +32,7 @@ import io.github.johnnycube.pock8s.feature.resources.generated.action_copy_name
 import io.github.johnnycube.pock8s.feature.resources.generated.action_delete
 import io.github.johnnycube.pock8s.feature.resources.generated.action_edit
 import io.github.johnnycube.pock8s.feature.resources.generated.action_events
+import io.github.johnnycube.pock8s.feature.resources.generated.action_logs
 import io.github.johnnycube.pock8s.feature.resources.generated.action_missing_permission
 import io.github.johnnycube.pock8s.feature.resources.generated.action_not_in_release
 import io.github.johnnycube.pock8s.feature.resources.generated.action_restart
@@ -39,6 +40,7 @@ import io.github.johnnycube.pock8s.feature.resources.generated.action_scale
 import io.github.johnnycube.pock8s.feature.resources.generated.action_yaml
 import io.github.johnnycube.pock8s.feature.resources.generated.copy_command
 import io.github.johnnycube.pock8s.feature.resources.generated.details
+import io.github.johnnycube.pock8s.feature.resources.generated.logs_missing_permission
 import io.github.johnnycube.pock8s.feature.resources.generated.sheet_title
 import io.github.johnnycube.pock8s.ui.activity.ActivityBar
 import io.github.johnnycube.pock8s.ui.clipboard.rememberCopyText
@@ -110,6 +112,7 @@ internal fun ActionSheet(sheet: ActionSheetModel, layout: LayoutClass, onIntent:
             HorizontalDivider(Modifier.padding(vertical = 4.dp))
             SheetItem(Res.string.details) { onIntent(ListIntent.Read(key, ReadAction.DETAILS)) }
             if (sheet.drill) SheetItem(drillWords(ref.kind).first) { onIntent(ListIntent.Read(key, ReadAction.DRILL)) }
+            sheet.logs?.let { logs -> LogsItem(logs, copy) { onIntent(ListIntent.Read(key, ReadAction.LOGS)) } }
             SheetItem(Res.string.action_yaml) { onIntent(ListIntent.Read(key, ReadAction.YAML)) }
             SheetItem(Res.string.action_events) { onIntent(ListIntent.Read(key, ReadAction.EVENTS)) }
             SheetItem(Res.string.action_copy_name) {
@@ -145,6 +148,39 @@ private fun SheetItem(label: StringResource, onClick: () -> Unit) {
             .padding(horizontal = 20.dp, vertical = 14.dp),
         style = MaterialTheme.typography.bodyLarge,
     )
+}
+
+/** Logs: a read like Details, or, when RBAC denies it, visible and disabled with the missing permission. */
+@Composable
+private fun LogsItem(logs: LogsActionModel, copy: (String) -> Unit, onClick: () -> Unit) {
+    if (logs.enabled) return SheetItem(Res.string.action_logs, onClick)
+    val missing = stringResource(Res.string.logs_missing_permission, logs.missingPermission.orEmpty())
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clickable(enabled = false, role = Role.Button) {}
+            .semantics(mergeDescendants = true) { stateDescription = missing }
+            .padding(start = 20.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                stringResource(Res.string.action_logs),
+                style = MaterialTheme.typography.bodyLarge,
+                color = Pock8sTheme.colors.text.copy(alpha = 0.38f),
+            )
+            UntrustedText(
+                missing,
+                style = MaterialTheme.typography.bodySmall,
+                color = Pock8sTheme.colors.textMuted,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        logs.kubectl?.let { command -> TextButton(onClick = { copy(command) }) { Text(stringResource(Res.string.copy_command)) } }
+    }
 }
 
 private fun WriteVerb.label(): StringResource = when (this) {

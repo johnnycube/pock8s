@@ -18,12 +18,7 @@ interface ClusterSession {
     val events: EventPort
     val access: AccessReviewPort
     val schema: SchemaPort
-
-    /**
-     * Pod logs. The default fails every stream with a visible message until the gateway implements the port (backlog
-     * M5-1, integration step); remove the default then, so no session can leave logs out.
-     */
-    val logs: LogPort get() = LogPort.Unavailable
+    val logs: LogPort
 }
 
 /** A session as its owner sees it. Only `ClusterSessions` closes sessions. */

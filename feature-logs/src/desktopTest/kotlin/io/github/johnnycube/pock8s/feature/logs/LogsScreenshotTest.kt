@@ -35,6 +35,9 @@ class LogsScreenshotTest {
     fun loading() = capture("logs-loading", LogsFixtures.loading())
 
     @Test
+    fun reconnecting() = capture("logs-reconnecting", LogsFixtures.reconnecting())
+
+    @Test
     fun noLines() = capture("logs-no-lines", LogsFixtures.noLines())
 
     @Test

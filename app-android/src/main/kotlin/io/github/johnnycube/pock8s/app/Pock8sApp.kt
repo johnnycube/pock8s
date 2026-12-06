@@ -34,6 +34,8 @@ import io.github.johnnycube.pock8s.feature.detail.DetailArgs
 import io.github.johnnycube.pock8s.feature.detail.DetailRoute
 import io.github.johnnycube.pock8s.feature.events.EventsArgs
 import io.github.johnnycube.pock8s.feature.events.EventsRoute
+import io.github.johnnycube.pock8s.feature.logs.LogsArgs
+import io.github.johnnycube.pock8s.feature.logs.LogsRoute
 import io.github.johnnycube.pock8s.feature.palette.PaletteEffect
 import io.github.johnnycube.pock8s.feature.palette.PaletteIntent
 import io.github.johnnycube.pock8s.feature.palette.PaletteScreen
@@ -157,6 +159,12 @@ private fun RouteContent(route: Route, graph: AppGraph, shell: ShellViewModel, s
                 graph.eventsUseCases.viewModel(args, shell.navigator, createSavedStateHandle())
             }
             EventsRoute(events)
+        }
+        is Route.Logs -> {
+            val logs = viewModel(key = "logs:$route") {
+                graph.logsUseCases.viewModel(LogsArgs.of(route, label ?: route.cluster.value), createSavedStateHandle())
+            }
+            LogsRoute(logs)
         }
         Route.ImportCluster -> {
             val add = viewModel {

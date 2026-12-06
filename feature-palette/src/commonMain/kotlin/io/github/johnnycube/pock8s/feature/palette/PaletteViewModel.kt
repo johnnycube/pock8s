@@ -278,7 +278,8 @@ class PaletteViewModel(
 
     private fun navigate(target: NavTarget): Boolean {
         val route = Route.from(target)
-        if (target is NavTarget.Detail) navigator.drill(route) else navigator.navigate(route)
+        // The detail and the log of the object on screen are one level deeper; Back returns to it.
+        if (target is NavTarget.Detail || target is NavTarget.Logs) navigator.drill(route) else navigator.navigate(route)
         return true
     }
 

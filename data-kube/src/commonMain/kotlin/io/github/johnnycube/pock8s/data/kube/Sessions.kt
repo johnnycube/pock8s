@@ -18,6 +18,7 @@ import io.github.johnnycube.pock8s.domain.port.ClusterSessionFactory
 import io.github.johnnycube.pock8s.domain.port.CredentialVault
 import io.github.johnnycube.pock8s.domain.port.DiscoveryPort
 import io.github.johnnycube.pock8s.domain.port.EventPort
+import io.github.johnnycube.pock8s.domain.port.LogPort
 import io.github.johnnycube.pock8s.domain.port.ManagedClusterSession
 import io.github.johnnycube.pock8s.domain.port.ResourcePort
 import io.github.johnnycube.pock8s.domain.port.SchemaPort
@@ -126,6 +127,7 @@ internal class KubeClusterSession(
     override val events: EventPort = KubeEventPort(holder, clock, auth, scope)
     override val access: AccessReviewPort = KubeAccessReviewPort(holder, auth, AccessIdentity("session:${clusterId.value}"))
     override val schema: SchemaPort = KubeSchemaPort(holder, cache, clusterId, auth)
+    override val logs: LogPort = KubeLogPort(holder, auth)
 
     override fun close() {
         scope.cancel()

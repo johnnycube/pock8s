@@ -161,8 +161,16 @@ sealed interface YamlTabState {
 data class DetailActions(
     /** Where a drill leads for this kind, or null for leaf kinds. */
     val drill: DrillWord? = null,
+    /** The log of a pod's containers or a workload's pods; null for kinds without logs. */
+    val logs: LogsActionModel? = null,
     val writes: List<WriteActionModel> = emptyList(),
 )
+
+/** A read, enabled unless RBAC is known to deny `get pods/log`; then it stays visible with the missing permission. */
+@Immutable
+data class LogsActionModel(val missingPermission: String? = null, val kubectl: String? = null) {
+    val enabled: Boolean get() = missingPermission == null
+}
 
 enum class DrillWord { PODS, CONTAINERS, JOBS, NAMESPACE }
 
@@ -183,6 +191,9 @@ sealed interface DetailIntent {
     data class OpenOwner(val ref: ObjectRef) : DetailIntent
 
     data object Drill : DetailIntent
+
+    /** The log of [container], or of every container of a pod or every pod of a workload when null. */
+    data class OpenLogs(val container: String? = null) : DetailIntent
 
     data object Copied : DetailIntent
 

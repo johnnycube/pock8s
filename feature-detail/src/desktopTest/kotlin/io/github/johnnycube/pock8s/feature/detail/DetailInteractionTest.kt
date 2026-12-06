@@ -55,6 +55,33 @@ class DetailInteractionTest {
         onNode(hasText("Restart") and hasAnyAncestor(hasTestTag(WRITE_ACTIONS_TAG))).assertIsNotEnabled()
     }
 
+    /** Spec, "Lists and drill-down": a container opens its log; the pod's Logs action opens all of them. */
+    @Test
+    fun containersAndTheLogsActionOpenTheLog() = uiTest(compactLight) {
+        val intents = mutableListOf<DetailIntent>()
+        var state by mutableStateOf(DetailFixtures.podOverview(DetailTab.CONTAINERS))
+        setContent { Themed(compactLight) { DetailFixtures.Screen(state, ScreenshotSize.COMPACT) { intents += it } } }
+
+        onNodeWithTag(containerTag("sidecar")).performClick()
+        state = DetailFixtures.podOverview()
+        waitForIdle()
+        onNodeWithTag(LOGS_ACTION_TAG).performClick()
+
+        assertEquals(listOf<DetailIntent>(DetailIntent.OpenLogs("sidecar"), DetailIntent.OpenLogs()), intents)
+    }
+
+    @Test
+    fun deniedLogsAreVisibleDisabledAndSayWhy() = uiTest(compactLight) {
+        var state by mutableStateOf(DetailFixtures.logsDenied())
+        setContent { Themed(compactLight) { DetailFixtures.Screen(state, ScreenshotSize.COMPACT) } }
+
+        onNodeWithTag(LOGS_ACTION_TAG).assertIsDisplayed().assertIsNotEnabled()
+            .assert(stateContains("needs get on pods/log in namespace shop"))
+        state = DetailFixtures.logsDenied(DetailTab.CONTAINERS)
+        waitForIdle()
+        onNodeWithTag(containerTag("api")).assertIsNotEnabled()
+    }
+
     @Test
     fun tabsSendIntentsAndOwnersOpenTheirDetail() = uiTest(mediumLight) {
         val intents = mutableListOf<DetailIntent>()
