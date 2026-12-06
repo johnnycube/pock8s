@@ -1,0 +1,109 @@
+---
+title: Security
+description: The security model of pock8s and how to report a vulnerability.
+toc: true
+---
+
+pock8s holds cluster credentials, OIDC tokens and TLS trust decisions on a phone. A lost or borrowed phone must not
+give access to any cluster. Every protection below is on from the first launch; you do not have to turn anything on.
+
+## Credentials
+
+- Credentials live only in the vault: never in the database, never in logs.
+- The vault is encrypted with AES-256-GCM. Its key sits in the Android Keystore, in StrongBox when the phone has it,
+  and can only be used after you authenticate with strong biometrics or the device credential.
+- The private key of a client certificate is imported as a non-exportable Keystore key.
+- Release builds refuse a Keystore that lives in software only.
+- The local database is encrypted with SQLCipher. It holds settings, no credentials.
+- Android backup and device transfer are off for all app data.
+
+## App lock
+
+pock8s starts locked and locks again after 60 seconds in the background, when the screen turns off and when the
+device locks. Locking closes every cluster connection and the vault. Details: [App lock and vault](/docs/app-lock/).
+
+## Server trust
+
+- TLS is always verified by default. A CA from your kubeconfig is trusted for its own cluster only.
+- CAs installed by you or a device administrator are never trusted, so a profile with its own CA cannot intercept
+  cluster or identity provider traffic.
+- The CA of every cluster is pinned on first use, after you compare its fingerprint or on the first connection,
+  before any credential is sent. A changed CA blocks the connection until you accept it with your fingerprint or
+  device PIN.
+- Skipping TLS verification and plain http are opt-ins per cluster for a homelab, with a permanent badge. They are
+  refused for production clusters, and credentials are never sent over plain http.
+
+## OIDC
+
+- Login uses the authorization code flow with PKCE (S256) in the browser; `state` and the ID token are checked.
+- The redirect listener binds the phone's loopback address only, on port 8000 or 18000.
+- Before a login is sent to a server for the first time, pock8s asks you to allow that server.
+
+## Production clusters are read-only
+
+Each cluster has an environment: Production, Staging, Development or Lab. A production cluster is marked with a
+constant colour band and a lock, always verifies TLS, and moving a cluster to a less protected environment asks for
+your fingerprint or device PIN.
+
+pock8s {{< version >}} has no write actions at all, for any cluster. Write actions are listed but disabled. Writes
+are planned: on production they will need a write window that biometrics open, and every write, the command palette
+included, goes through one guard.
+
+## On the screen
+
+- Every window sets `FLAG_SECURE`: screenshots, screen recording, casting to insecure displays and the preview in
+  the recent apps are blocked.
+- On Android 12 and newer, overlays of other apps are hidden while pock8s is in front. A tap on the unlock button
+  through another app's overlay is rejected.
+- Secret values are masked in the detail and in the YAML viewer.
+- Text from a cluster is shown as text, never as markup. Invisible and direction-changing characters are made
+  visible, so a name cannot pretend to be another one.
+
+## No backend
+
+No account, no analytics, no crash upload, no relay server. The app talks only to the clusters and identity
+providers you configure. Release builds strip the app's log calls. See [Privacy](/privacy/).
+
+## Releases and supply chain
+
+- Every release is built from its tag by the release workflow, which checks the signer before it publishes the
+  APK. Every release is signed with the same key; [check its fingerprint](/docs/install/#verify-the-apk) before you
+  install.
+- Every dependency of the build is checked against pinned SHA-256 sums, and the CI actions are pinned by commit.
+- The app's only exported component is its launcher activity.
+
+## Report a vulnerability
+
+Please report vulnerabilities privately through GitHub's private vulnerability reporting: open the repository's
+**Security** tab and choose **Report a vulnerability**
+([github.com/johnnycube/pock8s/security/advisories/new](https://github.com/johnnycube/pock8s/security/advisories/new)).
+
+Do not open a public issue, pull request or discussion for a vulnerability.
+
+A useful report contains:
+
+- the app version or commit, the Android version and the device,
+- what an attacker controls, for example a kubeconfig or QR code, an API server response, an OIDC provider,
+  another app on the device, or physical access to an unlocked or locked device,
+- the impact, and steps or a test that reproduce it.
+
+You will get an acknowledgement within seven days. Fixes are developed in a private fork of the advisory and
+published together with the advisory once a fixed release is available. Reporters are credited unless they prefer
+otherwise.
+
+Problems in the Kubernetes client library belong to [kube-kmp](https://github.com/johnnycube/kube-kmp) and its own
+security policy. If you are unsure where a problem lives, report it to pock8s.
+
+### Supported versions
+
+Only the latest release receives security fixes. pock8s is at 0.x: there are no long-term support branches.
+
+### Scope
+
+In scope: everything in the pock8s repository, including the vault and app lock, the import of kubeconfig files and
+QR codes, TLS trust and pinning decisions, the OIDC login, the handling of untrusted text from clusters, the release
+signing and the build's supply chain.
+
+Out of scope: vulnerabilities in Android, Kubernetes, OIDC providers or third-party dependencies themselves. Report
+those upstream, but do tell the project if pock8s uses a dependency in a way that makes it exploitable. Attacks that
+need root access to the device or a debuggable build are out of scope too.
