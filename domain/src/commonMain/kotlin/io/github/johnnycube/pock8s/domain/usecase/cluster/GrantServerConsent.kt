@@ -9,13 +9,16 @@ import io.github.johnnycube.pock8s.domain.model.SecurityEvent
 import io.github.johnnycube.pock8s.domain.model.SecurityEventKind
 import io.github.johnnycube.pock8s.domain.model.ServerBinding
 import io.github.johnnycube.pock8s.domain.port.ClusterRepository
+import io.github.johnnycube.pock8s.domain.port.ClusterSessions
 import io.github.johnnycube.pock8s.domain.port.IdentityConsentStore
 import io.github.johnnycube.pock8s.domain.port.SecurityLog
+import kotlinx.coroutines.flow.first
 import kotlin.time.Clock
 
 /**
  * The user accepted the blocking consent screen of a `ConsentRequired` failure: the cluster's server joins its
- * identity's allow-list, bound to the pinned CA when there is one.
+ * identity's allow-list, bound to the pinned CA when there is one. The clusters of the identity on that server are
+ * renewed, so their screens get past the gate without a retry.
  */
 @Inject
 class GrantServerConsent(
@@ -23,12 +26,15 @@ class GrantServerConsent(
     private val consent: IdentityConsentStore,
     private val clock: Clock,
     private val log: SecurityLog,
+    private val sessions: ClusterSessions,
 ) {
     suspend operator fun invoke(id: ClusterId): Outcome<Unit> {
         val config = clusters.find(id) ?: return Outcome.Failure(KubeFailure.UnknownCluster(id))
         val auth = config.auth as? AuthRef.Oidc ?: return Outcome.Failure(KubeFailure.Unexpected("Cluster uses no OIDC identity"))
         consent.allow(auth.identity, ServerBinding.of(config.endpoint))
         log.record(SecurityEvent(clock.now(), SecurityEventKind.SERVER_CONSENT_GRANTED, id, config.endpoint.origin.toString()))
+        val covered = clusters.observeAll().first().filter { it.auth == auth && it.endpoint.origin == config.endpoint.origin }
+        sessions.renew(covered.map { it.id } + id)
         return Outcome.Success(Unit)
     }
 }

@@ -11,7 +11,9 @@ package io.github.johnnycube.pock8s.navigation
 
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.DetailTab
+import io.github.johnnycube.pock8s.domain.model.FailureResolution
 import io.github.johnnycube.pock8s.domain.model.GroupKind
+import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.ListFilter
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.model.NavTarget
@@ -81,7 +83,7 @@ sealed interface Route {
 
     /**
      * The CA the cluster's server presents: confirm it on first use, or see why a changed CA blocks the cluster. Cluster
-     * screens open it on `CaChanged` and `TlsUntrusted`.
+     * screens open it on `CaChanged` and `TlsUntrusted` ([FailurePrompt]).
      */
     @Serializable
     @SerialName("server-trust")
@@ -89,7 +91,7 @@ sealed interface Route {
 
     /**
      * The cluster's OIDC identity: its state, the login in the browser and the consent for this server. Cluster screens
-     * open it on `LoginRequired` and `ConsentRequired`.
+     * open it on `LoginRequired` and `ConsentRequired` ([FailurePrompt]).
      */
     @Serializable
     @SerialName("cluster-login")
@@ -106,6 +108,13 @@ sealed interface Route {
                 ResourceList(target.cluster, target.kind, target.scope, target.filter, target.fieldSelector, target.ownerUid)
             is NavTarget.Detail -> Detail(target.cluster, target.ref, target.tab)
             is NavTarget.Events -> Events(target.cluster, target.scope)
+        }
+
+        /** The screen that resolves [failure] for [cluster] when only the user can (`KubeFailure.resolution`), else null. */
+        fun resolving(cluster: ClusterId, failure: KubeFailure): Route? = when (failure.resolution) {
+            FailureResolution.LOGIN -> ClusterLogin(cluster)
+            FailureResolution.SERVER_TRUST -> ServerTrust(cluster)
+            null -> null
         }
     }
 }

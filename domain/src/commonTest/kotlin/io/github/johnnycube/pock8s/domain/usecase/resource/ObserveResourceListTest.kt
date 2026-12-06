@@ -9,6 +9,7 @@ import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.OwnerRef
 import io.github.johnnycube.pock8s.domain.model.Selectors
+import io.github.johnnycube.pock8s.domain.model.UnsupportedAuth
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterSessions
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.TestTime
@@ -83,11 +84,28 @@ class ObserveResourceListTest {
     }
 
     @Test
-    fun forbiddenAndGateFailuresAreStates() = runTest {
-        sessions.failures[cluster] = KubeFailure.VaultLocked
+    fun gateFailuresAreStates() = runTest {
+        val unsupported = KubeFailure.CredentialUnsupported(UnsupportedAuth.ExecPlugin("aws"))
+        sessions.failures[cluster] = unsupported
         observe(cluster, ListQuery(GroupKind.POD, shop)).test {
-            assertEquals(ListState.Failed(KubeFailure.VaultLocked), awaitItem())
-            awaitComplete()
+            assertEquals(ListState.Failed(unsupported), awaitItem())
+        }
+    }
+
+    @Test
+    fun aLockedVaultIsNoFailureStateTheListWaitsForTheUnlock() = runTest {
+        session.discovery.ready(Fixtures.catalog)
+        session.resources.table(GroupKind.POD, shop).value = ListState.Ready(table)
+        observe(cluster, ListQuery(GroupKind.POD, shop)).test {
+            assertEquals(ListState.Ready(table), awaitItem())
+            sessions.disposeAll()
+            expectNoEvents()
+            sessions.session(cluster).apply {
+                discovery.ready(Fixtures.catalog)
+                resources.table(GroupKind.POD, shop).value = ListState.Ready(table)
+            }
+            sessions.resume()
+            assertEquals(ListState.Ready(table), awaitItem())
         }
     }
 

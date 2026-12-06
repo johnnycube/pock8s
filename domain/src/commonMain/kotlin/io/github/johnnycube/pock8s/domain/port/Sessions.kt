@@ -3,6 +3,7 @@ package io.github.johnnycube.pock8s.domain.port
 import io.github.johnnycube.pock8s.domain.model.ClusterConfig
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.Outcome
+import io.github.johnnycube.pock8s.domain.model.SessionRevisions
 import io.github.johnnycube.pock8s.domain.rbac.AccessReviewPort
 import kotlinx.coroutines.flow.StateFlow
 
@@ -46,13 +47,35 @@ interface ClusterSessions {
     val current: StateFlow<ClusterSession?>
 
     /**
+     * Moves for a cluster whenever its session has to be opened again: [renew], [disposeAll] and [resume]. Observers of
+     * a cluster (`flowIn`) open again on every move, so a screen recovers from a lock, a login, a consent or a new CA
+     * pin by itself.
+     */
+    val revisions: StateFlow<SessionRevisions>
+
+    /**
      * Returns the live session or opens one. Fails before any credential is used: `UnknownCluster`,
-     * `CredentialUnsupported`, `VaultLocked`, `ConsentRequired`, or a probe failure while pinning the CA on first use.
+     * `CredentialUnsupported`, `VaultLocked` (also between [disposeAll] and [resume]), `ConsentRequired`, or a probe
+     * failure while pinning the CA on first use.
      */
     suspend fun open(id: ClusterId): Outcome<ClusterSession>
 
+    /** Closes the session of [id] without telling observers to open again: eviction and removal. */
     suspend fun dispose(id: ClusterId)
 
-    /** On lock: closes everything, which also wipes credentials from memory. */
+    /**
+     * Closes the sessions of [ids] and moves their revisions: what the gate decided or the credentials the session
+     * holds changed (a login, a consent, a new or accepted CA pin, changed connection settings), so observers open a
+     * new session through the gate.
+     */
+    suspend fun renew(ids: Collection<ClusterId>)
+
+    /**
+     * On lock: closes everything, which also wipes credentials from memory, and refuses [open] with `VaultLocked` until
+     * [resume], so nothing reopens a session between closing them and locking the vault.
+     */
     suspend fun disposeAll()
+
+    /** After unlock: sessions open again, and every observer opens its own. */
+    suspend fun resume()
 }

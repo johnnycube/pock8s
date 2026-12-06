@@ -1,6 +1,7 @@
 package io.github.johnnycube.pock8s.feature.clusters
 
 import io.github.johnnycube.pock8s.domain.model.AuthRef
+import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.IdentityId
 import io.github.johnnycube.pock8s.domain.model.IdentitySession
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
@@ -80,6 +81,50 @@ class ClusterLoginViewModelTest {
             fake.sessionOf(identity.id).value = IdentitySession.Active(null, account = "ada@example.com")
             assertEquals(IdentityStatus.LoggedIn("ada@example.com", null), viewModel.state.value.status)
             assertEquals(LoginPhase.Idle, viewModel.state.value.phase)
+        }
+    }
+
+    @Test
+    fun `a successful login returns to the screen that needed it`() {
+        val fake = FakeOidcLogin()
+        loginTest(fake) { harness, viewModel ->
+            viewModel.onIntent(ClusterLoginIntent.Login)
+            assertEquals(Route.ClusterSettings(lab.id), harness.navigator.stack.value.top)
+            assertEquals(setOf(lab.id, ClusterId("b")), harness.sessions.renewed.toSet(), "every cluster of the identity reconnects")
+        }
+    }
+
+    @Test
+    fun `a consent for an identity that is already logged in returns at once`() {
+        val fake = FakeOidcLogin()
+        fake.sessionOf(identity.id).value = IdentitySession.Active(null, account = "ada@example.com")
+        loginTest(fake) { harness, viewModel ->
+            viewModel.onIntent(ClusterLoginIntent.AllowServer)
+            assertEquals(Route.ClusterSettings(lab.id), harness.navigator.stack.value.top)
+        }
+    }
+
+    @Test
+    fun `a consent without a login stays for the login`() = loginTest { harness, viewModel ->
+        viewModel.onIntent(ClusterLoginIntent.AllowServer)
+        assertEquals(Route.ClusterLogin(lab.id), harness.navigator.stack.value.top)
+        assertEquals(IdentityStatus.LoginRequired, viewModel.state.value.status)
+    }
+
+    @Test
+    fun `a login the lock cut off says so after the unlock and offers the login again`() {
+        val fake = FakeOidcLogin()
+        fake.sessionOf(identity.id).value = IdentitySession.Active(null, account = "ada@example.com")
+        loginTest(fake) { harness, viewModel ->
+            fake.loginResult = Outcome.Failure(KubeFailure.VaultLocked)
+            viewModel.onIntent(ClusterLoginIntent.Login)
+            assertEquals(IdentityStatus.Interrupted, viewModel.state.value.status, "shown even over the older session")
+            assertEquals(LoginPhase.Idle, viewModel.state.value.phase)
+            assertEquals(Route.ClusterLogin(lab.id), harness.navigator.stack.value.top)
+
+            fake.loginResult = Outcome.Success(Unit)
+            viewModel.onIntent(ClusterLoginIntent.Login)
+            assertEquals(IdentityStatus.LoggedIn(null, null), viewModel.state.value.status)
         }
     }
 

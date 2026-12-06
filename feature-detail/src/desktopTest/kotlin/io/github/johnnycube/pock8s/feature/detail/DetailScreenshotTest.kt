@@ -47,6 +47,12 @@ class DetailScreenshotTest {
         DetailFixtures.Screen(DetailFixtures.unreachable(), it.size)
     }
 
+    /** A changed CA is resolved on the server trust screen, not by a retry. */
+    @Test
+    fun caChanged() = ScreenshotMatrix.capture("detail-ca-changed", sizes = listOf(ScreenshotSize.COMPACT, ScreenshotSize.EXPANDED)) {
+        DetailFixtures.Screen(DetailFixtures.caChanged(), it.size)
+    }
+
     @Test
     fun forbidden() = ScreenshotMatrix.capture("detail-forbidden") { DetailFixtures.Screen(DetailFixtures.forbidden(), it.size) }
 

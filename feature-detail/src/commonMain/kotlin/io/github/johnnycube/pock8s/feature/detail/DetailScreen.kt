@@ -128,6 +128,7 @@ import io.github.johnnycube.pock8s.feature.detail.yaml.YamlViewer
 import io.github.johnnycube.pock8s.feature.detail.yaml.YamlViewerState
 import io.github.johnnycube.pock8s.feature.detail.yaml.rememberYamlViewerState
 import io.github.johnnycube.pock8s.ui.chips.IconAction
+import io.github.johnnycube.pock8s.ui.failure.FailureAction
 import io.github.johnnycube.pock8s.ui.failure.failureText
 import io.github.johnnycube.pock8s.ui.failure.kubectl
 import io.github.johnnycube.pock8s.ui.failure.missingPermission
@@ -298,7 +299,7 @@ private fun FailureBlock(title: String, failure: KubeFailure, onIntent: (DetailI
         maxLines = Int.MAX_VALUE,
         overflow = TextOverflow.Ellipsis,
     )
-    OutlinedButton(onClick = { onIntent(DetailIntent.Retry) }) { Text(stringResource(Res.string.retry)) }
+    FailureAction(failure, onRetry = { onIntent(DetailIntent.Retry) }, onResolve = { onIntent(DetailIntent.Resolve) })
 }
 
 @Composable

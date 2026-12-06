@@ -309,6 +309,8 @@ One type per concept, shared by every package of the domain:
 - The **active cluster** is the one selected in the browse context: the cluster chip, `SwitchCluster`, the previous cluster for `:ctx -`. Selecting a cluster opens no connection.
 - A **live session** is a cluster admitted by `ClusterSessions.open`. At most three are live, in LRU order. A session idle for five minutes on the monotonic clock closes on the next `open`; the most recent one never idles out. Lock, removal and trust changes close sessions at once.
 - Every session passes the gate in `DefaultClusterSessions` before any credential is used, in this order: the cluster exists and its auth type is supported; the vault is unlocked when the cluster sends credentials; an OIDC identity has this server on its allow-list (consent per new server); verified TLS has a CA pin, and on first use an unauthenticated probe pins it. A failed gate is a `KubeFailure`, shown as the state of the list that asked.
+- Screens recover by themselves, one way for every cause. `ClusterSessions` counts a revision per cluster; a login, a consent, a CA pin or change and a safety change renew the clusters they affect (close the session and move the revision), and every cluster flow (`flowIn`) opens again when its revision moves. The lock closes every session and refuses `open` until `UnlockApp` resumes it, which moves every revision. A flow that meets the lock waits for the unlock and shows no failure, so lists, details, events, Home and pickers come back after the unlock without a Retry.
+- A failure only the user can resolve opens the screen that resolves it: `LoginRequired` and `ConsentRequired` open the cluster's login, `TlsUntrusted` and `CaChanged` its server trust. A list, detail or events screen does this once per occurrence and only while it is on top; after the user backs out it offers "Log in" or "Review server" instead of a Retry that would fail the same way. The login screen returns to that screen when the identity is logged in and the server allowed.
 
 ### Dependency injection with Metro
 
@@ -430,7 +432,7 @@ A lost or borrowed phone must not give access to any cluster, and nothing about 
 | Threat | Control |
 | --- | --- |
 | Lost or stolen device | Vault encrypted with AES-256-GCM. The key sits in the Android Keystore, StrongBox when present, and needs biometric or device credential authentication |
-| Unlocked phone in other hands | App lock on launch and after 60 seconds in the background. Re-authentication before revealing Secrets on production and before opening a write window |
+| Unlocked phone in other hands | App lock on launch, on screen off and device lock, and after 60 seconds in the background. The 60 seconds do not run while an interactive login waits for the browser (at most its five-minute timeout), because the lock would drop the tokens; they count from the login's end. Re-authentication before revealing Secrets on production and before opening a write window |
 | Shoulder surfing and screenshots | Secret values masked, reveal per value. Screenshots and the recents preview blocked. Copied secrets are flagged sensitive and cleared from the clipboard after 60 seconds |
 | Cloud and device backups | Android backup and device transfer excluded for all app data |
 | Export file | Passphrase stretched with Argon2id, content sealed with an AEAD cipher, versioned format |

@@ -55,6 +55,13 @@ class ClustersScreenshotTest {
         ScreenshotMatrix.capture("login-active") { ClusterLoginScreen(state, onIntent = {}) }
     }
 
+    /** A lock (screen off) cut the login short: after the unlock the screen says so and offers it again. */
+    @Test
+    fun loginInterrupted() {
+        val state = ClustersSamples.loginInterrupted()
+        ScreenshotMatrix.capture("login-interrupted") { ClusterLoginScreen(state, onIntent = {}) }
+    }
+
     @Test
     fun settings() {
         val state = ClustersSamples.settings()

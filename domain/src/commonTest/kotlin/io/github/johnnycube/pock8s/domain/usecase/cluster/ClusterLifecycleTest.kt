@@ -14,6 +14,8 @@ import io.github.johnnycube.pock8s.domain.model.SecurityEventKind
 import io.github.johnnycube.pock8s.domain.model.ServerBinding
 import io.github.johnnycube.pock8s.domain.model.VaultRef
 import io.github.johnnycube.pock8s.domain.model.VaultSecret
+import io.github.johnnycube.pock8s.domain.port.OidcLogin
+import io.github.johnnycube.pock8s.domain.session.PendingLogins
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterRepository
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterSessions
 import io.github.johnnycube.pock8s.domain.testing.FakeCredentialVault
@@ -116,33 +118,70 @@ class GrantServerConsentTest {
         val pinned = Fixtures.endpoint().withPin(io.github.johnnycube.pock8s.domain.model.CaFingerprint("aa".repeat(32)))
         val cluster = Fixtures.cluster(auth = AuthRef.Oidc(login.id), endpoint = pinned)
         clusters.save(cluster)
-        val grant = GrantServerConsent(clusters, consent, TestTime(), log)
+        val sibling = Fixtures.cluster(id = "b", name = "b", auth = AuthRef.Oidc(login.id), endpoint = pinned)
+        clusters.save(sibling)
+        clusters.save(Fixtures.cluster(id = "c", name = "c", auth = AuthRef.Oidc(login.id), endpoint = Fixtures.endpoint("https://c.example")))
+        val sessions = FakeClusterSessions()
+        val grant = GrantServerConsent(clusters, consent, TestTime(), log, sessions)
 
         assertEquals(Outcome.Success(Unit), grant(cluster.id))
         assertEquals(setOf(ServerBinding.of(pinned)), consent.allowed(login.id))
         assertEquals(listOf(SecurityEventKind.SERVER_CONSENT_GRANTED), log.events.map { it.kind })
+        assertEquals(setOf(cluster.id, sibling.id), sessions.renewed.toSet(), "the clusters the consent covers get past the gate")
         assertEquals(Outcome.Failure(KubeFailure.UnknownCluster(ClusterId("x"))), grant(ClusterId("x")))
     }
 
     @Test
     fun onlyOidcClustersHaveConsent() = runTest {
         val clusters = FakeClusterRepository(listOf(Fixtures.cluster()))
-        val result = GrantServerConsent(clusters, FakeIdentityConsentStore(), TestTime(), FakeSecurityLog())(Fixtures.cluster().id)
+        val sessions = FakeClusterSessions()
+        val result = GrantServerConsent(clusters, FakeIdentityConsentStore(), TestTime(), FakeSecurityLog(), sessions)(Fixtures.cluster().id)
         assertTrue(result is Outcome.Failure)
+        assertTrue(sessions.renewed.isEmpty())
     }
 }
 
 class LoginIdentityTest {
     private val identities = FakeIdentityRepository(listOf(login))
+    private val lab = Fixtures.cluster(auth = AuthRef.Oidc(login.id))
+    private val other = Fixtures.cluster(id = "token", name = "token")
+    private val clusters = FakeClusterRepository(listOf(lab, other))
     private val vault = FakeCredentialVault()
     private val oidc = FakeOidcLogin()
-    private val loginIdentity = LoginIdentity(identities, vault, oidc)
+    private val sessions = FakeClusterSessions()
+    private val pending = PendingLogins()
+    private val loginIdentity = LoginIdentity(identities, clusters, vault, oidc, sessions, pending)
 
     @Test
     fun logsInThroughTheProvider() = runTest {
         assertEquals(Outcome.Success(Unit), loginIdentity(login.id))
         assertEquals(listOf(login.id), oidc.logins)
         assertEquals(IdentitySession.Active(expiresAt = null), oidc.sessionOf(login.id).value)
+    }
+
+    @Test
+    fun aLoginRenewsTheClustersOfTheIdentitySoTheirScreensRecover() = runTest {
+        loginIdentity(login.id)
+        assertEquals(listOf(lab.id), sessions.renewed)
+
+        sessions.renewed.clear()
+        oidc.loginResult = Outcome.Failure(KubeFailure.Timeout)
+        loginIdentity(login.id)
+        assertTrue(sessions.renewed.isEmpty())
+    }
+
+    @Test
+    fun theLoginIsPendingWhileTheBrowserIsOpen() = runTest {
+        var pendingDuringLogin = -1
+        val watching = object : OidcLogin by oidc {
+            override suspend fun login(identity: OidcIdentity): Outcome<Unit> {
+                pendingDuringLogin = pending.count.value
+                return Outcome.Failure(KubeFailure.AuthenticationCancelled)
+            }
+        }
+        LoginIdentity(identities, clusters, vault, watching, sessions, pending)(login.id)
+        assertEquals(1, pendingDuringLogin)
+        assertEquals(0, pending.count.value)
     }
 
     @Test

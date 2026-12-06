@@ -2,6 +2,7 @@ package io.github.johnnycube.pock8s.feature.detail
 
 import androidx.compose.runtime.Composable
 import androidx.lifecycle.SavedStateHandle
+import io.github.johnnycube.pock8s.domain.model.CaFingerprint
 import io.github.johnnycube.pock8s.domain.model.DetailTab
 import io.github.johnnycube.pock8s.domain.model.EventType
 import io.github.johnnycube.pock8s.domain.model.EventsState
@@ -98,6 +99,10 @@ object DetailFixtures {
         obj(deployment).value = ObjectState.Ready(deploymentDetail)
         time.advanceBy(3.minutes)
         obj(deployment).value = ObjectState.Unreachable(null, Fixtures.Now, KubeFailure.Unreachable("connection refused"))
+    }
+
+    fun caChanged(): DetailState = state(deployment) {
+        obj(deployment).value = ObjectState.Failed(KubeFailure.CaChanged(CaFingerprint("a1".repeat(32)), CaFingerprint("b2".repeat(32))))
     }
 
     fun forbidden(): DetailState = state(DetailHarness.secret) {

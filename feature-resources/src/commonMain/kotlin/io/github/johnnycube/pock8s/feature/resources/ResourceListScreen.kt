@@ -73,6 +73,7 @@ import io.github.johnnycube.pock8s.feature.resources.generated.syncing
 import io.github.johnnycube.pock8s.feature.resources.generated.unreachable_banner
 import io.github.johnnycube.pock8s.feature.resources.generated.unreachable_title
 import io.github.johnnycube.pock8s.ui.clipboard.rememberCopyText
+import io.github.johnnycube.pock8s.ui.failure.FailureAction
 import io.github.johnnycube.pock8s.ui.failure.failureText
 import io.github.johnnycube.pock8s.ui.failure.kubectl
 import io.github.johnnycube.pock8s.ui.failure.missingPermission
@@ -217,7 +218,7 @@ private fun ListPane(
                     maxLines = Int.MAX_VALUE,
                     overflow = TextOverflow.Ellipsis,
                 )
-                OutlinedButton(onClick = { onIntent(ListIntent.Retry) }) { Text(stringResource(Res.string.retry)) }
+                FailureAction(content.failure, onRetry = { onIntent(ListIntent.Retry) }, onResolve = { onIntent(ListIntent.Resolve) })
             }
         }
     }

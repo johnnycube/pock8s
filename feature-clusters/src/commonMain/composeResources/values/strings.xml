@@ -209,6 +209,7 @@
     <string name="login_status_in_as">Logged in as %1$s</string>
     <string name="login_status_required">Login required</string>
     <string name="login_status_rejected">Login rejected</string>
+    <string name="login_status_interrupted">The app locked before the login finished. Log in again.</string>
     <string name="login_consent_title">Allow this server?</string>
     <string name="login_consent_body">Your login at %1$s will be sent to %2$s. Allow it only if you trust this server with your identity.</string>
     <string name="login_consent_shared">%1$d other clusters use this login.</string>

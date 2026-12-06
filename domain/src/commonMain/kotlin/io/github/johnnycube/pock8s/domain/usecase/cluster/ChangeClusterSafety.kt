@@ -35,8 +35,8 @@ data class SafetyChange(
  *
  * The cluster invariants run first, so a change that would break one (production with insecure TLS, credentials over
  * http) fails as a [KubeFailure.PolicyViolation] before anyone is prompted. Only new violations count: a stored cluster
- * that already breaks a rule can still be made safer. A trust change closes the live session, so no connection keeps
- * running on the old trust.
+ * that already breaks a rule can still be made safer. A trust change renews the live session, so no connection keeps
+ * running on the old trust and the cluster's screens reconnect on the new one.
  */
 @Inject
 class ChangeClusterSafety(
@@ -62,7 +62,7 @@ class ChangeClusterSafety(
         val decision = authorize(id, SecuritySettings.of(config, sha256), SecuritySettings.of(updated, sha256), proof)
         if (decision is SettingsDecision.Allowed) {
             clusters.save(updated)
-            if (updated.endpoint != config.endpoint) sessions.dispose(id)
+            if (updated.endpoint != config.endpoint) sessions.renew(listOf(id))
         }
         return Outcome.Success(decision)
     }

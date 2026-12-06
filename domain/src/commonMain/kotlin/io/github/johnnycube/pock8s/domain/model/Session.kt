@@ -32,6 +32,20 @@ data class SessionLru(val entries: List<Entry> = emptyList()) {
         .map { it.value.id }
 }
 
+/**
+ * Counters that move whenever the sessions of a cluster must be opened again: [all] on every lock and unlock, [clusters]
+ * when one cluster is renewed (a login, a consent, a new or accepted CA pin, changed connection settings). Observers
+ * open again whenever [of] their cluster changes, which is how screens recover from those without a retry.
+ */
+data class SessionRevisions(val all: Long = 0, val clusters: Map<ClusterId, Long> = emptyMap()) {
+    /** Both counters only grow, so their sum changes whenever either of them moves. */
+    fun of(id: ClusterId): Long = all + (clusters[id] ?: 0)
+
+    fun renewed(ids: Collection<ClusterId>): SessionRevisions = copy(clusters = clusters + ids.associateWith { (clusters[it] ?: 0) + 1 })
+
+    fun renewedAll(): SessionRevisions = copy(all = all + 1)
+}
+
 sealed interface VaultState {
     data object Locked : VaultState
 

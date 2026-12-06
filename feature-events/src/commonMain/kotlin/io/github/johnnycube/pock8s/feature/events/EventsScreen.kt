@@ -67,6 +67,7 @@ import io.github.johnnycube.pock8s.feature.events.generated.type_warning
 import io.github.johnnycube.pock8s.feature.events.generated.unreachable_banner
 import io.github.johnnycube.pock8s.feature.events.generated.unreachable_title
 import io.github.johnnycube.pock8s.feature.events.generated.warnings_only
+import io.github.johnnycube.pock8s.ui.failure.FailureAction
 import io.github.johnnycube.pock8s.ui.failure.failureText
 import io.github.johnnycube.pock8s.ui.failure.kubectl
 import io.github.johnnycube.pock8s.ui.failure.missingPermission
@@ -217,7 +218,7 @@ private fun Failure(title: String, failure: KubeFailure, onIntent: (EventsIntent
             maxLines = Int.MAX_VALUE,
             overflow = TextOverflow.Ellipsis,
         )
-        OutlinedButton(onClick = { onIntent(EventsIntent.Retry) }) { Text(stringResource(Res.string.retry)) }
+        FailureAction(failure, onRetry = { onIntent(EventsIntent.Retry) }, onResolve = { onIntent(EventsIntent.Resolve) })
     }
 }
 

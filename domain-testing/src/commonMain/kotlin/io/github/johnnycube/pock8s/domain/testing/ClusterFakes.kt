@@ -17,6 +17,7 @@ import io.github.johnnycube.pock8s.domain.model.ObjectState
 import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.model.ResourceType
 import io.github.johnnycube.pock8s.domain.model.Selectors
+import io.github.johnnycube.pock8s.domain.model.SessionRevisions
 import io.github.johnnycube.pock8s.domain.port.ClusterSession
 import io.github.johnnycube.pock8s.domain.port.ClusterSessionFactory
 import io.github.johnnycube.pock8s.domain.port.ClusterSessions
@@ -35,6 +36,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 class FakeDiscoveryPort(initial: DiscoveryState = DiscoveryState.Loading) : DiscoveryPort {
     val state: MutableStateFlow<DiscoveryState> = MutableStateFlow(initial)
@@ -139,56 +142,86 @@ class FakeClusterSession(override val clusterId: ClusterId) : ManagedClusterSess
     }
 }
 
-class FakeClusterSessionFactory : ClusterSessionFactory {
+/** Creates a [FakeClusterSession] per session; [onCreate] scripts each new one, as a reopened session starts empty. */
+class FakeClusterSessionFactory(private val onCreate: (FakeClusterSession) -> Unit = {}) : ClusterSessionFactory {
     val created: MutableList<FakeClusterSession> = mutableListOf()
     val configs: MutableList<ClusterConfig> = mutableListOf()
 
     override suspend fun create(config: ClusterConfig): ManagedClusterSession {
         configs += config
-        return FakeClusterSession(config.id).also { created += it }
+        return FakeClusterSession(config.id).also(onCreate).also { created += it }
     }
 }
 
 /**
  * Sessions for use case tests. [session] gives the fake session of a cluster to script before or after it is opened;
- * [failures] makes [open] fail for a cluster. Opening touches recency like the real implementation.
+ * [failures] makes [open] fail for a cluster. Opening touches recency, and renewals, lock ([disposeAll]) and unlock
+ * ([resume]) move [revisions] and refuse opening in between like the real implementation, under one mutex like it, so
+ * an observer that opens again on a revision waits until the renewal closed the old session. A closed session is
+ * forgotten: script the new one with [session] after it was closed.
  */
 class FakeClusterSessions : ClusterSessions {
+    private val mutex = Mutex()
     private val sessions = mutableMapOf<ClusterId, FakeClusterSession>()
     private val mutableLive = MutableStateFlow<List<ClusterSession>>(emptyList())
     private val mutableCurrent = MutableStateFlow<ClusterSession?>(null)
+    private val mutableRevisions = MutableStateFlow(SessionRevisions())
     override val live: StateFlow<List<ClusterSession>> = mutableLive.asStateFlow()
     override val current: StateFlow<ClusterSession?> = mutableCurrent.asStateFlow()
+    override val revisions: StateFlow<SessionRevisions> = mutableRevisions.asStateFlow()
 
     val failures: MutableMap<ClusterId, KubeFailure> = mutableMapOf()
     val opened: MutableList<ClusterId> = mutableListOf()
     val disposed: MutableList<ClusterId> = mutableListOf()
+    val renewed: MutableList<ClusterId> = mutableListOf()
     var disposeAllCount: Int = 0
+        private set
+    var resumeCount: Int = 0
+        private set
+
+    /** Between [disposeAll] and [resume]. */
+    var suspended: Boolean = false
         private set
 
     fun session(id: ClusterId): FakeClusterSession = sessions.getOrPut(id) { FakeClusterSession(id) }
 
-    override suspend fun open(id: ClusterId): Outcome<ClusterSession> {
+    override suspend fun open(id: ClusterId): Outcome<ClusterSession> = mutex.withLock {
         opened += id
-        failures[id]?.let { return Outcome.Failure(it) }
+        if (suspended) return@withLock Outcome.Failure(KubeFailure.VaultLocked)
+        failures[id]?.let { return@withLock Outcome.Failure(it) }
         val session = session(id)
         mutableLive.value = listOf(session) + mutableLive.value.filter { it.clusterId != id }
         mutableCurrent.value = session
-        return Outcome.Success(session)
+        Outcome.Success(session)
     }
 
-    override suspend fun dispose(id: ClusterId) {
+    override suspend fun dispose(id: ClusterId) = mutex.withLock {
         disposed += id
-        sessions.remove(id)?.close()
-        mutableLive.value = mutableLive.value.filter { it.clusterId != id }
-        if (mutableCurrent.value?.clusterId == id) mutableCurrent.value = mutableLive.value.firstOrNull()
+        close(listOf(id))
     }
 
-    override suspend fun disposeAll() {
+    override suspend fun renew(ids: Collection<ClusterId>) = mutex.withLock {
+        renewed += ids
+        mutableRevisions.value = mutableRevisions.value.renewed(ids)
+        close(ids)
+    }
+
+    override suspend fun disposeAll() = mutex.withLock {
         disposeAllCount++
-        sessions.values.forEach { it.close() }
-        sessions.clear()
-        mutableLive.value = emptyList()
-        mutableCurrent.value = null
+        suspended = true
+        mutableRevisions.value = mutableRevisions.value.renewedAll()
+        close(sessions.keys.toList())
+    }
+
+    override suspend fun resume() = mutex.withLock {
+        resumeCount++
+        suspended = false
+        mutableRevisions.value = mutableRevisions.value.renewedAll()
+    }
+
+    private fun close(ids: Collection<ClusterId>) {
+        ids.forEach { sessions.remove(it)?.close() }
+        mutableLive.value = mutableLive.value.filter { it.clusterId !in ids }
+        if (mutableCurrent.value?.clusterId in ids) mutableCurrent.value = mutableLive.value.firstOrNull()
     }
 }

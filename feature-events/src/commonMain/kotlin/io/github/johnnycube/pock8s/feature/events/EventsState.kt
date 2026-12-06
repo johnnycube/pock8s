@@ -72,4 +72,7 @@ sealed interface EventsIntent {
     data class OpenInvolved(val ref: ObjectRef) : EventsIntent
 
     data object Retry : EventsIntent
+
+    /** Opens the screen that resolves the failure shown: the login or the server trust. */
+    data object Resolve : EventsIntent
 }

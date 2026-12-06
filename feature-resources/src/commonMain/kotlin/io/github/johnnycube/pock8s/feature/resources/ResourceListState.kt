@@ -190,5 +190,8 @@ sealed interface ListIntent {
 
     data object Retry : ListIntent
 
+    /** Opens the screen that resolves the failure shown: the login or the server trust. */
+    data object Resolve : ListIntent
+
     data object DismissMessage : ListIntent
 }
