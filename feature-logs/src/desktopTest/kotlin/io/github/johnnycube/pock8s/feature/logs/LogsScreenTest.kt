@@ -1,0 +1,143 @@
+package io.github.johnnycube.pock8s.feature.logs
+
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
+import io.github.johnnycube.pock8s.domain.model.LogLine
+import io.github.johnnycube.pock8s.domain.testing.Fixtures
+import io.github.johnnycube.pock8s.ui.testing.RecreationTester
+import io.github.johnnycube.pock8s.ui.testing.Themed
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+@OptIn(ExperimentalTestApi::class)
+class LogsScreenTest {
+    @Test
+    fun chipsTogglesAndRowsSendIntents() = uiTest(compactLight) {
+        val intents = mutableListOf<LogsIntent>()
+        val state = LogsFixtures.lines(following = false)
+        setContent { Themed(compactLight) { LogsScreen(state, onIntent = { intents += it }) } }
+
+        onNodeWithTag(sourceTag(LogsFixtures.a)).performClick()
+        onNodeWithText("Wrap").performClick()
+        onNodeWithText("Time").performClick()
+        onNodeWithText("Previous").performClick()
+        onNodeWithTag(SOURCES_BUTTON_TAG).performClick()
+        onNodeWithTag(logRowTag(state.rows.first().key)).performClick()
+
+        assertEquals(
+            listOf(
+                LogsIntent.ToggleSource(LogsFixtures.a),
+                LogsIntent.ToggleWrap(wrapping = true),
+                LogsIntent.ToggleTimestamps,
+                LogsIntent.TogglePrevious,
+                LogsIntent.OpenSources,
+                LogsIntent.OpenLine(state.rows.first().key),
+            ),
+            intents,
+        )
+    }
+
+    /** Scrolling towards older lines by hand pauses follow; the pill counts new lines and follows again. */
+    @Test
+    fun scrollingUpPausesAndThePillFollowsAgain() = uiTest(compactLight) {
+        val intents = mutableListOf<LogsIntent>()
+        var state by mutableStateOf(LogsFixtures.lines(rows = LogsFixtures.rows(200)))
+        setContent { Themed(compactLight) { LogsScreen(state, onIntent = { intents += it }, listState = rememberLazyListState()) } }
+        val newest = state.rows.last().key
+        onNodeWithTag(logRowTag(newest)).assertIsDisplayed()
+
+        onNodeWithTag(LOG_LIST_TAG).performTouchInput { swipeDown() }
+        assertTrue(LogsIntent.Pause in intents)
+
+        state = state.copy(following = false, newLines = 3)
+        onNodeWithText("3 new lines").assertIsDisplayed().performClick()
+        assertEquals(LogsIntent.Follow, intents.last())
+        waitForIdle()
+        onNodeWithTag(logRowTag(newest)).assertIsDisplayed()
+    }
+
+    @Test
+    fun followingKeepsTheNewestLineInView() = uiTest(mediumLight) {
+        var state by mutableStateOf(LogsFixtures.lines(rows = LogsFixtures.rows(100)))
+        setContent { Themed(mediumLight) { LogsScreen(state, onIntent = {}) } }
+
+        val more = LogsFixtures.rows(130).drop(state.rows.size)
+        state = state.copy(rows = state.rows + more)
+        waitForIdle()
+
+        onNodeWithTag(logRowTag(more.last().key)).assertIsDisplayed()
+    }
+
+    @Test
+    fun expandedShowsTheSourceListBesideTheLog() = uiTest(expandedLight) {
+        val intents = mutableListOf<LogsIntent>()
+        setContent { Themed(expandedLight) { LogsScreen(LogsFixtures.overCap(), onIntent = { intents += it }) } }
+
+        assertEquals(0, onAllNodesWithTag(SOURCES_BUTTON_TAG).fetchSemanticsNodes().size, "no chips beside the pane")
+        onNode(hasText("Following 12 of 15, at most 12 at once")).assertIsDisplayed()
+        val overCap = LogsFixtures.overCap().sources.last()
+        onNodeWithTag(SOURCE_LIST_TAG).performScrollToNode(hasTestTag(sourceTag(overCap.source)))
+        onNodeWithTag(sourceTag(overCap.source)).performClick()
+        assertEquals(listOf<LogsIntent>(LogsIntent.ToggleSource(overCap.source)), intents)
+    }
+
+    @Test
+    fun copyTakesTheShownLinesAndTheSheetOffersTheJson() = uiTest(compactLight) {
+        val copied = mutableListOf<String>()
+        val state = LogsFixtures.lineSheet()
+        setContent { Themed(compactLight) { LogsScreen(state, onIntent = {}, onCopy = { copied += it }) } }
+
+        onNode(hasText("\"order\": \"A-1042\"", substring = true)).assertIsDisplayed()
+        onNodeWithText("Copy JSON").performClick()
+        assertTrue(copied.single().startsWith("{\n  \"level\": \"info\""))
+    }
+
+    @Test
+    fun copyVisibleCopiesTheShownLinesWithTheirSources() = uiTest(compactLight) {
+        val copied = mutableListOf<String>()
+        val state = LogsFixtures.lines()
+        setContent { Themed(compactLight) { LogsScreen(state, onIntent = {}, onCopy = { copied += it }) } }
+
+        onNodeWithText("Copy").performClick()
+
+        val lines = copied.single().lines()
+        assertEquals(state.lineRows, lines.size)
+        assertEquals("orders-7d9c8-x2k4q/orders INFO  [http] GET /api/orders?page=2 200 12ms", lines.first())
+    }
+
+    /** Rotation keeps the scroll position of a paused log and the typed filter (CONTRIBUTING.md, testing rules). */
+    @Test
+    fun recreationKeepsScrollAndFilter() = uiTest(mediumLight) {
+        val restoration = RecreationTester(this)
+        val rows = (0 until 300).map { index ->
+            LogRow.Line(index.toLong(), LogLine(LogsFixtures.a, Fixtures.Now, "line $index"), null)
+        }
+        val state = LogsFixtures.lines(rows = rows, following = false)
+        restoration.setContent { Themed(mediumLight) { LogsScreen(state, onIntent = {}, listState = rememberLazyListState()) } }
+        onNodeWithTag(LOG_LIST_TAG).performScrollToIndex(150)
+        onNodeWithTag(LOG_FILTER_TAG).performTextInput("timeout")
+
+        restoration.recreate()
+
+        onNodeWithTag(logRowTag(150)).assertIsDisplayed()
+        assertEquals(0, onAllNodesWithTag(logRowTag(0)).fetchSemanticsNodes().size)
+        onNodeWithTag(LOG_FILTER_TAG).assertTextContains("timeout")
+    }
+}

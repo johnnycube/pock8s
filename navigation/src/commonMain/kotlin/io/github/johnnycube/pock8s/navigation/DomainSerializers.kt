@@ -4,6 +4,8 @@ import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.DetailTab
 import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.ListFilter
+import io.github.johnnycube.pock8s.domain.model.LogOptions
+import io.github.johnnycube.pock8s.domain.model.LogTarget
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import kotlinx.serialization.KSerializer
@@ -14,6 +16,7 @@ import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
 import kotlinx.serialization.descriptors.SerialDescriptor
 import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
+import kotlin.time.Duration.Companion.seconds
 
 // The domain stays free of serialization (CONTRIBUTING.md: no JSON, coroutines and Metro only), so its types are not
 // @Serializable. Routes are saved across process death, so this module owns their wire form: each domain type maps to a
@@ -137,4 +140,66 @@ object ObjectRefSerializer : KSerializer<ObjectRef> {
 
     override fun deserialize(decoder: Decoder): ObjectRef =
         decoder.decodeSerializableValue(ObjectRefSurrogate.serializer()).let { ObjectRef(it.kind, it.namespace, it.name) }
+}
+
+@Serializable
+@SerialName("LogTarget")
+private sealed interface LogTargetSurrogate {
+    @Serializable
+    @SerialName("container")
+    data class Container(@Serializable(with = ObjectRefSerializer::class) val pod: ObjectRef, val container: String) : LogTargetSurrogate
+
+    @Serializable
+    @SerialName("pod")
+    data class Pod(@Serializable(with = ObjectRefSerializer::class) val pod: ObjectRef, val includeInit: Boolean = false) : LogTargetSurrogate
+
+    @Serializable
+    @SerialName("workload")
+    data class Workload(
+        @Serializable(with = ObjectRefSerializer::class) val workload: ObjectRef,
+        val includeInit: Boolean = false,
+    ) : LogTargetSurrogate
+}
+
+object LogTargetSerializer : KSerializer<LogTarget> {
+    override val descriptor: SerialDescriptor = LogTargetSurrogate.serializer().descriptor
+
+    override fun serialize(encoder: Encoder, value: LogTarget) {
+        val surrogate = when (value) {
+            is LogTarget.Container -> LogTargetSurrogate.Container(value.pod, value.container)
+            is LogTarget.Pod -> LogTargetSurrogate.Pod(value.pod, value.includeInit)
+            is LogTarget.Workload -> LogTargetSurrogate.Workload(value.workload, value.includeInit)
+        }
+        encoder.encodeSerializableValue(LogTargetSurrogate.serializer(), surrogate)
+    }
+
+    override fun deserialize(decoder: Decoder): LogTarget =
+        when (val surrogate = decoder.decodeSerializableValue(LogTargetSurrogate.serializer())) {
+            is LogTargetSurrogate.Container -> LogTarget.Container(surrogate.pod, surrogate.container)
+            is LogTargetSurrogate.Pod -> LogTarget.Pod(surrogate.pod, surrogate.includeInit)
+            is LogTargetSurrogate.Workload -> LogTarget.Workload(surrogate.workload, surrogate.includeInit)
+        }
+}
+
+/** The options as the user chose them. `since` is stored in whole seconds, as the API takes it. */
+@Serializable
+@SerialName("LogOptions")
+private class LogOptionsSurrogate(
+    val previous: Boolean = false,
+    val timestamps: Boolean = false,
+    val tailLines: Int? = LogOptions.DEFAULT_TAIL_LINES,
+    val sinceSeconds: Long? = null,
+)
+
+object LogOptionsSerializer : KSerializer<LogOptions> {
+    override val descriptor: SerialDescriptor = LogOptionsSurrogate.serializer().descriptor
+
+    override fun serialize(encoder: Encoder, value: LogOptions) = encoder.encodeSerializableValue(
+        LogOptionsSurrogate.serializer(),
+        LogOptionsSurrogate(value.previous, value.timestamps, value.tailLines, value.since?.inWholeSeconds),
+    )
+
+    override fun deserialize(decoder: Decoder): LogOptions = decoder.decodeSerializableValue(LogOptionsSurrogate.serializer()).let {
+        LogOptions(it.previous, it.timestamps, it.tailLines, it.sinceSeconds?.seconds)
+    }
 }

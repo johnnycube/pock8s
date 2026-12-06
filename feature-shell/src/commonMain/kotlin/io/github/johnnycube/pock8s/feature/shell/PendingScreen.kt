@@ -46,6 +46,7 @@ fun PendingScreen(route: Route, bar: ContextBarState, modifier: Modifier = Modif
             }
         }
         is Route.Detail -> "${route.ref.kind.kind.lowercase()}/${route.ref.name}"
+        is Route.Logs -> route.target.ref.label
         is Route.Events -> stringResource(Res.string.pending_events)
         Route.Settings -> stringResource(Res.string.pending_settings)
         Route.ImportCluster -> stringResource(Res.string.pending_import)

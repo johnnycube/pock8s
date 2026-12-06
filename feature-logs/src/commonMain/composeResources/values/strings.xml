@@ -1,0 +1,101 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="title">Logs</string>
+    <string name="title_previous">Previous container</string>
+    <plurals name="lines">
+        <item quantity="one">%1$d line</item>
+        <item quantity="other">%1$d lines</item>
+    </plurals>
+
+    <!-- Toolbar -->
+    <string name="filter_placeholder">Filter lines</string>
+    <string name="filter_clear">Clear the filter</string>
+    <string name="wrap">Wrap</string>
+    <string name="timestamps">Time</string>
+    <string name="previous">Previous</string>
+    <string name="copy_visible">Copy</string>
+    <string name="copy_visible_description">Copy the lines shown</string>
+
+    <!-- Sources -->
+    <string name="sources">Sources</string>
+    <string name="sources_following">Following %1$d of %2$d, at most %3$d at once</string>
+    <string name="source_show">Show %1$s</string>
+    <string name="source_hide">Hide %1$s</string>
+    <string name="source_init">init</string>
+    <string name="source_streaming">Streaming</string>
+    <string name="source_connecting">Connecting</string>
+    <string name="source_reconnecting">Reconnecting</string>
+    <string name="source_waiting">Waiting to start</string>
+    <string name="source_complete">Read to the end</string>
+    <string name="source_removed">Pod gone</string>
+    <string name="source_failed">Stopped</string>
+    <string name="source_hidden">Hidden</string>
+    <string name="source_over_cap">Not followed, limit reached</string>
+
+    <!-- States of the screen -->
+    <string name="loading">Opening the log…</string>
+    <string name="no_lines">No lines yet. New lines appear here as the container writes them.</string>
+    <string name="empty_log">The log is empty.</string>
+    <string name="no_sources">No pod belongs to this workload right now. Their logs appear here when pods start.</string>
+    <string name="all_hidden">Every source is hidden. Choose a source to show its lines.</string>
+    <string name="filtered_empty">No line in the buffer matches the filter.</string>
+    <string name="waiting_title">Waiting for the container to start</string>
+    <string name="waiting_reason">Reason: %1$s</string>
+    <string name="waiting_body">The log opens when the container starts. Pock8s tries again with growing pauses.</string>
+    <string name="forbidden_title">Logs are forbidden</string>
+    <string name="forbidden_counter">RBAC denies %1$s.</string>
+    <string name="copy_command">Copy command</string>
+    <string name="no_previous_title">No previous container</string>
+    <string name="no_previous_body">The container has not restarted, so there is no earlier log to read.</string>
+    <string name="show_current">Show the current log</string>
+    <string name="connection_lost_title">Connection lost</string>
+    <string name="not_found_title">Not found</string>
+    <string name="not_found_body">The pod, container or workload does not exist (any more).</string>
+    <string name="failed_title">The log cannot be read</string>
+    <string name="retry">Retry</string>
+
+    <!-- Banners above the lines -->
+    <string name="banner_over_cap">Following %1$d of %2$d sources.</string>
+    <string name="banner_choose">Choose</string>
+    <string name="banner_cap_reached">At most %1$d sources at once. Hide one to show another.</string>
+    <string name="banner_dismiss">Dismiss</string>
+    <string name="banner_stopped">%1$s stopped: %2$s</string>
+    <plurals name="banner_stopped_more">
+        <item quantity="one">%1$s and %2$d more stopped: %3$s</item>
+        <item quantity="other">%1$s and %2$d more stopped: %3$s</item>
+    </plurals>
+    <string name="reason_forbidden">RBAC denies %1$s</string>
+    <string name="reason_no_previous">no previous container</string>
+    <string name="reason_not_found">not found</string>
+    <string name="reason_connection_lost">connection lost</string>
+    <string name="reason_waiting">waiting to start</string>
+
+    <!-- Follow -->
+    <plurals name="new_lines">
+        <item quantity="one">%1$d new line</item>
+        <item quantity="other">%1$d new lines</item>
+    </plurals>
+    <string name="follow">Follow</string>
+    <string name="follow_description">Jump to the newest line and follow</string>
+
+    <!-- Markers the follow adds to the buffer -->
+    <string name="marker_stream_ended">%1$s: the stream ended, reconnecting</string>
+    <string name="marker_connection_lost">%1$s: connection lost, reconnecting</string>
+    <string name="marker_restarted">%1$s: the container restarted (%2$d restarts)</string>
+    <string name="marker_pod_added">Pod %1$s joined</string>
+    <string name="marker_pod_removed">Pod %1$s went away</string>
+    <string name="marker_resumed">Resumed after a pause. Lines in between may be missing.</string>
+    <string name="marker_reconnected">Reconnected</string>
+
+    <!-- Line sheet -->
+    <string name="open_line">Open the line</string>
+    <string name="line_title">Log line</string>
+    <string name="line_source">Source</string>
+    <string name="line_time">Time (UTC)</string>
+    <string name="line_no_time">The server sent no timestamp.</string>
+    <string name="line_text">Line</string>
+    <string name="line_cut">The line was cut at %1$d characters.</string>
+    <string name="line_json">JSON</string>
+    <string name="copy_line">Copy line</string>
+    <string name="copy_json">Copy JSON</string>
+</resources>

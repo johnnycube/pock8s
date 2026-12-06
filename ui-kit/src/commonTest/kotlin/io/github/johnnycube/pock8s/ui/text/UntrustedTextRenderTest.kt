@@ -36,4 +36,14 @@ class UntrustedTextRenderTest {
         assertEquals("\u2068a‹U+200B›bc\u2069", rendered.text)
         assertEquals(AnnotatedString.Range(accent, 10, 12), rendered.spanStyles.single { it.item == accent })
     }
+
+    @Test
+    fun highlightsMarkMatchesInPlainRunsOnly() {
+        val marked = SpanStyle(fontWeight = FontWeight.Bold)
+        val value = UntrustedString.of("error\u0000error ok")
+        val rendered = render(value, SpanStyle(), omitted = null, match = Regex("error"), matchStyle = marked)
+        val spans = rendered.spanStyles.filter { it.item == marked }.map { rendered.text.substring(it.start, it.end) }
+        assertEquals(listOf("error", "error"), spans)
+        assertEquals("⁨error‹U+0000›error ok⁩", rendered.text)
+    }
 }

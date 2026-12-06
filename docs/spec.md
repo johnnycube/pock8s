@@ -223,7 +223,7 @@ A row has two targets and one accelerator: the body drills down, a trailing info
 
 ### Logs, terminal and editing
 
-- **Logs.** Source chips per pod and container, each with a colour and a two-character tag. Wrap is on in portrait and off in landscape, with a one-tap toggle. Scrolling up pauses follow and shows a pill with the count of new lines.
+- **Logs.** Source chips per pod and container, each with a colour and a two-character tag. Wrap is on in compact windows and off in medium and expanded ones, with a one-tap toggle. Scrolling up pauses follow and shows a pill with the count of new lines.
 - **Log lines.** A tap opens the full line with timestamp, source and pretty-printed JSON when it parses. The buffer is a ring of 5,000 lines by default.
 - **Terminal.** Full screen with identity strip. Key row in two pages: `ESC TAB CTRL ALT` and arrows, then `| / - ~ HOME END PGUP PGDN`. Ctrl and Alt are sticky. Pinch changes font size. A dropped connection shows a clear state with one-tap reconnect.
 - **Editing in three tiers.** Action forms for frequent edits such as scale, image tag, environment, resources, labels. Field edit by tapping a value in the YAML tree, with an input typed from the schema. Full text editor as the last resort on a phone.

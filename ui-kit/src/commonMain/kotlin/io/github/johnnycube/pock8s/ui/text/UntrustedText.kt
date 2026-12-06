@@ -38,6 +38,9 @@ private const val SUPPLEMENTARY = 0x10000
  *
  * [highlights] are ranges of [value] that matched a search, drawn in the accent colour and a heavier weight, so a match
  * reads without colour alone. They index the raw string; an escaped character counts as its own width.
+ *
+ * [highlight] marks its matches within plain runs, for a filter the user typed, on a tinted background; a match never
+ * spans an escape, so the marking cannot make an escaped character look like part of the text.
  */
 @Composable
 fun UntrustedText(
@@ -50,9 +53,10 @@ fun UntrustedText(
     overflow: TextOverflow = TextOverflow.MiddleEllipsis,
     allowLineBreaks: Boolean = false,
     highlights: List<IntRange> = emptyList(),
+    highlight: Regex? = null,
 ) {
     val untrusted = remember(value, maxLength, allowLineBreaks) { UntrustedString.of(value, maxLength, allowLineBreaks) }
-    UntrustedText(untrusted, modifier, style, color, maxLines, overflow, highlights)
+    UntrustedText(untrusted, modifier, style, color, maxLines, overflow, highlights, highlight)
 }
 
 @Composable
@@ -64,13 +68,15 @@ fun UntrustedText(
     maxLines: Int = 1,
     overflow: TextOverflow = TextOverflow.MiddleEllipsis,
     highlights: List<IntRange> = emptyList(),
+    highlight: Regex? = null,
 ) {
     val colors = Pock8sTheme.colors
     val escapeStyle = Pock8sTheme.type.monoSmall.toSpanStyle().copy(color = colors.textMuted, background = colors.escapeBackground)
     val highlightStyle = SpanStyle(color = colors.accent, fontWeight = FontWeight.SemiBold)
     val omittedText = if (value.omitted > 0) pluralStringResource(Res.plurals.untrusted_omitted, value.omitted, value.omitted) else null
-    val rendered = remember(value, escapeStyle, omittedText, highlights, highlightStyle) {
-        render(value, escapeStyle, omittedText, highlights, highlightStyle)
+    val matchStyle = SpanStyle(background = colors.accent.copy(alpha = MATCH_ALPHA))
+    val rendered = remember(value, escapeStyle, omittedText, highlights, highlightStyle, highlight, matchStyle) {
+        render(value, escapeStyle, omittedText, highlights, highlightStyle, highlight, matchStyle)
     }
     val spoken = value.visibleText + (omittedText?.let { " $it" } ?: "")
     Text(
@@ -84,12 +90,16 @@ fun UntrustedText(
     )
 }
 
+private const val MATCH_ALPHA = 0.32f
+
 internal fun render(
     value: UntrustedString,
     escapeStyle: SpanStyle,
     omitted: String?,
     highlights: List<IntRange> = emptyList(),
     highlightStyle: SpanStyle = SpanStyle(),
+    match: Regex? = null,
+    matchStyle: SpanStyle = SpanStyle(),
 ): AnnotatedString = buildAnnotatedString {
     append(FSI)
     // Position in the raw string, which the highlight ranges index; escapes draw longer than the character they stand for.
@@ -103,6 +113,9 @@ internal fun render(
                     val from = maxOf(range.first, raw)
                     val to = minOf(range.last + 1, raw + segment.text.length)
                     if (from < to) addStyle(highlightStyle, start + from - raw, start + to - raw)
+                }
+                match?.findAll(segment.text)?.forEach { found ->
+                    if (!found.range.isEmpty()) addStyle(matchStyle, start + found.range.first, start + found.range.last + 1)
                 }
                 raw += segment.text.length
             }
