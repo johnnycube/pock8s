@@ -25,6 +25,8 @@ import io.github.johnnycube.pock8s.domain.port.CredentialVault
 import io.github.johnnycube.pock8s.domain.port.IdentityConsentStore
 import io.github.johnnycube.pock8s.domain.port.ManagedClusterSession
 import io.github.johnnycube.pock8s.domain.port.SecurityLog
+import io.github.johnnycube.pock8s.domain.usecase.cluster.CheckLocalNetwork
+import io.github.johnnycube.pock8s.domain.usecase.cluster.explainedBy
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -45,7 +47,9 @@ import kotlin.time.TimeSource
  * 1. the cluster exists and its credential type is supported in this version,
  * 2. the vault is unlocked when the cluster sends credentials,
  * 3. an OIDC identity has this server on its allow-list (owner decision: consent per new server),
- * 4. verified TLS has a CA pin; on first use an unauthenticated probe pins it (trust on first use), so no token
+ * 4. the platform lets the app reach the server: a cluster on the local network fails with `LocalNetworkDenied`
+ *    before anything connects while Android 17 blocks it ([CheckLocalNetwork]),
+ * 5. verified TLS has a CA pin; on first use an unauthenticated probe pins it (trust on first use), so no token
  *    is sent before verification and pinning succeeded.
  *
  * Idle eviction runs whenever a session is opened. The most recent session is never idled out, and lock disposes all,
@@ -62,6 +66,7 @@ class DefaultClusterSessions(
     private val log: SecurityLog,
     private val clock: Clock,
     private val timeSource: TimeSource.WithComparableMarks,
+    private val checkLocalNetwork: CheckLocalNetwork,
     private val policy: SessionPolicy = SessionPolicy.Default,
 ) : ClusterSessions {
     private val mutex = Mutex()
@@ -148,6 +153,7 @@ class DefaultClusterSessions(
                 return Outcome.Failure(KubeFailure.ConsentRequired(auth.identity, config.endpoint.origin, others))
             }
         }
+        checkLocalNetwork(config.endpoint.origin)?.let { return Outcome.Failure(it) }
         return pinOnFirstUse(config)
     }
 
@@ -155,7 +161,7 @@ class DefaultClusterSessions(
         val tls = config.endpoint.tls
         if (tls !is TlsMode.Verified || tls.pin != null) return Outcome.Success(config)
         val result = when (val probed = probe.probe(config.endpoint)) {
-            is Outcome.Failure -> return probed
+            is Outcome.Failure -> return probed.explainedBy(checkLocalNetwork, config.endpoint.origin)
             is Outcome.Success -> probed.value
         }
         val fingerprint = result.caFingerprint ?: return Outcome.Success(config)

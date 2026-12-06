@@ -3,6 +3,7 @@ package io.github.johnnycube.pock8s.feature.detail
 import androidx.lifecycle.SavedStateHandle
 import io.github.johnnycube.pock8s.domain.usecase.browse.ResolveDrill
 import io.github.johnnycube.pock8s.domain.usecase.browse.SwitchNamespace
+import io.github.johnnycube.pock8s.domain.usecase.cluster.RequestLocalNetworkAccess
 import io.github.johnnycube.pock8s.domain.usecase.resource.GetObjectYaml
 import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveEvents
 import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveKinds
@@ -28,6 +29,7 @@ class DetailUseCases(
     val observeKinds: ObserveKinds,
     val resolveDrill: ResolveDrill,
     val switchNamespace: SwitchNamespace,
+    val requestLocalNetworkAccess: RequestLocalNetworkAccess,
 ) {
     fun viewModel(
         args: DetailArgs,
@@ -39,7 +41,7 @@ class DetailUseCases(
         computation: CoroutineDispatcher = Dispatchers.Default,
         scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
     ): DetailViewModel = DetailViewModel(
-        args, observeObject, observeEvents, getObjectYaml, observeKinds, resolveDrill, switchNamespace, navigator, access,
-        savedState, clock, ages, computation, scope,
+        args, observeObject, observeEvents, getObjectYaml, observeKinds, resolveDrill, switchNamespace, requestLocalNetworkAccess,
+        navigator, access, savedState, clock, ages, computation, scope,
     )
 }

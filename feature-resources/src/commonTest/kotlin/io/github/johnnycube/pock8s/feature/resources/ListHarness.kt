@@ -16,7 +16,9 @@ import io.github.johnnycube.pock8s.domain.rbac.AccessCache
 import io.github.johnnycube.pock8s.domain.rbac.CheckAccess
 import io.github.johnnycube.pock8s.domain.status.HealthState
 import io.github.johnnycube.pock8s.domain.status.HealthVerdict
+import io.github.johnnycube.pock8s.domain.testing.FakeClusterRepository
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterSessions
+import io.github.johnnycube.pock8s.domain.testing.FakeLocalNetworkAccess
 import io.github.johnnycube.pock8s.domain.testing.FakeNavigationStateStore
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.TestTime
@@ -24,6 +26,7 @@ import io.github.johnnycube.pock8s.domain.usecase.browse.ObserveListPrefs
 import io.github.johnnycube.pock8s.domain.usecase.browse.ResolveDrill
 import io.github.johnnycube.pock8s.domain.usecase.browse.SaveListPrefs
 import io.github.johnnycube.pock8s.domain.usecase.browse.SwitchNamespace
+import io.github.johnnycube.pock8s.domain.usecase.cluster.RequestLocalNetworkAccess
 import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveResourceList
 import io.github.johnnycube.pock8s.navigation.DrillStack
 import io.github.johnnycube.pock8s.navigation.Navigator
@@ -73,6 +76,8 @@ class ListHarness(val time: TestTime = TestTime()) {
     val session = sessions.session(cluster).also { it.discovery.ready(Fixtures.catalog.copy(types = Fixtures.catalog.types + configMaps)) }
     val store: FakeNavigationStateStore = FakeNavigationStateStore()
     val navigator: RecordingNavigator = RecordingNavigator()
+    val localNetwork: FakeLocalNetworkAccess = FakeLocalNetworkAccess()
+    val clusters: FakeClusterRepository = FakeClusterRepository(listOf(Fixtures.cluster(id = "lab")))
     val access: ActionAccess = CheckAccess(AccessCache(session.access, time)).let { check -> ActionAccess { ns, q -> check(ns, q) } }
 
     fun table(kind: GroupKind, scope: NamespaceScope = shop, selectors: Selectors = Selectors.None): MutableStateFlow<ListState> =
@@ -92,6 +97,7 @@ class ListHarness(val time: TestTime = TestTime()) {
         saveListPrefs = SaveListPrefs(store),
         resolveDrill = ResolveDrill(sessions),
         switchNamespace = SwitchNamespace(store),
+        requestLocalNetworkAccess = RequestLocalNetworkAccess(localNetwork, sessions, clusters),
     ).viewModel(
         args = args,
         navigator = navigator,

@@ -7,11 +7,14 @@ import io.github.johnnycube.pock8s.domain.model.EventsState
 import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.IdentityId
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
+import io.github.johnnycube.pock8s.domain.model.LocalNetworkPermission
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.ObjectState
 import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.model.SecretMasking
+import io.github.johnnycube.pock8s.domain.model.ServerOrigin
+import io.github.johnnycube.pock8s.domain.model.ServerScheme
 import io.github.johnnycube.pock8s.domain.rbac.AccessAnswer
 import io.github.johnnycube.pock8s.domain.rbac.AccessQuery
 import io.github.johnnycube.pock8s.domain.rbac.MissingPermission
@@ -328,5 +331,20 @@ class DetailViewModelTest {
 
         viewModel.onIntent(DetailIntent.Resolve)
         assertEquals(List<Route>(2) { Route.ClusterLogin(harness.cluster) }, harness.navigator.drilled)
+    }
+
+    @Test
+    fun aBlockedLocalNetworkAsksInPlaceInsteadOfOpeningAScreen() = runTest(dispatcher) {
+        harness.navigator.navigate(Route.Detail(harness.cluster, deployment))
+        val viewModel = detailOf(deployment)
+        val failure = KubeFailure.LocalNetworkDenied(ServerOrigin(ServerScheme.HTTPS, "10.0.2.2", 6550), LocalNetworkPermission.DENIED)
+        harness.localNetwork.permission = LocalNetworkPermission.DENIED
+        harness.obj(deployment).value = ObjectState.Failed(failure)
+        assertTrue(harness.navigator.drilled.isEmpty())
+
+        viewModel.onIntent(DetailIntent.Resolve)
+
+        assertEquals(1, harness.localNetwork.requests)
+        assertTrue(harness.navigator.drilled.isEmpty())
     }
 }

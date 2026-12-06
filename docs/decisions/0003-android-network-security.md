@@ -73,6 +73,46 @@ Recommendation for `kube-kmp-transport` and `data-kube`:
 - Instrumented test for M2-3: a request to `http://` through the OkHttp-based client fails with the cleartext
   error, and the CIO client refuses a request to any host but its own.
 
+## Local network permission (Android 17)
+
+Android 17 adds local network protection
+(developer.android.com/privacy-and-security/local-network-permission). For an app with `targetSdk` 37 on an
+Android 17 device, every connection to the local network needs `android.permission.ACCESS_LOCAL_NETWORK`, a runtime
+permission (protection level `dangerous`) in the `NEARBY_DEVICES` group. Without it the platform drops the traffic:
+a TCP connect is not refused, it times out, which `kube-kmp` reports as a connect timeout and which would look like
+a dead cluster. There is no manifest-only opt-out for an app that targets 37. Loopback is not local network, so the
+OIDC loopback receiver on `127.0.0.1:8000`/`18000` keeps working. Local network means the broadcast-capable
+interfaces (Wi-Fi, Ethernet), not cellular and not a VPN
+(developer.android.com/privacy-and-security/local-network-definition).
+
+How pock8s handles it:
+
+- The manifest declares `ACCESS_LOCAL_NETWORK` and `ACCESS_NETWORK_STATE` (normal, install-time). The second one is
+  only used to see whether a VPN carries an address.
+- `CheckLocalNetwork` runs in the session gate (`DefaultClusterSessions.admit`, after consent, before the TOFU
+  probe) and in `ProbeServer`, before any socket is opened. While the permission is missing and the host is on the
+  local network it returns `KubeFailure.LocalNetworkDenied(server, permission)`. A connectivity failure that slips
+  past it (a name that resolved differently a moment later) is explained the same way afterwards.
+- `AndroidLocalNetworkAccess.isOnLocalNetwork` decides per host: loopback and addresses outside the local ranges
+  never; a literal in the ranges of `LocalNetworkAddresses` (RFC 1918, `169.254/16`, `100.64/10`, multicast,
+  `fe80::/10`, `fc00::/7`, `ff00::/8`) unless the active network is a VPN with a non-default route that matches it
+  (WireGuard `AllowedIPs`, Tailscale subnet routes); `.local` names always, without resolving, because mDNS itself
+  needs the permission; other names by resolving them (DNS to the configured resolver is not gated) with a 3 second
+  limit. ULA is not named by the definition; it is treated as local because the cost of a wrong guess is a prompt,
+  while the other guess would be a cluster that silently times out.
+- The permission state: not required (before Android 17 or a lower target), granted, not asked, denied, denied
+  permanently. The platform does not report "don't ask again" directly; `shouldShowRequestPermissionRationale` is
+  true only between the first and the final denial, so the adapter remembers in private preferences that it saw it
+  true once, and false after that means permanent.
+- UX: the failure's text is the explanation ("pock8s needs local network access to reach clusters on your LAN") and
+  its action, `FailureResolution.LOCAL_NETWORK`, is a "Grant access" button. The system dialog appears only after
+  that tap, never by itself. After a denial the text says so and the button asks again; after the final denial the
+  button reads "Open settings" and opens the app details page, and the app checks again when the user returns.
+  After any answer `RequestLocalNetworkAccess` renews the clusters the gate refused, so their screens reconnect
+  without a retry.
+- Tests: `adb shell pm grant|revoke io.github.johnnycube.pock8s android.permission.ACCESS_LOCAL_NETWORK`
+  switches the state on an emulator; `pm clear-permission-flags ... user-fixed` resets "don't ask again".
+
 ## Window protection
 
 - `SecureWindowPolicy` is registered in `Pock8sApplication.onCreate` with `registerActivityLifecycleCallbacks` and

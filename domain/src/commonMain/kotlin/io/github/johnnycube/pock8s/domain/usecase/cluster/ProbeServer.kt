@@ -18,17 +18,25 @@ import io.github.johnnycube.pock8s.domain.port.ConnectionProbe
  * The probe runs without the stored pin, so the adapter verifies the chain against the cluster's trust roots and reports
  * what the server presents; the comparison with the pin happens here. An adapter that reports the mismatch itself as
  * [KubeFailure.CaChanged] gives the same verdict.
+ *
+ * This is the first connection to a cluster that was just added, so a cluster on the local network fails here with
+ * [KubeFailure.LocalNetworkDenied] while Android 17 blocks it, before anything connects.
  */
 @Inject
-class ProbeServer(private val clusters: ClusterRepository, private val probe: ConnectionProbe) {
+class ProbeServer(
+    private val clusters: ClusterRepository,
+    private val probe: ConnectionProbe,
+    private val checkLocalNetwork: CheckLocalNetwork,
+) {
     suspend operator fun invoke(id: ClusterId): Outcome<ServerCheck> {
         val config = clusters.find(id) ?: return Outcome.Failure(KubeFailure.UnknownCluster(id))
         val endpoint = config.endpoint
         val pinned = endpoint.pin
+        checkLocalNetwork(endpoint.origin)?.let { return Outcome.Failure(it) }
         val result = when (val probed = probe.probe(endpoint.withPin(null))) {
             is Outcome.Success -> probed.value
             is Outcome.Failure -> {
-                val changed = probed.failure as? KubeFailure.CaChanged ?: return probed
+                val changed = probed.failure as? KubeFailure.CaChanged ?: return probed.explainedBy(checkLocalNetwork, endpoint.origin)
                 return Outcome.Success(ServerCheck(endpoint.origin, changed.presented, changed.pinned, null, TrustVerdict.CA_CHANGED))
             }
         }

@@ -36,6 +36,14 @@ sealed interface KubeFailure {
 
     data object Timeout : KubeFailure
 
+    /**
+     * [server] is on the local network and the platform blocks it until the user allows local network access (Android 17).
+     * Never folded into [Unreachable]: a retry cannot succeed before the user acts, and the screen shows the explanation
+     * and the one action that helps, which [permission] selects: the system dialog, or the app's settings once Android
+     * no longer shows the dialog. Checked before connecting, so no request was sent.
+     */
+    data class LocalNetworkDenied(val server: ServerOrigin, val permission: LocalNetworkPermission) : KubeFailure
+
     /** The certificate chain does not verify against the cluster's trust roots. [presented] is shown for comparison. */
     data class TlsUntrusted(val presented: CaFingerprint? = null) : KubeFailure
 
@@ -89,6 +97,7 @@ sealed interface KubeFailure {
         get() = when (this) {
             is LoginRequired, is ConsentRequired -> FailureResolution.LOGIN
             is TlsUntrusted, is CaChanged -> FailureResolution.SERVER_TRUST
+            is LocalNetworkDenied -> FailureResolution.LOCAL_NETWORK
             else -> null
         }
 }
@@ -100,6 +109,13 @@ enum class FailureResolution {
 
     /** Look at the CA the server presents: confirm it on first use, or accept a changed one. */
     SERVER_TRUST,
+
+    /**
+     * Allow local network access: the system dialog, or the app's settings once Android no longer shows it
+     * (`RequestLocalNetworkAccess`). An action in place, not a screen: the failure's own text is the explanation, so
+     * nothing opens by itself and the system dialog only follows the user's tap.
+     */
+    LOCAL_NETWORK,
 }
 
 /**

@@ -1,5 +1,6 @@
 package io.github.johnnycube.pock8s.ui.failure
 
+import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -7,11 +8,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import io.github.johnnycube.pock8s.domain.model.FailureResolution
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
+import io.github.johnnycube.pock8s.domain.model.LocalNetworkPermission
 import io.github.johnnycube.pock8s.ui.activity.ButtonProgress
 import io.github.johnnycube.pock8s.ui.activity.keptWhileBusy
 import io.github.johnnycube.pock8s.ui.activity.outlineKeptWhileBusy
 import io.github.johnnycube.pock8s.ui.resources.Res
+import io.github.johnnycube.pock8s.ui.resources.failure_action_grant_access
 import io.github.johnnycube.pock8s.ui.resources.failure_action_log_in
+import io.github.johnnycube.pock8s.ui.resources.failure_action_open_settings
 import io.github.johnnycube.pock8s.ui.resources.failure_action_retry
 import io.github.johnnycube.pock8s.ui.resources.failure_action_review_server
 import org.jetbrains.compose.resources.stringResource
@@ -22,6 +26,8 @@ import org.jetbrains.compose.resources.stringResource
  *
  * Only the retry waits in place: while it runs ([retrying], from `rememberRetryHold`) it keeps its size and shows its
  * progress inside (spec, "Loading and waiting"). "Log in" and "Review server" open another screen and need no progress.
+ * "Grant access" shows the system dialog in place, or "Open settings" once Android no longer shows it; the screen
+ * reconnects by itself afterwards (`RequestLocalNetworkAccess`).
  */
 @Composable
 fun FailureAction(
@@ -37,6 +43,11 @@ fun FailureAction(
         }
         FailureResolution.SERVER_TRUST -> OutlinedButton(onClick = onResolve, modifier = modifier) {
             Text(stringResource(Res.string.failure_action_review_server))
+        }
+        // The one filled button: the explanation above it is the rationale, the tap shows the system dialog.
+        FailureResolution.LOCAL_NETWORK -> Button(onClick = onResolve, modifier = modifier) {
+            val blocked = (failure as? KubeFailure.LocalNetworkDenied)?.permission == LocalNetworkPermission.DENIED_PERMANENTLY
+            Text(stringResource(if (blocked) Res.string.failure_action_open_settings else Res.string.failure_action_grant_access))
         }
         null -> OutlinedButton(
             onClick = onRetry,

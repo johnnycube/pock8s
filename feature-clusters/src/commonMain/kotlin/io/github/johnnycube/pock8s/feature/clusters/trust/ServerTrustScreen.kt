@@ -9,7 +9,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import io.github.johnnycube.pock8s.domain.model.KubeFailure
+import io.github.johnnycube.pock8s.domain.model.LocalNetworkPermission
 import io.github.johnnycube.pock8s.domain.model.ServerCheck
 import io.github.johnnycube.pock8s.domain.model.TrustVerdict
 import io.github.johnnycube.pock8s.domain.status.HealthState
@@ -53,6 +56,8 @@ import io.github.johnnycube.pock8s.feature.clusters.resources.trust_title
 import io.github.johnnycube.pock8s.feature.clusters.resources.trust_version
 import io.github.johnnycube.pock8s.feature.clusters.resources.trust_version_unknown
 import io.github.johnnycube.pock8s.ui.environment.EnvironmentTag
+import io.github.johnnycube.pock8s.ui.failure.FailureAction
+import io.github.johnnycube.pock8s.ui.failure.localNetworkText
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
 import io.github.johnnycube.pock8s.ui.theme.Dimensions
@@ -63,6 +68,7 @@ object TrustTags {
     const val PIN = "trust-pin"
     const val ACCEPT = "trust-accept"
     const val RETRY = "trust-retry"
+    const val GRANT = "trust-grant-local-network"
     const val VERDICT = "trust-verdict"
 }
 
@@ -95,20 +101,48 @@ fun ServerTrustScreen(state: ServerTrustState, onIntent: (ServerTrustIntent) -> 
                     TrustPhase.Checking -> {
                         Text(stringResource(Res.string.trust_checking), style = MaterialTheme.typography.bodyMedium)
                     }
-                    is TrustPhase.Failed -> {
-                        IconLine(Pock8sIcons.Blocked, Pock8sTheme.colors.status(HealthState.FAILED)) {
-                            Text(failureText(phase.failure), style = MaterialTheme.typography.bodyLarge)
+                    is TrustPhase.Failed -> when (val failure = phase.failure) {
+                        is KubeFailure.LocalNetworkDenied -> LocalNetworkFailure(failure, onIntent)
+                        else -> {
+                            IconLine(Pock8sIcons.Blocked, Pock8sTheme.colors.status(HealthState.FAILED)) {
+                                Text(failureText(failure), style = MaterialTheme.typography.bodyLarge)
+                            }
+                            OutlinedButton(
+                                onClick = { onIntent(ServerTrustIntent.Check) },
+                                modifier = Modifier.heightIn(min = Dimensions.MinTouchTarget).testTag(TrustTags.RETRY),
+                            ) { Text(stringResource(Res.string.retry)) }
                         }
-                        OutlinedButton(
-                            onClick = { onIntent(ServerTrustIntent.Check) },
-                            modifier = Modifier.heightIn(min = Dimensions.MinTouchTarget).testTag(TrustTags.RETRY),
-                        ) { Text(stringResource(Res.string.retry)) }
                     }
                     is TrustPhase.Checked -> Verdict(phase.check, state.busy, onIntent)
                 }
             },
         )
     }
+}
+
+/**
+ * The first connection to a cluster on the LAN, on Android 17 without local network access: the explanation, then the
+ * system dialog on the user's tap, or the app's settings once Android no longer shows it. Not a failure icon: nothing
+ * is wrong with the server, the app has to ask first.
+ */
+@Composable
+private fun LocalNetworkFailure(failure: KubeFailure.LocalNetworkDenied, onIntent: (ServerTrustIntent) -> Unit) {
+    val state = if (failure.permission == LocalNetworkPermission.NOT_ASKED) HealthState.UNKNOWN else HealthState.WARNING
+    IconLine(Pock8sIcons.Blocked, Pock8sTheme.colors.status(state)) {
+        UntrustedText(
+            localNetworkText(failure),
+            style = MaterialTheme.typography.bodyLarge,
+            allowLineBreaks = true,
+            maxLines = Int.MAX_VALUE,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+    FailureAction(
+        failure,
+        onRetry = { onIntent(ServerTrustIntent.Check) },
+        onResolve = { onIntent(ServerTrustIntent.GrantLocalNetwork) },
+        modifier = Modifier.heightIn(min = Dimensions.MinTouchTarget).testTag(TrustTags.GRANT),
+    )
 }
 
 @Composable

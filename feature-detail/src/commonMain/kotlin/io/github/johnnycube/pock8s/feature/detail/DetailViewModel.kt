@@ -10,10 +10,12 @@ import io.github.johnnycube.pock8s.domain.model.DetailTab
 import io.github.johnnycube.pock8s.domain.model.EventGrouping
 import io.github.johnnycube.pock8s.domain.model.EventsQuery
 import io.github.johnnycube.pock8s.domain.model.EventsState
+import io.github.johnnycube.pock8s.domain.model.FailureResolution
 import io.github.johnnycube.pock8s.domain.model.FieldNode
 import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.KindsState
 import io.github.johnnycube.pock8s.domain.model.KubeEvent
+import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.model.NavTarget
 import io.github.johnnycube.pock8s.domain.model.ObjectDetail
@@ -32,6 +34,7 @@ import io.github.johnnycube.pock8s.domain.usecase.browse.DrillResolution
 import io.github.johnnycube.pock8s.domain.usecase.browse.NamespaceTarget
 import io.github.johnnycube.pock8s.domain.usecase.browse.ResolveDrill
 import io.github.johnnycube.pock8s.domain.usecase.browse.SwitchNamespace
+import io.github.johnnycube.pock8s.domain.usecase.cluster.RequestLocalNetworkAccess
 import io.github.johnnycube.pock8s.domain.usecase.resource.GetObjectYaml
 import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveEvents
 import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveKinds
@@ -111,6 +114,7 @@ class DetailViewModel(
     private val observeKinds: ObserveKinds,
     private val resolveDrill: ResolveDrill,
     private val switchNamespace: SwitchNamespace,
+    private val requestLocalNetworkAccess: RequestLocalNetworkAccess,
     private val navigator: Navigator,
     private val access: DetailAccess = DetailAccess.Unknown,
     private val savedState: SavedStateHandle = SavedStateHandle(),
@@ -221,9 +225,17 @@ class DetailViewModel(
             DetailIntent.Copied -> message.value = DetailMessage.Copied
             DetailIntent.ReloadYaml -> loadYaml()
             DetailIntent.Retry -> retries.update { it + 1 }
-            DetailIntent.Resolve -> (state.value.phase as? DetailPhase.Failed)?.let { Route.resolving(args.cluster, it.failure) }
-                ?.let(navigator::drill)
+            DetailIntent.Resolve -> (state.value.phase as? DetailPhase.Failed)?.let { resolve(it.failure) }
             DetailIntent.DismissMessage -> message.value = null
+        }
+    }
+
+    /** The login or server trust screen, or local network access in place; the screen reconnects by itself after it. */
+    private fun resolve(failure: KubeFailure) {
+        if (failure.resolution == FailureResolution.LOCAL_NETWORK) {
+            viewModelScope.launch { requestLocalNetworkAccess() }
+        } else {
+            Route.resolving(args.cluster, failure)?.let(navigator::drill)
         }
     }
 

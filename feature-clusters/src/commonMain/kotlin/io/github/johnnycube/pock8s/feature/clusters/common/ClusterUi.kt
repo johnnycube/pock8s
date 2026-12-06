@@ -111,6 +111,7 @@ import io.github.johnnycube.pock8s.feature.clusters.resources.violation_producti
 import io.github.johnnycube.pock8s.feature.clusters.resources.violation_scheme_mismatch
 import io.github.johnnycube.pock8s.ui.environment.EnvironmentSwatch
 import io.github.johnnycube.pock8s.ui.environment.environmentName
+import io.github.johnnycube.pock8s.ui.failure.localNetworkText
 import io.github.johnnycube.pock8s.ui.activity.ActivityBar
 import io.github.johnnycube.pock8s.ui.activity.ButtonProgress
 import io.github.johnnycube.pock8s.ui.activity.keptWhileBusy
@@ -336,6 +337,7 @@ object ClusterTags {
 fun failureText(failure: KubeFailure): String = when (failure) {
     is KubeFailure.Unreachable -> stringResource(Res.string.failure_unreachable)
     KubeFailure.Timeout -> stringResource(Res.string.failure_timeout)
+    is KubeFailure.LocalNetworkDenied -> localNetworkText(failure)
     is KubeFailure.TlsUntrusted -> stringResource(Res.string.failure_tls_untrusted)
     is KubeFailure.CaChanged -> stringResource(Res.string.failure_ca_changed)
     KubeFailure.VaultLocked, KubeFailure.VaultKeyInvalidated -> stringResource(Res.string.failure_vault_locked)

@@ -2,6 +2,14 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Android 17 (API 37) blocks the local network for apps that target it until the user allows it: a runtime
+         permission (dangerous, group NEARBY_DEVICES). Homelab clusters sit on private addresses, so the app asks, with
+         an explanation, before the first connection to one; before Android 17 INTERNET covers it and nothing is asked
+         (AndroidLocalNetworkAccess, docs/decisions/0003). -->
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
+    <!-- Only to see whether a VPN carries a LAN address (a WireGuard or Tailscale subnet route), which Android does not
+         gate, so the app does not ask for local network access it does not need. Normal protection level. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Lets every window hide overlays of other apps (Window.setHideOverlayWindows, API 31+), so a
          tapjacking overlay cannot sit over a confirmation. Normal protection level, granted at install. -->
     <uses-permission android:name="android.permission.HIDE_OVERLAY_WINDOWS" />

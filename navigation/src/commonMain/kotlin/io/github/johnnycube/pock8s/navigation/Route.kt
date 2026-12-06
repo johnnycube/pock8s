@@ -123,11 +123,14 @@ sealed interface Route {
             is NavTarget.Logs -> Logs(target.cluster, target.target, target.options)
         }
 
-        /** The screen that resolves [failure] for [cluster] when only the user can (`KubeFailure.resolution`), else null. */
+        /**
+         * The screen that resolves [failure] for [cluster] when only the user can (`KubeFailure.resolution`), else null.
+         * Local network access has no screen: the failure's own state explains it and its action asks in place.
+         */
         fun resolving(cluster: ClusterId, failure: KubeFailure): Route? = when (failure.resolution) {
             FailureResolution.LOGIN -> ClusterLogin(cluster)
             FailureResolution.SERVER_TRUST -> ServerTrust(cluster)
-            null -> null
+            FailureResolution.LOCAL_NETWORK, null -> null
         }
     }
 }

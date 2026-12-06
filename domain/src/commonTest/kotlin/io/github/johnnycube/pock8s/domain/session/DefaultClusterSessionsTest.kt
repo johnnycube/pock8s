@@ -7,6 +7,7 @@ import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.Endpoint
 import io.github.johnnycube.pock8s.domain.model.IdentityId
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
+import io.github.johnnycube.pock8s.domain.model.LocalNetworkPermission
 import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.model.ProbeResult
 import io.github.johnnycube.pock8s.domain.model.SecurityEventKind
@@ -14,14 +15,17 @@ import io.github.johnnycube.pock8s.domain.model.ServerBinding
 import io.github.johnnycube.pock8s.domain.model.SessionPolicy
 import io.github.johnnycube.pock8s.domain.model.TlsMode
 import io.github.johnnycube.pock8s.domain.model.UnsupportedAuth
+import io.github.johnnycube.pock8s.domain.port.LocalNetworkAccess
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterRepository
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterSessionFactory
 import io.github.johnnycube.pock8s.domain.testing.FakeConnectionProbe
 import io.github.johnnycube.pock8s.domain.testing.FakeCredentialVault
 import io.github.johnnycube.pock8s.domain.testing.FakeIdentityConsentStore
+import io.github.johnnycube.pock8s.domain.testing.FakeLocalNetworkAccess
 import io.github.johnnycube.pock8s.domain.testing.FakeSecurityLog
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.TestTime
+import io.github.johnnycube.pock8s.domain.usecase.cluster.CheckLocalNetwork
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -39,7 +43,10 @@ class DefaultClusterSessionsTest {
     private val vault = FakeCredentialVault()
     private val probe = FakeConnectionProbe(Outcome.Success(ProbeResult(pin)))
     private val log = FakeSecurityLog()
-    private val sessions = DefaultClusterSessions(factory, clusters, consent, vault, probe, log, time, time, SessionPolicy(3, 5.minutes))
+    private val localNetwork = FakeLocalNetworkAccess()
+    private val sessions = DefaultClusterSessions(
+        factory, clusters, consent, vault, probe, log, time, time, CheckLocalNetwork(localNetwork), SessionPolicy(3, 5.minutes),
+    )
 
     private suspend fun add(id: String, endpoint: Endpoint = Fixtures.endpoint().withPin(pin), auth: AuthRef? = null): ClusterConfig {
         val base = Fixtures.cluster(id = id, name = id, endpoint = endpoint)
@@ -174,5 +181,59 @@ class DefaultClusterSessionsTest {
         sessions.disposeAll()
         assertTrue(sessions.live.value.isEmpty())
         assertTrue(factory.created.all { it.closed })
+    }
+
+    @Test
+    fun aClusterOnTheBlockedLocalNetworkFailsBeforeAnythingConnects() = runTest {
+        localNetwork.permission = LocalNetworkPermission.NOT_ASKED
+        val lab = add("lab", Fixtures.endpoint("https://192.168.10.100:6443"))
+        val failure = sessions.open(lab.id).failureOrNull()
+        assertEquals(KubeFailure.LocalNetworkDenied(lab.endpoint.origin, LocalNetworkPermission.NOT_ASKED), failure)
+        assertTrue(probe.probes.isEmpty())
+        assertTrue(factory.created.isEmpty())
+    }
+
+    @Test
+    fun aPinnedClusterBehindANameOnTheLanIsBlockedAsWell() = runTest {
+        localNetwork.permission = LocalNetworkPermission.DENIED
+        localNetwork.localNames += "k3s.home.arpa"
+        val lab = add("lab", Fixtures.endpoint("https://k3s.home.arpa:6443").withPin(pin))
+        assertIs<KubeFailure.LocalNetworkDenied>(sessions.open(lab.id).failureOrNull())
+        assertTrue(factory.created.isEmpty())
+    }
+
+    @Test
+    fun withoutTheGateOrWithAccessGrantedLanClustersOpenWithoutAsking() = runTest {
+        val lab = add("lab", Fixtures.endpoint("https://192.168.10.100:6443").withPin(pin))
+        assertIs<Outcome.Success<*>>(sessions.open(lab.id), "below Android 17")
+        sessions.dispose(lab.id)
+        localNetwork.permission = LocalNetworkPermission.GRANTED
+        assertIs<Outcome.Success<*>>(sessions.open(lab.id))
+        assertEquals(0, localNetwork.requests)
+        assertTrue(localNetwork.lookups.isEmpty())
+    }
+
+    @Test
+    fun aTimedOutFirstProbeToALanNameIsReportedAsTheBlockedLocalNetwork() = runTest {
+        // The name does not resolve during the check, then resolves to the LAN for the connection, which times out.
+        val flaky = object : LocalNetworkAccess by FakeLocalNetworkAccess(LocalNetworkPermission.NOT_ASKED) {
+            var lookups = 0
+
+            override suspend fun isOnLocalNetwork(host: String): Boolean = lookups++ > 0
+        }
+        val gated = DefaultClusterSessions(factory, clusters, consent, vault, probe, log, time, time, CheckLocalNetwork(flaky))
+        val config = add("a", Fixtures.endpoint("https://k3s.home.arpa:6443"))
+        probe.default = Outcome.Failure(KubeFailure.Timeout)
+        val denied = KubeFailure.LocalNetworkDenied(config.endpoint.origin, LocalNetworkPermission.NOT_ASKED)
+        assertEquals(denied, gated.open(config.id).failureOrNull())
+        assertEquals(1, probe.probes.size)
+    }
+
+    @Test
+    fun aTimeoutOfAClusterOffTheLanStaysATimeout() = runTest {
+        localNetwork.permission = LocalNetworkPermission.NOT_ASKED
+        val config = add("a", Fixtures.endpoint("https://k3s.example.com:6443"))
+        probe.default = Outcome.Failure(KubeFailure.Timeout)
+        assertEquals(KubeFailure.Timeout, sessions.open(config.id).failureOrNull())
     }
 }

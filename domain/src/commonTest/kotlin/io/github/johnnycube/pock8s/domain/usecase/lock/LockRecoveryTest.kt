@@ -14,9 +14,11 @@ import io.github.johnnycube.pock8s.domain.testing.FakeClusterSessionFactory
 import io.github.johnnycube.pock8s.domain.testing.FakeConnectionProbe
 import io.github.johnnycube.pock8s.domain.testing.FakeCredentialVault
 import io.github.johnnycube.pock8s.domain.testing.FakeIdentityConsentStore
+import io.github.johnnycube.pock8s.domain.testing.FakeLocalNetworkAccess
 import io.github.johnnycube.pock8s.domain.testing.FakeSecurityLog
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.TestTime
+import io.github.johnnycube.pock8s.domain.usecase.cluster.CheckLocalNetwork
 import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveResourceList
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -47,6 +49,7 @@ class LockRecoveryTest {
         FakeSecurityLog(),
         time,
         time,
+        CheckLocalNetwork(FakeLocalNetworkAccess()),
     )
     private val lockApp = LockApp(sessions, vault)
     private val unlockApp = UnlockApp(vault, sessions)

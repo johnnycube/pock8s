@@ -5,7 +5,10 @@ import io.github.johnnycube.pock8s.domain.model.DetailTab
 import io.github.johnnycube.pock8s.domain.model.EventType
 import io.github.johnnycube.pock8s.domain.model.EventsState
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
+import io.github.johnnycube.pock8s.domain.model.LocalNetworkPermission
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
+import io.github.johnnycube.pock8s.domain.model.ServerOrigin
+import io.github.johnnycube.pock8s.domain.model.ServerScheme
 import io.github.johnnycube.pock8s.domain.rbac.AccessQuery
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.feature.events.EventsHarness.Companion.otherPod
@@ -203,5 +206,20 @@ class EventsViewModelTest {
 
         viewModel.onIntent(EventsIntent.Resolve)
         assertEquals(List<Route>(2) { Route.ServerTrust(harness.cluster) }, harness.navigator.drilled)
+    }
+
+    @Test
+    fun afterDontAskAgainTheActionOpensTheSettings() = runTest(dispatcher) {
+        harness.navigator.navigate(Route.Events(harness.cluster, EventsHarness.shop))
+        val viewModel = events()
+        val origin = ServerOrigin(ServerScheme.HTTPS, "172.30.0.11", 6443)
+        harness.localNetwork.permission = LocalNetworkPermission.DENIED_PERMANENTLY
+        harness.stream().value = EventsState.Failed(KubeFailure.LocalNetworkDenied(origin, LocalNetworkPermission.DENIED_PERMANENTLY))
+        assertTrue(harness.navigator.drilled.isEmpty())
+
+        viewModel.onIntent(EventsIntent.Resolve)
+
+        assertEquals(1, harness.localNetwork.settingsOpened)
+        assertEquals(0, harness.localNetwork.requests)
     }
 }

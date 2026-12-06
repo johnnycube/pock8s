@@ -9,9 +9,12 @@ import io.github.johnnycube.pock8s.domain.model.EventGrouping
 import io.github.johnnycube.pock8s.domain.model.EventType
 import io.github.johnnycube.pock8s.domain.model.EventsQuery
 import io.github.johnnycube.pock8s.domain.model.EventsState
+import io.github.johnnycube.pock8s.domain.model.FailureResolution
 import io.github.johnnycube.pock8s.domain.model.KubeEvent
+import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.model.NavTarget
+import io.github.johnnycube.pock8s.domain.usecase.cluster.RequestLocalNetworkAccess
 import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveEvents
 import io.github.johnnycube.pock8s.navigation.FailurePrompt
 import io.github.johnnycube.pock8s.navigation.Navigator
@@ -34,6 +37,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlin.time.Clock
 import kotlin.time.Instant
+import kotlinx.coroutines.launch
 
 data class EventsArgs(val cluster: ClusterId, val scope: NamespaceScope, val clusterLabel: String = cluster.value) {
     companion object {
@@ -56,6 +60,7 @@ data class EventsArgs(val cluster: ClusterId, val scope: NamespaceScope, val clu
 class EventsViewModel(
     private val args: EventsArgs,
     private val observeEvents: ObserveEvents,
+    private val requestLocalNetworkAccess: RequestLocalNetworkAccess,
     private val navigator: Navigator,
     private val savedState: SavedStateHandle = SavedStateHandle(),
     clock: Clock = Clock.System,
@@ -100,8 +105,7 @@ class EventsViewModel(
             }
             is EventsIntent.OpenInvolved -> navigator.drill(Route.from(NavTarget.Detail(args.cluster, intent.ref, DetailTab.EVENTS)))
             EventsIntent.Retry -> retries.update { it + 1 }
-            EventsIntent.Resolve -> (state.value.phase as? EventsPhase.Failed)?.let { Route.resolving(args.cluster, it.failure) }
-                ?.let(navigator::drill)
+            EventsIntent.Resolve -> (state.value.phase as? EventsPhase.Failed)?.let { resolve(it.failure) }
         }
     }
 
@@ -110,6 +114,15 @@ class EventsViewModel(
      * rows on screen, dimmed, only for the same cluster (`EventsRoute`).
      */
     internal val handoffKey: Any get() = args.cluster
+
+    /** The login or server trust screen, or local network access in place; the screen reconnects by itself after it. */
+    private fun resolve(failure: KubeFailure) {
+        if (failure.resolution == FailureResolution.LOCAL_NETWORK) {
+            viewModelScope.launch { requestLocalNetworkAccess() }
+        } else {
+            Route.resolving(args.cluster, failure)?.let(navigator::drill)
+        }
+    }
 
     private fun build(state: EventsState, warningsOnly: Boolean, grouped: Boolean): EventsScreenState {
         val (phase, events) = when (state) {

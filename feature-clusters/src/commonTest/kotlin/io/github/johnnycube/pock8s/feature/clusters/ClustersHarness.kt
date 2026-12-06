@@ -22,6 +22,7 @@ import io.github.johnnycube.pock8s.domain.testing.FakeClusterSessions
 import io.github.johnnycube.pock8s.domain.testing.FakeConnectionProbe
 import io.github.johnnycube.pock8s.domain.testing.FakeCredentialVault
 import io.github.johnnycube.pock8s.domain.testing.FakeIdentityConsentStore
+import io.github.johnnycube.pock8s.domain.testing.FakeLocalNetworkAccess
 import io.github.johnnycube.pock8s.domain.testing.FakeIdentityRepository
 import io.github.johnnycube.pock8s.domain.testing.FakeKubeconfigReader
 import io.github.johnnycube.pock8s.domain.testing.FakeNavigationStateStore
@@ -37,6 +38,7 @@ import io.github.johnnycube.pock8s.domain.testing.TestTime
 import io.github.johnnycube.pock8s.domain.usecase.cluster.AcceptCaChange
 import io.github.johnnycube.pock8s.domain.usecase.cluster.AddCluster
 import io.github.johnnycube.pock8s.domain.usecase.cluster.ChangeClusterSafety
+import io.github.johnnycube.pock8s.domain.usecase.cluster.CheckLocalNetwork
 import io.github.johnnycube.pock8s.domain.usecase.cluster.GrantServerConsent
 import io.github.johnnycube.pock8s.domain.usecase.cluster.ImportKubeconfig
 import io.github.johnnycube.pock8s.domain.usecase.cluster.LoginIdentity
@@ -49,6 +51,7 @@ import io.github.johnnycube.pock8s.domain.usecase.cluster.ProbeServer
 import io.github.johnnycube.pock8s.domain.usecase.cluster.Reauthenticate
 import io.github.johnnycube.pock8s.domain.usecase.cluster.RemoveCluster
 import io.github.johnnycube.pock8s.domain.usecase.cluster.RenameCluster
+import io.github.johnnycube.pock8s.domain.usecase.cluster.RequestLocalNetworkAccess
 import io.github.johnnycube.pock8s.feature.clusters.add.AddClusterViewModel
 import io.github.johnnycube.pock8s.feature.clusters.list.ClusterListViewModel
 import io.github.johnnycube.pock8s.feature.clusters.login.ClusterLoginViewModel
@@ -73,6 +76,7 @@ class ClustersHarness(val oidc: OidcLogin = FakeOidcLogin(), root: Route = Route
     val probe = FakeConnectionProbe()
     val log = FakeSecurityLog()
     val sessions = FakeClusterSessions()
+    val localNetwork = FakeLocalNetworkAccess()
     val navigation = FakeNavigationStateStore()
     val verifier = FakeReauthProofVerifier()
     val prompt = FakeReauthPrompt(verifier)
@@ -87,7 +91,7 @@ class ClustersHarness(val oidc: OidcLogin = FakeOidcLogin(), root: Route = Route
         previewKubeconfig = PreviewKubeconfig(reader, clusters, identities),
         importKubeconfig = import,
         addCluster = AddCluster(clusters, consent, import, time, log),
-        probeServer = ProbeServer(clusters, probe),
+        probeServer = ProbeServer(clusters, probe, CheckLocalNetwork(localNetwork)),
         pinServerCa = PinServerCa(clusters, consent, time, log, sessions),
         acceptCaChange = AcceptCaChange(clusters, authorize, FakeSha256, consent, sessions),
         observeClusterIdentity = ObserveClusterIdentity(clusters, identities, consent, oidc),
@@ -98,6 +102,7 @@ class ClustersHarness(val oidc: OidcLogin = FakeOidcLogin(), root: Route = Route
         reauthenticate = Reauthenticate(prompt),
         removeCluster = RemoveCluster(clusters, identities, consent, vault, sessions, navigation, oidc, time, log),
         observeVaultState = ObserveVaultState(vault),
+        requestLocalNetworkAccess = RequestLocalNetworkAccess(localNetwork, sessions, clusters),
     )
 
     val pickers = FakePickers()
