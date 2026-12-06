@@ -22,12 +22,15 @@ import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import io.github.johnnycube.pock8s.domain.model.DetailTab
+import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.feature.detail.yaml.YAML_LIST_TAG
 import io.github.johnnycube.pock8s.feature.detail.yaml.YAML_SEARCH_TAG
 import io.github.johnnycube.pock8s.feature.detail.yaml.YamlDocument
 import io.github.johnnycube.pock8s.feature.detail.yaml.YamlSamples
 import io.github.johnnycube.pock8s.feature.detail.yaml.YamlViewer
 import io.github.johnnycube.pock8s.feature.detail.yaml.yamlLineTag
+import io.github.johnnycube.pock8s.ui.activity.ACTIVITY_BAR_TAG
+import io.github.johnnycube.pock8s.ui.activity.BUTTON_PROGRESS_TAG
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotSize
 import io.github.johnnycube.pock8s.ui.testing.Themed
 import kotlin.test.Test
@@ -93,6 +96,39 @@ class DetailInteractionTest {
         waitUntil(timeoutMillis = 5_000) { onAllNodesWithTag(yamlLineTag(port)).fetchSemanticsNodes().isNotEmpty() }
         onNodeWithTag(yamlLineTag(port)).assertIsDisplayed()
         onNodeWithText("1 of 1").assertIsDisplayed()
+    }
+
+    /** Spec, "Loading and waiting": placeholders say what loads, and the overview takes their place. */
+    @Test
+    fun theOverviewLoadsBehindPlaceholdersThatSayWhatLoads() = uiTest(compactLight) {
+        var state by mutableStateOf(DetailFixtures.loading())
+        setContent { Themed(compactLight) { DetailFixtures.Screen(state, ScreenshotSize.COMPACT) } }
+
+        onNodeWithTag(DETAIL_SKELETON_TAG)
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf("Loading deployment/api")))
+        state = DetailFixtures.deploymentOverview()
+        waitForIdle()
+        assertEquals(0, onAllNodesWithTag(DETAIL_SKELETON_TAG).fetchSemanticsNodes().size)
+        assertEquals(0, onAllNodesWithTag(ACTIVITY_BAR_TAG).fetchSemanticsNodes().size, "a running watch shows no activity")
+    }
+
+    @Test
+    fun aFailedYamlRequestStaysWhileItsRetryRuns() = uiTest(compactLight) {
+        val intents = mutableListOf<DetailIntent>()
+        val failed = DetailFixtures.deploymentYaml().copy(yaml = YamlTabState.Failed(KubeFailure.Timeout))
+        var state by mutableStateOf(failed)
+        setContent { Themed(compactLight) { DetailFixtures.Screen(state, ScreenshotSize.COMPACT) { intents += it } } }
+
+        onNodeWithText("Retry").performClick()
+        assertEquals(listOf<DetailIntent>(DetailIntent.ReloadYaml), intents)
+        state = failed.copy(yaml = YamlTabState.Loading)
+        waitForIdle()
+
+        onNodeWithText("Retry").assertIsNotEnabled()
+        onNodeWithTag(BUTTON_PROGRESS_TAG, useUnmergedTree = true).assertExists()
+        state = DetailFixtures.deploymentYaml()
+        waitForIdle()
+        onNodeWithTag(YAML_LIST_TAG).assertIsDisplayed()
     }
 
     /** M3-7: a 5,000-line object scrolls through without work proportional to its length. */

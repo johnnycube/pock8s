@@ -47,6 +47,20 @@ class DetailScreenshotTest {
         DetailFixtures.Screen(DetailFixtures.unreachable(), it.size)
     }
 
+    /** Spec, "Loading and waiting": placeholders in the overview's geometry under the activity bar. */
+    @Test
+    fun loading() = ScreenshotMatrix.capture("detail-loading") { DetailFixtures.Screen(DetailFixtures.loading(), it.size) }
+
+    @Test
+    fun eventsLoading() = ScreenshotMatrix.capture("detail-events-loading", sizes = listOf(ScreenshotSize.COMPACT)) {
+        DetailFixtures.Screen(DetailFixtures.eventsLoading(), it.size)
+    }
+
+    @Test
+    fun yamlLoading() = ScreenshotMatrix.capture("detail-yaml-loading", sizes = listOf(ScreenshotSize.COMPACT, ScreenshotSize.EXPANDED)) {
+        DetailFixtures.Screen(DetailFixtures.yamlLoading(), it.size)
+    }
+
     @Test
     fun forbidden() = ScreenshotMatrix.capture("detail-forbidden") { DetailFixtures.Screen(DetailFixtures.forbidden(), it.size) }
 

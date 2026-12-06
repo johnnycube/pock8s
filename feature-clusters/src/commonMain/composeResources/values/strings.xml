@@ -73,6 +73,9 @@
     <string name="paste_hint_one">Hidden. 1 line, %1$d characters.</string>
     <string name="paste_empty">Paste the whole file, including users and clusters.</string>
     <string name="paste_review">Review</string>
+    <string name="add_activity_reading">Reading the kubeconfig</string>
+    <string name="add_activity_adding">Adding the cluster</string>
+    <string name="add_activity_importing">Adding the clusters</string>
 
     <!-- Add: manual -->
     <string name="manual_title">Enter a cluster</string>
@@ -181,6 +184,7 @@
     <!-- Server trust -->
     <string name="trust_title">Server trust</string>
     <string name="trust_checking">Contacting the server without credentials…</string>
+    <string name="trust_activity">Contacting the server</string>
     <string name="trust_fingerprint">CA fingerprint, SHA-256 of the public key</string>
     <string name="trust_version">Server version</string>
     <string name="trust_version_unknown">Not shown to anonymous requests</string>
@@ -218,6 +222,7 @@
     <string name="login_log_in">Log in</string>
     <string name="login_log_in_again">Log in again</string>
     <string name="login_waiting">Waiting for the browser. Finish the login there; it comes back here by itself.</string>
+    <string name="login_activity">Waiting for the browser login</string>
     <string name="login_cancel">Cancel</string>
     <string name="login_no_oidc">This cluster does not use an OIDC login.</string>
 

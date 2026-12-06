@@ -10,10 +10,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
@@ -28,10 +30,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -48,7 +52,8 @@ import io.github.johnnycube.pock8s.feature.shell.resources.picker_failed_groups
 import io.github.johnnycube.pock8s.feature.shell.resources.picker_favourite_add
 import io.github.johnnycube.pock8s.feature.shell.resources.picker_favourite_remove
 import io.github.johnnycube.pock8s.feature.shell.resources.picker_kind
-import io.github.johnnycube.pock8s.feature.shell.resources.picker_loading
+import io.github.johnnycube.pock8s.feature.shell.resources.picker_loading_kinds
+import io.github.johnnycube.pock8s.feature.shell.resources.picker_loading_namespaces
 import io.github.johnnycube.pock8s.feature.shell.resources.picker_namespace
 import io.github.johnnycube.pock8s.feature.shell.resources.picker_no_match
 import io.github.johnnycube.pock8s.feature.shell.resources.picker_not_allowed
@@ -68,6 +73,10 @@ import io.github.johnnycube.pock8s.feature.shell.resources.picker_section_previo
 import io.github.johnnycube.pock8s.feature.shell.resources.picker_section_recents
 import io.github.johnnycube.pock8s.feature.shell.resources.picker_use_namespace
 import io.github.johnnycube.pock8s.navigation.Route
+import io.github.johnnycube.pock8s.ui.activity.ActivityBar
+import io.github.johnnycube.pock8s.ui.activity.SkeletonBlock
+import io.github.johnnycube.pock8s.ui.activity.SkeletonLine
+import io.github.johnnycube.pock8s.ui.activity.rememberActivityShown
 import io.github.johnnycube.pock8s.ui.chips.IconAction
 import io.github.johnnycube.pock8s.ui.context.ContextSlot
 import io.github.johnnycube.pock8s.ui.environment.EnvironmentSwatch
@@ -113,6 +122,9 @@ fun PickerOverlay(content: PickerContent, layoutClass: LayoutClass, onIntent: (S
     ) {
         val select: (PickerValue) -> Unit = { value -> onIntent(selectIntent(value)) }
         val manual = manualNamespace(content, query)
+        val loadingShown = rememberActivityShown(content.loading)
+        // At the top of the sheet, on the edge under its title; it takes no height, so nothing moves when it goes.
+        ActivityBar(content.loading, loadingDescription(content.slot), shown = loadingShown)
         val search = @Composable {
             SearchField(content.slot, query, onChange = { query = it }) {
                 val match = filter(content, query).flatMap { it.rows }.firstOrNull { it.enabled }
@@ -130,7 +142,11 @@ fun PickerOverlay(content: PickerContent, layoutClass: LayoutClass, onIntent: (S
             reverseLayout = placement.growsUpward,
             contentPadding = PaddingValues(vertical = 4.dp),
         ) {
-            if (content.loading) item(key = "loading") { Muted(stringResource(Res.string.picker_loading)) }
+            // Placeholder rows hold the sheet's height from the start of the load and show after the activity delay, so
+            // the sheet neither jumps when they appear nor when the names replace them.
+            if (content.loading) {
+                items(PICKER_SKELETON_ROWS, key = { "skeleton-$it" }) { PickerSkeletonRow(it, visible = loadingShown) }
+            }
             if (manual != null) {
                 item(key = "manual") {
                     Row(
@@ -171,6 +187,35 @@ fun PickerOverlay(content: PickerContent, layoutClass: LayoutClass, onIntent: (S
         if (placement.growsUpward) search()
     }
 }
+
+@Composable
+private fun loadingDescription(slot: ContextSlot): String? = when (slot) {
+    ContextSlot.NAMESPACE -> stringResource(Res.string.picker_loading_namespaces)
+    ContextSlot.KIND -> stringResource(Res.string.picker_loading_kinds)
+    ContextSlot.CLUSTER -> null
+}
+
+/** A [PickerRowItem] without data: 56dp, the name in mono, a star where favourites have one. Decoration only. */
+@Composable
+private fun PickerSkeletonRow(index: Int, visible: Boolean) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .alpha(if (visible) 1f else 0f)
+            .clearAndSetSemantics {},
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        SkeletonLine(Pock8sTheme.type.mono, Modifier.padding(start = 20.dp).fillMaxWidth(SKELETON_WIDTHS[index % SKELETON_WIDTHS.size]))
+        Spacer(Modifier.weight(1f))
+        Box(Modifier.size(Dimensions.MinTouchTarget), contentAlignment = Alignment.Center) {
+            SkeletonBlock(CircleShape, Modifier.size(18.dp))
+        }
+    }
+}
+
+private const val PICKER_SKELETON_ROWS = 6
+private val SKELETON_WIDTHS = floatArrayOf(0.46f, 0.32f, 0.55f, 0.4f, 0.28f, 0.5f)
 
 /** The cluster picker's way to a new cluster: the add flow, from the place where clusters are chosen. */
 @Composable

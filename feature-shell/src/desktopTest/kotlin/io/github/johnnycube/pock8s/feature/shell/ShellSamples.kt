@@ -77,6 +77,9 @@ internal object ShellSamples {
         ),
     )
 
+    /** The namespace picker before the cluster answered the namespace list. */
+    val namespacePickerLoading = listShown.copy(picker = PickerContents.namespaces(null))
+
     val kindPicker = listShown.copy(
         picker = PickerContents.kinds(
             KindsState.Ready(

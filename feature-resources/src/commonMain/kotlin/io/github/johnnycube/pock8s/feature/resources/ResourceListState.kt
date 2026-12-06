@@ -33,9 +33,23 @@ data class ResourceListState(
     val now: Instant = Instant.DISTANT_PAST,
     val sheet: ActionSheetModel? = null,
     val message: ListMessage? = null,
+    /** Short code or name of the cluster, for "Reconnecting to lab". */
+    val cluster: String = "",
 ) {
     /** Rows that the text or quick filters hide. Shown as a counter row: nothing is hidden silently. */
     val hiddenByFilter: Int get() = totalRows - rows.size
+
+    /**
+     * What the list does or waits for, for the activity bar: a first sync, a relist, discovery and the session opening
+     * (all [ListPhase.Syncing]), or a watch that reconnects on its own. An established watch is [ListPhase.Ready] and
+     * idle, however long it runs; a watch that gave up waits for the user's Retry, not for the cluster.
+     */
+    val activity: ListActivity?
+        get() = when (val phase = phase) {
+            ListPhase.Syncing -> ListActivity.LOADING
+            is ListPhase.Unreachable -> if (phase.reconnecting) ListActivity.RECONNECTING else null
+            else -> null
+        }
 
     /** What the body shows. Empty, filtered empty, syncing, forbidden and unreachable never stand in for each other. */
     val content: ListContent
@@ -59,10 +73,13 @@ sealed interface ListPhase {
     data class Forbidden(val failure: KubeFailure.Forbidden) : ListPhase
 
     /** Rows, if any, are the last good ones; [since] is when the cluster stopped answering. */
-    data class Unreachable(val since: Instant, val cause: KubeFailure) : ListPhase
+    data class Unreachable(val since: Instant, val cause: KubeFailure, val reconnecting: Boolean = true) : ListPhase
 
     data class Failed(val failure: KubeFailure) : ListPhase
 }
+
+/** See [ResourceListState.activity]. */
+enum class ListActivity { LOADING, RECONNECTING }
 
 sealed interface ListContent {
     data object Rows : ListContent
@@ -135,6 +152,8 @@ data class ActionSheetModel(
     val cluster: String,
     val drill: Boolean,
     val writes: List<WriteActionModel>,
+    /** True while the access review of the write actions runs. */
+    val checking: Boolean = false,
 )
 
 /**

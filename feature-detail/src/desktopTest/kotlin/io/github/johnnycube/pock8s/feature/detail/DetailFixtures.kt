@@ -100,6 +100,17 @@ object DetailFixtures {
         obj(deployment).value = ObjectState.Unreachable(null, Fixtures.Now, KubeFailure.Unreachable("connection refused"))
     }
 
+    /** The object has not arrived yet. */
+    fun loading(): DetailState = state(deployment) {}
+
+    /** The object is there; the Events tab waits for the first sync of its watch. */
+    fun eventsLoading(): DetailState = state(deployment, DetailTab.EVENTS) {
+        obj(deployment).value = ObjectState.Ready(deploymentDetail)
+    }
+
+    /** The object is there; the YAML request has not answered. */
+    fun yamlLoading(): DetailState = deploymentYaml().copy(yaml = YamlTabState.Loading)
+
     fun forbidden(): DetailState = state(DetailHarness.secret) {
         obj(DetailHarness.secret).value = ObjectState.Forbidden(KubeFailure.Forbidden(AccessQuery("get", "", "secrets"), "shop"))
     }

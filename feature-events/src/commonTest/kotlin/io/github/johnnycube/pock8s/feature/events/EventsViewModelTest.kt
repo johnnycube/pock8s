@@ -25,6 +25,7 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -163,5 +164,26 @@ class EventsViewModelTest {
         harness.stream(NamespaceScope.All).value = EventsState.Ready(stream)
         assertEquals(4, viewModel.state.value.rows.size)
         assertEquals(NamespaceScope.All, viewModel.state.value.scope)
+    }
+
+    /** Spec, "Loading and waiting": the bar runs while the stream syncs or reconnects, never for a running watch. */
+    @Test
+    fun activityFollowsTheWatch() = runTest(dispatcher) {
+        val viewModel = events()
+        assertEquals(EventsActivity.LOADING, viewModel.state.value.activity)
+
+        harness.stream().value = EventsState.Ready(stream)
+        assertNull(viewModel.state.value.activity)
+
+        harness.stream().value = EventsState.Unreachable(stream, Fixtures.Now, KubeFailure.Unreachable("no route to host"))
+        assertEquals(EventsActivity.RECONNECTING, viewModel.state.value.activity)
+
+        harness.stream().value = EventsState.Unreachable(stream, Fixtures.Now, KubeFailure.Timeout, reconnecting = false)
+        assertNull(viewModel.state.value.activity, "a watch that gave up waits for Retry")
+    }
+
+    @Test
+    fun theHandoffKeyIsTheClusterSoANamespaceSwitchReusesRows() = runTest(dispatcher) {
+        assertEquals(events().handoffKey, events(NamespaceScope.All).handoffKey)
     }
 }

@@ -27,6 +27,9 @@ class ShellScreenshotTest {
 
     @Test fun `namespace picker`() = shell("picker-namespace", ShellSamples.namespacePicker)
 
+    /** Spec, "Loading and waiting": the bar at the top of the sheet, placeholder rows where the names will be. */
+    @Test fun `namespace picker while the namespaces load`() = shell("picker-namespace-loading", ShellSamples.namespacePickerLoading)
+
     @Test fun `kind picker`() = shell("picker-kind", ShellSamples.kindPicker)
 
     @Test fun `cluster picker`() = shell("picker-cluster", ShellSamples.clusterPicker)

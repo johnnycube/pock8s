@@ -38,12 +38,12 @@ class ObserveObject(
                 is ObjectState.Unreachable -> {
                     val since = unreachableSince ?: raw.since
                     unreachableSince = since
-                    ObjectState.Unreachable(raw.stale?.let(SecretMasking::mask) ?: lastGood, since, raw.cause)
+                    raw.copy(stale = raw.stale?.let(SecretMasking::mask) ?: lastGood, since = since)
                 }
                 is ObjectState.Failed -> if (raw.failure.isConnectivity) {
                     val since = unreachableSince ?: clock.now()
                     unreachableSince = since
-                    ObjectState.Unreachable(lastGood, since, raw.failure)
+                    ObjectState.Unreachable(lastGood, since, raw.failure, reconnecting = false)
                 } else {
                     raw
                 }

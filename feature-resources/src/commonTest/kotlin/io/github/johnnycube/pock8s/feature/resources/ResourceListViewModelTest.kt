@@ -17,6 +17,7 @@ import io.github.johnnycube.pock8s.domain.rbac.ResourceRule
 import io.github.johnnycube.pock8s.domain.status.HealthState
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.navigation.Route
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
@@ -359,9 +360,69 @@ class ResourceListViewModelTest {
         assertEquals("needs delete on deployments.apps in namespace shop", delete.missingPermission)
         assertEquals("kubectl auth can-i delete deployments.apps -n shop", delete.kubectl)
         assertNull(sheet.writes.first { it.verb == WriteVerb.EDIT }.missingPermission, "allowed actions are disabled for the release only")
+        assertFalse(sheet.checking, "the access review has answered")
 
         viewModel.onIntent(ListIntent.Read(key, ReadAction.YAML))
         assertNull(viewModel.state.value.sheet)
         assertEquals(DetailTab.YAML, assertIs<Route.Detail>(harness.navigator.drilled.single()).tab)
+    }
+
+    /** Spec, "Loading and waiting": the bar runs while the list syncs or reconnects, never for a running watch. */
+    @Test
+    fun activityIsLoadingWhileSyncingAndNothingOnceTheWatchRuns() = runTest(dispatcher) {
+        val viewModel = listOf()
+        assertEquals(ListActivity.LOADING, viewModel.state.value.activity)
+
+        val table = harness.table(GroupKind.POD)
+        table.value = ListState.Ready(Fixtures.podTable(Fixtures.podRow("api-1")))
+        assertNull(viewModel.state.value.activity)
+
+        // A relist keeps the rows and runs the bar above them.
+        table.value = ListState.Syncing()
+        assertEquals(ListActivity.LOADING, viewModel.state.value.activity)
+        assertEquals(ListContent.Rows, viewModel.state.value.content)
+    }
+
+    @Test
+    fun aReconnectingWatchIsActivityAndOneThatGaveUpWaitsForRetry() = runTest(dispatcher) {
+        val viewModel = listOf()
+        val table = harness.table(GroupKind.POD)
+        val pods = Fixtures.podTable(Fixtures.podRow("api-1"))
+
+        table.value = ListState.Unreachable(pods, harness.time.now(), KubeFailure.Unreachable("no route to host"))
+        assertEquals(ListActivity.RECONNECTING, viewModel.state.value.activity)
+        assertEquals("lab", viewModel.state.value.cluster, "for \"Reconnecting to lab\"")
+
+        table.value = ListState.Failed(KubeFailure.Unreachable("no route to host"))
+        assertFalse(assertIs<ListPhase.Unreachable>(viewModel.state.value.phase).reconnecting)
+        assertNull(viewModel.state.value.activity)
+    }
+
+    @Test
+    fun theHandoffKeyIsClusterAndKindSoOnlyANamespaceSwitchReusesRows() = runTest(dispatcher) {
+        val shop = listOf()
+        val system = listOf(args = ResourceListArgs(harness.cluster, GroupKind.POD, NamespaceScope.Named("kube-system")))
+        val deployments = listOf(GroupKind.DEPLOYMENT)
+
+        assertEquals(shop.handoffKey, system.handoffKey)
+        assertTrue(shop.handoffKey != deployments.handoffKey)
+    }
+
+    @Test
+    fun theSheetSaysWhileTheAccessReviewRuns() = runTest(dispatcher) {
+        val answer = CompletableDeferred<Unit>()
+        val slow = ActionAccess { ns, query ->
+            answer.await()
+            harness.access.check(ns, query)
+        }
+        val viewModel = harness.viewModel(GroupKind.DEPLOYMENT, computation = dispatcher, access = slow)
+        backgroundScope.launch(dispatcher) { viewModel.state.collect {} }
+        harness.table(GroupKind.DEPLOYMENT).value = ListState.Ready(ListHarness.deploymentTable(ListHarness.deploymentRow("api")))
+
+        viewModel.onIntent(ListIntent.ShowActions(viewModel.state.value.rows.single().key))
+        assertTrue(viewModel.state.value.sheet!!.checking)
+
+        answer.complete(Unit)
+        assertFalse(viewModel.state.value.sheet!!.checking)
     }
 }

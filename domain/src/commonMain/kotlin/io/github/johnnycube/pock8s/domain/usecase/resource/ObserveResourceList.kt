@@ -77,12 +77,13 @@ class ObserveResourceList(
                 is ListState.Unreachable -> {
                     val since = unreachableSince ?: state.since
                     unreachableSince = since
-                    ListState.Unreachable(state.stale ?: lastGood, since, state.cause)
+                    state.copy(stale = state.stale ?: lastGood, since = since)
                 }
+                // A failed flow does not retry: the data is kept as for a lost connection, but nothing reconnects.
                 is ListState.Failed -> if (state.failure.isConnectivity) {
                     val since = unreachableSince ?: clock.now()
                     unreachableSince = since
-                    ListState.Unreachable(lastGood, since, state.failure)
+                    ListState.Unreachable(lastGood, since, state.failure, reconnecting = false)
                 } else {
                     state
                 }

@@ -40,6 +40,7 @@ import io.github.johnnycube.pock8s.feature.resources.generated.action_yaml
 import io.github.johnnycube.pock8s.feature.resources.generated.copy_command
 import io.github.johnnycube.pock8s.feature.resources.generated.details
 import io.github.johnnycube.pock8s.feature.resources.generated.sheet_title
+import io.github.johnnycube.pock8s.ui.activity.ActivityBar
 import io.github.johnnycube.pock8s.ui.clipboard.rememberCopyText
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.overlay.Overlay
@@ -87,6 +88,7 @@ internal fun ActionSheet(sheet: ActionSheetModel, layout: LayoutClass, onIntent:
             },
         heightFraction = 0.85f,
     ) {
+        ActivityBar(sheet.checking, checkingAccessDescription())
         Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 12.dp)) {
             Row(
                 Modifier

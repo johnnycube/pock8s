@@ -48,7 +48,9 @@ class ObserveObjectTest {
         observe(cluster, deployment.ref).test {
             awaitItem()
             state.value = ObjectState.Failed(KubeFailure.Timeout)
-            assertEquals(ObjectState.Unreachable(deployment, time.now(), KubeFailure.Timeout), awaitItem())
+            assertEquals(ObjectState.Unreachable(deployment, time.now(), KubeFailure.Timeout, reconnecting = false), awaitItem())
+            state.value = ObjectState.Unreachable(null, time.now(), KubeFailure.Timeout)
+            assertEquals(ObjectState.Unreachable(deployment, time.now(), KubeFailure.Timeout, reconnecting = true), awaitItem())
             state.value = ObjectState.Deleted(null)
             assertEquals(ObjectState.Deleted(deployment), awaitItem())
             state.value = ObjectState.Failed(KubeFailure.Server(500, "boom"))
@@ -104,7 +106,15 @@ class ObserveEventsTest {
         observe(cluster, EventsQuery(shop, pod)).test {
             awaitItem()
             stream.value = EventsState.Failed(KubeFailure.Unreachable(null))
-            assertEquals(EventsState.Unreachable(listOf(warning), time.now(), KubeFailure.Unreachable(null)), awaitItem())
+            assertEquals(
+                EventsState.Unreachable(listOf(warning), time.now(), KubeFailure.Unreachable(null), reconnecting = false),
+                awaitItem(),
+            )
+            stream.value = EventsState.Unreachable(emptyList(), time.now(), KubeFailure.Unreachable(null))
+            assertEquals(
+                EventsState.Unreachable(listOf(warning), time.now(), KubeFailure.Unreachable(null), reconnecting = true),
+                awaitItem(),
+            )
         }
     }
 }

@@ -13,6 +13,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -59,7 +60,6 @@ import io.github.johnnycube.pock8s.feature.events.generated.open_object
 import io.github.johnnycube.pock8s.feature.events.generated.retry
 import io.github.johnnycube.pock8s.feature.events.generated.show_all
 import io.github.johnnycube.pock8s.feature.events.generated.shown
-import io.github.johnnycube.pock8s.feature.events.generated.syncing
 import io.github.johnnycube.pock8s.feature.events.generated.title
 import io.github.johnnycube.pock8s.feature.events.generated.type_normal
 import io.github.johnnycube.pock8s.feature.events.generated.type_other
@@ -67,6 +67,12 @@ import io.github.johnnycube.pock8s.feature.events.generated.type_warning
 import io.github.johnnycube.pock8s.feature.events.generated.unreachable_banner
 import io.github.johnnycube.pock8s.feature.events.generated.unreachable_title
 import io.github.johnnycube.pock8s.feature.events.generated.warnings_only
+import io.github.johnnycube.pock8s.ui.activity.ActivityBar
+import io.github.johnnycube.pock8s.ui.activity.ButtonProgress
+import io.github.johnnycube.pock8s.ui.activity.keptWhileBusy
+import io.github.johnnycube.pock8s.ui.activity.outlineKeptWhileBusy
+import io.github.johnnycube.pock8s.ui.activity.rememberActivityShown
+import io.github.johnnycube.pock8s.ui.activity.rememberRetryHold
 import io.github.johnnycube.pock8s.ui.failure.failureText
 import io.github.johnnycube.pock8s.ui.failure.kubectl
 import io.github.johnnycube.pock8s.ui.failure.missingPermission
@@ -101,9 +107,23 @@ fun EventsScreen(
     modifier: Modifier = Modifier,
     onCopy: (String) -> Unit = {},
     listState: LazyListState = rememberLazyListState(),
+    previous: EventsScreenState? = null,
 ) {
     val layout = LocalLayoutClass.current
     val horizontal = if (layout == LayoutClass.COMPACT) 16.dp else 24.dp
+    val table = layout == LayoutClass.EXPANDED
+    val activity = state.activity
+    val shown = rememberActivityShown(activity != null)
+    val description = activityDescription(state, activity)
+    val syncing = state.content == EventsContent.Syncing
+    val stale = previous?.takeIf { syncing && it.rows.isNotEmpty() }
+    // A failure keeps its place while its Retry runs, with the button busy, instead of blinking through blank.
+    val retryHold = rememberRetryHold<EventsPhase>(loading = syncing)
+    val held = retryHold.heldWhile(syncing)
+    val retry: () -> Unit = {
+        retryHold.hold(state.phase)
+        onIntent(EventsIntent.Retry)
+    }
     Column(modifier.fillMaxSize()) {
         Header(state, onIntent, horizontal)
         val phase = state.phase
@@ -120,40 +140,46 @@ fun EventsScreen(
                 }
             }
         }
+        // On the header's hairline, taking no height. A skeleton or stale rows below carry the description instead.
+        val describedBelow = syncing && held == null && (stale != null || shown)
+        ActivityBar(activity != null, if (describedBelow) null else description, shown = shown)
         HorizontalDivider()
-        when (state.content) {
-            EventsContent.Rows -> Rows(state, onIntent, listState, table = layout == LayoutClass.EXPANDED, horizontal)
-            EventsContent.Syncing -> Message(stringResource(Res.string.syncing), horizontal)
-            EventsContent.Empty -> Message(stringResource(Res.string.empty), horizontal)
-            EventsContent.FilteredEmpty -> Column(
-                Modifier.padding(horizontal = horizontal, vertical = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(stringResource(Res.string.filtered_empty, state.total))
-                OutlinedButton(onClick = { onIntent(EventsIntent.ToggleWarnings) }) { Text(stringResource(Res.string.show_all)) }
-            }
-            EventsContent.Forbidden -> {
-                val failure = (phase as EventsPhase.Forbidden).failure
-                Column(Modifier.padding(horizontal = horizontal, vertical = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Headline(HealthState.SUSPENDED, stringResource(Res.string.forbidden_title))
-                    Text(stringResource(Res.string.forbidden_counter, failure.missingPermission()))
-                    Text(failure.kubectl(), style = Pock8sTheme.type.monoSmall)
-                    OutlinedButton(onClick = { onCopy(failure.kubectl()) }) { Text(stringResource(Res.string.copy_command)) }
+        when {
+            held != null -> Failure(held, retry, retrying = true, horizontal)
+            stale != null -> StaleEvents(stale, table, horizontal, description.orEmpty())
+            else -> when (state.content) {
+                EventsContent.Rows -> Rows(state, onIntent, listState, table, horizontal)
+                EventsContent.Syncing -> if (shown) EventsSkeleton(table, horizontal, description.orEmpty())
+                EventsContent.Empty -> Message(stringResource(Res.string.empty), horizontal)
+                EventsContent.FilteredEmpty -> Column(
+                    Modifier.padding(horizontal = horizontal, vertical = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(stringResource(Res.string.filtered_empty, state.total))
+                    OutlinedButton(onClick = { onIntent(EventsIntent.ToggleWarnings) }) { Text(stringResource(Res.string.show_all)) }
                 }
+                EventsContent.Forbidden -> {
+                    val failure = (phase as EventsPhase.Forbidden).failure
+                    Column(Modifier.padding(horizontal = horizontal, vertical = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Headline(HealthState.SUSPENDED, stringResource(Res.string.forbidden_title))
+                        Text(stringResource(Res.string.forbidden_counter, failure.missingPermission()))
+                        Text(failure.kubectl(), style = Pock8sTheme.type.monoSmall)
+                        OutlinedButton(onClick = { onCopy(failure.kubectl()) }) { Text(stringResource(Res.string.copy_command)) }
+                    }
+                }
+                EventsContent.UnreachableNoData, EventsContent.Failed -> Failure(phase, retry, retrying = false, horizontal)
             }
-            EventsContent.UnreachableNoData -> Failure(
-                stringResource(Res.string.unreachable_title),
-                (phase as EventsPhase.Unreachable).cause,
-                onIntent,
-                horizontal,
-            )
-            EventsContent.Failed -> Failure(
-                stringResource(Res.string.failed_title),
-                (phase as EventsPhase.Failed).failure,
-                onIntent,
-                horizontal,
-            )
         }
+    }
+}
+
+/** The failure blocks a Retry can leave; [retrying] keeps one in place, its button busy, while the retry runs. */
+@Composable
+private fun Failure(phase: EventsPhase, retry: () -> Unit, retrying: Boolean, horizontal: Dp) {
+    when (phase) {
+        is EventsPhase.Unreachable -> Failure(stringResource(Res.string.unreachable_title), phase.cause, retry, retrying, horizontal)
+        is EventsPhase.Failed -> Failure(stringResource(Res.string.failed_title), phase.failure, retry, retrying, horizontal)
+        else -> Unit
     }
 }
 
@@ -207,7 +233,7 @@ private fun Message(text: String, horizontal: Dp) {
 }
 
 @Composable
-private fun Failure(title: String, failure: KubeFailure, onIntent: (EventsIntent) -> Unit, horizontal: Dp) {
+private fun Failure(title: String, failure: KubeFailure, retry: () -> Unit, retrying: Boolean, horizontal: Dp) {
     Column(Modifier.padding(horizontal = horizontal, vertical = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Headline(HealthState.FAILED, title)
         UntrustedText(
@@ -217,21 +243,27 @@ private fun Failure(title: String, failure: KubeFailure, onIntent: (EventsIntent
             maxLines = Int.MAX_VALUE,
             overflow = TextOverflow.Ellipsis,
         )
-        OutlinedButton(onClick = { onIntent(EventsIntent.Retry) }) { Text(stringResource(Res.string.retry)) }
+        OutlinedButton(
+            onClick = retry,
+            enabled = !retrying,
+            colors = ButtonDefaults.outlinedButtonColors().keptWhileBusy(retrying),
+            border = outlineKeptWhileBusy(enabled = true, busy = retrying),
+        ) { ButtonProgress(retrying) { Text(stringResource(Res.string.retry)) } }
     }
 }
 
 @Composable
-private fun Rows(
+internal fun Rows(
     state: EventsScreenState,
     onIntent: (EventsIntent) -> Unit,
     listState: LazyListState,
     table: Boolean,
     horizontal: Dp,
+    tag: String = EVENTS_LIST_TAG,
 ) {
     Column(Modifier.fillMaxSize()) {
         if (table) TableHeader(horizontal)
-        LazyColumn(Modifier.fillMaxSize().testTag(EVENTS_LIST_TAG), state = listState) {
+        LazyColumn(Modifier.fillMaxSize().testTag(tag), state = listState) {
             items(state.rows, key = { it.key }, contentType = { "event" }) { row ->
                 val open = stringResource(Res.string.open_object, row.involved.label)
                 val modifier = Modifier
@@ -300,7 +332,7 @@ private val CountWidth = 64.dp
 private val SeenWidth = 96.dp
 
 @Composable
-private fun TableHeader(horizontal: Dp) {
+internal fun TableHeader(horizontal: Dp) {
     val style = MaterialTheme.typography.labelMedium
     val color = Pock8sTheme.colors.textMuted
     Row(Modifier.fillMaxWidth().padding(horizontal = horizontal, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {

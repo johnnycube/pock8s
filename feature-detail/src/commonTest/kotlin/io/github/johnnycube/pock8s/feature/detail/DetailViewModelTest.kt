@@ -290,4 +290,24 @@ class DetailViewModelTest {
         assertEquals(HealthState.WARNING, Conditions.health(ConditionView("Ready", "False")))
         assertEquals(HealthState.UNKNOWN, Conditions.health(ConditionView("Ready", "Unknown")))
     }
+
+    /** Spec, "Loading and waiting": the bar runs for the object's load, a reconnect and the open tab's own load. */
+    @Test
+    fun activityFollowsTheObjectAndTheOpenTab() = runTest(dispatcher) {
+        val viewModel = detailOf(deployment)
+        assertEquals(DetailActivity.LOADING, viewModel.state.value.activity)
+
+        harness.obj(deployment).value = ObjectState.Ready(deploymentDetail)
+        assertNull(viewModel.state.value.activity, "a running watch shows no activity")
+
+        viewModel.onIntent(DetailIntent.SelectTab(DetailTab.EVENTS))
+        assertEquals(DetailActivity.LOADING_EVENTS, viewModel.state.value.activity)
+        viewModel.onIntent(DetailIntent.SelectTab(DetailTab.OVERVIEW))
+        assertNull(viewModel.state.value.activity, "the events load is the Events tab's, not the overview's")
+
+        harness.obj(deployment).value = ObjectState.Unreachable(deploymentDetail, harness.time.now(), KubeFailure.Unreachable("no route"))
+        assertEquals(DetailActivity.RECONNECTING, viewModel.state.value.activity)
+        harness.obj(deployment).value = ObjectState.Unreachable(deploymentDetail, harness.time.now(), KubeFailure.Timeout, reconnecting = false)
+        assertNull(viewModel.state.value.activity, "a watch that gave up waits for Retry")
+    }
 }

@@ -111,6 +111,9 @@ import io.github.johnnycube.pock8s.feature.clusters.resources.violation_producti
 import io.github.johnnycube.pock8s.feature.clusters.resources.violation_scheme_mismatch
 import io.github.johnnycube.pock8s.ui.environment.EnvironmentSwatch
 import io.github.johnnycube.pock8s.ui.environment.environmentName
+import io.github.johnnycube.pock8s.ui.activity.ActivityBar
+import io.github.johnnycube.pock8s.ui.activity.ButtonProgress
+import io.github.johnnycube.pock8s.ui.activity.keptWhileBusy
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
@@ -129,9 +132,18 @@ fun wideLayout(): Boolean = LocalLayoutClass.current == LayoutClass.EXPANDED
 /**
  * A cluster screen: a back arrow and a heading, then [content] in a scrolling column. The content is capped at prose
  * width on compact and medium windows; on expanded windows it may use [Columns] for two side by side.
+ *
+ * [activity] names what the page waits for ("Contacting the server"), or is null when it waits for nothing: the shared
+ * activity bar under the heading then says so, after the activity delay and without moving the content.
  */
 @Composable
-fun ClusterPage(title: String, onBack: () -> Unit, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+fun ClusterPage(
+    title: String,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    activity: String? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     val maxWidth = if (wideLayout()) PageMaxWidth else Dimensions.ProseMaxWidth
     Column(modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 16.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -140,6 +152,7 @@ fun ClusterPage(title: String, onBack: () -> Unit, modifier: Modifier = Modifier
             }
             Text(title, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
         }
+        ActivityBar(activity != null, activity)
         Box(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), contentAlignment = Alignment.TopCenter) {
             Column(
                 Modifier.widthIn(max = maxWidth).fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 32.dp),
@@ -214,16 +227,20 @@ fun NoticeCard(text: String, tone: NoticeTone, modifier: Modifier = Modifier, on
     }
 }
 
-/** The page's main action, in the accent colour. */
+/**
+ * The page's main action, in the accent colour. While [busy] it takes no taps and, after the activity delay, shows a
+ * small spinner in place of its label at the same size and colour: the request it started is still running.
+ */
 @Composable
-fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, busy: Boolean = false) {
     Button(
         onClick = onClick,
-        enabled = enabled,
-        colors = ButtonDefaults.buttonColors(containerColor = Pock8sTheme.colors.accent, contentColor = Pock8sTheme.colors.onAccent),
+        enabled = enabled && !busy,
+        colors = ButtonDefaults.buttonColors(containerColor = Pock8sTheme.colors.accent, contentColor = Pock8sTheme.colors.onAccent)
+            .keptWhileBusy(busy),
         modifier = modifier.heightIn(min = Dimensions.MinTouchTarget),
     ) {
-        Text(text)
+        ButtonProgress(busy) { Text(text) }
     }
 }
 

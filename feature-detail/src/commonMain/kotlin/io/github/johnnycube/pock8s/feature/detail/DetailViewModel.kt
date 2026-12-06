@@ -240,7 +240,7 @@ class DetailViewModel(
             is ObjectState.Ready -> DetailPhase.Ready
             is ObjectState.Deleted -> DetailPhase.Deleted
             is ObjectState.Forbidden -> DetailPhase.Forbidden(state.failure)
-            is ObjectState.Unreachable -> DetailPhase.Unreachable(state.since, state.cause)
+            is ObjectState.Unreachable -> DetailPhase.Unreachable(state.since, state.cause, state.reconnecting)
             is ObjectState.Failed -> DetailPhase.Failed(state.failure)
         }
         val detail = detailOf(state)
@@ -352,7 +352,7 @@ class DetailViewModel(
         EventsState.Syncing -> EventsTabState.Loading
         is EventsState.Ready -> EventsTabState.Ready(groups(state.events))
         is EventsState.Forbidden -> EventsTabState.Forbidden(state.failure)
-        is EventsState.Unreachable -> EventsTabState.Unreachable(groups(state.stale), state.since)
+        is EventsState.Unreachable -> EventsTabState.Unreachable(groups(state.stale), state.since, state.reconnecting)
         is EventsState.Failed -> EventsTabState.Failed(state.failure)
     }
 

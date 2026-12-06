@@ -91,8 +91,17 @@ sealed interface ListState {
 
     data class Forbidden(val failure: KubeFailure.Forbidden) : ListState
 
-    /** The cluster cannot be reached. [stale] is the last good table, shown with the age from [since]. */
-    data class Unreachable(val stale: ResourceTable?, val since: Instant, val cause: KubeFailure) : ListState
+    /**
+     * The cluster cannot be reached. [stale] is the last good table, shown with the age from [since]. [reconnecting] is
+     * true while the watch retries on its own (backoff waits included), false once it gave up and only a retry by the
+     * user helps; the screen shows a busy indicator only for the first.
+     */
+    data class Unreachable(
+        val stale: ResourceTable?,
+        val since: Instant,
+        val cause: KubeFailure,
+        val reconnecting: Boolean = true,
+    ) : ListState
 
     data class Failed(val failure: KubeFailure) : ListState
 }
