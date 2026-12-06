@@ -136,6 +136,7 @@ import io.github.johnnycube.pock8s.ui.activity.outlineKeptWhileBusy
 import io.github.johnnycube.pock8s.ui.activity.rememberActivityShown
 import io.github.johnnycube.pock8s.ui.activity.rememberRetryHold
 import io.github.johnnycube.pock8s.ui.chips.IconAction
+import io.github.johnnycube.pock8s.ui.failure.FailureAction
 import io.github.johnnycube.pock8s.ui.failure.failureText
 import io.github.johnnycube.pock8s.ui.failure.kubectl
 import io.github.johnnycube.pock8s.ui.failure.missingPermission
@@ -211,6 +212,7 @@ fun DetailScreen(
         retryHold.hold(state.phase)
         onIntent(DetailIntent.Retry)
     }
+    val resolve: () -> Unit = { onIntent(DetailIntent.Resolve) }
     val skeletonShown = shown && when (activity) {
         DetailActivity.LOADING -> state.overview == null && held == null
         DetailActivity.LOADING_EVENTS, DetailActivity.LOADING_YAML -> state.overview != null
@@ -236,9 +238,9 @@ fun DetailScreen(
         Box(Modifier.weight(1f).fillMaxWidth()) {
             val overview = state.overview
             when {
-                overview == null && held != null -> Unavailable(state, held, onCopy, retry, retrying = true)
+                overview == null && held != null -> Unavailable(state, held, onCopy, retry, resolve, retrying = true)
                 overview == null && state.phase == DetailPhase.Loading -> if (shown) OverviewSkeleton(layout, description.orEmpty())
-                overview == null -> Unavailable(state, state.phase, onCopy, retry, retrying = false)
+                overview == null -> Unavailable(state, state.phase, onCopy, retry, resolve, retrying = false)
                 state.tab == DetailTab.OVERVIEW -> Overview(state, overview, layout, onIntent, onCopy, view)
                 state.tab == DetailTab.CONTAINERS -> ContainersTab(state.containers, state.actions.logs, onIntent)
                 state.tab == DetailTab.EVENTS -> EventsTab(state.events, state.now, shown, description.orEmpty())
@@ -305,6 +307,7 @@ private fun Unavailable(
     phase: DetailPhase,
     onCopy: (String) -> Unit,
     retry: () -> Unit,
+    resolve: () -> Unit,
     retrying: Boolean,
 ) {
     Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -322,15 +325,16 @@ private fun Unavailable(
                 stringResource(Res.string.unreachable_banner, formatAge(phase.since, state.now)),
                 phase.cause,
                 retry,
+                resolve,
                 retrying,
             )
-            is DetailPhase.Failed -> FailureBlock(stringResource(Res.string.failed_title), phase.failure, retry, retrying)
+            is DetailPhase.Failed -> FailureBlock(stringResource(Res.string.failed_title), phase.failure, retry, resolve, retrying)
         }
     }
 }
 
 @Composable
-private fun FailureBlock(title: String, failure: KubeFailure, retry: () -> Unit, retrying: Boolean) {
+private fun FailureBlock(title: String, failure: KubeFailure, retry: () -> Unit, resolve: () -> Unit, retrying: Boolean) {
     Headline(HealthState.FAILED, title)
     UntrustedText(
         failureText(failure),
@@ -339,7 +343,7 @@ private fun FailureBlock(title: String, failure: KubeFailure, retry: () -> Unit,
         maxLines = Int.MAX_VALUE,
         overflow = TextOverflow.Ellipsis,
     )
-    RetryButton(retrying, retry)
+    FailureAction(failure, onRetry = retry, onResolve = resolve, retrying = retrying)
 }
 
 /** Retry that shows its progress inside, at its own size, while the retry runs (spec, "Loading and waiting"). */

@@ -2,6 +2,7 @@ package io.github.johnnycube.pock8s.feature.events
 
 import androidx.lifecycle.SavedStateHandle
 import io.github.johnnycube.pock8s.domain.model.EventsState
+import io.github.johnnycube.pock8s.domain.model.IdentityId
 import io.github.johnnycube.pock8s.domain.model.KubeEvent
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.rbac.AccessQuery
@@ -41,4 +42,6 @@ object EventsFixtures {
     fun forbidden(): EventsScreenState = state(EventsState.Forbidden(KubeFailure.Forbidden(AccessQuery("list", "", "events"), "shop")))
 
     fun failed(): EventsScreenState = state(EventsState.Failed(KubeFailure.Server(500, "etcdserver: request timed out")))
+
+    fun loginRequired(): EventsScreenState = state(EventsState.Failed(KubeFailure.LoginRequired(IdentityId("ada"))))
 }

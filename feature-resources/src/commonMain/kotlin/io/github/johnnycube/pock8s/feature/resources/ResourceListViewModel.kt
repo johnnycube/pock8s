@@ -29,6 +29,7 @@ import io.github.johnnycube.pock8s.domain.usecase.browse.ResolveDrill
 import io.github.johnnycube.pock8s.domain.usecase.browse.SaveListPrefs
 import io.github.johnnycube.pock8s.domain.usecase.browse.SwitchNamespace
 import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveResourceList
+import io.github.johnnycube.pock8s.navigation.FailurePrompt
 import io.github.johnnycube.pock8s.navigation.Navigator
 import io.github.johnnycube.pock8s.navigation.Route
 import io.github.johnnycube.pock8s.ui.time.ageTicker
@@ -47,6 +48,7 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -77,6 +79,9 @@ data class ResourceListArgs(
  * selector is the one filter that goes to the server: changing it restarts the watch, changing anything else does not.
  * Ages are joined last from [ages], so a ticking "since" label never rebuilds rows. [scope] is the usual
  * `viewModelScope`; screen tests pass one that does not need the UI thread their test body blocks.
+ *
+ * A failure only the user can resolve opens the login or the server trust once ([FailurePrompt]); the list itself
+ * comes back without a retry when the session is renewed (after the login, a consent, a pin or an unlock).
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class ResourceListViewModel(
@@ -106,6 +111,7 @@ class ResourceListViewModel(
     private val routeText = MutableStateFlow(args.filter as? ListFilter.Text)
     private val hold = MutableStateFlow(false)
     private val retries = MutableStateFlow(0)
+    private val prompt = FailurePrompt(navigator)
     private val ui = MutableStateFlow(Ui())
     private val table = MutableStateFlow<ResourceTable?>(null)
     private var heldKeys: List<String> = emptyList()
@@ -124,7 +130,7 @@ class ResourceListViewModel(
 
     private val core: Flow<ResourceListState> = combine(listStates, prefs.filterNotNull(), routeText, hold) { list, prefs, text, held ->
         build(list, prefs, text, held)
-    }.flowOn(computation)
+    }.flowOn(computation).onEach { follow(it.phase) }
 
     val state: StateFlow<ResourceListState> = combine(core, ui, ages) { core, ui, now ->
         core.copy(now = now, sheet = ui.sheet, message = ui.message, filter = core.filter.copy(draft = ui.draft ?: core.filter.draft))
@@ -171,7 +177,17 @@ class ResourceListViewModel(
             ListIntent.NameCopied -> ui.update { Ui(it.draft, null, ListMessage.NameCopied) }
             is ListIntent.HoldOrder -> hold.value = intent.held
             ListIntent.Retry -> retries.update { it + 1 }
+            ListIntent.Resolve -> (state.value.phase as? ListPhase.Failed)?.let { Route.resolving(args.cluster, it.failure) }
+                ?.let(navigator::drill)
             ListIntent.DismissMessage -> ui.update { Ui(it.draft, it.sheet, null) }
+        }
+    }
+
+    private fun follow(phase: ListPhase) {
+        when (phase) {
+            is ListPhase.Failed -> prompt.failed(args.cluster, phase.failure)
+            ListPhase.Ready -> prompt.recovered()
+            else -> Unit
         }
     }
 

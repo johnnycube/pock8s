@@ -186,4 +186,22 @@ class EventsViewModelTest {
     fun theHandoffKeyIsTheClusterSoANamespaceSwitchReusesRows() = runTest(dispatcher) {
         assertEquals(events().handoffKey, events(NamespaceScope.All).handoffKey)
     }
+
+    /** The owner's report after v0.1.0: a cluster screen whose server changed its CA opens the server trust, once. */
+    @Test
+    fun aChangedCaOpensTheServerTrustOnceAndOffersItAfterBack() = runTest(dispatcher) {
+        harness.navigator.navigate(Route.Events(harness.cluster, EventsHarness.shop))
+        val viewModel = events()
+        val failure = KubeFailure.TlsUntrusted()
+        harness.stream().value = EventsState.Failed(failure)
+        assertEquals(listOf<Route>(Route.ServerTrust(harness.cluster)), harness.navigator.drilled)
+
+        harness.navigator.back()
+        viewModel.onIntent(EventsIntent.Retry)
+        assertEquals(1, harness.navigator.drilled.size)
+        assertEquals(EventsPhase.Failed(failure), viewModel.state.value.phase)
+
+        viewModel.onIntent(EventsIntent.Resolve)
+        assertEquals(List<Route>(2) { Route.ServerTrust(harness.cluster) }, harness.navigator.drilled)
+    }
 }

@@ -16,6 +16,7 @@ import io.github.johnnycube.pock8s.domain.model.ServerAddress
 import io.github.johnnycube.pock8s.domain.model.TlsPreview
 import io.github.johnnycube.pock8s.domain.model.TlsPreviewMode
 import io.github.johnnycube.pock8s.domain.port.OidcLogin
+import io.github.johnnycube.pock8s.domain.session.PendingLogins
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterRepository
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterSessions
 import io.github.johnnycube.pock8s.domain.testing.FakeConnectionProbe
@@ -87,11 +88,11 @@ class ClustersHarness(val oidc: OidcLogin = FakeOidcLogin(), root: Route = Route
         importKubeconfig = import,
         addCluster = AddCluster(clusters, consent, import, time, log),
         probeServer = ProbeServer(clusters, probe),
-        pinServerCa = PinServerCa(clusters, consent, time, log),
+        pinServerCa = PinServerCa(clusters, consent, time, log, sessions),
         acceptCaChange = AcceptCaChange(clusters, authorize, FakeSha256, consent, sessions),
         observeClusterIdentity = ObserveClusterIdentity(clusters, identities, consent, oidc),
-        grantServerConsent = GrantServerConsent(clusters, consent, time, log),
-        loginIdentity = LoginIdentity(identities, vault, oidc),
+        grantServerConsent = GrantServerConsent(clusters, consent, time, log, sessions),
+        loginIdentity = LoginIdentity(identities, clusters, vault, oidc, sessions, PendingLogins()),
         renameCluster = RenameCluster(clusters),
         changeClusterSafety = ChangeClusterSafety(clusters, authorize, FakeSha256, sessions),
         reauthenticate = Reauthenticate(prompt),

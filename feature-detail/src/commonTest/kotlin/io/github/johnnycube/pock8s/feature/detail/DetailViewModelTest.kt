@@ -5,6 +5,7 @@ import io.github.johnnycube.pock8s.domain.model.DetailTab
 import io.github.johnnycube.pock8s.domain.model.EventType
 import io.github.johnnycube.pock8s.domain.model.EventsState
 import io.github.johnnycube.pock8s.domain.model.GroupKind
+import io.github.johnnycube.pock8s.domain.model.IdentityId
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.LogFailure
 import io.github.johnnycube.pock8s.domain.model.LogTarget
@@ -347,5 +348,23 @@ class DetailViewModelTest {
         assertEquals(DetailActivity.RECONNECTING, viewModel.state.value.activity)
         harness.obj(deployment).value = ObjectState.Unreachable(deploymentDetail, harness.time.now(), KubeFailure.Timeout, reconnecting = false)
         assertNull(viewModel.state.value.activity, "a watch that gave up waits for Retry")
+    }
+
+    /** The owner's report after v0.1.0: a cluster screen that needs a login opens it, once. */
+    @Test
+    fun aLoginRequiredOpensTheLoginOnceAndOffersItAfterBack() = runTest(dispatcher) {
+        harness.navigator.navigate(Route.Detail(harness.cluster, deployment))
+        val viewModel = detailOf(deployment)
+        val failure = KubeFailure.LoginRequired(IdentityId("i1"))
+        harness.obj(deployment).value = ObjectState.Failed(failure)
+        assertEquals(listOf<Route>(Route.ClusterLogin(harness.cluster)), harness.navigator.drilled)
+
+        harness.navigator.back()
+        viewModel.onIntent(DetailIntent.Retry)
+        assertEquals(1, harness.navigator.drilled.size, "backing out of the login does not bounce into it again")
+        assertEquals(DetailPhase.Failed(failure), viewModel.state.value.phase)
+
+        viewModel.onIntent(DetailIntent.Resolve)
+        assertEquals(List<Route>(2) { Route.ClusterLogin(harness.cluster) }, harness.navigator.drilled)
     }
 }

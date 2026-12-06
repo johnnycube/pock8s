@@ -79,6 +79,27 @@ sealed interface KubeFailure {
 
     /** True for failures that keep the last known data on screen with a stale badge. */
     val isConnectivity: Boolean get() = this is Unreachable || this == Timeout
+
+    /**
+     * The screen that resolves this failure, for failures only the user can resolve; null when a retry may help. Cluster
+     * screens open it once by themselves and offer it as their action afterwards, instead of a retry that would fail
+     * the same way.
+     */
+    val resolution: FailureResolution?
+        get() = when (this) {
+            is LoginRequired, is ConsentRequired -> FailureResolution.LOGIN
+            is TlsUntrusted, is CaChanged -> FailureResolution.SERVER_TRUST
+            else -> null
+        }
+}
+
+/** What the user does about a [KubeFailure.resolution]. */
+enum class FailureResolution {
+    /** Log in to the cluster's OIDC identity, or allow this server for it. */
+    LOGIN,
+
+    /** Look at the CA the server presents: confirm it on first use, or accept a changed one. */
+    SERVER_TRUST,
 }
 
 /**

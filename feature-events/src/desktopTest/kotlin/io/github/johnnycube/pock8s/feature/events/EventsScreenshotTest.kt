@@ -56,4 +56,9 @@ class EventsScreenshotTest {
     fun failed() = ScreenshotMatrix.capture("events-failed", sizes = listOf(ScreenshotSize.COMPACT, ScreenshotSize.EXPANDED)) {
         EventsScreen(EventsFixtures.failed(), onIntent = {})
     }
+
+    @Test
+    fun loginRequired() = ScreenshotMatrix.capture("events-login-required", sizes = listOf(ScreenshotSize.COMPACT, ScreenshotSize.EXPANDED)) {
+        EventsScreen(EventsFixtures.loginRequired(), onIntent = {})
+    }
 }

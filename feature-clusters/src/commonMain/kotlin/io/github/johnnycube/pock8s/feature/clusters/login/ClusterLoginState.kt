@@ -15,6 +15,9 @@ sealed interface IdentityStatus {
 
     /** The last login came back refused by the identity provider or the vault, not cancelled by the user. */
     data class Rejected(val failure: KubeFailure) : IdentityStatus
+
+    /** The app locked while the browser was open (screen off, device lock), so the tokens could not be stored. */
+    data object Interrupted : IdentityStatus
 }
 
 sealed interface LoginPhase {
@@ -33,10 +36,13 @@ data class ClusterLoginState(
     val phase: LoginPhase = LoginPhase.Idle,
     val lastFailure: KubeFailure? = null,
     val consentBusy: Boolean = false,
+    /** The last login was cut off by the app lock. Shown even over an older active session, whose tokens it did not renew. */
+    val interrupted: Boolean = false,
 ) {
     val status: IdentityStatus?
         get() {
             val session = identity?.session ?: return null
+            if (interrupted) return IdentityStatus.Interrupted
             lastFailure?.let { return IdentityStatus.Rejected(it) }
             return when (session) {
                 is IdentitySession.Active -> IdentityStatus.LoggedIn(session.account, session.expiresAt)

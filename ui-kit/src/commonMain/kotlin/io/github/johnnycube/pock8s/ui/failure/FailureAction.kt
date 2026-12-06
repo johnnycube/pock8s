@@ -1,0 +1,49 @@
+package io.github.johnnycube.pock8s.ui.failure
+
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import io.github.johnnycube.pock8s.domain.model.FailureResolution
+import io.github.johnnycube.pock8s.domain.model.KubeFailure
+import io.github.johnnycube.pock8s.ui.activity.ButtonProgress
+import io.github.johnnycube.pock8s.ui.activity.keptWhileBusy
+import io.github.johnnycube.pock8s.ui.activity.outlineKeptWhileBusy
+import io.github.johnnycube.pock8s.ui.resources.Res
+import io.github.johnnycube.pock8s.ui.resources.failure_action_log_in
+import io.github.johnnycube.pock8s.ui.resources.failure_action_retry
+import io.github.johnnycube.pock8s.ui.resources.failure_action_review_server
+import org.jetbrains.compose.resources.stringResource
+
+/**
+ * The button under a failure: the screen that resolves it when only the user can ([KubeFailure.resolution]), because a
+ * retry would fail the same way, else a retry. The same words on every screen.
+ *
+ * Only the retry waits in place: while it runs ([retrying], from `rememberRetryHold`) it keeps its size and shows its
+ * progress inside (spec, "Loading and waiting"). "Log in" and "Review server" open another screen and need no progress.
+ */
+@Composable
+fun FailureAction(
+    failure: KubeFailure,
+    onRetry: () -> Unit,
+    onResolve: () -> Unit,
+    modifier: Modifier = Modifier,
+    retrying: Boolean = false,
+) {
+    when (failure.resolution) {
+        FailureResolution.LOGIN -> OutlinedButton(onClick = onResolve, modifier = modifier) {
+            Text(stringResource(Res.string.failure_action_log_in))
+        }
+        FailureResolution.SERVER_TRUST -> OutlinedButton(onClick = onResolve, modifier = modifier) {
+            Text(stringResource(Res.string.failure_action_review_server))
+        }
+        null -> OutlinedButton(
+            onClick = onRetry,
+            modifier = modifier,
+            enabled = !retrying,
+            colors = ButtonDefaults.outlinedButtonColors().keptWhileBusy(retrying),
+            border = outlineKeptWhileBusy(enabled = true, busy = retrying),
+        ) { ButtonProgress(retrying) { Text(stringResource(Res.string.failure_action_retry)) } }
+    }
+}

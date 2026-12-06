@@ -64,10 +64,10 @@ class ObserveNamespacesTest {
 
     @Test
     fun aClosedGateIsAFallbackWithTheReason() = runTest {
-        sessions.failures[lab.id] = KubeFailure.VaultLocked
+        sessions.failures[lab.id] = KubeFailure.Timeout
         observe(lab.id).test {
             val choices = awaitItem()
-            assertEquals(KubeFailure.VaultLocked, choices.failure)
+            assertEquals(KubeFailure.Timeout, choices.failure)
             assertEquals(listOf("apps"), choices.names)
         }
     }

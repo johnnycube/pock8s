@@ -2,6 +2,7 @@ package io.github.johnnycube.pock8s.feature.resources
 
 import io.github.johnnycube.pock8s.domain.model.DetailTab
 import io.github.johnnycube.pock8s.domain.model.GroupKind
+import io.github.johnnycube.pock8s.domain.model.IdentityId
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.ListFilter
 import io.github.johnnycube.pock8s.domain.model.ListState
@@ -455,5 +456,70 @@ class ResourceListViewModelTest {
 
         answer.complete(Unit)
         assertFalse(viewModel.state.value.sheet!!.checking)
+    }
+
+    private val listRoute = Route.ResourceList(harness.cluster, GroupKind.POD, ListHarness.shop)
+    private val loginRequired = KubeFailure.LoginRequired(IdentityId("i1"))
+    private val pods = Fixtures.podTable(Fixtures.podRow("api-1"))
+
+    /** The session a renewal or an unlock opened, serving [pods] like the cluster would after a reconnect. */
+    private fun scriptReopenedSession() = harness.sessions.session(harness.cluster).apply {
+        discovery.ready(Fixtures.catalog)
+        resources.table(GroupKind.POD, ListHarness.shop).value = ListState.Ready(pods)
+    }
+
+    /** The owner's report after v0.1.0: "login expired" and silence, instead of the login. */
+    @Test
+    fun aLoginRequiredOpensTheLoginOnceAndOffersItAfterBack() = runTest(dispatcher) {
+        harness.navigator.navigate(listRoute)
+        val viewModel = listOf()
+        harness.table(GroupKind.POD).value = ListState.Failed(loginRequired)
+        assertEquals(listOf<Route>(Route.ClusterLogin(harness.cluster)), harness.navigator.drilled)
+
+        harness.navigator.back()
+        viewModel.onIntent(ListIntent.Retry)
+        assertEquals(1, harness.navigator.drilled.size, "backing out of the login does not bounce into it again")
+        assertEquals(ListContent.Failed(loginRequired), viewModel.state.value.content)
+
+        viewModel.onIntent(ListIntent.Resolve)
+        assertEquals(List<Route>(2) { Route.ClusterLogin(harness.cluster) }, harness.navigator.drilled)
+    }
+
+    @Test
+    fun aChangedCaOpensTheServerTrust() = runTest(dispatcher) {
+        harness.navigator.navigate(listRoute)
+        listOf()
+        harness.table(GroupKind.POD).value = ListState.Failed(KubeFailure.TlsUntrusted())
+        assertEquals(listOf<Route>(Route.ServerTrust(harness.cluster)), harness.navigator.drilled)
+    }
+
+    @Test
+    fun afterTheLoginTheListComesBackWithoutAnIntent() = runTest(dispatcher) {
+        harness.navigator.navigate(listRoute)
+        val viewModel = listOf()
+        harness.table(GroupKind.POD).value = ListState.Failed(loginRequired)
+
+        // What a successful login does: the cluster's session is renewed.
+        harness.sessions.renew(kotlin.collections.listOf(harness.cluster))
+        scriptReopenedSession()
+
+        assertEquals(ListContent.Rows, viewModel.state.value.content)
+        assertEquals(kotlin.collections.listOf("api-1"), viewModel.state.value.rows.map { it.ref.name })
+    }
+
+    /** The owner's report after v0.1.0: after an unlock the list said "the vault is locked" until Retry. */
+    @Test
+    fun aLockAndUnlockBringTheListBackWithoutAnIntentAndWithoutAFailure() = runTest(dispatcher) {
+        val viewModel = listOf()
+        harness.table(GroupKind.POD).value = ListState.Ready(pods)
+        val seen = mutableListOf<ListContent>()
+        backgroundScope.launch(dispatcher) { viewModel.state.collect { seen += it.content } }
+
+        harness.sessions.disposeAll()
+        harness.sessions.resume()
+        scriptReopenedSession()
+
+        assertEquals(ListContent.Rows, viewModel.state.value.content)
+        assertTrue(seen.none { it is ListContent.Failed }, "no failure between lock and unlock: $seen")
     }
 }

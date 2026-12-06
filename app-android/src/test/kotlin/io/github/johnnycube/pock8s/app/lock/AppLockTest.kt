@@ -15,6 +15,7 @@ import io.github.johnnycube.pock8s.domain.testing.TestTime
 import io.github.johnnycube.pock8s.domain.usecase.lock.LockApp
 import io.github.johnnycube.pock8s.domain.usecase.lock.UnlockApp
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -22,6 +23,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 class AppLockTest {
@@ -29,16 +31,18 @@ class AppLockTest {
     private val vault = FakeCredentialVault(unlocked = false)
     private val sessions = FakeClusterSessions()
     private val writeWindow = WriteWindow(time)
+    private val pendingLogins = MutableStateFlow(0)
     private var onLockCalls = 0
 
     private fun TestScope.appLock() = AppLock(
-        unlockApp = UnlockApp(vault),
+        unlockApp = UnlockApp(vault, sessions),
         lockApp = LockApp(sessions, vault),
         vaultState = vault.state,
         writeWindow = writeWindow,
         timeSource = time,
         scope = backgroundScope,
         onLock = { onLockCalls++ },
+        pendingLogins = pendingLogins,
     )
 
     private fun TestScope.unlocked(): AppLock = appLock().also {
@@ -103,6 +107,61 @@ class AppLockTest {
         assertEquals(VaultState.Locked, vault.state.value)
     }
 
+    /** The owner's report after v0.1.0: a login that took over a minute in the browser was lost to the lock. */
+    @Test
+    fun `a login in the browser keeps the background timeout from locking`() = runTest {
+        val lock = unlocked()
+        pendingLogins.value = 1
+        lock.onBackground()
+        time.advanceBy(4.minutes)
+        advanceTimeBy(4.minutes)
+        runCurrent()
+        assertEquals(LockState.Unlocked, lock.state.value)
+        assertEquals(VaultState.Unlocked, vault.state.value, "the tokens can still be stored")
+        lock.onForeground()
+        runCurrent()
+        assertEquals(LockState.Unlocked, lock.state.value, "also when the process was frozen and only the clock moved")
+    }
+
+    @Test
+    fun `the background timeout counts from the end of a login that ends in the background`() = runTest {
+        val lock = unlocked()
+        pendingLogins.value = 1
+        lock.onBackground()
+        time.advanceBy(3.minutes)
+        advanceTimeBy(3.minutes)
+        pendingLogins.value = 0
+        runCurrent()
+        advanceTimeBy(59.seconds)
+        runCurrent()
+        assertEquals(LockState.Unlocked, lock.state.value)
+        advanceTimeBy(1.seconds)
+        runCurrent()
+        assertEquals(LockState.Locked(), lock.state.value)
+    }
+
+    @Test
+    fun `screen off and device lock still lock at once during a login`() = runTest {
+        val lock = unlocked()
+        pendingLogins.value = 1
+        lock.onBackground()
+        lock.lockNow()
+        runCurrent()
+        assertEquals(LockState.Locked(), lock.state.value)
+        assertEquals(VaultState.Locked, vault.state.value)
+    }
+
+    @Test
+    fun `nothing reopens a session until the unlock`() = runTest {
+        val lock = unlocked()
+        lock.lockNow()
+        runCurrent()
+        assertTrue(sessions.suspended)
+        lock.unlock()
+        runCurrent()
+        assertEquals(false, sessions.suspended)
+    }
+
     @Test
     fun `locking closes write windows, sessions, the vault, clipboard and proofs`() = runTest {
         val lock = unlocked()
@@ -131,7 +190,7 @@ class AppLockTest {
                 return vault.unlock()
             }
         }
-        val lock = AppLock(UnlockApp(slowVault), LockApp(sessions, vault), vault.state, writeWindow, time, backgroundScope, {})
+        val lock = AppLock(UnlockApp(slowVault, sessions), LockApp(sessions, vault), vault.state, writeWindow, time, backgroundScope, {})
         lock.unlock()
         runCurrent()
         assertEquals(LockState.Unlocking, lock.state.value)
@@ -151,7 +210,7 @@ class AppLockTest {
                 return vault.unlock()
             }
         }
-        val lock = AppLock(UnlockApp(counting), LockApp(sessions, vault), vault.state, writeWindow, time, backgroundScope, {})
+        val lock = AppLock(UnlockApp(counting, sessions), LockApp(sessions, vault), vault.state, writeWindow, time, backgroundScope, {})
         vault.unlockResult = Outcome.Failure(KubeFailure.AuthenticationCancelled)
         lock.unlockOnResume()
         runCurrent()

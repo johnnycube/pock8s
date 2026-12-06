@@ -16,7 +16,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -58,7 +57,6 @@ import io.github.johnnycube.pock8s.feature.resources.generated.forbidden_counter
 import io.github.johnnycube.pock8s.feature.resources.generated.forbidden_title
 import io.github.johnnycube.pock8s.feature.resources.generated.hidden_by_filter
 import io.github.johnnycube.pock8s.feature.resources.generated.name_copied
-import io.github.johnnycube.pock8s.feature.resources.generated.retry
 import io.github.johnnycube.pock8s.feature.resources.generated.row_count
 import io.github.johnnycube.pock8s.feature.resources.generated.row_count_of
 import io.github.johnnycube.pock8s.feature.resources.generated.sort_age
@@ -70,13 +68,11 @@ import io.github.johnnycube.pock8s.feature.resources.generated.sort_name
 import io.github.johnnycube.pock8s.feature.resources.generated.unreachable_banner
 import io.github.johnnycube.pock8s.feature.resources.generated.unreachable_title
 import io.github.johnnycube.pock8s.ui.activity.ActivityBar
-import io.github.johnnycube.pock8s.ui.activity.ButtonProgress
 import io.github.johnnycube.pock8s.ui.activity.SkeletonLine
-import io.github.johnnycube.pock8s.ui.activity.keptWhileBusy
-import io.github.johnnycube.pock8s.ui.activity.outlineKeptWhileBusy
 import io.github.johnnycube.pock8s.ui.activity.rememberActivityShown
 import io.github.johnnycube.pock8s.ui.activity.rememberRetryHold
 import io.github.johnnycube.pock8s.ui.clipboard.rememberCopyText
+import io.github.johnnycube.pock8s.ui.failure.FailureAction
 import io.github.johnnycube.pock8s.ui.failure.failureText
 import io.github.johnnycube.pock8s.ui.failure.kubectl
 import io.github.johnnycube.pock8s.ui.failure.missingPermission
@@ -204,6 +200,7 @@ private fun ListPane(
         retryHold.hold(content)
         onIntent(ListIntent.Retry)
     }
+    val resolve = { onIntent(ListIntent.Resolve) }
     val held = retryHold.heldWhile(syncingEmpty)
     Column(modifier.fillMaxSize()) {
         ListHeader(state, onIntent, showSortMenu = presentation == Presentation.TwoLine, countPending = syncingEmpty, shown = shown)
@@ -217,7 +214,7 @@ private fun ListPane(
         HorizontalDivider()
         val scope = scopeLabel(state.scope)
         when {
-            held != null -> Failure(state, held, retry = retry, retrying = true)
+            held != null -> Failure(state, held, retry, resolve, retrying = true)
             stale != null -> StaleRows(stale, presentation, description.orEmpty())
             else -> when (content) {
                 ListContent.Rows -> Rows(state, onIntent, presentation, selection, callbacks, listState)
@@ -240,15 +237,18 @@ private fun ListPane(
                     OutlinedButton(onClick = { onIntent(ListIntent.ClearFilters) }) { Text(stringResource(Res.string.filter_clear)) }
                 }
                 is ListContent.Forbidden -> Forbidden(state.kindLabel, content.failure)
-                is ListContent.UnreachableNoData, is ListContent.Failed -> Failure(state, content, retry = retry, retrying = false)
+                is ListContent.UnreachableNoData, is ListContent.Failed -> Failure(state, content, retry, resolve, retrying = false)
             }
         }
     }
 }
 
-/** The two states a Retry can leave: the cluster unreachable with no rows, and a failed list. */
+/**
+ * The two states a Retry can leave: the cluster unreachable with no rows, and a failed list. A failure only the user
+ * can resolve offers that instead of a Retry ([FailureAction]).
+ */
 @Composable
-private fun Failure(state: ResourceListState, content: ListContent, retry: () -> Unit, retrying: Boolean) {
+private fun Failure(state: ResourceListState, content: ListContent, retry: () -> Unit, resolve: () -> Unit, retrying: Boolean) {
     val (glyph, title, failure) = when (content) {
         is ListContent.UnreachableNoData -> Triple(HealthState.UNKNOWN, stringResource(Res.string.unreachable_title), content.cause)
         is ListContent.Failed -> Triple(HealthState.FAILED, stringResource(Res.string.failed_title, state.kindLabel), content.failure)
@@ -262,15 +262,7 @@ private fun Failure(state: ResourceListState, content: ListContent, retry: () ->
             maxLines = Int.MAX_VALUE,
             overflow = TextOverflow.Ellipsis,
         )
-        OutlinedButton(
-            onClick = retry,
-            enabled = !retrying,
-            colors = ButtonDefaults.outlinedButtonColors().keptWhileBusy(retrying),
-            border = outlineKeptWhileBusy(enabled = true, busy = retrying),
-            modifier = Modifier.testTag(RETRY_TAG),
-        ) {
-            ButtonProgress(retrying) { Text(stringResource(Res.string.retry)) }
-        }
+        FailureAction(failure, onRetry = retry, onResolve = resolve, modifier = Modifier.testTag(RETRY_TAG), retrying = retrying)
     }
 }
 

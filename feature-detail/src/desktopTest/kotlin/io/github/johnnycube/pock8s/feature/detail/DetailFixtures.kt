@@ -2,6 +2,7 @@ package io.github.johnnycube.pock8s.feature.detail
 
 import androidx.compose.runtime.Composable
 import androidx.lifecycle.SavedStateHandle
+import io.github.johnnycube.pock8s.domain.model.CaFingerprint
 import io.github.johnnycube.pock8s.domain.model.DetailTab
 import io.github.johnnycube.pock8s.domain.model.EventType
 import io.github.johnnycube.pock8s.domain.model.EventsState
@@ -116,6 +117,10 @@ object DetailFixtures {
 
     /** The object is there; the YAML request has not answered. */
     fun yamlLoading(): DetailState = deploymentYaml().copy(yaml = YamlTabState.Loading)
+
+    fun caChanged(): DetailState = state(deployment) {
+        obj(deployment).value = ObjectState.Failed(KubeFailure.CaChanged(CaFingerprint("a1".repeat(32)), CaFingerprint("b2".repeat(32))))
+    }
 
     fun forbidden(): DetailState = state(DetailHarness.secret) {
         obj(DetailHarness.secret).value = ObjectState.Forbidden(KubeFailure.Forbidden(AccessQuery("get", "", "secrets"), "shop"))

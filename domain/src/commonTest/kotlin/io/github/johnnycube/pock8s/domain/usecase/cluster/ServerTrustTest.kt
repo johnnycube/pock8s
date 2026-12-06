@@ -13,6 +13,7 @@ import io.github.johnnycube.pock8s.domain.model.TlsMode
 import io.github.johnnycube.pock8s.domain.model.TrustRoots
 import io.github.johnnycube.pock8s.domain.model.TrustVerdict
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterRepository
+import io.github.johnnycube.pock8s.domain.testing.FakeClusterSessions
 import io.github.johnnycube.pock8s.domain.testing.FakeConnectionProbe
 import io.github.johnnycube.pock8s.domain.testing.FakeIdentityConsentStore
 import io.github.johnnycube.pock8s.domain.testing.FakeSecurityLog
@@ -91,7 +92,8 @@ class PinServerCaTest {
     private val clusters = FakeClusterRepository()
     private val consent = FakeIdentityConsentStore()
     private val log = FakeSecurityLog()
-    private val pinCa = PinServerCa(clusters, consent, TestTime(), log)
+    private val sessions = FakeClusterSessions()
+    private val pinCa = PinServerCa(clusters, consent, TestTime(), log, sessions)
 
     @Test
     fun theFirstConfirmedFingerprintIsPinnedLoggedAndBoundToTheConsent() = runTest {
@@ -105,6 +107,7 @@ class PinServerCaTest {
         assertEquals(first, clusters[lab.id]?.endpoint?.pin)
         assertEquals(setOf(ServerBinding(lab.endpoint.origin, first)), consent.allowed(identity))
         assertEquals(listOf(SecurityEventKind.CA_PINNED), log.events.map { it.kind })
+        assertEquals(listOf(lab.id), sessions.renewed, "the cluster's screens connect with the new pin by themselves")
     }
 
     @Test
@@ -114,6 +117,7 @@ class PinServerCaTest {
         assertEquals(KubeFailure.CaChanged(first, other), pinCa(lab.id, other).failureOrNull())
         assertEquals(first, clusters[lab.id]?.endpoint?.pin)
         assertTrue(log.events.isEmpty())
+        assertTrue(sessions.renewed.isEmpty())
     }
 
     @Test

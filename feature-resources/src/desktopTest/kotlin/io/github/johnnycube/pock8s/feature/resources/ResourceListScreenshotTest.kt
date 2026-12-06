@@ -1,5 +1,6 @@
 package io.github.johnnycube.pock8s.feature.resources
 
+import io.github.johnnycube.pock8s.domain.model.IdentityId
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.ListFilter
 import io.github.johnnycube.pock8s.domain.model.ListPrefs
@@ -88,6 +89,19 @@ class ResourceListScreenshotTest {
                 kindLabel = "widgets",
                 scope = ListFixtures.ready().scope,
                 phase = ListPhase.Failed(KubeFailure.Server(500, "etcdserver: request timed out")),
+            ),
+            withPane = false,
+        )
+    }
+
+    /** A failure only a login resolves offers the login, not a retry that would fail the same way. */
+    @Test
+    fun loginRequired() = ScreenshotMatrix.capture("list-login-required") {
+        ListFixtures.Screen(
+            ResourceListState(
+                kindLabel = "widgets",
+                scope = ListFixtures.ready().scope,
+                phase = ListPhase.Failed(KubeFailure.LoginRequired(IdentityId("ada"))),
             ),
             withPane = false,
         )

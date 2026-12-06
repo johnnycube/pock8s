@@ -201,5 +201,8 @@ sealed interface DetailIntent {
 
     data object Retry : DetailIntent
 
+    /** Opens the screen that resolves the failure shown: the login or the server trust. */
+    data object Resolve : DetailIntent
+
     data object DismissMessage : DetailIntent
 }

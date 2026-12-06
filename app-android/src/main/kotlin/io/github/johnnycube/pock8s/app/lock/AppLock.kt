@@ -12,6 +12,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlin.time.ComparableTimeMark
 import kotlin.time.Duration
@@ -49,6 +52,12 @@ interface LockSignals {
  *   the vault cannot disagree.
  * - Locks after [backgroundTimeout] in the background on the monotonic clock that counts deep sleep, checked when the
  *   app returns and by a timer while it is away; at once on screen off and device lock.
+ * - One exception: while an interactive login waits for the browser ([pendingLogins], the identity provider's page in
+ *   a Custom Tab of the app's own task), the background timeout does not run, because locking would lock the vault
+ *   before the tokens arrive and lose the login. The login bounds it: it ends with the redirect, a cancel or its own
+ *   five-minute timeout, and the timeout counts from then if the app is still in the background. Screen off and device
+ *   lock still lock at once; a login they cut off fails with `VaultLocked`, and the login screen says so after the
+ *   unlock.
  * - On lock: the state flips synchronously, before the next frame; then write windows close, `LockApp` disposes every
  *   cluster session and wipes the vault's key material, and [onLock] clears the clipboard and pending re-auth proofs.
  *
@@ -62,6 +71,7 @@ class AppLock(
     private val timeSource: TimeSource.WithComparableMarks,
     private val scope: CoroutineScope,
     private val onLock: suspend () -> Unit,
+    private val pendingLogins: StateFlow<Int> = MutableStateFlow(0),
     val backgroundTimeout: Duration = BACKGROUND_TIMEOUT,
 ) : LockSignals {
     private val mutableState = MutableStateFlow<LockState>(LockState.Locked())
@@ -76,6 +86,9 @@ class AppLock(
     init {
         scope.launch {
             vaultState.collect { vault -> if (vault == VaultState.Locked && mutableState.value == LockState.Unlocked) lockNow() }
+        }
+        scope.launch {
+            pendingLogins.map { it > 0 }.distinctUntilChanged().drop(1).collect { pending -> if (!pending) loginEnded() }
         }
     }
 
@@ -108,11 +121,7 @@ class AppLock(
 
     override fun onBackground() {
         backgroundSince = timeSource.markNow()
-        backgroundTimer?.cancel()
-        backgroundTimer = scope.launch {
-            delay(backgroundTimeout)
-            lockNow()
-        }
+        startTimer()
     }
 
     override fun onForeground() {
@@ -120,7 +129,26 @@ class AppLock(
         backgroundTimer = null
         val since = backgroundSince ?: return
         backgroundSince = null
-        if (since.elapsedNow() >= backgroundTimeout) lockNow()
+        if (!loginPending && since.elapsedNow() >= backgroundTimeout) lockNow()
+    }
+
+    private val loginPending: Boolean get() = pendingLogins.value > 0
+
+    private fun startTimer() {
+        backgroundTimer?.cancel()
+        backgroundTimer = null
+        if (loginPending) return
+        backgroundTimer = scope.launch {
+            delay(backgroundTimeout)
+            lockNow()
+        }
+    }
+
+    /** A login that ends while the app is still in the background starts the background timeout anew. */
+    private fun loginEnded() {
+        if (backgroundSince == null) return
+        backgroundSince = timeSource.markNow()
+        startTimer()
     }
 
     override fun lockNow() {

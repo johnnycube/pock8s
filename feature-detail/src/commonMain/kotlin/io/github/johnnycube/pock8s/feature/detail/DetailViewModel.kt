@@ -39,6 +39,7 @@ import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveEvents
 import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveKinds
 import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveObject
 import io.github.johnnycube.pock8s.feature.detail.yaml.YamlDocument
+import io.github.johnnycube.pock8s.navigation.FailurePrompt
 import io.github.johnnycube.pock8s.navigation.Navigator
 import io.github.johnnycube.pock8s.navigation.Route
 import io.github.johnnycube.pock8s.ui.time.ageTicker
@@ -62,6 +63,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -124,6 +126,7 @@ class DetailViewModel(
         savedState.get<String>(TAB_KEY)?.let { saved -> DetailTab.entries.firstOrNull { it.name == saved } } ?: args.tab,
     )
     private val retries = MutableStateFlow(0)
+    private val prompt = FailurePrompt(navigator)
     private val eventsWanted = MutableStateFlow(false)
     private val yaml = MutableStateFlow<YamlTabState>(YamlTabState.NotLoaded)
     private val actions = MutableStateFlow(DetailActions(drill = drillWordOf(null), logs = logsAction()))
@@ -136,7 +139,14 @@ class DetailViewModel(
     private val objectStates: Flow<ObjectState> = retries.flatMapLatest { observeObject(args.cluster, ref) }
         .shareIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), replay = 1)
 
-    private val core: Flow<Core> = objectStates.map { build(it) }.flowOn(computation)
+    /** A failure only the user can resolve opens the login or the server trust once ([FailurePrompt]). */
+    private val core: Flow<Core> = objectStates.map { build(it) }.flowOn(computation).onEach { core ->
+        when (val phase = core.phase) {
+            is DetailPhase.Failed -> prompt.failed(args.cluster, phase.failure)
+            DetailPhase.Ready -> prompt.recovered()
+            else -> Unit
+        }
+    }
 
     /**
      * Walks up controller owners (`pod › rs › deploy`) so the breadcrumb shows the whole chain. Each step waits a few
@@ -214,6 +224,8 @@ class DetailViewModel(
             DetailIntent.Copied -> message.value = DetailMessage.Copied
             DetailIntent.ReloadYaml -> loadYaml()
             DetailIntent.Retry -> retries.update { it + 1 }
+            DetailIntent.Resolve -> (state.value.phase as? DetailPhase.Failed)?.let { Route.resolving(args.cluster, it.failure) }
+                ?.let(navigator::drill)
             DetailIntent.DismissMessage -> message.value = null
         }
     }
