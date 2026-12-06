@@ -33,9 +33,10 @@ import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * The context dock of compact and medium windows (spec, "Context dock"): Home, cluster, namespace, kind, activity and
- * the command button, at the bottom where the thumb is, with the environment band along its top edge. It keeps this
- * place and shape on every screen, so each switch is two taps from anywhere.
+ * The context dock of compact and medium windows (spec, "Context dock"): Home, cluster, kind, namespace, activity and
+ * the command button, at the bottom where the thumb is, with the environment band along its top edge. Kind comes before
+ * namespace so the dock reads like the `:` command and k9s (`:deploy shop`). It keeps this place and shape on every
+ * screen, so each switch is two taps from anywhere.
  */
 @Composable
 fun ContextDock(state: ContextBarState, actions: ContextBarActions, modifier: Modifier = Modifier) {
@@ -60,8 +61,8 @@ fun ContextDock(state: ContextBarState, actions: ContextBarActions, modifier: Mo
                 Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                     if (cluster != null) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                            NamespaceChip(state, actions, Modifier.weight(1f, fill = false).testTag(ContextTags.NAMESPACE), compact = true)
                             KindChip(state, actions, Modifier.testTag(ContextTags.KIND))
+                            NamespaceChip(state, actions, Modifier.weight(1f, fill = false).testTag(ContextTags.NAMESPACE), compact = true)
                         }
                     }
                 }
