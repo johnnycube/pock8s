@@ -54,10 +54,10 @@ interface LockSignals {
  *   app returns and by a timer while it is away; at once on screen off and device lock.
  * - One exception: while an interactive login waits for the browser ([pendingLogins], the identity provider's page in
  *   a Custom Tab of the app's own task), the background timeout does not run, because locking would lock the vault
- *   before the tokens arrive and lose the login. The login bounds it: it ends with the redirect, a cancel or its own
- *   five-minute timeout, and the timeout counts from then if the app is still in the background. Screen off and device
- *   lock still lock at once; a login they cut off fails with `VaultLocked`, and the login screen says so after the
- *   unlock.
+ *   before the tokens arrive and lose the login. The login bounds it: it ends with the tokens stored, a cancel, a
+ *   failure or its own five minutes, and the timeout counts from then if the app is still in the background. Screen
+ *   off and device lock still lock at once; the login then holds its code and exchanges it only after the unlock, and
+ *   one whose five minutes run out first fails with `VaultLocked`, which the login screen shows after the unlock.
  * - On lock: the state flips synchronously, before the next frame; then write windows close, `LockApp` disposes every
  *   cluster session and wipes the vault's key material, and [onLock] clears the clipboard and pending re-auth proofs.
  *   An unlock waits until that cleanup is done, so a lock never takes effect after the unlock that followed it.

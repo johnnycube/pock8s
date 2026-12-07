@@ -11,6 +11,7 @@ import io.github.johnnycube.pock8s.domain.model.IdentityId
 import io.github.johnnycube.pock8s.domain.model.IdentityOrigin
 import io.github.johnnycube.pock8s.domain.model.IdentitySession
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
+import io.github.johnnycube.pock8s.domain.model.LoginStage
 import io.github.johnnycube.pock8s.domain.model.OidcIdentity
 import io.github.johnnycube.pock8s.domain.model.SecretValue
 import io.github.johnnycube.pock8s.domain.model.ServerBinding
@@ -201,7 +202,7 @@ class OidcAdaptersTest {
     @Test
     fun aLoginFailureIsNamedForTheScreen() {
         assertEquals(KubeFailure.AuthenticationCancelled, OidcRuntime.providerError("access_denied"))
-        assertEquals(KubeFailure.Unexpected("The provider refused the login (invalid_scope)"), OidcRuntime.providerError("invalid_scope"))
+        assertEquals(KubeFailure.LoginFailed(LoginStage.PROVIDER_REFUSED, "invalid_scope"), OidcRuntime.providerError("invalid_scope"))
         assertEquals(KubeFailure.VaultLocked, OidcRuntime.loginFailure(KubeFailureException(KubeFailure.VaultLocked)))
         assertEquals(KubeFailure.Unexpected("The login failed"), OidcRuntime.loginFailure(IllegalStateException("x")))
     }

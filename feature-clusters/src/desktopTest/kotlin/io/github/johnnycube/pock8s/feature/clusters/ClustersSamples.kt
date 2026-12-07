@@ -1,5 +1,6 @@
 package io.github.johnnycube.pock8s.feature.clusters
 
+import androidx.lifecycle.SavedStateHandle
 import io.github.johnnycube.pock8s.domain.model.AuthRef
 import io.github.johnnycube.pock8s.domain.model.CaFingerprint
 import io.github.johnnycube.pock8s.domain.model.Environment
@@ -9,6 +10,7 @@ import io.github.johnnycube.pock8s.domain.model.ImportIssue
 import io.github.johnnycube.pock8s.domain.model.InsecureOptIn
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.LocalNetworkPermission
+import io.github.johnnycube.pock8s.domain.model.LoginStage
 import io.github.johnnycube.pock8s.domain.model.OidcIdentity
 import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.model.ProbeResult
@@ -26,6 +28,7 @@ import io.github.johnnycube.pock8s.feature.clusters.add.SourceKind
 import io.github.johnnycube.pock8s.feature.clusters.list.ClusterListState
 import io.github.johnnycube.pock8s.feature.clusters.login.ClusterLoginIntent
 import io.github.johnnycube.pock8s.feature.clusters.login.ClusterLoginState
+import io.github.johnnycube.pock8s.feature.clusters.login.ClusterLoginViewModel
 import io.github.johnnycube.pock8s.feature.clusters.settings.ClusterSettingsIntent
 import io.github.johnnycube.pock8s.feature.clusters.settings.ClusterSettingsState
 import io.github.johnnycube.pock8s.feature.clusters.trust.ServerTrustState
@@ -132,6 +135,24 @@ object ClustersSamples {
 
     fun loginInterrupted(): ClusterLoginState = login(allowed = true, loginResult = Outcome.Failure(KubeFailure.VaultLocked))
 
+    fun loginLost(): ClusterLoginState =
+        login(allowed = true, saved = SavedStateHandle(mapOf(ClusterLoginViewModel.LOGIN_IN_PROGRESS to true)))
+
+    fun loginLostUnderSession(): ClusterLoginState = login(
+        allowed = true,
+        session = IdentitySession.Active(null, account = "ada@example.com"),
+        saved = SavedStateHandle(mapOf(ClusterLoginViewModel.LOGIN_IN_PROGRESS to true)),
+    )
+
+    fun loginReloginFailed(): ClusterLoginState = login(
+        allowed = true,
+        session = IdentitySession.Active(null, account = "ada@example.com"),
+        loginResult = Outcome.Failure(KubeFailure.LoginFailed(LoginStage.EXCHANGE_REFUSED, "invalid_grant")),
+    )
+
+    fun loginFailed(): ClusterLoginState =
+        login(allowed = true, loginResult = Outcome.Failure(KubeFailure.LoginFailed(LoginStage.NOT_RETURNED)))
+
     fun settings(confirmRemove: Boolean = false): ClusterSettingsState {
         val oidc = FakeOidcLogin()
         oidc.sessionOf(identity.id).value = IdentitySession.Active(null, account = "ada@example.com")
@@ -179,6 +200,7 @@ object ClustersSamples {
         allowed: Boolean,
         session: IdentitySession = IdentitySession.LoggedOut,
         loginResult: Outcome<Unit>? = null,
+        saved: SavedStateHandle = SavedStateHandle(),
     ): ClusterLoginState {
         val oidc = FakeOidcLogin()
         oidc.sessionOf(identity.id).value = session
@@ -188,7 +210,7 @@ object ClustersSamples {
         harness.seed(Fixtures.cluster(id = "stg", name = "staging", code = "STG", auth = AuthRef.Oidc(identity.id)))
         harness.seed(identity)
         return drive { scope ->
-            val viewModel = harness.login(scope, oidcCluster.id)
+            val viewModel = harness.login(scope, oidcCluster.id, saved)
             viewModel.state to {
                 if (allowed) viewModel.onIntent(ClusterLoginIntent.AllowServer)
                 if (loginResult != null) viewModel.onIntent(ClusterLoginIntent.Login)

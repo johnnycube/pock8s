@@ -1,15 +1,24 @@
 package io.github.johnnycube.pock8s.app.clusters
 
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
 import io.github.johnnycube.pock8s.feature.clusters.KubeconfigLimits
 import io.github.johnnycube.pock8s.feature.clusters.PickFailure
 import io.github.johnnycube.pock8s.feature.clusters.PickResult
+import kotlinx.coroutines.async
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
-/** The platform halves of the add flow: what the login tab may open and what a picked file may contain. */
+/**
+ * The platform halves of the add flow: what the login tab may open, when the login may go on after the tab, and what a
+ * picked file may contain.
+ */
 class ClusterPlatformRulesTest {
     @Test
     fun `the login tab opens https pages and loopback http only`() {
@@ -23,6 +32,21 @@ class ClusterPlatformRulesTest {
         assertFalse(isAllowedLoginPage("intent", "login.example.com"))
         assertFalse(isAllowedLoginPage("file", ""))
         assertFalse(isAllowedLoginPage(null, "login.example.com"))
+    }
+
+    @Test
+    fun `the login waits until the app is started again`() = runTest {
+        val owner = object : LifecycleOwner {
+            val registry = LifecycleRegistry.createUnsafe(this)
+            override val lifecycle: Lifecycle get() = registry
+        }
+        owner.registry.currentState = Lifecycle.State.CREATED
+        val back = async { awaitStarted(owner.lifecycle) }
+        runCurrent()
+        assertFalse(back.isCompleted, "Behind the Custom Tab the app is only created")
+        owner.registry.currentState = Lifecycle.State.STARTED
+        runCurrent()
+        assertTrue(back.isCompleted)
     }
 
     @Test

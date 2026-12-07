@@ -114,7 +114,8 @@ class ClustersHarness(val oidc: OidcLogin = FakeOidcLogin(), root: Route = Route
 
     fun trust(scope: CoroutineScope, cluster: ClusterId) = ServerTrustViewModel(cluster, useCases, navigator, scope)
 
-    fun login(scope: CoroutineScope, cluster: ClusterId) = ClusterLoginViewModel(cluster, useCases, navigator, scope)
+    fun login(scope: CoroutineScope, cluster: ClusterId, saved: SavedStateHandle = SavedStateHandle()) =
+        ClusterLoginViewModel(cluster, saved, useCases, navigator, scope)
 
     fun settings(scope: CoroutineScope, cluster: ClusterId, saved: SavedStateHandle = SavedStateHandle()) =
         ClusterSettingsViewModel(cluster, saved, useCases, navigator, scope)

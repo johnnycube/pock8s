@@ -24,6 +24,13 @@ sealed interface KubeFailure {
     /** The user cancelled the biometric or device credential prompt. */
     data object AuthenticationCancelled : KubeFailure
 
+    /**
+     * An interactive OIDC login did not finish. [stage] says where it stopped, so the login screen can say what happened
+     * and what to do. [providerError] is the provider's OAuth error code (a fixed token such as `invalid_grant`, never
+     * provider prose) when the provider refused. A login that the lock interrupted is [VaultLocked], not this.
+     */
+    data class LoginFailed(val stage: LoginStage, val providerError: String? = null) : KubeFailure
+
     /** The vault key is gone, typically after biometric enrolment changed. Credentials must be imported again. */
     data object VaultKeyInvalidated : KubeFailure
 
@@ -112,6 +119,36 @@ sealed interface KubeFailure {
  * never carries secrets.
  */
 class KubeFailureException(val failure: KubeFailure) : Exception(failure.toString())
+
+/** Where an interactive login stopped ([KubeFailure.LoginFailed]), in the order of the login. */
+enum class LoginStage {
+    /** The identity provider could not be reached, or its discovery document is not valid. The browser did not open. */
+    PROVIDER,
+
+    /** Neither loopback port (8000, 18000) could be opened for the browser's redirect: another app holds both. */
+    LISTENER,
+
+    /** The browser did not hand the login back before the login's time ran out. */
+    NO_REDIRECT,
+
+    /** The browser handed back an answer that does not belong to this login (issuer, replay, expiry, no code). */
+    REDIRECT_REJECTED,
+
+    /** The provider answered with an error instead of a code, other than the user cancelling. */
+    PROVIDER_REFUSED,
+
+    /** The browser finished, but the app was not opened again in time to finish the login. Nothing was exchanged. */
+    NOT_RETURNED,
+
+    /** The provider's token endpoint could not be reached or did not answer while the code was exchanged. */
+    EXCHANGE_UNREACHABLE,
+
+    /** The provider refused the code, for example because it expired before the app was back. */
+    EXCHANGE_REFUSED,
+
+    /** The provider's tokens failed a check against this login (ID token missing, issuer, audience, nonce, expiry). */
+    TOKENS_REJECTED,
+}
 
 /** What the user does about a [KubeFailure.resolution]. */
 enum class FailureResolution {

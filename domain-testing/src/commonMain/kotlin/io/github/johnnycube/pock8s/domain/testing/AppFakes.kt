@@ -37,6 +37,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 
@@ -234,12 +235,27 @@ class FakeOidcLogin : OidcLogin {
 }
 
 /** Records the URLs it was asked to open; [result] decides whether the browser "opened". */
-class FakeLoginBrowser(var result: Outcome<Unit> = Outcome.Success(Unit)) : LoginBrowser {
+/**
+ * The browser of a login. With [leavesApp] it behaves like Custom Tabs on a phone: opening the page takes the user out
+ * of the app ([inApp] false) until the test calls [comeBack]; otherwise the user never leaves.
+ */
+class FakeLoginBrowser(var result: Outcome<Unit> = Outcome.Success(Unit), private val leavesApp: Boolean = false) : LoginBrowser {
     val opened: MutableList<String> = mutableListOf()
+    private val mutableInApp = MutableStateFlow(true)
+    val inApp: StateFlow<Boolean> = mutableInApp.asStateFlow()
 
     override suspend fun open(authorizationUrl: String): Outcome<Unit> {
         opened += authorizationUrl
+        if (leavesApp && result is Outcome.Success) mutableInApp.value = false
         return result
+    }
+
+    override suspend fun awaitReturn() {
+        inApp.first { it }
+    }
+
+    fun comeBack() {
+        mutableInApp.value = true
     }
 }
 

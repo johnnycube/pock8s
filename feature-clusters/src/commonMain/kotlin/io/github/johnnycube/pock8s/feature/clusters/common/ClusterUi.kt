@@ -49,6 +49,7 @@ import io.github.johnnycube.pock8s.domain.model.TlsPreviewMode
 import io.github.johnnycube.pock8s.domain.model.UnsupportedAuth
 import io.github.johnnycube.pock8s.domain.status.HealthState
 import io.github.johnnycube.pock8s.feature.clusters.add.OptInBlock
+import io.github.johnnycube.pock8s.feature.clusters.login.loginStageText
 import io.github.johnnycube.pock8s.feature.clusters.resources.Res
 import io.github.johnnycube.pock8s.feature.clusters.resources.auth_anonymous
 import io.github.johnnycube.pock8s.feature.clusters.resources.auth_basic
@@ -345,6 +346,7 @@ fun failureText(failure: KubeFailure): String = when (failure) {
     KubeFailure.AuthenticationCancelled -> stringResource(Res.string.failure_cancelled)
     is KubeFailure.Server -> stringResource(Res.string.failure_server, failure.code)
     is KubeFailure.LoginRequired -> stringResource(Res.string.failure_login_required)
+    is KubeFailure.LoginFailed -> loginStageText(failure)
     is KubeFailure.ConsentRequired -> stringResource(Res.string.failure_consent_required)
     is KubeFailure.UnknownCluster -> stringResource(Res.string.cluster_gone)
     is KubeFailure.PolicyViolation -> failure.violations.firstOrNull()?.let { violationText(it) }

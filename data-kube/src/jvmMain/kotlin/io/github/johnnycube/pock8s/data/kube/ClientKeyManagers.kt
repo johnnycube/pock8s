@@ -54,7 +54,7 @@ fun KubeGateway.Companion.create(
     engines = KubeEngines.platformDefault(),
     ports = ports,
     identities = JvmClientIdentitySource(clientKeys),
-    receivers = LoopbackRedirectReceiver.factory(),
+    receivers = LoopbackRedirectReceiver.factory(timeout = OidcRuntime.LOGIN_TIMEOUT),
     clock = clock,
     context = context,
     timeSource = timeSource,

@@ -110,6 +110,34 @@ class ClustersScreenshotTest {
         ScreenshotMatrix.capture("login-interrupted") { ClusterLoginScreen(state, onIntent = {}) }
     }
 
+    /** A login that stopped names the stage and what to do: here the user came back to the app too late. */
+    @Test
+    fun loginFailed() {
+        val state = ClustersSamples.loginFailed()
+        ScreenshotMatrix.capture("login-failed") { ClusterLoginScreen(state, onIntent = {}) }
+    }
+
+    /** Android ended the app while the browser was open: the next screen says the login was lost, once. */
+    @Test
+    fun loginLost() {
+        val state = ClustersSamples.loginLost()
+        ScreenshotMatrix.capture("login-lost") { ClusterLoginScreen(state, onIntent = {}) }
+    }
+
+    /** A login lost with the process next to an active session: the session stays the status, the loss is said under it. */
+    @Test
+    fun loginLostUnderSession() {
+        val state = ClustersSamples.loginLostUnderSession()
+        ScreenshotMatrix.capture("login-lost-under-session") { ClusterLoginScreen(state, onIntent = {}) }
+    }
+
+    /** A new login failed while the old session still works: both are on screen, the failure with its stage. */
+    @Test
+    fun loginReloginFailed() {
+        val state = ClustersSamples.loginReloginFailed()
+        ScreenshotMatrix.capture("login-relogin-failed") { ClusterLoginScreen(state, onIntent = {}) }
+    }
+
     @Test
     fun settings() {
         val state = ClustersSamples.settings()

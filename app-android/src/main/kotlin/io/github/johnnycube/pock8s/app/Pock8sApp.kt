@@ -198,7 +198,9 @@ private fun RouteContent(route: Route, graph: AppGraph, shell: ShellViewModel, s
             viewModel(key = "trust:$route") { ServerTrustViewModel(route.cluster, graph.clustersUseCases, shell.navigator) },
         )
         is Route.ClusterLogin -> ClusterLoginRoute(
-            viewModel(key = "login:$route") { ClusterLoginViewModel(route.cluster, graph.clustersUseCases, shell.navigator) },
+            viewModel(key = "login:$route") {
+                ClusterLoginViewModel(route.cluster, createSavedStateHandle(), graph.clustersUseCases, shell.navigator)
+            },
         )
         is Route.ClusterSettings -> ClusterSettingsRoute(
             viewModel(key = "settings:$route") {

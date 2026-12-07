@@ -1,10 +1,12 @@
 package io.github.johnnycube.pock8s.feature.clusters
 
+import androidx.lifecycle.SavedStateHandle
 import io.github.johnnycube.pock8s.domain.model.AuthRef
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.IdentityId
 import io.github.johnnycube.pock8s.domain.model.IdentitySession
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
+import io.github.johnnycube.pock8s.domain.model.LoginStage
 import io.github.johnnycube.pock8s.domain.model.OidcIdentity
 import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.port.OidcLogin
@@ -140,6 +142,116 @@ class ClusterLoginViewModelTest {
             viewModel.onIntent(ClusterLoginIntent.Login)
             assertEquals(IdentityStatus.Rejected(KubeFailure.Unauthorized), viewModel.state.value.status)
         }
+    }
+
+    @Test
+    fun `a failed login over an active session stays visible next to the old session`() {
+        val fake = FakeOidcLogin()
+        val old = IdentitySession.Active(null, account = "ada@example.com")
+        fake.sessionOf(identity.id).value = old
+        loginTest(fake) { _, viewModel ->
+            val failure = KubeFailure.LoginFailed(LoginStage.NOT_RETURNED)
+            fake.loginResult = Outcome.Failure(failure)
+            viewModel.onIntent(ClusterLoginIntent.Login)
+            assertEquals(IdentityStatus.LoggedIn("ada@example.com", null), viewModel.state.value.status, "the old session is still in use")
+            assertEquals(failure, viewModel.state.value.reloginFailure, "nothing is hidden silently")
+
+            fake.loginResult = Outcome.Success(Unit)
+            viewModel.onIntent(ClusterLoginIntent.Login)
+            assertNull(viewModel.state.value.reloginFailure)
+        }
+    }
+
+    @Test
+    fun `a session that became active after a failed first login answers the failure`() {
+        val fake = FakeOidcLogin()
+        loginTest(fake) { _, viewModel ->
+            fake.loginResult = Outcome.Failure(KubeFailure.LoginFailed(LoginStage.EXCHANGE_UNREACHABLE))
+            viewModel.onIntent(ClusterLoginIntent.Login)
+            fake.sessionOf(identity.id).value = IdentitySession.Active(null, account = "ada@example.com")
+            assertEquals(IdentityStatus.LoggedIn("ada@example.com", null), viewModel.state.value.status)
+            assertNull(viewModel.state.value.reloginFailure, "a login for another cluster of the identity answered it")
+        }
+    }
+
+    @Test
+    fun `a login that stopped keeps its stage for the screen`() {
+        val oidc = FakeOidcLogin()
+        loginTest(oidc) { _, viewModel ->
+            val failure = KubeFailure.LoginFailed(LoginStage.EXCHANGE_UNREACHABLE)
+            oidc.loginResult = Outcome.Failure(failure)
+            viewModel.onIntent(ClusterLoginIntent.Login)
+            assertEquals(IdentityStatus.Rejected(failure), viewModel.state.value.status)
+            assertEquals(LoginPhase.Idle, viewModel.state.value.phase)
+        }
+    }
+
+    /** Process death while the browser is open: a new ViewModel on the same saved state says the login is gone. */
+    @Test
+    fun `a login that the process did not survive says so once`() = runTest(UnconfinedTestDispatcher()) {
+        val pending = CompletableDeferred<Outcome<Unit>>()
+        val fake = FakeOidcLogin()
+        val slow = object : OidcLogin by fake {
+            override suspend fun login(identity: OidcIdentity): Outcome<Unit> = pending.await()
+        }
+        val harness = ClustersHarness(slow, root = Route.ClusterLogin(lab.id))
+        harness.clusters.save(lab)
+        harness.identities.save(identity)
+        val saved = SavedStateHandle()
+        val first = harness.login(backgroundScope, lab.id, saved)
+        backgroundScope.launch { first.state.collect {} }
+        first.onIntent(ClusterLoginIntent.Login)
+        assertEquals(LoginPhase.Waiting, first.state.value.phase)
+
+        val second = harness.login(backgroundScope, lab.id, saved)
+        backgroundScope.launch { second.state.collect {} }
+        assertEquals(IdentityStatus.Lost, second.state.value.status)
+        assertEquals(LoginPhase.Idle, second.state.value.phase)
+
+        val third = harness.login(backgroundScope, lab.id, saved)
+        backgroundScope.launch { third.state.collect {} }
+        assertEquals(IdentityStatus.LoginRequired, third.state.value.status, "said once, not after every restart")
+    }
+
+    /** A restored flag next to an active session (the old one, or a login that finished just before the process ended). */
+    @Test
+    fun `a lost login does not hide an active session`() = runTest(UnconfinedTestDispatcher()) {
+        val fake = FakeOidcLogin()
+        fake.sessionOf(identity.id).value = IdentitySession.Active(null, account = "ada@example.com")
+        val harness = ClustersHarness(fake, root = Route.ClusterLogin(lab.id))
+        harness.clusters.save(lab)
+        harness.identities.save(identity)
+        val saved = SavedStateHandle(mapOf(ClusterLoginViewModel.LOGIN_IN_PROGRESS to true))
+        val viewModel = harness.login(backgroundScope, lab.id, saved)
+        backgroundScope.launch { viewModel.state.collect {} }
+        assertEquals(IdentityStatus.LoggedIn("ada@example.com", null), viewModel.state.value.status)
+        assertTrue(viewModel.state.value.lostUnderSession, "the lost login is still said, under the session")
+    }
+
+    @Test
+    fun `a login that ended or was cancelled leaves nothing for the next process`() = runTest(UnconfinedTestDispatcher()) {
+        val pending = CompletableDeferred<Outcome<Unit>>()
+        val fake = FakeOidcLogin()
+        val slow = object : OidcLogin by fake {
+            override suspend fun login(identity: OidcIdentity): Outcome<Unit> = pending.await()
+        }
+        val harness = ClustersHarness(slow, root = Route.ClusterLogin(lab.id))
+        harness.clusters.save(lab)
+        harness.identities.save(identity)
+        val saved = SavedStateHandle()
+        val first = harness.login(backgroundScope, lab.id, saved)
+        backgroundScope.launch { first.state.collect {} }
+        first.onIntent(ClusterLoginIntent.Login)
+        first.onIntent(ClusterLoginIntent.CancelLogin)
+        val second = harness.login(backgroundScope, lab.id, saved)
+        backgroundScope.launch { second.state.collect {} }
+        assertEquals(IdentityStatus.LoginRequired, second.state.value.status)
+
+        second.onIntent(ClusterLoginIntent.Login)
+        pending.complete(Outcome.Failure(KubeFailure.Unauthorized))
+        val third = harness.login(backgroundScope, lab.id, saved)
+        backgroundScope.launch { third.state.collect {} }
+        assertEquals(IdentityStatus.LoginRequired, third.state.value.status)
     }
 
     @Test

@@ -18,8 +18,13 @@ keep the cluster blocked: someone may be intercepting the connection.
 The OIDC session ended, for example because the refresh token expired or was revoked. pock8s opens the login by
 itself; log in and the screen comes back. If you went back instead, tap **Log in**. See [Sign in](../sign-in/).
 
-On Android 17 a login that takes longer than about 70 seconds in the browser can stay on "Waiting for the browser".
-Go back to the app and log in again.
+## "Login failed"
+
+The OIDC login stopped. The rest of the line says where and what to do, see
+[When the login fails](../sign-in/#when-the-login-fails). The most common one: the browser says "Login received", but
+pock8s completes the login only once you return to it. Close the browser tab or switch back to pock8s within 5
+minutes, sooner if your provider accepts a login for only a minute. If the browser keeps loading after you signed in,
+return to pock8s as well; see [Sign in](../sign-in/#allow-the-server-then-log-in).
 
 ## "pock8s needs local network access to reach clusters on your LAN"
 
@@ -62,7 +67,7 @@ The import review says why. Common reasons: the context reads a token or certifi
 or it sends credentials over plain http. Contexts with exec plugins or cloud logins are added without a credential.
 See [Add a cluster](../add-cluster/#review-the-import).
 
-## "Ports 8000 and 18000 are in use by another app"
+## "Ports 8000 and 18000 are both in use by another app"
 
 The OIDC login needs one of these ports on the phone for the redirect. Close the app that uses them and log in again.
 

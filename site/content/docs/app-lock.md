@@ -37,9 +37,10 @@ a log line, stays on the clipboard after the lock.
 
 ## Logins and the lock
 
-An OIDC login runs in your browser, which puts pock8s in the background. While a login waits for the browser, the
-60 seconds do not run, for up to the login's own 5 minutes; they count from the end of the login. Turning the screen
-off or locking the device still locks pock8s at once. If that happens during a login, the login screen says "The app
+An OIDC login runs in your browser, which puts pock8s in the background. While a login waits for the browser or for
+your return to pock8s, the 60 seconds do not run, for up to the login's own 5 minutes; they count from the end of the
+login. Turning the screen off or locking the device still locks pock8s at once. The login then waits: pock8s completes
+it, and stores the tokens, only after you unlock pock8s. If the 5 minutes run out first, the login screen says "The app
 locked before the login finished. Log in again."
 
 ## When your screen lock or biometrics change

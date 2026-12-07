@@ -13,6 +13,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import io.github.johnnycube.pock8s.domain.model.ClusterIdentity
 import io.github.johnnycube.pock8s.domain.model.IdentitySession
+import io.github.johnnycube.pock8s.domain.model.KubeFailure
+import io.github.johnnycube.pock8s.domain.model.LoginStage
 import io.github.johnnycube.pock8s.domain.status.HealthState
 import io.github.johnnycube.pock8s.feature.clusters.common.ClusterPage
 import io.github.johnnycube.pock8s.feature.clusters.common.Columns
@@ -34,11 +36,24 @@ import io.github.johnnycube.pock8s.feature.clusters.resources.login_deny
 import io.github.johnnycube.pock8s.feature.clusters.resources.login_issuer
 import io.github.johnnycube.pock8s.feature.clusters.resources.login_log_in
 import io.github.johnnycube.pock8s.feature.clusters.resources.login_log_in_again
+import io.github.johnnycube.pock8s.feature.clusters.resources.login_lost_under_session
 import io.github.johnnycube.pock8s.feature.clusters.resources.login_no_oidc
+import io.github.johnnycube.pock8s.feature.clusters.resources.login_relogin_failed
 import io.github.johnnycube.pock8s.feature.clusters.resources.login_server
+import io.github.johnnycube.pock8s.feature.clusters.resources.login_stage_exchange_refused
+import io.github.johnnycube.pock8s.feature.clusters.resources.login_stage_exchange_unreachable
+import io.github.johnnycube.pock8s.feature.clusters.resources.login_stage_listener
+import io.github.johnnycube.pock8s.feature.clusters.resources.login_stage_no_redirect
+import io.github.johnnycube.pock8s.feature.clusters.resources.login_stage_not_returned
+import io.github.johnnycube.pock8s.feature.clusters.resources.login_stage_provider
+import io.github.johnnycube.pock8s.feature.clusters.resources.login_stage_provider_refused
+import io.github.johnnycube.pock8s.feature.clusters.resources.login_stage_redirect_rejected
+import io.github.johnnycube.pock8s.feature.clusters.resources.login_stage_tokens_rejected
+import io.github.johnnycube.pock8s.feature.clusters.resources.login_status_failed
 import io.github.johnnycube.pock8s.feature.clusters.resources.login_status_in
 import io.github.johnnycube.pock8s.feature.clusters.resources.login_status_in_as
 import io.github.johnnycube.pock8s.feature.clusters.resources.login_status_interrupted
+import io.github.johnnycube.pock8s.feature.clusters.resources.login_status_lost
 import io.github.johnnycube.pock8s.feature.clusters.resources.login_status_rejected
 import io.github.johnnycube.pock8s.feature.clusters.resources.login_status_required
 import io.github.johnnycube.pock8s.feature.clusters.resources.login_title
@@ -56,6 +71,8 @@ object LoginTags {
     const val LOG_IN = "login-log-in"
     const val CANCEL = "login-cancel"
     const val STATUS = "login-status"
+    const val RELOGIN_FAILED = "login-relogin-failed"
+    const val LOST_UNDER_SESSION = "login-lost-under-session"
     const val CONSENT = "login-consent"
 }
 
@@ -96,6 +113,8 @@ fun ClusterLoginScreen(state: ClusterLoginState, onIntent: (ClusterLoginIntent) 
                     LabelledValue(stringResource(Res.string.login_issuer), identity.identity.issuer, mono = true)
                     LabelledValue(stringResource(Res.string.login_server), identity.server.toString(), mono = true)
                     state.status?.let { StatusLine(it) }
+                    state.reloginFailure?.let { ReloginFailedLine(it) }
+                    if (state.lostUnderSession) LostUnderSessionLine()
                 }
             },
             second = {
@@ -194,12 +213,70 @@ internal fun StatusLine(status: IdentityStatus) {
             IdentityStatus.Interrupted -> IconLine(Pock8sIcons.Lock, colors.status(HealthState.WARNING)) {
                 Text(stringResource(Res.string.login_status_interrupted), style = MaterialTheme.typography.bodyLarge)
             }
+            IdentityStatus.Lost -> IconLine(Pock8sIcons.Info, colors.status(HealthState.WARNING)) {
+                Text(stringResource(Res.string.login_status_lost), style = MaterialTheme.typography.bodyLarge)
+            }
             is IdentityStatus.Rejected -> IconLine(Pock8sIcons.Blocked, colors.status(HealthState.FAILED)) {
-                Text(
-                    stringResource(Res.string.login_status_rejected) + ". " + failureText(status.failure),
-                    style = MaterialTheme.typography.bodyLarge,
-                )
+                val failure = status.failure
+                // A failed login names its stage; the provider's error code in it is provider text.
+                if (failure is KubeFailure.LoginFailed) {
+                    UntrustedText(
+                        stringResource(Res.string.login_status_failed) + ". " + loginStageText(failure),
+                        style = MaterialTheme.typography.bodyLarge,
+                        maxLines = Int.MAX_VALUE,
+                        breakAtSpacesOnly = true,
+                    )
+                } else {
+                    Text(
+                        stringResource(Res.string.login_status_rejected) + ". " + failureText(failure),
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
+                }
             }
         }
+    }
+}
+
+/** A new login failed while the older session still works: said under the session, with the stage and what to do. */
+@Composable
+internal fun ReloginFailedLine(failure: KubeFailure) {
+    val reason = if (failure is KubeFailure.LoginFailed) loginStageText(failure) else failureText(failure)
+    Row(Modifier.testTag(LoginTags.RELOGIN_FAILED)) {
+        IconLine(Pock8sIcons.Info, Pock8sTheme.colors.status(HealthState.WARNING)) {
+            // The provider's error code in the stage text is provider text.
+            UntrustedText(
+                stringResource(Res.string.login_relogin_failed, reason),
+                style = MaterialTheme.typography.bodyLarge,
+                maxLines = Int.MAX_VALUE,
+                breakAtSpacesOnly = true,
+            )
+        }
+    }
+}
+
+/** A login lost with the process while a session is active: the session stays the status, this says what happened. */
+@Composable
+internal fun LostUnderSessionLine() {
+    Row(Modifier.testTag(LoginTags.LOST_UNDER_SESSION)) {
+        IconLine(Pock8sIcons.Info, Pock8sTheme.colors.status(HealthState.WARNING)) {
+            Text(stringResource(Res.string.login_lost_under_session), style = MaterialTheme.typography.bodyLarge)
+        }
+    }
+}
+
+/** Where the login stopped and what the user does next. */
+@Composable
+internal fun loginStageText(failure: KubeFailure.LoginFailed): String {
+    val error = failure.providerError ?: "error"
+    return when (failure.stage) {
+        LoginStage.PROVIDER -> stringResource(Res.string.login_stage_provider)
+        LoginStage.LISTENER -> stringResource(Res.string.login_stage_listener)
+        LoginStage.NO_REDIRECT -> stringResource(Res.string.login_stage_no_redirect)
+        LoginStage.REDIRECT_REJECTED -> stringResource(Res.string.login_stage_redirect_rejected)
+        LoginStage.PROVIDER_REFUSED -> stringResource(Res.string.login_stage_provider_refused, error)
+        LoginStage.NOT_RETURNED -> stringResource(Res.string.login_stage_not_returned)
+        LoginStage.EXCHANGE_UNREACHABLE -> stringResource(Res.string.login_stage_exchange_unreachable)
+        LoginStage.EXCHANGE_REFUSED -> stringResource(Res.string.login_stage_exchange_refused, error)
+        LoginStage.TOKENS_REJECTED -> stringResource(Res.string.login_stage_tokens_rejected)
     }
 }

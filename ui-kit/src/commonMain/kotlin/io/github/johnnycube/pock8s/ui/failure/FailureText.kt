@@ -13,6 +13,7 @@ import io.github.johnnycube.pock8s.ui.resources.failure_forbidden
 import io.github.johnnycube.pock8s.ui.resources.failure_local_network
 import io.github.johnnycube.pock8s.ui.resources.failure_local_network_blocked
 import io.github.johnnycube.pock8s.ui.resources.failure_local_network_denied
+import io.github.johnnycube.pock8s.ui.resources.failure_login_failed
 import io.github.johnnycube.pock8s.ui.resources.failure_login_required
 import io.github.johnnycube.pock8s.ui.resources.failure_not_found
 import io.github.johnnycube.pock8s.ui.resources.failure_server
@@ -35,6 +36,7 @@ import org.jetbrains.compose.resources.stringResource
 fun failureText(failure: KubeFailure): String = when (failure) {
     KubeFailure.Unauthorized -> stringResource(Res.string.failure_unauthorized)
     is KubeFailure.LoginRequired -> stringResource(Res.string.failure_login_required)
+    is KubeFailure.LoginFailed -> stringResource(Res.string.failure_login_failed)
     KubeFailure.VaultLocked, KubeFailure.VaultKeyInvalidated -> stringResource(Res.string.failure_vault_locked)
     KubeFailure.AuthenticationCancelled -> stringResource(Res.string.failure_auth_cancelled)
     is KubeFailure.Forbidden -> stringResource(Res.string.failure_forbidden, failure.missingPermission())

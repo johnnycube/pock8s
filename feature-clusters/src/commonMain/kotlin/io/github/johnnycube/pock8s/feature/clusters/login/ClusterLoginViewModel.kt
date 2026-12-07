@@ -1,5 +1,6 @@
 package io.github.johnnycube.pock8s.feature.clusters.login
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.johnnycube.pock8s.domain.model.ClusterId
@@ -36,12 +37,13 @@ import kotlinx.coroutines.launch
  *
  * Cluster screens open this one when they need a login or a consent. Once the identity is logged in and the server
  * allowed, it returns to that screen, which reconnects by itself (the use cases renew the cluster's session). A login
- * that a lock interrupted (the tokens arrived after the vault locked) says so after the unlock and offers the login
- * again, instead of a "vault locked" failure that no longer applies.
+ * that a lock interrupted (the vault stayed locked until the login's five minutes ran out) says so after the unlock and
+ * offers the login again, instead of a "vault locked" failure that no longer applies.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class ClusterLoginViewModel(
     private val cluster: ClusterId,
+    private val savedState: SavedStateHandle,
     private val useCases: ClustersUseCases,
     private val navigator: Navigator,
     scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
@@ -49,11 +51,24 @@ class ClusterLoginViewModel(
     private data class Local(
         val phase: LoginPhase = LoginPhase.Idle,
         val lastFailure: KubeFailure? = null,
+        /** The session was already active when [lastFailure] happened, so a session that is active now does not answer it. */
+        val failedOverSession: Boolean = false,
         val consentBusy: Boolean = false,
         val interrupted: Boolean = false,
+        val lost: Boolean = false,
     )
 
-    private val local = MutableStateFlow(Local())
+    /**
+     * A login that was still waiting when the last process ended: its flag in saved state was never cleared. The
+     * flag holds nothing but that fact, no URL and no state value. Read once, so the screen says it once.
+     */
+    private val lostLogin = savedState.get<Boolean>(LOGIN_IN_PROGRESS) == true
+
+    private val local = MutableStateFlow(Local(lost = lostLogin))
+
+    init {
+        if (lostLogin) savedState[LOGIN_IN_PROGRESS] = false
+    }
 
     /** The consent store has no flow; a grant bumps this so the identity is read again. */
     private val revision = MutableStateFlow(0)
@@ -69,10 +84,11 @@ class ClusterLoginViewModel(
             identity = identity,
             loaded = true,
             phase = local.phase,
-            // A session that became active since the failure answers it.
-            lastFailure = local.lastFailure.takeIf { identity?.session !is IdentitySession.Active },
+            // A session that became active since the failure answers it; one that was active before it does not.
+            lastFailure = local.lastFailure.takeIf { identity?.session !is IdentitySession.Active || local.failedOverSession },
             consentBusy = local.consentBusy,
             interrupted = local.interrupted,
+            lost = local.lost,
         )
     }.stateIn(scope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), ClusterLoginState())
 
@@ -95,9 +111,18 @@ class ClusterLoginViewModel(
     private fun startLogin() {
         if (login?.isActive == true) return
         val identity = state.value.identity?.identity?.id ?: return
-        local.update { it.copy(phase = LoginPhase.Waiting, lastFailure = null, interrupted = false) }
+        val overSession = state.value.identity?.session is IdentitySession.Active
+        local.update {
+            it.copy(phase = LoginPhase.Waiting, lastFailure = null, failedOverSession = overSession, interrupted = false, lost = false)
+        }
+        savedState[LOGIN_IN_PROGRESS] = true
         login = viewModelScope.launch {
-            val outcome = useCases.loginIdentity(identity)
+            val outcome = try {
+                useCases.loginIdentity(identity)
+            } finally {
+                // Every end in this process clears it: a result, a cancel, the ViewModel cleared. Only process death keeps it.
+                savedState[LOGIN_IN_PROGRESS] = false
+            }
             val failure = (outcome as? Outcome.Failure)?.failure
             val interrupted = failure == KubeFailure.VaultLocked
             local.update {
@@ -116,7 +141,7 @@ class ClusterLoginViewModel(
         local.update { it.copy(consentBusy = true) }
         viewModelScope.launch {
             val outcome = useCases.grantServerConsent(cluster)
-            local.update { it.copy(consentBusy = false, lastFailure = (outcome as? Outcome.Failure)?.failure) }
+            local.update { it.copy(consentBusy = false, lastFailure = (outcome as? Outcome.Failure)?.failure, failedOverSession = false) }
             revision.update { it + 1 }
             val loggedIn = useCases.observeClusterIdentity(cluster).first()?.session is IdentitySession.Active
             if (outcome is Outcome.Success && loggedIn) returnToCaller()
@@ -129,7 +154,8 @@ class ClusterLoginViewModel(
         if (!navigator.back()) navigator.navigate(Route.ClusterSettings(cluster))
     }
 
-    private companion object {
+    internal companion object {
         const val STOP_TIMEOUT_MILLIS = 5_000L
+        const val LOGIN_IN_PROGRESS = "loginInProgress"
     }
 }

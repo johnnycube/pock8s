@@ -11,8 +11,8 @@ import kotlinx.coroutines.flow.update
 /**
  * The interactive logins that wait for the browser right now. The app lock reads [count]: the user leaves the app for
  * the identity provider's page, and a lock after the background timeout would lock the vault before the tokens arrive.
- * Each login ends on its own (the redirect, a cancel, or the login's timeout), which bounds the exception the lock
- * makes for it.
+ * Each login ends on its own (the tokens stored, a cancel, a failure, or the login's five minutes, which include the wait
+ * for the user's return), which bounds the exception the lock makes for it.
  */
 @SingleIn(AppScope::class)
 @Inject

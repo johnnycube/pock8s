@@ -48,6 +48,7 @@ class KubeGateway internal constructor(
         receivers,
         clock,
         scope,
+        timeSource,
     )
 
     val sessionFactory: ClusterSessionFactory =

@@ -53,6 +53,7 @@
     <!-- Failures: one sentence per KubeFailure, shared by every screen. -->
     <string name="failure_unauthorized">The cluster rejected the credentials.</string>
     <string name="failure_login_required">The login expired. Sign in again.</string>
+    <string name="failure_login_failed">The login did not finish. Open the cluster’s login to see why and try again.</string>
     <string name="failure_vault_locked">The vault is locked. Unlock the app to continue.</string>
     <string name="failure_auth_cancelled">Authentication was cancelled.</string>
     <string name="failure_forbidden">No permission: %1$s.</string>

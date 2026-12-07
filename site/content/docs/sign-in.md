@@ -38,7 +38,7 @@ http://localhost:18000
 ```
 
 A client registration made for kubelogin therefore works unchanged. If you register a new client for pock8s, allow
-both redirect URIs. If both ports are in use, the login fails with "Ports 8000 and 18000 are in use by another app".
+both redirect URIs. If both ports are in use, the login fails and says so.
 
 ### Entering an OIDC login by hand
 
@@ -51,8 +51,35 @@ Before the first login is sent to a server, pock8s asks: **Allow this server?** 
 the server that will receive your login. Allow it only if you trust that server with your identity. Clusters that
 share one login each ask once.
 
-Tap **Log in**. The browser opens at your identity provider. Finish the login there; the app comes back by itself.
-While it waits it shows "Waiting for the browser" with **Cancel**. The login times out after 5 minutes.
+Tap **Log in**. The browser opens at your identity provider. While pock8s waits it shows "Waiting for the browser"
+with **Cancel**. Finish the login in the browser until it says "Login received", then return to pock8s: close the
+browser tab, or switch back to the app. pock8s completes the login once you are back, because Android does not let an
+app in the background reach the network. A login through a session your provider still has can come back within a
+moment, before pock8s counts as left; it then completes at once. The whole login, until you are back, has 5 minutes; return soon after
+"Login received", because many identity providers accept the login for only a minute or so.
+
+If the login in the browser took longer than about a minute, Android has paused pock8s in the meantime. The browser
+then keeps loading after you sign in instead of showing "Login received". Return to pock8s anyway: it receives the
+login when you are back and completes it.
+
+### When the login fails
+
+The login screen says "Login failed", where the login stopped, and what to do:
+
+| The screen says | What to do |
+| --- | --- |
+| pock8s could not reach the identity provider | The browser did not open. Check the network and the issuer URL. |
+| Ports 8000 and 18000 are both in use | Close the app that uses them, then log in again. |
+| The browser did not hand the login back within 5 minutes | Log in again and finish the login in the browser. |
+| The browser handed back an answer that does not belong to this login | Log in again. Nothing was stored. |
+| The identity provider refused the login | Check your account and the client settings at the provider. The provider's error code is shown in brackets. |
+| pock8s was not opened again within 5 minutes | Log in again, and return to pock8s when the browser says "Login received". |
+| pock8s could not reach the identity provider to complete it | Check the network, then log in again. |
+| The identity provider refused to complete the login | Log in again. Usually pock8s was opened again too late: many providers accept the login for only a minute or so. |
+| The identity provider's answer failed a security check | Log in again. If it keeps failing, check the client settings at the provider. Nothing was stored. |
+
+If you were still logged in, the old session keeps working and the screen shows it, and under it "The new login
+failed:" with the same reason.
 
 ## When the login expires
 
@@ -60,14 +87,14 @@ When a cluster needs a new login, for example after the refresh token expired, t
 from the screen that needed it. After the login you return to that screen and it loads. If you go back without
 logging in, the screen offers **Log in** instead of a retry.
 
-A login can also be cut off by the [app lock](../app-lock/). Turning the screen off or locking the device locks
-pock8s at once, also during a login; the login screen then says "The app locked before the login finished. Log in
-again."
+Turning the screen off or locking the device locks pock8s at once, also during a login (see the
+[app lock](../app-lock/)). A login that was in the browser then completes after you unlock pock8s, if that is within
+its 5 minutes; otherwise the login screen says "The app locked before the login finished. Log in again."
 
-## Known issue on Android 17
-
-On Android 17 the system may freeze the app about 70 seconds after it hands over to the browser. A login that takes
-longer than that can stay on "Waiting for the browser". Go back to the app and log in again.
+If Android ends pock8s while the browser is open, for example when memory runs low, the login is lost. When you return
+to pock8s, the cluster's login screen says "The login was interrupted because Android closed pock8s while the browser
+was open. Log in again." If you were still logged in, it shows that session and says under it that a login may not have
+finished.
 
 ## Not supported yet
 

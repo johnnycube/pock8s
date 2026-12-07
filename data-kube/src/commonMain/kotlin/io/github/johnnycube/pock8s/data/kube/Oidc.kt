@@ -7,6 +7,7 @@ import io.github.johnnycube.kubekmp.auth.http.OidcCredentialSource
 import io.github.johnnycube.kubekmp.auth.http.OidcHttpException
 import io.github.johnnycube.kubekmp.auth.http.OidcHttpProblem
 import io.github.johnnycube.kubekmp.auth.http.OidcLoginFlow
+import io.github.johnnycube.kubekmp.auth.http.OidcOperation
 import io.github.johnnycube.kubekmp.auth.http.RedirectPortUnavailableException
 import io.github.johnnycube.kubekmp.auth.http.RedirectReceiverFactory
 import io.github.johnnycube.kubekmp.auth.http.RedirectTimeoutException
@@ -28,6 +29,7 @@ import io.github.johnnycube.pock8s.domain.model.IdentityId
 import io.github.johnnycube.pock8s.domain.model.IdentityOrigin
 import io.github.johnnycube.pock8s.domain.model.IdentitySession
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
+import io.github.johnnycube.pock8s.domain.model.LoginStage
 import io.github.johnnycube.pock8s.domain.model.OidcIdentity
 import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.model.ServerBinding
@@ -52,10 +54,14 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.concurrent.Volatile
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Clock
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
+import kotlin.time.TimeSource
 import io.github.johnnycube.kubekmp.auth.oidc.OidcIdentity as LibraryIdentity
 import io.github.johnnycube.kubekmp.core.ServerOrigin as LibraryOrigin
 
@@ -291,6 +297,8 @@ internal class OidcRuntime(
     private val receivers: RedirectReceiverFactory,
     clock: Clock,
     scope: CoroutineScope,
+    /** Monotonic time for the login's five minutes. */
+    private val timeSource: TimeSource = TimeSource.Monotonic,
 ) {
     private val keys = IdentityKeys()
     private val states = SessionStates()
@@ -335,13 +343,19 @@ internal class OidcRuntime(
 
     private suspend fun login(identity: OidcIdentity): Outcome<Unit> {
         val library = registered(identity) ?: return Outcome.Failure(KubeFailure.Unexpected("The identity's settings are not valid"))
+        val started = timeSource.markNow()
         return try {
-            val result = flow.login(library, receivers, openBrowser = { url ->
-                when (val opened = browser.open(url)) {
-                    is Outcome.Success -> Unit
-                    is Outcome.Failure -> throw KubeFailureException(opened.failure)
-                }
-            })
+            val result = flow.login(
+                library,
+                receivers,
+                openBrowser = { url ->
+                    when (val opened = browser.open(url)) {
+                        is Outcome.Success -> Unit
+                        is Outcome.Failure -> throw KubeFailureException(opened.failure)
+                    }
+                },
+                beforeExchange = { readyToExchange(LOGIN_TIMEOUT - started.elapsedNow()) },
+            )
             when (result) {
                 is LoginResult.Success -> {
                     tokens.rememberAccount(identity.id, result.loggedIn.displayName)
@@ -349,13 +363,33 @@ internal class OidcRuntime(
                     Outcome.Success(Unit)
                 }
                 is LoginResult.ProviderError -> Outcome.Failure(providerError(result.error))
-                is LoginResult.CallbackRejected, is LoginResult.IdTokenRejected ->
-                    Outcome.Failure(KubeFailure.Unexpected("The login failed"))
+                is LoginResult.CallbackRejected -> Outcome.Failure(KubeFailure.LoginFailed(LoginStage.REDIRECT_REJECTED))
+                is LoginResult.IdTokenRejected -> Outcome.Failure(KubeFailure.LoginFailed(LoginStage.TOKENS_REJECTED))
             }
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (error: Exception) {
             Outcome.Failure(loginFailure(error))
+        }
+    }
+
+    /**
+     * Holds the code until it can be exchanged and stored: the user is back in the app or has not left it yet, as
+     * [LoginBrowser.awaitReturn] reports it, because Android blocks the app's network while the browser covers it (the
+     * first login, typed at the provider, takes longer than the few seconds Android allows; the second, through the
+     * provider's session, did not), and the vault is unlocked, because the tokens go
+     * straight into it and a lock while the user was away must keep them out until the unlock. Both within the login's
+     * five minutes, which also bound the app lock's exception for a pending login; after that nothing is exchanged.
+     */
+    private suspend fun readyToExchange(left: Duration) {
+        val ready = withTimeoutOrNull(left) {
+            browser.awaitReturn()
+            vault.state.first { it != VaultState.Locked }
+        }
+        if (ready == null) {
+            throw KubeFailureException(
+                if (vault.state.value == VaultState.Locked) KubeFailure.VaultLocked else KubeFailure.LoginFailed(LoginStage.NOT_RETURNED),
+            )
         }
     }
 
@@ -403,21 +437,28 @@ internal class OidcRuntime(
     }
 
     companion object {
+        /**
+         * How long an interactive login may take, from the start to the code exchange: the loopback receiver waits this
+         * long for the redirect, and the wait for the user's return counts against the same time.
+         */
+        val LOGIN_TIMEOUT: Duration = 5.minutes
+
         fun providerError(error: String): KubeFailure = when (error) {
             "access_denied" -> KubeFailure.AuthenticationCancelled
             // The error code is a fixed OAuth token, never provider prose.
-            else -> KubeFailure.Unexpected("The provider refused the login ($error)")
+            else -> KubeFailure.LoginFailed(LoginStage.PROVIDER_REFUSED, error)
         }
 
+        /** The stage a thrown login failure stopped at. Discovery runs before the browser opens, the exchange after it. */
         fun loginFailure(error: Exception): KubeFailure = when (error) {
             is KubeFailureException -> error.failure
-            is RedirectTimeoutException -> KubeFailure.Timeout
-            is RedirectPortUnavailableException -> KubeFailure.Unexpected("Ports 8000 and 18000 are in use by another app")
-            is OidcHttpException -> when (error.problem) {
-                OidcHttpProblem.TRANSPORT -> KubeFailure.Unreachable("identity provider")
-                OidcHttpProblem.TIMEOUT -> KubeFailure.Timeout
-                OidcHttpProblem.METADATA_REJECTED -> KubeFailure.Unexpected("The identity provider's configuration is not valid")
-                OidcHttpProblem.OAUTH_ERROR -> KubeFailure.Unexpected("The provider refused the login (${error.oauthError ?: "error"})")
+            is RedirectTimeoutException -> KubeFailure.LoginFailed(LoginStage.NO_REDIRECT)
+            is RedirectPortUnavailableException -> KubeFailure.LoginFailed(LoginStage.LISTENER)
+            is OidcHttpException -> when {
+                error.operation == OidcOperation.DISCOVERY -> KubeFailure.LoginFailed(LoginStage.PROVIDER)
+                error.problem == OidcHttpProblem.OAUTH_ERROR -> KubeFailure.LoginFailed(LoginStage.EXCHANGE_REFUSED, error.oauthError)
+                error.problem == OidcHttpProblem.TRANSPORT || error.problem == OidcHttpProblem.TIMEOUT ->
+                    KubeFailure.LoginFailed(LoginStage.EXCHANGE_UNREACHABLE)
                 else -> KubeFailure.Unexpected("The identity provider sent an unexpected answer")
             }
             else -> KubeFailure.Unexpected("The login failed")
