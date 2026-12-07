@@ -36,7 +36,12 @@ data class LogsScreenState(
     /** The source list as a sheet, on windows without the side pane. */
     val sourcesOpen: Boolean = false,
     val notice: LogsNotice? = null,
+    /** How long the follow asks again on its own for a previous log that is not available yet, in whole minutes. */
+    val notYetMinutes: Int = LogLimits().notYetFor.inWholeMinutes.toInt(),
 ) {
+    /** A previous log that is not available yet is still asked for on its own; after the bound only Retry asks again. */
+    val retryingPrevious: Boolean get() = sources.any { it.followed && it.condition == SourceCondition.NOT_YET }
+
     /** More than one source: lines carry their source's tag and the source chips appear. */
     val multiSource: Boolean get() = sources.size > 1
 
@@ -61,6 +66,8 @@ data class LogsScreenState(
             }
             return when {
                 active.all { it.condition == SourceCondition.COMPLETE } -> LogsContent.EMPTY_LOG
+                // Before "no lines": a previous log that is still to come says why it is missing.
+                active.any { it.condition == SourceCondition.NOT_YET } -> LogsContent.PREVIOUS_NOT_YET
                 active.any { it.condition == SourceCondition.STREAMING || it.condition == SourceCondition.COMPLETE } -> LogsContent.NO_LINES
                 active.all { it.condition == SourceCondition.FAILED } -> contentOf(active.first().failure)
                 active.any { it.condition == SourceCondition.WAITING } -> LogsContent.WAITING
@@ -100,7 +107,8 @@ data class LogsScreenState(
         is LogFailure.ConnectionLost -> LogsContent.CONNECTION_LOST
         LogFailure.NotFound -> LogsContent.NOT_FOUND
         is LogFailure.WaitingToStart -> LogsContent.WAITING
-        is LogFailure.Other, null -> LogsContent.FAILED
+        LogFailure.PreviousNotAvailableYet -> LogsContent.PREVIOUS_NOT_YET
+        LogFailure.NotRetrievable, is LogFailure.Other, null -> LogsContent.FAILED
     }
 }
 
@@ -110,7 +118,9 @@ internal val LogFailure.kube: KubeFailure?
         is LogFailure.Forbidden -> failure
         is LogFailure.ConnectionLost -> cause
         is LogFailure.Other -> failure
-        LogFailure.NoPreviousContainer, LogFailure.NotFound, is LogFailure.WaitingToStart -> null
+        LogFailure.NoPreviousContainer, LogFailure.PreviousNotAvailableYet, LogFailure.NotRetrievable, LogFailure.NotFound,
+        is LogFailure.WaitingToStart,
+        -> null
     }
 
 /** See [LogsScreenState.activity]. */
@@ -127,6 +137,7 @@ enum class LogsContent {
     WAITING,
     FORBIDDEN,
     NO_PREVIOUS,
+    PREVIOUS_NOT_YET,
     CONNECTION_LOST,
     NOT_FOUND,
     FAILED,
@@ -156,7 +167,7 @@ data class SourceItem(
     val checked: Boolean get() = condition != SourceCondition.HIDDEN && condition != SourceCondition.OVER_CAP
 }
 
-enum class SourceCondition { CONNECTING, STREAMING, RECONNECTING, WAITING, COMPLETE, REMOVED, FAILED, HIDDEN, OVER_CAP }
+enum class SourceCondition { CONNECTING, STREAMING, RECONNECTING, WAITING, NOT_YET, COMPLETE, REMOVED, FAILED, HIDDEN, OVER_CAP }
 
 /** One row of the log: a line of a container, or a marker the follow added. [key] is the buffer position. */
 @Immutable

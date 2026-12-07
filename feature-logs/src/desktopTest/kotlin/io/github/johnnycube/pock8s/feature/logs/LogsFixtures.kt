@@ -224,6 +224,17 @@ internal object LogsFixtures {
         previous = true,
     )
 
+    /** Right after a crash: the follow still asks for the previous log on its own, or [retrying] false after its bound. */
+    fun previousNotYet(retrying: Boolean = true): LogsScreenState = empty(
+        sources = singleSource(if (retrying) SourceCondition.NOT_YET else SourceCondition.FAILED, LogFailure.PreviousNotAvailableYet),
+        target = container,
+        previous = true,
+    )
+
+    /** The runtime lost the current container, and the follow's few attempts are spent. */
+    fun notRetrievable(): LogsScreenState =
+        empty(sources = singleSource(SourceCondition.FAILED, LogFailure.NotRetrievable), target = container)
+
     fun connectionLost(): LogsScreenState = empty(LogPhase.Failed(LogFailure.ConnectionLost(KubeFailure.Timeout)), sources = emptyList())
 
     /** The cluster's OIDC login expired: the screen offers the login, since a retry would fail the same way. */

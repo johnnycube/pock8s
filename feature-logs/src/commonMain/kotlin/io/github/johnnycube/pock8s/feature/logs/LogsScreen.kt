@@ -3,6 +3,7 @@ package io.github.johnnycube.pock8s.feature.logs
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -34,8 +35,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.ImeAction
@@ -70,7 +73,12 @@ import io.github.johnnycube.pock8s.feature.logs.generated.no_previous_title
 import io.github.johnnycube.pock8s.feature.logs.generated.no_sources
 import io.github.johnnycube.pock8s.feature.logs.generated.not_found_body
 import io.github.johnnycube.pock8s.feature.logs.generated.not_found_title
+import io.github.johnnycube.pock8s.feature.logs.generated.not_retrievable_body
 import io.github.johnnycube.pock8s.feature.logs.generated.previous
+import io.github.johnnycube.pock8s.feature.logs.generated.previous_not_yet_body
+import io.github.johnnycube.pock8s.feature.logs.generated.previous_not_yet_retrying
+import io.github.johnnycube.pock8s.feature.logs.generated.previous_not_yet_stopped
+import io.github.johnnycube.pock8s.feature.logs.generated.previous_not_yet_title
 import io.github.johnnycube.pock8s.feature.logs.generated.retry
 import io.github.johnnycube.pock8s.feature.logs.generated.show_current
 import io.github.johnnycube.pock8s.feature.logs.generated.sources
@@ -107,6 +115,9 @@ const val LOG_FILTER_TAG = "log-filter"
 private const val MESSAGE_LENGTH = 4096
 
 private val SourcePaneWidth = 300.dp
+
+/** Share of the header's width the labels beside the target may take. */
+private const val LABEL_SHARE = 0.4f
 
 /**
  * The log viewer (backlog M5-1; spec "Logs, terminal and editing"). Stateless: [state] in, [onIntent] out.
@@ -168,27 +179,39 @@ fun LogsScreen(
     }
 }
 
+/**
+ * Title, target and the labels beside them. The labels may take at most [LABEL_SHARE] of the width and wrap within it:
+ * at large text "Previous container" alone would otherwise push the target out of the header.
+ */
 @Composable
 private fun Header(state: LogsScreenState, horizontal: Dp) {
-    Row(
-        Modifier.fillMaxWidth().padding(start = horizontal, end = horizontal, top = 8.dp, bottom = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Text(stringResource(Res.string.title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
-        UntrustedText(
-            "${state.target.describe()} · ${state.cluster}",
-            Modifier.weight(1f),
-            style = MaterialTheme.typography.bodyMedium,
-            color = Pock8sTheme.colors.textMuted,
-        )
-        if (state.previous) Text(stringResource(Res.string.title_previous), style = MaterialTheme.typography.labelMedium)
-        if (state.content == LogsContent.LINES) {
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(start = horizontal, end = horizontal, top = 8.dp, bottom = 4.dp)) {
+        val label = Modifier.widthIn(max = maxWidth * LABEL_SHARE)
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             Text(
-                pluralStringResource(Res.plurals.lines, state.lineRows, state.lineRows),
-                style = MaterialTheme.typography.bodySmall,
+                stringResource(Res.string.title),
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.semantics { heading() },
+            )
+            UntrustedText(
+                "${state.target.describe()} · ${state.cluster}",
+                Modifier.weight(1f),
+                style = MaterialTheme.typography.bodyMedium,
                 color = Pock8sTheme.colors.textMuted,
             )
+            if (state.previous) Text(stringResource(Res.string.title_previous), label, style = MaterialTheme.typography.labelMedium)
+            if (state.content == LogsContent.LINES) {
+                Text(
+                    pluralStringResource(Res.plurals.lines, state.lineRows, state.lineRows),
+                    label,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Pock8sTheme.colors.textMuted,
+                )
+            }
         }
     }
 }
@@ -392,6 +415,25 @@ private fun Body(
             Text(stringResource(Res.string.no_previous_body))
             OutlinedButton(onClick = { onIntent(LogsIntent.TogglePrevious) }) { Text(stringResource(Res.string.show_current)) }
         }
+        LogsContent.PREVIOUS_NOT_YET -> Block(horizontal) {
+            // Progressing while the follow still asks on its own. The headline and the line that says so are one polite
+            // live region, so the stop is announced once, in words.
+            Headline(
+                if (state.retryingPrevious) HealthState.PROGRESSING else HealthState.UNKNOWN,
+                stringResource(Res.string.previous_not_yet_title),
+                live = true,
+                detail = if (state.retryingPrevious) {
+                    pluralStringResource(Res.plurals.previous_not_yet_retrying, state.notYetMinutes, state.notYetMinutes)
+                } else {
+                    stringResource(Res.string.previous_not_yet_stopped)
+                },
+            )
+            Text(stringResource(Res.string.previous_not_yet_body))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { onIntent(LogsIntent.Retry) }) { Text(stringResource(Res.string.retry)) }
+                TextButton(onClick = { onIntent(LogsIntent.TogglePrevious) }) { Text(stringResource(Res.string.show_current)) }
+            }
+        }
         LogsContent.CONNECTION_LOST ->
             Failure(HealthState.FAILED, stringResource(Res.string.connection_lost_title), state, onIntent, horizontal)
         LogsContent.NOT_FOUND -> Block(horizontal) {
@@ -411,6 +453,7 @@ private fun Failure(health: HealthState, title: String, state: LogsScreenState, 
             val detail = when (failure) {
                 is LogFailure.ConnectionLost -> failureText(failure.cause)
                 is LogFailure.Other -> failureText(failure.failure)
+                LogFailure.NotRetrievable -> stringResource(Res.string.not_retrievable_body)
                 else -> reasonText(failure)
             }
             UntrustedText(
@@ -440,16 +483,25 @@ private fun Message(text: String) {
     Text(text, color = Pock8sTheme.colors.textMuted)
 }
 
-/** A state headline that wraps. The glyph is decorative; the status word is spoken, so the state never relies on colour. */
+/**
+ * A state headline that wraps. The glyph is decorative; the status word is spoken, so the state never relies on colour.
+ * [live] makes it a polite live region, for a state that changes without the user's tap; [detail] is a muted line under
+ * it in the same node, so a screen reader announces what changed, not only the status word.
+ */
 @Composable
-private fun Headline(health: HealthState, title: String) {
+private fun Headline(health: HealthState, title: String, live: Boolean = false, detail: String? = null) {
     val word = statusWord(health)
-    Row(
-        Modifier.semantics(mergeDescendants = true) { stateDescription = word },
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    Column(
+        Modifier.semantics(mergeDescendants = true) {
+            stateDescription = word
+            if (live) liveRegion = LiveRegionMode.Polite
+        },
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        StatusGlyph(health, size = 20.dp)
-        Text(title, style = MaterialTheme.typography.titleMedium)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            StatusGlyph(health, size = 20.dp)
+            Text(title, style = MaterialTheme.typography.titleMedium)
+        }
+        if (detail != null) Text(detail, color = Pock8sTheme.colors.textMuted)
     }
 }

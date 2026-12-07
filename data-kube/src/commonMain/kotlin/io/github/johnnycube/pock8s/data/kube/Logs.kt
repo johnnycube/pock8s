@@ -67,7 +67,7 @@ internal class KubeLogPort(
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (error: Exception) {
-            failure(error, source, subject, auth)
+            failure(error, source, subject, auth, request.previous)
         }
         timer.cancel()
         if (ended != null) send(LogEvent.Failed(ended)) else opened.send()
@@ -133,15 +133,32 @@ internal class KubeLogPort(
         /**
          * The library's failure in the words of [LogFailure]: the log states of a 400 by their reason, a 403 as the log
          * permission in the namespace, the rest through the one [KubeFailures] mapping.
+         *
+         * The kubelet's "unable to retrieve container logs" ([LogUnavailableReason.LOG_NOT_RETRIEVABLE]) depends on
+         * [previous]: right after a crash the previous log is [LogFailure.PreviousNotAvailableYet] for at most about
+         * 85 seconds, while for the current container the runtime lost the instance, with no end in sight
+         * ([LogFailure.NotRetrievable]).
+         *
+         * The `when` keeps an `else`, as kube-kmp asks: a reason a newer library adds is the generic failure. With the
+         * `else` Kotlin no longer checks it for missing entries; `LogPortTest` lists every reason instead.
          */
-        fun failure(error: Throwable, source: LogSource, subject: RequestSubject, auth: AuthContext = AuthContext.None): LogFailure {
+        fun failure(
+            error: Throwable,
+            source: LogSource,
+            subject: RequestSubject,
+            auth: AuthContext = AuthContext.None,
+            previous: Boolean = false,
+        ): LogFailure {
             if (error is KubeException.Api) {
                 when (error.logUnavailableReason) {
                     LogUnavailableReason.CONTAINER_NOT_STARTED -> return LogFailure.WaitingToStart(waitingReason(error.status.message))
                     LogUnavailableReason.NO_PREVIOUS_CONTAINER -> return LogFailure.NoPreviousContainer
                     LogUnavailableReason.UNKNOWN_CONTAINER -> return LogFailure.NotFound
-                    // The port always names the container; should a server still ask, it is an error like any other.
-                    LogUnavailableReason.CONTAINER_NAME_REQUIRED, null -> Unit
+                    LogUnavailableReason.LOG_NOT_RETRIEVABLE ->
+                        return if (previous) LogFailure.PreviousNotAvailableYet else LogFailure.NotRetrievable
+                    // CONTAINER_NAME_REQUIRED: the port always names the container, so a server that still asks fails
+                    // like any other. Null: no log state. Anything else: a reason of a newer library, generic until known.
+                    else -> Unit
                 }
             }
             return when (val failure = KubeFailures.of(error, subject, auth)) {

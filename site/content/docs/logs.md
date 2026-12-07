@@ -65,6 +65,10 @@ log lines is sensitive and taken off the clipboard after 60 seconds, see [The cl
 | The log is empty | The container wrote nothing. |
 | No pod belongs to this workload right now | Their logs appear when pods start. |
 | No previous container | The container has not restarted, so there is no earlier log. |
+| Previous log not available yet | The container crashed moments ago. Until its restart back-off is over, at most about a minute and a half, the node cannot hand out the previous log. pock8s asks again every few seconds for 2 minutes while the screen is open, then stops; **Retry** asks again, and so does returning to the screen. Until the container restarts, **Show the current log** shows what the crashed container wrote. |
+| The log cannot be read: the node cannot hand out this container's log | The node's container runtime removed the container or does not answer. pock8s tries again a few times with growing pauses, then offers **Retry**. |
+
+{{< screenshot src="feature-logs/logs-previous-not-yet/compact-dark.png" alt="Logs of the previous container: Previous log not available yet, the reason, that pock8s tries again for 2 minutes, with Retry and Show the current log" caption="Right after a crash" >}}
 
 ## Not yet
 

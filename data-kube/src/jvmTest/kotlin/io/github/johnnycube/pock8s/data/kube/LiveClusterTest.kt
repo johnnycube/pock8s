@@ -23,6 +23,10 @@ import io.github.johnnycube.pock8s.domain.model.ImportIssue
 import io.github.johnnycube.pock8s.domain.model.ImportedCredential
 import io.github.johnnycube.pock8s.domain.model.KubeconfigSource
 import io.github.johnnycube.pock8s.domain.model.ListState
+import io.github.johnnycube.pock8s.domain.model.LogEvent
+import io.github.johnnycube.pock8s.domain.model.LogFailure
+import io.github.johnnycube.pock8s.domain.model.LogRequest
+import io.github.johnnycube.pock8s.domain.model.LogSource
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.model.ResourceType
@@ -42,6 +46,7 @@ import io.github.johnnycube.pock8s.domain.testing.FakeLoginBrowser
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
@@ -49,6 +54,8 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
@@ -66,6 +73,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import kotlin.test.fail
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -76,7 +84,8 @@ import kotlin.time.Duration.Companion.seconds
  * Covers the import of k3d's kubeconfig, trust on first use, a client certificate session and a token session (a
  * service account with the `view` role, created and removed here), a pod list and a change seen by a live list, and
  * field descriptions from the server's OpenAPI v3 schemas for a Deployment and for a CRD with two versions
- * (`openapi/gadget-crd.json`, installed and removed here, beside a namespace named by `POCK8S_IT_NAMESPACE_PREFIX`).
+ * (`openapi/gadget-crd.json`, installed and removed here, beside a namespace named by `POCK8S_IT_NAMESPACE_PREFIX`),
+ * and the previous log of a crash-looping pod.
  */
 class LiveClusterTest {
     private val path = System.getenv("POCK8S_IT_KUBECONFIG").orEmpty()
@@ -294,6 +303,90 @@ class LiveClusterTest {
         }
     }
 
+    /**
+     * The kubelet's "unable to retrieve container logs" answer through the session's log port: a pod that keeps crashing,
+     * whose previous log is either the whole log of the instance before or, right after each crash and for about as long
+     * as the back-off, [LogFailure.PreviousNotAvailableYet]; never a line with the kubelet's text. Polls once a second
+     * until both were seen, at most three minutes. The pod runs `busybox:1.37`, which k3d has cached, in its own
+     * namespace (`POCK8S_IT_NAMESPACE_PREFIX`, then `logs`), deleted at the end.
+     */
+    @Test
+    fun thePreviousLogOfACrashLoopingContainerIsTheWholeLogOrNotAvailableYet() = runBlocking<Unit> {
+        val context = context(kubeconfig())
+        val identity = keyManagerOf(assertIs<ImportedCredential.ClientCertificate>(context.credential))
+        keyManager = identity
+        val endpoint = pinnedEndpoint(context)
+        val engines = KubeEngines.platformDefault()
+        val admin = Connections(engines).client(
+            endpoint,
+            NoCredentialSource,
+            identity = object : JvmClientIdentity {
+                override val id: String = "pock8s-it-admin"
+
+                override fun keyManager(): X509KeyManager = identity
+            },
+            pin = endpoint.pin?.let { setOf(Connections.fingerprint(it)) },
+        )
+        val namespace = System.getenv("POCK8S_IT_NAMESPACE_PREFIX").orEmpty().ifBlank { "pock8s-it-" } + "logs"
+        val ref = VaultRef.forCluster(Fixtures.cluster(id = "it").id, VaultRef.Purpose.CLIENT_CERTIFICATE)
+        try {
+            ignoreConflict { admin.create(NAMESPACES.clusterWide(), namespaceObject(namespace)) }
+            ignoreConflict { admin.create(POD_REF.inNamespace(namespace), looper(namespace)) }
+            withTimeout(2.minutes) {
+                while (restarts(admin.get(POD_REF.obj("looper", namespace))) < 1) delay(POLL_MILLIS)
+            }
+            val session = gateway.sessionFactory.create(cluster(endpoint, AuthRef.ClientCertificate(ref)))
+            try {
+                val source = LogSource(namespace, "looper", "app")
+                var whole = 0
+                var notYet = 0
+                withTimeout(3.minutes) {
+                    while (whole == 0 || notYet == 0) {
+                        val events = session.logs.stream(source, LogRequest(follow = false, previous = true)).toList()
+                        val lines = events.filterIsInstance<LogEvent.Line>().map { it.line.text }
+                        when (val failure = (events.last() as? LogEvent.Failed)?.failure) {
+                            null -> {
+                                assertEquals(listOf("starting", "database unreachable"), lines)
+                                whole++
+                            }
+                            LogFailure.PreviousNotAvailableYet -> {
+                                assertTrue(lines.isEmpty(), "the kubelet's text is no line")
+                                notYet++
+                            }
+                            else -> fail("unexpected $failure")
+                        }
+                        delay(1.seconds)
+                    }
+                }
+            } finally {
+                session.close()
+            }
+        } finally {
+            try {
+                admin.delete(NAMESPACES.obj(namespace))
+            } catch (_: KubeException.Api) {
+                // Already gone.
+            }
+            admin.close()
+            engines.close()
+        }
+    }
+
+    private fun restarts(pod: KubeObject): Long =
+        (pod.arrayAt("status", "containerStatuses")?.firstOrNull() as? JsonObject)?.get("restartCount")?.jsonPrimitive?.longOrNull ?: 0
+
+    /** Runs four seconds, then crashes, again and again: the back-off grows, and so does the window after each crash. */
+    private fun looper(namespace: String) = KubeObject(
+        Json.parseToJsonElement(
+            """
+            {"apiVersion":"v1","kind":"Pod","metadata":{"name":"looper","namespace":"$namespace"},
+             "spec":{"terminationGracePeriodSeconds":0,"containers":[{"name":"app","image":"busybox:1.37",
+               "imagePullPolicy":"IfNotPresent",
+               "command":["sh","-c","echo starting; sleep 4; echo 'database unreachable' >&2; exit 1"]}]}}
+            """.trimIndent(),
+        ).jsonObject,
+    )
+
     private suspend fun ManagedClusterSession.lookup(kind: GroupKind, path: String): FieldLookup =
         assertIs<Outcome.Success<FieldLookup>>(schema.field(kind, OpenApiFixtures.path(path))).value
 
@@ -437,6 +530,7 @@ class LiveClusterTest {
         val CLUSTER_ROLE_BINDINGS =
             ResourceRef(GroupVersionResource("rbac.authorization.k8s.io", "v1", "clusterrolebindings"), namespaced = false)
         val NAMESPACES = ResourceRef(GroupVersionResource("", "v1", "namespaces"), namespaced = false)
+        val POD_REF = ResourceRef(GroupVersionResource("", "v1", "pods"), namespaced = true)
         val DEPLOYMENTS = ResourceRef(GroupVersionResource("apps", "v1", "deployments"), namespaced = true)
         val CRDS = ResourceRef(GroupVersionResource("apiextensions.k8s.io", "v1", "customresourcedefinitions"), namespaced = false)
         val GADGETS = ResourceRef(GroupVersionResource(OpenApiFixtures.GADGET_GROUP, "v1", "p02-fields-gadgets"), namespaced = true)

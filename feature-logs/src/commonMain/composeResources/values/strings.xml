@@ -26,6 +26,7 @@
     <string name="source_connecting">Connecting</string>
     <string name="source_reconnecting">Reconnecting</string>
     <string name="source_waiting">Waiting to start</string>
+    <string name="source_not_yet">Not available yet</string>
     <string name="source_complete">Read to the end</string>
     <string name="source_removed">Pod gone</string>
     <string name="source_failed">Stopped</string>
@@ -48,6 +49,14 @@
     <string name="no_previous_title">No previous container</string>
     <string name="no_previous_body">The container has not restarted, so there is no earlier log to read.</string>
     <string name="show_current">Show the current log</string>
+    <string name="previous_not_yet_title">Previous log not available yet</string>
+    <string name="previous_not_yet_body">The container crashed moments ago. Its previous log can be read once the restart back-off is over, at most about a minute and a half after the crash. Until it restarts, the current log is the one that crashed: Show the current log to read it now.</string>
+    <plurals name="previous_not_yet_retrying">
+        <item quantity="one">Pock8s tries again every few seconds for %1$d minute.</item>
+        <item quantity="other">Pock8s tries again every few seconds for %1$d minutes.</item>
+    </plurals>
+    <string name="previous_not_yet_stopped">Pock8s stopped trying by itself. Retry to ask again.</string>
+    <string name="not_retrievable_body">The node cannot hand out this container's log: its container runtime removed the container or does not answer.</string>
     <string name="connection_lost_title">Connection lost</string>
     <string name="not_found_title">Not found</string>
     <string name="not_found_body">The pod, container or workload does not exist (any more).</string>
@@ -66,6 +75,8 @@
     </plurals>
     <string name="reason_forbidden">No permission: %1$s</string>
     <string name="reason_no_previous">no previous container</string>
+    <string name="reason_previous_not_yet">previous log not available yet</string>
+    <string name="reason_not_retrievable">the node cannot hand out this log</string>
     <string name="reason_not_found">not found</string>
     <string name="reason_connection_lost">connection lost</string>
     <string name="reason_waiting">waiting to start</string>

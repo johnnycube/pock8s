@@ -372,6 +372,100 @@ class FollowLogsTest {
         assertEquals(LogSourceState.Failed(LogFailure.NoPreviousContainer), logs.status(source("api-a")).state)
     }
 
+    /** Right after a crash the previous log is not there for up to about 85 seconds; the follow asks again on its own. */
+    @Test
+    fun aPreviousLogThatIsNotAvailableYetIsAskedForAgainUntilItReads() = runTest {
+        val limits = LogLimits()
+        val logs = follow(LogTarget.Container(podA, "api"), options = LogOptions(previous = true, tailLines = null), limits = limits)
+        port.latest(source("api-a")).fail(LogFailure.PreviousNotAvailableYet)
+        settle()
+        assertEquals(LogSourceState.Retrying(LogFailure.PreviousNotAvailableYet), logs.status(source("api-a")).state)
+
+        advanceTimeBy(limits.notYetRetry - 200.milliseconds)
+        assertEquals(1, port.connections(source("api-a")).size, "no attempt before the pause is over")
+        settle()
+        val second = port.latest(source("api-a"))
+        assertEquals(2, port.connections(source("api-a")).size)
+        assertEquals(LogRequest(follow = false, previous = true), second.request)
+        assertEquals(
+            LogSourceState.Retrying(LogFailure.PreviousNotAvailableYet),
+            logs.status(source("api-a")).state,
+            "the state holds while the next attempt is under way, so the screen does not blink",
+        )
+
+        second.line("panic: nil map")
+        second.end()
+        settle()
+        assertEquals(listOf("panic: nil map"), logs.lines(source("api-a")))
+        assertEquals(LogSourceState.Complete, logs.status(source("api-a")).state)
+        assertTrue(logs.markers().isEmpty(), "not available yet is a state, not a gap in the log")
+    }
+
+    /**
+     * On a slow link the port reports the answer as opened before the error arrives. While the previous log is not
+     * available yet, that is no change: only a line or a clean end is, so the screen neither blinks nor speaks again.
+     */
+    @Test
+    fun anAttemptThatOpensBeforeItFailsKeepsTheNotYetState() = runTest {
+        val limits = LogLimits()
+        val logs = follow(LogTarget.Container(podA, "api"), options = LogOptions(previous = true), limits = limits)
+        port.latest(source("api-a")).fail(LogFailure.PreviousNotAvailableYet)
+        settle()
+        advanceTimeBy(limits.notYetRetry)
+        settle()
+        val states = logs.states.size
+
+        val attempt = port.latest(source("api-a"))
+        attempt.open()
+        settle()
+        assertEquals(LogSourceState.Retrying(LogFailure.PreviousNotAvailableYet), logs.status(source("api-a")).state)
+        attempt.fail(LogFailure.PreviousNotAvailableYet)
+        settle()
+        assertTrue(
+            logs.states.drop(states).all { it.sources.single().state == LogSourceState.Retrying(LogFailure.PreviousNotAvailableYet) },
+            "no state in between says anything else",
+        )
+
+        advanceTimeBy(limits.notYetRetry)
+        settle()
+        port.latest(source("api-a")).apply { open(); end() }
+        settle()
+        assertEquals(LogSourceState.Complete, logs.status(source("api-a")).state, "a clean end still ends the wait")
+    }
+
+    /** The attempts are bounded: past the back-off the log is not coming by itself, and the user decides. */
+    @Test
+    fun aPreviousLogThatStaysUnavailableStopsAfterTheBound() = runTest {
+        val limits = LogLimits(notYetRetry = 5.seconds, notYetRetries = 3)
+        val logs = follow(LogTarget.Container(podA, "api"), options = LogOptions(previous = true), limits = limits)
+        repeat(limits.notYetRetries) {
+            port.latest(source("api-a")).fail(LogFailure.PreviousNotAvailableYet)
+            settle()
+            assertEquals(LogSourceState.Retrying(LogFailure.PreviousNotAvailableYet), logs.status(source("api-a")).state)
+            advanceTimeBy(limits.notYetRetry)
+        }
+        port.latest(source("api-a")).fail(LogFailure.PreviousNotAvailableYet)
+        advanceTimeBy(10.minutes)
+
+        assertEquals(LogSourceState.Failed(LogFailure.PreviousNotAvailableYet), logs.status(source("api-a")).state)
+        assertEquals(1 + limits.notYetRetries, port.connections(source("api-a")).size)
+    }
+
+    /** The current log of a container the runtime lost: retried with growing pauses a few times, like a lost connection. */
+    @Test
+    fun aCurrentLogTheNodeCannotHandOutIsRetriedAFewTimesThenStops() = runTest {
+        val logs = follow(LogTarget.Container(podA, "api"), limits = LogLimits(maxReconnects = 2))
+        repeat(3) {
+            port.latest(source("api-a")).fail(LogFailure.NotRetrievable)
+            settle()
+            advanceTimeBy(5.seconds)
+        }
+
+        assertEquals(LogSourceState.Failed(LogFailure.NotRetrievable), logs.status(source("api-a")).state)
+        assertEquals(3, port.connections(source("api-a")).size)
+        assertTrue(logs.markers().isEmpty(), "no line was read, so there is no gap to mark")
+    }
+
     @Test
     fun aResumeKeepsTheBufferAndAsksForAFreshTailAfterTheLastLine() = runTest {
         val first = follow(LogTarget.Container(podA, "api"), options = LogOptions(since = 10.minutes))

@@ -1,6 +1,8 @@
 package io.github.johnnycube.pock8s.data.kube
 
 import app.cash.turbine.test
+import io.github.johnnycube.kubekmp.client.LogUnavailableReason
+import io.github.johnnycube.kubekmp.client.logUnavailableReason
 import io.github.johnnycube.kubekmp.core.GroupVersionResource
 import io.github.johnnycube.kubekmp.core.KubeException
 import io.github.johnnycube.kubekmp.core.KubeObject
@@ -108,6 +110,62 @@ class LogPortTest {
         assertEquals(LogFailure.ConnectionLost(KubeFailure.Unreachable()), failureOf(KubeFixtures.unreachable()))
         assertEquals(LogFailure.Other(KubeFailure.Server(500, "boom")), failureOf(KubeFixtures.apiError(500, message = "boom")))
         assertEquals(LogFailure.Other(KubeFailure.Unauthorized), failureOf(KubeFixtures.apiError(401)))
+    }
+
+    /** The kubelet's "unable to retrieve container logs" answer, which the library fails as a 400 before any line. */
+    @Test
+    fun aLogTheNodeCannotHandOutIsNotAvailableYetForThePreviousContainer() = runTest {
+        val previous = FakeKubeClient().apply { failLogs(pod, FakeLogErrors.logNotRetrievable(), container = "nginx", previous = true) }
+        port(previous).stream(source, LogRequest(follow = false, previous = true)).test {
+            assertEquals(LogEvent.Failed(LogFailure.PreviousNotAvailableYet), awaitItem())
+            awaitComplete()
+        }
+        // The current container: the runtime lost the instance the kubelet names, and nothing says when that passes.
+        val current = FakeKubeClient()
+        port(current).stream(source, LogRequest(follow = true)).test {
+            current.awaitLogStream().fail(FakeLogErrors.logNotRetrievable("cri-o://0123456789abcdef"))
+            assertEquals(LogEvent.Failed(LogFailure.NotRetrievable), awaitItem())
+            awaitComplete()
+        }
+    }
+
+    /**
+     * Every reason the library knows has a deliberate mapping. The mapping keeps an `else` branch, as kube-kmp asks, so a
+     * reason added by a newer library becomes the generic failure instead of breaking the build or the app; Kotlin then
+     * no longer checks the `when` for missing entries, and this test does it instead: a new entry fails here until it
+     * gets its row.
+     */
+    @Test
+    fun everyLogReasonIsMappedOnPurposeAndUnknownOnesAreGeneric() {
+        val subject = RequestSubject("get", "", "pods", "shop", "web-1", subresource = "log")
+        val examples = mapOf(
+            LogUnavailableReason.CONTAINER_NOT_STARTED to FakeLogErrors.containerNotStarted("web-1", "nginx"),
+            LogUnavailableReason.NO_PREVIOUS_CONTAINER to FakeLogErrors.noPreviousContainer("web-1", "nginx"),
+            LogUnavailableReason.CONTAINER_NAME_REQUIRED to FakeLogErrors.containerNameRequired("web-1", listOf("nginx", "sidecar")),
+            LogUnavailableReason.UNKNOWN_CONTAINER to FakeLogErrors.unknownContainer("web-1", "nginx"),
+            LogUnavailableReason.LOG_NOT_RETRIEVABLE to FakeLogErrors.logNotRetrievable(),
+        )
+        examples.forEach { (reason, error) -> assertEquals(reason, error.logUnavailableReason) }
+        fun failureOf(reason: LogUnavailableReason, previous: Boolean): LogFailure =
+            KubeLogPort.failure(examples.getValue(reason), source, subject, previous = previous)
+        val generic = LogFailure.Other(KubeFailures.of(examples.getValue(LogUnavailableReason.CONTAINER_NAME_REQUIRED), subject))
+        val expected = mapOf(
+            LogUnavailableReason.CONTAINER_NOT_STARTED to listOf(LogFailure.WaitingToStart("ContainerCreating")),
+            LogUnavailableReason.NO_PREVIOUS_CONTAINER to listOf(LogFailure.NoPreviousContainer),
+            // The port always names the container; should a server still ask, it is an error like any other.
+            LogUnavailableReason.CONTAINER_NAME_REQUIRED to listOf(generic),
+            LogUnavailableReason.UNKNOWN_CONTAINER to listOf(LogFailure.NotFound),
+            LogUnavailableReason.LOG_NOT_RETRIEVABLE to listOf(LogFailure.NotRetrievable, LogFailure.PreviousNotAvailableYet),
+        )
+        assertEquals(LogUnavailableReason.entries.toSet(), expected.keys, "a new reason needs a decision here and in KubeLogPort.failure")
+        for ((reason, failures) in expected) {
+            assertEquals(failures.first(), failureOf(reason, previous = false), "$reason, current")
+            assertEquals(failures.last(), failureOf(reason, previous = true), "$reason, previous")
+        }
+        // A 400 the library does not know, as a reason of a newer library would look to this mapping today.
+        val unknown = KubeFixtures.apiError(400, "BadRequest", "something new")
+        assertNull(unknown.logUnavailableReason)
+        assertEquals(LogFailure.Other(KubeFailures.of(unknown, subject)), KubeLogPort.failure(unknown, source, subject, previous = true))
     }
 
     @Test

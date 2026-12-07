@@ -42,6 +42,15 @@ the kind picker.
 
 Reading logs needs `get pods/log` in the namespace.
 
+## "Previous log not available yet"
+
+You asked for the previous log of a container that crashed moments ago. Right after a crash, for about as long as
+the container's restart back-off, at most about a minute and a half, the node cannot hand out that log. pock8s asks
+again by itself for 2 minutes while the log screen is open; after that, tap **Retry** or return to the screen later.
+Until the container restarts, **Show the current log** shows what the crashed container wrote. A container that
+keeps crashing opens this window after every crash, so the previous log is readable between them. See
+[When there is nothing to show](../logs/#when-there-is-nothing-to-show).
+
 ## A permission was granted, but the app still shows it as missing
 
 pock8s believes a denial for one minute and then asks the cluster again. To ask at once, tap **Refresh** in

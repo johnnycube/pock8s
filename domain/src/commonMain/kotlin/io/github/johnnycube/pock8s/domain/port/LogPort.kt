@@ -29,6 +29,9 @@ fun interface LogPort {
      *   - 403: [LogFailure.Forbidden] with `LogFailure.LOG_ACCESS` and the namespace,
      *   - 400 `container "c" in pod "p" is waiting to start: <reason>`: [LogFailure.WaitingToStart] with the reason,
      *   - 400 `previous terminated container "c" in pod "p" not found`: [LogFailure.NoPreviousContainer],
+     *   - the kubelet's `unable to retrieve container logs for <runtime>://<id>` as the whole answer (a 200 the client
+     *     fails as a 400): [LogFailure.PreviousNotAvailableYet] with `previous`, [LogFailure.NotRetrievable] without;
+     *     it is never a line,
      *   - 404, and 400 `container c is not valid for pod p`: [LogFailure.NotFound],
      *   - a dropped connection, a timeout or no route: [LogFailure.ConnectionLost],
      *   - everything else: [LogFailure.Other] with the gateway's `KubeFailure`.

@@ -53,7 +53,8 @@ import kotlin.time.Instant
  * of [LogLimits.bufferLines]. At most [LogLimits.maxSources] streams run at once; the rest are reported as over the cap
  * and the user swaps them in through [LogSourceChoice]. A stream that ends while its pod is still there reconnects after
  * a pause that doubles up to [LogLimits.maxRetry], with a marker line, and asks from its last line on, so nothing is
- * shown twice. Pods that join a workload add their sources, pods that leave are marked.
+ * shown twice. A previous log that is not available yet right after a crash is asked for again every
+ * [LogLimits.notYetRetry], for a bounded time. Pods that join a workload add their sources, pods that leave are marked.
  *
  * States are batched: at most one per [LogLimits.batchWindow], and none while nothing changes. Lines live in memory only.
  *
@@ -289,27 +290,32 @@ private class LogFollow(
         var request = lock.withLock { requestFor(slot, reconnect = false) }
         var attempts = 0
         var losses = 0
+        var notYet = 0
         while (true) {
             var failure: LogFailure? = null
             session.logs.stream(slot.source, request).collect { event ->
                 lock.withLock {
                     if (slot.job !== self) return@withLock
                     when (event) {
-                        LogEvent.Opened -> slot.state = LogSourceState.Streaming
+                        // On a slow link the port reports an answer as opened before its error arrives. A previous log
+                        // that is not available yet stays so until a line or a clean end, so the screen does not blink.
+                        LogEvent.Opened -> if (slot.state != NOT_YET) slot.state = LogSourceState.Streaming
                         is LogEvent.Line -> if (accept(slot, event.line)) {
                             attempts = 0
                             losses = 0
+                            notYet = 0
                         }
                         is LogEvent.Failed -> failure = event.failure
                     }
                 }
                 changed.trySend(Unit)
             }
-            if (failure is LogFailure.ConnectionLost) losses++
+            if (failure is LogFailure.ConnectionLost || failure is LogFailure.NotRetrievable) losses++
+            if (failure is LogFailure.PreviousNotAvailableYet) notYet++
             // A denied log at runtime: the cached answer for `get pods/log` was wrong or unknown, so the next check asks again.
             (failure as? LogFailure.Forbidden)?.let { session.accessCache.invalidate(it.failure.namespace) }
             failure = failure?.let { identified(it) }
-            val pause = lock.withLock { afterEnd(slot, self, failure, attempts, losses) }
+            val pause = lock.withLock { afterEnd(slot, self, failure, attempts, losses, notYet) }
             changed.trySend(Unit)
             if (pause == null) return
             attempts++
@@ -332,8 +338,14 @@ private class LogFollow(
         return true
     }
 
-    /** Decides what follows the end of a stream. Returns the pause before the next attempt, or null to stop. */
-    private fun afterEnd(slot: Slot, self: Job, failure: LogFailure?, attempts: Int, losses: Int): Duration? {
+    /**
+     * Decides what follows the end of a stream. Returns the pause before the next attempt, or null to stop.
+     *
+     * A previous log that is not available yet is asked for again at a fixed pause, for a bounded time longer than the
+     * kubelet's back-off: the log reads as soon as the back-off is over, and a growing pause would only show it later. A
+     * waiting source keeps its state between attempts, so the screen keeps its explanation instead of blinking.
+     */
+    private fun afterEnd(slot: Slot, self: Job, failure: LogFailure?, attempts: Int, losses: Int, notYet: Int): Duration? {
         if (slot.job !== self) return null
         val pod = pods[slot.source.pod]
         val now = clock.now()
@@ -349,6 +361,13 @@ private class LogFollow(
             failure is LogFailure.ConnectionLost && losses <= limits.maxReconnects -> null.also {
                 interrupt(slot, LogMarker.ConnectionLost, now)
                 slot.state = LogSourceState.Retrying(failure)
+            }
+            // The answer came whole and without lines; the stream end before it, if any, is marked already.
+            failure is LogFailure.NotRetrievable && losses <= limits.maxReconnects ->
+                null.also { slot.state = LogSourceState.Retrying(failure) }
+            failure is LogFailure.PreviousNotAvailableYet && notYet <= limits.notYetRetries -> {
+                slot.state = LogSourceState.Retrying(failure)
+                return limits.notYetRetry
             }
             else -> LogSourceState.Failed(failure)
         }
@@ -394,4 +413,9 @@ private class LogFollow(
         dropped = buffer.dropped,
         limits = limits,
     )
+
+    private companion object {
+        /** A previous log asked for again after the kubelet's "not yet". */
+        val NOT_YET = LogSourceState.Retrying(LogFailure.PreviousNotAvailableYet)
+    }
 }

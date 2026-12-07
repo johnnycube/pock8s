@@ -136,6 +136,19 @@ sealed interface LogFailure {
     /** [LogOptions.previous] was asked for and the container never terminated before. */
     data object NoPreviousContainer : LogFailure
 
+    /**
+     * [LogOptions.previous] was asked for right after a crash, and the node cannot hand out the log yet: until the kubelet
+     * reports the container as waiting for its restart, "previous" names the instance before the one that just exited,
+     * which is removed already. Lasts about as long as the restart back-off, at most about 85 seconds; then the log reads.
+     */
+    data object PreviousNotAvailableYet : LogFailure
+
+    /**
+     * The current container's log, and the node's container runtime cannot report on the instance the kubelet names: it
+     * removed it, or it does not answer. Unlike [PreviousNotAvailableYet] nothing says when, or whether, it passes.
+     */
+    data object NotRetrievable : LogFailure
+
     /** The pod, the container or the workload does not exist (any more). */
     data object NotFound : LogFailure
 
@@ -258,9 +271,22 @@ data class LogLimits(
     /** First pause before a reconnect, doubled per attempt up to [maxRetry]: a crash loop never becomes a tight loop. */
     val firstRetry: Duration = 1.seconds,
     val maxRetry: Duration = 30.seconds,
-    /** Connection losses in a row before the source stops and the screen offers retry. */
+    /**
+     * Connection losses in a row before the source stops and the screen offers retry. Counts [LogFailure.NotRetrievable]
+     * as well: a runtime that lost the container may come back, but nothing says when.
+     */
     val maxReconnects: Int = 5,
-)
+    /** Pause before the next attempt at a previous log that is [LogFailure.PreviousNotAvailableYet]. */
+    val notYetRetry: Duration = 5.seconds,
+    /**
+     * Attempts after the first at a previous log that is not available yet, before the source stops and the screen
+     * offers retry: with [notYetRetry] they span two minutes, longer than the back-off of at most about 85 seconds.
+     */
+    val notYetRetries: Int = 24,
+) {
+    /** How long a previous log that is not available yet is asked for on its own. */
+    val notYetFor: Duration get() = notYetRetry * notYetRetries
+}
 
 sealed interface LogPhase {
     /** Finding the pods and containers of the target. */

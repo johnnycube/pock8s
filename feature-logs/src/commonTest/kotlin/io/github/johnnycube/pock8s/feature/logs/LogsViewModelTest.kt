@@ -36,6 +36,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -343,6 +344,94 @@ class LogsViewModelTest {
         assertEquals(LogsContent.WAITING, viewModel.state.value.content)
         assertEquals(SourceCondition.WAITING, viewModel.item("api-1").condition)
         assertEquals(LogFailure.WaitingToStart("ContainerCreating"), viewModel.item("api-1").failure)
+    }
+
+    /** Right after a crash the previous log is not there yet: the screen says so and asks again on its own until it reads. */
+    @Test
+    fun aPreviousLogNotAvailableYetSaysSoAndReadsOnALaterAttempt() = runTest(dispatcher) {
+        val limits = LogLimits()
+        val viewModel = logs(options = LogOptions(previous = true), limits = limits)
+        port.latest(source()).fail(LogFailure.PreviousNotAvailableYet)
+        settle()
+
+        val waiting = viewModel.state.value
+        assertEquals(LogsContent.PREVIOUS_NOT_YET, waiting.content)
+        assertTrue(waiting.retryingPrevious, "the screen says that it asks again")
+        assertEquals(2, waiting.notYetMinutes, "five seconds times 24 attempts")
+        assertEquals(SourceCondition.NOT_YET, viewModel.item("api-1").condition)
+        assertNull(waiting.activity, "the words explain the wait, not the activity bar")
+
+        advanceTimeBy(limits.notYetRetry)
+        settle()
+        assertEquals(2, port.connections.size)
+        assertEquals(LogsContent.PREVIOUS_NOT_YET, viewModel.state.value.content, "no blink to loading during an attempt")
+        port.latest(source()).apply { line("panic: nil map", at(1)); end() }
+        settle()
+
+        assertEquals(LogsContent.LINES, viewModel.state.value.content)
+        assertEquals(listOf("panic: nil map"), viewModel.texts())
+        assertTrue(viewModel.state.value.rows.none { it is LogRow.Marker }, "automatic attempts leave no marker")
+    }
+
+    /** The automatic attempts end after their bound; Retry starts another round. */
+    @Test
+    fun theAutomaticAttemptsAreBoundedAndRetryAsksAgain() = runTest(dispatcher) {
+        val limits = LogLimits(notYetRetry = 5.seconds, notYetRetries = 2)
+        val viewModel = logs(options = LogOptions(previous = true), limits = limits)
+        repeat(1 + limits.notYetRetries) {
+            port.latest(source()).fail(LogFailure.PreviousNotAvailableYet)
+            settle()
+            advanceTimeBy(limits.notYetRetry)
+        }
+        advanceTimeBy(10.minutes)
+        runCurrent()
+
+        assertEquals(3, port.connections.size, "nothing more after the bound")
+        val stopped = viewModel.state.value
+        assertEquals(LogsContent.PREVIOUS_NOT_YET, stopped.content)
+        assertFalse(stopped.retryingPrevious)
+        assertEquals(SourceCondition.FAILED, viewModel.item("api-1").condition)
+
+        viewModel.onIntent(LogsIntent.Retry)
+        settle()
+        assertEquals(4, port.connections.size)
+        port.latest(source()).fail(LogFailure.PreviousNotAvailableYet)
+        settle()
+        assertTrue(viewModel.state.value.retryingPrevious, "Retry starts another bounded round")
+    }
+
+    /** The attempts run only while the screen is visible. */
+    @Test
+    fun theAutomaticAttemptsStopWithTheScreen() = runTest(dispatcher) {
+        val viewModel = harness.viewModel(dispatcher, options = LogOptions(previous = true))
+        val screen = show(viewModel)
+        port.latest(source()).fail(LogFailure.PreviousNotAvailableYet)
+        settle()
+
+        // The streams outlive the screen by a few seconds, for a rotation; then the attempts stop with them.
+        screen.cancel()
+        advanceTimeBy(6.seconds)
+        runCurrent()
+        assertTrue(port.open.isEmpty())
+        val stopped = port.connections.size
+        advanceTimeBy(10.minutes)
+        runCurrent()
+        assertEquals(stopped, port.connections.size, "no attempt behind the user's back")
+    }
+
+    /** The current log of a container the runtime lost reads "cannot be read" once the few reconnects are spent. */
+    @Test
+    fun aCurrentLogTheNodeCannotHandOutFailsAfterAFewAttempts() = runTest(dispatcher) {
+        val viewModel = logs(limits = LogLimits(maxReconnects = 1))
+        port.latest(source()).fail(LogFailure.NotRetrievable)
+        settle()
+        assertEquals(SourceCondition.RECONNECTING, viewModel.item("api-1").condition)
+
+        advanceTimeBy(5.seconds)
+        port.latest(source()).fail(LogFailure.NotRetrievable)
+        settle()
+        assertEquals(LogsContent.FAILED, viewModel.state.value.content)
+        assertEquals(LogFailure.NotRetrievable, viewModel.state.value.failure)
     }
 
     @Test

@@ -65,11 +65,14 @@ import io.github.johnnycube.pock8s.feature.logs.generated.reason_connection_lost
 import io.github.johnnycube.pock8s.feature.logs.generated.reason_forbidden
 import io.github.johnnycube.pock8s.feature.logs.generated.reason_no_previous
 import io.github.johnnycube.pock8s.feature.logs.generated.reason_not_found
+import io.github.johnnycube.pock8s.feature.logs.generated.reason_not_retrievable
+import io.github.johnnycube.pock8s.feature.logs.generated.reason_previous_not_yet
 import io.github.johnnycube.pock8s.feature.logs.generated.reason_waiting
 import io.github.johnnycube.pock8s.feature.logs.generated.source_complete
 import io.github.johnnycube.pock8s.feature.logs.generated.source_connecting
 import io.github.johnnycube.pock8s.feature.logs.generated.source_failed
 import io.github.johnnycube.pock8s.feature.logs.generated.source_hidden
+import io.github.johnnycube.pock8s.feature.logs.generated.source_not_yet
 import io.github.johnnycube.pock8s.feature.logs.generated.source_over_cap
 import io.github.johnnycube.pock8s.feature.logs.generated.source_reconnecting
 import io.github.johnnycube.pock8s.feature.logs.generated.source_removed
@@ -299,6 +302,8 @@ internal fun SourceTagBox(style: SourceStyle, modifier: Modifier = Modifier) {
 internal fun reasonText(failure: LogFailure): String = when (failure) {
     is LogFailure.Forbidden -> stringResource(Res.string.reason_forbidden, failure.failure.missingPermission())
     LogFailure.NoPreviousContainer -> stringResource(Res.string.reason_no_previous)
+    LogFailure.PreviousNotAvailableYet -> stringResource(Res.string.reason_previous_not_yet)
+    LogFailure.NotRetrievable -> stringResource(Res.string.reason_not_retrievable)
     LogFailure.NotFound -> stringResource(Res.string.reason_not_found)
     is LogFailure.ConnectionLost -> stringResource(Res.string.reason_connection_lost)
     is LogFailure.WaitingToStart -> failure.reason ?: stringResource(Res.string.reason_waiting)
@@ -307,7 +312,7 @@ internal fun reasonText(failure: LogFailure): String = when (failure) {
 
 internal fun SourceCondition.health(): HealthState = when (this) {
     SourceCondition.STREAMING -> HealthState.HEALTHY
-    SourceCondition.CONNECTING, SourceCondition.RECONNECTING, SourceCondition.WAITING -> HealthState.PROGRESSING
+    SourceCondition.CONNECTING, SourceCondition.RECONNECTING, SourceCondition.WAITING, SourceCondition.NOT_YET -> HealthState.PROGRESSING
     SourceCondition.COMPLETE, SourceCondition.HIDDEN, SourceCondition.OVER_CAP -> HealthState.SUSPENDED
     SourceCondition.REMOVED -> HealthState.UNKNOWN
     SourceCondition.FAILED -> HealthState.FAILED
@@ -320,6 +325,7 @@ internal fun SourceCondition.word(): String = stringResource(
         SourceCondition.CONNECTING -> Res.string.source_connecting
         SourceCondition.RECONNECTING -> Res.string.source_reconnecting
         SourceCondition.WAITING -> Res.string.source_waiting
+        SourceCondition.NOT_YET -> Res.string.source_not_yet
         SourceCondition.COMPLETE -> Res.string.source_complete
         SourceCondition.REMOVED -> Res.string.source_removed
         SourceCondition.FAILED -> Res.string.source_failed

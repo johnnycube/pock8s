@@ -13,6 +13,12 @@ class LogsScreenshotTest {
     @Test
     fun container() = capture("logs-container", LogsFixtures.single(timestamps = true))
 
+    /** The header at large text: the line count beside the target wraps in its share instead of pushing it out. */
+    @Test
+    fun containerLargeFont() = ScreenshotMatrix.captureLargeFont("logs-container", height = 900) {
+        LogsScreen(LogsFixtures.single(), onIntent = {})
+    }
+
     @Test
     fun filtered() = capture("logs-filtered", LogsFixtures.filtered())
 
@@ -51,6 +57,18 @@ class LogsScreenshotTest {
 
     @Test
     fun noPrevious() = capture("logs-no-previous", LogsFixtures.noPrevious())
+
+    @Test
+    fun previousNotYet() = capture("logs-previous-not-yet", LogsFixtures.previousNotYet())
+
+    /** The longest of the log states, at the font size WCAG asks text to survive. */
+    @Test
+    fun previousNotYetLargeFont() = ScreenshotMatrix.captureLargeFont("logs-previous-not-yet", height = 1400) {
+        LogsScreen(LogsFixtures.previousNotYet(), onIntent = {})
+    }
+
+    @Test
+    fun notRetrievable() = capture("logs-not-retrievable", LogsFixtures.notRetrievable())
 
     @Test
     fun connectionLost() = capture("logs-connection-lost", LogsFixtures.connectionLost())

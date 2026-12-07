@@ -276,6 +276,7 @@ class LogsViewModel(
             shownLines = shownLines,
             newLines = newLines,
             maxSources = follow.limits.maxSources,
+            notYetMinutes = follow.limits.notYetFor.inWholeMinutes.toInt(),
             selected = view.selected,
             sourcesOpen = view.sourcesOpen,
             notice = view.notice,
@@ -289,12 +290,11 @@ class LogsViewModel(
         else -> when (val state = status.state) {
             LogSourceState.Idle, LogSourceState.Connecting -> SourceCondition.CONNECTING
             LogSourceState.Streaming -> SourceCondition.STREAMING
-            is LogSourceState.Retrying ->
-                if (state.failure is LogFailure.WaitingToStart) {
-                    SourceCondition.WAITING
-                } else {
-                    SourceCondition.RECONNECTING
-                }
+            is LogSourceState.Retrying -> when (state.failure) {
+                is LogFailure.WaitingToStart -> SourceCondition.WAITING
+                LogFailure.PreviousNotAvailableYet -> SourceCondition.NOT_YET
+                else -> SourceCondition.RECONNECTING
+            }
             LogSourceState.Complete -> SourceCondition.COMPLETE
             is LogSourceState.Failed -> SourceCondition.FAILED
             LogSourceState.Removed -> SourceCondition.REMOVED
@@ -311,6 +311,7 @@ class LogsViewModel(
             filter = view.filter,
             following = view.following,
             maxSources = limits.maxSources,
+            notYetMinutes = limits.notYetFor.inWholeMinutes.toInt(),
         )
     }
 

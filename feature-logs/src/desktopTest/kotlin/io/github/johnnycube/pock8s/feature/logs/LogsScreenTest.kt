@@ -4,7 +4,11 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasTestTag
@@ -73,6 +77,48 @@ class LogsScreenTest {
             onNodeWithTag(ACTIVITY_BAR_TAG).assertDoesNotExist()
             onNodeWithText("Waiting for the container to start").assertIsDisplayed()
         }
+    }
+
+    /**
+     * Right after a crash: words instead of the activity bar, Retry and the current log. The headline and the line that
+     * says whether pock8s still asks are one polite live region, so a screen reader hears the stop, not only "Unknown".
+     */
+    @Test
+    fun aPreviousLogNotAvailableYetExplainsItselfAndOffersRetry() = uiTest(compactLight) {
+        val intents = mutableListOf<LogsIntent>()
+        var state by mutableStateOf(LogsFixtures.previousNotYet())
+        setContent { Themed(compactLight) { LogsScreen(state, onIntent = { intents += it }) } }
+
+        val live = onNode(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+        live.assertIsDisplayed()
+            .assert(hasText("Previous log not available yet"))
+            .assert(hasText("Pock8s tries again every few seconds for 2 minutes."))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Progressing"))
+        onNode(hasText("The container crashed moments ago", substring = true)).assertIsDisplayed()
+        onNode(hasText("the current log is the one that crashed: Show the current log to read it now.", substring = true)).assertIsDisplayed()
+        onNodeWithTag(ACTIVITY_BAR_TAG).assertDoesNotExist()
+
+        onNodeWithText("Retry").performClick()
+        onNodeWithText("Show the current log").performClick()
+        assertEquals(listOf(LogsIntent.Retry, LogsIntent.TogglePrevious), intents)
+
+        // After the bound: the same live region now speaks the stop.
+        state = LogsFixtures.previousNotYet(retrying = false)
+        waitForIdle()
+        live.assert(hasText("Pock8s stopped trying by itself. Retry to ask again."))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Unknown"))
+        onNodeWithText("Retry").assertIsDisplayed()
+    }
+
+    @Test
+    fun aCurrentLogTheNodeCannotHandOutSaysWhyAndOffersRetry() = uiTest(compactLight) {
+        val intents = mutableListOf<LogsIntent>()
+        setContent { Themed(compactLight) { LogsScreen(LogsFixtures.notRetrievable(), onIntent = { intents += it }) } }
+
+        onNodeWithText("The log cannot be read").assertIsDisplayed()
+        onNode(hasText("its container runtime removed the container or does not answer", substring = true)).assertIsDisplayed()
+        onNodeWithText("Retry").performClick()
+        assertEquals(listOf<LogsIntent>(LogsIntent.Retry), intents)
     }
 
     @Test
