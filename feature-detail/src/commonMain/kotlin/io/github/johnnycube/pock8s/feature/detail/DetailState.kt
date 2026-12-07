@@ -206,6 +206,9 @@ sealed interface DetailMessage {
     data class DrillFailed(val failure: KubeFailure) : DetailMessage
 
     data object Copied : DetailMessage
+
+    /** Copied text that may hold a secret, which the app takes off the clipboard again. */
+    data object CopiedSensitive : DetailMessage
 }
 
 sealed interface DetailIntent {
@@ -219,6 +222,8 @@ sealed interface DetailIntent {
     data class OpenLogs(val container: String? = null) : DetailIntent
 
     data object Copied : DetailIntent
+
+    data object CopiedSensitive : DetailIntent
 
     data object ReloadYaml : DetailIntent
 

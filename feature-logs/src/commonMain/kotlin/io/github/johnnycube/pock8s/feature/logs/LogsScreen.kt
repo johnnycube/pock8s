@@ -123,6 +123,8 @@ fun LogsScreen(
     modifier: Modifier = Modifier,
     onCopy: (String) -> Unit = {},
     listState: LazyListState = rememberLazyListState(),
+    /** For log lines: a line carries a token or a password more often than it should, so lines are copied as sensitive. */
+    onCopySensitive: (String) -> Unit = {},
 ) {
     val layout = LocalLayoutClass.current
     val horizontal = if (layout == LayoutClass.COMPACT) 16.dp else 24.dp
@@ -141,7 +143,7 @@ fun LogsScreen(
     Box(modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             Header(state, horizontal)
-            Toolbar(state, onIntent, filter, setFilter, wrap, layout, horizontal, onCopy)
+            Toolbar(state, onIntent, filter, setFilter, wrap, layout, horizontal, onCopySensitive)
             if (state.multiSource && !pane) SourceChips(state, onIntent, horizontal)
             // On the hairline under the header, taking no height. Placeholder lines carry the description themselves.
             ActivityBar(activity != null, if (skeleton) null else description, shown = shown)
@@ -162,7 +164,7 @@ fun LogsScreen(
             }
         }
         if (state.sourcesOpen && state.multiSource && !pane) SourcesSheet(state, onIntent)
-        state.selected?.let { LineSheet(it, onIntent, onCopy) }
+        state.selected?.let { LineSheet(it, onIntent, onCopySensitive) }
     }
 }
 

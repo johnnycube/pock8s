@@ -10,18 +10,24 @@ import io.github.johnnycube.pock8s.domain.model.VaultState
 import io.github.johnnycube.pock8s.domain.port.ClusterSessions
 import io.github.johnnycube.pock8s.domain.port.CredentialVault
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterSessions
+import io.github.johnnycube.pock8s.domain.testing.FakeConnectionPool
 import io.github.johnnycube.pock8s.domain.testing.FakeCredentialVault
 import io.github.johnnycube.pock8s.domain.testing.FakeReauthProofVerifier
 import io.github.johnnycube.pock8s.domain.testing.TestTime
 import io.github.johnnycube.pock8s.domain.usecase.lock.LockApp
 import io.github.johnnycube.pock8s.domain.usecase.lock.UnlockApp
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineExceptionHandler
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.yield
 import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -38,7 +44,7 @@ class AppLockTest {
 
     private fun TestScope.appLock() = AppLock(
         unlockApp = UnlockApp(vault, sessions),
-        lockApp = LockApp(sessions, vault),
+        lockApp = LockApp(sessions, FakeConnectionPool(), vault),
         vaultState = vault.state,
         writeWindow = writeWindow,
         timeSource = time,
@@ -192,7 +198,7 @@ class AppLockTest {
                 return vault.unlock()
             }
         }
-        val lock = AppLock(UnlockApp(slowVault, sessions), LockApp(sessions, vault), vault.state, writeWindow, time, backgroundScope, {})
+        val lock = AppLock(UnlockApp(slowVault, sessions), LockApp(sessions, FakeConnectionPool(), vault), vault.state, writeWindow, time, backgroundScope, {})
         lock.unlock()
         runCurrent()
         assertEquals(LockState.Unlocking, lock.state.value)
@@ -224,7 +230,7 @@ class AppLockTest {
                 return vault.unlock()
             }
         }
-        val lock = AppLock(UnlockApp(counting, slowSessions), LockApp(slowSessions, vault), vault.state, writeWindow, time, backgroundScope, {})
+        val lock = AppLock(UnlockApp(counting, slowSessions), LockApp(slowSessions, FakeConnectionPool(), vault), vault.state, writeWindow, time, backgroundScope, {})
         lock.unlock()
         runCurrent()
         assertEquals(LockState.Unlocked, lock.state.value)
@@ -262,7 +268,7 @@ class AppLockTest {
                 }
             }
         }
-        val lock = AppLock(UnlockApp(waiting, sessions), LockApp(sessions, vault), vault.state, writeWindow, time, backgroundScope, {})
+        val lock = AppLock(UnlockApp(waiting, sessions), LockApp(sessions, FakeConnectionPool(), vault), vault.state, writeWindow, time, backgroundScope, {})
         lock.unlock()
         runCurrent()
         assertTrue(promptOpen)
@@ -287,7 +293,7 @@ class AppLockTest {
         var interactive = false
         val lock = AppLock(
             UnlockApp(counting, sessions),
-            LockApp(sessions, vault),
+            LockApp(sessions, FakeConnectionPool(), vault),
             vault.state,
             writeWindow,
             time,
@@ -313,7 +319,7 @@ class AppLockTest {
         var locks = 0
         val lock = AppLock(
             UnlockApp(vault, sessions),
-            LockApp(sessions, vault),
+            LockApp(sessions, FakeConnectionPool(), vault),
             vault.state,
             writeWindow,
             time,
@@ -340,7 +346,7 @@ class AppLockTest {
                 return vault.unlock()
             }
         }
-        val lock = AppLock(UnlockApp(counting, sessions), LockApp(sessions, vault), vault.state, writeWindow, time, backgroundScope, {})
+        val lock = AppLock(UnlockApp(counting, sessions), LockApp(sessions, FakeConnectionPool(), vault), vault.state, writeWindow, time, backgroundScope, {})
         vault.unlockResult = Outcome.Failure(KubeFailure.AuthenticationCancelled)
         lock.unlockOnResume()
         runCurrent()
@@ -362,5 +368,57 @@ class AppLockTest {
         vault.lock()
         runCurrent()
         assertEquals(LockState.Locked(), lock.state.value)
+    }
+
+    /** A lock whose cleanup fails half way still clears the clipboard and revokes the proofs. */
+    @Test
+    fun `onLock runs even when closing the sessions fails`() = runTest {
+        val failures = mutableListOf<Throwable>()
+        val scope = CoroutineScope(backgroundScope.coroutineContext + SupervisorJob() + CoroutineExceptionHandler { _, e -> failures += e })
+        var cleaned = 0
+        val lock = AppLock(
+            unlockApp = UnlockApp(vault, sessions),
+            lockApp = LockApp(sessions, FakeConnectionPool { throw IllegalStateException("engine close failed") }, vault),
+            vaultState = vault.state,
+            writeWindow = writeWindow,
+            timeSource = time,
+            scope = scope,
+            onLock = { cleaned++ },
+        )
+        lock.unlock()
+        runCurrent()
+        assertEquals(LockState.Unlocked, lock.state.value)
+        lock.lockNow()
+        runCurrent()
+        assertEquals(1, cleaned)
+        assertEquals(VaultState.Locked, vault.state.value)
+        assertEquals(listOf("engine close failed"), failures.map { it.message })
+    }
+
+    /** The app's scope ending during a lock (the process going away) still clears the clipboard and revokes the proofs. */
+    @Test
+    fun `onLock runs even when the lock is cancelled half way`() = runTest {
+        val scope = CoroutineScope(backgroundScope.coroutineContext + SupervisorJob())
+        val hanging = object : ClusterSessions by sessions {
+            override suspend fun disposeAll() = awaitCancellation()
+        }
+        var cleaned = 0
+        val lock = AppLock(
+            unlockApp = UnlockApp(vault, sessions),
+            lockApp = LockApp(hanging, FakeConnectionPool(), vault),
+            vaultState = vault.state,
+            writeWindow = writeWindow,
+            timeSource = time,
+            scope = scope,
+            onLock = {
+                yield()
+                cleaned++
+            },
+        )
+        lock.lockNow()
+        runCurrent()
+        scope.cancel()
+        runCurrent()
+        assertEquals(1, cleaned)
     }
 }

@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.johnnycube.pock8s.ui.clipboard.rememberCopySensitiveText
 import io.github.johnnycube.pock8s.ui.clipboard.rememberCopyText
 
 /**
@@ -15,5 +16,13 @@ import io.github.johnnycube.pock8s.ui.clipboard.rememberCopyText
 @Composable
 fun LogsRoute(viewModel: LogsViewModel, modifier: Modifier = Modifier) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    LogsScreen(state, viewModel::onIntent, modifier, onCopy = rememberCopyText(), listState = rememberLazyListState())
+    // The admin's `kubectl` command is a plain copy; log lines are sensitive.
+    LogsScreen(
+        state,
+        viewModel::onIntent,
+        modifier,
+        onCopy = rememberCopyText(),
+        listState = rememberLazyListState(),
+        onCopySensitive = rememberCopySensitiveText(),
+    )
 }

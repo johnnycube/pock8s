@@ -132,21 +132,27 @@ class LogsScreenTest {
     @Test
     fun copyTakesTheShownLinesAndTheSheetOffersTheJson() = uiTest(compactLight) {
         val copied = mutableListOf<String>()
+        val plain = mutableListOf<String>()
         val state = LogsFixtures.lineSheet()
-        setContent { Themed(compactLight) { LogsScreen(state, onIntent = {}, onCopy = { copied += it }) } }
+        setContent { Themed(compactLight) { LogsScreen(state, onIntent = {}, onCopy = { plain += it }, onCopySensitive = { copied += it }) } }
 
         onNode(hasText("\"order\": \"A-1042\"", substring = true)).assertIsDisplayed()
         onNodeWithText("Copy JSON").performClick()
         assertTrue(copied.single().startsWith("{\n  \"level\": \"info\""))
+        onNodeWithText("Copy line").performClick()
+        assertEquals(2, copied.size)
+        assertEquals(emptyList(), plain, "a log line may hold a secret: never a plain copy")
     }
 
     @Test
     fun copyVisibleCopiesTheShownLinesWithTheirSources() = uiTest(compactLight) {
         val copied = mutableListOf<String>()
+        val plain = mutableListOf<String>()
         val state = LogsFixtures.lines()
-        setContent { Themed(compactLight) { LogsScreen(state, onIntent = {}, onCopy = { copied += it }) } }
+        setContent { Themed(compactLight) { LogsScreen(state, onIntent = {}, onCopy = { plain += it }, onCopySensitive = { copied += it }) } }
 
         onNodeWithText("Copy").performClick()
+        assertEquals(emptyList(), plain)
 
         val lines = copied.single().lines()
         assertEquals(state.lineRows, lines.size)

@@ -205,10 +205,11 @@ object DetailFixtures {
         )
     }
 
-    fun deploymentYaml(text: String = YamlSamples.deployment): DetailState = state(deployment, DetailTab.YAML) {
-        obj(deployment).value = ObjectState.Ready(deploymentDetail)
-        session.resources.yamls[deployment] = Outcome.Success(text)
-    }
+    fun deploymentYaml(text: String = YamlSamples.deployment, act: DetailViewModel.() -> Unit = {}): DetailState =
+        state(deployment, DetailTab.YAML, act = act) {
+            obj(deployment).value = ObjectState.Ready(deploymentDetail)
+            session.resources.yamls[deployment] = Outcome.Success(text)
+        }
 
     fun unreachable(): DetailState = state(deployment) {
         obj(deployment).value = ObjectState.Ready(deploymentDetail)
@@ -243,9 +244,22 @@ object DetailFixtures {
     }
 
     @Composable
-    fun Screen(state: DetailState, size: ScreenshotSize, onCopy: (String) -> Unit = {}, onIntent: (DetailIntent) -> Unit = {}) {
+    fun Screen(
+        state: DetailState,
+        size: ScreenshotSize,
+        onCopy: (String) -> Unit = {},
+        onCopySensitive: (String) -> Unit = {},
+        onIntent: (DetailIntent) -> Unit = {},
+    ) {
         // Phones show the detail full screen with back; tablets show it in the list's pane with close.
         val compact = size == ScreenshotSize.COMPACT
-        DetailScreen(state, onIntent, onCopy = onCopy, onBack = if (compact) ({}) else null, onClose = if (compact) null else ({}))
+        DetailScreen(
+            state,
+            onIntent,
+            onCopy = onCopy,
+            onBack = if (compact) ({}) else null,
+            onClose = if (compact) null else ({}),
+            onCopySensitive = onCopySensitive,
+        )
     }
 }

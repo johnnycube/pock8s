@@ -38,6 +38,18 @@ interface ManagedClusterSession : ClusterSession {
 }
 
 /**
+ * The network connections of the whole app, pooled across sessions: an idle connection stays open after its session
+ * closed, so the next session of the cluster can reuse it. A lock must not leave one behind (security review, App lock
+ * 4): a connection that presented a client certificate is authenticated as long as it is open. [closeAll] retires every
+ * pooled connection, to clusters and to identity providers: each closes as soon as its last call ends, and the TLS state
+ * behind it is dropped; the next request opens a new one. It returns without waiting for the sockets. Implemented by the
+ * gateway in `data-kube`.
+ */
+fun interface ConnectionPool {
+    suspend fun closeAll()
+}
+
+/**
  * Creates the `ClusterGraph` of one cluster. Implemented by the app shell with Metro's graph extension factory.
  * The domain has already checked config, vault, consent and pin when this is called.
  */

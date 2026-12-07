@@ -1,10 +1,10 @@
 package io.github.johnnycube.pock8s.data.kube
 
 import io.github.johnnycube.kubekmp.auth.http.LoopbackRedirectReceiver
-import io.github.johnnycube.kubekmp.client.KubeEngines
-import io.github.johnnycube.kubekmp.client.platformDefault
 import io.github.johnnycube.kubekmp.transport.ClientIdentity
 import io.github.johnnycube.kubekmp.transport.JvmClientIdentity
+import io.github.johnnycube.kubekmp.transport.OkHttpEngineFactory
+import io.github.johnnycube.kubekmp.transport.PlainHttpEngineFactory
 import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.model.VaultRef
 import io.github.johnnycube.pock8s.domain.model.map
@@ -51,7 +51,8 @@ fun KubeGateway.Companion.create(
     context: CoroutineContext = Dispatchers.Default,
     timeSource: TimeSource.WithComparableMarks = TimeSource.Monotonic,
 ): KubeGateway = KubeGateway(
-    engines = KubeEngines.platformDefault(),
+    // The library's platform default, built here so the gateway can close every engine on lock (GatewayEngines).
+    engines = GatewayEngines(tls = OkHttpEngineFactory(), plainHttp = PlainHttpEngineFactory()),
     ports = ports,
     identities = JvmClientIdentitySource(clientKeys),
     receivers = LoopbackRedirectReceiver.factory(timeout = OidcRuntime.LOGIN_TIMEOUT),

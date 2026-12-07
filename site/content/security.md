@@ -21,8 +21,8 @@ give access to any cluster. Every protection below is on from the first launch; 
 
 pock8s starts locked and locks again after a time in the background that you choose (immediately, 30 seconds, 60
 seconds by default, or 5 minutes; a longer time needs your fingerprint or screen lock), when the screen turns off and
-when the device locks. Locking ends every cluster session, cancels its running requests and closes the vault. Details:
-[App lock and vault](/docs/app-lock/).
+when the device locks. Locking ends every cluster session, cancels its running requests, closes the connections pock8s
+keeps open between requests and closes the vault. Details: [App lock and vault](/docs/app-lock/).
 
 ## Server trust
 
@@ -58,6 +58,11 @@ included, goes through one guard.
 - On Android 12 and newer, overlays of other apps are hidden while pock8s is in front. A tap on the unlock button
   through another app's overlay is rejected.
 - Secret values are masked in the detail and in the YAML viewer.
+- Copied YAML and log lines, and text you select and copy yourself, are flagged as sensitive: on Android 13 and newer
+  the clipboard preview hides them, and keyboards that honour the flag keep them out of their history. pock8s clears
+  them from the clipboard after 60 seconds and on lock if they are still there, and when you come back to pock8s if you
+  were away at that moment, also after pock8s was ended. Names and commands are copied as plain text. See
+  [The clipboard](/docs/app-lock/#the-clipboard).
 - Text from a cluster is shown as text, never as markup. Invisible and direction-changing characters are made
   visible, so a name cannot pretend to be another one.
 

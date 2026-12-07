@@ -1,9 +1,9 @@
 package io.github.johnnycube.pock8s.data.kube
 
 import io.github.johnnycube.kubekmp.auth.http.RedirectReceiverFactory
-import io.github.johnnycube.kubekmp.client.KubeEngines
 import io.github.johnnycube.pock8s.domain.port.ClusterRepository
 import io.github.johnnycube.pock8s.domain.port.ClusterSessionFactory
+import io.github.johnnycube.pock8s.domain.port.ConnectionPool
 import io.github.johnnycube.pock8s.domain.port.ConnectionProbe
 import io.github.johnnycube.pock8s.domain.port.CredentialVault
 import io.github.johnnycube.pock8s.domain.port.IdentityConsentStore
@@ -24,10 +24,11 @@ import kotlin.time.TimeSource
  * so no type of the client library crosses the module boundary (only this module may know it).
  *
  * The engines pool one engine per TLS configuration and client identity, so every session of a cluster shares
- * connections while no two clusters share trust or a client certificate. [close] closes them at process end.
+ * connections while no two clusters share trust or a client certificate. [connectionPool] closes their connections on
+ * lock and keeps the engines usable; [close] closes them at process end.
  */
 class KubeGateway internal constructor(
-    private val engines: KubeEngines,
+    private val engines: GatewayEngines,
     ports: GatewayPorts,
     identities: ClientIdentitySource,
     receivers: RedirectReceiverFactory,
@@ -37,9 +38,9 @@ class KubeGateway internal constructor(
     timeSource: TimeSource.WithComparableMarks = TimeSource.Monotonic,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + context)
-    private val connections = Connections(engines)
+    private val connections = Connections(engines.engines)
     private val oidc = OidcRuntime(
-        engines,
+        engines.engines,
         ports.vault,
         ports.identities,
         ports.consent,
@@ -59,6 +60,9 @@ class KubeGateway internal constructor(
     val kubeconfigReader: KubeconfigReader = KubeKubeconfigReader(context)
 
     val oidcLogin: OidcLogin = oidc.login
+
+    /** Every pooled connection of the process, closed by the app lock (`LockApp`) after the sessions. */
+    val connectionPool: ConnectionPool = ConnectionPool { engines.closeAll() }
 
     suspend fun close() {
         scope.cancel()

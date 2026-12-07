@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.johnnycube.pock8s.ui.clipboard.rememberCopySensitiveText
 import io.github.johnnycube.pock8s.ui.clipboard.rememberCopyText
 
 /**
@@ -18,8 +19,10 @@ fun DetailRoute(viewModel: DetailViewModel, modifier: Modifier = Modifier, onBac
         state = state,
         onIntent = viewModel::onIntent,
         modifier = modifier,
+        // Names and `kubectl` commands are plain copies; the YAML is sensitive.
         onCopy = rememberCopyText(),
         onBack = onBack,
         onClose = onClose,
+        onCopySensitive = rememberCopySensitiveText(),
     )
 }

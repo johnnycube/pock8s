@@ -26,3 +26,12 @@
   "Login received", within the login's 5 minutes, and a login interrupted by the screen lock completes after the
   unlock. If the browser keeps loading after you sign in (Android pauses pock8s after about a minute in the
   background), returning to pock8s completes the login too. A failed login says where it stopped and what to do.
+- **The lock clears what it should.** pock8s 0.1.3 never cleared the clipboard. Copied YAML and log lines, and text
+  you select and copy yourself, are now flagged as sensitive, so on Android 13 and newer the clipboard preview hides
+  them and keyboards that honour the flag keep them out of their history. pock8s clears them from the clipboard after
+  60 seconds and when it locks, as long as the clipboard still holds them; what you copied since stays. If you are in
+  another app at that moment, pock8s clears them when you come back, also after Android ended pock8s. Names and
+  commands are copied as plain text and stay.
+- **A lock closes the connections pock8s keeps open between requests.** An idle connection to a cluster stayed open
+  for up to five minutes after a lock; now the lock closes each connection as soon as its last call ends, and pock8s
+  connects anew after the unlock.

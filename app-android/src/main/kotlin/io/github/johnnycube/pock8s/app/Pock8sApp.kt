@@ -16,6 +16,7 @@ import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import io.github.johnnycube.pock8s.app.clipboard.ProvideClipboard
 import io.github.johnnycube.pock8s.app.lock.LockGate
 import io.github.johnnycube.pock8s.data.vault.KeySecurityLevel
 import io.github.johnnycube.pock8s.domain.model.ClusterId
@@ -85,31 +86,33 @@ fun Pock8sApp(graph: AppGraph, onWindowColors: (Pock8sColors) -> Unit = {}) {
     val variant = themeVariantOf(settings.theme, isSystemInDarkTheme())
     LaunchedEffect(variant) { onWindowColors(Pock8sColors.of(variant)) }
     Pock8sTheme(variant) {
-        AdaptiveLayout {
-            val lock = graph.appLock
-            val state by lock.state.collectAsStateWithLifecycle()
-            val keyLevel by graph.credentialVault.securityLevel.collectAsStateWithLifecycle()
-            val scope = rememberCoroutineScope()
-            // The canvas and the content colour every screen expects at the root (`Themed` in ui-testing does the same).
-            // Test tags double as resource ids so the instrumented tests can tell the lock screen from the shell.
-            Surface(
-                modifier = Modifier.fillMaxSize().semantics { testTagsAsResourceId = true },
-                color = Pock8sTheme.colors.canvas,
-                contentColor = Pock8sTheme.colors.text,
-            ) {
-                LockGate(
-                    state = state,
-                    softwareKeys = keyLevel == KeySecurityLevel.SOFTWARE,
-                    onUnlock = lock::unlock,
-                    onResume = lock::unlockOnResume,
-                    onResetVault = {
-                        scope.launch {
-                            graph.credentialVault.reset()
-                            lock.unlock()
-                        }
-                    },
+        ProvideClipboard(graph.clipboard) {
+            AdaptiveLayout {
+                val lock = graph.appLock
+                val state by lock.state.collectAsStateWithLifecycle()
+                val keyLevel by graph.credentialVault.securityLevel.collectAsStateWithLifecycle()
+                val scope = rememberCoroutineScope()
+                // The canvas and the content colour every screen expects at the root (`Themed` in ui-testing does the same).
+                // Test tags double as resource ids so the instrumented tests can tell the lock screen from the shell.
+                Surface(
+                    modifier = Modifier.fillMaxSize().semantics { testTagsAsResourceId = true },
+                    color = Pock8sTheme.colors.canvas,
+                    contentColor = Pock8sTheme.colors.text,
                 ) {
-                    Box(Modifier.fillMaxSize().testTag(APP_CONTENT_TAG)) { Unlocked(graph) }
+                    LockGate(
+                        state = state,
+                        softwareKeys = keyLevel == KeySecurityLevel.SOFTWARE,
+                        onUnlock = lock::unlock,
+                        onResume = lock::unlockOnResume,
+                        onResetVault = {
+                            scope.launch {
+                                graph.credentialVault.reset()
+                                lock.unlock()
+                            }
+                        },
+                    ) {
+                        Box(Modifier.fillMaxSize().testTag(APP_CONTENT_TAG)) { Unlocked(graph) }
+                    }
                 }
             }
         }
@@ -272,6 +275,7 @@ private fun PaletteHost(palette: PaletteViewModel, request: PaletteRequest, onSh
         }
     }
     val state by palette.state.collectAsStateWithLifecycle()
+    // The palette copies `kubectl auth can-i` commands only: names, no secret.
     PaletteScreen(state, palette::onIntent, onCopy = rememberCopyText())
 }
 

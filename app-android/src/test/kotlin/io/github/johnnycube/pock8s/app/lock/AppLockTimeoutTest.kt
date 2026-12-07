@@ -13,6 +13,7 @@ import io.github.johnnycube.pock8s.domain.guard.WriteWindow
 import io.github.johnnycube.pock8s.domain.model.LockTimeout
 import io.github.johnnycube.pock8s.domain.model.VaultState
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterSessions
+import io.github.johnnycube.pock8s.domain.testing.FakeConnectionPool
 import io.github.johnnycube.pock8s.domain.testing.FakeCredentialVault
 import io.github.johnnycube.pock8s.domain.testing.TestTime
 import io.github.johnnycube.pock8s.domain.usecase.lock.LockApp
@@ -50,7 +51,7 @@ class AppLockTimeoutTest {
         val timeout = MutableStateFlow(choice)
         val lock = AppLock(
             unlockApp = UnlockApp(vault, sessions),
-            lockApp = LockApp(sessions, vault),
+            lockApp = LockApp(sessions, FakeConnectionPool(), vault),
             vaultState = vault.state,
             writeWindow = WriteWindow(time),
             timeSource = time,
@@ -85,7 +86,7 @@ class AppLockTimeoutTest {
         val time = TestTime()
         val vault = FakeCredentialVault(unlocked = false)
         val sessions = FakeClusterSessions()
-        val lock = AppLock(UnlockApp(vault, sessions), LockApp(sessions, vault), vault.state, WriteWindow(time), time, backgroundScope, {})
+        val lock = AppLock(UnlockApp(vault, sessions), LockApp(sessions, FakeConnectionPool(), vault), vault.state, WriteWindow(time), time, backgroundScope, {})
         assertEquals(60.seconds, lock.backgroundTimeout)
     }
 

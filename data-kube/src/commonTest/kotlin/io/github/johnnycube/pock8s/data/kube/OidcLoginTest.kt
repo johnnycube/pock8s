@@ -5,9 +5,7 @@ import io.github.johnnycube.kubekmp.auth.http.RedirectReceiver
 import io.github.johnnycube.kubekmp.auth.http.RedirectReceiverFactory
 import io.github.johnnycube.kubekmp.auth.http.RedirectTimeoutException
 import io.github.johnnycube.kubekmp.auth.oidc.CallbackResult
-import io.github.johnnycube.kubekmp.client.KubeEngines
 import io.github.johnnycube.kubekmp.transport.EngineFactory
-import io.github.johnnycube.kubekmp.transport.EnginePool
 import io.github.johnnycube.pock8s.domain.model.IdentityId
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.LoginStage
@@ -94,7 +92,7 @@ class OidcLoginTest {
             },
         )
         return KubeGateway(
-            engines = KubeEngines(EnginePool(EngineFactory { engine })),
+            engines = GatewayEngines(EngineFactory { engine }, plainHttp = null),
             ports = GatewayPorts(vault, FakeIdentityRepository(), FakeIdentityConsentStore(), FakeClusterRepository(), browser),
             identities = ClientIdentitySource.None,
             receivers = receivers,

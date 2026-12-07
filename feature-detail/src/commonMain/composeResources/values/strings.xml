@@ -17,6 +17,7 @@
     <string name="retry">Retry</string>
     <string name="dismiss">Dismiss</string>
     <string name="copied">Copied</string>
+    <string name="copied_sensitive">Copied. pock8s clears it from the clipboard after 60 seconds.</string>
     <string name="drill_failed">Could not open the children: %1$s</string>
     <string name="action_copy_name">Copy name</string>
     <string name="action_pods">Pods</string>

@@ -57,6 +57,12 @@ class DetailScreenshotTest {
     @Test
     fun yaml() = ScreenshotMatrix.capture("detail-yaml") { DetailFixtures.Screen(DetailFixtures.deploymentYaml(), it.size) }
 
+    /** Copied YAML may hold a secret (a ConfigMap, a pod's environment); the bar says that it leaves the clipboard again. */
+    @Test
+    fun yamlCopied() = ScreenshotMatrix.capture("detail-yaml-copied") {
+        DetailFixtures.Screen(DetailFixtures.deploymentYaml { onIntent(DetailIntent.CopiedSensitive) }, it.size)
+    }
+
     @Test
     fun largeYaml() = ScreenshotMatrix.capture("detail-yaml-large", sizes = listOf(ScreenshotSize.EXPANDED)) {
         DetailFixtures.Screen(DetailFixtures.deploymentYaml(YamlSamples.large(5_000)), it.size)

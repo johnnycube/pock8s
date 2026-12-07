@@ -248,7 +248,8 @@ The rest of the detail is the same in each of these cases.
 ## YAML viewer
 
 The YAML tab shows the object with syntax highlighting, line numbers and folding. You can search with next and
-previous match, collapse or expand everything, and copy the YAML.
+previous match, collapse or expand everything, and copy the YAML. The YAML is copied as sensitive and taken off the
+clipboard after 60 seconds, see [The clipboard](../app-lock/#the-clipboard).
 
 `managedFields` are left out. Secret values and the `last-applied-configuration` annotation are masked as `'***'`.
 

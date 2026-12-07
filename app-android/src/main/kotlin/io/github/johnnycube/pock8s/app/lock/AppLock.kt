@@ -9,6 +9,7 @@ import io.github.johnnycube.pock8s.domain.usecase.lock.LockApp
 import io.github.johnnycube.pock8s.domain.usecase.lock.UnlockApp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -17,6 +18,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.time.ComparableTimeMark
 import kotlin.time.Duration
 import kotlin.time.TimeSource
@@ -62,7 +64,9 @@ interface LockSignals {
  *   off and device lock still lock at once; the login then holds its code and exchanges it only after the unlock, and
  *   one whose five minutes run out first fails with `VaultLocked`, which the login screen shows after the unlock.
  * - On lock: the state flips synchronously, before the next frame; then write windows close, `LockApp` disposes every
- *   cluster session and wipes the vault's key material, and [onLock] clears the clipboard and pending re-auth proofs.
+ *   cluster session, closes the pooled connections and wipes the vault's key material, and [onLock] takes a sensitive
+ *   copy off the clipboard if it is still there (`SensitiveClipboard`) and revokes pending re-auth proofs. [onLock]
+ *   runs even when `LockApp` throws or the cleanup is cancelled.
  *   An unlock waits until that cleanup is done, so a lock never takes effect after the unlock that followed it.
  *
  * - A lock closes a prompt that is still open, and the lock screen prompts by itself only when [canPrompt] says the
@@ -194,8 +198,11 @@ class AppLock(
         val previous = lockCleanup
         lockCleanup = scope.launch {
             previous?.join()
-            lockApp()
-            onLock()
+            try {
+                lockApp()
+            } finally {
+                withContext(NonCancellable) { onLock() }
+            }
         }
     }
 }

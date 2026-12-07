@@ -9,10 +9,11 @@ import dev.zacsweers.metro.GraphExtension
 import dev.zacsweers.metro.Provides
 import dev.zacsweers.metro.SingleIn
 import io.github.johnnycube.pock8s.R
+import io.github.johnnycube.pock8s.app.clipboard.AndroidClipboardPort
+import io.github.johnnycube.pock8s.app.clipboard.SensitiveClipboard
 import io.github.johnnycube.pock8s.app.clusters.AndroidKubeconfigPickers
 import io.github.johnnycube.pock8s.app.clusters.CustomTabsLoginBrowser
 import io.github.johnnycube.pock8s.app.lock.AppLock
-import io.github.johnnycube.pock8s.app.lock.SensitiveClipboard
 import io.github.johnnycube.pock8s.app.lock.screenOnAndDeviceUnlocked
 import io.github.johnnycube.pock8s.app.platform.AndroidLocalNetworkAccess
 import io.github.johnnycube.pock8s.app.platform.ElapsedRealtimeTimeSource
@@ -57,6 +58,7 @@ import io.github.johnnycube.pock8s.domain.port.ClusterRepository
 import io.github.johnnycube.pock8s.domain.port.ClusterSessionFactory
 import io.github.johnnycube.pock8s.domain.port.ClusterSessions
 import io.github.johnnycube.pock8s.domain.port.ClusterSummaryStore
+import io.github.johnnycube.pock8s.domain.port.ConnectionPool
 import io.github.johnnycube.pock8s.domain.port.ConnectionProbe
 import io.github.johnnycube.pock8s.domain.port.CredentialVault
 import io.github.johnnycube.pock8s.domain.port.IdGenerator
@@ -151,6 +153,7 @@ interface AppGraph {
     val actionGuard: ActionGuard
     val writeWindow: WriteWindow
     val appLock: AppLock
+    val clipboard: SensitiveClipboard
     val credentialVault: KeystoreCredentialVault
     val reauthVerifier: KeystoreReauthVerifier
     val foregroundActivities: ForegroundActivities
@@ -525,8 +528,12 @@ interface AppGraph {
     fun provideOidcLogin(gateway: KubeGateway): OidcLogin = gateway.oidcLogin
 
     @Provides
+    fun provideConnectionPool(gateway: KubeGateway): ConnectionPool = gateway.connectionPool
+
+    @Provides
     @SingleIn(AppScope::class)
-    fun provideSensitiveClipboard(application: Application): SensitiveClipboard = SensitiveClipboard(application)
+    fun provideSensitiveClipboard(application: Application, scope: CoroutineScope): SensitiveClipboard =
+        SensitiveClipboard(AndroidClipboardPort(application), scope)
 
     @Provides
     @SingleIn(AppScope::class)
@@ -550,7 +557,7 @@ interface AppGraph {
         timeSource,
         scope,
         onLock = {
-            clipboard.clearIfOurs()
+            clipboard.onLock()
             reauth.revokeAll()
         },
         pendingLogins = pendingLogins.count,

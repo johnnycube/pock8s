@@ -28,8 +28,8 @@ resizing the window does not count as leaving.
 
 ## Choose the lock time
 
-Open [Settings](../settings/) (tap the settings button (gear) before **Manage** on Home, or type `settings` in the command palette) and
-pick a time under **App lock**. There is no "never".
+Open [Settings](../settings/) (tap the settings button (gear) before **Manage** on Home, or type `settings` in the
+command palette) and pick a time under **App lock**. There is no "never".
 
 - A shorter time is saved at once.
 - A longer time asks for your fingerprint, face unlock or screen lock first, because it leaves pock8s open longer
@@ -44,20 +44,40 @@ The lock screen shows nothing about your clusters.
 ## What a lock does
 
 Locking ends every cluster session and closes the vault. Running requests, watches and log streams are cancelled,
-and no session opens again until you unlock. A connection that is idle at that moment is not closed by the lock: it
-stays in the connection pool until it times out, after five minutes at most. After you unlock, the screens you had
-open come back by themselves; you do not need to retry.
+and no session opens again until you unlock. The lock also closes the connections that pock8s keeps open between
+requests, to your clusters and to your identity providers: each connection is closed as soon as its last call ends,
+which for your screens' requests is at once. After you unlock, pock8s connects anew, and the screens you had open come
+back by themselves; you do not need to retry.
 
-In version {{< version >}} a lock does not clear the clipboard. What you copy in pock8s, such as a name, a command or
-a log line, stays on the clipboard after the lock.
+If the lock comes while pock8s renews an OIDC login in the background, the renewal cannot be stored. With an identity
+provider that issues a new refresh token on every renewal, you then log in again after the unlock.
+
+## The clipboard
+
+pock8s copies in two ways:
+
+- **Names and commands**, such as **Copy name**, **Copy kubectl command** and **Copy check for admin**, are copied as
+  plain text and stay on the clipboard.
+- **Text that may hold a secret** is copied as sensitive: the YAML of an object (Secret values are masked there, but a
+  ConfigMap or the environment of a pod may hold a password), log lines (**Copy**, **Copy line**, **Copy JSON**), and
+  any text you select and copy yourself, for example in the line sheet or in a text field. On Android 13 and newer the
+  clipboard preview hides it, and keyboards that honour the flag keep it out of their clipboard history.
+
+pock8s clears a sensitive copy from the clipboard after 60 seconds and when it locks, but only if the clipboard still
+holds it: whatever you copied since, in pock8s or in another app, stays. Android lets an app look at the clipboard only
+while it is in front, so if you are in another app or the screen is off at that moment, pock8s clears the copy when you
+come back to it. Until then the copy stays on the clipboard; on Android 13 and newer it stays hidden from previews.
+If Android ends pock8s in the meantime, or you swipe it away, the next start clears the copy, or lets the rest of its
+60 seconds run out. After copying YAML the detail says "Copied. pock8s clears it from the clipboard after 60 seconds."
+Android 13 and newer also clear the clipboard by themselves after an hour.
 
 ## Logins and the lock
 
 An OIDC login runs in your browser, which puts pock8s in the background. While a login waits for the browser or for
 your return to pock8s, the lock time does not run, for up to the login's own 5 minutes, whichever time you chose,
-Immediately included; it counts from the end of the login. Turning the screen off or locking the device still locks pock8s at once. The login then waits: pock8s completes
-it, and stores the tokens, only after you unlock pock8s. If the 5 minutes run out first, the login screen says "The app
-locked before the login finished. Log in again."
+Immediately included; it counts from the end of the login. Turning the screen off or locking the device still locks
+pock8s at once. The login then waits: pock8s completes it, and stores the tokens, only after you unlock pock8s. If the
+5 minutes run out first, the login screen says "The app locked before the login finished. Log in again."
 
 ## When your screen lock or biometrics change
 

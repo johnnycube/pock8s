@@ -25,6 +25,7 @@ import io.github.johnnycube.pock8s.domain.model.SessionRevisions
 import io.github.johnnycube.pock8s.domain.port.ClusterSession
 import io.github.johnnycube.pock8s.domain.port.ClusterSessionFactory
 import io.github.johnnycube.pock8s.domain.port.ClusterSessions
+import io.github.johnnycube.pock8s.domain.port.ConnectionPool
 import io.github.johnnycube.pock8s.domain.port.DiscoveryPort
 import io.github.johnnycube.pock8s.domain.port.EventPort
 import io.github.johnnycube.pock8s.domain.port.ManagedClusterSession
@@ -220,6 +221,17 @@ class FakeClusterSessionFactory(private val onCreate: (FakeClusterSession) -> Un
     override suspend fun create(config: ClusterConfig): ManagedClusterSession {
         configs += config
         return FakeClusterSession(config.id).also(onCreate).also { created += it }
+    }
+}
+
+/** Counts [closeAll]; [onCloseAll] lets a test see what had happened before, such as the order of a lock's steps. */
+class FakeConnectionPool(private val onCloseAll: () -> Unit = {}) : ConnectionPool {
+    var closeAllCount = 0
+        private set
+
+    override suspend fun closeAll() {
+        onCloseAll()
+        closeAllCount++
     }
 }
 

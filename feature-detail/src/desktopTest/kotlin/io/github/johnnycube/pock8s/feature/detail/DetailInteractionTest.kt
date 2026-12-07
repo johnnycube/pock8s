@@ -260,4 +260,32 @@ class DetailInteractionTest {
         onNodeWithTag(yamlLineTag(document.lineCount - 1)).assertIsDisplayed()
         assertTrue(elapsed < CPU_BUDGET, "jumps through ${document.lineCount} lines took $elapsed of CPU")
     }
+
+    /** Names and commands are plain copies; YAML may hold a secret and takes the sensitive path (spec, "Security model"). */
+    @Test
+    fun theYamlIsCopiedAsSensitiveAndTheNameAsPlainText() = uiTest(compactLight) {
+        val plain = mutableListOf<String>()
+        val sensitive = mutableListOf<String>()
+        val intents = mutableListOf<DetailIntent>()
+        var state by mutableStateOf(DetailFixtures.deploymentYaml())
+        setContent {
+            Themed(compactLight) {
+                DetailFixtures.Screen(state, ScreenshotSize.COMPACT, onCopy = { plain += it }, onCopySensitive = { sensitive += it }) { intents += it }
+            }
+        }
+
+        onNodeWithText("Copy").performClick()
+        assertEquals(listOf(YamlSamples.deployment), sensitive)
+        assertEquals(emptyList(), plain)
+        assertEquals(listOf<DetailIntent>(DetailIntent.CopiedSensitive), intents)
+
+        state = DetailFixtures.deploymentYaml { onIntent(DetailIntent.CopiedSensitive) }
+        onNodeWithText("Copied. pock8s clears it from the clipboard after 60 seconds.").assertIsDisplayed()
+
+        state = DetailFixtures.deploymentOverview()
+        onNodeWithText("Copy name").performClick()
+        assertEquals(listOf(DetailHarness.deployment.name), plain)
+        assertEquals(1, sensitive.size)
+    }
 }
+

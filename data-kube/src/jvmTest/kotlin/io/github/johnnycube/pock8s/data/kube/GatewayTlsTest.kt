@@ -1,5 +1,8 @@
 package io.github.johnnycube.pock8s.data.kube
 
+import io.github.johnnycube.kubekmp.auth.http.LoopbackRedirectReceiver
+import io.github.johnnycube.kubekmp.transport.EngineFactory
+import io.github.johnnycube.kubekmp.transport.OkHttpEngineFactory
 import io.github.johnnycube.pock8s.domain.model.AuthRef
 import io.github.johnnycube.pock8s.domain.model.CaFingerprint
 import io.github.johnnycube.pock8s.domain.model.ClusterConfig
@@ -24,14 +27,22 @@ import io.github.johnnycube.pock8s.domain.testing.FakeIdentityConsentStore
 import io.github.johnnycube.pock8s.domain.testing.FakeIdentityRepository
 import io.github.johnnycube.pock8s.domain.testing.FakeLoginBrowser
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
+import io.ktor.client.engine.HttpClientEngine
+import io.ktor.client.engine.okhttp.OkHttpEngine
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import okhttp3.tls.HandshakeCertificates
 import okhttp3.tls.HeldCertificate
 import java.net.InetAddress
 import java.security.MessageDigest
+import java.util.concurrent.TimeUnit
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -40,6 +51,8 @@ import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
 private const val VERSION = """{"major":"1","minor":"33","gitVersion":"v1.33.4+k3s1"}"""
@@ -254,4 +267,95 @@ class GatewayTlsTest {
         assertEquals(KubeFailure.LoginFailed(LoginStage.PROVIDER), failure)
         assertEquals(emptyList(), browser.opened)
     }
+
+    private fun tokenCluster(server: MockWebServer): ClusterConfig {
+        val ref = VaultRef.forCluster(Fixtures.cluster().id, VaultRef.Purpose.TOKEN)
+        vault.entries[ref] = VaultSecret.BearerToken(SecretValue("token-from-vault"))
+        return Fixtures.cluster(endpoint = pinned(server), auth = AuthRef.Token(ref))
+    }
+
+    private suspend fun askOnce(cluster: ClusterConfig) {
+        val session = gateway.sessionFactory.create(cluster)
+        try {
+            assertTrue(session.access.canI("team-a", AccessQuery("list", "", "pods")))
+        } finally {
+            session.close()
+        }
+    }
+
+    /** What the lock has to undo: a closed session leaves its TLS connection in the pool for the cluster's next session. */
+    @Test
+    fun withoutALockTheNextSessionReusesThePooledConnection() = runBlocking<Unit> {
+        val server = server()
+        repeat(2) { server.answer(ALLOWED) }
+        val cluster = tokenCluster(server)
+        askOnce(cluster)
+        askOnce(cluster)
+        assertEquals(listOf(0, 0), List(2) { server.takeRequest().connectionIndex })
+    }
+
+    @Test
+    fun aLockClosesThePooledConnectionsSoTheNextSessionOpensANewOne() = runBlocking<Unit> {
+        val server = server()
+        repeat(2) { server.answer(ALLOWED) }
+        val cluster = tokenCluster(server)
+        askOnce(cluster)
+        gateway.connectionPool.closeAll()
+        askOnce(cluster)
+        assertEquals(listOf(0, 1), List(2) { server.takeRequest().connectionIndex })
+    }
+
+    /**
+     * The eviction above, followed to the socket: the engine the lock closed drops its connection once its last call has
+     * ended, here at once. Read through OkHttp's pool, which the engine shares with every client it builds.
+     */
+    @Test
+    fun theConnectionOfAClosedEngineReallyCloses() = runBlocking<Unit> {
+        val created = mutableListOf<HttpClientEngine>()
+        val engines = GatewayEngines(EngineFactory { spec -> OkHttpEngineFactory().create(spec).also { created += it } }, plainHttp = null)
+        val own = KubeGateway(
+            engines = engines,
+            ports = GatewayPorts(vault, identities, consent, clusters, browser),
+            identities = ClientIdentitySource.None,
+            receivers = LoopbackRedirectReceiver.factory(timeout = OidcRuntime.LOGIN_TIMEOUT),
+            clock = Clock.System,
+            context = Dispatchers.Default,
+        )
+        try {
+            val server = server()
+            server.answer(ALLOWED)
+            val cluster = tokenCluster(server)
+            val session = own.sessionFactory.create(cluster)
+            assertTrue(session.access.canI("team-a", AccessQuery("list", "", "pods")))
+            session.close()
+            val pool = (created.single() as OkHttpEngine).config.preconfigured!!.connectionPool
+            assertEquals(1, pool.connectionCount(), "the closed session left its connection in the pool")
+
+            own.connectionPool.closeAll()
+
+            withTimeout(5.seconds) { while (pool.connectionCount() > 0) delay(20) }
+        } finally {
+            own.close()
+        }
+    }
+
+    /**
+     * Characterisation, not a test of this change: a call in flight at the lock ends with the session (the library's
+     * client cancels it on close), it does not wait for the server's answer.
+     */
+    @Test
+    fun aCallInFlightEndsWhenTheLockClosesItsSession() = runBlocking<Unit> {
+        val server = server()
+        server.enqueue(
+            MockResponse.Builder().body(VERSION).addHeader("Content-Type", "application/json").headersDelay(30, TimeUnit.SECONDS).build(),
+        )
+        val session = gateway.sessionFactory.create(tokenCluster(server))
+        val call = async(Dispatchers.IO) { session.summary.serverVersion() }
+        withContext(Dispatchers.IO) { server.takeRequest() }
+        session.close()
+        gateway.connectionPool.closeAll()
+        val result = withTimeout(5.seconds) { call.await() }
+        assertIs<Outcome.Failure>(result)
+    }
 }
+

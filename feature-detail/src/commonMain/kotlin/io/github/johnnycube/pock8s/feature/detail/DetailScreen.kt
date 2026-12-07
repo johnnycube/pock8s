@@ -104,6 +104,7 @@ import io.github.johnnycube.pock8s.feature.detail.generated.container_not_ready
 import io.github.johnnycube.pock8s.feature.detail.generated.container_ready
 import io.github.johnnycube.pock8s.feature.detail.generated.container_restarts
 import io.github.johnnycube.pock8s.feature.detail.generated.copied
+import io.github.johnnycube.pock8s.feature.detail.generated.copied_sensitive
 import io.github.johnnycube.pock8s.feature.detail.generated.deleted_banner
 import io.github.johnnycube.pock8s.feature.detail.generated.deleted_gone
 import io.github.johnnycube.pock8s.feature.detail.generated.dismiss
@@ -231,6 +232,7 @@ fun DetailScreen(
     onBack: (() -> Unit)? = null,
     onClose: (() -> Unit)? = null,
     view: DetailViewState = rememberDetailViewState(),
+    onCopySensitive: (String) -> Unit = {},
 ) {
     // Esc closes an open description before the shell takes it for Back. Keys arrive here while the focus is inside the
     // detail, which it is after a row was described; the platform's back gesture is the app's to route.
@@ -252,7 +254,7 @@ fun DetailScreen(
                 .focusGroup(),
         ) {
             CompositionLocalProvider(LocalFieldOrigin provides origin) {
-                DetailContent(state, onIntent, onCopy, onBack, onClose, view)
+                DetailContent(state, onIntent, onCopy, onCopySensitive, onBack, onClose, view)
             }
         }
         state.field?.let { FieldDescriptionSheet(it, state.ref, onIntent) }
@@ -285,6 +287,7 @@ private fun DetailContent(
     state: DetailState,
     onIntent: (DetailIntent) -> Unit,
     onCopy: (String) -> Unit,
+    onCopySensitive: (String) -> Unit,
     onBack: (() -> Unit)?,
     onClose: (() -> Unit)?,
     view: DetailViewState,
@@ -332,7 +335,7 @@ private fun DetailContent(
                 state.tab == DetailTab.OVERVIEW -> Overview(state, overview, layout, onIntent, onCopy, view)
                 state.tab == DetailTab.CONTAINERS -> ContainersTab(state.containers, state.actions.logs, onIntent)
                 state.tab == DetailTab.EVENTS -> EventsTab(state.events, state.now, shown, description.orEmpty())
-                state.tab == DetailTab.YAML -> YamlTab(state.yaml, onIntent, onCopy, view.yaml, shown, description.orEmpty())
+                state.tab == DetailTab.YAML -> YamlTab(state.yaml, onIntent, onCopySensitive, view.yaml, shown, description.orEmpty())
             }
         }
         state.message?.let { MessageBar(it, onIntent) }
@@ -1026,6 +1029,7 @@ private fun EventGroupRow(group: EventGroupModel, now: Instant) {
 private fun YamlTab(
     state: YamlTabState,
     onIntent: (DetailIntent) -> Unit,
+    /** YAML is copied as sensitive: Secret data is masked, but a ConfigMap or a pod's environment may hold a password. */
     onCopy: (String) -> Unit,
     view: YamlViewerState,
     shown: Boolean,
@@ -1048,7 +1052,7 @@ private fun YamlTab(
             document = state.document,
             onCopy = {
                 onCopy(state.text)
-                onIntent(DetailIntent.Copied)
+                onIntent(DetailIntent.CopiedSensitive)
             },
             state = view,
         )
@@ -1059,6 +1063,7 @@ private fun YamlTab(
 private fun MessageBar(message: DetailMessage, onIntent: (DetailIntent) -> Unit) {
     val text = when (message) {
         DetailMessage.Copied -> stringResource(Res.string.copied)
+        DetailMessage.CopiedSensitive -> stringResource(Res.string.copied_sensitive)
         is DetailMessage.DrillFailed -> stringResource(Res.string.drill_failed, failureText(message.failure))
     }
     Surface(color = Pock8sTheme.colors.raised, modifier = Modifier.fillMaxWidth().widthIn(max = 600.dp)) {

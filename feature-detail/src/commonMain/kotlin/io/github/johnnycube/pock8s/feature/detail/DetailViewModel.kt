@@ -257,6 +257,7 @@ class DetailViewModel(
             DetailIntent.Drill -> drill()
             is DetailIntent.OpenLogs -> LogTarget.of(ref, intent.container)?.let { navigator.drill(Route.Logs(args.cluster, it)) }
             DetailIntent.Copied -> message.value = DetailMessage.Copied
+            DetailIntent.CopiedSensitive -> message.value = DetailMessage.CopiedSensitive
             DetailIntent.ReloadYaml -> loadYaml()
             DetailIntent.Retry -> retries.update { it + 1 }
             DetailIntent.Resolve -> (state.value.phase as? DetailPhase.Failed)?.let { resolve(it.failure) }

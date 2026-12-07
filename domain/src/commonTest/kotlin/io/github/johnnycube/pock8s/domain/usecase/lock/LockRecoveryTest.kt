@@ -11,6 +11,7 @@ import io.github.johnnycube.pock8s.domain.model.ProbeResult
 import io.github.johnnycube.pock8s.domain.session.DefaultClusterSessions
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterRepository
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterSessionFactory
+import io.github.johnnycube.pock8s.domain.testing.FakeConnectionPool
 import io.github.johnnycube.pock8s.domain.testing.FakeConnectionProbe
 import io.github.johnnycube.pock8s.domain.testing.FakeCredentialVault
 import io.github.johnnycube.pock8s.domain.testing.FakeIdentityConsentStore
@@ -51,7 +52,7 @@ class LockRecoveryTest {
         time,
         CheckLocalNetwork(FakeLocalNetworkAccess()),
     )
-    private val lockApp = LockApp(sessions, vault)
+    private val lockApp = LockApp(sessions, FakeConnectionPool(), vault)
     private val unlockApp = UnlockApp(vault, sessions)
     private val pods = ObserveResourceList(sessions, time)(cluster.id, ListQuery(GroupKind.POD, shop))
 
