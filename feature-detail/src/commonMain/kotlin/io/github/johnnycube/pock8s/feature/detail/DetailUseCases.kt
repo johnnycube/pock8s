@@ -6,6 +6,7 @@ import io.github.johnnycube.pock8s.domain.usecase.access.ObserveAccessChanges
 import io.github.johnnycube.pock8s.domain.usecase.browse.ResolveDrill
 import io.github.johnnycube.pock8s.domain.usecase.browse.SwitchNamespace
 import io.github.johnnycube.pock8s.domain.usecase.cluster.RequestLocalNetworkAccess
+import io.github.johnnycube.pock8s.domain.usecase.resource.DescribeField
 import io.github.johnnycube.pock8s.domain.usecase.resource.GetObjectYaml
 import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveEvents
 import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveKinds
@@ -34,6 +35,7 @@ class DetailUseCases(
     val requestLocalNetworkAccess: RequestLocalNetworkAccess,
     val checkAccess: CheckAccess,
     val observeAccessChanges: ObserveAccessChanges,
+    val describeField: DescribeField,
 ) {
     fun viewModel(
         args: DetailArgs,
@@ -46,6 +48,6 @@ class DetailUseCases(
         scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
     ): DetailViewModel = DetailViewModel(
         args, observeObject, observeEvents, getObjectYaml, observeKinds, resolveDrill, switchNamespace, requestLocalNetworkAccess,
-        navigator, access, observeAccessChanges(args.cluster), savedState, clock, ages, computation, scope,
+        describeField, navigator, access, observeAccessChanges(args.cluster), savedState, clock, ages, computation, scope,
     )
 }

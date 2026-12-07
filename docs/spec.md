@@ -176,7 +176,7 @@ The palette completes the word at the caret by its place in the grammar. Touch a
 - A compact one-line density is a setting.
 - Columns come from the server-side Table data. Descriptors can override placement.
 - Quick filter chips sit under the header: Failing, Warnings, and every active label or text filter as a removable chip.
-- Labels are tappable everywhere and filter the current list.
+- Labels are tappable everywhere and filter the current list. In an object's detail, where there is no current list, a tap on a label opens the list of the object's kind in its namespace filtered by `-l key=value`; the label's description is a long-press, right click, `d` or the named action away (decided 7 December 2026, to be reviewed).
 - Lists update live. Row keys are stable, and reordering waits while a finger is on the list.
 - Every list state is distinct: syncing, empty, filtered empty, forbidden, unreachable. An empty list never stands in for another state.
 - All lists are virtualised and paged.
@@ -306,7 +306,7 @@ Tablets are a first-class target of version 1. A stretched phone layout counts a
 - Extra width is used for more information, never for bigger elements. Tables show their lower priority columns. Sheets, forms and text keep a maximum width.
 - Keyboard and pointer are first class: the k9s keys, right click for the action menu, hover for full values.
 - Rotation, resizing and multi-window never lose state. Scroll position, selection, filters, palette input and running sessions survive.
-- Touch targets stay at 48dp at every size.
+- Touch targets stay at 48dp at every size. Deliberate exception: the dense data rows of the detail (the spec and status tree, the metadata, label and annotation rows, finalizers) are at least 24dp high by padding, the WCAG 2.2 AA minimum, so that a tree stays readable on a phone; the UX review before 1.0 judges this exception (decided 7 December 2026, to be reviewed).
 - Every screen has screenshot tests at compact, medium and expanded width, in light and dark. A UI task is not done without them.
 
 ### Anti-patterns the design rules out
@@ -418,7 +418,7 @@ The library is a pure Kotlin Multiplatform Kubernetes client on Ktor under Apach
 - **Dynamic first.** Every object is a `KubeObject` over a JSON tree with typed accessors for metadata, owner references and conditions. Typed models for core kinds are generated from OpenAPI later and stay optional.
 - **Discovery driven.** The client reads aggregated discovery, falls back to legacy discovery, and caches by ETag. Kinds, short names, verbs and scope come from the server, never from a hard-coded list.
 - **Server-side tables.** Lists can be requested in the Table format of `meta.k8s.io/v1`. The server then returns the same columns as `kubectl get`, including printer columns of CRDs.
-- **OpenAPI v3 on demand.** Schemas are fetched per group version when a detail view or editor needs them, and cached by hash.
+- **OpenAPI v3 on demand.** Schemas are fetched per group version when a detail view or editor needs them, and cached by hash; a document the index lists without a hash is trusted for 60 seconds, as long as the index itself. The detail asks only when the user opens a field's description; opening a detail fetches no schema.
 - **Watches done properly.** List then watch with resource versions, bookmarks, paging with continue tokens, recovery from `410 Gone`, backoff with jitter. An informer-style store exposes a `Flow` of consistent snapshots.
 - **All write paths.** Create, update, delete with propagation policy, JSON patch, merge patch, strategic merge patch, server-side apply with field manager and dry run.
 - **Subresources.** Scale, status, log, exec, attach, port-forward, eviction, ephemeral containers, token request, proxy.
@@ -524,6 +524,12 @@ Every kind the cluster serves is usable without any extension, and a descriptor 
 
 - List columns from the server-side Table format, so CRD printer columns appear without configuration.
 - Detail view built from the OpenAPI schema: spec and status as a foldable tree with field descriptions.
+  - Descriptions are never inline. A tap on a value or on an empty map or list, or a long-press, right click, `d` or the named screen reader action "Describe" on any row (a row that folds keeps its tap for folding, a label row its tap for filtering), opens a sheet inside the detail: path, type, what the schema states (format, allowed values, default, required, list and map hints, `self == oldSelf` immutability, int-or-string, unknown fields kept, embedded objects), then the description as plain untrusted text, and a step to the parent field up to the kind. Back and Esc close it first. The sheet takes the focus when it opens; what is behind it is neither traversed by the keyboard nor read by a screen reader while it is open, and the row it was opened from gets the focus back when it closes. The sheet never shows the value, so masked values stay masked.
+  - An entry of a map or an item of a list without a description of its own shows the map's or list's, labelled as such. A field with its own description that refers to a named type also shows the type's description under "About <type>", as `kubectl explain` prints both. A default that is only the zero value (`""`, `0`, `{}`, `[]`, `false`) of a required field is not shown.
+  - Descriptions are reflowed for a narrow screen: single line breaks inside a paragraph are joined and runs of spaces collapse; blank-line paragraph breaks, list items (`- `, `* `, `1. `) and blocks indented after a blank line are kept as written.
+  - The domain caps what a schema can make the app hold: a description at 16,385 characters, a type, format, default or allowed value at 1,025, one more than the sheet draws, so it can say it cut (decided 7 December 2026, to be reviewed).
+  - The kind is described in the version the session shows its objects in (discovery's preferred version). `$ref` and a single-ref `allOf` are followed, the field's own description wins over its type's, lists and maps are walked through `items` and `additionalProperties`, and a recursive schema costs only the path's length.
+  - A field the schema does not name, a kind without a published schema (an aggregated API), a cluster without `/openapi/v3`, a forbidden schema URL and a schema document over 8 MiB, which is not parsed, are each said in the sheet (the size cap decided 7 December 2026, to be reviewed); the rest of the detail is unchanged. Only `components.schemas` of a document is stored. The YAML viewer shows no descriptions yet.
 - Conventions the app understands everywhere: `status.conditions`, `observedGeneration`, owner references, finalizers, labels, annotations, managed fields hidden by default.
 - Events, YAML, edit, delete and relations to owners and owned objects.
 - Short names and categories from discovery feed the command palette, so `hr`, `ks` or `cnp` work as in kubectl.

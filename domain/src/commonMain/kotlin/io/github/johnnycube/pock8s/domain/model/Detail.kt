@@ -160,22 +160,3 @@ object SecretMasking {
     private const val MANAGED_FIELDS = "managedFields"
     private const val ANNOTATIONS = "annotations"
 }
-
-/**
- * OpenAPI v3 schema of a kind, reduced to what the detail tree shows: field descriptions and types. The adapter
- * resolves `$ref`s and caps depth.
- */
-data class FieldSchema(
-    val type: String? = null,
-    val description: String? = null,
-    val properties: Map<String, FieldSchema> = emptyMap(),
-    val items: FieldSchema? = null,
-    val required: Set<String> = emptySet(),
-) {
-    /** Follows object properties and array items, so a path through the detail tree finds its description. */
-    fun at(path: List<String>): FieldSchema? {
-        var schema: FieldSchema = this
-        for (step in path) schema = schema.properties[step] ?: schema.items?.properties?.get(step) ?: return null
-        return schema
-    }
-}

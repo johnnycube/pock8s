@@ -21,6 +21,11 @@ pock8s collects nothing about you and sends nothing to the project.
   filters, and a log of security events such as imports, removals and pinned CAs.
 - **Cluster data** (lists, objects, YAML, events, logs) is held in memory while you look at it and is not written to
   disk.
+- **What a cluster's API looks like** is kept in the same encrypted database, so it is not downloaded every time:
+  the list of kinds the cluster serves, and the schemas of the API groups in which you opened a field description.
+  This describes kinds and fields, CRDs included, and holds no object and no Secret. It is only a copy: beyond a
+  fixed size the app drops what was used least and downloads it again when it is needed, and removing a cluster
+  deletes it.
 - Android backup and device transfer are off, so none of this goes into a cloud backup.
 
 Removing a cluster deletes its settings and its credentials from the device. Uninstalling the app deletes

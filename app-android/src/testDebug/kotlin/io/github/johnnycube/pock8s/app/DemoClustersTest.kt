@@ -3,6 +3,7 @@ package io.github.johnnycube.pock8s.app
 import io.github.johnnycube.pock8s.domain.model.ClusterSelection
 import io.github.johnnycube.pock8s.domain.model.DiscoveryState
 import io.github.johnnycube.pock8s.domain.model.EventsState
+import io.github.johnnycube.pock8s.domain.model.FieldLookup
 import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.ListState
 import io.github.johnnycube.pock8s.domain.model.LogEntry
@@ -33,6 +34,7 @@ import io.github.johnnycube.pock8s.domain.testing.FakeLocalNetworkAccess
 import io.github.johnnycube.pock8s.domain.testing.FakeNavigationStateStore
 import io.github.johnnycube.pock8s.domain.testing.FakeSecurityLog
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
+import io.github.johnnycube.pock8s.domain.testing.SchemaFixtures
 import io.github.johnnycube.pock8s.domain.testing.TestTime
 import io.github.johnnycube.pock8s.domain.usecase.cluster.CheckLocalNetwork
 import io.github.johnnycube.pock8s.domain.usecase.logs.FollowLogs
@@ -107,6 +109,16 @@ class DemoClustersTest {
         val crashing = pods.single { it.health.state == HealthState.FAILED }.ref
         val crashEvents = assertIs<EventsState.Ready>(session.events.watch(NamespaceScope.Named("payments"), crashing).first()).events
         assertTrue(crashEvents.any { it.reason == "BackOff" })
+    }
+
+    @Test
+    fun `a demo object's fields have the descriptions of a real server's schema`() = runTest {
+        val session = DemoClusters.session(DemoClusters.lab.id)
+        val image = session.schema.field(GroupKind.POD, SchemaFixtures.path("spec.containers[].image"))
+        val described = assertIs<FieldLookup.Described>(assertIs<Outcome.Success<FieldLookup>>(image).value).description
+        assertTrue(described.description.orEmpty().startsWith("Container image name."))
+        val replicas = session.schema.field(GroupKind.DEPLOYMENT, SchemaFixtures.path("spec.replicas"))
+        assertIs<FieldLookup.Described>(assertIs<Outcome.Success<FieldLookup>>(replicas).value)
     }
 
     @Test

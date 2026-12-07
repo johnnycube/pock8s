@@ -1,10 +1,16 @@
 package io.github.johnnycube.pock8s.feature.detail
 
 import io.github.johnnycube.pock8s.domain.model.DetailTab
+import io.github.johnnycube.pock8s.domain.model.KubeFailure
+import io.github.johnnycube.pock8s.domain.model.SchemaUnavailable
 import io.github.johnnycube.pock8s.domain.testing.AccessRoles
+import io.github.johnnycube.pock8s.domain.testing.FakeSchemaPort
+import io.github.johnnycube.pock8s.domain.testing.Fixtures
+import io.github.johnnycube.pock8s.domain.testing.SchemaFixtures
 import io.github.johnnycube.pock8s.feature.detail.yaml.YamlSamples
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotMatrix
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotSize
+import kotlinx.coroutines.CompletableDeferred
 import kotlin.test.Test
 
 /** The detail's tabs and states at compact, medium and expanded width in light and dark (CONTRIBUTING.md, testing rules). */
@@ -92,5 +98,81 @@ class DetailScreenshotTest {
     @Test
     fun deleted() = ScreenshotMatrix.capture("detail-deleted", sizes = listOf(ScreenshotSize.COMPACT, ScreenshotSize.EXPANDED)) {
         DetailFixtures.Screen(DetailFixtures.deleted(), it.size)
+    }
+
+    /**
+     * Field descriptions (backlog M3-5): the sheet over the overview, from the bottom on a narrow detail and as a
+     * dialog on a wide one. A simple field first.
+     */
+    @Test
+    fun fieldDescription() = ScreenshotMatrix.capture("detail-field") {
+        DetailFixtures.Screen(DetailFixtures.fieldOfDeployment("spec.replicas"), it.size)
+    }
+
+    /** A real long description with allowed values and a default, folded with "Show all". */
+    @Test
+    fun fieldDescriptionLongWithAllowedValuesAndDefault() = ScreenshotMatrix.capture("detail-field-long") {
+        DetailFixtures.Screen(DetailFixtures.fieldLong(), it.size)
+    }
+
+    /** A label has no text of its own; the map of labels says what it is, under the map's name. */
+    @Test
+    fun fieldOfAMapEntry() = ScreenshotMatrix.capture("detail-field-entry") {
+        DetailFixtures.Screen(DetailFixtures.fieldOfDeployment("metadata.labels.team"), it.size)
+    }
+
+    /** A field of a named type: its own text, then the type's under "About", as kubectl explain prints them. */
+    @Test
+    fun fieldOfANamedType() = ScreenshotMatrix.capture("detail-field-type") {
+        DetailFixtures.Screen(DetailFixtures.fieldOfDeployment("spec.template"), it.size)
+    }
+
+    @Test
+    fun fieldNotInTheSchema() = ScreenshotMatrix.capture("detail-field-not-in-schema") {
+        DetailFixtures.Screen(DetailFixtures.fieldNotInSchema(), it.size)
+    }
+
+    /** No schema to read: the sheet says why, the detail under it is as it always was. */
+    @Test
+    fun fieldOnAClusterWithoutOpenApiV3() = ScreenshotMatrix.capture("detail-field-no-openapi") {
+        DetailFixtures.Screen(DetailFixtures.fieldOfDeployment("spec.replicas") { unavailable = SchemaUnavailable.NoOpenApiV3 }, it.size)
+    }
+
+    @Test
+    fun fieldWhenTheSchemasAreForbidden() = ScreenshotMatrix.capture("detail-field-forbidden") {
+        val forbidden = SchemaUnavailable.Forbidden("/openapi/v3/apis/apps/v1")
+        DetailFixtures.Screen(DetailFixtures.fieldOfDeployment("spec.replicas") { unavailable = forbidden }, it.size)
+    }
+
+    /** A CRD's description written to deceive stays text, its tricks escaped, below everything the app says. */
+    @Test
+    fun fieldWithAHostileDescription() = ScreenshotMatrix.capture("detail-field-hostile") {
+        DetailFixtures.Screen(DetailFixtures.fieldHostile(), it.size)
+    }
+
+    @Test
+    fun fieldWhenTheRequestFailed() = ScreenshotMatrix.capture("detail-field-failed") {
+        DetailFixtures.Screen(DetailFixtures.fieldOfDeployment("spec.replicas") { failure = KubeFailure.Timeout }, it.size)
+    }
+
+    /** The schema is on its way: the sheet is open at once with the path, and says it is reading. */
+    @Test
+    fun fieldWhileTheSchemaLoads() = ScreenshotMatrix.capture("detail-field-loading") {
+        DetailFixtures.Screen(DetailFixtures.fieldOfDeployment("spec.replicas") { gate = CompletableDeferred() }, it.size)
+    }
+
+    /** An aggregated API serves its kinds without publishing their schema. */
+    @Test
+    fun fieldOfAKindWithoutASchema() = ScreenshotMatrix.capture("detail-field-not-published") {
+        val schema: FakeSchemaPort.() -> Unit = { unavailable = SchemaUnavailable.NotPublished(Fixtures.widgets.gvk) }
+        val state = DetailFixtures.field(DetailHarness.widget, Fixtures.widgetDetail(), SchemaFixtures.path("spec.size"), schema)
+        DetailFixtures.Screen(state, it.size)
+    }
+
+    /** A schema document larger than the app reads is not parsed, and the sheet says so with both sizes. */
+    @Test
+    fun fieldWhenTheSchemaIsTooLarge() = ScreenshotMatrix.capture("detail-field-too-large", sizes = listOf(ScreenshotSize.COMPACT)) {
+        val tooLarge = SchemaUnavailable.TooLarge("/openapi/v3/apis/apps/v1", 9_437_184, 8_388_608)
+        DetailFixtures.Screen(DetailFixtures.fieldOfDeployment("spec.replicas") { unavailable = tooLarge }, it.size)
     }
 }

@@ -25,6 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.isTraversalGroup
@@ -97,6 +98,8 @@ fun Overlay(
             Modifier
                 .fillMaxSize()
                 .background(colors.scrim)
+                // A tap outside dismisses; the keyboard has Esc and the close button, so Tab does not stop on the dim.
+                .focusProperties { canFocus = false }
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDismiss)
                 .clearAndSetSemantics {},
         )

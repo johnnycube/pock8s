@@ -136,22 +136,4 @@ class BrowseModelTest {
         assertEquals(setOf(SecretMasking.LAST_APPLIED), policy.maskedAnnotations)
         assertEquals(setOf("data", "stringData"), SecretMasking.policyFor(GroupKind.SECRET).maskedFields)
     }
-
-    @Test
-    fun schemaFindsDescriptionsThroughArrays() {
-        val schema = FieldSchema(
-            properties = mapOf(
-                "spec" to FieldSchema(
-                    properties = mapOf(
-                        "containers" to FieldSchema(
-                            type = "array",
-                            items = FieldSchema(properties = mapOf("image" to FieldSchema(description = "Image"))),
-                        ),
-                    ),
-                ),
-            ),
-        )
-        assertEquals("Image", schema.at(listOf("spec", "containers", "image"))?.description)
-        assertNull(schema.at(listOf("spec", "nope")))
-    }
 }

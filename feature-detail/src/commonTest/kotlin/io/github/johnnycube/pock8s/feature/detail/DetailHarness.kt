@@ -25,6 +25,7 @@ import io.github.johnnycube.pock8s.domain.usecase.access.ObserveAccessChanges
 import io.github.johnnycube.pock8s.domain.usecase.browse.ResolveDrill
 import io.github.johnnycube.pock8s.domain.usecase.browse.SwitchNamespace
 import io.github.johnnycube.pock8s.domain.usecase.cluster.RequestLocalNetworkAccess
+import io.github.johnnycube.pock8s.domain.usecase.resource.DescribeField
 import io.github.johnnycube.pock8s.domain.usecase.resource.GetObjectYaml
 import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveEvents
 import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveKinds
@@ -95,6 +96,7 @@ class DetailHarness(val time: TestTime = TestTime()) {
         requestLocalNetworkAccess = RequestLocalNetworkAccess(localNetwork, sessions, clusters),
         checkAccess = CheckAccess(sessions),
         observeAccessChanges = ObserveAccessChanges(sessions),
+        describeField = DescribeField(sessions),
     ).let { useCases ->
         val ages = flowOf(time.now())
         // Without an answer of its own the detail asks the session's permission cache, as the app does.

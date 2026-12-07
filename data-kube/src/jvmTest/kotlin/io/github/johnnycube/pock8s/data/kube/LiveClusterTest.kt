@@ -11,8 +11,12 @@ import io.github.johnnycube.kubekmp.transport.JvmClientIdentity
 import io.github.johnnycube.kubekmp.transport.NoCredentialSource
 import io.github.johnnycube.pock8s.domain.model.AuthRef
 import io.github.johnnycube.pock8s.domain.model.ClusterConfig
+import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.ContextPreview
 import io.github.johnnycube.pock8s.domain.model.Endpoint
+import io.github.johnnycube.pock8s.domain.model.FieldDescription
+import io.github.johnnycube.pock8s.domain.model.FieldLookup
+import io.github.johnnycube.pock8s.domain.model.FieldPosition
 import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.GroupVersionKind
 import io.github.johnnycube.pock8s.domain.model.ImportIssue
@@ -29,6 +33,7 @@ import io.github.johnnycube.pock8s.domain.model.TlsMode
 import io.github.johnnycube.pock8s.domain.model.TrustRoots
 import io.github.johnnycube.pock8s.domain.model.VaultRef
 import io.github.johnnycube.pock8s.domain.model.VaultSecret
+import io.github.johnnycube.pock8s.domain.port.ManagedClusterSession
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterRepository
 import io.github.johnnycube.pock8s.domain.testing.FakeCredentialVault
 import io.github.johnnycube.pock8s.domain.testing.FakeIdentityConsentStore
@@ -39,9 +44,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
@@ -54,7 +61,9 @@ import javax.net.ssl.X509KeyManager
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
@@ -65,14 +74,17 @@ import kotlin.time.Duration.Companion.seconds
  * pointed at by mistake cannot reach another cluster.
  *
  * Covers the import of k3d's kubeconfig, trust on first use, a client certificate session and a token session (a
- * service account with the `view` role, created and removed here), a pod list and a change seen by a live list.
+ * service account with the `view` role, created and removed here), a pod list and a change seen by a live list, and
+ * field descriptions from the server's OpenAPI v3 schemas for a Deployment and for a CRD with two versions
+ * (`openapi/gadget-crd.json`, installed and removed here, beside a namespace named by `POCK8S_IT_NAMESPACE_PREFIX`).
  */
 class LiveClusterTest {
     private val path = System.getenv("POCK8S_IT_KUBECONFIG").orEmpty()
     private val vault = FakeCredentialVault()
     private var keyManager: X509KeyManager? = null
+    private val documents = StoredDocuments()
     private val gateway = KubeGateway.create(
-        GatewayPorts(vault, FakeIdentityRepository(), FakeIdentityConsentStore(), FakeClusterRepository(), FakeLoginBrowser()),
+        GatewayPorts(vault, FakeIdentityRepository(), FakeIdentityConsentStore(), FakeClusterRepository(), FakeLoginBrowser(), documents),
         clientKeys = { _ -> keyManager?.let { Outcome.Success(ClientKeyManager("pock8s-it", it)) } ?: Outcome.Failure(MISSING) },
     )
 
@@ -183,6 +195,140 @@ class LiveClusterTest {
         }
     }
 
+    /**
+     * What a user sees in the detail's description sheet, against the real server: a Deployment's fields through
+     * references and list items, a map entry, ObjectMeta, and a CRD's fields in the version the session shows, with
+     * what its schema states. Only the schemas of a document are stored.
+     */
+    @Test
+    fun describesFieldsOfADeploymentAndOfACrdItInstalls() = runBlocking<Unit> {
+        val context = context(kubeconfig())
+        val identity = keyManagerOf(assertIs<ImportedCredential.ClientCertificate>(context.credential))
+        keyManager = identity
+        val endpoint = pinnedEndpoint(context)
+        val engines = KubeEngines.platformDefault()
+        val admin = Connections(engines).client(
+            endpoint,
+            NoCredentialSource,
+            identity = object : JvmClientIdentity {
+                override val id: String = "pock8s-it-admin"
+
+                override fun keyManager(): X509KeyManager = identity
+            },
+            pin = endpoint.pin?.let { setOf(Connections.fingerprint(it)) },
+        )
+        val namespace = System.getenv("POCK8S_IT_NAMESPACE_PREFIX").orEmpty().ifBlank { "pock8s-it-" } + "schemas"
+        val ref = VaultRef.forCluster(Fixtures.cluster(id = "it").id, VaultRef.Purpose.CLIENT_CERTIFICATE)
+        val config = cluster(endpoint, AuthRef.ClientCertificate(ref))
+        try {
+            ignoreConflict { admin.create(NAMESPACES.clusterWide(), namespaceObject(namespace)) }
+            val crd = Json.parseToJsonElement(OpenApiFixtures.text("gadget-crd.json")).jsonObject
+            ignoreConflict { admin.create(CRDS.clusterWide(), KubeObject(crd)) }
+            ignoreConflict { admin.create(DEPLOYMENTS.inNamespace(namespace), deployment(namespace)) }
+
+            val session = gateway.sessionFactory.create(config)
+            try {
+                val image = session.described(DEPLOYMENT_KIND, "spec.template.spec.containers[].image")
+                assertEquals("v1", image.gvk.version)
+                assertEquals("string", image.type)
+                assertTrue(image.description.orEmpty().startsWith("Container image name."), image.description)
+                val replicas = session.described(DEPLOYMENT_KIND, "spec.replicas")
+                assertEquals("integer" to "int32", replicas.type to replicas.format)
+                val label = session.described(DEPLOYMENT_KIND, "metadata.labels.app")
+                assertEquals(FieldPosition.MAP_ENTRY, label.position)
+                assertTrue(session.described(DEPLOYMENT_KIND, "metadata.name").description.orEmpty().startsWith("Name must be unique"))
+            } finally {
+                session.close()
+            }
+            val stored = assertNotNull(documents.entries["/openapi/v3/apis/apps/v1"], "the document is stored by its path")
+            assertTrue(stored.etag.orEmpty().isNotEmpty(), "and under the server's hash")
+            val text = stored.body.decodeToString()
+            assertTrue(text.startsWith("{\"components\":{\"schemas\":{"), text.take(40))
+            assertFalse("\"paths\"" in text || "securitySchemes" in text, "nothing but schemas is stored")
+
+            // The server publishes a new CRD's schema a moment after the CRD is established; a new session sees it.
+            val size = withTimeout(60.seconds) {
+                var found: FieldDescription? = null
+                while (found == null) {
+                    val attempt = gateway.sessionFactory.create(config)
+                    try {
+                        val answer = attempt.schema.field(GADGET_KIND, OpenApiFixtures.path("spec.size"))
+                        found = ((answer as? Outcome.Success)?.value as? FieldLookup.Described)?.description
+                    } finally {
+                        attempt.close()
+                    }
+                    if (found == null) delay(POLL_MILLIS)
+                }
+                found
+            }
+            ignoreConflict { admin.create(GADGETS.inNamespace(namespace), gadget(namespace)) }
+            assertEquals("v1", size.gvk.version, "the version the session shows, not v1alpha1")
+            assertEquals("Number of parts.", size.description)
+            assertEquals(Triple("integer", "1", true), Triple(size.type, size.default, size.required))
+
+            val session2 = gateway.sessionFactory.create(config)
+            try {
+                val mode = session2.described(GADGET_KIND, "spec.mode")
+                assertEquals(listOf("Fast", "Careful"), mode.enumValues)
+                assertEquals("\"Careful\"", mode.default)
+                assertTrue(session2.described(GADGET_KIND, "spec.serial").immutable)
+                assertTrue(session2.described(GADGET_KIND, "spec.port").intOrString)
+                val parts = session2.described(GADGET_KIND, "spec.parts")
+                assertEquals(Triple("[]object", "map", listOf("name")), Triple(parts.type, parts.listType, parts.listMapKeys))
+                assertTrue(session2.described(GADGET_KIND, "metadata.name").description.orEmpty().startsWith("Name must be unique"))
+                val free = assertIs<FieldLookup.NotInSchema>(session2.lookup(GADGET_KIND, "spec.config.anything"))
+                assertEquals(OpenApiFixtures.path("spec.config") to true, free.nearest to free.nearestKeepsUnknownFields)
+            } finally {
+                session2.close()
+            }
+        } finally {
+            for (target in listOf(CRDS.obj(GADGET_CRD), NAMESPACES.obj(namespace))) {
+                try {
+                    admin.delete(target)
+                } catch (_: KubeException.Api) {
+                    // Already gone.
+                }
+            }
+            admin.close()
+            engines.close()
+        }
+    }
+
+    private suspend fun ManagedClusterSession.lookup(kind: GroupKind, path: String): FieldLookup =
+        assertIs<Outcome.Success<FieldLookup>>(schema.field(kind, OpenApiFixtures.path(path))).value
+
+    private suspend fun ManagedClusterSession.described(kind: GroupKind, path: String): FieldDescription =
+        assertIs<FieldLookup.Described>(lookup(kind, path), path).description
+
+    private fun namespaceObject(name: String) = KubeObject(
+        buildJsonObject {
+            put("apiVersion", "v1")
+            put("kind", "Namespace")
+            putJsonObject("metadata") { put("name", name) }
+        },
+    )
+
+    /** No replicas, so nothing is pulled or scheduled: the object is there to be described, not to run. */
+    private fun deployment(namespace: String) = KubeObject(
+        Json.parseToJsonElement(
+            """
+            {"apiVersion":"apps/v1","kind":"Deployment","metadata":{"name":"gadget-maker","namespace":"$namespace"},
+             "spec":{"replicas":0,"selector":{"matchLabels":{"app":"gadget-maker"}},
+               "template":{"metadata":{"labels":{"app":"gadget-maker"}},"spec":{"containers":[{"name":"main","image":"busybox"}]}}}}
+            """.trimIndent(),
+        ).jsonObject,
+    )
+
+    private fun gadget(namespace: String) = KubeObject(
+        Json.parseToJsonElement(
+            """
+            {"apiVersion":"${OpenApiFixtures.GADGET_GROUP}/v1","kind":"P02FieldsGadget",
+             "metadata":{"name":"blue","namespace":"$namespace"},
+             "spec":{"size":2,"serial":"A-1","config":{"anything":true}}}
+            """.trimIndent(),
+        ).jsonObject,
+    )
+
     /** A service account with the `view` role and its long-lived token, created with the admin client. */
     private suspend fun serviceAccountToken(admin: KubeClient): String {
         ignoreConflict { admin.create(SERVICE_ACCOUNTS.inNamespace("default"), objectOf("v1", "ServiceAccount", NAME, "default")) }
@@ -290,5 +436,23 @@ class LiveClusterTest {
         val SERVICE_ACCOUNTS = ResourceRef(GroupVersionResource("", "v1", "serviceaccounts"), namespaced = true)
         val CLUSTER_ROLE_BINDINGS =
             ResourceRef(GroupVersionResource("rbac.authorization.k8s.io", "v1", "clusterrolebindings"), namespaced = false)
+        val NAMESPACES = ResourceRef(GroupVersionResource("", "v1", "namespaces"), namespaced = false)
+        val DEPLOYMENTS = ResourceRef(GroupVersionResource("apps", "v1", "deployments"), namespaced = true)
+        val CRDS = ResourceRef(GroupVersionResource("apiextensions.k8s.io", "v1", "customresourcedefinitions"), namespaced = false)
+        val GADGETS = ResourceRef(GroupVersionResource(OpenApiFixtures.GADGET_GROUP, "v1", "p02-fields-gadgets"), namespaced = true)
+        const val GADGET_CRD = "p02-fields-gadgets.${OpenApiFixtures.GADGET_GROUP}"
+        val DEPLOYMENT_KIND = GroupKind("apps", "Deployment")
+        val GADGET_KIND = OpenApiFixtures.GADGET.groupKind
+    }
+}
+
+/** What the gateway stores across sessions, kept in memory to be looked at. */
+private class StoredDocuments : ApiDocumentCache {
+    val entries: MutableMap<String, ApiDocument> = java.util.concurrent.ConcurrentHashMap()
+
+    override suspend fun get(cluster: ClusterId, path: String): ApiDocument? = entries[path]
+
+    override suspend fun put(cluster: ClusterId, path: String, etag: String?, body: ByteArray) {
+        entries[path] = ApiDocument(etag, body)
     }
 }

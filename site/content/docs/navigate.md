@@ -115,7 +115,8 @@ With a hardware keyboard, outside text fields:
 | `/` | open the palette with `/`, to filter the list |
 | `0` | all namespaces |
 | `l` | logs of the object on screen |
-| Esc | back |
+| `d` | describe the focused field in a detail |
+| Esc | back; an open field description closes first |
 | Ctrl K or Cmd K | open the palette |
 | Ctrl or Cmd with 1 to 9 | switch to the first to ninth cluster |
 

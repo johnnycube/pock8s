@@ -1,6 +1,9 @@
 package io.github.johnnycube.pock8s.feature.detail
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -33,17 +36,35 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -52,6 +73,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.johnnycube.pock8s.domain.model.DetailTab
 import io.github.johnnycube.pock8s.domain.model.EventType
+import io.github.johnnycube.pock8s.domain.model.FieldPath
+import io.github.johnnycube.pock8s.domain.model.FieldStep
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.SecretMasking
@@ -94,10 +117,12 @@ import io.github.johnnycube.pock8s.feature.detail.generated.events_forbidden
 import io.github.johnnycube.pock8s.feature.detail.generated.events_unreachable
 import io.github.johnnycube.pock8s.feature.detail.generated.expand
 import io.github.johnnycube.pock8s.feature.detail.generated.failed_title
+import io.github.johnnycube.pock8s.feature.detail.generated.field_describe
 import io.github.johnnycube.pock8s.feature.detail.generated.forbidden_counter
 import io.github.johnnycube.pock8s.feature.detail.generated.forbidden_title
 import io.github.johnnycube.pock8s.feature.detail.generated.hidden_value
 import io.github.johnnycube.pock8s.feature.detail.generated.hidden_value_length
+import io.github.johnnycube.pock8s.feature.detail.generated.label_filter
 import io.github.johnnycube.pock8s.feature.detail.generated.logs_missing_permission
 import io.github.johnnycube.pock8s.feature.detail.generated.meta_age
 import io.github.johnnycube.pock8s.feature.detail.generated.meta_created
@@ -143,6 +168,7 @@ import io.github.johnnycube.pock8s.ui.failure.failureText
 import io.github.johnnycube.pock8s.ui.failure.kubectl
 import io.github.johnnycube.pock8s.ui.failure.missingPermission
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
+import io.github.johnnycube.pock8s.ui.input.onSecondaryClick
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
 import io.github.johnnycube.pock8s.ui.status.StatusBadge
@@ -206,6 +232,63 @@ fun DetailScreen(
     onClose: (() -> Unit)? = null,
     view: DetailViewState = rememberDetailViewState(),
 ) {
+    // Esc closes an open description before the shell takes it for Back. Keys arrive here while the focus is inside the
+    // detail, which it is after a row was described; the platform's back gesture is the app's to route.
+    val closesField = Modifier.onPreviewKeyEvent { event ->
+        (state.field != null && event.key == Key.Escape).also { closes ->
+            if (closes && event.type == KeyEventType.KeyDown) onIntent(DetailIntent.CloseField)
+        }
+    }
+    val open = state.field != null
+    // The row a description was opened from has the focus again when it closes, so the keyboard goes on from there.
+    val origin = remember { FieldOrigin() }
+    LaunchedEffect(open) { if (!open) origin.restore() }
+    Box(modifier.fillMaxSize().testTag(DETAIL_TAG).then(closesField)) {
+        Box(
+            Modifier
+                // While a description is open, what is behind it is neither traversed nor announced.
+                .focusProperties { if (open) onEnter = { cancelFocusChange() } }
+                .then(if (open) Modifier.clearAndSetSemantics {} else Modifier)
+                .focusGroup(),
+        ) {
+            CompositionLocalProvider(LocalFieldOrigin provides origin) {
+                DetailContent(state, onIntent, onCopy, onBack, onClose, view)
+            }
+        }
+        state.field?.let { FieldDescriptionSheet(it, state.ref, onIntent) }
+    }
+}
+
+/** Remembers which row opened the description, to give it the focus back. */
+private class FieldOrigin {
+    private var row: FocusRequester? = null
+
+    fun opened(from: FocusRequester) {
+        row = from
+    }
+
+    fun restore() {
+        val from = row ?: return
+        row = null
+        // A row scrolled away or gone with an update has no node to focus; the focus then stays where it is.
+        try {
+            from.requestFocus()
+        } catch (_: IllegalStateException) {
+        }
+    }
+}
+
+private val LocalFieldOrigin = staticCompositionLocalOf<FieldOrigin?> { null }
+
+@Composable
+private fun DetailContent(
+    state: DetailState,
+    onIntent: (DetailIntent) -> Unit,
+    onCopy: (String) -> Unit,
+    onBack: (() -> Unit)?,
+    onClose: (() -> Unit)?,
+    view: DetailViewState,
+) {
     val layout = LocalLayoutClass.current
     val activity = state.activity
     val shown = rememberActivityShown(activity != null)
@@ -223,7 +306,7 @@ fun DetailScreen(
         DetailActivity.LOADING_EVENTS, DetailActivity.LOADING_YAML -> state.overview != null
         else -> false
     }
-    Column(modifier.fillMaxSize().testTag(DETAIL_TAG)) {
+    Column(Modifier.fillMaxSize()) {
         Header(state, onBack, onClose)
         if (state.tabs.size > 1) {
             PrimaryScrollableTabRow(selectedTabIndex = state.tabs.indexOf(state.tab).coerceAtLeast(0), edgePadding = 8.dp) {
@@ -357,7 +440,7 @@ private fun FailureBlock(title: String, failure: KubeFailure, retry: () -> Unit,
 
 /** Retry that shows its progress inside, at its own size, while the retry runs (spec, "Loading and waiting"). */
 @Composable
-private fun RetryButton(retrying: Boolean, onClick: () -> Unit) {
+internal fun RetryButton(retrying: Boolean, onClick: () -> Unit) {
     OutlinedButton(
         onClick = onClick,
         enabled = !retrying,
@@ -383,6 +466,7 @@ private fun Overview(
     fun collapsed(lines: List<TreeLine>): Set<String> =
         lines.filter { it.value is TreeValue.Branch && ((it.depth >= 1) != (it.id in toggledSet)) }.mapTo(HashSet()) { it.id }
     val toggle: (String) -> Unit = { id -> toggled = if (id in toggledSet) toggled - id else toggled + id }
+    val describe: (FieldPath) -> Unit = { onIntent(DetailIntent.DescribeField(it)) }
     val horizontal = if (layout == LayoutClass.COMPACT) 16.dp else 24.dp
     val summary: LazyListScope.() -> Unit = {
         item(key = "actions") { ActionsBlock(state, onIntent, onCopy) }
@@ -391,34 +475,48 @@ private fun Overview(
             item(key = "owners-chain") { OwnerChain(overview.owners, state.ref, onIntent) }
         }
         section("metadata", Res.string.section_metadata)
-        item(key = "metadata-body") { Metadata(state, overview) }
+        item(key = "metadata-body") { Metadata(state, overview, describe) }
         section("conditions", Res.string.section_conditions)
         if (overview.conditions.isEmpty()) {
             item(key = "conditions-none") { Muted(stringResource(Res.string.no_conditions)) }
         } else {
-            items(overview.conditions, key = { "condition:" + it.type }) { ConditionRow(it) }
+            items(overview.conditions, key = { "condition:" + it.type }) { ConditionRow(it) { describe(CONDITION) } }
         }
         item(key = "labels") {
             Toggle(stringResource(Res.string.section_labels, overview.labels.size), labelsOpen) { labelsOpen = !labelsOpen }
         }
-        if (labelsOpen) items(overview.labels, key = { "label:" + it.first }) { (key, value) -> KeyValue(key, value) }
+        if (labelsOpen) {
+            items(overview.labels, key = { "label:" + it.first }) { (key, value) ->
+                // A label's tap filters, as everywhere; its description is a long press, `d` or the named action away.
+                val filter = stringResource(Res.string.label_filter, "$key=$value") to { onIntent(DetailIntent.FilterByLabel(key, value)) }
+                KeyValue(key, value, { describe(FieldPath("metadata", "labels", key)) }, filter)
+            }
+        }
         item(key = "annotations") {
             Toggle(stringResource(Res.string.section_annotations, overview.annotations.size), annotationsOpen) {
                 annotationsOpen = !annotationsOpen
             }
         }
-        if (annotationsOpen) items(overview.annotations, key = { "annotation:" + it.first }) { (key, value) -> KeyValue(key, value) }
+        if (annotationsOpen) {
+            items(overview.annotations, key = { "annotation:" + it.first }) { (key, value) ->
+                KeyValue(key, value, onDescribe = { describe(FieldPath("metadata", "annotations", key)) })
+            }
+        }
         if (overview.finalizers.isNotEmpty()) {
             section("finalizers", Res.string.section_finalizers)
             items(overview.finalizers, key = { "finalizer:$it" }) {
-                UntrustedText(it, style = Pock8sTheme.type.monoSmall)
+                UntrustedText(
+                    it,
+                    Modifier.fillMaxWidth().describes(it) { describe(FINALIZER) }.padding(vertical = DENSE_ROW_PADDING),
+                    style = Pock8sTheme.type.monoSmall,
+                )
             }
         }
     }
     val trees: LazyListScope.() -> Unit = {
-        tree("spec", Res.string.section_spec, overview.spec, collapsed(overview.spec), toggle)
-        tree("status", Res.string.section_status, overview.status, collapsed(overview.status), toggle)
-        tree("other", Res.string.section_data, overview.other, collapsed(overview.other), toggle)
+        tree("spec", Res.string.section_spec, overview.spec, collapsed(overview.spec), toggle, FieldPath("spec"), describe)
+        tree("status", Res.string.section_status, overview.status, collapsed(overview.status), toggle, FieldPath("status"), describe)
+        tree("other", Res.string.section_data, overview.other, collapsed(overview.other), toggle, FieldPath(), describe)
     }
     val padding = PaddingValues(horizontal = horizontal, vertical = 12.dp)
 
@@ -459,6 +557,50 @@ private fun Overview(
 
 private val TWO_COLUMNS = 840.dp
 
+/** Any finalizer and any condition: a schema describes the items of a list alike. */
+private val FINALIZER = FieldPath(listOf(FieldStep.Key("metadata"), FieldStep.Key("finalizers"), FieldStep.Item))
+private val CONDITION = FieldPath(listOf(FieldStep.Key("status"), FieldStep.Key("conditions"), FieldStep.Item))
+
+/**
+ * Makes a row lead to the description of the field it shows (backlog M3-5). A row with nothing else to do opens it on
+ * a tap. A row with a tap of its own ([tap]: a branch folds, a label filters) keeps it and opens the description on a
+ * long press or a right click. Either way `d` opens it for the focused row, as k9s describes, and screen readers get
+ * it as a named action, so no way in is a gesture only.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun Modifier.describes(name: String, tap: Pair<String, () -> Unit>? = null, describe: () -> Unit): Modifier {
+    val label = stringResource(Res.string.field_describe, name)
+    val origin = LocalFieldOrigin.current
+    val row = remember { FocusRequester() }
+    val onDescribe = {
+        origin?.opened(row)
+        describe()
+    }
+    return this
+        .focusRequester(row)
+        .combinedClickable(
+            role = Role.Button,
+            onClickLabel = tap?.first ?: label,
+            onLongClickLabel = label.takeIf { tap != null },
+            onLongClick = onDescribe.takeIf { tap != null },
+            onClick = tap?.second ?: onDescribe,
+        )
+        .onSecondaryClick(onDescribe)
+        .onKeyEvent { event ->
+            val plain = !event.isCtrlPressed && !event.isMetaPressed && !event.isAltPressed
+            (plain && event.key == Key.D).also { if (it && event.type == KeyEventType.KeyDown) onDescribe() }
+        }
+        .semantics { if (tap != null) customActions = listOf(CustomAccessibilityAction(label) { onDescribe(); true }) }
+}
+
+/**
+ * Tree, metadata and finalizer rows are dense data rows: 24dp at the least (WCAG 2.2 AA, target size minimum) from
+ * 18sp lines, a deliberate exception to the 48dp of buttons that the UX review before 1.0 judges (spec, "Tablet
+ * requirements").
+ */
+private val DENSE_ROW_PADDING = 3.dp
+
 private fun LazyListScope.section(key: String, title: StringResource) {
     item(key = key) { SectionTitle(stringResource(title)) }
 }
@@ -469,11 +611,17 @@ private fun LazyListScope.tree(
     lines: List<TreeLine>,
     collapsed: Set<String>,
     toggle: (String) -> Unit,
+    /** Where [lines] hang in the object: `spec`, `status`, or the object itself. */
+    root: FieldPath,
+    describe: (FieldPath) -> Unit,
 ) {
     if (lines.isEmpty()) return
     section(key, title)
     items(FieldTree.visible(lines, collapsed), key = { "$key:" + it.id }, contentType = { "tree" }) { line ->
-        TreeRow(line, line.id in collapsed, toggle, Modifier.testTag(treeLineTag("$key.${line.id}")))
+        TreeRow(line, line.id in collapsed, toggle, Modifier.testTag(treeLineTag("$key.${line.id}"))) {
+            // The path is read off the lines when it is asked for; no row computes one to be drawn.
+            describe(root + FieldTree.path(lines, line))
+        }
     }
 }
 
@@ -488,7 +636,7 @@ private fun SectionTitle(text: String) {
 }
 
 @Composable
-private fun Muted(text: String) {
+internal fun Muted(text: String) {
     Text(text, style = MaterialTheme.typography.bodyMedium, color = Pock8sTheme.colors.textMuted)
 }
 
@@ -514,9 +662,12 @@ private fun Toggle(text: String, open: Boolean, onToggle: () -> Unit) {
 }
 
 @Composable
-private fun KeyValue(key: String, value: String) {
+private fun KeyValue(key: String, value: String, onDescribe: () -> Unit, tap: Pair<String, () -> Unit>? = null) {
     val hidden = value == SecretMasking.MASK
-    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(
+        Modifier.fillMaxWidth().describes(key, tap, onDescribe).padding(vertical = DENSE_ROW_PADDING),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
         UntrustedText(
             key,
             Modifier.weight(0.45f),
@@ -550,19 +701,21 @@ private fun HiddenValue(length: Int?, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun Metadata(state: DetailState, overview: OverviewModel) {
+private fun Metadata(state: DetailState, overview: OverviewModel, describe: (FieldPath) -> Unit) {
+    fun field(name: String): () -> Unit = { describe(FieldPath("metadata", name)) }
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        state.ref.namespace?.let { KeyValue(stringResource(Res.string.meta_namespace), it) }
+        state.ref.namespace?.let { KeyValue(stringResource(Res.string.meta_namespace), it, field("namespace")) }
         overview.createdAt?.let {
             KeyValue(
                 stringResource(Res.string.meta_created),
                 stringResource(Res.string.meta_age, formatAge(it, state.now)) + "  ($it)",
+                field("creationTimestamp"),
             )
         }
-        overview.deletionRequestedAt?.let { KeyValue(stringResource(Res.string.meta_deletion), it.toString()) }
-        KeyValue(stringResource(Res.string.meta_uid), overview.uid)
-        overview.resourceVersion?.let { KeyValue(stringResource(Res.string.meta_resource_version), it) }
-        overview.generation?.let { KeyValue(stringResource(Res.string.meta_generation), it.toString()) }
+        overview.deletionRequestedAt?.let { KeyValue(stringResource(Res.string.meta_deletion), it.toString(), field("deletionTimestamp")) }
+        KeyValue(stringResource(Res.string.meta_uid), overview.uid, field("uid"))
+        overview.resourceVersion?.let { KeyValue(stringResource(Res.string.meta_resource_version), it, field("resourceVersion")) }
+        overview.generation?.let { KeyValue(stringResource(Res.string.meta_generation), it.toString(), field("generation")) }
     }
 }
 
@@ -578,8 +731,11 @@ private fun OwnerChain(owners: List<ObjectRef>, self: ObjectRef, onIntent: (Deta
 }
 
 @Composable
-private fun ConditionRow(condition: ConditionModel) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+private fun ConditionRow(condition: ConditionModel, onDescribe: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().describes(condition.type, describe = onDescribe).padding(vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
         StatusGlyph(condition.health, size = 16.dp)
         Column(Modifier.weight(1f)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -604,16 +760,22 @@ private fun ConditionRow(condition: ConditionModel) {
     }
 }
 
+/**
+ * A branch folds on a tap, as before; a value has no other tap, so its tap describes the field. So does an empty
+ * branch (`resources: {}`): there is nothing to fold and no field below it to step up from.
+ */
 @Composable
-private fun TreeRow(line: TreeLine, collapsed: Boolean, toggle: (String) -> Unit, modifier: Modifier) {
+private fun TreeRow(line: TreeLine, collapsed: Boolean, toggle: (String) -> Unit, modifier: Modifier, onDescribe: () -> Unit) {
     val mono = Pock8sTheme.type.monoSmall
     val branch = line.value as? TreeValue.Branch
-    val description = branch?.let { stringResource(if (collapsed) Res.string.expand else Res.string.collapse, line.key) }
+    val fold = branch?.takeIf { it.size > 0 }?.let {
+        stringResource(if (collapsed) Res.string.expand else Res.string.collapse, line.key) to { toggle(line.id) }
+    }
     Row(
         modifier
             .fillMaxWidth()
-            .then(if (branch != null) Modifier.clickable(role = Role.Button, onClickLabel = description) { toggle(line.id) } else Modifier)
-            .padding(start = (line.depth * 16).dp, top = 2.dp, bottom = 2.dp),
+            .describes(line.key, fold, onDescribe)
+            .padding(start = (line.depth * 16).dp, top = DENSE_ROW_PADDING, bottom = DENSE_ROW_PADDING),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         FoldMarker(if (branch == null) null else collapsed, mono, Pock8sTheme.colors.textMuted)
@@ -914,7 +1076,7 @@ private fun MessageBar(message: DetailMessage, onIntent: (DetailIntent) -> Unit)
  * The glyph is decorative; the status word is the spoken state, so the headline still never relies on colour.
  */
 @Composable
-private fun Headline(state: HealthState, title: String) {
+internal fun Headline(state: HealthState, title: String) {
     val word = statusWord(state)
     Row(
         Modifier.semantics(mergeDescendants = true) { stateDescription = word },

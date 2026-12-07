@@ -4,7 +4,10 @@ import io.github.johnnycube.pock8s.domain.model.ClusterConfig
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.DiscoveryState
 import io.github.johnnycube.pock8s.domain.model.EventsState
-import io.github.johnnycube.pock8s.domain.model.FieldSchema
+import io.github.johnnycube.pock8s.domain.model.FieldDescription
+import io.github.johnnycube.pock8s.domain.model.FieldLookup
+import io.github.johnnycube.pock8s.domain.model.FieldPath
+import io.github.johnnycube.pock8s.domain.model.FieldStep
 import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.GroupVersionKind
 import io.github.johnnycube.pock8s.domain.model.KindCatalog
@@ -16,6 +19,7 @@ import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.ObjectState
 import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.model.ResourceType
+import io.github.johnnycube.pock8s.domain.model.SchemaUnavailable
 import io.github.johnnycube.pock8s.domain.model.Selectors
 import io.github.johnnycube.pock8s.domain.model.SessionRevisions
 import io.github.johnnycube.pock8s.domain.port.ClusterSession
@@ -142,10 +146,48 @@ class FakeAccessReviewPort : AccessReviewPort {
     }
 }
 
+/**
+ * Answers from descriptions put into [fields], keyed by kind and path as text (`spec.containers[].image`); a path that
+ * ends in `*` describes every entry of a map (`metadata.labels.*`). A kind with any description has a schema: a path
+ * without one is "not in the schema", below the nearest parent that leads to a described field. A kind with none is
+ * not published. [unavailable] and [failure] answer every question, as a cluster without schemas or without a
+ * connection does.
+ */
 class FakeSchemaPort : SchemaPort {
-    val schemas: MutableMap<GroupVersionKind, Outcome<FieldSchema?>> = mutableMapOf()
+    val fields: MutableMap<Pair<GroupKind, String>, FieldDescription> = mutableMapOf()
+    var unavailable: SchemaUnavailable? = null
+    var failure: KubeFailure? = null
 
-    override suspend fun schema(gvk: GroupVersionKind): Outcome<FieldSchema?> = schemas[gvk] ?: Outcome.Success(null)
+    /** While set, questions wait for it: a slow download, to see what a screen shows meanwhile. */
+    var gate: CompletableDeferred<Unit>? = null
+    val asked: MutableList<Pair<GroupKind, FieldPath>> = mutableListOf()
+
+    /** Adds [descriptions], each under its own kind and path. */
+    fun describe(vararg descriptions: FieldDescription) {
+        descriptions.forEach { fields[it.gvk.groupKind to it.path.text] = it }
+    }
+
+    override suspend fun field(kind: GroupKind, path: FieldPath): Outcome<FieldLookup> {
+        asked += kind to path
+        gate?.await()
+        failure?.let { return Outcome.Failure(it) }
+        unavailable?.let { return Outcome.Success(FieldLookup.Unavailable(it)) }
+        described(kind, path)?.let { return Outcome.Success(FieldLookup.Described(it.copy(path = path))) }
+        val gvk = fields.entries.firstOrNull { it.key.first == kind }?.value?.gvk
+            ?: return Outcome.Success(FieldLookup.Unavailable(SchemaUnavailable.NotPublished(GroupVersionKind(kind, "v1"))))
+        val known = fields.keys.filter { it.first == kind }.map { it.second }
+        // A parent of a described field is in the schema too, described or not.
+        fun leads(parent: FieldPath) = parent.isEmpty || described(kind, parent) != null ||
+            known.any { it.startsWith(parent.text + ".") || it.startsWith(parent.text + "[") }
+        val nearest = path.steps.indices.reversed().map { path.take(it) }.firstOrNull(::leads) ?: FieldPath()
+        return Outcome.Success(FieldLookup.NotInSchema(gvk, nearest, described(kind, nearest)?.preservesUnknownFields ?: false))
+    }
+
+    private fun described(kind: GroupKind, path: FieldPath): FieldDescription? {
+        fields[kind to path.text]?.let { return it }
+        if (path.steps.lastOrNull() !is FieldStep.Key) return null
+        return fields[kind to (path.take(path.steps.size - 1) + FieldStep.Key("*")).text]
+    }
 }
 
 class FakeClusterSession(

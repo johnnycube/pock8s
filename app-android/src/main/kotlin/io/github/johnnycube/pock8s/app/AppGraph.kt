@@ -102,6 +102,7 @@ import io.github.johnnycube.pock8s.domain.usecase.cluster.RequestLocalNetworkAcc
 import io.github.johnnycube.pock8s.domain.usecase.lock.LockApp
 import io.github.johnnycube.pock8s.domain.usecase.lock.UnlockApp
 import io.github.johnnycube.pock8s.domain.usecase.logs.FollowLogs
+import io.github.johnnycube.pock8s.domain.usecase.resource.DescribeField
 import io.github.johnnycube.pock8s.domain.usecase.resource.GetObjectYaml
 import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveEvents
 import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveKinds
@@ -251,9 +252,10 @@ interface AppGraph {
         requestLocalNetworkAccess: RequestLocalNetworkAccess,
         checkAccess: CheckAccess,
         observeAccessChanges: ObserveAccessChanges,
+        describeField: DescribeField,
     ): DetailUseCases = DetailUseCases(
         observeObject, observeEvents, getObjectYaml, observeKinds, resolveDrill, switchNamespace, requestLocalNetworkAccess, checkAccess,
-        observeAccessChanges,
+        observeAccessChanges, describeField,
     )
 
     @Provides

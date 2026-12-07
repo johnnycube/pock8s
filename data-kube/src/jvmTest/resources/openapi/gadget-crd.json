@@ -1,0 +1,106 @@
+{
+  "apiVersion": "apiextensions.k8s.io/v1",
+  "kind": "CustomResourceDefinition",
+  "metadata": {"name": "p02-fields-gadgets.p02-fields.pock8s.example"},
+  "spec": {
+    "group": "p02-fields.pock8s.example",
+    "scope": "Namespaced",
+    "names": {
+      "plural": "p02-fields-gadgets",
+      "singular": "p02-fields-gadget",
+      "kind": "P02FieldsGadget",
+      "listKind": "P02FieldsGadgetList"
+    },
+    "versions": [
+      {
+        "name": "v1alpha1",
+        "served": true,
+        "storage": false,
+        "schema": {
+          "openAPIV3Schema": {
+            "type": "object",
+            "description": "A gadget, as v1alpha1 described it.",
+            "properties": {
+              "spec": {
+                "type": "object",
+                "description": "The old spec.",
+                "properties": {
+                  "size": {"type": "integer", "description": "Size in the old unit."}
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "name": "v1",
+        "served": true,
+        "storage": true,
+        "schema": {
+          "openAPIV3Schema": {
+            "type": "object",
+            "description": "A gadget.",
+            "required": ["spec"],
+            "properties": {
+              "spec": {
+                "type": "object",
+                "description": "What the gadget should be.",
+                "required": ["size"],
+                "properties": {
+                  "size": {"type": "integer", "format": "int32", "minimum": 1, "default": 1, "description": "Number of parts."},
+                  "mode": {
+                    "type": "string",
+                    "enum": ["Fast", "Careful"],
+                    "default": "Careful",
+                    "description": "How the gadget works.\n\nFast skips the checks. [Read more](https://example.com/gadgets) or <b>do not</b>."
+                  },
+                  "serial": {
+                    "type": "string",
+                    "description": "Set once.",
+                    "x-kubernetes-validations": [{"rule": "self == oldSelf", "message": "serial is immutable"}]
+                  },
+                  "port": {
+                    "x-kubernetes-int-or-string": true,
+                    "anyOf": [{"type": "integer"}, {"type": "string"}],
+                    "description": "A port number or name."
+                  },
+                  "config": {
+                    "type": "object",
+                    "x-kubernetes-preserve-unknown-fields": true,
+                    "description": "Free-form settings passed to the gadget."
+                  },
+                  "labels": {
+                    "type": "object",
+                    "additionalProperties": {"type": "string"},
+                    "description": "Extra labels."
+                  },
+                  "parts": {
+                    "type": "array",
+                    "description": "The parts.",
+                    "x-kubernetes-list-type": "map",
+                    "x-kubernetes-list-map-keys": ["name"],
+                    "items": {
+                      "type": "object",
+                      "required": ["name"],
+                      "properties": {
+                        "name": {"type": "string", "description": "Name of the part."},
+                        "weight": {"type": "number", "description": "Weight in grams."}
+                      }
+                    }
+                  },
+                  "template": {
+                    "type": "object",
+                    "x-kubernetes-embedded-resource": true,
+                    "x-kubernetes-preserve-unknown-fields": true,
+                    "description": "An object to create."
+                  }
+                }
+              },
+              "status": {"type": "object", "x-kubernetes-preserve-unknown-fields": true}
+            }
+          }
+        }
+      }
+    ]
+  }
+}

@@ -161,6 +161,63 @@ If the object is deleted while you look at it, the detail says so and keeps the 
 
 {{< screenshot src="feature-detail/detail-deployment/compact-dark.png" alt="Deployment detail: Overview tab with Pods, Logs and Copy name, disabled write actions, metadata, conditions and labels" caption="The overview of a deployment" >}}
 
+### Field descriptions
+
+Every field in the overview leads to its description. The text comes from the schema that the cluster
+itself publishes (OpenAPI v3), so it is there for built-in kinds and for every CRD. It is the field's description
+that `kubectl explain` prints and, for a field of a named type, the type's description after it.
+
+- **Tap a value** in the spec or status tree, an empty map or list, or a row under Metadata, Annotations,
+  Conditions or Finalizers.
+- **Long-press a row that folds or a label** (or right-click it). A tap on a row that folds still folds it, and a
+  tap on a label opens the list of the same kind in the same namespace, filtered by that label (`-l key=value`).
+- With a hardware keyboard, `d` describes the focused row.
+- Screen readers offer "Describe" with the field's name as an action of the row.
+
+The description opens in a sheet: from the bottom on a phone, as a dialog where the detail is wide. It shows
+
+- the field's path as kubectl writes it, for example `spec.template.spec.containers[].image`,
+- its type, and what the schema states about it: format, allowed values, default, whether it is required, how a
+  list or a map is merged, and whether it can change once it is set,
+- the description. An entry of a map (a label, say) or an item of a list often has none of its own; the sheet then
+  shows the description of the map or list, under "About the map labels" or "About the list containers",
+- for a field of a named type, the type's description under "About" and the type's name, for example
+  "About PodTemplateSpec".
+
+Descriptions are wrapped to the screen: the line breaks of the original are joined within a paragraph, and
+paragraphs, list items and indented examples stay as they are written. A default that only repeats the empty value
+of a required field is left out.
+
+**Parent** leads to the field above, up to the kind itself, so a row that folds is also described from any field
+below it. A long description shows its first lines; **Show all** opens the rest. Back, Esc or the close button
+closes the sheet and leaves you in the detail where you were. With a keyboard, the focus moves into the sheet when
+it opens, stays in it while it is open, and returns to the row you described when it closes.
+
+A description is the cluster's text, and for a CRD the text of whoever wrote the CRD. pock8s shows it as plain
+text below everything it says itself: nothing in it becomes a link or formatting, and unusual characters are shown
+as codes.
+
+The sheet never shows a field's value. A hidden Secret value stays hidden, and its description is there like any
+other.
+
+pock8s downloads the schemas of an API group and version when you first ask for a description of one of its kinds,
+and keeps them on the device (see [Privacy](/privacy/)); they are downloaded again only when the cluster's schema
+changed. Opening a detail downloads no schema. A CRD is described in the version the detail shows.
+
+When there is no description, the sheet says why:
+
+| The sheet says | Why |
+| --- | --- |
+| Not in the schema | The object has the field and the schema does not name it, as in a CRD that keeps unknown fields. The sheet offers the nearest field that the schema does describe. |
+| No schema for this kind | The cluster publishes schemas, and none for this kind. An aggregated API does not have to publish one. |
+| No descriptions on this cluster | The cluster does not serve OpenAPI v3. |
+| No permission to read the schemas | The server denied it. The sheet names the URL to ask your admin for: `get` on the non-resource URL `/openapi/v3` or one below it. |
+| Could not read the schema | The request failed, for example without a connection. **Retry** asks again. A schema that is already on the device is used without a connection. A schema document larger than 8 MB is not read; the sheet names its size. |
+
+The rest of the detail is the same in each of these cases.
+
+{{< screenshot src="feature-detail/detail-field-long/compact-dark.png" alt="Field description of spec.topologySpreadConstraints[].whenUnsatisfiable of a pod: type string, the allowed values DoNotSchedule and ScheduleAnyway, required, and the description with Show all" caption="A field's description from the cluster's schema" >}}
+
 ## YAML viewer
 
 The YAML tab shows the object with syntax highlighting, line numbers and folding. You can search with next and

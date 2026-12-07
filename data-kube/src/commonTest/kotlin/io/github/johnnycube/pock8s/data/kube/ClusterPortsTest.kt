@@ -19,7 +19,6 @@ import io.github.johnnycube.pock8s.domain.model.DiscoveryState
 import io.github.johnnycube.pock8s.domain.model.EventType
 import io.github.johnnycube.pock8s.domain.model.EventsState
 import io.github.johnnycube.pock8s.domain.model.GroupKind
-import io.github.johnnycube.pock8s.domain.model.GroupVersionKind
 import io.github.johnnycube.pock8s.domain.model.IdentityId
 import io.github.johnnycube.pock8s.domain.model.KindsState
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
@@ -51,7 +50,6 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
-import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Instant
@@ -80,20 +78,6 @@ private const val RULES = """
 {"apiVersion":"authorization.k8s.io/v1","kind":"SelfSubjectRulesReview","status":{"incomplete":false,"resourceRules":[
   {"verbs":["get","list","watch"],"apiGroups":[""],"resources":["pods","pods/log","events"]}
 ]}}
-"""
-
-private const val OPENAPI_INDEX = """{"paths":{"apis/apps/v1":{"serverRelativeURL":"/openapi/v3/apis/apps/v1?hash=ABC123"}}}"""
-
-private const val OPENAPI_APPS = """
-{"components":{"schemas":{
-  "io.k8s.api.apps.v1.Deployment":{"type":"object","description":"A Deployment.","required":["spec"],
-    "x-kubernetes-group-version-kind":[{"group":"apps","version":"v1","kind":"Deployment"}],
-    "properties":{"spec":{"allOf":[{"${'$'}ref":"#/components/schemas/io.k8s.api.apps.v1.DeploymentSpec"}],
-      "description":"Desired state."}}},
-  "io.k8s.api.apps.v1.DeploymentSpec":{"type":"object","properties":{
-    "replicas":{"type":"integer","description":"Number of pods."},
-    "template":{"${'$'}ref":"#/components/schemas/io.k8s.api.apps.v1.DeploymentSpec"}}}
-}}}
 """
 
 private fun json(text: String): JsonObject = Json.parseToJsonElement(text).jsonObject
@@ -315,31 +299,6 @@ class ClusterPortsTest {
             assertEquals(EventsState.Forbidden(KubeFailure.Forbidden(AccessQuery("list", "", "events"), "team-a")), awaitItem())
             cancelAndIgnoreRemainingEvents()
         }
-    }
-
-    @Test
-    fun schemasComeFromOpenApiV3AndAreKeptByHash() = runTest {
-        val cache = MemoryDocumentCache()
-        val client = FakeKubeClient().apply {
-            setRaw("/openapi/v3", raw(OPENAPI_INDEX))
-            setRaw("/openapi/v3/apis/apps/v1", raw(OPENAPI_APPS))
-        }
-        val gvk = GroupVersionKind(GroupKind("apps", "Deployment"), "v1")
-        val schema = assertNotNull(assertIs<Outcome.Success<*>>(session(client, cache).schema.schema(gvk)).value)
-            as io.github.johnnycube.pock8s.domain.model.FieldSchema
-        assertEquals("A Deployment.", schema.description)
-        assertEquals(setOf("spec"), schema.required)
-        val spec = schema.properties.getValue("spec")
-        assertEquals("Desired state.", spec.description)
-        assertEquals("integer", spec.properties.getValue("replicas").type)
-        // The recursive reference stops instead of looping.
-        assertTrue(spec.properties.getValue("template").properties.isEmpty())
-        assertEquals("ABC123", cache.entries[cluster to "/openapi/v3/apis/apps/v1"]?.etag)
-
-        val again = FakeKubeClient().apply { setRaw("/openapi/v3", raw(OPENAPI_INDEX)) }
-        assertIs<Outcome.Success<*>>(session(again, cache).schema.schema(gvk))
-        assertEquals(1, again.calls.count { it.verb == Verb.GET_RAW })
-        assertEquals(Outcome.Success(null), session(again, cache).schema.schema(GroupVersionKind(GroupKind("", "Pod"), "v1")))
     }
 
     @Test

@@ -26,6 +26,7 @@ import io.github.johnnycube.pock8s.domain.rbac.AccessCache
 import io.github.johnnycube.pock8s.domain.rbac.AccessIdentity
 import io.github.johnnycube.pock8s.domain.rbac.AccessReviewPort
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlin.coroutines.CoroutineContext
@@ -126,13 +127,15 @@ internal class KubeClusterSession(
     private val scope: CoroutineScope,
     /** Monotonic time for the lifetime of cached permissions; it must keep counting while the device sleeps. */
     timeSource: TimeSource.WithComparableMarks = TimeSource.Monotonic,
+    /** Where OpenAPI documents are parsed, off the thread that asked. */
+    parsing: CoroutineContext = Dispatchers.Default,
 ) : ManagedClusterSession {
     override val discovery: DiscoveryPort = KubeDiscoveryPort(holder, cache, clusterId, auth, scope)
     override val resources: ResourcePort = KubeResourcePort(holder, discovery, clock, auth, scope)
     override val events: EventPort = KubeEventPort(holder, clock, auth, scope)
     override val access: AccessReviewPort = KubeAccessReviewPort(holder, auth, AccessIdentity("session:${clusterId.value}"))
     override val accessCache: AccessCache = AccessCache(access, timeSource)
-    override val schema: SchemaPort = KubeSchemaPort(holder, cache, clusterId, auth)
+    override val schema: SchemaPort = KubeSchemaPort(holder, discovery, cache, clusterId, auth, timeSource, parsing)
     override val logs: LogPort = KubeLogPort(holder, auth)
 
     override fun close() {

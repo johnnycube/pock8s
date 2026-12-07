@@ -3,6 +3,8 @@ package io.github.johnnycube.pock8s.feature.detail
 import androidx.compose.runtime.Immutable
 import io.github.johnnycube.pock8s.domain.model.DetailTab
 import io.github.johnnycube.pock8s.domain.model.EventType
+import io.github.johnnycube.pock8s.domain.model.FieldLookup
+import io.github.johnnycube.pock8s.domain.model.FieldPath
 import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
@@ -30,6 +32,8 @@ data class DetailState(
     val actions: DetailActions = DetailActions(),
     val now: Instant = Instant.DISTANT_PAST,
     val message: DetailMessage? = null,
+    /** The description of one field, open over the detail because the user asked for it; null when none is. */
+    val field: FieldSheet? = null,
 ) {
     /**
      * What the detail does or waits for, for the activity bar: the object's first load, a reconnecting watch, and the
@@ -131,6 +135,24 @@ sealed interface TreeValue {
 
 enum class ScalarKind { TEXT, NUMBER, BOOLEAN, NULL }
 
+/**
+ * What the cluster's schema says about the field at [path], from the object's root. It carries the path and never the
+ * field's value, so the description of a hidden value shows nothing of it.
+ */
+@Immutable
+data class FieldSheet(val path: FieldPath, val content: FieldContent)
+
+sealed interface FieldContent {
+    /** The schema is being read: a download the first time a kind's group is asked, a lookup after that. */
+    data object Loading : FieldContent
+
+    /** Described, not in the schema, or no schema to read: each is an answer the sheet words. */
+    data class Answered(val lookup: FieldLookup) : FieldContent
+
+    /** The request did not get through; Retry asks again. */
+    data class Failed(val failure: KubeFailure) : FieldContent
+}
+
 sealed interface EventsTabState {
     data object Loading : EventsTabState
 
@@ -206,4 +228,17 @@ sealed interface DetailIntent {
     data object Resolve : DetailIntent
 
     data object DismissMessage : DetailIntent
+
+    /** Opens the description of the field at [path], from the object's root; replaces the one that is open. */
+    data class DescribeField(val path: FieldPath) : DetailIntent
+
+    data object RetryField : DetailIntent
+
+    data object CloseField : DetailIntent
+
+    /**
+     * Opens the list of this object's kind, in its namespace, filtered by the label `key=value`: labels are tappable
+     * everywhere and filter (spec, "Lists and drill-down").
+     */
+    data class FilterByLabel(val key: String, val value: String) : DetailIntent
 }

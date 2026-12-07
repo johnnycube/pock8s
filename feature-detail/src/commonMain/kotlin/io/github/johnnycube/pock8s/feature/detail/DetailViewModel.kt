@@ -13,10 +13,12 @@ import io.github.johnnycube.pock8s.domain.model.EventsQuery
 import io.github.johnnycube.pock8s.domain.model.EventsState
 import io.github.johnnycube.pock8s.domain.model.FailureResolution
 import io.github.johnnycube.pock8s.domain.model.FieldNode
+import io.github.johnnycube.pock8s.domain.model.FieldPath
 import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.KindsState
 import io.github.johnnycube.pock8s.domain.model.KubeEvent
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
+import io.github.johnnycube.pock8s.domain.model.ListFilter
 import io.github.johnnycube.pock8s.domain.model.LogTarget
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.model.NavTarget
@@ -38,6 +40,7 @@ import io.github.johnnycube.pock8s.domain.usecase.browse.NamespaceTarget
 import io.github.johnnycube.pock8s.domain.usecase.browse.ResolveDrill
 import io.github.johnnycube.pock8s.domain.usecase.browse.SwitchNamespace
 import io.github.johnnycube.pock8s.domain.usecase.cluster.RequestLocalNetworkAccess
+import io.github.johnnycube.pock8s.domain.usecase.resource.DescribeField
 import io.github.johnnycube.pock8s.domain.usecase.resource.GetObjectYaml
 import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveEvents
 import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveKinds
@@ -113,6 +116,9 @@ fun interface DetailAccess {
  * Events and YAML load the first time their tab opens, so a detail pane that follows the list selection on a tablet
  * does not open a watch and fetch a YAML for every row the user passes. The YAML is highlighted and folded on
  * [computation]. The selected tab lives in [savedState], so it survives process death as well as rotation.
+ *
+ * A field's description is read from the cluster's schema when the user asks for it and not before: opening a detail
+ * downloads no schema. The open description is saved as its path and asked again after process death.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class DetailViewModel(
@@ -124,6 +130,7 @@ class DetailViewModel(
     private val resolveDrill: ResolveDrill,
     private val switchNamespace: SwitchNamespace,
     private val requestLocalNetworkAccess: RequestLocalNetworkAccess,
+    private val describeField: DescribeField,
     private val navigator: Navigator,
     private val access: DetailAccess = DetailAccess.Unknown,
     /** Says something whenever the cluster's permission cache was invalidated (`ObserveAccessChanges`). */
@@ -145,8 +152,10 @@ class DetailViewModel(
     private val actions = MutableStateFlow(DetailActions(drill = drillWordOf(null), logs = logsAction()))
     private val message = MutableStateFlow<DetailMessage?>(null)
     private val latest = MutableStateFlow<ObjectDetail?>(null)
+    private val field = MutableStateFlow<FieldSheet?>(null)
     private var type: ResourceType? = null
     private var yamlJob: Job? = null
+    private var fieldJob: Job? = null
 
     /** One watch for the core state and the owner chain. */
     private val objectStates: Flow<ObjectState> = retries.flatMapLatest { observeObject(args.cluster, ref) }
@@ -199,9 +208,15 @@ class DetailViewModel(
 
     private class Core(val phase: DetailPhase, val overview: OverviewModel?, val containers: List<ContainerModel>)
 
-    private data class Extras(val events: EventsTabState, val yaml: YamlTabState, val actions: DetailActions, val message: DetailMessage?)
+    private data class Extras(
+        val events: EventsTabState,
+        val yaml: YamlTabState,
+        val actions: DetailActions,
+        val message: DetailMessage?,
+        val field: FieldSheet?,
+    )
 
-    private val extras: Flow<Extras> = combine(events, yaml, actions, message, ::Extras)
+    private val extras: Flow<Extras> = combine(events, yaml, actions, message, field, ::Extras)
 
     val state: StateFlow<DetailState> = combine(core, owners, tab, extras, ages) { core, owners, tab, extras, now ->
         DetailState(
@@ -216,11 +231,13 @@ class DetailViewModel(
             actions = extras.actions,
             now = now,
             message = extras.message,
+            field = extras.field,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), DetailState(ref, args.clusterLabel, tab = tab.value))
 
     init {
         tabOpened(tab.value)
+        savedState.get<Array<String>>(FIELD_KEY)?.let { FieldPath.decode(it.toList()) }?.let(::describe)
         // Once at the start, and again whenever a cached permission was forgotten (a 403 somewhere, new credentials,
         // a refresh in My Access): a lock shown here must not outlive what the app knows.
         viewModelScope.launch {
@@ -231,6 +248,7 @@ class DetailViewModel(
     fun onIntent(intent: DetailIntent) {
         when (intent) {
             is DetailIntent.SelectTab -> {
+                closeField()
                 tab.value = intent.tab
                 savedState[TAB_KEY] = intent.tab.name
                 tabOpened(intent.tab)
@@ -243,7 +261,35 @@ class DetailViewModel(
             DetailIntent.Retry -> retries.update { it + 1 }
             DetailIntent.Resolve -> (state.value.phase as? DetailPhase.Failed)?.let { resolve(it.failure) }
             DetailIntent.DismissMessage -> message.value = null
+            is DetailIntent.DescribeField -> describe(intent.path)
+            DetailIntent.RetryField -> field.value?.let { describe(it.path) }
+            DetailIntent.CloseField -> closeField()
+            is DetailIntent.FilterByLabel -> {
+                val scope = ref.namespace?.let { NamespaceScope.Named(it) } ?: NamespaceScope.ClusterWide
+                val filter = ListFilter.Label("${intent.key}=${intent.value}")
+                navigator.drill(Route.ResourceList(args.cluster, ref.kind, scope, filter = filter))
+            }
         }
+    }
+
+    /** Only the path is saved: the schema is the cluster's, and is asked again when the screen comes back. */
+    private fun describe(path: FieldPath) {
+        fieldJob?.cancel()
+        savedState[FIELD_KEY] = path.encode().toTypedArray()
+        field.value = FieldSheet(path, FieldContent.Loading)
+        fieldJob = viewModelScope.launch {
+            val content = when (val outcome = describeField(args.cluster, ref.kind, path)) {
+                is Outcome.Failure -> FieldContent.Failed(outcome.failure)
+                is Outcome.Success -> FieldContent.Answered(outcome.value)
+            }
+            field.value = FieldSheet(path, content)
+        }
+    }
+
+    private fun closeField() {
+        fieldJob?.cancel()
+        savedState.remove<Array<String>>(FIELD_KEY)
+        field.value = null
     }
 
     /** The login or server trust screen, or local network access in place; the screen reconnects by itself after it. */
@@ -416,6 +462,7 @@ class DetailViewModel(
 
     private companion object {
         const val TAB_KEY = "detail.tab"
+        const val FIELD_KEY = "detail.field"
         const val STOP_TIMEOUT_MILLIS = 5_000L
 
         /** No invalidation count is negative: the first check runs whether or not the session is live yet. */

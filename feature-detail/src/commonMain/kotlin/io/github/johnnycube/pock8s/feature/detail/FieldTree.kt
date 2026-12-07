@@ -1,6 +1,8 @@
 package io.github.johnnycube.pock8s.feature.detail
 
 import io.github.johnnycube.pock8s.domain.model.FieldNode
+import io.github.johnnycube.pock8s.domain.model.FieldPath
+import io.github.johnnycube.pock8s.domain.model.FieldStep
 
 /**
  * Flattens object content into tree lines, so spec and status of any kind, unknown CRDs included, render as one
@@ -51,5 +53,28 @@ internal object FieldTree {
             if (line.value is TreeValue.Branch && line.id in collapsed) hiddenBelow = line.depth
         }
         return out
+    }
+
+    /**
+     * Where [line] sits below the node its [lines] were built from, for the schema: keys as they are, any item of a
+     * list as one step. Read off the lines above it when a description is asked for, so no line carries a path it
+     * will almost never need. Empty when [line] is not one of [lines].
+     */
+    fun path(lines: List<TreeLine>, line: TreeLine): FieldPath {
+        var index = lines.indexOfFirst { it === line }
+        if (index < 0) return FieldPath()
+        val steps = ArrayDeque<FieldStep>()
+        var current = line
+        while (true) {
+            // The parent is the nearest line above that is one level less deep.
+            var parent: TreeLine? = null
+            while (current.depth > 0 && parent == null && --index >= 0) {
+                parent = lines[index].takeIf { it.depth == current.depth - 1 }
+            }
+            val inList = (parent?.value as? TreeValue.Branch)?.list == true
+            steps.addFirst(if (inList) FieldStep.Item else FieldStep.Key(current.key))
+            current = parent ?: break
+        }
+        return FieldPath(steps)
     }
 }

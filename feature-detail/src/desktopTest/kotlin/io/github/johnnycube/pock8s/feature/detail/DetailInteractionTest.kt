@@ -56,7 +56,8 @@ class DetailInteractionTest {
     fun aLongConditionMessageOpensInFull() = uiTest(compactLight) {
         setContent { Themed(compactLight) { DetailFixtures.Screen(DetailFixtures.longConditionOverview(), ScreenshotSize.COMPACT) } }
 
-        val message = onNode(hasText(DetailFixtures.LONG_CONDITION_MESSAGE) and hasTestTag(EXPANDABLE_TEXT_TAG))
+        // The condition's row is one node for screen readers since it leads to its field's description.
+        val message = onNode(hasText(DetailFixtures.LONG_CONDITION_MESSAGE) and hasTestTag(EXPANDABLE_TEXT_TAG), useUnmergedTree = true)
         val folded = message.fetchSemanticsNode().layoutInfo.height
         onNodeWithText("Show all").performClick()
         waitForIdle()

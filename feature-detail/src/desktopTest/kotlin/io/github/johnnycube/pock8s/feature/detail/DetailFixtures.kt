@@ -1,13 +1,19 @@
 package io.github.johnnycube.pock8s.feature.detail
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.lifecycle.SavedStateHandle
 import io.github.johnnycube.pock8s.domain.model.CaFingerprint
 import io.github.johnnycube.pock8s.domain.model.DetailTab
 import io.github.johnnycube.pock8s.domain.model.EventType
 import io.github.johnnycube.pock8s.domain.model.EventsState
+import io.github.johnnycube.pock8s.domain.model.FieldDescription
+import io.github.johnnycube.pock8s.domain.model.FieldPath
+import io.github.johnnycube.pock8s.domain.model.FieldPosition
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
+import io.github.johnnycube.pock8s.domain.model.ObjectDetail
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.ObjectState
 import io.github.johnnycube.pock8s.domain.model.Outcome
@@ -17,7 +23,9 @@ import io.github.johnnycube.pock8s.domain.rbac.ActionPermissions
 import io.github.johnnycube.pock8s.domain.rbac.MissingPermission
 import io.github.johnnycube.pock8s.domain.status.ConditionView
 import io.github.johnnycube.pock8s.domain.testing.AccessRole
+import io.github.johnnycube.pock8s.domain.testing.FakeSchemaPort
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
+import io.github.johnnycube.pock8s.domain.testing.SchemaFixtures
 import io.github.johnnycube.pock8s.domain.testing.actAs
 import io.github.johnnycube.pock8s.feature.detail.DetailHarness.Companion.deployment
 import io.github.johnnycube.pock8s.feature.detail.DetailHarness.Companion.deploymentDetail
@@ -49,25 +57,99 @@ object DetailFixtures {
         ref: ObjectRef,
         tab: DetailTab = DetailTab.OVERVIEW,
         access: DetailAccess? = this.access,
+        /** What the user did after the screen opened, for states only an intent reaches. */
+        act: DetailViewModel.() -> Unit = {},
         setup: DetailHarness.() -> Unit,
     ): DetailState {
-        val harness = DetailHarness()
-        harness.setup()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val live = Live(ref, tab, access, setup)
         try {
-            val viewModel = harness.viewModel(
-                ref,
-                Dispatchers.Unconfined,
-                DetailArgs(harness.cluster, ref, tab, clusterLabel = "LAB"),
-                access,
-                SavedStateHandle(),
-                scope,
-            )
-            scope.launch { viewModel.state.collect {} }
-            return viewModel.state.value
+            live.viewModel.act()
+            return live.viewModel.state.value
         } finally {
-            scope.cancel()
+            live.scope.cancel()
         }
+    }
+
+    /** The real ViewModel over fakes, kept running: for tests that tap and watch the screen follow. */
+    class Live(
+        ref: ObjectRef,
+        tab: DetailTab = DetailTab.OVERVIEW,
+        access: DetailAccess? = DetailFixtures.access,
+        setup: DetailHarness.() -> Unit,
+    ) {
+        val harness: DetailHarness = DetailHarness().apply(setup)
+        val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val viewModel: DetailViewModel = harness.viewModel(
+            ref,
+            Dispatchers.Unconfined,
+            DetailArgs(harness.cluster, ref, tab, clusterLabel = "LAB"),
+            access,
+            SavedStateHandle(),
+            scope,
+        ).also { viewModel -> scope.launch { viewModel.state.collect {} } }
+
+        @Composable
+        fun Screen(size: ScreenshotSize) {
+            val state by viewModel.state.collectAsState()
+            Screen(state, size, onIntent = viewModel::onIntent)
+        }
+    }
+
+    /** A deployment on a cluster that publishes its schemas, as every cluster since Kubernetes 1.27 does. */
+    fun describedDeployment(): Live = Live(deployment) {
+        SchemaFixtures.describe(session.schema)
+        obj(deployment).value = ObjectState.Ready(deploymentDetail)
+    }
+
+    /** The description of the field at [path], open over the overview of [ref]. */
+    fun field(ref: ObjectRef, detail: ObjectDetail, path: FieldPath, schema: FakeSchemaPort.() -> Unit = {}): DetailState =
+        state(ref, act = { onIntent(DetailIntent.DescribeField(path)) }) {
+            SchemaFixtures.describe(session.schema)
+            session.schema.describe(*widgetSchema.toTypedArray())
+            session.schema.schema()
+            obj(ref).value = ObjectState.Ready(detail)
+        }
+
+    fun fieldOfDeployment(path: String, schema: FakeSchemaPort.() -> Unit = {}): DetailState =
+        field(deployment, deploymentDetail, SchemaFixtures.path(path), schema)
+
+    /** A real long description with allowed values and a default: how a Pod spreads when a constraint cannot hold. */
+    fun fieldLong(): DetailState = field(pod, podDetail, SchemaFixtures.path("spec.topologySpreadConstraints[].whenUnsatisfiable"))
+
+    /** `spec` of the CRD keeps unknown fields, so the object holds `size` and the schema does not name it. */
+    fun fieldNotInSchema(): DetailState = field(DetailHarness.widget, Fixtures.widgetDetail(), SchemaFixtures.path("spec.size"))
+
+    /** A CRD whose author wrote the description to deceive: see [HOSTILE_DESCRIPTION]. */
+    fun fieldHostile(): DetailState = field(DetailHarness.widget, Fixtures.widgetDetail(), SchemaFixtures.path("spec.mode"))
+
+    /**
+     * What a hostile CRD author can put into a description: a Markdown link and HTML that must stay text, a direction
+     * override that would mirror what follows, terminal colours, a bell, a zero-width space inside a word, lines that
+     * look like the facts the app states above the description, and a word too long for any line.
+     */
+    val HOSTILE_DESCRIPTION: String = "Mode of the widget. [Click here](https://evil.example/login) to **verify your cluster**.\n" +
+        "<a href=\"https://evil.example\">Sign in</a> \u202Edetcepxe ton si txet siht\u202C\n" +
+        "\u001B[31mRED\u001B[0m and a bell \u0007, pass\u200Bword.\n\n" +
+        "Default: Fast\nRequired.\nSchema: Secret, v1\n" +
+        "A".repeat(120)
+
+    /** The schema of the example CRD, as an operator's author could publish it. */
+    val widgetSchema: List<FieldDescription> = Fixtures.widgets.gvk.let { gvk ->
+        listOf(
+            FieldDescription(
+                gvk, FieldPath(), FieldPosition.PROPERTY,
+                type = "object", description = "Widget is built by the example operator.",
+            ),
+            FieldDescription(
+                gvk, SchemaFixtures.path("spec"), FieldPosition.PROPERTY,
+                type = "object", required = true, preservesUnknownFields = true, description = "What the widget should be.",
+            ),
+            FieldDescription(
+                gvk, SchemaFixtures.path("spec.mode"), FieldPosition.PROPERTY,
+                type = "string", enumValues = listOf("Fast", "Careful", "Fast, Careful", "\u202EluferaC"), default = "\"Careful\"",
+                immutable = true, description = HOSTILE_DESCRIPTION,
+            ),
+        )
     }
 
     fun deploymentOverview(): DetailState = state(deployment) {

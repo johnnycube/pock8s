@@ -33,7 +33,9 @@ import io.github.johnnycube.pock8s.feature.clusters.login.ClusterLoginViewModel
 import io.github.johnnycube.pock8s.feature.clusters.settings.ClusterSettingsViewModel
 import io.github.johnnycube.pock8s.feature.clusters.trust.ServerTrustViewModel
 import io.github.johnnycube.pock8s.feature.detail.DetailArgs
+import io.github.johnnycube.pock8s.feature.detail.DetailIntent
 import io.github.johnnycube.pock8s.feature.detail.DetailRoute
+import io.github.johnnycube.pock8s.feature.detail.DetailViewModel
 import io.github.johnnycube.pock8s.feature.events.EventsArgs
 import io.github.johnnycube.pock8s.feature.events.EventsRoute
 import io.github.johnnycube.pock8s.feature.logs.LogsArgs
@@ -138,9 +140,10 @@ private fun RouteContent(route: Route, graph: AppGraph, shell: ShellViewModel, s
                 graph.resourceListUseCases.viewModel(ResourceListArgs.of(route, label ?: route.cluster.value), shell.navigator)
             }
             val ownsPane = state.stack.top == route
+            val overlay = state.palette != null || state.picker != null
             ResourceListRoute(
                 viewModel = list,
-                detailPane = if (ownsPane) { ref, onClose -> PaneDetail(route.cluster, ref, label, graph, shell, onClose) } else null,
+                detailPane = if (ownsPane) { ref, close -> PaneDetail(route.cluster, ref, label, graph, shell, overlay, close) } else null,
             )
         }
         is Route.Detail -> {
@@ -150,6 +153,7 @@ private fun RouteContent(route: Route, graph: AppGraph, shell: ShellViewModel, s
             }
             val routes = state.stack.routes
             val besideList = LocalLayoutClass.current.showsListAndDetail && routes.getOrNull(routes.lastIndex - 1) is Route.ResourceList
+            FieldDescriptionBack(detail, overlay = state.palette != null || state.picker != null)
             DetailRoute(
                 viewModel = detail,
                 onBack = if (besideList) null else ({ shell.back() }),
@@ -207,12 +211,32 @@ private fun RouteContent(route: Route, graph: AppGraph, shell: ShellViewModel, s
 
 /** The detail in a list's own pane: closing it clears the selection instead of popping the stack. */
 @Composable
-private fun PaneDetail(cluster: ClusterId, ref: ObjectRef, label: String?, graph: AppGraph, shell: ShellViewModel, onClose: () -> Unit) {
+private fun PaneDetail(
+    cluster: ClusterId,
+    ref: ObjectRef,
+    label: String?,
+    graph: AppGraph,
+    shell: ShellViewModel,
+    overlay: Boolean,
+    onClose: () -> Unit,
+) {
     val route = Route.Detail(cluster, ref)
     val detail = viewModel(key = "pane:$route") {
         graph.detailUseCases.viewModel(DetailArgs.of(route, label ?: cluster.value), shell.navigator, createSavedStateHandle())
     }
+    FieldDescriptionBack(detail, overlay)
     DetailRoute(viewModel = detail, onClose = onClose)
+}
+
+/**
+ * System back closes an open field description before it leaves the detail. Composed after the shell's handler, so it
+ * wins while enabled; an open palette or picker closes first, as in the add flow. Esc is the detail's own
+ * (`DetailScreen`), because keys reach it before the shell.
+ */
+@Composable
+private fun FieldDescriptionBack(detail: DetailViewModel, overlay: Boolean) {
+    val state by detail.state.collectAsStateWithLifecycle()
+    BackHandler(enabled = state.field != null && !overlay) { detail.onIntent(DetailIntent.CloseField) }
 }
 
 /** Connects the palette to the shell: the shell says when it opens, the palette says when it is done. */

@@ -2,8 +2,9 @@ package io.github.johnnycube.pock8s.domain.port
 
 import io.github.johnnycube.pock8s.domain.model.DiscoveryState
 import io.github.johnnycube.pock8s.domain.model.EventsState
-import io.github.johnnycube.pock8s.domain.model.FieldSchema
-import io.github.johnnycube.pock8s.domain.model.GroupVersionKind
+import io.github.johnnycube.pock8s.domain.model.FieldLookup
+import io.github.johnnycube.pock8s.domain.model.FieldPath
+import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.ListState
 import io.github.johnnycube.pock8s.domain.model.MaskingPolicy
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
@@ -60,6 +61,13 @@ interface EventPort {
 }
 
 interface SchemaPort {
-    /** OpenAPI v3 schema of the kind, fetched on demand and cached by hash. Null when the server publishes none. */
-    suspend fun schema(gvk: GroupVersionKind): Outcome<FieldSchema?>
+    /**
+     * What the server's OpenAPI v3 schema says about the field at [path] of [kind], in the version the session shows
+     * objects of that kind in. The schema document of the group version is fetched when the first field is asked for,
+     * kept by its hash and never read again for the next field.
+     *
+     * A cluster without schemas, a kind without one and a field the schema does not name are answers
+     * ([FieldLookup]), not failures; a failure is a request that did not get through.
+     */
+    suspend fun field(kind: GroupKind, path: FieldPath): Outcome<FieldLookup>
 }

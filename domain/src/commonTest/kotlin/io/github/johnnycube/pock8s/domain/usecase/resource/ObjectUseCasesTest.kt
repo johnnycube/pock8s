@@ -4,13 +4,18 @@ import app.cash.turbine.test
 import io.github.johnnycube.pock8s.domain.model.EventType
 import io.github.johnnycube.pock8s.domain.model.EventsQuery
 import io.github.johnnycube.pock8s.domain.model.EventsState
+import io.github.johnnycube.pock8s.domain.model.FieldDescription
+import io.github.johnnycube.pock8s.domain.model.FieldLookup
 import io.github.johnnycube.pock8s.domain.model.FieldNode
+import io.github.johnnycube.pock8s.domain.model.FieldPath
+import io.github.johnnycube.pock8s.domain.model.FieldPosition
 import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.ObjectState
 import io.github.johnnycube.pock8s.domain.model.Outcome
+import io.github.johnnycube.pock8s.domain.model.SchemaUnavailable
 import io.github.johnnycube.pock8s.domain.model.SecretMasking
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterSessions
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
@@ -116,5 +121,50 @@ class ObserveEventsTest {
                 awaitItem(),
             )
         }
+    }
+}
+
+class DescribeFieldTest {
+    private val sessions = FakeClusterSessions()
+    private val schema = sessions.session(cluster).schema
+    private val describe = DescribeField(sessions)
+    private val replicas = FieldDescription(
+        gvk = Fixtures.deployments.gvk,
+        path = FieldPath("spec", "replicas"),
+        position = FieldPosition.PROPERTY,
+        type = "integer",
+        description = "Number of desired pods.",
+    )
+
+    @Test
+    fun asksTheSessionsSchemaForTheField() = runTest {
+        schema.describe(replicas)
+
+        assertEquals(Outcome.Success(FieldLookup.Described(replicas)), describe(cluster, GroupKind.DEPLOYMENT, replicas.path))
+        assertEquals(listOf(GroupKind.DEPLOYMENT to replicas.path), schema.asked)
+    }
+
+    /** What a cluster cannot tell is an answer the screen words, not a failure. */
+    @Test
+    fun aMissingFieldAndAMissingSchemaAreAnswers() = runTest {
+        schema.describe(replicas)
+        val unknown = describe(cluster, GroupKind.DEPLOYMENT, FieldPath("spec", "madeUp"))
+        assertEquals(Outcome.Success(FieldLookup.NotInSchema(Fixtures.deployments.gvk, FieldPath("spec"), false)), unknown)
+
+        val pod = describe(cluster, GroupKind.POD, FieldPath("spec"))
+        assertEquals(Outcome.Success(FieldLookup.Unavailable(SchemaUnavailable.NotPublished(Fixtures.pods.gvk))), pod)
+
+        schema.unavailable = SchemaUnavailable.Forbidden("/openapi/v3")
+        assertEquals(
+            Outcome.Success(FieldLookup.Unavailable(SchemaUnavailable.Forbidden("/openapi/v3"))),
+            describe(cluster, GroupKind.DEPLOYMENT, replicas.path),
+        )
+    }
+
+    @Test
+    fun aSessionThatCannotOpenFailsBeforeAnythingIsAsked() = runTest {
+        sessions.failures[cluster] = KubeFailure.VaultLocked
+        assertEquals(Outcome.Failure(KubeFailure.VaultLocked), describe(cluster, GroupKind.DEPLOYMENT, replicas.path))
+        assertEquals(emptyList(), schema.asked)
     }
 }
