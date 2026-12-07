@@ -162,7 +162,7 @@ private fun ChooseSource(busy: Boolean, onIntent: (AddClusterIntent) -> Unit) {
         Source(SourceKind.FILE, Pock8sIcons.Namespace, Res.string.source_file, Res.string.source_file_body),
         Source(SourceKind.PASTE, Pock8sIcons.Kind, Res.string.source_paste, Res.string.source_paste_body),
         Source(SourceKind.QR, Pock8sIcons.Search, Res.string.source_qr, Res.string.source_qr_body),
-        Source(SourceKind.MANUAL, Pock8sIcons.Settings, Res.string.source_manual, Res.string.source_manual_body),
+        Source(SourceKind.MANUAL, Pock8sIcons.Sliders, Res.string.source_manual, Res.string.source_manual_body),
     )
     val perRow = if (wideLayout()) 2 else 1
     sources.chunked(perRow).forEach { row ->

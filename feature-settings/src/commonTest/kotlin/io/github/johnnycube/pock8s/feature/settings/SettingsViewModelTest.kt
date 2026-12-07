@@ -1,0 +1,238 @@
+package io.github.johnnycube.pock8s.feature.settings
+
+import io.github.johnnycube.pock8s.domain.guard.ReauthPrompt
+import io.github.johnnycube.pock8s.domain.guard.ReauthProof
+import io.github.johnnycube.pock8s.domain.guard.ReauthPurpose
+import io.github.johnnycube.pock8s.domain.model.AppSettings
+import io.github.johnnycube.pock8s.domain.model.KubeFailure
+import io.github.johnnycube.pock8s.domain.model.LockTimeout
+import io.github.johnnycube.pock8s.domain.model.Outcome
+import io.github.johnnycube.pock8s.domain.model.SecurityEventKind
+import io.github.johnnycube.pock8s.domain.model.ThemeChoice
+import io.github.johnnycube.pock8s.domain.testing.FakeAppSettingsStore
+import io.github.johnnycube.pock8s.domain.testing.FakeReauthPrompt
+import io.github.johnnycube.pock8s.domain.testing.FakeReauthProofVerifier
+import io.github.johnnycube.pock8s.domain.testing.FakeSecurityLog
+import io.github.johnnycube.pock8s.domain.testing.TestTime
+import io.github.johnnycube.pock8s.domain.usecase.cluster.Reauthenticate
+import io.github.johnnycube.pock8s.domain.usecase.settings.ChangeLockTimeout
+import io.github.johnnycube.pock8s.domain.usecase.settings.ChangeTheme
+import io.github.johnnycube.pock8s.domain.usecase.settings.ObserveAppSettings
+import io.github.johnnycube.pock8s.navigation.DrillStack
+import io.github.johnnycube.pock8s.navigation.Navigator
+import io.github.johnnycube.pock8s.navigation.Route
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class SettingsViewModelTest {
+    private val dispatcher = UnconfinedTestDispatcher()
+    private val store = FakeAppSettingsStore()
+    private val verifier = FakeReauthProofVerifier()
+    private val prompt = FakeReauthPrompt(verifier)
+    private val log = FakeSecurityLog()
+    private val navigator = StackNavigator()
+
+    @BeforeTest
+    fun setUp() = Dispatchers.setMain(dispatcher)
+
+    @AfterTest
+    fun tearDown() = Dispatchers.resetMain()
+
+    private fun useCases(reauth: ReauthPrompt = prompt) = SettingsUseCases(
+        observeAppSettings = ObserveAppSettings(store),
+        changeTheme = ChangeTheme(store),
+        changeLockTimeout = ChangeLockTimeout(store, verifier, log, TestTime()),
+        reauthenticate = Reauthenticate(reauth),
+    )
+
+    private fun TestScope.settings(reauth: ReauthPrompt = prompt): SettingsViewModel {
+        val viewModel = useCases(reauth).viewModel(navigator)
+        backgroundScope.launch(dispatcher) { viewModel.state.collect {} }
+        return viewModel
+    }
+
+    @Test
+    fun `shows the stored settings`() = runTest(dispatcher) {
+        store.settings.value = AppSettings(ThemeChoice.TRUE_BLACK, LockTimeout.SECONDS_30)
+        val state = settings().state.value
+        assertEquals(ThemeChoice.TRUE_BLACK, state.theme)
+        assertEquals(LockTimeout.SECONDS_30, state.lockTimeout)
+        assertEquals(ThemeChoice.entries, state.themes)
+        assertEquals(LockTimeout.entries, state.lockTimeouts, "no never, nothing longer than 5 minutes")
+        assertFalse(state.busy)
+        assertNull(state.notice)
+    }
+
+    @Test
+    fun `a theme applies at once without a prompt`() = runTest(dispatcher) {
+        val settings = settings()
+        settings.onIntent(SettingsIntent.SetTheme(ThemeChoice.LIGHT))
+        assertEquals(ThemeChoice.LIGHT, store.settings.value.theme)
+        assertEquals(ThemeChoice.LIGHT, settings.state.value.theme)
+        assertTrue(prompt.asked.isEmpty())
+    }
+
+    @Test
+    fun `a shorter lock timeout is saved without a prompt`() = runTest(dispatcher) {
+        val settings = settings()
+        settings.onIntent(SettingsIntent.SetLockTimeout(LockTimeout.IMMEDIATELY))
+        assertEquals(LockTimeout.IMMEDIATELY, settings.state.value.lockTimeout)
+        assertTrue(prompt.asked.isEmpty())
+        assertNull(settings.state.value.notice)
+    }
+
+    @Test
+    fun `a longer lock timeout asks for the fingerprint or screen lock first`() = runTest(dispatcher) {
+        val settings = settings()
+        settings.onIntent(SettingsIntent.SetLockTimeout(LockTimeout.MINUTES_5))
+        assertEquals(listOf<ReauthPurpose>(ReauthPurpose.LengthenLockTimeout(LockTimeout.SECONDS_60, LockTimeout.MINUTES_5)), prompt.asked)
+        assertEquals(LockTimeout.MINUTES_5, settings.state.value.lockTimeout)
+        assertEquals(SecurityEventKind.LOCK_TIMEOUT_CHANGED, log.events.single().kind)
+        assertFalse(settings.state.value.busy)
+        assertNull(settings.state.value.notice)
+    }
+
+    @Test
+    fun `a cancelled prompt changes nothing and says so`() = runTest(dispatcher) {
+        prompt.cancel = true
+        val settings = settings()
+        settings.onIntent(SettingsIntent.SetLockTimeout(LockTimeout.MINUTES_5))
+        assertEquals(LockTimeout.SECONDS_60, settings.state.value.lockTimeout)
+        assertEquals(SettingsNotice.Cancelled, settings.state.value.notice)
+        assertTrue(log.events.isEmpty())
+
+        settings.onIntent(SettingsIntent.DismissNotice)
+        assertNull(settings.state.value.notice)
+    }
+
+    @Test
+    fun `a prompt that fails says why`() = runTest(dispatcher) {
+        val failing = ReauthPrompt { Outcome.Failure(KubeFailure.VaultKeyInvalidated) }
+        val settings = settings(failing)
+        settings.onIntent(SettingsIntent.SetLockTimeout(LockTimeout.MINUTES_5))
+        assertEquals(SettingsNotice.Failed(KubeFailure.VaultKeyInvalidated), settings.state.value.notice)
+        assertEquals(LockTimeout.SECONDS_60, store.settings.value.lockTimeout)
+    }
+
+    @Test
+    fun `a proof that does not count changes nothing and says so`() = runTest(dispatcher) {
+        // A proof the verifier never issued: what a prompt for another change would give.
+        val forged = ReauthPrompt { purpose -> Outcome.Success(object : ReauthProof { override val purpose = purpose }) }
+        val settings = settings(forged)
+        settings.onIntent(SettingsIntent.SetLockTimeout(LockTimeout.MINUTES_5))
+        assertEquals(SettingsNotice.Refused, settings.state.value.notice)
+        assertEquals(LockTimeout.SECONDS_60, store.settings.value.lockTimeout)
+    }
+
+    @Test
+    fun `while the prompt is open the choices take no taps`() = runTest(dispatcher) {
+        val answer = CompletableDeferred<Outcome<ReauthProof>>()
+        val waiting = ReauthPrompt { answer.await() }
+        val settings = settings(waiting)
+        settings.onIntent(SettingsIntent.SetLockTimeout(LockTimeout.MINUTES_5))
+        assertTrue(settings.state.value.busy)
+        settings.onIntent(SettingsIntent.SetLockTimeout(LockTimeout.IMMEDIATELY))
+        assertEquals(LockTimeout.SECONDS_60, store.settings.value.lockTimeout)
+
+        answer.complete(Outcome.Failure(KubeFailure.AuthenticationCancelled))
+        assertFalse(settings.state.value.busy)
+        settings.onIntent(SettingsIntent.SetLockTimeout(LockTimeout.IMMEDIATELY))
+        assertEquals(LockTimeout.IMMEDIATELY, store.settings.value.lockTimeout)
+    }
+
+    /** Review M2: a failed write is a notice in the section it belongs to, not a crash, and nothing changes. */
+    @Test
+    fun `a setting that cannot be saved says so`() = runTest(dispatcher) {
+        store.failure = KubeFailure.Unexpected("settings file not writable")
+        val settings = settings()
+        settings.onIntent(SettingsIntent.SetTheme(ThemeChoice.LIGHT))
+        assertEquals(ThemeChoice.SYSTEM, settings.state.value.theme)
+        assertEquals(SettingsNotice.Failed(KubeFailure.Unexpected("settings file not writable")), settings.state.value.themeNotice)
+
+        settings.onIntent(SettingsIntent.SetLockTimeout(LockTimeout.IMMEDIATELY))
+        assertEquals(LockTimeout.SECONDS_60, settings.state.value.lockTimeout)
+        assertEquals(SettingsNotice.Failed(KubeFailure.Unexpected("settings file not writable")), settings.state.value.notice)
+        assertFalse(settings.state.value.busy)
+
+        settings.onIntent(SettingsIntent.DismissNotice)
+        assertNull(settings.state.value.notice)
+        assertNull(settings.state.value.themeNotice)
+    }
+
+    /** Confirm review L1: a security log that cannot write is a notice too, and the timeout stays. */
+    @Test
+    fun `a change the security log cannot record says so`() = runTest(dispatcher) {
+        log.failure = IllegalStateException("security log not writable")
+        val settings = settings()
+        settings.onIntent(SettingsIntent.SetLockTimeout(LockTimeout.IMMEDIATELY))
+        assertEquals(LockTimeout.SECONDS_60, settings.state.value.lockTimeout)
+        assertIs<SettingsNotice.Failed>(settings.state.value.notice)
+        assertFalse(settings.state.value.busy)
+    }
+
+    /** Rotation or process death: a new ViewModel shows what the store kept, nothing lives only in the old one. */
+    @Test
+    fun `a recreated screen shows the chosen settings`() = runTest(dispatcher) {
+        val first = settings()
+        first.onIntent(SettingsIntent.SetTheme(ThemeChoice.DARK))
+        first.onIntent(SettingsIntent.SetLockTimeout(LockTimeout.SECONDS_30))
+        val second = settings().state.value
+        assertEquals(ThemeChoice.DARK, second.theme)
+        assertEquals(LockTimeout.SECONDS_30, second.lockTimeout)
+    }
+
+    @Test
+    fun `back returns to where the user came from or Home`() = runTest(dispatcher) {
+        navigator.navigate(Route.Home)
+        navigator.drill(Route.Settings)
+        settings().onIntent(SettingsIntent.Back)
+        assertEquals(Route.Home, navigator.stack.value.top)
+
+        navigator.navigate(Route.Settings)
+        settings().onIntent(SettingsIntent.Back)
+        assertEquals(Route.Home, navigator.stack.value.top)
+    }
+}
+
+private class StackNavigator : Navigator {
+    private val mutableStack = MutableStateFlow(DrillStack(Route.Home))
+    override val stack: StateFlow<DrillStack> = mutableStack
+
+    override fun navigate(route: Route) {
+        mutableStack.value = DrillStack(route)
+    }
+
+    override fun drill(route: Route) {
+        mutableStack.value = mutableStack.value.push(route)
+    }
+
+    override fun back(): Boolean {
+        val canPop = mutableStack.value.canPop
+        mutableStack.value = mutableStack.value.pop()
+        return canPop
+    }
+
+    override fun dropLabelFilter(list: Route.ResourceList) = Unit
+
+    override fun reset(root: Route) {
+        mutableStack.value = DrillStack(root)
+    }
+}

@@ -22,6 +22,9 @@ This is about pock8s {{< version >}}.
 - **Touch targets.** The design system sets 48 dp as the smallest touch target.
 - **Reduced motion.** With animations turned off in Android, the activity bar and the spinner stand still and stay
   visible.
+- **Themes.** System (follows Android's dark theme setting), dark, light and true black, chosen in
+  [Settings](/docs/settings/) and applied at once, the lock screen included. The choices there are radio buttons that
+  a screen reader speaks with their meaning.
 - **Typeface.** Atkinson Hyperlegible Next and Mono keep `0` and `O`, and `1`, `l` and `I`, apart.
 - **Keyboard.** With a hardware keyboard a few keys work outside text fields: `:` opens the command palette, `/`
   opens it with `/` to filter the list, `0` shows all namespaces, `l` opens the logs and Esc goes back.
@@ -33,8 +36,6 @@ These are known from reading the code and from measuring the colours. Contrast i
 4.5:1 for text and 3:1 for the parts of a control. Repairs are planned. No version is set for them; the
 [Roadmap](/docs/roadmap/) lists the full accessibility pass for 1.0.
 
-- **One theme.** The app is always dark. It does not follow the light or dark setting of Android and has no setting
-  of its own.
 - **Sheets and pickers are not closed off for a screen reader.** The command palette, the pickers and the sheets
   are drawn over the screen, but TalkBack can still reach what lies behind them.
 - **Fixed heights.** The rows of a resource list, the chips, the dock at the bottom, the breadcrumb and, on a

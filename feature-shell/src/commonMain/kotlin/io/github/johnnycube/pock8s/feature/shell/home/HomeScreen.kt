@@ -1,6 +1,9 @@
 package io.github.johnnycube.pock8s.feature.shell.home
 
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,6 +25,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -34,10 +38,15 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.pullToRefresh
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -113,6 +122,7 @@ import io.github.johnnycube.pock8s.feature.shell.resources.home_read_only
 import io.github.johnnycube.pock8s.feature.shell.resources.home_refresh
 import io.github.johnnycube.pock8s.feature.shell.resources.home_refreshing
 import io.github.johnnycube.pock8s.feature.shell.resources.home_review_server
+import io.github.johnnycube.pock8s.feature.shell.resources.home_settings
 import io.github.johnnycube.pock8s.feature.shell.resources.home_switch_cluster
 import io.github.johnnycube.pock8s.feature.shell.resources.home_title
 import io.github.johnnycube.pock8s.feature.shell.resources.home_writable
@@ -141,6 +151,7 @@ object HomeTags {
     const val IMPORT = "home-import"
     const val ADD = "home-add-cluster"
     const val MANAGE = "home-manage-clusters"
+    const val SETTINGS = "home-settings"
     const val LIST = "home-list"
     const val REFRESH = "home-refresh"
     const val SHOW_ALL = "home-attention-show-all"
@@ -383,7 +394,10 @@ private fun TitleRow(onIntent: (ShellIntent) -> Unit) {
             style = MaterialTheme.typography.headlineSmall,
             modifier = Modifier.semantics { heading() },
         )
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        // A flow as well: at twice the font on a narrow phone, Add moves to the next line as a whole button. The gear
+        // stays first, on Manage's line, so it is in the same place at every width and font size.
+        FlowRow(itemVerticalAlignment = Alignment.CenterVertically) {
+            SettingsGear(onClick = { onIntent(ShellIntent.Navigate(Route.Settings)) })
             TextButton(
                 onClick = { onIntent(ShellIntent.Navigate(Route.Clusters)) },
                 modifier = Modifier.heightIn(min = Dimensions.MinTouchTarget).testTag(HomeTags.MANAGE),
@@ -396,6 +410,31 @@ private fun TitleRow(onIntent: (ShellIntent) -> Unit) {
                 Text(stringResource(Res.string.home_add_cluster), modifier = Modifier.padding(start = 6.dp))
             }
         }
+    }
+}
+
+/**
+ * The app's settings from Home, with clusters and without, at every width; the rail keeps its own
+ * button. A 48 dp target named "Settings", in [tint] (the accent of the buttons beside it in the title row), with a
+ * ring when it has keyboard or switch focus: the ripple's focus tint alone is too faint to find.
+ */
+@Composable
+private fun SettingsGear(onClick: () -> Unit, tint: Color = Pock8sTheme.colors.accent) {
+    val label = stringResource(Res.string.home_settings)
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    val colors = Pock8sTheme.colors
+    Box(
+        Modifier
+            .size(Dimensions.MinTouchTarget)
+            .then(if (focused) Modifier.border(2.dp, colors.accent, CircleShape) else Modifier)
+            .clip(CircleShape)
+            .clickable(interactionSource = interaction, indication = ripple(), role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = label }
+            .testTag(HomeTags.SETTINGS),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(Pock8sIcons.Settings, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
     }
 }
 
@@ -717,8 +756,21 @@ private fun AccessMarks(row: ClusterRow, iconsOnly: Boolean = false) {
 
 @Composable
 private fun EmptyHome(onIntent: (ShellIntent) -> Unit, modifier: Modifier) {
+    Column(modifier.fillMaxSize()) {
+        // Settings before the first cluster: a new user chooses the theme and the lock time here.
+        // A strip of its own above the content, so the button never sits beside or over Import, in the text colour of
+        // the rail's button rather than the accent, which stays Import's.
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp, end = 8.dp), horizontalArrangement = Arrangement.End) {
+            SettingsGear(onClick = { onIntent(ShellIntent.Navigate(Route.Settings)) }, tint = Pock8sTheme.colors.text)
+        }
+        EmptyHomeContent(onIntent, Modifier.weight(1f))
+    }
+}
+
+@Composable
+private fun EmptyHomeContent(onIntent: (ShellIntent) -> Unit, modifier: Modifier) {
     Column(
-        modifier.fillMaxSize().padding(24.dp),
+        modifier.fillMaxSize().padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.Start,
     ) {

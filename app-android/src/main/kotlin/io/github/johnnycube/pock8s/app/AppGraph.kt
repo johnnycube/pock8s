@@ -16,6 +16,7 @@ import io.github.johnnycube.pock8s.app.lock.SensitiveClipboard
 import io.github.johnnycube.pock8s.app.lock.screenOnAndDeviceUnlocked
 import io.github.johnnycube.pock8s.app.platform.AndroidLocalNetworkAccess
 import io.github.johnnycube.pock8s.app.platform.ElapsedRealtimeTimeSource
+import io.github.johnnycube.pock8s.app.platform.FileAppSettingsStore
 import io.github.johnnycube.pock8s.app.platform.Storage
 import io.github.johnnycube.pock8s.data.db.Pock8sDatabase
 import io.github.johnnycube.pock8s.data.db.SqlClusterRepository
@@ -51,6 +52,7 @@ import io.github.johnnycube.pock8s.domain.guard.Sha256
 import io.github.johnnycube.pock8s.domain.guard.WriteWindow
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.map
+import io.github.johnnycube.pock8s.domain.port.AppSettingsStore
 import io.github.johnnycube.pock8s.domain.port.ClusterRepository
 import io.github.johnnycube.pock8s.domain.port.ClusterSessionFactory
 import io.github.johnnycube.pock8s.domain.port.ClusterSessions
@@ -115,6 +117,9 @@ import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveEvents
 import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveKinds
 import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveObject
 import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveResourceList
+import io.github.johnnycube.pock8s.domain.usecase.settings.ChangeLockTimeout
+import io.github.johnnycube.pock8s.domain.usecase.settings.ChangeTheme
+import io.github.johnnycube.pock8s.domain.usecase.settings.ObserveAppSettings
 import io.github.johnnycube.pock8s.feature.access.AccessUseCases
 import io.github.johnnycube.pock8s.feature.clusters.ClustersUseCases
 import io.github.johnnycube.pock8s.feature.detail.DetailUseCases
@@ -122,6 +127,7 @@ import io.github.johnnycube.pock8s.feature.events.EventsUseCases
 import io.github.johnnycube.pock8s.feature.logs.LogsUseCases
 import io.github.johnnycube.pock8s.feature.palette.PaletteUseCases
 import io.github.johnnycube.pock8s.feature.resources.ResourceListUseCases
+import io.github.johnnycube.pock8s.feature.settings.SettingsUseCases
 import io.github.johnnycube.pock8s.feature.shell.ShellUseCases
 import io.github.johnnycube.pock8s.feature.shell.home.HomeUseCases
 import kotlinx.coroutines.CoroutineScope
@@ -134,7 +140,7 @@ import kotlin.time.TimeSource
 
 /**
  * Singletons of the app: clocks, guard, the persistence, vault and gateway adapters behind the domain's ports, the app
- * lock, and the use cases of the shell, the palette and the browse screens (list, detail, events, logs). The session factory
+ * lock, and the use cases of the shell, the palette, the browse screens (list, detail, events, logs) and the settings. The session factory
  * goes through [BuildVariant]: the gateway's own in release, the demo clusters in front of it in debug.
  */
 @DependencyGraph(AppScope::class)
@@ -156,6 +162,8 @@ interface AppGraph {
     val accessUseCases: AccessUseCases
     val logsUseCases: LogsUseCases
     val homeUseCases: HomeUseCases
+    val settingsUseCases: SettingsUseCases
+    val appSettings: ObserveAppSettings
     val clusterRepository: ClusterRepository
     val navigationStateStore: NavigationStateStore
 
@@ -296,6 +304,14 @@ interface AppGraph {
         LogsUseCases(followLogs, requestLocalNetworkAccess)
 
     @Provides
+    fun provideSettingsUseCases(
+        observeAppSettings: ObserveAppSettings,
+        changeTheme: ChangeTheme,
+        changeLockTimeout: ChangeLockTimeout,
+        reauthenticate: Reauthenticate,
+    ): SettingsUseCases = SettingsUseCases(observeAppSettings, changeTheme, changeLockTimeout, reauthenticate)
+
+    @Provides
     @SingleIn(AppScope::class)
     fun provideClock(): Clock = Clock.System
 
@@ -366,6 +382,15 @@ interface AppGraph {
     @SingleIn(AppScope::class)
     fun provideHttpCache(database: Pock8sDatabase, clock: Clock): SqlHttpCache = SqlHttpCache(database, Dispatchers.IO, clock)
 
+    /** Theme and lock timeout, read once at creation: the lock screen and the lock need them before the database opens. */
+    @Provides
+    @SingleIn(AppScope::class)
+    fun provideAppSettingsStore(application: Application): FileAppSettingsStore =
+        FileAppSettingsStore(Storage.appSettingsFile(application), Dispatchers.IO)
+
+    @Binds
+    val FileAppSettingsStore.bindAppSettingsStore: AppSettingsStore
+
     // Vault and re-authentication (data-vault).
 
     @Provides
@@ -422,6 +447,7 @@ interface AppGraph {
         when (purpose) {
             is ReauthPurpose.OpenWriteWindow -> AuthPrompt(application.getString(R.string.prompt_write_window_title))
             is ReauthPurpose.ChangeSecuritySettings -> AuthPrompt(application.getString(R.string.prompt_security_settings_title))
+            is ReauthPurpose.LengthenLockTimeout -> AuthPrompt(application.getString(R.string.prompt_lock_timeout_title))
         }
     })
 
@@ -503,6 +529,7 @@ interface AppGraph {
         clipboard: SensitiveClipboard,
         reauth: KeystoreReauthVerifier,
         pendingLogins: PendingLogins,
+        settings: AppSettingsStore,
         application: Application,
     ): AppLock = AppLock(
         unlockApp,
@@ -516,6 +543,7 @@ interface AppGraph {
             reauth.revokeAll()
         },
         pendingLogins = pendingLogins.count,
+        lockTimeout = { settings.settings.value.lockTimeout },
         canPrompt = { screenOnAndDeviceUnlocked(application) },
     )
 }

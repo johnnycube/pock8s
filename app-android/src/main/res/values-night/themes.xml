@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Window theme only, before the first frame (the launch screen). Android's dark theme setting picks it, like the
+         app's default theme choice, System; MainActivity then applies the chosen theme to the window. -->
+    <style name="Theme.Pock8s" parent="android:Theme.Material.NoActionBar" />
+</resources>

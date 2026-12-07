@@ -1,6 +1,7 @@
 package io.github.johnnycube.pock8s.domain.guard
 
 import io.github.johnnycube.pock8s.domain.model.ClusterId
+import io.github.johnnycube.pock8s.domain.model.LockTimeout
 import io.github.johnnycube.pock8s.domain.model.Outcome
 
 /** What the user re-authenticated for. A proof is good for exactly one purpose, so it cannot be replayed elsewhere. */
@@ -9,6 +10,9 @@ sealed interface ReauthPurpose {
 
     /** The prompt names these changes. A proof for one set of changes does not cover another. */
     data class ChangeSecuritySettings(val cluster: ClusterId, val changes: List<SecuritySettingChange>) : ReauthPurpose
+
+    /** A longer app lock timeout leaves the app open longer for whoever holds the phone. */
+    data class LengthenLockTimeout(val from: LockTimeout, val to: LockTimeout) : ReauthPurpose
 }
 
 /**

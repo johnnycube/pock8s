@@ -1,0 +1,41 @@
+package io.github.johnnycube.pock8s.feature.settings
+
+import io.github.johnnycube.pock8s.domain.model.KubeFailure
+import io.github.johnnycube.pock8s.domain.model.LockTimeout
+import io.github.johnnycube.pock8s.domain.model.ThemeChoice
+
+/** The app's settings screen: theme and lock timeout, each one choice out of a fixed list. */
+data class SettingsState(
+    val theme: ThemeChoice = ThemeChoice.DEFAULT,
+    val lockTimeout: LockTimeout = LockTimeout.DEFAULT,
+    /** A re-authentication prompt is open: the lock choices take no taps until it ends. */
+    val busy: Boolean = false,
+    /** Why the last lock timeout was not saved, shown in the lock section. */
+    val notice: SettingsNotice? = null,
+    /** Why the last theme was not saved, shown in the appearance section. */
+    val themeNotice: SettingsNotice? = null,
+) {
+    val themes: List<ThemeChoice> get() = ThemeChoice.entries
+    val lockTimeouts: List<LockTimeout> get() = LockTimeout.entries
+}
+
+/** Why a choice was not saved. A saved choice needs no notice: the selection moves. */
+sealed interface SettingsNotice {
+    data object Cancelled : SettingsNotice
+
+    /** The proof did not count (stale, used or for another change). */
+    data object Refused : SettingsNotice
+
+    /** The prompt failed, or the setting could not be stored. */
+    data class Failed(val failure: KubeFailure) : SettingsNotice
+}
+
+sealed interface SettingsIntent {
+    data class SetTheme(val theme: ThemeChoice) : SettingsIntent
+
+    data class SetLockTimeout(val timeout: LockTimeout) : SettingsIntent
+
+    data object DismissNotice : SettingsIntent
+
+    data object Back : SettingsIntent
+}

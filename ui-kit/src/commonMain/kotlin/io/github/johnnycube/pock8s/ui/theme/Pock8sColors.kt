@@ -6,7 +6,10 @@ import androidx.compose.ui.graphics.Color
 import io.github.johnnycube.pock8s.domain.model.Environment
 import io.github.johnnycube.pock8s.domain.status.HealthState
 
-/** The three themes the spec asks for: dark by default, an optional true black variant for OLED, and light. */
+/**
+ * The three palettes: dark, true black for OLED, and light. The user picks one, or the system setting picks dark or
+ * light ([themeVariantOf]).
+ */
 enum class ThemeVariant { DARK, TRUE_BLACK, LIGHT }
 
 /**

@@ -98,6 +98,13 @@ class ShellScreenshotTest {
 
     @Test fun lock() = ScreenshotMatrix.capture("lock") { LockScreen(LockScreenState(), onIntent = {}) }
 
+    /** The lock screen follows the theme setting like every screen; true black is the one theme the matrix skips. */
+    @Test fun `lock in true black`() = ScreenshotMatrix.capture(
+        "lock-true-black",
+        sizes = listOf(ScreenshotSize.COMPACT, ScreenshotSize.EXPANDED),
+        themes = listOf(ScreenshotTheme.TRUE_BLACK),
+    ) { LockScreen(LockScreenState(), onIntent = {}) }
+
     @Test fun `lock after a failure`() = ScreenshotMatrix.capture("lock-failed") {
         LockScreen(LockScreenState(failure = LockFailure.KEY_INVALIDATED), onIntent = {})
     }

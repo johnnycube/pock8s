@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_title">Settings</string>
+    <string name="back">Back</string>
+    <string name="dismiss">Dismiss</string>
+
+    <string name="appearance_title">Appearance</string>
+    <string name="theme_label">Theme</string>
+    <string name="theme_system">System</string>
+    <string name="theme_system_meaning">Dark or light, as Android is set</string>
+    <string name="theme_dark">Dark</string>
+    <string name="theme_dark_meaning">Slate grey background</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_light_meaning">Light background, for daylight</string>
+    <string name="theme_true_black">True black</string>
+    <string name="theme_true_black_meaning">Black background, for OLED screens</string>
+
+    <string name="lock_title">App lock</string>
+    <string name="lock_label">Lock pock8s when it has been in the background for</string>
+    <string name="lock_immediately">Immediately</string>
+    <string name="lock_immediately_meaning">Locks as soon as you leave pock8s</string>
+    <string name="lock_seconds_30">30 seconds</string>
+    <string name="lock_seconds_30_meaning">Locks 30 seconds after you leave pock8s</string>
+    <string name="lock_seconds_60">60 seconds</string>
+    <string name="lock_seconds_60_meaning">Locks 60 seconds after you leave pock8s. The default</string>
+    <string name="lock_minutes_5">5 minutes</string>
+    <string name="lock_minutes_5_meaning">Locks 5 minutes after you leave pock8s</string>
+    <string name="lock_hint">Turning the screen off or locking the phone locks pock8s at once, whatever you choose here. A longer time asks for your fingerprint or screen lock first.</string>
+    <string name="lock_busy">Waiting for your fingerprint or screen lock</string>
+    <string name="notice_cancelled">Not changed: the confirmation was cancelled.</string>
+    <string name="notice_refused">Not changed: the confirmation did not count. Try again.</string>
+</resources>

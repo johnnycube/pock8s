@@ -22,7 +22,6 @@ import io.github.johnnycube.pock8s.feature.shell.resources.pending_events
 import io.github.johnnycube.pock8s.feature.shell.resources.pending_import
 import io.github.johnnycube.pock8s.feature.shell.resources.pending_list
 import io.github.johnnycube.pock8s.feature.shell.resources.pending_list_cluster_scoped
-import io.github.johnnycube.pock8s.feature.shell.resources.pending_settings
 import io.github.johnnycube.pock8s.navigation.Route
 import io.github.johnnycube.pock8s.ui.context.ContextBarState
 import io.github.johnnycube.pock8s.ui.context.namespaceLabel
@@ -50,11 +49,10 @@ fun PendingScreen(route: Route, bar: ContextBarState, modifier: Modifier = Modif
         is Route.Logs -> route.target.ref.label
         is Route.Events -> stringResource(Res.string.pending_events)
         is Route.Access -> stringResource(Res.string.pending_access)
-        Route.Settings -> stringResource(Res.string.pending_settings)
         Route.ImportCluster -> stringResource(Res.string.pending_import)
         Route.Clusters, is Route.ClusterSettings, is Route.ServerTrust, is Route.ClusterLogin -> stringResource(Res.string.pending_clusters)
         Route.Activity -> stringResource(Res.string.pending_activity)
-        Route.Home, Route.Lock -> ""
+        Route.Home, Route.Lock, Route.Settings -> ""
     }
     Column(
         modifier.fillMaxSize().padding(24.dp).widthIn(max = Dimensions.ProseMaxWidth),

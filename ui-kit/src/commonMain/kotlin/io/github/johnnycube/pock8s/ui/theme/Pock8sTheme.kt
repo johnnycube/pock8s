@@ -13,6 +13,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.unit.dp
+import io.github.johnnycube.pock8s.domain.model.ThemeChoice
 import io.github.johnnycube.pock8s.domain.status.HealthState
 
 /**
@@ -33,6 +34,17 @@ fun Pock8sTheme(variant: ThemeVariant = ThemeVariant.DARK, content: @Composable 
     ) {
         MaterialTheme(colorScheme = colors.toColorScheme(), typography = typography, shapes = Pock8sShapes, content = content)
     }
+}
+
+/**
+ * The palette of the user's [choice]. [ThemeChoice.SYSTEM] follows Android's dark theme setting,
+ * [systemDark]: dark or light, never true black, which is a choice of its own.
+ */
+fun themeVariantOf(choice: ThemeChoice, systemDark: Boolean): ThemeVariant = when (choice) {
+    ThemeChoice.SYSTEM -> if (systemDark) ThemeVariant.DARK else ThemeVariant.LIGHT
+    ThemeChoice.DARK -> ThemeVariant.DARK
+    ThemeChoice.LIGHT -> ThemeVariant.LIGHT
+    ThemeChoice.TRUE_BLACK -> ThemeVariant.TRUE_BLACK
 }
 
 object Pock8sTheme {

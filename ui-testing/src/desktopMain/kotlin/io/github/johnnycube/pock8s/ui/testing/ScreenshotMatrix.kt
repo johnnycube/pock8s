@@ -5,10 +5,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.DesktopComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
+import androidx.compose.ui.unit.Density
 import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.ThresholdValidator
 import io.github.takahirom.roborazzi.captureRoboImage
@@ -96,6 +98,39 @@ object ScreenshotMatrix {
                     waitForIdle()
                     onRoot().captureRoboImage("screenshots/$name/${variant.fileName}", roborazziOptions = options)
                 }
+            }
+        }
+    }
+
+    /** Width of the large-font cell: the narrowest phone, in dp. */
+    const val LARGE_FONT_WIDTH: Int = 320
+
+    /** Android's font size setting at 200 %, the scale WCAG asks text to survive. */
+    const val LARGE_FONT_SCALE: Float = 2f
+
+    /**
+     * Captures [content] with large text: font scale [LARGE_FONT_SCALE] in a compact window [LARGE_FONT_WIDTH] dp wide, in
+     * every theme of [themes], as `screenshots/<name>/large-font-<theme>.png`. [height] is the window's: tall enough by
+     * default to show a whole settings page, so a golden shows every line wrapping and nothing cut.
+     */
+    fun captureLargeFont(
+        name: String,
+        themes: List<ScreenshotTheme> = this.themes,
+        height: Int = 1600,
+        content: @Composable (ScreenshotVariant) -> Unit,
+    ) {
+        for (theme in themes) {
+            val variant = ScreenshotVariant(ScreenshotSize.COMPACT, theme)
+            runDesktopComposeUiTest(width = LARGE_FONT_WIDTH, height = height, testTimeout = TEST_TIMEOUT) {
+                setContent {
+                    val density = LocalDensity.current
+                    CompositionLocalProvider(LocalDensity provides Density(density.density, LARGE_FONT_SCALE)) {
+                        Themed(variant) { content(variant) }
+                    }
+                }
+                waitForIdle()
+                val file = "large-font-${theme.name.lowercase().replace('_', '-')}.png"
+                onRoot().captureRoboImage("screenshots/$name/$file", roborazziOptions = options)
             }
         }
     }

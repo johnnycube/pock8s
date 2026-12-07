@@ -1,5 +1,6 @@
 package io.github.johnnycube.pock8s.domain.port
 
+import io.github.johnnycube.pock8s.domain.model.AppSettings
 import io.github.johnnycube.pock8s.domain.model.ClusterConfig
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.ClusterNavState
@@ -13,12 +14,14 @@ import io.github.johnnycube.pock8s.domain.model.KubeconfigPreview
 import io.github.johnnycube.pock8s.domain.model.KubeconfigSource
 import io.github.johnnycube.pock8s.domain.model.LastKnownSummary
 import io.github.johnnycube.pock8s.domain.model.ListPrefs
+import io.github.johnnycube.pock8s.domain.model.LockTimeout
 import io.github.johnnycube.pock8s.domain.model.OidcIdentity
 import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.model.ProbeResult
 import io.github.johnnycube.pock8s.domain.model.SecurityEvent
 import io.github.johnnycube.pock8s.domain.model.ServerBinding
 import io.github.johnnycube.pock8s.domain.model.ServerOrigin
+import io.github.johnnycube.pock8s.domain.model.ThemeChoice
 import io.github.johnnycube.pock8s.domain.model.VaultRef
 import io.github.johnnycube.pock8s.domain.model.VaultSecret
 import io.github.johnnycube.pock8s.domain.model.VaultState
@@ -108,6 +111,23 @@ interface NavigationStateStore {
     fun listPrefs(cluster: ClusterId, kind: GroupKind): Flow<ListPrefs>
 
     suspend fun saveListPrefs(cluster: ClusterId, kind: GroupKind, prefs: ListPrefs)
+}
+
+/**
+ * The app's own settings on this device: theme and lock timeout. Stored on the device, never in the vault, because both
+ * are needed while the app is locked: the lock screen is drawn in the theme, and the lock reads its timeout when the
+ * app goes to the background. [settings] holds the stored values from construction, so neither waits for storage.
+ * Only `ChangeLockTimeout` may call [setLockTimeout]: a longer timeout needs re-authentication.
+ *
+ * A setter stores first and changes [settings] only once the value is stored, so the app never runs on a value that
+ * the next process would not see. A value that cannot be stored fails with `Unexpected` and changes nothing.
+ */
+interface AppSettingsStore {
+    val settings: StateFlow<AppSettings>
+
+    suspend fun setTheme(theme: ThemeChoice): Outcome<Unit>
+
+    suspend fun setLockTimeout(timeout: LockTimeout): Outcome<Unit>
 }
 
 /**

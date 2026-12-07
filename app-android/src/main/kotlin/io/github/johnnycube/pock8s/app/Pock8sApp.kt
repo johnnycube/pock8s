@@ -1,6 +1,7 @@
 package io.github.johnnycube.pock8s.app
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
@@ -46,6 +47,7 @@ import io.github.johnnycube.pock8s.feature.palette.PaletteScreen
 import io.github.johnnycube.pock8s.feature.palette.PaletteViewModel
 import io.github.johnnycube.pock8s.feature.resources.ResourceListArgs
 import io.github.johnnycube.pock8s.feature.resources.ResourceListRoute
+import io.github.johnnycube.pock8s.feature.settings.SettingsRoute
 import io.github.johnnycube.pock8s.feature.shell.PaletteRequest
 import io.github.johnnycube.pock8s.feature.shell.ShellIntent
 import io.github.johnnycube.pock8s.feature.shell.ShellRouteContent
@@ -58,8 +60,9 @@ import io.github.johnnycube.pock8s.navigation.Route
 import io.github.johnnycube.pock8s.ui.clipboard.rememberCopyText
 import io.github.johnnycube.pock8s.ui.layout.AdaptiveLayout
 import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
+import io.github.johnnycube.pock8s.ui.theme.Pock8sColors
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
-import io.github.johnnycube.pock8s.ui.theme.ThemeVariant
+import io.github.johnnycube.pock8s.ui.theme.themeVariantOf
 import kotlinx.coroutines.launch
 
 /**
@@ -71,10 +74,17 @@ import kotlinx.coroutines.launch
  * belong to the activity's store, so rotation, resizing and split screen keep them; what must outlive the process is in
  * their `SavedStateHandle`. [AdaptiveLayout] measures the window, not the screen, so a split-screen half gets the
  * layout of its own width.
+ *
+ * The theme is the stored choice, read before the first frame and followed as it changes, so the lock screen and
+ * everything behind it switch at once, without a restart. [onWindowColors] hands the palette to the activity for what
+ * Compose does not draw: the window background and the system bar icons.
  */
 @Composable
-fun Pock8sApp(graph: AppGraph) {
-    Pock8sTheme(ThemeVariant.DARK) {
+fun Pock8sApp(graph: AppGraph, onWindowColors: (Pock8sColors) -> Unit = {}) {
+    val settings by graph.appSettings().collectAsStateWithLifecycle()
+    val variant = themeVariantOf(settings.theme, isSystemInDarkTheme())
+    LaunchedEffect(variant) { onWindowColors(Pock8sColors.of(variant)) }
+    Pock8sTheme(variant) {
         AdaptiveLayout {
             val lock = graph.appLock
             val state by lock.state.collectAsStateWithLifecycle()
@@ -214,6 +224,7 @@ private fun RouteContent(route: Route, graph: AppGraph, shell: ShellViewModel, s
             state.ready,
             shell::onIntent,
         )
+        Route.Settings -> SettingsRoute(viewModel { graph.settingsUseCases.viewModel(shell.navigator) })
         else -> ShellRouteContent(route, state, shell::onIntent)
     }
 }

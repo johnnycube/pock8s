@@ -75,8 +75,9 @@ data class ProbeResult(
 )
 
 /**
- * Lifecycle events of the security log. Changes of stored settings (environment, policy, server, CA, pin) are not
- * here: they go through `AuthorizeSecuritySettings`, which writes them to `SecurityAuditLog` with before and after.
+ * Lifecycle events of the security log, and the app lock's timeout, which belongs to no cluster. Changes of stored
+ * cluster settings (environment, policy, server, CA, pin) are not here: they go through `AuthorizeSecuritySettings`,
+ * which writes them to `SecurityAuditLog` with before and after.
  * One adapter stores both ports in the same append-only table.
  */
 enum class SecurityEventKind {
@@ -86,6 +87,9 @@ enum class SecurityEventKind {
     CA_PINNED,
     SERVER_CONSENT_GRANTED,
     IDENTITY_REMOVED,
+
+    /** The app lock's background timeout changed; the detail holds before and after. */
+    LOCK_TIMEOUT_CHANGED,
 }
 
 /** One line of the local append-only security log. [detail] never contains secrets. */

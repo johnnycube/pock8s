@@ -6,6 +6,10 @@ weight: 5
 Home shows all your clusters on one screen: what needs attention in any of them, and one row per cluster with its
 health. Open it with the house button in the dock or the rail, or type `home` in the palette.
 
+Next to the **Clusters** heading, **Manage** opens the list of clusters, **Add cluster** adds one, and the settings
+button (gear) before them opens the app's [settings](../settings/): the theme and the lock time. With very
+large text, Add cluster moves to its own line; the other two stay where they are.
+
 {{< screenshot src="feature-shell/home-mixed/compact-dark.png" alt="Home on a phone: Needs attention with failing pods and a node of three clusters, one row greyed as of 14 minutes ago; below it the clusters PRD with 2 failed, STG unreachable with its last answer 14 minutes ago, and LAB with 1 failed" caption="Home on a phone, with one cluster out of reach" >}}
 
 ## When Home asks a cluster

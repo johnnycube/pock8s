@@ -282,7 +282,11 @@ Six states are used identically in lists, details, Home and descriptors. Each ha
 | Suspended | Pause | Grey | Suspended |
 | Unknown | Question mark in diamond | Grey outline | Unknown or Unreachable |
 
-The theme is dark by default with an optional true black variant, and a light theme ships from the first release. Identifiers, YAML and logs use a monospace face.
+The app has a dark, a true black and a light theme. The choice is a setting with four values: System (the default, dark or light as Android's dark theme setting says), Dark, Light and True black. It applies at once, without a restart, to the lock screen and every screen, and the window background and the system bar icons follow it. On Android 12 and later the app passes its night mode to `UiModeManager.setApplicationNightMode`, so the system splash screen of the next start matches; Android 11 has no such call, and its splash follows the system setting and may flash in the other theme (the user guide says so). Identifiers, YAML and logs use a monospace face.
+
+### App settings
+
+The app's own settings, not a cluster's: the theme and the lock timeout (security model). The screen (`feature-settings`, `Route.Settings`) is opened from a settings button in Home's title row, just before Manage, and at the top end of the empty Home, so a new user can choose before the first cluster, at every width (2026-12-07), from the palette (`settings`) and from the settings button of the rail on expanded windows; the dock has no entry. The button is a gear (the same glyph as in the rail and the palette, `Pock8sIcons.Settings`), a 48 dp target named "Settings" with a focus ring, and keeps its place beside Manage at twice the font on a 320 dp phone, where Add moves to the next line. Each setting is a radio group whose rows say what the choice means, so a screen reader speaks the meaning with the value; every row is at least 48 dp high. The settings are kept on the device, outside the vault and the database (Persistence).
 
 ### Loading and waiting
 
@@ -364,6 +368,7 @@ Use cases of v0.1, all read-only towards the cluster:
 | --- | --- |
 | Clusters | `ObserveClusters`, `PreviewKubeconfig`, `ImportKubeconfig`, `RemoveCluster`, `ChangeClusterSafety`, `AcceptCaChange`, `GrantServerConsent`, `LoginIdentity` |
 | Lock | `UnlockApp`, `LockApp` |
+| Settings (0.2) | `ObserveAppSettings`, `ChangeTheme`, `ChangeLockTimeout` |
 | Browse | `ObserveBrowseContext`, `SwitchCluster`, `SwitchNamespace`, `SwitchKind`, `ObserveNamespaces`, `ObserveListPrefs`, `SaveListPrefs`, `ResolvePaletteCommand`, `ResolveDrill` |
 | Resources | `ObserveKinds`, `ResolveKind`, `ObserveResourceList`, `ObserveObject`, `GetObjectYaml`, `ObserveEvents` |
 | Guard and RBAC | `CheckAccess`, `InvalidateAccess`, `ObserveAccess`, `CheckPaletteVerb`, `OpenWriteWindow`, `AuthorizeSecuritySettings` |
@@ -374,7 +379,7 @@ No port of v0.1 writes to a cluster. Every `Flow` of a cluster port is cold, nev
 
 | Scope | Ports |
 | --- | --- |
-| App | `ClusterRepository`, `IdentityRepository`, `IdentityConsentStore`, `NavigationStateStore`, `CredentialVault`, `KubeconfigReader`, `ConnectionProbe`, `LocalNetworkAccess`, `OidcLogin`, `LoginBrowser`, `SecurityLog`, `IdGenerator`, `ClusterSessionFactory`, `ClusterSessions`; from the guard `ReauthProofVerifier`, `SecurityAuditLog`, `Sha256` |
+| App | `ClusterRepository`, `IdentityRepository`, `IdentityConsentStore`, `NavigationStateStore`, `CredentialVault`, `KubeconfigReader`, `ConnectionProbe`, `LocalNetworkAccess`, `OidcLogin`, `LoginBrowser`, `SecurityLog`, `IdGenerator`, `AppSettingsStore` (0.2), `ClusterSessionFactory`, `ClusterSessions`; from the guard `ReauthProofVerifier`, `SecurityAuditLog`, `Sha256` |
 | Cluster, one per live session | `DiscoveryPort`, `ResourcePort` (`watchTable`, `observe`, `yaml`, `scaleSelector`), `EventPort`, `AccessReviewPort` (in `domain.rbac`), `SchemaPort` |
 
 One type per concept, shared by every package of the domain:
@@ -414,7 +419,7 @@ One type per concept, shared by every package of the domain:
 | `data-observability` | metrics-server and Prometheus adapters |
 | `data-helm` | Helm release decoding |
 | `ui-kit` | Design system, list rows, status chips, terminal and log views, YAML editor |
-| `feature-*` | v0.1: shell, clusters, palette, resources, detail, events. v0.1.1: logs. Since then: access. Later: home, terminal, portforward, yaml, helm, metrics, settings |
+| `feature-*` | v0.1: shell, clusters, palette, resources, detail, events. v0.1.1: logs. Since then: access, settings (the app's own: theme and lock timeout). Later: home, terminal, portforward, yaml, helm, metrics |
 | `background` | Alert checks and widget data, Android WorkManager and Glance in the shell |
 | `app-android`, later `app-ios`, `app-desktop`, `app-web` | Shells, Metro graph creation, platform services |
 
@@ -515,7 +520,7 @@ A lost or borrowed phone must not give access to any cluster, and nothing about 
 | Threat | Control |
 | --- | --- |
 | Lost or stolen device | Vault encrypted with AES-256-GCM. The key sits in the Android Keystore, StrongBox when present, and needs biometric or device credential authentication |
-| Unlocked phone in other hands | App lock on launch, on screen off and device lock, and after 60 seconds in the background. The timeout becomes a setting with the choices immediately, 30 seconds, 60 seconds (the default) and 5 minutes, and no "never" (decided on 7 December 2026, M2-2). The 60 seconds do not run while an interactive login waits for the browser or for the user's return (at most its five minutes), because the lock would drop the tokens; they count from the login's end. Re-authentication before revealing Secrets on production and before opening a write window |
+| Unlocked phone in other hands | App lock on launch, on screen off and device lock, and after a timeout in the background. The timeout is a setting with the choices immediately, 30 seconds, 60 seconds (the default) and 5 minutes, and no "never" (decided on 7 December 2026, M2-2); immediately locks when Android reports the app in the background, 700 ms after its last activity stopped, so a rotation does not lock. A shorter timeout is saved at once. A longer one needs a re-authentication proof (strong biometric or device credential) for exactly that change, from the current to the new value, because it leaves the app open longer for whoever holds the phone; the choice list itself is the minimum the security review asks for (App lock 5). Every change goes to the security log with before and after, before it is saved, so a change the log cannot record does not happen (decided 2026-12-07, to be reviewed). The timeout does not run while an interactive login waits for the browser or for the user's return (at most its five minutes), whichever value is chosen, because the lock would drop the tokens; it counts from the login's end. Re-authentication before revealing Secrets on production and before opening a write window |
 | Shoulder surfing and screenshots | Secret values masked, reveal per value. Screenshots and the recents preview blocked. Copied secrets are flagged sensitive and cleared from the clipboard after 60 seconds |
 | Cloud and device backups | Android backup and device transfer excluded for all app data |
 | Export file | Passphrase stretched with Argon2id, content sealed with an AEAD cipher, versioned format |
@@ -657,6 +662,8 @@ The UI never hides anything silently: kinds the user cannot list sit behind a pe
 ## Persistence
 
 SQLDelight stores configuration and UI state only. Credentials live in the vault, and live resource data stays in memory unless the user enables snapshots for a cluster.
+
+The app settings (theme and lock timeout) are the exception: a small properties file in `noBackupFilesDir`, read once when the process starts and replaced in one step on a change, synced before the rename and published to the app only once written (`FileAppSettingsStore`). The lock screen is the first frame of every process and is drawn in the chosen theme, and the lock needs its timeout when the app leaves the screen; both come before the SQLCipher database, whose key the Keystore unwraps first, is open. Neither value is a secret. No file means the defaults; a file that cannot be read or names no known timeout fails closed to immediately, so a damaged file cannot switch the lock off or lengthen it (decided 2026-12-07, to be reviewed).
 
 | Table group | Content |
 | --- | --- |

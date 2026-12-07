@@ -1,0 +1,340 @@
+package io.github.johnnycube.pock8s.feature.settings
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.RadioButtonDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import io.github.johnnycube.pock8s.domain.model.LockTimeout
+import io.github.johnnycube.pock8s.domain.model.ThemeChoice
+import io.github.johnnycube.pock8s.domain.status.HealthState
+import io.github.johnnycube.pock8s.feature.settings.generated.Res
+import io.github.johnnycube.pock8s.feature.settings.generated.appearance_title
+import io.github.johnnycube.pock8s.feature.settings.generated.back
+import io.github.johnnycube.pock8s.feature.settings.generated.dismiss
+import io.github.johnnycube.pock8s.feature.settings.generated.lock_busy
+import io.github.johnnycube.pock8s.feature.settings.generated.lock_hint
+import io.github.johnnycube.pock8s.feature.settings.generated.lock_immediately
+import io.github.johnnycube.pock8s.feature.settings.generated.lock_immediately_meaning
+import io.github.johnnycube.pock8s.feature.settings.generated.lock_label
+import io.github.johnnycube.pock8s.feature.settings.generated.lock_minutes_5
+import io.github.johnnycube.pock8s.feature.settings.generated.lock_minutes_5_meaning
+import io.github.johnnycube.pock8s.feature.settings.generated.lock_seconds_30
+import io.github.johnnycube.pock8s.feature.settings.generated.lock_seconds_30_meaning
+import io.github.johnnycube.pock8s.feature.settings.generated.lock_seconds_60
+import io.github.johnnycube.pock8s.feature.settings.generated.lock_seconds_60_meaning
+import io.github.johnnycube.pock8s.feature.settings.generated.lock_title
+import io.github.johnnycube.pock8s.feature.settings.generated.notice_cancelled
+import io.github.johnnycube.pock8s.feature.settings.generated.notice_refused
+import io.github.johnnycube.pock8s.feature.settings.generated.settings_title
+import io.github.johnnycube.pock8s.feature.settings.generated.theme_dark
+import io.github.johnnycube.pock8s.feature.settings.generated.theme_dark_meaning
+import io.github.johnnycube.pock8s.feature.settings.generated.theme_label
+import io.github.johnnycube.pock8s.feature.settings.generated.theme_light
+import io.github.johnnycube.pock8s.feature.settings.generated.theme_light_meaning
+import io.github.johnnycube.pock8s.feature.settings.generated.theme_system
+import io.github.johnnycube.pock8s.feature.settings.generated.theme_system_meaning
+import io.github.johnnycube.pock8s.feature.settings.generated.theme_true_black
+import io.github.johnnycube.pock8s.feature.settings.generated.theme_true_black_meaning
+import io.github.johnnycube.pock8s.ui.failure.failureText
+import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
+import io.github.johnnycube.pock8s.ui.layout.LayoutClass
+import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
+import io.github.johnnycube.pock8s.ui.theme.Dimensions
+import io.github.johnnycube.pock8s.ui.theme.Pock8sColors
+import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
+import io.github.johnnycube.pock8s.ui.theme.ThemeVariant
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.stringResource
+
+object SettingsTags {
+    const val BACK = "settings-back"
+    const val THEME_GROUP = "settings-theme-group"
+    const val LOCK_GROUP = "settings-lock-group"
+    const val NOTICE = "settings-notice"
+
+    fun theme(choice: ThemeChoice): String = "settings-theme-${choice.name.lowercase()}"
+
+    fun lockTimeout(timeout: LockTimeout): String = "settings-lock-${timeout.name.lowercase()}"
+}
+
+/**
+ * The app's settings: theme and lock timeout, each a radio group whose rows say what the choice means, so a screen
+ * reader speaks "5 minutes, Locks 5 minutes after you leave pock8s" and not a bare number. Every row is a 48 dp target
+ * or taller. Two columns on expanded windows, one otherwise, never wider than a reading width.
+ */
+@Composable
+fun SettingsScreen(state: SettingsState, onIntent: (SettingsIntent) -> Unit, modifier: Modifier = Modifier) {
+    val wide = LocalLayoutClass.current == LayoutClass.EXPANDED
+    Column(modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 16.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(
+                onClick = { onIntent(SettingsIntent.Back) },
+                modifier = Modifier.size(Dimensions.MinTouchTarget).testTag(SettingsTags.BACK),
+            ) { Icon(Pock8sIcons.Back, contentDescription = stringResource(Res.string.back)) }
+            Text(
+                stringResource(Res.string.settings_title),
+                style = MaterialTheme.typography.headlineSmall,
+                modifier = Modifier.semantics { heading() },
+            )
+        }
+        Box(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), contentAlignment = Alignment.TopCenter) {
+            Column(
+                Modifier.widthIn(max = if (wide) WideMaxWidth else Dimensions.ProseMaxWidth).fillMaxWidth()
+                    .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 32.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                if (wide) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                        AppearanceSection(state, onIntent, Modifier.weight(1f))
+                        LockSection(state, onIntent, Modifier.weight(1f))
+                    }
+                } else {
+                    AppearanceSection(state, onIntent)
+                    LockSection(state, onIntent)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AppearanceSection(state: SettingsState, onIntent: (SettingsIntent) -> Unit, modifier: Modifier = Modifier) {
+    Section(stringResource(Res.string.appearance_title), modifier) {
+        ChoiceGroup(
+            groupLabel = stringResource(Res.string.theme_label),
+            options = state.themes,
+            selected = state.theme,
+            label = { stringResource(it.label) },
+            meaning = { stringResource(it.meaning) },
+            onSelect = { onIntent(SettingsIntent.SetTheme(it)) },
+            tag = SettingsTags::theme,
+            groupTag = SettingsTags.THEME_GROUP,
+            trailing = { ThemeSwatch(it) },
+        )
+        state.themeNotice?.let { notice -> Notice(noticeText(notice), onDismiss = { onIntent(SettingsIntent.DismissNotice) }) }
+    }
+}
+
+@Composable
+private fun LockSection(state: SettingsState, onIntent: (SettingsIntent) -> Unit, modifier: Modifier = Modifier) {
+    Section(stringResource(Res.string.lock_title), modifier) {
+        ChoiceGroup(
+            groupLabel = stringResource(Res.string.lock_label),
+            options = state.lockTimeouts,
+            selected = state.lockTimeout,
+            label = { stringResource(it.label) },
+            meaning = { stringResource(it.meaning) },
+            onSelect = { onIntent(SettingsIntent.SetLockTimeout(it)) },
+            tag = SettingsTags::lockTimeout,
+            groupTag = SettingsTags.LOCK_GROUP,
+            enabled = !state.busy,
+        )
+        if (state.busy) {
+            Text(
+                stringResource(Res.string.lock_busy),
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            )
+        }
+        state.notice?.let { notice -> Notice(noticeText(notice), onDismiss = { onIntent(SettingsIntent.DismissNotice) }) }
+        Text(stringResource(Res.string.lock_hint), style = MaterialTheme.typography.bodySmall, color = Pock8sTheme.colors.textMuted)
+    }
+}
+
+/** A titled group with a hairline border, as on the cluster pages. */
+@Composable
+private fun Section(title: String, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        modifier.fillMaxWidth().border(1.dp, Pock8sTheme.colors.line, RoundedCornerShape(12.dp)).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
+        content()
+    }
+}
+
+/**
+ * One choice out of [options]: the [groupLabel] as a heading, then a `selectableGroup` of rows with the radio button
+ * role, each row one target of at least 48 dp whose label and meaning are read together. Disabled rows are greyed out, words included, not only the radio buttons.
+ */
+@Composable
+private fun <T> ChoiceGroup(
+    groupLabel: String,
+    options: List<T>,
+    selected: T,
+    label: @Composable (T) -> String,
+    meaning: @Composable (T) -> String,
+    onSelect: (T) -> Unit,
+    tag: (T) -> String,
+    groupTag: String,
+    enabled: Boolean = true,
+    trailing: (@Composable (T) -> Unit)? = null,
+) {
+    val colors = Pock8sTheme.colors
+    val alpha = if (enabled) 1f else DISABLED_ALPHA
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        // A heading a screen reader stops on and reads once, right before the radio group it names.
+        Text(
+            groupLabel,
+            style = MaterialTheme.typography.bodyMedium,
+            color = colors.textMuted,
+            modifier = Modifier.semantics { heading() },
+        )
+        Column(Modifier.fillMaxWidth().selectableGroup().testTag(groupTag)) {
+            options.forEach { option ->
+                val isSelected = option == selected
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = Dimensions.MinTouchTarget)
+                        .clip(RoundedCornerShape(8.dp))
+                        .selectable(selected = isSelected, enabled = enabled, role = Role.RadioButton, onClick = { onSelect(option) })
+                        .testTag(tag(option))
+                        .padding(vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    RadioButton(
+                        selected = isSelected,
+                        onClick = null,
+                        enabled = enabled,
+                        colors = RadioButtonDefaults.colors(selectedColor = colors.accent, unselectedColor = colors.textMuted),
+                        modifier = Modifier.padding(horizontal = 12.dp),
+                    )
+                    // The radio button greys itself when disabled; the words follow it.
+                    Column(Modifier.weight(1f).padding(end = 4.dp).alpha(alpha), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        // The swatch sits beside the label, not beside the meaning, so the meaning keeps the full width
+                        // and wraps between words at large text sizes.
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Text(label(option), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f, fill = false))
+                            trailing?.invoke(option)
+                        }
+                        Text(meaning(option), style = MaterialTheme.typography.bodyMedium, color = colors.textMuted)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** The background and accent of a theme, decorative: the row's words carry the meaning. System shows dark and light. */
+@Composable
+private fun ThemeSwatch(choice: ThemeChoice) {
+    val shape = RoundedCornerShape(8.dp)
+    val variants = when (choice) {
+        ThemeChoice.SYSTEM -> listOf(ThemeVariant.DARK, ThemeVariant.LIGHT)
+        ThemeChoice.DARK -> listOf(ThemeVariant.DARK)
+        ThemeChoice.LIGHT -> listOf(ThemeVariant.LIGHT)
+        ThemeChoice.TRUE_BLACK -> listOf(ThemeVariant.TRUE_BLACK)
+    }
+    Row(Modifier.size(width = 36.dp, height = 20.dp).clip(shape).border(1.dp, Pock8sTheme.colors.line, shape)) {
+        variants.forEach { variant ->
+            val colors = Pock8sColors.of(variant)
+            Box(Modifier.weight(1f).fillMaxHeight().background(colors.canvas), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(6.dp).clip(CircleShape).background(colors.accent))
+            }
+        }
+    }
+}
+
+/** Why a choice was not saved, with a shape that is not colour alone, announced when it appears. */
+@Composable
+private fun Notice(text: String, onDismiss: () -> Unit) {
+    val colors = Pock8sTheme.colors
+    Surface(
+        color = colors.raised,
+        shape = RoundedCornerShape(12.dp),
+        modifier = Modifier.fillMaxWidth().testTag(SettingsTags.NOTICE).semantics { liveRegion = LiveRegionMode.Polite },
+    ) {
+        Row(Modifier.padding(start = 14.dp, end = 4.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Pock8sIcons.Insecure, null, tint = colors.status(HealthState.WARNING), modifier = Modifier.size(20.dp))
+            Text(
+                text,
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 6.dp),
+            )
+            TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = Dimensions.MinTouchTarget)) {
+                Text(stringResource(Res.string.dismiss))
+            }
+        }
+    }
+}
+
+@Composable
+private fun noticeText(notice: SettingsNotice): String = when (notice) {
+    SettingsNotice.Cancelled -> stringResource(Res.string.notice_cancelled)
+    SettingsNotice.Refused -> stringResource(Res.string.notice_refused)
+    is SettingsNotice.Failed -> failureText(notice.failure)
+}
+
+private val ThemeChoice.label: StringResource
+    get() = when (this) {
+        ThemeChoice.SYSTEM -> Res.string.theme_system
+        ThemeChoice.DARK -> Res.string.theme_dark
+        ThemeChoice.LIGHT -> Res.string.theme_light
+        ThemeChoice.TRUE_BLACK -> Res.string.theme_true_black
+    }
+
+private val ThemeChoice.meaning: StringResource
+    get() = when (this) {
+        ThemeChoice.SYSTEM -> Res.string.theme_system_meaning
+        ThemeChoice.DARK -> Res.string.theme_dark_meaning
+        ThemeChoice.LIGHT -> Res.string.theme_light_meaning
+        ThemeChoice.TRUE_BLACK -> Res.string.theme_true_black_meaning
+    }
+
+private val LockTimeout.label: StringResource
+    get() = when (this) {
+        LockTimeout.IMMEDIATELY -> Res.string.lock_immediately
+        LockTimeout.SECONDS_30 -> Res.string.lock_seconds_30
+        LockTimeout.SECONDS_60 -> Res.string.lock_seconds_60
+        LockTimeout.MINUTES_5 -> Res.string.lock_minutes_5
+    }
+
+private val LockTimeout.meaning: StringResource
+    get() = when (this) {
+        LockTimeout.IMMEDIATELY -> Res.string.lock_immediately_meaning
+        LockTimeout.SECONDS_30 -> Res.string.lock_seconds_30_meaning
+        LockTimeout.SECONDS_60 -> Res.string.lock_seconds_60_meaning
+        LockTimeout.MINUTES_5 -> Res.string.lock_minutes_5_meaning
+    }
+
+private val WideMaxWidth = 960.dp
+
+/** Material's opacity for disabled content. */
+private const val DISABLED_ALPHA = 0.38f

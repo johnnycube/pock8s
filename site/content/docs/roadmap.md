@@ -1,6 +1,6 @@
 ---
 title: Roadmap
-weight: 11
+weight: 12
 ---
 
 pock8s {{< version >}} is a read-only browser. This page says what comes next, in which order, and what is not

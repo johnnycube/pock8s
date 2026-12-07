@@ -2,12 +2,20 @@ package io.github.johnnycube.pock8s.feature.shell.home
 
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.Density
 import io.github.johnnycube.pock8s.feature.shell.ClusterRow
 import io.github.johnnycube.pock8s.feature.shell.ShellScreen
 import io.github.johnnycube.pock8s.navigation.Route
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotMatrix
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotSize
+import io.github.johnnycube.pock8s.ui.testing.ScreenshotTheme
+import io.github.johnnycube.pock8s.ui.testing.ScreenshotVariant
+import io.github.takahirom.roborazzi.captureRoboImage
 import kotlin.test.Test
 
 /** Home across clusters (backlog M7-1) in the matrix: compact, medium and expanded, dark and light. */
@@ -48,4 +56,31 @@ class HomeScreenshotTest {
     }
 
     @Test fun `long hostile names`() = home("hostile", HomeSamples.hostile, HomeSamples.hostileRows)
+
+    /** At twice the font on a 320 dp phone: the gear and Manage on one line, Add whole below. */
+    @Test
+    fun `the title actions at twice the font on a narrow phone`() {
+        val shell = HomeSamples.shell()
+        ScreenshotMatrix.captureLargeFont("home-title", height = 900) {
+            HomeScreen(shell.clusters, shell.ready, onIntent = {}, home = HomeSamples.healthy)
+        }
+    }
+
+    /** Without clusters, at twice the font on a 320 dp phone: the settings button above, Import below, both whole. */
+    @Test
+    fun `no clusters at twice the font on a narrow phone`() =
+        ScreenshotMatrix.captureLargeFont("home-empty", height = 860) { HomeScreen(emptyList(), true, onIntent = {}) }
+
+    /** The gear's focus ring, as a keyboard or switch user finds it. */
+    @Test
+    fun `the settings gear with focus`() = ScreenshotMatrix.render(
+        ScreenshotVariant(ScreenshotSize.COMPACT, ScreenshotTheme.DARK),
+        height = 420,
+        content = { HomeScreen(HomeSamples.shell().clusters, true, onIntent = {}, home = HomeSamples.healthy) },
+    ) {
+        onNodeWithTag(HomeTags.SETTINGS).performSemanticsAction(SemanticsActions.RequestFocus)
+        waitForIdle()
+        onNodeWithTag(HomeTags.SETTINGS).assertIsFocused()
+        onRoot().captureRoboImage("screenshots/home-gear-focused/compact-dark.png", roborazziOptions = ScreenshotMatrix.options)
+    }
 }

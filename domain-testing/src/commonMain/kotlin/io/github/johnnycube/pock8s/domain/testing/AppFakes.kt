@@ -259,10 +259,13 @@ class FakeLoginBrowser(var result: Outcome<Unit> = Outcome.Success(Unit), privat
     }
 }
 
+/** Records events; with [failure] set, every record throws it, as a database that cannot write would. */
 class FakeSecurityLog : SecurityLog {
     val events: MutableList<SecurityEvent> = mutableListOf()
+    var failure: Throwable? = null
 
     override suspend fun record(event: SecurityEvent) {
+        failure?.let { throw it }
         events += event
     }
 }

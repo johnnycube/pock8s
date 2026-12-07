@@ -16,8 +16,9 @@ reads: you can browse every kind, read YAML, events and logs, but nothing you do
 6. [Browse resources](browse/): lists, filters, detail, YAML and events.
 7. [Logs](logs/): of a container, a pod or a whole workload.
 8. [App lock and vault](app-lock/): when the app locks and what that does.
-9. [Android 17 local network access](local-network/): clusters on your LAN.
-10. [Troubleshooting and FAQ](troubleshooting/).
-11. [Roadmap](roadmap/): what comes next and what is not planned.
+9. [Settings](settings/): the theme and the lock time.
+10. [Android 17 local network access](local-network/): clusters on your LAN.
+11. [Troubleshooting and FAQ](troubleshooting/).
+12. [Roadmap](roadmap/): what comes next and what is not planned.
 
 The security model is on its own page: [Security](/security/).

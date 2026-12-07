@@ -98,8 +98,7 @@ rows:
 screens:
   intro: >-
     The layout follows the window, not the device: two-line rows on a phone, the full table, a rail and a breadcrumb
-    on a tablet. The pictures come from the app's screenshot tests, with made-up clusters. They are dark on the
-    light page too, because version {version} is always dark.
+    on a tablet. The pictures come from the app's screenshot tests, with made-up clusters, in the app's dark theme.
   tablet:
     shot: feature-shell/shell-home/expanded
     ratio: "1280/640"
@@ -139,8 +138,8 @@ security:
       biometrics or the device credential. The database is encrypted with SQLCipher and holds no credentials.
   - term: App lock
     text: >-
-      pock8s starts locked and locks again after 60 seconds in the background, when the screen turns off and when the
-      device locks. Locking ends every cluster session and cancels its running requests.
+      pock8s starts locked and locks again after a time in the background that you choose, 60 seconds by default and
+      5 minutes at most, when the screen turns off and when the device locks. Locking ends every cluster session and cancels its running requests.
   - term: Server trust
     text: >-
       For a cluster that verifies TLS, the CA is pinned on first use, before any credential is sent. CAs installed

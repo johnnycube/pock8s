@@ -19,8 +19,9 @@ give access to any cluster. Every protection below is on from the first launch; 
 
 ## App lock
 
-pock8s starts locked and locks again after 60 seconds in the background, when the screen turns off and when the
-device locks. Locking ends every cluster session, cancels its running requests and closes the vault. Details:
+pock8s starts locked and locks again after a time in the background that you choose (immediately, 30 seconds, 60
+seconds by default, or 5 minutes; a longer time needs your fingerprint or screen lock), when the screen turns off and
+when the device locks. Locking ends every cluster session, cancels its running requests and closes the vault. Details:
 [App lock and vault](/docs/app-lock/).
 
 ## Server trust

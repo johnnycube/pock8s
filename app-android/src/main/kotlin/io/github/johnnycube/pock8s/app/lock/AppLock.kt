@@ -2,6 +2,7 @@ package io.github.johnnycube.pock8s.app.lock
 
 import io.github.johnnycube.pock8s.domain.guard.WriteWindow
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
+import io.github.johnnycube.pock8s.domain.model.LockTimeout
 import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.model.VaultState
 import io.github.johnnycube.pock8s.domain.usecase.lock.LockApp
@@ -18,7 +19,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlin.time.ComparableTimeMark
 import kotlin.time.Duration
-import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
 /** What the shell shows: the lock screen, or the app. */
@@ -51,7 +51,10 @@ interface LockSignals {
  * - Unlocks only through `UnlockApp`, which is the vault's BiometricPrompt with a `CryptoObject`: the lock screen and
  *   the vault cannot disagree.
  * - Locks after [backgroundTimeout] in the background on the monotonic clock that counts deep sleep, checked when the
- *   app returns and by a timer while it is away; at once on screen off and device lock.
+ *   app returns and by a timer while it is away; at once on screen off and device lock. The timeout is the user's
+ *   choice ([lockTimeout], M2-2): immediately, 30 or 60 seconds (the default) or 5 minutes, never longer. Only the
+ *   settings screen changes it, so it cannot change while the app is away. Immediately locks on the background report
+ *   itself, which `ProcessLifecycleOwner` sends 700 ms after the last activity stopped, so a rotation does not lock.
  * - One exception: while an interactive login waits for the browser ([pendingLogins], the identity provider's page in
  *   a Custom Tab of the app's own task), the background timeout does not run, because locking would lock the vault
  *   before the tokens arrive and lose the login. The login bounds it: it ends with the tokens stored, a cancel, a
@@ -77,11 +80,14 @@ class AppLock(
     private val scope: CoroutineScope,
     private val onLock: suspend () -> Unit,
     private val pendingLogins: StateFlow<Int> = MutableStateFlow(0),
-    val backgroundTimeout: Duration = BACKGROUND_TIMEOUT,
+    private val lockTimeout: () -> LockTimeout = { LockTimeout.DEFAULT },
     private val canPrompt: () -> Boolean = { true },
 ) : LockSignals {
     private val mutableState = MutableStateFlow<LockState>(LockState.Locked())
     val state: StateFlow<LockState> = mutableState.asStateFlow()
+
+    /** How long the app may stay in the background now. */
+    val backgroundTimeout: Duration get() = lockTimeout().duration
 
     /** Bumped by every lock, so an unlock that finishes after a lock does not undo it. */
     private var epoch = 0L
@@ -157,8 +163,13 @@ class AppLock(
         backgroundTimer?.cancel()
         backgroundTimer = null
         if (loginPending) return
+        val timeout = backgroundTimeout
+        if (timeout <= Duration.ZERO) {
+            lockNow()
+            return
+        }
         backgroundTimer = scope.launch {
-            delay(backgroundTimeout)
+            delay(timeout)
             lockNow()
         }
     }
@@ -186,10 +197,5 @@ class AppLock(
             lockApp()
             onLock()
         }
-    }
-
-    companion object {
-        /** Security review, App lock 3. Changing it needs authentication and a minimum (App lock 5), not offered yet. */
-        val BACKGROUND_TIMEOUT: Duration = 60.seconds
     }
 }

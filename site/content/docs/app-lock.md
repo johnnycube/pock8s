@@ -19,9 +19,25 @@ pock8s keeps every credential in a vault and locks itself whenever you might not
 pock8s starts locked and asks for your fingerprint, for face unlock where the phone rates it as strong (Android's
 class 3), or for the device credential. It locks again:
 
-- after 60 seconds in the background,
+- after a time in the background that you choose: immediately, 30 seconds, 60 seconds (the default) or 5 minutes,
 - at once when the screen turns off,
 - at once when the device locks.
+
+The time counts from the moment pock8s leaves the screen, also while the phone sleeps. Rotating the phone or
+resizing the window does not count as leaving.
+
+## Choose the lock time
+
+Open [Settings](../settings/) (tap the settings button (gear) before **Manage** on Home, or type `settings` in the command palette) and
+pick a time under **App lock**. There is no "never".
+
+- A shorter time is saved at once.
+- A longer time asks for your fingerprint, face unlock or screen lock first, because it leaves pock8s open longer
+  for whoever holds the phone. If you cancel, nothing changes.
+- With **Immediately**, pock8s also locks when you leave it for a moment, for example to pick a kubeconfig file or
+  to open Android's settings; you unlock when you come back.
+
+Every change of the time is written to pock8s's local security log, with the old and the new value.
 
 The lock screen shows nothing about your clusters.
 
@@ -38,8 +54,8 @@ a log line, stays on the clipboard after the lock.
 ## Logins and the lock
 
 An OIDC login runs in your browser, which puts pock8s in the background. While a login waits for the browser or for
-your return to pock8s, the 60 seconds do not run, for up to the login's own 5 minutes; they count from the end of the
-login. Turning the screen off or locking the device still locks pock8s at once. The login then waits: pock8s completes
+your return to pock8s, the lock time does not run, for up to the login's own 5 minutes, whichever time you chose,
+Immediately included; it counts from the end of the login. Turning the screen off or locking the device still locks pock8s at once. The login then waits: pock8s completes
 it, and stores the tokens, only after you unlock pock8s. If the 5 minutes run out first, the login screen says "The app
 locked before the login finished. Log in again."
 

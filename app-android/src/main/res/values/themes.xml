@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Window theme only. Compose draws everything else with MaterialTheme. -->
-    <style name="Theme.Pock8s" parent="android:Theme.Material.NoActionBar" />
+    <!-- Window theme only. Compose draws everything else with MaterialTheme. Light here, dark in values-night: the
+         launch screen follows Android's dark theme setting, as the default theme choice, System, does. -->
+    <style name="Theme.Pock8s" parent="android:Theme.Material.Light.NoActionBar" />
 </resources>
