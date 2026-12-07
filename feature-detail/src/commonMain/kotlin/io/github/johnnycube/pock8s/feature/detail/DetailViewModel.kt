@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.johnnycube.pock8s.domain.drill.DrillRules
 import io.github.johnnycube.pock8s.domain.drill.DrillTarget
+import io.github.johnnycube.pock8s.domain.guard.ActionVerb
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.DetailTab
 import io.github.johnnycube.pock8s.domain.model.EventGrouping
@@ -16,7 +17,6 @@ import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.KindsState
 import io.github.johnnycube.pock8s.domain.model.KubeEvent
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
-import io.github.johnnycube.pock8s.domain.model.LogFailure
 import io.github.johnnycube.pock8s.domain.model.LogTarget
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.model.NavTarget
@@ -30,6 +30,7 @@ import io.github.johnnycube.pock8s.domain.model.RowKey
 import io.github.johnnycube.pock8s.domain.model.SecretMasking
 import io.github.johnnycube.pock8s.domain.rbac.AccessAnswer
 import io.github.johnnycube.pock8s.domain.rbac.AccessQuery
+import io.github.johnnycube.pock8s.domain.rbac.ActionPermissions
 import io.github.johnnycube.pock8s.domain.status.ConditionView
 import io.github.johnnycube.pock8s.domain.status.HealthState
 import io.github.johnnycube.pock8s.domain.usecase.browse.DrillResolution
@@ -52,12 +53,17 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
@@ -67,6 +73,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -90,7 +97,7 @@ data class DetailArgs(
     }
 }
 
-/** Answers one permission question for the current cluster, bound by the app to the cluster graph's `CheckAccess`. */
+/** Answers one permission question for the detail's cluster; `DetailUseCases` binds it to `CheckAccess`. */
 fun interface DetailAccess {
     suspend fun check(namespace: String?, query: AccessQuery): AccessAnswer
 
@@ -119,6 +126,8 @@ class DetailViewModel(
     private val requestLocalNetworkAccess: RequestLocalNetworkAccess,
     private val navigator: Navigator,
     private val access: DetailAccess = DetailAccess.Unknown,
+    /** Says something whenever the cluster's permission cache was invalidated (`ObserveAccessChanges`). */
+    private val accessChanges: Flow<Long> = emptyFlow(),
     private val savedState: SavedStateHandle = SavedStateHandle(),
     clock: Clock = Clock.System,
     ages: Flow<Instant> = ageTicker(clock),
@@ -212,7 +221,11 @@ class DetailViewModel(
 
     init {
         tabOpened(tab.value)
-        viewModelScope.launch { loadActions() }
+        // Once at the start, and again whenever a cached permission was forgotten (a 403 somewhere, new credentials,
+        // a refresh in My Access): a lock shown here must not outlive what the app knows.
+        viewModelScope.launch {
+            accessChanges.onStart { emit(BEFORE_ANY_CHANGE) }.collectLatest { loadActions() }
+        }
     }
 
     fun onIntent(intent: DetailIntent) {
@@ -319,19 +332,20 @@ class DetailViewModel(
             .first()
         val found = kinds.catalog.find(ref.kind) ?: return
         type = found
-        val writes = WriteActions.of(found)
-        actions.value = DetailActions(drillWordOf(found), logsAction(), writes.map { (verb, _) -> WriteActionModel(verb) })
-        if (actions.value.logs != null) {
-            val denied = access.check(ref.namespace, LogFailure.LOG_ACCESS) as? AccessAnswer.Denied
-            if (denied != null) actions.update { it.copy(logs = LogsActionModel(denied.missing.describe(), denied.missing.kubectl())) }
+        // The questions name the object: a permission granted by `resourceNames` holds for it alone.
+        val writes = WriteActions.of(found, ref.name)
+        val logs = logsAction()
+        // A re-check keeps what is shown until the new answers are in, so nothing flickers.
+        if (actions.value == DetailActions()) {
+            actions.value = DetailActions(drillWordOf(found), logs, writes.map { (verb, _) -> WriteActionModel(verb) })
         }
-        val answered = writes.map { (verb, query) ->
-            when (val answer = access.check(ref.namespace, query)) {
-                is AccessAnswer.Denied -> WriteActionModel(verb, answer.missing.describe(), answer.missing.kubectl())
-                AccessAnswer.Allowed, AccessAnswer.Unknown -> WriteActionModel(verb)
-            }
+        suspend fun missing(query: AccessQuery) = (access.check(ref.namespace, query) as? AccessAnswer.Denied)?.missing
+        // At once, not one after another: on a cluster whose rules review is incomplete each is a review of its own.
+        actions.value = coroutineScope {
+            val logsAnswer = logs?.let { async { LogsActionModel(missing(ActionPermissions.logs(ref))) } }
+            val writeAnswers = writes.map { (verb, query) -> async { WriteActionModel(verb, missing(query)) } }
+            DetailActions(drillWordOf(found), logsAnswer?.await(), writeAnswers.awaitAll())
         }
-        actions.update { it.copy(writes = answered) }
     }
 
     private fun logsAction(): LogsActionModel? = LogTarget.of(ref)?.let { LogsActionModel() }
@@ -403,6 +417,9 @@ class DetailViewModel(
     private companion object {
         const val TAB_KEY = "detail.tab"
         const val STOP_TIMEOUT_MILLIS = 5_000L
+
+        /** No invalidation count is negative: the first check runs whether or not the session is live yet. */
+        const val BEFORE_ANY_CHANGE = -1L
         const val MAX_OWNER_DEPTH = 4
         val OWNER_TIMEOUT = 3.seconds
     }
@@ -425,14 +442,15 @@ internal object Conditions {
     }
 }
 
-/** The write actions of a kind with the API call each needs; listed disabled in v0.1. */
+/** The write actions of a kind with the permission each needs (`ActionPermissions`); listed disabled until 0.3. */
 internal object WriteActions {
     private val restartable = setOf(GroupKind.DEPLOYMENT, GroupKind.STATEFUL_SET, GroupKind.DAEMON_SET)
 
-    fun of(type: ResourceType): List<Pair<WriteVerb, AccessQuery>> = buildList {
-        if (type.groupKind in restartable) add(WriteVerb.RESTART to AccessQuery("patch", type.group, type.plural))
-        if (type.hasScale) add(WriteVerb.SCALE to AccessQuery("patch", type.group, type.plural, subresource = "scale"))
-        add(WriteVerb.EDIT to AccessQuery("patch", type.group, type.plural))
-        add(WriteVerb.DELETE to AccessQuery("delete", type.group, type.plural))
+    /** [name] is the object the actions are offered on. */
+    fun of(type: ResourceType, name: String): List<Pair<WriteVerb, AccessQuery>> = buildList {
+        if (type.groupKind in restartable) add(WriteVerb.RESTART to ActionPermissions.of(ActionVerb.RESTART, type, name))
+        if (type.hasScale) add(WriteVerb.SCALE to ActionPermissions.of(ActionVerb.SCALE, type, name))
+        add(WriteVerb.EDIT to ActionPermissions.of(ActionVerb.PATCH, type, name))
+        add(WriteVerb.DELETE to ActionPermissions.of(ActionVerb.DELETE, type, name))
     }
 }

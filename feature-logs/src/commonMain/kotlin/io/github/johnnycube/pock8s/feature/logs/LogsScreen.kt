@@ -54,7 +54,6 @@ import io.github.johnnycube.pock8s.feature.logs.generated.banner_over_cap
 import io.github.johnnycube.pock8s.feature.logs.generated.banner_stopped
 import io.github.johnnycube.pock8s.feature.logs.generated.banner_stopped_more
 import io.github.johnnycube.pock8s.feature.logs.generated.connection_lost_title
-import io.github.johnnycube.pock8s.feature.logs.generated.copy_command
 import io.github.johnnycube.pock8s.feature.logs.generated.copy_visible
 import io.github.johnnycube.pock8s.feature.logs.generated.copy_visible_description
 import io.github.johnnycube.pock8s.feature.logs.generated.empty_log
@@ -82,6 +81,8 @@ import io.github.johnnycube.pock8s.feature.logs.generated.waiting_body
 import io.github.johnnycube.pock8s.feature.logs.generated.waiting_reason
 import io.github.johnnycube.pock8s.feature.logs.generated.waiting_title
 import io.github.johnnycube.pock8s.feature.logs.generated.wrap
+import io.github.johnnycube.pock8s.ui.access.CommandText
+import io.github.johnnycube.pock8s.ui.access.CopyCheckLabel
 import io.github.johnnycube.pock8s.ui.activity.ActivityBar
 import io.github.johnnycube.pock8s.ui.activity.rememberActivityShown
 import io.github.johnnycube.pock8s.ui.chips.IconAction
@@ -95,6 +96,7 @@ import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
 import io.github.johnnycube.pock8s.ui.status.StatusGlyph
 import io.github.johnnycube.pock8s.ui.status.statusWord
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
+import io.github.johnnycube.pock8s.ui.text.WholeUntrustedText
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
@@ -369,10 +371,17 @@ private fun Body(
         LogsContent.FORBIDDEN -> Block(horizontal) {
             val failure = (state.failure as LogFailure.Forbidden).failure
             Headline(HealthState.SUSPENDED, stringResource(Res.string.forbidden_title))
-            Text(stringResource(Res.string.forbidden_counter, failure.missingPermission()))
-            Text(failure.kubectl(), style = Pock8sTheme.type.monoSmall)
+            // The namespace is the cluster's text.
+            WholeUntrustedText(stringResource(Res.string.forbidden_counter, failure.missingPermission()))
+            // No command when a word of the cluster is not plain: the permission above is what there is to send.
+            val command = failure.kubectl()
+            if (command != null) {
+                CommandText(command)
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { onCopy(failure.kubectl()) }) { Text(stringResource(Res.string.copy_command)) }
+                if (command != null) {
+                    OutlinedButton(onClick = { onCopy(command) }) { CopyCheckLabel() }
+                }
                 TextButton(onClick = { onIntent(LogsIntent.Retry) }) { Text(stringResource(Res.string.retry)) }
             }
         }

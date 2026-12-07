@@ -22,6 +22,7 @@ import io.github.johnnycube.pock8s.domain.port.LogPort
 import io.github.johnnycube.pock8s.domain.port.ManagedClusterSession
 import io.github.johnnycube.pock8s.domain.port.ResourcePort
 import io.github.johnnycube.pock8s.domain.port.SchemaPort
+import io.github.johnnycube.pock8s.domain.rbac.AccessCache
 import io.github.johnnycube.pock8s.domain.rbac.AccessIdentity
 import io.github.johnnycube.pock8s.domain.rbac.AccessReviewPort
 import kotlinx.coroutines.CoroutineScope
@@ -29,6 +30,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlin.coroutines.CoroutineContext
 import kotlin.time.Clock
+import kotlin.time.TimeSource
 
 /** The mTLS identity of a client certificate entry, in the form the platform's engine expects. */
 internal fun interface ClientIdentitySource {
@@ -74,12 +76,13 @@ internal class KubeClusterSessionFactory(
     private val cache: ApiDocumentCache,
     private val clock: Clock,
     private val context: CoroutineContext,
+    private val timeSource: TimeSource.WithComparableMarks = TimeSource.Monotonic,
 ) : ClusterSessionFactory {
     override suspend fun create(config: ClusterConfig): ManagedClusterSession {
         val failures = CredentialFailures()
         val auth = AuthContext(identity = (config.auth as? AuthRef.Oidc)?.identity, pin = config.endpoint.pin) { failures.last }
         val holder = ClientHolder { open(config, failures) }
-        return KubeClusterSession(config.id, holder, cache, clock, auth, CoroutineScope(SupervisorJob() + context))
+        return KubeClusterSession(config.id, holder, cache, clock, auth, CoroutineScope(SupervisorJob() + context), timeSource)
     }
 
     private suspend fun open(config: ClusterConfig, failures: CredentialFailures): KubeClient {
@@ -121,11 +124,14 @@ internal class KubeClusterSession(
     clock: Clock,
     auth: AuthContext,
     private val scope: CoroutineScope,
+    /** Monotonic time for the lifetime of cached permissions; it must keep counting while the device sleeps. */
+    timeSource: TimeSource.WithComparableMarks = TimeSource.Monotonic,
 ) : ManagedClusterSession {
     override val discovery: DiscoveryPort = KubeDiscoveryPort(holder, cache, clusterId, auth, scope)
     override val resources: ResourcePort = KubeResourcePort(holder, discovery, clock, auth, scope)
     override val events: EventPort = KubeEventPort(holder, clock, auth, scope)
     override val access: AccessReviewPort = KubeAccessReviewPort(holder, auth, AccessIdentity("session:${clusterId.value}"))
+    override val accessCache: AccessCache = AccessCache(access, timeSource)
     override val schema: SchemaPort = KubeSchemaPort(holder, cache, clusterId, auth)
     override val logs: LogPort = KubeLogPort(holder, auth)
 

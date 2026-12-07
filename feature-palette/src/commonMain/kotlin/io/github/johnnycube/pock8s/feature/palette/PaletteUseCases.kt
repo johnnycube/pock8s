@@ -1,5 +1,6 @@
 package io.github.johnnycube.pock8s.feature.palette
 
+import io.github.johnnycube.pock8s.domain.usecase.browse.CheckPaletteVerb
 import io.github.johnnycube.pock8s.domain.usecase.browse.ObserveBrowseContext
 import io.github.johnnycube.pock8s.domain.usecase.browse.ObserveHistory
 import io.github.johnnycube.pock8s.domain.usecase.browse.ObservePaletteSuggestions
@@ -20,6 +21,8 @@ import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveResourceList
  */
 class PaletteUseCases(
     val resolve: ResolvePaletteCommand,
+    /** RBAC's answer for the verb of a line, asked before [resolve] says what the line does. */
+    val checkVerb: CheckPaletteVerb,
     val suggest: ObservePaletteSuggestions,
     val observeBrowseContext: ObserveBrowseContext,
     val observeClusters: ObserveClusters,

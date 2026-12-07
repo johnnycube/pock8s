@@ -46,4 +46,36 @@ class UntrustedTextRenderTest {
         assertEquals(listOf("error", "error"), spans)
         assertEquals("⁨error‹U+0000›error ok⁩", rendered.text)
     }
+
+    /** A long API group wraps after a dot. The break is the renderer's: the same character in the value stays an escape. */
+    @Test
+    fun softBreaksFollowTheNamedCharactersAndMoveTheHighlightsWithThem() {
+        val accent = SpanStyle(fontWeight = FontWeight.SemiBold)
+        val rendered = render(
+            UntrustedString.of("widgets.example.com"),
+            SpanStyle(),
+            omitted = null,
+            highlights = listOf(8..14),
+            highlightStyle = accent,
+            softBreakAfter = ".",
+        )
+        assertEquals("\u2068widgets.\u200Bexample.\u200Bcom\u2069", rendered.text)
+        val marked = rendered.spanStyles.single { it.item == accent }
+        assertEquals("example", rendered.text.substring(marked.start, marked.end))
+
+        assertEquals("\u2068a.\u2069", render(UntrustedString.of("a."), SpanStyle(), omitted = null, softBreakAfter = ".").text)
+        val hostile = render(UntrustedString.of("a.\u200Bb"), SpanStyle(), omitted = null, softBreakAfter = ".")
+        assertEquals("\u2068a.‹U+200B›b\u2069", hostile.text)
+    }
+
+    /** A command breaks at its spaces: `--as-group=ops` stays one word on screen, as it is one word in a shell. */
+    @Test
+    fun aTextThatBreaksAtSpacesOnlyJoinsItsPunctuationToWhatFollows() {
+        val rendered = render(UntrustedString.of("can-i -n shop --as=a@b.c"), SpanStyle(), omitted = null, breakAtSpacesOnly = true)
+        val j = "\u2060"
+        assertEquals("\u2068can-${j}i -${j}n shop -$j-${j}as=${j}a@${j}b.${j}c\u2069", rendered.text)
+        // The joiner is the renderer's: one in the value is still an escape.
+        val hostile = render(UntrustedString.of("a-\u2060b"), SpanStyle(), omitted = null, breakAtSpacesOnly = true)
+        assertEquals("\u2068a-‹U+2060›b\u2069", hostile.text)
+    }
 }

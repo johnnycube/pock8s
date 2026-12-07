@@ -65,6 +65,11 @@ import io.github.johnnycube.pock8s.domain.port.OidcLogin
 import io.github.johnnycube.pock8s.domain.port.SecurityLog
 import io.github.johnnycube.pock8s.domain.session.DefaultClusterSessions
 import io.github.johnnycube.pock8s.domain.session.PendingLogins
+import io.github.johnnycube.pock8s.domain.usecase.access.CheckAccess
+import io.github.johnnycube.pock8s.domain.usecase.access.InvalidateAccess
+import io.github.johnnycube.pock8s.domain.usecase.access.ObserveAccess
+import io.github.johnnycube.pock8s.domain.usecase.access.ObserveAccessChanges
+import io.github.johnnycube.pock8s.domain.usecase.browse.CheckPaletteVerb
 import io.github.johnnycube.pock8s.domain.usecase.browse.ObserveBrowseContext
 import io.github.johnnycube.pock8s.domain.usecase.browse.ObserveHistory
 import io.github.johnnycube.pock8s.domain.usecase.browse.ObserveListPrefs
@@ -102,6 +107,7 @@ import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveEvents
 import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveKinds
 import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveObject
 import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveResourceList
+import io.github.johnnycube.pock8s.feature.access.AccessUseCases
 import io.github.johnnycube.pock8s.feature.clusters.ClustersUseCases
 import io.github.johnnycube.pock8s.feature.detail.DetailUseCases
 import io.github.johnnycube.pock8s.feature.events.EventsUseCases
@@ -138,6 +144,7 @@ interface AppGraph {
     val resourceListUseCases: ResourceListUseCases
     val detailUseCases: DetailUseCases
     val eventsUseCases: EventsUseCases
+    val accessUseCases: AccessUseCases
     val logsUseCases: LogsUseCases
     val clusterRepository: ClusterRepository
     val navigationStateStore: NavigationStateStore
@@ -166,6 +173,7 @@ interface AppGraph {
     @Provides
     fun providePaletteUseCases(
         resolve: ResolvePaletteCommand,
+        checkVerb: CheckPaletteVerb,
         suggest: ObservePaletteSuggestions,
         observeBrowseContext: ObserveBrowseContext,
         observeClusters: ObserveClusters,
@@ -178,7 +186,7 @@ interface AppGraph {
         switchNamespace: SwitchNamespace,
         switchKind: SwitchKind,
     ): PaletteUseCases = PaletteUseCases(
-        resolve, suggest, observeBrowseContext, observeClusters, observeKinds, observeResourceList, observeHistory,
+        resolve, checkVerb, suggest, observeBrowseContext, observeClusters, observeKinds, observeResourceList, observeHistory,
         recordCommand, setFavourite, switchCluster, switchNamespace, switchKind,
     )
 
@@ -227,8 +235,10 @@ interface AppGraph {
         resolveDrill: ResolveDrill,
         switchNamespace: SwitchNamespace,
         requestLocalNetworkAccess: RequestLocalNetworkAccess,
-    ): ResourceListUseCases =
-        ResourceListUseCases(observeResourceList, observeListPrefs, saveListPrefs, resolveDrill, switchNamespace, requestLocalNetworkAccess)
+        checkAccess: CheckAccess,
+    ): ResourceListUseCases = ResourceListUseCases(
+        observeResourceList, observeListPrefs, saveListPrefs, resolveDrill, switchNamespace, requestLocalNetworkAccess, checkAccess,
+    )
 
     @Provides
     fun provideDetailUseCases(
@@ -239,9 +249,19 @@ interface AppGraph {
         resolveDrill: ResolveDrill,
         switchNamespace: SwitchNamespace,
         requestLocalNetworkAccess: RequestLocalNetworkAccess,
+        checkAccess: CheckAccess,
+        observeAccessChanges: ObserveAccessChanges,
     ): DetailUseCases = DetailUseCases(
-        observeObject, observeEvents, getObjectYaml, observeKinds, resolveDrill, switchNamespace, requestLocalNetworkAccess,
+        observeObject, observeEvents, getObjectYaml, observeKinds, resolveDrill, switchNamespace, requestLocalNetworkAccess, checkAccess,
+        observeAccessChanges,
     )
+
+    @Provides
+    fun provideAccessUseCases(
+        observeAccess: ObserveAccess,
+        invalidateAccess: InvalidateAccess,
+        requestLocalNetworkAccess: RequestLocalNetworkAccess,
+    ): AccessUseCases = AccessUseCases(observeAccess, invalidateAccess, requestLocalNetworkAccess)
 
     @Provides
     fun provideEventsUseCases(observeEvents: ObserveEvents, requestLocalNetworkAccess: RequestLocalNetworkAccess): EventsUseCases =
@@ -405,6 +425,7 @@ interface AppGraph {
         httpCache: SqlHttpCache,
         activities: ForegroundActivities,
         clock: Clock,
+        timeSource: TimeSource.WithComparableMarks,
     ): KubeGateway {
         val cache = object : ApiDocumentCache {
             override suspend fun get(cluster: ClusterId, path: String): ApiDocument? =
@@ -419,6 +440,8 @@ interface AppGraph {
             GatewayPorts(vault, identities, consent, clusters, browser, cache),
             clientKeys = { ref -> vault.clientIdentity(ref).map { ClientKeyManager(it.id, it.keyManager()) } },
             clock = clock,
+            // Cached permissions age with the time that keeps counting in deep sleep.
+            timeSource = timeSource,
         )
     }
 
@@ -469,9 +492,9 @@ interface AppGraph {
 }
 
 /**
- * Created per active cluster. It will own the API client, watch caches, permission cache
- * and streaming sessions. Locking the app or removing the cluster disposes it and cancels
- * its coroutine scope.
+ * Created per active cluster; nothing is bound in it yet. What lives per cluster today (API client, watch caches,
+ * permission cache, streams) is owned by the cluster's `ClusterSession`, which `ClusterSessions` disposes on lock
+ * and when the cluster is removed; app-scoped use cases reach it by cluster id.
  */
 @GraphExtension(ClusterScope::class)
 interface ClusterGraph {

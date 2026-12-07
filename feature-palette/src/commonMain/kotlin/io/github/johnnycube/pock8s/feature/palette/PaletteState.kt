@@ -9,6 +9,7 @@ import io.github.johnnycube.pock8s.domain.palette.Destination
 import io.github.johnnycube.pock8s.domain.palette.GrammarPart
 import io.github.johnnycube.pock8s.domain.palette.PaletteEdit
 import io.github.johnnycube.pock8s.domain.palette.TextMatch
+import io.github.johnnycube.pock8s.domain.rbac.MissingPermission
 import io.github.johnnycube.pock8s.domain.status.HealthState
 import io.github.johnnycube.pock8s.domain.usecase.browse.Unavailable
 import io.github.johnnycube.pock8s.ui.context.ClusterBadge
@@ -25,6 +26,8 @@ sealed interface Preview {
         val namespace: NamespaceScope? = null,
         val cluster: ClusterBadge? = null,
         val filter: ListFilter? = null,
+        /** RBAC denies listing this kind where the line goes. The line still runs; the list names the permission. */
+        val restricted: Boolean = false,
     ) : Preview
 
     data class SwitchCluster(val cluster: ClusterBadge) : Preview
@@ -52,6 +55,12 @@ sealed interface Preview {
 
     /** The log of the selected pod or workload (`logs`). */
     data class OpenLogs(val ref: ObjectRef) : Preview
+
+    /**
+     * A verb the cluster is known to deny on the selected object: shown with the [missing] permission ("needs get on
+     * pods/log in namespace shop") and, when there is one, its `kubectl auth can-i` command to copy; Enter does nothing.
+     */
+    data class Denied(val verb: String, val missing: MissingPermission) : Preview
 }
 
 /**
@@ -72,7 +81,9 @@ sealed interface PaletteRow {
     /** The resolved line itself, at the top: the top hit. Enter runs it. */
     data class Command(val input: String, val preview: Preview, val pinned: Boolean) : PaletteRow {
         override val key: String get() = "command"
-        val runnable: Boolean get() = preview !is Preview.NotAvailable && preview !is Preview.Invalid && preview !is Preview.Choose
+        val runnable: Boolean
+            get() = preview !is Preview.NotAvailable && preview !is Preview.Invalid && preview !is Preview.Choose &&
+                preview !is Preview.Denied
     }
 
     /** A kind that completes the first word: `dep` offers `deployments  deploy  apps`. */
@@ -84,6 +95,8 @@ sealed interface PaletteRow {
         val match: TextMatch?,
         override val edit: PaletteEdit,
         override val ghost: String?,
+        /** RBAC denies listing it in the namespace being browsed: found and labelled, never left out. */
+        val restricted: Boolean = false,
     ) : PaletteRow {
         override val key: String get() = "kind-$kind"
     }

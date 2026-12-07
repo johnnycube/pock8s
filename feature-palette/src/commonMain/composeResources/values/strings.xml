@@ -22,6 +22,7 @@
     <string name="palette_open_settings">Open Settings</string>
     <string name="palette_open_port_forwards">Open port-forwards</string>
     <string name="palette_open_add_cluster">Add a cluster</string>
+    <string name="palette_open_access">Open My access</string>
     <string name="palette_filter">Filter this list by %1$s</string>
     <string name="palette_filter_inverse">Hide rows matching %1$s</string>
     <string name="palette_filter_labels">Filter this list by labels %1$s</string>
@@ -37,6 +38,10 @@
     <string name="palette_needs_selection">%1$s needs an object</string>
     <string name="palette_needs_selection_body">Open an object first, then run it again.</string>
     <string name="palette_no_logs">%1$s needs a pod or a workload</string>
+    <string name="palette_denied">No permission for %1$s</string>
+    <string name="palette_restricted">restricted</string>
+    <string name="palette_restricted_description">Restricted</string>
+    <string name="palette_restricted_body">Restricted: no permission to list this kind here. Its list asks the cluster again and names what is missing.</string>
     <string name="palette_no_logs_body">Pods have logs, and so do the deployments, stateful sets, daemon sets, replica sets and jobs that run them.</string>
 
     <!-- Sections and rows. -->

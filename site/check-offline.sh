@@ -36,7 +36,8 @@ ALLOW=(
 # Hugo skips a mount whose source is missing without a word, so check the sources from outside site/ first.
 for source in ../docs/releases ../branding/pock8s-mark.svg ../branding/png/favicon.ico ../branding/png/apple-touch-icon.png \
   ../branding/png/social-preview.png ../feature-resources/screenshots ../feature-detail/screenshots \
-  ../feature-logs/screenshots ../feature-palette/screenshots ../feature-shell/screenshots ../feature-clusters/screenshots; do
+  ../feature-logs/screenshots ../feature-palette/screenshots ../feature-shell/screenshots ../feature-clusters/screenshots \
+  ../feature-access/screenshots; do
   if [[ ! -e "$source" ]]; then
     echo "FAIL: mount source $source is missing (see module.mounts in hugo.yaml)"
     exit 1

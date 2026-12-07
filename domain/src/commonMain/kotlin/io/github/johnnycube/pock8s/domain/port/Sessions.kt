@@ -4,6 +4,7 @@ import io.github.johnnycube.pock8s.domain.model.ClusterConfig
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.model.SessionRevisions
+import io.github.johnnycube.pock8s.domain.rbac.AccessCache
 import io.github.johnnycube.pock8s.domain.rbac.AccessReviewPort
 import kotlinx.coroutines.flow.StateFlow
 
@@ -18,6 +19,13 @@ interface ClusterSession {
     val resources: ResourcePort
     val events: EventPort
     val access: AccessReviewPort
+
+    /**
+     * The permission answers of this session, cached over [access]. It lives and dies with the session, so an answer
+     * never outlives the credential it was given to. Use cases ask this, not [access], so one rules review per
+     * namespace serves the kind picker, the action checks and My Access.
+     */
+    val accessCache: AccessCache
     val schema: SchemaPort
     val logs: LogPort
 }

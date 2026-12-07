@@ -20,6 +20,8 @@ import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.Fixtures.fields
 import io.github.johnnycube.pock8s.domain.testing.Fixtures.text
 import io.github.johnnycube.pock8s.domain.testing.TestTime
+import io.github.johnnycube.pock8s.domain.usecase.access.CheckAccess
+import io.github.johnnycube.pock8s.domain.usecase.access.ObserveAccessChanges
 import io.github.johnnycube.pock8s.domain.usecase.browse.ResolveDrill
 import io.github.johnnycube.pock8s.domain.usecase.browse.SwitchNamespace
 import io.github.johnnycube.pock8s.domain.usecase.cluster.RequestLocalNetworkAccess
@@ -80,7 +82,7 @@ class DetailHarness(val time: TestTime = TestTime()) {
         ref: ObjectRef,
         computation: CoroutineDispatcher,
         args: DetailArgs = DetailArgs(cluster, ref),
-        access: DetailAccess = DetailAccess.Unknown,
+        access: DetailAccess? = null,
         savedState: SavedStateHandle = SavedStateHandle(),
         scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
     ): DetailViewModel = DetailUseCases(
@@ -91,16 +93,17 @@ class DetailHarness(val time: TestTime = TestTime()) {
         resolveDrill = ResolveDrill(sessions),
         switchNamespace = SwitchNamespace(store),
         requestLocalNetworkAccess = RequestLocalNetworkAccess(localNetwork, sessions, clusters),
-    ).viewModel(
-        args = args,
-        navigator = navigator,
-        access = access,
-        savedState = savedState,
-        clock = time,
-        ages = flowOf(time.now()),
-        computation = computation,
-        scope = scope,
-    )
+        checkAccess = CheckAccess(sessions),
+        observeAccessChanges = ObserveAccessChanges(sessions),
+    ).let { useCases ->
+        val ages = flowOf(time.now())
+        // Without an answer of its own the detail asks the session's permission cache, as the app does.
+        if (access == null) {
+            useCases.viewModel(args, navigator, savedState, clock = time, ages = ages, computation = computation, scope = scope)
+        } else {
+            useCases.viewModel(args, navigator, savedState, access, time, ages, computation, scope)
+        }
+    }
 
     companion object {
         val deployment: ObjectRef = ObjectRef(GroupKind.DEPLOYMENT, "shop", "api")

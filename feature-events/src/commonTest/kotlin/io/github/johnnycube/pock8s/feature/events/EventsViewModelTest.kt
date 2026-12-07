@@ -129,6 +129,17 @@ class EventsViewModelTest {
         harness.stream().value = EventsState.Forbidden(denied)
         assertEquals(EventsPhase.Forbidden(denied), viewModel.state.value.phase)
         assertEquals(EventsContent.Forbidden, viewModel.state.value.content)
+        assertEquals(null, denied.query.asKubectl("shop", denied.subject), "nobody to ask for: no command")
+
+        // Once the server has said who the credential is, the denial names that subject for the admin's command.
+        harness.session.access.subject = Fixtures.ada
+        harness.stream().value = EventsState.Syncing
+        harness.stream().value = EventsState.Forbidden(denied)
+        val identified = assertIs<EventsPhase.Forbidden>(viewModel.state.value.phase).failure
+        assertEquals(
+            "kubectl auth can-i list events -n shop --as=ada@example.com --as-group=platform",
+            identified.query.asKubectl(identified.namespace, identified.subject),
+        )
 
         harness.stream().value = EventsState.Unreachable(stream, Fixtures.Now, KubeFailure.Unreachable("no route to host"))
         assertIs<EventsPhase.Unreachable>(viewModel.state.value.phase)

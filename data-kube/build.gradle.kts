@@ -46,4 +46,5 @@ kotlin {
 tasks.withType<Test>().configureEach {
     // Live tests against a throwaway cluster run only when this names its kubeconfig (see LiveClusterTest).
     environment("POCK8S_IT_KUBECONFIG", System.getenv("POCK8S_IT_KUBECONFIG") ?: "")
+    environment("POCK8S_IT_NAMESPACE_PREFIX", System.getenv("POCK8S_IT_NAMESPACE_PREFIX") ?: "")
 }

@@ -19,10 +19,15 @@ import io.github.johnnycube.pock8s.domain.model.ServerOrigin
 import io.github.johnnycube.pock8s.domain.model.ServerScheme
 import io.github.johnnycube.pock8s.domain.rbac.AccessAnswer
 import io.github.johnnycube.pock8s.domain.rbac.AccessQuery
+import io.github.johnnycube.pock8s.domain.rbac.AccessRules
+import io.github.johnnycube.pock8s.domain.rbac.AccessSubject
 import io.github.johnnycube.pock8s.domain.rbac.MissingPermission
+import io.github.johnnycube.pock8s.domain.rbac.ResourceRule
 import io.github.johnnycube.pock8s.domain.status.ConditionView
 import io.github.johnnycube.pock8s.domain.status.HealthState
+import io.github.johnnycube.pock8s.domain.testing.AccessRoles
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
+import io.github.johnnycube.pock8s.domain.testing.actAs
 import io.github.johnnycube.pock8s.feature.detail.DetailHarness.Companion.deployment
 import io.github.johnnycube.pock8s.feature.detail.DetailHarness.Companion.deploymentDetail
 import io.github.johnnycube.pock8s.feature.detail.DetailHarness.Companion.pod
@@ -67,7 +72,7 @@ class DetailViewModelTest {
 
     private fun TestScope.detailOf(
         ref: ObjectRef,
-        access: DetailAccess = DetailAccess.Unknown,
+        access: DetailAccess? = null,
         savedState: SavedStateHandle = SavedStateHandle(),
         tab: DetailTab = DetailTab.OVERVIEW,
     ): DetailViewModel {
@@ -247,6 +252,16 @@ class DetailViewModelTest {
         harness.obj(secret).value = ObjectState.Forbidden(denied)
         assertEquals(DetailPhase.Forbidden(denied), viewModel.state.value.phase)
         assertNull(viewModel.state.value.overview)
+        assertNull(denied.query.asKubectl("shop", denied.subject), "the server has not said who the credential is: no command")
+
+        // The command next to a 403 is for the cluster admin, so it asks for the subject the read was denied to.
+        harness.session.access.subject = Fixtures.ada
+        harness.obj(secret).value = ObjectState.Forbidden(denied.copy(query = AccessQuery("get", "", "secrets", name = secret.name)))
+        val failure = assertIs<DetailPhase.Forbidden>(viewModel.state.value.phase).failure
+        assertEquals(
+            "kubectl auth can-i get secrets/${secret.name} -n shop --as=ada@example.com --as-group=platform",
+            failure.query.asKubectl(failure.namespace, failure.subject),
+        )
 
         harness.obj(secret).value = ObjectState.Deleted(null)
         assertEquals(DetailPhase.Deleted, viewModel.state.value.phase)
@@ -280,14 +295,174 @@ class DetailViewModelTest {
     @Test
     fun writeActionsStayDisabledAndNameTheMissingPermission() = runTest(dispatcher) {
         val access = DetailAccess { namespace, query ->
-            if (query.verb == "delete") AccessAnswer.Denied(MissingPermission(query, namespace)) else AccessAnswer.Allowed
+            if (query.verb == "delete") AccessAnswer.Denied(MissingPermission(query, namespace, Fixtures.ada)) else AccessAnswer.Allowed
         }
         val viewModel = detailOf(deployment, access = access)
 
         val writes = viewModel.state.value.actions.writes.associateBy { it.verb }
-        assertNull(writes.getValue(WriteVerb.EDIT).missingPermission)
-        assertEquals("needs delete on deployments.apps in namespace shop", writes.getValue(WriteVerb.DELETE).missingPermission)
-        assertEquals("kubectl auth can-i delete deployments.apps -n shop", writes.getValue(WriteVerb.DELETE).kubectl)
+        assertNull(writes.getValue(WriteVerb.EDIT).missing)
+        // The question names the object, so a grant by `resourceNames` would be seen; the command asks about it too,
+        // and for the subject it was denied to.
+        val delete = MissingPermission(AccessQuery("delete", "apps", "deployments", name = "api"), "shop", Fixtures.ada)
+        assertEquals(delete, writes.getValue(WriteVerb.DELETE).missing)
+        assertEquals("kubectl auth can-i delete deployments.apps/api -n shop --as=ada@example.com --as-group=platform", delete.kubectl())
+    }
+
+    /**
+     * A permission granted by `resourceNames` holds for the named object and no other (seen on k3s v1.37: `can-i delete
+     * configmaps` no, `can-i delete configmaps/app-config` yes). The log of a workload is the log of pods nobody knows
+     * here: a rule that names pods makes it unknown, so it stays enabled and the server decides.
+     */
+    @Test
+    fun aPermissionGrantedByNameHoldsForThatObjectOnly() = runTest(dispatcher) {
+        harness.session.access.rules["shop"] = AccessRules(
+            listOf(
+                ResourceRule(setOf("get", "patch", "delete"), setOf("apps"), setOf("deployments"), resourceNames = setOf("api")),
+                ResourceRule(setOf("get"), setOf(""), setOf("pods/log"), resourceNames = setOf(pod.name)),
+            ),
+        )
+        fun denied(ref: ObjectRef): Set<String> = detailOf(ref).state.value.actions.let { actions ->
+            buildSet {
+                if (actions.logs?.enabled == false) add("logs")
+                actions.writes.filter { it.missing != null }.forEach { add(it.verb.name.lowercase()) }
+            }
+        }
+        assertEquals(setOf("scale"), denied(deployment), "the rule names api; scale is another resource")
+        assertEquals(setOf("restart", "scale", "edit", "delete"), denied(deployment.copy(name = "web")), "logs: unknown, so enabled")
+        assertEquals(setOf("edit", "delete"), denied(pod), "the log of this pod is granted by name")
+        assertEquals(setOf("logs", "edit", "delete"), denied(pod.copy(name = "web-1")))
+        assertTrue(harness.session.access.preciseCalls.isEmpty(), "no review without a name is asked: it would say no")
+    }
+
+    /** One rule for every copied command (spec, "RBAC-aware UI"): no command when a word of the cluster is not plain. */
+    @Test
+    fun anObjectWhoseNameOrNamespaceIsNotPlainGetsNoCommandToCopy() = runTest(dispatcher) {
+        val hostile = listOf(
+            "x;id", "a b $(id) `id`", "q'uote", "-rf", "--server=https:evil.example", "line\nbreak", "ctrl\u0003c", "caf\u00e9",
+        )
+        fun commands(ref: ObjectRef, subject: AccessSubject? = Fixtures.ada): List<String?> {
+            val access = DetailAccess { namespace, query -> AccessAnswer.Denied(MissingPermission(query, namespace, subject)) }
+            return detailOf(ref, access = access).state.value.actions.let { actions ->
+                (actions.writes.map { it.missing } + actions.logs?.missing).map { assertNotNull(it).kubectl() }
+            }
+        }
+        val asAda = "--as=ada@example.com --as-group=platform"
+        assertEquals(
+            listOf(
+                "kubectl auth can-i patch deployments.apps/api -n shop $asAda",
+                "kubectl auth can-i patch deployments.apps/api --subresource=scale -n shop $asAda",
+                "kubectl auth can-i patch deployments.apps/api -n shop $asAda",
+                "kubectl auth can-i delete deployments.apps/api -n shop $asAda",
+                "kubectl auth can-i get pods --subresource=log -n shop $asAda",
+            ),
+            commands(deployment),
+        )
+        val none = listOf<String?>(null, null, null, null, null)
+        for (word in hostile) {
+            // The log of a deployment's pods names no object: its command is the one that stays.
+            val logsOnly = listOf(null, null, null, null, "kubectl auth can-i get pods --subresource=log -n shop $asAda")
+            assertEquals(logsOnly, commands(deployment.copy(name = word)), word)
+            assertEquals(none, commands(deployment.copy(namespace = word)), word)
+            assertEquals(listOf<String?>(null, null, null), commands(pod.copy(name = word)), word)
+            // The subject and its groups are words of the command too.
+            assertEquals(none, commands(deployment, AccessSubject(word, listOf("system:authenticated"))), word)
+            assertEquals(none, commands(deployment, Fixtures.ada.copy(groups = Fixtures.ada.groups + word)), word)
+        }
+        // The command is for an admin and asks for the subject: unknown, there is nobody to ask for.
+        assertEquals(none, commands(deployment, subject = null))
+    }
+
+    /**
+     * A lock that an answer of the cache put on an action must not outlive that answer. The viewer's role shrinks to
+     * the narrow one while the detail is open; a 403 on the object's events makes the cache forget the namespace, and
+     * the actions are asked again: Logs is now denied with its permission, Scale no longer is.
+     */
+    @Test
+    fun theActionsAreAskedAgainWhenA403AtRuntimeForgetsTheCachedPermissions() = runTest(dispatcher) {
+        harness.session.actAs(AccessRoles.namespaceViewer, "shop")
+        val viewModel = detailOf(deployment, tab = DetailTab.EVENTS)
+        harness.obj(deployment).value = ObjectState.Ready(deploymentDetail)
+        fun denied() = viewModel.state.value.actions.let { actions ->
+            buildSet {
+                if (actions.logs?.enabled == false) add("logs")
+                actions.writes.filter { it.missing != null }.forEach { add(it.verb.name.lowercase()) }
+            }
+        }
+        assertEquals(setOf("restart", "scale", "edit", "delete"), denied())
+
+        harness.session.access.rules["shop"] = AccessRoles.narrow.rules
+        assertEquals(setOf("restart", "scale", "edit", "delete"), denied(), "the cached answers stand until something says otherwise")
+        val listEvents = KubeFailure.Forbidden(AccessQuery("list", "", "events"), "shop")
+        harness.session.events.stream(NamespaceScope.Named("shop"), deployment).value = EventsState.Forbidden(listEvents)
+
+        assertEquals(setOf("logs", "restart", "edit", "delete"), denied())
+        assertEquals(2, harness.session.access.rulesCalls, "one review per round, however many actions")
+    }
+
+    /** The same from the other side: a refresh of My Access, new credentials or a list that proved a denial stale. */
+    @Test
+    fun theActionsAreAskedAgainWhenTheCacheIsInvalidated() = runTest(dispatcher) {
+        harness.session.actAs(AccessRoles.narrow, "shop")
+        val viewModel = detailOf(pod)
+        assertEquals(false, viewModel.state.value.actions.logs?.enabled)
+
+        harness.session.actAs(AccessRoles.clusterAdmin, "shop")
+        harness.session.accessCache.invalidateAll()
+
+        val writes = listOf(WriteActionModel(WriteVerb.EDIT), WriteActionModel(WriteVerb.DELETE))
+        assertEquals(DetailActions(DrillWord.CONTAINERS, LogsActionModel(), writes), viewModel.state.value.actions)
+    }
+
+    /**
+     * Acceptance M4-3, "three test roles render as specified", for the detail of a deployment and of a pod: the answers
+     * come from the permission cache of the session, as in the app, and every action stays listed.
+     */
+    @Test
+    fun theThreeRolesGetTheirActionsDisabledWithTheMissingPermission() = runTest(dispatcher) {
+        val denied = mapOf(
+            AccessRoles.clusterAdmin to emptySet(),
+            AccessRoles.namespaceViewer to setOf("restart", "scale", "edit", "delete"),
+            // Partial verbs: the role scales (patch on deployments/scale) but may not patch or delete the deployment.
+            AccessRoles.narrow to setOf("logs", "restart", "edit", "delete"),
+        )
+        for ((role, expected) in denied) {
+            val harness = DetailHarness().apply { session.actAs(role, "shop") }
+            val viewModel = harness.viewModel(deployment, dispatcher)
+            backgroundScope.launch(dispatcher) { viewModel.state.collect {} }
+
+            val actions = viewModel.state.value.actions
+            assertEquals(listOf(WriteVerb.RESTART, WriteVerb.SCALE, WriteVerb.EDIT, WriteVerb.DELETE), actions.writes.map { it.verb })
+            val actual = buildSet {
+                if (actions.logs?.enabled == false) add("logs")
+                actions.writes.filter { it.missing != null }.forEach { add(it.verb.name.lowercase()) }
+            }
+            assertEquals(expected, actual, role.name)
+
+            val podView = harness.viewModel(pod, dispatcher)
+            backgroundScope.launch(dispatcher) { podView.state.collect {} }
+            assertEquals(role != AccessRoles.narrow, podView.state.value.actions.logs?.enabled, "${role.name}: a pod's log")
+            assertEquals(1, harness.session.access.rulesCalls, "${role.name}: one rules review answers both screens")
+        }
+    }
+
+    @Test
+    fun theNarrowRoleIsToldWhichPermissionEachActionLacks() = runTest(dispatcher) {
+        harness.session.actAs(AccessRoles.narrow, "shop")
+        val actions = detailOf(deployment).state.value.actions
+
+        // The pods of the deployment are not known here, so the log is asked for without a name.
+        val scaler = AccessRoles.narrow.subject
+        val asScaler = "--as=system:serviceaccount:shop:scaler"
+        val logs = MissingPermission(AccessQuery("get", "", "pods", "log", anyName = true), "shop", scaler)
+        assertEquals(LogsActionModel(logs), actions.logs)
+        assertEquals("kubectl auth can-i get pods --subresource=log -n shop $asScaler", logs.kubectl())
+        val writes = actions.writes.associateBy { it.verb }
+        assertEquals(WriteActionModel(WriteVerb.SCALE), writes.getValue(WriteVerb.SCALE))
+        val patch = MissingPermission(AccessQuery("patch", "apps", "deployments", name = "api"), "shop", scaler)
+        assertEquals(patch, writes.getValue(WriteVerb.RESTART).missing)
+        assertEquals(patch, writes.getValue(WriteVerb.EDIT).missing, "the same permission: the screen names it once")
+        assertEquals("kubectl auth can-i patch deployments.apps/api -n shop $asScaler", patch.kubectl())
+        assertEquals(AccessQuery("delete", "apps", "deployments", name = "api"), writes.getValue(WriteVerb.DELETE).missing?.query)
     }
 
     /** Spec, "Lists and drill-down": pod leads to containers, container leads to logs; workloads have logs too. */
@@ -315,14 +490,19 @@ class DetailViewModelTest {
     @Test
     fun deniedLogsStayVisibleWithTheMissingPermission() = runTest(dispatcher) {
         val access = DetailAccess { namespace, query ->
-            if (query == LogFailure.LOG_ACCESS) AccessAnswer.Denied(MissingPermission(query, namespace)) else AccessAnswer.Allowed
+            val log = query.subresource == "log"
+            if (log) AccessAnswer.Denied(MissingPermission(query, namespace, Fixtures.ada)) else AccessAnswer.Allowed
         }
         val viewModel = detailOf(pod, access = access)
 
         val logs = assertNotNull(viewModel.state.value.actions.logs)
         assertFalse(logs.enabled)
-        assertEquals("needs get on pods/log in namespace shop", logs.missingPermission)
-        assertEquals("kubectl auth can-i get pods --subresource=log -n shop", logs.kubectl)
+        // The log of a pod is asked for by the pod's name, and so is the command.
+        assertEquals(MissingPermission(AccessQuery("get", "", "pods", "log", pod.name), "shop", Fixtures.ada), logs.missing)
+        assertEquals(
+            "kubectl auth can-i get pods/${pod.name} --subresource=log -n shop --as=ada@example.com --as-group=platform",
+            logs.missing?.kubectl(),
+        )
     }
 
     @Test

@@ -110,12 +110,16 @@ class ShellViewModel(
                 } else {
                     useCases.observeNamespaces(cluster).map(PickerContents::namespaces)
                 }
-            }.onStart { emit(PickerContents.namespaces(null)) }
+            }.onStart { emit(PickerContents.namespaces(null)) }.withAccess()
             ContextSlot.KIND -> combine(kinds, kindHistory, browse) { state, history, context ->
                 PickerContents.kinds(state, history, context?.kind, context?.previousKind)
-            }
+            }.withAccess()
         }
     }
+
+    /** The namespace and kind pickers lead to My Access of the context they change. */
+    private fun Flow<PickerContent>.withAccess(): Flow<PickerContent> =
+        combine(this, browse) { content, context -> content.copy(accessNamespace = context?.accessNamespace) }
 
     private val chrome: Flow<Chrome> = combine(browse, clusters.onStart { emit(emptyList()) }, kinds, kindHistory, navigatorImpl.stack) {
             context, all, kindsState, history, stack ->
@@ -191,6 +195,7 @@ class ShellViewModel(
             }
             ShellIntent.ClosePalette -> setPalette(null)
             ShellIntent.OpenLogs -> openLogs()
+            ShellIntent.OpenAccess -> openAccess()
             ShellIntent.Back -> back()
             is ShellIntent.PopTo -> navigatorImpl.popTo(intent.level)
             is ShellIntent.Navigate -> {
@@ -207,6 +212,19 @@ class ShellViewModel(
             is Route.Detail -> LogTarget.of(top.ref)?.let { navigatorImpl.drill(Route.Logs(top.cluster, it)) }
                 ?: onIntent(ShellIntent.OpenPalette(prefill = LOGS_VERB))
             else -> onIntent(ShellIntent.OpenPalette(prefill = LOGS_VERB))
+        }
+    }
+
+    /** A level above what is shown, so Back returns to it; a second My Access replaces the first. */
+    private fun openAccess() {
+        closeOverlays()
+        viewModelScope.launch {
+            val context = useCases.observeBrowseContext().first() ?: return@launch
+            val route = Route.Access(context.cluster.id, context.accessNamespace)
+            val top = navigatorImpl.stack.value.top
+            if (top == route) return@launch
+            if (top is Route.Access) navigatorImpl.back()
+            navigatorImpl.drill(route)
         }
     }
 
@@ -316,6 +334,7 @@ class ShellViewModel(
             is Route.ResourceList -> Crumb(ShellBadges.kind(route.kind, null).plural)
             is Route.Events -> Crumb("events")
             is Route.Logs -> Crumb("logs")
+            is Route.Access -> Crumb("access")
             is Route.ClusterSettings -> Crumb("settings")
             is Route.ServerTrust -> Crumb("server trust")
             is Route.ClusterLogin -> Crumb("login")

@@ -1,84 +1,25 @@
 package io.github.johnnycube.pock8s.domain.rbac
 
+import io.github.johnnycube.pock8s.domain.model.GroupKind
+import io.github.johnnycube.pock8s.domain.model.KubeFailure
+import io.github.johnnycube.pock8s.domain.model.KubeFailureException
+import io.github.johnnycube.pock8s.domain.model.ObjectRef
+import io.github.johnnycube.pock8s.domain.model.Outcome
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TestTimeSource
-
-class AccessRulesTest {
-    private val rules = AccessRules(
-        listOf(
-            ResourceRule(setOf("get", "list", "watch"), setOf(""), setOf("pods", "pods/log")),
-            ResourceRule(setOf("patch"), setOf("apps"), setOf("deployments/scale")),
-            ResourceRule(setOf("get"), setOf(""), setOf("secrets"), resourceNames = setOf("tls-cert")),
-            ResourceRule(setOf("*"), setOf("helm.toolkit.fluxcd.io"), setOf("*")),
-            ResourceRule(setOf("get"), setOf("*"), setOf("*/status")),
-        ),
-    )
-
-    private fun check(query: AccessQuery) = rules.check(query, "shop")
-
-    private fun denied(query: AccessQuery) = AccessAnswer.Denied(MissingPermission(query, "shop"))
-
-    @Test
-    fun matchesVerbsGroupsAndResources() {
-        assertEquals(AccessAnswer.Allowed, check(AccessQuery("list", "", "pods")))
-        assertEquals(denied(AccessQuery("delete", "", "pods")), check(AccessQuery("delete", "", "pods")))
-        assertEquals(denied(AccessQuery("list", "apps", "pods")), check(AccessQuery("list", "apps", "pods")))
-    }
-
-    @Test
-    fun theCoreGroupHasOneSpelling() {
-        assertEquals(AccessAnswer.Allowed, check(AccessQuery("list", "core", "pods")))
-        assertEquals("", AccessQuery("list", "core", "pods").group)
-    }
-
-    @Test
-    fun subresourcesAreSeparatePermissions() {
-        assertEquals(AccessAnswer.Allowed, check(AccessQuery("get", "", "pods", subresource = "log")))
-        assertTrue(check(AccessQuery("create", "", "pods", subresource = "exec")) is AccessAnswer.Denied)
-        assertEquals(AccessAnswer.Allowed, check(AccessQuery("patch", "apps", "deployments", subresource = "scale")))
-        assertTrue(check(AccessQuery("patch", "apps", "deployments")) is AccessAnswer.Denied)
-        assertEquals(AccessAnswer.Allowed, check(AccessQuery("get", "batch", "jobs", subresource = "status")))
-    }
-
-    @Test
-    fun wildcardsCoverResourcesButNotSubresources() {
-        assertEquals(AccessAnswer.Allowed, check(AccessQuery("delete", "helm.toolkit.fluxcd.io", "helmreleases")))
-        assertEquals(AccessAnswer.Allowed, check(AccessQuery("patch", "helm.toolkit.fluxcd.io", "helmreleases", "status")))
-    }
-
-    @Test
-    fun resourceNamesNeverGrantTheCollection() {
-        assertEquals(AccessAnswer.Allowed, check(AccessQuery("get", "", "secrets", name = "tls-cert")))
-        assertTrue(check(AccessQuery("get", "", "secrets", name = "db-password")) is AccessAnswer.Denied)
-        assertTrue(check(AccessQuery("get", "", "secrets")) is AccessAnswer.Denied)
-    }
-
-    @Test
-    fun incompleteRulesMeanUnknown() {
-        val incomplete = rules.copy(incomplete = true)
-        assertEquals(AccessAnswer.Unknown, incomplete.check(AccessQuery("delete", "", "pods"), "shop"))
-        assertEquals(AccessAnswer.Allowed, incomplete.check(AccessQuery("list", "", "pods"), "shop"))
-    }
-
-    @Test
-    fun aDenialNamesTheMissingPermission() {
-        val query = AccessQuery("patch", "apps", "deployments", subresource = "scale")
-        val missing = MissingPermission(query, "shop")
-        assertEquals("kubectl auth can-i patch deployments.apps --subresource=scale -n shop", missing.kubectl())
-        assertEquals("needs patch on deployments/scale.apps in namespace shop", missing.describe())
-        assertEquals("kubectl auth can-i list nodes", MissingPermission(AccessQuery("list", "", "nodes"), null).kubectl())
-    }
-}
 
 private class FakeReviews(var rules: AccessRules) : AccessReviewPort {
     var identity = AccessIdentity("alice")
@@ -86,6 +27,7 @@ private class FakeReviews(var rules: AccessRules) : AccessReviewPort {
     val preciseCalls = mutableListOf<AccessQuery>()
     var preciseAnswer = true
     var rulesFail = false
+    var failure: Exception? = null
     var preciseFails = false
 
     /** When set, every rules review waits for it, so a test can pile up concurrent callers. */
@@ -97,6 +39,7 @@ private class FakeReviews(var rules: AccessRules) : AccessReviewPort {
         rulesCalls++
         gate?.await()
         if (rulesFail) throw IllegalStateException("network down")
+        failure?.let { throw it }
         return rules
     }
 
@@ -206,6 +149,43 @@ class AccessCacheTest {
     }
 
     @Test
+    fun aDenialWithoutANamespaceForgetsEveryNamespace() = runTest {
+        val reviews = FakeReviews(podRules)
+        val cache = AccessCache(reviews, time)
+        cache.answer("shop", listPods)
+        cache.answer("payments", listPods)
+        // A cluster-scoped kind or a list across all namespaces was denied: every namespace's rules had covered it.
+        cache.invalidate(null)
+        cache.answer("shop", listPods)
+        cache.answer("payments", listPods)
+        assertEquals(4, reviews.rulesCalls)
+    }
+
+    @Test
+    fun everyInvalidationIsAnnounced() = runTest {
+        val cache = AccessCache(FakeReviews(podRules), time)
+        val before = cache.invalidations.value
+        cache.invalidate("shop")
+        cache.invalidateAll()
+        assertEquals(before + 2, cache.invalidations.value)
+    }
+
+    @Test
+    fun theWholeReviewComesFromTheSameCacheEntryAndKeepsItsFailure() = runTest {
+        val reviews = FakeReviews(podRules)
+        val cache = AccessCache(reviews, time)
+        cache.answer("shop", listPods)
+        assertEquals(Outcome.Success(podRules), cache.rules("shop"))
+        assertEquals(1, reviews.rulesCalls)
+
+        reviews.failure = KubeFailureException(KubeFailure.Timeout)
+        assertEquals(Outcome.Failure(KubeFailure.Timeout), cache.rules("payments"))
+        reviews.failure = IllegalStateException("boom")
+        time += AccessCache.DEFAULT_FAILURE_TTL
+        assertIs<KubeFailure.Unexpected>(cache.rules("payments").failureOrNull())
+    }
+
+    @Test
     fun concurrentQuestionsShareOneRulesReview() = runTest {
         val gate = CompletableDeferred<Unit>()
         val reviews = FakeReviews(podRules).apply { this.gate = gate }
@@ -219,27 +199,88 @@ class AccessCacheTest {
         assertEquals(50, answers.count { it == AccessAnswer.Allowed })
         assertEquals(50, answers.count { it is AccessAnswer.Denied })
     }
-}
 
-class CheckAccessTest {
+    /** A lock an admin has lifted must not stay for five minutes: a "no" is believed for one. */
     @Test
-    fun asksTheClusterCache() = runTest {
-        val reviews = FakeReviews(AccessRules(listOf(ResourceRule(setOf("list"), setOf(""), setOf("pods")))))
-        val check = CheckAccess(AccessCache(reviews, TestTimeSource()))
-        assertEquals(AccessAnswer.Allowed, check("shop", AccessQuery("list", "", "pods")))
-        assertTrue(check("shop", AccessQuery("delete", "", "pods")) is AccessAnswer.Denied)
-    }
-}
+    fun aDenialIsAskedAgainAfterAMinuteAndAGrantAfterFive() = runTest {
+        val reviews = FakeReviews(podRules)
+        val cache = AccessCache(reviews, time)
+        assertIs<AccessAnswer.Denied>(cache.answer("shop", deletePods))
+        time += 59.seconds
+        assertIs<AccessAnswer.Denied>(cache.answer("shop", deletePods))
+        assertEquals(1, reviews.rulesCalls)
 
-class InvalidateAccessTest {
-    @Test
-    fun aRuntime403MakesTheNextQuestionAskTheServer() = runTest {
-        val reviews = FakeReviews(AccessRules(listOf(ResourceRule(setOf("list"), setOf(""), setOf("pods")))))
-        val cache = AccessCache(reviews, TestTimeSource())
-        val check = CheckAccess(cache)
-        check("shop", AccessQuery("list", "", "pods"))
-        InvalidateAccess(cache)("shop")
-        check("shop", AccessQuery("list", "", "pods"))
+        reviews.rules = AccessRules(listOf(ResourceRule(setOf("list", "delete"), setOf(""), setOf("pods"))))
+        time += 2.seconds
+        assertEquals(AccessAnswer.Allowed, cache.answer("shop", listPods), "a grant of the same review is still good")
+        assertEquals(1, reviews.rulesCalls)
+        assertEquals(AccessAnswer.Allowed, cache.answer("shop", deletePods), "the denial was due")
         assertEquals(2, reviews.rulesCalls)
+
+        time += 4.minutes
+        assertEquals(AccessAnswer.Allowed, cache.answer("shop", deletePods))
+        assertEquals(2, reviews.rulesCalls)
+        time += 2.minutes
+        cache.answer("shop", deletePods)
+        assertEquals(3, reviews.rulesCalls)
+    }
+
+    @Test
+    fun aPreciseDenialIsAskedAgainAfterAMinute() = runTest {
+        val reviews = FakeReviews(podRules).apply { preciseAnswer = false }
+        val cache = AccessCache(reviews, time)
+        val listNodes = AccessQuery("list", "", "nodes")
+        assertIs<AccessAnswer.Denied>(cache.answer(null, listNodes))
+        time += 59.seconds
+        cache.answer(null, listNodes)
+        assertEquals(1, reviews.preciseCalls.size)
+        reviews.preciseAnswer = true
+        time += 2.seconds
+        assertEquals(AccessAnswer.Allowed, cache.answer(null, listNodes))
+        assertEquals(2, reviews.preciseCalls.size)
+    }
+
+    /** The generation guard: a review that was on its way when the cache was invalidated must not be stored. */
+    @Test
+    fun anAnswerLoadedAcrossAnInvalidationIsNotKept() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val reviews = FakeReviews(AccessRules(emptyList())).apply { this.gate = gate }
+        val cache = AccessCache(reviews, time)
+        val early = async { cache.answer("shop", listPods) }
+        advanceUntilIdle()
+        assertEquals(1, reviews.rulesCalls, "the review is on its way")
+        // A 403 elsewhere invalidates while it is: what this review says is older than that.
+        cache.invalidate("shop")
+        gate.complete(Unit)
+        assertIs<AccessAnswer.Denied>(early.await(), "the caller gets what its review said")
+        reviews.rules = podRules
+        assertEquals(AccessAnswer.Allowed, cache.answer("shop", listPods), "but the cache did not keep it")
+        assertEquals(2, reviews.rulesCalls)
+    }
+
+    @Test
+    fun aGrantByNameAsksNoReviewThatWouldSayNo() = runTest {
+        val byName = AccessRules(listOf(ResourceRule(setOf("get"), setOf(""), setOf("pods/log"), resourceNames = setOf("db-0"))))
+        val reviews = FakeReviews(byName).apply { preciseAnswer = false }
+        val cache = AccessCache(reviews, time)
+        assertEquals(AccessAnswer.Unknown, cache.answer("shop", ActionPermissions.logs(ObjectRef(GroupKind.DEPLOYMENT, "shop", "db"))))
+        assertEquals(AccessAnswer.Allowed, cache.answer("shop", ActionPermissions.logs(ObjectRef(GroupKind.POD, "shop", "db-0"))))
+        assertIs<AccessAnswer.Denied>(cache.answer("shop", ActionPermissions.logs(ObjectRef(GroupKind.POD, "shop", "web-1"))))
+        assertTrue(reviews.preciseCalls.isEmpty())
+    }
+
+    @Test
+    fun holdsADenialOnlyWhileItIsCachedAndAsksNothingForIt() = runTest {
+        val reviews = FakeReviews(podRules)
+        val cache = AccessCache(reviews, time)
+        assertFalse(cache.holdsDenial("shop", deletePods), "nothing cached, nothing asked")
+        assertEquals(0, reviews.rulesCalls)
+        cache.answer("shop", listPods)
+        assertTrue(cache.holdsDenial("shop", deletePods))
+        assertFalse(cache.holdsDenial("shop", listPods))
+        assertFalse(cache.holdsDenial("other", deletePods))
+        cache.invalidate("shop")
+        assertFalse(cache.holdsDenial("shop", deletePods))
+        assertEquals(1, reviews.rulesCalls)
     }
 }

@@ -24,6 +24,7 @@ import io.github.johnnycube.pock8s.domain.model.LogsState
 import io.github.johnnycube.pock8s.domain.port.ClusterSession
 import io.github.johnnycube.pock8s.domain.port.ClusterSessions
 import io.github.johnnycube.pock8s.domain.usecase.flowIn
+import io.github.johnnycube.pock8s.domain.usecase.identified
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
@@ -175,11 +176,16 @@ private class LogFollow(
                 changed.trySend(Unit)
             }
         }
-        LogTopology.observe(session, target).collect { topology ->
+        LogTopology.observe(session, target).collect { resolved ->
+            val topology = if (resolved is Topology.Failed) Topology.Failed(identified(resolved.failure)) else resolved
             lock.withLock { apply(topology) }
             changed.trySend(Unit)
         }
     }
+
+    /** A denial says whom it was made to, for the command an admin checks it with. */
+    private suspend fun identified(failure: LogFailure): LogFailure =
+        if (failure is LogFailure.Forbidden) LogFailure.Forbidden(session.identified(failure.failure)) else failure
 
     private fun apply(topology: Topology) {
         when (topology) {
@@ -300,6 +306,9 @@ private class LogFollow(
                 changed.trySend(Unit)
             }
             if (failure is LogFailure.ConnectionLost) losses++
+            // A denied log at runtime: the cached answer for `get pods/log` was wrong or unknown, so the next check asks again.
+            (failure as? LogFailure.Forbidden)?.let { session.accessCache.invalidate(it.failure.namespace) }
+            failure = failure?.let { identified(it) }
             val pause = lock.withLock { afterEnd(slot, self, failure, attempts, losses) }
             changed.trySend(Unit)
             if (pause == null) return

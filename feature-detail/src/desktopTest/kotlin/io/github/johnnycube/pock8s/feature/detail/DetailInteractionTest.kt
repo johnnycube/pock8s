@@ -8,10 +8,14 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -23,6 +27,9 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import io.github.johnnycube.pock8s.domain.model.DetailTab
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
+import io.github.johnnycube.pock8s.domain.model.ObjectState
+import io.github.johnnycube.pock8s.domain.testing.AccessRoles
+import io.github.johnnycube.pock8s.domain.testing.actAs
 import io.github.johnnycube.pock8s.feature.detail.yaml.YAML_LIST_TAG
 import io.github.johnnycube.pock8s.feature.detail.yaml.YAML_SEARCH_TAG
 import io.github.johnnycube.pock8s.feature.detail.yaml.YamlDocument
@@ -32,8 +39,8 @@ import io.github.johnnycube.pock8s.feature.detail.yaml.yamlLineTag
 import io.github.johnnycube.pock8s.ui.activity.ACTIVITY_BAR_TAG
 import io.github.johnnycube.pock8s.ui.activity.BUTTON_PROGRESS_TAG
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotSize
-import io.github.johnnycube.pock8s.ui.text.EXPANDABLE_TEXT_TAG
 import io.github.johnnycube.pock8s.ui.testing.Themed
+import io.github.johnnycube.pock8s.ui.text.EXPANDABLE_TEXT_TAG
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -94,6 +101,70 @@ class DetailInteractionTest {
         state = DetailFixtures.logsDenied(DetailTab.CONTAINERS)
         waitForIdle()
         onNodeWithTag(containerTag("api")).assertIsNotEnabled()
+    }
+
+    /**
+     * Acceptance M4-3 for the narrow role: every denied action names its permission and has its own command to copy;
+     * Scale, which the role may do, is held back by the read-only release alone.
+     */
+    @Test
+    fun theNarrowRolesDeniedActionsEachNameTheirPermissionAndCopyTheirCommand() = uiTest(compactLight) {
+        val copied = mutableListOf<String>()
+        setContent {
+            Themed(compactLight) {
+                DetailFixtures.Screen(DetailFixtures.deploymentAs(AccessRoles.narrow), ScreenshotSize.COMPACT, onCopy = { copied += it })
+            }
+        }
+
+        onNodeWithTag(LOGS_ACTION_TAG).assertIsNotEnabled().assert(stateContains("needs get on pods/log in namespace shop"))
+        val writes = hasAnyAncestor(hasTestTag(WRITE_ACTIONS_TAG))
+        onNode(hasText("Scale") and writes).assertIsNotEnabled().assert(!stateContains("needs"))
+        onNode(hasText("Restart") and writes).assert(stateContains("needs patch on deployments.apps in namespace shop"))
+        onNode(hasText("Delete") and writes).assert(stateContains("needs delete on deployments.apps in namespace shop"))
+
+        val lines = onAllNodesWithTag(MISSING_PERMISSION_TAG)
+        lines.assertCountEquals(3)
+        lines[0].assert(hasAnyDescendant(hasText("Logs")))
+        lines[0].assert(hasAnyDescendant(hasText("No permission: needs get on pods/log in namespace shop")))
+        lines[1].assert(hasAnyDescendant(hasText("Restart, Edit")))
+        lines[1].assert(hasAnyDescendant(hasText("Also needs patch on deployments.apps in namespace shop")))
+        lines[2].assert(hasAnyDescendant(hasText("Delete")))
+        lines[2].assert(hasAnyDescendant(hasText("Also needs delete on deployments.apps in namespace shop")))
+
+        // The command is the admin's check: it names the object and asks for the subject that was denied. Beside a
+        // permission the button is short; screen readers hear whom the check is for.
+        onAllNodes(hasContentDescription("Copy check for admin")).assertCountEquals(3)
+        onAllNodes(hasText("Copy check") and hasAnyAncestor(hasTestTag(MISSING_PERMISSION_TAG)))[2].performClick()
+        assertEquals(listOf("kubectl auth can-i delete deployments.apps/api -n shop --as=system:serviceaccount:shop:scaler"), copied)
+    }
+
+    /** One rule for every copied command: an object whose name is not a plain word gets the permission and no button. */
+    @Test
+    fun anObjectWhoseNameIsNotPlainShowsThePermissionsWithoutACopyButton() = uiTest(compactLight) {
+        val hostile = DetailHarness.deployment.copy(name = "api;id")
+        val state = DetailFixtures.state(hostile, access = null) {
+            session.actAs(AccessRoles.namespaceViewer, "shop")
+            obj(hostile).value = ObjectState.Ready(DetailHarness.deploymentDetail)
+        }
+        setContent { Themed(compactLight) { DetailFixtures.Screen(state, ScreenshotSize.COMPACT) } }
+
+        val lines = onAllNodesWithTag(MISSING_PERMISSION_TAG)
+        lines.assertCountEquals(3)
+        lines[0].assert(hasAnyDescendant(hasText("Also needs patch on deployments.apps in namespace shop")))
+        lines[1].assert(hasAnyDescendant(hasText("Also needs patch on deployments.apps/scale in namespace shop")))
+        lines[2].assert(hasAnyDescendant(hasText("Also needs delete on deployments.apps in namespace shop")))
+        onAllNodes(hasText("Copy check")).assertCountEquals(0)
+        onNodeWithText("Copy name").assertIsDisplayed()
+    }
+
+    @Test
+    fun theClusterAdminHasNoMissingPermission() = uiTest(compactLight) {
+        val state = DetailFixtures.deploymentAs(AccessRoles.clusterAdmin)
+        setContent { Themed(compactLight) { DetailFixtures.Screen(state, ScreenshotSize.COMPACT) } }
+
+        onNodeWithTag(LOGS_ACTION_TAG).assertIsEnabled()
+        onAllNodesWithTag(MISSING_PERMISSION_TAG).assertCountEquals(0)
+        onNode(hasText("Delete") and hasAnyAncestor(hasTestTag(WRITE_ACTIONS_TAG))).assertIsNotEnabled()
     }
 
     @Test

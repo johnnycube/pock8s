@@ -13,6 +13,7 @@ import io.github.johnnycube.pock8s.domain.model.LogPhase
 import io.github.johnnycube.pock8s.domain.model.LogSource
 import io.github.johnnycube.pock8s.domain.model.LogTarget
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
+import io.github.johnnycube.pock8s.domain.rbac.AccessSubject
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotMatrix
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotSize
@@ -182,7 +183,7 @@ internal object LogsFixtures {
     }
 
     fun stopped(): LogsScreenState {
-        val denied = LogFailure.Forbidden(KubeFailure.Forbidden(LogFailure.LOG_ACCESS, "shop"))
+        val denied = LogFailure.Forbidden(KubeFailure.Forbidden(LogFailure.LOG_ACCESS, "shop", Fixtures.ada))
         val sources = sources(b = SourceCondition.FAILED, failure = denied)
         return lines(rows = rows(sources = sources).filterNot { it is LogRow.Line && it.line.source == b }, sources = sources)
     }
@@ -212,8 +213,8 @@ internal object LogsFixtures {
         target = container,
     )
 
-    fun forbidden(): LogsScreenState {
-        val denied = LogFailure.Forbidden(KubeFailure.Forbidden(LogFailure.LOG_ACCESS, "shop"))
+    fun forbidden(subject: AccessSubject? = Fixtures.ada): LogsScreenState {
+        val denied = LogFailure.Forbidden(KubeFailure.Forbidden(LogFailure.LOG_ACCESS, "shop", subject))
         return empty(sources = singleSource(SourceCondition.FAILED, denied), target = container)
     }
 

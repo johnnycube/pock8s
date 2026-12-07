@@ -19,6 +19,8 @@ import io.github.johnnycube.pock8s.app.lock.LockGate
 import io.github.johnnycube.pock8s.data.vault.KeySecurityLevel
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
+import io.github.johnnycube.pock8s.feature.access.AccessArgs
+import io.github.johnnycube.pock8s.feature.access.AccessRoute
 import io.github.johnnycube.pock8s.feature.clusters.AddClusterRoute
 import io.github.johnnycube.pock8s.feature.clusters.ClusterListRoute
 import io.github.johnnycube.pock8s.feature.clusters.ClusterLoginRoute
@@ -50,6 +52,7 @@ import io.github.johnnycube.pock8s.feature.shell.ShellState
 import io.github.johnnycube.pock8s.feature.shell.ShellViewModel
 import io.github.johnnycube.pock8s.navigation.ClusterRoute
 import io.github.johnnycube.pock8s.navigation.Route
+import io.github.johnnycube.pock8s.ui.clipboard.rememberCopyText
 import io.github.johnnycube.pock8s.ui.layout.AdaptiveLayout
 import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
@@ -160,6 +163,11 @@ private fun RouteContent(route: Route, graph: AppGraph, shell: ShellViewModel, s
             }
             EventsRoute(events)
         }
+        is Route.Access -> AccessRoute(
+            viewModel(key = "access:$route") {
+                graph.accessUseCases.viewModel(AccessArgs.of(route, label ?: route.cluster.value), shell.navigator)
+            },
+        )
         is Route.Logs -> {
             val logs = viewModel(key = "logs:$route") {
                 val args = LogsArgs.of(route, label ?: route.cluster.value)
@@ -220,7 +228,7 @@ private fun PaletteHost(palette: PaletteViewModel, request: PaletteRequest, onSh
         }
     }
     val state by palette.state.collectAsStateWithLifecycle()
-    PaletteScreen(state, palette::onIntent)
+    PaletteScreen(state, palette::onIntent, onCopy = rememberCopyText())
 }
 
 /** The root of everything the lock hides. */

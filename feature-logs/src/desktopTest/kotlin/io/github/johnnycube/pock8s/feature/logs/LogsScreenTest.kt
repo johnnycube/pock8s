@@ -171,4 +171,24 @@ class LogsScreenTest {
         assertEquals(0, onAllNodesWithTag(logRowTag(0)).fetchSemanticsNodes().size)
         onNodeWithTag(LOG_FILTER_TAG).assertTextContains("timeout")
     }
+
+    /** The same rule as on every 403: the admin's command when the subject is known and plain, else the permission alone. */
+    @Test
+    fun forbiddenLogsOfferTheAdminsCommandOnlyWhenTheSubjectIsKnown() = uiTest(compactLight) {
+        val copied = mutableListOf<String>()
+        val known = LogsFixtures.forbidden()
+        var state by mutableStateOf(known)
+        setContent { Themed(compactLight) { LogsScreen(state, onIntent = {}, onCopy = { copied += it }) } }
+
+        val command = "kubectl auth can-i get pods --subresource=log -n shop --as=ada@example.com --as-group=platform"
+        onNodeWithText(command).assertIsDisplayed()
+        onNodeWithText("Copy check for admin").performClick()
+        assertEquals(listOf(command), copied)
+
+        state = LogsFixtures.forbidden(subject = null)
+        waitForIdle()
+        onNode(hasText("get on pods/log in namespace shop", substring = true)).assertIsDisplayed()
+        onNodeWithText("Copy check for admin").assertDoesNotExist()
+        onNodeWithText("Retry").assertIsDisplayed()
+    }
 }

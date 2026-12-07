@@ -71,6 +71,7 @@ so `po` and `svc` cannot be taken over. The qualified name `plural.group` always
 | `ns` or `ctx` | open the namespace or cluster picker |
 | `logs`, `yaml`, `describe` | the logs, YAML or overview of the object on screen |
 | `home` | open Home |
+| `access` | open [My access](../browse/#my-access) for the namespace in view |
 | `import` | add a cluster |
 | `api` | plain text: find objects named `api` |
 

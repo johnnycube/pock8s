@@ -50,6 +50,6 @@ class LogsModelTest {
         assertEquals(LogFailure.NotFound, LogFailure.of(KubeFailure.NotFound(null)))
         assertEquals(LogFailure.ConnectionLost(KubeFailure.Timeout), LogFailure.of(KubeFailure.Timeout))
         assertEquals(LogFailure.Other(KubeFailure.Unauthorized), LogFailure.of(KubeFailure.Unauthorized))
-        assertEquals("get on pods/log", LogFailure.LOG_ACCESS.describe())
+        assertEquals("pods/log", LogFailure.LOG_ACCESS.target)
     }
 }

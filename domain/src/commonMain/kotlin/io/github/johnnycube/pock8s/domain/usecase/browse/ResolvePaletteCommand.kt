@@ -23,15 +23,21 @@ import io.github.johnnycube.pock8s.domain.palette.PaletteCommand
 import io.github.johnnycube.pock8s.domain.palette.PaletteParser
 import io.github.johnnycube.pock8s.domain.palette.PaletteVerb
 import io.github.johnnycube.pock8s.domain.palette.SwitchTarget
+import io.github.johnnycube.pock8s.domain.rbac.MissingPermission
 import io.github.johnnycube.pock8s.domain.usecase.kindIndex
 import io.github.johnnycube.pock8s.domain.usecase.resolveName
 
-/** What the palette sees: the dock's values, the active cluster's kinds and the selected object, if any. */
+/**
+ * What the palette sees: the dock's values, the active cluster's kinds and the selected object, if any. [denied] holds
+ * the verbs RBAC is known to deny on [selection] (`CheckAccess` with `ActionPermissions`); a verb that is missing is
+ * allowed or unknown, and unknown runs.
+ */
 data class PaletteContext(
     val browse: BrowseContext?,
     val catalog: KindCatalog?,
     val clusters: List<ClusterConfig>,
     val selection: ObjectRef? = null,
+    val denied: Map<PaletteVerb, MissingPermission> = emptyMap(),
 )
 
 enum class Picker { CLUSTER, NAMESPACE, KIND }
@@ -68,6 +74,9 @@ sealed interface PaletteResolution {
     /** Shown in the palette with the reason; nothing runs. */
     data class NotAvailable(val verb: PaletteVerb, val reason: Unavailable) : PaletteResolution
 
+    /** RBAC is known to deny the verb on the selected object. Shown with the missing permission; nothing runs. */
+    data class Denied(val verb: PaletteVerb, val missing: MissingPermission) : PaletteResolution
+
     data class Invalid(val input: String, val reason: String) : PaletteResolution
 
     /** The word names kinds of several non-core groups. The palette offers [choices]; it never guesses. */
@@ -100,7 +109,7 @@ class ResolvePaletteCommand(private val guard: ActionGuard) {
             is PaletteCommand.FilterCurrent -> PaletteResolution.ApplyFilter(command.filter)
             is PaletteCommand.SwitchContext -> switchContext(command.target, context, input)
             is PaletteCommand.SwitchNamespace -> switchNamespace(command, context, input)
-            is PaletteCommand.Navigate -> navigate(command.destination)
+            is PaletteCommand.Navigate -> navigate(command.destination, context, input)
             is PaletteCommand.Verb -> verb(command.verb, context)
             is PaletteCommand.Search -> PaletteResolution.Search(command.text)
             is PaletteCommand.Invalid -> PaletteResolution.Invalid(command.input, command.reason)
@@ -153,12 +162,14 @@ class ResolvePaletteCommand(private val guard: ActionGuard) {
         }
     }
 
-    private fun navigate(destination: Destination): PaletteResolution = when (destination) {
+    private fun navigate(destination: Destination, context: PaletteContext, input: String): PaletteResolution = when (destination) {
         Destination.HOME -> PaletteResolution.Navigate(NavTarget.Home)
         Destination.ACTIVITY -> PaletteResolution.Navigate(NavTarget.Activity)
         Destination.SETTINGS -> PaletteResolution.Navigate(NavTarget.Settings)
         Destination.ADD_CLUSTER -> PaletteResolution.Navigate(NavTarget.ImportCluster)
         Destination.PORT_FORWARDS -> PaletteResolution.NotAvailable(PaletteVerb.PORT_FORWARD, Unavailable.LATER_MILESTONE)
+        Destination.ACCESS -> context.browse?.let { PaletteResolution.Navigate(NavTarget.Access(it.cluster.id, it.accessNamespace)) }
+            ?: PaletteResolution.Invalid(input, "No cluster to show access for")
     }
 
     private fun verb(verb: PaletteVerb, context: PaletteContext): PaletteResolution {
@@ -183,7 +194,9 @@ class ResolvePaletteCommand(private val guard: ActionGuard) {
         val target = LogTarget.of(selection) ?: return PaletteResolution.NotAvailable(verb, Unavailable.NO_LOGS)
         val request = ActionRequest(ActionVerb.LOGS, selection.kind, selection.namespace, listOf(selection.name), subresource = "log")
         return when (val decision = guard.decide(request, cluster.profile)) {
-            is GuardDecision.Proceed -> PaletteResolution.Navigate(NavTarget.Logs(cluster.id, target))
+            // Comfort on top of the guard: a log RBAC is known to deny is named here instead of failing on its screen.
+            is GuardDecision.Proceed -> context.denied[verb]?.let { PaletteResolution.Denied(verb, it) }
+                ?: PaletteResolution.Navigate(NavTarget.Logs(cluster.id, target))
             GuardDecision.RequiresWriteWindow -> PaletteResolution.NotAvailable(verb, Unavailable.READ_ONLY_RELEASE)
             is GuardDecision.Refused -> PaletteResolution.Invalid(verb.words.first(), decision.reason)
         }

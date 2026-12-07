@@ -3,6 +3,7 @@ package io.github.johnnycube.pock8s.ui.failure
 import androidx.compose.runtime.Composable
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.LocalNetworkPermission
+import io.github.johnnycube.pock8s.ui.access.permissionText
 import io.github.johnnycube.pock8s.ui.resources.Res
 import io.github.johnnycube.pock8s.ui.resources.failure_auth_cancelled
 import io.github.johnnycube.pock8s.ui.resources.failure_ca_changed
@@ -70,10 +71,14 @@ fun localNetworkText(failure: KubeFailure.LocalNetworkDenied): String = stringRe
 )
 
 /**
- * What RBAC denied, as `list on pods in namespace shop`. Forbidden states and disabled actions show it, because the
- * product rule is that nothing forbidden is hidden without saying what is missing.
+ * What the server denied, as `list on pods in namespace shop`. Forbidden states show it, because the product rule is
+ * that nothing forbidden is hidden without saying what is missing.
  */
-fun KubeFailure.Forbidden.missingPermission(): String = query.describe() + (namespace?.let { " in namespace $it" } ?: "")
+@Composable
+fun KubeFailure.Forbidden.missingPermission(): String = permissionText(query, namespace)
 
-/** The `kubectl auth can-i` command that confirms the denial, offered with a copy button. */
-fun KubeFailure.Forbidden.kubectl(): String = query.asKubectl(namespace)
+/**
+ * The `kubectl auth can-i` command an admin checks the denial with, offered with a copy button. Null when the subject
+ * is not known or a word of the cluster is not plain (`KubectlCommand`): the screen then shows the permission alone.
+ */
+fun KubeFailure.Forbidden.kubectl(): String? = query.asKubectl(namespace, subject)

@@ -1,0 +1,72 @@
+package io.github.johnnycube.pock8s.domain.rbac
+
+import io.github.johnnycube.pock8s.domain.guard.ActionVerb
+import io.github.johnnycube.pock8s.domain.model.GroupKind
+import io.github.johnnycube.pock8s.domain.model.ObjectRef
+import io.github.johnnycube.pock8s.domain.model.ResourceType
+
+/**
+ * The permission each action needs, as the API call it ends in. One table for the action sheet, the detail and the
+ * palette, so an action is disabled for the same reason wherever it is offered.
+ *
+ * The verbs follow what the app sends: a restart, a suspend and an edit are patches of the object, a scale patches
+ * the `scale` subresource, logs, exec and port-forward are subresources of pods whatever the object on screen is
+ * (a workload's log is the log of its pods).
+ *
+ * A question about an object carries its name, because RBAC grants by `resourceNames` too: `delete configmaps` may be
+ * denied while `delete configmaps/app-config` is allowed. Where the action reaches pods that are not known here (the
+ * log of a workload, the evictions of a drain) the query says so ([AccessQuery.anyName]) and a grant by name answers
+ * unknown instead of denied.
+ *
+ * Only the entries the app sends today are verified against a server (list, get, logs, and the patches and deletes
+ * the three-role comparison asks about). To verify when their actions are built: EXEC and PORT_FORWARD with M5-2 and
+ * M5-4 (over WebSocket the server asks for `get`, newer servers for `create` as well), DRAIN with M4-2 (it also
+ * patches the node to cordon it).
+ */
+object ActionPermissions {
+    /**
+     * [type] is the kind of the object the action is offered on and [name] that object's name; without a name the
+     * question is about the kind as a whole, which a grant by `resourceNames` never covers.
+     */
+    fun of(verb: ActionVerb, type: ResourceType, name: String? = null): AccessQuery {
+        fun onObject(query: AccessQuery) = name?.let(query::named) ?: query
+        // The pod itself when the action is offered on one, else pods this object leads to and nobody has listed yet.
+        fun onPods(podVerb: String, subresource: String) = when {
+            type.groupKind == GroupKind.POD && name != null -> AccessQuery(podVerb, GroupKind.CORE_GROUP, "pods", subresource, name)
+            else -> AccessQuery(podVerb, GroupKind.CORE_GROUP, "pods", subresource, anyName = true)
+        }
+        return when (verb) {
+            ActionVerb.LIST -> AccessQuery("list", type.group, type.plural)
+            ActionVerb.GET -> onObject(AccessQuery("get", type.group, type.plural))
+            ActionVerb.EVENTS -> AccessQuery("list", GroupKind.CORE_GROUP, "events")
+            ActionVerb.LOGS -> onPods("get", "log")
+            // Not verified against a server yet: see the class comment.
+            ActionVerb.EXEC -> onPods("create", "exec")
+            ActionVerb.PORT_FORWARD -> onPods("create", "portforward")
+            ActionVerb.DRAIN -> AccessQuery("create", GroupKind.CORE_GROUP, "pods", subresource = "eviction", anyName = true)
+            ActionVerb.SCALE -> onObject(AccessQuery("patch", type.group, type.plural, subresource = "scale"))
+            ActionVerb.RESTART,
+            ActionVerb.CORDON,
+            ActionVerb.UNCORDON,
+            ActionVerb.SUSPEND,
+            ActionVerb.RESUME,
+            ActionVerb.RECONCILE,
+            ActionVerb.APPLY,
+            ActionVerb.PATCH,
+            -> onObject(AccessQuery("patch", type.group, type.plural))
+            ActionVerb.CREATE -> AccessQuery("create", type.group, type.plural)
+            ActionVerb.DELETE -> onObject(AccessQuery("delete", type.group, type.plural))
+        }
+    }
+
+    /** The log of [ref]: of that pod by name, or of the pods of a workload, whose names are not known here. */
+    fun logs(ref: ObjectRef): AccessQuery = if (ref.kind == GroupKind.POD) LOGS.named(ref.name) else LOGS_OF_SOME_PODS
+
+    /**
+     * The permission a log read needs, without a pod: `kubectl auth can-i get pods --subresource=log`. This is what a
+     * 403 of the log endpoint is reported as; to ask ahead of time, use [logs].
+     */
+    val LOGS: AccessQuery = AccessQuery("get", GroupKind.CORE_GROUP, "pods", subresource = "log")
+
+    private val LOGS_OF_SOME_PODS = AccessQuery("get", GroupKind.CORE_GROUP, "pods", subresource = "log", anyName = true)
+}

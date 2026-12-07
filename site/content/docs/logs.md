@@ -14,7 +14,10 @@ followed live. Workloads are Deployments, StatefulSets, DaemonSets, ReplicaSets 
 - With the palette verb `logs` (or `log`) on the object on screen.
 - With the key `l` on a hardware keyboard.
 
-Reading logs needs the permission `get pods/log`.
+Reading logs needs the permission `get pods/log`. When pock8s knows that you lack it, **Logs** is shown disabled
+with that permission, before you tap it. The permission is what to ask your cluster admin for; **Copy check**
+copies a line for the admin that checks your access (see
+[Asking for a permission](../browse/#asking-for-a-permission)).
 
 ## Sources
 
@@ -56,7 +59,7 @@ shown formatted. **Copy line** and **Copy JSON** copy it.
 | You see | Means |
 | --- | --- |
 | Waiting for the container to start | The container has not started. The reason is shown, for example the scheduler's reason for a pod without a node. pock8s tries again with growing pauses. |
-| Logs are forbidden | RBAC denies `get pods/log`. **Copy command** copies the matching command for your cluster admin. |
+| No permission to read these logs | You lack `get pods/log` in the namespace. **Copy check for admin** copies a line for your cluster admin that checks your access. |
 | No lines yet | The container has written nothing since the view opened. New lines appear as it writes them. |
 | The log is empty | The container wrote nothing. |
 | No pod belongs to this workload right now | Their logs appear when pods start. |

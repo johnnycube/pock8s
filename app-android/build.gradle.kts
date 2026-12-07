@@ -189,6 +189,7 @@ dependencies {
     implementation(project(":feature-resources"))
     implementation(project(":feature-detail"))
     implementation(project(":feature-events"))
+    implementation(project(":feature-access"))
     implementation(project(":feature-logs"))
     implementation(project(":data-db"))
     implementation(project(":data-vault"))

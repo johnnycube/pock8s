@@ -81,7 +81,6 @@ import io.github.johnnycube.pock8s.feature.detail.generated.container_not_ready
 import io.github.johnnycube.pock8s.feature.detail.generated.container_ready
 import io.github.johnnycube.pock8s.feature.detail.generated.container_restarts
 import io.github.johnnycube.pock8s.feature.detail.generated.copied
-import io.github.johnnycube.pock8s.feature.detail.generated.copy_command
 import io.github.johnnycube.pock8s.feature.detail.generated.deleted_banner
 import io.github.johnnycube.pock8s.feature.detail.generated.deleted_gone
 import io.github.johnnycube.pock8s.feature.detail.generated.dismiss
@@ -129,6 +128,9 @@ import io.github.johnnycube.pock8s.feature.detail.generated.yaml_failed
 import io.github.johnnycube.pock8s.feature.detail.yaml.YamlViewer
 import io.github.johnnycube.pock8s.feature.detail.yaml.YamlViewerState
 import io.github.johnnycube.pock8s.feature.detail.yaml.rememberYamlViewerState
+import io.github.johnnycube.pock8s.ui.access.CommandText
+import io.github.johnnycube.pock8s.ui.access.CopyCheckLabel
+import io.github.johnnycube.pock8s.ui.access.missingPermissionText
 import io.github.johnnycube.pock8s.ui.activity.ActivityBar
 import io.github.johnnycube.pock8s.ui.activity.ButtonProgress
 import io.github.johnnycube.pock8s.ui.activity.keptWhileBusy
@@ -148,6 +150,7 @@ import io.github.johnnycube.pock8s.ui.status.StatusGlyph
 import io.github.johnnycube.pock8s.ui.status.statusWord
 import io.github.johnnycube.pock8s.ui.text.ExpandableUntrustedText
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
+import io.github.johnnycube.pock8s.ui.text.WholeUntrustedText
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import io.github.johnnycube.pock8s.ui.time.formatAge
 import org.jetbrains.compose.resources.StringResource
@@ -164,6 +167,7 @@ internal const val MESSAGE_LENGTH: Int = 4096
 /** The field trees' column, when the overview is wide enough to have two. */
 internal const val TREES_TAG = "detail-trees"
 internal const val WRITE_ACTIONS_TAG = "detail-writes"
+internal const val MISSING_PERMISSION_TAG = "detail-missing-permission"
 
 internal fun treeLineTag(id: String): String = "tree:$id"
 
@@ -318,9 +322,13 @@ private fun Unavailable(
             DetailPhase.Deleted -> Text(stringResource(Res.string.deleted_gone), style = MaterialTheme.typography.titleMedium)
             is DetailPhase.Forbidden -> {
                 Headline(HealthState.SUSPENDED, stringResource(Res.string.forbidden_title))
-                Text(stringResource(Res.string.forbidden_counter, phase.failure.missingPermission()))
-                Text(phase.failure.kubectl(), style = Pock8sTheme.type.monoSmall)
-                OutlinedButton(onClick = { onCopy(phase.failure.kubectl()) }) { Text(stringResource(Res.string.copy_command)) }
+                // The namespace is the cluster's text.
+                WholeUntrustedText(stringResource(Res.string.forbidden_counter, phase.failure.missingPermission()))
+                // No command when a word of the cluster is not plain: the permission above is what there is to send.
+                phase.failure.kubectl()?.let { command ->
+                    CommandText(command)
+                    OutlinedButton(onClick = { onCopy(command) }) { CopyCheckLabel() }
+                }
             }
             is DetailPhase.Unreachable -> FailureBlock(
                 stringResource(Res.string.unreachable_banner, formatAge(phase.since, state.now)),
@@ -645,7 +653,7 @@ private fun ActionsBlock(state: DetailState, onIntent: (DetailIntent) -> Unit, o
                 OutlinedButton(onClick = { onIntent(DetailIntent.Drill) }) { Text(stringResource(drill.title())) }
             }
             state.actions.logs?.let { logs ->
-                val denied = logs.missingPermission?.let { stringResource(Res.string.logs_missing_permission, it) }
+                val denied = logs.missing?.let { stringResource(Res.string.logs_missing_permission, missingPermissionText(it)) }
                 OutlinedButton(
                     onClick = { onIntent(DetailIntent.OpenLogs()) },
                     enabled = logs.enabled,
@@ -657,17 +665,19 @@ private fun ActionsBlock(state: DetailState, onIntent: (DetailIntent) -> Unit, o
                 onIntent(DetailIntent.Copied)
             }) { Text(stringResource(Res.string.action_copy_name)) }
         }
-        state.actions.logs?.missingPermission?.let { missing ->
-            Text(stringResource(Res.string.logs_missing_permission, missing), style = MaterialTheme.typography.bodySmall, maxLines = 3)
-            state.actions.logs.kubectl?.let { command ->
-                TextButton(onClick = { onCopy(command) }) { Text(stringResource(Res.string.copy_command)) }
-            }
+        state.actions.logs?.missing?.let { missing ->
+            MissingPermission(
+                actions = stringResource(Res.string.action_logs),
+                missing = stringResource(Res.string.logs_missing_permission, missingPermissionText(missing)),
+                command = missing.kubectl(),
+                onCopy = onCopy,
+            )
         }
         if (state.actions.writes.isNotEmpty()) {
             val reason = stringResource(Res.string.action_not_in_release)
             FlowRow(Modifier.testTag(WRITE_ACTIONS_TAG), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 state.actions.writes.forEach { write ->
-                    val missing = write.missingPermission?.let { stringResource(Res.string.action_missing_permission, it) }
+                    val missing = write.missing?.let { stringResource(Res.string.action_missing_permission, missingPermissionText(it)) }
                     OutlinedButton(
                         onClick = {},
                         enabled = false,
@@ -676,19 +686,36 @@ private fun ActionsBlock(state: DetailState, onIntent: (DetailIntent) -> Unit, o
                 }
             }
             Muted(stringResource(Res.string.writes_note))
-            state.actions.writes.firstNotNullOfOrNull { write -> write.missingPermission?.let { it to write.kubectl } }?.let { (
-                missing,
-                command,
-            ) ->
-                Text(
-                    stringResource(Res.string.action_missing_permission, missing),
-                    style = MaterialTheme.typography.bodySmall,
-                    maxLines = 3,
-                )
-                if (command != null) TextButton(onClick = { onCopy(command) }) { Text(stringResource(Res.string.copy_command)) }
+            // Every denied action names its permission (spec, "RBAC-aware UI"); actions that lack the same one share a
+            // line, so a viewer's deployment shows three lines, not four.
+            state.actions.writes.filter { it.missing != null }.groupBy { it.missing }.forEach { (missing, writes) ->
+                if (missing != null) {
+                    MissingPermission(
+                        actions = writes.map { stringResource(it.verb.title()) }.joinToString(", "),
+                        missing = stringResource(Res.string.action_missing_permission, missingPermissionText(missing)),
+                        command = missing.kubectl(),
+                        onCopy = onCopy,
+                    )
+                }
             }
         }
         HorizontalDivider(Modifier.padding(top = 8.dp))
+    }
+}
+
+@Composable
+private fun MissingPermission(actions: String, missing: String, command: String?, onCopy: (String) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().testTag(MISSING_PERMISSION_TAG),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(actions, style = MaterialTheme.typography.labelMedium)
+            // The namespace is the cluster's text. Never cut: this line is what the user sends to an admin.
+            WholeUntrustedText(missing, style = MaterialTheme.typography.bodySmall)
+        }
+        if (command != null) TextButton(onClick = { onCopy(command) }) { CopyCheckLabel(short = true) }
     }
 }
 
@@ -767,7 +794,7 @@ private fun EventsTab(state: EventsTabState, now: Instant, shown: Boolean, descr
     val groups = when (state) {
         EventsTabState.Loading -> return if (shown) EventsTabSkeleton(description) else Unit
         is EventsTabState.Forbidden -> return Box(Modifier.fillMaxSize().padding(24.dp)) {
-            Text(stringResource(Res.string.events_forbidden, state.failure.missingPermission()))
+            WholeUntrustedText(stringResource(Res.string.events_forbidden, state.failure.missingPermission()))
         }
         is EventsTabState.Failed -> return Box(Modifier.fillMaxSize().padding(24.dp)) {
             UntrustedText(

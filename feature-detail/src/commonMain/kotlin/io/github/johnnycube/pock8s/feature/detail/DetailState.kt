@@ -6,6 +6,7 @@ import io.github.johnnycube.pock8s.domain.model.EventType
 import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
+import io.github.johnnycube.pock8s.domain.rbac.MissingPermission
 import io.github.johnnycube.pock8s.domain.status.HealthState
 import io.github.johnnycube.pock8s.feature.detail.yaml.YamlDocument
 import kotlin.time.Instant
@@ -166,16 +167,16 @@ data class DetailActions(
     val writes: List<WriteActionModel> = emptyList(),
 )
 
-/** A read, enabled unless RBAC is known to deny `get pods/log`; then it stays visible with the missing permission. */
+/** A read, enabled unless the log is known to be denied; then it stays visible with the missing permission. */
 @Immutable
-data class LogsActionModel(val missingPermission: String? = null, val kubectl: String? = null) {
-    val enabled: Boolean get() = missingPermission == null
+data class LogsActionModel(val missing: MissingPermission? = null) {
+    val enabled: Boolean get() = missing == null
 }
 
 enum class DrillWord { PODS, CONTAINERS, JOBS, NAMESPACE }
 
 @Immutable
-data class WriteActionModel(val verb: WriteVerb, val missingPermission: String? = null, val kubectl: String? = null)
+data class WriteActionModel(val verb: WriteVerb, val missing: MissingPermission? = null)
 
 enum class WriteVerb { RESTART, SCALE, EDIT, DELETE }
 

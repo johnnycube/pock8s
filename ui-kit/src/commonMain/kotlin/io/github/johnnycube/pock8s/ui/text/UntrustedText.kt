@@ -27,6 +27,12 @@ private const val FSI = '⁨'
 /** Pop directional isolate: closes [FSI]. */
 private const val PDI = '⁩'
 
+/** Zero width space: draws nothing and lets a line end there. */
+private const val SOFT_BREAK = '\u200B'
+
+/** Word joiner: draws nothing and forbids a line to end there. */
+private const val NO_BREAK = '\u2060'
+
 /** First code point drawn from a surrogate pair, two chars wide in the raw string. */
 private const val SUPPLEMENTARY = 0x10000
 
@@ -42,6 +48,14 @@ private const val SUPPLEMENTARY = 0x10000
  *
  * [highlight] marks its matches within plain runs, for a filter the user typed, on a tinted background; a match never
  * spans an escape, so the marking cannot make an escaped character look like part of the text.
+ *
+ * [softBreakAfter] names the characters a wrapping line may end after, for names without spaces: an API group breaks
+ * after a dot rather than in the middle of a word. The break is the renderer's own; the same character in the value
+ * is still drawn as an escape, and screen readers and tests do not see it.
+ *
+ * [breakAtSpacesOnly] is for a command: a line that ends after `--` or after a hyphen inside a word reads as if there
+ * were a space, and a command is read before it is pasted. A word longer than the line still breaks somewhere, as the
+ * last resort. This too is the renderer's own and invisible to screen readers and tests.
  */
 @Composable
 fun UntrustedText(
@@ -55,11 +69,46 @@ fun UntrustedText(
     allowLineBreaks: Boolean = false,
     highlights: List<IntRange> = emptyList(),
     highlight: Regex? = null,
+    softBreakAfter: String = "",
+    breakAtSpacesOnly: Boolean = false,
     onTextLayout: (TextLayoutResult) -> Unit = {},
 ) {
     val untrusted = remember(value, maxLength, allowLineBreaks) { UntrustedString.of(value, maxLength, allowLineBreaks) }
-    UntrustedText(untrusted, modifier, style, color, maxLines, overflow, highlights, highlight, onTextLayout)
+    UntrustedText(
+        untrusted, modifier, style, color, maxLines, overflow, highlights, highlight, softBreakAfter, breakAtSpacesOnly, onTextLayout,
+    )
 }
+
+/**
+ * The whole of a text of the cluster, on as many lines as it takes. For what the user reads out or sends on (a missing
+ * permission, a command): an ellipsis there hides the one word that matters.
+ *
+ * Whole within [maxLength], which by default holds a permission made of the longest names Kubernetes allows. The cap
+ * of a name ([UntrustedString.DEFAULT_MAX_LENGTH]) would cut a permission with a long API group in a long namespace.
+ */
+@Composable
+fun WholeUntrustedText(
+    value: String,
+    modifier: Modifier = Modifier,
+    style: TextStyle = LocalTextStyle.current,
+    color: Color = Color.Unspecified,
+    maxLength: Int = WHOLE_MAX_LENGTH,
+    breakAtSpacesOnly: Boolean = false,
+) {
+    UntrustedText(
+        value,
+        modifier,
+        style,
+        color,
+        maxLength = maxLength,
+        maxLines = Int.MAX_VALUE,
+        overflow = TextOverflow.Clip,
+        breakAtSpacesOnly = breakAtSpacesOnly,
+    )
+}
+
+/** Verb, resource, API group, subresource and namespace at their longest (253 characters each at most), with words around. */
+const val WHOLE_MAX_LENGTH: Int = 1024
 
 @Composable
 fun UntrustedText(
@@ -71,6 +120,8 @@ fun UntrustedText(
     overflow: TextOverflow = TextOverflow.MiddleEllipsis,
     highlights: List<IntRange> = emptyList(),
     highlight: Regex? = null,
+    softBreakAfter: String = "",
+    breakAtSpacesOnly: Boolean = false,
     onTextLayout: (TextLayoutResult) -> Unit = {},
 ) {
     val colors = Pock8sTheme.colors
@@ -78,8 +129,10 @@ fun UntrustedText(
     val highlightStyle = SpanStyle(color = colors.accent, fontWeight = FontWeight.SemiBold)
     val omittedText = if (value.omitted > 0) pluralStringResource(Res.plurals.untrusted_omitted, value.omitted, value.omitted) else null
     val matchStyle = SpanStyle(background = colors.accent.copy(alpha = MATCH_ALPHA))
-    val rendered = remember(value, escapeStyle, omittedText, highlights, highlightStyle, highlight, matchStyle) {
-        render(value, escapeStyle, omittedText, highlights, highlightStyle, highlight, matchStyle)
+    val rendered = remember(
+        value, escapeStyle, omittedText, highlights, highlightStyle, highlight, matchStyle, softBreakAfter, breakAtSpacesOnly,
+    ) {
+        render(value, escapeStyle, omittedText, highlights, highlightStyle, highlight, matchStyle, softBreakAfter, breakAtSpacesOnly)
     }
     val spoken = value.visibleText + (omittedText?.let { " $it" } ?: "")
     Text(
@@ -104,6 +157,8 @@ internal fun render(
     highlightStyle: SpanStyle = SpanStyle(),
     match: Regex? = null,
     matchStyle: SpanStyle = SpanStyle(),
+    softBreakAfter: String = "",
+    breakAtSpacesOnly: Boolean = false,
 ): AnnotatedString = buildAnnotatedString {
     append(FSI)
     // Position in the raw string, which the highlight ranges index; escapes draw longer than the character they stand for.
@@ -111,15 +166,26 @@ internal fun render(
     value.segments.forEach { segment ->
         when (segment) {
             is UntrustedString.Segment.Plain -> {
-                val start = length
-                append(segment.text)
+                // Where each character of the segment is drawn: a soft break moves what follows it.
+                val drawn = IntArray(segment.text.length + 1)
+                segment.text.forEachIndexed { index, char ->
+                    drawn[index] = length
+                    append(char)
+                    val next = segment.text.getOrNull(index + 1) ?: return@forEachIndexed
+                    when {
+                        char in softBreakAfter -> append(SOFT_BREAK)
+                        // Lines end after a hyphen or a slash by themselves; joined to what follows, they do not.
+                        breakAtSpacesOnly && !char.isLetterOrDigit() && !char.isWhitespace() && !next.isWhitespace() -> append(NO_BREAK)
+                    }
+                }
+                drawn[segment.text.length] = length
                 highlights.forEach { range ->
                     val from = maxOf(range.first, raw)
                     val to = minOf(range.last + 1, raw + segment.text.length)
-                    if (from < to) addStyle(highlightStyle, start + from - raw, start + to - raw)
+                    if (from < to) addStyle(highlightStyle, drawn[from - raw], drawn[to - raw])
                 }
                 match?.findAll(segment.text)?.forEach { found ->
-                    if (!found.range.isEmpty()) addStyle(matchStyle, start + found.range.first, start + found.range.last + 1)
+                    if (!found.range.isEmpty()) addStyle(matchStyle, drawn[found.range.first], drawn[found.range.last + 1])
                 }
                 raw += segment.text.length
             }

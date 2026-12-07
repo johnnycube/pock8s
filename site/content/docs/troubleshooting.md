@@ -26,15 +26,21 @@ Go back to the app and log in again.
 You are on Android 17 and the cluster is on your local network. Tap **Grant access**, or **Open settings** if you
 denied it twice. See [Local network access](../local-network/).
 
-## "Listing pods is restricted by RBAC"
+## "No permission to list pods"
 
-Your credentials do not allow this. The screen names the missing permission and offers **Copy command**, so you can
-send the matching command to your cluster admin. Kinds you cannot list are counted in the last row of the kind
-picker.
+Your credentials do not allow this. The screen names the missing permission; that line is what to ask your cluster
+admin for. **Copy check for admin** copies a line for the admin that checks your access, see
+[Asking for a permission](../browse/#asking-for-a-permission). Kinds you cannot list are counted in the last row of
+the kind picker.
 
-## "Logs are forbidden"
+## "No permission to read these logs"
 
 Reading logs needs `get pods/log` in the namespace.
+
+## A permission was granted, but the app still shows it as missing
+
+pock8s believes a denial for one minute and then asks the cluster again. To ask at once, tap **Refresh** in
+[My access](../browse/#my-access). A kind with a lock also asks when you open it.
 
 ## The app stops at "Unlock failed" on the emulator
 

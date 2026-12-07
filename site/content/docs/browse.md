@@ -69,15 +69,75 @@ Where a tap on the body leads:
 | Every other kind | the detail; such rows have no info icon |
 
 **Long-press a row** (or right-click it) for its actions: YAML, Events, Logs, Copy name and Copy kubectl command.
+Copy kubectl command is disabled, with the reason under it, for an object whose name or namespace is not safe to
+paste into a shell.
 Write actions such as Restart, Scale, Edit and Delete are listed but disabled: this release is read-only.
 
-## Kinds you cannot list
+## Access and permissions
 
-pock8s never hides a kind silently. The kind picker shows the kinds your RBAC permissions let you list. Its last row
-counts the others, for example "12 kinds you cannot list".
+pock8s never hides anything silently because of RBAC. What you may not do stays visible and says which permission
+is missing. These checks are only a convenience; the API server decides.
 
-When a list is forbidden, the screen says so and names the permission you lack, with a button to copy the matching
-command for your cluster admin. RBAC checks in the app are only a convenience; the API server decides.
+- **Kinds.** The kind picker shows the kinds you may list in the namespace. Its last row counts the others, for
+  example "12 kinds restricted by RBAC". Tap it to see them, dimmed and with a lock. The palette finds them too and
+  labels them "restricted". You can still open a restricted kind: its list asks the cluster, which either shows it
+  or names the missing permission. With all namespaces selected, pock8s does not know the answer in advance and
+  shows every kind.
+- **Actions.** An action you may not run stays in the list, disabled. Under it you read the missing permission, for
+  example "needs get on pods/log in namespace shop". This is so in a row's actions, in the detail and for the
+  palette verb `logs`. A permission that is granted for named objects only counts for those objects.
+- **Forbidden at runtime.** When the cluster answers "forbidden", the screen says so with verb, resource and
+  namespace, and pock8s asks for your permissions again instead of trusting what it knew.
+- **After an admin granted a permission** you do not need to restart: pock8s believes a denial for one minute, then
+  asks again. A lock in the kind picker goes away by itself, and opening the kind asks at once.
+
+### Asking for a permission
+
+The line under a disabled action, or on a forbidden screen, is what to ask your cluster admin for: the verb, the
+resource and the namespace, for example "get on pods/log in namespace shop".
+
+**Copy check for admin** next to it (**Copy check** where it stands beside an action) copies a line for the admin,
+not for you:
+
+```
+kubectl auth can-i get pods/api-7d9f8-x2k4q --subresource=log -n shop --as=system:serviceaccount:shop:scaler
+```
+
+It asks the cluster whether *you* may do it: `--as` names the user the cluster knows you as, and `--as-group` each
+of your groups where they matter. The admin can run it before and after granting the permission and sees "no" turn
+into "yes". Running it needs the right to impersonate other users, which most users do not have; from your own
+shell it usually fails with "cannot impersonate".
+
+For the admin who gets such a line: it only asks and changes nothing, and it starts with `kubectl auth can-i`. It
+names no cluster, so check your current context before you run it. You need the right to impersonate that user and
+those groups. What the app shows can be up to a minute old: after you granted the permission, the line says "yes"
+at once, and the app follows within a minute.
+
+There is no such button when the cluster does not say who you are, or when a name in the command
+(yours, a group, the object or the namespace) holds characters other than letters, digits and `. _ - : @`. Such a
+name is not safe to paste into a shell as it is, and pock8s does not guess the quoting. This is so for the user
+names an API server makes from OIDC without a username claim (the issuer's URL, `#` and the subject), for the ARNs that
+name users on EKS (`arn:aws:iam::123456789012:role/dev`) and for Keycloak groups, which start with `/`. There is
+none either when the line would be longer than about a thousand characters, as for a user in dozens of groups:
+pock8s shows a command whole or not at all. The permission is still shown.
+
+### My access
+
+**My access** shows what you may do in one namespace of a cluster, in the order of `kubectl auth can-i --list`: the
+user and groups the cluster knows you as, then resources, non-resource URLs, resource names and verbs. Open it with
+the **My access** row in the namespace picker or the kind picker, or type `access` in the palette. With all
+namespaces selected it shows the namespace of your kubeconfig context, or `default`, as kubectl does without `-n`.
+
+- **Refresh** asks the cluster again.
+- **Copy check for admin** copies `kubectl auth can-i --list` for the namespace with `--as` for your user, for your cluster
+  admin to see the same list (see "Asking for a permission" above). It is missing when the cluster does not say who
+  you are.
+- A rule that holds for named objects only shows those names.
+- Some clusters cannot list every rule, for example with a webhook authorizer. The screen then says that the list is
+  incomplete. A permission that is missing from such a list is unknown, not denied: pock8s disables nothing because
+  of it, and the cluster decides when you use it.
+
+{{< screenshot src="feature-access/access-narrow-role/compact-dark.png" alt="My access for a service account in namespace shop: the user and groups, then rules such as pods with get, list and watch, and deployments.apps/scale with get and patch" caption="My access for a role with few permissions" >}}
 
 ## Detail
 

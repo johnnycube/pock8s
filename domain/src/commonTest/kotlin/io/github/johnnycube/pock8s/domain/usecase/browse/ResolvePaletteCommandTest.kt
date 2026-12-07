@@ -14,6 +14,8 @@ import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.model.NavTarget
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.palette.PaletteVerb
+import io.github.johnnycube.pock8s.domain.rbac.ActionPermissions
+import io.github.johnnycube.pock8s.domain.rbac.MissingPermission
 import io.github.johnnycube.pock8s.domain.testing.FakeSha256
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.TestTime
@@ -85,6 +87,27 @@ class ResolvePaletteCommandTest {
             PaletteResolution.Navigate(NavTarget.Detail(lab.id, selected, DetailTab.YAML)),
             resolve("yaml", context.copy(selection = selected)),
         )
+    }
+
+    @Test
+    fun accessOpensMyAccessForTheActiveClusterAndNamespace() {
+        assertEquals(PaletteResolution.Navigate(NavTarget.Access(lab.id, "shop")), resolve("access", context))
+        // A rules review describes one namespace: all namespaces fall back to the context's, as kubectl does.
+        val everywhere = context.copy(browse = context.browse!!.copy(namespace = NamespaceScope.All))
+        assertEquals(PaletteResolution.Navigate(NavTarget.Access(lab.id, "default")), resolve(":access", everywhere))
+        assertIs<PaletteResolution.Invalid>(resolve("access", context.copy(browse = null)))
+        // With an argument it is not the command: a kind or a search, like every other destination word.
+        assertEquals(PaletteResolution.Search("access shop"), resolve("access shop", context))
+    }
+
+    @Test
+    fun aVerbRbacDeniesIsNamedInsteadOfRun() {
+        val pod = ObjectRef(GroupKind.POD, "shop", "api-1")
+        val missing = MissingPermission(ActionPermissions.LOGS, "shop")
+        val denied = context.copy(selection = pod, denied = mapOf(PaletteVerb.LOGS to missing))
+        assertEquals(PaletteResolution.Denied(PaletteVerb.LOGS, missing), resolve("logs", denied))
+        // Unknown is not denied: without an entry the verb runs and the server decides.
+        assertEquals(PaletteResolution.Navigate(NavTarget.Logs(lab.id, LogTarget.Pod(pod))), resolve("logs", context.copy(selection = pod)))
     }
 
     @Test

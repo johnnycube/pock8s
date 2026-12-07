@@ -9,9 +9,8 @@
     <string name="empty">No events. The server keeps events for about an hour.</string>
     <string name="filtered_empty">No warnings among %1$d events.</string>
     <string name="show_all">Show all events</string>
-    <string name="forbidden_title">Listing events is restricted by RBAC</string>
+    <string name="forbidden_title">No permission to list events</string>
     <string name="forbidden_counter">Nothing is shown because the server denied the list. Ask for: %1$s</string>
-    <string name="copy_command">Copy command</string>
     <string name="unreachable_banner">Unreachable for %1$s. Showing the last known events.</string>
     <string name="unreachable_title">The cluster cannot be reached</string>
     <string name="failed_title">Could not load events</string>

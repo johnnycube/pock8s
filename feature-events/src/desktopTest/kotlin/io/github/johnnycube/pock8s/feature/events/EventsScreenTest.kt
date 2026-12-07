@@ -17,6 +17,7 @@ import androidx.compose.ui.test.performScrollToIndex
 import io.github.johnnycube.pock8s.domain.model.EventType
 import io.github.johnnycube.pock8s.domain.model.EventsState
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
+import io.github.johnnycube.pock8s.domain.rbac.AccessSubject
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.ui.activity.BUTTON_PROGRESS_TAG
 import io.github.johnnycube.pock8s.ui.testing.RecreationTester
@@ -112,5 +113,29 @@ class EventsScreenTest {
         onNodeWithText("etcdserver", substring = true).assertExists()
         onNodeWithTag(BUTTON_PROGRESS_TAG, useUnmergedTree = true).assertExists()
         assertEquals(0, onAllNodesWithTag(EVENTS_SKELETON_TAG).fetchSemanticsNodes().size)
+    }
+
+    /**
+     * The command next to a 403 is for the cluster admin and asks for the subject the list was denied to. Without a known
+     * subject, or with one that is not a plain word, the permission stands alone (spec, "RBAC-aware UI").
+     */
+    @Test
+    fun aForbiddenListOffersTheAdminsCommandOnlyWhenTheSubjectIsKnownAndPlain() = uiTest(compactLight) {
+        val copied = mutableListOf<String>()
+        var state by mutableStateOf(EventsFixtures.forbidden())
+        setContent { Themed(compactLight) { EventsScreen(state, onIntent = {}, onCopy = { copied += it }) } }
+
+        val command = "kubectl auth can-i list events -n shop --as=ada@example.com --as-group=platform"
+        onNodeWithText(command).assertIsDisplayed()
+        onNodeWithText("Copy check for admin").performClick()
+        assertEquals(listOf(command), copied)
+
+        for (subject in listOf(null, AccessSubject("ada; id", listOf("system:authenticated")), Fixtures.ada.copy(groups = listOf("a b")))) {
+            state = EventsFixtures.forbidden(subject)
+            waitForIdle()
+            onNode(hasText("list on events in namespace shop", substring = true)).assertIsDisplayed()
+            onNodeWithText("Copy check for admin").assertDoesNotExist()
+            assertEquals(0, onAllNodes(hasText("kubectl", substring = true)).fetchSemanticsNodes().size, "$subject")
+        }
     }
 }

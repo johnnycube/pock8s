@@ -44,7 +44,6 @@ import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.SortKey
 import io.github.johnnycube.pock8s.domain.status.HealthState
 import io.github.johnnycube.pock8s.feature.resources.generated.Res
-import io.github.johnnycube.pock8s.feature.resources.generated.copy_command
 import io.github.johnnycube.pock8s.feature.resources.generated.detail_placeholder
 import io.github.johnnycube.pock8s.feature.resources.generated.dismiss
 import io.github.johnnycube.pock8s.feature.resources.generated.drill_failed
@@ -67,6 +66,8 @@ import io.github.johnnycube.pock8s.feature.resources.generated.sort_label
 import io.github.johnnycube.pock8s.feature.resources.generated.sort_name
 import io.github.johnnycube.pock8s.feature.resources.generated.unreachable_banner
 import io.github.johnnycube.pock8s.feature.resources.generated.unreachable_title
+import io.github.johnnycube.pock8s.ui.access.CommandText
+import io.github.johnnycube.pock8s.ui.access.CopyCheckLabel
 import io.github.johnnycube.pock8s.ui.activity.ActivityBar
 import io.github.johnnycube.pock8s.ui.activity.SkeletonLine
 import io.github.johnnycube.pock8s.ui.activity.rememberActivityShown
@@ -80,6 +81,7 @@ import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
 import io.github.johnnycube.pock8s.ui.status.StatusGlyph
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
+import io.github.johnnycube.pock8s.ui.text.WholeUntrustedText
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import io.github.johnnycube.pock8s.ui.time.formatAge
 import org.jetbrains.compose.resources.stringResource
@@ -437,23 +439,15 @@ private fun StateBlock(glyph: HealthState, title: String, extra: @Composable () 
 private fun Forbidden(kindLabel: String, failure: KubeFailure.Forbidden) {
     val copy = rememberCopyText()
     StateBlock(HealthState.WARNING, stringResource(Res.string.forbidden_title, kindLabel)) {
-        UntrustedText(
-            stringResource(Res.string.forbidden_counter, failure.missingPermission()),
-            allowLineBreaks = true,
-            maxLines = Int.MAX_VALUE,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Surface(color = Pock8sTheme.colors.raised, shape = MaterialTheme.shapes.small) {
-            UntrustedText(
-                failure.kubectl(),
-                modifier = Modifier.padding(8.dp),
-                style = Pock8sTheme.type.monoSmall,
-                allowLineBreaks = true,
-                maxLines = Int.MAX_VALUE,
-                overflow = TextOverflow.Ellipsis,
-            )
+        // Never cut: this line is what the user sends to an admin.
+        WholeUntrustedText(stringResource(Res.string.forbidden_counter, failure.missingPermission()))
+        // No command when a word of the cluster is not plain: the permission above is what there is to send.
+        failure.kubectl()?.let { command ->
+            Surface(color = Pock8sTheme.colors.raised, shape = MaterialTheme.shapes.small) {
+                CommandText(command, Modifier.padding(8.dp))
+            }
+            OutlinedButton(onClick = { copy(command) }) { CopyCheckLabel() }
         }
-        OutlinedButton(onClick = { copy(failure.kubectl()) }) { Text(stringResource(Res.string.copy_command)) }
     }
 }
 

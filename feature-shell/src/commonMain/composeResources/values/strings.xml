@@ -21,15 +21,17 @@
     <string name="picker_loading_namespaces">Loading the namespaces of the cluster</string>
     <string name="picker_loading_kinds">Loading the kinds the cluster serves</string>
     <string name="picker_no_match">Nothing matches %1$s</string>
-    <string name="picker_not_allowed">You cannot list this kind</string>
+    <string name="picker_not_allowed">Restricted: no permission to list this kind</string>
+    <string name="picker_restricted_open">Open it and ask the cluster</string>
     <string name="picker_notice_namespaces_stale">The cluster is unreachable. These are the namespaces it listed last.</string>
     <string name="picker_notice_namespaces_fallback">Your permissions do not allow listing namespaces. Pick a known one or type its name.</string>
     <string name="picker_notice_rules_unknown">Your permissions could not be checked, so every kind is shown. The cluster decides.</string>
     <string name="picker_notice_kinds_failed">The cluster did not say which kinds it serves. Try again when it is reachable.</string>
     <string name="picker_failed_groups">Kinds of these API groups are missing: %1$s</string>
+    <!-- The spec fixes this text ("12 kinds restricted by RBAC"), so the counter keeps the words "by RBAC". -->
     <plurals name="picker_restricted">
-        <item quantity="one">%1$d kind you cannot list</item>
-        <item quantity="other">%1$d kinds you cannot list</item>
+        <item quantity="one">%1$d kind restricted by RBAC</item>
+        <item quantity="other">%1$d kinds restricted by RBAC</item>
     </plurals>
 
     <!-- Shell. -->
@@ -58,6 +60,9 @@
     <string name="home_add_cluster">Add cluster</string>
     <string name="home_manage">Manage</string>
     <string name="picker_add_cluster">Add a cluster</string>
+    <string name="picker_my_access">My access</string>
+    <string name="picker_restricted_show">Show them</string>
+    <string name="picker_restricted_hide">Hide them</string>
     <string name="pending_list">%1$s in %2$s</string>
     <string name="pending_list_cluster_scoped">%1$s</string>
     <string name="pending_events">Events</string>
@@ -65,6 +70,7 @@
     <string name="pending_import">Import a kubeconfig</string>
     <string name="pending_clusters">Clusters</string>
     <string name="pending_activity">Activity</string>
+    <string name="pending_access">My access</string>
     <string name="pending_body">This view is not built yet. The context above is live: switch cluster, namespace or kind and this pane follows.</string>
 
     <!-- Lock screen. Shows nothing about clusters. -->

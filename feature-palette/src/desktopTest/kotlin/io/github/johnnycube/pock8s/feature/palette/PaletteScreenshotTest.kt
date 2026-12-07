@@ -10,11 +10,17 @@ import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.NamespaceChoices
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.model.NamespaceSource
+import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.PickerHistory
 import io.github.johnnycube.pock8s.domain.model.ResourceRow
 import io.github.johnnycube.pock8s.domain.model.WritePolicy
+import io.github.johnnycube.pock8s.domain.palette.PaletteVerb
+import io.github.johnnycube.pock8s.domain.rbac.AccessAnswer
 import io.github.johnnycube.pock8s.domain.rbac.AccessQuery
+import io.github.johnnycube.pock8s.domain.rbac.ActionPermissions
 import io.github.johnnycube.pock8s.domain.status.HealthState
+import io.github.johnnycube.pock8s.domain.testing.AccessRole
+import io.github.johnnycube.pock8s.domain.testing.AccessRoles
 import io.github.johnnycube.pock8s.domain.testing.FakeSha256
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.usecase.browse.PaletteContext
@@ -72,15 +78,32 @@ class PaletteScreenshotTest {
         objects: List<ResourceRow> = emptyList(),
         namespaces: NamespaceChoices? = null,
         notice: PaletteNotice? = null,
+        role: AccessRole? = null,
+        selection: ObjectRef? = null,
     ): PaletteState {
-        val context = PaletteContext(browse, catalog, clusters)
+        // What `CheckPaletteVerb` and `ObserveKinds` make of the role's rules review in the namespace in view.
+        val denied = if (role != null && selection != null && line == "logs") {
+            (role.rules.check(ActionPermissions.LOGS, "shop") as? AccessAnswer.Denied)?.let { mapOf(PaletteVerb.LOGS to it.missing) }
+        } else {
+            null
+        }
+        val restricted = PaletteRows.Restricted(
+            role?.let { acting ->
+                catalog.preferred
+                    .filter { acting.rules.check(AccessQuery("list", it.group, it.plural), "shop") is AccessAnswer.Denied }
+                    .map { it.groupKind }
+                    .toSet()
+            }.orEmpty(),
+            browse.namespace,
+        )
+        val context = PaletteContext(browse, catalog, clusters, selection = selection, denied = denied.orEmpty())
         val suggestions = PaletteSuggestions.of(SuggestionRequest(line, line.length, context), namespaces)
         val command = suggestions.topHit ?: line
         val resolution = ResolvePaletteCommand(ActionGuard(WriteWindow(), FakeSha256))(command, context)
         return PaletteState(
             input = line,
             caret = line.length,
-            rows = PaletteRows.build(line, command, resolution, suggestions, catalog, clusters, history, objects),
+            rows = PaletteRows.build(line, command, resolution, suggestions, catalog, clusters, history, objects, restricted),
             kindsKnown = true,
             accept = suggestions.accept,
             ghost = suggestions.ghost,
@@ -125,6 +148,27 @@ class PaletteScreenshotTest {
             notice = PaletteNotice.FORBIDDEN,
         ),
     )
+
+    /** Backlog M4-3: the palette finds the kinds each of the three roles may not list and labels them restricted. */
+    @Test fun `kinds of the three roles with the restricted ones labelled`() = AccessRoles.all.forEach { role ->
+        palette("kinds-${roleName(role)}", state("s", role = role))
+    }
+
+    @Test fun `a restricted kind still resolves and says what to expect`() =
+        palette("restricted-kind", state("secrets", role = AccessRoles.namespaceViewer))
+
+    /** Backlog M4-3: `logs` for the three roles on a pod; the narrow role lacks `get pods/log` and is told ahead of time. */
+    @Test fun `logs of the three roles with the denied one named`() = AccessRoles.all.forEach { role ->
+        palette("logs-${roleName(role)}", state("logs", role = role, selection = ObjectRef(GroupKind.POD, "shop", "api-7d9f8-x2k4q")))
+    }
+
+    @Test fun `access opens My Access`() = palette("access", state("access"))
+
+    private fun roleName(role: AccessRole) = when (role) {
+        AccessRoles.clusterAdmin -> "cluster-admin"
+        AccessRoles.namespaceViewer -> "namespace-viewer"
+        else -> "narrow-role"
+    }
 
     @Test fun `namespaces still loading offer remembered ones and a quiet notice`() = palette(
         "namespaces-loading",

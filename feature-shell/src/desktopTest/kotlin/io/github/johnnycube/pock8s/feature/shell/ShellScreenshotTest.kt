@@ -1,11 +1,19 @@
 package io.github.johnnycube.pock8s.feature.shell
 
+import androidx.compose.ui.test.DesktopComposeUiTest
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
+import io.github.johnnycube.pock8s.domain.testing.AccessRoles
+import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.feature.shell.lock.LockFailure
 import io.github.johnnycube.pock8s.feature.shell.lock.LockScreen
 import io.github.johnnycube.pock8s.feature.shell.lock.LockScreenState
 import io.github.johnnycube.pock8s.feature.shell.picker.PickerTags
+import io.github.johnnycube.pock8s.feature.shell.picker.PickerValue
+import io.github.johnnycube.pock8s.feature.shell.picker.SectionKind
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotMatrix
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotSize
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotTheme
@@ -31,6 +39,46 @@ class ShellScreenshotTest {
     @Test fun `namespace picker while the namespaces load`() = shell("picker-namespace-loading", ShellSamples.namespacePickerLoading)
 
     @Test fun `kind picker`() = shell("picker-kind", ShellSamples.kindPicker)
+
+    /**
+     * Backlog M4-3, the three test roles: cluster-admin has no counter row; the viewer and the narrow role have theirs
+     * as the last row, tapped here so the kinds behind it show dimmed with a lock.
+     */
+    @Test fun `kind picker of cluster-admin`() = ScreenshotMatrix.capture("shell-picker-kind-cluster-admin", interact = { toTheEnd() }) {
+        ShellScreen(ShellSamples.kindPickerOf(AccessRoles.clusterAdmin), onIntent = {})
+    }
+
+    @Test fun `kind picker of the namespace viewer`() = ScreenshotMatrix.capture(
+        "shell-picker-kind-namespace-viewer",
+        interact = { revealRestricted() },
+    ) { ShellScreen(ShellSamples.kindPickerOf(AccessRoles.namespaceViewer), onIntent = {}) }
+
+    @Test fun `kind picker of the narrow role`() = ScreenshotMatrix.capture(
+        "shell-picker-kind-narrow-role",
+        interact = { revealRestricted() },
+    ) { ShellScreen(ShellSamples.kindPickerOf(AccessRoles.narrow), onIntent = {}) }
+
+    /** The counter row before the tap, as the picker opens on a tablet. */
+    @Test fun `kind picker with the counter row closed`() = ScreenshotMatrix.capture(
+        "shell-picker-kind-counter",
+        sizes = listOf(ScreenshotSize.COMPACT, ScreenshotSize.EXPANDED),
+        interact = { onNodeWithTag(PickerTags.LIST).performScrollToNode(hasTestTag(PickerTags.RESTRICTED)) },
+    ) { ShellScreen(ShellSamples.kindPickerOf(AccessRoles.namespaceViewer), onIntent = {}) }
+
+    private fun DesktopComposeUiTest.toTheEnd() {
+        onNodeWithTag(PickerTags.LIST).performScrollToNode(hasTestTag(PickerTags.MY_ACCESS))
+    }
+
+    private fun DesktopComposeUiTest.revealRestricted() {
+        onNodeWithTag(PickerTags.LIST).performScrollToNode(hasTestTag(PickerTags.RESTRICTED))
+        onNodeWithTag(PickerTags.RESTRICTED).performClick()
+        // To the far end and back to the counter: the counter row at the edge of the list, the revealed kinds after it.
+        for (type in listOf(Fixtures.widgets, Fixtures.nodes)) {
+            val row = PickerTags.row(SectionKind.ALL, PickerValue.Kind(type.groupKind))
+            onNodeWithTag(PickerTags.LIST).performScrollToNode(hasTestTag(row))
+        }
+        onNodeWithTag(PickerTags.LIST).performScrollToNode(hasTestTag(PickerTags.RESTRICTED))
+    }
 
     @Test fun `cluster picker`() = shell("picker-cluster", ShellSamples.clusterPicker)
 

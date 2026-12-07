@@ -1,0 +1,25 @@
+<resources>
+    <string name="title">My access</string>
+    <string name="loading">Loading your access in %1$s</string>
+    <string name="refresh">Refresh</string>
+    <string name="signed_in_as">Signed in as</string>
+    <string name="groups">Groups</string>
+    <string name="identity_unknown">The cluster does not say who this credential is.</string>
+    <string name="incomplete_title">This list is incomplete</string>
+    <string name="incomplete_body">The cluster could not list every rule, as happens with a webhook authorizer. A permission that is missing here is unknown, not denied: the app does not disable it and the server decides when you use it.</string>
+    <string name="incomplete_reason">The server said:</string>
+    <string name="rest_unknown">Everything else</string>
+    <string name="rest_denied">Not listed means not granted in this namespace.</string>
+    <string name="empty">No permissions in this namespace.</string>
+    <string name="failed_title">Could not load your access</string>
+    <string name="column_resources">Resources</string>
+    <string name="column_urls">Non-resource URLs</string>
+    <string name="column_names">Resource names</string>
+    <string name="column_verbs">Verbs</string>
+    <string name="row_name">name</string>
+    <string name="row_url">URL</string>
+    <plurals name="rules">
+        <item quantity="one">%1$d rule</item>
+        <item quantity="other">%1$d rules</item>
+    </plurals>
+</resources>

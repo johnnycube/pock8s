@@ -12,12 +12,16 @@ import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.model.WritePolicy
 import io.github.johnnycube.pock8s.domain.rbac.AccessRules
 import io.github.johnnycube.pock8s.domain.rbac.ResourceRule
+import io.github.johnnycube.pock8s.domain.testing.AccessRole
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterRepository
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterSessions
 import io.github.johnnycube.pock8s.domain.testing.FakeNavigationStateStore
 import io.github.johnnycube.pock8s.domain.testing.FakeSha256
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.TestTime
+import io.github.johnnycube.pock8s.domain.testing.actAs
+import io.github.johnnycube.pock8s.domain.usecase.access.CheckAccess
+import io.github.johnnycube.pock8s.domain.usecase.browse.CheckPaletteVerb
 import io.github.johnnycube.pock8s.domain.usecase.browse.ObserveBrowseContext
 import io.github.johnnycube.pock8s.domain.usecase.browse.ObserveHistory
 import io.github.johnnycube.pock8s.domain.usecase.browse.ObserveNamespaces
@@ -59,6 +63,7 @@ class PaletteHarness(catalog: KindCatalog = Fixtures.catalog) {
 
     val useCases = PaletteUseCases(
         resolve = ResolvePaletteCommand(ActionGuard(WriteWindow(), FakeSha256)),
+        checkVerb = CheckPaletteVerb(CheckAccess(sessions)),
         suggest = ObservePaletteSuggestions(sessions, repository, navigation),
         observeBrowseContext = ObserveBrowseContext(repository, navigation),
         observeClusters = ObserveClusters(repository),
@@ -92,6 +97,9 @@ class PaletteHarness(catalog: KindCatalog = Fixtures.catalog) {
     /** The namespace listing of [cluster]; `Ready` with a few names unless a test changes it. */
     fun namespaces(cluster: ClusterConfig): MutableStateFlow<ListState> =
         sessions.session(cluster.id).resources.table(ObserveNamespaces.NAMESPACES.groupKind, NamespaceScope.ClusterWide)
+
+    /** Makes the active cluster answer as one of the three test roles (backlog M4-3) in the namespace in view. */
+    fun actAs(role: AccessRole) = sessions.session(lab.id).actAs(role, "default")
 
     fun viewModel(scope: CoroutineScope, savedState: SavedStateHandle = SavedStateHandle()): PaletteViewModel =
         PaletteViewModel(savedState, useCases, navigator, scope)

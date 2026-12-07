@@ -8,6 +8,7 @@ import io.github.johnnycube.pock8s.domain.model.EventsState
 import io.github.johnnycube.pock8s.domain.model.KubeEvent
 import io.github.johnnycube.pock8s.domain.port.ClusterSessions
 import io.github.johnnycube.pock8s.domain.usecase.flowIn
+import io.github.johnnycube.pock8s.domain.usecase.forgettingAccessOnDenial
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlin.time.Clock
@@ -25,7 +26,10 @@ class ObserveEvents(
     operator fun invoke(cluster: ClusterId, query: EventsQuery): Flow<EventsState> = flow {
         var lastGood: List<KubeEvent> = emptyList()
         var unreachableSince: Instant? = null
-        sessions.flowIn<EventsState>(cluster, { EventsState.Failed(it) }) { it.events.watch(query.scope, query.involved) }.collect { raw ->
+        sessions.flowIn<EventsState>(cluster, { EventsState.Failed(it) }) { session ->
+            session.events.watch(query.scope, query.involved)
+                .forgettingAccessOnDenial(session, { (it as? EventsState.Forbidden)?.failure }, EventsState::Forbidden)
+        }.collect { raw ->
             val next = when (raw) {
                 is EventsState.Ready -> {
                     val shown = shape(raw.events, query)

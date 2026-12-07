@@ -17,9 +17,14 @@ import io.github.johnnycube.pock8s.domain.model.ObjectState
 import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.model.SecretMasking
 import io.github.johnnycube.pock8s.domain.port.ClusterSession
+import io.github.johnnycube.pock8s.domain.rbac.AccessAnswer
+import io.github.johnnycube.pock8s.domain.rbac.AccessQuery
+import io.github.johnnycube.pock8s.domain.rbac.ActionPermissions
 import io.github.johnnycube.pock8s.domain.session.DefaultClusterSessions
 import io.github.johnnycube.pock8s.domain.status.HealthState
+import io.github.johnnycube.pock8s.domain.testing.AccessRoles
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterRepository
+import io.github.johnnycube.pock8s.domain.testing.FakeClusterSession
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterSessionFactory
 import io.github.johnnycube.pock8s.domain.testing.FakeConnectionProbe
 import io.github.johnnycube.pock8s.domain.testing.FakeCredentialVault
@@ -111,8 +116,46 @@ class DemoClustersTest {
         assertEquals(listOf("api", "worker"), table.rows.map { it.ref.name })
         table.rows.forEach { assertIs<ObjectState.Ready>(session.resources.observe(it.ref).first()) }
         assertIs<EventsState.Ready>(session.events.watch(NamespaceScope.Named("payments")).first())
-        val everywhere = assertIs<ListState.Ready>(session.resources.table(GroupKind.POD, NamespaceScope.All).value).table.rows
+        // Across namespaces only a cluster-wide role may list: the homelab's admin.
+        val lab = DemoClusters.session(DemoClusters.lab.id)
+        val everywhere = assertIs<ListState.Ready>(lab.resources.table(GroupKind.POD, NamespaceScope.All).value).table.rows
         assertEquals(3 * 7, everywhere.size, "three pods in each of the seven namespaces")
+    }
+
+    /** The demo is where the RBAC states are looked at on a device: each cluster is one of the three test roles. */
+    @Test
+    fun `each demo cluster answers as one of the three roles and denies what that role may not list`() = runTest {
+        assertEquals(AccessRoles.all.toSet(), DemoClusters.roles.values.toSet())
+        assertEquals(DemoClusters.all.map { it.id }.toSet(), DemoClusters.roles.keys)
+        val shop = NamespaceScope.Named("shop")
+        val secrets = Fixtures.secrets.groupKind
+        val pod = ObjectRef(GroupKind.POD, "shop", "api-7d9f8-x2k4q")
+        fun FakeClusterSession.lists(kind: GroupKind, scope: NamespaceScope) = resources.table(kind, scope).value !is ListState.Forbidden
+
+        val viewer = DemoClusters.session(DemoClusters.prod.id)
+        assertEquals(AccessRoles.namespaceViewer.subject, viewer.access.subject())
+        assertTrue(viewer.lists(GroupKind.POD, shop))
+        assertFalse(viewer.lists(secrets, shop))
+        assertFalse(viewer.lists(GroupKind.POD, NamespaceScope.All), "the role is bound in namespaces, not across them")
+        assertFalse(viewer.lists(GroupKind.NAMESPACE, NamespaceScope.ClusterWide))
+        assertIs<EventsState.Ready>(viewer.events.stream(shop).value)
+        assertEquals(AccessAnswer.Allowed, viewer.accessCache.answer("shop", ActionPermissions.logs(pod)))
+
+        val narrow = DemoClusters.session(DemoClusters.staging.id)
+        assertTrue(narrow.lists(GroupKind.DEPLOYMENT, shop))
+        assertFalse(narrow.lists(Fixtures.services.groupKind, shop))
+        val events = assertIs<EventsState.Forbidden>(narrow.events.stream(shop).value)
+        assertEquals(events, narrow.events.stream(shop, pod).value, "the Events tab of an object is the same list")
+        val logs = assertIs<AccessAnswer.Denied>(narrow.accessCache.answer("shop", ActionPermissions.logs(pod)))
+        assertEquals(
+            "kubectl auth can-i get pods/api-7d9f8-x2k4q --subresource=log -n shop --as=system:serviceaccount:shop:scaler",
+            logs.missing.kubectl(),
+        )
+
+        val admin = DemoClusters.session(DemoClusters.lab.id)
+        assertTrue(Fixtures.catalog.preferred.all { admin.lists(it.groupKind, shop) && admin.lists(it.groupKind, NamespaceScope.All) })
+        assertTrue(admin.lists(GroupKind.NAMESPACE, NamespaceScope.ClusterWide))
+        assertEquals(AccessAnswer.Allowed, admin.accessCache.answer(null, AccessQuery("list", "", "nodes")))
     }
 
     @Test

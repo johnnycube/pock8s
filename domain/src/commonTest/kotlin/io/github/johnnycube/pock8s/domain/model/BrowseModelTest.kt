@@ -20,6 +20,15 @@ class BrowseModelTest {
     }
 
     @Test
+    fun myAccessOfAllNamespacesFallsBackLikeKubectlWithoutANamespace() {
+        // A rules review describes one namespace; `kubectl auth can-i --list` without `-n` uses the context's.
+        val lab = Fixtures.cluster(defaultNamespace = "team-a")
+        assertEquals("shop", BrowseContext(lab, NamespaceScope.Named("shop"), GroupKind.POD).accessNamespace)
+        assertEquals("team-a", BrowseContext(lab, NamespaceScope.All, GroupKind.POD).accessNamespace)
+        assertEquals("default", BrowseContext(Fixtures.cluster(), NamespaceScope.All, GroupKind.POD).accessNamespace)
+    }
+
+    @Test
     fun navStateShiftsPreviousValues() {
         val state = ClusterNavState()
             .withNamespace(NamespaceScope.Named("shop"))

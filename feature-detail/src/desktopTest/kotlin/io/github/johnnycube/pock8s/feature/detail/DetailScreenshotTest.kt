@@ -1,6 +1,7 @@
 package io.github.johnnycube.pock8s.feature.detail
 
 import io.github.johnnycube.pock8s.domain.model.DetailTab
+import io.github.johnnycube.pock8s.domain.testing.AccessRoles
 import io.github.johnnycube.pock8s.feature.detail.yaml.YamlSamples
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotMatrix
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotSize
@@ -29,6 +30,19 @@ class DetailScreenshotTest {
     @Test
     fun logsDenied() = ScreenshotMatrix.capture("detail-logs-denied", sizes = listOf(ScreenshotSize.COMPACT)) {
         DetailFixtures.Screen(DetailFixtures.logsDenied(), it.size)
+    }
+
+    /**
+     * Backlog M4-3, "three test roles render as specified": a deployment for cluster-admin, a namespace viewer and the
+     * narrow role, which scales but may not restart, edit, delete or read the log.
+     */
+    @Test
+    fun deploymentOfTheThreeRoles() = mapOf(
+        "cluster-admin" to AccessRoles.clusterAdmin,
+        "namespace-viewer" to AccessRoles.namespaceViewer,
+        "narrow-role" to AccessRoles.narrow,
+    ).forEach { (name, role) ->
+        ScreenshotMatrix.capture("detail-deployment-$name") { DetailFixtures.Screen(DetailFixtures.deploymentAs(role), it.size) }
     }
 
     @Test

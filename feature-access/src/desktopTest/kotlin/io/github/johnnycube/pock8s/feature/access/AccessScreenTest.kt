@@ -1,0 +1,153 @@
+package io.github.johnnycube.pock8s.feature.access
+
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performScrollToNode
+import io.github.johnnycube.pock8s.domain.rbac.AccessRow
+import io.github.johnnycube.pock8s.domain.testing.AccessRoles
+import io.github.johnnycube.pock8s.ui.activity.BUTTON_PROGRESS_TAG
+import io.github.johnnycube.pock8s.ui.activity.STALE_CONTENT_TAG
+import io.github.johnnycube.pock8s.ui.testing.RecreationTester
+import io.github.johnnycube.pock8s.ui.testing.Themed
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+@OptIn(ExperimentalTestApi::class)
+class AccessScreenTest {
+    /** Acceptance M4-3: each of the three roles reads as its rules say, on a phone. */
+    @Test
+    fun theThreeRolesShowTheirRules() = uiTest(compactLight) {
+        var state by mutableStateOf(AccessFixtures.of(AccessRoles.clusterAdmin))
+        setContent { Themed(compactLight) { AccessScreen(state, onIntent = {}) } }
+        onNodeWithText("system:admin").assertIsDisplayed()
+        onNodeWithText("*.*").assertIsDisplayed()
+
+        state = AccessFixtures.of(AccessRoles.namespaceViewer)
+        waitForIdle()
+        onNodeWithText("system:serviceaccount:shop:viewer").assertIsDisplayed()
+        onNodeWithTag(ACCESS_LIST_TAG).performScrollToNode(hasText("pods/log"))
+        onNodeWithText("pods/log").assertIsDisplayed()
+        assertEquals(0, onAllNodes(hasText("secrets")).fetchSemanticsNodes().size)
+
+        state = AccessFixtures.of(AccessRoles.narrow)
+        waitForIdle()
+        onNodeWithTag(ACCESS_LIST_TAG).performScrollToNode(hasText("deployments.apps/scale"))
+        onNodeWithText("deployments.apps/scale").assertIsDisplayed()
+        onNodeWithText("get patch").assertIsDisplayed()
+        onNodeWithTag(ACCESS_LIST_TAG).performScrollToNode(hasText("app-config"))
+        onNodeWithText("app-config").assertIsDisplayed()
+        onNodeWithTag(ACCESS_LIST_TAG).performScrollToNode(hasText("Not listed means not granted in this namespace."))
+    }
+
+    @Test
+    fun expandedShowsKubectlsColumns() = uiTest(expandedLight) {
+        setContent { Themed(expandedLight) { AccessScreen(AccessFixtures.of(AccessRoles.narrow), onIntent = {}) } }
+        for (column in listOf("Resources", "Non-resource URLs", "Resource names", "Verbs")) onNodeWithText(column).assertIsDisplayed()
+        onNodeWithText("deployments.apps/scale").assertIsDisplayed()
+        onNodeWithTag(ACCESS_LIST_TAG).performScrollToNode(hasText("app-config"))
+        onNodeWithText("app-config").assertIsDisplayed()
+    }
+
+    @Test
+    fun refreshAndCopySendWhatTheySay() = uiTest(compactLight) {
+        val intents = mutableListOf<AccessIntent>()
+        val copied = mutableListOf<String>()
+        setContent {
+            Themed(compactLight) {
+                AccessScreen(AccessFixtures.of(AccessRoles.namespaceViewer), onIntent = { intents += it }, onCopy = { copied += it })
+            }
+        }
+
+        onNodeWithText("Refresh").performClick()
+        onNodeWithText("Copy check for admin").performClick()
+
+        assertEquals(listOf<AccessIntent>(AccessIntent.Refresh), intents)
+        assertEquals(listOf("kubectl auth can-i --list -n shop --as=system:serviceaccount:shop:viewer"), copied)
+    }
+
+    /** Spec, "RBAC-aware UI": an incomplete review shows as unknown, with the server's reason. */
+    @Test
+    fun anIncompleteReviewShowsTheRestAsUnknown() = uiTest(compactLight) {
+        setContent { Themed(compactLight) { AccessScreen(AccessFixtures.incomplete(), onIntent = {}) } }
+        onNodeWithTag(ACCESS_INCOMPLETE_TAG).assertIsDisplayed()
+        onNodeWithText("This list is incomplete").assertIsDisplayed()
+        onNodeWithText(AccessHarness.WEBHOOK_REASON).assertIsDisplayed()
+        onNodeWithTag(ACCESS_LIST_TAG).performScrollToNode(hasText("Everything else"))
+        onNode(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Unknown")).assertExists()
+        assertEquals(0, onAllNodes(hasText("Not listed means not granted in this namespace.")).fetchSemanticsNodes().size)
+    }
+
+    /** Spec, "Loading and waiting": a refresh keeps the rules, dimmed and inert, and the button takes no second tap. */
+    @Test
+    fun aRefreshKeepsTheRulesDimmedUntilTheNewOnesArrive() = uiTest(compactLight) {
+        var state by mutableStateOf(AccessFixtures.refreshing())
+        setContent { Themed(compactLight) { AccessScreen(state, onIntent = {}) } }
+
+        onNodeWithTag(STALE_CONTENT_TAG, useUnmergedTree = true).assertExists()
+        val description = SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf("Loading your access in shop"))
+        onNode(description).assertExists()
+        onNodeWithTag(ACCESS_REFRESH_TAG).assertIsNotEnabled()
+
+        state = AccessFixtures.of(AccessRoles.namespaceViewer)
+        waitForIdle()
+        assertEquals(0, onAllNodesWithTag(STALE_CONTENT_TAG, useUnmergedTree = true).fetchSemanticsNodes().size)
+    }
+
+    @Test
+    fun theFirstLoadShowsPlaceholders() = uiTest(compactLight) {
+        setContent { Themed(compactLight) { AccessScreen(AccessFixtures.loading(), onIntent = {}) } }
+        onNodeWithTag(ACCESS_SKELETON_TAG).assertExists()
+        assertEquals(0, onAllNodesWithTag(ACCESS_LIST_TAG).fetchSemanticsNodes().size)
+    }
+
+    @Test
+    fun retryKeepsTheFailureInPlaceWithABusyButton() = uiTest(compactLight) {
+        val intents = mutableListOf<AccessIntent>()
+        var state by mutableStateOf(AccessFixtures.failed())
+        setContent { Themed(compactLight) { AccessScreen(state, onIntent = { intents += it }) } }
+
+        onNodeWithText("Retry").performClick()
+        state = AccessFixtures.loading()
+        waitForIdle()
+
+        assertEquals(listOf<AccessIntent>(AccessIntent.Retry), intents)
+        onNodeWithText("etcdserver", substring = true).assertExists()
+        onNodeWithTag(BUTTON_PROGRESS_TAG, useUnmergedTree = true).assertExists()
+        assertEquals(0, onAllNodesWithTag(ACCESS_SKELETON_TAG).fetchSemanticsNodes().size)
+    }
+
+    @Test
+    fun aLoginIsOfferedInsteadOfARetryThatWouldFail() = uiTest(compactLight) {
+        val intents = mutableListOf<AccessIntent>()
+        setContent { Themed(compactLight) { AccessScreen(AccessFixtures.loginRequired(), onIntent = { intents += it }) } }
+        onNodeWithText("Log in").performClick()
+        assertEquals(listOf<AccessIntent>(AccessIntent.Resolve), intents)
+    }
+
+    @Test
+    fun scrollSurvivesRecreation() = uiTest(compactLight) {
+        val restoration = RecreationTester(this)
+        val viewer = AccessFixtures.of(AccessRoles.namespaceViewer)
+        val state = viewer.copy(rows = (0 until 300).map { AccessRow("widgets$it.example.com", listOf("get", "list")) })
+        restoration.setContent { Themed(compactLight) { AccessScreen(state, onIntent = {}, listState = rememberLazyListState()) } }
+        onNodeWithTag(ACCESS_LIST_TAG).performScrollToIndex(200)
+
+        restoration.recreate()
+
+        onNodeWithText("widgets200.example.com").assertIsDisplayed()
+        assertEquals(0, onAllNodes(hasText("widgets0.example.com")).fetchSemanticsNodes().size)
+    }
+}

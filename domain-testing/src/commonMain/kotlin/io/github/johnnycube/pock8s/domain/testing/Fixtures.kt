@@ -34,6 +34,7 @@ import io.github.johnnycube.pock8s.domain.model.TlsPreviewMode
 import io.github.johnnycube.pock8s.domain.model.TrustRoots
 import io.github.johnnycube.pock8s.domain.model.VaultRef
 import io.github.johnnycube.pock8s.domain.model.WritePolicy
+import io.github.johnnycube.pock8s.domain.rbac.AccessSubject
 import io.github.johnnycube.pock8s.domain.status.HealthState
 import io.github.johnnycube.pock8s.domain.status.HealthVerdict
 import kotlin.time.Instant
@@ -74,6 +75,9 @@ object Fixtures {
     val catalog: KindCatalog = KindCatalog(
         listOf(pods, services, namespaces, nodes, secrets, events, deployments, jobs, cronJobs, widgets, widgetsV1beta1),
     )
+
+    /** A person as an OIDC cluster names one: an e-mail address and a group of their own. */
+    val ada: AccessSubject = AccessSubject("ada@example.com", listOf("platform", "system:authenticated"))
 
     fun gvk(group: String, version: String, kind: String): GroupVersionKind = GroupVersionKind(GroupKind(group, kind), version)
 

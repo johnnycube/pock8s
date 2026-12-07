@@ -46,7 +46,6 @@ import io.github.johnnycube.pock8s.feature.events.generated.column_message
 import io.github.johnnycube.pock8s.feature.events.generated.column_object
 import io.github.johnnycube.pock8s.feature.events.generated.column_reason
 import io.github.johnnycube.pock8s.feature.events.generated.column_type
-import io.github.johnnycube.pock8s.feature.events.generated.copy_command
 import io.github.johnnycube.pock8s.feature.events.generated.count
 import io.github.johnnycube.pock8s.feature.events.generated.empty
 import io.github.johnnycube.pock8s.feature.events.generated.failed_title
@@ -66,6 +65,8 @@ import io.github.johnnycube.pock8s.feature.events.generated.type_warning
 import io.github.johnnycube.pock8s.feature.events.generated.unreachable_banner
 import io.github.johnnycube.pock8s.feature.events.generated.unreachable_title
 import io.github.johnnycube.pock8s.feature.events.generated.warnings_only
+import io.github.johnnycube.pock8s.ui.access.CommandText
+import io.github.johnnycube.pock8s.ui.access.CopyCheckLabel
 import io.github.johnnycube.pock8s.ui.activity.ActivityBar
 import io.github.johnnycube.pock8s.ui.activity.rememberActivityShown
 import io.github.johnnycube.pock8s.ui.activity.rememberRetryHold
@@ -80,6 +81,7 @@ import io.github.johnnycube.pock8s.ui.status.StatusGlyph
 import io.github.johnnycube.pock8s.ui.status.statusWord
 import io.github.johnnycube.pock8s.ui.text.ExpandableUntrustedText
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
+import io.github.johnnycube.pock8s.ui.text.WholeUntrustedText
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import io.github.johnnycube.pock8s.ui.time.formatAge
 import org.jetbrains.compose.resources.pluralStringResource
@@ -161,9 +163,13 @@ fun EventsScreen(
                     val failure = (phase as EventsPhase.Forbidden).failure
                     Column(Modifier.padding(horizontal = horizontal, vertical = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Headline(HealthState.SUSPENDED, stringResource(Res.string.forbidden_title))
-                        Text(stringResource(Res.string.forbidden_counter, failure.missingPermission()))
-                        Text(failure.kubectl(), style = Pock8sTheme.type.monoSmall)
-                        OutlinedButton(onClick = { onCopy(failure.kubectl()) }) { Text(stringResource(Res.string.copy_command)) }
+                        // The namespace is the cluster's text.
+                        WholeUntrustedText(stringResource(Res.string.forbidden_counter, failure.missingPermission()))
+                        // No command when a word of the cluster is not plain: the permission above is what there is to send.
+                        failure.kubectl()?.let { command ->
+                            CommandText(command)
+                            OutlinedButton(onClick = { onCopy(command) }) { CopyCheckLabel() }
+                        }
                     }
                 }
                 EventsContent.UnreachableNoData, EventsContent.Failed -> Failure(phase, retry, resolve, retrying = false, horizontal)

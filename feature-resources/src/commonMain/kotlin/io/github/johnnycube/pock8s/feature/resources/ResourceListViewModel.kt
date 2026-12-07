@@ -12,7 +12,6 @@ import io.github.johnnycube.pock8s.domain.model.ListFilter
 import io.github.johnnycube.pock8s.domain.model.ListPrefs
 import io.github.johnnycube.pock8s.domain.model.ListQuery
 import io.github.johnnycube.pock8s.domain.model.ListState
-import io.github.johnnycube.pock8s.domain.model.LogFailure
 import io.github.johnnycube.pock8s.domain.model.LogTarget
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.model.NavTarget
@@ -23,6 +22,8 @@ import io.github.johnnycube.pock8s.domain.model.Selectors
 import io.github.johnnycube.pock8s.domain.model.SortKey
 import io.github.johnnycube.pock8s.domain.model.SortOrder
 import io.github.johnnycube.pock8s.domain.rbac.AccessAnswer
+import io.github.johnnycube.pock8s.domain.rbac.AccessQuery
+import io.github.johnnycube.pock8s.domain.rbac.ActionPermissions
 import io.github.johnnycube.pock8s.domain.status.HealthState
 import io.github.johnnycube.pock8s.domain.usecase.browse.DrillResolution
 import io.github.johnnycube.pock8s.domain.usecase.browse.NamespaceTarget
@@ -41,6 +42,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -304,7 +308,8 @@ class ResourceListViewModel(
     private fun showActions(key: String) {
         val shown = table.value ?: return
         val row = state.value.rows.firstOrNull { it.key == key } ?: return
-        val writes = WriteActions.of(shown.type)
+        // The questions name the object: a permission granted by `resourceNames` holds for it alone.
+        val writes = WriteActions.of(shown.type, row.ref.name)
         val logs = LogTarget.of(row.ref)?.let { LogsActionModel() }
         ui.update {
             Ui(
@@ -321,17 +326,12 @@ class ResourceListViewModel(
             )
         }
         viewModelScope.launch {
-            val answered = writes.map { (verb, query) ->
-                when (val answer = access.check(row.ref.namespace, query)) {
-                    is AccessAnswer.Denied -> WriteActionModel(verb, answer.missing.describe(), answer.missing.kubectl())
-                    AccessAnswer.Allowed, AccessAnswer.Unknown -> WriteActionModel(verb)
-                }
-            }
-            val logsAnswer = logs?.let {
-                when (val answer = access.check(row.ref.namespace, LogFailure.LOG_ACCESS)) {
-                    is AccessAnswer.Denied -> LogsActionModel(answer.missing.describe(), answer.missing.kubectl())
-                    AccessAnswer.Allowed, AccessAnswer.Unknown -> it
-                }
+            // At once, not one after another: on a cluster whose rules review is incomplete each is a review of its own.
+            suspend fun missing(query: AccessQuery) = (access.check(row.ref.namespace, query) as? AccessAnswer.Denied)?.missing
+            val (answered, logsAnswer) = coroutineScope {
+                val writeAnswers = writes.map { (verb, query) -> async { WriteActionModel(verb, missing(query)) } }
+                val logAnswer = logs?.let { async { LogsActionModel(missing(ActionPermissions.logs(row.ref))) } }
+                writeAnswers.awaitAll() to logAnswer?.await()
             }
             ui.update { current ->
                 if (current.sheet?.row?.key == key) {

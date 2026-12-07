@@ -1,6 +1,7 @@
 package io.github.johnnycube.pock8s.domain.model
 
 import io.github.johnnycube.pock8s.domain.rbac.AccessQuery
+import io.github.johnnycube.pock8s.domain.rbac.ActionPermissions
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -146,7 +147,7 @@ sealed interface LogFailure {
 
     companion object {
         /** The permission every log read needs: `kubectl auth can-i get pods --subresource=log`. */
-        val LOG_ACCESS: AccessQuery = AccessQuery("get", GroupKind.CORE_GROUP, "pods", subresource = "log")
+        val LOG_ACCESS: AccessQuery = ActionPermissions.LOGS
 
         fun of(failure: KubeFailure): LogFailure = when {
             failure is KubeFailure.Forbidden -> Forbidden(failure)

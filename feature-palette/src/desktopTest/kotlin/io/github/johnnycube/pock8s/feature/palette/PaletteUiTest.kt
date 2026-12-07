@@ -4,10 +4,17 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.DesktopComposeUiTest
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performCustomAccessibilityActionWithLabel
 import androidx.compose.ui.test.performKeyInput
@@ -16,7 +23,11 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import io.github.johnnycube.pock8s.domain.model.GroupKind
+import io.github.johnnycube.pock8s.domain.model.LogTarget
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
+import io.github.johnnycube.pock8s.domain.model.ObjectRef
+import io.github.johnnycube.pock8s.domain.testing.AccessRoles
+import io.github.johnnycube.pock8s.navigation.Route
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotMatrix
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotSize
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotTheme
@@ -39,14 +50,19 @@ class PaletteUiTest {
     private fun DesktopComposeUiTest.fieldText(): String =
         onNodeWithTag(PaletteTags.INPUT).fetchSemanticsNode().config[SemanticsProperties.EditableText].text
 
-    private fun palette(size: ScreenshotSize, block: DesktopComposeUiTest.(PaletteHarness, PaletteViewModel) -> Unit) {
-        val harness = PaletteHarness()
+    private val copied = mutableListOf<String>()
+
+    private fun palette(
+        size: ScreenshotSize,
+        harness: PaletteHarness = PaletteHarness(),
+        block: DesktopComposeUiTest.(PaletteHarness, PaletteViewModel) -> Unit,
+    ) {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val viewModel = harness.viewModel(scope)
         try {
             ScreenshotMatrix.render(ScreenshotVariant(size, ScreenshotTheme.DARK), content = {
                 val state by viewModel.state.collectAsState()
-                PaletteScreen(state, viewModel::onIntent)
+                PaletteScreen(state, viewModel::onIntent, onCopy = { copied += it })
             }) { block(harness, viewModel) }
         } finally {
             scope.cancel()
@@ -122,6 +138,69 @@ class PaletteUiTest {
             .performCustomAccessibilityActionWithLabel("Insert into command")
         waitForIdle()
         assertEquals("deploy kube-system ", viewModel.state.value.input)
+    }
+
+    /** Acceptance M4-3: for the narrow role `logs` is disabled ahead of time, names the permission and offers the command. */
+    @Test
+    fun `denied logs cannot run and offer the kubectl command to copy at every width`() = ScreenshotSize.entries.forEach { size ->
+        val pod = ObjectRef(GroupKind.POD, "default", "api-7d9f8-x2k4q")
+        palette(size, PaletteHarness().apply { actAs(AccessRoles.narrow) }) { harness, viewModel ->
+            val detail = Route.Detail(harness.lab.id, pod)
+            harness.navigator.drill(detail)
+            onNodeWithTag(PaletteTags.INPUT).performTextInput("logs")
+            waitForIdle()
+            val row = viewModel.state.value.rows.first()
+            onNodeWithTag(PaletteTags.row(row)).assertIsNotEnabled()
+            val command = "kubectl auth can-i get pods/api-7d9f8-x2k4q --subresource=log -n default --as=system:serviceaccount:shop:scaler"
+            onNodeWithText("No permission for logs").assertExists()
+            onNodeWithText("needs get on pods/log in namespace default").assertExists()
+            onNodeWithText(command).assertExists()
+
+            onNodeWithTag(PaletteTags.INPUT).performKeyInput { pressKey(Key.Enter) }
+            waitForIdle()
+            assertEquals(detail, harness.navigator.stack.value.top, "$size: Enter opened nothing")
+
+            copied.clear()
+            onNodeWithTag(PaletteTags.COPY).performClick()
+            assertEquals(listOf(command), copied, "$size")
+        }
+    }
+
+    /** One rule for every copied command: a pod whose name is not a plain word gets the permission and no button. */
+    @Test
+    fun `denied logs of an object whose name is not plain show the permission without a command`() {
+        val pod = ObjectRef(GroupKind.POD, "default", "x;id")
+        palette(ScreenshotSize.COMPACT, PaletteHarness().apply { actAs(AccessRoles.narrow) }) { harness, _ ->
+            harness.navigator.drill(Route.Detail(harness.lab.id, pod))
+            onNodeWithTag(PaletteTags.INPUT).performTextInput("logs")
+            waitForIdle()
+            onNodeWithText("No permission for logs").assertExists()
+            onNodeWithText("needs get on pods/log in namespace default").assertExists()
+            onNodeWithTag(PaletteTags.COPY).assertDoesNotExist()
+            assertEquals(0, onAllNodes(hasText("kubectl", substring = true)).fetchSemanticsNodes().size)
+        }
+    }
+
+    @Test
+    fun `the viewer's logs run and a kind it may not list is labelled restricted`() {
+        val pod = ObjectRef(GroupKind.POD, "default", "api-7d9f8-x2k4q")
+        palette(ScreenshotSize.COMPACT, PaletteHarness().apply { actAs(AccessRoles.namespaceViewer) }) { harness, viewModel ->
+            harness.navigator.drill(Route.Detail(harness.lab.id, pod))
+            onNodeWithTag(PaletteTags.INPUT).performTextInput("logs")
+            waitForIdle()
+            onNodeWithTag(PaletteTags.COPY).assertDoesNotExist()
+            onNodeWithTag(PaletteTags.INPUT).performKeyInput { pressKey(Key.Enter) }
+            waitForIdle()
+            assertEquals(Route.Logs(harness.lab.id, LogTarget.Pod(pod)), harness.navigator.stack.value.top)
+
+            onNodeWithTag(PaletteTags.INPUT).performTextClearance()
+            onNodeWithTag(PaletteTags.INPUT).performTextInput("sec")
+            waitForIdle()
+            val secrets = viewModel.state.value.rows.first { it is PaletteRow.Kind && it.plural == "secrets" }
+            onNodeWithTag(PaletteTags.row(secrets)).assertIsEnabled()
+            onNodeWithTag(PaletteTags.row(secrets), useUnmergedTree = true)
+                .assert(hasAnyDescendant(hasText("restricted")) and hasAnyDescendant(hasContentDescription("Restricted")))
+        }
     }
 
     @Test

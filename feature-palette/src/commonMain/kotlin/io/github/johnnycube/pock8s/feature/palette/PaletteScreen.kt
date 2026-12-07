@@ -26,6 +26,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -63,6 +64,7 @@ import androidx.compose.ui.text.input.OffsetMapping
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import io.github.johnnycube.pock8s.domain.palette.GrammarPart
@@ -88,6 +90,8 @@ import io.github.johnnycube.pock8s.feature.palette.resources.palette_part_contex
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_part_filter
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_part_selector
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_pin
+import io.github.johnnycube.pock8s.feature.palette.resources.palette_restricted
+import io.github.johnnycube.pock8s.feature.palette.resources.palette_restricted_description
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_section_choices
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_section_clusters
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_section_kinds
@@ -103,6 +107,9 @@ import io.github.johnnycube.pock8s.feature.palette.resources.palette_token_filte
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_token_labels
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_token_namespace
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_unpin
+import io.github.johnnycube.pock8s.ui.access.CommandText
+import io.github.johnnycube.pock8s.ui.access.CopyCheckLabel
+import io.github.johnnycube.pock8s.ui.access.missingPermissionText
 import io.github.johnnycube.pock8s.ui.chips.IconAction
 import io.github.johnnycube.pock8s.ui.chips.TokenKey
 import io.github.johnnycube.pock8s.ui.environment.EnvironmentSwatch
@@ -114,6 +121,7 @@ import io.github.johnnycube.pock8s.ui.overlay.Overlay
 import io.github.johnnycube.pock8s.ui.overlay.OverlayPlacement
 import io.github.johnnycube.pock8s.ui.status.StatusGlyph
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
+import io.github.johnnycube.pock8s.ui.text.WholeUntrustedText
 import io.github.johnnycube.pock8s.ui.theme.Dimensions
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import org.jetbrains.compose.resources.StringResource
@@ -128,6 +136,7 @@ object PaletteTags {
     const val INPUT = "palette-input"
     const val LIST = "palette-list"
     const val NOTICE = "palette-notice"
+    const val COPY = "palette-copy-command"
     fun row(row: PaletteRow): String = "palette-row-${row.key}"
     fun insert(row: PaletteRow): String = "palette-insert-${row.key}"
     fun token(token: String): String = "palette-token-$token"
@@ -146,7 +155,13 @@ object PaletteTags {
  * highlight, Esc closes.
  */
 @Composable
-fun PaletteScreen(state: PaletteState, onIntent: (PaletteIntent) -> Unit, modifier: Modifier = Modifier) {
+fun PaletteScreen(
+    state: PaletteState,
+    onIntent: (PaletteIntent) -> Unit,
+    modifier: Modifier = Modifier,
+    /** Copies the `kubectl auth can-i` command of a verb RBAC denies. */
+    onCopy: (String) -> Unit = {},
+) {
     val layoutClass = LocalLayoutClass.current
     val placement = OverlayPlacement.forPalette(layoutClass)
     val rows = state.rows
@@ -194,7 +209,7 @@ fun PaletteScreen(state: PaletteState, onIntent: (PaletteIntent) -> Unit, modifi
             reverseLayout = placement.growsUpward,
             contentPadding = PaddingValues(vertical = 6.dp),
         ) {
-            sections(rows, selected, state.notice, placement.growsUpward, onIntent)
+            sections(rows, selected, state.notice, placement.growsUpward, onIntent, onCopy)
         }
         if (placement.growsUpward) {
             HorizontalDivider(color = Pock8sTheme.colors.line)
@@ -240,6 +255,7 @@ private fun LazyListScope.sections(
     notice: PaletteNotice?,
     upward: Boolean,
     onIntent: (PaletteIntent) -> Unit,
+    onCopy: (String) -> Unit,
 ) {
     rows.groupBy(::sectionOf).forEach { (section, members) ->
         val headerItem: LazyListScope.() -> Unit = {
@@ -251,7 +267,7 @@ private fun LazyListScope.sections(
         if (!upward) headerItem()
         // Within a group the most relevant row sits nearest the input: lowest in a sheet, highest in a dialog.
         members.forEach { row ->
-            item(key = row.key) { PaletteRowItem(row, highlighted = row == selected, onIntent) }
+            item(key = row.key) { PaletteRowItem(row, highlighted = row == selected, onIntent, onCopy) }
         }
         if (upward) headerItem()
     }
@@ -285,7 +301,7 @@ private fun SectionHeader(text: StringResource, notice: PaletteNotice?) {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun PaletteRowItem(row: PaletteRow, highlighted: Boolean, onIntent: (PaletteIntent) -> Unit) {
+private fun PaletteRowItem(row: PaletteRow, highlighted: Boolean, onIntent: (PaletteIntent) -> Unit, onCopy: (String) -> Unit) {
     val colors = Pock8sTheme.colors
     val enabled = (row as? PaletteRow.Command)?.runnable ?: true
     val insertLabel = stringResource(Res.string.palette_insert)
@@ -324,7 +340,19 @@ private fun PaletteRowItem(row: PaletteRow, highlighted: Boolean, onIntent: (Pal
         PaletteRowContent(row, Modifier.weight(1f))
         Row(verticalAlignment = Alignment.CenterVertically) {
             when (row) {
-                is PaletteRow.Command -> if (row.runnable) PinToggle(row.input, row.pinned, onIntent) else NoAction()
+                is PaletteRow.Command -> {
+                    // Spec, "RBAC-aware UI": the missing permission comes with its `kubectl auth can-i` command to copy,
+                    // unless a word of the cluster in it is not plain. Then there is no command and no button.
+                    val command = (row.preview as? Preview.Denied)?.missing?.kubectl()
+                    when {
+                        row.runnable -> PinToggle(row.input, row.pinned, onIntent)
+                        command != null -> TextButton(
+                            onClick = { onCopy(command) },
+                            modifier = Modifier.testTag(PaletteTags.COPY),
+                        ) { CopyCheckLabel(short = true) }
+                        else -> NoAction()
+                    }
+                }
                 is PaletteRow.Recent -> {
                     PinToggle(row.input, row.pinned, onIntent)
                     InsertButton(row.input, row, onIntent)
@@ -375,13 +403,43 @@ private fun PaletteRowContent(row: PaletteRow, modifier: Modifier) {
                 )
                 Column(Modifier.weight(1f)) {
                     UntrustedText(PreviewText.title(row.preview), style = MaterialTheme.typography.bodyLarge, maxLines = 2)
-                    PreviewText.body(row.preview)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.textMuted) }
+                    val preview = row.preview
+                    if (preview is Preview.Denied) {
+                        // The namespace in both lines is the cluster's text. Neither is cut: the permission is what the
+                        // user sends to an admin, and next to the copy button a phone has some twenty characters a line.
+                        WholeUntrustedText(
+                            missingPermissionText(preview.missing),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.textMuted,
+                        )
+                        preview.missing.kubectl()?.let { CommandText(it, color = colors.textMuted) }
+                    } else {
+                        PreviewText.body(preview)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.textMuted) }
+                    }
                 }
             }
             is PaletteRow.Kind -> {
-                Icon(Pock8sIcons.Kind, contentDescription = null, tint = colors.textMuted, modifier = Modifier.size(20.dp))
-                UntrustedText(row.plural, style = type.mono, highlights = row.match?.ranges.orEmpty())
+                // Spec, "RBAC-aware UI": the palette still finds a kind the user may not list, and labels it restricted.
+                Icon(
+                    if (row.restricted) Pock8sIcons.Lock else Pock8sIcons.Kind,
+                    contentDescription = if (row.restricted) stringResource(Res.string.palette_restricted_description) else null,
+                    tint = colors.textMuted,
+                    modifier = Modifier.size(20.dp),
+                )
+                UntrustedText(
+                    row.plural,
+                    style = type.mono,
+                    color = if (row.restricted) colors.textMuted else Color.Unspecified,
+                    highlights = row.match?.ranges.orEmpty(),
+                )
                 if (row.shortNames.isNotEmpty()) Text(row.shortNames.joinToString(" "), style = type.monoSmall, color = colors.accent)
+                if (row.restricted) {
+                    Text(
+                        stringResource(Res.string.palette_restricted),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.textMuted,
+                    )
+                }
                 Box(Modifier.weight(1f))
                 if (row.group.isNotEmpty()) UntrustedText(row.group, style = type.monoSmall, color = colors.textMuted)
             }

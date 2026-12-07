@@ -7,7 +7,11 @@ import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.model.NamespaceSource
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.PickerHistory
+import io.github.johnnycube.pock8s.domain.testing.AccessRole
+import io.github.johnnycube.pock8s.domain.testing.FakeClusterSessions
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
+import io.github.johnnycube.pock8s.domain.testing.actAs
+import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveKinds
 import io.github.johnnycube.pock8s.feature.shell.picker.PickerContents
 import io.github.johnnycube.pock8s.navigation.DrillStack
 import io.github.johnnycube.pock8s.navigation.Route
@@ -15,6 +19,8 @@ import io.github.johnnycube.pock8s.ui.context.ContextBarState
 import io.github.johnnycube.pock8s.ui.context.ContextSlot
 import io.github.johnnycube.pock8s.ui.context.Crumb
 import io.github.johnnycube.pock8s.ui.context.RailState
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import kotlin.time.Duration.Companion.minutes
 
 /** Fixed shell states for screenshots: production cluster in `payments`, looking at deployments. */
@@ -74,7 +80,7 @@ internal object ShellSamples {
                 recents = listOf("shop", "kube-system"),
                 manualEntry = false,
             ),
-        ),
+        ).copy(accessNamespace = "payments"),
     )
 
     /** The namespace picker before the cluster answered the namespace list. */
@@ -91,8 +97,22 @@ internal object ShellSamples {
             PickerHistory(favourites = listOf("Widget.example.com"), recents = listOf("Pod")),
             current = GroupKind.DEPLOYMENT,
             previous = GroupKind.POD,
-        ),
+        ).copy(accessNamespace = "payments"),
     )
+
+    /**
+     * The kind picker as one of the three roles of the acceptance tests sees it (backlog M4-3): the split comes from
+     * the real `ObserveKinds` over the role's rules review.
+     */
+    fun kindPickerOf(role: AccessRole): ShellState {
+        val sessions = FakeClusterSessions()
+        val session = sessions.session(prod.id)
+        session.discovery.ready(Fixtures.catalog)
+        session.actAs(role, "payments")
+        val kinds = runBlocking { ObserveKinds(sessions)(prod.id, NamespaceScope.Named("payments")).first { it is KindsState.Ready } }
+        val picker = PickerContents.kinds(kinds, PickerHistory(), current = GroupKind.DEPLOYMENT, previous = null)
+        return listShown.copy(picker = picker.copy(accessNamespace = "payments"))
+    }
 
     val clusterPicker = listShown.copy(picker = PickerContents.clusters(configs, active = prod.id, previous = ShellHarness.LAB.id))
 
@@ -107,6 +127,6 @@ internal object ShellSamples {
                 recents = emptyList(),
                 manualEntry = true,
             ),
-        ),
+        ).copy(accessNamespace = "payments"),
     )
 }

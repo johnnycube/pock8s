@@ -10,6 +10,7 @@ import io.github.johnnycube.pock8s.domain.usecase.browse.Unavailable
 import io.github.johnnycube.pock8s.feature.palette.resources.Res
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_all_namespaces
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_choose
+import io.github.johnnycube.pock8s.feature.palette.resources.palette_denied
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_filter
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_filter_inverse
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_filter_labels
@@ -27,6 +28,7 @@ import io.github.johnnycube.pock8s.feature.palette.resources.palette_no_logs
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_no_logs_body
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_not_available
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_not_available_body
+import io.github.johnnycube.pock8s.feature.palette.resources.palette_open_access
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_open_activity
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_open_add_cluster
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_open_detail
@@ -37,9 +39,11 @@ import io.github.johnnycube.pock8s.feature.palette.resources.palette_open_settin
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_pick_cluster
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_pick_kind
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_pick_namespace
+import io.github.johnnycube.pock8s.feature.palette.resources.palette_restricted_body
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_search
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_switch_cluster
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_switch_namespace
+import io.github.johnnycube.pock8s.ui.access.missingPermissionText
 import io.github.johnnycube.pock8s.ui.context.ContextSlot
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
@@ -48,7 +52,8 @@ import org.jetbrains.compose.resources.stringResource
 /** Words and icons for a [Preview]. Names from the cluster are passed through as arguments, never translated. */
 internal object PreviewText {
     fun icon(preview: Preview): ImageVector = when (preview) {
-        is Preview.GoTo, is Preview.Choose -> Pock8sIcons.Kind
+        is Preview.GoTo -> if (preview.restricted) Pock8sIcons.Lock else Pock8sIcons.Kind
+        is Preview.Choose -> Pock8sIcons.Kind
         is Preview.SwitchCluster -> Pock8sIcons.Cluster
         is Preview.SwitchNamespace -> Pock8sIcons.Namespace
         is Preview.OpenPicker -> when (preview.slot) {
@@ -60,16 +65,19 @@ internal object PreviewText {
             Destination.HOME -> Pock8sIcons.Home
             Destination.SETTINGS -> Pock8sIcons.Settings
             Destination.ADD_CLUSTER -> Pock8sIcons.Add
+            Destination.ACCESS -> Pock8sIcons.Key
             Destination.ACTIVITY, Destination.PORT_FORWARDS -> Pock8sIcons.Activity
         }
         is Preview.Filter, is Preview.Search -> Pock8sIcons.Search
         is Preview.OpenDetail, is Preview.OpenLogs -> Pock8sIcons.ChevronRight
         is Preview.NotAvailable, is Preview.Invalid -> Pock8sIcons.Blocked
+        is Preview.Denied -> Pock8sIcons.Lock
     }
 
     @Composable
     fun tint(preview: Preview): Color = when (preview) {
-        is Preview.NotAvailable, is Preview.Invalid -> Pock8sTheme.colors.textMuted
+        is Preview.NotAvailable, is Preview.Invalid, is Preview.Denied -> Pock8sTheme.colors.textMuted
+        is Preview.GoTo -> if (preview.restricted) Pock8sTheme.colors.textMuted else Pock8sTheme.colors.accent
         else -> Pock8sTheme.colors.accent
     }
 
@@ -102,6 +110,7 @@ internal object PreviewText {
                 Destination.SETTINGS -> Res.string.palette_open_settings
                 Destination.PORT_FORWARDS -> Res.string.palette_open_port_forwards
                 Destination.ADD_CLUSTER -> Res.string.palette_open_add_cluster
+                Destination.ACCESS -> Res.string.palette_open_access
             },
         )
         is Preview.Filter -> when (val filter = preview.filter) {
@@ -123,6 +132,7 @@ internal object PreviewText {
             },
             preview.verb,
         )
+        is Preview.Denied -> stringResource(Res.string.palette_denied, preview.verb)
         is Preview.Choose -> stringResource(Res.string.palette_choose, preview.word)
         is Preview.Invalid -> stringResource(Res.string.palette_invalid, preview.input)
     }
@@ -137,6 +147,9 @@ internal object PreviewText {
                 Unavailable.NO_LOGS -> Res.string.palette_no_logs_body
             },
         )
+        is Preview.GoTo -> if (preview.restricted) stringResource(Res.string.palette_restricted_body) else null
+        // Worded as on a disabled action: "needs get on pods/log in namespace shop".
+        is Preview.Denied -> missingPermissionText(preview.missing)
         else -> null
     }
 

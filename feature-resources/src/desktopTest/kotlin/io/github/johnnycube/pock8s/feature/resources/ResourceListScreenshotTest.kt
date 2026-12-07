@@ -10,6 +10,11 @@ import io.github.johnnycube.pock8s.domain.model.ServerOrigin
 import io.github.johnnycube.pock8s.domain.model.ServerScheme
 import io.github.johnnycube.pock8s.domain.model.SortKey
 import io.github.johnnycube.pock8s.domain.model.SortOrder
+import io.github.johnnycube.pock8s.domain.rbac.AccessQuery
+import io.github.johnnycube.pock8s.domain.rbac.AccessSubject
+import io.github.johnnycube.pock8s.domain.rbac.MissingPermission
+import io.github.johnnycube.pock8s.domain.testing.AccessRoles
+import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotMatrix
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotSize
 import kotlin.test.Test
@@ -42,11 +47,24 @@ class ResourceListScreenshotTest {
         )
     }
 
-    /** RBAC denies `get pods/log`: Logs stays in the sheet, disabled, with the permission to ask for. */
+    /** `get pods/log` is denied: Logs stays in the sheet, disabled, with the permission to ask for. */
     @Test
     fun sheetWithDeniedLogs() = ScreenshotMatrix.capture("list-sheet-logs-denied", sizes = listOf(ScreenshotSize.COMPACT)) {
-        val denied = LogsActionModel("needs get on pods/log in namespace shop", "kubectl auth can-i get pods --subresource=log -n shop")
+        val denied = LogsActionModel(MissingPermission(AccessQuery("get", "", "pods", "log", anyName = true), "shop", Fixtures.ada))
         ListFixtures.Screen(ListFixtures.withSheet(logs = denied), withPane = false)
+    }
+
+    /**
+     * Backlog M4-3, "three test roles render as specified": the sheet of a deployment for cluster-admin, a namespace
+     * viewer and the narrow role, which scales but may not restart, edit, delete or read the log.
+     */
+    @Test
+    fun sheetOfTheThreeRoles() = mapOf(
+        "cluster-admin" to AccessRoles.clusterAdmin,
+        "namespace-viewer" to AccessRoles.namespaceViewer,
+        "narrow-role" to AccessRoles.narrow,
+    ).forEach { (name, role) ->
+        ScreenshotMatrix.capture("list-sheet-$name") { ListFixtures.Screen(ListFixtures.withSheetOf(role), withPane = false) }
     }
 
     @Test
@@ -76,6 +94,55 @@ class ResourceListScreenshotTest {
 
     @Test
     fun forbidden() = ScreenshotMatrix.capture("list-forbidden") { ListFixtures.Screen(ListFixtures.forbidden(), withPane = false) }
+
+    /**
+     * The "no copy button" state (spec, "RBAC-aware UI", commands to copy). The object's name is not a plain word, so the
+     * sheet offers "Copy name" but no kubectl command, and the denied actions name their permission without a button.
+     */
+    @Test
+    fun sheetWithoutACommandToCopy() = ScreenshotMatrix.capture("list-sheet-no-command", sizes = listOf(ScreenshotSize.COMPACT)) {
+        val deployments = ListFixtures.deployments()
+        val hostile = deployments.rows.first().let { it.copy(ref = it.ref.copy(name = "api;id")) }
+        val state = deployments.copy(rows = listOf(hostile) + deployments.rows.drop(1))
+        ListFixtures.Screen(ListFixtures.withSheetOf(AccessRoles.narrow, state), withPane = false)
+    }
+
+    private val longSubject =
+        AccessSubject("ada.lovelace@platform-engineering.example.com", listOf("oidc:platform-oncall", "system:authenticated"))
+
+    /**
+     * A permission as long as clusters make it: a CRD with a long API group in a long namespace, denied to an OIDC user
+     * named by e-mail. The permission and the command are shown whole, on as many lines as they take.
+     */
+    @Test
+    fun forbiddenWithLongNames() = ScreenshotMatrix.capture("list-forbidden-long-names") {
+        val query = AccessQuery("list", "postgresql.cnpg.platform-engineering.example.com", "scheduledbackups")
+        val namespace = "payments-processing-production-eu-central-1"
+        val state = ListFixtures.forbidden().copy(
+            kindLabel = "scheduledbackups",
+            scope = NamespaceScope.Named(namespace),
+            phase = ListPhase.Forbidden(KubeFailure.Forbidden(query, namespace, longSubject)),
+        )
+        ListFixtures.Screen(state, withPane = false)
+    }
+
+    /** The same names in the sheet: every denied action names its permission in full. */
+    @Test
+    fun sheetWithLongNames() = ScreenshotMatrix.capture("list-sheet-long-names", sizes = listOf(ScreenshotSize.COMPACT)) {
+        val namespace = "payments-processing-production-eu-central-1"
+        val deployments = ListFixtures.deployments()
+        val row = deployments.rows.first().let { it.copy(ref = it.ref.copy(namespace = namespace, name = "payments-gateway-canary")) }
+        val state = deployments.copy(rows = listOf(row) + deployments.rows.drop(1))
+        ListFixtures.Screen(ListFixtures.withSheetOf(AccessRoles.narrow.copy(subject = longSubject), state), withPane = false)
+    }
+
+    /** The same for a 403: the server did not say who the credential is, so there is nobody to ask for and no command. */
+    @Test
+    fun forbiddenWithoutACommandToCopy() = ScreenshotMatrix.capture("list-forbidden-no-command", sizes = listOf(ScreenshotSize.COMPACT)) {
+        val state = ListFixtures.forbidden()
+        val failure = (state.phase as ListPhase.Forbidden).failure
+        ListFixtures.Screen(state.copy(phase = ListPhase.Forbidden(failure.copy(subject = null))), withPane = false)
+    }
 
     @Test
     fun unreachableWithStaleRows() = ScreenshotMatrix.capture("list-unreachable") {

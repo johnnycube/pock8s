@@ -8,6 +8,7 @@ import io.github.johnnycube.pock8s.domain.model.ObjectState
 import io.github.johnnycube.pock8s.domain.model.SecretMasking
 import io.github.johnnycube.pock8s.domain.port.ClusterSessions
 import io.github.johnnycube.pock8s.domain.usecase.flowIn
+import io.github.johnnycube.pock8s.domain.usecase.forgettingAccessOnDenial
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlin.time.Clock
@@ -26,7 +27,10 @@ class ObserveObject(
     operator fun invoke(cluster: ClusterId, ref: ObjectRef): Flow<ObjectState> = flow {
         var lastGood: ObjectDetail? = null
         var unreachableSince: Instant? = null
-        sessions.flowIn<ObjectState>(cluster, { ObjectState.Failed(it) }) { it.resources.observe(ref) }.collect { raw ->
+        sessions.flowIn<ObjectState>(cluster, { ObjectState.Failed(it) }) { session ->
+            session.resources.observe(ref)
+                .forgettingAccessOnDenial(session, { (it as? ObjectState.Forbidden)?.failure }, ObjectState::Forbidden)
+        }.collect { raw ->
             val next = when (raw) {
                 is ObjectState.Ready -> {
                     val masked = SecretMasking.mask(raw.detail)

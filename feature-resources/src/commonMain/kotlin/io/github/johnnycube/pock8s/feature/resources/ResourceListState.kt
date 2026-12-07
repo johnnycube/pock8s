@@ -7,6 +7,8 @@ import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.QuickFilter
 import io.github.johnnycube.pock8s.domain.model.SortKey
 import io.github.johnnycube.pock8s.domain.model.SortOrder
+import io.github.johnnycube.pock8s.domain.rbac.KubectlCommand
+import io.github.johnnycube.pock8s.domain.rbac.MissingPermission
 import io.github.johnnycube.pock8s.domain.status.HealthState
 import kotlin.time.Instant
 
@@ -156,21 +158,28 @@ data class ActionSheetModel(
     val logs: LogsActionModel? = null,
     /** True while the access review of the write actions runs. */
     val checking: Boolean = false,
-)
+) {
+    /**
+     * `kubectl get pod api-1 -n shop`, for people who continue in a terminal. Null when the name or the namespace is not
+     * a plain word (`KubectlCommand`): they are the cluster's text, and the command is pasted into a shell. The sheet
+     * then offers "Copy name" alone.
+     */
+    val kubectl: String? = KubectlCommand.get(row.ref.kind.toString(), row.ref.name, row.ref.namespace)
+}
 
 /**
- * A write action, listed so the sheet shows what exists, and disabled: v0.1 is read-only. [missingPermission] adds
- * what RBAC would deny on top, for example `delete on pods in namespace shop`.
+ * A write action, listed so the sheet shows what exists, and disabled: this release is read-only. [missing] adds the
+ * permission the cluster would deny on top; the sheet words it and offers its command when there is one.
  */
 @Immutable
-data class WriteActionModel(val verb: WriteVerb, val missingPermission: String? = null, val kubectl: String? = null)
+data class WriteActionModel(val verb: WriteVerb, val missing: MissingPermission? = null)
 
 enum class WriteVerb { RESTART, SCALE, EDIT, DELETE }
 
-/** A read, enabled unless RBAC is known to deny `get pods/log`; then it stays visible with the missing permission. */
+/** A read, enabled unless the log is known to be denied; then it stays visible with the missing permission. */
 @Immutable
-data class LogsActionModel(val missingPermission: String? = null, val kubectl: String? = null) {
-    val enabled: Boolean get() = missingPermission == null
+data class LogsActionModel(val missing: MissingPermission? = null) {
+    val enabled: Boolean get() = missing == null
 }
 
 enum class ReadAction { DETAILS, DRILL, LOGS, YAML, EVENTS }

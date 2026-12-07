@@ -7,10 +7,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -54,6 +54,7 @@ import io.github.johnnycube.pock8s.feature.shell.resources.picker_favourite_remo
 import io.github.johnnycube.pock8s.feature.shell.resources.picker_kind
 import io.github.johnnycube.pock8s.feature.shell.resources.picker_loading_kinds
 import io.github.johnnycube.pock8s.feature.shell.resources.picker_loading_namespaces
+import io.github.johnnycube.pock8s.feature.shell.resources.picker_my_access
 import io.github.johnnycube.pock8s.feature.shell.resources.picker_namespace
 import io.github.johnnycube.pock8s.feature.shell.resources.picker_no_match
 import io.github.johnnycube.pock8s.feature.shell.resources.picker_not_allowed
@@ -62,6 +63,9 @@ import io.github.johnnycube.pock8s.feature.shell.resources.picker_notice_namespa
 import io.github.johnnycube.pock8s.feature.shell.resources.picker_notice_namespaces_stale
 import io.github.johnnycube.pock8s.feature.shell.resources.picker_notice_rules_unknown
 import io.github.johnnycube.pock8s.feature.shell.resources.picker_restricted
+import io.github.johnnycube.pock8s.feature.shell.resources.picker_restricted_hide
+import io.github.johnnycube.pock8s.feature.shell.resources.picker_restricted_open
+import io.github.johnnycube.pock8s.feature.shell.resources.picker_restricted_show
 import io.github.johnnycube.pock8s.feature.shell.resources.picker_search_cluster
 import io.github.johnnycube.pock8s.feature.shell.resources.picker_search_kind
 import io.github.johnnycube.pock8s.feature.shell.resources.picker_search_namespace
@@ -96,6 +100,7 @@ object PickerTags {
     const val LIST = "picker-list"
     const val RESTRICTED = "picker-restricted"
     const val ADD_CLUSTER = "picker-add-cluster"
+    const val MY_ACCESS = "picker-my-access"
     fun row(section: SectionKind, value: PickerValue): String =
         "picker-row-${section.name}-${value.historyValue.ifEmpty { "all" }}"
 }
@@ -127,7 +132,7 @@ fun PickerOverlay(content: PickerContent, layoutClass: LayoutClass, onIntent: (S
         ActivityBar(content.loading, loadingDescription(content.slot), shown = loadingShown)
         val search = @Composable {
             SearchField(content.slot, query, onChange = { query = it }) {
-                val match = filter(content, query).flatMap { it.rows }.firstOrNull { it.enabled }
+                val match = filter(content, query).flatMap { it.rows }.firstOrNull()
                 when {
                     manual != null -> select(PickerValue.Namespace(manual))
                     match != null -> select(match.value)
@@ -137,6 +142,8 @@ fun PickerOverlay(content: PickerContent, layoutClass: LayoutClass, onIntent: (S
         if (!placement.growsUpward) search()
         Notices(content)
         val sections = filter(content, query)
+        // A typed name narrows the restricted kinds too, so the counter never claims a match the query does not have.
+        val restricted = content.restricted.filter { matches(it, query.trim()) }
         LazyColumn(
             modifier = Modifier.weight(1f, fill = false).fillMaxWidth().testTag(PickerTags.LIST),
             reverseLayout = placement.growsUpward,
@@ -167,19 +174,30 @@ fun PickerOverlay(content: PickerContent, layoutClass: LayoutClass, onIntent: (S
                 }
             }
             sections.forEach { section -> section(section, placement.growsUpward, onIntent, select) }
-            if (query.isNotEmpty() && sections.isEmpty() && manual == null && !content.loading) {
+            if (query.isNotEmpty() && sections.isEmpty() && restricted.isEmpty() && manual == null && !content.loading) {
                 item(key = "no-match") { Muted(stringResource(Res.string.picker_no_match, query)) }
             }
             if (content.slot == ContextSlot.CLUSTER && query.isEmpty() && !content.loading) {
                 item(key = "add-cluster") { AddClusterRow { onIntent(ShellIntent.Navigate(Route.ImportCluster)) } }
             }
-            if (content.restricted.isNotEmpty()) {
+            val accessNamespace = content.accessNamespace
+            if (accessNamespace != null && query.isEmpty() && !content.loading) {
+                item(key = "my-access") { MyAccessRow(accessNamespace) { onIntent(ShellIntent.OpenAccess) } }
+            }
+            // Spec, "RBAC-aware UI": the kinds the user may not list sit behind the last row, one tap away, never hidden.
+            if (restricted.isNotEmpty()) {
                 item(key = "restricted") {
-                    RestrictedCounter(content.restricted.size, expanded = showRestricted) { showRestricted = !showRestricted }
+                    RestrictedCounter(restricted.size, expanded = showRestricted, opensUpward = placement.growsUpward) {
+                        showRestricted = !showRestricted
+                    }
                 }
                 if (showRestricted) {
-                    content.restricted.forEach { row ->
-                        item(key = "restricted-${row.value.historyValue}") { PickerRowItem(row, SectionKind.ALL, {}, {}) }
+                    // Like the full list, they read top to bottom whichever way the sheet grows.
+                    (if (placement.growsUpward) restricted.reversed() else restricted).forEach { row ->
+                        // A tap opens the kind: its list asks the server, which is the authority (spec, "RBAC-aware UI").
+                        item(key = "restricted-${row.value.historyValue}") {
+                            PickerRowItem(row, SectionKind.ALL, onSelect = { select(row.value) }, onFavourite = {})
+                        }
                     }
                 }
             }
@@ -238,6 +256,27 @@ private fun AddClusterRow(onClick: () -> Unit) {
     }
 }
 
+/** The way from the pickers to My Access: what the credential may do in the namespace being browsed. */
+@Composable
+private fun MyAccessRow(namespace: String, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .testTag(PickerTags.MY_ACCESS)
+            .semantics(mergeDescendants = true) {}
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 20.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Icon(Pock8sIcons.Key, contentDescription = null, modifier = Modifier.size(18.dp), tint = Pock8sTheme.colors.accent)
+        Text(stringResource(Res.string.picker_my_access), style = MaterialTheme.typography.bodyLarge)
+        UntrustedText(namespace, Modifier.weight(1f), style = Pock8sTheme.type.monoSmall, color = Pock8sTheme.colors.textMuted)
+        Icon(Pock8sIcons.ChevronRight, contentDescription = null, tint = Pock8sTheme.colors.textMuted)
+    }
+}
+
 private fun selectIntent(value: PickerValue): ShellIntent = when (value) {
     is PickerValue.Cluster -> ShellIntent.SelectCluster(value.id)
     is PickerValue.Namespace -> ShellIntent.SelectNamespace(value.scope)
@@ -262,15 +301,16 @@ private fun filter(content: PickerContent, query: String): List<PickerSection> {
     val needle = query.trim()
     if (needle.isEmpty()) return content.sections
     return content.sections.mapNotNull { section ->
-        val rows = section.rows.filter { row ->
-            row.label.contains(needle, ignoreCase = true) ||
-                row.shortNames?.split(' ')?.any { it.startsWith(needle, ignoreCase = true) } == true ||
-                row.cluster?.code?.startsWith(needle, ignoreCase = true) == true ||
-                (row.value == PickerValue.Namespace(NamespaceScope.All) && "all".startsWith(needle, ignoreCase = true))
-        }
+        val rows = section.rows.filter { matches(it, needle) }
         rows.takeIf { it.isNotEmpty() }?.let { PickerSection(section.kind, it) }
     }
 }
+
+private fun matches(row: PickerRow, needle: String): Boolean = needle.isEmpty() ||
+    row.label.contains(needle, ignoreCase = true) ||
+    row.shortNames?.split(' ')?.any { it.startsWith(needle, ignoreCase = true) } == true ||
+    row.cluster?.code?.startsWith(needle, ignoreCase = true) == true ||
+    (row.value == PickerValue.Namespace(NamespaceScope.All) && "all".startsWith(needle, ignoreCase = true))
 
 private fun LazyListScope.section(
     section: PickerSection,
@@ -332,7 +372,11 @@ private fun PickerRowItem(row: PickerRow, section: SectionKind, onSelect: () -> 
             .heightIn(min = 56.dp)
             .testTag(PickerTags.row(section, row.value))
             .semantics(mergeDescendants = true) { selected = row.selected }
-            .clickable(enabled = row.enabled, role = Role.Button, onClick = onSelect)
+            .clickable(
+                onClickLabel = if (row.restricted) stringResource(Res.string.picker_restricted_open) else null,
+                role = Role.Button,
+                onClick = onSelect,
+            )
             // The current value is marked by an accent edge and by the selected state, not by colour alone.
             .drawBehind { if (row.selected) drawRect(colors.accent, size = Size(4.dp.toPx(), size.height)) },
         verticalAlignment = Alignment.CenterVertically,
@@ -346,8 +390,9 @@ private fun PickerRowItem(row: PickerRow, section: SectionKind, onSelect: () -> 
                 EnvironmentSwatch(cluster.environment, size = 10.dp)
                 Text(cluster.code, style = Pock8sTheme.type.code, modifier = Modifier.width(44.dp))
             }
-            if (!row.enabled) Icon(
-                Pock8sIcons.Blocked,
+            // Spec, "RBAC-aware UI": a restricted kind is dimmed with a lock.
+            if (row.restricted) Icon(
+                Pock8sIcons.Lock,
                 contentDescription = stringResource(Res.string.picker_not_allowed),
                 tint = colors.textMuted,
                 modifier = Modifier.size(16.dp),
@@ -356,7 +401,7 @@ private fun PickerRowItem(row: PickerRow, section: SectionKind, onSelect: () -> 
                 if (allNamespaces) {
                     Text(label, style = MaterialTheme.typography.bodyLarge, color = colors.text)
                 } else {
-                    UntrustedText(label, style = Pock8sTheme.type.mono, color = if (row.enabled) colors.text else colors.textMuted)
+                    UntrustedText(label, style = Pock8sTheme.type.mono, color = if (row.restricted) colors.textMuted else colors.text)
                 }
                 row.detail?.let { UntrustedText(it, style = Pock8sTheme.type.monoSmall, color = colors.textMuted) }
             }
@@ -417,25 +462,34 @@ private fun ColumnScope.Notices(content: PickerContent) {
 }
 
 @Composable
-private fun RestrictedCounter(count: Int, expanded: Boolean, onToggle: () -> Unit) {
+private fun RestrictedCounter(count: Int, expanded: Boolean, opensUpward: Boolean, onToggle: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
             .heightIn(min = 56.dp)
             .testTag(PickerTags.RESTRICTED)
-            .clickable(role = Role.Button, onClick = onToggle)
+            .clickable(
+                onClickLabel = stringResource(if (expanded) Res.string.picker_restricted_hide else Res.string.picker_restricted_show),
+                role = Role.Button,
+                onClick = onToggle,
+            )
             .padding(horizontal = 20.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Icon(Pock8sIcons.Blocked, contentDescription = null, tint = Pock8sTheme.colors.textMuted, modifier = Modifier.size(18.dp))
+        Icon(Pock8sIcons.Lock, contentDescription = null, tint = Pock8sTheme.colors.textMuted, modifier = Modifier.size(18.dp))
         Text(
             pluralStringResource(Res.plurals.picker_restricted, count, count),
             style = MaterialTheme.typography.bodyMedium,
             modifier = Modifier.weight(1f),
         )
         Icon(
-            if (expanded) Pock8sIcons.ChevronDown else Pock8sIcons.ChevronRight,
+            // The chevron points at the revealed kinds: above the row in a sheet that grows upward, below it in a popover.
+            when {
+                !expanded -> Pock8sIcons.ChevronRight
+                opensUpward -> Pock8sIcons.ChevronUp
+                else -> Pock8sIcons.ChevronDown
+            },
             contentDescription = null,
             tint = Pock8sTheme.colors.textMuted,
         )

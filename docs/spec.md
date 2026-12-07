@@ -118,7 +118,7 @@ The red edge and the lock mark a production cluster in read-only mode. The dock 
 - The empty state shows pinned commands and the last ten commands, so the palette works without typing.
 - Aliases come from discovery short names, descriptors and user aliases. A k9s `aliases.yaml` can be imported.
 - Any palette string can be pinned, named and bound to a hardware hotkey. A pinned command stores text only and is parsed again on every run, so its verbs pass `ActionGuard` like typed input. A hotkey is never a confirmation.
-- Reserved words are matched before any kind: `ctx`, `context`, `ns`, `namespace`, `home`, `activity`, `settings`, `import` (add a cluster), `pf` and every verb word (`logs`, `log`, `sh`, `shell`, `exec`, `restart`, `scale`, `cordon`, `uncordon`, `reconcile`, `suspend`, `resume`, `yaml`, `describe`, `desc`, `delete`, `del`). An alias that is a reserved word is rejected and reported.
+- Reserved words are matched before any kind: `ctx`, `context`, `ns`, `namespace`, `home`, `activity`, `settings`, `import` (add a cluster), `access` (My Access of the namespace in view), `pf` and every verb word (`logs`, `log`, `sh`, `shell`, `exec`, `restart`, `scale`, `cordon`, `uncordon`, `reconcile`, `suspend`, `resume`, `yaml`, `describe`, `desc`, `delete`, `del`). An alias that is a reserved word is rejected and reported.
 - Name clashes: the core group wins, so no CRD short name or alias can take over `po` or `svc`. A clash between non-core kinds asks which one was meant. The qualified `plural.group` always works.
 - Verb arguments are parsed and bounded: `scale` takes 0 to 999 in ASCII digits, `pf` takes a port or `local:remote` from 1 to 65535.
 
@@ -352,7 +352,7 @@ Use cases of v0.1, all read-only towards the cluster:
 | Lock | `UnlockApp`, `LockApp` |
 | Browse | `ObserveBrowseContext`, `SwitchCluster`, `SwitchNamespace`, `SwitchKind`, `ObserveNamespaces`, `ObserveListPrefs`, `SaveListPrefs`, `ResolvePaletteCommand`, `ResolveDrill` |
 | Resources | `ObserveKinds`, `ResolveKind`, `ObserveResourceList`, `ObserveObject`, `GetObjectYaml`, `ObserveEvents` |
-| Guard and RBAC | `CheckAccess`, `InvalidateAccess`, `OpenWriteWindow`, `AuthorizeSecuritySettings` |
+| Guard and RBAC | `CheckAccess`, `InvalidateAccess`, `ObserveAccess`, `CheckPaletteVerb`, `OpenWriteWindow`, `AuthorizeSecuritySettings` |
 
 ### Ports of v0.1
 
@@ -366,7 +366,7 @@ No port of v0.1 writes to a cluster. Every `Flow` of a cluster port is cold, nev
 One type per concept, shared by every package of the domain:
 
 - `GroupKind` lives in `domain.model` and normalises the core group (`core` and `""`, any case). Guard, RBAC, palette and descriptors use it.
-- `AccessReviewPort` is the cluster-scoped port in `domain.rbac`. A `ClusterSession` exposes it, and `AccessCache` is built on it per session.
+- `AccessReviewPort` is the cluster-scoped port in `domain.rbac`. A `ClusterSession` exposes it together with the `AccessCache` built on it, so every screen of a cluster asks the same cache and a session that ends takes its answers with it.
 - A stored cluster maps onto the guard's `SecuritySettings` with `SecuritySettings.of(config, sha256)`. `ChangeClusterSafety` and `AcceptCaChange` delegate to `AuthorizeSecuritySettings`: call without a proof, prompt on `RequiresReauth`, call again with the `ReauthProof`. There is no second re-authentication path.
 - The palette's `KindIndex` is the only resolver from a typed word to a kind. Core wins a clash, a clash between other groups is ambiguous and the app asks.
 - `SecurityLog` records lifecycle events (import, removal, CA pinned on first use, consent, insecure TLS accepted at import). `SecurityAuditLog` records settings changes with before and after. One adapter stores both in the same append-only table.
@@ -382,7 +382,7 @@ One type per concept, shared by every package of the domain:
 ### Dependency injection with Metro
 
 - `AppGraph` per platform shell holds singletons. Today: `Clock`, a monotonic `TimeSource`, `WriteWindow`, `Sha256` and `ActionGuard`. `DefaultClusterSessions` is bound to `ClusterSessions` with `@Binds` once the adapters behind its ports exist; database, vault, cluster repository and descriptor registry join with their adapters.
-- `ClusterGraph` is a graph extension in `ClusterScope` (from `domain.di`), created per live cluster session by the `ClusterSessionFactory`. It owns the API client, watch caches, the `AccessCache` and streaming sessions. Lock, removal of the cluster or eviction from the session LRU disposes it and cancels its coroutine scope.
+- `ClusterGraph` is a graph extension in `ClusterScope` (from `domain.di`), created per live cluster session by the `ClusterSessionFactory`. It owns the API client, watch caches and streaming sessions; the `AccessCache` belongs to the `ClusterSession` itself, which the use cases reach through `ClusterSessions`. Lock, removal of the cluster or eviction from the session LRU disposes it and cancels its coroutine scope.
 - Feature modules contribute bindings with `@ContributesBinding` and `@ContributesTo`, so shells need no manual wiring.
 - Tests build small graphs with fake ports instead of mocking.
 
@@ -400,7 +400,7 @@ One type per concept, shared by every package of the domain:
 | `data-observability` | metrics-server and Prometheus adapters |
 | `data-helm` | Helm release decoding |
 | `ui-kit` | Design system, list rows, status chips, terminal and log views, YAML editor |
-| `feature-*` | v0.1: shell, clusters, palette, resources, detail, events. v0.1.1: logs. Later: home, terminal, portforward, yaml, helm, metrics, access, settings |
+| `feature-*` | v0.1: shell, clusters, palette, resources, detail, events. v0.1.1: logs. Since then: access. Later: home, terminal, portforward, yaml, helm, metrics, settings |
 | `background` | Alert checks and widget data, Android WorkManager and Glance in the shell |
 | `app-android`, later `app-ios`, `app-desktop`, `app-web` | Shells, Metro graph creation, platform services |
 
@@ -611,18 +611,25 @@ The UI never hides anything silently: kinds the user cannot list sit behind a pe
 
 ### Rules
 
-- **Kinds.** The kind picker shows listable kinds. Its last row reads, for example, "12 kinds restricted by RBAC". One tap reveals them dimmed with a lock. The palette still finds them and labels them restricted.
-- **Actions.** A forbidden action is greyed out. Tapping it names the missing permission, for example "needs patch on deployments/scale in namespace shop", with a copy button for the matching `kubectl auth can-i` command.
+- **Kinds.** The kind picker shows listable kinds. Its last row reads, for example, "12 kinds restricted by RBAC". One tap reveals them dimmed with a lock. A typed filter narrows the restricted kinds too, and they stay behind that one tap. A restricted kind can still be opened, from the picker and from the palette, which finds it and labels it restricted: the list asks the server, which either serves it, and the app then forgets the denial it held, or answers 403, and the list names the missing permission. The lock is what the app last knew, never a gate.
+- **Actions.** A forbidden action is greyed out and names the missing permission in full, on as many lines as it takes, for example "needs patch on deployments.apps/scale in namespace shop" (resources are spelled as kubectl spells them), with a copy button for the matching `kubectl auth can-i` command. The permission is on screen, not behind a tap, because a disabled control takes no tap. This holds in the action sheet, in the detail and for a palette verb: `logs` is disabled ahead of time when `get pods/log` is denied. Every action takes its permission from one table (`ActionPermissions`). An action on an object asks for that object by name, so a permission granted for named objects only (`resourceNames`) enables it there and nowhere else. Logs of a workload read pods that are not known yet: a `pods/log` rule limited to names leaves that unknown, not denied.
 - **Namespaces.** If listing namespaces is forbidden, the switcher offers the namespace from the kubeconfig context, remembered namespaces and manual entry.
-- **Runtime 403.** Shown inline with verb, resource and namespace. It also invalidates the cached permission.
-- **My Access.** One screen per cluster and namespace mirrors `kubectl auth can-i --list`.
+- **Runtime 403.** Shown inline with verb, resource and namespace. It also invalidates the cached permission: the answers of that namespace, or all of them when the denied call had no namespace. A list the server serves although the cache held a denial for it invalidates the same way. An open detail asks its actions again after every invalidation.
+- **My Access.** One screen per cluster and namespace mirrors `kubectl auth can-i --list`: who the server says you are, then resources, non-resource URLs, resource names and verbs in kubectl's order. It opens from a "My access" row in the namespace and kind pickers and from the palette word `access`. With all namespaces selected it shows the kubeconfig context's namespace, or `default`, as kubectl does without `-n`. An incomplete rules review shows as unknown, with the server's reason, and the screen says that a permission missing from the list is not a denial. Refresh asks the cluster again and forgets the cached answers for that namespace. Compact and medium windows show a rule on two or three lines (the resource or URL, the names it is limited to, the verbs); only expanded windows show kubectl's four columns, because at medium width the columns leave an API group a third of the window. Long names wrap after a dot, a slash, a colon or an at sign before they wrap inside a word. "Copy check for admin" copies `kubectl auth can-i --list` for the subject, by the rules under "Whom a `can-i` command asks for".
+- **Commands to copy.** A copied `kubectl` command ends up in a shell, and its words come from the cluster: kind, name, namespace, user and groups. One rule covers every command the app offers (`KubectlCommand` in `domain`): a command exists only when each of those words starts with a letter or a digit and holds nothing but letters, digits and `. _ - : @`, in at most 253 characters. Such a word means the same in every shell without quoting and cannot be read as an option; `:` and `@` are in the set because service accounts (`system:serviceaccount:shop:viewer`) and users named by e-mail need them, and neither is special to a shell inside a word. Otherwise the app shows the permission as text and offers no copy button. It does not quote. "Copy kubectl command" in the action sheet keeps its place then, disabled, with the reason under it. A command is shown whole and breaks at its spaces only, because Copy copies all of it and a line that ends inside `--as-group=ops` reads as two words; a single word longer than the line breaks where it must. A command is at most 1024 characters. A longer one, as for a subject in dozens of groups, is not offered rather than shown cut.
+- **Whom a `can-i` command asks for.** `kubectl auth can-i` answers for whoever runs it, so the copied line names the subject: `--as=<user>` and `--as-group=<group>` for each group. It is the line a cluster admin pastes to see the user's answer before and after granting the permission; running it needs the right to impersonate, which most users do not have. The permission text above it is what the user asks for. The button says whose line it is: "Copy check for admin", or "Copy check" beside a permission in a row of actions, where the full label would cost the permission a line on a phone and is spoken instead. The flags are the fewest that give the subject's answer: the server adds `system:authenticated` to every impersonated user, so it is never passed, and it adds a service account's two groups only while no group is passed, so a service account that has just those gets `--as` alone. Without a subject (the `SelfSubjectReview` failed or the cluster does not serve it) there is no command, here and in My Access, because a line without `--as` would answer for the admin who pastes it. The default OIDC user name of the API server, `<issuer URL>#<subject>`, is not a plain word, nor is an EKS user's ARN or a Keycloak group with its leading `/`: such users see the permission and get no command. "Copy kubectl command" in the action sheet (`kubectl get …`) is the user's own command and carries no `--as`.
 
 ### Mechanics
 
-- On connect and on namespace switch the app sends one `SelfSubjectRulesReview` for the namespace.
+- On connect and on namespace switch the app sends one `SelfSubjectRulesReview` for the namespace. With all namespaces selected no single review applies: the kind picker restricts nothing then, and the server decides.
 - Checks that the rules review cannot answer use `SelfSubjectAccessReview`, lazily when a kind or action menu is opened.
-- Results are cached by `AccessCache`, one per live cluster session, keyed by `AccessIdentity` so a credential switch never reuses answers. Answers live five minutes, failed reviews 15 seconds as unknown; concurrent questions share one review.
+- Results are cached by `AccessCache`, one per live cluster session and held by the session, keyed by `AccessIdentity` so a credential switch never reuses answers. A grant lives five minutes, a denial 60 seconds, a failed review 15 seconds as unknown; concurrent questions share one review, and an answer that arrives after an invalidation is not stored. A denial is short-lived because an admin granting a permission is the common case and nothing tells the app about it: the kind picker asks again when a denial expires, so a lock goes away within a minute without a restart. The kind picker, the action checks, the palette and My Access read the same cache and follow its invalidations.
 - An incomplete rules review, common with webhook authorizers, means unknown. Unknown is treated as allowed until the server denies it.
+- One `SelfSubjectReview` names the subject (user name and groups) for My Access, for the commands to copy, and the identity the cache is keyed by. Only its answer, or a definite 403 or 404, is kept for the session; a review that failed for another reason is asked again.
+- Rules follow the API server's matching: `*` for verbs, groups and resources, `*/scale` for one subresource of every resource. `pods/*` and `*/*` grant nothing, as on the server.
+- A cluster-scoped kind has no namespace to review. The picker judges it by the rules of the namespace in view, which list cluster-wide grants too, and restricts it only when no rule there covers it. A grant bound in that namespace alone can therefore leave a cluster-scoped kind unlocked that the server then denies; the 403 corrects it.
+- A palette verb waits two seconds for its permission check, then runs as unknown and lets the server answer.
+- `exec`, `port-forward` and `drain` are in the table with the verbs they are expected to need; these are verified with the features that use them (M5-2, M5-4, M4-2).
 - Descriptor actions declare their API call, so they pass through the same check.
 
 ## Persistence

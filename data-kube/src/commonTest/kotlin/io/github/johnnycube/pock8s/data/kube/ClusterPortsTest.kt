@@ -30,7 +30,12 @@ import io.github.johnnycube.pock8s.domain.model.SessionRevisions
 import io.github.johnnycube.pock8s.domain.port.ClusterSession
 import io.github.johnnycube.pock8s.domain.port.ClusterSessions
 import io.github.johnnycube.pock8s.domain.rbac.AccessIdentity
+import io.github.johnnycube.pock8s.domain.rbac.AccessListing
 import io.github.johnnycube.pock8s.domain.rbac.AccessQuery
+import io.github.johnnycube.pock8s.domain.rbac.AccessRules
+import io.github.johnnycube.pock8s.domain.rbac.AccessSubject
+import io.github.johnnycube.pock8s.domain.rbac.NonResourceRule
+import io.github.johnnycube.pock8s.domain.rbac.ResourceRule
 import io.github.johnnycube.pock8s.domain.testing.TestTime
 import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveKinds
 import kotlinx.coroutines.CoroutineScope
@@ -183,14 +188,43 @@ class ClusterPortsTest {
         assertEquals(listOf("pods", "events"), kinds.listable.map { it.plural })
         assertEquals(listOf("secrets", "deployments"), kinds.restricted.map { it.plural })
         assertTrue(kinds.rulesKnown)
-        val review = client.reviews.single().raw
-        assertEquals("SelfSubjectRulesReview", (review["kind"] as kotlinx.serialization.json.JsonPrimitive).content)
+        // One rules review for the namespace, through the session's cache, which first asks once who the session is.
+        val kindsAsked = client.reviews.map { (it.raw["kind"] as kotlinx.serialization.json.JsonPrimitive).content }
+        assertEquals(listOf("SelfSubjectReview", "SelfSubjectRulesReview"), kindsAsked)
 
         // A failed review means unknown: nothing is hidden, and the server stays the authority.
         client.failNext = KubeFixtures.apiError(403, "Forbidden")
         val unknown = ObserveKinds(sessions)(cluster, NamespaceScope.Named("team-b")).first { it is KindsState.Ready } as KindsState.Ready
         assertEquals(emptyList(), unknown.restricted)
         assertTrue(!unknown.rulesKnown)
+    }
+
+    @Test
+    fun aRulesReviewKeepsWhatMyAccessLists() = runTest {
+        val client = ReviewingClient(FakeKubeClient()) {
+            KubeObject(
+                json(
+                    """
+                    {"kind":"SelfSubjectRulesReview","status":{"incomplete":true,
+                      "evaluationError":"webhook authorizer does not support user rule resolution",
+                      "resourceRules":[{"verbs":["get"],"apiGroups":[""],"resources":["configmaps"],"resourceNames":["app-config"]}],
+                      "nonResourceRules":[{"verbs":["get"],"nonResourceURLs":["/healthz","/version"]}]}}
+                    """,
+                ),
+            )
+        }
+        val rules = session(client).access.rules("shop")
+        assertEquals(
+            AccessRules(
+                rules = listOf(ResourceRule(setOf("get"), setOf(""), setOf("configmaps"), setOf("app-config"))),
+                incomplete = true,
+                nonResourceRules = listOf(NonResourceRule(setOf("get"), setOf("/healthz", "/version"))),
+                evaluationError = "webhook authorizer does not support user rule resolution",
+            ),
+            rules,
+        )
+        val listed = AccessListing.of(rules).map { "${it.resource}|${it.nonResourceUrl.orEmpty()}" }
+        assertEquals(listOf("|/healthz", "|/version", "configmaps|"), listed)
     }
 
     @Test
@@ -215,9 +249,37 @@ class ClusterPortsTest {
         val client = ReviewingClient(FakeKubeClient()) {
             KubeObject(json("""{"status":{"userInfo":{"username":"alice","groups":["ops","system:authenticated"]}}}"""))
         }
-        assertEquals(AccessIdentity("user:alice;groups:ops,system:authenticated"), session(client).access.identity())
+        val access = session(client).access
+        assertEquals(AccessIdentity("user:alice;groups:ops,system:authenticated"), access.identity())
+        assertEquals(AccessSubject("alice", listOf("ops", "system:authenticated")), access.subject())
+        assertEquals(1, client.reviews.size, "one SelfSubjectReview answers both")
         val failing = ReviewingClient(FakeKubeClient()) { throw KubeFixtures.apiError(404, "NotFound") }
         assertEquals(AccessIdentity("session:lab"), session(failing).access.identity())
+        assertEquals(null, session(failing).access.subject())
+    }
+
+    /** One timeout must not leave My Access without a subject until the next lock: only a definite answer is kept. */
+    @Test
+    fun aSelfSubjectReviewThatFailedIsAskedAgainAndADefiniteNoIsKept() = runTest {
+        var reachable = false
+        val client = ReviewingClient(FakeKubeClient()) {
+            if (!reachable) throw KubeFixtures.unreachable()
+            KubeObject(json("""{"status":{"userInfo":{"username":"alice","groups":["ops"]}}}"""))
+        }
+        val access = session(client).access
+        assertEquals(null, access.subject())
+        assertEquals(AccessIdentity("session:lab"), access.identity())
+        reachable = true
+        assertEquals(AccessSubject("alice", listOf("ops")), access.subject())
+        assertEquals(AccessIdentity("user:alice;groups:ops"), access.identity())
+
+        for (status in listOf(403 to "Forbidden", 404 to "NotFound")) {
+            val refusing = ReviewingClient(FakeKubeClient()) { throw KubeFixtures.apiError(status.first, status.second) }
+            val refused = session(refusing).access
+            assertEquals(null, refused.subject())
+            assertEquals(null, refused.subject())
+            assertEquals(1, refusing.reviews.size, "${status.first} is the server's answer and is not asked again")
+        }
     }
 
     @Test

@@ -12,8 +12,6 @@ import io.github.johnnycube.pock8s.domain.model.ResourceType
 import io.github.johnnycube.pock8s.domain.model.RowKey
 import io.github.johnnycube.pock8s.domain.model.Selectors
 import io.github.johnnycube.pock8s.domain.model.TableColumn
-import io.github.johnnycube.pock8s.domain.rbac.AccessCache
-import io.github.johnnycube.pock8s.domain.rbac.CheckAccess
 import io.github.johnnycube.pock8s.domain.status.HealthState
 import io.github.johnnycube.pock8s.domain.status.HealthVerdict
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterRepository
@@ -22,6 +20,7 @@ import io.github.johnnycube.pock8s.domain.testing.FakeLocalNetworkAccess
 import io.github.johnnycube.pock8s.domain.testing.FakeNavigationStateStore
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.TestTime
+import io.github.johnnycube.pock8s.domain.usecase.access.CheckAccess
 import io.github.johnnycube.pock8s.domain.usecase.browse.ObserveListPrefs
 import io.github.johnnycube.pock8s.domain.usecase.browse.ResolveDrill
 import io.github.johnnycube.pock8s.domain.usecase.browse.SaveListPrefs
@@ -78,7 +77,10 @@ class ListHarness(val time: TestTime = TestTime()) {
     val navigator: RecordingNavigator = RecordingNavigator()
     val localNetwork: FakeLocalNetworkAccess = FakeLocalNetworkAccess()
     val clusters: FakeClusterRepository = FakeClusterRepository(listOf(Fixtures.cluster(id = "lab")))
-    val access: ActionAccess = CheckAccess(AccessCache(session.access, time)).let { check -> ActionAccess { ns, q -> check(ns, q) } }
+    private val checkAccess = CheckAccess(sessions)
+
+    /** What the list asks by default, for a test that wraps it. */
+    val access: ActionAccess = ActionAccess { ns, q -> checkAccess(cluster, ns, q) }
 
     fun table(kind: GroupKind, scope: NamespaceScope = shop, selectors: Selectors = Selectors.None): MutableStateFlow<ListState> =
         session.resources.table(kind, scope, selectors)
@@ -90,7 +92,7 @@ class ListHarness(val time: TestTime = TestTime()) {
         args: ResourceListArgs = ResourceListArgs(cluster, kind, scope),
         ages: Flow<Instant> = flowOf(time.now()),
         viewModelScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
-        access: ActionAccess = this.access,
+        access: ActionAccess? = null,
     ): ResourceListViewModel = ResourceListUseCases(
         observeResourceList = ObserveResourceList(sessions, time),
         observeListPrefs = ObserveListPrefs(store),
@@ -98,15 +100,15 @@ class ListHarness(val time: TestTime = TestTime()) {
         resolveDrill = ResolveDrill(sessions),
         switchNamespace = SwitchNamespace(store),
         requestLocalNetworkAccess = RequestLocalNetworkAccess(localNetwork, sessions, clusters),
-    ).viewModel(
-        args = args,
-        navigator = navigator,
-        access = access,
-        clock = time,
-        ages = ages,
-        computation = computation,
-        scope = viewModelScope,
-    )
+        checkAccess = checkAccess,
+    ).let { useCases ->
+        // Without an answer of its own the list asks the session's permission cache, as the app does.
+        if (access == null) {
+            useCases.viewModel(args, navigator, clock = time, ages = ages, computation = computation, scope = viewModelScope)
+        } else {
+            useCases.viewModel(args, navigator, access, time, ages, computation, viewModelScope)
+        }
+    }
 
     companion object {
         val shop: NamespaceScope.Named = NamespaceScope.Named("shop")

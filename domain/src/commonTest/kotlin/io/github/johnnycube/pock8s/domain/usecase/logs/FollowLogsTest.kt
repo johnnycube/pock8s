@@ -23,6 +23,7 @@ import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.ObjectState
 import io.github.johnnycube.pock8s.domain.model.Selectors
 import io.github.johnnycube.pock8s.domain.rbac.AccessQuery
+import io.github.johnnycube.pock8s.domain.rbac.AccessSubject
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterSessions
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.LogFixtures
@@ -301,13 +302,22 @@ class FollowLogsTest {
     @Test
     fun forbiddenStopsTheSourceAndShowsThePermission() = runTest {
         val logs = follow(LogTarget.Container(podA, "api"))
+        val invalidations = session.accessCache.invalidations.value
+        val ada = AccessSubject("ada@example.com", listOf("platform", "system:authenticated"))
+        session.access.subject = ada
         val forbidden = LogFailure.Forbidden(KubeFailure.Forbidden(LogFailure.LOG_ACCESS, "shop"))
         port.latest(source("api-a")).fail(forbidden)
         advanceTimeBy(1.minutes)
 
-        assertEquals(LogSourceState.Failed(forbidden), logs.status(source("api-a")).state)
+        // The port does not know who the credential is; the use case says whom the log was denied to.
+        val identified = LogFailure.Forbidden(forbidden.failure.copy(subject = ada))
+        assertEquals(LogSourceState.Failed(identified), logs.status(source("api-a")).state)
         assertEquals(1, port.connections(source("api-a")).size)
-        assertEquals("kubectl auth can-i get pods --subresource=log -n shop", forbidden.failure.query.asKubectl("shop"))
+        assertEquals(invalidations + 1, session.accessCache.invalidations.value, "a denied log makes the next check ask the server")
+        assertEquals(
+            "kubectl auth can-i get pods --subresource=log -n shop --as=ada@example.com --as-group=platform",
+            identified.failure.query.asKubectl("shop", identified.failure.subject),
+        )
     }
 
     @Test

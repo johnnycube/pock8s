@@ -12,6 +12,7 @@ import io.github.johnnycube.pock8s.domain.model.LogSince
 import io.github.johnnycube.pock8s.domain.model.LogTarget
 import io.github.johnnycube.pock8s.domain.model.ServerOrigin
 import io.github.johnnycube.pock8s.domain.model.ServerScheme
+import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.feature.logs.LogsHarness.Companion.at
 import io.github.johnnycube.pock8s.feature.logs.LogsHarness.Companion.source
 import io.github.johnnycube.pock8s.navigation.Route
@@ -309,12 +310,19 @@ class LogsViewModelTest {
 
     @Test
     fun forbiddenShowsThePermissionAndRetryReconnects() = runTest(dispatcher) {
+        harness.session.access.subject = Fixtures.ada
         val viewModel = logs()
         val denied = KubeFailure.Forbidden(LogFailure.LOG_ACCESS, "shop")
         port.latest(source()).fail(LogFailure.Forbidden(denied))
         settle()
         assertEquals(LogsContent.FORBIDDEN, viewModel.state.value.content)
-        assertEquals(LogFailure.Forbidden(denied), viewModel.state.value.failure)
+        // The port does not know who the credential is; the state names the subject for the admin's command.
+        val identified = denied.copy(subject = Fixtures.ada)
+        assertEquals(LogFailure.Forbidden(identified), viewModel.state.value.failure)
+        assertEquals(
+            "kubectl auth can-i get pods --subresource=log -n shop --as=ada@example.com --as-group=platform",
+            identified.query.asKubectl(identified.namespace, identified.subject),
+        )
 
         viewModel.onIntent(LogsIntent.Retry)
         settle()

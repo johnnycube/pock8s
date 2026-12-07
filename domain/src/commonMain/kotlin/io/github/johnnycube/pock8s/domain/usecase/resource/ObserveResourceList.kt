@@ -1,6 +1,7 @@
 package io.github.johnnycube.pock8s.domain.usecase.resource
 
 import dev.zacsweers.metro.Inject
+import io.github.johnnycube.pock8s.domain.guard.ActionVerb
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.DiscoveryState
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
@@ -11,7 +12,10 @@ import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.model.ResourceTable
 import io.github.johnnycube.pock8s.domain.model.ResourceType
 import io.github.johnnycube.pock8s.domain.port.ClusterSessions
+import io.github.johnnycube.pock8s.domain.rbac.ActionPermissions
 import io.github.johnnycube.pock8s.domain.usecase.flowIn
+import io.github.johnnycube.pock8s.domain.usecase.forgettingAccessOnDenial
+import io.github.johnnycube.pock8s.domain.usecase.forgettingDenialOnSuccess
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -46,13 +50,18 @@ class ObserveResourceList(
                     when (resolved) {
                         null -> flowOf(ListState.Syncing())
                         is Outcome.Failure -> flowOf(ListState.Failed(resolved.failure))
-                        is Outcome.Success -> session.resources.watchTable(
-                            resolved.value,
-                            NamespaceScope.effective(resolved.value, query.scope),
-                            query.selectors,
-                        )
+                        is Outcome.Success -> {
+                            val type = resolved.value
+                            val scope = NamespaceScope.effective(type, query.scope)
+                            session.resources.watchTable(type, scope, query.selectors).forgettingDenialOnSuccess(
+                                session,
+                                (scope as? NamespaceScope.Named)?.name,
+                                ActionPermissions.of(ActionVerb.LIST, type),
+                            )
+                        }
                     }
                 }
+                .forgettingAccessOnDenial(session, { (it as? ListState.Forbidden)?.failure }, ListState::Forbidden)
         }.keepLastGood(query.ownerUid)
 
     private fun resolve(discovery: DiscoveryState, query: ListQuery): Outcome<ResourceType>? = when (discovery) {

@@ -16,6 +16,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlin.coroutines.CoroutineContext
 import kotlin.time.Clock
+import kotlin.time.TimeSource
 
 /**
  * The app's entry into the gateway: the ports `data-kube` implements, over one set of HTTP engines and one OIDC
@@ -32,6 +33,8 @@ class KubeGateway internal constructor(
     receivers: RedirectReceiverFactory,
     clock: Clock,
     context: CoroutineContext,
+    /** Monotonic time for the permission cache of every session. */
+    timeSource: TimeSource.WithComparableMarks = TimeSource.Monotonic,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + context)
     private val connections = Connections(engines)
@@ -48,7 +51,7 @@ class KubeGateway internal constructor(
     )
 
     val sessionFactory: ClusterSessionFactory =
-        KubeClusterSessionFactory(connections, ports.vault, identities, oidc.credentials, ports.cache, clock, context)
+        KubeClusterSessionFactory(connections, ports.vault, identities, oidc.credentials, ports.cache, clock, context, timeSource)
 
     val connectionProbe: ConnectionProbe = KubeConnectionProbe(connections)
 

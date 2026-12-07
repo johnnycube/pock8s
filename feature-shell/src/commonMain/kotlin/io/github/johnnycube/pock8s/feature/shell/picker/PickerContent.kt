@@ -43,8 +43,11 @@ data class PickerRow(
     val selected: Boolean = false,
     /** Null when the row has no star (clusters, the "all namespaces" row). */
     val favourite: Boolean? = null,
-    /** False for kinds the user may not list: visible, never hidden (CONTRIBUTING.md). */
-    val enabled: Boolean = true,
+    /**
+     * A kind the user may not list, as far as the app knows: visible, never hidden (CONTRIBUTING.md), with a lock. It still
+     * opens: what the app knows is up to a minute old, and the list shows what the server says now.
+     */
+    val restricted: Boolean = false,
     val cluster: ClusterBadge? = null,
 )
 
@@ -77,10 +80,15 @@ data class PickerContent(
     val notice: PickerNotice? = null,
     /** Namespace picker: a typed, valid name not in the list can be used. */
     val manualEntry: Boolean = false,
-    /** Kinds the user may not list. Behind a counter row (CONTRIBUTING.md: nothing is hidden silently). */
+    /** Kinds the user may not list, as far as the app knows. Behind a counter row (CONTRIBUTING.md: nothing is hidden silently). */
     val restricted: List<PickerRow> = emptyList(),
     /** API groups whose discovery failed; their kinds are missing and the picker says so. */
     val failedGroups: List<String> = emptyList(),
+    /**
+     * The namespace the "My access" row opens My Access for; null hides the row (the cluster picker, no cluster).
+     * A name from the cluster or the kubeconfig, so drawn as untrusted text.
+     */
+    val accessNamespace: String? = null,
 ) {
     val rows: List<PickerRow> get() = sections.flatMap { it.rows }
 }
@@ -146,14 +154,14 @@ internal object PickerContents {
         is KindsState.Ready -> {
             val favourites = history.favourites.toSet()
             val byName = state.listable.associateBy { it.groupKind.toString() }
-            fun row(type: ResourceType, enabled: Boolean = true) = PickerRow(
+            fun row(type: ResourceType, restricted: Boolean = false) = PickerRow(
                 value = PickerValue.Kind(type.groupKind),
                 label = type.plural,
                 shortNames = type.shortNames.joinToString(" ").ifEmpty { null },
                 detail = ShellBadges.groupLabel(type).ifEmpty { null },
                 selected = type.groupKind == current,
-                favourite = if (enabled) type.groupKind.toString() in favourites else null,
-                enabled = enabled,
+                favourite = if (restricted) null else type.groupKind.toString() in favourites,
+                restricted = restricted,
             )
             fun rows(names: List<String>) = names.mapNotNull(byName::get).map { row(it) }
             val previousRow = previous?.let { kind -> state.listable.firstOrNull { it.groupKind == kind } }?.let { row(it) }
@@ -168,7 +176,7 @@ internal object PickerContents {
                     PickerSection(SectionKind.ALL, state.listable.sortedWith(kindOrder).map { row(it) }),
                 ),
                 notice = if (state.rulesKnown) null else PickerNotice.KINDS_RULES_UNKNOWN,
-                restricted = state.restricted.sortedWith(kindOrder).map { row(it, enabled = false) },
+                restricted = state.restricted.sortedWith(kindOrder).map { row(it, restricted = true) },
                 failedGroups = state.catalog.failedGroups.sorted(),
             )
         }

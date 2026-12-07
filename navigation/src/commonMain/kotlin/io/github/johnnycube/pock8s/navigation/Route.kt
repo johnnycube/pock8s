@@ -109,6 +109,14 @@ sealed interface Route {
     @SerialName("cluster-login")
     data class ClusterLogin(override val cluster: ClusterId) : ClusterRoute
 
+    /**
+     * My Access: what the cluster's credential may do in [namespace], as `kubectl auth can-i --list` prints it. One
+     * namespace by name, because a rules review describes exactly one.
+     */
+    @Serializable
+    @SerialName("access")
+    data class Access(override val cluster: ClusterId, val namespace: String) : ClusterRoute
+
     companion object {
         fun from(target: NavTarget): Route = when (target) {
             NavTarget.Home -> Home
@@ -121,6 +129,7 @@ sealed interface Route {
             is NavTarget.Detail -> Detail(target.cluster, target.ref, target.tab)
             is NavTarget.Events -> Events(target.cluster, target.scope)
             is NavTarget.Logs -> Logs(target.cluster, target.target, target.options)
+            is NavTarget.Access -> Access(target.cluster, target.namespace)
         }
 
         /**

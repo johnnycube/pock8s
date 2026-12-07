@@ -14,11 +14,12 @@ import io.github.johnnycube.pock8s.domain.rbac.AccessQuery
 import kotlin.coroutines.cancellation.CancellationException
 
 /**
- * A [KubeFailure] travelling as an exception: thrown by [io.github.johnnycube.pock8s.domain.rbac.AccessReviewPort],
- * whose contract is to throw, and by the session's lazy client when a credential cannot be loaded. The message is the
- * failure's own text, which never carries secrets.
+ * The domain's exception for a [KubeFailure], under the name this module has always used: thrown by
+ * [io.github.johnnycube.pock8s.domain.rbac.AccessReviewPort], whose contract is to throw, and by the session's lazy
+ * client when a credential cannot be loaded. It lives in the domain so `AccessCache` can keep the reason of a failed
+ * review.
  */
-class KubeFailureException(val failure: KubeFailure) : Exception(failure.toString())
+typealias KubeFailureException = io.github.johnnycube.pock8s.domain.model.KubeFailureException
 
 /**
  * What a request was about. A 403 becomes "needs list on deployments.apps in namespace shop" only if the mapping knows

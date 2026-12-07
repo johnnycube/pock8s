@@ -1,7 +1,10 @@
 package io.github.johnnycube.pock8s.feature.palette
 
 import io.github.johnnycube.pock8s.domain.model.ClusterConfig
+import io.github.johnnycube.pock8s.domain.model.ContextChange
+import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.KindCatalog
+import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.model.NavTarget
 import io.github.johnnycube.pock8s.domain.model.PickerHistory
 import io.github.johnnycube.pock8s.domain.model.ResourceRow
@@ -28,6 +31,19 @@ internal object PaletteRows {
     const val MAX_HISTORY = 5
 
     /**
+     * The kinds RBAC denies listing in [namespace] of the active cluster, as the kind picker's counter row has them.
+     * A line that goes to another namespace or cluster is not judged by them: only that scope's own review could.
+     */
+    data class Restricted(val kinds: Set<GroupKind>, val namespace: NamespaceScope?) {
+        fun covers(kind: GroupKind, change: ContextChange? = null): Boolean =
+            kind in kinds && change?.cluster == null && (change?.namespace == null || change.namespace == namespace)
+
+        companion object {
+            val None = Restricted(emptySet(), null)
+        }
+    }
+
+    /**
      * [input] is the line as typed; [command] is what the top row runs, the typed line or the same line with the best
      * listed match filled in, and [resolution] is the resolver's answer for [command].
      */
@@ -40,18 +56,20 @@ internal object PaletteRows {
         clusters: List<ClusterConfig>,
         history: PickerHistory,
         objects: List<ResourceRow>,
+        restricted: Restricted = Restricted.None,
     ): List<PaletteRow> {
         val line = input.trim()
         val run = command.trim()
         val pins = history.favourites
         // A lone `@` or a `-` on its way to `-A` is not a mistake yet: its suggestions lead on, not a "not a command" row.
-        val preview = preview(run, resolution, catalog, clusters)?.takeUnless { it is Preview.Invalid && unfinished(suggestions) }
+        val preview = preview(run, resolution, catalog, clusters, restricted)
+            ?.takeUnless { it is Preview.Invalid && unfinished(suggestions) }
         val top = preview?.let { PaletteRow.Command(run, it, pinned = run in pins) }
         val choices = (resolution as? PaletteResolution.ChooseKind)?.let { choose ->
             val first = PaletteSlots.tokens(input).firstOrNull() ?: return@let emptyList()
             choose.choices.map { PaletteRow.Choice(it, PaletteSlots.replace(input, first, it)) }
         }.orEmpty()
-        val completions = suggestions.items.map(::row)
+        val completions = suggestions.items.map { row(it, restricted) }
         val search = (preview as? Preview.Search)?.text
         val objectRows = search?.let { text ->
             objects.filter { it.ref.name.contains(text, ignoreCase = true) }.take(MAX_OBJECTS).map {
@@ -76,7 +94,7 @@ internal object PaletteRows {
         }
     }
 
-    private fun row(suggestion: PaletteSuggestion): PaletteRow = when (suggestion) {
+    private fun row(suggestion: PaletteSuggestion, restricted: Restricted): PaletteRow = when (suggestion) {
         is PaletteSuggestion.Kind -> PaletteRow.Kind(
             kind = suggestion.type.groupKind,
             plural = suggestion.type.plural,
@@ -85,6 +103,7 @@ internal object PaletteRows {
             match = suggestion.match,
             edit = suggestion.edit,
             ghost = suggestion.ghost,
+            restricted = restricted.covers(suggestion.type.groupKind),
         )
         is PaletteSuggestion.Namespace ->
             PaletteRow.Namespace(suggestion.name, suggestion.match, suggestion.current, suggestion.edit, suggestion.ghost)
@@ -101,7 +120,13 @@ internal object PaletteRows {
         is PaletteSuggestion.Grammar -> PaletteRow.Grammar(suggestion.part, suggestion.edit)
     }
 
-    fun preview(line: String, resolution: PaletteResolution, catalog: KindCatalog?, clusters: List<ClusterConfig>): Preview? =
+    fun preview(
+        line: String,
+        resolution: PaletteResolution,
+        catalog: KindCatalog?,
+        clusters: List<ClusterConfig>,
+        restricted: Restricted = Restricted.None,
+    ): Preview? =
         when (resolution) {
             PaletteResolution.Empty -> null
             is PaletteResolution.ChangeContext -> {
@@ -115,6 +140,7 @@ internal object PaletteRows {
                         namespace = change.namespace,
                         cluster = cluster,
                         filter = resolution.filter,
+                        restricted = restricted.covers(kind, change),
                     )
                     cluster != null -> Preview.SwitchCluster(cluster)
                     change.namespace != null -> Preview.SwitchNamespace(change.namespace!!)
@@ -130,10 +156,12 @@ internal object PaletteRows {
                 NavTarget.ImportCluster -> Preview.Open(Destination.ADD_CLUSTER)
                 is NavTarget.Detail -> Preview.OpenDetail(target.ref)
                 is NavTarget.Logs -> Preview.OpenLogs(target.target.ref)
+                is NavTarget.Access -> Preview.Open(Destination.ACCESS)
                 else -> Preview.Invalid(line)
             }
             is PaletteResolution.Search -> Preview.Search(resolution.text)
             is PaletteResolution.NotAvailable -> Preview.NotAvailable(firstWord(line), resolution.reason)
+            is PaletteResolution.Denied -> Preview.Denied(firstWord(line), resolution.missing)
             is PaletteResolution.ChooseKind -> Preview.Choose(resolution.word)
             is PaletteResolution.Invalid -> Preview.Invalid(line)
         }

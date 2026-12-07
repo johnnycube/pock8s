@@ -53,6 +53,8 @@ import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * The command palette (spec, "Command palette"). Each keystroke resolves the line with the domain's
@@ -86,15 +88,25 @@ class PaletteViewModel(
     private val sharing = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS)
     private val browse: Flow<BrowseContext?> = useCases.observeBrowseContext().shareIn(scope, sharing, replay = 1)
 
-    private val catalog: Flow<KindCatalog?> = browse
+    /** The kinds of the active cluster with the namespace their RBAC split was made for. */
+    private val kinds: Flow<Pair<NamespaceScope, KindsState.Ready>?> = browse
         .map { context -> context?.let { it.cluster.id to it.namespace } }
         .distinctUntilChanged()
         .flatMapLatest { key ->
-            key?.let { (cluster, namespace) -> useCases.observeKinds(cluster, namespace).map { (it as? KindsState.Ready)?.catalog } }
-                ?: flowOf(null)
+            key?.let { (cluster, namespace) ->
+                useCases.observeKinds(cluster, namespace).map { state -> (state as? KindsState.Ready)?.let { namespace to it } }
+            } ?: flowOf(null)
         }
         .onStart { emit(null) }
         .shareIn(scope, sharing, replay = 1)
+
+    private val catalog: Flow<KindCatalog?> = kinds.map { it?.second?.catalog }.distinctUntilChanged()
+
+    /** What the kind picker keeps behind its counter row; the palette finds these kinds and labels them. */
+    private val restricted: Flow<PaletteRows.Restricted> = kinds.map { known ->
+        known?.let { (namespace, ready) -> PaletteRows.Restricted(ready.restricted.map { it.groupKind }.toSet(), namespace) }
+            ?: PaletteRows.Restricted.None
+    }.distinctUntilChanged()
 
     private val history: Flow<PickerHistory> = browse.map { it?.cluster?.id }.distinctUntilChanged().flatMapLatest { cluster ->
         cluster?.let { useCases.observeHistory(it, HistoryType.COMMAND) } ?: flowOf(PickerHistory())
@@ -116,8 +128,13 @@ class PaletteViewModel(
     /** The line, its suggestions and what the top row would do. Suggestions made for an older line are not used. */
     private val current: Flow<Current> = combine(line, context, suggestions) { line, context, suggestions ->
         val fresh = suggestions.takeIf { it.input == line.text && it.caret == line.caret } ?: PaletteSuggestions(line.text, line.caret)
-        val command = fresh.topHit ?: line.text
-        Current(line, context, fresh, command, useCases.resolve(command, context))
+        Current(line, context, fresh, fresh.topHit ?: line.text, PaletteResolution.Empty)
+    }.transformLatest { typed ->
+        // What the line does shows at once. A verb is then checked against the user's permissions, which may have to
+        // ask the cluster; a denial replaces the preview when it arrives, and typing on never waits for it.
+        emit(typed.copy(resolution = useCases.resolve(typed.command, typed.context)))
+        val checked = useCases.checkVerb(typed.command, typed.context)
+        if (checked !== typed.context) emit(typed.copy(context = checked, resolution = useCases.resolve(typed.command, checked)))
     }.shareIn(scope, sharing, replay = 1)
 
     /** The loading notice waits, so a list that arrives quickly never flashes it. */
@@ -142,7 +159,8 @@ class PaletteViewModel(
         target?.let { (cluster, query) -> useCases.observeResourceList(cluster, query).map(::rowsOf) } ?: flowOf(emptyList())
     }.onStart { emit(emptyList()) }
 
-    val state: StateFlow<PaletteState> = combine(current, history, objects, notice) { current, history, objects, notice ->
+    val state: StateFlow<PaletteState> = combine(current, history, objects, notice, restricted) {
+            current, history, objects, notice, restricted ->
         val context = current.context
         PaletteState(
             input = current.line.text,
@@ -156,6 +174,7 @@ class PaletteViewModel(
                 context.clusters,
                 history,
                 objects,
+                restricted,
             ),
             kindsKnown = context.catalog != null,
             accept = current.suggestions.accept,
@@ -224,7 +243,10 @@ class PaletteViewModel(
 
     /** Resolves [line] again at the moment it runs: the rows on screen may be one keystroke old. */
     private suspend fun runLine(line: String) {
-        val context = context.first()
+        val known = context.first()
+        // Enter does not wait for a slow permission review: after a short while the answer counts as unknown, the line
+        // runs and the server decides.
+        val context = withTimeoutOrNull(VERB_CHECK_TIMEOUT) { useCases.checkVerb(line, known) } ?: known
         val cluster = context.browse?.cluster?.id
         val done = when (val resolution = useCases.resolve(line, context)) {
             is PaletteResolution.ChangeContext -> apply(resolution.change, resolution.filter)
@@ -243,6 +265,7 @@ class PaletteViewModel(
             // These explain themselves in the preview; nothing runs.
             PaletteResolution.Empty,
             is PaletteResolution.NotAvailable,
+            is PaletteResolution.Denied,
             is PaletteResolution.Invalid,
             is PaletteResolution.ChooseKind,
             -> false
@@ -278,8 +301,19 @@ class PaletteViewModel(
 
     private fun navigate(target: NavTarget): Boolean {
         val route = Route.from(target)
-        // The detail and the log of the object on screen are one level deeper; Back returns to it.
-        if (target is NavTarget.Detail || target is NavTarget.Logs) navigator.drill(route) else navigator.navigate(route)
+        when (target) {
+            // The detail and the log of the object on screen are one level deeper; Back returns to it.
+            is NavTarget.Detail, is NavTarget.Logs -> navigator.drill(route)
+            // My Access opens above what is shown, as from the pickers; a second one replaces the first.
+            is NavTarget.Access -> {
+                val top = navigator.stack.value.top
+                if (top != route) {
+                    if (top is Route.Access) navigator.back()
+                    navigator.drill(route)
+                }
+            }
+            else -> navigator.navigate(route)
+        }
         return true
     }
 
@@ -312,7 +346,7 @@ class PaletteViewModel(
 
     private data class Line(val text: String, val caret: Int)
 
-    private class Current(
+    private data class Current(
         val line: Line,
         val context: PaletteContext,
         val suggestions: PaletteSuggestions,
@@ -324,6 +358,9 @@ class PaletteViewModel(
     companion object {
         /** How long the namespace list may take before the palette says it is loading. */
         const val LOADING_NOTICE_DELAY_MILLIS: Long = 400L
+
+        /** How long Enter waits for the permission of a verb. Long enough for a review on a slow link, short for a tap. */
+        val VERB_CHECK_TIMEOUT = 2.seconds
 
         private const val STOP_TIMEOUT_MILLIS = 5_000L
         private const val MIN_SEARCH = 2

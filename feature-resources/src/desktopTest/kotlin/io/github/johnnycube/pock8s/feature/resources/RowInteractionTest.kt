@@ -20,7 +20,11 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.rightClick
+import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
+import io.github.johnnycube.pock8s.domain.rbac.AccessQuery
+import io.github.johnnycube.pock8s.domain.rbac.AccessSubject
+import io.github.johnnycube.pock8s.ui.failure.kubectl
 import io.github.johnnycube.pock8s.ui.testing.Themed
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -146,4 +150,60 @@ class RowInteractionTest {
 
     private fun androidx.compose.ui.test.ComposeUiTest.onAllNodesWithTagCount(tag: String): Int =
         onAllNodes(androidx.compose.ui.test.hasTestTag(tag)).fetchSemanticsNodes().size
+
+    /**
+     * A name is the cluster's text and the copied command is pasted into a shell. The API server accepts Role names
+     * such as these (seen on k3s v1.37), so a command is offered only when every word is plain.
+     */
+    @Test
+    fun aNameThatIsNotPlainGetsNoKubectlCommandToCopy() = uiTest(compactLight) {
+        val base = ListFixtures.withSheet()
+        var state by mutableStateOf(base)
+        setContent { Themed(compactLight) { ResourceListScreen(state, onIntent = {}) } }
+        onNodeWithText("Copy kubectl command").assertExists()
+
+        val hostile = listOf(
+            "x;id", "a b $(id) `id`", "q'uote", "-rf", "--server=https:evil.example", "line\nbreak", "ctrl\u0003c", "caf\u00e9", "",
+        )
+        for (name in hostile) {
+            val sheet = base.sheet!!
+            state = base.copy(sheet = sheet.copy(row = sheet.row.copy(ref = sheet.row.ref.copy(name = name))))
+            waitForIdle()
+            onNodeWithText("Copy name").assertExists()
+            // Nothing is hidden silently: the item stays where it is, disabled, and says why.
+            onNodeWithText("Copy kubectl command").assertIsNotEnabled()
+            onNodeWithText(NOT_SAFE).assertExists()
+        }
+        val sheet = base.sheet!!
+        state = base.copy(sheet = sheet.copy(row = sheet.row.copy(ref = sheet.row.ref.copy(namespace = "shop; id"))))
+        waitForIdle()
+        onNodeWithText("Copy kubectl command").assertIsNotEnabled()
+        onNodeWithText(NOT_SAFE).assertExists()
+    }
+
+    /**
+     * Copy copies all of the command, so the screen shows all of it: a user named by e-mail with several groups in a
+     * long namespace makes a line of some hundred characters, and what is pasted into a shell must be readable first.
+     */
+    @Test
+    fun aForbiddenListShowsTheWholeCommandItCopies() = uiTest(compactLight) {
+        val subject = AccessSubject(
+            "ada.lovelace@platform-engineering.example.com",
+            (1..8).map { "oidc:platform-engineering-team-$it" } + "system:authenticated",
+        )
+        val query = AccessQuery("list", "postgresql.cnpg.platform-engineering.example.com", "scheduledbackups")
+        val failure = KubeFailure.Forbidden(query, "payments-processing-production-eu-central-1", subject)
+        val command = failure.kubectl()!!
+        assertTrue(command.length > 256, "longer than what a name is cut at")
+        setContent {
+            Themed(compactLight) {
+                ResourceListScreen(ListFixtures.forbidden().copy(phase = ListPhase.Forbidden(failure)), onIntent = {})
+            }
+        }
+        onNodeWithText(command).assertExists()
+    }
+
+    private companion object {
+        const val NOT_SAFE = "Not offered: a name in it is not safe to paste into a shell"
+    }
 }

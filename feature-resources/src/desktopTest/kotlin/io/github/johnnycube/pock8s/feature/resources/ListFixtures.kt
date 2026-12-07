@@ -14,7 +14,12 @@ import io.github.johnnycube.pock8s.domain.model.ListPrefs
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.model.ResourceTable
 import io.github.johnnycube.pock8s.domain.model.RowView
+import io.github.johnnycube.pock8s.domain.rbac.AccessAnswer
+import io.github.johnnycube.pock8s.domain.rbac.AccessQuery
+import io.github.johnnycube.pock8s.domain.rbac.ActionPermissions
+import io.github.johnnycube.pock8s.domain.rbac.MissingPermission
 import io.github.johnnycube.pock8s.domain.status.HealthState
+import io.github.johnnycube.pock8s.domain.testing.AccessRole
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import kotlin.time.Duration.Companion.minutes
@@ -71,7 +76,7 @@ object ListFixtures {
         kindLabel = "secrets",
         scope = NamespaceScope.Named("shop"),
         phase = ListPhase.Forbidden(
-            KubeFailure.Forbidden(io.github.johnnycube.pock8s.domain.rbac.AccessQuery("list", "", "secrets"), "shop"),
+            KubeFailure.Forbidden(AccessQuery("list", "", "secrets"), "shop", Fixtures.ada),
         ),
         now = now,
     )
@@ -88,12 +93,32 @@ object ListFixtures {
                 WriteActionModel(WriteVerb.EDIT),
                 WriteActionModel(
                     WriteVerb.DELETE,
-                    "needs delete on deployments.apps in namespace shop",
-                    "kubectl auth can-i delete deployments.apps -n shop",
+                    MissingPermission(AccessQuery("delete", "apps", "deployments", name = "api"), "shop", Fixtures.ada),
                 ),
             ),
         ),
     )
+
+    /**
+     * The sheet of a deployment as one of the three test roles gets it (backlog M4-3): the same table of permissions
+     * and the same rules the ViewModel asks, which `theSheetOfTheThreeRolesDisablesWhatEachMayNotDo` holds it to.
+     */
+    fun withSheetOf(role: AccessRole, state: ResourceListState = deployments()): ResourceListState {
+        val row = state.rows.first()
+        // As the permission cache answers: the denial says whom it was made to, for the command an admin pastes.
+        fun missing(query: AccessQuery) =
+            (role.rules.check(query, row.ref.namespace) as? AccessAnswer.Denied)?.missing?.copy(subject = role.subject)
+        return state.copy(
+            sheet = ActionSheetModel(
+                row = state.rows.first(),
+                cluster = "LAB",
+                drill = true,
+                logs = LogsActionModel(missing(ActionPermissions.logs(row.ref))),
+                writes = WriteActions.of(Fixtures.deployments, row.ref.name)
+                    .map { (verb, query) -> WriteActionModel(verb, missing(query)) },
+            ),
+        )
+    }
 
     /** What the app puts in the pane; here a minimal stand-in, because features never depend on each other. */
     val stubDetail: DetailPane = { ref, _ ->

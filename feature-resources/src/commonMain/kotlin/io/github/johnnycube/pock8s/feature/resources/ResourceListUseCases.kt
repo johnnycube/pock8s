@@ -1,5 +1,6 @@
 package io.github.johnnycube.pock8s.feature.resources
 
+import io.github.johnnycube.pock8s.domain.usecase.access.CheckAccess
 import io.github.johnnycube.pock8s.domain.usecase.browse.ObserveListPrefs
 import io.github.johnnycube.pock8s.domain.usecase.browse.ResolveDrill
 import io.github.johnnycube.pock8s.domain.usecase.browse.SaveListPrefs
@@ -27,11 +28,12 @@ class ResourceListUseCases(
     val resolveDrill: ResolveDrill,
     val switchNamespace: SwitchNamespace,
     val requestLocalNetworkAccess: RequestLocalNetworkAccess,
+    val checkAccess: CheckAccess,
 ) {
     fun viewModel(
         args: ResourceListArgs,
         navigator: Navigator,
-        access: ActionAccess = ActionAccess.Unknown,
+        access: ActionAccess = ActionAccess { namespace, query -> checkAccess(args.cluster, namespace, query) },
         clock: Clock = Clock.System,
         ages: Flow<Instant> = ageTicker(clock),
         computation: CoroutineDispatcher = Dispatchers.Default,

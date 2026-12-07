@@ -9,6 +9,9 @@ import io.github.johnnycube.pock8s.domain.model.HistoryType
 import io.github.johnnycube.pock8s.domain.model.LogTarget
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
+import io.github.johnnycube.pock8s.domain.testing.AccessRole
+import io.github.johnnycube.pock8s.domain.testing.AccessRoles
+import io.github.johnnycube.pock8s.domain.testing.actAs
 import io.github.johnnycube.pock8s.feature.shell.picker.PickerValue
 import io.github.johnnycube.pock8s.feature.shell.picker.SectionKind
 import io.github.johnnycube.pock8s.navigation.DrillStack
@@ -69,6 +72,66 @@ class ShellViewModelTest {
         assertNull(viewModel.state.value.picker)
         assertEquals(NamespaceScope.Named("payments"), viewModel.state.value.bar.namespace)
         assertEquals(DrillStack(list(GroupKind.POD, NamespaceScope.Named("payments"))), viewModel.state.value.stack)
+    }
+
+    /** Acceptance M4-3: for each of the three roles the kind picker keeps what RBAC denies behind its counter row. */
+    @Test
+    fun `the kind picker of each role keeps the kinds it may not list behind the counter`() = shellTest { viewModel ->
+        val session = harness.sessions.session(lab)
+        viewModel.onIntent(ShellIntent.OpenPicker(ContextSlot.KIND))
+        suspend fun restricted(role: AccessRole): List<String> {
+            session.actAs(role, "default")
+            session.accessCache.invalidateAll()
+            return assertNotNull(viewModel.state.value.picker).restricted.map { it.label }
+        }
+
+        assertEquals(emptyList(), restricted(AccessRoles.clusterAdmin))
+        assertEquals(listOf("nodes", "secrets", "widgets"), restricted(AccessRoles.namespaceViewer))
+        assertEquals(
+            listOf("events", "namespaces", "nodes", "secrets", "services", "cronjobs", "jobs", "widgets"),
+            restricted(AccessRoles.narrow),
+        )
+        val picker = assertNotNull(viewModel.state.value.picker)
+        assertTrue(picker.restricted.all { it.restricted })
+        assertEquals(listOf("pods", "deployments"), picker.sections.single { it.kind == SectionKind.ALL }.rows.map { it.label })
+    }
+
+    @Test
+    fun `my access opens above what is shown for the active cluster and namespace`() = shellTest { viewModel ->
+        viewModel.onIntent(ShellIntent.SelectNamespace(NamespaceScope.Named("payments")))
+        viewModel.onIntent(ShellIntent.OpenPicker(ContextSlot.NAMESPACE))
+        assertEquals("payments", viewModel.state.value.picker?.accessNamespace)
+
+        viewModel.onIntent(ShellIntent.OpenAccess)
+
+        assertNull(viewModel.state.value.picker)
+        val payments = list(GroupKind.POD, NamespaceScope.Named("payments"))
+        assertEquals(DrillStack(payments).push(Route.Access(lab, "payments")), viewModel.state.value.stack)
+        assertEquals(listOf("access"), viewModel.state.value.bar.crumbs.map { it.label })
+
+        viewModel.onIntent(ShellIntent.OpenAccess)
+        assertEquals(2, viewModel.state.value.stack.routes.size, "a second My Access does not stack on the first")
+
+        viewModel.onIntent(ShellIntent.Back)
+        assertEquals(DrillStack(payments), viewModel.state.value.stack)
+    }
+
+    /** A rules review describes one namespace: all namespaces show the context's, as kubectl does without `-n`. */
+    @Test
+    fun `my access of all namespaces is the namespace of the kubeconfig context`() = shellTest { viewModel ->
+        viewModel.onIntent(ShellIntent.SelectNamespace(NamespaceScope.All))
+        viewModel.onIntent(ShellIntent.OpenPicker(ContextSlot.KIND))
+        assertEquals("default", viewModel.state.value.picker?.accessNamespace)
+
+        viewModel.onIntent(ShellIntent.OpenAccess)
+
+        assertEquals(Route.Access(lab, "default"), viewModel.state.value.stack.top)
+    }
+
+    @Test
+    fun `the cluster picker does not lead to my access`() = shellTest { viewModel ->
+        viewModel.onIntent(ShellIntent.OpenPicker(ContextSlot.CLUSTER))
+        assertNull(assertNotNull(viewModel.state.value.picker).accessNamespace)
     }
 
     @Test

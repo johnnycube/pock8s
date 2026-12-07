@@ -15,6 +15,13 @@ data class BrowseContext(
     val previousNamespace: NamespaceScope? = null,
     val previousKind: GroupKind? = null,
 ) {
+    /**
+     * The namespace My Access shows for this context. A rules review describes one namespace, so "all namespaces"
+     * falls back the way `kubectl auth can-i --list` does without `-n`: the kubeconfig context's namespace, else
+     * `default`.
+     */
+    val accessNamespace: String get() = (namespace as? NamespaceScope.Named)?.name ?: cluster.defaultNamespace ?: "default"
+
     companion object {
         /** Kind shown when a cluster has none remembered: pods, as k9s starts. */
         val DEFAULT_KIND: GroupKind = GroupKind.POD
@@ -178,6 +185,9 @@ sealed interface NavTarget {
     data class Events(val cluster: ClusterId, val scope: NamespaceScope) : NavTarget
 
     data class Logs(val cluster: ClusterId, val target: LogTarget, val options: LogOptions = LogOptions()) : NavTarget
+
+    /** My Access: what the credential may do in [namespace], as `kubectl auth can-i --list` prints it. */
+    data class Access(val cluster: ClusterId, val namespace: String) : NavTarget
 }
 
 /** Values to set on the context dock. Null fields stay as they are. A change replaces the list in place. */

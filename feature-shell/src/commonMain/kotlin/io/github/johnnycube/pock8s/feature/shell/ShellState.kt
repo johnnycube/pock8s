@@ -79,6 +79,12 @@ sealed interface ShellIntent {
      */
     data object OpenLogs : ShellIntent
 
+    /**
+     * My Access of the active cluster and namespace, from the row in the namespace and kind pickers. With all
+     * namespaces chosen it shows the namespace of the kubeconfig context, as `kubectl auth can-i --list` does.
+     */
+    data object OpenAccess : ShellIntent
+
     /** System back, Esc, the back arrow: closes an overlay first, then pops one level, then goes Home. */
     data object Back : ShellIntent
 

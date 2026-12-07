@@ -12,6 +12,7 @@ import kotlinx.coroutines.Dispatchers
 import javax.net.ssl.X509KeyManager
 import kotlin.coroutines.CoroutineContext
 import kotlin.time.Clock
+import kotlin.time.TimeSource
 
 /**
  * A client certificate as JSSE uses it: a key manager that presents one chain and signs with a key that may never leave
@@ -48,6 +49,7 @@ fun KubeGateway.Companion.create(
     clientKeys: ClientKeyManagers,
     clock: Clock = Clock.System,
     context: CoroutineContext = Dispatchers.Default,
+    timeSource: TimeSource.WithComparableMarks = TimeSource.Monotonic,
 ): KubeGateway = KubeGateway(
     engines = KubeEngines.platformDefault(),
     ports = ports,
@@ -55,4 +57,5 @@ fun KubeGateway.Companion.create(
     receivers = LoopbackRedirectReceiver.factory(),
     clock = clock,
     context = context,
+    timeSource = timeSource,
 )

@@ -13,9 +13,12 @@ import io.github.johnnycube.pock8s.domain.model.ObjectState
 import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.rbac.AccessAnswer
 import io.github.johnnycube.pock8s.domain.rbac.AccessQuery
+import io.github.johnnycube.pock8s.domain.rbac.ActionPermissions
 import io.github.johnnycube.pock8s.domain.rbac.MissingPermission
 import io.github.johnnycube.pock8s.domain.status.ConditionView
+import io.github.johnnycube.pock8s.domain.testing.AccessRole
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
+import io.github.johnnycube.pock8s.domain.testing.actAs
 import io.github.johnnycube.pock8s.feature.detail.DetailHarness.Companion.deployment
 import io.github.johnnycube.pock8s.feature.detail.DetailHarness.Companion.deploymentDetail
 import io.github.johnnycube.pock8s.feature.detail.DetailHarness.Companion.pod
@@ -38,10 +41,16 @@ import kotlin.time.Duration.Companion.minutes
 object DetailFixtures {
     /** Deletes on Deployments are denied, so the overview shows a disabled action with its missing permission. */
     private val access = DetailAccess { namespace, query ->
-        if (query.verb == "delete") AccessAnswer.Denied(MissingPermission(query, namespace)) else AccessAnswer.Allowed
+        if (query.verb == "delete") AccessAnswer.Denied(MissingPermission(query, namespace, Fixtures.ada)) else AccessAnswer.Allowed
     }
 
-    fun state(ref: ObjectRef, tab: DetailTab = DetailTab.OVERVIEW, setup: DetailHarness.() -> Unit): DetailState {
+    /** [access] null asks the permission cache of the harness's session, as the app does. */
+    fun state(
+        ref: ObjectRef,
+        tab: DetailTab = DetailTab.OVERVIEW,
+        access: DetailAccess? = this.access,
+        setup: DetailHarness.() -> Unit,
+    ): DetailState {
         val harness = DetailHarness()
         harness.setup()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
@@ -62,6 +71,12 @@ object DetailFixtures {
     }
 
     fun deploymentOverview(): DetailState = state(deployment) {
+        obj(deployment).value = ObjectState.Ready(deploymentDetail)
+    }
+
+    /** A deployment as one of the three test roles sees it (backlog M4-3): the role's rules review answers the actions. */
+    fun deploymentAs(role: AccessRole): DetailState = state(deployment, access = null) {
+        session.actAs(role, "shop")
         obj(deployment).value = ObjectState.Ready(deploymentDetail)
     }
 
@@ -86,9 +101,9 @@ object DetailFixtures {
         obj(pod).value = ObjectState.Ready(podDetail)
     }
 
-    /** RBAC denies `get pods/log`: Logs stays, disabled, with the permission to ask for; containers do not open. */
+    /** `get pods/log` is denied: Logs stays, disabled, with the permission to ask for; containers do not open. */
     fun logsDenied(tab: DetailTab = DetailTab.OVERVIEW): DetailState = podOverview(tab).let {
-        val denied = LogsActionModel("needs get on pods/log in namespace shop", "kubectl auth can-i get pods --subresource=log -n shop")
+        val denied = LogsActionModel(MissingPermission(ActionPermissions.logs(it.ref), "shop", Fixtures.ada))
         it.copy(actions = it.actions.copy(logs = denied))
     }
 
@@ -135,6 +150,8 @@ object DetailFixtures {
     }
 
     fun forbidden(): DetailState = state(DetailHarness.secret) {
+        // Who the read was denied to: the command to copy asks for that subject.
+        session.access.subject = Fixtures.ada
         obj(DetailHarness.secret).value = ObjectState.Forbidden(KubeFailure.Forbidden(AccessQuery("get", "", "secrets"), "shop"))
     }
 
@@ -144,9 +161,9 @@ object DetailFixtures {
     }
 
     @Composable
-    fun Screen(state: DetailState, size: ScreenshotSize, onIntent: (DetailIntent) -> Unit = {}) {
+    fun Screen(state: DetailState, size: ScreenshotSize, onCopy: (String) -> Unit = {}, onIntent: (DetailIntent) -> Unit = {}) {
         // Phones show the detail full screen with back; tablets show it in the list's pane with close.
         val compact = size == ScreenshotSize.COMPACT
-        DetailScreen(state, onIntent, onBack = if (compact) ({}) else null, onClose = if (compact) null else ({}))
+        DetailScreen(state, onIntent, onCopy = onCopy, onBack = if (compact) ({}) else null, onClose = if (compact) null else ({}))
     }
 }

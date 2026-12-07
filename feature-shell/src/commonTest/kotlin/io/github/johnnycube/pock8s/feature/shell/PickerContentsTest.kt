@@ -55,7 +55,7 @@ class PickerContentsTest {
         val content = PickerContents.kinds(ready, PickerHistory(), current = null, previous = null)
         val restricted = content.restricted.single()
         assertEquals("secrets", restricted.label)
-        assertFalse(restricted.enabled)
+        assertTrue(restricted.restricted)
         assertNull(restricted.favourite)
         assertFalse(content.rows.any { it.label == "secrets" })
     }

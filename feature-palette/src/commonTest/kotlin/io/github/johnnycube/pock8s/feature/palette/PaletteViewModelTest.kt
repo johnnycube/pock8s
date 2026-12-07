@@ -14,10 +14,16 @@ import io.github.johnnycube.pock8s.domain.palette.Destination
 import io.github.johnnycube.pock8s.domain.palette.GrammarPart
 import io.github.johnnycube.pock8s.domain.palette.PaletteEdit
 import io.github.johnnycube.pock8s.domain.rbac.AccessQuery
+import io.github.johnnycube.pock8s.domain.rbac.AccessRules
+import io.github.johnnycube.pock8s.domain.rbac.AccessSubject
+import io.github.johnnycube.pock8s.domain.rbac.MissingPermission
+import io.github.johnnycube.pock8s.domain.rbac.ResourceRule
+import io.github.johnnycube.pock8s.domain.testing.AccessRoles
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.usecase.browse.Unavailable
 import io.github.johnnycube.pock8s.navigation.Route
 import io.github.johnnycube.pock8s.ui.context.ContextSlot
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
@@ -157,6 +163,165 @@ class PaletteViewModelTest {
         assertEquals(Route.Logs(harness.lab.id, LogTarget.Workload(deployment)), harness.navigator.stack.value.top)
         assertEquals(detail, harness.navigator.stack.value.routes.dropLast(1).last(), "Back returns to the detail")
         assertEquals(listOf<PaletteEffect>(PaletteEffect.Close), run.effects)
+    }
+
+    /** Acceptance M4-3 for the palette verb: the role without `get pods/log` sees why, ahead of time, and Enter does nothing. */
+    @Test
+    fun `denied logs are named with the permission and the command and do not run`() {
+        val pod = ObjectRef(GroupKind.POD, "default", "api-7d9f8-x2k4q")
+        for (role in AccessRoles.all) {
+            val harness = PaletteHarness().apply { actAs(role) }
+            paletteTest(harness) { _, run ->
+                val detail = Route.Detail(harness.lab.id, pod)
+                harness.navigator.drill(detail)
+                val row = run.type("logs")
+                if (role == AccessRoles.narrow) {
+                    // The log of a pod is asked for by the pod's name, and so is the command.
+                    // It says whom it was denied to: the command is for an admin, who asks for that subject.
+                    val missing = MissingPermission(AccessQuery("get", "", "pods", "log", pod.name), "default", role.subject)
+                    assertEquals(Preview.Denied(verb = "logs", missing), row?.preview)
+                    assertEquals(
+                        "kubectl auth can-i get pods/api-7d9f8-x2k4q --subresource=log -n default --as=system:serviceaccount:shop:scaler",
+                        missing.kubectl(),
+                    )
+                    assertEquals(false, row?.runnable)
+                    run.runTop()
+                    run.viewModel.onIntent(PaletteIntent.Type("logs"))
+                    assertEquals(detail, harness.navigator.stack.value.top, "nothing opened")
+                    assertTrue(run.effects.isEmpty())
+                } else {
+                    assertEquals(Preview.OpenLogs(pod), row?.preview, role.name)
+                    run.runTop()
+                    assertEquals(Route.Logs(harness.lab.id, LogTarget.Pod(pod)), harness.navigator.stack.value.top, role.name)
+                }
+            }
+        }
+    }
+
+    /** One rule for every copied command (spec, "RBAC-aware UI"): no command when a word of the cluster is not plain. */
+    @Test
+    fun `a denied verb on an object whose name is not plain has no command to copy`() {
+        val hostile = listOf("x;id", "a b $(id) `id`", "q'uote", "-rf", "--server=https:evil.example", "line\nbreak", "ctrl\u0003c")
+        for (name in hostile) {
+            val harness = PaletteHarness().apply { actAs(AccessRoles.narrow) }
+            paletteTest(harness) { _, run ->
+                harness.navigator.drill(Route.Detail(harness.lab.id, ObjectRef(GroupKind.POD, "default", name)))
+                val denied = assertIs<Preview.Denied>(run.type("logs")?.preview, name)
+                assertEquals(name, denied.missing.query.name)
+                assertEquals(null, denied.missing.kubectl(), name)
+            }
+        }
+    }
+
+    /** The command asks for the subject. Unknown, or not a plain word, there is none; the permission is still named. */
+    @Test
+    fun `a denied verb has no command to copy when the subject is unknown or not plain`() {
+        val pod = ObjectRef(GroupKind.POD, "default", "api-1")
+        val subjects = listOf(null, AccessSubject("x;id", listOf("system:authenticated")), Fixtures.ada.copy(groups = listOf("a b")))
+        for (subject in subjects) {
+            val harness = PaletteHarness().apply { actAs(AccessRoles.narrow) }
+            harness.sessions.session(harness.lab.id).access.subject = subject
+            paletteTest(harness) { _, run ->
+                harness.navigator.drill(Route.Detail(harness.lab.id, pod))
+                val denied = assertIs<Preview.Denied>(run.type("logs")?.preview, "$subject")
+                assertEquals(MissingPermission(AccessQuery("get", "", "pods", "log", "api-1"), "default", subject), denied.missing)
+                assertEquals(null, denied.missing.kubectl(), "$subject")
+            }
+        }
+    }
+
+    /** A log granted for one pod by `resourceNames` runs on that pod; on a workload nobody knows the pods, so it runs too. */
+    @Test
+    fun `logs granted by name run on that pod and are denied on another`() {
+        val harness = PaletteHarness()
+        harness.sessions.session(harness.lab.id).access.rules["default"] = AccessRules(
+            listOf(ResourceRule(setOf("get"), setOf(""), setOf("pods/log"), resourceNames = setOf("db-0"))),
+        )
+        paletteTest(harness) { _, run ->
+            harness.navigator.drill(Route.Detail(harness.lab.id, ObjectRef(GroupKind.POD, "default", "db-0")))
+            assertIs<Preview.OpenLogs>(run.type("logs")?.preview)
+            harness.navigator.drill(Route.Detail(harness.lab.id, ObjectRef(GroupKind.POD, "default", "web-1")))
+            assertIs<Preview.Denied>(run.type("logs")?.preview)
+            harness.navigator.drill(Route.Detail(harness.lab.id, ObjectRef(GroupKind.DEPLOYMENT, "default", "db")))
+            assertIs<Preview.OpenLogs>(run.type("logs")?.preview)
+        }
+    }
+
+    /**
+     * Enter does not hang on a permission review that does not answer: after a short wait the answer counts as unknown,
+     * the line runs and the server decides.
+     */
+    @Test
+    fun `a verb whose permission review does not answer runs after a short wait`() {
+        val harness = PaletteHarness()
+        val pod = ObjectRef(GroupKind.POD, "default", "api-7d9f8-x2k4q")
+        paletteTest(harness) { _, run ->
+            // The server stops answering reviews, and what the app knew has expired.
+            val session = harness.sessions.session(harness.lab.id)
+            session.access.gate = CompletableDeferred()
+            session.accessCache.invalidateAll()
+            val detail = Route.Detail(harness.lab.id, pod)
+            harness.navigator.drill(detail)
+            assertEquals(Preview.OpenLogs(pod), run.type("logs")?.preview, "the preview does not wait either")
+
+            run.runTop()
+            assertEquals(detail, harness.navigator.stack.value.top, "still asking")
+            testScheduler.advanceTimeBy(PaletteViewModel.VERB_CHECK_TIMEOUT.inWholeMilliseconds + 1)
+
+            assertEquals(Route.Logs(harness.lab.id, LogTarget.Pod(pod)), harness.navigator.stack.value.top)
+        }
+    }
+
+    /** Acceptance M4-3 for kinds: the palette finds what the picker keeps behind its counter row, and says so. */
+    @Test
+    fun `restricted kinds are found and labelled for each role`() {
+        val expected = mapOf(
+            AccessRoles.clusterAdmin to listOf("secrets" to false, "deployments" to false, "pods" to false),
+            AccessRoles.namespaceViewer to listOf("secrets" to true, "deployments" to false, "pods" to false),
+            AccessRoles.narrow to listOf("secrets" to true, "deployments" to false, "pods" to false, "services" to true),
+        )
+        for ((role, kinds) in expected) {
+            val harness = PaletteHarness().apply { actAs(role) }
+            paletteTest(harness) { _, run ->
+                for ((plural, restricted) in kinds) {
+                    // A prefix that is no alias of its own lists the kinds; an exact word shows only what it does.
+                    run.type(plural.take(if (plural == "pods") 1 else 3))
+                    assertEquals(restricted, run.row<PaletteRow.Kind> { it.plural == plural }.restricted, "${role.name} $plural")
+                    val preview = assertIs<Preview.GoTo>(run.type(plural)?.preview, "${role.name} $plural still goes there")
+                    assertEquals(restricted, preview.restricted, "${role.name} $plural")
+                }
+                // Another namespace has its own rules: nothing is known about it here, so nothing is labelled.
+                assertEquals(false, assertIs<Preview.GoTo>(run.type("secrets kube-system")?.preview).restricted)
+            }
+        }
+    }
+
+    @Test
+    fun `a restricted kind still opens its list which names the permission`() {
+        val harness = PaletteHarness().apply { actAs(AccessRoles.narrow) }
+        paletteTest(harness) { _, run ->
+            assertEquals(true, run.type("secrets")?.runnable)
+            run.runTop()
+            assertEquals(
+                Route.ResourceList(harness.lab.id, GroupKind("", "Secret"), NamespaceScope.Named("default")),
+                harness.navigator.stack.value.top,
+            )
+        }
+    }
+
+    @Test
+    fun `access opens My Access of the namespace in view above the screen and only once`() = paletteTest { harness, run ->
+        val list = Route.ResourceList(harness.lab.id, GroupKind.POD, NamespaceScope.Named("default"))
+        harness.navigator.navigate(list)
+        assertEquals(Preview.Open(Destination.ACCESS), run.type("access")?.preview)
+        run.runTop()
+        val access = Route.Access(harness.lab.id, "default")
+        assertEquals(listOf(list, access), harness.navigator.stack.value.routes)
+        assertEquals(listOf<PaletteEffect>(PaletteEffect.Close), run.effects)
+
+        run.type("access")
+        run.runTop()
+        assertEquals(listOf(list, access), harness.navigator.stack.value.routes, "a second one does not stack")
     }
 
     @Test

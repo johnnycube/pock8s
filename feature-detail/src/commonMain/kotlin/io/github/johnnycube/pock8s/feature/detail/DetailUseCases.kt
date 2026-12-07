@@ -1,6 +1,8 @@
 package io.github.johnnycube.pock8s.feature.detail
 
 import androidx.lifecycle.SavedStateHandle
+import io.github.johnnycube.pock8s.domain.usecase.access.CheckAccess
+import io.github.johnnycube.pock8s.domain.usecase.access.ObserveAccessChanges
 import io.github.johnnycube.pock8s.domain.usecase.browse.ResolveDrill
 import io.github.johnnycube.pock8s.domain.usecase.browse.SwitchNamespace
 import io.github.johnnycube.pock8s.domain.usecase.cluster.RequestLocalNetworkAccess
@@ -30,18 +32,20 @@ class DetailUseCases(
     val resolveDrill: ResolveDrill,
     val switchNamespace: SwitchNamespace,
     val requestLocalNetworkAccess: RequestLocalNetworkAccess,
+    val checkAccess: CheckAccess,
+    val observeAccessChanges: ObserveAccessChanges,
 ) {
     fun viewModel(
         args: DetailArgs,
         navigator: Navigator,
         savedState: SavedStateHandle = SavedStateHandle(),
-        access: DetailAccess = DetailAccess.Unknown,
+        access: DetailAccess = DetailAccess { namespace, query -> checkAccess(args.cluster, namespace, query) },
         clock: Clock = Clock.System,
         ages: Flow<Instant> = ageTicker(clock),
         computation: CoroutineDispatcher = Dispatchers.Default,
         scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
     ): DetailViewModel = DetailViewModel(
         args, observeObject, observeEvents, getObjectYaml, observeKinds, resolveDrill, switchNamespace, requestLocalNetworkAccess,
-        navigator, access, savedState, clock, ages, computation, scope,
+        navigator, access, observeAccessChanges(args.cluster), savedState, clock, ages, computation, scope,
     )
 }

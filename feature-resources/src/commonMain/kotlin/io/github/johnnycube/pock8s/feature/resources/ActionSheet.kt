@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import io.github.johnnycube.pock8s.domain.status.HealthState
 import io.github.johnnycube.pock8s.feature.resources.generated.Res
 import io.github.johnnycube.pock8s.feature.resources.generated.action_copy_kubectl
+import io.github.johnnycube.pock8s.feature.resources.generated.action_copy_kubectl_unsafe
 import io.github.johnnycube.pock8s.feature.resources.generated.action_copy_name
 import io.github.johnnycube.pock8s.feature.resources.generated.action_delete
 import io.github.johnnycube.pock8s.feature.resources.generated.action_edit
@@ -38,10 +39,11 @@ import io.github.johnnycube.pock8s.feature.resources.generated.action_not_in_rel
 import io.github.johnnycube.pock8s.feature.resources.generated.action_restart
 import io.github.johnnycube.pock8s.feature.resources.generated.action_scale
 import io.github.johnnycube.pock8s.feature.resources.generated.action_yaml
-import io.github.johnnycube.pock8s.feature.resources.generated.copy_command
 import io.github.johnnycube.pock8s.feature.resources.generated.details
 import io.github.johnnycube.pock8s.feature.resources.generated.logs_missing_permission
 import io.github.johnnycube.pock8s.feature.resources.generated.sheet_title
+import io.github.johnnycube.pock8s.ui.access.CopyCheckLabel
+import io.github.johnnycube.pock8s.ui.access.missingPermissionText
 import io.github.johnnycube.pock8s.ui.activity.ActivityBar
 import io.github.johnnycube.pock8s.ui.clipboard.rememberCopyText
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
@@ -49,6 +51,7 @@ import io.github.johnnycube.pock8s.ui.overlay.Overlay
 import io.github.johnnycube.pock8s.ui.overlay.OverlayPlacement
 import io.github.johnnycube.pock8s.ui.status.StatusBadge
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
+import io.github.johnnycube.pock8s.ui.text.WholeUntrustedText
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
@@ -119,9 +122,16 @@ internal fun ActionSheet(sheet: ActionSheetModel, layout: LayoutClass, onIntent:
                 copy(ref.name)
                 onIntent(ListIntent.NameCopied)
             }
-            SheetItem(Res.string.action_copy_kubectl) {
-                copy(kubectlGet(ref.kind.toString(), ref.name, ref.namespace))
-                onIntent(ListIntent.DismissActions)
+            // Offered only when every word of it is plain: the name and the namespace are the cluster's text.
+            // Otherwise the item keeps its place, disabled, and says why (nothing is hidden silently).
+            val command = sheet.kubectl
+            if (command == null) {
+                UnsafeCommandItem()
+            } else {
+                SheetItem(Res.string.action_copy_kubectl) {
+                    copy(command)
+                    onIntent(ListIntent.DismissActions)
+                }
             }
             HorizontalDivider(Modifier.padding(vertical = 4.dp))
             sheet.writes.filter { it.verb != WriteVerb.DELETE }.forEach { WriteItem(it, copy) }
@@ -133,9 +143,6 @@ internal fun ActionSheet(sheet: ActionSheetModel, layout: LayoutClass, onIntent:
     }
 }
 
-/** `kubectl get pod api-1 -n shop`: a copyable command for people who continue in a terminal. */
-internal fun kubectlGet(kind: String, name: String, namespace: String?): String =
-    "kubectl get ${kind.lowercase()} $name" + (namespace?.let { " -n $it" } ?: "")
 
 @Composable
 private fun SheetItem(label: StringResource, onClick: () -> Unit) {
@@ -150,11 +157,32 @@ private fun SheetItem(label: StringResource, onClick: () -> Unit) {
     )
 }
 
-/** Logs: a read like Details, or, when RBAC denies it, visible and disabled with the missing permission. */
+/** "Copy kubectl command" for an object whose name or namespace cannot go into a shell as it is. */
+@Composable
+private fun UnsafeCommandItem() {
+    val reason = stringResource(Res.string.action_copy_kubectl_unsafe)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clickable(enabled = false, role = Role.Button) {}
+            .semantics(mergeDescendants = true) { stateDescription = reason }
+            .padding(horizontal = 20.dp, vertical = 8.dp),
+    ) {
+        Text(
+            stringResource(Res.string.action_copy_kubectl),
+            style = MaterialTheme.typography.bodyLarge,
+            color = Pock8sTheme.colors.text.copy(alpha = 0.38f),
+        )
+        Text(reason, style = MaterialTheme.typography.bodySmall, color = Pock8sTheme.colors.textMuted)
+    }
+}
+
+/** Logs: a read like Details, or, when it is known to be denied, visible and disabled with the missing permission. */
 @Composable
 private fun LogsItem(logs: LogsActionModel, copy: (String) -> Unit, onClick: () -> Unit) {
-    if (logs.enabled) return SheetItem(Res.string.action_logs, onClick)
-    val missing = stringResource(Res.string.logs_missing_permission, logs.missingPermission.orEmpty())
+    val permission = logs.missing ?: return SheetItem(Res.string.action_logs, onClick)
+    val missing = stringResource(Res.string.logs_missing_permission, missingPermissionText(permission))
     Row(
         Modifier
             .fillMaxWidth()
@@ -171,15 +199,10 @@ private fun LogsItem(logs: LogsActionModel, copy: (String) -> Unit, onClick: () 
                 style = MaterialTheme.typography.bodyLarge,
                 color = Pock8sTheme.colors.text.copy(alpha = 0.38f),
             )
-            UntrustedText(
-                missing,
-                style = MaterialTheme.typography.bodySmall,
-                color = Pock8sTheme.colors.textMuted,
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis,
-            )
+            // Never cut: this line is what the user sends to an admin.
+            WholeUntrustedText(missing, style = MaterialTheme.typography.bodySmall, color = Pock8sTheme.colors.textMuted)
         }
-        logs.kubectl?.let { command -> TextButton(onClick = { copy(command) }) { Text(stringResource(Res.string.copy_command)) } }
+        permission.kubectl()?.let { command -> TextButton(onClick = { copy(command) }) { CopyCheckLabel(short = true) } }
     }
 }
 
@@ -194,7 +217,7 @@ private fun WriteVerb.label(): StringResource = when (this) {
 @Composable
 private fun WriteItem(action: WriteActionModel, copy: (String) -> Unit) {
     val notInRelease = stringResource(Res.string.action_not_in_release)
-    val missing = action.missingPermission?.let { stringResource(Res.string.action_missing_permission, it) }
+    val missing = action.missing?.let { stringResource(Res.string.action_missing_permission, missingPermissionText(it)) }
     val reason = listOfNotNull(notInRelease, missing).joinToString(". ")
     val disabledColor = Pock8sTheme.colors.text.copy(alpha = 0.38f)
     Row(
@@ -219,17 +242,11 @@ private fun WriteItem(action: WriteActionModel, copy: (String) -> Unit) {
             )
             Text(notInRelease, style = MaterialTheme.typography.bodySmall, color = Pock8sTheme.colors.textMuted)
             missing?.let {
-                UntrustedText(
-                    it,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Pock8sTheme.colors.textMuted,
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                WholeUntrustedText(it, style = MaterialTheme.typography.bodySmall, color = Pock8sTheme.colors.textMuted)
             }
         }
-        action.kubectl?.let { command ->
-            TextButton(onClick = { copy(command) }) { Text(stringResource(Res.string.copy_command)) }
+        action.missing?.kubectl()?.let { command ->
+            TextButton(onClick = { copy(command) }) { CopyCheckLabel(short = true) }
         }
     }
 }

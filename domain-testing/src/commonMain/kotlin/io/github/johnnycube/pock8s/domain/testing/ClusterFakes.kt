@@ -26,10 +26,13 @@ import io.github.johnnycube.pock8s.domain.port.EventPort
 import io.github.johnnycube.pock8s.domain.port.ManagedClusterSession
 import io.github.johnnycube.pock8s.domain.port.ResourcePort
 import io.github.johnnycube.pock8s.domain.port.SchemaPort
+import io.github.johnnycube.pock8s.domain.rbac.AccessCache
 import io.github.johnnycube.pock8s.domain.rbac.AccessIdentity
 import io.github.johnnycube.pock8s.domain.rbac.AccessQuery
 import io.github.johnnycube.pock8s.domain.rbac.AccessReviewPort
 import io.github.johnnycube.pock8s.domain.rbac.AccessRules
+import io.github.johnnycube.pock8s.domain.rbac.AccessSubject
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -38,6 +41,7 @@ import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlin.time.TimeSource
 
 class FakeDiscoveryPort(initial: DiscoveryState = DiscoveryState.Loading) : DiscoveryPort {
     val state: MutableStateFlow<DiscoveryState> = MutableStateFlow(initial)
@@ -107,18 +111,35 @@ class FakeAccessReviewPort : AccessReviewPort {
     val rules: MutableMap<String, AccessRules> = mutableMapOf()
     val answers: MutableMap<AccessQuery, Boolean> = mutableMapOf()
     var identity: AccessIdentity = AccessIdentity("fake-identity")
+    var subject: AccessSubject? = null
+
+    /** Answers the precise reviews that [answers] does not script; null lets them fail. */
+    var decide: ((namespace: String?, query: AccessQuery) -> Boolean)? = null
+
+    /** Thrown by the next rules reviews, for example a `KubeFailureException`. */
+    var failure: Exception? = null
+
+    /** While set, rules reviews wait for it: a slow server, to see what a screen shows meanwhile. */
+    var gate: CompletableDeferred<Unit>? = null
     var rulesCalls: Int = 0
         private set
+    val preciseCalls: MutableList<Pair<String?, AccessQuery>> = mutableListOf()
 
     override suspend fun identity(): AccessIdentity = identity
 
+    override suspend fun subject(): AccessSubject? = subject
+
     override suspend fun rules(namespace: String): AccessRules {
         rulesCalls++
+        gate?.await()
+        failure?.let { throw it }
         return rules[namespace] ?: throw IllegalStateException("rules review failed for $namespace")
     }
 
-    override suspend fun canI(namespace: String?, query: AccessQuery): Boolean =
-        answers[query] ?: throw IllegalStateException("access review failed for $query")
+    override suspend fun canI(namespace: String?, query: AccessQuery): Boolean {
+        preciseCalls += namespace to query
+        return answers[query] ?: decide?.invoke(namespace, query) ?: throw IllegalStateException("access review failed for $query")
+    }
 }
 
 class FakeSchemaPort : SchemaPort {
@@ -127,11 +148,16 @@ class FakeSchemaPort : SchemaPort {
     override suspend fun schema(gvk: GroupVersionKind): Outcome<FieldSchema?> = schemas[gvk] ?: Outcome.Success(null)
 }
 
-class FakeClusterSession(override val clusterId: ClusterId) : ManagedClusterSession {
+class FakeClusterSession(
+    override val clusterId: ClusterId,
+    /** Pass the test's clock to see the cache expire. */
+    timeSource: TimeSource.WithComparableMarks = TimeSource.Monotonic,
+) : ManagedClusterSession {
     override val discovery: FakeDiscoveryPort = FakeDiscoveryPort()
     override val resources: FakeResourcePort = FakeResourcePort()
     override val events: FakeEventPort = FakeEventPort()
     override val access: FakeAccessReviewPort = FakeAccessReviewPort()
+    override val accessCache: AccessCache = AccessCache(access, timeSource)
     override val schema: FakeSchemaPort = FakeSchemaPort()
     override val logs: FakeLogPort = FakeLogPort()
 
@@ -161,7 +187,10 @@ class FakeClusterSessionFactory(private val onCreate: (FakeClusterSession) -> Un
  * an observer that opens again on a revision waits until the renewal closed the old session. A closed session is
  * forgotten: script the new one with [session] after it was closed.
  */
-class FakeClusterSessions : ClusterSessions {
+class FakeClusterSessions(
+    /** Pass the test's clock to see the permission caches of the sessions expire. */
+    private val timeSource: TimeSource.WithComparableMarks = TimeSource.Monotonic,
+) : ClusterSessions {
     private val mutex = Mutex()
     private val sessions = mutableMapOf<ClusterId, FakeClusterSession>()
     private val mutableLive = MutableStateFlow<List<ClusterSession>>(emptyList())
@@ -184,7 +213,7 @@ class FakeClusterSessions : ClusterSessions {
     var suspended: Boolean = false
         private set
 
-    fun session(id: ClusterId): FakeClusterSession = sessions.getOrPut(id) { FakeClusterSession(id) }
+    fun session(id: ClusterId): FakeClusterSession = sessions.getOrPut(id) { FakeClusterSession(id, timeSource) }
 
     override suspend fun open(id: ClusterId): Outcome<ClusterSession> = mutex.withLock {
         opened += id

@@ -21,8 +21,9 @@ class FailurePrompt(private val navigator: Navigator) {
         val route = Route.resolving(cluster, failure) ?: return
         if (route == prompted) return
         val top = navigator.stack.value.top
-        val onScreen = (top is Route.ResourceList || top is Route.Detail || top is Route.Events || top is Route.Logs) &&
-            (top as ClusterRoute).cluster == cluster
+        val showsCluster = top is Route.ResourceList || top is Route.Detail || top is Route.Events || top is Route.Logs ||
+            top is Route.Access
+        val onScreen = showsCluster && (top as ClusterRoute).cluster == cluster
         if (!onScreen) return
         prompted = route
         navigator.drill(route)

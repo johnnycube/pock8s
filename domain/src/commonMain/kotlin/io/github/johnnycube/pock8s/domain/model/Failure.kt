@@ -1,6 +1,7 @@
 package io.github.johnnycube.pock8s.domain.model
 
 import io.github.johnnycube.pock8s.domain.rbac.AccessQuery
+import io.github.johnnycube.pock8s.domain.rbac.AccessSubject
 
 /**
  * Everything that can go wrong between the app and a cluster, in words the UI can act on.
@@ -26,8 +27,11 @@ sealed interface KubeFailure {
     /** The vault key is gone, typically after biometric enrolment changed. Credentials must be imported again. */
     data object VaultKeyInvalidated : KubeFailure
 
-    /** RBAC denied the request. Shown inline with verb, resource and namespace, plus the kubectl command. */
-    data class Forbidden(val query: AccessQuery, val namespace: String?) : KubeFailure
+    /**
+     * The server denied the request. Shown inline with verb, resource and namespace, plus the kubectl command an admin
+     * checks it with. That command needs [subject], whom the request was made as; null when the server has not said.
+     */
+    data class Forbidden(val query: AccessQuery, val namespace: String?, val subject: AccessSubject? = null) : KubeFailure
 
     data class NotFound(val ref: ObjectRef?) : KubeFailure
 
@@ -101,6 +105,13 @@ sealed interface KubeFailure {
             else -> null
         }
 }
+
+/**
+ * A [KubeFailure] travelling as an exception, for the few port calls whose contract is to throw (the access reviews)
+ * and for adapters that fail before a call has a state to report in. The message is the failure's own text, which
+ * never carries secrets.
+ */
+class KubeFailureException(val failure: KubeFailure) : Exception(failure.toString())
 
 /** What the user does about a [KubeFailure.resolution]. */
 enum class FailureResolution {
