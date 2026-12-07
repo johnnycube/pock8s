@@ -5,6 +5,7 @@ import io.github.johnnycube.pock8s.domain.guard.ReauthProof
 import io.github.johnnycube.pock8s.domain.guard.ReauthPurpose
 import io.github.johnnycube.pock8s.domain.model.AppSettings
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
+import io.github.johnnycube.pock8s.domain.model.LabelSelector
 import io.github.johnnycube.pock8s.domain.model.LockTimeout
 import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.model.SecurityEventKind
@@ -230,7 +231,7 @@ private class StackNavigator : Navigator {
         return canPop
     }
 
-    override fun dropLabelFilter(list: Route.ResourceList) = Unit
+    override fun setLabelFilter(list: Route.ResourceList, selector: LabelSelector?) = Unit
 
     override fun reset(root: Route) {
         mutableStack.value = DrillStack(root)

@@ -2,6 +2,7 @@
     ClusterIdSerializer::class,
     DetailTabSerializer::class,
     GroupKindSerializer::class,
+    LabelSelectorSerializer::class,
     ListFilterSerializer::class,
     LogOptionsSerializer::class,
     LogTargetSerializer::class,
@@ -16,6 +17,7 @@ import io.github.johnnycube.pock8s.domain.model.DetailTab
 import io.github.johnnycube.pock8s.domain.model.FailureResolution
 import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
+import io.github.johnnycube.pock8s.domain.model.LabelSelector
 import io.github.johnnycube.pock8s.domain.model.ListFilter
 import io.github.johnnycube.pock8s.domain.model.LogOptions
 import io.github.johnnycube.pock8s.domain.model.LogTarget
@@ -71,11 +73,12 @@ sealed interface Route {
         val fieldSelector: String? = null,
         val ownerUid: String? = null,
         /**
-         * A label selector the user filtered the list by with a tap on a label, `team=shop`. Unlike a [filter] that
-         * came with a drill (the pods of a Deployment are the list itself), it is a filter on the list: Back drops it
-         * first and stays on the list ([DrillStack.back]).
+         * A label selector the user filtered the list by: a tapped label, `team=shop`, or a selector typed in the
+         * palette or the filter field. Unlike a [filter] that came with a drill (the pods of a Deployment are the
+         * list itself), it is a filter on the list: Back drops it first and stays on the list ([DrillStack.back]).
+         * Saved as its text and checked again on restore.
          */
-        val labelFilter: String? = null,
+        val labelFilter: LabelSelector? = null,
     ) : ClusterRoute
 
     @Serializable

@@ -3,6 +3,7 @@ package io.github.johnnycube.pock8s.feature.palette
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import io.github.johnnycube.pock8s.domain.model.LabelSelector
 import io.github.johnnycube.pock8s.domain.model.ListFilter
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.palette.Destination
@@ -14,12 +15,14 @@ import io.github.johnnycube.pock8s.feature.palette.resources.palette_denied
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_filter
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_filter_inverse
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_filter_labels
+import io.github.johnnycube.pock8s.feature.palette.resources.palette_filter_labels_and_text
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_filtered
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_go_to
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_go_to_in
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_go_to_in_on
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_go_to_on
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_invalid
+import io.github.johnnycube.pock8s.feature.palette.resources.palette_invalid_selector
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_later
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_later_body
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_needs_selection
@@ -46,6 +49,7 @@ import io.github.johnnycube.pock8s.feature.palette.resources.palette_switch_name
 import io.github.johnnycube.pock8s.ui.access.missingPermissionText
 import io.github.johnnycube.pock8s.ui.context.ContextSlot
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
+import io.github.johnnycube.pock8s.ui.labels.selectorProblemText
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import org.jetbrains.compose.resources.stringResource
 
@@ -70,13 +74,13 @@ internal object PreviewText {
         }
         is Preview.Filter, is Preview.Search -> Pock8sIcons.Search
         is Preview.OpenDetail, is Preview.OpenLogs -> Pock8sIcons.ChevronRight
-        is Preview.NotAvailable, is Preview.Invalid -> Pock8sIcons.Blocked
+        is Preview.NotAvailable, is Preview.Invalid, is Preview.InvalidSelector -> Pock8sIcons.Blocked
         is Preview.Denied -> Pock8sIcons.Lock
     }
 
     @Composable
     fun tint(preview: Preview): Color = when (preview) {
-        is Preview.NotAvailable, is Preview.Invalid, is Preview.Denied -> Pock8sTheme.colors.textMuted
+        is Preview.NotAvailable, is Preview.Invalid, is Preview.InvalidSelector, is Preview.Denied -> Pock8sTheme.colors.textMuted
         is Preview.GoTo -> if (preview.restricted) Pock8sTheme.colors.textMuted else Pock8sTheme.colors.accent
         else -> Pock8sTheme.colors.accent
     }
@@ -92,7 +96,7 @@ internal object PreviewText {
                 cluster != null -> stringResource(Res.string.palette_go_to_on, preview.plural, cluster)
                 else -> stringResource(Res.string.palette_go_to, preview.plural)
             }
-            preview.filter?.let { "$base, ${stringResource(Res.string.palette_filtered, filterText(it))}" } ?: base
+            filterText(preview.filter, preview.labels)?.let { "$base, ${stringResource(Res.string.palette_filtered, it)}" } ?: base
         }
         is Preview.SwitchCluster -> stringResource(Res.string.palette_switch_cluster, preview.cluster.name)
         is Preview.SwitchNamespace -> stringResource(Res.string.palette_switch_namespace, namespaceText(preview.scope))
@@ -113,12 +117,17 @@ internal object PreviewText {
                 Destination.ACCESS -> Res.string.palette_open_access
             },
         )
-        is Preview.Filter -> when (val filter = preview.filter) {
-            is ListFilter.Text -> stringResource(
-                if (filter.inverse) Res.string.palette_filter_inverse else Res.string.palette_filter,
-                filter.pattern,
-            )
-            is ListFilter.Label -> stringResource(Res.string.palette_filter_labels, filter.selector)
+        is Preview.Filter -> {
+            val text = preview.filter
+            val labels = preview.labels
+            val inverse = text?.inverse == true
+            when {
+                labels != null && text != null ->
+                    stringResource(Res.string.palette_filter_labels_and_text, labels.text, filterText(text, null).orEmpty())
+                labels != null -> stringResource(Res.string.palette_filter_labels, labels.text)
+                text != null -> stringResource(if (inverse) Res.string.palette_filter_inverse else Res.string.palette_filter, text.pattern)
+                else -> ""
+            }
         }
         is Preview.Search -> stringResource(Res.string.palette_search, preview.text)
         is Preview.OpenDetail -> stringResource(Res.string.palette_open_detail, preview.ref.label)
@@ -135,6 +144,7 @@ internal object PreviewText {
         is Preview.Denied -> stringResource(Res.string.palette_denied, preview.verb)
         is Preview.Choose -> stringResource(Res.string.palette_choose, preview.word)
         is Preview.Invalid -> stringResource(Res.string.palette_invalid, preview.input)
+        is Preview.InvalidSelector -> stringResource(Res.string.palette_invalid_selector)
     }
 
     @Composable
@@ -150,6 +160,7 @@ internal object PreviewText {
         is Preview.GoTo -> if (preview.restricted) stringResource(Res.string.palette_restricted_body) else null
         // Worded as on a disabled action: "needs get on pods/log in namespace shop".
         is Preview.Denied -> missingPermissionText(preview.missing)
+        is Preview.InvalidSelector -> selectorProblemText(preview.problem)
         else -> null
     }
 
@@ -159,8 +170,9 @@ internal object PreviewText {
         NamespaceScope.All, NamespaceScope.ClusterWide -> stringResource(Res.string.palette_all_namespaces)
     }
 
-    private fun filterText(filter: ListFilter): String = when (filter) {
-        is ListFilter.Text -> (if (filter.inverse) "!" else "") + filter.pattern
-        is ListFilter.Label -> "-l ${filter.selector}"
-    }
+    /** As typed: `-l app=api /crash`. */
+    private fun filterText(filter: ListFilter.Text?, labels: LabelSelector?): String? = listOfNotNull(
+        labels?.let { "-l ${it.text}" },
+        filter?.let { (if (it.inverse) "/!" else "/") + it.pattern },
+    ).joinToString(" ").ifEmpty { null }
 }

@@ -11,12 +11,14 @@ import io.github.johnnycube.pock8s.domain.model.ContextChange
 import io.github.johnnycube.pock8s.domain.model.DetailTab
 import io.github.johnnycube.pock8s.domain.model.KindCatalog
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
+import io.github.johnnycube.pock8s.domain.model.LabelSelector
 import io.github.johnnycube.pock8s.domain.model.ListFilter
 import io.github.johnnycube.pock8s.domain.model.LogTarget
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.model.NavTarget
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.Outcome
+import io.github.johnnycube.pock8s.domain.model.SelectorProblem
 import io.github.johnnycube.pock8s.domain.palette.Destination
 import io.github.johnnycube.pock8s.domain.palette.KindIndex
 import io.github.johnnycube.pock8s.domain.palette.PaletteCommand
@@ -60,10 +62,18 @@ enum class Unavailable {
 sealed interface PaletteResolution {
     data object Empty : PaletteResolution
 
-    /** Set dock values (in place, no back stack entry), then apply [filter] to the list. */
-    data class ChangeContext(val change: ContextChange, val filter: ListFilter? = null) : PaletteResolution
+    /**
+     * Set dock values (in place, no back stack entry), then show the list with the text [filter] and the label filter
+     * [labels], which Back drops first as it drops a tapped label.
+     */
+    data class ChangeContext(
+        val change: ContextChange,
+        val filter: ListFilter.Text? = null,
+        val labels: LabelSelector? = null,
+    ) : PaletteResolution
 
-    data class ApplyFilter(val filter: ListFilter) : PaletteResolution
+    /** Filters the list on screen: `/crash`, `/-l app=api`. */
+    data class ApplyFilter(val filter: ListFilter.Text? = null, val labels: LabelSelector? = null) : PaletteResolution
 
     data class OpenPicker(val picker: Picker) : PaletteResolution
 
@@ -78,6 +88,9 @@ sealed interface PaletteResolution {
     data class Denied(val verb: PaletteVerb, val missing: MissingPermission) : PaletteResolution
 
     data class Invalid(val input: String, val reason: String) : PaletteResolution
+
+    /** A typed label selector the server would refuse. Shown with [problem]; nothing runs and nothing is sent. */
+    data class InvalidSelector(val problem: SelectorProblem) : PaletteResolution
 
     /** The word names kinds of several non-core groups. The palette offers [choices]; it never guesses. */
     data class ChooseKind(val word: String, val choices: List<String>) : PaletteResolution
@@ -106,13 +119,14 @@ class ResolvePaletteCommand(private val guard: ActionGuard) {
         return when (val command = parser.parse(input)) {
             PaletteCommand.Empty -> PaletteResolution.Empty
             is PaletteCommand.GoToKind -> goToKind(command, context, index, input)
-            is PaletteCommand.FilterCurrent -> PaletteResolution.ApplyFilter(command.filter)
+            is PaletteCommand.FilterCurrent -> PaletteResolution.ApplyFilter(command.filter, command.labels)
             is PaletteCommand.SwitchContext -> switchContext(command.target, context, input)
             is PaletteCommand.SwitchNamespace -> switchNamespace(command, context, input)
             is PaletteCommand.Navigate -> navigate(command.destination, context, input)
             is PaletteCommand.Verb -> verb(command.verb, context)
             is PaletteCommand.Search -> PaletteResolution.Search(command.text)
             is PaletteCommand.Invalid -> PaletteResolution.Invalid(command.input, command.reason)
+            is PaletteCommand.InvalidSelector -> PaletteResolution.InvalidSelector(command.problem)
         }
     }
 
@@ -137,7 +151,7 @@ class ResolvePaletteCommand(private val guard: ActionGuard) {
             namespace = namespace,
             kind = type.groupKind,
         )
-        return PaletteResolution.ChangeContext(change, command.filter)
+        return PaletteResolution.ChangeContext(change, command.filter, command.labels)
     }
 
     private fun switchContext(target: SwitchTarget, context: PaletteContext, input: String): PaletteResolution = when (target) {

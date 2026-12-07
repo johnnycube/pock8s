@@ -1,5 +1,6 @@
 package io.github.johnnycube.pock8s.navigation
 
+import io.github.johnnycube.pock8s.domain.model.LabelSelector
 import kotlinx.coroutines.flow.StateFlow
 
 /**
@@ -25,10 +26,11 @@ interface Navigator {
     fun back(): Boolean
 
     /**
-     * Drops the tapped label of [list] where the list is on the stack ([DrillStack.withoutLabelFilter]), and keeps what
-     * is above it: the chip of a list beside a detail.
+     * Filters [list] by [selector], or drops its filter when [selector] is null, where the list is on the stack
+     * ([DrillStack.withLabelFilter]): a selector typed in its filter field or the palette, and its chip, also beside a
+     * detail, which stays.
      */
-    fun dropLabelFilter(list: Route.ResourceList)
+    fun setLabelFilter(list: Route.ResourceList, selector: LabelSelector?)
 
     /** Replaces the whole stack, for example after unlock or when the shown cluster was removed. */
     fun reset(root: Route)

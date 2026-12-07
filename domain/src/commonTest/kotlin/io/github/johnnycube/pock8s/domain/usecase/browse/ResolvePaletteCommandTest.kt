@@ -8,11 +8,14 @@ import io.github.johnnycube.pock8s.domain.model.DetailTab
 import io.github.johnnycube.pock8s.domain.model.Environment
 import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.KindCatalog
+import io.github.johnnycube.pock8s.domain.model.LabelSelector
 import io.github.johnnycube.pock8s.domain.model.ListFilter
 import io.github.johnnycube.pock8s.domain.model.LogTarget
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.model.NavTarget
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
+import io.github.johnnycube.pock8s.domain.model.SelectorPart
+import io.github.johnnycube.pock8s.domain.model.SelectorProblem
 import io.github.johnnycube.pock8s.domain.palette.PaletteVerb
 import io.github.johnnycube.pock8s.domain.rbac.ActionPermissions
 import io.github.johnnycube.pock8s.domain.rbac.MissingPermission
@@ -73,7 +76,25 @@ class ResolvePaletteCommandTest {
             resolve("ns payments", context),
         )
         assertEquals(PaletteResolution.OpenPicker(Picker.NAMESPACE), resolve("ns", context))
-        assertEquals(PaletteResolution.ApplyFilter(ListFilter.Label("app=api")), resolve("/-l app=api", context))
+        assertEquals(PaletteResolution.ApplyFilter(labels = LabelSelector.of("app=api")), resolve("/-l app=api", context))
+    }
+
+    /** A typed selector goes with the kind as the list's label filter; an invalid one resolves to its reason. */
+    @Test
+    fun aSelectorBecomesTheListsLabelFilterOrItsReason() {
+        assertEquals(
+            PaletteResolution.ChangeContext(
+                ContextChange(namespace = NamespaceScope.Named("shop"), kind = GroupKind.POD),
+                ListFilter.Text("crash"),
+                LabelSelector.of("app=api,env in (prod,staging)"),
+            ),
+            resolve("po shop -l app=api, env in (prod, staging) /crash", context),
+        )
+        assertEquals(
+            PaletteResolution.InvalidSelector(SelectorProblem.Expected(SelectorPart.OPERATOR, "(")),
+            resolve("po -l app (x)", context),
+        )
+        assertEquals(PaletteResolution.InvalidSelector(SelectorProblem.Empty), resolve("/-l", context))
     }
 
     @Test

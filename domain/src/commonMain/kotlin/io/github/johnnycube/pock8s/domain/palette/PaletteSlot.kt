@@ -1,5 +1,7 @@
 package io.github.johnnycube.pock8s.domain.palette
 
+import io.github.johnnycube.pock8s.domain.model.SelectorWords
+
 /** A whitespace-separated word of palette input. [end] is exclusive. An empty token stands for a caret between words. */
 data class PaletteToken(val text: String, val start: Int, val end: Int)
 
@@ -55,7 +57,7 @@ sealed interface PaletteSlot {
 /**
  * Which slot the caret is in. Pure, and kept beside [PaletteParser] because both read the same grammar:
  *
- *     <kind-or-alias> [namespace | -A] [@context] [/filter | -l selector]
+ *     <kind-or-alias> [namespace | -A] [@context] [-l selector] [/filter]
  *
  * The rules, in the order they apply:
  * - A leading `:` is dropped, as the parser drops it.
@@ -65,8 +67,9 @@ sealed interface PaletteSlot {
  * - After `ns` or `namespace` the second word is a namespace; after `ctx` or `context` it is a context. Later words and
  *   every word after another reserved word (the verbs, `home`, `pf` and the rest) are [PaletteSlot.None].
  * - After a word that is not a kind (search text) every slot is [PaletteSlot.None].
- * - After a kind: a word starting with `@` is the context slot unless another word names a context; the word after
- *   `-l` is a selector; `-`, `-A` and the beginning of `--all-namespaces` are the namespace slot; any other word is the
+ * - After a kind: a word starting with `@` is the context slot unless another word names a context; the words after
+ *   `-l` are a selector, as many as [SelectorWords] gives it; `-`, `-A` and the beginning of `--all-namespaces` are
+ *   the namespace slot; any other word is the
  *   namespace slot unless another word gives the namespace or the kind is cluster-scoped. An empty word where the
  *   namespace is given (or not taken) is [PaletteSlot.Next] with the parts still missing.
  */
@@ -131,8 +134,10 @@ object PaletteSlots {
                 when {
                     word == "-l" -> {
                         selectorGiven = true
-                        if (other + 1 == index) return PaletteSlot.None
-                        other++
+                        // At least the word after `-l`, even an empty one at the caret: a selector is typed there.
+                        val span = maxOf(1, SelectorWords.span(words.map { it.text }, other + 1))
+                        if (index in other + 1..other + span) return PaletteSlot.None
+                        other += span
                     }
                     word in allNamespaces -> namespaceGiven = true
                     word.startsWith("@") -> {
@@ -156,7 +161,7 @@ object PaletteSlots {
                 else -> PaletteSlot.Namespace(token, first, context)
             }
             !namespaceGiven -> PaletteSlot.Namespace(token, first, context)
-            text.isEmpty() -> next(token, contextGiven, filterGiven || selectorGiven)
+            text.isEmpty() -> next(token, contextGiven, filterGiven, selectorGiven)
             else -> PaletteSlot.None
         }
     }
@@ -173,12 +178,13 @@ object PaletteSlots {
         return PaletteEdit(before + word + gap + after, before.length + word.length + 1)
     }
 
-    private fun next(token: PaletteToken, contextGiven: Boolean, filterGiven: Boolean): PaletteSlot {
+    /** A selector and a text filter go together; the text filter takes the rest of the line, so it comes last. */
+    private fun next(token: PaletteToken, contextGiven: Boolean, filterGiven: Boolean, selectorGiven: Boolean): PaletteSlot {
         val parts = buildList {
             if (!contextGiven) add(GrammarPart.CONTEXT)
             if (!filterGiven) {
                 add(GrammarPart.FILTER)
-                add(GrammarPart.SELECTOR)
+                if (!selectorGiven) add(GrammarPart.SELECTOR)
             }
         }
         return if (parts.isEmpty()) PaletteSlot.None else PaletteSlot.Next(token, parts)

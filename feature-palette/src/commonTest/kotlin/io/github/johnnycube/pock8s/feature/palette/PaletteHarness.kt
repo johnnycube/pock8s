@@ -7,6 +7,7 @@ import io.github.johnnycube.pock8s.domain.model.ClusterConfig
 import io.github.johnnycube.pock8s.domain.model.ClusterSelection
 import io.github.johnnycube.pock8s.domain.model.Environment
 import io.github.johnnycube.pock8s.domain.model.KindCatalog
+import io.github.johnnycube.pock8s.domain.model.LabelSelector
 import io.github.johnnycube.pock8s.domain.model.ListState
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.model.WritePolicy
@@ -22,12 +23,14 @@ import io.github.johnnycube.pock8s.domain.testing.TestTime
 import io.github.johnnycube.pock8s.domain.testing.actAs
 import io.github.johnnycube.pock8s.domain.usecase.access.CheckAccess
 import io.github.johnnycube.pock8s.domain.usecase.browse.CheckPaletteVerb
+import io.github.johnnycube.pock8s.domain.usecase.browse.ListTextChanges
 import io.github.johnnycube.pock8s.domain.usecase.browse.ObserveBrowseContext
 import io.github.johnnycube.pock8s.domain.usecase.browse.ObserveHistory
 import io.github.johnnycube.pock8s.domain.usecase.browse.ObserveNamespaces
 import io.github.johnnycube.pock8s.domain.usecase.browse.ObservePaletteSuggestions
 import io.github.johnnycube.pock8s.domain.usecase.browse.RecordPaletteCommand
 import io.github.johnnycube.pock8s.domain.usecase.browse.ResolvePaletteCommand
+import io.github.johnnycube.pock8s.domain.usecase.browse.SaveListText
 import io.github.johnnycube.pock8s.domain.usecase.browse.SetFavourite
 import io.github.johnnycube.pock8s.domain.usecase.browse.SwitchCluster
 import io.github.johnnycube.pock8s.domain.usecase.browse.SwitchKind
@@ -75,6 +78,7 @@ class PaletteHarness(catalog: KindCatalog = Fixtures.catalog) {
         switchCluster = SwitchCluster(repository, navigation),
         switchNamespace = SwitchNamespace(navigation),
         switchKind = SwitchKind(navigation),
+        saveListText = SaveListText(navigation, ListTextChanges()),
     )
 
     init {
@@ -125,8 +129,8 @@ class TestNavigator : Navigator {
 
     override fun back(): Boolean = mutableStack.value.canPop.also { if (it) mutableStack.value = mutableStack.value.pop() }
 
-    override fun dropLabelFilter(list: Route.ResourceList) {
-        mutableStack.value = mutableStack.value.withoutLabelFilter(list)
+    override fun setLabelFilter(list: Route.ResourceList, selector: LabelSelector?) {
+        mutableStack.value = mutableStack.value.withLabelFilter(list, selector)
     }
 
     override fun reset(root: Route) {

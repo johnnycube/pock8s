@@ -29,6 +29,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -48,10 +49,12 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -115,6 +118,7 @@ import io.github.johnnycube.pock8s.ui.chips.TokenKey
 import io.github.johnnycube.pock8s.ui.environment.EnvironmentSwatch
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
 import io.github.johnnycube.pock8s.ui.input.onSecondaryClick
+import io.github.johnnycube.pock8s.ui.labels.selectorProblemText
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
 import io.github.johnnycube.pock8s.ui.overlay.Overlay
@@ -131,12 +135,14 @@ private const val HIGHLIGHT_ALPHA = 0.14f
 
 /** The token of the all-namespaces row: the grammar's own word, not text to translate. */
 private const val ALL_NAMESPACES = "-A"
+private const val SELECTOR_PROBLEM_MAX_LINES = 4
 
 object PaletteTags {
     const val INPUT = "palette-input"
     const val LIST = "palette-list"
     const val NOTICE = "palette-notice"
     const val COPY = "palette-copy-command"
+    const val SELECTOR_PROBLEM = "palette-selector-problem"
     fun row(row: PaletteRow): String = "palette-row-${row.key}"
     fun insert(row: PaletteRow): String = "palette-insert-${row.key}"
     fun token(token: String): String = "palette-token-$token"
@@ -413,6 +419,19 @@ private fun PaletteRowContent(row: PaletteRow, modifier: Modifier) {
                             color = colors.textMuted,
                         )
                         preview.missing.kubectl()?.let { CommandText(it, color = colors.textMuted) }
+                    } else if (preview is Preview.InvalidSelector) {
+                        // What the user typed, quoted in the reason. Quiet while typing, so it is not read on every
+                        // keystroke; once Enter refused the line it is a new live node, announced once.
+                        key(preview.refused) {
+                            val live = if (preview.refused) Modifier.semantics { liveRegion = LiveRegionMode.Polite } else Modifier
+                            UntrustedText(
+                                selectorProblemText(preview.problem),
+                                modifier = Modifier.testTag(PaletteTags.SELECTOR_PROBLEM).then(live),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                                maxLines = SELECTOR_PROBLEM_MAX_LINES,
+                            )
+                        }
                     } else {
                         PreviewText.body(preview)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.textMuted) }
                     }

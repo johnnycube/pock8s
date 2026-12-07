@@ -8,6 +8,7 @@ import io.github.johnnycube.pock8s.domain.model.FieldPosition
 import io.github.johnnycube.pock8s.domain.model.FieldStep
 import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
+import io.github.johnnycube.pock8s.domain.model.LabelSelector
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.ObjectState
@@ -85,7 +86,7 @@ class DetailFieldTest {
             harness.cluster,
             GroupKind.DEPLOYMENT,
             NamespaceScope.Named(deployment.namespace!!),
-            labelFilter = "app.kubernetes.io/name=api",
+            labelFilter = LabelSelector.of("app.kubernetes.io/name=api"),
         )
         assertEquals(listOf<Route>(list), harness.navigator.drilled)
         assertNull(viewModel.state.value.field)

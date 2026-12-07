@@ -5,6 +5,7 @@ import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.IdentityId
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
+import io.github.johnnycube.pock8s.domain.model.LabelSelector
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.model.ServerOrigin
 import io.github.johnnycube.pock8s.domain.model.ServerScheme
@@ -37,8 +38,8 @@ class FailurePromptTest {
 
         override fun back(): Boolean = mutableStack.value.canPop.also { mutableStack.value = mutableStack.value.pop() }
 
-        override fun dropLabelFilter(list: Route.ResourceList) {
-            mutableStack.value = mutableStack.value.withoutLabelFilter(list)
+        override fun setLabelFilter(list: Route.ResourceList, selector: LabelSelector?) {
+            mutableStack.value = mutableStack.value.withLabelFilter(list, selector)
         }
 
         override fun reset(root: Route) = navigate(root)

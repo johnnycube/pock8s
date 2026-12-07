@@ -1,5 +1,6 @@
 package io.github.johnnycube.pock8s.navigation
 
+import io.github.johnnycube.pock8s.domain.model.LabelSelector
 import kotlinx.serialization.Serializable
 
 /**
@@ -51,6 +52,23 @@ data class DrillStack(
         } else {
             routes.mapIndexed { i, route -> if (i == index) unfiltered else route }
         }
+        return DrillStack(kept.first(), kept.drop(1))
+    }
+
+    /**
+     * The stack with the topmost [list] filtered by [selector] (a selector typed in the palette or the filter field
+     * means what a tapped label means), or without its filter when [selector] is null ([withoutLabelFilter]). An
+     * unfiltered list on top gets the filtered one pushed onto it, as a label tapped in its own pane does, so the first
+     * Back returns to it where it was. A list that has a filter, or that is not on top (beside a detail), is filtered in
+     * place: one list has one label filter, and one Back still clears it. A stack without [list] is returned unchanged.
+     */
+    fun withLabelFilter(list: Route.ResourceList, selector: LabelSelector?): DrillStack {
+        if (selector == null) return withoutLabelFilter(list)
+        val index = routes.lastIndexOf(list)
+        if (index < 0 || list.labelFilter == selector) return this
+        val filtered = list.copy(labelFilter = selector)
+        if (list.labelFilter == null && index == routes.lastIndex) return push(filtered)
+        val kept = routes.mapIndexed { i, route -> if (i == index) filtered else route }
         return DrillStack(kept.first(), kept.drop(1))
     }
 

@@ -4,6 +4,7 @@ import io.github.johnnycube.pock8s.domain.model.DetailTab
 import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.IdentityId
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
+import io.github.johnnycube.pock8s.domain.model.LabelSelector
 import io.github.johnnycube.pock8s.domain.model.ListFilter
 import io.github.johnnycube.pock8s.domain.model.ListState
 import io.github.johnnycube.pock8s.domain.model.LocalNetworkPermission
@@ -12,11 +13,13 @@ import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.ObjectState
 import io.github.johnnycube.pock8s.domain.model.QuickFilter
+import io.github.johnnycube.pock8s.domain.model.SelectorProblem
 import io.github.johnnycube.pock8s.domain.model.Selectors
 import io.github.johnnycube.pock8s.domain.model.ServerOrigin
 import io.github.johnnycube.pock8s.domain.model.ServerScheme
 import io.github.johnnycube.pock8s.domain.model.SortKey
 import io.github.johnnycube.pock8s.domain.model.SortOrder
+import io.github.johnnycube.pock8s.domain.model.ValueProblem
 import io.github.johnnycube.pock8s.domain.rbac.AccessAnswer
 import io.github.johnnycube.pock8s.domain.rbac.AccessQuery
 import io.github.johnnycube.pock8s.domain.rbac.AccessRules
@@ -212,34 +215,183 @@ class ResourceListViewModelTest {
         assertEquals("", viewModel.state.value.filter.draft)
     }
 
+    private val unfiltered = Route.ResourceList(harness.cluster, GroupKind.POD, ListHarness.shop)
+
+    /** `-l` typed in the filter field becomes the list's label filter, pushed as a tapped label is. */
     @Test
-    fun labelFilterGoesToTheServerOnSubmit() = runTest(dispatcher) {
-        val viewModel = listOf()
+    fun aTypedSelectorFiltersTheListAsATappedLabelDoes() = runTest(dispatcher) {
+        harness.navigator.reset(unfiltered)
+        val viewModel = listOf(args = ResourceListArgs.of(unfiltered))
         harness.table(GroupKind.POD).value = ListState.Ready(Fixtures.podTable(Fixtures.podRow("api-1"), Fixtures.podRow("web-1")))
-        harness.table(
-            GroupKind.POD,
-            selectors = Selectors(labels = "app=api"),
-        ).value = ListState.Ready(Fixtures.podTable(Fixtures.podRow("api-1")))
 
         viewModel.onIntent(ListIntent.FilterChanged("-l app=api"))
-        assertEquals(2, viewModel.state.value.rows.size, "a label draft is not a text filter")
+        assertEquals(2, viewModel.state.value.rows.size, "a selector draft is not a text filter")
+        assertTrue(viewModel.state.value.filter.draftHasSelector)
 
         viewModel.onIntent(ListIntent.FilterSubmitted)
 
-        val state = viewModel.state.value
-        assertEquals("app=api", state.filter.labelSelector)
-        assertEquals(listOf("api-1"), state.rows.map { it.ref.name })
+        val filtered = unfiltered.copy(labelFilter = LabelSelector.of("app=api"))
+        assertEquals(DrillStack(unfiltered, listOf(filtered)), harness.navigator.stack.value)
+        assertEquals(listOf(Selectors.None), harness.session.resources.watchRequests.map { it.selectors }, "this list's watch is unchanged")
+
+        val shown = listOf(args = ResourceListArgs.of(filtered))
         assertEquals(Selectors(labels = "app=api"), harness.session.resources.watchRequests.last().selectors)
+        assertEquals(LabelSelector.of("app=api"), shown.state.value.filter.labelFilter)
+
+        shown.onIntent(ListIntent.RemoveLabelFilter)
+        assertEquals(DrillStack(unfiltered), harness.navigator.stack.value, "its chip goes back to the list it was pushed onto")
+    }
+
+    /** The `-l` part becomes the chip and the rest stays as the text filter, wherever `-l` stands in the line. */
+    @Test
+    fun aSelectorAndFreeTextSplit() = runTest(dispatcher) {
+        harness.navigator.reset(unfiltered)
+        val viewModel = listOf(args = ResourceListArgs.of(unfiltered))
+
+        viewModel.onIntent(ListIntent.FilterChanged("!canary -l env in (prod, staging),tier=web"))
+        viewModel.onIntent(ListIntent.FilterSubmitted)
+
+        val selector = LabelSelector.of("env in (prod,staging),tier=web")
+        assertEquals(unfiltered.copy(labelFilter = selector), harness.navigator.stack.value.top)
+        assertEquals(ListFilter.Text("canary", inverse = true), harness.store.prefsOf(harness.cluster, GroupKind.POD).value.text)
+        assertEquals("!canary", viewModel.state.value.filter.draft)
+    }
+
+    /** An invalid selector stays in the field with the reason and is never sent; the next edit clears the reason. */
+    @Test
+    fun anInvalidSelectorIsShownWithItsReasonAndNeverSent() = runTest(dispatcher) {
+        harness.navigator.reset(unfiltered)
+        val viewModel = listOf(args = ResourceListArgs.of(unfiltered))
+
+        viewModel.onIntent(ListIntent.FilterChanged("-l app=-api crash"))
+        viewModel.onIntent(ListIntent.FilterSubmitted)
+
+        val filter = viewModel.state.value.filter
+        assertEquals(SelectorProblem.InvalidValue("-api", ValueProblem.CHARACTERS), filter.selectorProblem)
+        assertEquals("-l app=-api crash", filter.draft, "the line stays to be corrected")
+        assertEquals(DrillStack(unfiltered), harness.navigator.stack.value)
+        assertEquals(listOf(Selectors.None), harness.session.resources.watchRequests.map { it.selectors })
+        assertNull(harness.store.prefsOf(harness.cluster, GroupKind.POD).value.text, "the text waits for the selector")
+
+        viewModel.onIntent(ListIntent.FilterChanged("-l app=api crash"))
+        assertNull(viewModel.state.value.filter.selectorProblem)
+
+        viewModel.onIntent(ListIntent.FilterChanged("-l"))
+        viewModel.onIntent(ListIntent.FilterSubmitted)
+        assertEquals(SelectorProblem.Empty, viewModel.state.value.filter.selectorProblem)
+    }
+
+    /**
+     * The palette's `/text` on this list replaces the text the route came with and what the field shows; the field's
+     * own edits, even one that saves no text, stay as typed, and the list and its stack stay.
+     */
+    @Test
+    fun aTextFromThePaletteReplacesTheFieldsText() = runTest(dispatcher) {
+        val fromPalette = unfiltered.copy(filter = ListFilter.Text("web"))
+        harness.navigator.reset(fromPalette)
+        val viewModel = listOf(args = ResourceListArgs.of(fromPalette))
+        harness.table(GroupKind.POD).value = ListState.Ready(Fixtures.podTable(Fixtures.podRow("api-1"), Fixtures.podRow("web-1")))
+        assertEquals(listOf("web-1"), viewModel.state.value.rows.map { it.ref.name })
+
+        harness.paletteText(ListFilter.Text("api"))
+
+        assertEquals(listOf("api-1"), viewModel.state.value.rows.map { it.ref.name })
+        assertEquals("api", viewModel.state.value.filter.draft)
+
+        viewModel.onIntent(ListIntent.FilterChanged("!"))
+        assertEquals("!", viewModel.state.value.filter.draft, "the field's own edit saved no text and stays as typed")
+        viewModel.onIntent(ListIntent.FilterChanged("!api"))
+        assertEquals(listOf("web-1"), viewModel.state.value.rows.map { it.ref.name })
+
+        harness.paletteText(ListFilter.Text("web-1", inverse = true))
+
+        assertEquals("!web-1", viewModel.state.value.filter.draft)
+        assertEquals(listOf("api-1"), viewModel.state.value.rows.map { it.ref.name })
+        assertEquals(fromPalette, harness.navigator.stack.value.top, "the list and its stack stay")
+    }
+
+    /**
+     * The field's own saves run one at a time, in the order typed, so a slow store ends with the last text typed;
+     * nothing the store shows back while they run changes the field.
+     */
+    @Test
+    fun ownSavesRunInOrderAndTheLastTextTypedIsStored() = runTest(dispatcher) {
+        val prefs = harness.store.prefsOf(harness.cluster, GroupKind.POD)
+        val viewModel = listOf()
+        harness.holdSaves = true
+
+        listOf("a", "ab", "a").forEach { viewModel.onIntent(ListIntent.FilterChanged(it)) }
+
+        assertEquals(1, harness.heldSaveCount, "one save at a time")
+        while (harness.heldSaveCount > 0) {
+            harness.releaseSave(harness.heldSaveCount - 1) // the newest first, as a store that finishes out of order
+            assertEquals("a", viewModel.state.value.filter.draft, "after ${prefs.value.text} was stored")
+            assertTrue(harness.heldSaveCount <= 1)
+        }
+        assertEquals(ListFilter.Text("a"), prefs.value.text)
+    }
+
+    /** A palette text while the field's saves still wait replaces the draft at once and is what the store ends with. */
+    @Test
+    fun aTextFromThePaletteOutlastsOwnSavesStillWaiting() = runTest(dispatcher) {
+        val prefs = harness.store.prefsOf(harness.cluster, GroupKind.POD)
+        val viewModel = listOf()
+        harness.holdSaves = true
+        viewModel.onIntent(ListIntent.FilterChanged("a"))
+        viewModel.onIntent(ListIntent.FilterChanged("ab"))
+
+        harness.paletteText(ListFilter.Text("b"))
+
+        assertEquals("b", viewModel.state.value.filter.draft)
+        while (harness.heldSaveCount > 0) {
+            harness.releaseSave(harness.heldSaveCount - 1) // the newest first, as a store that finishes out of order
+            assertEquals("b", viewModel.state.value.filter.draft)
+        }
+        assertEquals(ListFilter.Text("b"), prefs.value.text)
+    }
+
+    /** A recreated list, or one after process death, reads the text filter from the store. */
+    @Test
+    fun aRecreatedListReadsTheStoredText() = runTest(dispatcher) {
+        harness.table(GroupKind.POD).value = ListState.Ready(Fixtures.podTable(Fixtures.podRow("api-1"), Fixtures.podRow("web-1")))
+        listOf().onIntent(ListIntent.FilterChanged("!api"))
+        harness.paletteText(ListFilter.Text("web"), GroupKind.DEPLOYMENT)
+
+        val recreated = listOf()
+
+        assertEquals("!api", recreated.state.value.filter.draft)
+        assertEquals(listOf("web-1"), recreated.state.value.rows.map { it.ref.name })
+    }
+
+    /** A list has one label filter: a typed one replaces a tapped one, and one Back still returns to the list unfiltered. */
+    @Test
+    fun aTypedSelectorReplacesATappedOne() = runTest(dispatcher) {
+        val tapped = unfiltered.copy(labelFilter = LabelSelector.of("team=shop"))
+        harness.navigator.reset(unfiltered)
+        harness.navigator.drill(tapped)
+        val viewModel = listOf(args = ResourceListArgs.of(tapped))
+
+        viewModel.onIntent(ListIntent.FilterChanged("-l tier=web"))
+        viewModel.onIntent(ListIntent.FilterSubmitted)
+
+        val retyped = unfiltered.copy(labelFilter = LabelSelector.of("tier=web"))
+        assertEquals(DrillStack(unfiltered, listOf(retyped)), harness.navigator.stack.value)
+        harness.navigator.back()
+        assertEquals(DrillStack(unfiltered), harness.navigator.stack.value)
     }
 
     @Test
-    fun drillSelectorAndUserSelectorCombine() = runTest(dispatcher) {
-        harness.store.prefsOf(harness.cluster, GroupKind.POD).value = harness.store.prefsOf(harness.cluster, GroupKind.POD).value
-            .copy(labelSelector = "tier=web")
-        val args = ResourceListArgs(harness.cluster, GroupKind.POD, ListHarness.shop, filter = ListFilter.Label("app=api"))
+    fun drillSelectorAndLabelFilterCombine() = runTest(dispatcher) {
+        val args = ResourceListArgs(
+            harness.cluster,
+            GroupKind.POD,
+            ListHarness.shop,
+            filter = ListFilter.Label("app=api"),
+            labelFilter = LabelSelector.of("tier in (web,cache)"),
+        )
         val viewModel = listOf(args = args)
 
-        assertEquals(Selectors(labels = "app=api,tier=web"), harness.session.resources.watchRequests.last().selectors)
+        assertEquals(Selectors(labels = "app=api,tier in (web,cache)"), harness.session.resources.watchRequests.last().selectors)
         assertEquals("app=api", viewModel.state.value.filter.routeSelector)
     }
 
@@ -249,16 +401,16 @@ class ResourceListViewModelTest {
      */
     @Test
     fun aTappedLabelFiltersOnTheServerAndItsChipGoesBackToTheUnfilteredList() = runTest(dispatcher) {
-        val route = Route.ResourceList(harness.cluster, GroupKind.POD, ListHarness.shop, labelFilter = "team=shop")
+        val route = Route.ResourceList(harness.cluster, GroupKind.POD, ListHarness.shop, labelFilter = LabelSelector.of("team=shop"))
         harness.navigator.reset(Route.ResourceList(harness.cluster, GroupKind.POD, ListHarness.shop))
         harness.navigator.drill(route)
         val viewModel = listOf(args = ResourceListArgs.of(route))
 
         assertEquals(Selectors(labels = "team=shop"), harness.session.resources.watchRequests.last().selectors)
-        assertEquals("team=shop", viewModel.state.value.filter.tappedLabel)
+        assertEquals(LabelSelector.of("team=shop"), viewModel.state.value.filter.labelFilter)
         assertTrue(viewModel.state.value.filter.active)
 
-        viewModel.onIntent(ListIntent.RemoveTappedLabel)
+        viewModel.onIntent(ListIntent.RemoveLabelFilter)
 
         assertEquals(DrillStack(route.copy(labelFilter = null)), harness.navigator.stack.value, "the list it was pushed onto, once")
     }
@@ -266,13 +418,13 @@ class ResourceListViewModelTest {
     /** Beside a detail, Back would close the detail; the chip drops the filter where the list is and keeps the detail. */
     @Test
     fun theChipOfAListBesideADetailUnfiltersItInPlace() = runTest(dispatcher) {
-        val route = Route.ResourceList(harness.cluster, GroupKind.POD, ListHarness.shop, labelFilter = "team=shop")
+        val route = Route.ResourceList(harness.cluster, GroupKind.POD, ListHarness.shop, labelFilter = LabelSelector.of("team=shop"))
         val detail = Route.Detail(harness.cluster, ObjectRef(GroupKind.POD, "shop", "api-1"))
         harness.navigator.reset(route)
         harness.navigator.drill(detail)
         val viewModel = listOf(args = ResourceListArgs.of(route))
 
-        viewModel.onIntent(ListIntent.RemoveTappedLabel)
+        viewModel.onIntent(ListIntent.RemoveLabelFilter)
 
         assertEquals(DrillStack(route.copy(labelFilter = null), listOf(detail)), harness.navigator.stack.value)
     }

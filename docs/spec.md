@@ -109,8 +109,9 @@ The red edge and the lock mark a production cluster in read-only mode. The dock 
 ### Command palette
 
 - Entry points: the `:` button in the dock. On a keyboard `:` for kinds, `/` to filter the current list, Ctrl or Cmd with K for everything.
-- Grammar, compatible with k9s where k9s defines it: `<kind-or-alias> [namespace | -A] [@context] [/filter | -l selector]`.
-- Examples: `po`, `deploy kube-system`, `hr -A`, `ks @homelab`, `po /crash`, `po -l app=api`.
+- Grammar, compatible with k9s where k9s defines it: `<kind-or-alias> [namespace | -A] [@context] [-l selector] [/filter]`.
+- Examples: `po`, `deploy kube-system`, `hr -A`, `ks @homelab`, `po /crash`, `po -l app=api`, `po -l env in (prod, staging) shop`, `deploy -l tier=web /api`, `/-l app=api`.
+- A selector after `-l` is the list's label filter, the same as a tapped label (see "Lists and drill-down" for the grammar and the checks): `-l` after a kind opens the list with it, `/-l` filters the list on screen where it is. `/text` and `/-l` on the list on screen act as its filter field does: the list, the filter a drill opened it with and the stack stay, the text becomes the list's text filter (kept per kind, as the field keeps it, and shown in the field), and the selector is pushed onto the list. It takes the words of a complete selector, so a namespace or `@context` may follow it; the text after `/` takes the rest of the line and may hold the `-l` instead, as the filter field does. One `-l` per line. An invalid selector replaces the preview of the top row with "Not a label selector" and the reason. The reason is quiet while the user types, so a screen reader does not read it on every keystroke; Enter runs nothing and records nothing, and makes the reason a polite live region, announced once, until the next keystroke. Pinned and recent lines, and suggestions, are parsed again when they run; one that is invalid, by its selector or otherwise, is put into the line instead, so its reason shows.
 - Verbs act on the current object or selection: `logs`, `sh`, `restart`, `scale 3`, `cordon`, `reconcile`, `suspend`, `yaml`, `pf 8080`. Destructive verbs open the normal confirmation.
 - Plain text searches object names in the active scope.
 - Touch aids: a token key row with `@ctx`, `ns`, `-A`, `/`, `-l`, removable scope pills for cluster and namespace, and one top hit row.
@@ -129,10 +130,12 @@ The palette completes the word at the caret by its place in the grammar. Touch a
 - Slots:
   - The first word is the kind slot: kinds and their aliases. A kind is completed with the shortest of its names that
     extends the typed word and names that kind alone, so `dep` becomes `deployments`.
-  - The word after a complete kind is the namespace slot, unless it starts with `@`, `/` or `-l`. The word after `ns`
+  - The word after a complete kind is the namespace slot, unless it starts with `@`, `/` or `-l`. The words of a
+    selector after `-l` are the selector's, up to where it is complete. The word after `ns`
     is one too. A cluster-scoped kind has no namespace slot.
   - A word starting with `@` is the context slot, and so is the word after `ctx`.
-  - An empty word after a given namespace offers the parts still missing: `@`, `/` and `-l`.
+  - An empty word after a given namespace offers the parts still missing: `@`, `/` and `-l`; after a selector `/` is
+    still offered, because the two go together.
   - Nothing is suggested for verbs, plain search text, the filter (everything after `/`), a selector after `-l`, a
     second namespace or a second context.
   - The caret may stand anywhere. The whole word under it belongs to the slot, and `@context` may come before or
@@ -177,11 +180,18 @@ The palette completes the word at the caret by its place in the grammar. Touch a
 - Columns come from the server-side Table data. Descriptors can override placement.
 - Quick filter chips sit under the header: Failing, Warnings, and every active label or text filter as a removable chip.
 - Labels are tappable everywhere and filter the current list. In an object's detail, where there is no current list, a tap on a label opens the list of the object's kind in its namespace filtered by `-l key=value`; the label's description is a long-press, right click, `d` or the named action away (decided by the owner, 7 December 2026).
-- Back undoes a label filter before it leaves the list: on a list a tapped label filtered, the first Back, Esc or tap on the filter's chip shows the same list without that filter; the next Back goes where it went before. When the filtered list was pushed onto the same list unfiltered (a label tapped in the list's own pane on a tablet), Back returns to that list, so the same list never sits twice on the stack. The filter is part of the list's route (`labelFilter`), so the stack decides this (`DrillStack.back`) and it holds for the system back gesture, Esc and a stack restored after process death alike. While a detail sits above the filtered list beside it, Back closes the detail first, and the filter's chip drops the filter where the list is and keeps the detail. A selector that came with a drill (the pods of a Deployment) is the list itself, not a filter on it, and Back leaves it as before (decided by the owner, 7 December 2026).
+- A label selector the user types is the same filter as a tapped label, everywhere one can be typed (decided by the owner, 7 December 2026: "Yes, everywhere"). It becomes the list's `labelFilter` with the same chip and the same Back rule below, and it is not saved per kind.
+  - Where: the list's filter field takes `-l` and a selector anywhere in the line; Enter applies it. The `-l` part becomes the label filter, the rest of the line stays the text filter (`-l app=web crash`, `!canary -l tier=db`). While the line holds `-l`, the text waits for Enter too, because half a selector is not one.
+  - Grammar, as `kubectl -l` reads it (apimachinery `labels.Parse`): `key=value`, `key==value`, `key!=value`, `key in (a,b)`, `key notin (a,b)`, `key`, `!key`, `key>1` and `key<1` with whole numbers, several requirements joined by commas. Keys are qualified names (an optional DNS subdomain prefix of at most 253 characters and `/`, a name of at most 63 letters, digits, `-`, `_` and `.` that starts and ends with a letter or digit), values are empty or follow the name rule. As there, `()` is the set of the empty value, and `in` and `notin` are plain words where a key or a value stands (`in=x`, `!in`); every selector the app prints reads back as itself. A selector with spaces runs on over them while it is not complete: inside parentheses, after a comma or an operator, and before a comma, an operator, a parenthesis, or the `in` or `notin` after a bare key; so `-l env in (prod, staging) crash` is a selector and a text. One `-l` per line.
+  - An invalid selector is never sent. The field keeps the line, turns to its error colours and names the reason under it, with the part that was typed (`The value "-web" must start and end with a letter or digit…`); the reason is a polite live region, and the next edit clears it. The server stays the authority: it gets the selector as typed, spaces normalised (`env in (prod,staging),tier=web`), as `labelSelector` of the list and its watch, joined by a comma to the drill's selector when there is one.
+  - A list has one label filter. A typed selector on a list without one is pushed onto it, as a label tapped in the list's own pane is, so the first Back shows the list unfiltered where it was; on a list that has one it replaces it in place, so one Back still clears it. A list beside a detail is filtered where it is and the detail stays.
+  - The chip has a line of its own above the quick filters, `-l` and the selector in monospace, wrapped after its commas, so a selector of several requirements is read whole at every width and text size. A tap anywhere on it removes the filter (48dp target); a screen reader hears "Label filter app=web, remove". The selector is drawn as untrusted text: a tapped label is the cluster's text, a typed one may be pasted.
+  - The selector lives in the route, so it survives rotation and process death; a saved selector is parsed again on restore, and one that does not parse starts the stack over at Home. The label selector that 0.1 saved per kind from the filter field is no longer read.
+- Back undoes a label filter before it leaves the list: on a list a tapped or typed label filter filtered, the first Back, Esc or tap on the filter's chip shows the same list without that filter; the next Back goes where it went before. When the filtered list was pushed onto the same list unfiltered (a label tapped in the list's own pane on a tablet), Back returns to that list, so the same list never sits twice on the stack. The filter is part of the list's route (`labelFilter`), so the stack decides this (`DrillStack.back`) and it holds for the system back gesture, Esc and a stack restored after process death alike. While a detail sits above the filtered list beside it, Back closes the detail first, and the filter's chip drops the filter where the list is and keeps the detail. A selector that came with a drill (the pods of a Deployment) is the list itself, not a filter on it, and Back leaves it as before (decided by the owner, 7 December 2026).
 - Lists update live. Row keys are stable, and reordering waits while a finger is on the list.
 - Every list state is distinct: syncing, empty, filtered empty, forbidden, unreachable. An empty list never stands in for another state.
 - All lists are virtualised and paged.
-- System back pops one drill level, except on a list a tapped label filtered, where it drops that filter first (see "Labels are tappable everywhere"). From the list root it leads to Home. Scroll position and filters are restored.
+- System back pops one drill level, except on a list a label filter filtered, where it drops that filter first (see "Labels are tappable everywhere"). From the list root it leads to Home. Scroll position and filters are restored.
 - Every object shows its owner chain as a tappable breadcrumb, for example `deploy/api`, `rs/api-7d9f8`, `pod/api-7d9f8-x2k4q`.
 
 ### Row interaction
@@ -369,7 +379,7 @@ Use cases of v0.1, all read-only towards the cluster:
 | Clusters | `ObserveClusters`, `PreviewKubeconfig`, `ImportKubeconfig`, `RemoveCluster`, `ChangeClusterSafety`, `AcceptCaChange`, `GrantServerConsent`, `LoginIdentity` |
 | Lock | `UnlockApp`, `LockApp` |
 | Settings (0.2) | `ObserveAppSettings`, `ChangeTheme`, `ChangeLockTimeout` |
-| Browse | `ObserveBrowseContext`, `SwitchCluster`, `SwitchNamespace`, `SwitchKind`, `ObserveNamespaces`, `ObserveListPrefs`, `SaveListPrefs`, `ResolvePaletteCommand`, `ResolveDrill` |
+| Browse | `ObserveBrowseContext`, `SwitchCluster`, `SwitchNamespace`, `SwitchKind`, `ObserveNamespaces`, `ObserveListPrefs`, `SaveListPrefs`, `SaveListText`, `ObserveListTextChanges`, `ResolvePaletteCommand`, `ResolveDrill` |
 | Resources | `ObserveKinds`, `ResolveKind`, `ObserveResourceList`, `ObserveObject`, `GetObjectYaml`, `ObserveEvents` |
 | Guard and RBAC | `CheckAccess`, `InvalidateAccess`, `ObserveAccess`, `CheckPaletteVerb`, `OpenWriteWindow`, `AuthorizeSecuritySettings` |
 
@@ -669,7 +679,7 @@ The app settings (theme and lock timeout) are the exception: a small properties 
 | --- | --- |
 | Clusters | Cluster, group, colour, environment, write policy, server URL, TLS mode with CA and pin, auth reference (vault entry or identity) |
 | Identities | OIDC and cloud identity settings without tokens: issuer, client id, scopes, redirect style |
-| Navigation state | Favourites, recents, palette history, last namespace and kind per cluster, list sort and filter per kind |
+| Navigation state | Favourites, recents, palette history, last namespace and kind per cluster, list sort, text and quick filters per kind (the label filter is part of the list's route) |
 | Home summaries | Per cluster the time, version and counts of Home's last answer; no object names. Safe to delete at any time |
 | Descriptors | Imported user descriptors with source and validation state |
 | Caches | Discovery and OpenAPI documents by ETag or hash, safe to delete at any time |

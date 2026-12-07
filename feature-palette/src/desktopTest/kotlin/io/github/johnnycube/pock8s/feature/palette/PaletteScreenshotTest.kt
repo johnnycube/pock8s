@@ -120,6 +120,12 @@ class PaletteScreenshotTest {
 
     @Test fun `a resolved line`() = palette("resolved", state("deploy kube-system /api"))
 
+    /** A selector of several requirements and a text filter go with the kind. */
+    @Test fun `a line with a label selector`() = palette("selector", state("po shop -l env in (prod, staging),tier=web /api"))
+
+    /** A selector the server would refuse: the reason in place of what the line would do, nothing runs. */
+    @Test fun `a refused label selector`() = palette("selector-refused", state("po -l env in (prod, staging"))
+
     @Test fun `ambiguous kind`() = palette(
         "ambiguous",
         state("wd", KindCatalog(Fixtures.catalog.types + Fixtures.widgets.copy(gvk = Fixtures.gvk("other.io", "v1", "Widget")))),

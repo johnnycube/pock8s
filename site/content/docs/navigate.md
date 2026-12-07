@@ -44,7 +44,7 @@ Open the palette with the `:` button, or with `:` or Ctrl K (Cmd K) on a hardwar
 command mode:
 
 ```
-<kind-or-alias> [namespace | -A] [@cluster] [/filter | -l selector]
+<kind-or-alias> [namespace | -A] [@cluster] [-l selector] [/filter]
 ```
 
 Kinds and their short names come from the cluster's API discovery, so CRD short names work as in `kubectl`. When a
@@ -62,7 +62,10 @@ so `po` and `svc` cannot be taken over. The qualified name `plural.group` always
 | `po /crash` | list pods whose rows contain "crash" |
 | `po /!Running` | list pods whose rows do not contain "Running" |
 | `po -l app=api` | list pods with the label `app=api` |
-| `/crash` | filter the list on screen |
+| `po shop -l env in (prod, staging),!canary` | list pods in `shop` whose `env` is `prod` or `staging` and that have no label `canary` |
+| `deploy -l tier=web /api` | list deployments with the label `tier=web` whose rows contain "api" |
+| `/crash` | filter the list on screen, as its filter field does; the list stays where it is |
+| `/-l app=api` | filter the list on screen by the label `app=api` |
 | `ns shop` | switch to namespace `shop` |
 | `ns -` | switch back to the previous namespace |
 | `ns -A` | switch to all namespaces |
@@ -74,6 +77,12 @@ so `po` and `svc` cannot be taken over. The qualified name `plural.group` always
 | `access` | open [My access](../browse/#my-access) for the namespace in view |
 | `import` | add a cluster |
 | `api` | plain text: find objects named `api` |
+
+A selector after `-l` is the same filter as a label you tap: the list shows it as a chip, and the first Back removes it
+and shows the list without it. The palette takes every selector the [filter field](../browse/#filter) takes, with
+spaces where a selector needs them. If the selector is not valid, the palette says why in place of what the line would
+do, and Enter sends nothing; a screen reader reads the reason when you press Enter. A pinned or recent line that no
+longer runs is put into the palette's line instead, with its reason.
 
 Write verbs such as `scale`, `restart` or `delete` are recognised, but in this release the palette says they are
 not available: pock8s {{< version >}} only reads. `sh` and `pf` arrive in a later release.
@@ -116,7 +125,7 @@ With a hardware keyboard, outside text fields:
 | `0` | all namespaces |
 | `l` | logs of the object on screen |
 | `d` | describe the focused field in a detail |
-| Esc | back; an open field description closes first, and a list filtered by a tapped label loses that filter first |
+| Esc | back; an open field description closes first, and a list filtered by a label loses that filter first |
 | Ctrl K or Cmd K | open the palette |
 | Ctrl or Cmd with 1 to 9 | switch to the first to ninth cluster |
 
@@ -135,5 +144,6 @@ In the palette:
 A tap on a row's body goes one level down, as Enter does in k9s. The info icon at the end of the row opens the
 detail. See [Browse resources](../browse/#rows).
 
-System back goes up one level. On a list that a tap on a label filtered, it first removes that filter and stays on the
-list; the next Back goes up as usual.
+System back goes up one level. On a list filtered by a label, tapped or typed after `-l`, it first removes that filter
+and stays on the list; the next Back goes up as usual. With a detail open beside such a list, Back closes the detail
+first, then removes the filter.

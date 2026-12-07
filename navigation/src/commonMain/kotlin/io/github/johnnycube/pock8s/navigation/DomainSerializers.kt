@@ -3,6 +3,8 @@ package io.github.johnnycube.pock8s.navigation
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.DetailTab
 import io.github.johnnycube.pock8s.domain.model.GroupKind
+import io.github.johnnycube.pock8s.domain.model.LabelSelector
+import io.github.johnnycube.pock8s.domain.model.LabelSelectorParse
 import io.github.johnnycube.pock8s.domain.model.ListFilter
 import io.github.johnnycube.pock8s.domain.model.LogOptions
 import io.github.johnnycube.pock8s.domain.model.LogTarget
@@ -10,6 +12,7 @@ import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.descriptors.PrimitiveKind
 import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
@@ -92,6 +95,21 @@ object NamespaceScopeSerializer : KSerializer<NamespaceScope> {
             NamespaceScopeSurrogate.ClusterWide -> NamespaceScope.ClusterWide
             is NamespaceScopeSurrogate.Named -> NamespaceScope.Named(surrogate.name)
         }
+}
+
+/**
+ * As the text the server gets, the form a tapped label was saved in by 0.1.3. Parsed again on restore: a saved
+ * selector that does not parse fails the restore rather than reach the server.
+ */
+object LabelSelectorSerializer : KSerializer<LabelSelector> {
+    override val descriptor: SerialDescriptor = PrimitiveSerialDescriptor("pock8s.LabelSelector", PrimitiveKind.STRING)
+
+    override fun serialize(encoder: Encoder, value: LabelSelector) = encoder.encodeString(value.text)
+
+    override fun deserialize(decoder: Decoder): LabelSelector = when (val parsed = LabelSelector.parse(decoder.decodeString())) {
+        is LabelSelectorParse.Valid -> parsed.selector
+        is LabelSelectorParse.Invalid -> throw SerializationException("Saved label selector refused: ${parsed.problem}")
+    }
 }
 
 @Serializable

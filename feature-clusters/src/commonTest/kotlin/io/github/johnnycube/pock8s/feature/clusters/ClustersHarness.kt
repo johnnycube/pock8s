@@ -9,6 +9,7 @@ import io.github.johnnycube.pock8s.domain.model.ContextPreview
 import io.github.johnnycube.pock8s.domain.model.ImportIssue
 import io.github.johnnycube.pock8s.domain.model.ImportedCredential
 import io.github.johnnycube.pock8s.domain.model.KubeconfigPreview
+import io.github.johnnycube.pock8s.domain.model.LabelSelector
 import io.github.johnnycube.pock8s.domain.model.OidcIdentity
 import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.model.SecretValue
@@ -202,8 +203,8 @@ class TestNavigator(root: Route = Route.Home) : Navigator {
 
     override fun back(): Boolean = mutableStack.value.canPop.also { if (it) mutableStack.value = mutableStack.value.pop() }
 
-    override fun dropLabelFilter(list: Route.ResourceList) {
-        mutableStack.value = mutableStack.value.withoutLabelFilter(list)
+    override fun setLabelFilter(list: Route.ResourceList, selector: LabelSelector?) {
+        mutableStack.value = mutableStack.value.withLabelFilter(list, selector)
     }
 
     override fun reset(root: Route) {

@@ -97,7 +97,6 @@ class NavigationStateStoreTest {
             sort = SortOrder(SortKey.Column("Restarts"), descending = true),
             quickFilters = setOf(QuickFilter.WARNINGS, QuickFilter.FAILING),
             text = ListFilter.Text("api-.*", inverse = true),
-            labelSelector = "app=api",
             wideColumns = true,
         )
         store.saveListPrefs(lab, GroupKind.POD, prefs)

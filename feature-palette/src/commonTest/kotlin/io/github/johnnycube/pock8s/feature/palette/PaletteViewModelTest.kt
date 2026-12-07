@@ -5,11 +5,14 @@ import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.HistoryType
 import io.github.johnnycube.pock8s.domain.model.KindCatalog
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
+import io.github.johnnycube.pock8s.domain.model.LabelSelector
 import io.github.johnnycube.pock8s.domain.model.ListFilter
 import io.github.johnnycube.pock8s.domain.model.ListState
 import io.github.johnnycube.pock8s.domain.model.LogTarget
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
+import io.github.johnnycube.pock8s.domain.model.SelectorProblem
+import io.github.johnnycube.pock8s.domain.model.ValueProblem
 import io.github.johnnycube.pock8s.domain.palette.Destination
 import io.github.johnnycube.pock8s.domain.palette.GrammarPart
 import io.github.johnnycube.pock8s.domain.palette.PaletteEdit
@@ -21,8 +24,10 @@ import io.github.johnnycube.pock8s.domain.rbac.ResourceRule
 import io.github.johnnycube.pock8s.domain.testing.AccessRoles
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.usecase.browse.Unavailable
+import io.github.johnnycube.pock8s.navigation.DrillStack
 import io.github.johnnycube.pock8s.navigation.Route
 import io.github.johnnycube.pock8s.ui.context.ContextSlot
+import kotlin.test.assertFalse
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
@@ -53,6 +58,8 @@ class PaletteViewModelTest {
         viewModel.onIntent(PaletteIntent.Type(line))
         return viewModel.state.value.rows.firstOrNull() as? PaletteRow.Command
     }
+
+    private fun Run.command(): PaletteRow.Command? = viewModel.state.value.rows.firstOrNull() as? PaletteRow.Command
 
     private fun Run.runTop() = viewModel.onIntent(PaletteIntent.Run(viewModel.state.value.rows.first()))
 
@@ -85,6 +92,107 @@ class PaletteViewModelTest {
         assertEquals(NamespaceScope.Named("kube-system"), harness.navigation.state(harness.lab.id).value.namespace)
         val list = assertIs<Route.ResourceList>(harness.navigator.stack.value.top)
         assertEquals(ListFilter.Text("api"), list.filter)
+    }
+
+    /** A selector typed after a kind is the list's label filter, so the first Back shows the list without it. */
+    @Test
+    fun `a selector after a kind opens the list with a label filter that Back drops first`() = paletteTest { harness, run ->
+        val selector = LabelSelector.of("env in (prod,staging),tier=web")
+        val preview = assertIs<Preview.GoTo>(run.type("po -l env in (prod, staging), tier=web")?.preview)
+        assertEquals(selector, preview.labels)
+
+        run.runTop()
+
+        val list = Route.ResourceList(harness.lab.id, GroupKind.POD, NamespaceScope.Named("default"))
+        assertEquals(DrillStack(list.copy(labelFilter = selector)), harness.navigator.stack.value)
+        assertEquals(DrillStack(list), harness.navigator.stack.value.back())
+        assertEquals(listOf<PaletteEffect>(PaletteEffect.Close), run.effects)
+    }
+
+    /** `/-l` filters the list on screen as a label tapped in its pane does: pushed, so Back returns to it unfiltered. */
+    @Test
+    fun `a selector after a slash filters the list on screen`() = paletteTest { harness, run ->
+        val list = Route.ResourceList(harness.lab.id, GroupKind.POD, NamespaceScope.Named("default"))
+        harness.navigator.navigate(list)
+        val selector = LabelSelector.of("app=api")
+        assertEquals(Preview.Filter(labels = selector), run.type("/-l app=api")?.preview)
+
+        run.runTop()
+
+        assertEquals(DrillStack(list, listOf(list.copy(labelFilter = selector))), harness.navigator.stack.value)
+        assertEquals(DrillStack(list), harness.navigator.stack.value.back())
+    }
+
+    /**
+     * `/text -l selector` on a list a drill opened keeps the drill's filter and the stack: the text goes where the list's
+     * own filter field puts it, and the selector is pushed onto the list, as one typed in that field.
+     */
+    @Test
+    fun `a filter after a slash keeps the drill filter and the stack`() = paletteTest { harness, run ->
+        val deployments = Route.ResourceList(harness.lab.id, GroupKind.DEPLOYMENT, NamespaceScope.Named("default"))
+        val pods = Route.ResourceList(harness.lab.id, GroupKind.POD, NamespaceScope.Named("default"), ListFilter.Label("app=api"))
+        harness.navigator.navigate(deployments)
+        harness.navigator.drill(pods)
+        val selector = LabelSelector.of("tier=web")
+        assertEquals(Preview.Filter(ListFilter.Text("crash", inverse = true), selector), run.type("/!crash -l tier=web")?.preview)
+
+        run.runTop()
+
+        assertEquals(DrillStack(deployments, listOf(pods, pods.copy(labelFilter = selector))), harness.navigator.stack.value)
+        assertEquals(ListFilter.Text("crash", inverse = true), harness.navigation.prefsOf(harness.lab.id, GroupKind.POD).value.text)
+        assertEquals(listOf<PaletteEffect>(PaletteEffect.Close), run.effects)
+
+        run.type("/api")
+        run.runTop()
+
+        assertEquals(DrillStack(deployments, listOf(pods, pods.copy(labelFilter = selector))), harness.navigator.stack.value)
+        assertEquals(ListFilter.Text("api"), harness.navigation.prefsOf(harness.lab.id, GroupKind.POD).value.text)
+    }
+
+    /**
+     * An invalid selector shows its reason in place of what the line would do, quietly while typing. Enter runs and
+     * records nothing and marks the reason refused, so it is announced once; the next keystroke makes it quiet again.
+     */
+    @Test
+    fun `an invalid selector says why and runs nothing`() = paletteTest { harness, run ->
+        val before = harness.navigator.stack.value
+        val problem = SelectorProblem.InvalidValue("-x", ValueProblem.CHARACTERS)
+        val row = run.type("po -l app=-x")
+        assertEquals(Preview.InvalidSelector(problem), row?.preview)
+        assertFalse(row!!.runnable)
+
+        run.runTop()
+
+        assertEquals(Preview.InvalidSelector(problem, refused = true), run.command()?.preview)
+        assertEquals(before, harness.navigator.stack.value)
+        assertTrue(run.effects.isEmpty())
+        assertEquals(emptyList(), harness.navigation.recentList(harness.lab.id, HistoryType.COMMAND).value)
+
+        val typedOn = SelectorProblem.InvalidValue("-xy", ValueProblem.CHARACTERS)
+        assertEquals(Preview.InvalidSelector(typedOn), run.type("po -l app=-xy")?.preview)
+    }
+
+    /** A pin or recent line that no longer runs is put into the line, so its reason shows instead of nothing happening. */
+    @Test
+    fun `an invalid pinned or recent line is put into the line with its reason`() = paletteTest { harness, run ->
+        harness.navigation.favouriteList(harness.lab.id, HistoryType.COMMAND).value = listOf("po -l app=-x")
+        harness.navigation.recentList(harness.lab.id, HistoryType.COMMAND).value = listOf("po @nowhere")
+        val before = harness.navigator.stack.value
+        run.type("")
+
+        run.viewModel.onIntent(PaletteIntent.Run(run.row<PaletteRow.Pin>()))
+
+        assertEquals("po -l app=-x", run.viewModel.state.value.input)
+        val refused = Preview.InvalidSelector(SelectorProblem.InvalidValue("-x", ValueProblem.CHARACTERS), refused = true)
+        assertEquals(refused, run.command()?.preview)
+
+        run.type("")
+        run.viewModel.onIntent(PaletteIntent.Run(run.row<PaletteRow.Recent>()))
+
+        assertEquals("po @nowhere", run.viewModel.state.value.input)
+        assertIs<Preview.Invalid>(run.command()?.preview)
+        assertEquals(before, harness.navigator.stack.value)
+        assertTrue(run.effects.isEmpty())
     }
 
     @Test

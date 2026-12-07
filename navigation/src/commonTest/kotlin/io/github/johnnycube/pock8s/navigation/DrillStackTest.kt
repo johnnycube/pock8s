@@ -3,6 +3,7 @@ package io.github.johnnycube.pock8s.navigation
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.DetailTab
 import io.github.johnnycube.pock8s.domain.model.GroupKind
+import io.github.johnnycube.pock8s.domain.model.LabelSelector
 import io.github.johnnycube.pock8s.domain.model.ListFilter
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
@@ -18,6 +19,8 @@ class DrillStackTest {
     private val deployments = Route.ResourceList(lab, GroupKind.DEPLOYMENT, NamespaceScope.Named("shop"))
     private val pods = Route.ResourceList(lab, GroupKind.POD, NamespaceScope.Named("shop"), ownerUid = "rs-1")
     private val pod = Route.Detail(lab, ObjectRef(GroupKind.POD, "shop", "api-1"), DetailTab.CONTAINERS)
+    private val teamShop = LabelSelector.of("team=shop")
+    private val typed = LabelSelector.of("env in (prod,staging),!canary")
 
     @Test
     fun drillsAndPopsOneLevelAtATime() {
@@ -51,7 +54,7 @@ class DrillStackTest {
      */
     @Test
     fun backOnAListFilteredByATappedLabelDropsTheFilterFirst() {
-        val filtered = deployments.copy(labelFilter = "team=shop")
+        val filtered = deployments.copy(labelFilter = teamShop)
         val stack = DrillStack(deployments).push(pod).push(filtered)
 
         val unfiltered = stack.back()
@@ -66,7 +69,7 @@ class DrillStackTest {
      */
     @Test
     fun backOnAFilterPushedOntoTheSameListPops() {
-        val filtered = deployments.copy(labelFilter = "team=shop")
+        val filtered = deployments.copy(labelFilter = teamShop)
         assertEquals(DrillStack(deployments), DrillStack(deployments).push(filtered).back())
         // Another list below is not the same list: the filtered one is replaced in place.
         assertEquals(DrillStack(pods, listOf(deployments)), DrillStack(pods).push(filtered).back())
@@ -75,7 +78,7 @@ class DrillStackTest {
     /** The chip of a filtered list beside a detail drops the filter where the list is, and keeps the detail above it. */
     @Test
     fun aFilterIsDroppedWhereTheListIsAndWhatIsAboveStays() {
-        val filtered = deployments.copy(labelFilter = "team=shop")
+        val filtered = deployments.copy(labelFilter = teamShop)
         assertEquals(DrillStack(pods, listOf(deployments, pod)), DrillStack(pods).push(filtered).push(pod).withoutLabelFilter(filtered))
         assertEquals(DrillStack(deployments, listOf(pod)), DrillStack(deployments).push(filtered).push(pod).withoutLabelFilter(filtered))
         assertEquals(DrillStack(deployments, listOf(pod)), DrillStack(filtered).push(pod).withoutLabelFilter(filtered))
@@ -84,9 +87,45 @@ class DrillStackTest {
         assertSame(unrelated, unrelated.withoutLabelFilter(filtered), "a list the stack does not hold changes nothing")
     }
 
+    /**
+     * A selector typed for the list on top filters it as a label tapped in its own pane does. It is pushed, so the
+     * first Back shows the list unfiltered again, where it was scrolled to.
+     */
+    @Test
+    fun aTypedSelectorIsPushedOntoTheListOnTop() {
+        val stack = DrillStack(pods).push(deployments).withLabelFilter(deployments, typed)
+        assertEquals(DrillStack(pods, listOf(deployments, deployments.copy(labelFilter = typed))), stack)
+        assertEquals(DrillStack(pods, listOf(deployments)), stack.back())
+    }
+
+    /** A list has one label filter: a second one replaces the first, so one Back still clears it, wherever it came from. */
+    @Test
+    fun aSecondSelectorReplacesTheFirst() {
+        val tapped = deployments.copy(labelFilter = teamShop)
+        val retyped = DrillStack(deployments).push(tapped).withLabelFilter(tapped, typed)
+        assertEquals(DrillStack(deployments, listOf(deployments.copy(labelFilter = typed))), retyped)
+        assertEquals(DrillStack(deployments), retyped.back())
+
+        val root = DrillStack(tapped).withLabelFilter(tapped, typed)
+        assertEquals(DrillStack(deployments.copy(labelFilter = typed)), root)
+        assertEquals(DrillStack(deployments), root.back())
+    }
+
+    /** Beside a detail the list is filtered where it is and the detail stays, as its chip unfilters it there. */
+    @Test
+    fun aSelectorForAListBelowTheTopFiltersItInPlace() {
+        val stack = DrillStack(deployments).push(pod)
+        assertEquals(DrillStack(deployments.copy(labelFilter = typed), listOf(pod)), stack.withLabelFilter(deployments, typed))
+
+        val filtered = DrillStack(deployments).push(deployments.copy(labelFilter = teamShop))
+        assertSame(filtered, filtered.withLabelFilter(deployments.copy(labelFilter = teamShop), teamShop), "the same filter again")
+        assertEquals(DrillStack(deployments), filtered.withLabelFilter(deployments.copy(labelFilter = teamShop), null), "null drops it")
+        assertSame(stack, stack.withLabelFilter(pods, typed), "a list the stack does not hold changes nothing")
+    }
+
     @Test
     fun aFilteredRootListCanGoBackOnceAndThenLeavesItToTheShell() {
-        val stack = DrillStack(deployments.copy(labelFilter = "team=shop"))
+        val stack = DrillStack(deployments.copy(labelFilter = teamShop))
         assertFalse(stack.canPop)
         assertTrue(stack.canGoBack)
 
@@ -112,7 +151,7 @@ class DrillStackTest {
 
     @Test
     fun survivesARoundTrip() {
-        val stack = DrillStack(deployments).push(pods).push(pod).push(deployments.copy(labelFilter = "team=shop"))
+        val stack = DrillStack(deployments).push(pods).push(pod).push(deployments.copy(labelFilter = teamShop))
         val json = Json.encodeToString(DrillStack.serializer(), stack)
         assertEquals(stack, Json.decodeFromString(DrillStack.serializer(), json))
     }

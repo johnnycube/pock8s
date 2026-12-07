@@ -4,14 +4,19 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
@@ -23,11 +28,15 @@ import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.rightClick
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
+import io.github.johnnycube.pock8s.domain.model.LabelSelector
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
+import io.github.johnnycube.pock8s.domain.model.SelectorProblem
+import io.github.johnnycube.pock8s.domain.model.ValueProblem
 import io.github.johnnycube.pock8s.domain.rbac.AccessQuery
 import io.github.johnnycube.pock8s.domain.rbac.AccessSubject
 import io.github.johnnycube.pock8s.ui.failure.kubectl
 import io.github.johnnycube.pock8s.ui.testing.Themed
+import io.github.johnnycube.pock8s.ui.theme.Dimensions
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -56,16 +65,32 @@ class RowInteractionTest {
         assertEquals(listOf(ListIntent.Drill(key), ListIntent.OpenDetail(key)), intents.filterNot { it is ListIntent.HoldOrder })
     }
 
-    /** The chip of a tapped label removes it like any other filter chip. */
+    /** The chip of the label filter removes it like any other filter chip, and says so to a screen reader. */
     @Test
-    fun theChipOfATappedLabelRemovesIt() = uiTest(compactLight) {
+    fun theChipOfTheLabelFilterRemovesIt() = uiTest(compactLight) {
         val ready = ListFixtures.ready()
-        val state = ready.copy(filter = ready.filter.copy(tappedLabel = "team=shop"))
+        val state = ready.copy(filter = ready.filter.copy(labelFilter = LabelSelector.of("team=shop,env in (prod,staging)")))
         setContent { Themed(compactLight) { ResourceListScreen(state, onIntent = { intents += it }) } }
 
-        onNode(hasContentDescription("Remove filter -l team=shop")).performClick()
+        onNode(hasContentDescription("Label filter team=shop,env in (prod,staging), remove"))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
+            .assertHeightIsAtLeast(Dimensions.MinTouchTarget)
+            .performClick()
 
-        assertEquals(listOf<ListIntent>(ListIntent.RemoveTappedLabel), intents.filterNot { it is ListIntent.HoldOrder })
+        assertEquals(listOf<ListIntent>(ListIntent.RemoveLabelFilter), intents.filterNot { it is ListIntent.HoldOrder })
+    }
+
+    /** A refused selector is named under the field and announced: the reason is a polite live region. */
+    @Test
+    fun aRefusedSelectorIsAnnounced() = uiTest(compactLight) {
+        val ready = ListFixtures.ready()
+        val problem = SelectorProblem.InvalidValue("-web", ValueProblem.CHARACTERS)
+        val state = ready.copy(filter = ready.filter.copy(draft = "-l app=-web", selectorProblem = problem))
+        setContent { Themed(compactLight) { ResourceListScreen(state, onIntent = { intents += it }) } }
+
+        onNodeWithTag(FILTER_PROBLEM_TAG, useUnmergedTree = true)
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+            .assertTextContains("The value “-web” must start and end with a letter or digit", substring = true)
     }
 
     @Test

@@ -89,12 +89,14 @@ sealed interface SortKey {
 
 data class SortOrder(val key: SortKey = SortKey.Name, val descending: Boolean = false)
 
-/** Sort and filters of one kind in one cluster. Persisted, so a list looks the same after a restart. */
+/**
+ * Sort and client-side filters of one kind in one cluster. Persisted, so a list looks the same after a restart. The
+ * label filter is not here: it belongs to one list on the back stack (`Route.ResourceList.labelFilter`).
+ */
 data class ListPrefs(
     val sort: SortOrder = SortOrder(),
     val quickFilters: Set<QuickFilter> = emptySet(),
     val text: ListFilter.Text? = null,
-    val labelSelector: String? = null,
     /** Show columns with priority above 0. Expanded layouts turn it on. */
     val wideColumns: Boolean = false,
 )

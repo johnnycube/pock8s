@@ -1,11 +1,17 @@
 package io.github.johnnycube.pock8s.feature.resources
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import io.github.johnnycube.pock8s.domain.model.IdentityId
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
+import io.github.johnnycube.pock8s.domain.model.LabelSelector
 import io.github.johnnycube.pock8s.domain.model.ListFilter
 import io.github.johnnycube.pock8s.domain.model.ListPrefs
 import io.github.johnnycube.pock8s.domain.model.LocalNetworkPermission
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
+import io.github.johnnycube.pock8s.domain.model.SelectorPart
+import io.github.johnnycube.pock8s.domain.model.SelectorProblem
 import io.github.johnnycube.pock8s.domain.model.ServerOrigin
 import io.github.johnnycube.pock8s.domain.model.ServerScheme
 import io.github.johnnycube.pock8s.domain.model.SortKey
@@ -90,6 +96,36 @@ class ResourceListScreenshotTest {
             )),
             withPane = false,
         )
+    }
+
+    private val severalRequirements =
+        LabelSelector.of("app.kubernetes.io/name=checkout,app.kubernetes.io/part-of=shop,env in (prod,staging),!canary")
+
+    private fun labelFiltered(): ResourceListState =
+        ListFixtures.ready().let { it.copy(filter = it.filter.copy(labelFilter = severalRequirements)) }
+
+    /** A typed selector of several requirements is read whole, on its own line, and removed by a tap on it. */
+    @Test
+    fun labelFilterOfSeveralRequirements() = ScreenshotMatrix.capture("list-label-filter") {
+        ListFixtures.Screen(labelFiltered(), withPane = false)
+    }
+
+    /** The system font at twice its size: the selector wraps after its commas and the chip grows, nothing is cut off. */
+    @Test
+    fun labelFilterInLargeText() = ScreenshotMatrix.capture("list-label-filter-large-text", sizes = listOf(ScreenshotSize.COMPACT)) {
+        val density = LocalDensity.current
+        CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale = 2f)) {
+            ListFixtures.Screen(labelFiltered(), withPane = false)
+        }
+    }
+
+    /** A refused selector stays in the field, which turns to its error colours, with the reason under it. */
+    @Test
+    fun refusedSelector() = ScreenshotMatrix.capture("list-selector-refused") {
+        val ready = ListFixtures.ready()
+        val problem = SelectorProblem.Expected(SelectorPart.VALUE_OR_CLOSE, null)
+        val filter = ready.filter.copy(draft = "-l env in (prod, staging", selectorProblem = problem)
+        ListFixtures.Screen(ready.copy(filter = filter), withPane = false)
     }
 
     @Test

@@ -1,6 +1,7 @@
 package io.github.johnnycube.pock8s.feature.access
 
 import io.github.johnnycube.pock8s.domain.model.ClusterId
+import io.github.johnnycube.pock8s.domain.model.LabelSelector
 import io.github.johnnycube.pock8s.domain.testing.AccessRole
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterRepository
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterSessions
@@ -41,8 +42,8 @@ class RecordingNavigator(root: Route = Route.Home) : Navigator {
         return canPop
     }
 
-    override fun dropLabelFilter(list: Route.ResourceList) {
-        mutableStack.value = mutableStack.value.withoutLabelFilter(list)
+    override fun setLabelFilter(list: Route.ResourceList, selector: LabelSelector?) {
+        mutableStack.value = mutableStack.value.withLabelFilter(list, selector)
     }
 
     override fun reset(root: Route) {

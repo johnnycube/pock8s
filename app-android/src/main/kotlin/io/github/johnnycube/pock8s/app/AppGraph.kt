@@ -74,15 +74,18 @@ import io.github.johnnycube.pock8s.domain.usecase.access.InvalidateAccess
 import io.github.johnnycube.pock8s.domain.usecase.access.ObserveAccess
 import io.github.johnnycube.pock8s.domain.usecase.access.ObserveAccessChanges
 import io.github.johnnycube.pock8s.domain.usecase.browse.CheckPaletteVerb
+import io.github.johnnycube.pock8s.domain.usecase.browse.ListTextChanges
 import io.github.johnnycube.pock8s.domain.usecase.browse.ObserveBrowseContext
 import io.github.johnnycube.pock8s.domain.usecase.browse.ObserveHistory
 import io.github.johnnycube.pock8s.domain.usecase.browse.ObserveListPrefs
+import io.github.johnnycube.pock8s.domain.usecase.browse.ObserveListTextChanges
 import io.github.johnnycube.pock8s.domain.usecase.browse.ObserveNamespaces
 import io.github.johnnycube.pock8s.domain.usecase.browse.ObservePaletteSuggestions
 import io.github.johnnycube.pock8s.domain.usecase.browse.RecordPaletteCommand
 import io.github.johnnycube.pock8s.domain.usecase.browse.ResolveDrill
 import io.github.johnnycube.pock8s.domain.usecase.browse.ResolvePaletteCommand
 import io.github.johnnycube.pock8s.domain.usecase.browse.SaveListPrefs
+import io.github.johnnycube.pock8s.domain.usecase.browse.SaveListText
 import io.github.johnnycube.pock8s.domain.usecase.browse.SetFavourite
 import io.github.johnnycube.pock8s.domain.usecase.browse.SwitchCluster
 import io.github.johnnycube.pock8s.domain.usecase.browse.SwitchKind
@@ -216,9 +219,10 @@ interface AppGraph {
         switchCluster: SwitchCluster,
         switchNamespace: SwitchNamespace,
         switchKind: SwitchKind,
+        saveListText: SaveListText,
     ): PaletteUseCases = PaletteUseCases(
         resolve, checkVerb, suggest, observeBrowseContext, observeClusters, observeKinds, observeResourceList, observeHistory,
-        recordCommand, setFavourite, switchCluster, switchNamespace, switchKind,
+        recordCommand, setFavourite, switchCluster, switchNamespace, switchKind, saveListText,
     )
 
     @Provides
@@ -263,13 +267,20 @@ interface AppGraph {
         observeResourceList: ObserveResourceList,
         observeListPrefs: ObserveListPrefs,
         saveListPrefs: SaveListPrefs,
+        observeListTextChanges: ObserveListTextChanges,
         resolveDrill: ResolveDrill,
         switchNamespace: SwitchNamespace,
         requestLocalNetworkAccess: RequestLocalNetworkAccess,
         checkAccess: CheckAccess,
     ): ResourceListUseCases = ResourceListUseCases(
-        observeResourceList, observeListPrefs, saveListPrefs, resolveDrill, switchNamespace, requestLocalNetworkAccess, checkAccess,
+        observeResourceList, observeListPrefs, saveListPrefs, observeListTextChanges, resolveDrill, switchNamespace,
+        requestLocalNetworkAccess, checkAccess,
     )
+
+    /** One for the app: the palette's `/text` reaches the list on screen through it. */
+    @Provides
+    @SingleIn(AppScope::class)
+    fun provideListTextChanges(): ListTextChanges = ListTextChanges()
 
     @Provides
     fun provideDetailUseCases(

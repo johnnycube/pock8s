@@ -11,7 +11,7 @@
     <string name="filter_warnings">Warnings %1$d</string>
     <string name="filter_text_chip">/%1$s</string>
     <string name="filter_text_chip_inverse">/!%1$s</string>
-    <string name="filter_label_chip">-l %1$s</string>
+    <string name="filter_label_chip_description">Label filter %1$s, remove</string>
     <string name="filter_route_chip">selector %1$s</string>
     <string name="filter_field_chip">field %1$s</string>
     <string name="filter_remove">Remove filter %1$s</string>

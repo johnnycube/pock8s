@@ -9,6 +9,7 @@ import io.github.johnnycube.pock8s.domain.model.ContextChange
 import io.github.johnnycube.pock8s.domain.model.HistoryType
 import io.github.johnnycube.pock8s.domain.model.KindCatalog
 import io.github.johnnycube.pock8s.domain.model.KindsState
+import io.github.johnnycube.pock8s.domain.model.LabelSelector
 import io.github.johnnycube.pock8s.domain.model.ListFilter
 import io.github.johnnycube.pock8s.domain.model.ListQuery
 import io.github.johnnycube.pock8s.domain.model.ListState
@@ -175,7 +176,7 @@ class PaletteViewModel(
                 history,
                 objects,
                 restricted,
-            ),
+            ).let { rows -> if (current.line.refused) rows.map(::refused) else rows },
             kindsKnown = context.catalog != null,
             accept = current.suggestions.accept,
             ghost = current.suggestions.ghost,
@@ -209,6 +210,20 @@ class PaletteViewModel(
 
     private fun edit(edit: PaletteEdit) = setLine(edit.text.take(MAX_INPUT), edit.caret)
 
+    private fun refused(row: PaletteRow): PaletteRow {
+        val preview = (row as? PaletteRow.Command)?.preview as? Preview.InvalidSelector ?: return row
+        return row.copy(preview = preview.copy(refused = true))
+    }
+
+    /**
+     * [line] does not run. A suggestion, pin or recent line is put into the input, so its reason shows in place of a
+     * tap that does nothing; a refused selector is marked, so the reason is announced now and not on every keystroke.
+     */
+    private fun refuse(line: String, selector: Boolean) {
+        if (this.line.value.text != line) setLine(line.take(MAX_INPUT), line.length)
+        if (selector) this.line.value = this.line.value.copy(refused = true)
+    }
+
     /** A tap acts: a suggestion runs the line it would make, so `deploy kub` and a tap on `kube-system` go there. */
     private suspend fun run(row: PaletteRow) {
         when (row) {
@@ -233,7 +248,7 @@ class PaletteViewModel(
      */
     private suspend fun pickNamespace(line: String) {
         when (val resolution = useCases.resolve(line, context.first())) {
-            is PaletteResolution.ChangeContext -> if (!apply(resolution.change, resolution.filter)) return
+            is PaletteResolution.ChangeContext -> if (!apply(resolution.change, resolution.filter, resolution.labels)) return
             is PaletteResolution.OpenPicker -> if (resolution.picker != Picker.NAMESPACE) return
             else -> return
         }
@@ -249,8 +264,8 @@ class PaletteViewModel(
         val context = withTimeoutOrNull(VERB_CHECK_TIMEOUT) { useCases.checkVerb(line, known) } ?: known
         val cluster = context.browse?.cluster?.id
         val done = when (val resolution = useCases.resolve(line, context)) {
-            is PaletteResolution.ChangeContext -> apply(resolution.change, resolution.filter)
-            is PaletteResolution.ApplyFilter -> filterList(context.browse, resolution.filter)
+            is PaletteResolution.ChangeContext -> apply(resolution.change, resolution.filter, resolution.labels)
+            is PaletteResolution.ApplyFilter -> filterList(context.browse, resolution.filter, resolution.labels)
             is PaletteResolution.OpenPicker -> {
                 effectChannel.send(PaletteEffect.OpenPicker(PaletteRows.slotOf(resolution.picker)))
                 return
@@ -262,11 +277,19 @@ class PaletteViewModel(
                 if (match != null) openObject(match.ref, record = line)
                 return
             }
+            // These say why in the preview of the line; nothing runs.
+            is PaletteResolution.Invalid -> {
+                refuse(line, selector = false)
+                false
+            }
+            is PaletteResolution.InvalidSelector -> {
+                refuse(line, selector = true)
+                false
+            }
             // These explain themselves in the preview; nothing runs.
             PaletteResolution.Empty,
             is PaletteResolution.NotAvailable,
             is PaletteResolution.Denied,
-            is PaletteResolution.Invalid,
             is PaletteResolution.ChooseKind,
             -> false
         }
@@ -275,7 +298,8 @@ class PaletteViewModel(
         finish()
     }
 
-    private suspend fun apply(change: ContextChange, filter: ListFilter?): Boolean {
+    /** [labels] becomes the list's label filter, which Back drops first, as a tapped label's. */
+    private suspend fun apply(change: ContextChange, filter: ListFilter.Text?, labels: LabelSelector?): Boolean {
         change.cluster?.let { target ->
             if (useCases.switchCluster(ClusterTarget.To(target)) is Outcome.Failure) return false
         }
@@ -288,14 +312,25 @@ class PaletteViewModel(
         }
         val browse = useCases.observeBrowseContext().first() ?: return false
         // The shell returns to the list root on every context change; navigating here also covers `po` while on pods.
-        navigator.navigate(Route.ResourceList(browse.cluster.id, browse.kind, browse.namespace, filter))
+        navigator.navigate(Route.ResourceList(browse.cluster.id, browse.kind, browse.namespace, filter, labelFilter = labels))
         return true
     }
 
-    private fun filterList(browse: BrowseContext?, filter: ListFilter): Boolean {
+    /**
+     * `/text` and `/-l selector` on the list on screen, as its own filter field takes them: the list, the filter a drill
+     * opened it with and the stack stay. The text is saved where the field keeps it; a selector filters the list where
+     * it is, as a label tapped in its pane does ([Navigator.setLabelFilter]): pushed onto it, so Back returns to it
+     * unfiltered. Without a list on screen the dock's list opens filtered.
+     */
+    private suspend fun filterList(browse: BrowseContext?, filter: ListFilter.Text?, labels: LabelSelector?): Boolean {
         val shown = navigator.stack.value.top as? Route.ResourceList
-        val list = shown ?: browse?.let { Route.ResourceList(it.cluster.id, it.kind, it.namespace) } ?: return false
-        navigator.navigate(list.copy(filter = filter))
+        if (shown == null) {
+            val list = browse?.let { Route.ResourceList(it.cluster.id, it.kind, it.namespace) } ?: return false
+            navigator.navigate(list.copy(filter = filter, labelFilter = labels))
+            return true
+        }
+        filter?.let { useCases.saveListText(shown.cluster, shown.kind, it) }
+        labels?.let { navigator.setLabelFilter(shown, it) }
         return true
     }
 
@@ -344,7 +379,8 @@ class PaletteViewModel(
         is ListState.Forbidden, is ListState.Failed -> emptyList()
     }
 
-    private data class Line(val text: String, val caret: Int)
+    /** [refused]: Enter ran this line and it was a selector the server would refuse; a keystroke clears it. */
+    private data class Line(val text: String, val caret: Int, val refused: Boolean = false)
 
     private data class Current(
         val line: Line,

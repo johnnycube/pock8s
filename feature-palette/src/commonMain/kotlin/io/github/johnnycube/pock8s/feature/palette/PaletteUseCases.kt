@@ -8,6 +8,7 @@ import io.github.johnnycube.pock8s.domain.usecase.browse.RecordPaletteCommand
 import io.github.johnnycube.pock8s.domain.usecase.browse.ResolvePaletteCommand
 import io.github.johnnycube.pock8s.domain.usecase.browse.SetFavourite
 import io.github.johnnycube.pock8s.domain.usecase.browse.SwitchCluster
+import io.github.johnnycube.pock8s.domain.usecase.browse.SaveListText
 import io.github.johnnycube.pock8s.domain.usecase.browse.SwitchKind
 import io.github.johnnycube.pock8s.domain.usecase.browse.SwitchNamespace
 import io.github.johnnycube.pock8s.domain.usecase.cluster.ObserveClusters
@@ -34,4 +35,6 @@ class PaletteUseCases(
     val switchCluster: SwitchCluster,
     val switchNamespace: SwitchNamespace,
     val switchKind: SwitchKind,
+    /** The palette's `/text` sets the list's text filter where its filter field keeps it. */
+    val saveListText: SaveListText,
 )

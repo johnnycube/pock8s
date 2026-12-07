@@ -140,6 +140,7 @@ internal object PaletteRows {
                         namespace = change.namespace,
                         cluster = cluster,
                         filter = resolution.filter,
+                        labels = resolution.labels,
                         restricted = restricted.covers(kind, change),
                     )
                     cluster != null -> Preview.SwitchCluster(cluster)
@@ -147,7 +148,7 @@ internal object PaletteRows {
                     else -> null
                 }
             }
-            is PaletteResolution.ApplyFilter -> Preview.Filter(resolution.filter)
+            is PaletteResolution.ApplyFilter -> Preview.Filter(resolution.filter, resolution.labels)
             is PaletteResolution.OpenPicker -> Preview.OpenPicker(slotOf(resolution.picker))
             is PaletteResolution.Navigate -> when (val target = resolution.target) {
                 NavTarget.Home -> Preview.Open(Destination.HOME)
@@ -164,6 +165,7 @@ internal object PaletteRows {
             is PaletteResolution.Denied -> Preview.Denied(firstWord(line), resolution.missing)
             is PaletteResolution.ChooseKind -> Preview.Choose(resolution.word)
             is PaletteResolution.Invalid -> Preview.Invalid(line)
+            is PaletteResolution.InvalidSelector -> Preview.InvalidSelector(resolution.problem)
         }
 
     fun slotOf(picker: Picker): ContextSlot = when (picker) {

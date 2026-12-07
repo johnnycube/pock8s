@@ -12,8 +12,13 @@ import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.ClusterProfile
 import io.github.johnnycube.pock8s.domain.model.Environment
 import io.github.johnnycube.pock8s.domain.model.GroupKind
+import io.github.johnnycube.pock8s.domain.model.KeyProblem
+import io.github.johnnycube.pock8s.domain.model.LabelSelector
 import io.github.johnnycube.pock8s.domain.model.ListFilter
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
+import io.github.johnnycube.pock8s.domain.model.SelectorPart
+import io.github.johnnycube.pock8s.domain.model.SelectorProblem
+import io.github.johnnycube.pock8s.domain.model.ValueProblem
 import io.github.johnnycube.pock8s.domain.model.WritePolicy
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -63,8 +68,8 @@ class PaletteParserTest {
     fun kindWithFilters() {
         assertEquals(PaletteCommand.GoToKind("po", filter = ListFilter.Text("crash")), parser.parse("po /crash"))
         assertEquals(PaletteCommand.GoToKind("po", filter = ListFilter.Text("crash", inverse = true)), parser.parse("po /!crash"))
-        assertEquals(PaletteCommand.GoToKind("po", filter = ListFilter.Label("app=api")), parser.parse("po -l app=api"))
-        assertEquals(PaletteCommand.GoToKind("po", filter = ListFilter.Label("app=api")), parser.parse("po /-l app=api"))
+        assertEquals(PaletteCommand.GoToKind("po", labels = LabelSelector.of("app=api")), parser.parse("po -l app=api"))
+        assertEquals(PaletteCommand.GoToKind("po", labels = LabelSelector.of("app=api")), parser.parse("po /-l app=api"))
         // A regex filter may contain spaces and takes the rest of the line.
         assertEquals(
             PaletteCommand.GoToKind("po", NamespaceScope.All, filter = ListFilter.Text("back off")),
@@ -75,7 +80,52 @@ class PaletteParserTest {
     @Test
     fun filterOnTheCurrentList() {
         assertEquals(PaletteCommand.FilterCurrent(ListFilter.Text("crash")), parser.parse("/crash"))
-        assertEquals(PaletteCommand.FilterCurrent(ListFilter.Label("tier=db")), parser.parse("/-l tier=db"))
+        assertEquals(PaletteCommand.FilterCurrent(labels = LabelSelector.of("tier=db")), parser.parse("/-l tier=db"))
+        assertEquals(
+            PaletteCommand.FilterCurrent(ListFilter.Text("crash"), LabelSelector.of("tier in (db,cache)")),
+            parser.parse("/-l tier in (db, cache) crash"),
+        )
+    }
+
+    /** What `kubectl -l` takes, with spaces where a quoted argument would have them, and with a text filter. */
+    @Test
+    fun selectorsOfEveryKind() {
+        val selector = LabelSelector.of("env in (prod,staging),tier!=cache,!canary,app")
+        assertEquals(
+            PaletteCommand.GoToKind("po", NamespaceScope.Named("shop"), "homelab", labels = selector),
+            parser.parse("po -l env in (prod, staging), tier != cache, !canary,app shop @homelab"),
+        )
+        assertEquals(
+            PaletteCommand.GoToKind("po", NamespaceScope.Named("shop"), labels = LabelSelector.of("env notin (dev)")),
+            parser.parse("po shop -l env notin (dev)"),
+        )
+        assertEquals(
+            PaletteCommand.GoToKind("deploy", filter = ListFilter.Text("api"), labels = LabelSelector.of("tier=web")),
+            parser.parse("deploy -l tier=web /api"),
+        )
+    }
+
+    /** An invalid selector is refused with its reason, and nothing of the line runs. */
+    @Test
+    fun anInvalidSelectorSaysWhy() {
+        assertEquals(PaletteCommand.InvalidSelector("po -l", SelectorProblem.Empty), parser.parse("po -l"))
+        assertEquals(
+            PaletteCommand.InvalidSelector("po -l app=-x", SelectorProblem.InvalidValue("-x", ValueProblem.CHARACTERS)),
+            parser.parse("po -l app=-x"),
+        )
+        assertEquals(
+            PaletteCommand.InvalidSelector("po -l env in (a", SelectorProblem.Expected(SelectorPart.VALUE_OR_CLOSE, null)),
+            parser.parse("po -l env in (a"),
+        )
+        assertEquals(
+            PaletteCommand.InvalidSelector("po -l a=b -l c=d", SelectorProblem.MoreThanOne),
+            parser.parse("po -l a=b -l c=d"),
+        )
+        assertEquals(PaletteCommand.InvalidSelector("po -l a=b /-l c=d", SelectorProblem.MoreThanOne), parser.parse("po -l a=b /-l c=d"))
+        assertEquals(
+            PaletteCommand.InvalidSelector("/-l Tier/x", SelectorProblem.InvalidKey("Tier/x", KeyProblem.PREFIX_CHARACTERS)),
+            parser.parse("/-l Tier/x"),
+        )
     }
 
     @Test
@@ -109,7 +159,7 @@ class PaletteParserTest {
     @Test
     fun invalidInputIsReportedNotGuessed() {
         assertTrue(parser.parse("po a b") is PaletteCommand.Invalid)
-        assertTrue(parser.parse("po -l") is PaletteCommand.Invalid)
+        assertTrue(parser.parse("po -l") is PaletteCommand.InvalidSelector)
         assertTrue(parser.parse("po --wat") is PaletteCommand.Invalid)
         assertTrue(parser.parse("po @a @b") is PaletteCommand.Invalid)
         assertTrue(parser.parse("scale") is PaletteCommand.Invalid)

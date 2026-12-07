@@ -3,6 +3,19 @@
   only v*.md.
 -->
 
+## Changed
+
+- **A typed label selector is the list's label filter, the same as a tapped label.** `-l app=web` in a list's filter
+  field, `pods -l app=web` or `/-l app=web` in the palette now show as a chip you can tap to remove, and the first
+  Back removes it. It belongs to the list, not to the kind: it stays while you go deeper and come back, and survives
+  a rotation or the app being closed in the background, but a list of the same kind opened later starts without it.
+  Before, the selector was kept per kind.
+- **Typed selectors are checked before they are sent.** The whole `kubectl -l` grammar works (`env in (prod,staging)`,
+  `!canary`, `replicas>2`, free text beside `-l`); a selector the server would refuse is not sent, and the field or
+  the palette says why.
+- **The palette's `/text` filters the list on screen where it is.** The list keeps the filter it was opened with
+  from a workload and its place in the back stack, and the text shows in the list's filter field.
+
 ## Fixed
 
 - **The first OIDC login works on a phone.** The first login of a cluster failed with "Login rejected. The server

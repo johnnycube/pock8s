@@ -13,9 +13,13 @@ import io.github.johnnycube.pock8s.domain.model.ListPrefs
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.model.QuickFilter
+import io.github.johnnycube.pock8s.domain.model.SortKey
+import io.github.johnnycube.pock8s.domain.model.SortOrder
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterRepository
 import io.github.johnnycube.pock8s.domain.testing.FakeNavigationStateStore
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -120,9 +124,57 @@ class SaveListPrefsTest {
     @Test
     fun blankFiltersAreNotStored() = runTest {
         val navigation = FakeNavigationStateStore()
-        SaveListPrefs(navigation)(lab.id, GroupKind.POD, ListPrefs(text = ListFilter.Text("  "), labelSelector = " ", wideColumns = true))
+        SaveListPrefs(navigation)(lab.id, GroupKind.POD, ListPrefs(text = ListFilter.Text("  "), wideColumns = true))
         assertEquals(ListPrefs(wideColumns = true), navigation.prefsOf(lab.id, GroupKind.POD).value)
         SaveListPrefs(navigation)(lab.id, GroupKind.POD, ListPrefs(text = ListFilter.Text("api")))
         assertEquals(ListFilter.Text("api"), navigation.prefsOf(lab.id, GroupKind.POD).value.text)
+    }
+}
+
+/**
+ * The palette's `/text`: the text filter of one kind changes, its sort, quick filters and columns stay, and the list on
+ * screen hears of it.
+ */
+class SaveListTextTest {
+    @Test
+    fun setsTheTextAndKeepsTheRest() = runTest {
+        val navigation = FakeNavigationStateStore()
+        val sort = SortOrder(SortKey.Age, descending = true)
+        val kept = ListPrefs(sort, setOf(QuickFilter.FAILING), ListFilter.Text("old"), wideColumns = true)
+        navigation.prefsOf(lab.id, GroupKind.POD).value = kept
+        val save = SaveListText(navigation, ListTextChanges())
+
+        save(lab.id, GroupKind.POD, ListFilter.Text("api", inverse = true))
+        assertEquals(kept.copy(text = ListFilter.Text("api", inverse = true)), navigation.prefsOf(lab.id, GroupKind.POD).value)
+
+        save(lab.id, GroupKind.POD, ListFilter.Text("  "))
+        assertEquals(kept.copy(text = null), navigation.prefsOf(lab.id, GroupKind.POD).value, "a blank pattern is no filter")
+
+        save(lab.id, GroupKind.POD, ListFilter.Text("web"))
+        save(lab.id, GroupKind.POD, null)
+        assertNull(navigation.prefsOf(lab.id, GroupKind.POD).value.text)
+        assertEquals(ListPrefs(), navigation.prefsOf(lab.id, GroupKind.DEPLOYMENT).value, "other kinds are untouched")
+    }
+}
+
+/** The list on screen hears a text set from outside its field, once it is stored, and only for its own kind and cluster. */
+class ObserveListTextChangesTest {
+    @Test
+    fun theListOnScreenHearsTheTextAfterItIsStored() = runTest(UnconfinedTestDispatcher()) {
+        val navigation = FakeNavigationStateStore()
+        val changes = ListTextChanges()
+        val heard = mutableListOf<Pair<ListFilter.Text?, ListFilter.Text?>>()
+        backgroundScope.launch {
+            ObserveListTextChanges(changes)(lab.id, GroupKind.POD).collect { text ->
+                heard += text to navigation.prefsOf(lab.id, GroupKind.POD).value.text
+            }
+        }
+
+        SaveListText(navigation, changes)(lab.id, GroupKind.POD, ListFilter.Text("api"))
+        SaveListText(navigation, changes)(lab.id, GroupKind.POD, ListFilter.Text(" "))
+        SaveListText(navigation, changes)(lab.id, GroupKind.DEPLOYMENT, ListFilter.Text("web"))
+        SaveListText(navigation, changes)(ClusterId("other"), GroupKind.POD, ListFilter.Text("web"))
+
+        assertEquals(listOf(ListFilter.Text("api") to ListFilter.Text("api"), null to null), heard, "only this kind of this cluster")
     }
 }

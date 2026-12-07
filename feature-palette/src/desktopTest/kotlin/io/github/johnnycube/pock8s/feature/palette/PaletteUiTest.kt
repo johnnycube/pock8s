@@ -3,11 +3,14 @@ package io.github.johnnycube.pock8s.feature.palette
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.test.DesktopComposeUiTest
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
@@ -79,6 +82,30 @@ class PaletteUiTest {
             waitForIdle()
             assertEquals(GroupKind.DEPLOYMENT, harness.navigation.state(harness.lab.id).value.kind, "$size")
         }
+    }
+
+    /**
+     * While typing, the reason a selector is invalid shows quietly, so a screen reader does not read it on every
+     * keystroke. Enter sends nothing and makes the reason a polite live region, so it is announced then, once.
+     */
+    @Test
+    fun `a refused selector is announced on Enter and Enter runs nothing`() = palette(ScreenshotSize.COMPACT) { harness, _ ->
+        val before = harness.navigator.stack.value
+        val live = SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite)
+        onNodeWithTag(PaletteTags.INPUT).performTextInput("po -l app=-web")
+        waitForIdle()
+        onNodeWithTag(PaletteTags.SELECTOR_PROBLEM, useUnmergedTree = true)
+            .assert(!live)
+            .assertTextContains("The value “-web” must start and end with a letter or digit", substring = true)
+        onNodeWithTag(PaletteTags.INPUT).performKeyInput { pressKey(Key.Enter) }
+        waitForIdle()
+        onNodeWithTag(PaletteTags.SELECTOR_PROBLEM, useUnmergedTree = true)
+            .assert(live)
+            .assertTextContains("The value “-web” must start and end with a letter or digit", substring = true)
+        assertEquals(before, harness.navigator.stack.value)
+        onNodeWithTag(PaletteTags.INPUT).performTextInput("b")
+        waitForIdle()
+        onNodeWithTag(PaletteTags.SELECTOR_PROBLEM, useUnmergedTree = true).assert(!live)
     }
 
     @Test

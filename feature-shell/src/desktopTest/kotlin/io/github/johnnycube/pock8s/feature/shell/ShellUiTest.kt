@@ -15,6 +15,7 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.rightClick
 import androidx.compose.ui.test.withKeyDown
 import io.github.johnnycube.pock8s.domain.model.GroupKind
+import io.github.johnnycube.pock8s.domain.model.LabelSelector
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.feature.shell.picker.PickerTags
@@ -171,7 +172,7 @@ class ShellUiTest {
             ScreenshotMatrix.render(ScreenshotVariant(ScreenshotSize.EXPANDED, ScreenshotTheme.DARK), content = { LiveShell(viewModel) }) {
                 viewModel.navigator.reset(list)
                 viewModel.navigator.drill(api)
-                viewModel.navigator.drill(list.copy(labelFilter = "team=shop"))
+                viewModel.navigator.drill(list.copy(labelFilter = LabelSelector.of("team=shop")))
                 waitForIdle()
 
                 onNodeWithTag(ShellTags.ROOT).performKeyInput { pressKey(Key.Escape) }

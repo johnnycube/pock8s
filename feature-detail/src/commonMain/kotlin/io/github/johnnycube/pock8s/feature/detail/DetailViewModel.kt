@@ -18,6 +18,7 @@ import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.KindsState
 import io.github.johnnycube.pock8s.domain.model.KubeEvent
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
+import io.github.johnnycube.pock8s.domain.model.LabelSelector
 import io.github.johnnycube.pock8s.domain.model.LogTarget
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.model.NavTarget
@@ -265,8 +266,11 @@ class DetailViewModel(
             DetailIntent.CloseField -> closeField()
             is DetailIntent.FilterByLabel -> {
                 val scope = ref.namespace?.let { NamespaceScope.Named(it) } ?: NamespaceScope.ClusterWide
-                // A filter on the list, not the list itself: Back drops it first and stays on the list.
-                navigator.drill(Route.ResourceList(args.cluster, ref.kind, scope, labelFilter = "${intent.key}=${intent.value}"))
+                // A filter on the list, not the list itself: Back drops it first and stays on the list. The server checked
+                // the label when it stored it; one that fails the label syntax anyway is not sent back to it.
+                LabelSelector.equal(intent.key, intent.value)?.let { selector ->
+                    navigator.drill(Route.ResourceList(args.cluster, ref.kind, scope, labelFilter = selector))
+                }
             }
         }
     }

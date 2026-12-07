@@ -47,7 +47,10 @@ sealed interface ListFilter {
     /** `/text` filters by regex. `/!text` inverts the match. */
     data class Text(val pattern: String, val inverse: Boolean = false) : ListFilter
 
-    /** `-l app=api` or `/-l app=api` filters by label selector. Applied by the server. */
+    /**
+     * The selector a drill came with, the pods of a Deployment: the list itself, not a filter on it. Applied by the
+     * server. What the user types after `-l` is a checked [LabelSelector] on the route instead.
+     */
     data class Label(val selector: String) : ListFilter
 }
 

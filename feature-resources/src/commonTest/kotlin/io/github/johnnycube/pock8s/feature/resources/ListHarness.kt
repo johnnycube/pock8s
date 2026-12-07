@@ -3,6 +3,9 @@ package io.github.johnnycube.pock8s.feature.resources
 import io.github.johnnycube.pock8s.domain.model.CellValue
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.GroupKind
+import io.github.johnnycube.pock8s.domain.model.LabelSelector
+import io.github.johnnycube.pock8s.domain.model.ListFilter
+import io.github.johnnycube.pock8s.domain.model.ListPrefs
 import io.github.johnnycube.pock8s.domain.model.ListState
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
@@ -12,6 +15,7 @@ import io.github.johnnycube.pock8s.domain.model.ResourceType
 import io.github.johnnycube.pock8s.domain.model.RowKey
 import io.github.johnnycube.pock8s.domain.model.Selectors
 import io.github.johnnycube.pock8s.domain.model.TableColumn
+import io.github.johnnycube.pock8s.domain.port.NavigationStateStore
 import io.github.johnnycube.pock8s.domain.status.HealthState
 import io.github.johnnycube.pock8s.domain.status.HealthVerdict
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterRepository
@@ -21,15 +25,19 @@ import io.github.johnnycube.pock8s.domain.testing.FakeNavigationStateStore
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.TestTime
 import io.github.johnnycube.pock8s.domain.usecase.access.CheckAccess
+import io.github.johnnycube.pock8s.domain.usecase.browse.ListTextChanges
 import io.github.johnnycube.pock8s.domain.usecase.browse.ObserveListPrefs
+import io.github.johnnycube.pock8s.domain.usecase.browse.ObserveListTextChanges
 import io.github.johnnycube.pock8s.domain.usecase.browse.ResolveDrill
 import io.github.johnnycube.pock8s.domain.usecase.browse.SaveListPrefs
+import io.github.johnnycube.pock8s.domain.usecase.browse.SaveListText
 import io.github.johnnycube.pock8s.domain.usecase.browse.SwitchNamespace
 import io.github.johnnycube.pock8s.domain.usecase.cluster.RequestLocalNetworkAccess
 import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveResourceList
 import io.github.johnnycube.pock8s.navigation.DrillStack
 import io.github.johnnycube.pock8s.navigation.Navigator
 import io.github.johnnycube.pock8s.navigation.Route
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -63,8 +71,8 @@ class RecordingNavigator(root: Route = Route.Home) : Navigator {
         return canGoBack
     }
 
-    override fun dropLabelFilter(list: Route.ResourceList) {
-        mutableStack.value = mutableStack.value.withoutLabelFilter(list)
+    override fun setLabelFilter(list: Route.ResourceList, selector: LabelSelector?) {
+        mutableStack.value = mutableStack.value.withLabelFilter(list, selector)
     }
 
     override fun reset(root: Route) {
@@ -78,6 +86,36 @@ class ListHarness(val time: TestTime = TestTime()) {
     val sessions: FakeClusterSessions = FakeClusterSessions()
     val session = sessions.session(cluster).also { it.discovery.ready(Fixtures.catalog.copy(types = Fixtures.catalog.types + configMaps)) }
     val store: FakeNavigationStateStore = FakeNavigationStateStore()
+
+    /** While true, a save of the list's prefs waits for [releaseSave], as a slow store does. */
+    var holdSaves: Boolean = false
+    private class HeldSave(val cluster: ClusterId, val kind: GroupKind, val prefs: ListPrefs, val done: CompletableDeferred<Unit>)
+
+    private val heldSaves = ArrayDeque<HeldSave>()
+
+    /** Saves the list started that wait for [releaseSave]. */
+    val heldSaveCount: Int get() = heldSaves.size
+
+    /** Ends the held save at [index], the oldest by default: the store writes it and the save returns. */
+    fun releaseSave(index: Int = 0) {
+        val save = heldSaves.removeAt(index)
+        store.prefsOf(save.cluster, save.kind).value = save.prefs
+        save.done.complete(Unit)
+    }
+
+    private val textChanges = ListTextChanges()
+
+    /** The palette's `/text` on the list of [kind]: stored at once, not held, and told to the list on screen. */
+    suspend fun paletteText(text: ListFilter.Text?, kind: GroupKind = GroupKind.POD) = SaveListText(store, textChanges)(cluster, kind, text)
+
+    private val saves = object : NavigationStateStore by store {
+        override suspend fun saveListPrefs(cluster: ClusterId, kind: GroupKind, prefs: ListPrefs) {
+            if (!holdSaves) return store.saveListPrefs(cluster, kind, prefs)
+            val done = CompletableDeferred<Unit>()
+            heldSaves.addLast(HeldSave(cluster, kind, prefs, done))
+            done.await()
+        }
+    }
     val navigator: RecordingNavigator = RecordingNavigator()
     val localNetwork: FakeLocalNetworkAccess = FakeLocalNetworkAccess()
     val clusters: FakeClusterRepository = FakeClusterRepository(listOf(Fixtures.cluster(id = "lab")))
@@ -100,7 +138,8 @@ class ListHarness(val time: TestTime = TestTime()) {
     ): ResourceListViewModel = ResourceListUseCases(
         observeResourceList = ObserveResourceList(sessions, time),
         observeListPrefs = ObserveListPrefs(store),
-        saveListPrefs = SaveListPrefs(store),
+        saveListPrefs = SaveListPrefs(saves),
+        observeListTextChanges = ObserveListTextChanges(textChanges),
         resolveDrill = ResolveDrill(sessions),
         switchNamespace = SwitchNamespace(store),
         requestLocalNetworkAccess = RequestLocalNetworkAccess(localNetwork, sessions, clusters),

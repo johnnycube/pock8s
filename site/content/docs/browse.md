@@ -20,8 +20,8 @@ Suspended and Unknown; each has its own shape, so the status never depends on co
 
 ### Sort
 
-On a phone the **Sort** control above the list sorts by name, age or status. Sort and filters are kept per kind and
-cluster, also after a restart.
+On a phone the **Sort** control above the list sorts by name, age or status. Sort, the text filter and the **Failing**
+and **Warnings** chips are kept per kind and cluster, also after a restart.
 
 ### Filter
 
@@ -32,6 +32,30 @@ Type into the filter field above the list:
 | `text` | rows whose name or any cell matches `text`; case does not matter, and the text may be a regular expression |
 | `!text` | rows that do **not** match `text` |
 | `-l app=api` | objects with the label selector `app=api`, then press Enter |
+| `-l app=api crash` | both: the label selector goes to the cluster, `crash` filters what it returns |
+
+After `-l` you can type any selector that `kubectl -l` takes:
+
+| Selector | Matches objects |
+| --- | --- |
+| `app=api`, `app==api` | whose label `app` is `api` |
+| `app!=api` | whose label `app` is not `api`, or that have no label `app` |
+| `env in (prod,staging)` | whose label `env` is `prod` or `staging` |
+| `env notin (dev,test)` | whose label `env` is neither, or that have no label `env` |
+| `canary` | that have the label `canary`, whatever its value |
+| `!canary` | that do not have the label `canary` |
+| `app=api,tier=web` | that match every requirement |
+
+Spaces inside a selector are fine: `-l env in (prod, staging) crash` filters by the selector and by `crash`. If the
+selector is not valid, the field turns red and says why under it, for example that a value must start with a letter
+or a digit. Nothing is sent to the cluster until you fix it.
+
+The label selector shows as a chip of its own under the field, on as many lines as it needs. Tap it to remove it.
+Back also removes it first: the first Back shows the same list without it, the next goes where Back went before.
+With a detail open beside the list, Back closes the detail first and removes the selector after that. A list has one
+label selector; a new one replaces the old. It belongs to this list, not to the kind: it stays while
+you go deeper and come back, and survives a rotation or the app being closed in the background, but a list of the
+same kind opened later starts without it.
 
 Two chips under the field narrow the list further:
 
@@ -171,7 +195,8 @@ that `kubectl explain` prints and, for a field of a named type, the type's descr
   Conditions or Finalizers.
 - **Long-press a row that folds or a label** (or right-click it). A tap on a row that folds still folds it, and a
   tap on a label opens the list of the same kind in the same namespace, filtered by that label (`-l key=value`).
-  Back on that list removes the filter and stays on the list; Back again returns to where you came from. The
+  Back on that list removes the filter and stays on the list; Back again returns to where you came from. With a
+  detail open beside the list, Back closes the detail first. The
   filter's chip under the header removes the filter as well, also while a detail is open beside the list.
 - With a hardware keyboard, `d` describes the focused row.
 - Screen readers offer "Describe" with the field's name as an action of the row.

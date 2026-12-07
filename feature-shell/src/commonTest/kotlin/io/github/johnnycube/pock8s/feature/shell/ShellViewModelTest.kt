@@ -6,6 +6,7 @@ import io.github.johnnycube.pock8s.domain.model.ClusterNavState
 import io.github.johnnycube.pock8s.domain.model.Environment
 import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.HistoryType
+import io.github.johnnycube.pock8s.domain.model.LabelSelector
 import io.github.johnnycube.pock8s.domain.model.LogTarget
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
@@ -257,7 +258,8 @@ class ShellViewModelTest {
     fun `back on a list a tapped label filtered drops the filter first and also after process death`() {
         val saved = SavedStateHandle()
         val api = Route.Detail(lab, ObjectRef(GroupKind.DEPLOYMENT, "default", "api"))
-        val filtered = Route.ResourceList(lab, GroupKind.DEPLOYMENT, NamespaceScope.Named("default"), labelFilter = "team=shop")
+        val filtered =
+            Route.ResourceList(lab, GroupKind.DEPLOYMENT, NamespaceScope.Named("default"), labelFilter = LabelSelector.of("team=shop"))
         shellTest(saved) { viewModel ->
             viewModel.onIntent(ShellIntent.SelectKind(GroupKind.DEPLOYMENT))
             viewModel.navigator.drill(api)
@@ -276,6 +278,28 @@ class ShellViewModelTest {
     }
 
     /**
+     * On the app's own navigator: a typed selector of several requirements is the route's, so it survives process
+     * death, and the first Back after the restore shows the list without it.
+     */
+    @Test
+    fun `a typed selector survives process death and Back drops it first`() {
+        val saved = SavedStateHandle()
+        val typed = LabelSelector.of("env in (prod,staging),tier!=cache,!canary")
+        lateinit var list: Route.ResourceList
+        shellTest(saved) { viewModel ->
+            viewModel.onIntent(ShellIntent.SelectKind(GroupKind.DEPLOYMENT))
+            list = viewModel.state.value.stack.top as Route.ResourceList
+            viewModel.navigator.setLabelFilter(list, typed)
+        }
+        val restoredState = SavedStateHandle(saved.keys().associateWith { saved.get<Any?>(it) })
+        shellTest(restoredState) { restored ->
+            assertEquals(DrillStack(list, listOf(list.copy(labelFilter = typed))), restored.state.value.stack)
+            assertTrue(restored.back())
+            assertEquals(DrillStack(list), restored.state.value.stack)
+        }
+    }
+
+    /**
      * On a tablet the detail is the list's pane, not a route: a label tapped there pushes the filtered list onto the
      * same list, and Back returns to it once, not to a copy of it.
      */
@@ -283,7 +307,7 @@ class ShellViewModelTest {
     fun `back on a label filter tapped in the list's pane returns to the list once`() = shellTest { viewModel ->
         viewModel.onIntent(ShellIntent.SelectKind(GroupKind.DEPLOYMENT))
         val list = viewModel.state.value.stack.top as Route.ResourceList
-        viewModel.navigator.drill(list.copy(labelFilter = "team=shop"))
+        viewModel.navigator.drill(list.copy(labelFilter = LabelSelector.of("team=shop")))
 
         assertTrue(viewModel.back())
         assertEquals(DrillStack(list), viewModel.state.value.stack)

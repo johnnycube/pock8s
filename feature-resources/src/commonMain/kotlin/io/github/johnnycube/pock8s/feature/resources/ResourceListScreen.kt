@@ -231,7 +231,9 @@ private fun ListPane(
                 }
                 ListContent.Empty -> StateBlock(
                     HealthState.HEALTHY,
-                    state.filter.routeSelector?.let { stringResource(Res.string.empty_selector, state.kindLabel, it) }
+                    // Empty because of a selector, the drill's or the user's: the selector is named, not the namespace.
+                    listOfNotNull(state.filter.routeSelector, state.filter.labelFilter?.text).joinToString(",").ifEmpty { null }
+                        ?.let { stringResource(Res.string.empty_selector, state.kindLabel, it) }
                         ?: stringResource(Res.string.empty, state.kindLabel, scope),
                 )
                 ListContent.FilteredEmpty -> StateBlock(HealthState.UNKNOWN, stringResource(Res.string.filtered_empty, state.kindLabel)) {

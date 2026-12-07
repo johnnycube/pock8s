@@ -5,6 +5,7 @@ import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.Field
 import io.github.johnnycube.pock8s.domain.model.FieldNode
 import io.github.johnnycube.pock8s.domain.model.GroupKind
+import io.github.johnnycube.pock8s.domain.model.LabelSelector
 import io.github.johnnycube.pock8s.domain.model.ObjectDetail
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.ObjectState
@@ -62,8 +63,8 @@ class RecordingNavigator(root: Route = Route.Home) : Navigator {
         return canPop
     }
 
-    override fun dropLabelFilter(list: Route.ResourceList) {
-        mutableStack.value = mutableStack.value.withoutLabelFilter(list)
+    override fun setLabelFilter(list: Route.ResourceList, selector: LabelSelector?) {
+        mutableStack.value = mutableStack.value.withLabelFilter(list, selector)
     }
 
     override fun reset(root: Route) {

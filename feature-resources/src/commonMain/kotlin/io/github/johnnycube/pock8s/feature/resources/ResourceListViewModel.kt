@@ -6,8 +6,11 @@ import io.github.johnnycube.pock8s.domain.drill.DrillRules
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.DetailTab
 import io.github.johnnycube.pock8s.domain.model.FailureResolution
+import io.github.johnnycube.pock8s.domain.model.FilterLine
 import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
+import io.github.johnnycube.pock8s.domain.model.LabelSelector
+import io.github.johnnycube.pock8s.domain.model.LabelSelectorParse
 import io.github.johnnycube.pock8s.domain.model.ListFilter
 import io.github.johnnycube.pock8s.domain.model.ListPrefs
 import io.github.johnnycube.pock8s.domain.model.ListQuery
@@ -18,6 +21,7 @@ import io.github.johnnycube.pock8s.domain.model.NavTarget
 import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.model.ResourceTable
 import io.github.johnnycube.pock8s.domain.model.RowView
+import io.github.johnnycube.pock8s.domain.model.SelectorProblem
 import io.github.johnnycube.pock8s.domain.model.Selectors
 import io.github.johnnycube.pock8s.domain.model.SortKey
 import io.github.johnnycube.pock8s.domain.model.SortOrder
@@ -28,6 +32,7 @@ import io.github.johnnycube.pock8s.domain.status.HealthState
 import io.github.johnnycube.pock8s.domain.usecase.browse.DrillResolution
 import io.github.johnnycube.pock8s.domain.usecase.browse.NamespaceTarget
 import io.github.johnnycube.pock8s.domain.usecase.browse.ObserveListPrefs
+import io.github.johnnycube.pock8s.domain.usecase.browse.ObserveListTextChanges
 import io.github.johnnycube.pock8s.domain.usecase.browse.ResolveDrill
 import io.github.johnnycube.pock8s.domain.usecase.browse.SaveListPrefs
 import io.github.johnnycube.pock8s.domain.usecase.browse.SwitchNamespace
@@ -51,15 +56,16 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlin.time.Clock
 import kotlin.time.Instant
 
@@ -72,8 +78,8 @@ data class ResourceListArgs(
     val fieldSelector: String? = null,
     val ownerUid: String? = null,
     val clusterLabel: String = cluster.value,
-    /** A label the user tapped to filter the list ([Route.ResourceList.labelFilter]). */
-    val labelFilter: String? = null,
+    /** A label selector the user filtered the list by ([Route.ResourceList.labelFilter]). */
+    val labelFilter: LabelSelector? = null,
 ) {
     /** The route this list is shown for, to find it on the stack. */
     val route: Route.ResourceList get() = Route.ResourceList(cluster, kind, scope, filter, fieldSelector, ownerUid, labelFilter)
@@ -90,7 +96,9 @@ data class ResourceListArgs(
  * drill-down and the read-only action sheet.
  *
  * Filtering and sorting run on [computation] for every watch event, so the main thread only lays out rows. The label
- * selector is the one filter that goes to the server: changing it restarts the watch, changing anything else does not.
+ * filter is the one filter that goes to the server. It is part of the route: a selector typed in the filter field
+ * becomes the route's label filter through the [Navigator], as a tapped label does, so the list with it is a new list
+ * that Back leaves first; the text filter and the quick filters stay per kind in the list prefs.
  * Ages are joined last from [ages], so a ticking "since" label never rebuilds rows. [scope] is the usual
  * `viewModelScope`; screen tests pass one that does not need the UI thread their test body blocks.
  *
@@ -101,8 +109,9 @@ data class ResourceListArgs(
 class ResourceListViewModel(
     private val args: ResourceListArgs,
     private val observeResourceList: ObserveResourceList,
-    observeListPrefs: ObserveListPrefs,
+    private val observeListPrefs: ObserveListPrefs,
     private val saveListPrefs: SaveListPrefs,
+    observeListTextChanges: ObserveListTextChanges,
     private val resolveDrill: ResolveDrill,
     private val switchNamespace: SwitchNamespace,
     private val requestLocalNetworkAccess: RequestLocalNetworkAccess,
@@ -113,10 +122,11 @@ class ResourceListViewModel(
     private val computation: CoroutineDispatcher = Dispatchers.Default,
     scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
 ) : ViewModel(scope) {
-    private class Ui(
+    private data class Ui(
         val draft: String? = null,
         val sheet: ActionSheetModel? = null,
         val message: ListMessage? = null,
+        val problem: SelectorProblem? = null,
     )
 
     private val prefs: StateFlow<ListPrefs?> =
@@ -131,15 +141,25 @@ class ResourceListViewModel(
     private val table = MutableStateFlow<ResourceTable?>(null)
     private var heldKeys: List<String> = emptyList()
 
+    /** The list's own saves, one at a time and in order, so the store ends with the last text typed. */
+    private val saves = Mutex()
+
+    init {
+        // The palette's `/text` on this list: stored already; the field shows it, and it outlasts any own save still
+        // waiting, which would otherwise store an older text after it.
+        viewModelScope.launch {
+            observeListTextChanges(args.cluster, args.kind).collect { text ->
+                routeText.value = null
+                ui.update { it.copy(draft = draftOf(text), problem = null) }
+                savePrefs { it.copy(text = text) }
+            }
+        }
+    }
+
     private val routeSelector: String? = (args.filter as? ListFilter.Label)?.selector
 
-    private val listStates: Flow<ListState> = combine(
-        prefs.filterNotNull().map { it.labelSelector }.distinctUntilChanged(),
-        retries,
-    ) { selector, _ ->
-        selector
-    }.flatMapLatest { selector ->
-        val labels = listOfNotNull(routeSelector, args.labelFilter, selector).joinToString(",").ifEmpty { null }
+    private val listStates: Flow<ListState> = retries.flatMapLatest {
+        val labels = listOfNotNull(routeSelector, args.labelFilter?.text).joinToString(",").ifEmpty { null }
         observeResourceList(args.cluster, ListQuery(args.kind, args.scope, Selectors(labels, args.fieldSelector), args.ownerUid))
     }
 
@@ -148,7 +168,12 @@ class ResourceListViewModel(
     }.flowOn(computation).onEach { follow(it.phase) }
 
     val state: StateFlow<ResourceListState> = combine(core, ui, ages) { core, ui, now ->
-        core.copy(now = now, sheet = ui.sheet, message = ui.message, filter = core.filter.copy(draft = ui.draft ?: core.filter.draft))
+        core.copy(
+            now = now,
+            sheet = ui.sheet,
+            message = ui.message,
+            filter = core.filter.copy(draft = ui.draft ?: core.filter.draft, selectorProblem = ui.problem),
+        )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), initialState())
 
     fun onIntent(intent: ListIntent) {
@@ -157,11 +182,10 @@ class ResourceListViewModel(
             ListIntent.FilterSubmitted -> submitFilter()
             ListIntent.RemoveTextFilter -> {
                 routeText.value = null
-                ui.update { Ui("", it.sheet, it.message) }
+                ui.update { it.copy(draft = "", problem = null) }
                 savePrefs { it.copy(text = null) }
             }
-            ListIntent.RemoveLabelFilter -> savePrefs { it.copy(labelSelector = null) }
-            ListIntent.RemoveTappedLabel -> dropTappedLabel()
+            ListIntent.RemoveLabelFilter -> dropLabelFilter()
             is ListIntent.ToggleQuickFilter -> savePrefs { prefs ->
                 val filters = prefs.quickFilters
                 val quick = if (intent.filter in filters) filters - intent.filter else filters + intent.filter
@@ -169,9 +193,9 @@ class ResourceListViewModel(
             }
             ListIntent.ClearFilters -> {
                 routeText.value = null
-                ui.update { Ui("", it.sheet, it.message) }
-                savePrefs { it.copy(text = null, labelSelector = null, quickFilters = emptySet()) }
-                dropTappedLabel()
+                ui.update { it.copy(draft = "", problem = null) }
+                savePrefs { it.copy(text = null, quickFilters = emptySet()) }
+                dropLabelFilter()
             }
             is ListIntent.SortBy -> savePrefs { prefs ->
                 val current = prefs.sort
@@ -180,9 +204,9 @@ class ResourceListViewModel(
             is ListIntent.Drill -> drill(intent.key)
             is ListIntent.OpenDetail -> openDetail(intent.key, DetailTab.OVERVIEW)
             is ListIntent.ShowActions -> showActions(intent.key)
-            ListIntent.DismissActions -> ui.update { Ui(it.draft, null, it.message) }
+            ListIntent.DismissActions -> ui.update { it.copy(sheet = null) }
             is ListIntent.Read -> {
-                ui.update { Ui(it.draft, null, it.message) }
+                ui.update { it.copy(sheet = null) }
                 when (intent.action) {
                     ReadAction.DETAILS -> openDetail(intent.key, DetailTab.OVERVIEW)
                     ReadAction.DRILL -> drill(intent.key)
@@ -191,11 +215,11 @@ class ResourceListViewModel(
                     ReadAction.EVENTS -> openDetail(intent.key, DetailTab.EVENTS)
                 }
             }
-            ListIntent.NameCopied -> ui.update { Ui(it.draft, null, ListMessage.NameCopied) }
+            ListIntent.NameCopied -> ui.update { it.copy(sheet = null, message = ListMessage.NameCopied) }
             is ListIntent.HoldOrder -> hold.value = intent.held
             ListIntent.Retry -> retries.update { it + 1 }
             ListIntent.Resolve -> (state.value.phase as? ListPhase.Failed)?.let { resolve(it.failure) }
-            ListIntent.DismissMessage -> ui.update { Ui(it.draft, it.sheet, null) }
+            ListIntent.DismissMessage -> ui.update { it.copy(message = null) }
         }
     }
 
@@ -217,17 +241,17 @@ class ResourceListViewModel(
     }
 
     /**
-     * The tapped label is part of the route, so the stack drops it ([DrillStack.withoutLabelFilter]): on top that is what
+     * The label filter is part of the route, so the stack drops it ([DrillStack.withoutLabelFilter]): on top that is what
      * Back does, and beside a detail the list is unfiltered where it is and the detail stays.
      */
-    private fun dropTappedLabel() {
-        if (args.labelFilter != null) navigator.dropLabelFilter(args.route)
+    private fun dropLabelFilter() {
+        if (args.labelFilter != null) navigator.setLabelFilter(args.route, null)
     }
 
     private fun initialState(): ResourceListState = ResourceListState(
         kindLabel = args.kind.kind.lowercase(),
         scope = args.scope,
-        filter = FilterModel(routeSelector = routeSelector, fieldSelector = args.fieldSelector, tappedLabel = args.labelFilter),
+        filter = FilterModel(routeSelector = routeSelector, fieldSelector = args.fieldSelector, labelFilter = args.labelFilter),
         cluster = args.clusterLabel,
     )
 
@@ -256,13 +280,12 @@ class ResourceListViewModel(
             totalRows = shown?.rows?.size ?: 0,
             sort = prefs.sort,
             filter = FilterModel(
-                draft = text?.let { if (it.inverse) "!${it.pattern}" else it.pattern }.orEmpty(),
+                draft = draftOf(text),
                 text = text?.pattern,
                 inverse = text?.inverse ?: false,
-                labelSelector = prefs.labelSelector,
                 routeSelector = routeSelector,
                 fieldSelector = args.fieldSelector,
-                tappedLabel = args.labelFilter,
+                labelFilter = args.labelFilter,
                 quick = prefs.quickFilters,
                 failing = shown?.rows?.count { it.health.state == HealthState.FAILED } ?: 0,
                 warnings = shown?.rows?.count { it.health.state == HealthState.WARNING || it.health.state == HealthState.FAILED } ?: 0,
@@ -272,27 +295,48 @@ class ResourceListViewModel(
         )
     }
 
+    private fun draftOf(text: ListFilter.Text?): String = text?.let { if (it.inverse) "!${it.pattern}" else it.pattern }.orEmpty()
+
+    /** Text filters as it is typed; a line with `-l` waits for Enter, because half a selector is not one. */
     private fun filterChanged(text: String) {
-        ui.update { Ui(text, it.sheet, it.message) }
-        if (text.trimStart().startsWith(FilterModel.LABEL_PREFIX)) return
+        ui.update { it.copy(draft = text, problem = null) }
+        if (FilterLine.hasSelector(text)) return
+        applyText(text)
+    }
+
+    private fun applyText(text: String) {
         routeText.value = null
         val inverse = text.startsWith("!")
         val pattern = if (inverse) text.drop(1) else text
         savePrefs { it.copy(text = pattern.takeIf { p -> p.isNotBlank() }?.let { p -> ListFilter.Text(p, inverse) }) }
     }
 
+    /**
+     * Enter: the `-l` part becomes the route's label filter, the same as a tapped label, and the rest of the line
+     * the text filter. A refused selector stays in the field with its reason, and nothing of the line is applied.
+     */
     private fun submitFilter() {
         val draft = ui.value.draft ?: return
-        if (!draft.trimStart().startsWith(FilterModel.LABEL_PREFIX)) return
-        val selector = draft.trimStart().removePrefix(FilterModel.LABEL_PREFIX).trim()
-        if (selector.isEmpty()) return
-        ui.update { Ui("", it.sheet, it.message) }
-        savePrefs { it.copy(labelSelector = selector) }
+        val line = FilterLine.parse(draft)
+        when (val selector = line.selector) {
+            null -> return
+            is LabelSelectorParse.Invalid -> ui.update { it.copy(problem = selector.problem) }
+            is LabelSelectorParse.Valid -> {
+                ui.update { it.copy(draft = line.text, problem = null) }
+                applyText(line.text)
+                navigator.setLabelFilter(args.route, selector.selector)
+            }
+        }
     }
 
+    /** Each change applies to what the store holds once the saves before it are done, so none is lost or reordered. */
     private fun savePrefs(change: (ListPrefs) -> ListPrefs) {
-        val current = prefs.value ?: ListPrefs()
-        viewModelScope.launch { saveListPrefs(args.cluster, args.kind, change(current)) }
+        viewModelScope.launch {
+            saves.withLock {
+                val stored = observeListPrefs(args.cluster, args.kind).first()
+                saveListPrefs(args.cluster, args.kind, change(stored))
+            }
+        }
     }
 
     private fun drill(key: String) {
@@ -300,7 +344,7 @@ class ResourceListViewModel(
         val row = shown.rows.firstOrNull { it.key.value == key } ?: return
         viewModelScope.launch {
             when (val resolved = resolveDrill(args.cluster, shown.type, row)) {
-                is Outcome.Failure -> ui.update { Ui(it.draft, it.sheet, ListMessage.DrillFailed(resolved.failure)) }
+                is Outcome.Failure -> ui.update { it.copy(message = ListMessage.DrillFailed(resolved.failure)) }
                 is Outcome.Success -> when (val resolution = resolved.value) {
                     is DrillResolution.Navigate -> navigator.drill(Route.from(resolution.target))
                     // The shell follows the browse context and replaces the list in place: no back stack entry.
@@ -330,9 +374,8 @@ class ResourceListViewModel(
         val writes = WriteActions.of(shown.type, row.ref.name)
         val logs = LogTarget.of(row.ref)?.let { LogsActionModel() }
         ui.update {
-            Ui(
-                it.draft,
-                ActionSheetModel(
+            it.copy(
+                sheet = ActionSheetModel(
                     row,
                     args.clusterLabel,
                     state.value.drills,
@@ -340,7 +383,6 @@ class ResourceListViewModel(
                     logs = logs,
                     checking = writes.isNotEmpty() || logs != null,
                 ),
-                it.message,
             )
         }
         viewModelScope.launch {
@@ -353,7 +395,7 @@ class ResourceListViewModel(
             }
             ui.update { current ->
                 if (current.sheet?.row?.key == key) {
-                    Ui(current.draft, current.sheet.copy(writes = answered, logs = logsAnswer, checking = false), current.message)
+                    current.copy(sheet = current.sheet.copy(writes = answered, logs = logsAnswer, checking = false))
                 } else {
                     current
                 }

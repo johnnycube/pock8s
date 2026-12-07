@@ -3,17 +3,20 @@ package io.github.johnnycube.pock8s.navigation
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.DetailTab
 import io.github.johnnycube.pock8s.domain.model.GroupKind
+import io.github.johnnycube.pock8s.domain.model.LabelSelector
 import io.github.johnnycube.pock8s.domain.model.ListFilter
 import io.github.johnnycube.pock8s.domain.model.LogOptions
 import io.github.johnnycube.pock8s.domain.model.LogTarget
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.model.NavTarget
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.time.Duration.Companion.minutes
 
@@ -35,7 +38,8 @@ class RouteTest {
         Route.ResourceList(lab, GroupKind.DEPLOYMENT, NamespaceScope.Named("shop"), ListFilter.Text("api", inverse = true)),
         Route.ResourceList(lab, GroupKind.NODE, NamespaceScope.ClusterWide, ListFilter.Label("app=api")),
         Route.ResourceList(lab, GroupKind.POD, NamespaceScope.All, fieldSelector = "spec.nodeName=n1", ownerUid = "uid-1"),
-        Route.ResourceList(lab, GroupKind.DEPLOYMENT, NamespaceScope.Named("shop"), labelFilter = "team=shop"),
+        Route.ResourceList(lab, GroupKind.DEPLOYMENT, NamespaceScope.Named("shop"), labelFilter = LabelSelector.of("team=shop")),
+        Route.ResourceList(lab, GroupKind.POD, NamespaceScope.All, labelFilter = LabelSelector.of("env notin (dev,test),!canary,tier")),
         Route.Detail(lab, ObjectRef(widget, "shop", "w1"), DetailTab.YAML),
         Route.Detail(lab, ObjectRef(GroupKind.NODE, null, "n1")),
         Route.Events(lab, NamespaceScope.Named("shop")),
@@ -63,6 +67,24 @@ class RouteTest {
         assertEquals(Route.ResourceList(lab, GroupKind.POD, NamespaceScope.All), route)
     }
 
+    /** A typed selector is saved as the text the server gets, the same form a tapped label had in 0.1.3. */
+    @Test
+    fun aLabelFilterIsSavedAsItsText() {
+        val route = Route.ResourceList(lab, GroupKind.POD, NamespaceScope.All, labelFilter = LabelSelector.of("env in ( a , b ),app"))
+        val saved = json.parseToJsonElement(json.encodeToString(Route.serializer(), route)).jsonObject
+        assertEquals(JsonPrimitive("env in (a,b),app"), saved.getValue("labelFilter"))
+
+        val tapped = """{"type":"list","cluster":"lab","kind":{"group":"","kind":"Pod"},"scope":{"type":"all"},"labelFilter":"team=shop"}"""
+        assertEquals(LabelSelector.of("team=shop"), (json.decodeFromString(Route.serializer(), tapped) as Route.ResourceList).labelFilter)
+    }
+
+    /** A saved selector is checked again on restore; one that does not parse fails the restore, which starts over at Home. */
+    @Test
+    fun anInvalidSavedSelectorIsRefused() {
+        val saved = """{"type":"list","cluster":"lab","kind":{"group":"","kind":"Pod"},"scope":{"type":"all"},"labelFilter":"a b"}"""
+        assertFailsWith<SerializationException> { json.decodeFromString(Route.serializer(), saved) }
+    }
+
     @Test
     fun anUnknownTabFallsBackToTheOverview() {
         val saved = """{"type":"detail","cluster":"lab","ref":{"kind":{"group":"","kind":"Pod"},"name":"p"},"tab":"LOGS"}"""
@@ -83,7 +105,7 @@ class RouteTest {
     @Test
     fun clusterRoutesCarryTheirCluster() {
         everyRoute.filterIsInstance<ClusterRoute>().forEach { assertEquals(lab, it.cluster) }
-        assertEquals(14, everyRoute.filterIsInstance<ClusterRoute>().size)
+        assertEquals(15, everyRoute.filterIsInstance<ClusterRoute>().size)
     }
 
     @Test

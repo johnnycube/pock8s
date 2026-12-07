@@ -118,7 +118,8 @@ class SqlNavigationStateStore(
                 quick_filters = prefs.quickFilters.map { it.name }.sorted().joinToString(","),
                 text_pattern = prefs.text?.pattern,
                 text_inverse = Codecs.bool(prefs.text?.inverse == true),
-                label_selector = prefs.labelSelector,
+                // Unused since a typed selector lives in the list's route; a selector 0.1 saved here is cleared.
+                label_selector = null,
                 wide_columns = Codecs.bool(prefs.wideColumns),
             )
         }
@@ -146,7 +147,6 @@ class SqlNavigationStateStore(
             sort = SortOrder(key, Codecs.bool(row.sort_descending)),
             quickFilters = QuickFilter.entries.filterTo(mutableSetOf()) { it.name in names },
             text = row.text_pattern?.let { ListFilter.Text(it, Codecs.bool(row.text_inverse)) },
-            labelSelector = row.label_selector,
             wideColumns = Codecs.bool(row.wide_columns),
         )
     }

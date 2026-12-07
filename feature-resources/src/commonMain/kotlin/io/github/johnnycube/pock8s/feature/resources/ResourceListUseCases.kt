@@ -2,6 +2,7 @@ package io.github.johnnycube.pock8s.feature.resources
 
 import io.github.johnnycube.pock8s.domain.usecase.access.CheckAccess
 import io.github.johnnycube.pock8s.domain.usecase.browse.ObserveListPrefs
+import io.github.johnnycube.pock8s.domain.usecase.browse.ObserveListTextChanges
 import io.github.johnnycube.pock8s.domain.usecase.browse.ResolveDrill
 import io.github.johnnycube.pock8s.domain.usecase.browse.SaveListPrefs
 import io.github.johnnycube.pock8s.domain.usecase.browse.SwitchNamespace
@@ -25,6 +26,8 @@ class ResourceListUseCases(
     val observeResourceList: ObserveResourceList,
     val observeListPrefs: ObserveListPrefs,
     val saveListPrefs: SaveListPrefs,
+    /** The palette's `/text` for the list on screen. */
+    val observeListTextChanges: ObserveListTextChanges,
     val resolveDrill: ResolveDrill,
     val switchNamespace: SwitchNamespace,
     val requestLocalNetworkAccess: RequestLocalNetworkAccess,
@@ -39,7 +42,7 @@ class ResourceListUseCases(
         computation: CoroutineDispatcher = Dispatchers.Default,
         scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
     ): ResourceListViewModel = ResourceListViewModel(
-        args, observeResourceList, observeListPrefs, saveListPrefs, resolveDrill, switchNamespace, requestLocalNetworkAccess, navigator,
-        access, clock, ages, computation, scope,
+        args, observeResourceList, observeListPrefs, saveListPrefs, observeListTextChanges, resolveDrill, switchNamespace,
+        requestLocalNetworkAccess, navigator, access, clock, ages, computation, scope,
     )
 }

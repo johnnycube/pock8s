@@ -2,6 +2,7 @@ package io.github.johnnycube.pock8s.feature.shell
 
 import androidx.lifecycle.SavedStateHandle
 import io.github.johnnycube.pock8s.domain.model.ClusterId
+import io.github.johnnycube.pock8s.domain.model.LabelSelector
 import io.github.johnnycube.pock8s.navigation.ClusterRoute
 import io.github.johnnycube.pock8s.navigation.DrillStack
 import io.github.johnnycube.pock8s.navigation.Navigator
@@ -41,7 +42,8 @@ class ShellNavigator(private val savedState: SavedStateHandle) : Navigator {
         return true
     }
 
-    override fun dropLabelFilter(list: Route.ResourceList) = set(mutableStack.value.withoutLabelFilter(list))
+    override fun setLabelFilter(list: Route.ResourceList, selector: LabelSelector?) =
+        set(mutableStack.value.withLabelFilter(list, selector))
 
     override fun reset(root: Route) = set(DrillStack(root))
 

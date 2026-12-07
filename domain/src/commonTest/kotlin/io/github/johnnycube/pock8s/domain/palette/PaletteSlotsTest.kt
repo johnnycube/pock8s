@@ -102,6 +102,11 @@ class PaletteSlotsTest {
         assertEquals(PaletteSlot.None, at("po -l|"))
         assertEquals(PaletteSlot.None, at("po -l |"))
         assertEquals(PaletteSlot.None, at("po -l app=a|"))
+        // A selector with spaces holds the caret until it is complete.
+        assertEquals(PaletteSlot.None, at("po -l env in (prod, |"))
+        assertEquals(PaletteSlot.None, at("po -l env in (prod, sta|"))
+        assertEquals(PaletteSlot.None, at("po -l app = |"))
+        assertEquals(PaletteSlot.Namespace(PaletteToken("", 25, 25), "po", null), at("po -l env in (prod, dev) |"))
         // Before the filter the namespace slot is still open.
         assertEquals(PaletteSlot.Namespace(PaletteToken("ku", 3, 5), "po", null), at("po ku| /crash"))
         // A selector does not fill the namespace slot.
@@ -116,8 +121,9 @@ class PaletteSlotsTest {
         )
         assertEquals(listOf(GrammarPart.FILTER, GrammarPart.SELECTOR), assertIs<PaletteSlot.Next>(at("po kube-system @homelab |")).parts)
         assertEquals(listOf(GrammarPart.CONTEXT), assertIs<PaletteSlot.Next>(at("po kube-system | /crash")).parts)
-        assertEquals(listOf(GrammarPart.CONTEXT), assertIs<PaletteSlot.Next>(at("po kube-system -l app=api |")).parts)
-        assertEquals(PaletteSlot.None, at("po kube-system @homelab -l app=api |"))
+        // A selector and a text filter go together, so `/` is still offered after `-l`.
+        assertEquals(listOf(GrammarPart.CONTEXT, GrammarPart.FILTER), assertIs<PaletteSlot.Next>(at("po kube-system -l app=api |")).parts)
+        assertEquals(listOf(GrammarPart.FILTER), assertIs<PaletteSlot.Next>(at("po kube-system @homelab -l app=api |")).parts)
         // A second namespace is invalid; nothing to suggest.
         assertEquals(PaletteSlot.None, at("po kube-system kub|"))
     }

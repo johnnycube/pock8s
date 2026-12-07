@@ -2,9 +2,11 @@ package io.github.johnnycube.pock8s.feature.palette
 
 import androidx.compose.runtime.Immutable
 import io.github.johnnycube.pock8s.domain.model.GroupKind
+import io.github.johnnycube.pock8s.domain.model.LabelSelector
 import io.github.johnnycube.pock8s.domain.model.ListFilter
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
+import io.github.johnnycube.pock8s.domain.model.SelectorProblem
 import io.github.johnnycube.pock8s.domain.palette.Destination
 import io.github.johnnycube.pock8s.domain.palette.GrammarPart
 import io.github.johnnycube.pock8s.domain.palette.PaletteEdit
@@ -25,7 +27,9 @@ sealed interface Preview {
         val plural: String,
         val namespace: NamespaceScope? = null,
         val cluster: ClusterBadge? = null,
-        val filter: ListFilter? = null,
+        val filter: ListFilter.Text? = null,
+        /** The label filter the list opens with. */
+        val labels: LabelSelector? = null,
         /** RBAC denies listing this kind where the line goes. The line still runs; the list names the permission. */
         val restricted: Boolean = false,
     ) : Preview
@@ -38,7 +42,7 @@ sealed interface Preview {
 
     data class Open(val destination: Destination) : Preview
 
-    data class Filter(val filter: ListFilter) : Preview
+    data class Filter(val filter: ListFilter.Text? = null, val labels: LabelSelector? = null) : Preview
 
     data class Search(val text: String) : Preview
 
@@ -49,6 +53,12 @@ sealed interface Preview {
     data class Choose(val word: String) : Preview
 
     data class Invalid(val input: String) : Preview
+
+    /**
+     * A label selector the server would refuse, with the reason; nothing is sent. The reason shows quietly while the
+     * user types; Enter on the line [refused] it, and only then is it announced.
+     */
+    data class InvalidSelector(val problem: SelectorProblem, val refused: Boolean = false) : Preview
 
     /** The detail of the selected object (`yaml`, `describe`). */
     data class OpenDetail(val ref: ObjectRef) : Preview
@@ -83,7 +93,7 @@ sealed interface PaletteRow {
         override val key: String get() = "command"
         val runnable: Boolean
             get() = preview !is Preview.NotAvailable && preview !is Preview.Invalid && preview !is Preview.Choose &&
-                preview !is Preview.Denied
+                preview !is Preview.Denied && preview !is Preview.InvalidSelector
     }
 
     /** A kind that completes the first word: `dep` offers `deployments  deploy  apps`. */

@@ -1,10 +1,13 @@
 package io.github.johnnycube.pock8s.feature.resources
 
 import androidx.compose.runtime.Immutable
+import io.github.johnnycube.pock8s.domain.model.FilterLine
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
+import io.github.johnnycube.pock8s.domain.model.LabelSelector
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.QuickFilter
+import io.github.johnnycube.pock8s.domain.model.SelectorProblem
 import io.github.johnnycube.pock8s.domain.model.SortKey
 import io.github.johnnycube.pock8s.domain.model.SortOrder
 import io.github.johnnycube.pock8s.domain.rbac.KubectlCommand
@@ -125,28 +128,27 @@ data class RowModel(
 
 @Immutable
 data class FilterModel(
-    /** What the filter field shows. `-l app=api` stays a draft until submitted as a label selector. */
+    /** What the filter field shows. A line with `-l` stays a draft until submitted ([FilterLine]). */
     val draft: String = "",
     val text: String? = null,
     val inverse: Boolean = false,
-    /** Label selector the user chose; sent to the server. */
-    val labelSelector: String? = null,
     /** Selector that came with the drill, for example the pods of a Deployment. Part of the route, not removable. */
     val routeSelector: String? = null,
     val fieldSelector: String? = null,
-    /** A label tapped in a detail to filter this list. Back drops it first, and so does its chip. */
-    val tappedLabel: String? = null,
+    /**
+     * The list's label filter: a label tapped in a detail or a selector typed in the field or the palette. Sent to
+     * the server with the route's selector. Back drops it first, and so does its chip.
+     */
+    val labelFilter: LabelSelector? = null,
+    /** Why the `-l` part of the submitted draft was refused; nothing was sent. The next edit clears it. */
+    val selectorProblem: SelectorProblem? = null,
     val quick: Set<QuickFilter> = emptySet(),
     val failing: Int = 0,
     val warnings: Int = 0,
 ) {
-    val active: Boolean get() = text != null || labelSelector != null || tappedLabel != null || quick.isNotEmpty()
+    val active: Boolean get() = text != null || labelFilter != null || quick.isNotEmpty()
 
-    val draftIsLabelSelector: Boolean get() = draft.trimStart().startsWith(LABEL_PREFIX)
-
-    companion object {
-        const val LABEL_PREFIX: String = "-l "
-    }
+    val draftHasSelector: Boolean get() = FilterLine.hasSelector(draft)
 }
 
 /** The read-only action sheet of one row (long press, right click). */
@@ -195,15 +197,13 @@ sealed interface ListMessage {
 sealed interface ListIntent {
     data class FilterChanged(val text: String) : ListIntent
 
-    /** Enter in the filter field: `-l app=api` becomes a label selector. */
+    /** Enter in the filter field: the `-l` part becomes the list's label filter, the rest the text filter. */
     data object FilterSubmitted : ListIntent
 
     data object RemoveTextFilter : ListIntent
 
+    /** The chip of the label filter: the same as Back, the list without the filter. */
     data object RemoveLabelFilter : ListIntent
-
-    /** The chip of a tapped label: the same as Back, the list without the filter. */
-    data object RemoveTappedLabel : ListIntent
 
     data class ToggleQuickFilter(val filter: QuickFilter) : ListIntent
 
