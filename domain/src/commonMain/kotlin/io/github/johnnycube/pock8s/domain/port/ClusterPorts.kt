@@ -5,6 +5,7 @@ import io.github.johnnycube.pock8s.domain.model.EventsState
 import io.github.johnnycube.pock8s.domain.model.FieldLookup
 import io.github.johnnycube.pock8s.domain.model.FieldPath
 import io.github.johnnycube.pock8s.domain.model.GroupKind
+import io.github.johnnycube.pock8s.domain.model.HealthSample
 import io.github.johnnycube.pock8s.domain.model.ListState
 import io.github.johnnycube.pock8s.domain.model.MaskingPolicy
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
@@ -58,6 +59,24 @@ interface ResourcePort {
 interface EventPort {
     /** Events of [scope], or of one object when [involved] is set. Newest first. */
     fun watch(scope: NamespaceScope, involved: ObjectRef? = null): Flow<EventsState>
+}
+
+/**
+ * One-shot reads for Home across clusters (backlog M7-1). No watch: Home must not hold a connection open on every
+ * cluster. Every call is one request, bounded by its `limit`.
+ */
+interface SummaryPort {
+    /** `GET /version`: the cheapest request that proves the cluster answers with these credentials' connection. */
+    suspend fun serverVersion(): Outcome<String>
+
+    /**
+     * One page of [kind] with what health evaluation needs, in [namespace] or cluster-wide when it is null. Never
+     * follows the continue token. [notRunningOnly] is for pods: only those whose phase is neither Running nor
+     * Succeeded, which is how a large cluster's pending and failed pods are found without reading all its pods.
+     * Fails with `Forbidden` naming the list permission when the cluster refuses, and with `UnknownKind` for a kind
+     * Home has no rule for.
+     */
+    suspend fun sample(kind: GroupKind, namespace: String?, limit: Int, notRunningOnly: Boolean = false): Outcome<HealthSample>
 }
 
 interface SchemaPort {

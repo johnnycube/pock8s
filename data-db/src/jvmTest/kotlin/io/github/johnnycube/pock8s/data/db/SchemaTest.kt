@@ -15,15 +15,15 @@ class SchemaTest {
     }
 
     @Test
-    fun `the first schema version has every table of v0_1 and nothing that holds credentials`() {
+    fun `the schema has every table of v0_1 and the summaries of v0_2 and nothing that holds credentials`() {
         assertEquals(
             listOf(
-                "cluster", "cluster_nav_state", "cluster_recent", "favourite", "global_favourite", "global_recent", "http_cache",
-                "identity", "identity_server_binding", "list_prefs", "recent", "security_log", "selection",
+                "cluster", "cluster_nav_state", "cluster_recent", "cluster_summary", "favourite", "global_favourite", "global_recent",
+                "http_cache", "identity", "identity_server_binding", "list_prefs", "recent", "security_log", "selection",
             ),
             db.tables(),
         )
-        assertEquals(1, Pock8sDatabase.Schema.version)
+        assertEquals(2, Pock8sDatabase.Schema.version)
     }
 
     @Test

@@ -13,6 +13,7 @@ import io.github.johnnycube.pock8s.domain.model.KindsState
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.LogTarget
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
+import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.model.PickerHistory
 import io.github.johnnycube.pock8s.domain.usecase.browse.ClusterTarget
@@ -39,7 +40,6 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
@@ -78,6 +78,12 @@ class ShellViewModel(
         savedState.get<Long>(KEY_PALETTE)?.let { PaletteRequest(it, savedState.get<String>(KEY_PREFILL).orEmpty()) },
     )
     private val notice = MutableStateFlow<ShellNotice?>(null)
+
+    /** The list of the context as the observer in `init` last saw it, to tell whether a change is still on its way. */
+    private var contextList: Route.ResourceList? = null
+
+    /** The list of a context change that [openObject] made and the observer has not seen yet. Good for one change. */
+    private var opening: Route.ResourceList? = null
 
     private val sharing = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS)
 
@@ -142,12 +148,19 @@ class ShellViewModel(
     init {
         // Every context change after the first emission returns to the list root of the new context. The first emission
         // is the restored state, which must not throw away a restored drill stack.
+        // The one exception is a change that opening an object made (openObject): the object is what was asked for.
         scope.launch {
-            useCases.observeBrowseContext()
-                .map { context -> context?.let(::listRoute) }
-                .distinctUntilChanged()
-                .drop(1)
-                .collect { route -> if (route == null) navigatorImpl.reset(Route.Home) else navigatorImpl.navigate(route) }
+            var restored = true
+            useCases.observeBrowseContext().map { context -> context?.let(::listRoute) }.distinctUntilChanged().collect { route ->
+                val opened = opening
+                opening = null
+                contextList = route
+                when {
+                    restored -> restored = false
+                    route == null -> navigatorImpl.reset(Route.Home)
+                    route != opened -> navigatorImpl.navigate(route)
+                }
+            }
         }
         // A removed cluster takes its routes with it.
         scope.launch {
@@ -179,14 +192,19 @@ class ShellViewModel(
             is ShellIntent.SelectKind -> switchInCluster { cluster -> useCases.switchKind(cluster, KindTarget.To(intent.kind)) }
             is ShellIntent.Previous -> previous(intent.slot)
             is ShellIntent.ToggleFavourite -> viewModelScope.launch {
-                val cluster = useCases.observeBrowseContext().first()?.cluster?.id ?: return@launch
                 val type = when (intent.slot) {
                     ContextSlot.NAMESPACE -> HistoryType.NAMESPACE
                     ContextSlot.KIND -> HistoryType.KIND
-                    ContextSlot.CLUSTER -> return@launch
+                    // A cluster's star is its pin, a property of the cluster, not an entry in a per-cluster history.
+                    ContextSlot.CLUSTER -> {
+                        useCases.pinCluster(ClusterId(intent.value), intent.favourite)
+                        return@launch
+                    }
                 }
+                val cluster = useCases.observeBrowseContext().first()?.cluster?.id ?: return@launch
                 useCases.setFavourite(cluster, type, intent.value, intent.favourite)
             }
+            is ShellIntent.OpenObject -> openObject(intent.cluster, intent.ref)
             is ShellIntent.OpenPalette -> {
                 setPicker(null)
                 setPalette(
@@ -212,6 +230,26 @@ class ShellViewModel(
             is Route.Detail -> LogTarget.of(top.ref)?.let { navigatorImpl.drill(Route.Logs(top.cluster, it)) }
                 ?: onIntent(ShellIntent.OpenPalette(prefill = LOGS_VERB))
             else -> onIntent(ShellIntent.OpenPalette(prefill = LOGS_VERB))
+        }
+    }
+
+    /**
+     * Home's feed: the context becomes the object's, and the object opens one level above Home, not above its list, so
+     * one Back returns to the feed where the next object waits (spec, "Home across clusters": one tap opens the object).
+     */
+    private fun openObject(cluster: ClusterId, ref: ObjectRef) {
+        closeOverlays()
+        viewModelScope.launch {
+            when (useCases.switchToObject(cluster, ref)) {
+                is Outcome.Failure -> notice.value = ShellNotice.SWITCH_FAILED
+                is Outcome.Success -> {
+                    notice.value = null
+                    val list = useCases.observeBrowseContext().first()?.let(::listRoute)
+                    // The observer may see this change only after the object is open, and would then show the list instead.
+                    if (list != contextList) opening = list
+                    navigatorImpl.show(Route.Home, Route.Detail(cluster, ref))
+                }
+            }
         }
     }
 

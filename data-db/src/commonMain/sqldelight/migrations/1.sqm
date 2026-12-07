@@ -1,0 +1,11 @@
+-- 0.2: the last summary Home got from a cluster (ClusterSummary.sq). Adds one table and changes no existing row.
+CREATE TABLE cluster_summary (
+    cluster_id TEXT NOT NULL PRIMARY KEY REFERENCES cluster (id) ON DELETE CASCADE,
+    checked_at INTEGER NOT NULL,
+    server_version TEXT NOT NULL CHECK (length(server_version) <= 64),
+    nodes_ready INTEGER CHECK (nodes_ready >= 0),
+    nodes_total INTEGER CHECK ((nodes_total IS NULL) = (nodes_ready IS NULL) AND nodes_total >= nodes_ready),
+    failed INTEGER NOT NULL CHECK (failed >= 0),
+    warnings INTEGER NOT NULL CHECK (warnings >= 0),
+    partial INTEGER NOT NULL CHECK (partial IN (0, 1))
+);

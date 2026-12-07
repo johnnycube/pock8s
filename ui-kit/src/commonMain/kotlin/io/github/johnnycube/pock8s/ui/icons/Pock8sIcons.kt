@@ -26,6 +26,7 @@ object Pock8sIcons {
     val Star: ImageVector by lazy { outline("star", STAR) }
     val StarFilled: ImageVector by lazy { filled("star-filled", STAR) }
     val History: ImageVector by lazy { outline("history", "M4.6 13 A7.5 7.5 0 1 0 6.7 6.7", "M4.5 4.2 V8.4 H8.7", "M12 8 V12.2 L15 14") }
+    val Refresh: ImageVector by lazy { outline("refresh", "M19.4 13 A7.5 7.5 0 1 1 17.3 6.7", "M19.5 4.2 V8.4 H15.3") }
     val Activity: ImageVector by lazy { outline("activity", "M3 12 H7 L9.5 6 L14 18 L16.5 12 H21") }
     val Settings: ImageVector by lazy { outline("settings", "M4 7 H13", "M17 7 H20", "M15 5 V9", "M4 17 H7", "M11 17 H20", "M9 15 V19") }
     val Insecure: ImageVector by lazy {

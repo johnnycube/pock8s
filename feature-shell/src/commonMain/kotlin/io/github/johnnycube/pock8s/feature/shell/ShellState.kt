@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
+import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.feature.shell.picker.PickerContent
 import io.github.johnnycube.pock8s.navigation.DrillStack
 import io.github.johnnycube.pock8s.navigation.Route
@@ -67,7 +68,14 @@ sealed interface ShellIntent {
     /** Long press or right click on a chip. */
     data class Previous(val slot: ContextSlot) : ShellIntent
 
+    /** The star of a picker row or of a cluster on Home. For a cluster, [value] is its id and the star is its pin. */
     data class ToggleFavourite(val slot: ContextSlot, val value: String, val favourite: Boolean) : ShellIntent
+
+    /**
+     * A row of Home's "Needs attention": makes the object's cluster, namespace and kind the context and opens the
+     * object one level above Home, so Back returns to the feed.
+     */
+    data class OpenObject(val cluster: ClusterId, val ref: ObjectRef) : ShellIntent
 
     data class OpenPalette(val prefill: String = "") : ShellIntent
 

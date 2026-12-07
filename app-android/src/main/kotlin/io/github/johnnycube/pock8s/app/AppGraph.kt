@@ -19,6 +19,7 @@ import io.github.johnnycube.pock8s.app.platform.ElapsedRealtimeTimeSource
 import io.github.johnnycube.pock8s.app.platform.Storage
 import io.github.johnnycube.pock8s.data.db.Pock8sDatabase
 import io.github.johnnycube.pock8s.data.db.SqlClusterRepository
+import io.github.johnnycube.pock8s.data.db.SqlClusterSummaryStore
 import io.github.johnnycube.pock8s.data.db.SqlHttpCache
 import io.github.johnnycube.pock8s.data.db.SqlIdentityConsentStore
 import io.github.johnnycube.pock8s.data.db.SqlIdentityRepository
@@ -53,6 +54,7 @@ import io.github.johnnycube.pock8s.domain.model.map
 import io.github.johnnycube.pock8s.domain.port.ClusterRepository
 import io.github.johnnycube.pock8s.domain.port.ClusterSessionFactory
 import io.github.johnnycube.pock8s.domain.port.ClusterSessions
+import io.github.johnnycube.pock8s.domain.port.ClusterSummaryStore
 import io.github.johnnycube.pock8s.domain.port.ConnectionProbe
 import io.github.johnnycube.pock8s.domain.port.CredentialVault
 import io.github.johnnycube.pock8s.domain.port.IdGenerator
@@ -83,6 +85,7 @@ import io.github.johnnycube.pock8s.domain.usecase.browse.SetFavourite
 import io.github.johnnycube.pock8s.domain.usecase.browse.SwitchCluster
 import io.github.johnnycube.pock8s.domain.usecase.browse.SwitchKind
 import io.github.johnnycube.pock8s.domain.usecase.browse.SwitchNamespace
+import io.github.johnnycube.pock8s.domain.usecase.browse.SwitchToObject
 import io.github.johnnycube.pock8s.domain.usecase.cluster.AcceptCaChange
 import io.github.johnnycube.pock8s.domain.usecase.cluster.AddCluster
 import io.github.johnnycube.pock8s.domain.usecase.cluster.ChangeClusterSafety
@@ -92,6 +95,7 @@ import io.github.johnnycube.pock8s.domain.usecase.cluster.LoginIdentity
 import io.github.johnnycube.pock8s.domain.usecase.cluster.ObserveClusterIdentity
 import io.github.johnnycube.pock8s.domain.usecase.cluster.ObserveClusters
 import io.github.johnnycube.pock8s.domain.usecase.cluster.ObserveVaultState
+import io.github.johnnycube.pock8s.domain.usecase.cluster.PinCluster
 import io.github.johnnycube.pock8s.domain.usecase.cluster.PinServerCa
 import io.github.johnnycube.pock8s.domain.usecase.cluster.PreviewKubeconfig
 import io.github.johnnycube.pock8s.domain.usecase.cluster.ProbeServer
@@ -99,6 +103,9 @@ import io.github.johnnycube.pock8s.domain.usecase.cluster.Reauthenticate
 import io.github.johnnycube.pock8s.domain.usecase.cluster.RemoveCluster
 import io.github.johnnycube.pock8s.domain.usecase.cluster.RenameCluster
 import io.github.johnnycube.pock8s.domain.usecase.cluster.RequestLocalNetworkAccess
+import io.github.johnnycube.pock8s.domain.usecase.home.ObserveLastKnownSummaries
+import io.github.johnnycube.pock8s.domain.usecase.home.ObserveLiveClusters
+import io.github.johnnycube.pock8s.domain.usecase.home.RefreshClusterSummaries
 import io.github.johnnycube.pock8s.domain.usecase.lock.LockApp
 import io.github.johnnycube.pock8s.domain.usecase.lock.UnlockApp
 import io.github.johnnycube.pock8s.domain.usecase.logs.FollowLogs
@@ -116,6 +123,7 @@ import io.github.johnnycube.pock8s.feature.logs.LogsUseCases
 import io.github.johnnycube.pock8s.feature.palette.PaletteUseCases
 import io.github.johnnycube.pock8s.feature.resources.ResourceListUseCases
 import io.github.johnnycube.pock8s.feature.shell.ShellUseCases
+import io.github.johnnycube.pock8s.feature.shell.home.HomeUseCases
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -147,6 +155,7 @@ interface AppGraph {
     val eventsUseCases: EventsUseCases
     val accessUseCases: AccessUseCases
     val logsUseCases: LogsUseCases
+    val homeUseCases: HomeUseCases
     val clusterRepository: ClusterRepository
     val navigationStateStore: NavigationStateStore
 
@@ -166,10 +175,23 @@ interface AppGraph {
         switchNamespace: SwitchNamespace,
         switchKind: SwitchKind,
         setFavourite: SetFavourite,
+        switchToObject: SwitchToObject,
+        pinCluster: PinCluster,
     ): ShellUseCases = ShellUseCases(
         observeBrowseContext, observeClusters, observeNamespaces, observeKinds, observeHistory,
-        switchCluster, switchNamespace, switchKind, setFavourite,
+        switchCluster, switchNamespace, switchKind, setFavourite, switchToObject, pinCluster,
     )
+
+    /** One instance for the app: its refresh bounds how many clusters read their lists at the same time. */
+    @Provides
+    @SingleIn(AppScope::class)
+    fun provideHomeUseCases(
+        observeClusters: ObserveClusters,
+        observeLastKnown: ObserveLastKnownSummaries,
+        observeLiveClusters: ObserveLiveClusters,
+        refresh: RefreshClusterSummaries,
+        timeSource: TimeSource.WithComparableMarks,
+    ): HomeUseCases = HomeUseCases(observeClusters, observeLastKnown, observeLiveClusters, refresh, timeSource)
 
     @Provides
     fun providePaletteUseCases(
@@ -323,6 +345,11 @@ interface AppGraph {
     @SingleIn(AppScope::class)
     fun provideNavigationStateStore(database: Pock8sDatabase): NavigationStateStore =
         SqlNavigationStateStore(database, Dispatchers.IO)
+
+    /** Home's last summary per cluster: numbers and a time, no object names (spec, "Persistence"). */
+    @Provides
+    @SingleIn(AppScope::class)
+    fun provideClusterSummaryStore(database: Pock8sDatabase): ClusterSummaryStore = SqlClusterSummaryStore(database, Dispatchers.IO)
 
     @Provides
     @SingleIn(AppScope::class)

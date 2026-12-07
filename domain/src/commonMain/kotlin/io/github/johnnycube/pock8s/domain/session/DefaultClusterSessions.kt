@@ -34,6 +34,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlin.concurrent.Volatile
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Clock
 import kotlin.time.TimeSource
@@ -72,7 +73,16 @@ class DefaultClusterSessions(
     private val mutex = Mutex()
     private val sessions = mutableMapOf<ClusterId, ManagedClusterSession>()
     private var lru = SessionLru()
+
+    /** Written under [mutex]; read without it by [glance], which must not wait for an [open] that probes a server. */
+    @Volatile
     private var suspended = false
+
+    /** The sessions of the glances that are reading right now. They are in no LRU; whoever closes sessions closes these too. */
+    private val glances = MutableStateFlow<List<ManagedClusterSession>>(emptyList())
+
+    /** How often each cluster's sessions were closed by a lock, a renewal, a removal or an eviction. See [glance]. */
+    private val closings = MutableStateFlow<Map<ClusterId, Long>>(emptyMap())
 
     private val mutableLive = MutableStateFlow<List<ClusterSession>>(emptyList())
     private val mutableCurrent = MutableStateFlow<ClusterSession?>(null)
@@ -110,6 +120,48 @@ class DefaultClusterSessions(
         Outcome.Success(session)
     }
 
+    /**
+     * Not under [mutex]: [open] holds it while it probes a server for the first pin, which can take until the
+     * connection times out, and one silent cluster must not hold up the glance at another. The gate is the same
+     * [admit]; two admissions of one cluster at the same time pin the same CA twice, which changes nothing.
+     *
+     * A session closed while [block] ran leaves it with requests that failed half way, so what it returns is no
+     * answer: the glance returns `VaultLocked` when a lock closed it, else `SessionClosed`. This holds for a session
+     * of the glance's own and for a live one it borrowed.
+     */
+    override suspend fun <T> glance(id: ClusterId, block: suspend (ClusterSession) -> T): Outcome<T> {
+        if (suspended) return Outcome.Failure(KubeFailure.VaultLocked)
+        val closed = closings.value[id]
+        mutableLive.value.firstOrNull { it.clusterId == id }?.let { return answered(id, closed, block(it)) }
+        val config = clusters.find(id) ?: return Outcome.Failure(KubeFailure.UnknownCluster(id))
+        val admitted = when (val gate = admit(config)) {
+            is Outcome.Failure -> return gate
+            is Outcome.Success -> gate.value
+        }
+        val session = try {
+            factory.create(admitted)
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (failure: Exception) {
+            return Outcome.Failure(KubeFailure.Unexpected("Session could not be created: ${failure::class.simpleName}"))
+        }
+        glances.update { it + session }
+        try {
+            // A lock that came in between has closed what it saw; this session it may have missed.
+            if (suspended) return Outcome.Failure(KubeFailure.VaultLocked)
+            return answered(id, closed, block(session))
+        } finally {
+            glances.update { it - session }
+            session.close()
+        }
+    }
+
+    private fun <T> answered(id: ClusterId, closedBefore: Long?, value: T): Outcome<T> = when {
+        closings.value[id] == closedBefore -> Outcome.Success(value)
+        suspended -> Outcome.Failure(KubeFailure.VaultLocked)
+        else -> Outcome.Failure(KubeFailure.SessionClosed)
+    }
+
     override suspend fun dispose(id: ClusterId) {
         mutex.withLock {
             close(listOf(id))
@@ -130,7 +182,7 @@ class DefaultClusterSessions(
         mutex.withLock {
             suspended = true
             mutableRevisions.update { it.renewedAll() }
-            close(lru.ids + sessions.keys)
+            close(lru.ids + sessions.keys + glances.value.map { it.clusterId })
             publish()
         }
     }
@@ -174,10 +226,13 @@ class DefaultClusterSessions(
     }
 
     private fun close(ids: Collection<ClusterId>) {
+        closings.update { counts -> counts + ids.toSet().associateWith { (counts[it] ?: 0L) + 1 } }
         for (id in ids.toSet()) {
             sessions.remove(id)?.close()
             lru = lru.remove(id)
         }
+        // The glance that owns a session closes it again when its block ends; closing is idempotent.
+        glances.value.filter { it.clusterId in ids }.forEach { it.close() }
     }
 
     private fun publish() {

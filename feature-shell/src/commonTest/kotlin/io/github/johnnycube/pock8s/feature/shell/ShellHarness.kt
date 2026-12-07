@@ -20,6 +20,8 @@ import io.github.johnnycube.pock8s.domain.usecase.browse.SetFavourite
 import io.github.johnnycube.pock8s.domain.usecase.browse.SwitchCluster
 import io.github.johnnycube.pock8s.domain.usecase.browse.SwitchKind
 import io.github.johnnycube.pock8s.domain.usecase.browse.SwitchNamespace
+import io.github.johnnycube.pock8s.domain.usecase.browse.SwitchToObject
+import io.github.johnnycube.pock8s.domain.usecase.cluster.PinCluster
 import io.github.johnnycube.pock8s.domain.usecase.cluster.ObserveClusters
 import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveKinds
 import kotlinx.coroutines.CoroutineScope
@@ -46,6 +48,8 @@ class ShellHarness(
         switchNamespace = SwitchNamespace(navigation),
         switchKind = SwitchKind(navigation),
         setFavourite = SetFavourite(navigation),
+        switchToObject = SwitchToObject(repository, navigation),
+        pinCluster = PinCluster(repository),
     )
 
     init {

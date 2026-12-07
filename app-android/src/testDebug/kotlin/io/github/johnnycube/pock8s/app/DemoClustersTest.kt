@@ -1,6 +1,7 @@
 package io.github.johnnycube.pock8s.app
 
 import io.github.johnnycube.pock8s.domain.model.ClusterSelection
+import io.github.johnnycube.pock8s.domain.model.ClusterSummary
 import io.github.johnnycube.pock8s.domain.model.DiscoveryState
 import io.github.johnnycube.pock8s.domain.model.EventsState
 import io.github.johnnycube.pock8s.domain.model.FieldLookup
@@ -13,6 +14,7 @@ import io.github.johnnycube.pock8s.domain.model.LogSourceState
 import io.github.johnnycube.pock8s.domain.model.LogTarget
 import io.github.johnnycube.pock8s.domain.model.LogsState
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
+import io.github.johnnycube.pock8s.domain.model.NodeCount
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.ObjectState
 import io.github.johnnycube.pock8s.domain.model.Outcome
@@ -27,6 +29,7 @@ import io.github.johnnycube.pock8s.domain.testing.AccessRoles
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterRepository
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterSession
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterSessionFactory
+import io.github.johnnycube.pock8s.domain.testing.FakeClusterSummaryStore
 import io.github.johnnycube.pock8s.domain.testing.FakeConnectionProbe
 import io.github.johnnycube.pock8s.domain.testing.FakeCredentialVault
 import io.github.johnnycube.pock8s.domain.testing.FakeIdentityConsentStore
@@ -37,13 +40,16 @@ import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.SchemaFixtures
 import io.github.johnnycube.pock8s.domain.testing.TestTime
 import io.github.johnnycube.pock8s.domain.usecase.cluster.CheckLocalNetwork
+import io.github.johnnycube.pock8s.domain.usecase.home.RefreshClusterSummaries
 import io.github.johnnycube.pock8s.domain.usecase.logs.FollowLogs
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /** The debug build's demo clusters run through the real session gate; everything else goes to the gateway. */
@@ -74,6 +80,32 @@ class DemoClustersTest {
         val real = FakeClusterRepository(listOf(Fixtures.cluster()))
         assertFalse(DemoClusters.seedIfEmpty(real, FakeNavigationStateStore()))
         assertEquals(listOf(Fixtures.cluster().id), real.observeAll().first().map { it.id })
+    }
+
+    /** Backlog M7-1: Home's feed and counts of the demo clusters agree with their lists, and the roles narrow them visibly. */
+    @Test
+    fun `Home summarises each demo cluster as its lists and its role show it`() = runTest {
+        DemoClusters.seedIfEmpty(clusters, navigation)
+        val refresh = RefreshClusterSummaries(sessions, clusters, navigation, FakeClusterSummaryStore(), time, time)
+        val summaries = refresh(DemoClusters.all.map { it.id }).toList()
+            .associate { it.cluster to assertIs<Outcome.Success<ClusterSummary>>(it.outcome).value }
+
+        val lab = summaries.getValue(DemoClusters.lab.id)
+        assertEquals(NodeCount(ready = 3, total = 4), lab.nodes)
+        assertEquals(emptyList(), lab.gaps, "the homelab's admin reads everything")
+        assertEquals(HealthState.UNKNOWN, lab.attention.single { it.ref.kind == GroupKind.NODE }.verdict.state)
+        val session = DemoClusters.session(DemoClusters.lab.id)
+        val failing = listOf("payments", "shop").flatMap { namespace ->
+            assertIs<ListState.Ready>(session.resources.table(GroupKind.POD, NamespaceScope.Named(namespace)).value).table.rows
+                .filter { it.health.state == HealthState.FAILED }
+                .map { it.ref to it.health }
+        }
+        failing.forEach { (ref, health) -> assertEquals(health, lab.attention.single { it.ref == ref }.verdict, "${ref.name} as its row") }
+
+        val prod = summaries.getValue(DemoClusters.prod.id)
+        assertNull(prod.nodes, "a viewer may not list nodes")
+        assertTrue(prod.partial)
+        assertEquals(setOf("payments"), prod.attention.mapNotNull { it.ref.namespace }.toSet(), "the namespace it last used")
     }
 
     @Test

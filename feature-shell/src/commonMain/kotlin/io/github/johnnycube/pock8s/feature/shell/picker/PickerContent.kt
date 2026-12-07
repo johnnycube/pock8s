@@ -41,7 +41,7 @@ data class PickerRow(
     /** API group of a kind, or the server of a cluster. */
     val detail: String? = null,
     val selected: Boolean = false,
-    /** Null when the row has no star (clusters, the "all namespaces" row). */
+    /** Null when the row has no star (the "all namespaces" row, a restricted kind). A cluster's star is its pin. */
     val favourite: Boolean? = null,
     /**
      * A kind the user may not list, as far as the app knows: visible, never hidden (CONTRIBUTING.md), with a lock. It still
@@ -101,6 +101,7 @@ internal object PickerContents {
             label = config.name,
             detail = config.endpoint.origin.toString(),
             selected = config.id == active,
+            favourite = config.pinned,
             cluster = ShellBadges.cluster(config),
         )
         val byId = clusters.associateBy { it.id }

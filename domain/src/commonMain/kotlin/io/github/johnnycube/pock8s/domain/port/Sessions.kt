@@ -28,6 +28,7 @@ interface ClusterSession {
     val accessCache: AccessCache
     val schema: SchemaPort
     val logs: LogPort
+    val summary: SummaryPort
 }
 
 /** A session as its owner sees it. Only `ClusterSessions` closes sessions. */
@@ -68,6 +69,18 @@ interface ClusterSessions {
      * failure while pinning the CA on first use.
      */
     suspend fun open(id: ClusterId): Outcome<ClusterSession>
+
+    /**
+     * Reads the cluster once without making it a live session, for Home (spec, "Home across clusters"). [block] runs
+     * against the cluster's live session when there is one, and otherwise against a session of its own that passed the
+     * same gate as [open] and is closed when [block] returns.
+     *
+     * A glance takes none of the live slots and does not count as use: it evicts nothing, it does not reorder [live] and
+     * it does not keep an idle session alive. It never waits for another cluster, whatever that cluster's server does.
+     * A lock, a renewal and a removal close its session like any other, and between a lock and the next unlock it
+     * fails with `VaultLocked` before anything is read. Fails like [open]; what [block] throws passes through.
+     */
+    suspend fun <T> glance(id: ClusterId, block: suspend (ClusterSession) -> T): Outcome<T>
 
     /** Closes the session of [id] without telling observers to open again: eviction and removal. */
     suspend fun dispose(id: ClusterId)

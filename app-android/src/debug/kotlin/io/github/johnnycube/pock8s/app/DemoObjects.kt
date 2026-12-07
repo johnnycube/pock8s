@@ -11,6 +11,7 @@ import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.model.ObjectDetail
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.ObjectState
+import io.github.johnnycube.pock8s.domain.model.ObservedHealth
 import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.model.OwnerRef
 import io.github.johnnycube.pock8s.domain.model.ResourceRow
@@ -23,6 +24,7 @@ import io.github.johnnycube.pock8s.domain.status.HealthState
 import io.github.johnnycube.pock8s.domain.status.HealthVerdict
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterSession
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
+import io.github.johnnycube.pock8s.domain.testing.Observed
 import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.days
@@ -81,6 +83,32 @@ internal class DemoNamespace(private val namespace: String, private val now: Ins
             all += events
         }
         session.events.stream(scope).value = EventsState.Ready(all.sortedByDescending { it.lastSeen })
+    }
+
+    /**
+     * What Home reads of this namespace (backlog M7-1): the pods and Deployments above as the summary port projects
+     * them, so Home's feed and counts agree with the list and the detail. The crash-looping api pod is failed, the api
+     * Deployment warns with one of two replicas, and the worker waits for its first pod, below desired.
+     */
+    fun observed(): List<ObservedHealth> {
+        val observedPods = pods.map { pod ->
+            when (pod.health.state) {
+                HealthState.FAILED -> Observed.pod(pod.name, namespace, waiting = pod.health.reason, restarts = 14, since = now - pod.age)
+                HealthState.PROGRESSING -> Observed.pod(pod.name, namespace, phase = "Pending", since = now - pod.age)
+                else -> Observed.pod(pod.name, namespace, since = now - pod.age)
+            }
+        }
+        val unavailable = ConditionView("Available", "False", "MinimumReplicasUnavailable")
+        val api = Observed.workload("api", namespace, desired = 2, ready = 1, conditions = listOf(unavailable), since = now - 3.hours)
+        val worker = Observed.workload(
+            "worker",
+            namespace,
+            desired = 1,
+            ready = 0,
+            conditions = listOf(unavailable, ConditionView("Progressing", "True", "ReplicaSetUpdated")),
+            since = now - 4.minutes,
+        )
+        return observedPods + api + worker
     }
 
     private fun podRef(name: String) = ObjectRef(GroupKind.POD, namespace, name)

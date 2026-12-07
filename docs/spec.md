@@ -228,6 +228,19 @@ A row has two targets and one accelerator: the body drills down, a trailing info
 - The app does not connect to every cluster at cold start. Pinned clusters refresh in parallel with a short timeout, the rest on demand.
 - An unreachable cluster is a normal state on mobile and is shown calmly with its last known data.
 
+Decided with M7-1 (0.2):
+
+- **When.** Opening Home asks the pinned clusters and those with a live session; a cluster asked less than a minute ago is not asked again. Pull to refresh and the Refresh button ask every cluster, a row's button asks one. Nothing runs in the background, no watch is opened, and nothing runs while the app is locked (`VaultLocked` comes back at once and Home keeps what it showed). Leaving Home or the app going to the background (`ON_STOP`) cancels the checks still running: the ViewModel lives as long as the activity, and a check nobody looks at must not go on reading for up to 12 s. The clusters a stop cut short are asked again, all of them, when Home opens next, so a rotation in the middle of "Refresh all" finishes it instead of narrowing it to the pinned and live clusters.
+- **Sessions.** A summary reads through `ClusterSessions.glance`: the same gate as `open` (vault, consent, local network, CA pin), but no slot of the three and no LRU move, so Home never evicts a session the user works in. A live session is reused. A lock, a renewal, a removal or an eviction that closes the session while a glance reads makes the glance return `VaultLocked` (a lock) or `SessionClosed` (the rest) instead of what the block read, and a summary with a list cut off that way is no answer: it is not kept, it does not show as a failure, and it does not count as asked, so opening Home asks again.
+- **Bounds.** `SummaryPolicy`: 4 s to reach the server (`GET /version`), then the five lists in parallel with 8 s each. At most four clusters read their lists at a time; the limit covers the lists only, not the session gate with its first-contact probe and not `/version`, which run for every cluster at once, because an unreachable cluster holding a place for 4 s would make the others wait. Results arrive per cluster, so a cluster that does not answer delays no other one.
+- **Cost per cluster.** `GET /version` plus one page (`limit=500`, no continue) each of nodes, pods, Deployments, StatefulSets and DaemonSets, as plain JSON with gzip. When the pods fill the page, one more page of pods with `status.phase!=Running,status.phase!=Succeeded`, so pending, failed and evicted pods beyond the first page still show; a pod in a crash loop is Running and beyond the first page shows only through its workload below desired. The row says "first 500 of N pods and the M not running". A kind refused cluster-wide is read once more in the cluster's last namespace when the access cache allows it. Measured on k3d with 1 node, 15 pods and 6 Deployments: 150 KB uncompressed, 23 KB on the wire. A full page of 500 pods is a few MB uncompressed. Pods stay full JSON: the owner decided on 7 December 2026 to use the Table format only if it removes no information now, and it does. Measured on k3d with 15 pods: full objects 191,631 bytes (12,601 gzip), a Table with `includeObject=None` 8,180 (1,921 gzip), with `includeObject=Metadata` 105,673 (6,947 gzip). The Table's pod columns are Name, Ready, Status, Restarts, Age, IP, Node, Nominated Node and Readiness Gates; `Metadata` adds only `metadata`. Missing are the conditions, so a pending pod that cannot be scheduled (`PodScheduled=False`, reason `Unschedulable`, a warning on Home) reads only "Pending", and the time of the last `Ready` transition, so the feed's "since" of a crash loop would become the pod's age (30 h instead of minutes on k3d); also missing are each container's state with its terminated reason and exit code and the init containers' states, which `HealthRules` reads one by one.
+- **Rules.** The built-in rules use `HealthRules`, the rules of the lists and the detail, so a failed pod on Home is one the list's Failing chip shows. A completed Job pod is healthy and not listed; an evicted pod is failed until it is deleted; a cordoned node that is Ready is suspended, counted as ready and not listed; a workload below desired that is not paused and not being deleted is listed. `AttentionRules` is the seam where descriptor rules (M6) join.
+- **Truth of the row.** "Healthy" with its glyph needs every list read and nothing found. A partial answer that found nothing says "No problems found · partial" with the Unknown glyph, and an answer that could read none of the lists is "No access" (Unknown) when the cluster refused every one, and "Lists could not be read" (Unknown) when any of them failed for another reason, such as a timeout; it does not count among the clusters that answered, and it is not kept. A rolling-out Deployment stays "below desired", shown as Progressing (decided by the owner, 7 December 2026).
+- **Credentials and trust.** `LoginRequired` shows "Login needed" with a Log in button and `CaChanged` and `TlsUntrusted` show the trust state with Review server; unlike the browse screens Home opens neither screen by itself and never a browser. `LocalNetworkDenied` shows its text only, as on the pickers.
+- **RBAC.** A list refused cluster-wide is a gap the row names: the permission it needs, the namespace it was read in, or the first page of how many. Nodes without a complete list have no count. A namespace-bound user sees the problems of the namespace they last used.
+- **Persistence.** Per cluster the last answer's time, version (at most 64 code points, cut where the port reads it), node counts, failed and warning counts and whether it was partial (`cluster_summary`, schema v2). Object names and reasons stay in memory, so the feed is empty after a restart until a cluster answers; a remembered count says so.
+- **Pinned objects** are not built in 0.2; see the open questions, where the decision for a later step is recorded.
+
 ### Logs, terminal and editing
 
 - **Logs.** Source chips per pod and container, each with a colour and a two-character tag. Wrap is on in compact windows and off in medium and expanded ones, with a one-tap toggle. Scrolling up pauses follow and shows a pill with the count of new lines.
@@ -650,6 +663,7 @@ SQLDelight stores configuration and UI state only. Credentials live in the vault
 | Clusters | Cluster, group, colour, environment, write policy, server URL, TLS mode with CA and pin, auth reference (vault entry or identity) |
 | Identities | OIDC and cloud identity settings without tokens: issuer, client id, scopes, redirect style |
 | Navigation state | Favourites, recents, palette history, last namespace and kind per cluster, list sort and filter per kind |
+| Home summaries | Per cluster the time, version and counts of Home's last answer; no object names. Safe to delete at any time |
 | Descriptors | Imported user descriptors with source and validation state |
 | Caches | Discovery and OpenAPI documents by ETag or hash, safe to delete at any time |
 | Presets | Port-forward presets, Prometheus data sources, alert settings |
@@ -783,7 +797,7 @@ The backlog has ten milestones, and each task is sized for one working session w
 
 ## Open questions
 
-Seven points are still open. Each has a recommended answer that the scaffold follows unless changed. The names, the default OIDC redirect style and the minimum Android version are decided.
+Seven points are still open. Each has a recommended answer that the scaffold follows unless changed. The names, the default OIDC redirect style, the minimum Android version and pinned objects on Home are decided.
 
 | Question | Recommended answer |
 | --- | --- |
@@ -796,6 +810,7 @@ Seven points are still open. Each has a recommended answer that the scaffold fol
 | Friction tiers on production | As specified: hold to confirm for reversible actions, typed object name only for wide or unrecoverable deletes |
 | Credential for background alerts | A dedicated read-only service account token per cluster that the user adds on purpose. The main credential is never usable in the background |
 | Re-apply of an old Helm revision manifest for users without GitOps | Not in version 1. It is not identical to a helm rollback and would mislead |
+| Pinned objects on Home: how an object is pinned, how many, and how often its status is read | Decided by the owner, 7 December 2026: a star in the object's detail, at most 20, stored with the navigation favourites (a user's own choice, like a favourite namespace). Home reads each pinned object with one GET when its cluster is asked, never by a watch. A later step after M7-1 |
 | Minimum Android version | Decided: Android 11, API level 30. Per-use authentication with strong biometrics or device credential needs it, see `docs/decisions/0001` |
 
 ## Sources

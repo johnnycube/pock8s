@@ -2,163 +2,690 @@ package io.github.johnnycube.pock8s.feature.shell.home
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.pullToRefresh
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import io.github.johnnycube.pock8s.domain.model.ClusterId
+import io.github.johnnycube.pock8s.domain.model.FailureResolution
+import io.github.johnnycube.pock8s.domain.model.SummaryGap
 import io.github.johnnycube.pock8s.domain.status.HealthState
 import io.github.johnnycube.pock8s.feature.shell.ClusterRow
 import io.github.johnnycube.pock8s.feature.shell.ShellIntent
 import io.github.johnnycube.pock8s.feature.shell.resources.Res
 import io.github.johnnycube.pock8s.feature.shell.resources.home_active
 import io.github.johnnycube.pock8s.feature.shell.resources.home_add_cluster
+import io.github.johnnycube.pock8s.feature.shell.resources.home_attention
+import io.github.johnnycube.pock8s.feature.shell.resources.home_attention_as_of
+import io.github.johnnycube.pock8s.feature.shell.resources.home_attention_count
+import io.github.johnnycube.pock8s.feature.shell.resources.home_attention_none
+import io.github.johnnycube.pock8s.feature.shell.resources.home_attention_not_checked
+import io.github.johnnycube.pock8s.feature.shell.resources.home_attention_open
+import io.github.johnnycube.pock8s.feature.shell.resources.home_attention_remembered
+import io.github.johnnycube.pock8s.feature.shell.resources.home_attention_show_all
+import io.github.johnnycube.pock8s.feature.shell.resources.home_attention_show_fewer
+import io.github.johnnycube.pock8s.feature.shell.resources.home_check
+import io.github.johnnycube.pock8s.feature.shell.resources.home_checked_ago
 import io.github.johnnycube.pock8s.feature.shell.resources.home_column_access
+import io.github.johnnycube.pock8s.feature.shell.resources.home_column_checked
 import io.github.johnnycube.pock8s.feature.shell.resources.home_column_cluster
 import io.github.johnnycube.pock8s.feature.shell.resources.home_column_environment
-import io.github.johnnycube.pock8s.feature.shell.resources.home_column_server
+import io.github.johnnycube.pock8s.feature.shell.resources.home_column_health
+import io.github.johnnycube.pock8s.feature.shell.resources.home_column_latency
+import io.github.johnnycube.pock8s.feature.shell.resources.home_column_nodes
+import io.github.johnnycube.pock8s.feature.shell.resources.home_column_version
 import io.github.johnnycube.pock8s.feature.shell.resources.home_empty_body
 import io.github.johnnycube.pock8s.feature.shell.resources.home_empty_title
+import io.github.johnnycube.pock8s.feature.shell.resources.home_gap_failed
+import io.github.johnnycube.pock8s.feature.shell.resources.home_gap_forbidden
+import io.github.johnnycube.pock8s.feature.shell.resources.home_gap_namespace_only
+import io.github.johnnycube.pock8s.feature.shell.resources.home_gap_not_running
+import io.github.johnnycube.pock8s.feature.shell.resources.home_gap_truncated
+import io.github.johnnycube.pock8s.feature.shell.resources.home_gap_truncated_unknown
+import io.github.johnnycube.pock8s.feature.shell.resources.home_health_ca_changed
+import io.github.johnnycube.pock8s.feature.shell.resources.home_health_checking
+import io.github.johnnycube.pock8s.feature.shell.resources.home_health_failed
+import io.github.johnnycube.pock8s.feature.shell.resources.home_health_healthy
+import io.github.johnnycube.pock8s.feature.shell.resources.home_health_lists_not_read
+import io.github.johnnycube.pock8s.feature.shell.resources.home_health_local_network
+import io.github.johnnycube.pock8s.feature.shell.resources.home_health_login
+import io.github.johnnycube.pock8s.feature.shell.resources.home_health_no_access
+import io.github.johnnycube.pock8s.feature.shell.resources.home_health_not_checked
+import io.github.johnnycube.pock8s.feature.shell.resources.home_health_nothing_found
+import io.github.johnnycube.pock8s.feature.shell.resources.home_health_progressing
+import io.github.johnnycube.pock8s.feature.shell.resources.home_health_timed_out
+import io.github.johnnycube.pock8s.feature.shell.resources.home_health_unreachable
+import io.github.johnnycube.pock8s.feature.shell.resources.home_health_untrusted
+import io.github.johnnycube.pock8s.feature.shell.resources.home_health_warnings
 import io.github.johnnycube.pock8s.feature.shell.resources.home_import
 import io.github.johnnycube.pock8s.feature.shell.resources.home_insecure
+import io.github.johnnycube.pock8s.feature.shell.resources.home_last_answer
+import io.github.johnnycube.pock8s.feature.shell.resources.home_latency
+import io.github.johnnycube.pock8s.feature.shell.resources.home_log_in
 import io.github.johnnycube.pock8s.feature.shell.resources.home_manage
+import io.github.johnnycube.pock8s.feature.shell.resources.home_nodes
+import io.github.johnnycube.pock8s.feature.shell.resources.home_partial
+import io.github.johnnycube.pock8s.feature.shell.resources.home_partial_known
+import io.github.johnnycube.pock8s.feature.shell.resources.home_pinned
 import io.github.johnnycube.pock8s.feature.shell.resources.home_read_only
+import io.github.johnnycube.pock8s.feature.shell.resources.home_refresh
+import io.github.johnnycube.pock8s.feature.shell.resources.home_refreshing
+import io.github.johnnycube.pock8s.feature.shell.resources.home_review_server
+import io.github.johnnycube.pock8s.feature.shell.resources.home_switch_cluster
 import io.github.johnnycube.pock8s.feature.shell.resources.home_title
 import io.github.johnnycube.pock8s.feature.shell.resources.home_writable
 import io.github.johnnycube.pock8s.navigation.Route
+import io.github.johnnycube.pock8s.ui.activity.ActivityBar
+import io.github.johnnycube.pock8s.ui.activity.ButtonProgress
+import io.github.johnnycube.pock8s.ui.context.ClusterBadge
 import io.github.johnnycube.pock8s.ui.environment.EnvironmentSwatch
 import io.github.johnnycube.pock8s.ui.environment.EnvironmentTag
+import io.github.johnnycube.pock8s.ui.failure.failureText
+import io.github.johnnycube.pock8s.ui.failure.missingPermission
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
+import io.github.johnnycube.pock8s.ui.status.StatusGlyph
+import io.github.johnnycube.pock8s.ui.status.statusWord
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
 import io.github.johnnycube.pock8s.ui.theme.Dimensions
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
+import io.github.johnnycube.pock8s.ui.time.formatAge
+import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
+import kotlin.time.Instant
 
 object HomeTags {
     const val IMPORT = "home-import"
     const val ADD = "home-add-cluster"
     const val MANAGE = "home-manage-clusters"
+    const val LIST = "home-list"
+    const val REFRESH = "home-refresh"
+    const val SHOW_ALL = "home-attention-show-all"
+    const val ATTENTION_STATE = "home-attention-state"
     fun cluster(code: String): String = "home-cluster-$code"
+    fun check(code: String): String = "home-check-$code"
+    fun resolve(code: String): String = "home-resolve-$code"
+    fun health(code: String): String = "home-health-$code"
+    fun attention(index: Int): String = "home-attention-$index"
 }
 
 /**
- * Home of v0.1: the configured clusters, one tap from their last list. The cross-cluster "Needs attention" feed and
- * pinned objects arrive with M7-1. Compact windows show two-line rows; wider ones use the width for more columns
- * (environment, server, access) rather than bigger rows.
+ * Home across clusters (spec, "Home across clusters"; backlog M7-1): "Needs attention", one feed of every cluster's
+ * problems, then one row per cluster with its health, version, nodes, latency and the age of what is shown.
+ *
+ * Compact windows show two-line feed rows and cluster rows that stack their facts; wider windows use the width for
+ * columns rather than bigger rows. A pull or the Refresh button asks every cluster, a row's own button asks that
+ * cluster; nothing here asks by itself. A failure only the user resolves shows its action on the row and opens its
+ * screen on a tap, never by itself. Without [home] (no ViewModel, as in the shell's own previews) the rows show the
+ * configuration only.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HomeScreen(clusters: List<ClusterRow>, ready: Boolean, onIntent: (ShellIntent) -> Unit, modifier: Modifier = Modifier) {
+fun HomeScreen(
+    clusters: List<ClusterRow>,
+    ready: Boolean,
+    onIntent: (ShellIntent) -> Unit,
+    modifier: Modifier = Modifier,
+    home: HomeState = HomeState(),
+    onHomeIntent: (HomeIntent) -> Unit = {},
+    listState: LazyListState = rememberLazyListState(),
+) {
     if (ready && clusters.isEmpty()) {
         EmptyHome(onIntent, modifier)
         return
     }
-    val wide = LocalLayoutClass.current != LayoutClass.COMPACT
-    LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
-        item(key = "title") {
-            Row(
-                Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 12.dp, bottom = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    stringResource(Res.string.home_title),
-                    style = MaterialTheme.typography.headlineSmall,
-                    modifier = Modifier.weight(1f).semantics { heading() },
-                )
-                TextButton(
-                    onClick = { onIntent(ShellIntent.Navigate(Route.Clusters)) },
-                    modifier = Modifier.heightIn(min = Dimensions.MinTouchTarget).testTag(HomeTags.MANAGE),
-                ) { Text(stringResource(Res.string.home_manage)) }
-                TextButton(
-                    onClick = { onIntent(ShellIntent.Navigate(Route.ImportCluster)) },
-                    modifier = Modifier.heightIn(min = Dimensions.MinTouchTarget).testTag(HomeTags.ADD),
-                ) {
-                    Icon(Pock8sIcons.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Text(stringResource(Res.string.home_add_cluster), modifier = Modifier.padding(start = 6.dp))
-                }
+    val layout = LocalLayoutClass.current
+    val wide = layout != LayoutClass.COMPACT
+    val table = layout == LayoutClass.EXPANDED
+    val pull = rememberPullToRefreshState()
+    val refresh = { onHomeIntent(HomeIntent.Refresh) }
+    Box(modifier.fillMaxSize().pullToRefresh(isRefreshing = false, state = pull, onRefresh = refresh)) {
+        LazyColumn(Modifier.fillMaxSize().testTag(HomeTags.LIST), state = listState, contentPadding = PaddingValues(bottom = 16.dp)) {
+            attention(clusters, home, wide, onIntent, onHomeIntent, refresh)
+            item(key = "title") { TitleRow(onIntent) }
+            if (table) item(key = "header") { HeaderRow() }
+            items(clusters, key = { it.badge.id.value }) { row ->
+                val health = ClusterHealth.of(home.clusters[row.badge.id])
+                ClusterLine(row, health, row.badge.id in home.pinned, layout, home.now, onIntent, onHomeIntent)
+                HorizontalDivider(color = Pock8sTheme.colors.line, modifier = Modifier.padding(start = 20.dp))
             }
         }
-        if (wide) item(key = "header") { HeaderRow() }
-        items(clusters, key = { it.badge.id.value }) { row ->
-            ClusterLine(row, wide) { onIntent(ShellIntent.SelectCluster(row.badge.id)) }
-            HorizontalDivider(color = Pock8sTheme.colors.line, modifier = Modifier.padding(start = 20.dp))
+        ActivityBar(home.refreshing, stringResource(Res.string.home_refreshing), Modifier.align(Alignment.TopStart))
+        // The pull only shows how far it is; the wait itself is the bar's and the rows' (spec, "Loading and waiting").
+        PullToRefreshDefaults.Indicator(state = pull, isRefreshing = false, modifier = Modifier.align(Alignment.TopCenter))
+    }
+}
+
+private fun LazyListScope.attention(
+    clusters: List<ClusterRow>,
+    home: HomeState,
+    wide: Boolean,
+    onIntent: (ShellIntent) -> Unit,
+    onHomeIntent: (HomeIntent) -> Unit,
+    refresh: () -> Unit,
+) {
+    val feed = home.feed
+    item(key = "attention-title") { AttentionTitle(feed.size, refresh) }
+    if (feed.isEmpty()) {
+        item(key = "attention-state") { AttentionState(home) }
+    } else {
+        val shown = if (home.feedExpanded) feed else feed.take(FEED_COLLAPSED_ROWS)
+        val codes = clusters.associate { it.badge.id to it.badge }
+        items(shown.size, key = { index -> "attention:${shown[index].item.cluster.value}:${shown[index].item.ref}" }) { index ->
+            val row = shown[index]
+            FeedLine(row, codes[row.item.cluster], wide, home.now, Modifier.testTag(HomeTags.attention(index))) {
+                onIntent(ShellIntent.OpenObject(row.item.cluster, row.item.ref))
+            }
+        }
+        if (feed.size > FEED_COLLAPSED_ROWS) item(key = "attention-more") {
+            TextButton(
+                onClick = { onHomeIntent(HomeIntent.ShowAll(!home.feedExpanded)) },
+                modifier = Modifier.padding(start = 8.dp).heightIn(min = Dimensions.MinTouchTarget).testTag(HomeTags.SHOW_ALL),
+            ) {
+                Text(
+                    if (home.feedExpanded) {
+                        stringResource(Res.string.home_attention_show_fewer)
+                    } else {
+                        stringResource(Res.string.home_attention_show_all, feed.size)
+                    },
+                )
+            }
+        }
+    }
+    item(key = "attention-end") { Spacer(Modifier.size(8.dp)) }
+}
+
+@Composable
+private fun AttentionTitle(count: Int, onRefresh: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            if (count == 0) stringResource(Res.string.home_attention) else stringResource(Res.string.home_attention_count, count),
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.weight(1f).semantics { heading() },
+        )
+        IconButton(onClick = onRefresh, modifier = Modifier.testTag(HomeTags.REFRESH)) {
+            Icon(Pock8sIcons.Refresh, contentDescription = stringResource(Res.string.home_refresh), modifier = Modifier.size(20.dp))
         }
     }
 }
 
+/** The feed is empty: say why, so an empty feed never stands for "nothing was checked". */
+@Composable
+private fun AttentionState(home: HomeState) {
+    val colors = Pock8sTheme.colors
+    val remembered = home.clusters.values.any { it.summary == null && (it.known?.let { k -> k.failed + k.warnings > 0 } == true) }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 6.dp)
+            .semantics(mergeDescendants = true) {}
+            .testTag(HomeTags.ATTENTION_STATE),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val answered = home.answered
+        when {
+            answered > 0 && !remembered -> {
+                StatusGlyph(HealthState.HEALTHY)
+                Text(
+                    pluralStringResource(Res.plurals.home_attention_none, answered, answered),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+            remembered -> Text(
+                stringResource(Res.string.home_attention_remembered),
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.textMuted,
+            )
+            else -> Text(
+                stringResource(Res.string.home_attention_not_checked),
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.textMuted,
+            )
+        }
+    }
+}
+
+/**
+ * One object that needs attention: glyph and reason (never colour alone), the object, its namespace and cluster, and
+ * since when. A row of a cluster that did not answer the latest check is dimmed and says as of when it is known.
+ */
+@Composable
+private fun FeedLine(
+    row: FeedRow,
+    badge: ClusterBadge?,
+    wide: Boolean,
+    now: Instant,
+    modifier: Modifier,
+    onClick: () -> Unit,
+) {
+    val colors = Pock8sTheme.colors
+    val item = row.item
+    val state = item.verdict.state
+    val word = statusWord(state)
+    val asOf = if (row.stale) stringResource(Res.string.home_attention_as_of, formatAge(row.checkedAt, now)) else null
+    val since = item.since?.let { formatAge(it, now) }
+    val reason = item.verdict.reason ?: word
+    Row(
+        modifier
+            .fillMaxWidth()
+            .heightIn(min = if (wide) 48.dp else 56.dp)
+            .semantics(mergeDescendants = true) { stateDescription = word }
+            .clickable(role = Role.Button, onClickLabel = stringResource(Res.string.home_attention_open), onClick = onClick)
+            .alpha(if (row.stale) STALE_ALPHA else 1f)
+            .padding(horizontal = 20.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        StatusGlyph(state)
+        if (wide) {
+            ClusterCode(badge, Modifier.width(72.dp))
+            UntrustedText(item.ref.label, style = Pock8sTheme.type.code, modifier = Modifier.weight(1.6f))
+            UntrustedText(
+                item.ref.namespace.orEmpty(),
+                style = Pock8sTheme.type.monoSmall,
+                color = colors.textMuted,
+                modifier = Modifier.weight(1f),
+            )
+            UntrustedText(reason, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1.2f))
+            Text(
+                listOfNotNull(since, asOf).joinToString(" · "),
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.textMuted,
+                maxLines = 1,
+                modifier = Modifier.weight(0.7f),
+            )
+        } else {
+            Column(Modifier.weight(1f)) {
+                UntrustedText(item.ref.label, style = Pock8sTheme.type.code)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    UntrustedText(reason, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f, fill = false))
+                    val tail = listOfNotNull(item.ref.namespace, since, asOf)
+                    if (tail.isNotEmpty()) UntrustedText(
+                        tail.joinToString(" · ", prefix = "· "),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.textMuted,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                }
+            }
+            ClusterCode(badge)
+        }
+    }
+}
+
+@Composable
+private fun ClusterCode(badge: ClusterBadge?, modifier: Modifier = Modifier) {
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (badge != null) {
+            EnvironmentSwatch(badge.environment, size = 10.dp)
+            Text(badge.code, style = Pock8sTheme.type.monoSmall)
+        }
+    }
+}
+
+@Composable
+private fun TitleRow(onIntent: (ShellIntent) -> Unit) {
+    // A flow, not a row: with large text the actions move under the title instead of squeezing it letter by letter.
+    FlowRow(
+        Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 12.dp, bottom = 4.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            stringResource(Res.string.home_title),
+            style = MaterialTheme.typography.headlineSmall,
+            modifier = Modifier.semantics { heading() },
+        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TextButton(
+                onClick = { onIntent(ShellIntent.Navigate(Route.Clusters)) },
+                modifier = Modifier.heightIn(min = Dimensions.MinTouchTarget).testTag(HomeTags.MANAGE),
+            ) { Text(stringResource(Res.string.home_manage)) }
+            TextButton(
+                onClick = { onIntent(ShellIntent.Navigate(Route.ImportCluster)) },
+                modifier = Modifier.heightIn(min = Dimensions.MinTouchTarget).testTag(HomeTags.ADD),
+            ) {
+                Icon(Pock8sIcons.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                Text(stringResource(Res.string.home_add_cluster), modifier = Modifier.padding(start = 6.dp))
+            }
+        }
+    }
+}
+
+/** Column weights of the cluster table, shared by the header and the rows so they line up. */
+private object Columns {
+    const val CLUSTER = 2.1f
+    const val HEALTH = 2f
+    const val ENVIRONMENT = 0.9f
+    const val VERSION = 1f
+    const val NODES = 0.6f
+    const val LATENCY = 0.6f
+    const val CHECKED = 0.7f
+    const val ACCESS = 0.9f
+    val ACTION = 132.dp
+}
+
+/** The column titles of the cluster table of expanded windows. */
 @Composable
 private fun HeaderRow() {
     val style = MaterialTheme.typography.labelMedium
     val colour = Pock8sTheme.colors.textMuted
-    Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp)) {
-        Text(stringResource(Res.string.home_column_cluster), style = style, color = colour, modifier = Modifier.weight(1.4f))
-        Text(stringResource(Res.string.home_column_environment), style = style, color = colour, modifier = Modifier.weight(0.9f))
-        Text(stringResource(Res.string.home_column_server), style = style, color = colour, modifier = Modifier.weight(1.6f))
-        Text(stringResource(Res.string.home_column_access), style = style, color = colour, modifier = Modifier.weight(0.9f))
+    Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        @Composable
+        fun RowScope.Header(text: String, weight: Float) =
+            Text(text, style = style, color = colour, maxLines = 1, modifier = Modifier.weight(weight))
+        Header(stringResource(Res.string.home_column_cluster), Columns.CLUSTER)
+        Header(stringResource(Res.string.home_column_health), Columns.HEALTH)
+        Header(stringResource(Res.string.home_column_environment), Columns.ENVIRONMENT)
+        Header(stringResource(Res.string.home_column_version), Columns.VERSION)
+        Header(stringResource(Res.string.home_column_nodes), Columns.NODES)
+        Header(stringResource(Res.string.home_column_latency), Columns.LATENCY)
+        Header(stringResource(Res.string.home_column_checked), Columns.CHECKED)
+        Header(stringResource(Res.string.home_column_access), Columns.ACCESS)
+        Spacer(Modifier.width(Columns.ACTION))
     }
 }
 
+/**
+ * One cluster. Expanded windows show it as a row of the cluster table; compact and medium windows stack the facts
+ * under the name, on two lines where a phone has no room for one.
+ */
 @Composable
-private fun ClusterLine(row: ClusterRow, wide: Boolean, onClick: () -> Unit) {
+private fun ClusterLine(
+    row: ClusterRow,
+    health: ClusterHealth,
+    pinned: Boolean,
+    layout: LayoutClass,
+    now: Instant,
+    onIntent: (ShellIntent) -> Unit,
+    onHomeIntent: (HomeIntent) -> Unit,
+) {
     val colors = Pock8sTheme.colors
     val badge = row.badge
+    val table = layout == LayoutClass.EXPANDED
+    val compact = layout == LayoutClass.COMPACT
+    val check = { onHomeIntent(HomeIntent.Check(badge.id)) }
+    val word = healthWord(health.word)
     Row(
         Modifier
             .fillMaxWidth()
             .heightIn(min = 64.dp)
             .testTag(HomeTags.cluster(badge.code))
-            .semantics(mergeDescendants = true) { selected = row.active }
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 20.dp, vertical = 8.dp),
+            .semantics(mergeDescendants = true) {
+                selected = row.active
+                stateDescription = word
+            }
+            .clickable(role = Role.Button, onClickLabel = stringResource(Res.string.home_switch_cluster)) {
+                onIntent(ShellIntent.SelectCluster(badge.id))
+            }
+            .padding(start = 20.dp, end = if (compact) 8.dp else 20.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(
-            Modifier.weight(if (wide) 1.4f else 1f),
+            Modifier.weight(if (table) Columns.CLUSTER else 1f),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             EnvironmentSwatch(badge.environment, size = 12.dp)
-            Text(badge.code, style = Pock8sTheme.type.code, modifier = Modifier.width(48.dp))
+            // A code is never broken over lines; with large text its column grows instead.
+            Text(badge.code, style = Pock8sTheme.type.code, maxLines = 1, softWrap = false, modifier = Modifier.widthIn(min = 48.dp))
             Column(Modifier.weight(1f)) {
-                UntrustedText(badge.name, style = MaterialTheme.typography.titleMedium)
-                if (!wide) UntrustedText(row.server, style = Pock8sTheme.type.monoSmall, color = colors.textMuted)
+                NameLine(badge.name, pinned, row.active)
+                if (table || health.word == HealthWord.NotChecked) {
+                    UntrustedText(row.server, style = Pock8sTheme.type.monoSmall, color = colors.textMuted)
+                } else {
+                    HealthLine(health, now, maxLines = if (compact) 3 else 1, modifier = Modifier.testTag(HomeTags.health(badge.code)))
+                    Facts(health, now)?.let { facts ->
+                        UntrustedText(
+                            facts,
+                            style = Pock8sTheme.type.monoSmall,
+                            color = colors.textMuted,
+                            maxLines = if (compact) 3 else 1,
+                            breakAtSpacesOnly = true,
+                        )
+                    }
+                    PartialLine(health)
+                    Resolve(health, badge.code, badge.id, onIntent)
+                }
             }
-            if (row.active) Text(stringResource(Res.string.home_active), style = MaterialTheme.typography.labelSmall, color = colors.accent)
         }
-        if (wide) {
-            Row(Modifier.weight(0.9f)) { EnvironmentTag(badge.environment) }
-            UntrustedText(row.server, style = Pock8sTheme.type.monoSmall, color = colors.textMuted, modifier = Modifier.weight(1.6f))
-            Row(Modifier.weight(0.9f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                AccessMarks(row)
+        if (table) {
+            Column(Modifier.weight(Columns.HEALTH)) {
+                HealthLine(health, now, maxLines = 2, modifier = Modifier.testTag(HomeTags.health(badge.code)))
+                PartialLine(health)
+            }
+            Row(Modifier.weight(Columns.ENVIRONMENT)) { EnvironmentTag(badge.environment) }
+            Cell(health.numbers?.serverVersion, Columns.VERSION, health.stale)
+            Cell(health.numbers?.nodes?.let { "${it.ready}/${it.total}" }, Columns.NODES, health.stale)
+            Cell(health.latency?.let { stringResource(Res.string.home_latency, it.inWholeMilliseconds.toInt()) }, Columns.LATENCY)
+            Cell(health.checkedAt?.let { stringResource(Res.string.home_checked_ago, formatAge(it, now)) }, Columns.CHECKED)
+            Row(
+                Modifier.weight(Columns.ACCESS),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) { AccessMarks(row) }
+            Box(Modifier.width(Columns.ACTION), contentAlignment = Alignment.CenterEnd) {
+                if (health.resolution != null) {
+                    Resolve(health, badge.code, badge.id, onIntent)
+                } else {
+                    CheckButton(health.checking, badge, check)
+                }
             }
         } else {
-            AccessMarks(row, iconsOnly = true)
+            AccessMarks(row, iconsOnly = compact)
+            // A failure only the user resolves has its action under the name; asking again would fail the same way.
+            if (health.resolution == null) CheckButton(health.checking, badge, check) else Spacer(Modifier.width(Dimensions.MinTouchTarget))
+        }
+    }
+}
+
+@Composable
+private fun NameLine(name: String, pinned: Boolean, active: Boolean) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        UntrustedText(name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f, fill = false))
+        if (pinned) PinMark()
+        if (active) {
+            Text(stringResource(Res.string.home_active), style = MaterialTheme.typography.labelSmall, color = Pock8sTheme.colors.accent)
+        }
+    }
+}
+
+@Composable
+private fun RowScope.Cell(text: String?, weight: Float, stale: Boolean = false) {
+    if (text == null) {
+        Spacer(Modifier.weight(weight))
+    } else {
+        UntrustedText(
+            text,
+            style = Pock8sTheme.type.monoSmall,
+            color = if (stale) Pock8sTheme.colors.textMuted else Pock8sTheme.colors.text,
+            modifier = Modifier.weight(weight),
+        )
+    }
+}
+
+@Composable
+private fun PinMark() {
+    val pinned = stringResource(Res.string.home_pinned)
+    Icon(
+        Pock8sIcons.StarFilled,
+        contentDescription = pinned,
+        tint = Pock8sTheme.colors.textMuted,
+        modifier = Modifier.size(14.dp),
+    )
+}
+
+/**
+ * Glyph and word; for a cluster that did not answer, how old the numbers beside it are. Part of its row for a screen
+ * reader, which says the word as the row's state.
+ */
+@Composable
+private fun HealthLine(health: ClusterHealth, now: Instant, maxLines: Int, modifier: Modifier = Modifier) {
+    val word = healthWord(health.word)
+    val lastAnswer = health.checkedAt?.takeIf { health.stale && (health.resolution != null || health.word.isFailure) }
+        ?.let { stringResource(Res.string.home_last_answer, formatAge(it, now)) }
+    val style = MaterialTheme.typography.bodySmall
+    val firstLine = with(LocalDensity.current) { style.lineHeight.toDp() }
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        // Beside the first line when large text wraps the words, not in the middle of all of them.
+        Box(Modifier.height(firstLine), contentAlignment = Alignment.Center) {
+            StatusGlyph(health.state, size = 14.dp)
+        }
+        Text(
+            listOfNotNull(word, lastAnswer).joinToString(" · "),
+            style = style,
+            maxLines = maxLines,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+private val HealthWord.isFailure: Boolean
+    get() = when (this) {
+        HealthWord.NotChecked, HealthWord.Checking, HealthWord.Healthy, HealthWord.NothingFound, is HealthWord.Problems -> false
+        else -> true
+    }
+
+@Composable
+private fun healthWord(word: HealthWord): String = when (word) {
+    HealthWord.NotChecked -> stringResource(Res.string.home_health_not_checked)
+    HealthWord.Checking -> stringResource(Res.string.home_health_checking)
+    HealthWord.Healthy -> stringResource(Res.string.home_health_healthy)
+    HealthWord.NothingFound -> stringResource(Res.string.home_health_nothing_found)
+    is HealthWord.Problems -> listOfNotNull(
+        word.failed.takeIf { it > 0 }?.let { pluralStringResource(Res.plurals.home_health_failed, it, it) },
+        word.warnings.takeIf { it > 0 }?.let { pluralStringResource(Res.plurals.home_health_warnings, it, it) },
+        word.progressing.takeIf { it > 0 }?.let { pluralStringResource(Res.plurals.home_health_progressing, it, it) },
+    ).joinToString(" · ")
+    HealthWord.Unreachable -> stringResource(Res.string.home_health_unreachable)
+    HealthWord.TimedOut -> stringResource(Res.string.home_health_timed_out)
+    HealthWord.LoginNeeded -> stringResource(Res.string.home_health_login)
+    HealthWord.CertificateChanged -> stringResource(Res.string.home_health_ca_changed)
+    HealthWord.CertificateUntrusted -> stringResource(Res.string.home_health_untrusted)
+    HealthWord.LocalNetwork -> stringResource(Res.string.home_health_local_network)
+    HealthWord.NoAccess -> stringResource(Res.string.home_health_no_access)
+    HealthWord.ListsNotRead -> stringResource(Res.string.home_health_lists_not_read)
+    is HealthWord.Failed -> failureText(word.failure)
+}
+
+/** Version, nodes ready, latency and the age of the numbers, on one line of a compact row. */
+@Composable
+private fun Facts(health: ClusterHealth, now: Instant): String? {
+    val numbers = health.numbers ?: return null
+    return listOfNotNull(
+        numbers.serverVersion,
+        numbers.nodes?.let { stringResource(Res.string.home_nodes, it.ready, it.total) },
+        health.latency?.let { stringResource(Res.string.home_latency, it.inWholeMilliseconds.toInt()) },
+        stringResource(Res.string.home_checked_ago, formatAge(numbers.checkedAt, now)),
+    ).joinToString(" · ")
+}
+
+/** What a partial summary could not read, so a smaller number is never taken for the whole cluster. */
+@Composable
+private fun PartialLine(health: ClusterHealth) {
+    if (!health.partial) return
+    val text = if (health.gaps.isEmpty()) {
+        stringResource(Res.string.home_partial_known)
+    } else {
+        stringResource(Res.string.home_partial, health.gaps.map { gapText(it) }.distinct().joinToString(", "))
+    }
+    UntrustedText(text, style = MaterialTheme.typography.bodySmall, color = Pock8sTheme.colors.textMuted, maxLines = 3)
+}
+
+@Composable
+private fun gapText(gap: SummaryGap): String {
+    // The plural of the API resource, as kubectl names it: nodes, pods, deployments, statefulsets, daemonsets.
+    val resource = gap.kind.kind.lowercase() + "s"
+    return when (gap) {
+        is SummaryGap.Forbidden -> stringResource(Res.string.home_gap_forbidden, gap.failure.missingPermission())
+        is SummaryGap.NamespaceOnly -> stringResource(Res.string.home_gap_namespace_only, resource, gap.namespace)
+        is SummaryGap.Truncated -> {
+            val page = gap.total?.let { stringResource(Res.string.home_gap_truncated, resource, gap.checked, it.toString()) }
+                ?: stringResource(Res.string.home_gap_truncated_unknown, resource, gap.checked)
+            if (gap.notRunning > 0) stringResource(Res.string.home_gap_not_running, page, gap.notRunning) else page
+        }
+        is SummaryGap.Failed -> stringResource(Res.string.home_gap_failed, resource)
+    }
+}
+
+/** The one action that helps a failure only the user resolves. A tap opens its screen; Home never does by itself. */
+@Composable
+private fun Resolve(
+    health: ClusterHealth,
+    code: String,
+    cluster: ClusterId,
+    onIntent: (ShellIntent) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val (label, route) = when (health.resolution) {
+        FailureResolution.LOGIN -> stringResource(Res.string.home_log_in) to Route.ClusterLogin(cluster)
+        FailureResolution.SERVER_TRUST -> stringResource(Res.string.home_review_server) to Route.ServerTrust(cluster)
+        FailureResolution.LOCAL_NETWORK, null -> return
+    }
+    TextButton(
+        onClick = { onIntent(ShellIntent.Navigate(route)) },
+        contentPadding = PaddingValues(horizontal = 8.dp),
+        modifier = modifier.heightIn(min = Dimensions.MinTouchTarget).testTag(HomeTags.resolve(code)),
+    ) { Text(label) }
+}
+
+@Composable
+private fun CheckButton(checking: Boolean, badge: ClusterBadge, onClick: () -> Unit) {
+    val description = stringResource(Res.string.home_check, badge.name)
+    IconButton(
+        onClick = { if (!checking) onClick() },
+        modifier = Modifier.testTag(HomeTags.check(badge.code)).semantics { contentDescription = description },
+    ) {
+        ButtonProgress(busy = checking) {
+            Icon(Pock8sIcons.Refresh, contentDescription = null, tint = Pock8sTheme.colors.textMuted, modifier = Modifier.size(18.dp))
         }
     }
 }
@@ -225,3 +752,7 @@ private fun EmptyHome(onIntent: (ShellIntent) -> Unit, modifier: Modifier) {
         }
     }
 }
+
+/** Rows of a cluster that did not answer the latest check: still readable, visibly not current. */
+private const val STALE_ALPHA = 0.62f
+

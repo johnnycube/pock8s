@@ -52,6 +52,7 @@ import io.github.johnnycube.pock8s.feature.shell.ShellRouteContent
 import io.github.johnnycube.pock8s.feature.shell.ShellScreen
 import io.github.johnnycube.pock8s.feature.shell.ShellState
 import io.github.johnnycube.pock8s.feature.shell.ShellViewModel
+import io.github.johnnycube.pock8s.feature.shell.home.HomeRoute
 import io.github.johnnycube.pock8s.navigation.ClusterRoute
 import io.github.johnnycube.pock8s.navigation.Route
 import io.github.johnnycube.pock8s.ui.clipboard.rememberCopyText
@@ -206,6 +207,12 @@ private fun RouteContent(route: Route, graph: AppGraph, shell: ShellViewModel, s
             viewModel(key = "settings:$route") {
                 ClusterSettingsViewModel(route.cluster, createSavedStateHandle(), graph.clustersUseCases, shell.navigator)
             },
+        )
+        Route.Home -> HomeRoute(
+            viewModel { graph.homeUseCases.viewModel(createSavedStateHandle()) },
+            state.clusters,
+            state.ready,
+            shell::onIntent,
         )
         else -> ShellRouteContent(route, state, shell::onIntent)
     }

@@ -1,0 +1,33 @@
+-- What Home last learned about a cluster, to show a cluster that is unreachable now "with last known data" and every
+-- cluster before the first refresh after a start (spec, "Home across clusters").
+--
+-- Numbers and a time only. The database holds no resource data (spec, "Persistence"): no object name, no namespace
+-- and no reason text is stored, so the list of what needs attention exists in memory only and is gone with the
+-- process. The one text from the cluster is the version it reports, capped in length. Safe to delete at any time.
+CREATE TABLE cluster_summary (
+    cluster_id TEXT NOT NULL PRIMARY KEY REFERENCES cluster (id) ON DELETE CASCADE,
+    checked_at INTEGER NOT NULL,
+    server_version TEXT NOT NULL CHECK (length(server_version) <= 64),
+    -- Both null when the nodes could not be read, which is not the same as no nodes.
+    nodes_ready INTEGER CHECK (nodes_ready >= 0),
+    nodes_total INTEGER CHECK ((nodes_total IS NULL) = (nodes_ready IS NULL) AND nodes_total >= nodes_ready),
+    failed INTEGER NOT NULL CHECK (failed >= 0),
+    warnings INTEGER NOT NULL CHECK (warnings >= 0),
+    -- The numbers cover only part of the cluster: a refused list, one namespace only, more than a page.
+    partial INTEGER NOT NULL CHECK (partial IN (0, 1))
+);
+
+selectAllSummaries:
+SELECT cluster_id, checked_at, server_version, nodes_ready, nodes_total, failed, warnings, partial FROM cluster_summary;
+
+upsertSummary:
+INSERT INTO cluster_summary (cluster_id, checked_at, server_version, nodes_ready, nodes_total, failed, warnings, partial)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT (cluster_id) DO UPDATE SET
+    checked_at = excluded.checked_at,
+    server_version = excluded.server_version,
+    nodes_ready = excluded.nodes_ready,
+    nodes_total = excluded.nodes_total,
+    failed = excluded.failed,
+    warnings = excluded.warnings,
+    partial = excluded.partial;

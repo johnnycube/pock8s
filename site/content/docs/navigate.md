@@ -10,7 +10,7 @@ of them in two taps from anywhere, or type all three at once in the command pale
 
 At the bottom of the screen, where your thumb is, the dock shows from left to right:
 
-- **Home**, the list of your clusters,
+- **Home**, your clusters and what needs attention in them (see [Home](../home/)),
 - the **cluster** chip with the cluster's code and an environment colour band; a lock marks a read-only cluster,
 - the **kind** chip with the short name, for example `po` or `deploy`,
 - the **namespace** chip,

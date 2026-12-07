@@ -202,6 +202,7 @@ class FakeClusterSession(
     override val accessCache: AccessCache = AccessCache(access, timeSource)
     override val schema: FakeSchemaPort = FakeSchemaPort()
     override val logs: FakeLogPort = FakeLogPort()
+    override val summary: FakeSummaryPort = FakeSummaryPort()
 
     var closed: Boolean = false
         private set
@@ -244,6 +245,7 @@ class FakeClusterSessions(
 
     val failures: MutableMap<ClusterId, KubeFailure> = mutableMapOf()
     val opened: MutableList<ClusterId> = mutableListOf()
+    val glanced: MutableList<ClusterId> = mutableListOf()
     val disposed: MutableList<ClusterId> = mutableListOf()
     val renewed: MutableList<ClusterId> = mutableListOf()
     var disposeAllCount: Int = 0
@@ -265,6 +267,17 @@ class FakeClusterSessions(
         mutableLive.value = listOf(session) + mutableLive.value.filter { it.clusterId != id }
         mutableCurrent.value = session
         Outcome.Success(session)
+    }
+
+    /**
+     * The scripted session of [id], whether it is live or not, and without making it live: [glanced] records the
+     * read, [opened] and [live] stay as they are. Fails like [open].
+     */
+    override suspend fun <T> glance(id: ClusterId, block: suspend (ClusterSession) -> T): Outcome<T> {
+        glanced += id
+        if (suspended) return Outcome.Failure(KubeFailure.VaultLocked)
+        failures[id]?.let { return Outcome.Failure(it) }
+        return Outcome.Success(block(session(id)))
     }
 
     override suspend fun dispose(id: ClusterId) = mutex.withLock {

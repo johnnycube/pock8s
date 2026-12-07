@@ -1,6 +1,6 @@
 ---
 title: App lock and vault
-weight: 7
+weight: 8
 ---
 
 pock8s keeps every credential in a vault and locks itself whenever you might not be the one holding the phone.

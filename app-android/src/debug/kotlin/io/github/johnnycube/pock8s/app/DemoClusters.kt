@@ -14,6 +14,10 @@ import io.github.johnnycube.pock8s.domain.model.HistoryType
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.ListState
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
+import io.github.johnnycube.pock8s.domain.model.ObjectDetail
+import io.github.johnnycube.pock8s.domain.model.ObjectState
+import io.github.johnnycube.pock8s.domain.model.ObservedHealth
+import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.model.ResourceType
 import io.github.johnnycube.pock8s.domain.model.TlsMode
 import io.github.johnnycube.pock8s.domain.model.TrustRoots
@@ -24,13 +28,19 @@ import io.github.johnnycube.pock8s.domain.port.ManagedClusterSession
 import io.github.johnnycube.pock8s.domain.port.NavigationStateStore
 import io.github.johnnycube.pock8s.domain.rbac.AccessAnswer
 import io.github.johnnycube.pock8s.domain.rbac.ActionPermissions
+import io.github.johnnycube.pock8s.domain.status.HealthRules
 import io.github.johnnycube.pock8s.domain.testing.AccessRole
 import io.github.johnnycube.pock8s.domain.testing.AccessRoles
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterSession
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
+import io.github.johnnycube.pock8s.domain.testing.Observed
 import io.github.johnnycube.pock8s.domain.testing.SchemaFixtures
 import io.github.johnnycube.pock8s.domain.testing.actAs
 import kotlinx.coroutines.flow.first
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
 
 /**
  * Debug builds only: three demo clusters, so the shell and the palette can be explored before `data-kube` exists.
@@ -56,7 +66,7 @@ object DemoClusters {
         writePolicy = WritePolicy.WRITE_WINDOW,
         host = "prod-eu-1",
         defaultNamespace = "payments",
-    )
+    ).copy(pinned = true)
     val staging: ClusterConfig = demo("demo-staging", "demo-staging", "STG", Environment.STAGING, WritePolicy.OPEN, "staging")
     val lab: ClusterConfig = demo("demo-lab", "demo-homelab", "LAB", Environment.LAB, WritePolicy.OPEN, "lab", "default")
     val all: List<ClusterConfig> = listOf(prod, staging, lab)
@@ -117,6 +127,52 @@ object DemoClusters {
         val allEvents = namespaces.flatMap { (events.stream(NamespaceScope.Named(it)).value as EventsState.Ready).events }
         events.stream(NamespaceScope.All).value = EventsState.Ready(allEvents.sortedByDescending { it.lastSeen })
         deny(role)
+        seedSummary(id, namespaces.flatMap { DemoNamespace(it).observed() })
+    }
+
+    /**
+     * Home's view of a demo cluster (backlog M7-1): a version, a believable latency, its nodes, and the objects of the
+     * namespaces, refused by the cluster's role as the lists are. The homelab has a node that stopped being ready, so
+     * the feed shows a node too; production and staging may not list nodes, so their rows are partial and say why.
+     */
+    private fun FakeClusterSession.seedSummary(id: ClusterId, objects: List<ObservedHealth>) {
+        val now = Clock.System.now()
+        val (version, latency, nodes) = when (id) {
+            prod.id -> Triple("v1.34.2", 42.milliseconds, (1..6).map { Observed.node("prod-eu-1-node-$it", since = now - 30.days) })
+            staging.id -> Triple("v1.34.1", 64.milliseconds, (1..3).map { Observed.node("staging-node-$it", since = now - 12.days) })
+            else -> Triple(
+                "v1.35.0+k3s1",
+                9.milliseconds,
+                listOf("pi-1", "pi-2", "pi-3").map { Observed.node(it, since = now - 40.days) } +
+                    Observed.node("pi-4", ready = "Unknown", since = now - 12.minutes),
+            )
+        }
+        summary.version = Outcome.Success(version)
+        summary.versionDelay = latency
+        summary.objects[GroupKind.NODE] = nodes
+        objects.groupBy { it.ref.kind }.forEach { (kind, observed) -> summary.objects[kind] = observed }
+        nodes.forEach { node ->
+            val ready = node.input.conditions.single { it.type == "Ready" }
+            resources.obj(node.ref).value = ObjectState.Ready(
+                ObjectDetail(
+                    ref = node.ref,
+                    uid = "uid-node-${node.ref.name}",
+                    resourceVersion = "9",
+                    createdAt = node.since,
+                    conditions = listOf(
+                        ready.copy(
+                            reason = if (ready.status == "True") "KubeletReady" else "NodeStatusUnknown",
+                            message = if (ready.status == "True") {
+                                "kubelet is posting ready status"
+                            } else {
+                                "Kubelet stopped posting node status."
+                            },
+                        ),
+                    ),
+                    health = HealthRules.evaluate(node.input),
+                ),
+            )
+        }
     }
 
     /**

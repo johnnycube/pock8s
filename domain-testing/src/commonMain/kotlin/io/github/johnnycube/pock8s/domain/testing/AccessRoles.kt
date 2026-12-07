@@ -1,6 +1,7 @@
 package io.github.johnnycube.pock8s.domain.testing
 
 import io.github.johnnycube.pock8s.domain.rbac.AccessAnswer
+import io.github.johnnycube.pock8s.domain.rbac.AccessQuery
 import io.github.johnnycube.pock8s.domain.rbac.AccessIdentity
 import io.github.johnnycube.pock8s.domain.rbac.AccessRules
 import io.github.johnnycube.pock8s.domain.rbac.AccessSubject
@@ -117,11 +118,14 @@ fun FakeClusterSession.actAs(role: AccessRole, vararg namespaces: String) {
     access.identity = AccessIdentity("user:${role.subject.username}")
     access.subject = role.subject
     namespaces.forEach { access.rules[it] = role.rules }
-    access.decide = { namespace, query ->
+    val decide = { namespace: String?, query: AccessQuery ->
         when {
             namespace == null -> role.clusterWide
             namespace in namespaces -> role.rules.check(query, namespace) is AccessAnswer.Allowed
             else -> role.clusterWide
         }
     }
+    access.decide = decide
+    // The lists Home reads are refused by the same rules, as an API server refuses them.
+    summary.decide = decide
 }

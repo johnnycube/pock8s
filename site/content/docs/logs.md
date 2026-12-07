@@ -1,6 +1,6 @@
 ---
 title: Logs
-weight: 6
+weight: 7
 ---
 
 pock8s shows the logs of one container, of all containers of a pod, or of all pods of a workload, merged and

@@ -1,6 +1,6 @@
 ---
 title: Browse resources
-weight: 5
+weight: 6
 ---
 
 pock8s lists every kind the cluster serves: built-in kinds and every CRD, also ones pock8s has never seen. It needs

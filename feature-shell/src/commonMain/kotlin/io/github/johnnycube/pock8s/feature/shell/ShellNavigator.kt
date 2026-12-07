@@ -45,6 +45,9 @@ class ShellNavigator(private val savedState: SavedStateHandle) : Navigator {
 
     override fun reset(root: Route) = set(DrillStack(root))
 
+    /** Shows [above] one level over [root], whatever was shown before, so Back leads to [root]. */
+    fun show(root: Route, above: Route) = set(DrillStack(root, listOf(above)))
+
     /** Pops until [level] is on top, 0 being the root. For breadcrumb segments. */
     fun popTo(level: Int) {
         var current = mutableStack.value

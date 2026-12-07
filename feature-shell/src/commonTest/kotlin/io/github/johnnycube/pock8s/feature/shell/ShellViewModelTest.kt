@@ -355,4 +355,75 @@ class ShellViewModelTest {
         assertNull(viewModel.state.value.bar.cluster)
     }
 
+    @Test
+    fun `an object of another cluster opens above Home with its cluster and namespace and kind in the bar`() = shellTest { viewModel ->
+        val prod = ShellHarness.PROD.id
+        val deployment = ObjectRef(GroupKind.DEPLOYMENT, "payments", "api")
+
+        viewModel.onIntent(ShellIntent.OpenObject(prod, deployment))
+
+        val state = viewModel.state.value
+        assertEquals(DrillStack(Route.Home, listOf(Route.Detail(prod, deployment))), state.stack, "no list in between")
+        assertEquals(listOf("PRD", "deploy"), listOf(state.bar.cluster?.code, state.bar.kind?.shortName))
+        assertEquals(NamespaceScope.Named("payments"), state.bar.namespace)
+        assertEquals(listOf("deploy/api"), state.bar.crumbs.map { it.label })
+
+        viewModel.onIntent(ShellIntent.Back)
+        assertEquals(DrillStack(Route.Home), viewModel.state.value.stack, "one Back returns to Home")
+        assertEquals("PRD", viewModel.state.value.bar.cluster?.code, "and the cluster stays the active one")
+    }
+
+    @Test
+    fun `an object of the context that is already set opens too and later switches still show their list`() = shellTest { viewModel ->
+        val pod = ObjectRef(GroupKind.POD, "default", "api-7d9f8-x2k4q")
+        viewModel.onIntent(ShellIntent.OpenObject(lab, pod))
+        assertEquals(DrillStack(Route.Home, listOf(Route.Detail(lab, pod))), viewModel.state.value.stack)
+
+        harness.navigation.saveClusterState(lab, harness.navigation.state(lab).value.withKind(GroupKind.DEPLOYMENT))
+        assertEquals(DrillStack(list(GroupKind.DEPLOYMENT, NamespaceScope.Named("default"))), viewModel.state.value.stack)
+        harness.navigation.saveClusterState(lab, harness.navigation.state(lab).value.withKind(GroupKind.POD))
+        assertEquals(DrillStack(list(GroupKind.POD, NamespaceScope.Named("default"))), viewModel.state.value.stack)
+    }
+
+    @Test
+    fun `a node opens with the cluster-wide dash and an open picker closes`() = shellTest { viewModel ->
+        val node = ObjectRef(GroupKind.NODE, null, "node-3")
+        viewModel.onIntent(ShellIntent.OpenPicker(ContextSlot.CLUSTER))
+
+        viewModel.onIntent(ShellIntent.OpenObject(ShellHarness.STAGING.id, node))
+
+        val state = viewModel.state.value
+        assertNull(state.picker)
+        assertEquals(DrillStack(Route.Home, listOf(Route.Detail(ShellHarness.STAGING.id, node))), state.stack)
+        assertEquals(listOf<Any?>("STG", NamespaceScope.ClusterWide), listOf(state.bar.cluster?.code, state.bar.namespace))
+    }
+
+    @Test
+    fun `an object of a cluster that is gone opens nothing and says so`() = shellTest { viewModel ->
+        viewModel.onIntent(ShellIntent.OpenObject(ClusterId("gone"), ObjectRef(GroupKind.POD, "default", "api")))
+        assertEquals(DrillStack(Route.Home), viewModel.state.value.stack)
+        assertEquals(ShellNotice.SWITCH_FAILED, viewModel.state.value.notice)
+        assertEquals("LAB", viewModel.state.value.bar.cluster?.code)
+    }
+
+    @Test
+    fun `a pinned cluster is starred in the picker and listed among the favourites`() = shellTest { viewModel ->
+        viewModel.onIntent(ShellIntent.OpenPicker(ContextSlot.CLUSTER))
+        val all = assertNotNull(viewModel.state.value.picker).sections.single { it.kind == SectionKind.ALL }
+        assertEquals(listOf(false, false, false), all.rows.map { it.favourite })
+
+        viewModel.onIntent(ShellIntent.ToggleFavourite(ContextSlot.CLUSTER, "staging", favourite = true))
+
+        val picker = assertNotNull(viewModel.state.value.picker)
+        assertEquals(
+            listOf(PickerValue.Cluster(ShellHarness.STAGING.id)),
+            picker.sections.single { it.kind == SectionKind.FAVOURITES }.rows.map { it.value },
+        )
+        assertEquals(true, picker.sections.single { it.kind == SectionKind.ALL }.rows.single { it.label == "staging" }.favourite)
+        assertEquals(DrillStack(Route.Home), viewModel.state.value.stack, "pinning switches nothing")
+
+        viewModel.onIntent(ShellIntent.ToggleFavourite(ContextSlot.CLUSTER, "staging", favourite = false))
+        assertTrue(assertNotNull(viewModel.state.value.picker).sections.none { it.kind == SectionKind.FAVOURITES })
+    }
+
 }

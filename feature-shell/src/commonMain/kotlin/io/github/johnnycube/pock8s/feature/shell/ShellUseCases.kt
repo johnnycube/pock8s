@@ -7,7 +7,9 @@ import io.github.johnnycube.pock8s.domain.usecase.browse.SetFavourite
 import io.github.johnnycube.pock8s.domain.usecase.browse.SwitchCluster
 import io.github.johnnycube.pock8s.domain.usecase.browse.SwitchKind
 import io.github.johnnycube.pock8s.domain.usecase.browse.SwitchNamespace
+import io.github.johnnycube.pock8s.domain.usecase.browse.SwitchToObject
 import io.github.johnnycube.pock8s.domain.usecase.cluster.ObserveClusters
+import io.github.johnnycube.pock8s.domain.usecase.cluster.PinCluster
 import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveKinds
 
 /**
@@ -24,4 +26,6 @@ class ShellUseCases(
     val switchNamespace: SwitchNamespace,
     val switchKind: SwitchKind,
     val setFavourite: SetFavourite,
+    val switchToObject: SwitchToObject,
+    val pinCluster: PinCluster,
 )

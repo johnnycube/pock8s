@@ -11,6 +11,7 @@ import io.github.johnnycube.pock8s.domain.model.IdentityId
 import io.github.johnnycube.pock8s.domain.model.IdentitySession
 import io.github.johnnycube.pock8s.domain.model.KubeconfigPreview
 import io.github.johnnycube.pock8s.domain.model.KubeconfigSource
+import io.github.johnnycube.pock8s.domain.model.LastKnownSummary
 import io.github.johnnycube.pock8s.domain.model.ListPrefs
 import io.github.johnnycube.pock8s.domain.model.OidcIdentity
 import io.github.johnnycube.pock8s.domain.model.Outcome
@@ -42,6 +43,17 @@ interface ClusterRepository {
 
     /** Removes the cluster row and its database rows (navigation state, caches). Not the vault entries. */
     suspend fun remove(id: ClusterId)
+}
+
+/**
+ * The last summary Home got from each cluster, as numbers and a time (see [LastKnownSummary] for what is left out and
+ * why). Rows go with their cluster when it is removed.
+ */
+interface ClusterSummaryStore {
+    fun observeAll(): Flow<Map<ClusterId, LastKnownSummary>>
+
+    /** Replaces the cluster's row. A cluster that was removed in the meantime is ignored. */
+    suspend fun save(cluster: ClusterId, summary: LastKnownSummary)
 }
 
 /** OIDC identity settings without tokens. */

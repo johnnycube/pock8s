@@ -50,11 +50,72 @@
     <string name="home_active">Active</string>
     <string name="home_column_cluster">Cluster</string>
     <string name="home_column_environment">Environment</string>
-    <string name="home_column_server">Server</string>
     <string name="home_column_access">Access</string>
     <string name="home_read_only">Read-only</string>
     <string name="home_writable">Writable</string>
     <string name="home_insecure">TLS not verified</string>
+    <string name="home_pinned">Pinned</string>
+    <string name="home_refresh">Refresh every cluster</string>
+    <string name="home_refreshing">Checking clusters</string>
+    <string name="home_check">Check %1$s now</string>
+    <string name="home_log_in">Log in</string>
+    <string name="home_review_server">Review server</string>
+    <string name="home_column_health">Health</string>
+    <string name="home_column_version">Version</string>
+    <string name="home_column_nodes">Nodes</string>
+    <string name="home_column_latency">Latency</string>
+    <string name="home_column_checked">Checked</string>
+    <!-- Needs attention: one feed across clusters (spec, "Home across clusters"). -->
+    <string name="home_attention">Needs attention</string>
+    <string name="home_attention_count">Needs attention · %1$d</string>
+    <string name="home_attention_show_all">Show all %1$d</string>
+    <string name="home_attention_show_fewer">Show fewer</string>
+    <string name="home_attention_not_checked">Not checked yet. Pull down or tap Refresh to check every cluster. Pinned clusters are checked when Home opens.</string>
+    <plurals name="home_attention_none">
+        <item quantity="one">Nothing needs attention in the %1$d cluster that answered.</item>
+        <item quantity="other">Nothing needs attention in the %1$d clusters that answered.</item>
+    </plurals>
+    <string name="home_attention_remembered">Problems were counted on an earlier check. Refresh to see which objects they are.</string>
+    <string name="home_attention_open">Open</string>
+    <string name="home_attention_as_of">as of %1$s ago</string>
+    <!-- What a cluster row says. Ages are kubectl ages such as 45s, 12m or 3h. -->
+    <string name="home_health_not_checked">Not checked</string>
+    <string name="home_health_checking">Checking</string>
+    <string name="home_health_healthy">Healthy</string>
+    <string name="home_health_nothing_found">No problems found · partial</string>
+    <plurals name="home_health_failed">
+        <item quantity="one">%1$d failed</item>
+        <item quantity="other">%1$d failed</item>
+    </plurals>
+    <plurals name="home_health_warnings">
+        <item quantity="one">%1$d warning</item>
+        <item quantity="other">%1$d warnings</item>
+    </plurals>
+    <plurals name="home_health_progressing">
+        <item quantity="one">%1$d below desired</item>
+        <item quantity="other">%1$d below desired</item>
+    </plurals>
+    <string name="home_health_unreachable">Unreachable</string>
+    <string name="home_health_timed_out">No answer in time</string>
+    <string name="home_health_login">Login needed</string>
+    <string name="home_health_ca_changed">Server certificate changed</string>
+    <string name="home_health_untrusted">Server certificate not trusted</string>
+    <string name="home_health_local_network">Local network access needed</string>
+    <string name="home_health_no_access">No access</string>
+    <string name="home_health_lists_not_read">Lists could not be read</string>
+    <string name="home_nodes">%1$d/%2$d nodes</string>
+    <string name="home_latency">%1$d ms</string>
+    <string name="home_checked_ago">%1$s ago</string>
+    <string name="home_last_answer">last answer %1$s ago</string>
+    <string name="home_partial">Partial: %1$s</string>
+    <string name="home_partial_known">Partial: some lists could not be read</string>
+    <string name="home_gap_forbidden">needs %1$s</string>
+    <string name="home_gap_namespace_only">%1$s in %2$s only</string>
+    <string name="home_gap_truncated">first %2$d of %3$s %1$s</string>
+    <string name="home_gap_truncated_unknown">first %2$d %1$s</string>
+    <string name="home_gap_failed">%1$s not read</string>
+    <string name="home_gap_not_running">%1$s and the %2$d not running</string>
+    <string name="home_switch_cluster">Switch to cluster</string>
 
     <!-- Screens that later tasks build. -->
     <string name="home_add_cluster">Add cluster</string>
