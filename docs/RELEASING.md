@@ -4,6 +4,11 @@ A release is a `v<version>` tag in kube-kmp and the same tag in this repository.
 `.github/workflows/release.yml`, which tests, builds, signs and verifies the APK and publishes it as a GitHub
 Release. Obtainium follows those releases. Nothing is published to a store yet.
 
+F-Droid is planned for 1.0 and carries the same signature as the GitHub releases, through reproducible builds
+(`docs/ROADMAP.md`, "Distribution and signing"). Google Play is not part of 1.0. If it follows later, it gets its own
+key, Play App Signing with a key that Google generates plus a separate upload key; the release key below is never
+uploaded to Google.
+
 ## The release key
 
 | What | Where |

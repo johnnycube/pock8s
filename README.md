@@ -46,7 +46,8 @@ What it does not do yet:
 - No iOS, desktop or web app yet; the shared modules compile for iOS, but there is no app for it.
 - No Play Store or F-Droid listing. The APK is attached to each GitHub Release.
 
-The plan for later versions is in `docs/spec.md` and the maintainer's task list.
+The road to 1.0, version by version, is in [docs/ROADMAP.md](docs/ROADMAP.md); `docs/spec.md` and the maintainer's task list
+hold the design and the tasks.
 
 ## Requirements
 

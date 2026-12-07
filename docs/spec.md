@@ -10,26 +10,27 @@ The app is an open source Kubernetes admin client for Android first, built with 
 | --- | --- |
 | Kubernetes client | Pure Kotlin on Ktor, planned and published as a dedicated standalone library. Discovery and OpenAPI v3 driven, dynamic resources. |
 | UI toolkit | Compose Multiplatform, one shared UI for Android, iOS, desktop and web. |
-| Auth in v1 | OIDC with PKCE, client certificate, static token, native cloud logins for EKS, GKE and AKS, kubeconfig import by file, paste and QR code. |
+| Auth in v1 | OIDC with PKCE, client certificate, static token, kubeconfig import by file, paste and QR code. Native cloud logins for EKS, GKE and AKS come after 1.0. |
 | Network in v1 | Direct connection or OS-level VPN. SSH tunnel, HTTP or SOCKS proxy and identity-aware proxies are prepared as transport ports and stay in the backlog. |
 | Navigation | Bottom context dock with cluster, kind and namespace chips, plus a k9s-style command palette. The dock replaces the tab bar. |
 | Row tap | A tap on a workload row drills straight to its pods, as Enter does in k9s. A trailing info zone opens the detail, and long-press opens the action sheet. |
 | Multi cluster | One active cluster with two-tap switching, plus a cross-cluster home and search. |
 | CRDs | Generic view for every CRD from schema and printer columns. Rich support through declarative descriptors. Flux, Argo CD, CloudNativePG, cert-manager and Cilium ship as built-in descriptors. |
 | Hard actions in v1 | Logs, exec terminal, port-forward, metrics and top. Drain, debug containers and cp are backlog. |
-| Extras in v1 | Helm releases, Prometheus charts, home screen widgets, background alerts as an opt-in feature that is off by default. |
+| Extras in v1 | Helm releases, read-only, and Prometheus charts. The home screen widget and background alerts, an opt-in feature that is off by default, come after 1.0. |
 | Helm | Read-only for all releases. Rollback through Flux or Argo CD where they manage the release. Users without GitOps get the matching helm command to copy. Native rollback is backlog. |
 | Production clusters | Read-only by default. Biometrics open a 10-minute write window. Exec and port-forward count as writes. |
 | RBAC in the UI | Forbidden resource kinds are hidden behind a permanent, visible counter row that reveals them in one tap. Forbidden actions stay visible, disabled, with the missing verb. |
 | Backup | Passphrase-encrypted export file. No sync backend. |
-| Local data | Configs, favourites, history, descriptors and discovery cache in SQLDelight. Resource snapshots only as opt-in per cluster, encrypted, never with Secret contents. |
-| License | Apache 2.0 for app and library. Play Store, F-Droid and GitHub releases. |
+| Local data | Configs, favourites, history, descriptors and discovery cache in SQLDelight. Resource snapshots only as opt-in per cluster, encrypted, never with Secret contents; they come after 1.0. |
+| License and distribution | Apache 2.0 for app and library. Decided on 7 December 2026: GitHub Releases with Obtainium and F-Droid are the first-class channels, and both carry the owner's signature, F-Droid through reproducible builds. Google Play is not part of 1.0. It can follow later with its own signing key (Play App Signing with an app signing key that Google generates, plus a separate upload key) and the same package name, so there are no updates across Play and the other channels. See `docs/ROADMAP.md`, "Distribution and signing". |
 | Team | One maintainer. Backlog is cut into small tasks with acceptance tests. |
 | Process | Spec review first, repository scaffold after approval. |
+| Road to 1.0 | Decided by the owner on 7 December 2026 and written down in `docs/ROADMAP.md`: versions 0.2 to 0.7, then 1.0. Cloud logins, alerts, the widget and snapshots moved behind 1.0. Every implementation step gets an independent review; there is no `v1.0.0` before a security, a UX/UI and an architecture review are in and the owner has decided on them. |
 
 ## Product scope
 
-Version 1 is an Android app for phones and tablets that covers daily cluster administration without a laptop. The code is structured for iOS, desktop and web from the first commit, in that order.
+Version 1 is an Android app for phones and tablets that covers daily cluster administration without a laptop. The code is structured for iOS, desktop and web from the first commit, in that order. The order in which version 1 is reached, and what the owner moved behind it, is in `docs/ROADMAP.md`.
 
 ### Principles
 
@@ -46,15 +47,17 @@ Version 1 is an Android app for phones and tablets that covers daily cluster adm
 | --- | --- | --- |
 | Platforms | Android phone and tablet | iOS, desktop, web |
 | Clusters | Unlimited clusters, groups, colour tags, production flag, cross-cluster home and search | Fully merged multi-cluster lists |
-| Authentication | OIDC with PKCE, client certificate, static token, EKS, GKE, AKS, kubeconfig import | Exec credential plugins on desktop |
+| Authentication | OIDC with PKCE, client certificate, static token, kubeconfig import | After 1.0: EKS, GKE and AKS logins. Exec credential plugins on desktop |
 | Network | Direct, OS-level VPN | SSH tunnel, HTTP and SOCKS proxy, identity-aware proxy |
 | Resources | All built-in kinds, every CRD generically, descriptor packs for Flux, Argo CD, CloudNativePG, cert-manager, Cilium, user descriptors from file | More packs such as Gateway API, Longhorn, Traefik. Descriptors loaded from a ConfigMap |
 | Standard actions | Get, describe, YAML edit with dry run and diff, apply, create, delete, scale, rollout restart, undo, pause and resume, cordon and uncordon, trigger CronJob | Drain, debug containers, cp, attach |
 | Streaming | Logs across pods and containers, exec terminal, port-forward | Session recording |
 | Observability | Events everywhere, metrics-server top, Prometheus charts | Custom dashboards |
 | Helm | Releases, values, manifest, notes, history, revision diff. Rollback through Flux or Argo CD where they manage the release | Native Helm rollback for releases without GitOps |
-| Background | Opt-in alerts, off by default. Home screen health widget | Push relay |
-| Data | Encrypted export and import of configuration, opt-in encrypted snapshots per cluster | End-to-end encrypted sync |
+| Background | No background checks and no widget | After 1.0: opt-in alerts, off by default, and the home screen health widget. Push relay |
+| Data | Encrypted export and import of configuration | After 1.0: opt-in encrypted snapshots per cluster. End-to-end encrypted sync |
+
+The entries marked "After 1.0" were part of version 1 until the owner's decision of 7 December 2026. Their design in this spec stands; only the order changed. They are the backlog rows M8-1, M8-2, M8-3 and M8-5.
 
 ## UX and navigation
 
@@ -408,7 +411,7 @@ One type per concept, shared by every package of the domain:
 
 ## Standalone Kotlin Kubernetes client library
 
-The library is a pure Kotlin Multiplatform Kubernetes client on Ktor, published under Apache 2.0 to Maven Central with its own repository, versioning and documentation. The app is its first consumer, not its owner.
+The library is a pure Kotlin Multiplatform Kubernetes client on Ktor under Apache 2.0, with its own repository and documentation; whether it gets version numbers of its own is open (`docs/ROADMAP.md`). It is published to Maven Central with its 1.0, not earlier (decided on 7 December 2026); until then consumers use a composite (included) build. The app is its first consumer, not its owner.
 
 ### Design
 
@@ -453,7 +456,7 @@ Every credential type implements the library's `CredentialSource` SPI in `kube-k
 ### OIDC session rules
 
 1. Login uses authorization code with PKCE (S256) in the system browser: Custom Tabs on Android, `ASWebAuthenticationSession` on iOS, loopback redirect on desktop.
-2. The app supports two redirect styles: an app link, and a loopback listener on `localhost`. The loopback style lets users reuse the client registration they already have for kubelogin.
+2. The app supports two redirect styles: an app link, and a loopback listener on `localhost`. The loopback style lets users reuse the client registration they already have for kubelogin. Decided on 7 December 2026: the loopback redirect is the default, and the app link is opt-in per cluster at `https://pock8s.johanneskueber.com/oidc/callback`. The app link's `assetlinks.json` lists every certificate the app is signed with: the release certificate and, once the Play listing exists, the Play app signing certificate.
 3. Device code flow is the fallback for identity providers that block mobile browsers.
 4. `offline_access` is requested by default. The scope list is editable per identity.
 5. Tokens live only in the credential vault. The database stores issuer, client id and scopes, never tokens.
@@ -470,15 +473,15 @@ Every credential type implements the library's `CredentialSource` SPI in `kube-k
 | --- | --- |
 | Client certificate | PEM or PKCS#12 import. The private key is imported non-exportable into the platform keystore where the key type allows it, otherwise stored encrypted in the vault |
 | Static token | Service account or bootstrap token in the vault. The app shows expiry when the token is a JWT |
-| EKS | Token generated natively by presigning an STS request, with credentials from IAM Identity Center device login or access keys |
-| GKE | Google OAuth login with PKCE, access token as bearer |
-| AKS | Microsoft Entra login with PKCE for the AKS server application, as kubelogin does |
-| Cloud cluster discovery | After cloud login the app lists the account's clusters and imports endpoint and CA |
+| EKS, after 1.0 | Token generated natively by presigning an STS request, with credentials from IAM Identity Center device login or access keys |
+| GKE, after 1.0 | Google OAuth login with PKCE, access token as bearer |
+| AKS, after 1.0 | Microsoft Entra login with PKCE for the AKS server application, as kubelogin does |
+| Cloud cluster discovery, after 1.0 | After cloud login the app lists the account's clusters and imports endpoint and CA |
 
 ### Kubeconfig import
 
 - Sources: file picker, paste, QR code. A config with several contexts becomes several clusters in one step.
-- Known exec plugins are mapped to native credential sources: `kubectl oidc-login`, `aws eks get-token`, `gke-gcloud-auth-plugin`, `kubelogin` for Azure, and the legacy `auth-provider: oidc`.
+- Known exec plugins are mapped to native credential sources: `kubectl oidc-login`, `aws eks get-token`, `gke-gcloud-auth-plugin`, `kubelogin` for Azure, and the legacy `auth-provider: oidc`. Until the cloud logins exist (after 1.0), the three cloud plugins are recognised and their users imported without a credential.
 - Unknown exec plugins cannot run on a phone. The import lists them and asks for a replacement credential.
 - Embedded secrets move straight into the vault. The imported file is not kept.
 
@@ -497,7 +500,7 @@ A lost or borrowed phone must not give access to any cluster, and nothing about 
 | Threat | Control |
 | --- | --- |
 | Lost or stolen device | Vault encrypted with AES-256-GCM. The key sits in the Android Keystore, StrongBox when present, and needs biometric or device credential authentication |
-| Unlocked phone in other hands | App lock on launch, on screen off and device lock, and after 60 seconds in the background. The 60 seconds do not run while an interactive login waits for the browser (at most its five-minute timeout), because the lock would drop the tokens; they count from the login's end. Re-authentication before revealing Secrets on production and before opening a write window |
+| Unlocked phone in other hands | App lock on launch, on screen off and device lock, and after 60 seconds in the background. The timeout becomes a setting with the choices immediately, 30 seconds, 60 seconds (the default) and 5 minutes, and no "never" (decided on 7 December 2026, M2-2). The 60 seconds do not run while an interactive login waits for the browser (at most its five-minute timeout), because the lock would drop the tokens; they count from the login's end. Re-authentication before revealing Secrets on production and before opening a write window |
 | Shoulder surfing and screenshots | Secret values masked, reveal per value. Screenshots and the recents preview blocked. Copied secrets are flagged sensitive and cleared from the clipboard after 60 seconds |
 | Cloud and device backups | Android backup and device transfer excluded for all app data |
 | Export file | Passphrase stretched with Argon2id, content sealed with an AEAD cipher, versioned format |
@@ -596,8 +599,8 @@ Each feature below is a vertical slice with its own use cases, and all of them w
 | Standard actions | Scale, rollout restart, undo, pause and resume, cordon and uncordon, delete with propagation policy, trigger CronJob, edit labels and annotations |
 | Helm | Releases decoded from Helm storage Secrets. Values, manifest, notes, history, diff between revisions. Rollback is offered where Flux or Argo CD manages the release. For other releases the app offers the matching helm rollback command to copy |
 | Search and palette | Kinds by name, short name and alias. Objects by name from the live caches. Actions, recent items and favourites. Scope switch to all clusters |
-| Alerts, opt-in | Off by default, enabled per cluster. Periodic check with WorkManager for warning events, nodes not ready, failing workloads, expiring certificates, failed GitOps objects. Local notifications only |
-| Widget | Health per cluster as counts only, no object names on the home screen. Shows the age of the data |
+| Alerts, opt-in, after 1.0 | Off by default, enabled per cluster. Periodic check with WorkManager for warning events, nodes not ready, failing workloads, expiring certificates, failed GitOps objects. Local notifications only |
+| Widget, after 1.0 | Health per cluster as counts only, no object names on the home screen. Shows the age of the data |
 | Backup | Encrypted export and import of clusters, identities, favourites, descriptors and settings. Credentials are included only on explicit choice |
 
 Two technical risks need a spike before estimation: the terminal emulator core in common Kotlin, and the port-forward protocol in the client library.
@@ -634,7 +637,7 @@ SQLDelight stores configuration and UI state only. Credentials live in the vault
 | Descriptors | Imported user descriptors with source and validation state |
 | Caches | Discovery and OpenAPI documents by ETag or hash, safe to delete at any time |
 | Presets | Port-forward presets, Prometheus data sources, alert settings |
-| Snapshots, opt-in | Last seen lists per cluster as sealed rows with timestamp. Secrets are stored as metadata only |
+| Snapshots, opt-in, after 1.0 | Last seen lists per cluster as sealed rows with timestamp. Secrets are stored as metadata only |
 
 - Schema changes ship as SQLDelight migration files. CI verifies every migration against the stored schema history.
 - Snapshot views show a stale badge with the age of the data and never offer write actions.
@@ -687,7 +690,7 @@ Kotlin compiler plugins have no stable API, so Metro releases follow Kotlin rele
 
 ## Backlog
 
-The backlog has ten milestones, and each task is sized for one working session with an acceptance test that proves it. The first usable build is the read-only browser at the end of M3.
+The backlog has ten milestones, and each task is sized for one working session with an acceptance test that proves it. The first usable build is the read-only browser at the end of M3. The milestones group the tasks by subject. The order in which they ship, version by version, is in `docs/ROADMAP.md`; the maintainer's task list holds the status of every task.
 
 ### Milestones
 
@@ -699,8 +702,8 @@ The backlog has ten milestones, and each task is sized for one working session w
 6. **M5 Streaming.** Logs, exec terminal, port-forward.
 7. **M6 Descriptors.** Engine, five built-in packs, user import.
 8. **M7 Multi cluster and observability.** Home, cross-cluster search, metrics, Prometheus, Helm.
-9. **M8 Cloud logins and background.** EKS, GKE, AKS, alerts, widget, backup, snapshots.
-10. **M9 Release.** Accessibility, performance, store and F-Droid release, documentation.
+9. **M8 Cloud logins and background.** EKS, GKE, AKS, alerts, widget, backup, snapshots. Only the backup (M8-4) is part of 1.0, in version 0.7. The cloud logins, the alerts, the widget and the snapshots (M8-1, M8-2, M8-3, M8-5) come after 1.0 by the owner's decision.
+10. **M9 Release.** Accessibility, performance, store and F-Droid release, documentation. This is version 1.0, with the gate of `docs/ROADMAP.md`. Google Play, the store of M9-3, is not part of 1.0 (decided on 7 December 2026); F-Droid and GitHub Releases are.
 
 ### Tasks
 
@@ -764,13 +767,13 @@ The backlog has ten milestones, and each task is sized for one working session w
 
 ## Open questions
 
-Eight points are still open. Each has a recommended answer that the scaffold follows unless changed. The names and the minimum Android version are decided.
+Seven points are still open. Each has a recommended answer that the scaffold follows unless changed. The names, the default OIDC redirect style and the minimum Android version are decided.
 
 | Question | Recommended answer |
 | --- | --- |
 | Names of app and library, base package, application ID | Decided: the app is pock8s with application ID io.github.johnnycube.pock8s, the library is kube-kmp in the Maven group io.github.johnnycube. Both live under github.com/johnnycube. Store listings use the form pock8s for Kubernetes |
 | OIDC implementation: own code or an existing multiplatform OIDC library | Own token logic in `kube-auth`, platform code only for launching the browser. Refresh correctness is the core requirement, and the existing libraries are young and cover Android and iOS only |
-| Default OIDC redirect style | App link by default. Loopback as an option per identity, for reuse of an existing kubelogin client registration |
+| Default OIDC redirect style | Decided on 7 December 2026: loopback by default. An app link is opt-in per cluster at `https://pock8s.johanneskueber.com/oidc/callback` |
 | Descriptor conditions: small vocabulary or CEL | Field paths plus the small condition vocabulary now. CEL only if real descriptors need it |
 | Descriptors loaded from a ConfigMap in the cluster | Backlog, and only with an explicit trust prompt per cluster |
 | Keyboard on opening a picker | Palette opens with keyboard. Chip pickers open without, with a setting for users with hundreds of namespaces |

@@ -62,7 +62,8 @@ The OIDC login needs one of these ports on the phone for the redirect. Close the
 
 ## Can I change anything on a cluster?
 
-Not in {{< version >}}. pock8s only reads. Write actions are listed but disabled.
+Not in {{< version >}}. pock8s only reads. Write actions are listed but disabled. They are planned for 0.3, see the
+[roadmap](../roadmap/).
 
 ## Does pock8s send data anywhere?
 
