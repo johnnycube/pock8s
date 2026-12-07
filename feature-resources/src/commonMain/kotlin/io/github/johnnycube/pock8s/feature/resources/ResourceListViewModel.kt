@@ -33,6 +33,7 @@ import io.github.johnnycube.pock8s.domain.usecase.browse.SaveListPrefs
 import io.github.johnnycube.pock8s.domain.usecase.browse.SwitchNamespace
 import io.github.johnnycube.pock8s.domain.usecase.cluster.RequestLocalNetworkAccess
 import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveResourceList
+import io.github.johnnycube.pock8s.navigation.DrillStack
 import io.github.johnnycube.pock8s.navigation.FailurePrompt
 import io.github.johnnycube.pock8s.navigation.Navigator
 import io.github.johnnycube.pock8s.navigation.Route
@@ -71,10 +72,16 @@ data class ResourceListArgs(
     val fieldSelector: String? = null,
     val ownerUid: String? = null,
     val clusterLabel: String = cluster.value,
+    /** A label the user tapped to filter the list ([Route.ResourceList.labelFilter]). */
+    val labelFilter: String? = null,
 ) {
+    /** The route this list is shown for, to find it on the stack. */
+    val route: Route.ResourceList get() = Route.ResourceList(cluster, kind, scope, filter, fieldSelector, ownerUid, labelFilter)
+
     companion object {
-        fun of(route: Route.ResourceList, clusterLabel: String = route.cluster.value): ResourceListArgs =
-            ResourceListArgs(route.cluster, route.kind, route.scope, route.filter, route.fieldSelector, route.ownerUid, clusterLabel)
+        fun of(route: Route.ResourceList, clusterLabel: String = route.cluster.value): ResourceListArgs = ResourceListArgs(
+            route.cluster, route.kind, route.scope, route.filter, route.fieldSelector, route.ownerUid, clusterLabel, route.labelFilter,
+        )
     }
 }
 
@@ -132,7 +139,7 @@ class ResourceListViewModel(
     ) { selector, _ ->
         selector
     }.flatMapLatest { selector ->
-        val labels = listOfNotNull(routeSelector, selector).joinToString(",").ifEmpty { null }
+        val labels = listOfNotNull(routeSelector, args.labelFilter, selector).joinToString(",").ifEmpty { null }
         observeResourceList(args.cluster, ListQuery(args.kind, args.scope, Selectors(labels, args.fieldSelector), args.ownerUid))
     }
 
@@ -154,6 +161,7 @@ class ResourceListViewModel(
                 savePrefs { it.copy(text = null) }
             }
             ListIntent.RemoveLabelFilter -> savePrefs { it.copy(labelSelector = null) }
+            ListIntent.RemoveTappedLabel -> dropTappedLabel()
             is ListIntent.ToggleQuickFilter -> savePrefs { prefs ->
                 val filters = prefs.quickFilters
                 val quick = if (intent.filter in filters) filters - intent.filter else filters + intent.filter
@@ -163,6 +171,7 @@ class ResourceListViewModel(
                 routeText.value = null
                 ui.update { Ui("", it.sheet, it.message) }
                 savePrefs { it.copy(text = null, labelSelector = null, quickFilters = emptySet()) }
+                dropTappedLabel()
             }
             is ListIntent.SortBy -> savePrefs { prefs ->
                 val current = prefs.sort
@@ -207,10 +216,18 @@ class ResourceListViewModel(
         }
     }
 
+    /**
+     * The tapped label is part of the route, so the stack drops it ([DrillStack.withoutLabelFilter]): on top that is what
+     * Back does, and beside a detail the list is unfiltered where it is and the detail stays.
+     */
+    private fun dropTappedLabel() {
+        if (args.labelFilter != null) navigator.dropLabelFilter(args.route)
+    }
+
     private fun initialState(): ResourceListState = ResourceListState(
         kindLabel = args.kind.kind.lowercase(),
         scope = args.scope,
-        filter = FilterModel(routeSelector = routeSelector, fieldSelector = args.fieldSelector),
+        filter = FilterModel(routeSelector = routeSelector, fieldSelector = args.fieldSelector, tappedLabel = args.labelFilter),
         cluster = args.clusterLabel,
     )
 
@@ -245,6 +262,7 @@ class ResourceListViewModel(
                 labelSelector = prefs.labelSelector,
                 routeSelector = routeSelector,
                 fieldSelector = args.fieldSelector,
+                tappedLabel = args.labelFilter,
                 quick = prefs.quickFilters,
                 failing = shown?.rows?.count { it.health.state == HealthState.FAILED } ?: 0,
                 warnings = shown?.rows?.count { it.health.state == HealthState.WARNING || it.health.state == HealthState.FAILED } ?: 0,

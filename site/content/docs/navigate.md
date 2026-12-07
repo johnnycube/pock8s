@@ -116,7 +116,7 @@ With a hardware keyboard, outside text fields:
 | `0` | all namespaces |
 | `l` | logs of the object on screen |
 | `d` | describe the focused field in a detail |
-| Esc | back; an open field description closes first |
+| Esc | back; an open field description closes first, and a list filtered by a tapped label loses that filter first |
 | Ctrl K or Cmd K | open the palette |
 | Ctrl or Cmd with 1 to 9 | switch to the first to ninth cluster |
 
@@ -135,4 +135,5 @@ In the palette:
 A tap on a row's body goes one level down, as Enter does in k9s. The info icon at the end of the row opens the
 detail. See [Browse resources](../browse/#rows).
 
-System back goes up one level.
+System back goes up one level. On a list that a tap on a label filtered, it first removes that filter and stays on the
+list; the next Back goes up as usual.

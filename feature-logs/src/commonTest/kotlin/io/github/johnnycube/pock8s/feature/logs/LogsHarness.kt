@@ -102,6 +102,10 @@ class RecordingNavigator(root: Route = Route.Home) : Navigator {
         return canPop
     }
 
+    override fun dropLabelFilter(list: Route.ResourceList) {
+        mutableStack.value = mutableStack.value.withoutLabelFilter(list)
+    }
+
     override fun reset(root: Route) {
         mutableStack.value = DrillStack(root)
     }

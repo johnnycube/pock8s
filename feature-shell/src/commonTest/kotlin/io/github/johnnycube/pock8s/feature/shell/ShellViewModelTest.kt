@@ -249,6 +249,48 @@ class ShellViewModelTest {
         assertFalse(viewModel.back())
     }
 
+    /**
+     * The owner's rule, on the path the app's system back gesture takes (`BackHandler` calls [ShellViewModel.back])
+     * and after process death: a list a tapped label filtered loses the filter first and stays.
+     */
+    @Test
+    fun `back on a list a tapped label filtered drops the filter first and also after process death`() {
+        val saved = SavedStateHandle()
+        val api = Route.Detail(lab, ObjectRef(GroupKind.DEPLOYMENT, "default", "api"))
+        val filtered = Route.ResourceList(lab, GroupKind.DEPLOYMENT, NamespaceScope.Named("default"), labelFilter = "team=shop")
+        shellTest(saved) { viewModel ->
+            viewModel.onIntent(ShellIntent.SelectKind(GroupKind.DEPLOYMENT))
+            viewModel.navigator.drill(api)
+            viewModel.navigator.drill(filtered)
+        }
+        val restoredState = SavedStateHandle(saved.keys().associateWith { saved.get<Any?>(it) })
+        shellTest(restoredState) { restored ->
+            assertEquals(filtered, restored.state.value.stack.top)
+
+            assertTrue(restored.back())
+            assertEquals(filtered.copy(labelFilter = null), restored.state.value.stack.top, "the same list without the filter")
+            assertEquals(3, restored.state.value.stack.size)
+            assertTrue(restored.back())
+            assertEquals(api, restored.state.value.stack.top, "then Back goes where it went before")
+        }
+    }
+
+    /**
+     * On a tablet the detail is the list's pane, not a route: a label tapped there pushes the filtered list onto the
+     * same list, and Back returns to it once, not to a copy of it.
+     */
+    @Test
+    fun `back on a label filter tapped in the list's pane returns to the list once`() = shellTest { viewModel ->
+        viewModel.onIntent(ShellIntent.SelectKind(GroupKind.DEPLOYMENT))
+        val list = viewModel.state.value.stack.top as Route.ResourceList
+        viewModel.navigator.drill(list.copy(labelFilter = "team=shop"))
+
+        assertTrue(viewModel.back())
+        assertEquals(DrillStack(list), viewModel.state.value.stack)
+        assertTrue(viewModel.back())
+        assertEquals(Route.Home, viewModel.state.value.stack.top)
+    }
+
     @Test
     fun `l opens the log of the object on screen and otherwise lets the palette explain the verb`() = shellTest { viewModel ->
         viewModel.onIntent(ShellIntent.OpenLogs)

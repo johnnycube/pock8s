@@ -9,6 +9,7 @@ import io.github.johnnycube.pock8s.domain.model.ListState
 import io.github.johnnycube.pock8s.domain.model.LocalNetworkPermission
 import io.github.johnnycube.pock8s.domain.model.LogTarget
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
+import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.ObjectState
 import io.github.johnnycube.pock8s.domain.model.QuickFilter
 import io.github.johnnycube.pock8s.domain.model.Selectors
@@ -27,6 +28,7 @@ import io.github.johnnycube.pock8s.domain.status.HealthState
 import io.github.johnnycube.pock8s.domain.testing.AccessRoles
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.actAs
+import io.github.johnnycube.pock8s.navigation.DrillStack
 import io.github.johnnycube.pock8s.navigation.Route
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -239,6 +241,40 @@ class ResourceListViewModelTest {
 
         assertEquals(Selectors(labels = "app=api,tier=web"), harness.session.resources.watchRequests.last().selectors)
         assertEquals("app=api", viewModel.state.value.filter.routeSelector)
+    }
+
+    /**
+     * A label tapped in a detail filters the list it opens; the chip is the way back out besides Back, and both mean the
+     * same: the list without the filter, in place.
+     */
+    @Test
+    fun aTappedLabelFiltersOnTheServerAndItsChipGoesBackToTheUnfilteredList() = runTest(dispatcher) {
+        val route = Route.ResourceList(harness.cluster, GroupKind.POD, ListHarness.shop, labelFilter = "team=shop")
+        harness.navigator.reset(Route.ResourceList(harness.cluster, GroupKind.POD, ListHarness.shop))
+        harness.navigator.drill(route)
+        val viewModel = listOf(args = ResourceListArgs.of(route))
+
+        assertEquals(Selectors(labels = "team=shop"), harness.session.resources.watchRequests.last().selectors)
+        assertEquals("team=shop", viewModel.state.value.filter.tappedLabel)
+        assertTrue(viewModel.state.value.filter.active)
+
+        viewModel.onIntent(ListIntent.RemoveTappedLabel)
+
+        assertEquals(DrillStack(route.copy(labelFilter = null)), harness.navigator.stack.value, "the list it was pushed onto, once")
+    }
+
+    /** Beside a detail, Back would close the detail; the chip drops the filter where the list is and keeps the detail. */
+    @Test
+    fun theChipOfAListBesideADetailUnfiltersItInPlace() = runTest(dispatcher) {
+        val route = Route.ResourceList(harness.cluster, GroupKind.POD, ListHarness.shop, labelFilter = "team=shop")
+        val detail = Route.Detail(harness.cluster, ObjectRef(GroupKind.POD, "shop", "api-1"))
+        harness.navigator.reset(route)
+        harness.navigator.drill(detail)
+        val viewModel = listOf(args = ResourceListArgs.of(route))
+
+        viewModel.onIntent(ListIntent.RemoveTappedLabel)
+
+        assertEquals(DrillStack(route.copy(labelFilter = null), listOf(detail)), harness.navigator.stack.value)
     }
 
     @Test

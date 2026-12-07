@@ -176,11 +176,12 @@ The palette completes the word at the caret by its place in the grammar. Touch a
 - A compact one-line density is a setting.
 - Columns come from the server-side Table data. Descriptors can override placement.
 - Quick filter chips sit under the header: Failing, Warnings, and every active label or text filter as a removable chip.
-- Labels are tappable everywhere and filter the current list. In an object's detail, where there is no current list, a tap on a label opens the list of the object's kind in its namespace filtered by `-l key=value`; the label's description is a long-press, right click, `d` or the named action away (decided 7 December 2026, to be reviewed).
+- Labels are tappable everywhere and filter the current list. In an object's detail, where there is no current list, a tap on a label opens the list of the object's kind in its namespace filtered by `-l key=value`; the label's description is a long-press, right click, `d` or the named action away (decided by the owner, 7 December 2026).
+- Back undoes a label filter before it leaves the list: on a list a tapped label filtered, the first Back, Esc or tap on the filter's chip shows the same list without that filter; the next Back goes where it went before. When the filtered list was pushed onto the same list unfiltered (a label tapped in the list's own pane on a tablet), Back returns to that list, so the same list never sits twice on the stack. The filter is part of the list's route (`labelFilter`), so the stack decides this (`DrillStack.back`) and it holds for the system back gesture, Esc and a stack restored after process death alike. While a detail sits above the filtered list beside it, Back closes the detail first, and the filter's chip drops the filter where the list is and keeps the detail. A selector that came with a drill (the pods of a Deployment) is the list itself, not a filter on it, and Back leaves it as before (decided by the owner, 7 December 2026).
 - Lists update live. Row keys are stable, and reordering waits while a finger is on the list.
 - Every list state is distinct: syncing, empty, filtered empty, forbidden, unreachable. An empty list never stands in for another state.
 - All lists are virtualised and paged.
-- System back pops one drill level. From the list root it leads to Home. Scroll position and filters are restored.
+- System back pops one drill level, except on a list a tapped label filtered, where it drops that filter first (see "Labels are tappable everywhere"). From the list root it leads to Home. Scroll position and filters are restored.
 - Every object shows its owner chain as a tappable breadcrumb, for example `deploy/api`, `rs/api-7d9f8`, `pod/api-7d9f8-x2k4q`.
 
 ### Row interaction
@@ -306,7 +307,7 @@ Tablets are a first-class target of version 1. A stretched phone layout counts a
 - Extra width is used for more information, never for bigger elements. Tables show their lower priority columns. Sheets, forms and text keep a maximum width.
 - Keyboard and pointer are first class: the k9s keys, right click for the action menu, hover for full values.
 - Rotation, resizing and multi-window never lose state. Scroll position, selection, filters, palette input and running sessions survive.
-- Touch targets stay at 48dp at every size. Deliberate exception: the dense data rows of the detail (the spec and status tree, the metadata, label and annotation rows, finalizers) are at least 24dp high by padding, the WCAG 2.2 AA minimum, so that a tree stays readable on a phone; the UX review before 1.0 judges this exception (decided 7 December 2026, to be reviewed).
+- Touch targets stay at 48dp at every size. Deliberate exception: the dense data rows of the detail (the spec and status tree, the metadata, label and annotation rows, finalizers) are at least 24dp high by padding, the WCAG 2.2 AA minimum, so that a tree stays readable on a phone; the UX/UI review before 1.0 judges this exception, held in the backlog as M9-5 (decided by the owner, 7 December 2026).
 - Every screen has screenshot tests at compact, medium and expanded width, in light and dark. A UI task is not done without them.
 
 ### Anti-patterns the design rules out
@@ -525,6 +526,7 @@ Every kind the cluster serves is usable without any extension, and a descriptor 
 
 - List columns from the server-side Table format, so CRD printer columns appear without configuration.
 - Detail view built from the OpenAPI schema: spec and status as a foldable tree with field descriptions.
+  - A tap on a value keeps opening its description sheet. When field editing comes in 0.3, the sheet gets an Edit button; the tap does not start an edit (decided by the owner, 7 December 2026).
   - Descriptions are never inline. A tap on a value or on an empty map or list, or a long-press, right click, `d` or the named screen reader action "Describe" on any row (a row that folds keeps its tap for folding, a label row its tap for filtering), opens a sheet inside the detail: path, type, what the schema states (format, allowed values, default, required, list and map hints, `self == oldSelf` immutability, int-or-string, unknown fields kept, embedded objects), then the description as plain untrusted text, and a step to the parent field up to the kind. Back and Esc close it first. The sheet takes the focus when it opens; what is behind it is neither traversed by the keyboard nor read by a screen reader while it is open, and the row it was opened from gets the focus back when it closes. The sheet never shows the value, so masked values stay masked.
   - An entry of a map or an item of a list without a description of its own shows the map's or list's, labelled as such. A field with its own description that refers to a named type also shows the type's description under "About <type>", as `kubectl explain` prints both. A default that is only the zero value (`""`, `0`, `{}`, `[]`, `false`) of a required field is not shown.
   - Descriptions are reflowed for a narrow screen: single line breaks inside a paragraph are joined and runs of spaces collapse; blank-line paragraph breaks, list items (`- `, `* `, `1. `) and blocks indented after a blank line are kept as written.

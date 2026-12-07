@@ -202,6 +202,10 @@ class TestNavigator(root: Route = Route.Home) : Navigator {
 
     override fun back(): Boolean = mutableStack.value.canPop.also { if (it) mutableStack.value = mutableStack.value.pop() }
 
+    override fun dropLabelFilter(list: Route.ResourceList) {
+        mutableStack.value = mutableStack.value.withoutLabelFilter(list)
+    }
+
     override fun reset(root: Route) {
         mutableStack.value = DrillStack(root)
     }

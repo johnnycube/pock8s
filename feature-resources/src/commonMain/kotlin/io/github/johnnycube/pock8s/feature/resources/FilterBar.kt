@@ -91,6 +91,9 @@ internal fun FilterBar(filter: FilterModel, onIntent: (ListIntent) -> Unit, modi
                 val label = stringResource(if (filter.inverse) Res.string.filter_text_chip_inverse else Res.string.filter_text_chip, text)
                 RemovableChip(label) { onIntent(ListIntent.RemoveTextFilter) }
             }
+            filter.tappedLabel?.let { selector ->
+                RemovableChip(stringResource(Res.string.filter_label_chip, selector)) { onIntent(ListIntent.RemoveTappedLabel) }
+            }
             filter.labelSelector?.let { selector ->
                 RemovableChip(stringResource(Res.string.filter_label_chip, selector)) { onIntent(ListIntent.RemoveLabelFilter) }
             }

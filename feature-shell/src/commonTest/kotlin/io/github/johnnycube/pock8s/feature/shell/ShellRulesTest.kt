@@ -4,6 +4,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.lifecycle.SavedStateHandle
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.GroupKind
+import io.github.johnnycube.pock8s.domain.model.ListFilter
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
@@ -82,6 +83,16 @@ class PaneLayoutTest {
 }
 
 class ShellNavigatorTest {
+    private companion object {
+        /** A stack as 0.1.3 saved it: a list, a detail and the pods of a ReplicaSet drilled by selector. */
+        const val SAVED_BY_0_1_3: String = "{\"root\":{\"type\":\"list\",\"cluster\":\"lab\",\"kind\":{\"group\":\"apps\"," +
+            "\"kind\":\"Deployment\"},\"scope\":{\"type\":\"named\",\"name\":\"shop\"}},\"above\":[{\"type\":\"detail\"," +
+            "\"cluster\":\"lab\",\"ref\":{\"kind\":{\"group\":\"apps\",\"kind\":\"Deployment\"},\"namespace\":\"shop\"," +
+            "\"name\":\"api\"}},{\"type\":\"list\",\"cluster\":\"lab\",\"kind\":{\"group\":\"\",\"kind\":\"Pod\"}," +
+            "\"scope\":{\"type\":\"named\",\"name\":\"shop\"},\"filter\":{\"type\":\"label\",\"selector\":\"app=api\"}," +
+            "\"ownerUid\":\"rs-1\"}]}"
+    }
+
     private val cluster = ClusterId("lab")
     private val list = Route.ResourceList(cluster, GroupKind.POD, NamespaceScope.All)
     private val detail = Route.Detail(cluster, ObjectRef(GroupKind.POD, "shop", "api-1"))
@@ -94,6 +105,22 @@ class ShellNavigatorTest {
             drill(detail)
         }
         assertEquals(DrillStack(list).push(detail), ShellNavigator(saved).stack.value)
+    }
+
+    /** 0.1.3 saved stacks before lists had a tapped label; such a stack restores as it was, every list unfiltered. */
+    @Test
+    fun `a stack saved before lists had a tapped label restores unchanged`() {
+        val saved = SavedStateHandle(mapOf("shell.stack" to SAVED_BY_0_1_3))
+        val deployments = Route.ResourceList(cluster, GroupKind.DEPLOYMENT, NamespaceScope.Named("shop"))
+        val api = Route.Detail(cluster, ObjectRef(GroupKind.DEPLOYMENT, "shop", "api"))
+        val pods = Route.ResourceList(cluster, GroupKind.POD, NamespaceScope.Named("shop"), ListFilter.Label("app=api"), ownerUid = "rs-1")
+
+        val restored = ShellNavigator(saved).stack.value
+
+        assertEquals(DrillStack(deployments, listOf(api, pods)), restored)
+        assertTrue(restored.routes.filterIsInstance<Route.ResourceList>().all { it.labelFilter == null })
+        assertEquals(DrillStack(deployments, listOf(api)), restored.back(), "Back pops as it did in 0.1.3")
+        assertEquals(SAVED_BY_0_1_3, saved.get<String>("shell.stack"))
     }
 
     @Test

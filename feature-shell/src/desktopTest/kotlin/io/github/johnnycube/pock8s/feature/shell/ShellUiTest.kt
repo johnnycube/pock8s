@@ -16,9 +16,11 @@ import androidx.compose.ui.test.rightClick
 import androidx.compose.ui.test.withKeyDown
 import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
+import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.feature.shell.picker.PickerTags
 import io.github.johnnycube.pock8s.feature.shell.picker.PickerValue
 import io.github.johnnycube.pock8s.feature.shell.picker.SectionKind
+import io.github.johnnycube.pock8s.navigation.DrillStack
 import io.github.johnnycube.pock8s.navigation.Route
 import io.github.johnnycube.pock8s.ui.context.ContextTags
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotMatrix
@@ -151,6 +153,34 @@ class ShellUiTest {
                 onNodeWithTag(ShellTags.ROOT).performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.Three) } }
                 waitForIdle()
                 assertEquals(ShellHarness.STAGING.id, harness.navigation.selection.value.active)
+            }
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    /** Esc is the keyboard's Back: on a list a tapped label filtered it drops the filter first and stays on the list. */
+    @Test
+    fun `Esc on a list a tapped label filtered drops the filter first`() {
+        val harness = ShellHarness()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val viewModel = harness.viewModel(scope)
+        val list = Route.ResourceList(ShellHarness.LAB.id, GroupKind.DEPLOYMENT, NamespaceScope.Named("shop"))
+        val api = Route.Detail(ShellHarness.LAB.id, ObjectRef(GroupKind.DEPLOYMENT, "shop", "api"))
+        try {
+            ScreenshotMatrix.render(ScreenshotVariant(ScreenshotSize.EXPANDED, ScreenshotTheme.DARK), content = { LiveShell(viewModel) }) {
+                viewModel.navigator.reset(list)
+                viewModel.navigator.drill(api)
+                viewModel.navigator.drill(list.copy(labelFilter = "team=shop"))
+                waitForIdle()
+
+                onNodeWithTag(ShellTags.ROOT).performKeyInput { pressKey(Key.Escape) }
+                waitForIdle()
+                assertEquals(DrillStack(list, listOf(api, list)), viewModel.state.value.stack)
+
+                onNodeWithTag(ShellTags.ROOT).performKeyInput { pressKey(Key.Escape) }
+                waitForIdle()
+                assertEquals(DrillStack(list, listOf(api)), viewModel.state.value.stack)
             }
         } finally {
             scope.cancel()

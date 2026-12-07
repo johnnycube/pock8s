@@ -58,9 +58,13 @@ class RecordingNavigator(root: Route = Route.Home) : Navigator {
     }
 
     override fun back(): Boolean {
-        val canPop = mutableStack.value.canPop
-        mutableStack.value = mutableStack.value.pop()
-        return canPop
+        val canGoBack = mutableStack.value.canGoBack
+        mutableStack.value = mutableStack.value.back()
+        return canGoBack
+    }
+
+    override fun dropLabelFilter(list: Route.ResourceList) {
+        mutableStack.value = mutableStack.value.withoutLabelFilter(list)
     }
 
     override fun reset(root: Route) {

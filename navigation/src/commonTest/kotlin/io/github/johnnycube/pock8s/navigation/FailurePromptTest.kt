@@ -37,6 +37,10 @@ class FailurePromptTest {
 
         override fun back(): Boolean = mutableStack.value.canPop.also { mutableStack.value = mutableStack.value.pop() }
 
+        override fun dropLabelFilter(list: Route.ResourceList) {
+            mutableStack.value = mutableStack.value.withoutLabelFilter(list)
+        }
+
         override fun reset(root: Route) = navigate(root)
     }
 

@@ -13,10 +13,12 @@ import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.rightClick
@@ -52,6 +54,18 @@ class RowInteractionTest {
         onNodeWithTag(rowTag(key)).clickInfoZone()
 
         assertEquals(listOf(ListIntent.Drill(key), ListIntent.OpenDetail(key)), intents.filterNot { it is ListIntent.HoldOrder })
+    }
+
+    /** The chip of a tapped label removes it like any other filter chip. */
+    @Test
+    fun theChipOfATappedLabelRemovesIt() = uiTest(compactLight) {
+        val ready = ListFixtures.ready()
+        val state = ready.copy(filter = ready.filter.copy(tappedLabel = "team=shop"))
+        setContent { Themed(compactLight) { ResourceListScreen(state, onIntent = { intents += it }) } }
+
+        onNode(hasContentDescription("Remove filter -l team=shop")).performClick()
+
+        assertEquals(listOf<ListIntent>(ListIntent.RemoveTappedLabel), intents.filterNot { it is ListIntent.HoldOrder })
     }
 
     @Test

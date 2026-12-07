@@ -36,10 +36,12 @@ class ShellNavigator(private val savedState: SavedStateHandle) : Navigator {
 
     override fun back(): Boolean {
         val current = mutableStack.value
-        if (!current.canPop) return false
-        set(current.pop())
+        if (!current.canGoBack) return false
+        set(current.back())
         return true
     }
+
+    override fun dropLabelFilter(list: Route.ResourceList) = set(mutableStack.value.withoutLabelFilter(list))
 
     override fun reset(root: Route) = set(DrillStack(root))
 

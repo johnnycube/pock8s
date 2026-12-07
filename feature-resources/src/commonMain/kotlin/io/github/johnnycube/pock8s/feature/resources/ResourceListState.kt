@@ -134,11 +134,13 @@ data class FilterModel(
     /** Selector that came with the drill, for example the pods of a Deployment. Part of the route, not removable. */
     val routeSelector: String? = null,
     val fieldSelector: String? = null,
+    /** A label tapped in a detail to filter this list. Back drops it first, and so does its chip. */
+    val tappedLabel: String? = null,
     val quick: Set<QuickFilter> = emptySet(),
     val failing: Int = 0,
     val warnings: Int = 0,
 ) {
-    val active: Boolean get() = text != null || labelSelector != null || quick.isNotEmpty()
+    val active: Boolean get() = text != null || labelSelector != null || tappedLabel != null || quick.isNotEmpty()
 
     val draftIsLabelSelector: Boolean get() = draft.trimStart().startsWith(LABEL_PREFIX)
 
@@ -199,6 +201,9 @@ sealed interface ListIntent {
     data object RemoveTextFilter : ListIntent
 
     data object RemoveLabelFilter : ListIntent
+
+    /** The chip of a tapped label: the same as Back, the list without the filter. */
+    data object RemoveTappedLabel : ListIntent
 
     data class ToggleQuickFilter(val filter: QuickFilter) : ListIntent
 

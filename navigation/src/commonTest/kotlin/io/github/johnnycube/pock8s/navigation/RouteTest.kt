@@ -35,6 +35,7 @@ class RouteTest {
         Route.ResourceList(lab, GroupKind.DEPLOYMENT, NamespaceScope.Named("shop"), ListFilter.Text("api", inverse = true)),
         Route.ResourceList(lab, GroupKind.NODE, NamespaceScope.ClusterWide, ListFilter.Label("app=api")),
         Route.ResourceList(lab, GroupKind.POD, NamespaceScope.All, fieldSelector = "spec.nodeName=n1", ownerUid = "uid-1"),
+        Route.ResourceList(lab, GroupKind.DEPLOYMENT, NamespaceScope.Named("shop"), labelFilter = "team=shop"),
         Route.Detail(lab, ObjectRef(widget, "shop", "w1"), DetailTab.YAML),
         Route.Detail(lab, ObjectRef(GroupKind.NODE, null, "n1")),
         Route.Events(lab, NamespaceScope.Named("shop")),
@@ -82,7 +83,7 @@ class RouteTest {
     @Test
     fun clusterRoutesCarryTheirCluster() {
         everyRoute.filterIsInstance<ClusterRoute>().forEach { assertEquals(lab, it.cluster) }
-        assertEquals(13, everyRoute.filterIsInstance<ClusterRoute>().size)
+        assertEquals(14, everyRoute.filterIsInstance<ClusterRoute>().size)
     }
 
     @Test

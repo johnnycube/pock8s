@@ -27,6 +27,35 @@ data class DrillStack(
 
     fun push(route: Route): DrillStack = copy(above = above + route)
 
+    /** Whether Back has something to do here; false leaves Back to the shell (close the app or go Home). */
+    val canGoBack: Boolean get() = canPop || filteredByLabel != null
+
+    /**
+     * What Back does. On a list that a tapped label filtered it drops the filter and stays on the list: Back undoes the
+     * filter, not the step that led to it. Everywhere else it [pop]s.
+     */
+    fun back(): DrillStack = filteredByLabel?.let(::withoutLabelFilter) ?: pop()
+
+    /**
+     * The stack with the topmost [list] shown without its tapped label, and everything above it kept. When the route
+     * right below is that same list unfiltered (the filter was pushed onto it, as a label tapped in the list's own
+     * pane is), the filtered list goes, so the same list never sits twice on the stack; otherwise the unfiltered list
+     * takes its place at its depth. A stack without [list] is returned unchanged.
+     */
+    fun withoutLabelFilter(list: Route.ResourceList): DrillStack {
+        val index = routes.lastIndexOf(list)
+        if (list.labelFilter == null || index < 0) return this
+        val unfiltered = list.copy(labelFilter = null)
+        val kept = if (index > 0 && routes[index - 1] == unfiltered) {
+            routes.filterIndexed { i, _ -> i != index }
+        } else {
+            routes.mapIndexed { i, route -> if (i == index) unfiltered else route }
+        }
+        return DrillStack(kept.first(), kept.drop(1))
+    }
+
+    private val filteredByLabel: Route.ResourceList? get() = (top as? Route.ResourceList)?.takeIf { it.labelFilter != null }
+
     /** Drops the top route. On the root it returns this stack unchanged. */
     fun pop(): DrillStack = if (canPop) copy(above = above.dropLast(1)) else this
 

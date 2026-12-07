@@ -171,6 +171,8 @@ that `kubectl explain` prints and, for a field of a named type, the type's descr
   Conditions or Finalizers.
 - **Long-press a row that folds or a label** (or right-click it). A tap on a row that folds still folds it, and a
   tap on a label opens the list of the same kind in the same namespace, filtered by that label (`-l key=value`).
+  Back on that list removes the filter and stays on the list; Back again returns to where you came from. The
+  filter's chip under the header removes the filter as well, also while a detail is open beside the list.
 - With a hardware keyboard, `d` describes the focused row.
 - Screen readers offer "Describe" with the field's name as an action of the row.
 

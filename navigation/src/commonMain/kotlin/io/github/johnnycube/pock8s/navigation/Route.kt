@@ -70,6 +70,12 @@ sealed interface Route {
         val filter: ListFilter? = null,
         val fieldSelector: String? = null,
         val ownerUid: String? = null,
+        /**
+         * A label selector the user filtered the list by with a tap on a label, `team=shop`. Unlike a [filter] that
+         * came with a drill (the pods of a Deployment are the list itself), it is a filter on the list: Back drops it
+         * first and stays on the list ([DrillStack.back]).
+         */
+        val labelFilter: String? = null,
     ) : ClusterRoute
 
     @Serializable
