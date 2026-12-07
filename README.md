@@ -66,7 +66,7 @@ Check out this repository and [kube-kmp](https://github.com/johnnycube/kube-kmp)
 side by side; the app builds the library from `../kube-kmp`. With JDK 27 and the Android SDK:
 
 ```
-./gradlew build                          tests, screenshot comparison, lint, debug and release APKs
+./gradlew build                          tests, screenshot comparison, lint, debug and unsigned release APKs
 ./gradlew :app-android:assembleDebug     debug APK with demo clusters
 ```
 

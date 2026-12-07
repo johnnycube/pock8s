@@ -29,26 +29,40 @@ the variables:
 | `POCK8S_RELEASE_KEYSTORE_PASSWORD` | not set; wins over the password file. Prefer the file: a value on the command line ends up in the shell history and the process list |
 | `POCK8S_RELEASE_KEY_ALIAS` | `pock8s` |
 
-What the build does with them (`ReleaseSigning` in `build-logic`, wired in `app-android/build.gradle.kts`):
+Only the task `releaseApk` signs, and only when the command line names it in full, as `releaseApk` or
+`:app-android:releaseApk`. Every other build (`./gradlew build`, `assemble`, `assembleRelease`, a sync of the IDE)
+packages an unsigned APK, `app-android-release-unsigned.apk`, and opens neither the keystore nor the password file,
+also on the machine that holds the key. A release-signed APK installs over the real app and keeps its vault, so a
+build of a working tree, an unreviewed branch included, must not leave one behind by accident. An abbreviated task
+name (`relApk`) counts as another build: it reads no key, and the build stops before its first task and says to use
+the full name. The key and the task go together the other way round too: a command that names `releaseApk` without
+running it, as `assembleRelease help --task releaseApk` does, reads the password file and then stops before its first
+task, so the settings above sign nothing but a build that runs `releaseApk`.
+
+What a build that names `releaseApk` does with the settings (`ReleaseSigning` in `build-logic`, wired in
+`app-android/build.gradle.kts`):
 
 - **Keystore found:** the release APK is signed with APK Signature Scheme v2 and v3. v1 (JAR signing) is off,
   because every Android version since 7 verifies v2 or v3 instead and minSdk is 30; v4 is off, it only serves
-  incremental installs from a computer.
-- **No keystore and no setting** (`ci.yml`, every contributor): `assembleRelease` and `./gradlew build` still work
-  and produce an unsigned APK, `app-android-release-unsigned.apk`. Only `releaseApk` refuses to run.
-- **A setting is present but cannot sign** (a missing keystore, no password, an empty password file): configuration
-  and every other task still work, but `packageRelease` fails in `checkReleaseSigning` with the reason. The build
-  never falls back to an unsigned APK when signing was asked for.
+  incremental installs from a computer. The whole command signs: in `./gradlew clean build
+  :app-android:releaseApk`, `build` packages that same signed APK.
+- **No keystore and no setting** (every contributor): the build stops before its first task, because `releaseApk`
+  needs the release key.
+- **A setting is present but cannot sign** (a missing keystore, no password, a password file that is empty or
+  cannot be read): `packageRelease` fails in `checkReleaseSigning` with the reason. The build never falls back to an
+  unsigned APK when signing was asked for.
 
 `releaseApk` copies the signed APK to `app-android/build/outputs/release/pock8s-<version>.apk` and writes
-`pock8s-<version>.apk.sha256` beside it.
+`pock8s-<version>.apk.sha256` beside it. The packaging step leaves the same signed APK in
+`app-android/build/outputs/apk/release/`, until the next build of the release variant replaces it with the unsigned
+one.
 
-The password is read at configuration time and handed to the Android Gradle plugin. It is never printed, never put
-into `BuildConfig` or resources, and `ReleaseSigning.Key.toString()` leaves it out. After a signed build of 0.1.0 it
-was found nowhere in `build/`, `.gradle/` or the build log. The configuration cache is off in this repository; if it
-is ever turned on, Gradle keeps the password in its encrypted cache under `.gradle/configuration-cache`. Keystores
-and password files are git-ignored (`*.jks`, `*.keystore`, `*.p12`, `*.pfx`, `*.password`) as a second line; they
-belong outside the repository anyway.
+A build that names `releaseApk` reads the password at configuration time and hands it to the Android Gradle plugin;
+no other build reads it. It is never printed, never put into `BuildConfig` or resources, and
+`ReleaseSigning.Key.toString()` leaves it out. After a signed build of 0.1.0 it was found nowhere in `build/`,
+`.gradle/` or the build log. The configuration cache is off in this repository; if it is ever turned on, Gradle keeps
+the password in its encrypted cache under `.gradle/configuration-cache`. Keystores and password files are git-ignored
+(`*.jks`, `*.keystore`, `*.p12`, `*.pfx`, `*.password`) as a second line; they belong outside the repository anyway.
 
 ### Backup
 
@@ -171,7 +185,8 @@ gh release create v0.1.0 --repo johnnycube/pock8s --title "pock8s 0.1.0" --verif
   --notes-file ../../../../docs/releases/v0.1.0.md pock8s-0.1.0.apk pock8s-0.1.0.apk.sha256
 ```
 
-The key comes from `~/keys/pock8s`; `releaseApk` fails if it is not there.
+The key comes from `~/keys/pock8s`; `releaseApk` fails if it is not there. Name the task in full, as above:
+`build` alone signs nothing, and an abbreviation of `releaseApk` is refused.
 
 ## Versions
 

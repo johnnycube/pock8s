@@ -11,10 +11,12 @@ plugins {
     alias(libs.plugins.metro)
 }
 
-// Release signing, see docs/RELEASING.md. The key is read from outside the repository (default ~/keys/pock8s); each
-// setting can be overridden by a Gradle property or an environment variable of the same name. Without a keystore, as in
-// CI, assembleRelease builds an unsigned APK and only releaseApk refuses to run.
+// Release signing, see docs/RELEASING.md. Only a build whose command line names releaseApk signs; every other one
+// (build, assembleRelease, an IDE sync) packages an unsigned release APK and reads neither the keystore nor its password,
+// also where the key exists. The key is read from outside the repository (default ~/keys/pock8s); each setting can be
+// overridden by a Gradle property or an environment variable of the same name.
 val releaseSigning = ReleaseSigning.resolve(
+    requested = ReleaseSigning.requested(gradle.startParameter.taskNames),
     setting = { name -> providers.gradleProperty(name).orElse(providers.environmentVariable(name)).orNull },
     userHome = File(System.getProperty("user.home")),
     baseDir = rootDir,
@@ -113,23 +115,31 @@ androidComponents {
             .configureEach { dependsOn(verify) }
     }
 
-    // Signing settings that are present but broken fail the release packaging with the reason instead of producing an
-    // unsigned APK; every other task, `./gradlew build` on a machine without settings included, is unaffected.
+    // When releaseApk was asked for, signing settings that are present but broken fail the release packaging with the
+    // reason instead of producing an unsigned APK. No other build looks at the settings, so none fails here.
     val signingProblem = (releaseSigning as? ReleaseSigning.Misconfigured)?.problem
     val checkSigning = tasks.register("checkReleaseSigning") {
         group = "verification"
-        description = "Fails if release signing is configured but cannot sign (docs/RELEASING.md)."
+        description = "Fails if releaseApk was asked for and the signing settings cannot sign (docs/RELEASING.md)."
         doLast { if (signingProblem != null) throw GradleException("$signingProblem See docs/RELEASING.md.") }
     }
     tasks.matching { it.name == "packageRelease" }.configureEach { dependsOn(checkSigning) }
 
+    // The key and the task go together: a build that runs releaseApk without the key (under an abbreviated name, or
+    // where there is none) or that read the key without running releaseApk stops before its first task
+    // (ReleaseSigning.refusal). The task cannot refuse by itself: without a signed APK its Sync has no source, and
+    // Gradle skips it as NO-SOURCE before any of its actions, successfully.
+    gradle.taskGraph.whenReady {
+        ReleaseSigning.refusal(releaseSigning, allTasks.map { it.path }, "${project.path}:${ReleaseSigning.SIGNING_TASK}")
+            ?.let { throw GradleException(it) }
+    }
+
     onVariants(selector().withBuildType("release")) { variant ->
         val apkName = "pock8s-${android.defaultConfig.versionName}.apk"
-        val unsignedReason = (releaseSigning as? ReleaseSigning.Unsigned)?.reason ?: signingProblem
         val outputDir = layout.buildDirectory.dir("outputs/release")
         // The file attached to the GitHub Release: app-android/build/outputs/release/pock8s-<version>.apk and its
         // SHA-256 in sha256sum format.
-        tasks.register<Sync>("releaseApk") {
+        tasks.register<Sync>(ReleaseSigning.SIGNING_TASK) {
             group = "build"
             description = "Copies the signed release APK to build/outputs/release/$apkName with its SHA-256."
             from(variant.artifacts.get(SingleArtifact.APK)) {
@@ -139,11 +149,6 @@ androidComponents {
                 rename { apkName }
             }
             into(outputDir)
-            doFirst {
-                if (unsignedReason != null) {
-                    throw GradleException("releaseApk needs the release key. $unsignedReason See docs/RELEASING.md.")
-                }
-            }
             doLast {
                 val apk = outputDir.get().file(apkName).asFile
                 val digest = MessageDigest.getInstance("SHA-256").digest(apk.readBytes()).joinToString("") { "%02x".format(it) }
