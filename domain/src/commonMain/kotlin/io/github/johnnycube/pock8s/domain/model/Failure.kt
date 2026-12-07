@@ -31,7 +31,7 @@ sealed interface KubeFailure {
      */
     data class LoginFailed(val stage: LoginStage, val providerError: String? = null) : KubeFailure
 
-    /** The vault key is gone, typically after biometric enrolment changed. Credentials must be imported again. */
+    /** The vault key is gone, typically because the screen lock was removed. Credentials must be imported again. */
     data object VaultKeyInvalidated : KubeFailure
 
     /**

@@ -18,6 +18,9 @@
 
 ## Fixed
 
+- **The guide and the lock screen no longer claim that a new fingerprint destroys the vault key.** They said that
+  changing your biometrics makes the stored credentials unreadable. It does not: the vault key belongs to your screen
+  lock. Removing the screen lock destroys it; adding or removing a fingerprint or face and changing your PIN keep it.
 - **The first OIDC login works on a phone.** The first login of a cluster failed with "Login rejected. The server
   cannot be reached" (or "did not answer in time" for a provider addressed by IP), although the identity provider
   had accepted it, while a second attempt worked. Android blocks the network of an app in the background a few seconds after the browser covers it,

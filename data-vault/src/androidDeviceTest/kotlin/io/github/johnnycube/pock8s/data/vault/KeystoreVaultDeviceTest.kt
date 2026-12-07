@@ -4,7 +4,6 @@ import android.content.Context
 import android.security.keystore.KeyInfo
 import android.security.keystore.KeyProperties
 import android.util.Log
-import androidx.biometric.BiometricManager
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.johnnycube.pock8s.domain.model.ClusterId
@@ -33,8 +32,8 @@ import kotlin.test.assertTrue
 
 /**
  * Backlog M2-1 on a device: the vault key is hardware backed and bound to user authentication, nothing decrypts
- * without a real authentication, and a removed screen lock invalidates the key. Uses its own aliases and files, so the
- * app's vault on the same device is untouched.
+ * without a real authentication, a changed PIN keeps the key and a removed screen lock invalidates it. Uses its own
+ * aliases and files, so the app's vault on the same device is untouched.
  */
 @RunWith(AndroidJUnit4::class)
 class KeystoreVaultDeviceTest {
@@ -104,10 +103,11 @@ class KeystoreVaultDeviceTest {
         assertTrue(info.isUserAuthenticationRequired)
         assertEquals(0, info.userAuthenticationValidityDurationSeconds, "authentication per use")
         assertEquals(KeyProperties.AUTH_BIOMETRIC_STRONG or KeyProperties.AUTH_DEVICE_CREDENTIAL, info.userAuthenticationType)
-        // The Keystore binds the key to biometric enrolment only when a strong biometric is enrolled; with only a PIN
-        // (as on a fresh emulator) the flag reads false, and removing the PIN is what invalidates the key (tested below).
-        val biometrics = BiometricManager.from(context).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG)
-        if (biometrics == BiometricManager.BIOMETRIC_SUCCESS) assertTrue(info.isInvalidatedByBiometricEnrollment)
+        // A key that also accepts the device credential is bound to the screen lock's secure user id, not to the
+        // enrolled biometrics (KeyStore2ParameterUtils.addSids, API 37), and the platform reports the flag for
+        // biometric-only keys alone (AndroidKeyStoreSecretKeyFactorySpi). So it reads false with or without a
+        // fingerprint: a new enrolment keeps this key, removing the screen lock invalidates it (tested below, M2-9).
+        assertFalse(info.isInvalidatedByBiometricEnrollment)
         DeviceKeys.assertMatchesHardware(level, info)
     }
 
@@ -136,6 +136,18 @@ class KeystoreVaultDeviceTest {
             Outcome.Failure(KubeFailure.VaultLocked),
             vault.put(VaultRef.forCluster(ClusterId("lab"), VaultRef.Purpose.TOKEN), VaultSecret.BearerToken(SecretValue("t"))),
         )
+    }
+
+    @Test
+    fun changingThePinKeepsTheVaultKey() {
+        // The vault key is bound to the screen lock's secure user id, which a credential change keeps (M2-9).
+        key.encryptCipher()
+        // Each change fails the test unless the device accepts the new PIN; a first change that failed needs no undo.
+        DeviceLock.changePin(DeviceLock.PIN, OTHER_PIN)
+        DeviceLock.changePin(OTHER_PIN, DeviceLock.PIN)
+        DeviceLock.ensureUnlocked()
+
+        key.decryptCipher(ByteArray(12))
     }
 
     @Test
@@ -170,5 +182,6 @@ class KeystoreVaultDeviceTest {
 
     private companion object {
         const val TAG = "pock8s-vault-test"
+        const val OTHER_PIN = "2222"
     }
 }

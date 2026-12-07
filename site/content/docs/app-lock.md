@@ -79,11 +79,14 @@ Immediately included; it counts from the end of the login. Turning the screen of
 pock8s at once. The login then waits: pock8s completes it, and stores the tokens, only after you unlock pock8s. If the
 5 minutes run out first, the login screen says "The app locked before the login finished. Log in again."
 
-## When your screen lock or biometrics change
+## When you remove the screen lock
 
-Android invalidates the vault key when you remove the screen lock or change the enrolled biometrics. pock8s then
-says that the stored credentials can no longer be decrypted and offers **Reset vault**. Your clusters stay; add their
-credentials again.
+The vault key belongs to your screen lock. Android destroys it when you remove the screen lock, and in rare cases
+when Android loses its stored keys. pock8s then says that the stored credentials can no longer be decrypted and
+offers **Reset vault**. Your clusters stay; add their credentials again.
+
+Changing your PIN, pattern or password keeps the key, and so does adding or removing a fingerprint or face. Adding a
+fingerprint needs your PIN, pattern or password, which unlock pock8s anyway.
 
 ## Overlays
 

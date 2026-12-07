@@ -62,8 +62,9 @@ interface WrappingKey {
 }
 
 /**
- * The key can never be used again: the screen lock was removed, biometrics were enrolled or removed, or the key is
- * gone. Whatever it wrapped is lost; the vault reports `VaultKeyInvalidated` and offers a reset.
+ * The key can never be used again: the screen lock was removed, or the key is gone (rare: the Keystore lost it). A
+ * new or removed fingerprint does not do this (see [KeystoreWrappingKey]). Whatever it wrapped is lost; the vault
+ * reports `VaultKeyInvalidated` and offers a reset.
  */
 class WrappingKeyInvalidatedException(message: String, cause: Throwable? = null) : GeneralSecurityException(message, cause)
 

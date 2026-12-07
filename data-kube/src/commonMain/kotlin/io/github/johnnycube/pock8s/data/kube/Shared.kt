@@ -34,8 +34,9 @@ internal class SharedFlows<K : Any, T>(private val scope: CoroutineScope) {
 
 /**
  * The session's client, opened on first use. Credentials are read from the vault only when the first request needs
- * them, so a failure to read them (a locked vault, a key invalidated by a new fingerprint) reaches the screen as a typed
- * state instead of a session that could not be created. A failed open is not remembered: the next use tries again.
+ * them, so a failure to read them (a locked vault, a key invalidated by a removed screen lock) reaches the screen as a
+ * typed state instead of a session that could not be created. A failed open is not remembered: the next use tries
+ * again.
  */
 internal class ClientHolder(private val open: suspend () -> KubeClient) {
     private val mutex = Mutex()

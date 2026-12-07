@@ -57,9 +57,10 @@ the lock screen.
 
 The vault key needs a screen lock (PIN, pattern or password). Set one in Android's settings, then open pock8s.
 
-## "Your screen lock or biometrics changed"
+## "The stored credentials can no longer be decrypted"
 
-Android invalidated the vault key. Tap **Reset vault** and add the credentials again; your clusters stay.
+Android no longer has the vault key, usually because the screen lock was removed. Tap **Reset vault** and add the
+credentials again; your clusters stay.
 
 ## A cluster from my kubeconfig was left out
 

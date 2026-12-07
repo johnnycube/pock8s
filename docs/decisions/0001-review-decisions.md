@@ -30,6 +30,13 @@ Inputs: the architecture and security reviews of 5 December 2026, of this reposi
   trusted. A kubeconfig CA replaces system roots for that cluster only. Owner.
 - **minSdk 30 (Android 11).** The vault key uses `AUTH_BIOMETRIC_STRONG | AUTH_DEVICE_CREDENTIAL` per use.
   Owner.
+- **The vault key stays bound to the screen lock, not to the biometrics** (added 7 December 2026). A key for
+  `AUTH_BIOMETRIC_STRONG | AUTH_DEVICE_CREDENTIAL` is bound to the secure user id of the screen lock alone: removing
+  the screen lock invalidates it, a new fingerprint or a changed PIN does not, and
+  `setInvalidatedByBiometricEnrollment` has no effect on it (API 37 source, `KeyStore2ParameterUtils.addSids`). A key
+  for biometrics alone is rejected: it loses the device credential as the way back in and destroys the vault with
+  every enrolment. Whoever can enrol a fingerprint knows the device credential anyway. A signal for a new
+  fingerprint (a canary key) is judged in the security review before 1.0 (BACKLOG M2-10). Owner.
 - TLS trust is a sealed type: `SystemRoots`, `CustomCa`, `Pinned`, `InsecureAcknowledged` (never built from
   an import). Trust on first use pins the CA SPKI SHA-256; a changed CA blocks the connection until the user
   confirms.
