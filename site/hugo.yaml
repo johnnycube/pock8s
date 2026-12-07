@@ -85,10 +85,10 @@ params:
   # The imprint page, one for the websites of pock8s and poctos. The footer links to it.
   imprintURL: "https://johanneskueber.com/imprint/"
 
-  version: "0.1.3"
+  version: "0.1.4"
 
-  # pock8s 0.1.3 is always dark (Pock8sApp.kt), so the home page shows the dark goldens on the light page too.
-  # Leave this out once the app follows the system's theme.
+  # The home page shows the app's dark goldens on the light page too, one look for all pictures. Since 0.1.4 the app
+  # follows the system's theme; leave this out to show the light goldens on the light page.
   screenshotTheme: dark
   repoURL: https://github.com/johnnycube/pock8s
 

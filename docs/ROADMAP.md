@@ -1,6 +1,6 @@
 # Roadmap to 1.0
 
-The order in which pock8s grows from the read-only browser of 0.1.3 into version 1.0. The versions are a sequence,
+The order in which pock8s grows from the read-only browser of 0.1.4 into version 1.0. The versions are a sequence,
 not dates: a version ships when its backlog rows pass their acceptance tests. `docs/spec.md` says what each feature
 is; the maintainer's task list holds the rows named here with their acceptance tests and status. Where this file and the spec
 disagree about when something ships, this file is right and the spec is corrected.
@@ -12,7 +12,7 @@ version. `docs/RELEASING.md` has the steps for the tag and the release.
 
 | Version | Theme | Backlog rows | What ships | Needs first |
 | --- | --- | --- | --- | --- |
-| 0.1 | Read-only browser | M0 to M3, M5-1 | Released; 0.1.3 is the current release. Import, vault and app lock, OIDC, the shell and the palette, every kind with detail, events and YAML, logs | |
+| 0.1 | Read-only browser | M0 to M3, M5-1 | Released; 0.1.4 is the current release. Import, vault and app lock, OIDC, the shell and the palette, every kind with detail, events and YAML, logs. 0.1.4 also ships most of 0.2: the RBAC states and My Access, Home across clusters without pinned objects, field descriptions and the lock timeout | |
 | 0.2 | Finish the browser | M4-3, M7-1, M3-5 (field descriptions from OpenAPI), M2-4 (app link, opt-in per cluster), M2-2 (configurable lock timeout) | RBAC states: forbidden kinds behind the counter row, forbidden actions disabled with the missing verb, My Access. The cross-cluster home with health and warnings. Field descriptions from OpenAPI in the detail. An app link as OIDC redirect, opt-in per cluster. A lock timeout to choose | kube-kmp: the app link redirect of the OIDC login needs a change in the library, which has the loopback receiver only |
 | 0.3 | Write safely | M4-4, M4-1, M4-2, M1-6 | The production profile: read-only by default, the write window, risk tiers. YAML edit with server-side dry run, diff, apply and the conflict view. The standard actions | kube-kmp: server-side apply and dry run (M1-6) |
 | 0.4 | Into the pod | M5-2, M5-3, M5-4 | The exec session, the terminal with its key row, port-forward in a foreground service with a notification | kube-kmp: exec and port-forward over WebSocket. The spikes M0-6 (terminal emulator core) and M0-7 (port-forward) |

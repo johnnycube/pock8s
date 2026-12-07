@@ -10,9 +10,9 @@
 A Kubernetes admin app for people who love k9s and want the same speed on a phone.
 Android first, then iOS, desktop and web. Kotlin Multiplatform, Compose Multiplatform.
 
-## Status: 0.1.3, a read-only browser
+## Status: 0.1.4, a read-only browser
 
-0.1.3 is the fourth release. It reads clusters and their logs; it never changes them. What changed is in `docs/releases/`.
+0.1.4 is the fifth release. It reads clusters and their logs; it never changes them. What changed is in `docs/releases/`.
 
 What it does:
 
@@ -23,16 +23,24 @@ What it does:
   and OIDC login with PKCE through a Custom Tab and a loopback redirect, with refresh.
 - **Vault and app lock:** credentials live in an AES-256-GCM vault whose Keystore key needs strong biometrics
   or the device credential. The local database is encrypted with SQLCipher. The app starts locked and locks
-  again after 60 seconds in the background, on screen off and on device lock.
+  again after a time in the background that you choose (immediately, 30 seconds, 60 seconds by default, or 5
+  minutes), on screen off and on device lock. Copied YAML and log lines leave the clipboard after 60 seconds and on
+  lock, or when you return to pock8s if it was in the background then.
+- **Home across clusters:** what needs attention in every cluster in one list, and one row per cluster with its
+  health, version, ready nodes and latency. A cluster that does not answer holds up no other.
 - **Adaptive shell:** a context dock on phones, a rail and breadcrumb on tablets and large windows; cluster,
   namespace and kind are two taps away.
 - **Command palette:** k9s-style commands such as `po`, `deploy kube-system` or a CRD short name, with completion
   of the namespace after the kind.
 - **Browse every kind,** CRDs included: live lists from the server's Table data with sort and filters, object
   detail with conditions, owners and containers, events per cluster, namespace and object, and a YAML viewer
-  with highlighting, folding and search. Secret values are masked.
+  with highlighting, folding and search. Secret values are masked. Every field of the detail opens its description
+  from the cluster's OpenAPI schema. A tapped label or a typed `-l` selector filters a list.
+- **RBAC shown, never hidden:** kinds you may not list behind a counter row, actions you may not run disabled with
+  the missing permission and a check to copy for your admin, and My Access, what you may do in a namespace.
 - **Logs** of a container, a pod or a whole workload, merged across its pods and followed live, with previous
   container logs, a filter and a JSON view of single lines.
+- **Settings:** the theme (follow the system, dark, light or true black) and the lock time.
 - **Secure by default:** no account, no analytics, no crash upload, no user-installed CAs, screenshots and screen
   recording blocked. Plain `http://` only for a homelab cluster you opt in at import, never for production and never
   with credentials.
