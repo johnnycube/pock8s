@@ -41,7 +41,7 @@ without a credential. kubelogin's `oidc-login` is the exception: pock8s runs tha
 When several contexts use the same OIDC login, the review offers **Use the same login as …**. One login then covers
 these clusters. You still allow each server before a token is sent to it.
 
-{{< screenshot src="feature-clusters/add-review/compact-light.png" alt="Review the kubeconfig: 4 of 6 contexts will be added, with what is added and dropped, and a context card with name, code and environment" caption="The import review" >}}
+{{< screenshot src="feature-clusters/add-review/compact-dark.png" alt="Review the kubeconfig: 4 of 6 contexts will be added, with what is added and dropped, and a context card with name, code and environment" caption="The import review" >}}
 
 ## Server trust and CA pinning
 

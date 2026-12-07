@@ -10,7 +10,13 @@
 #    @import, url(, <iframe>, <embed>, <object>) must point to this site. Every other absolute URL must be on our own
 #    host or match the allow-list below: plain links and identifiers that a browser never fetches by itself.
 #
-# Usage: ./check-offline.sh        (from any directory; needs hugo, grep with -P)
+# 4. Runs a11y-check.mjs on public/: every page loads and has text, contrast of every text, a visible focus outline
+#    on every tab stop forwards and backwards, no tab stop in a hidden or covered part, no sideways scrolling at
+#    320 px. It needs Node 22 or newer and Chromium and serves public/ on 127.0.0.1. Where one of them is missing,
+#    the step is skipped with a message and the result says so; with A11Y=require it fails instead.
+#
+# Usage: ./check-offline.sh                 (from any directory; needs hugo, grep with -P; node and chromium for step 4)
+#        A11Y=require ./check-offline.sh    before a merge: a pass then always includes the accessibility checks
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -31,10 +37,14 @@ ALLOW=(
   "openfontlicense.org"                         # SIL OFL text in fonts/*-OFL.txt
   "github.com/googlefonts/atkinson-hyperlegible-next"  # copyright line of the font licences
   "github.com/nextapps-de/flexsearch"           # licence header inside the vendored FlexSearch file
+  "www.apache.org/licenses/"                    # FlexSearch's licence text in licenses/flexsearch-Apache-2.0.txt
+  "johanneskueber.com/imprint/"                 # the imprint page, linked from the footer and the accessibility page
 )
 
-# Hugo skips a mount whose source is missing without a word, so check the sources from outside site/ first.
-for source in ../docs/releases ../branding/pock8s-mark.svg ../branding/png/favicon.ico ../branding/png/apple-touch-icon.png \
+# Hugo skips a mount whose source is missing without a word, so check the sources from outside site/ and the licence
+# texts first.
+for source in licenses/hextra-MIT.txt licenses/tailwindcss-MIT.txt licenses/heroicons-MIT.txt assets/vendor/flexsearch/LICENSE \
+  ../docs/releases ../branding/pock8s-mark.svg ../branding/png/favicon.ico ../branding/png/apple-touch-icon.png \
   ../branding/png/social-preview.png ../feature-resources/screenshots ../feature-detail/screenshots \
   ../feature-logs/screenshots ../feature-palette/screenshots ../feature-shell/screenshots ../feature-clusters/screenshots \
   ../feature-access/screenshots; do
@@ -43,6 +53,42 @@ for source in ../docs/releases ../branding/pock8s-mark.svg ../branding/png/favic
     exit 1
   fi
 done
+
+# The accent stands twice in assets/css/tokens.css, in each theme: as --poc-accent and as the hue and saturation of
+# Hextra's --primary-* values. They must agree. The lightness is chosen by hand (the comment there says how), and the
+# contrast check below measures what it gives.
+palette="$(awk '
+  function hex(c) { return index("0123456789abcdef", tolower(c)) - 1 }
+  function byte(s, i) { return (hex(substr(s, i, 1)) * 16 + hex(substr(s, i + 1, 1))) / 255 }
+  function abs(x) { return x < 0 ? -x : x }
+  /^:root/ { theme = "light" }
+  /^\.dark/ { theme = "dark" }
+  /--poc-accent:/ { match($0, /#[0-9a-fA-F]+/); accent[theme] = substr($0, RSTART + 1, RLENGTH - 1) }
+  /--primary-hue:/ { match($0, /[0-9.]+/); hue[theme] = substr($0, RSTART, RLENGTH) }
+  /--primary-saturation:/ { match($0, /[0-9.]+/); sat[theme] = substr($0, RSTART, RLENGTH) }
+  END {
+    for (t in accent) {
+      if (length(accent[t]) != 6 || hue[t] == "" || sat[t] == "") { print t ": --poc-accent or --primary-hue/saturation missing"; continue }
+      r = byte(accent[t], 1); g = byte(accent[t], 3); b = byte(accent[t], 5)
+      max = r; if (g > max) max = g; if (b > max) max = b
+      min = r; if (g < min) min = g; if (b < min) min = b
+      d = max - min; l = (max + min) / 2
+      s = d == 0 ? 0 : d / (1 - abs(2 * l - 1))
+      if (d == 0) h = 0
+      else if (max == r) h = 60 * ((g - b) / d)
+      else if (max == g) h = 60 * ((b - r) / d + 2)
+      else h = 60 * ((r - g) / d + 4)
+      if (h < 0) h += 360
+      if (abs(h - hue[t]) > 1 || abs(s * 100 - sat[t]) > 1)
+        printf "%s: --poc-accent #%s is hsl(%.0f %.0f%% %.0f%%), but --primary-hue is %s and --primary-saturation %s%%\n", t, accent[t], h, s * 100, l * 100, hue[t], sat[t]
+    }
+    if (length(accent) != 2) print "found --poc-accent in " length(accent) " themes, not in :root and .dark"
+  }' assets/css/tokens.css)"
+if [[ -n "$palette" ]]; then
+  sed 's/^/FAIL: /' <<<"$palette"
+  echo "FAIL: the accent in assets/css/tokens.css and its --primary-* values do not agree"
+  exit 1
+fi
 
 cache="$(mktemp -d)"
 log="$(mktemp)"
@@ -125,8 +171,28 @@ done < <(grep -oP 'https?://[^\s"'"'"'<>()\\`,;*]+' "${files[@]}" 2>/dev/null ||
 echo "== External references (allow-listed, none of them loaded by the page):"
 for url in "${!seen[@]}"; do printf '   %4d  %s\n' "${seen[$url]}" "$url"; done | sort -k2
 
+echo "== Accessibility: contrast, focus outline and reflow of the built pages (a11y-check.mjs)"
+a11y="checked"
+if ! node -e 0 >/dev/null 2>&1; then
+  if [[ "${A11Y:-}" == "require" ]]; then
+    echo "   FAIL: node does not run here; the checks need Node 22 or newer and Chromium (A11Y=require)"
+    fail=1
+  else
+    echo "   SKIPPED: node does not run here; the checks need Node 22 or newer and Chromium"
+  fi
+  a11y="NOT checked"
+else
+  status=0
+  node a11y-check.mjs public || status=$?
+  case $status in
+    0) ;;
+    77) a11y="NOT checked" ;;
+    *) fail=1 ;;
+  esac
+fi
+
 if [[ $fail -ne 0 ]]; then
   echo "== FAIL"
   exit 1
 fi
-echo "== PASS: built offline; nothing in public/ loads from a host other than $SITE_HOST"
+echo "== PASS: built offline; nothing in public/ loads from a host other than $SITE_HOST; accessibility $a11y"

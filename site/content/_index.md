@@ -1,93 +1,180 @@
 ---
 title: pock8s
-layout: hextra-home
 description: A Kubernetes admin app for Android with k9s-style navigation, OIDC login, every CRD and a strict security model. Read-only for now.
+
+# The home page is laid out by layouts/home.html from these values. Strings are inline Markdown; {version} becomes
+# params.version of hugo.yaml. Describe only what is built.
+
+statement: pock8s is a Kubernetes admin app for Android with k9s-style navigation.
+lead: >-
+  Version {version} is a read-only browser. It reads clusters and their logs and never changes them.
+
+hero:
+  shot: feature-resources/list-pods/compact
+  ratio: "400/620"
+  alt: >-
+    Pod list on a phone: eight pods, each with a status glyph and beside it the reason the server gives or the word
+    of the state, such as CrashLoopBackOff, Running, Suspended, Unknown, Restarting and ContainerCreating, with
+    restarts and age, a filter field and the chips Failing 1 and Warnings 2. One pod name contains two direction
+    marks, shown as their code points
+  caption: >-
+    Pods on a phone. Each of the six states has its own glyph; beside it stands the reason the server gives, or the
+    word of the state. One name hides direction marks, so the app shows them as `‹U+202E›` and `‹U+202C›`.
+
+facts:
+  - term: Runs on
+    value: Android 11 and newer, phones and tablets
+  - term: Needs
+    value: "A kubeconfig: a file, pasted text, a QR code, or one cluster typed by hand"
+  - term: Talks to
+    value: Only the clusters and identity providers you configure
+  - term: Get it from
+    value: GitHub Releases, or with Obtainium
+  - term: Licence
+    value: Apache License 2.0
+
+audience: >-
+  For admins and homelab operators who know `kubectl` and k9s and want that speed on a touch screen. Mobile Kubernetes
+  clients kept failing in four places: navigation, sign-in, custom resources and the security model. pock8s is built
+  around them.
+
+rows:
+  - state: works
+    name: Navigation
+    text: >-
+      A k9s-style command palette with completion: `deploy kube-system`, `po @homelab`, `po -l app=api`. On phones a
+      context dock holds cluster, namespace and kind; on tablets a rail and a breadcrumb. Any cluster, namespace or
+      kind is two taps away.
+    link: docs/navigate/
+    linkText: Navigate
+  - state: works
+    name: Sign-in
+    text: >-
+      OIDC with PKCE that works with your kubelogin `oidc-login` client, bearer tokens, and client certificates whose
+      private key becomes a non-exportable Keystore key. When a login expires, the login opens by itself.
+    link: docs/sign-in/
+    linkText: Sign in
+  - state: works
+    name: Every kind
+    text: >-
+      Every kind the server serves, unknown CRDs included. Lists come from the server's Table API, so CRD printer
+      columns appear as `kubectl get` shows them. No code per kind.
+    link: docs/browse/
+    linkText: Browse resources
+  - state: works
+    name: Detail, YAML and events
+    text: >-
+      Each object with its overview, its events and its YAML with line numbers and folding. Secret values are masked.
+    link: docs/browse/#detail
+    linkText: Object detail
+  - state: works
+    name: Logs
+    text: >-
+      Of one container, of all containers of a pod, or of all pods of a workload, merged and followed live.
+    link: docs/logs/
+    linkText: Logs
+  - state: notyet
+    name: Writes
+    text: No edit, apply, scale, restart or delete. Write actions are listed but disabled.
+    link: docs/roadmap/
+    linkText: Planned for 0.3
+  - state: notyet
+    name: Terminal and port-forward
+    text: No exec and no port-forward. Attach is not planned.
+    link: docs/roadmap/
+    linkText: Planned for 0.4
+  - state: notyet
+    name: Cloud logins
+    text: >-
+      No cloud logins (EKS, GKE, AKS) and no kubeconfig exec plugins other than kubelogin's `oidc-login`.
+    link: docs/roadmap/#not-planned-before-10
+    linkText: After 1.0
+  - state: notyet
+    name: Store listing
+    text: No Play Store or F-Droid listing. The APK is attached to each GitHub Release.
+    link: docs/roadmap/#where-to-get-it
+    linkText: F-Droid planned for 1.0
+
+screens:
+  intro: >-
+    The layout follows the window, not the device: two-line rows on a phone, the full table, a rail and a breadcrumb
+    on a tablet. The pictures come from the app's screenshot tests, with made-up clusters. They are dark on the
+    light page too, because version {version} is always dark.
+  tablet:
+    shot: feature-shell/shell-home/expanded
+    ratio: "1280/640"
+    alt: >-
+      Tablet layout: a rail on the left with the clusters PRD, STG and LAB and the kinds po, deploy, svc, wd and no,
+      a breadcrumb on top with cluster, namespace and kind, and the cluster table with environment, server and
+      access; the production cluster is read-only and marked with a striped band
+    caption: >-
+      Home on a tablet: the rail, the breadcrumb and the cluster table. The striped band marks a production cluster.
+      The clusters are test data, and so is "Writable" beside two of them: in version {version} every cluster you
+      add is "Read-only", no setting changes that, and nothing is written.
+  strip:
+    - shot: feature-detail/detail-deployment/compact
+      alt: Deployment detail with the tabs Overview, Events and YAML, disabled write actions, metadata and conditions
+      caption: Object detail
+    - shot: feature-palette/palette-namespaces/compact
+      ratio: "400/610"
+      crop: bottom
+      alt: >-
+        Command palette with the line deploy kub and the namespace suggestions kube-public, kube-node-lease and
+        kube-system
+      caption: The palette completes the namespace
+    - shot: feature-detail/detail-yaml/compact
+      alt: YAML viewer with line numbers, folding and a masked annotation
+      caption: YAML viewer
+    - shot: feature-logs/logs-workload/compact
+      alt: Logs of a deployment merged across its pods, each line tagged with its source
+      caption: Logs of a whole workload
+    - shot: feature-logs/logs-line-sheet/compact
+      alt: Sheet of one log line with its source, its time, the raw line and the line formatted as JSON
+      caption: One log line as JSON
+
+security:
+  - term: Credentials
+    text: >-
+      Only in a vault encrypted with AES-256-GCM. Its key sits in the Android Keystore and opens after strong
+      biometrics or the device credential. The database is encrypted with SQLCipher and holds no credentials.
+  - term: App lock
+    text: >-
+      pock8s starts locked and locks again after 60 seconds in the background, when the screen turns off and when the
+      device locks. Locking ends every cluster session and cancels its running requests.
+  - term: Server trust
+    text: >-
+      For a cluster that verifies TLS, the CA is pinned on first use, before any credential is sent. CAs installed
+      by you or a device administrator are never trusted.
+  - term: Production
+    text: >-
+      A production cluster always verifies TLS and is read-only. In version {version} every cluster is read-only:
+      each one you add starts so, no screen changes that, and the app has no write actions.
+  - term: On the screen
+    text: >-
+      Every window sets `FLAG_SECURE`: screenshots, screen recording and the preview in the recent apps are blocked.
+  - term: No backend
+    text: No account, no analytics, no crash upload, no relay server.
+
+install:
+  needs: >-
+    pock8s needs Android 11 or newer, a screen lock, and a Keystore in secure hardware. It is not in the Play Store or
+    on F-Droid: each release is one signed APK.
+  steps:
+    - title: Download the APK
+      text: >-
+        Get `pock8s-{version}.apk` from [GitHub Releases](https://github.com/johnnycube/pock8s/releases), or add the
+        source URL `https://github.com/johnnycube/pock8s` to [Obtainium](https://github.com/ImranR98/Obtainium),
+        which keeps the app up to date.
+    - title: Check the signature
+      text: >-
+        Every release is signed with the same key. Run `apksigner verify --print-certs pock8s-{version}.apk`; the
+        line with `certificate SHA-256 digest:` must show this fingerprint.
+      fingerprint: true
+      after: An APK signed with another key is not from this project. Do not install it.
+    - title: Open it and add a cluster
+      text: >-
+        pock8s starts locked: unlock it with your fingerprint, with face unlock where the phone rates it as strong,
+        or with the device credential. Then
+        [add a cluster](/docs/add-cluster/).
+  note: While the repository is private, Obtainium needs a GitHub token that can read it.
 ---
-
-{{< hextra/hero-badge link="/releases/v0.1.3/" >}}
-  Version {{< version >}}: read the release notes
-{{< /hextra/hero-badge >}}
-
-<div class="hx:mt-6 hx:mb-6">
-{{< hextra/hero-headline >}}
-  Your clusters on your phone,&nbsp;<br class="hx:sm:block hx:hidden" />at k9s speed
-{{< /hextra/hero-headline >}}
-</div>
-
-<div class="hx:mb-8">
-{{< hextra/hero-subtitle >}}
-  pock8s is an open source Kubernetes admin app for Android.&nbsp;<br class="hx:sm:block hx:hidden" />Two taps to any cluster, namespace or kind, every CRD included.
-{{< /hextra/hero-subtitle >}}
-</div>
-
-<div class="hx:mb-4 hx:flex hx:flex-wrap hx:gap-3">
-{{< hextra/hero-button text="Get it on GitHub Releases" link="https://github.com/johnnycube/pock8s/releases/latest" >}}
-{{< hextra/hero-button text="Install with Obtainium" link="/docs/install/#obtainium" style="background: transparent; color: inherit; border: 1px solid currentColor;" >}}
-</div>
-
-<p class="pock8s-status">
-  <strong>Status:</strong> pock8s {{< version >}} is a read-only browser. It reads clusters and their logs and never
-  changes them. It runs on Android 11 and newer only; there is no iOS, desktop or web app yet.
-  <a class="hx:underline" href="/docs/">Read the guide</a>.
-</p>
-
-<div class="hx:mt-12 hx:mb-4">
-<h2 class="hx:text-2xl hx:font-semibold">Why pock8s</h2>
-<p class="hx:mt-2 hx:text-gray-600 hx:dark:text-gray-400">Mobile Kubernetes clients kept failing in four places. pock8s is built around them.</p>
-</div>
-
-{{< hextra/feature-grid cols="2" >}}
-  {{< hextra/feature-card
-    title="Navigation"
-    icon="terminal"
-    link="/docs/navigate/"
-    subtitle="A k9s-style command palette with completion: `deploy kube-system`, `po @homelab`, `po -l app=api`. On phones a context dock holds cluster, namespace and kind; on tablets a rail and a breadcrumb. Any cluster, namespace or kind is two taps away."
-  >}}
-  {{< hextra/feature-card
-    title="Auth"
-    icon="key"
-    link="/docs/sign-in/"
-    subtitle="OIDC with PKCE that works with your kubelogin `oidc-login` client, bearer tokens, and client certificates whose private key becomes a non-exportable Keystore key. When a login expires, the login opens by itself."
-  >}}
-  {{< hextra/feature-card
-    title="Custom CRDs"
-    icon="puzzle"
-    link="/docs/browse/"
-    subtitle="Every kind the server serves, unknown CRDs included. Lists come from the server's Table API, so CRD printer columns appear as `kubectl get` shows them. No per-kind code."
-  >}}
-  {{< hextra/feature-card
-    title="Security model"
-    icon="shield-check"
-    link="/security/"
-    subtitle="Credentials in a vault behind strong biometrics or the device credential, a SQLCipher database, an app lock, the CA pinned on first use, production clusters read-only, screenshots blocked. No account, no analytics, no crash upload."
-  >}}
-{{< /hextra/feature-grid >}}
-
-<div class="hx:mt-12 hx:mb-2">
-<h2 class="hx:text-2xl hx:font-semibold">Screenshots</h2>
-<p class="hx:mt-2 hx:text-gray-600 hx:dark:text-gray-400">From the app's screenshot tests, with made-up clusters. Scroll sideways for more.</p>
-</div>
-
-{{< screenshot-strip >}}
-{{< screenshot src="feature-resources/list-pods/compact-dark.png" alt="Pod list on a phone with a status glyph and word per row, restarts, age, a filter field and the Failing and Warnings chips" caption="Live pod list" >}}
-{{< screenshot src="feature-palette/palette-namespaces/compact-dark.png" alt="Command palette with the line deploy kub and namespace suggestions kube-public, kube-node-lease and kube-system" caption="Palette completes the namespace" >}}
-{{< screenshot src="feature-detail/detail-deployment/compact-dark.png" alt="Deployment detail with Overview, Events and YAML tabs, disabled write actions and conditions" caption="Object detail" >}}
-{{< screenshot src="feature-detail/detail-yaml/compact-light.png" alt="YAML viewer in the light theme with line numbers, folding and a masked annotation" caption="YAML viewer, light theme" >}}
-{{< screenshot src="feature-logs/logs-workload/compact-dark.png" alt="Logs of a deployment merged across pods, each line tagged with its source" caption="Logs of a whole workload" >}}
-{{< screenshot src="feature-logs/logs-line-sheet/compact-light.png" alt="Log line sheet with source, time, the raw line and the JSON formatted" caption="One log line as JSON" >}}
-{{< screenshot src="feature-shell/shell-home/expanded-dark.png" alt="Tablet layout with a rail of clusters and kinds on the left, a breadcrumb on top and the cluster list" caption="Tablet: rail and breadcrumb" >}}
-{{< screenshot src="feature-resources/list-pods/expanded-light.png" alt="Pod table on a tablet in the light theme with Status, Name, Ready, Restarts, Age and Node columns" caption="Tablet: the full table, light theme" >}}
-{{< /screenshot-strip >}}
-
-<div class="hx:mt-12 hx:mb-2">
-<h2 class="hx:text-2xl hx:font-semibold">Not yet</h2>
-</div>
-
-<div class="pock8s-list hx:max-w-3xl hx:text-gray-700 hx:dark:text-gray-300">
-
-- No writes of any kind: no edit, apply, scale, restart or delete.
-- No exec, attach or port-forward.
-- No cloud logins (EKS, GKE, AKS) and no kubeconfig exec plugins other than kubelogin's `oidc-login`.
-- No Play Store or F-Droid listing. The APK is attached to each GitHub Release.
-
-</div>

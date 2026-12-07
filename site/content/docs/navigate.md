@@ -103,7 +103,7 @@ Every suggestion row reacts the same way:
 Example: type `dep`, long-press **deployments** (or press Tab), type `kub`, tap **kube-system**. Deployments in
 `kube-system` open. Enter on `deploy kub` does the same: the best match is the top hit.
 
-{{< screenshot src="feature-palette/palette-namespaces/compact-light.png" alt="Palette with the line deploy kub, ghost text e-system, and namespace suggestions with an insert arrow on each row" caption="Namespace completion with ghost text" >}}
+{{< screenshot src="feature-palette/palette-namespaces/compact-dark.png" alt="Palette with the line deploy kub, ghost text e-system, and namespace suggestions with an insert arrow on each row" caption="Namespace completion with ghost text" >}}
 
 ## Keyboard
 

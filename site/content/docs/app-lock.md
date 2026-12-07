@@ -16,7 +16,8 @@ pock8s keeps every credential in a vault and locks itself whenever you might not
 
 ## When the app locks
 
-pock8s starts locked and asks for your fingerprint, face or device credential. It locks again:
+pock8s starts locked and asks for your fingerprint, for face unlock where the phone rates it as strong (Android's
+class 3), or for the device credential. It locks again:
 
 - after 60 seconds in the background,
 - at once when the screen turns off,
@@ -26,8 +27,13 @@ The lock screen shows nothing about your clusters.
 
 ## What a lock does
 
-Locking closes every cluster connection, closes the vault and clears the clipboard. After you unlock, the
-screens you had open come back by themselves; you do not need to retry.
+Locking ends every cluster session and closes the vault. Running requests, watches and log streams are cancelled,
+and no session opens again until you unlock. A connection that is idle at that moment is not closed by the lock: it
+stays in the connection pool until it times out, after five minutes at most. After you unlock, the screens you had
+open come back by themselves; you do not need to retry.
+
+In version {{< version >}} a lock does not clear the clipboard. What you copy in pock8s, such as a name, a command or
+a log line, stays on the clipboard after the lock.
 
 ## Logins and the lock
 
