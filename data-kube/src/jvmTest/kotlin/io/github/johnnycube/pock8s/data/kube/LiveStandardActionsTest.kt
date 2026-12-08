@@ -78,6 +78,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.last
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -167,11 +168,30 @@ class LiveStandardActionsTest {
             } finally {
                 try {
                     admin.delete(NAMESPACES.obj(namespace))
+                    awaitGone(admin)
                 } catch (_: KubeException.Api) {
                     // Already gone.
                 }
                 admin.close()
                 engines.close()
+            }
+        }
+    }
+
+    /**
+     * Waits until the namespace is gone, not only terminating: every test makes it again, and a write into a namespace
+     * that is being deleted is refused with 403 ("unable to create new content ... because it is being terminated").
+     */
+    private suspend fun awaitGone(admin: KubeClient) {
+        withTimeoutOrNull(2.minutes) {
+            while (true) {
+                try {
+                    admin.get(NAMESPACES.obj(namespace))
+                } catch (e: KubeException.Api) {
+                    if (e.isNotFound) return@withTimeoutOrNull
+                    throw e
+                }
+                delay(500)
             }
         }
     }
