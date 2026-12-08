@@ -10,9 +10,9 @@
 A Kubernetes admin app for people who love k9s and want the same speed on a phone.
 Android first, then iOS, desktop and web. Kotlin Multiplatform, Compose Multiplatform.
 
-## Status: 0.1.4, a read-only browser
+## Status: 0.1.5, a read-only browser
 
-0.1.4 is the fifth release. It reads clusters and their logs; it never changes them. What changed is in `docs/releases/`.
+0.1.5 is the sixth release. It reads clusters and their logs; it never changes them. What changed is in `docs/releases/`.
 
 What it does:
 

@@ -154,7 +154,8 @@ private repositories need a paid GitHub plan).
    because Obtainium skips prereleases by default, and with the APK as the only `.apk` asset.
 
 5. **Check the published release:** download the APK and run the commands of "Verify" below. Optionally publish a
-   release of the library too: `gh release create v0.1.0 --repo johnnycube/kube-kmp --notes "Built into pock8s 0.1.0."`
+   release of the library too, for the kube-kmp tag in `.github/kube-kmp-ref` if step 2 made a new one. For pock8s
+   0.1.5: `gh release create v0.2.0 --repo johnnycube/kube-kmp --notes "Built into pock8s 0.1.5."`
 
 A run that failed for a reason outside the code (a missing secret, a network error) can be repeated with
 `gh workflow run release.yml -f tag=v0.1.0`, as long as no release exists for the tag. A fix in the code needs a new
