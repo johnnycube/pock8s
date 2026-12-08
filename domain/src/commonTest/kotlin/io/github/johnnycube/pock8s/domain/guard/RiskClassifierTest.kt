@@ -64,6 +64,17 @@ class RiskClassifierTest {
         assertEquals(RiskTier.T3_DESTRUCTIVE_WIDE, tier(request(ActionVerb.DRAIN, GroupKind("", "Node"), null)))
     }
 
+    /** A shell can change anything in the container: the highest tier on production, a reversible write elsewhere (M5-3). */
+    @Test
+    fun execIsTheHighestTierOnProduction() {
+        assertEquals(RiskTier.T3_DESTRUCTIVE_WIDE, tier(request(ActionVerb.EXEC, GroupKind.POD), production = true))
+        assertEquals(RiskTier.T1_REVERSIBLE, tier(request(ActionVerb.EXEC, GroupKind.POD)))
+        val relaxed = RiskClassifier.classify(request(ActionVerb.EXEC, GroupKind.POD), production = true, execCountsAsWrite = false)
+        assertEquals(RiskTier.T0_READ, relaxed)
+        // Port-forward keeps its tier; it is built with M5-4.
+        assertEquals(RiskTier.T1_REVERSIBLE, tier(request(ActionVerb.PORT_FORWARD, GroupKind.POD), production = true))
+    }
+
     @Test
     fun scaleToZeroOnProductionIsDestructive() {
         assertEquals(RiskTier.T1_REVERSIBLE, tier(request(ActionVerb.SCALE, replicas = 0)))

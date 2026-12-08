@@ -1,6 +1,7 @@
 package io.github.johnnycube.pock8s.domain.guard
 
 import io.github.johnnycube.pock8s.domain.model.ClusterId
+import io.github.johnnycube.pock8s.domain.model.ExecCloseReason
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlin.time.ComparableTimeMark
 
@@ -40,6 +41,15 @@ class WriteTicket internal constructor(
         if (expiresAt.hasPassedNow()) return null
         if (!window.allows(cluster, lockEpoch, windowSession)) return null
         return request
+    }
+
+    /**
+     * Suspends while this ticket's lock epoch and window still hold, also after it was claimed, and says why they ended.
+     * An exec session is a write that lasts: it ends when the ticket it was opened with would no longer be good.
+     */
+    internal suspend fun awaitLapse(): ExecCloseReason = when (window.awaitLapse(cluster, lockEpoch, windowSession)) {
+        WriteWindow.Lapse.LOCKED -> ExecCloseReason.LOCKED
+        WriteWindow.Lapse.WINDOW_CLOSED -> ExecCloseReason.WINDOW_CLOSED
     }
 
     override fun toString(): String = "WriteTicket(${request.verb} ${request.target} on ${cluster.value}${if (dryRun) ", dry run" else ""})"

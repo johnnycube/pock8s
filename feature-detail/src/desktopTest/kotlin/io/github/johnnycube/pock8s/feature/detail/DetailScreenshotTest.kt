@@ -38,6 +38,16 @@ class DetailScreenshotTest {
         DetailFixtures.Screen(DetailFixtures.logsDenied(), it.size)
     }
 
+    @Test
+    fun shellDenied() = ScreenshotMatrix.capture("detail-shell-denied", sizes = listOf(ScreenshotSize.COMPACT)) {
+        DetailFixtures.Screen(DetailFixtures.shellDenied(), it.size)
+    }
+
+    @Test
+    fun shellDeniedContainers() = ScreenshotMatrix.capture("detail-shell-denied-containers", sizes = listOf(ScreenshotSize.COMPACT)) {
+        DetailFixtures.Screen(DetailFixtures.shellDenied(DetailTab.CONTAINERS), it.size)
+    }
+
     /**
      * Backlog M4-3, "three test roles render as specified": a deployment for cluster-admin, a namespace viewer and the
      * narrow role, which scales but may not restart, edit, delete or read the log.

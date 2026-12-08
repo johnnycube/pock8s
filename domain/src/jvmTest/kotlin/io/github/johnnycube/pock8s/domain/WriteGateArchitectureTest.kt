@@ -80,6 +80,26 @@ class WriteGateArchitectureTest {
         assertEquals(setOf("port/WritePort.kt", "port/Sessions.kt"), filesMatching(Regex("""\bWritePort\b""")))
     }
 
+    /**
+     * `exec` is the session's exec port, which opens a shell with a ticket: only `OpenExecSession` touches it, and only it
+     * hands the gate a sender of its own, which is what gets a granted ticket (M5-3).
+     */
+    @Test
+    fun onlyTheExecUseCaseReachesTheExecPort() {
+        assertEquals(setOf(EXEC_USE_CASE), filesMatching(EXEC))
+        assertEquals(setOf("port/ExecPort.kt", "port/Sessions.kt"), filesMatching(Regex("""\bExecPort\b""")))
+        assertEquals(setOf("usecase/write/WriteGate.kt", EXEC_USE_CASE), filesMatching(Regex("""\bWriteSender\b""")))
+    }
+
+    @Test
+    fun everyFunctionOfTheExecPortTakesATicket() {
+        val port = sources["port/ExecPort.kt"] ?: fail("port/ExecPort.kt is gone")
+        val execPort = port.substringAfter("interface ExecPort")
+        val functions = Regex("""fun\s+\w+\(([^)]*)\)""").findAll(execPort).map { it.groupValues[1] }.toList()
+        assertTrue(functions.isNotEmpty())
+        functions.forEach { parameters -> assertTrue("WriteTicket" in parameters, "ExecPort function without a ticket: ($parameters)") }
+    }
+
     /** An alias would rename a ticket, a permit or the port, and the rules above match names. The domain has none. */
     @Test
     fun theDomainRenamesNothing() {
@@ -111,6 +131,11 @@ class WriteGateArchitectureTest {
             WRITES to "suspend fun a(session: ClusterSession) = \"\${session.writes.send(ticket)}\"",
             WRITES to "fun a(session: ClusterSession) = with(session) { \"\$writes\" }",
             WRITES to "fun a(session: ClusterSession) = session.`writes`",
+            EXEC to "suspend fun a(session: ClusterSession) = session.run { exec.open(ticket, size, scope) }",
+            EXEC to "suspend fun a(session: ClusterSession) = \"\${session.exec.open(ticket, size, scope)}\"",
+            EXEC to "fun a(session: ClusterSession) = with(session) { \"\$exec\" }",
+            EXEC to "fun a(session: ClusterSession) = session.`exec`",
+            EXEC to "fun a(session: ClusterSession) = session::exec",
             ALIAS to "import io.github.johnnycube.pock8s.domain.guard.WriteTicket as Pass",
             ALIAS to "typealias Pass = io.github.johnnycube.pock8s.domain.guard.WriteTicket",
             CONFIRMATION_MADE to "fun a() = \"\${confirm(Confirmation.Sheet(held = true))}\"",
@@ -452,6 +477,11 @@ class WriteGateArchitectureTest {
 
         /** `writes` is the session's write port; its declaration (`val writes`) does not count. */
         val WRITES = Regex("""(?<!val )\bwrites\b""")
+
+        /** `exec` is the session's exec port; its declaration (`val exec`) does not count. */
+        val EXEC = Regex("""(?<!val )\bexec\b""")
+
+        const val EXEC_USE_CASE = "usecase/exec/OpenExecSession.kt"
 
         /**
          * A window holder that calls or references `open` in any form: on a receiver, an alias, or none, as inside

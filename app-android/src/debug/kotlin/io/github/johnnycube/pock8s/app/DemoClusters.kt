@@ -32,6 +32,7 @@ import io.github.johnnycube.pock8s.domain.status.HealthRules
 import io.github.johnnycube.pock8s.domain.testing.AccessRole
 import io.github.johnnycube.pock8s.domain.testing.AccessRoles
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterSession
+import io.github.johnnycube.pock8s.domain.testing.FakeShell
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.Observed
 import io.github.johnnycube.pock8s.domain.testing.SchemaFixtures
@@ -106,14 +107,16 @@ object DemoClusters {
 
     /**
      * A fresh fake session for a demo cluster: the fixture catalog, namespaces, and in each namespace the deployments,
-     * pods, details, YAML and events of [DemoNamespace], the logs of [DemoLogs], and the field descriptions of
-     * [SchemaFixtures], which a real server's schemas hold word for word. It answers the access reviews as
-     * the cluster's role of [roles], and what that role may not list answers 403, as a server would.
+     * pods, details, YAML and events of [DemoNamespace], the logs of [DemoLogs], the scripted shell of [FakeShell], and
+     * the field descriptions of [SchemaFixtures], which a real server's schemas hold word for word. It answers the
+     * access reviews as the cluster's role of [roles], and what that role may not list answers 403, as a server would.
      */
     fun session(id: ClusterId): FakeClusterSession = FakeClusterSession(id).apply {
         val role = roles[id] ?: AccessRoles.clusterAdmin
         discovery.ready(Fixtures.catalog)
         logs.script = DemoLogs::script
+        // A scripted shell, so the terminal and its key row can be tried without a cluster; it runs nothing.
+        exec.shell = { FakeShell(it) }
         SchemaFixtures.describe(schema)
         actAs(role, *namespaces.toTypedArray())
         resources.table(GroupKind.NAMESPACE, NamespaceScope.ClusterWide).value =

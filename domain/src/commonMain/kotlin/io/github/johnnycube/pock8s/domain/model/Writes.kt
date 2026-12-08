@@ -12,8 +12,11 @@ sealed interface WriteResult {
      */
     data class Accepted(val pending: Boolean = false) : WriteResult
 
-    /** Not applied: the request did not go out, or the server refused it. */
-    data class Failed(val failure: KubeFailure) : WriteResult
+    /**
+     * Not applied: the request did not go out, or the server refused it. [detail] names the failure for the action log
+     * when [failure] cannot, as a fixed word: an exec into a container that does not run is `CONTAINER_NOT_RUNNING`.
+     */
+    data class Failed(val failure: KubeFailure, val detail: String? = null) : WriteResult
 
     /**
      * The request went out, or may have, and no answer came back: the server may have applied it or not. Neither a
@@ -25,7 +28,7 @@ sealed interface WriteResult {
     /** The ticket was used before or ran out. Nothing was sent. */
     data object TicketRefused : WriteResult
 
-    /** The port cannot send this verb, for example exec, which is a session and not a request. Nothing was sent. */
+    /** The port cannot send this verb, for example exec on the write port: it is a session and has its own. Nothing was sent. */
     data class Unsupported(val verb: ActionVerb) : WriteResult
 }
 

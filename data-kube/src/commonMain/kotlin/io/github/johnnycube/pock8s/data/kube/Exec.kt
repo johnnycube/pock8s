@@ -1,0 +1,214 @@
+package io.github.johnnycube.pock8s.data.kube
+
+import io.github.johnnycube.kubekmp.client.KubeClient
+import io.github.johnnycube.kubekmp.core.GroupVersionResource
+import io.github.johnnycube.kubekmp.core.KubeException
+import io.github.johnnycube.kubekmp.core.ResourceRef
+import io.github.johnnycube.kubekmp.stream.ExecFailureReason
+import io.github.johnnycube.kubekmp.stream.ExecOptions
+import io.github.johnnycube.kubekmp.stream.ExecSession
+import io.github.johnnycube.kubekmp.stream.execFailureReason
+import io.github.johnnycube.pock8s.domain.guard.WriteTicket
+import io.github.johnnycube.pock8s.domain.model.ClusterId
+import io.github.johnnycube.pock8s.domain.model.ExecCloseReason
+import io.github.johnnycube.pock8s.domain.model.ExecConnection
+import io.github.johnnycube.pock8s.domain.model.ExecEnd
+import io.github.johnnycube.pock8s.domain.model.ExecFailure
+import io.github.johnnycube.pock8s.domain.model.ExecOpening
+import io.github.johnnycube.pock8s.domain.model.ExecRequests
+import io.github.johnnycube.pock8s.domain.model.ExecSpec
+import io.github.johnnycube.pock8s.domain.model.ExecTarget
+import io.github.johnnycube.pock8s.domain.model.KubeFailure
+import io.github.johnnycube.pock8s.domain.model.Outcome
+import io.github.johnnycube.pock8s.domain.model.TerminalSize
+import io.github.johnnycube.pock8s.domain.port.ExecPort
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.concurrent.Volatile
+import kotlin.time.Duration.Companion.seconds
+import io.github.johnnycube.kubekmp.stream.TerminalSize as KubeTerminalSize
+
+/**
+ * The only place in the app that opens an exec (`WritesArchitectureTest`). It opens what a [WriteTicket] carries and
+ * nothing else: the ticket is claimed first, so a used, expired or outdated one (the app locked, the window closed)
+ * opens nothing, and one for another cluster opens nothing either. The container and the command come from the
+ * claimed request ([ExecRequests.spec]), never from the caller.
+ *
+ * The session runs in the caller's scope, with a terminal (stdin, tty, the first size with the request), and ends with
+ * that scope, with [ExecConnection.close], when the shell exits or fails, and when the cluster's session closes. Output
+ * bytes are handed on and never logged, kept or put into a failure.
+ */
+internal class KubeExecPort(
+    private val cluster: ClusterId,
+    private val holder: ClientHolder,
+    private val auth: AuthContext,
+) : ExecPort {
+    override suspend fun open(ticket: WriteTicket, size: TerminalSize, scope: CoroutineScope): ExecOpening {
+        val request = ticket.claim() ?: return ExecOpening.TicketRefused
+        // Claimed first, so a ticket that reached the wrong session is spent and cannot be tried on the right one later.
+        if (ticket.cluster != cluster) return ExecOpening.TicketRefused
+        val spec = ExecRequests.spec(request) ?: return ExecOpening.Failed(ExecFailure.Unsupported)
+        val target = ExecRequests.target(request) ?: return ExecOpening.Failed(ExecFailure.Unsupported)
+        val subject = RequestSubject("create", "", "pods", target.pod.namespace, target.pod.name, ExecRequests.SUBRESOURCE, target.pod)
+        val client = when (val opened = withTimeoutOrNull(PREPARE_WAIT) { outcomeOf(subject, auth) { holder.get() } }) {
+            null -> return ExecOpening.Failed(ExecFailure.Kube(KubeFailure.Timeout))
+            is Outcome.Failure -> return ExecOpening.Failed(ExecFailure.Kube(opened.failure))
+            is Outcome.Success -> opened.value
+        }
+        // A screen that left before this point gets nothing started, and the log says failed: nothing went out.
+        if (!scope.isActive) return ExecOpening.Failed(ExecFailure.Kube(KubeFailure.SessionClosed))
+        val connection = KubeExecConnection(subject, auth)
+        val job = scope.launch { connection.run(client, target, spec, size, holder) }
+        connection.job = job
+        // The scope may end before the session's coroutine starts or before the server answers; the answer comes anyway.
+        job.invokeOnCompletion { connection.finish(ExecEnd.Closed(ExecCloseReason.USER)) }
+        return try {
+            connection.opened.await()
+        } catch (cancelled: CancellationException) {
+            // The caller gave up before the server answered (the gate's bound, a closed scope): nothing may keep running.
+            connection.close()
+            throw cancelled
+        }
+    }
+
+    private class KubeExecConnection(private val subject: RequestSubject, private val auth: AuthContext) : ExecConnection {
+        /** The port's answer: opened, failed, or interrupted after the upgrade request went out. */
+        val opened = CompletableDeferred<ExecOpening>()
+
+        /** The upgrade request was handed to the client; from here on, an end without an answer may have opened a shell. */
+        @Volatile
+        private var upgradeSent = false
+        private val end = CompletableDeferred<ExecEnd>()
+        private val out = Channel<ByteArray>(OUTPUT_PIECES)
+
+        @Volatile
+        private var session: ExecSession? = null
+
+        @Volatile
+        var job: Job? = null
+
+        override val output: Flow<ByteArray> = out.receiveAsFlow()
+
+        override suspend fun write(bytes: ByteArray) {
+            val open = session ?: return
+            if (end.isCompleted) return
+            quietly { open.write(bytes) }
+        }
+
+        override suspend fun resize(size: TerminalSize) {
+            val open = session ?: return
+            if (end.isCompleted) return
+            quietly { open.resize(KubeTerminalSize(size.columns, size.rows)) }
+        }
+
+        override suspend fun awaitEnd(): ExecEnd = end.await()
+
+        override fun close() {
+            finish(ExecEnd.Closed(ExecCloseReason.USER))
+        }
+
+        suspend fun run(client: KubeClient, target: ExecTarget, spec: ExecSpec, size: TerminalSize, holder: ClientHolder) {
+            try {
+                coroutineScope {
+                    val sessionClosed = launch {
+                        holder.closed.first { it }
+                        finish(ExecEnd.Closed(ExecCloseReason.SESSION_CLOSED))
+                    }
+                    try {
+                        upgradeSent = true
+                        val exit = client.exec(PODS.obj(target.pod.name, target.pod.namespace), options(spec, size)) { open ->
+                            session = open
+                            opened.complete(ExecOpening.Opened(this@KubeExecConnection))
+                            coroutineScope {
+                                val pump = launch { open.output.collect { piece -> out.send(piece.data) } }
+                                val exit = open.awaitExit()
+                                // The output completes when the session ends: the last bytes before the exit still arrive.
+                                pump.join()
+                                exit
+                            }
+                        }
+                        finish(ExecEnd.Exited(exit.code))
+                    } finally {
+                        sessionClosed.cancel()
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                finish(ExecEnd.Closed(ExecCloseReason.USER))
+                throw cancelled
+            } catch (error: Exception) {
+                finish(ExecEnd.Failed(failureOf(error)))
+            }
+        }
+
+        /**
+         * Settles the end once, closes the output and stops the session's coroutine, which closes the WebSocket. Before the
+         * server answered it also answers the opening: the failure, or, for any other end, interrupted once the upgrade
+         * request was out and failed before.
+         */
+        fun finish(how: ExecEnd) {
+            val first = end.complete(how)
+            opened.complete(
+                when {
+                    how is ExecEnd.Failed -> ExecOpening.Failed(how.failure)
+                    upgradeSent -> ExecOpening.Interrupted
+                    else -> ExecOpening.Failed(ExecFailure.Kube(KubeFailure.SessionClosed))
+                },
+            )
+            if (first) {
+                out.close()
+                job?.cancel()
+            }
+        }
+
+        /** Input and resizes after a failure throw it; the end reports the failure, so the screen does not see it twice. */
+        private suspend fun quietly(block: suspend () -> Unit) {
+            try {
+                block()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (ignored: Exception) {
+                // The session's end says what happened.
+            }
+        }
+
+        private fun failureOf(error: Exception): ExecFailure = when ((error as? KubeException)?.execFailureReason) {
+            ExecFailureReason.CONTAINER_NOT_RUNNING -> ExecFailure.ContainerNotRunning
+            ExecFailureReason.UNKNOWN_CONTAINER, ExecFailureReason.CONTAINER_NAME_REQUIRED -> ExecFailure.UnknownContainer
+            ExecFailureReason.COMMAND_NOT_FOUND -> ExecFailure.NoShell
+            ExecFailureReason.PROTOCOL_NOT_SUPPORTED -> ExecFailure.ProtocolNotSupported
+            ExecFailureReason.CONNECTION_LOST -> ExecFailure.ConnectionLost
+            ExecFailureReason.FORBIDDEN, ExecFailureReason.POD_NOT_FOUND, null -> ExecFailure.Kube(KubeFailures.of(error, subject, auth))
+        }
+    }
+
+    private companion object {
+        val PODS = ResourceRef(GroupVersionResource("", "v1", "pods"), namespaced = true)
+
+        /** Opening the client; the upgrade itself is bounded by the client's own timeouts. */
+        val PREPARE_WAIT = 40.seconds
+
+        /**
+         * Pieces of output waiting for the screen. Few: the library buffers what the screen has not read (16 MiB at most,
+         * then the session fails), so this adds no second unbounded buffer.
+         */
+        const val OUTPUT_PIECES = 16
+
+        fun options(spec: ExecSpec, size: TerminalSize) = ExecOptions(
+            command = spec.command,
+            container = spec.container,
+            stdin = true,
+            tty = true,
+            terminalSize = KubeTerminalSize(size.columns, size.rows),
+        )
+    }
+}

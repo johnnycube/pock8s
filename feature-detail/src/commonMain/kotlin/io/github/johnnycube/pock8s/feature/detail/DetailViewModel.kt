@@ -149,7 +149,7 @@ class DetailViewModel(
     private val prompt = FailurePrompt(navigator)
     private val eventsWanted = MutableStateFlow(false)
     private val yaml = MutableStateFlow<YamlTabState>(YamlTabState.NotLoaded)
-    private val actions = MutableStateFlow(DetailActions(drill = drillWordOf(null), logs = logsAction()))
+    private val actions = MutableStateFlow(DetailActions(drill = drillWordOf(null), logs = logsAction(), shell = shellAction()))
     private val message = MutableStateFlow<DetailMessage?>(null)
     private val latest = MutableStateFlow<ObjectDetail?>(null)
     private val field = MutableStateFlow<FieldSheet?>(null)
@@ -256,6 +256,7 @@ class DetailViewModel(
             is DetailIntent.OpenOwner -> navigator.drill(Route.from(NavTarget.Detail(args.cluster, intent.ref)))
             DetailIntent.Drill -> drill()
             is DetailIntent.OpenLogs -> LogTarget.of(ref, intent.container)?.let { navigator.drill(Route.Logs(args.cluster, it)) }
+            is DetailIntent.OpenShell -> openShell(intent.container)
             DetailIntent.Copied -> message.value = DetailMessage.Copied
             DetailIntent.CopiedSensitive -> message.value = DetailMessage.CopiedSensitive
             DetailIntent.ReloadYaml -> loadYaml()
@@ -385,20 +386,44 @@ class DetailViewModel(
         // The questions name the object: a permission granted by `resourceNames` holds for it alone.
         val writes = WriteActions.of(found, ref.name)
         val logs = logsAction()
+        val shell = shellAction()
         // A re-check keeps what is shown until the new answers are in, so nothing flickers.
         if (actions.value == DetailActions()) {
-            actions.value = DetailActions(drillWordOf(found), logs, writes.map { (verb, _) -> WriteActionModel(verb) })
+            actions.value = DetailActions(drillWordOf(found), logs, writes.map { (verb, _) -> WriteActionModel(verb) }, shell)
         }
         suspend fun missing(query: AccessQuery) = (access.check(ref.namespace, query) as? AccessAnswer.Denied)?.missing
         // At once, not one after another: on a cluster whose rules review is incomplete each is a review of its own.
         actions.value = coroutineScope {
             val logsAnswer = logs?.let { async { LogsActionModel(missing(ActionPermissions.logs(ref))) } }
             val writeAnswers = writes.map { (verb, query) -> async { WriteActionModel(verb, missing(query)) } }
-            DetailActions(drillWordOf(found), logsAnswer?.await(), writeAnswers.awaitAll())
+            // Both verbs of pods/exec: the server asks for get or create depending on its version.
+            val shellAnswers = shell?.let { ActionPermissions.shell(ref).map { query -> async { missing(query) } } }
+            DetailActions(
+                drillWordOf(found),
+                logsAnswer?.await(),
+                writeAnswers.awaitAll(),
+                shellAnswers?.let { ShellActionModel(it.awaitAll().firstOrNull { missing -> missing != null }) },
+            )
         }
     }
 
     private fun logsAction(): LogsActionModel? = LogTarget.of(ref)?.let { LogsActionModel() }
+
+    private fun shellAction(): ShellActionModel? = if (ref.kind == GroupKind.POD && ref.namespace != null) ShellActionModel() else null
+
+    /**
+     * A pod with one main container opens its shell; with several, the Containers tab shows them to pick one. The
+     * terminal asks the guard before anything goes out, so this only navigates.
+     */
+    private fun openShell(container: String?) {
+        if (actions.value.shell?.enabled != true) return
+        val name = container ?: state.value.containers.filter { it.kind == ContainerKind.MAIN }.singleOrNull()?.name
+        if (name != null) {
+            navigator.drill(Route.Terminal(args.cluster, ref, name))
+        } else {
+            onIntent(DetailIntent.SelectTab(DetailTab.CONTAINERS))
+        }
+    }
 
     private fun drillWordOf(type: ResourceType?): DrillWord? {
         val target = DrillRules.resolve(ref.kind.group, ref.kind.kind, hasScaleSelector = type?.hasScale ?: false)

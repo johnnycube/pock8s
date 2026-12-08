@@ -121,6 +121,7 @@ import io.github.johnnycube.pock8s.domain.usecase.home.ObserveLiveClusters
 import io.github.johnnycube.pock8s.domain.usecase.home.RefreshClusterSummaries
 import io.github.johnnycube.pock8s.domain.usecase.lock.LockApp
 import io.github.johnnycube.pock8s.domain.usecase.lock.UnlockApp
+import io.github.johnnycube.pock8s.domain.usecase.exec.OpenExecSession
 import io.github.johnnycube.pock8s.domain.usecase.logs.FollowLogs
 import io.github.johnnycube.pock8s.domain.usecase.resource.DescribeField
 import io.github.johnnycube.pock8s.domain.usecase.resource.GetObjectYaml
@@ -145,6 +146,7 @@ import io.github.johnnycube.pock8s.feature.clusters.ClustersUseCases
 import io.github.johnnycube.pock8s.feature.detail.DetailUseCases
 import io.github.johnnycube.pock8s.feature.events.EventsUseCases
 import io.github.johnnycube.pock8s.feature.logs.LogsUseCases
+import io.github.johnnycube.pock8s.feature.terminal.TerminalUseCases
 import io.github.johnnycube.pock8s.feature.palette.PaletteUseCases
 import io.github.johnnycube.pock8s.feature.resources.ResourceListUseCases
 import io.github.johnnycube.pock8s.feature.settings.SettingsUseCases
@@ -184,6 +186,7 @@ interface AppGraph {
     val eventsUseCases: EventsUseCases
     val accessUseCases: AccessUseCases
     val logsUseCases: LogsUseCases
+    val terminalUseCases: TerminalUseCases
     val homeUseCases: HomeUseCases
     val settingsUseCases: SettingsUseCases
     val licencesUseCases: LicencesUseCases
@@ -195,8 +198,8 @@ interface AppGraph {
     val kubeGateway: KubeGateway
 
     /**
-     * The one way a write reaches a cluster, with its plan and its dry run. No screen writes yet; the edit and
-     * standard actions (M4-1, M4-2) take them from here.
+     * The one way a write reaches a cluster, with its plan and its dry run. The terminal takes its pieces through
+     * [terminalUseCases]; the edit and standard actions (M4-1, M4-2) take them from here.
      */
     val planWrite: PlanWrite
     val writeGate: WriteGate
@@ -355,6 +358,14 @@ interface AppGraph {
     @Provides
     fun provideLogsUseCases(followLogs: FollowLogs, requestLocalNetworkAccess: RequestLocalNetworkAccess): LogsUseCases =
         LogsUseCases(followLogs, requestLocalNetworkAccess)
+
+    /** The terminal reaches the exec port only through the write gate (`OpenExecSession`), after the guard's plan. */
+    @Provides
+    fun provideTerminalUseCases(
+        planWrite: PlanWrite,
+        requestWriteWindow: RequestWriteWindow,
+        openExecSession: OpenExecSession,
+    ): TerminalUseCases = TerminalUseCases(planWrite, requestWriteWindow, openExecSession)
 
     @Provides
     fun provideSettingsUseCases(

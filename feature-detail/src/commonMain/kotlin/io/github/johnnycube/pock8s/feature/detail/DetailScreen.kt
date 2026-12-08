@@ -86,6 +86,7 @@ import io.github.johnnycube.pock8s.feature.detail.generated.action_delete
 import io.github.johnnycube.pock8s.feature.detail.generated.action_edit
 import io.github.johnnycube.pock8s.feature.detail.generated.action_jobs
 import io.github.johnnycube.pock8s.feature.detail.generated.action_logs
+import io.github.johnnycube.pock8s.feature.detail.generated.action_shell
 import io.github.johnnycube.pock8s.feature.detail.generated.action_missing_permission
 import io.github.johnnycube.pock8s.feature.detail.generated.action_namespace
 import io.github.johnnycube.pock8s.feature.detail.generated.action_not_in_release
@@ -100,6 +101,7 @@ import io.github.johnnycube.pock8s.feature.detail.generated.collapse
 import io.github.johnnycube.pock8s.feature.detail.generated.container_ephemeral
 import io.github.johnnycube.pock8s.feature.detail.generated.container_init
 import io.github.johnnycube.pock8s.feature.detail.generated.container_logs
+import io.github.johnnycube.pock8s.feature.detail.generated.container_shell
 import io.github.johnnycube.pock8s.feature.detail.generated.container_not_ready
 import io.github.johnnycube.pock8s.feature.detail.generated.container_ready
 import io.github.johnnycube.pock8s.feature.detail.generated.container_restarts
@@ -201,6 +203,9 @@ internal fun treeLineTag(id: String): String = "tree:$id"
 internal fun containerTag(name: String): String = "container:$name"
 
 internal const val LOGS_ACTION_TAG = "detail-logs"
+internal const val SHELL_ACTION_TAG = "detail-shell"
+
+internal fun containerShellTag(name: String) = "detail-container-shell-$name"
 
 /** View state of the detail that is not in the ViewModel: folds, sections and scroll positions, all saved. */
 class DetailViewState(
@@ -333,7 +338,7 @@ private fun DetailContent(
                 overview == null && state.phase == DetailPhase.Loading -> if (shown) OverviewSkeleton(layout, description.orEmpty())
                 overview == null -> Unavailable(state, state.phase, onCopy, retry, resolve, retrying = false)
                 state.tab == DetailTab.OVERVIEW -> Overview(state, overview, layout, onIntent, onCopy, view)
-                state.tab == DetailTab.CONTAINERS -> ContainersTab(state.containers, state.actions.logs, onIntent)
+                state.tab == DetailTab.CONTAINERS -> ContainersTab(state.containers, state.actions.logs, state.actions.shell, onIntent)
                 state.tab == DetailTab.EVENTS -> EventsTab(state.events, state.now, shown, description.orEmpty())
                 state.tab == DetailTab.YAML -> YamlTab(state.yaml, onIntent, onCopySensitive, view.yaml, shown, description.orEmpty())
             }
@@ -825,6 +830,14 @@ private fun ActionsBlock(state: DetailState, onIntent: (DetailIntent) -> Unit, o
                     modifier = Modifier.testTag(LOGS_ACTION_TAG).semantics { denied?.let { stateDescription = it } },
                 ) { Text(stringResource(Res.string.action_logs)) }
             }
+            state.actions.shell?.let { shell ->
+                val denied = shell.missing?.let { stringResource(Res.string.logs_missing_permission, missingPermissionText(it)) }
+                OutlinedButton(
+                    onClick = { onIntent(DetailIntent.OpenShell()) },
+                    enabled = shell.enabled,
+                    modifier = Modifier.testTag(SHELL_ACTION_TAG).semantics { denied?.let { stateDescription = it } },
+                ) { Text(stringResource(Res.string.action_shell)) }
+            }
             OutlinedButton(onClick = {
                 onCopy(state.ref.name)
                 onIntent(DetailIntent.Copied)
@@ -833,6 +846,14 @@ private fun ActionsBlock(state: DetailState, onIntent: (DetailIntent) -> Unit, o
         state.actions.logs?.missing?.let { missing ->
             MissingPermission(
                 actions = stringResource(Res.string.action_logs),
+                missing = stringResource(Res.string.logs_missing_permission, missingPermissionText(missing)),
+                command = missing.kubectl(),
+                onCopy = onCopy,
+            )
+        }
+        state.actions.shell?.missing?.let { missing ->
+            MissingPermission(
+                actions = stringResource(Res.string.action_shell),
                 missing = stringResource(Res.string.logs_missing_permission, missingPermissionText(missing)),
                 command = missing.kubectl(),
                 onCopy = onCopy,
@@ -900,10 +921,16 @@ private fun WriteVerb.title(): StringResource = when (this) {
 
 /**
  * The containers of a Pod. A card opens its container's log, the last step of the drill ("container leads to logs");
- * when RBAC denies the log, the cards stay as they are and the Logs action says why.
+ * when RBAC denies the log, the cards stay as they are and the Logs action says why. A main or ephemeral container has
+ * its own Shell button; an init container has none, as it has run by the time anyone could type in it.
  */
 @Composable
-private fun ContainersTab(containers: List<ContainerModel>, logs: LogsActionModel?, onIntent: (DetailIntent) -> Unit) {
+private fun ContainersTab(
+    containers: List<ContainerModel>,
+    logs: LogsActionModel?,
+    shell: ShellActionModel?,
+    onIntent: (DetailIntent) -> Unit,
+) {
     if (containers.isEmpty()) {
         Box(Modifier.fillMaxSize().padding(24.dp)) { Muted(stringResource(Res.string.no_containers)) }
         return
@@ -939,6 +966,19 @@ private fun ContainersTab(containers: List<ContainerModel>, logs: LogsActionMode
                             it,
                             style = Pock8sTheme.type.monoSmall,
                         )
+                    }
+                    if (shell != null && container.kind != ContainerKind.INIT) {
+                        val label = stringResource(Res.string.container_shell, container.name)
+                        // The line that names the missing permission is on the Overview tab; a screen reader hears it here.
+                        val denied = shell.missing?.let { stringResource(Res.string.logs_missing_permission, missingPermissionText(it)) }
+                        OutlinedButton(
+                            onClick = { onIntent(DetailIntent.OpenShell(container.name)) },
+                            enabled = shell.enabled,
+                            modifier = Modifier.testTag(containerShellTag(container.name)).semantics {
+                                contentDescription = label
+                                denied?.let { stateDescription = it }
+                            },
+                        ) { Text(stringResource(Res.string.action_shell)) }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Muted(stringResource(if (container.ready) Res.string.container_ready else Res.string.container_not_ready))

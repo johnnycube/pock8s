@@ -41,6 +41,7 @@ include(
     ":feature-events",
     ":feature-access",
     ":feature-logs",
+    ":feature-terminal",
     ":feature-settings",
     ":app-android",
 )

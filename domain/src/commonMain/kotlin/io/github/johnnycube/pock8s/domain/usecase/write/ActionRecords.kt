@@ -91,7 +91,7 @@ internal class ActionRecord(
 
     fun entry(clock: Clock, result: WriteResult): ActionLogEntry = when (result) {
         is WriteResult.Accepted -> entry(clock, if (result.pending) ActionOutcome.PENDING else ActionOutcome.SUCCEEDED)
-        is WriteResult.Failed -> entry(clock, ActionOutcome.FAILED, detailOf(result.failure))
+        is WriteResult.Failed -> entry(clock, ActionOutcome.FAILED, result.detail ?: detailOf(result.failure))
         is WriteResult.Unknown -> entry(clock, ActionOutcome.UNKNOWN, result.reason.name)
         WriteResult.TicketRefused -> entry(clock, ActionOutcome.REFUSED, "TICKET_REFUSED")
         is WriteResult.Unsupported -> entry(clock, ActionOutcome.FAILED, "UNSUPPORTED")

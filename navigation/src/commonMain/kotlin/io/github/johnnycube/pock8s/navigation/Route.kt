@@ -110,6 +110,14 @@ sealed interface Route {
     @SerialName("logs")
     data class Logs(override val cluster: ClusterId, val target: LogTarget, val options: LogOptions = LogOptions()) : ClusterRoute
 
+    /**
+     * A shell in [container] of [pod]. Holds the target only: what the shell prints lives in the screen's memory and
+     * never in saved state, and a route restored after the process died shows the closed state, never a new shell.
+     */
+    @Serializable
+    @SerialName("terminal")
+    data class Terminal(override val cluster: ClusterId, val pod: ObjectRef, val container: String) : ClusterRoute
+
     /** Name, environment, server and TLS of one cluster, and its removal. */
     @Serializable
     @SerialName("cluster-settings")

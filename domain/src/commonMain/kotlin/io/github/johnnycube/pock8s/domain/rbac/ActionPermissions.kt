@@ -19,9 +19,9 @@ import io.github.johnnycube.pock8s.domain.model.ResourceType
  * unknown instead of denied.
  *
  * Only the entries the app sends today are verified against a server (list, get, logs, and the patches and deletes
- * the three-role comparison asks about). To verify when their actions are built: EXEC and PORT_FORWARD with M5-2 and
- * M5-4 (over WebSocket the server asks for `get`, newer servers for `create` as well), DRAIN with M4-2 (it also
- * patches the node to cordon it).
+ * the three-role comparison asks about) and exec ([shell], both verbs, as kube-kmp measured them). To verify when their
+ * actions are built: PORT_FORWARD with M5-4 (over WebSocket the server asks for `get`, newer servers for `create` as
+ * well), DRAIN with M4-2 (it also patches the node to cordon it).
  */
 object ActionPermissions {
     /**
@@ -40,8 +40,9 @@ object ActionPermissions {
             ActionVerb.GET -> onObject(AccessQuery("get", type.group, type.plural))
             ActionVerb.EVENTS -> AccessQuery("list", GroupKind.CORE_GROUP, "events")
             ActionVerb.LOGS -> onPods("get", "log")
-            // Not verified against a server yet: see the class comment.
+            // The newer of the two verbs a shell needs; [shell] asks both.
             ActionVerb.EXEC -> onPods("create", "exec")
+            // Not verified against a server yet: see the class comment.
             ActionVerb.PORT_FORWARD -> onPods("create", "portforward")
             ActionVerb.DRAIN -> AccessQuery("create", GroupKind.CORE_GROUP, "pods", subresource = "eviction", anyName = true)
             ActionVerb.SCALE -> onObject(AccessQuery("patch", type.group, type.plural, subresource = "scale"))
@@ -59,6 +60,16 @@ object ActionPermissions {
         }
     }
 
+    /**
+     * A shell in [pod]. Over WebSocket the API server authorizes the upgrade as `get` on `pods/exec`, and from 1.35 asks
+     * for `create` as well (measured by kube-kmp on 1.34 and 1.37), so both are needed; `get` first, because every
+     * server asks for it.
+     */
+    fun shell(pod: ObjectRef): List<AccessQuery> = listOf(
+        AccessQuery("get", GroupKind.CORE_GROUP, "pods", EXEC_SUBRESOURCE, pod.name),
+        AccessQuery("create", GroupKind.CORE_GROUP, "pods", EXEC_SUBRESOURCE, pod.name),
+    )
+
     /** The log of [ref]: of that pod by name, or of the pods of a workload, whose names are not known here. */
     fun logs(ref: ObjectRef): AccessQuery = if (ref.kind == GroupKind.POD) LOGS.named(ref.name) else LOGS_OF_SOME_PODS
 
@@ -67,6 +78,8 @@ object ActionPermissions {
      * 403 of the log endpoint is reported as; to ask ahead of time, use [logs].
      */
     val LOGS: AccessQuery = AccessQuery("get", GroupKind.CORE_GROUP, "pods", subresource = "log")
+
+    private const val EXEC_SUBRESOURCE = "exec"
 
     private val LOGS_OF_SOME_PODS = AccessQuery("get", GroupKind.CORE_GROUP, "pods", subresource = "log", anyName = true)
 }

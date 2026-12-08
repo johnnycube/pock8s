@@ -5,6 +5,15 @@
 
 ## New
 
+- **Terminal.** **Shell** on a pod or on one of its containers opens a shell in the container, with a key row for
+  `ESC`, `TAB`, `CTRL`, `ALT`, the arrows, `|`, `/`, `-`, `~`, `HOME`, `END`, `PGUP` and `PGDN`. Ctrl and Alt hold for
+  the next key. The terminal follows the size of the screen, keeps 5,000 lines to scroll back, changes its text size
+  with a pinch, and runs `vi`, `less` and `top`. Copy takes the lines on screen as a possibly secret copy; Paste is a
+  button, text the keyboard inserts at once with a line break or a control character counts as a paste, and text with
+  several lines is shown first and sent only when you say so. A shell is a write: on a cluster
+  behind a write window it needs the window and the pod's name typed, and every shell opened is in the action log,
+  never what was typed. The shell ends when you leave the terminal, when pock8s locks or goes to the background, and
+  when the window closes; it never reconnects by itself, and only a tap opens one. See "Terminal" in the guide.
 - **Licences in the app.** **Licences** in the About section of Settings lists pock8s, its fonts and the libraries, each with its licence, and shows the full
   text of each, with the notices of pock8s and kube-kmp. The texts are part of the app; nothing is loaded from the network.
   On a tablet the text opens beside the list. The build checks the list against the libraries of the release, so a
@@ -25,6 +34,9 @@
 
 ## Under the hood
 
+- A shell opens only through the write gate: the exec port takes nothing but a single-use ticket, the gateway claims
+  it before anything else, and an open shell is bound to it, so a lock, the background or a closed window ends it.
+  The architecture tests now also prove that only the exec use case reaches the exec port.
 - One gate for every write: a write reaches a cluster only with a single-use ticket from the guard, checked once
   more when the request leaves, so a lock or a closed window in between stops it, and every delete waits five
   seconds in which it can be cancelled. The confirmation sheet, hold to confirm (timed, so animations off cannot

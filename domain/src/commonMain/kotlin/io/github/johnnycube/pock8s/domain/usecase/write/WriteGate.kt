@@ -58,9 +58,9 @@ sealed interface WriteProgress {
 
 /**
  * Hands a granted ticket to the port that carries it out. The default sends one request through the session's
- * [io.github.johnnycube.pock8s.domain.port.WritePort]; exec and port-forward will pass a sender that opens their
- * session with the ticket (M5). A sender gets nothing but the ticket to act with, and every port that changes a cluster
- * takes one. Internal until M5 needs another one: no code outside the domain chooses how a ticket is sent.
+ * [io.github.johnnycube.pock8s.domain.port.WritePort]; `OpenExecSession` passes one that opens an exec session with the
+ * ticket (M5-3), and port-forward will do the same (M5-4). A sender gets nothing but the ticket to act with, and every
+ * port that changes a cluster takes one. Internal: no code outside the domain chooses how a ticket is sent.
  */
 internal fun interface WriteSender {
     suspend fun send(session: ClusterSession, ticket: WriteTicket): WriteResult

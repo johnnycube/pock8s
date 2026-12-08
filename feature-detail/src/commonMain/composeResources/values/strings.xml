@@ -26,13 +26,14 @@
     <string name="action_namespace">Use this namespace</string>
     <string name="action_logs">Logs</string>
     <string name="logs_missing_permission">No permission: %1$s</string>
+    <string name="action_shell">Shell</string>
     <string name="action_restart">Restart</string>
     <string name="action_scale">Scale</string>
     <string name="action_edit">Edit</string>
     <string name="action_delete">Delete</string>
     <string name="action_not_in_release">Not in this release (read-only)</string>
     <string name="action_missing_permission">Also %1$s</string>
-    <string name="writes_note">Write actions are listed but disabled: this release is read-only.</string>
+    <string name="writes_note">Write actions are listed but disabled: this release changes no objects.</string>
     <string name="section_health">Health</string>
     <string name="section_metadata">Metadata</string>
     <string name="section_owners">Owned by</string>
@@ -72,6 +73,7 @@
     <string name="container_ready">ready</string>
     <string name="container_not_ready">not ready</string>
     <string name="container_logs">Open the logs of %1$s</string>
+    <string name="container_shell">Open a shell in %1$s</string>
     <string name="no_containers">No containers reported yet.</string>
     <string name="events_loading">Loading the events of %1$s</string>
     <string name="events_empty">No events for this object. The server keeps events for about an hour.</string>

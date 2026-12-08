@@ -393,6 +393,7 @@ class ShellViewModel(
             is Route.ResourceList -> Crumb(ShellBadges.kind(route.kind, null).plural)
             is Route.Events -> Crumb("events")
             is Route.Logs -> Crumb("logs")
+            is Route.Terminal -> Crumb("shell")
             is Route.Access -> Crumb("access")
             is Route.ClusterSettings -> Crumb("settings")
             is Route.ServerTrust -> Crumb("server trust")

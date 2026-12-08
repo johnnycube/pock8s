@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The confirmation of a shell -->
+    <string name="confirm_action">Open shell in %1$s</string>
+    <string name="confirm_consequence">A shell runs commands in the container %1$s as its user. What you type is not logged; that a shell was opened is.</string>
+
+    <!-- States -->
+    <string name="state_planning">Checking what this shell needs</string>
+    <string name="state_confirm">Waiting for your confirmation</string>
+    <string name="state_needs_window">Read-only</string>
+    <string name="state_connecting">Connecting</string>
+    <string name="state_running">Running</string>
+    <string name="state_exited">Exited with code %1$d</string>
+    <string name="state_failed">No shell</string>
+    <string name="state_closed">Closed</string>
+    <string name="closed_by_user">The session was closed.</string>
+    <string name="closed_locked">The session closed when the app locked or went to the background.</string>
+    <string name="closed_window">The session closed with the write window.</string>
+    <string name="closed_session">The session closed with the connection to the cluster.</string>
+    <string name="closed_restored">The shell ended when the app was closed.</string>
+    <string name="failed_container_not_running">The container is not running.</string>
+    <string name="failed_unknown_container">The pod has no container of this name.</string>
+    <string name="failed_no_shell">No shell in this container: it has no /bin/sh.</string>
+    <string name="failed_protocol">The server does not speak the exec protocol this app needs.</string>
+    <string name="failed_connection_lost">The connection was lost.</string>
+    <string name="failed_unsupported">This cluster cannot open a shell.</string>
+    <string name="failed_rejected">The confirmation no longer matches what this shell needs. Try again.</string>
+    <string name="failed_ticket">The confirmation ran out before the shell opened: the app locked, the window closed or it took too long. Try again.</string>
+    <string name="reconnect">Reconnect</string>
+    <string name="disconnect">Disconnect</string>
+    <string name="leave">Close</string>
+
+    <!-- Actions -->
+    <string name="actions">Actions</string>
+    <string name="actions_description">Terminal actions</string>
+    <string name="copy_screen">Copy screen</string>
+    <string name="paste">Paste</string>
+    <string name="jump_to_bottom">Back to the prompt</string>
+    <string name="font_smaller">Smaller text</string>
+    <string name="font_larger">Larger text</string>
+    <string name="clipboard_refused">The program tried to set the clipboard. Refused.</string>
+    <string name="dismiss">Dismiss</string>
+
+    <!-- Paste with line breaks -->
+    <string name="paste_title">Paste several lines?</string>
+    <plurals name="paste_body">
+        <item quantity="one">The text has %1$d line. A shell may run each line as a command.</item>
+        <item quantity="other">The text has %1$d lines. A shell may run each line as a command.</item>
+    </plurals>
+    <string name="paste_send">Paste</string>
+    <string name="paste_cancel">Keep it out</string>
+
+    <!-- Surface and key row -->
+    <string name="surface_description">Terminal, %1$d columns by %2$d rows</string>
+    <string name="input_description">Terminal input</string>
+    <string name="keys_more">More keys</string>
+    <string name="keys_back">First keys</string>
+    <string name="key_esc">Escape</string>
+    <string name="key_tab">Tab</string>
+    <string name="key_ctrl">Control</string>
+    <string name="key_alt">Alt</string>
+    <string name="key_up">Up</string>
+    <string name="key_down">Down</string>
+    <string name="key_left">Left</string>
+    <string name="key_right">Right</string>
+    <string name="key_pipe">Pipe</string>
+    <string name="key_slash">Slash</string>
+    <string name="key_dash">Dash</string>
+    <string name="key_tilde">Tilde</string>
+    <string name="key_home">Home</string>
+    <string name="key_end">End</string>
+    <string name="key_page_up">Page up</string>
+    <string name="key_page_down">Page down</string>
+    <string name="latched">Latched for the next key</string>
+</resources>

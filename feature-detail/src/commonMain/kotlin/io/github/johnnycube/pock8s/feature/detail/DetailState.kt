@@ -187,7 +187,18 @@ data class DetailActions(
     /** The log of a pod's containers or a workload's pods; null for kinds without logs. */
     val logs: LogsActionModel? = null,
     val writes: List<WriteActionModel> = emptyList(),
+    /** A shell in one of a pod's containers; null for every other kind. */
+    val shell: ShellActionModel? = null,
 )
+
+/**
+ * A shell, enabled unless RBAC is known to deny it; then it stays visible with the missing permission. The shell is a
+ * write and the terminal asks the guard; this is only the permission, comfort as every RBAC check in the app.
+ */
+@Immutable
+data class ShellActionModel(val missing: MissingPermission? = null) {
+    val enabled: Boolean get() = missing == null
+}
 
 /** A read, enabled unless the log is known to be denied; then it stays visible with the missing permission. */
 @Immutable
@@ -220,6 +231,9 @@ sealed interface DetailIntent {
 
     /** The log of [container], or of every container of a pod or every pod of a workload when null. */
     data class OpenLogs(val container: String? = null) : DetailIntent
+
+    /** A shell in [container]; null opens the pod's only main container, or the Containers tab to pick one. */
+    data class OpenShell(val container: String? = null) : DetailIntent
 
     data object Copied : DetailIntent
 

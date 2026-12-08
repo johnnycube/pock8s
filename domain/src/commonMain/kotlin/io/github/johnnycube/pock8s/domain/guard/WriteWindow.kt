@@ -4,10 +4,15 @@ import io.github.johnnycube.pock8s.domain.model.ClusterId
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.ComparableTimeMark
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
 /**
@@ -81,6 +86,23 @@ class WriteWindow(
     internal fun allows(cluster: ClusterId, epoch: Long, session: Long?): Boolean =
         lockEpoch == epoch && (session == null || current(cluster)?.session == session)
 
+    /**
+     * Suspends while what a ticket confirmed in [epoch] and window [session] relied on still holds, and returns why it
+     * stopped: the app locked or went to the background ([Lapse.LOCKED]), or the window closed or ran out
+     * ([Lapse.WINDOW_CLOSED]). An exec session lives only as long as the ticket it was opened with would still be good:
+     * a shell is a write channel, so it must not stay open on production after its window closed. A lock or a close
+     * ends the wait at once; a window that runs out is noticed within [LAPSE_CHECK].
+     */
+    internal suspend fun awaitLapse(cluster: ClusterId, epoch: Long, session: Long?): Lapse {
+        while (true) {
+            if (lockEpoch != epoch) return Lapse.LOCKED
+            if (session != null && current(cluster)?.session != session) return Lapse.WINDOW_CLOSED
+            withTimeoutOrNull(LAPSE_CHECK) { merge(open.drop(1), this@WriteWindow.epoch.drop(1)).first() }
+        }
+    }
+
+    internal enum class Lapse { LOCKED, WINDOW_CLOSED }
+
     fun close(cluster: ClusterId) {
         open.update { it - cluster }
     }
@@ -112,5 +134,8 @@ class WriteWindow(
 
     companion object {
         val DEFAULT_DURATION: Duration = 10.minutes
+
+        /** How soon a window that ran out ends what lives on it; closing and locking end it at once. */
+        internal val LAPSE_CHECK: Duration = 1.seconds
     }
 }

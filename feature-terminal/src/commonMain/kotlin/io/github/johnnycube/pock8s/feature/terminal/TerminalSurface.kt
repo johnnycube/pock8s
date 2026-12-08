@@ -1,0 +1,389 @@
+package io.github.johnnycube.pock8s.feature.terminal
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.utf16CodePoint
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import io.github.johnnycube.pock8s.feature.terminal.generated.Res
+import io.github.johnnycube.pock8s.feature.terminal.generated.input_description
+import io.github.johnnycube.pock8s.feature.terminal.generated.surface_description
+import io.github.johnnycube.pock8s.terminal.CellStyle
+import io.github.johnnycube.pock8s.terminal.CursorShape
+import io.github.johnnycube.pock8s.terminal.KeyModifiers
+import io.github.johnnycube.pock8s.terminal.TerminalColor
+import io.github.johnnycube.pock8s.terminal.TerminalKey
+import io.github.johnnycube.pock8s.terminal.TerminalPalette
+import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
+import org.jetbrains.compose.resources.stringResource
+import kotlin.math.floor
+import kotlin.math.roundToInt
+
+internal const val TERMINAL_SURFACE_TAG = "terminal-surface"
+internal const val TERMINAL_INPUT_TAG = "terminal-input"
+
+/**
+ * The colours a cell falls back to, from the app's theme, so a terminal looks like the rest of the app: the default
+ * foreground and background, the cursor, and the 16 basic colours. xterm's own basic colours are made for black and
+ * white; its blue on the dark theme and its yellow and white on the light one can hardly be read, so each theme has
+ * its own 16, each readable on that theme's background. The other 240 are xterm's ([TerminalPalette]).
+ */
+internal class TerminalColors(val foreground: Color, val background: Color, val cursor: Color, val basic: List<Color>) {
+    companion object {
+        fun of(foreground: Color, background: Color, cursor: Color): TerminalColors {
+            val dark = background.luminance() < HALF
+            val basic = (if (dark) DARK_BASIC else LIGHT_BASIC).map { Color(OPAQUE or it) }
+            return TerminalColors(foreground, background, cursor, basic)
+        }
+
+        private const val HALF = 0.5f
+
+        /** Black, red, green, yellow, blue, magenta, cyan, white, then the bright eight. */
+        private val DARK_BASIC = intArrayOf(
+            0x3B4048, 0xE06C75, 0x98C379, 0xE5C07B, 0x61AFEF, 0xC678DD, 0x56B6C2, 0xABB2BF,
+            0x6B7280, 0xFF7A85, 0xB5E890, 0xFFD58A, 0x8CC8FF, 0xDD9BF0, 0x7FD7E2, 0xFFFFFF,
+        ).toList()
+        private val LIGHT_BASIC = intArrayOf(
+            0x000000, 0xB3261E, 0x1E6B25, 0x7A5C00, 0x1F5FBF, 0x8E3DB0, 0x0B6E7A, 0x5F6368,
+            0x4B5563, 0xC62828, 0x2E7D32, 0x8A6800, 0x2457C5, 0x9C3FBF, 0x00737D, 0x30343A,
+        ).toList()
+    }
+}
+
+/**
+ * The terminal's cells on a canvas (decision 0004). Everything the program printed reaches the screen through here and
+ * only here: drawn as glyphs in cells, clipped to the surface, never as text the app lays out elsewhere, so no output
+ * can draw over the app's own controls or pass for them.
+ *
+ * The size in cells follows the surface and [fontSize]: the cell is one advance of the monospace font wide and one line
+ * high. A change goes to [onResize]; the ViewModel waits for the size to hold still before the shell hears of it. A tap
+ * brings up the keyboard, which types into a hidden field; a drag scrolls the scrollback and a pinch scales the font.
+ *
+ * For a screen reader the surface is one node that says what it is and holds the lines in view as its text.
+ */
+@Composable
+internal fun TerminalSurface(
+    frame: TerminalFrame,
+    fontSize: Float,
+    onIntent: (TerminalIntent) -> Unit,
+    modifier: Modifier = Modifier,
+    acceptsInput: Boolean = true,
+) {
+    val measurer = rememberTextMeasurer(cacheSize = TEXT_CACHE)
+    val base = Pock8sTheme.type.mono.copy(fontSize = fontSize.sp, lineHeight = (fontSize * LINE_HEIGHT).sp)
+    val cell = remember(base, measurer) { cellOf(measurer, base) }
+    val theme = Pock8sTheme.colors
+    val colors = remember(theme) { TerminalColors.of(theme.text, theme.canvas, theme.accent) }
+    val focus = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    val latestFont by rememberUpdatedState(fontSize)
+    val latestIntent by rememberUpdatedState(onIntent)
+    var area by remember { mutableStateOf(Size.Zero) }
+    val description = stringResource(Res.string.surface_description, frame.columns, frame.rows)
+
+    LaunchedEffect(area, cell) {
+        if (area.width <= 0f || area.height <= 0f) return@LaunchedEffect
+        val columns = floor(area.width / cell.width).toInt().coerceAtLeast(1)
+        val rows = floor(area.height / cell.height).toInt().coerceAtLeast(1)
+        latestIntent(TerminalIntent.Resize(columns, rows))
+    }
+
+    Box(
+        modifier
+            .clipToBounds()
+            .onSizeChanged { area = Size(it.width.toFloat(), it.height.toFloat()) }
+            .pointerInput(Unit) {
+                detectTapGestures {
+                    focus.requestFocus()
+                    keyboard?.show()
+                }
+            }
+            .pointerInput(cell) {
+                var dragged = 0f
+                detectTransformGestures { _, pan, zoom, _ ->
+                    if (zoom != 1f) latestIntent(TerminalIntent.FontSize(latestFont * zoom))
+                    dragged += pan.y
+                    val lines = (dragged / cell.height).toInt()
+                    if (lines != 0) {
+                        dragged -= lines * cell.height
+                        latestIntent(TerminalIntent.Scroll(lines))
+                    }
+                }
+            }
+            .semantics {
+                contentDescription = description
+                text = AnnotatedString(frame.text)
+            }
+            .testTag(TERMINAL_SURFACE_TAG),
+    ) {
+        Canvas(Modifier.fillMaxSize()) { drawFrame(frame, measurer, base, cell, colors) }
+        if (acceptsInput) HiddenInput(focus, onIntent)
+    }
+}
+
+/**
+ * Where the soft keyboard and a hardware keyboard type. The field always holds [SENTINEL]: every edit is turned into
+ * keys (what was taken out is Backspace, what was put in is typed text) and then reverted, so the field never fills up
+ * and a Backspace on an empty prompt still reaches the shell. An ASCII keyboard without correction or capitals keeps the
+ * keyboard from correcting what was typed. It is not a password field, so no autofill service is offered the field or
+ * what is typed into it. Text the keyboard puts in at once (a clipboard chip, an accessibility Paste, voice input) is
+ * judged by the ViewModel: with a line break or a control character it takes the paste path.
+ */
+@Composable
+private fun HiddenInput(focus: FocusRequester, onIntent: (TerminalIntent) -> Unit) {
+    val description = stringResource(Res.string.input_description)
+    val state = rememberTextFieldState(SENTINEL, TextRange(SENTINEL.length))
+    val latest by rememberUpdatedState(onIntent)
+    val keys = remember {
+        InputTransformation {
+            edits(originalText.toString(), asCharSequence().toString()).forEach { latest(it) }
+            revertAllChanges()
+        }
+    }
+    BasicTextField(
+        state = state,
+        inputTransformation = keys,
+        keyboardOptions = KeyboardOptions(
+            capitalization = KeyboardCapitalization.None,
+            autoCorrectEnabled = false,
+            keyboardType = KeyboardType.Ascii,
+        ),
+        modifier = Modifier
+            .size(1.dp)
+            .alpha(0f)
+            .focusRequester(focus)
+            .onPreviewKeyEvent { event -> hardwareKey(event)?.let(latest) != null }
+            .semantics { contentDescription = description }
+            .testTag(TERMINAL_INPUT_TAG),
+    )
+}
+
+/** The keys that turn [before] into [after]: Backspace for each character taken out, then the text put in. */
+internal fun edits(before: String, after: String): List<TerminalIntent> {
+    var prefix = 0
+    while (prefix < before.length && prefix < after.length && before[prefix] == after[prefix]) prefix++
+    var suffix = 0
+    while (suffix < before.length - prefix && suffix < after.length - prefix &&
+        before[before.length - 1 - suffix] == after[after.length - 1 - suffix]
+    ) {
+        suffix++
+    }
+    val removed = before.length - prefix - suffix
+    val inserted = after.substring(prefix, after.length - suffix)
+    return List(removed) { TerminalIntent.Key(TerminalKey.Backspace) } +
+        listOfNotNull(inserted.takeIf { it.isNotEmpty() }?.let { TerminalIntent.Type(it) })
+}
+
+/** A key of a hardware keyboard that the field would not turn into text, as the terminal's key; null lets it type. */
+internal fun hardwareKey(event: KeyEvent): TerminalIntent? {
+    if (event.type != KeyEventType.KeyDown) return null
+    val held = KeyModifiers(ctrl = event.isCtrlPressed, alt = event.isAltPressed, shift = event.isShiftPressed)
+    val key = when (event.key) {
+        Key.Enter, Key.NumPadEnter -> TerminalKey.Enter
+        Key.Tab -> TerminalKey.Tab
+        Key.Backspace -> TerminalKey.Backspace
+        Key.Escape -> TerminalKey.Escape
+        Key.DirectionUp -> TerminalKey.Up
+        Key.DirectionDown -> TerminalKey.Down
+        Key.DirectionLeft -> TerminalKey.Left
+        Key.DirectionRight -> TerminalKey.Right
+        Key.MoveHome -> TerminalKey.Home
+        Key.MoveEnd -> TerminalKey.End
+        Key.PageUp -> TerminalKey.PageUp
+        Key.PageDown -> TerminalKey.PageDown
+        Key.Insert -> TerminalKey.Insert
+        Key.Delete -> TerminalKey.Delete
+        Key.F1 -> TerminalKey.F1
+        Key.F2 -> TerminalKey.F2
+        Key.F3 -> TerminalKey.F3
+        Key.F4 -> TerminalKey.F4
+        Key.F5 -> TerminalKey.F5
+        Key.F6 -> TerminalKey.F6
+        Key.F7 -> TerminalKey.F7
+        Key.F8 -> TerminalKey.F8
+        Key.F9 -> TerminalKey.F9
+        Key.F10 -> TerminalKey.F10
+        Key.F11 -> TerminalKey.F11
+        Key.F12 -> TerminalKey.F12
+        else -> null
+    }
+    if (key != null) return TerminalIntent.Key(key, held)
+    // Ctrl or Alt with a character: the field would type the bare character or nothing, so the terminal takes it.
+    val code = event.utf16CodePoint
+    if ((held.ctrl || held.alt) && code > 0) return TerminalIntent.Type(code.toChar().toString(), held.copy(shift = false))
+    return null
+}
+
+/** One cell's size in pixels. */
+internal data class Cell(val width: Float, val height: Float)
+
+private fun cellOf(measurer: TextMeasurer, style: TextStyle): Cell {
+    val sample = measurer.measure(AnnotatedString(SAMPLE), style, softWrap = false, maxLines = 1)
+    return Cell(sample.size.width.toFloat() / SAMPLE.length, sample.size.height.toFloat())
+}
+
+private fun DrawScope.drawFrame(frame: TerminalFrame, measurer: TextMeasurer, base: TextStyle, cell: Cell, colors: TerminalColors) {
+    val defaultForeground = if (frame.reverseVideo) colors.background else colors.foreground
+    val defaultBackground = if (frame.reverseVideo) colors.foreground else colors.background
+    drawRect(defaultBackground)
+    frame.lines.forEachIndexed { row, line ->
+        val y = row * cell.height
+        var column = 0
+        while (column < line.codes.size) {
+            val style = CellStyle(line.styles[column])
+            if (style.isWideContinuation) {
+                column++
+                continue
+            }
+            val (foreground, background) = colorsOf(style, defaultForeground, defaultBackground, colors.basic)
+            // A run of plain cells of one style is drawn in one go; a wide or marked cell, or one outside ASCII, alone,
+            // at its own column, so a fallback font with other advances cannot push the cells after it out of line.
+            var end = column + 1
+            if (isPlain(line, column)) {
+                while (end < line.codes.size && line.styles[end] == line.styles[column] && isPlain(line, end)) end++
+            }
+            val width = if (style.isWide) 2 else end - column
+            if (background != defaultBackground) {
+                drawRect(background, Offset(column * cell.width, y), Size(width * cell.width, cell.height))
+            }
+            val text = textOf(line, column, end)
+            if (text.isNotBlank() && !style.isInvisible) {
+                val layout = measure(measurer, text, base, style, foreground)
+                drawText(layout, topLeft = Offset(column * cell.width, y))
+            }
+            column = end
+        }
+    }
+    drawCursor(frame, cell, colors)
+}
+
+private fun isPlain(line: FrameLine, column: Int): Boolean {
+    val code = line.codes[column]
+    return code < ASCII_END && column !in line.marked && !CellStyle(line.styles[column]).isWide
+}
+
+private fun textOf(line: FrameLine, from: Int, until: Int): String {
+    line.marked[from]?.let { return it }
+    val builder = StringBuilder(until - from)
+    for (column in from until until) {
+        val code = line.codes[column]
+        when {
+            code == 0 -> builder.append(' ')
+            code < 0x10000 -> builder.append(code.toChar())
+            else -> {
+                val offset = code - 0x10000
+                builder.append((0xD800 + (offset shr 10)).toChar()).append((0xDC00 + (offset and 0x3FF)).toChar())
+            }
+        }
+    }
+    return builder.toString()
+}
+
+private fun measure(measurer: TextMeasurer, text: String, base: TextStyle, style: CellStyle, foreground: Color): TextLayoutResult =
+    measurer.measure(
+        AnnotatedString(text),
+        base.copy(
+            color = if (style.isDim) foreground.copy(alpha = DIM_ALPHA) else foreground,
+            fontWeight = if (style.isBold) FontWeight.SemiBold else FontWeight.Normal,
+            fontStyle = if (style.isItalic) FontStyle.Italic else FontStyle.Normal,
+            textDecoration = when {
+                style.isUnderline && style.isStrikethrough ->
+                    TextDecoration.combine(listOf(TextDecoration.Underline, TextDecoration.LineThrough))
+                style.isUnderline -> TextDecoration.Underline
+                style.isStrikethrough -> TextDecoration.LineThrough
+                else -> null
+            },
+        ),
+        softWrap = false,
+        maxLines = 1,
+        constraints = Constraints(),
+    )
+
+private fun colorsOf(style: CellStyle, defaultForeground: Color, defaultBackground: Color, basic: List<Color>): Pair<Color, Color> {
+    val foreground = colorOf(style.foreground, defaultForeground, basic)
+    val background = colorOf(style.background, defaultBackground, basic)
+    return if (style.isInverse) background to foreground else foreground to background
+}
+
+private fun colorOf(color: TerminalColor, default: Color, basic: List<Color>): Color = when {
+    color.isDefault -> default
+    color.isIndexed && color.index < basic.size -> basic[color.index]
+    color.isIndexed -> Color(OPAQUE or TerminalPalette.rgb(color.index))
+    color.isRgb -> Color(OPAQUE or color.rgb)
+    else -> default
+}
+
+private fun DrawScope.drawCursor(frame: TerminalFrame, cell: Cell, colors: TerminalColors) {
+    if (!frame.cursorVisible || frame.cursorRow !in 0 until frame.rows) return
+    val x = frame.cursorColumn.coerceIn(0, frame.columns - 1) * cell.width
+    val y = frame.cursorRow * cell.height
+    val bar = 2.dp.toPx().roundToInt().toFloat()
+    when (frame.cursorShape) {
+        CursorShape.Block -> drawRect(colors.cursor.copy(alpha = CURSOR_ALPHA), Offset(x, y), Size(cell.width, cell.height))
+        CursorShape.Underline -> drawRect(colors.cursor, Offset(x, y + cell.height - bar), Size(cell.width, bar))
+        CursorShape.Bar -> drawRect(colors.cursor, Offset(x, y), Size(bar, cell.height))
+    }
+}
+
+private const val SENTINEL = "  "
+private const val SAMPLE = "MMMMMMMMMMMMMMMMMMMM"
+private const val TEXT_CACHE = 512
+private const val LINE_HEIGHT = 1.25f
+private const val ASCII_END = 0x7F
+private const val DIM_ALPHA = 0.6f
+private const val CURSOR_ALPHA = 0.55f
+private const val OPAQUE = 0xFF000000.toInt()

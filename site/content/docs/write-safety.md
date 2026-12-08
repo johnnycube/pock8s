@@ -7,9 +7,9 @@ weight: 9
 Every cluster you add is read-only in pock8s until you open a write window for it. This page describes the window,
 the setting for exec and port-forward, and the action log.
 
-In pock8s {{< version >}} no screen changes a cluster yet: write actions are still listed but disabled. The window,
-the setting and the log are in place for the editing and the standard actions that come next
-([roadmap](../roadmap/)).
+In pock8s {{< version >}} the [terminal](../terminal/) is the only screen that acts on a cluster: other write actions
+are still listed but disabled. The window, the setting and the log are in place for the editing and the standard
+actions that come next ([roadmap](../roadmap/)).
 
 ## Read-only until you open a window
 
@@ -43,8 +43,9 @@ A window belongs to one cluster. Opening it for one cluster leaves every other o
 ## Exec and port-forward
 
 A shell in a container and a port-forward can change a cluster as much as an edit can, so pock8s counts them as
-writes: on a cluster behind a write window, which today is every cluster, they will need an open window like any
-other write.
+writes: on a cluster behind a write window, which today is every cluster, they need an open window like any other
+write. A shell there also asks you to type the pod's name, and it ends when the window closes or runs out
+([Terminal](../terminal/#what-a-shell-asks-of-you)).
 
 You can change this per cluster in its settings, under Environment: **Exec and port-forward count as writes**.
 Turning it off lowers the protection, so pock8s asks for your fingerprint or device PIN first and writes the change

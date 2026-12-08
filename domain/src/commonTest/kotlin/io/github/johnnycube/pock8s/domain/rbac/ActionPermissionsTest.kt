@@ -75,4 +75,14 @@ class ActionPermissionsTest {
         assertEquals(listOf(true, true, false, false, false), answers(AccessRoles.namespaceViewer.rules))
         assertEquals(listOf(true, false, true, false, false), answers(AccessRoles.narrow.rules))
     }
+
+    /** Over WebSocket a shell needs `get` on `pods/exec`, and from Kubernetes 1.35 `create` as well; both name the pod. */
+    @Test
+    fun aShellNeedsBothVerbsOnTheExecOfThatPod() {
+        val pod = ObjectRef(GroupKind.POD, "shop", "api-1")
+        assertEquals(
+            listOf(AccessQuery("get", "", "pods", "exec", "api-1"), AccessQuery("create", "", "pods", "exec", "api-1")),
+            ActionPermissions.shell(pod),
+        )
+    }
 }

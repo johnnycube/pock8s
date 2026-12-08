@@ -123,7 +123,7 @@ object RiskClassifier {
 
     /**
      * [production] matters for a scale, which can take a production service down: to zero, or to a count the request does
-     * not name. [execCountsAsWrite] is the cluster's choice for exec and port-forward (spec, "Production guard rails"):
+     * not name, and for an exec, which is the highest tier there. [execCountsAsWrite] is the cluster's choice for exec and port-forward (spec, "Production guard rails"):
      * when the user turned it off, they are reads there, without window and confirmation.
      */
     fun classify(request: ActionRequest, production: Boolean, execCountsAsWrite: Boolean = true): RiskTier =
@@ -138,7 +138,17 @@ object RiskClassifier {
             else -> RiskTier.T1_REVERSIBLE
         }
 
-        ActionVerb.EXEC, ActionVerb.PORT_FORWARD -> when {
+        // A shell can change anything the container can reach, a mounted volume or the cluster through its service
+        // account, and nothing tells what it did. On production, or behind a write window, it is the highest tier: the
+        // pod's name typed (M5-3; the spec names no tier, so the most careful one until the owner decides). Elsewhere it
+        // opens at once, like a reversible write.
+        ActionVerb.EXEC -> when {
+            !execCountsAsWrite -> RiskTier.T0_READ
+            production || request.isBulk -> RiskTier.T3_DESTRUCTIVE_WIDE
+            else -> RiskTier.T1_REVERSIBLE
+        }
+
+        ActionVerb.PORT_FORWARD -> when {
             !execCountsAsWrite -> RiskTier.T0_READ
             request.isBulk -> RiskTier.T2_DESTRUCTIVE_SMALL
             else -> RiskTier.T1_REVERSIBLE

@@ -205,6 +205,7 @@ class FakeClusterSession(
     override val logs: FakeLogPort = FakeLogPort()
     override val summary: FakeSummaryPort = FakeSummaryPort()
     override val writes: FakeWritePort = FakeWritePort()
+    override val exec: FakeExecPort = FakeExecPort()
 
     var closed: Boolean = false
         private set

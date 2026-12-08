@@ -52,6 +52,7 @@ class RouteTest {
             LogTarget.Workload(ObjectRef(GroupKind.DEPLOYMENT, "shop", "api")),
             LogOptions(timestamps = true, tailLines = null, since = 15.minutes),
         ),
+        Route.Terminal(lab, ObjectRef(GroupKind.POD, "shop", "api-1"), "api"),
         Route.ClusterSettings(lab),
         Route.ServerTrust(lab),
         Route.ClusterLogin(lab),
@@ -104,10 +105,19 @@ class RouteTest {
         assertEquals(mapOf("sinceSeconds" to JsonPrimitive(300)), saved.getValue("options").jsonObject.toMap())
     }
 
+    /** A terminal route names the pod and the container and nothing else: no output, no state of the session. */
+    @Test
+    fun aTerminalRouteSavesThePodAndContainerOnly() {
+        val route = Route.Terminal(lab, ObjectRef(GroupKind.POD, "shop", "api-1"), "api")
+        val saved = json.parseToJsonElement(json.encodeToString(Route.serializer(), route)).jsonObject
+        assertEquals(setOf("type", "cluster", "pod", "container"), saved.keys)
+        assertEquals(route, json.decodeFromString(Route.serializer(), json.encodeToString(Route.serializer(), route)))
+    }
+
     @Test
     fun clusterRoutesCarryTheirCluster() {
         everyRoute.filterIsInstance<ClusterRoute>().forEach { assertEquals(lab, it.cluster) }
-        assertEquals(15, everyRoute.filterIsInstance<ClusterRoute>().size)
+        assertEquals(16, everyRoute.filterIsInstance<ClusterRoute>().size)
     }
 
     @Test

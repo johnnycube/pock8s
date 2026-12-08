@@ -253,6 +253,16 @@ class WriteConfirmationTest {
         override val scaleFactor: Float = factor
     }
 
+    /** A tap is the answer only where the guard asks for no sheet; every stronger friction still needs the sheet. */
+    @Test
+    fun onlyAFrictionWithoutASheetIsConfirmedByTheTapThatStartedIt() {
+        assertEquals(Confirmation.Implicit, confirmationWithoutSheet(Friction.None))
+        assertEquals(Confirmation.Implicit, confirmationWithoutSheet(Friction.UndoSnackbar))
+        val typed = Friction.TypedConfirmation(Friction.TypedConfirmation.Expected.OBJECT_NAME, "web-1", false)
+        listOf(Friction.ConfirmSheet(holdToConfirm = false), Friction.ConfirmSheet(holdToConfirm = true), Friction.DiffConfirm, typed)
+            .forEach { assertEquals(null, confirmationWithoutSheet(it), it.toString()) }
+    }
+
     private companion object {
         val TARGET = WriteTarget("PRD", "prod-eu-1", Environment.PRODUCTION, "shop", "Pod", listOf("web-1"))
 

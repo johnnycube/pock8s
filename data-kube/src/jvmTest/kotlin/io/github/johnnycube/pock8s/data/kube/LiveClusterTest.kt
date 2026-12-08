@@ -21,8 +21,10 @@ import io.github.johnnycube.pock8s.domain.model.AuthRef
 import io.github.johnnycube.pock8s.domain.model.ClusterConfig
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.ContextPreview
-import io.github.johnnycube.pock8s.domain.model.Environment
 import io.github.johnnycube.pock8s.domain.model.Endpoint
+import io.github.johnnycube.pock8s.domain.model.Environment
+import io.github.johnnycube.pock8s.domain.model.ExecEnd
+import io.github.johnnycube.pock8s.domain.model.ExecTarget
 import io.github.johnnycube.pock8s.domain.model.FieldDescription
 import io.github.johnnycube.pock8s.domain.model.FieldLookup
 import io.github.johnnycube.pock8s.domain.model.FieldPosition
@@ -37,11 +39,13 @@ import io.github.johnnycube.pock8s.domain.model.LogFailure
 import io.github.johnnycube.pock8s.domain.model.LogRequest
 import io.github.johnnycube.pock8s.domain.model.LogSource
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
+import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.model.ResourceType
 import io.github.johnnycube.pock8s.domain.model.SecretValue
 import io.github.johnnycube.pock8s.domain.model.Selectors
 import io.github.johnnycube.pock8s.domain.model.ServerAddress
+import io.github.johnnycube.pock8s.domain.model.TerminalSize
 import io.github.johnnycube.pock8s.domain.model.TlsMode
 import io.github.johnnycube.pock8s.domain.model.TrustRoots
 import io.github.johnnycube.pock8s.domain.model.VaultRef
@@ -59,26 +63,11 @@ import io.github.johnnycube.pock8s.domain.testing.FakeLoginBrowser
 import io.github.johnnycube.pock8s.domain.testing.FakeReauthProofVerifier
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.SequentialIds
+import io.github.johnnycube.pock8s.domain.usecase.exec.ExecProgress
+import io.github.johnnycube.pock8s.domain.usecase.exec.OpenExecSession
 import io.github.johnnycube.pock8s.domain.usecase.write.PreviewWrite
 import io.github.johnnycube.pock8s.domain.usecase.write.WriteGate
 import io.github.johnnycube.pock8s.domain.usecase.write.WriteProgress
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.last
-import kotlinx.coroutines.flow.toList
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
-import kotlinx.serialization.json.longOrNull
-import kotlinx.serialization.json.put
-import kotlinx.serialization.json.putJsonArray
-import kotlinx.serialization.json.putJsonObject
-import org.junit.Assume.assumeTrue
 import java.io.File
 import java.security.KeyStore
 import java.security.MessageDigest
@@ -96,6 +85,27 @@ import kotlin.test.fail
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.last
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
+import org.junit.Assume.assumeTrue
 
 /**
  * The gateway against a real cluster: the throwaway k3d cluster `pock8s-test`, named by `POCK8S_IT_KUBECONFIG`.
@@ -464,6 +474,100 @@ class LiveClusterTest {
             engines.close()
         }
     }
+
+    /**
+     * Backlog M5-3 against the real API server: a shell in a production pod opens only inside the write window and with
+     * the pod's name typed, runs `sh` (busybox has no bash), sees its size and a resize, and its exit code comes back.
+     * The pod runs `busybox:1.37` in a namespace of its own (`POCK8S_IT_NAMESPACE_PREFIX`, then `exec`), deleted at the
+     * end.
+     */
+    @Test
+    fun aShellOpensOnlyInsideTheWindowAndReportsItsSizeAndExitCode() = runBlocking<Unit> {
+        val context = context(kubeconfig())
+        val identity = keyManagerOf(assertIs<ImportedCredential.ClientCertificate>(context.credential))
+        keyManager = identity
+        val endpoint = pinnedEndpoint(context)
+        val engines = KubeEngines.platformDefault()
+        val admin = Connections(engines).client(
+            endpoint,
+            NoCredentialSource,
+            identity = object : JvmClientIdentity {
+                override val id: String = "pock8s-it-admin"
+
+                override fun keyManager(): X509KeyManager = identity
+            },
+            pin = endpoint.pin?.let { setOf(Connections.fingerprint(it)) },
+        )
+        val namespace = System.getenv("POCK8S_IT_NAMESPACE_PREFIX").orEmpty().ifBlank { "pock8s-it-" } + "exec"
+        val ref = VaultRef.forCluster(ClusterId("it"), VaultRef.Purpose.CLIENT_CERTIFICATE)
+        val prod = Fixtures.cluster(
+            id = "it", name = "prod-it", code = "PRD", environment = Environment.PRODUCTION, writePolicy = WritePolicy.WRITE_WINDOW,
+            endpoint = endpoint, auth = AuthRef.ClientCertificate(ref),
+        )
+        try {
+            ignoreConflict { admin.create(NAMESPACES.clusterWide(), namespaceObject(namespace)) }
+            ignoreConflict { admin.create(POD_REF.inNamespace(namespace), sleeper(namespace)) }
+            withTimeout(2.minutes) {
+                while (admin.get(POD_REF.obj("sleeper", namespace)).string("status", "phase") != "Running") delay(POLL_MILLIS)
+            }
+            val session = gateway.sessionFactory.create(prod)
+            val shellScope = CoroutineScope(SupervisorJob())
+            try {
+                val window = WriteWindow()
+                val guard = ActionGuard(window, { MessageDigest.getInstance("SHA-256").digest(it) })
+                val sessions = FakeClusterSessions().apply { session(prod.id).exec.delegate = session.exec }
+                val log = FakeActionLogStore()
+                val gate = WriteGate(FakeClusterRepository(listOf(prod)), sessions, guard, log, Clock.System, SequentialIds())
+                val open = OpenExecSession(gate)
+                val target = ExecTarget(ObjectRef(GroupKind.POD, namespace, "sleeper"), "app")
+                val size = TerminalSize(91, 27)
+
+                val typed = Confirmation.Typed("sleeper")
+                assertEquals(ExecProgress.RequiresWriteWindow, open(prod.id, target, size, typed, shellScope).last())
+                val verifier = FakeReauthProofVerifier()
+                OpenWriteWindow(window, verifier)(prod.id, verifier.issue(ReauthPurpose.OpenWriteWindow(prod.id)))
+                assertIs<ExecProgress.Rejected>(open(prod.id, target, size, Confirmation.Sheet(held = true), shellScope).last())
+
+                val shell = assertIs<ExecProgress.Running>(open(prod.id, target, size, typed, shellScope).last()).connection
+                val output = StringBuilder()
+                val reader = shellScope.launch { shell.output.collect { output.append(it.decodeToString()) } }
+                // The size goes with the request, but the server may apply it a moment later.
+                delay(1.seconds)
+                shell.write("stty size; echo sum=\$((6*7))\r".encodeToByteArray())
+                withTimeout(30.seconds) { while ("sum=42" !in output) delay(POLL_MILLIS) }
+                assertTrue("27 91" in output, output.toString())
+                shell.resize(TerminalSize(100, 30))
+                delay(1.seconds)
+                shell.write("stty size; exit 3\r".encodeToByteArray())
+                assertEquals(ExecEnd.Exited(3), withTimeout(30.seconds) { shell.awaitEnd() })
+                reader.join()
+                assertTrue("30 100" in output, output.toString())
+                assertEquals(listOf(ActionOutcome.STARTED, ActionOutcome.SUCCEEDED), log.entries.map { it.outcome })
+            } finally {
+                shellScope.cancel()
+                session.close()
+            }
+        } finally {
+            try {
+                admin.delete(NAMESPACES.obj(namespace))
+            } catch (_: KubeException.Api) {
+                // Already gone.
+            }
+            admin.close()
+            engines.close()
+        }
+    }
+
+    /** Sleeps for an hour: a running container to open a shell in. */
+    private fun sleeper(namespace: String) = KubeObject(
+        Json.parseToJsonElement(
+            """
+            {"apiVersion":"v1","kind":"Pod","metadata":{"name":"sleeper","namespace":"$namespace"},
+             "spec":{"terminationGracePeriodSeconds":0,"containers":[{"name":"app","image":"busybox:1.37",
+               "imagePullPolicy":"IfNotPresent","command":["sleep","3600"]}]}}
+            """.trimIndent(),
+        ).jsonObject,
+    )
 
     private fun restarts(pod: KubeObject): Long =
         (pod.arrayAt("status", "containerStatuses")?.firstOrNull() as? JsonObject)?.get("restartCount")?.jsonPrimitive?.longOrNull ?: 0

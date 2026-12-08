@@ -92,6 +92,34 @@ class DetailInteractionTest {
         assertEquals(listOf<DetailIntent>(DetailIntent.OpenLogs("sidecar"), DetailIntent.OpenLogs()), intents)
     }
 
+    /** Backlog M5-3: Shell on the pod and on a container card send their intents; the terminal does the rest. */
+    @Test
+    fun shellOnThePodAndOnAContainerSendTheirIntents() = uiTest(compactLight) {
+        val intents = mutableListOf<DetailIntent>()
+        var state by mutableStateOf(DetailFixtures.podOverview())
+        setContent { Themed(compactLight) { DetailFixtures.Screen(state, ScreenshotSize.COMPACT) { intents += it } } }
+
+        onNodeWithTag(SHELL_ACTION_TAG).performClick()
+        state = DetailFixtures.podOverview(DetailTab.CONTAINERS)
+        waitForIdle()
+        onNodeWithTag(containerShellTag("api")).performClick()
+        onNodeWithTag(containerShellTag("migrate")).assertDoesNotExist()
+
+        assertEquals(listOf<DetailIntent>(DetailIntent.OpenShell(), DetailIntent.OpenShell("api")), intents)
+    }
+
+    @Test
+    fun aDeniedShellIsVisibleDisabledAndSaysWhy() = uiTest(compactLight) {
+        var state by mutableStateOf(DetailFixtures.shellDenied())
+        setContent { Themed(compactLight) { DetailFixtures.Screen(state, ScreenshotSize.COMPACT) } }
+
+        onNodeWithTag(SHELL_ACTION_TAG).assertIsDisplayed().assertIsNotEnabled()
+        onNodeWithTag(SHELL_ACTION_TAG).assert(stateContains("pods/exec"))
+        state = DetailFixtures.shellDenied(DetailTab.CONTAINERS)
+        waitForIdle()
+        onNodeWithTag(containerShellTag("api")).assertIsNotEnabled().assert(stateContains("pods/exec"))
+    }
+
     @Test
     fun deniedLogsAreVisibleDisabledAndSayWhy() = uiTest(compactLight) {
         var state by mutableStateOf(DetailFixtures.logsDenied())

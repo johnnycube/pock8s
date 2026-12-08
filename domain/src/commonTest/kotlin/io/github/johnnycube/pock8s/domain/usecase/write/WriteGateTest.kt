@@ -83,7 +83,7 @@ class WriteGateTest {
 
     private fun strongest(request: ActionRequest): Confirmation = when (request.verb) {
         ActionVerb.APPLY, ActionVerb.CREATE -> Confirmation.DiffAccepted
-        ActionVerb.DELETE, ActionVerb.DRAIN -> Confirmation.Typed(request.names.single())
+        ActionVerb.DELETE, ActionVerb.DRAIN, ActionVerb.EXEC -> Confirmation.Typed(request.names.single())
         else -> Confirmation.Sheet(held = true)
     }
 

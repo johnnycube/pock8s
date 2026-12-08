@@ -42,6 +42,8 @@ import io.github.johnnycube.pock8s.feature.events.EventsArgs
 import io.github.johnnycube.pock8s.feature.events.EventsRoute
 import io.github.johnnycube.pock8s.feature.logs.LogsArgs
 import io.github.johnnycube.pock8s.feature.logs.LogsRoute
+import io.github.johnnycube.pock8s.feature.terminal.TerminalArgs
+import io.github.johnnycube.pock8s.feature.terminal.TerminalRoute
 import io.github.johnnycube.pock8s.feature.palette.PaletteEffect
 import io.github.johnnycube.pock8s.feature.palette.PaletteIntent
 import io.github.johnnycube.pock8s.feature.palette.PaletteScreen
@@ -194,6 +196,14 @@ private fun RouteContent(route: Route, graph: AppGraph, shell: ShellViewModel, s
                 graph.logsUseCases.viewModel(args, shell.navigator, createSavedStateHandle())
             }
             LogsRoute(logs)
+        }
+        is Route.Terminal -> {
+            // Keyed by route like the others; the ViewModel ends its shell when the route leaves the top of the stack.
+            val terminal = viewModel(key = "terminal:$route") {
+                val args = TerminalArgs.of(route, label ?: route.cluster.value)
+                graph.terminalUseCases.viewModel(args, shell.navigator, createSavedStateHandle())
+            }
+            TerminalRoute(terminal)
         }
         Route.ImportCluster -> {
             val add = viewModel {

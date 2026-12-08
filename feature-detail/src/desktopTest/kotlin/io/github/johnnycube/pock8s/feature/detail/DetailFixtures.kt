@@ -189,6 +189,12 @@ object DetailFixtures {
         it.copy(actions = it.actions.copy(logs = denied))
     }
 
+    /** `pods/exec` is denied (M5-3): Shell stays, disabled, with the permission to ask for, also on the container cards. */
+    fun shellDenied(tab: DetailTab = DetailTab.OVERVIEW): DetailState = podOverview(tab).let {
+        val denied = ShellActionModel(MissingPermission(ActionPermissions.shell(it.ref).first(), "shop", Fixtures.ada))
+        it.copy(actions = it.actions.copy(shell = denied))
+    }
+
     fun secretOverview(): DetailState = state(DetailHarness.secret) {
         obj(DetailHarness.secret).value = ObjectState.Ready(Fixtures.secretDetail())
     }

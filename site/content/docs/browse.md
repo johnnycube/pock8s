@@ -95,7 +95,8 @@ Where a tap on the body leads:
 **Long-press a row** (or right-click it) for its actions: YAML, Events, Logs, Copy name and Copy kubectl command.
 Copy kubectl command is disabled, with the reason under it, for an object whose name or namespace is not safe to
 paste into a shell.
-Write actions such as Restart, Scale, Edit and Delete are listed but disabled: this release is read-only.
+Write actions such as Restart, Scale, Edit and Delete are listed but disabled: this release changes no objects.
+The one thing that can change a cluster is a [shell in a container](../terminal/), which goes through the write safety.
 
 ## Access and permissions
 

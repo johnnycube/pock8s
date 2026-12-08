@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import io.github.johnnycube.pock8s.domain.model.DetailTab
 import io.github.johnnycube.pock8s.domain.model.EventType
 import io.github.johnnycube.pock8s.domain.model.EventsState
+import io.github.johnnycube.pock8s.domain.model.FieldNode
 import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.IdentityId
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
@@ -410,7 +411,7 @@ class DetailViewModelTest {
         harness.session.accessCache.invalidateAll()
 
         val writes = listOf(WriteActionModel(WriteVerb.EDIT), WriteActionModel(WriteVerb.DELETE))
-        assertEquals(DetailActions(DrillWord.CONTAINERS, LogsActionModel(), writes), viewModel.state.value.actions)
+        assertEquals(DetailActions(DrillWord.CONTAINERS, LogsActionModel(), writes, ShellActionModel()), viewModel.state.value.actions)
     }
 
     /**
@@ -485,6 +486,57 @@ class DetailViewModelTest {
             harness.navigator.drilled,
         )
         assertNull(detailOf(secret).state.value.actions.logs, "a Secret has no log")
+    }
+
+    /**
+     * Backlog M5-3: a pod's Shell opens its only main container, or the Containers tab when there are several; a
+     * container's own Shell opens that one. The terminal asks the guard; the detail only navigates.
+     */
+    @Test
+    fun aShellOpensTheOnlyMainContainerOrTheContainersToPickOne() = runTest(dispatcher) {
+        val podView = detailOf(pod)
+        harness.obj(pod).value = ObjectState.Ready(podDetail)
+        assertEquals(ShellActionModel(), podView.state.value.actions.shell)
+
+        podView.onIntent(DetailIntent.OpenShell())
+        assertEquals(DetailTab.CONTAINERS, podView.state.value.tab, "api and sidecar: the user picks")
+        assertTrue(harness.navigator.drilled.isEmpty())
+        podView.onIntent(DetailIntent.OpenShell("sidecar"))
+
+        val single = ObjectRef(GroupKind.POD, "shop", "single-1")
+        val singleView = detailOf(single)
+        val content = Fixtures.fields(
+            "spec" to Fixtures.fields(
+                "initContainers" to FieldNode.Items(listOf(Fixtures.fields("name" to Fixtures.text("migrate")))),
+                "containers" to FieldNode.Items(listOf(Fixtures.fields("name" to Fixtures.text("app")))),
+            ),
+        )
+        harness.obj(single).value = ObjectState.Ready(podDetail.copy(ref = single, content = content))
+        singleView.onIntent(DetailIntent.OpenShell())
+
+        assertEquals(
+            listOf<Route>(Route.Terminal(harness.cluster, pod, "sidecar"), Route.Terminal(harness.cluster, single, "app")),
+            harness.navigator.drilled,
+        )
+        assertNull(detailOf(deployment).state.value.actions.shell, "a deployment has no shell of its own")
+    }
+
+    /** A viewer may read the pod but not exec into it: Shell stays, disabled, naming the verb the server asks for. */
+    @Test
+    fun aDeniedShellStaysVisibleWithTheMissingPermissionAndOpensNothing() = runTest(dispatcher) {
+        harness.session.actAs(AccessRoles.namespaceViewer, "shop")
+        val podView = detailOf(pod)
+        harness.obj(pod).value = ObjectState.Ready(podDetail)
+
+        val shell = assertNotNull(podView.state.value.actions.shell)
+        assertFalse(shell.enabled)
+        assertEquals(AccessQuery("get", "", "pods", "exec", pod.name), shell.missing?.query)
+        podView.onIntent(DetailIntent.OpenShell("api"))
+        assertTrue(harness.navigator.drilled.isEmpty())
+
+        harness.session.actAs(AccessRoles.clusterAdmin, "shop")
+        harness.session.accessCache.invalidateAll()
+        assertEquals(ShellActionModel(), podView.state.value.actions.shell)
     }
 
     @Test

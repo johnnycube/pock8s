@@ -65,6 +65,17 @@ sealed interface DryRunState {
 }
 
 /**
+ * The confirmation of a write whose friction asks for no sheet (T0, and T1 outside production): the tap that started it
+ * is the user's answer, as the Implicit button of [WriteConfirmation] would be. Null for every other friction, which
+ * needs the sheet. It lives here because only this file makes [Confirmation] values; `WriteGate` decides again on the
+ * stored profile, so an implicit answer for a plan that went stale is refused there.
+ */
+fun confirmationWithoutSheet(friction: Friction): Confirmation? = when (friction) {
+    Friction.None, Friction.UndoSnackbar -> Confirmation.Implicit
+    is Friction.ConfirmSheet, Friction.DiffConfirm, is Friction.TypedConfirmation -> null
+}
+
+/**
  * The confirmation every write shows before [Confirmation] goes to `WriteGate` (spec, "Production guard rails"). It
  * names the cluster with its colour and code, the namespace, the object and the [consequence], and labels the button
  * with the outcome ([action], for example "Delete pod"), never "OK".

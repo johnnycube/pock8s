@@ -2,6 +2,7 @@ package io.github.johnnycube.pock8s.data.kube
 
 import io.github.johnnycube.pock8s.domain.testing.KotlinSource
 import java.io.File
+import kotlin.io.path.createTempDirectory
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -21,16 +22,47 @@ import kotlin.test.assertTrue
  * [KubeWritePort] takes.
  */
 class WritesArchitectureTest {
-    private val sources: Map<String, String> = File("src").listFiles().orEmpty()
-        .filter { it.isDirectory && it.name.endsWith("Main") }
-        .flatMap { set -> set.walkTopDown().filter { it.extension == "kt" }.map { "${set.name}/${it.name}" to it.readText() } }
-        .toMap()
+    private val sources: Map<String, String> = sourcesOf(File("src"))
+
+    /**
+     * Every main source file by its path under [src], so a second `Exec.kt` in another package is a file of its own and
+     * not the adapter (it would replace the adapter in a map keyed by the file's name alone).
+     */
+    private fun sourcesOf(src: File): Map<String, String> {
+        val files = src.listFiles().orEmpty()
+            .filter { it.isDirectory && it.name.endsWith("Main") }
+            .flatMap { set -> set.walkTopDown().filter { it.isFile && it.extension == "kt" } }
+            .map { it.relativeTo(src).invariantSeparatorsPath to it.readText() }
+        assertEquals(files.size, files.map { it.first }.toSet().size, "every source file has its own key")
+        return files.toMap()
+    }
 
     @Test
     fun onlyTheWriteAdapterNamesAWriteOfTheLibrary() {
         assertTrue(sources.size > 15, "ran in ${File(".").absolutePath}")
         assertTrue(sources.keys.any { it.startsWith("jvmMain/") }, "every main source set is scanned: ${sources.keys}")
-        assertEquals(emptyList(), offenders(sources.filterKeys { it != WRITE_ADAPTER }))
+        assertEquals(emptyList(), offenders(sources.filterKeys { it != WRITE_ADAPTER && it != EXEC_ADAPTER }))
+    }
+
+    /**
+     * The exec adapter (M5-3) names the library's `exec` and nothing else of [NAMES]; the write adapter names no exec.
+     * So each of the two opens only what its own port's ticket carries.
+     */
+    @Test
+    fun onlyTheExecAdapterOpensAnExec() {
+        val exec = offenders(mapOf(EXEC_ADAPTER to sources.getValue(EXEC_ADAPTER)))
+        assertTrue(exec.isNotEmpty(), "the exec adapter opens an exec")
+        assertEquals(emptyList(), exec.filterNot { calledName(it) == "exec" })
+        val writes = offenders(mapOf(WRITE_ADAPTER to sources.getValue(WRITE_ADAPTER)))
+        assertEquals(emptyList(), writes.filter { calledName(it) in setOf("exec", "execAndCollect", "portForward") })
+    }
+
+    @Test
+    fun theExecAdapterClaimsItsTicketBeforeAnything() {
+        val adapter = sources.getValue(EXEC_ADAPTER)
+        val open = adapter.substringAfter("override suspend fun open(ticket: WriteTicket").lines().drop(1).first { it.isNotBlank() }
+        assertTrue("ticket.claim() ?: return ExecOpening.TicketRefused" in open, open)
+        assertEquals(1, Regex("""override\s+suspend\s+fun\s+open\b""").findAll(adapter).count())
     }
 
     @Test
@@ -42,6 +74,8 @@ class WritesArchitectureTest {
             "let" to "suspend fun a() { holder.get().let { it.patch(ref, p) } }",
             "reference" to "suspend fun a() { val remove = holder.get()::delete\n remove(ref) }",
             "exec" to "suspend fun a() { client.execAndCollect(pod, options) }",
+            "exec session" to "suspend fun a() { holder.get().exec(pod, options) { it.write(bytes) } }",
+            "port-forward" to "suspend fun a() { client.portForward(pod, options) { it.read() } }",
             "apply" to "suspend fun a() { client.serverSideApply(ref, obj) }",
             "update" to "suspend fun a() { client.update(ref, obj) }",
             "collection" to "suspend fun a() { client.deleteCollection(ref) }",
@@ -57,6 +91,22 @@ class WritesArchitectureTest {
             "backticked bare" to "suspend fun a() { with(holder.get()) { `delete`(ref) } }",
         )
         shapes.forEach { (shape, text) -> assertTrue(offenders(mapOf("commonMain/Sneaky.kt" to text)).isNotEmpty(), shape) }
+
+        // A file named like an adapter in another package is not the adapter.
+        val src = createTempDirectory("writes-scan").toFile()
+        try {
+            File(src, EXEC_ADAPTER).apply { parentFile.mkdirs() }.writeText(sources.getValue(EXEC_ADAPTER))
+            File(src, "commonMain/$PACKAGE/sneak/Exec.kt").apply { parentFile.mkdirs() }
+                .writeText("suspend fun shell() { holder.get().exec(pod, options) { it.write(bytes) } }")
+            val scanned = sourcesOf(src)
+            assertEquals(2, scanned.size, scanned.keys.toString())
+            assertEquals(
+                listOf("commonMain/$PACKAGE/sneak/Exec.kt: .exec"),
+                offenders(scanned.filterKeys { it != WRITE_ADAPTER && it != EXEC_ADAPTER }),
+            )
+        } finally {
+            src.deleteRecursively()
+        }
     }
 
     @Test
@@ -67,6 +117,9 @@ class WritesArchitectureTest {
         // Every library call in the adapter sits in a function that only `send` reaches, after the claim.
         assertEquals(1, Regex("""override\s+suspend\s+fun""").findAll(adapter).count())
     }
+
+    /** The name an offender calls: `.exec` and `exec(` give `exec`. */
+    private fun calledName(offender: String): String = Regex("""\w+""").findAll(offender.substringAfter(": ")).last().value
 
     private fun offenders(files: Map<String, String>): List<String> = files.flatMap { (file, text) ->
         val code = code(text)
@@ -82,7 +135,10 @@ class WritesArchitectureTest {
     }
 
     private companion object {
-        const val WRITE_ADAPTER = "commonMain/Writes.kt"
+        /** The gateway's package under a source set. */
+        const val PACKAGE = "kotlin/io/github/johnnycube/pock8s/data/kube"
+        const val WRITE_ADAPTER = "commonMain/$PACKAGE/Writes.kt"
+        const val EXEC_ADAPTER = "commonMain/$PACKAGE/Exec.kt"
 
         /**
          * The library's writes, members and extensions. Ktor's `post` or `put` are too common as names (a JSON builder's

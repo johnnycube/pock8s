@@ -32,6 +32,9 @@ interface ClusterSession {
 
     /** Changes objects. Takes only tickets of the guard; features reach it through `WriteGate`. */
     val writes: WritePort
+
+    /** Opens shells in containers. Takes only tickets of the guard; features reach it through `OpenExecSession`. */
+    val exec: ExecPort
 }
 
 /** A session as its owner sees it. Only `ClusterSessions` closes sessions. */
