@@ -27,15 +27,3 @@ kotlin {
         }
     }
 }
-
-// WriteGateArchitectureTest reads the Kotlin, Java and build files of the whole repository, not only this module's. They are
-// inputs of the test, so a change anywhere (a new file in another module, an edited build file) reruns it instead of
-// reusing a cached pass (the same reason as the goldens in the root build file).
-tasks.named<Test>("jvmTest") {
-    inputs.files(
-        rootProject.fileTree(rootDir) {
-            include("**/*.kt", "**/*.java", "**/*.kts", "**/*.gradle", "**/*.properties")
-            exclude("**/build/**", "**/.gradle/**", "**/.kotlin/**", ".notes/**", ".git/**", "site/**")
-        },
-    ).withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("repositorySources")
-}

@@ -2,7 +2,8 @@ package io.github.johnnycube.pock8s.domain.testing
 
 /**
  * The code of a Kotlin source as the architecture tests scan it (`WriteGateArchitectureTest`, `WritesArchitectureTest`):
- * a rule that matches a name must see every use of the name, and nothing that only talks about it.
+ * a rule that matches a name must see every use of the name, and nothing that only talks about it. The same in
+ * pock8s and poctos, so the two apps scan alike.
  *
  * - Comments go, nested block comments included, so a KDoc that names a call is not one.
  * - A string literal becomes `""`, but the code of its templates stays: `"${client.delete(ref)}"` and `"$writes"` run
@@ -13,9 +14,15 @@ package io.github.johnnycube.pock8s.domain.testing
  * Line breaks outside comments and strings stay where they were, so a rule may still work line by line (imports).
  */
 object KotlinSource {
-    fun code(source: String): String = Lexer(source).run { code(inTemplate = false) }
+    fun code(source: String): String = Lexer(source, keepText = false).run { code(inTemplate = false) }
 
-    private class Lexer(private val text: String) {
+    /**
+     * The source without its comments, strings and character literals kept as they are: for the build files, whose
+     * names (a source set's, a build type's) are strings. Backticks go, as in [code].
+     */
+    fun withoutComments(source: String): String = Lexer(source, keepText = true).run { code(inTemplate = false) }
+
+    private class Lexer(private val text: String, private val keepText: Boolean) {
         private var at = 0
         private val out = StringBuilder()
 
@@ -74,8 +81,18 @@ object KotlinSource {
             }
         }
 
-        /** `""`, then the code of each template, each set apart by spaces. */
+        /** `""`, then the code of each template, each set apart by spaces; or the literal as it is, if [keepText]. */
         private fun string(raw: Boolean) {
+            val start = at
+            val mark = out.length
+            literal(raw)
+            if (keepText) {
+                out.setLength(mark)
+                out.append(text, start, at.coerceAtMost(text.length))
+            }
+        }
+
+        private fun literal(raw: Boolean) {
             at += if (raw) 3 else 1
             out.append("\"\"")
             while (at < text.length) {
@@ -111,10 +128,11 @@ object KotlinSource {
         }
 
         private fun character() {
+            val start = at
             at++
             while (at < text.length && text[at] != '\'' && text[at] != '\n') at += if (text[at] == '\\') 2 else 1
             if (at < text.length && text[at] == '\'') at++
-            out.append("' '")
+            if (keepText) out.append(text, start, at.coerceAtMost(text.length)) else out.append("' '")
         }
 
         private fun backticked() {

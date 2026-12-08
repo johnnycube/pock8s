@@ -3,6 +3,7 @@ package io.github.johnnycube.pock8s.domain.testing
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
+/** What the architecture scans see of a source: the code the compiler runs, nothing that only talks about it. */
 class KotlinSourceTest {
     private fun code(source: String) = KotlinSource.code(source)
 
@@ -37,7 +38,23 @@ class KotlinSourceTest {
     }
 
     @Test
+    fun aRawStringEndsAtTheLastQuoteOfItsClosingRun() {
+        assertEquals("val a = \"\"; client.delete(ref)", code("val a = \"\"\"say \"\"\"\"; client.delete(ref)"))
+    }
+
+    @Test
     fun lineBreaksOutsideCommentsStay() {
         assertEquals("import a.b\n\nval c = 1\n", code("import a.b\n// note\nval c = 1\n"))
+    }
+
+    @Test
+    fun withoutCommentsKeepsTheStrings() {
+        assertEquals(
+            "kotlin { sourceSets.create(\"sneakTest\") } \nval c = '\"'  \nval t = \"${'$'}{a /* b */}\"",
+            KotlinSource.withoutComments(
+                "kotlin { sourceSets.create(\"sneakTest\") } // no\nval c = '\"' /* \"x\" */ \nval t = \"${'$'}{a /* b */}\"",
+            ),
+        )
+        assertEquals("val s = \"open", KotlinSource.withoutComments("val s = \"open"))
     }
 }

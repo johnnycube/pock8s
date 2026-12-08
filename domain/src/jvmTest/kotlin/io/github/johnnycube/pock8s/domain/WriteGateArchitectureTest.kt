@@ -1,9 +1,11 @@
 package io.github.johnnycube.pock8s.domain
 
 import io.github.johnnycube.pock8s.domain.testing.KotlinSource
+import io.github.johnnycube.pock8s.domain.testing.ShippedSources
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.test.fail
 
@@ -18,32 +20,31 @@ import kotlin.test.fail
  * The rules match names, not call shapes: a constructor reference (`::WriteTicket`), an alias (`val port =
  * session.writes`), a scope function (`with(session) { writes }`) or a member reference count like a call. The scan
  * reads the code as the compiler does ([KotlinSource]): the code inside a string template counts, backticks do not
- * hide a name, and the domain has no import or type aliases that could rename one. The repository has no Konsist yet
- * (spec, "Test strategy"); a plain scan of the sources does the same for these rules.
+ * hide a name, and the domain has no import or type aliases that could rename one. It reads every file that ships
+ * ([ShippedSources]), and the build files may put no other file into main code ([noBuildFileAddsASourceFolder],
+ * [everyModuleChecksItsSourceFolders]).
+ *
+ * The rules outside the domain, their names and their shapes are the same in pock8s and poctos; only the domain's own
+ * (who mints, who asks), the names of its types and the lists of today's legitimate uses differ.
  */
 class WriteGateArchitectureTest {
     private val module = File(".")
-    /**
-     * Every `.kt` file of the domain module outside the test sets, wherever a build file put it: a folder added with
-     * `srcDir` is read as well ([noBuildFileAddsASourceFolder] forbids the call, this is the second line of defence).
-     * A file under a `*Main` set's package folder is named by its path in the package (`guard/ActionGuard.kt`), any
-     * other by its path in the module.
-     */
-    private val sources: Map<String, String> = run {
-        val roots = File("src").listFiles().orEmpty().filter { it.isDirectory && it.name.endsWith("Main") }
-            .map { it.resolve("kotlin/io/github/johnnycube/pock8s/domain").canonicalFile }
-        kotlinFilesOutsideTests(module.canonicalFile).associate { file ->
-            val root = roots.firstOrNull { file.startsWith(it) }
-            (root ?: module.canonicalFile).let { file.relativeTo(it).invariantSeparatorsPath } to code(file.readText())
+
+    /** Every Kotlin file of the module outside its tests, by its path in the domain's package (`port/Sessions.kt`). */
+    private val sources: Map<String, String> = ShippedSources.files(module.canonicalFile)
+        .associate { file ->
+            val path = file.relativeTo(module.canonicalFile).invariantSeparatorsPath
+            path.replace(DOMAIN_ROOT, "") to code(file.readText())
         }
-    }
 
     private fun filesMatching(pattern: Regex): Set<String> = sources.filterValues { pattern.containsMatchIn(it) }.keys
 
     @Test
     fun theSourcesAreThere() {
-        assertTrue(sources.size > 50, "ran in ${module.absolutePath}")
+        assertTrue(sources.size > MIN_SOURCES, "ran in ${module.absolutePath}")
     }
+
+    // The domain's own rules: who mints tickets and permits, and who asks for them.
 
     @Test
     fun onlyTheGuardMintsTicketsAndPermits() {
@@ -62,22 +63,33 @@ class WriteGateArchitectureTest {
         assertEquals(setOf("guard/ActionGuard.kt", "usecase/write/PreviewWrite.kt"), filesMatching(Regex("""\bdryRunTicket\b""")))
     }
 
+    // The rules both apps share.
+
     @Test
     fun onlyOpenWriteWindowOpensAWindow() {
         // A window holder that names `open` in any form: a call, a reference, an alias's call.
-        val windowHolders = filesMatching(Regex("""\bWriteWindow\b""")) - "guard/WriteWindow.kt"
+        val windowHolders = filesMatching(Regex("""\bWriteWindow\b""")) - WINDOW
         val opening = windowHolders.filter { OPENS.containsMatchIn(sources.getValue(it)) }.toSet()
-        assertEquals(setOf("guard/Reauthentication.kt"), opening)
+        assertEquals(WINDOW_OPENERS, opening)
     }
 
     @Test
-    fun onlyTheWriteUseCasesReachAWritePort() {
-        // `writes` is the session's write port: the gate and the dry run are the only code that touches it.
-        assertEquals(
-            setOf("usecase/write/WriteGate.kt", "usecase/write/PreviewWrite.kt"),
-            filesMatching(WRITES),
-        )
-        assertEquals(setOf("port/WritePort.kt", "port/Sessions.kt"), filesMatching(Regex("""\bWritePort\b""")))
+    fun onlyTheWriteUseCasesReachTheWritePort() {
+        // `writes` is the session's write port: only the write use cases touch it.
+        assertEquals(WRITE_PORT_USERS, filesMatching(WRITE_PORT))
+        assertEquals(WRITE_PORT_TYPE_NAMERS, filesMatching(Regex("""\b$WRITE_PORT_TYPE\b""")))
+    }
+
+    @Test
+    fun everyFunctionOfTheWritePortTakesATicket() {
+        val (file, start, end) = WRITE_PORT_DECLARATION
+        val port = sources[file] ?: fail("$file is gone")
+        val writePort = port.substringAfter(start).substringBefore(end)
+        val functions = Regex("""fun\s+\w+\(([^)]*)\)""").findAll(writePort).map { it.groupValues[1] }.toList()
+        assertTrue(functions.isNotEmpty())
+        functions.forEach { parameters ->
+            assertTrue("WriteTicket" in parameters, "$WRITE_PORT_TYPE function without a ticket: ($parameters)")
+        }
     }
 
     /**
@@ -118,7 +130,7 @@ class WriteGateArchitectureTest {
     @Test
     fun onlyPrepareActionMakesStandardChanges() {
         val repository = module.canonicalFile.parentFile
-        val makers = kotlinFilesOutsideTests(repository)
+        val makers = mainSources(repository, except = emptySet())
             .filter { CHANGE_MADE.containsMatchIn(code(it.readText())) }
             .map { it.relativeTo(repository).invariantSeparatorsPath }
             .toSet()
@@ -137,7 +149,7 @@ class WriteGateArchitectureTest {
     @Test
     fun noCodeOutsideTheDomainSetsARequestsChange() {
         val repository = module.canonicalFile.parentFile
-        val setters = kotlinFilesOutsideTests(repository)
+        val setters = mainSources(repository, except = emptySet())
             .filter { it.relativeTo(repository).invariantSeparatorsPath.substringBefore('/') != "domain" }
             .filter { CHANGE_SET.containsMatchIn(code(it.readText())) }
             .map { it.relativeTo(repository).invariantSeparatorsPath }
@@ -154,8 +166,9 @@ class WriteGateArchitectureTest {
     @Test
     fun descriptorDataNeverReachesTheReviewedTable() {
         val repository = module.canonicalFile.parentFile
-        val descriptors = kotlinFilesOutsideTests(repository)
+        val descriptors = mainSources(repository, except = emptySet())
             .filter { it.relativeTo(repository).invariantSeparatorsPath.startsWith("descriptors/") }
+            .toList()
         assertTrue(descriptors.isNotEmpty(), "the descriptor engine's sources are there")
         val offenders = descriptors
             .flatMap { file -> DESCRIPTOR_ESCAPES.findAll(code(file.readText())).map { "${file.name}: ${it.value}" } }
@@ -197,72 +210,99 @@ class WriteGateArchitectureTest {
         for ((rule, texts) in today) texts.forEach { assertTrue(!rule.containsMatchIn(code(it)), "$rule: $it") }
     }
 
-    /** An alias would rename a ticket, a permit or the port, and the rules above match names. The domain has none. */
+    @Test
+    fun theExecScanSeesEveryShape() {
+        listOf(
+            "suspend fun a(session: ClusterSession) = session.run { exec.open(ticket, size, scope) }",
+            "suspend fun a(session: ClusterSession) = \"\${session.exec.open(ticket, size, scope)}\"",
+            "fun a(session: ClusterSession) = with(session) { \"\$exec\" }",
+            "fun a(session: ClusterSession) = session.`exec`",
+            "fun a(session: ClusterSession) = session::exec",
+        ).forEach { assertTrue(EXEC.containsMatchIn(code(it)) && SESSION_PORTS.containsMatchIn(code(it)), it) }
+        listOf("override val exec = port", "/** session.exec */ val text = \"exec\"", "import a.usecase.exec.OpenExecSession")
+            .forEach { assertFalse(SESSION_PORTS.containsMatchIn(code(it)), it) }
+    }
+
+    /** An alias would rename a ticket, a window or the port, and the rules above match names. The domain has none. */
     @Test
     fun theDomainRenamesNothing() {
         assertEquals(emptySet(), filesMatching(ALIAS))
     }
 
-    /**
-     * The shapes that slipped past the first scan: a write inside a string template, a backticked name, an import or
-     * type alias. Each must be seen by the rule it tries to get around.
-     */
+    /** The shapes that slipped past earlier scans: a call in a string template, a backticked name, a reference. */
     @Test
-    fun theScanSeesThroughTemplatesBackticksAndAliases() {
+    fun theMintScanSeesEveryShape() {
         val ticket = "WriteTicket(cluster, request, false, mark, window, 0L, null)"
-        val shapes = listOf<Pair<Regex, String>>(
-            mints("WriteTicket") to "fun a() = \"\${$ticket}\"",
-            mints("WriteTicket") to "fun a() = `WriteTicket`(cluster, request, false, mark, window, 0L, null)",
-            mints("GuardPermit") to "val a = ::`GuardPermit`",
-            mints("Granted") to "fun a() = \"\"\"\${Granted(permit)}\"\"\"",
-            OPENS to "fun a(window: WriteWindow) = window.`open`(cluster, 1L)",
-            OPENS to "fun a(window: WriteWindow) = \"\${window.open(cluster, 1L)}\"",
-            OPENS to "fun a(window: WriteWindow) = with(window) { open(cluster, lockEpoch) }",
-            OPENS to "fun a(window: WriteWindow) = window.run { open(cluster, lockEpoch) }",
-            OPENS to "fun a(window: WriteWindow) = window.apply { open (cluster, lockEpoch) }",
-            OPENS to "fun WriteWindow.a() = open(cluster, lockEpoch)",
-            OPENS to "fun a(window: WriteWindow) = with(window) { ::open }",
-            mints("Granted") to "fun a(t: WriteTicket) = \"\"\"\n    a \${\"b \${\n        Redemption.Granted(t)\n    } c\"} d\n\"\"\"",
-            mints("Granted") to "import guard.Redemption.Granted\nfun a(t: WriteTicket) = run { Granted(t) }",
-            WRITES to "suspend fun a(session: ClusterSession) = session.run { writes.send(ticket) }",
-            WRITES to "suspend fun a(session: ClusterSession) = \"\${session.writes.send(ticket)}\"",
-            WRITES to "fun a(session: ClusterSession) = with(session) { \"\$writes\" }",
-            WRITES to "fun a(session: ClusterSession) = session.`writes`",
-            EXEC to "suspend fun a(session: ClusterSession) = session.run { exec.open(ticket, size, scope) }",
-            EXEC to "suspend fun a(session: ClusterSession) = \"\${session.exec.open(ticket, size, scope)}\"",
-            EXEC to "fun a(session: ClusterSession) = with(session) { \"\$exec\" }",
-            EXEC to "fun a(session: ClusterSession) = session.`exec`",
-            EXEC to "fun a(session: ClusterSession) = session::exec",
-            ALIAS to "import io.github.johnnycube.pock8s.domain.guard.WriteTicket as Pass",
-            ALIAS to "typealias Pass = io.github.johnnycube.pock8s.domain.guard.WriteTicket",
-            CONFIRMATION_MADE to "fun a() = \"\${confirm(Confirmation.Sheet(held = true))}\"",
-            CONFIRMATION_MADE to "fun a() = confirm(Confirmation.`Sheet`(held = true))",
-            CONFIRMATION_MADE to "import io.github.johnnycube.pock8s.domain.guard.Confirmation as Answer",
-            CONFIRMATION_MADE to "typealias Answer = io.github.johnnycube.pock8s.domain.guard.Confirmation",
-        )
-        shapes.forEach { (rule, shape) -> assertTrue(rule.containsMatchIn(code(shape)), "not seen by $rule: $shape") }
+        listOf(
+            "fun a() = \"\${$ticket}\"",
+            "fun a() = `WriteTicket`(cluster, request, false, mark, window, 0L, null)",
+            "val a = ::`WriteTicket`",
+            "val a = ::WriteTicket",
+            "fun a() = \"\"\"\n    a \${\"b \${\n        $ticket\n    } c\"} d\n\"\"\"",
+            "fun a() = run { $ticket }",
+        ).forEach { assertTrue(mints("WriteTicket").containsMatchIn(code(it)), it) }
+        // A type in a signature, an import, a comment and plain string contents are no mint.
+        listOf("fun a(t: WriteTicket) = t", "import a.WriteTicket", "// WriteTicket(a)\nval a = \"WriteTicket(a)\"")
+            .forEach { assertFalse(mints("WriteTicket").containsMatchIn(code(it)), it) }
+    }
+
+    /** Review of pock8s M4-4: a rule that needs a receiver misses a scope function's bare call. */
+    @Test
+    fun theOpenScanSeesEveryShape() {
+        listOf(
+            "fun a(window: WriteWindow) = window.open(cluster, epoch)",
+            "val go = window::open",
+            "fun a(window: WriteWindow) = with(window) { ::open }",
+            "fun a(window: WriteWindow) = with(window) { open(cluster, epoch) }",
+            "fun a(window: WriteWindow) = window.run { open(cluster, epoch) }",
+            "fun a(window: WriteWindow) = window.apply { open (cluster, epoch) }",
+            "fun WriteWindow.a() = open(cluster, epoch)",
+            "fun a(window: WriteWindow) = window.`open`(cluster, epoch)",
+            "fun a(window: WriteWindow) = \"\${window.open(cluster, epoch)}\"",
+        ).forEach { assertTrue(OPENS.containsMatchIn(code(it)), it) }
         // A declaration, the sessions' own `open` and a local `val open` are not a window opened.
-        listOf("fun open(cluster: ClusterId) = Unit", "sessions.open(cluster)", "val open = current(cluster)")
-            .forEach { assertTrue(!OPENS.containsMatchIn(code(it)), it) }
-        // Names inside comments and plain string contents still do not count.
-        assertTrue(!mints("WriteTicket").containsMatchIn(code("// WriteTicket(a)\nval a = \"WriteTicket(a)\"")))
+        listOf(
+            "fun open(cluster: ClusterId) = Unit",
+            "sessions.open(cluster)",
+            "val go = sessions::open",
+            "val open = current(cluster)",
+            "suspend fun a() = sessions.open(cluster).also { window.isOpen(cluster) }",
+        ).forEach { assertFalse(OPENS.containsMatchIn(code(it)), it) }
     }
 
     @Test
-    fun everyFunctionOfAWritePortTakesATicket() {
-        val port = sources["port/WritePort.kt"] ?: fail("port/WritePort.kt is gone")
-        val writePort = port.substringAfter("interface WritePort").substringBefore("}")
-        val functions = Regex("""fun\s+\w+\(([^)]*)\)""").findAll(writePort).map { it.groupValues[1] }.toList()
-        assertTrue(functions.isNotEmpty())
-        functions.forEach { parameters -> assertTrue("WriteTicket" in parameters, "WritePort function without a ticket: ($parameters)") }
+    fun theWritePortScanSeesEveryShape() {
+        listOf(
+            "suspend fun a(session: ClusterSession) = session.run { writes.send(ticket) }",
+            "suspend fun a(session: ClusterSession) = \"\${session.writes.send(ticket)}\"",
+            "fun a(session: ClusterSession) = with(session) { \"\$writes\" }",
+            "fun a(session: ClusterSession) = session.`writes`",
+            "val port = session.writes",
+            "fun a(writes: Any) = \"\$writes\"",
+        ).forEach { assertTrue(WRITE_PORT.containsMatchIn(code(it)), it) }
+        listOf("override val writes = port", "/** session.writes */ val text = \"no writes\"")
+            .forEach { assertFalse(WRITE_PORT.containsMatchIn(code(it)), it) }
+    }
+
+    @Test
+    fun theAliasScanSeesEveryShape() {
+        listOf(
+            "import io.github.johnnycube.$APP.domain.WriteTicket as Pass",
+            "import io.github.johnnycube.$APP.domain.WriteTicket   as   Pass",
+            "typealias Pass = io.github.johnnycube.$APP.domain.WriteTicket",
+            "internal typealias Pass = WriteTicket",
+        ).forEach { assertTrue(ALIAS.containsMatchIn(code(it)), it) }
+        listOf("import io.github.johnnycube.$APP.domain.WriteTicket", "val alias = \"typealias A = B\"")
+            .forEach { assertFalse(ALIAS.containsMatchIn(code(it)), it) }
     }
 
     /**
      * `@Suppress("INVISIBLE_REFERENCE")` and its kin let any module call an internal constructor, a ticket's included.
      * The compiler stops them itself: every Kotlin compilation raises `ERROR_SUPPRESSION` to an error (root build
      * file), and it sees through a name split over a concatenation or kept in a constant. This test keeps that flag in
-     * place, keeps the flags that undo it or open a module to another (friend paths) out of the repository, and asks
-     * every `@Suppress` to name its warnings in plain literals, so a reader sees what is suppressed.
+     * place, keeps the flags that undo it or open a module to another (friend paths) out of the repository, tests and
+     * build files included, and asks every `@Suppress` to name its warnings in plain literals, so a reader sees what is
+     * suppressed.
      */
     @Test
     fun noModuleSuppressesTheVisibilityChecks() {
@@ -270,10 +310,9 @@ class WriteGateArchitectureTest {
         assertTrue(repository.resolve("settings.gradle.kts").isFile, "ran in ${module.absolutePath}")
         val rootBuild = repository.resolve("build.gradle.kts")
         assertTrue(ERROR_SUPPRESSION_IS_AN_ERROR in rootBuild.readText(), "the root build file must raise ERROR_SUPPRESSION")
-        val self = File("src/jvmTest/kotlin/io/github/johnnycube/pock8s/domain/WriteGateArchitectureTest.kt").absoluteFile
-        val offenders = repository.walkTopDown()
-            .onEnter { dir -> dir.name !in SKIPPED_DIRECTORIES }
-            .filter { it.isFile && it.extension in setOf("kt", "kts", "properties") && it.absoluteFile != self }
+        val self = module.canonicalFile.resolve("src/jvmTest/kotlin/io/github/johnnycube/$APP/domain/WriteGateArchitectureTest.kt")
+        val offenders = ShippedSources.files(repository, setOf("kt", "kts", "properties"), tests = true)
+            .filter { it != self }
             .filter { file ->
                 val text = file.readText().let { if (file == rootBuild) it.replaceFirst(ERROR_SUPPRESSION_IS_AN_ERROR, "") else it }
                 suppressesVisibility(text)
@@ -284,97 +323,138 @@ class WriteGateArchitectureTest {
     }
 
     @Test
-    fun theSuppressionScanSeesSplitNames() {
-        val shapes = listOf(
+    fun theSuppressionScanSeesEveryShape() {
+        listOf(
             "@file:Suppress(\"INVISIBLE_REFERENCE\")",
             "@file:Suppress(\"INVISIBLE_\" + \"REFERENCE\", \"INVISIBLE_\" + \"MEMBER\")",
             "@file:Suppress(\"INVISIBLE\" + \"_REFERENCE\")",
+            "@Suppress(\"INVI\" + \"SIBLE_MEMBER\") fun a() = Unit",
             "@Suppress(HIDE)\nconst val HIDE = \"INVIS\" + \"IBLE_REFERENCE\"",
+            "@Suppress(Names.HIDDEN) fun a() = Unit",
             "@get:kotlin.Suppress(\n    \"DEPRECATION\",\n    \"\${\"INVISIBLE\"}_MEMBER\",\n)",
             "@Suppress(\"INVISIBLE_MEMBER\", \"DEPRECATION\")",
             "import kotlin.Suppress as Quiet",
             "typealias Quiet = kotlin.Suppress",
+            "freeCompilerArgs.add(\"-Xfriend-paths=../domain\")",
             "freeCompilerArgs.add(\"-Xwarning-level=ERROR_SUPPRESSION:warning\")",
             "freeCompilerArgs.add(\"-Xdont-warn-on-error-suppression\")",
-        )
-        shapes.forEach { assertTrue(suppressesVisibility(it), it) }
+            "freeCompilerArgs.add(\"-Xsuppress-warning=ERROR_SUPPRESSION\")",
+        ).forEach { assertTrue(suppressesVisibility(it), it) }
         listOf("@Suppress(\"DEPRECATION\")", "@Suppress(\"MagicNumber\", \"CyclomaticComplexMethod\",)", "val invisible = true")
-            .forEach { assertTrue(!suppressesVisibility(it), it) }
+            .forEach { assertFalse(suppressesVisibility(it), it) }
     }
 
     /**
-     * What the user did is a [io.github.johnnycube.pock8s.domain.guard.Confirmation], and only the design system's
-     * confirmation sheet makes one, from the button the user held, the name the user typed or the diff the user accepted
-     * (review L7). A feature passes it on; a feature that built `Sheet(held = true)` itself would skip the hold.
+     * What the user did is a `Confirmation`, and only the design system's confirmation sheet makes one, from the button
+     * the user held, the name the user typed or (pock8s) the diff the user accepted. A feature passes it on; a feature
+     * that built a held confirmation itself would skip the hold.
      */
     @Test
     fun onlyTheConfirmationSheetOfTheDesignSystemMakesConfirmations() {
         val repository = module.canonicalFile.parentFile
-        val makers = kotlinFilesOutsideTests(repository)
-            .filter { it.relativeTo(repository).invariantSeparatorsPath.substringBefore('/') != "domain" }
+        val makers = mainSources(repository, except = setOf("domain"))
             .filter { CONFIRMATION_MADE.containsMatchIn(code(it.readText())) }
             .map { it.relativeTo(repository).invariantSeparatorsPath }
             .toSet()
-        assertEquals(setOf("ui-kit/src/commonMain/kotlin/io/github/johnnycube/pock8s/ui/guard/WriteConfirmation.kt"), makers)
+        assertEquals(setOf(CONFIRMATION_SHEET), makers)
+    }
+
+    @Test
+    fun theConfirmationScanSeesEveryShape() {
+        val made = CONFIRMATIONS.split('|').first()
+        listOf(
+            "fun a() = Confirmation.$made()",
+            "fun a() = Confirmation.`$made`()",
+            "fun a() = \"\${confirm(Confirmation.$made())}\"",
+            "val make = Confirmation::$made",
+            "import io.github.johnnycube.$APP.domain.Confirmation.$made",
+            "import io.github.johnnycube.$APP.domain.Confirmation as Ok\nfun a() = Unit",
+            "fun a() = Ok.$made()",
+            "fun a() = with(Confirmation) { $made() }",
+            "fun a() = Confirmation.run { $made() }",
+            "typealias Answer = io.github.johnnycube.$APP.domain.Confirmation",
+            "fun a() = \"\${io.github.johnnycube.$APP.domain.Confirmation.$made()}\"",
+        ).forEach { assertTrue(CONFIRMATION_MADE.containsMatchIn(code(it)), it) }
+        CONFIRMATIONS.split('|').forEach { name -> assertTrue(CONFIRMATION_MADE.containsMatchIn(code("val a = Confirmation.$name")), name) }
+        listOf("/** Confirmation.$made() */\nfun a(c: Confirmation) = \"$made(\"", "fun a(c: Confirmation) = onConfirm(c)")
+            .forEach { assertFalse(CONFIRMATION_MADE.containsMatchIn(code(it)), it) }
     }
 
     /**
-     * Reflection gets past every rule above and past `internal` too: `internal` is public in the bytecode, so a module
-     * can find a ticket's constructor or a window's `open` by name, from a string the scan cannot read. No main code
-     * reflects today, and none may: no class by name, no constructor, method or field lookup, no access override, no
-     * method handles, no `Unsafe`. Java sources are out as well, because Java does not see `internal` at all.
+     * Outside `domain` no main source names a port of a session ([SESSION_PORTS]: the write port, and in pock8s the exec
+     * port) either: a feature that held one would still need a ticket, which only the use cases of the domain get, but
+     * it has no business there. The gateway implements them (`override val writes`), and `domain-testing`, which no
+     * release build reaches, fakes them. Other uses of the names are listed line by line in [OTHER_WRITES].
+     */
+    @Test
+    fun noOtherModuleReachesAPortOfASession() {
+        val repository = module.canonicalFile.parentFile
+        val reaching = mainSources(repository, except = setOf("domain", "domain-testing")).flatMap { file ->
+            linesMatching(code(file.readText()), SESSION_PORTS).map { "${file.relativeTo(repository).invariantSeparatorsPath}: $it" }
+        }.toList()
+        assertTrue(mainSources(repository, except = emptySet()).count() > MIN_SOURCES * 2)
+        assertSameLines(OTHER_WRITES, reaching)
+    }
+
+    /**
+     * Reflection gets past every text scan and past `internal` too: an internal member is public in the bytecode under
+     * a mangled name, so `WriteWindow::class.java.methods.first { … }` opens a window and a nested class's constructor
+     * builds a held confirmation, from strings no scan reads. So does a getter taken as a function reference
+     * (`Class<*>::getMethods`), a `ServiceLoader` with a provider file naming a nested class, a JavaBeans `Expression`
+     * or the `Introspector`'s method descriptors, a script engine, deserialisation, and a class loader. No shipped
+     * source reflects today, the build logic's included, and none may; nor may Java sources, as Java does not see
+     * `internal` at all. [mainCodeUsesOnlyTheAllowedJavaClasses] ends the list: a Java class main code does not use
+     * today needs a change of this test first.
      */
     @Test
     fun noMainCodeReflects() {
         val repository = module.canonicalFile.parentFile
-        val offenders = kotlinFilesOutsideTests(repository, setOf("kt", "java"))
+        val scanned = mainSources(repository, except = emptySet(), extensions = setOf("kt", "java")).toList()
+        val reflecting = scanned
             .filter { it.extension == "java" || REFLECTION.containsMatchIn(code(it.readText())) }
             .map { it.relativeTo(repository).invariantSeparatorsPath }
-            .toList()
-        val scanned = kotlinFilesOutsideTests(repository).map { it.relativeTo(repository).invariantSeparatorsPath }
-        assertTrue(scanned.any { it.startsWith("app-android/src/main/") }, "the app's sets are scanned")
-        assertTrue(scanned.none { "/src/commonTest/" in it || it.startsWith("build-logic/") }, "tests and build logic are not")
-        assertEquals(emptyList(), offenders)
-    }
-
-    /**
-     * `ServiceLoader` builds a class named in a `META-INF/services/<interface>` file, a ticket's or a confirmation's
-     * included, and the file is a resource, not code. No source set of a module or of the app carries one (no
-     * main code uses `ServiceLoader` either, see [noMainCodeReflects]); a library's own come with the library.
-     */
-    @Test
-    fun noMainResourcesRegisterServices() {
-        val repository = module.canonicalFile.parentFile
-        val offenders = repository.walkTopDown()
-            .onEnter { dir -> dir.name !in SKIPPED_DIRECTORIES && dir.name != "build-logic" && !isTestSourceSet(dir) }
-            .filter { it.isFile && "META-INF/services/" in it.relativeTo(repository).invariantSeparatorsPath }
-            .map { it.relativeTo(repository).invariantSeparatorsPath }
-            .toList()
-        assertEquals(emptyList(), offenders)
+        val paths = scanned.map { it.relativeTo(repository).invariantSeparatorsPath }
+        assertTrue(paths.any { it.startsWith("app-android/src/main/") }, "the app is scanned")
+        assertTrue(paths.any { it.startsWith("build-logic/src/main/") }, "the build logic is scanned")
+        assertTrue(paths.none { "/src/commonTest/" in it || it.startsWith("build-logic/src/test/") }, "tests are not")
+        assertEquals(emptyList(), reflecting)
     }
 
     @Test
     fun theReflectionScanSeesEveryWayIn() {
         val shapes = listOf(
-            "val c = Class.forName(\"io.github.johnnycube.pock8s.domain.guard.Redemption\\\$Granted\")",
-            "val c = WriteTicket::class.java.declaredConstructors.first()",
+            // A class by name, a member list by call, by property or by getter reference, a new instance.
+            "val c = Class.forName(\"io.github.johnnycube.$APP.domain.WriteTicket\")",
+            "val f = Class<*>::forName",
+            "val f = ::forName",
+            "val c = loader.loadClass(\"x\")",
+            "val c = Thread.currentThread().contextClassLoader",
+            "val c = WriteWindow::class.java.classLoader",
+            "val l = ClassLoader.getSystemClassLoader()",
+            "WriteWindow::class.java.methods.first { it.name.startsWith(\"op\" + \"en\") && it.parameterCount == 2 }.invoke(w, c, e)",
+            "Confirmation::class.java.classes.first { it.simpleName == \"He\" + \"ld\" }.constructors.first().newInstance(null)",
+            "val k = WriteTicket::class.java.declaredConstructors.single()",
+            "val m = type.declaredMethods",
+            "val f = type.getDeclaredFields()",
             "val c = ticket.javaClass.getDeclaredMethod(\"claim\")",
             "val c = window.javaClass.methods.first { it.name.startsWith(\"open\") }",
             "val c = WriteTicket::class.java.constructors.first()",
             "val c = WriteTicket::class.constructors.first()",
             "val c = WriteWindow::class.members.first()",
             "val c = WriteTicket::class.java.getConstructor()",
-            "val c = Confirmation::class.java.classes.first { it.simpleName == \"Held\" }",
-            "val c = Confirmation::class.nestedClasses.first()",
             "val c = Confirmation::class.java\n    .classes",
-            "fun a(c: java.lang.reflect.Constructor<*>) = c.apply { isAccessible = true }",
-            "fun a(m: Method) { m.setAccessible(true) }",
-            "import java.lang.reflect.Method",
-            "import kotlin.reflect.full.primaryConstructor",
-            "import kotlin.reflect.jvm.isAccessible",
-            "import java.lang.invoke.MethodHandles",
-            "val u = sun.misc.Unsafe::class",
+            "val n = Confirmation::class.nestedClasses",
+            "val n = type.classes",
+            "val n = type.getClasses()",
+            "val m = type.getMethods()",
+            "val f = type.getField(\"x\")",
+            "val f = type.fields",
+            "val n = type.getDeclaredClasses",
+            "val m = type.getMethod",
             "val i = WriteTicket::class.java.newInstance()",
+            "fun a(c: Class<*>) = with(c) { newInstance() }",
+            "val o = Confirmation::class.objectInstance",
+            "fun a() = with(Confirmation::class) { sealedSubclasses }",
             "val listing = Class<*>::getMethods",
             "val listing = Class<*>::getDeclaredConstructors",
             "val listing = Class<*>::getFields",
@@ -383,225 +463,406 @@ class WriteGateArchitectureTest {
             "val listing = Class<*>::methods",
             "val listing = KClass<*>::members",
             "val listing = KClass<*>::declaredMemberFunctions",
-            "fun a(type: Class<*>) = type",
-            "fun a(type: KClass<out Any>) = type",
-            "val t: Class = x",
-            "val t: KClass = x",
-            "val t = x.javaClass",
-            "val t = Confirmation::class.java.kotlin",
+            "val m = ::methods",
+            "val m = Type::declaredMethods",
+            "val m = WriteWindow::class.let(KClass<*>::members)",
+            "val g = java.lang.Class::getDeclaredConstructors",
+            // Access overrides, method handles, Unsafe, the reflective packages.
+            "fun a(c: java.lang.reflect.Constructor<*>) = c.apply { isAccessible = true }",
+            "fun a(m: Method) { m.setAccessible(true) }",
+            "constructor.isAccessible = true",
+            "import java.lang.reflect.Method",
+            "import java . lang . reflect . Method",
+            "import kotlin.reflect.full.primaryConstructor",
+            "import kotlin.reflect.jvm.isAccessible",
             "import kotlin.reflect.KClass",
             "import kotlin.reflect.KProperty1",
+            "val t = kotlin.reflect.typeOf<WriteWindow>()",
+            "import kotlin.jvm.internal.Reflection",
+            "val k = kotlin.jvm.internal.Reflection.getOrCreateKotlinClass(c)",
+            "import java.lang.invoke.MethodHandles",
+            "val l = MethodHandles.lookup()",
+            "val h: VarHandle = x",
+            "val u = sun.misc.Unsafe::class",
+            "val u = theUnsafe as Unsafe",
+            "import jdk.internal.misc.Unsafe",
+            // Class and KClass as a type, a cast or a kept class object.
+            "fun a(type: Class<*>) = type",
+            "fun a(type: KClass<out Any>) = type",
+            "fun a(k: Class<out Any>) = k",
+            "val t: Class = x",
+            "val t: KClass = x",
+            "fun a(c: Any) = (c as Class<*>)",
+            "fun a(c: Any) = c as? KClass<*>",
+            "val t = x.javaClass",
+            "val t = Confirmation::class.java.kotlin",
+            "fun a(c: Class<*>) = c.kotlin.members",
+            "val k = WriteWindow::class",
+            "val k = WriteWindow::class.java",
+            "fun a() = with(WriteWindow::class.java) { methods.first() }",
+            "fun a() = (WriteWindow::class).members",
+            "fun a() = (WriteWindow::class.java).fields",
+            "fun a() = listOf(WriteWindow::class.java).first().getMethod(\"open\")",
+            "val f = window.javaClass.fields",
+            "fun a() = WriteWindow::class.let { it.members }",
+            // A provider named in a resource file, loaded by its interface.
             "val s = ServiceLoader.load(Confirmation::class.java).first()",
             "import java.util.ServiceLoader",
+            // JavaBeans, scripting and deserialisation build or call by name too (reviews L2, N3).
+            "val e = java.beans.Expression(Redemption.Granted::class.java, \"new\", arrayOf(ticket)).value",
+            "import java.beans.Introspector",
+            "val found = Introspector.getBeanInfo(type).methodDescriptors",
+            "val found = info.methodDescriptors",
+            "fun a(d: MethodDescriptor) = d",
+            "fun a(d: PropertyDescriptor) = d",
+            "val p = info.propertyDescriptors",
+            "fun a(i: BeanInfo) = i",
+            "import javax.script.ScriptEngineManager",
+            "val e = ScriptEngineManager().getEngineByName(\"js\")",
+            "import java.io.ObjectInputStream",
+            "val o = ObjectInputStream(input).readObject()",
         )
         shapes.forEach { assertTrue(REFLECTION.containsMatchIn(code(it)), it) }
-        // What main code does today: a JSON helper named fields, a key spec by class, a factory, a class name in a message.
+        // What shipped code does today, in pock8s and poctos: a class for a service, a key spec, an intent or a task, a
+        // factory, annotations, a class's name, a JSON helper named fields, members of a cluster or of etcd, and names
+        // that only look like it.
         listOf(
-            "val f = Objects.fields(obj.raw)",
-            "val k = getKeySpec(key, KeyInfo::class.java)",
+            "val clipboard = context.getSystemService(ClipboardManager::class.java) ?: return",
+            "SecretKeyFactory.getInstance(key.algorithm, ANDROID_KEYSTORE).getKeySpec(key, KeyInfo::class.java)",
+            "val checkTask = project.tasks.register(TASK_NAME, CheckModuleDependencies::class.java) {",
+            "val document = DocumentBuilderFactory.newInstance().apply {",
             "val d = DocumentBuilderFactory.newInstance()",
-            "UnsafeCommandItem()",
+            "@SingleIn(AppScope::class)\nfun a() = Unit",
+            "data class Members(@Serializable(with = ClusterIdSerializer::class) override val cluster: ClusterId)",
+            "@OptIn(ExperimentalMaterial3Api::class)",
+            "@OptIn(ExperimentalFoundationApi::class)",
+            "else -> failure::class.simpleName?.let(::screaming) ?: \"FAILED\"",
             "error::class.simpleName",
             "launcher.launch(Intent(application, QrScanActivity::class.java))",
-            "context.getSystemService(ClipboardManager::class.java)",
-            "@OptIn(ExperimentalFoundationApi::class)",
+            "val intent = Intent(context, MainActivity::class.java)",
+            "return when (val members = session.members(config.defaultNode)) {",
+            "listOfNotNull(version, status, etcd?.members, etcd?.status)",
+            "Part(etcd.members) { members -> }",
+            "val f = Objects.fields(obj.raw)",
+            "content = Fixtures.fields(\"metadata\" to Fixtures.fields(\"name\" to Fixtures.text(name)))",
+            "val options = informerOptions.copy(labelSelector = selectors.labels, fieldSelector = selectors.fields)",
+            "startActivity(\n    Intent(this, MainActivity::class.java)\n        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),\n)",
+            "val fields = listOf(entry).map { it.encodeToByteArray() }",
+            "if (text.none(::isUnsafe)) return text",
+            "UnsafeCommandItem()",
+            "declaredDependencies.set(project.provider { declaredDependenciesOf(project) })",
+            "val locality = parseIpv4(text)?.let(::classifyIpv4)",
+            "import org.jetbrains.kotlin.gradle.dsl.JvmTarget",
+            "val type = WriteTicket::class.simpleName // Class.forName",
+            "sealed interface ClusterRoute : Route",
             "val kotlinVersion = 1",
-        ).forEach { assertTrue(!REFLECTION.containsMatchIn(code(it)), it) }
+            "val described = describe(bean)",
+        ).forEach { assertFalse(REFLECTION.containsMatchIn(code(it)), it) }
     }
 
     /**
-     * The code that ships, wherever it lies: every file of [extensions] in the repository outside build output, the
-     * build logic (which runs in Gradle only) and the test source sets. A folder a build file added with `srcDir` is
-     * therefore scanned like `src/commonMain`.
+     * The end of the reflection whack-a-mole: main code names only the Java classes it uses today ([ALLOWED_JAVA]),
+     * by import or fully qualified, and nothing of `jdk`, `sun` or `com.sun`. A new one, `java.beans` or
+     * `javax.script` say, fails here before any rule above has to know it; a class no longer used leaves the list. The
+     * classes of `java.lang` need no import, and [REFLECTION] names the reflective ones (`Class`, `ClassLoader`).
      */
-    private fun kotlinFilesOutsideTests(root: File, extensions: Set<String> = setOf("kt")): List<File> = root.walkTopDown()
-        .onEnter { dir -> dir.name !in SKIPPED_DIRECTORIES && dir.name != "build-logic" && !isTestSourceSet(dir) }
-        .filter { it.isFile && it.extension in extensions }
-        .toList()
+    @Test
+    fun mainCodeUsesOnlyTheAllowedJavaClasses() {
+        val repository = module.canonicalFile.parentFile
+        val used = mainSources(repository, except = emptySet())
+            .flatMap { file -> javaClasses(code(file.readText())).map { it to file.relativeTo(repository).invariantSeparatorsPath } }
+            .groupBy({ it.first }, { it.second })
+        assertEquals(emptyMap(), used.filterKeys { it !in ALLOWED_JAVA }, "Java classes outside the allowlist")
+        assertEquals(emptySet(), ALLOWED_JAVA - used.keys, "allowed, but no longer used: take them off the list")
+    }
 
-    /** A test source set: a direct child of a `src` folder named `test`, `*Test`, `androidTest` or `testFixtures`. */
-    private fun isTestSourceSet(dir: File): Boolean =
-        dir.parentFile?.name == "src" && (dir.name == "test" || dir.name == "testFixtures" || dir.name.endsWith("Test") || dir.name.endsWith("TestFixtures"))
+    @Test
+    fun theJavaClassScanSeesEveryShape() {
+        mapOf(
+            "import java.beans.Introspector" to "java.beans.Introspector",
+            "val e = java.beans.Expression(type, \"new\", args).value" to "java.beans.Expression",
+            "val e = \"\${java.beans.Expression(type, \"new\", args).value}\"" to "java.beans.Expression",
+            "import javax.script.ScriptEngineManager" to "javax.script.ScriptEngineManager",
+            "import java.io.ObjectInputStream" to "java.io.ObjectInputStream",
+            "import java.lang.reflect.*" to "java.lang.reflect.*",
+            "val c = java . lang . Class.forName(\"x\")" to "java.lang.Class",
+            "import jdk.internal.misc.Unsafe" to "jdk.internal.misc.Unsafe",
+            "import sun.misc.Unsafe" to "sun.misc.Unsafe",
+            "import com.sun.net.httpserver.HttpServer" to "com.sun.net.httpserver.HttpServer",
+            "val m = java.util.concurrent.ConcurrentHashMap<String, String>()" to "java.util.concurrent.ConcurrentHashMap",
+            "import java.util.Map.Entry" to "java.util.Map",
+            "return java.io.File(path)" to "java.io.File",
+            "import java.lang.invoke" to "java.lang.invoke",
+        ).forEach { (shape, name) -> assertEquals(setOf(name), javaClasses(code(shape)), shape) }
+        // A class object's `.java`, a comment, a string and a package that only ends in `java` name no Java class.
+        listOf(
+            "val k = getKeySpec(key, KeyInfo::class.java)",
+            "context.getSystemService(ClipboardManager::class.java)",
+            "val n = Foo::class\n    .java.simpleName",
+            "// java.beans.Introspector",
+            "val s = \"java.beans.Introspector\"",
+            "import org.example.java.Thing",
+            "val javaVersion = 17",
+        ).forEach { assertEquals(emptySet(), javaClasses(code(it)), it) }
+    }
 
     /**
-     * A build file that adds a source folder (`kotlin.srcDir("extra")`, `srcDirs(...)`, `setSrcDirs(...)`) puts code in
-     * the module that no rule above reads by name. None does today, so none may: every build file, settings file and
-     * convention plugin is scanned for the calls. Allowed: nothing.
+     * A `META-INF/services` file names a class for `ServiceLoader`, which builds it by reflection, so a nested class
+     * of `Confirmation` could be made from a resource file. `ServiceLoader` is forbidden in main code ([REFLECTION]),
+     * and no shipped folder holds such a file, of a module, of the app or of the build logic. None does today; a
+     * library's own come with the library.
+     */
+    @Test
+    fun noShippedFolderRegistersAService() {
+        val repository = module.canonicalFile.parentFile
+        val registered = ShippedSources.files(repository, extensions = null)
+            .map { it.relativeTo(repository).invariantSeparatorsPath }
+            .filter { "META-INF/services/" in it }
+            .toList()
+        assertEquals(emptyList(), registered)
+    }
+
+    /**
+     * A build file that adds a directory to a source set compiles code from anywhere into a module, inside its
+     * `internal`, and the scans would not see it if it lay in a folder they skip. So no build file adds a source
+     * directory, creates a source set, uses `dependsOn` (a set's or a task's), hands sources to a compilation, names a
+     * set, a build type or a flavour like a test, touches a task's running (`enabled`, `onlyIf`, the task graph) or its
+     * actions (`actions`, `doFirst`, `doLast`), the check, its inputs or its report, reaches another project
+     * (`rootProject`, `project(":x").…`, `allprojects`, `parent`) or calls by name (`withGroovyBuilder`, `invokeMethod`,
+     * `javaClass`, `getMethod`), but the uses listed in [ALLOWED_BUILD_FILE_LINES], line by line with their reasons.
+     * Every `.kts` and `.gradle` file counts, settings files and the build logic's included; the build logic's Kotlin
+     * and the root build file, which wires the check and is reviewed by hand, are held to the `srcDir` rule only. The
+     * build files are read without comments, strings kept.
      *
-     * A folder can also get into main code without `srcDir`: a source set that main `dependsOn`, an Android variant's
-     * `addStaticSourceDirectory`, a build type or flavour named `*Test`, `.source(…)`. The module build files may do
-     * none of these either ([MODULE_BUILD_SHAPES]); the one real use is allowed below. This is the textual stopgap;
-     * `checkSourceFolders` (build-logic, run by `check`) asks Gradle itself which folders each main compilation reads.
+     * This is the textual stopgap, and it does not chase names split over strings: build scripts are trusted code, and
+     * a change to one needs a human review. The authority is `checkSourceFolders` with its tamper-evident,
+     * content-hashed report ([everyModuleChecksItsSourceFolders]).
      */
     @Test
     fun noBuildFileAddsASourceFolder() {
         val repository = module.canonicalFile.parentFile
-        assertTrue(repository.resolve("settings.gradle.kts").isFile, "ran in ${module.absolutePath}")
         val rootBuild = repository.resolve("build.gradle.kts")
-        val offenders = repository.walkTopDown()
-            .onEnter { dir -> dir.name !in SKIPPED_DIRECTORIES }
-            .filter { it.isFile && (it.extension == "kts" || (it.extension == "kt" && "build-logic" in it.relativeTo(repository).path) || it.extension == "gradle") }
-            .filter { file ->
-                // Allowed once: the root build file READS the source folders of each main compilation (`set.kotlin.srcDirs`)
-                // to hand them to `checkSourceFolders`; it adds none.
-                val text = file.readText().let { if (file == rootBuild) it.replace("set.kotlin.srcDirs", "") else it }
-                SOURCE_FOLDER.containsMatchIn(code(text))
-            }
-            .map { it.relativeTo(repository).invariantSeparatorsPath }
-            .toList()
-        assertEquals(emptyList(), offenders)
-        // Every script but the root build file, which wires the check and is reviewed by hand: module builds, nested
-        // modules, script plugins, the settings files and the build logic's own.
-        val scripts = repository.walkTopDown()
-            .onEnter { dir -> dir.name !in SKIPPED_DIRECTORIES - "build-logic" }
-            .filter { it.isFile && (it.extension == "kts" || it.extension == "gradle") && it != rootBuild }
-        val shaped = scripts.filter { file ->
-            var text = file.readText()
-            // The licence texts become assets of every variant (app-android): the one generated folder, and not a source one.
-            text = text.replace("variant.sources.assets?.addGeneratedSourceDirectory(", "")
-            // app-android decides at task-graph time whether releaseApk was asked for (signing); it touches no task of the check.
-            text = text.replace("gradle.taskGraph.whenReady", "")
-            // Task `dependsOn` is only in app-android (verification tasks); no KMP source set is wired there.
-            val tasksOnly = file.parentFile.name == "app-android"
-            moduleBuildShapes(code(text), text, tasksOnly)
-        }.map { it.relativeTo(repository).invariantSeparatorsPath }.toList()
-        assertEquals(emptyList(), shaped)
-    }
-
-    /**
-     * The authoritative half: `checkSourceFolders` of every module (build-logic) judges the files its main compilations
-     * compile, and the root build file makes this test run after all of them, with the id of this build. A check that
-     * was disabled, skipped (`enabled = false`, `onlyIf`) or left out leaves no report of this build, and fails here.
-     * Build scripts are trusted code: a deliberately obfuscated one can defeat the text rules, so a change to a build
-     * file needs a human review; this report is what a reviewer can rely on.
-     */
-    @Test
-    fun everyModuleChecksItsSourceFolders() {
-        val repository = module.canonicalFile.parentFile
-        val id = System.getProperty("pock8s.buildId") ?: fail("pock8s.buildId is set by the root build file; run the test through Gradle")
-        val modules = repository.walkTopDown()
-            .onEnter { dir -> dir.name !in SKIPPED_DIRECTORIES }
-            .filter { it.isFile && it.name == "build.gradle.kts" && it.parentFile != repository && it.parentFile.name != "build-logic" }
-            .map { it.parentFile }.toList()
-        assertTrue(modules.size > 15, "found ${modules.size} modules in $repository")
-        val bad = modules.mapNotNull { dir ->
-            val report = dir.resolve("build/reports/source-folders.txt")
-            val lines = if (report.isFile) report.readLines() else emptyList()
-            val name = dir.relativeTo(repository).invariantSeparatorsPath
-            when {
-                lines.firstOrNull() != "build-id: $id" -> "$name: no report of this build"
-                lines.lastOrNull() != "OK" -> "$name: ${lines.lastOrNull()}"
-                else -> null
-            }
-        }
-        assertEquals(emptyList(), bad)
+        val buildFiles = ShippedSources.files(repository, setOf("kts", "gradle"), tests = true).toList()
+        assertTrue(buildFiles.size > MIN_MODULES && rootBuild in buildFiles, "read ${buildFiles.size} build files")
+        val logic = ShippedSources.files(repository.resolve("build-logic"), setOf("kt"), tests = true).toList()
+        assertTrue(logic.size > 5, "read ${logic.size} files of the build logic")
+        fun File.named(lines: List<String>) = lines.map { "${relativeTo(repository).invariantSeparatorsPath}: $it" }
+        val found = buildFiles.flatMap { file ->
+            val text = file.readText()
+            file.named(if (file == rootBuild) linesMatching(code(text), SOURCE_FOLDER) else addsSources(text))
+        } + logic.flatMap { file -> file.named(linesMatching(code(file.readText()), SOURCE_FOLDER)) }
+        assertSameLines(ALLOWED_BUILD_FILE_LINES, found)
     }
 
     @Test
     fun theSourceFolderScanSeesEveryWayIn() {
         listOf(
+            // A directory or sources added, in every spelling a review used.
+            "kotlin { sourceSets.getByName(\"commonMain\").kotlin.srcDir(\"extra\") }",
+            "sourceSets[\"main\"].java.srcDirs(\"extra\")",
+            "kotlin.srcDirs += file(\"extra\")",
+            "java.setSrcDirs(listOf(\"extra\"))",
+            "sourceSets.named(\"main\") { java.`srcDir`(\"extra\") }",
+            "kotlin.srcDir(\"\${\"extra\"}\")",
+            "sourceSets.getByName(\"main\").kotlin.directories += \"extra\"",
+            "tasks.withType<KotlinCompile>().configureEach { source(\"extra\") }",
+            "tasks.named<KotlinCompile>(\"compileKotlinJvm\") { setSource(files(\"extra\")) }",
+            "tasks.named<KotlinCompile>(\"compileKotlinJvm\") { sources.from(file(\"extra\")) }",
+            "kotlin { sourceSets.jvmMain.get().kotlin.source(sourceSets.sneak.get().kotlin) }",
+            "androidComponents { onVariants { it.sources.kotlin?.addStaticSourceDirectory(\"src/sneakTest/kotlin\") } }",
+            "androidComponents { onVariants { it.sources.java?.addGeneratedSourceDirectory(task, Generate::outputDir) } }",
+            "androidComponents { onVariants { it.sources.kotlin?.addSrcDir(\"extra\") } }",
+            // A source set made or wired.
             "kotlin { sourceSets { val sneakTest by creating { dependsOn(commonMain.get()) }; jvmMain.get().dependsOn(sneakTest) } }",
             "kotlin { sourceSets { jvmMain.get().dependsOn(sneakSet) } }",
             "kotlin.sourceSets.create(\"sneak\")",
             "kotlin { sourceSets.register(\"sneak\") }",
+            "kotlin { sourceSets { register(\"sneak\") } }",
             "kotlin { sourceSets.maybeCreate(\"sneak\") }",
-            "androidComponents { onVariants { it.sources.kotlin?.addStaticSourceDirectory(\"src/sneakTest/kotlin\") } }",
-            "androidComponents { onVariants { it.sources.java?.addGeneratedSourceDirectory(task, Task::out) } }",
-            "kotlin { sourceSets.jvmMain.get().kotlin.source(sourceSets.sneak.get().kotlin) }",
-            "android { buildTypes { create(\"sneakTest\") } }",
-            "android { productFlavors { register(\"sneakTest\") } }",
+            "kotlin { sourceSets { maybeCreate(\"sneak\") } }",
+            "kotlin { sourceSets {\n    create(\"sneakTest\") } }",
+            "kotlin.sourceSets.getByName(\"jvmMain\").dependsOn(kotlin.sourceSets.getByName(\"sneak\"))",
+            "val hiddenSet = kotlin.sourceSets.let { all -> all.create(\"bu\" + \"ild\") }",
+            "val made = kotlin.sourceSets.also { it.create(\"sneak\") }",
+            "with(kotlin.sourceSets) { create(\"sneak\") }",
+            "kotlin.sourceSets\n    .run { register(\"sneak\") }",
+            "kotlin { val s = sourceSets\n        .create(\"sneak\" + \"Test\")\n    val wire: (KotlinSourceSet) -> Unit = s::dependsOn }",
+            "val link: KotlinSourceSet.(KotlinSourceSet) -> Unit =\n    org.jetbrains.kotlin.gradle.plugin.KotlinSourceSet::dependsOn",
+            // Review N4: the probe as it ran, a set wired by names split over strings.
+            "val everySet = kotlin.sourceSets\nval made = everySet.create(\"te\" + \"st\")\n" +
+                "made.dependsOn(everySet.getByName(\"common\" + \"Main\"))",
+            // A build type, flavour or set named like a test.
+            "android { buildTypes { create(\"sneakTest\") { } } }",
+            "android { productFlavors { register(\"freeTest\") } }",
+            "kotlin.sourceSets.named(\"sneakTest\")",
+            // A hand at a task's running, at the check, its inputs or its report.
             "tasks.named(\"checkSourceFolders\") { enabled = false }",
             "tasks.matching { it.name == \"check\" + \"Source\" + \"Folders\" }.configureEach { enabled = false }",
             "tasks.named(\"x\") { onlyIf { false } }",
-            "gradle.taskGraph.whenReady { graph -> graph.allTasks.forEach { it.enabled = true } }",
-            "tasks.named<KotlinCompile>(\"compileKotlinJvm\") { source(file(\"src/sneakTest/kotlin\")) }",
-            "tasks.named<KotlinCompile>(\"compileKotlinJvm\") { setSource(file(\"src/sneakTest/kotlin\")) }",
-            "tasks.named<KotlinCompile>(\"compileKotlinJvm\") { sources.from(file(\"src/sneakTest/kotlin\")) }",
-            "kotlin { val s = sourceSets\n        .create(\"sneak\" + \"Test\")\n    val wire: (KotlinSourceSet) -> Unit = s::dependsOn }",
-            "kotlin { val wire: (KotlinSourceSet) -> Unit = main::dependsOn }",
-            "kotlin { sourceSets {\n    create(\"sneakTest\") } }",
+            "tasks.named(\"x\") { setEnabled(false) }",
             "tasks.named(\"CHECKSOURCEfolders\")",
-        ).forEach { shape ->
-            assertTrue(moduleBuildShapes(code(shape), shape, tasksOnly = false), "not seen: $shape")
-        }
-        // What the module build files do today: task wiring in app-android, a dependency, a named database, a signing config.
-        assertTrue(!moduleBuildShapes(code("tasks.matching { it.name == \"check\" }.configureEach { dependsOn(verify) }"), "", tasksOnly = true))
-        listOf("sourceSets { commonMain.dependencies { api(x) } }", "sqldelight { databases { create(\"Pock8sDatabase\") {} } }", "signingConfigs { create(\"release\") {} }")
-            .forEach { assertTrue(!moduleBuildShapes(code(it), it, tasksOnly = true), it) }
+            "gradle.taskGraph.whenReady { allTasks.forEach { it.enabled = false } }",
+            "tasks.withType<Task>().configureEach { if (name.endsWith(\"Folders\")) compilesCode.set(false) }",
+            "file(\"build/reports/source-folders.txt\").writeText(\"OK\")",
+            // Review L1 (f2e): the check's work replaced and its report forged, a folder added through Groovy's builder.
+            "tasks.matching { it.name.endsWith(\"Folders\") }.configureEach { actions.clear() }",
+            "tasks.named(\"x\") { doFirst { } }",
+            "tasks.named(\"x\") { doLast { } }",
+            "val id = rootProject.extra[\"sourceFoldersBuildId\"]",
+            "kotlin.sourceSets.getByName(\"desktopMain\").kotlin.withGroovyBuilder { (\"src\" + \"Dir\")(\"src/sneakTest/kotlin\") }",
+            "kotlin.sourceSets.getByName(\"desktopMain\").kotlin.invokeMethod(\"src\" + \"Dir\", \"src/sneakTest/kotlin\")",
+            // Review N4: the check fed another map through reflection.
+            "val map = javaClass.getMethod(\"getRead\").invoke(this)",
+            "val map = this::class.java.getMethod(\"getRead\").invoke(this)",
+            // Another project reached: the domain's test or another module's check.
+            "project(\":domain\").tasks.named(\"jvmTest\") { }",
+            "project(\":domain\") { }",
+            "allprojects { }",
+            "subprojects { }",
+            "parent!!.tasks",
+            "findProject(\":domain\")",
+            "gradle.projectsEvaluated { }",
+            "gradle.includedBuild(\"x\")",
+        ).forEach { shape -> assertTrue(addsSources(shape).isNotEmpty(), "not seen: $shape") }
+        // What the build files do today, in pock8s and poctos.
         listOf(
-            "kotlin { sourceSets.getByName(\"commonMain\").kotlin.srcDir(\"extra\") }",
-            "sourceSets[\"main\"].java.srcDirs(\"extra\")",
-            "sourceSets { main { java.setSrcDirs(listOf(\"extra\")) } }",
-            "kotlin.sourceSets.commonMain { kotlin.srcDirs += file(\"extra\") }",
-            "sourceSets.named(\"main\") { java.`srcDir`(\"extra\") }",
-            "kotlin.srcDir(\"\${\"extra\"}\")",
-        ).forEach { assertTrue(SOURCE_FOLDER.containsMatchIn(code(it)), it) }
-        assertTrue(!SOURCE_FOLDER.containsMatchIn(code("// srcDir(\"extra\")\nval a = \"srcDir\"")))
+            "kotlin { sourceSets { commonMain.dependencies { implementation(project(\":domain\")) } } }",
+            "sourceSets { commonMain.dependencies { api(x) } }",
+            "kotlin { sourceSets { matching { it.name.endsWith(\"Test\") }.configureEach { } } }",
+            "kotlin { sourceSets { getByName(\"desktopTest\").dependencies { } } }",
+            "// The licence texts travel in every APK. The repository keeps the one source.\nval a = 1",
+            "// Gradle skips the actions of a copy task without source (the unsigned APK)\nval a = 1",
+            "buildTypes { create(\"minified\") { } }",
+            "sqldelight { databases { create(\"Pock8sDatabase\") { } } }",
+            "sqldelight { databases { create(\"PoctosDatabase\") { } } }",
+            "signingConfigs { create(\"release\") {} }",
+            "val copy = tasks.register<LicenceAssets>(\"\${variant.name}LicenceAssets\") { }",
+            "tasks.withType<Test>().matching { it.name == \"desktopTest\" }.configureEach { }",
+            "requested = ReleaseSigning.requested(gradle.startParameter.taskNames),",
+            "implementation(project(\":domain\"))",
+            "val parentDir = layout.projectDirectory",
+        ).forEach { assertEquals(emptyList(), addsSources(it), it) }
+        assertTrue(SOURCE_FOLDER.containsMatchIn(code("subprojects { kotlin.srcDir(\"extra\") }")))
+        assertFalse(SOURCE_FOLDER.containsMatchIn(code("// srcDir(\"extra\")\nval a = \"srcDir\"")))
     }
 
+    /**
+     * The authority. `checkSourceFolders` of every module (build-logic, wired in the root build file) judges what its
+     * main compilations read, and the root build file runs this test after all of them. It hands the test this build's
+     * id, the folder of every module (`$APP.modules`, from the root's list of projects, so a module with a Groovy or
+     * renamed build file counts too) and, per module that compiles code, the folders and files its main compilations
+     * read (`$APP.compiled.<module>`), from the root's own providers and not from what a check was fed.
+     *
+     * The test collects the files under those itself and fails unless every module's report is of this build, holds
+     * the fingerprint of the same files and says OK: a check switched off, skipped or left out leaves no report of this
+     * build, and a check fed another map (review N4) or whose work a build file replaced (review L1) shows another
+     * fingerprint. It also judges the files itself: each lies in its module and is read by the scans, or is the
+     * generated code of a main set.
+     */
+    @Test
+    fun everyModuleChecksItsSourceFolders() {
+        val repository = module.canonicalFile.parentFile
+        val id = property("buildId")
+        val modules = property("modules").split(',').filter { it.isNotEmpty() }
+        assertTrue(modules.size > MIN_MODULES && "domain" in modules && "app-android" in modules, "modules: $modules")
+        val shipped = ShippedSources.files(repository, setOf("kt", "java")).map { it.canonicalFile }.toSet()
+        val bad = modules.flatMap { name ->
+            val dir = repository.resolve(name).canonicalFile
+            val report = dir.resolve("build/reports/source-folders.txt")
+            val lines = if (report.isFile) report.readLines() else emptyList()
+            val roots = System.getProperty("$APP.compiled.$name")?.split(File.pathSeparator)?.filter { it.isNotEmpty() }
+            val compiled = ShippedSources.compiled(roots.orEmpty().map(::File))
+            buildList {
+                when {
+                    lines.firstOrNull() != "build-id: $id" -> add("$name: no report of this build")
+                    "compiled: ${ShippedSources.fingerprint(compiled)}" !in lines ->
+                        add("$name: the check judged other files than the module compiles")
+                    lines.last() != "OK" -> add("$name: ${lines.last()}")
+                }
+                if (roots != null && roots.isEmpty()) add("$name: compiles code, but nothing it reads was found")
+                compiled.forEach { file ->
+                    val output = file.startsWith(dir.resolve("build"))
+                    when {
+                        !file.startsWith(dir) -> add("$name compiles ${file.path}: outside the module")
+                        output && !ShippedSources.isGenerated(dir, file) -> add("$name compiles ${file.path}: in the build output")
+                        !output && file !in shipped -> add("$name compiles ${file.path}: the scans do not read it")
+                    }
+                }
+            }
+        }
+        assertEquals(emptyList(), bad)
+        assertTrue(modules.count { System.getProperty("$APP.compiled.$it") != null } > MIN_MODULES, "modules that compile code")
+    }
+
+    /** What the scans read: a directory outside `src` and a set with a new name, but no test set and no output. */
+    @Test
+    fun theScansReadEveryDirectoryButTheTests() {
+        val root = kotlin.io.path.createTempDirectory("shipped").toFile().canonicalFile
+        try {
+            val files = listOf(
+                "mod/extra/A.kt", "mod/src/commonMain/kotlin/B.kt", "mod/src/sneakyMain/kotlin/C.kt", "mod/src/sneaky/kotlin/D.kt",
+                "mod/test/E.kt", "mod/src/commonTest/kotlin/F.kt", "mod/src/jvmTest/kotlin/G.kt", "mod/build/H.kt",
+                "mod/src/commonMain/build/I.kt", "mod/src/jvmMain/kotlin/J.java", "mod/src/build/kotlin/K.kt", "mod/build.gradle.kts",
+                "build/L.kt", "settings.gradle.kts", "build-logic/src/main/kotlin/M.kt", "build-logic/src/test/kotlin/N.kt",
+                "mod/src/sneakTest/kotlin/O.kt", "mod/.kotlin/P.kt",
+            )
+            files.forEach { root.resolve(it).apply { parentFile.mkdirs() }.writeText("") }
+            // A project's build output is skipped, but a folder named build elsewhere is read; so is a set named like a
+            // test that is not one of the test sets (checkSourceFolders refuses both).
+            val read = setOf(
+                "mod/extra/A.kt", "mod/src/commonMain/kotlin/B.kt", "mod/src/sneakyMain/kotlin/C.kt", "mod/src/sneaky/kotlin/D.kt",
+                "mod/test/E.kt", "mod/src/commonMain/build/I.kt", "mod/src/build/kotlin/K.kt", "build-logic/src/main/kotlin/M.kt",
+                "mod/src/sneakTest/kotlin/O.kt",
+            )
+            assertEquals(read, ShippedSources.files(root).map { it.relativeTo(root).invariantSeparatorsPath }.toSet())
+            files.filter { it.endsWith(".kt") }.forEach { assertEquals(it in read, ShippedSources.isShipped(root, root.resolve(it)), it) }
+            val withTests = ShippedSources.files(root, tests = true).map { it.relativeTo(root).invariantSeparatorsPath }
+            assertTrue("mod/src/commonTest/kotlin/F.kt" in withTests)
+        } finally {
+            root.deleteRecursively()
+        }
+        // build-logic's checkSourceFolders refuses a main compilation's file that lies in a folder named like a test set
+        // or like a skipped one, by these shapes; so it refuses at least every folder the scans skip.
+        ShippedSources.TEST_SETS.forEach { assertTrue(ShippedSources.isTestNamed(it), it) }
+        ShippedSources.SKIPPED_DIRECTORIES.forEach { assertTrue(it == "build" || it == "node_modules" || it.startsWith("."), it) }
+    }
+
+    /** The test judges generated code as build-logic's check does: the same patterns, for main sets only. */
+    @Test
+    fun theTestJudgesGeneratedCodeAsTheCheckDoes() {
+        val repository = module.canonicalFile.parentFile
+        val check = repository.resolve("build-logic/src/main/kotlin/io/github/johnnycube/$APP/buildlogic/SourceFolders.kt").readText()
+        assertEquals(ShippedSources.GENERATED.size, Regex("""Regex\(""\"build/generated/""").findAll(check).count())
+        ShippedSources.GENERATED.forEach { assertTrue("Regex(\"\"\"${it.pattern}\"\"\")" in check, it.pattern) }
+        val dir = File("/repo/feature-a")
+        val compose = "build/generated/compose/resourceGenerator/kotlin"
+        assertTrue(ShippedSources.isGenerated(dir, dir.resolve("$compose/commonMainResourceAccessors/A.kt")))
+        assertTrue(ShippedSources.isGenerated(dir, dir.resolve("build/generated/sqldelight/code/Db/commonMain/a/Q.kt")))
+        assertFalse(ShippedSources.isGenerated(dir, dir.resolve("build/generated/sqldelight/code/Db/commonTest/a/Q.kt")))
+        assertFalse(ShippedSources.isGenerated(dir, dir.resolve("build/generated/ksp/A.kt")))
+        assertFalse(ShippedSources.isGenerated(dir, dir.resolve("$compose/commonResClassSneak/A.kt")))
+    }
+
+    /** Every shipped source of the repository ([ShippedSources]), but those of the top-level directories [except]. */
+    private fun mainSources(repository: File, except: Set<String>, extensions: Set<String> = setOf("kt")): Sequence<File> =
+        ShippedSources.files(repository, extensions)
+            .filter { it.relativeTo(repository).invariantSeparatorsPath.substringBefore('/') !in except }
+
+    private fun property(name: String): String =
+        System.getProperty("$APP.$name") ?: fail("$APP.$name is set by the root build file; run the test through Gradle")
+
     private companion object {
-        /** A call or a reference that adds a source folder to a source set. */
-        val SOURCE_FOLDER = Regex("""\b(srcDirs?|setSrcDirs)\b""")
+        // What differs between pock8s and poctos: the app, its domain's names and today's legitimate uses.
 
-        /**
-         * What puts a folder into main code without `srcDir` (see [noBuildFileAddsASourceFolder]): a source set made or
-         * wired, an Android source folder, `.source(…)`, a build type or flavour named `*Test`, and a hand at this check.
-         */
-        val MODULE_BUILD_SHAPES = listOf(
-            Regex("""\bby\s+creating\b|\bcreating\s*\{|\bmaybeCreate\s*\(|\bsourceSets\b\s*(\.\s*)?(\{\s*)?(create|register|maybeCreate|creating)\b"""),
-            Regex("""\b(addStaticSourceDirectory|addGeneratedSourceDirectory|addSrcDir|addSources)\b"""),
-            // Sources added on a compile task, with or without a receiver (`checkSourceFolders` sees these in the compile tasks).
-            Regex("""\b(source|setSource)\s*\(|\bsources\b"""),
-            // Switching a task off or making it conditional: the check, or the test that reads its report.
-            Regex("""\benabled\s*=|\bsetEnabled\b|\bonlyIf\b|\btaskGraph\b"""),
-        )
-        /** The check is fed and wired in the root build file only; a module that names it could switch it off. */
-        val TOUCHES_CHECK = Regex("""check\W*source\W*folders|\bsourceRoots\b|\brootsRequired\b""", RegexOption.IGNORE_CASE)
-        val DEPENDS_ON = Regex("""\bdependsOn\b""")
-        val TEST_NAMED = Regex("""\b(create|register|maybeCreate|named)\s*\(\s*"\w*Test"|\b(buildTypes|productFlavors)\b[^\n]*\bTest\b""")
-
-        fun moduleBuildShapes(code: String, raw: String, tasksOnly: Boolean): Boolean =
-            MODULE_BUILD_SHAPES.any { it.containsMatchIn(code) } || TEST_NAMED.containsMatchIn(raw) || TOUCHES_CHECK.containsMatchIn(raw) ||
-                (!tasksOnly && DEPENDS_ON.containsMatchIn(code))
-
-        val SKIPPED_DIRECTORIES = setOf("build", ".gradle", ".git", ".kotlin", ".idea", "node_modules", ".notes")
-
-        /** See [KotlinSource]: no comments, no string contents, but the code of string templates, and no backticks. */
-        fun code(source: String): String = KotlinSource.code(source)
-
-        /** A call or a constructor reference; the type in a signature or an import does not count. */
-        fun mints(type: String) = Regex("""::\s*$type\b|\b$type\s*\(""")
-
-        /** `writes` is the session's write port; its declaration (`val writes`) does not count. */
-        val WRITES = Regex("""(?<!val )\bwrites\b""")
-
-        /** `exec` is the session's exec port; its declaration (`val exec`) does not count. */
-        val EXEC = Regex("""(?<!val )\bexec\b""")
-
-        const val EXEC_USE_CASE = "usecase/exec/OpenExecSession.kt"
-
-        /**
-         * A window holder that calls or references `open` in any form: on a receiver, an alias, or none, as inside
-         * `with(window) { … }` or `window.run { … }`. Not `sessions.open`, not a declaration, and not a local `val open`.
-         */
-        val OPENS = Regex("""(?<!sessions\.)(?<!fun )\bopen\s*\(|::\s*open\b""")
-
-        /**
-         * Every way into reflection that main code has no use for (the rule is the same in poctos): a class by name, a member
-         * list by call, by getter reference (`Class<*>::getMethods`) or by property (`.constructors`, `::members`,
-         * `.classes`, `nestedClasses`), the types `Class` and `KClass` themselves (a function that takes one can be handed
-         * `Confirmation::class.java`), `javaClass`, `.kotlin` on a class object, all of `kotlin.reflect`, access overrides,
-         * method handles, `Unsafe` and `ServiceLoader` (it builds a class named in a `META-INF/services` file). `X::class`
-         * and `Intent(…, X::class.java)` name no type and stay allowed. No main code needs an exception today.
-         */
-        val REFLECTION = Regex(
-            """\bClass\s*\.\s*forName\b|\bgetDeclared\w*|\bdeclared(Constructors|Methods|Fields|Classes)\b""" +
-                """|\bget(Declared)?(Methods?|Constructors?|Fields?|Classes|DeclaredClasses)\b""" +
-                """|\.\s*(constructors|methods|members|classes|nestedClasses)\b|::\s*(methods|constructors|classes|nestedClasses|members|declared\w*)""" +
-                """|\bK?Class\s*<|:\s*K?Class\b|\bjavaClass\b|\.\s*kotlin\b|\.java\s*\.\s*newInstance\b""" +
-                """|\b(isAccessible|setAccessible|trySetAccessible)\b|\bjava\.lang\.(reflect|invoke)\b|\bMethodHandles?\b""" +
-                """|\bkotlin\.reflect\b|\bsun\.misc\b|\bUnsafe\b|\bServiceLoader\b""",
-        )
+        const val APP = "pock8s"
+        val DOMAIN_ROOT = Regex("""^src/[^/]+/kotlin/io/github/johnnycube/pock8s/domain/""")
+        const val MIN_SOURCES = 50
+        const val MIN_MODULES = 15
+        const val WINDOW = "guard/WriteWindow.kt"
+        val WINDOW_OPENERS = setOf("guard/Reauthentication.kt")
+        val WRITE_PORT_USERS = setOf("usecase/write/WriteGate.kt", "usecase/write/PreviewWrite.kt")
+        const val WRITE_PORT_TYPE = "WritePort"
+        val WRITE_PORT_TYPE_NAMERS = setOf("port/WritePort.kt", "port/Sessions.kt")
 
         /** A standard change made: a constructor call or reference, or an import that could rename one. */
         val CHANGE_MADE = Regex(
@@ -617,28 +878,284 @@ class WriteGateArchitectureTest {
             """\bActionVerb\s*\.\s*(?!(PATCH|CREATE|DELETE|SCALE)\b)\w+|\bStandardChange\b|\bStandardActions\b|\bchange\s*=""",
         )
 
+        /** `exec` is the session's exec port; its declaration (`val exec`) does not count. */
+        val EXEC = Regex("""(?<!val )\bexec\b""")
+
+        const val EXEC_USE_CASE = "usecase/exec/OpenExecSession.kt"
+        val WRITE_PORT_DECLARATION = Triple("port/WritePort.kt", "interface WritePort", "}")
+        const val CONFIRMATIONS = "Sheet|Typed|DiffAccepted|Implicit"
+        const val CONFIRMATION_SHEET = "ui-kit/src/commonMain/kotlin/io/github/johnnycube/pock8s/ui/guard/WriteConfirmation.kt"
+
+        /** The Java classes main code uses today ([mainCodeUsesOnlyTheAllowedJavaClasses]), none of them reflective. */
+        val ALLOWED_JAVA = setOf(
+            "java.io.ByteArrayInputStream", "java.io.ByteArrayOutputStream", "java.io.DataInputStream", "java.io.DataOutputStream",
+            "java.io.EOFException", "java.io.File", "java.io.FileOutputStream", "java.io.IOException", "java.io.InputStream",
+            "java.io.Serializable",
+            "java.lang.ref.WeakReference",
+            "java.net.InetAddress", "java.net.Socket", "java.net.UnknownHostException",
+            "java.nio.ByteBuffer",
+            "java.nio.channels.FileChannel",
+            "java.nio.charset.CharacterCodingException", "java.nio.charset.CodingErrorAction",
+            "java.nio.file.Files", "java.nio.file.StandardCopyOption", "java.nio.file.StandardOpenOption",
+            "java.security.GeneralSecurityException", "java.security.InvalidAlgorithmParameterException", "java.security.Key",
+            "java.security.KeyFactory", "java.security.KeyStore", "java.security.KeyStoreException", "java.security.MessageDigest",
+            "java.security.Principal", "java.security.PrivateKey", "java.security.ProviderException", "java.security.SecureRandom",
+            "java.security.Signature", "java.security.UnrecoverableKeyException",
+            "java.security.cert.CertificateFactory", "java.security.cert.X509Certificate",
+            "java.security.spec.PKCS8EncodedKeySpec",
+            "java.util.Base64", "java.util.Properties", "java.util.UUID",
+            "java.util.concurrent.ExecutorService", "java.util.concurrent.Executors",
+            "java.util.concurrent.atomic.AtomicBoolean",
+            "java.util.zip.ZipFile",
+            "javax.crypto.AEADBadTagException", "javax.crypto.Cipher", "javax.crypto.KeyGenerator", "javax.crypto.SecretKey",
+            "javax.crypto.SecretKeyFactory",
+            "javax.crypto.spec.GCMParameterSpec", "javax.crypto.spec.SecretKeySpec",
+            "javax.net.ssl.X509KeyManager",
+            "javax.xml.XMLConstants",
+            "javax.xml.parsers.DocumentBuilderFactory",
+        )
+
+        /** The build files' own uses of what [noBuildFileAddsASourceFolder] forbids, each with its reason. */
+        val ALLOWED_BUILD_FILE_LINES = listOf(
+            // The project names.
+            "settings.gradle.kts: rootProject.name = \"pock8s\"",
+            "build-logic/settings.gradle.kts: rootProject.name = \"build-logic\"",
+            // The licence texts and notices of the repository and of kube-kmp, read from the root folder, become assets of
+            // every variant: the one generated folder, and not a source one.
+            "app-android/build.gradle.kts: val licenceSource = files(ApkLicences.SOURCES.map { rootProject.layout.projectDirectory.dir(it) })",
+            "app-android/build.gradle.kts: variant.sources.assets?.addGeneratedSourceDirectory(copy, LicenceAssets::outputDir)",
+            "app-android/build.gradle.kts: appNotice.set(rootProject.layout.projectDirectory.file(\"NOTICE\"))",
+            "app-android/build.gradle.kts: libraryNotice.from(rootProject.layout.projectDirectory.file(\"../kube-kmp/NOTICE\"))",
+            // The app's verification tasks (manifest, licences, signing) run with check, assemble and the signing task.
+            "app-android/build.gradle.kts: .configureEach { dependsOn(verify) }",
+            "app-android/build.gradle.kts: tasks.matching { it.name == \"check\" }.configureEach { dependsOn(verify, index) }",
+            "app-android/build.gradle.kts: tasks.matching { it.name == ReleaseSigning.SIGNING_TASK }.configureEach { dependsOn(verify, index) }",
+            "app-android/build.gradle.kts: tasks.matching { it.name == \"packageRelease\" }.configureEach { dependsOn(checkSigning) }",
+            // The signing check refuses a release without its key once the task graph is known, in its own actions; it
+            // switches no task off and touches no task of the check.
+            "app-android/build.gradle.kts: doLast { if (signingProblem != null) throw GradleException(\"\$signingProblem See docs/RELEASING.md.\") }",
+            "app-android/build.gradle.kts: gradle.taskGraph.whenReady {",
+            "app-android/build.gradle.kts: doLast {",
+        )
+
+        /**
+         * The ports of a session that change a cluster; their declarations (`override val writes`) and the package
+         * `usecase.exec` (an import of `OpenExecSession`) do not count.
+         */
+        val SESSION_PORTS = Regex("""(?<!val )(?<!usecase\s{0,20}\.\s{0,20})\b(writes|exec)\b""")
+
+        /**
+         * The other uses of [SESSION_PORTS] outside the domain and its fakes ([noOtherModuleReachesAPortOfASession]):
+         * the write actions an action sheet or a detail screen offers (`WriteActions`, the RBAC answers), a lock, the
+         * gateway's call of kube-kmp's `exec` and the demo clusters' fake shell.
+         */
+        val OTHER_WRITES = run {
+            val detail = "feature-detail/src/commonMain/kotlin/io/github/johnnycube/pock8s/feature/detail"
+            val resources = "feature-resources/src/commonMain/kotlin/io/github/johnnycube/pock8s/feature/resources"
+            listOf(
+                // The settings file is written under a lock named `writes`.
+                "app-android/src/main/kotlin/io/github/johnnycube/pock8s/app/platform/FileAppSettingsStore.kt: writes.withLock {",
+                // The write actions of the detail screen and of the action sheet, and the RBAC answers for each.
+                "$detail/DetailScreen.kt: if (state.actions.writes.isNotEmpty()) {",
+                "$detail/DetailScreen.kt: " +
+                    "state.actions.writes.filter { it.missing != null }.groupBy { it.missing }.forEach { (missing, writes) ->",
+                "$detail/DetailScreen.kt: val (deletes, others) = state.actions.writes.partition { it.action == StandardAction.DELETE }",
+                "$detail/DetailScreen.kt: actions = writes.map { writeTitle(it.action) }.joinToString(\"\"),",
+                "$detail/DetailViewModel.kt: actions.copy(writes = actions.writes.filter { it.action == null || it.action in offered })",
+                "$detail/DetailViewModel.kt: " +
+                    "is DetailIntent.Act -> if (state.value.actions.writes.any { it.action == intent.action && it.enabled }) {",
+                "$detail/DetailViewModel.kt: " +
+                    "actions.value = DetailActions(drillWordOf(found), logs, ordered(writes.map {" +
+                    " (action, _) -> WriteActionModel(action, checked = false) }), shell)",
+                "$detail/DetailViewModel.kt: " +
+                    "val writeAnswers = writes.map { (action, query) -> async { WriteActionModel(action, missing(query)) } }",
+                "$detail/DetailViewModel.kt: private fun ordered(writes: List<WriteActionModel>): List<WriteActionModel> =",
+                "$detail/DetailViewModel.kt: " +
+                    "writes.filter { it.action != StandardAction.DELETE } + writes.filter { it.action == StandardAction.DELETE }",
+                "$resources/ActionSheet.kt: " +
+                    "sheet.writes.filter { it.action != StandardAction.DELETE }.forEach { WriteItem(it, copy, act) }",
+                "$resources/ActionSheet.kt: sheet.writes.filter { it.action == StandardAction.DELETE }.forEach {",
+                "$resources/ResourceListViewModel.kt: " +
+                    "val enabled = sheet?.row?.key == intent.key && sheet.writes.any { it.action == intent.action && it.enabled }",
+                "$resources/ResourceListViewModel.kt: " +
+                    "updateSheet(key) { it.copy(writes = answered.offeredNow(read), logs = logsAnswer, checking = false) }",
+                "$resources/ResourceListViewModel.kt: updateSheet(key) { sheet -> sheet.copy(writes = sheet.writes.offeredNow(read)) }",
+                // The gateway's exec adapter calls kube-kmp's exec, with the ticket it claimed (data-kube's WritesArchitectureTest).
+                "data-kube/src/commonMain/kotlin/io/github/johnnycube/pock8s/data/kube/Exec.kt: " +
+                    "val exit = client.exec(PODS.obj(target.pod.name, target.pod.namespace), options(spec, size)) { open ->",
+                // The demo clusters of the debug build give their fake exec port a fake shell.
+                "app-android/src/debug/kotlin/io/github/johnnycube/pock8s/app/DemoClusters.kt: exec.shell = { FakeShell(it) }",
+            )
+        }
+
+        // The same in pock8s and poctos.
+
+        /** A directory added to a source set, in any build file, the root's included. */
+        val SOURCE_FOLDER = Regex("""\b(srcDirs?|setSrcDirs)\b""")
+
+        /**
+         * Sources added anywhere: a directory to a source set or a variant, sources to a compilation, a source set made,
+         * any `dependsOn`, a set, build type or flavour named like a test, a hand at a task's running, at its actions,
+         * at the check, its inputs or its report, another project reached, or a call by name.
+         */
+        private val ADDS_SOURCES = Regex(
+            listOf(
+                """\b(srcDirs?|setSrcDirs|addStaticSourceDirectory|addGeneratedSourceDirectory|addSrcDir|addSources|setSource)\b|\.\s*directories\b""",
+                """\bsource\s*\(|\bsources\b""",
+                """\bby\s+(creating|registering)\b|\b(creating|registering)\s*\{|\bmaybeCreate\s*\(""",
+                """\bsourceSets\b\s*(\.\s*)?(\{\s*)?(create|register|maybeCreate|creating)\b""",
+                """\bsourceSets\b[\s\S]{0,80}?\.\s*(let|run|apply|also)\s*\{[^}]*\b(create|register|maybeCreate)\s*\(""",
+                """\bwith\s*\(\s*[\w.]*\bsourceSets\b""",
+                """\bdependsOn\b""",
+                """\b(create|register|maybeCreate|named)\s*(<[^>]*>)?\s*\(\s*"[^"]*[tT]est[^"]*"""",
+                """\b(buildTypes|productFlavors)\b[^\n]*\bTest\b""",
+                """\benabled\s*=|\bsetEnabled\b|\bonlyIf\b|\btaskGraph\b""",
+                """(?i:check\W*source\W*folders)|\b(compilesCode|moduleDirectory|buildId)\b|reports/source-folders""",
+                """\b(actions|doFirst|doLast|withGroovyBuilder|invokeMethod|rootProject|allprojects|subprojects|findProject)\b""",
+                """\b(getMethod|getDeclaredMethod|getMethods|getDeclaredMethods)\b|\bjavaClass\b""",
+                """\bproject\s*\(\s*"[^"]*"\s*\)\s*[.{]|\bparent\b""",
+                """\bgradle\s*\.\s*(projectsEvaluated|afterProject|beforeProject|addListener|addBuildListener|includedBuild|rootProject)\b""",
+            ).joinToString("|"),
+        )
+
+        /** Inside a `sourceSets { … }` block, nothing is made and nothing depends on anything. */
+        private val IN_SOURCE_SETS = Regex("""\b(create|register|maybeCreate|creating|registering|dependsOn)\b""")
+
+        /** The lines of a build file, without its comments, that add sources ([ADDS_SOURCES], [IN_SOURCE_SETS]). */
+        fun addsSources(buildFile: String): List<String> {
+            val text = KotlinSource.withoutComments(buildFile)
+            val blocks = Regex("""\bsourceSets\s*\{""").findAll(text).map { opening ->
+                var depth = 0
+                var at = opening.range.last
+                do {
+                    when (text[at]) {
+                        '{' -> depth++
+                        '}' -> depth--
+                    }
+                    at++
+                } while (depth > 0 && at < text.length)
+                opening.range.last until at
+            }.toList()
+            val offsets = ADDS_SOURCES.findAll(text).map { it.range.first } +
+                IN_SOURCE_SETS.findAll(text).map { it.range.first }.filter { at -> blocks.any { at in it } }
+            return lines(text, offsets)
+        }
+
+        /** The lines of [text] that [pattern] matches, trimmed, each once. */
+        fun linesMatching(text: String, pattern: Regex): List<String> = lines(text, pattern.findAll(text).map { it.range.first })
+
+        /** The lines at [offsets], trimmed: each line once, but two equal lines twice, so an allowed line covers one use. */
+        private fun lines(text: String, offsets: Sequence<Int>): List<String> = offsets
+            .map { at -> text.lastIndexOf('\n', at) + 1 }
+            .distinct()
+            .sorted()
+            .map { start -> text.substring(start).substringBefore('\n').trim() }
+            .toList()
+
+        /** [found] holds the [allowed] lines, each as often as listed, and nothing else; the message names the difference. */
+        fun assertSameLines(allowed: List<String>, found: List<String>) {
+            val extra = found.toMutableList().apply { allowed.forEach { remove(it) } }
+            val gone = allowed.toMutableList().apply { found.forEach { remove(it) } }
+            assertEquals(emptyList(), extra, "not allowed")
+            assertEquals(emptyList(), gone, "allowed, but no longer there: take them off the list")
+        }
+
+        /** See [KotlinSource]: no comments, no string contents, but the code of string templates, and no backticks. */
+        fun code(source: String): String = KotlinSource.code(source)
+
+        /** A call or a constructor reference; the type in a signature or an import does not count. */
+        fun mints(type: String) = Regex("""::\s*$type\b|\b$type\s*\(""")
+
+        /**
+         * A window holder that opens a window in any form: a call with or without a receiver (`with(window) { open(…) }`)
+         * or a reference. Not `sessions.open` or `sessions::open`, which open a session, and not a declaration.
+         */
+        val OPENS = Regex("""(?<!sessions\.)(?<!fun )\bopen\s*\(|(?<!sessions)::\s*open\b""")
+
+        /** The session's write port by name; the gateway's `override val writes` declares it. */
+        val WRITE_PORT = Regex("""(?<!val )\bwrites\b""")
+
         val ALIAS = Regex("""^\s*import\s+\S+\s+as\s|\btypealias\s""", RegexOption.MULTILINE)
 
+        /**
+         * Whether a source makes a confirmation: `Confirmation.<kind>`, a reference, an import of one or an alias of
+         * the class, or a call of anything named like a kind (`Ok.Sheet()` after `import … as Ok`, `with(Confirmation)`).
+         */
         val CONFIRMATION_MADE = Regex(
-            """\bConfirmation\s*\.\s*(Sheet|Typed|DiffAccepted|Implicit)\b|::\s*(Sheet|Typed)\b|import\s+[\w.]*\.Confirmation\.""" +
-                """|import\s+[\w.]*\bConfirmation\s+as\s|typealias\s+\w+\s*=\s*[\w.]*\bConfirmation\b""",
+            """\bConfirmation\s*\.\s*($CONFIRMATIONS)\b|::\s*($CONFIRMATIONS)\b|import\s+[\w.]*\bConfirmation\s*\.|""" +
+                """import\s+[\w.]*\bConfirmation\b[\w.]*\s+as\b|typealias\s+\w+\s*=\s*[\w.]*\bConfirmation\b|""" +
+                """\b($CONFIRMATIONS)\s*\(""",
         )
+
+        /** A dotted name with any whitespace around its dots, as the compiler reads it. */
+        private fun dotted(name: String) = name.split('.').joinToString("""\s*\.\s*""")
+
+        /**
+         * Reflection, which reaches what `internal` hides; the same in pock8s and poctos:
+         * - a class by name or by a class loader; its methods, constructors, fields, nested classes or instance, by
+         *   property, by getter (called or as a function reference), or bare as inside `with(type) { … }`; a new
+         *   instance (`DocumentBuilderFactory`'s factory method is no reflection);
+         * - access overrides, method handles, `Unsafe`, `ServiceLoader`, and the packages `java.lang.reflect`,
+         *   `java.lang.invoke`, `kotlin.reflect` (all of it: `KClass` and `typeOf` too), `kotlin.jvm.internal`,
+         *   `sun.misc` and `jdk.internal`;
+         * - JavaBeans (`java.beans`, the `Introspector`, its descriptors), scripting (`javax.script`) and
+         *   deserialisation (`ObjectInputStream`), which build objects or call methods by name (reviews L2, N3);
+         * - a class object kept or handled: `X::class` only as an argument or for its name, `X::class.java` only as an
+         *   argument, never in `with(…)`, and no `javaClass` and no `.kotlin`. A `KClass`'s `members` would otherwise
+         *   need its own rule, and `members` alone names poctos's cluster and etcd members;
+         * - `Class<…>` or `KClass<…>` as a type or in a cast.
+         * Allowed by name, for pock8s: its JSON helpers `Objects.fields` and `Fixtures.fields` and a selector's `fields`;
+         * and an `Intent(…, X::class.java)` whose flags are added after the call (`LoginLinkActivity`).
+         */
+        val REFLECTION = Regex(
+            listOf(
+                """\bClass\s*(\.|::)\s*forName\b|::\s*forName\b|\b(loadClass|defineClass)\b""",
+                """\b(ClassLoader|classLoader|contextClassLoader)\b|\bServiceLoader\b""",
+                """\bgetDeclared\w*|\bdeclared(Constructors?|Methods?|Fields?|Classes|Members|Functions)\b""",
+                """\bget(Declared)?(Methods?|Constructors?|Fields?|Classes|DeclaredClasses)\b""",
+                """::\s*(methods|constructors|classes|nestedClasses|members|declared\w*)\b""",
+                """\bK?Class\s*<|:\s*K?Class\b|\bas\??\s*K?Class\b""",
+                """\b(methods|constructors|classes|nestedClasses|sealedSubclasses)\b|\.\s*objectInstance\b""",
+                """(?<!\b(?:Objects|Fixtures|selectors))\.\s*fields\b""",
+                """(?<!DocumentBuilderFactory\.)\bnewInstance\b""",
+                """\b(isAccessible|setAccessible|trySetAccessible)\b""",
+                """\b${dotted("java.lang.reflect")}\b|\b${dotted("java.lang.invoke")}\b|\bMethodHandles?\b|\bVarHandle\b""",
+                """\b${dotted("kotlin.reflect")}\b|\b${dotted("kotlin.jvm.internal")}\b""",
+                """\b${dotted("sun.misc")}\b|\b${dotted("jdk.internal")}\b|\bUnsafe\b""",
+                """\b${dotted("java.beans")}\b|\b(Introspector|BeanInfo|MethodDescriptor|PropertyDescriptor)\b""",
+                """\b(methodDescriptors|propertyDescriptors)\b""",
+                """\b${dotted("javax.script")}\b|\bScriptEngine\w*|\bObjectInputStream\b""",
+                """\bjavaClass\b|(?<!\bimport\s[\w.]{0,200})\.\s*kotlin\b""",
+                """::\s*class\b(?!\s*(\.\s*java\s*)?[,)](?!\s*\.(?!\s*addFlags\b))|\s*\.\s*(simpleName|qualifiedName)\b)""",
+                """\bwith\s*\(\s*[\w.]*::\s*class\b""",
+            ).joinToString("|"),
+        )
+
+        /** A name of the Java platform in code, by import or fully qualified: `java`, `javax`, `jdk`, `sun`, `com.sun`. */
+        private val JAVA_NAME = Regex("""(?<!\.\s{0,20})\b(javax?|jdk|sun|com\s*\.\s*sun)((\s*\.\s*\w+)+)(\s*\.\s*\*)?""")
+
+        /** The Java classes [code] names: each name up to its first capitalised segment, or the whole name if it has none. */
+        fun javaClasses(code: String): Set<String> = JAVA_NAME.findAll(code).map { match ->
+            val parts = match.value.replace(Regex("""\s+"""), "").split('.')
+            val type = parts.indexOfFirst { it.first().isUpperCase() }
+            (if (type < 0) parts else parts.take(type + 1)).joinToString(".")
+        }.toSet()
 
         /** In the root build file only, once: every Kotlin compilation fails on a suppressed error. */
         const val ERROR_SUPPRESSION_IS_AN_ERROR = "\"-Xwarning-level=ERROR_SUPPRESSION:error\""
 
         /** Flags that suppress the visibility errors, undo [ERROR_SUPPRESSION_IS_AN_ERROR] or open a module to another. */
-        val FORBIDDEN = Regex(
+        private val FORBIDDEN = Regex(
             """"INVISIBLE_[A-Z_]+"|-Xfriend-paths|friendPaths|-Xdont-warn-on-error-suppression|-Xsuppress-version-warnings""" +
                 """|-Xwarning-level|ERROR_SUPPRESSION|-Xsuppress-warning""",
         )
 
-        val SUPPRESS = Regex("""@(\w+:)?(kotlin\.)?Suppress\s*\(""")
+        private val SUPPRESS = Regex("""@(\w+:)?(kotlin\.)?Suppress\s*\(""")
 
-        val SUPPRESS_ALIAS = Regex("""import\s+kotlin\.Suppress\s+as\s|typealias\s+\w+\s*=\s*(kotlin\.)?Suppress\b""")
+        private val SUPPRESS_ALIAS = Regex("""import\s+kotlin\.Suppress\s+as\s|typealias\s+\w+\s*=\s*(kotlin\.)?Suppress\b""")
 
         /** One warning's name as a plain literal: no concatenation, no constant, no template. */
-        val PLAIN_NAME = Regex("""\s*"[A-Za-z_]+"\s*""")
+        private val PLAIN_NAME = Regex("""\s*"[A-Za-z_]+"\s*""")
 
         fun suppressesVisibility(text: String): Boolean =
             FORBIDDEN.containsMatchIn(text) || SUPPRESS_ALIAS.containsMatchIn(text) ||
