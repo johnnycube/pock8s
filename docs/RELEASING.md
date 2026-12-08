@@ -1,8 +1,12 @@
 # Releasing pock8s
 
-A release is a `v<version>` tag in kube-kmp and the same tag in this repository. Pushing the app's tag starts
-`.github/workflows/release.yml`, which tests, builds, signs and verifies the APK and publishes it as a GitHub
-Release. Obtainium follows those releases. Nothing is published to a store yet.
+A release is a `v<version>` tag in this repository. Pushing it starts `.github/workflows/release.yml`, which tests,
+builds, signs and verifies the APK and publishes it as a GitHub Release. Obtainium follows those releases. Nothing is
+published to a store yet.
+
+kube-kmp has its own versions. Every release is built against the kube-kmp tag named in `.github/kube-kmp-ref`, never
+against a branch. Up to 0.1.4 the two repositories had the same tags (pock8s 0.1.4 was built with kube-kmp `v0.1.4`);
+pock8s 0.1.5 is built with kube-kmp `v0.2.0`.
 
 F-Droid is planned for 1.0 and carries the same signature as the GitHub releases, through reproducible builds
 (`docs/ROADMAP.md`, "Distribution and signing"). Google Play is not part of 1.0. If it follows later, it gets its own
@@ -113,17 +117,22 @@ private repositories need a paid GitHub plan).
 
 1. **Prepare.** Both repositories are on `main`, clean, and CI is green. On `main` of this repository:
    `versionName` and `versionCode` in `app-android/build.gradle.kts` are the new version (see "Versions"),
-   `docs/releases/v<version>.md` holds the release notes, and `README.md` and the maintainer's task list say what the release
-   contains. The workflow refuses a tag whose notes are missing or whose `versionName` differs.
+   `docs/releases/v<version>.md` holds the release notes, `README.md` and the maintainer's task list say what the release
+   contains, and `.github/kube-kmp-ref` names the kube-kmp tag the app was tested against. The workflow refuses a tag
+   whose notes are missing or whose `versionName` differs, and a kube-kmp tag whose `version` differs.
 
-2. **Tag kube-kmp,** at the commit the app was tested against, and push the tag:
+2. **kube-kmp.** If the release needs a kube-kmp change, release kube-kmp first: set its `version` in
+   `build.gradle.kts`, tag the commit the app was tested against and push the tag. Its gate is a green run of its
+   `compatibility.yml` for that commit (`../kube-kmp/docs/COMPATIBILITY.md`). Then put the tag into
+   `.github/kube-kmp-ref` and build against it: `git -C ../kube-kmp tag -v v0.2.0` and a local `./gradlew build` with
+   `../kube-kmp` checked out at the tag.
 
    ```
-   git -C ../kube-kmp tag -a v0.1.0 -m "kube-kmp 0.1.0"
-   git -C ../kube-kmp push origin v0.1.0
+   git -C ../kube-kmp tag -s v0.2.0 -m "kube-kmp 0.2.0"
+   git -C ../kube-kmp push origin v0.2.0
    ```
 
-   Optionally run the app's CI against it first: `gh workflow run ci.yml -f kube-kmp-ref=v0.1.0`.
+   Optionally run the app's CI against it first: `gh workflow run ci.yml -f kube-kmp-ref=v0.2.0`.
 
 3. **Tag the app** and push the tag:
 
@@ -133,7 +142,8 @@ private repositories need a paid GitHub plan).
    ```
 
 4. **CI does the rest** (`gh run watch`). The build job checks that the secrets exist and that the tag looks like
-   `v1.2.3`, checks out the app and kube-kmp at that same tag, checks the release notes and `versionName`, and runs
+   `v1.2.3`, checks out the app at the tag and kube-kmp at the tag in `.github/kube-kmp-ref`, checks that this
+   kube-kmp tag says its own version, checks the release notes and `versionName`, and runs
    `./gradlew build` without the key, so tests, screenshots and lint gate the release. Then it writes the keystore
    and password into `$RUNNER_TEMP` (mode 0600), runs `:app-android:releaseApk`, and removes both files and stops
    the Gradle daemon, also when a step failed. Before anything is published it verifies that there is exactly one APK
@@ -173,12 +183,12 @@ aapt2 dump badging pock8s-0.1.0.apk | head -1
 
 ### Fallback: build and publish locally
 
-If CI cannot release, the owner's machine can, with both repositories checked out side by side at the tags, JDK 27
-and the Android SDK (platform 37.2, build tools 37.0.0):
+If CI cannot release, the owner's machine can, with both repositories checked out side by side, the app at its tag
+and kube-kmp at the tag in `.github/kube-kmp-ref`, JDK 27 and the Android SDK (platform 37.2, build tools 37.0.0):
 
 ```
-git -C ../kube-kmp checkout --detach v0.1.0
 git checkout --detach v0.1.0
+git -C ../kube-kmp checkout --detach "$(cat .github/kube-kmp-ref)"
 ./gradlew clean build :app-android:releaseApk
 cd app-android/build/outputs/release    # then run the commands of "Verify"
 gh release create v0.1.0 --repo johnnycube/pock8s --title "pock8s 0.1.0" --verify-tag \

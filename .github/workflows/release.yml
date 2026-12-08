@@ -76,21 +76,56 @@ jobs:
           path: pock8s
           persist-credentials: false
 
-      # The library is tagged with the same version before the app (docs/RELEASING.md).
-      - name: Check out kube-kmp at the same tag
+      # kube-kmp has its own versions since pock8s 0.1.5. The release builds against the kube-kmp tag named in
+      # .github/kube-kmp-ref of the tagged commit, never against a branch or a commit, so the same app tag always builds
+      # the same library (docs/RELEASING.md).
+      - name: Read the kube-kmp tag
+        id: kubekmp
+        run: |
+          file=pock8s/.github/kube-kmp-ref
+          if [[ ! -f "$file" ]]; then
+            echo "::error::$file is missing; it names the kube-kmp tag the release builds against."
+            exit 1
+          fi
+          mapfile -t lines < "$file"
+          if [[ "${#lines[@]}" != 1 || ! "${lines[0]}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::$file must hold one kube-kmp release tag like v1.2.3 and nothing else."
+            exit 1
+          fi
+          echo "ref=${lines[0]}" >> "$GITHUB_OUTPUT"
+          echo "version=${lines[0]#v}" >> "$GITHUB_OUTPUT"
+
+      # refs/tags/ makes the checkout fail if the name is not a tag of kube-kmp.
+      - name: Check out kube-kmp at its tag
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: johnnycube/kube-kmp
-          ref: refs/tags/${{ steps.tag.outputs.tag }}
+          ref: refs/tags/${{ steps.kubekmp.outputs.ref }}
           path: kube-kmp
           ssh-key: ${{ secrets.KUBE_KMP_DEPLOY_KEY }}
           persist-credentials: false
+
+      - name: Check the kube-kmp checkout
+        working-directory: kube-kmp
+        env:
+          KUBE_KMP_REF: ${{ steps.kubekmp.outputs.ref }}
+          KUBE_KMP_VERSION: ${{ steps.kubekmp.outputs.version }}
+        run: |
+          if [[ "$(git rev-parse HEAD)" != "$(git rev-parse "refs/tags/$KUBE_KMP_REF^{commit}")" ]]; then
+            echo "::error::kube-kmp is not checked out at its tag $KUBE_KMP_REF."
+            exit 1
+          fi
+          if ! grep -qF "version = \"$KUBE_KMP_VERSION\"" build.gradle.kts; then
+            echo "::error::kube-kmp's build.gradle.kts at $KUBE_KMP_REF does not say version $KUBE_KMP_VERSION."
+            exit 1
+          fi
 
       - name: Check the release notes and the version
         working-directory: pock8s
         env:
           TAG: ${{ steps.tag.outputs.tag }}
           VERSION: ${{ steps.tag.outputs.version }}
+          KUBE_KMP_REF: ${{ steps.kubekmp.outputs.ref }}
         run: |
           if [[ ! -s "docs/releases/$TAG.md" ]]; then
             echo "::error::docs/releases/$TAG.md is missing; it holds the release notes."
@@ -102,7 +137,7 @@ jobs:
           fi
           {
             echo "pock8s at $(git rev-parse HEAD)"
-            echo "kube-kmp at $(git -C ../kube-kmp rev-parse HEAD)"
+            echo "kube-kmp $KUBE_KMP_REF at $(git -C ../kube-kmp rev-parse HEAD)"
           } | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Set up JDK 27
