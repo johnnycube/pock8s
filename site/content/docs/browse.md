@@ -95,8 +95,8 @@ Where a tap on the body leads:
 **Long-press a row** (or right-click it) for its actions: YAML, Events, Logs, Copy name and Copy kubectl command.
 Copy kubectl command is disabled, with the reason under it, for an object whose name or namespace is not safe to
 paste into a shell.
-Write actions such as Restart, Scale, Edit and Delete are listed but disabled: this release changes no objects.
-The one thing that can change a cluster is a [shell in a container](../terminal/), which goes through the write safety.
+Below them are the [standard actions](../actions/) for the object's kind, such as Scale, Restart, Edit labels and
+Delete. A pod also offers a [shell in a container](../terminal/).
 
 ## Access and permissions
 
@@ -170,7 +170,7 @@ The detail of an object has these tabs:
 
 - **Overview:** health, metadata, the owners it belongs to, labels,
   annotations, conditions, finalizers, and spec and status as a foldable tree. Actions to go to the pods, containers
-  or jobs, to open logs and to copy the name are at the top; write actions are shown disabled.
+  or jobs, to open logs and to copy the name are at the top, followed by the [standard actions](../actions/).
 - **Containers** (pods): every container, init and ephemeral ones included, with readiness and restarts. Each
   container opens its own logs.
 - **Events:** the events of the object, warnings marked, with count and last seen. The server keeps events for
@@ -184,7 +184,7 @@ Secret values are never shown in the overview: they read "hidden" with their len
 
 If the object is deleted while you look at it, the detail says so and keeps the last known state.
 
-{{< screenshot src="feature-detail/detail-deployment/compact-dark.png" alt="Deployment detail: Overview tab with Pods, Logs and Copy name, disabled write actions, metadata, conditions and labels" caption="The overview of a deployment" >}}
+{{< screenshot src="feature-detail/detail-deployment/compact-dark.png" alt="Deployment detail: Overview tab with Pods, Logs and Copy name, the actions from Scale to Delete, metadata, conditions and labels" caption="The overview of a deployment" >}}
 
 ### Field descriptions
 

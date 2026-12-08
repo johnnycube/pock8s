@@ -57,7 +57,7 @@ class WritePortTest {
     private val pods = GroupVersionResource("", "v1", "pods")
     private val lab = Fixtures.cluster("lab", "homelab", "LAB", Environment.LAB, WritePolicy.OPEN)
     private val prod = Fixtures.cluster("prod", "prod-eu", "PRD", Environment.PRODUCTION, WritePolicy.WRITE_WINDOW)
-    private val deletePod = ActionRequest(ActionVerb.DELETE, GroupKind.POD, "team-a", listOf("web-1"), ownedByController = true, hasFinalizers = false)
+    private val deletePod = ActionRequest(ActionVerb.DELETE, GroupKind.POD, "team-a", listOf("web-1"))
 
     private class Rig(scope: TestScope, lab: ClusterConfig, prod: ClusterConfig) {
         val client = FakeKubeClient()
@@ -86,7 +86,7 @@ class WritePortTest {
     fun aConfirmedDeleteSendsOneDeleteOfThatObject() = runTest {
         val rig = Rig(this, lab, prod)
         rig.client.put(pods, pod("web-1"))
-        val result = rig.gate(lab.id, deletePod, Confirmation.Sheet(held = false)).last()
+        val result = rig.gate(lab.id, deletePod, Confirmation.Typed("web-1")).last()
         assertEquals(WriteProgress.Finished(WriteResult.Accepted(pending = false)), result)
         val call = rig.client.calls.single { it.verb == Verb.DELETE }
         assertEquals("/api/v1/namespaces/team-a/pods/web-1", call.path)
@@ -96,7 +96,7 @@ class WritePortTest {
     fun nothingGoesOutToAProductionClusterWithoutItsWindow() = runTest {
         val rig = Rig(this, lab, prod)
         rig.client.put(pods, pod("web-1"))
-        assertEquals(WriteProgress.RequiresWriteWindow, rig.gate(prod.id, deletePod, Confirmation.Sheet(held = true)).last())
+        assertEquals(WriteProgress.RequiresWriteWindow, rig.gate(prod.id, deletePod, Confirmation.Typed("web-1")).last())
         assertEquals(WriteProgress.RequiresWriteWindow, rig.preview(prod.id, deletePod))
         assertTrue(rig.client.calls.isEmpty(), "not even a read: ${rig.client.calls}")
     }
@@ -105,7 +105,7 @@ class WritePortTest {
     fun aTicketSendsOnce() = runTest {
         val rig = Rig(this, lab, prod)
         rig.client.put(pods, pod("web-1"))
-        rig.gate(lab.id, deletePod, Confirmation.Sheet(held = false)).last()
+        rig.gate(lab.id, deletePod, Confirmation.Typed("web-1")).last()
         assertEquals(WriteResult.TicketRefused, rig.port.send(rig.tickets.single()))
         assertEquals(listOf(Verb.DELETE), rig.writes)
     }
@@ -116,7 +116,7 @@ class WritePortTest {
         rig.client.put(pods, pod("web-1"))
         // The lab's session hands its ticket to the production cluster's adapter instead.
         rig.sessions.session(lab.id).writes.delegate = rig.prodPort
-        assertEquals(WriteProgress.Finished(WriteResult.TicketRefused), rig.gate(lab.id, deletePod, Confirmation.Sheet(held = false)).last())
+        assertEquals(WriteProgress.Finished(WriteResult.TicketRefused), rig.gate(lab.id, deletePod, Confirmation.Typed("web-1")).last())
         assertTrue(rig.writes.isEmpty())
         assertEquals(WriteResult.TicketRefused, rig.port.send(rig.tickets.single()), "spent by the wrong adapter")
     }
@@ -128,7 +128,7 @@ class WritePortTest {
         val rig = Rig(this, lab, prod)
         val holder = ClientHolder { rig.client }
         rig.sessions.session(lab.id).writes.delegate = KubeWritePort(lab.id, holder, FakeDiscoveryPort(), AuthContext.None)
-        val write = async { rig.gate(lab.id, deletePod, Confirmation.Sheet(held = false)).last() }
+        val write = async { rig.gate(lab.id, deletePod, Confirmation.Typed("web-1")).last() }
         // Past the delete's five seconds to cancel: the request is on its way and waits for the discovery.
         advanceTimeBy(6.seconds)
         runCurrent()
@@ -145,7 +145,7 @@ class WritePortTest {
         val rig = Rig(this, lab, prod)
         rig.sessions.session(lab.id).writes.delegate =
             KubeWritePort(lab.id, ClientHolder { rig.client }, FakeDiscoveryPort(), AuthContext.None)
-        val result = rig.gate(lab.id, deletePod, Confirmation.Sheet(held = false)).last()
+        val result = rig.gate(lab.id, deletePod, Confirmation.Typed("web-1")).last()
         assertEquals(WriteProgress.Finished(WriteResult.Failed(KubeFailure.Timeout)), result)
         assertTrue(rig.client.calls.isEmpty())
     }
@@ -175,7 +175,7 @@ class WritePortTest {
             val rig = Rig(this, lab, prod)
             rig.client.put(pods, pod("web-1"))
             rig.client.failNext(Verb.DELETE, error)
-            assertEquals(WriteProgress.Finished(expected), rig.gate(lab.id, deletePod, Confirmation.Sheet(held = false)).last(), "$error")
+            assertEquals(WriteProgress.Finished(expected), rig.gate(lab.id, deletePod, Confirmation.Typed("web-1")).last(), "$error")
             val outcome = rig.log.entries.last()
             val unknown = expected is WriteResult.Unknown
             assertEquals(if (unknown) "UNKNOWN" else "FAILED", outcome.outcome.name, "$error")
@@ -245,7 +245,7 @@ class WritePortTest {
         val rig = Rig(this, lab, prod)
         rig.client.put(pods, pod("web-1"))
         rig.client.failNext(Verb.DELETE, KubeFixtures.apiError(409, reason = "Conflict", message = "conflict"))
-        val result = rig.gate(lab.id, deletePod, Confirmation.Sheet(held = false)).last()
+        val result = rig.gate(lab.id, deletePod, Confirmation.Typed("web-1")).last()
         assertEquals(KubeFailure.Server(409, "conflict"), ((result as WriteProgress.Finished).result as WriteResult.Failed).failure)
         assertEquals("SERVER_409", rig.log.entries.last().detail)
     }

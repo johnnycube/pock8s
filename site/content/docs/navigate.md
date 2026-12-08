@@ -86,7 +86,8 @@ do, and Enter sends nothing; a screen reader reads the reason when you press Ent
 longer runs is put into the palette's line instead, with its reason.
 
 Write verbs such as `scale`, `restart` or `delete` are recognised, but in this release the palette says they are
-not available: pock8s {{< version >}} only reads. `sh` and `pf` arrive in a later release.
+not available: start them from a row's actions or the detail ([Standard actions](../actions/)). `sh` and `pf` arrive
+in a later release.
 
 On a touch screen a row of tokens above the field inserts `@`, `ns`, `-A`, `/` and `-l`. With an empty line the
 palette shows your pinned and recent commands. Tap the star of a suggestion to pin it.

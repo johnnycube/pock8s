@@ -93,6 +93,12 @@ sealed interface KubeFailure {
     /** The session was closed while a flow still observed it, for example by eviction. Retrying opens a new one. */
     data object SessionClosed : KubeFailure
 
+    /**
+     * The object a write was built from changed between the read and the send, so the write is not what the user
+     * confirmed and was not sent: a CronJob or a ReplicaSet recreated under the same name, an undo's revision gone.
+     */
+    data class Changed(val ref: ObjectRef) : KubeFailure
+
     /** Anything not covered above. [message] must not contain secrets. */
     data class Unexpected(val message: String) : KubeFailure
 

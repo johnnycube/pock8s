@@ -13,6 +13,7 @@ import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.ObjectState
 import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.model.ResourceType
+import io.github.johnnycube.pock8s.domain.model.RolloutRevision
 import io.github.johnnycube.pock8s.domain.model.Selectors
 import kotlinx.coroutines.flow.Flow
 
@@ -54,6 +55,12 @@ interface ResourcePort {
 
     /** `status.selector` of the object's scale subresource. How an unknown CRD drills to its pods. Null if none. */
     suspend fun scaleSelector(ref: ObjectRef): Outcome<String?>
+
+    /**
+     * The rollout history of the Deployment [deployment]: the ReplicaSets in its namespace that it controls (by uid) and
+     * that carry a revision, newest first. A read, for the undo's choice; the undo itself reads the ReplicaSet again.
+     */
+    suspend fun rolloutHistory(deployment: ObjectRef): Outcome<List<RolloutRevision>>
 }
 
 interface EventPort {

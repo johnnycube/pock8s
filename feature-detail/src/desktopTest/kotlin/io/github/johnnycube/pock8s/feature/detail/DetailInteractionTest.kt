@@ -25,6 +25,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
+import io.github.johnnycube.pock8s.domain.action.StandardAction
 import io.github.johnnycube.pock8s.domain.model.DetailTab
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.ObjectState
@@ -65,16 +66,21 @@ class DetailInteractionTest {
         onNodeWithText("Show less").assertIsDisplayed()
     }
 
-    /** Product rule: forbidden actions stay visible and disabled, and say why. */
+    /** Product rule: forbidden actions stay visible and disabled, and say why; an allowed one starts its action. */
     @Test
     fun writeActionsAreVisibleDisabledAndSayWhy() = uiTest(compactLight) {
-        setContent { Themed(compactLight) { DetailFixtures.Screen(DetailFixtures.deploymentOverview(), ScreenshotSize.COMPACT) } }
+        val intents = mutableListOf<DetailIntent>()
+        setContent {
+            Themed(compactLight) { DetailFixtures.Screen(DetailFixtures.deploymentOverview(), ScreenshotSize.COMPACT) { intents += it } }
+        }
+        val writes = hasAnyAncestor(hasTestTag(WRITE_ACTIONS_TAG))
 
-        val delete = onNode(hasText("Delete") and hasAnyAncestor(hasTestTag(WRITE_ACTIONS_TAG)))
+        val delete = onNode(hasText("Delete") and writes)
         delete.assertIsDisplayed().assertIsNotEnabled()
-        delete.assert(stateContains("Not in this release"))
         delete.assert(stateContains("needs delete on deployments.apps in namespace shop"))
-        onNode(hasText("Restart") and hasAnyAncestor(hasTestTag(WRITE_ACTIONS_TAG))).assertIsNotEnabled()
+        onNode(hasText("Edit YAML") and writes).assertIsNotEnabled().assert(stateContains("Not in this release"))
+        onNode(hasText("Restart") and writes).assertIsEnabled().performClick()
+        assertEquals(DetailIntent.Act(StandardAction.RESTART), intents.last())
     }
 
     /** Spec, "Lists and drill-down": a container opens its log; the pod's Logs action opens all of them. */
@@ -134,7 +140,7 @@ class DetailInteractionTest {
 
     /**
      * Acceptance M4-3 for the narrow role: every denied action names its permission and has its own command to copy;
-     * Scale, which the role may do, is held back by the read-only release alone.
+     * Scale, which the role may do, is enabled.
      */
     @Test
     fun theNarrowRolesDeniedActionsEachNameTheirPermissionAndCopyTheirCommand() = uiTest(compactLight) {
@@ -147,7 +153,7 @@ class DetailInteractionTest {
 
         onNodeWithTag(LOGS_ACTION_TAG).assertIsNotEnabled().assert(stateContains("needs get on pods/log in namespace shop"))
         val writes = hasAnyAncestor(hasTestTag(WRITE_ACTIONS_TAG))
-        onNode(hasText("Scale") and writes).assertIsNotEnabled().assert(!stateContains("needs"))
+        onNode(hasText("Scale") and writes).assertIsEnabled().assert(!stateContains("needs"))
         onNode(hasText("Restart") and writes).assert(stateContains("needs patch on deployments.apps in namespace shop"))
         onNode(hasText("Delete") and writes).assert(stateContains("needs delete on deployments.apps in namespace shop"))
 
@@ -155,10 +161,10 @@ class DetailInteractionTest {
         lines.assertCountEquals(3)
         lines[0].assert(hasAnyDescendant(hasText("Logs")))
         lines[0].assert(hasAnyDescendant(hasText("No permission: needs get on pods/log in namespace shop")))
-        lines[1].assert(hasAnyDescendant(hasText("Restart, Edit")))
-        lines[1].assert(hasAnyDescendant(hasText("Also needs patch on deployments.apps in namespace shop")))
+        lines[1].assert(hasAnyDescendant(hasText("Restart, Pause rollout, Undo rollout, Edit labels, Edit annotations, Edit YAML")))
+        lines[1].assert(hasAnyDescendant(hasText("No permission: needs patch on deployments.apps in namespace shop")))
         lines[2].assert(hasAnyDescendant(hasText("Delete")))
-        lines[2].assert(hasAnyDescendant(hasText("Also needs delete on deployments.apps in namespace shop")))
+        lines[2].assert(hasAnyDescendant(hasText("No permission: needs delete on deployments.apps in namespace shop")))
 
         // The command is the admin's check: it names the object and asks for the subject that was denied. Beside a
         // permission the button is short; screen readers hear whom the check is for.
@@ -179,9 +185,9 @@ class DetailInteractionTest {
 
         val lines = onAllNodesWithTag(MISSING_PERMISSION_TAG)
         lines.assertCountEquals(3)
-        lines[0].assert(hasAnyDescendant(hasText("Also needs patch on deployments.apps in namespace shop")))
-        lines[1].assert(hasAnyDescendant(hasText("Also needs patch on deployments.apps/scale in namespace shop")))
-        lines[2].assert(hasAnyDescendant(hasText("Also needs delete on deployments.apps in namespace shop")))
+        lines[0].assert(hasAnyDescendant(hasText("No permission: needs patch on deployments.apps/scale in namespace shop")))
+        lines[1].assert(hasAnyDescendant(hasText("No permission: needs patch on deployments.apps in namespace shop")))
+        lines[2].assert(hasAnyDescendant(hasText("No permission: needs delete on deployments.apps in namespace shop")))
         onAllNodes(hasText("Copy check")).assertCountEquals(0)
         onNodeWithText("Copy name").assertIsDisplayed()
     }
@@ -193,7 +199,8 @@ class DetailInteractionTest {
 
         onNodeWithTag(LOGS_ACTION_TAG).assertIsEnabled()
         onAllNodesWithTag(MISSING_PERMISSION_TAG).assertCountEquals(0)
-        onNode(hasText("Delete") and hasAnyAncestor(hasTestTag(WRITE_ACTIONS_TAG))).assertIsNotEnabled()
+        onNode(hasText("Delete") and hasAnyAncestor(hasTestTag(WRITE_ACTIONS_TAG))).assertIsEnabled()
+        onNode(hasText("Edit YAML") and hasAnyAncestor(hasTestTag(WRITE_ACTIONS_TAG))).assertIsNotEnabled()
     }
 
     @Test

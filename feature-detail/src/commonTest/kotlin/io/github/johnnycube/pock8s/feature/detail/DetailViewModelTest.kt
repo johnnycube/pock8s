@@ -1,6 +1,8 @@
 package io.github.johnnycube.pock8s.feature.detail
 
 import androidx.lifecycle.SavedStateHandle
+import io.github.johnnycube.pock8s.domain.action.StandardAction
+import io.github.johnnycube.pock8s.domain.guard.Confirmation
 import io.github.johnnycube.pock8s.domain.model.DetailTab
 import io.github.johnnycube.pock8s.domain.model.EventType
 import io.github.johnnycube.pock8s.domain.model.EventsState
@@ -18,6 +20,8 @@ import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.model.SecretMasking
 import io.github.johnnycube.pock8s.domain.model.ServerOrigin
 import io.github.johnnycube.pock8s.domain.model.ServerScheme
+import io.github.johnnycube.pock8s.domain.model.UnknownReason
+import io.github.johnnycube.pock8s.domain.model.WriteResult
 import io.github.johnnycube.pock8s.domain.rbac.AccessAnswer
 import io.github.johnnycube.pock8s.domain.rbac.AccessQuery
 import io.github.johnnycube.pock8s.domain.rbac.AccessRules
@@ -39,15 +43,9 @@ import io.github.johnnycube.pock8s.feature.detail.DetailHarness.Companion.secret
 import io.github.johnnycube.pock8s.feature.detail.DetailHarness.Companion.widget
 import io.github.johnnycube.pock8s.feature.detail.yaml.YamlSamples
 import io.github.johnnycube.pock8s.navigation.Route
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
-import kotlinx.coroutines.test.advanceTimeBy
-import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.test.setMain
+import io.github.johnnycube.pock8s.ui.action.ActionEvent
+import io.github.johnnycube.pock8s.ui.action.ActionNotice
+import io.github.johnnycube.pock8s.ui.action.ActionStep
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -59,6 +57,16 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class DetailViewModelTest {
@@ -105,7 +113,7 @@ class DetailViewModelTest {
         assertEquals(listOf("readyReplicas"), overview.status.map { it.key })
         assertTrue(overview.other.none { it.key == "metadata" }, "metadata is shown as metadata, not as a field tree")
         assertEquals(DrillWord.PODS, state.actions.drill)
-        assertEquals(listOf(WriteVerb.RESTART, WriteVerb.SCALE, WriteVerb.EDIT, WriteVerb.DELETE), state.actions.writes.map { it.verb })
+        assertEquals(RUNNING_DEPLOYMENT_WRITES, state.actions.writes.map { it.action }, "read as running: pause, not resume")
     }
 
     /** Acceptance M3-5, part two: an unknown CRD renders through the same generic model, and drills by its scale selector. */
@@ -120,7 +128,10 @@ class DetailViewModelTest {
         assertEquals(listOf(TreeLine("size", 0, "size", TreeValue.Scalar("2", ScalarKind.NUMBER))), overview.spec)
         assertEquals(HealthState.UNKNOWN, overview.health, "no health rule for an unknown kind without conditions")
         assertEquals(DrillWord.PODS, state.actions.drill, "a scale subresource makes an unknown CRD drill to its pods")
-        assertEquals(listOf(WriteVerb.SCALE, WriteVerb.EDIT, WriteVerb.DELETE), state.actions.writes.map { it.verb })
+        assertEquals(
+            listOf(StandardAction.SCALE, StandardAction.EDIT_LABELS, StandardAction.EDIT_ANNOTATIONS, null, StandardAction.DELETE),
+            state.actions.writes.map { it.action },
+        )
     }
 
     @Test
@@ -300,12 +311,14 @@ class DetailViewModelTest {
         }
         val viewModel = detailOf(deployment, access = access)
 
-        val writes = viewModel.state.value.actions.writes.associateBy { it.verb }
-        assertNull(writes.getValue(WriteVerb.EDIT).missing)
+        val writes = viewModel.state.value.actions.writes.associateBy { it.action }
+        assertNull(writes.getValue(null).missing)
+        assertTrue(writes.getValue(StandardAction.RESTART).enabled)
         // The question names the object, so a grant by `resourceNames` would be seen; the command asks about it too,
         // and for the subject it was denied to.
         val delete = MissingPermission(AccessQuery("delete", "apps", "deployments", name = "api"), "shop", Fixtures.ada)
-        assertEquals(delete, writes.getValue(WriteVerb.DELETE).missing)
+        assertEquals(delete, writes.getValue(StandardAction.DELETE).missing)
+        assertFalse(writes.getValue(StandardAction.DELETE).enabled)
         assertEquals("kubectl auth can-i delete deployments.apps/api -n shop --as=ada@example.com --as-group=platform", delete.kubectl())
     }
 
@@ -325,13 +338,13 @@ class DetailViewModelTest {
         fun denied(ref: ObjectRef): Set<String> = detailOf(ref).state.value.actions.let { actions ->
             buildSet {
                 if (actions.logs?.enabled == false) add("logs")
-                actions.writes.filter { it.missing != null }.forEach { add(it.verb.name.lowercase()) }
+                actions.writes.filter { it.missing != null }.forEach { add(nameOf(it.action)) }
             }
         }
         assertEquals(setOf("scale"), denied(deployment), "the rule names api; scale is another resource")
-        assertEquals(setOf("restart", "scale", "edit", "delete"), denied(deployment.copy(name = "web")), "logs: unknown, so enabled")
-        assertEquals(setOf("edit", "delete"), denied(pod), "the log of this pod is granted by name")
-        assertEquals(setOf("logs", "edit", "delete"), denied(pod.copy(name = "web-1")))
+        assertEquals(names(DEPLOYMENT_WRITES), denied(deployment.copy(name = "web")), "logs: unknown, so enabled")
+        assertEquals(PATCHES_AND_DELETE, denied(pod), "the log of this pod is granted by name")
+        assertEquals(PATCHES_AND_DELETE + "logs", denied(pod.copy(name = "web-1")))
         assertTrue(harness.session.access.preciseCalls.isEmpty(), "no review without a name is asked: it would say no")
     }
 
@@ -348,23 +361,21 @@ class DetailViewModelTest {
             }
         }
         val asAda = "--as=ada@example.com --as-group=platform"
+        // Scale, then restart, pause, resume, undo, labels, annotations and the YAML edit, which all patch; delete last.
+        val patch = "kubectl auth can-i patch deployments.apps/api -n shop $asAda"
         assertEquals(
-            listOf(
-                "kubectl auth can-i patch deployments.apps/api -n shop $asAda",
-                "kubectl auth can-i patch deployments.apps/api --subresource=scale -n shop $asAda",
-                "kubectl auth can-i patch deployments.apps/api -n shop $asAda",
-                "kubectl auth can-i delete deployments.apps/api -n shop $asAda",
+            listOf("kubectl auth can-i patch deployments.apps/api --subresource=scale -n shop $asAda") + List(7) { patch } +
+                "kubectl auth can-i delete deployments.apps/api -n shop $asAda" +
                 "kubectl auth can-i get pods --subresource=log -n shop $asAda",
-            ),
             commands(deployment),
         )
-        val none = listOf<String?>(null, null, null, null, null)
+        val none = List<String?>(10) { null }
         for (word in hostile) {
             // The log of a deployment's pods names no object: its command is the one that stays.
-            val logsOnly = listOf(null, null, null, null, "kubectl auth can-i get pods --subresource=log -n shop $asAda")
+            val logsOnly = List<String?>(9) { null } + "kubectl auth can-i get pods --subresource=log -n shop $asAda"
             assertEquals(logsOnly, commands(deployment.copy(name = word)), word)
             assertEquals(none, commands(deployment.copy(namespace = word)), word)
-            assertEquals(listOf<String?>(null, null, null), commands(pod.copy(name = word)), word)
+            assertEquals(List<String?>(5) { null }, commands(pod.copy(name = word)), word)
             // The subject and its groups are words of the command too.
             assertEquals(none, commands(deployment, AccessSubject(word, listOf("system:authenticated"))), word)
             assertEquals(none, commands(deployment, Fixtures.ada.copy(groups = Fixtures.ada.groups + word)), word)
@@ -386,17 +397,18 @@ class DetailViewModelTest {
         fun denied() = viewModel.state.value.actions.let { actions ->
             buildSet {
                 if (actions.logs?.enabled == false) add("logs")
-                actions.writes.filter { it.missing != null }.forEach { add(it.verb.name.lowercase()) }
+                actions.writes.filter { it.missing != null }.forEach { add(nameOf(it.action)) }
             }
         }
-        assertEquals(setOf("restart", "scale", "edit", "delete"), denied())
+        val all = names(RUNNING_DEPLOYMENT_WRITES)
+        assertEquals(all, denied())
 
         harness.session.access.rules["shop"] = AccessRoles.narrow.rules
-        assertEquals(setOf("restart", "scale", "edit", "delete"), denied(), "the cached answers stand until something says otherwise")
+        assertEquals(all, denied(), "the cached answers stand until something says otherwise")
         val listEvents = KubeFailure.Forbidden(AccessQuery("list", "", "events"), "shop")
         harness.session.events.stream(NamespaceScope.Named("shop"), deployment).value = EventsState.Forbidden(listEvents)
 
-        assertEquals(setOf("logs", "restart", "edit", "delete"), denied())
+        assertEquals(all - "scale" + "logs", denied())
         assertEquals(2, harness.session.access.rulesCalls, "one review per round, however many actions")
     }
 
@@ -410,7 +422,7 @@ class DetailViewModelTest {
         harness.session.actAs(AccessRoles.clusterAdmin, "shop")
         harness.session.accessCache.invalidateAll()
 
-        val writes = listOf(WriteActionModel(WriteVerb.EDIT), WriteActionModel(WriteVerb.DELETE))
+        val writes = listOf(StandardAction.EDIT_LABELS, StandardAction.EDIT_ANNOTATIONS, null, StandardAction.DELETE).map(::WriteActionModel)
         assertEquals(DetailActions(DrillWord.CONTAINERS, LogsActionModel(), writes, ShellActionModel()), viewModel.state.value.actions)
     }
 
@@ -422,9 +434,9 @@ class DetailViewModelTest {
     fun theThreeRolesGetTheirActionsDisabledWithTheMissingPermission() = runTest(dispatcher) {
         val denied = mapOf(
             AccessRoles.clusterAdmin to emptySet(),
-            AccessRoles.namespaceViewer to setOf("restart", "scale", "edit", "delete"),
+            AccessRoles.namespaceViewer to names(DEPLOYMENT_WRITES),
             // Partial verbs: the role scales (patch on deployments/scale) but may not patch or delete the deployment.
-            AccessRoles.narrow to setOf("logs", "restart", "edit", "delete"),
+            AccessRoles.narrow to names(DEPLOYMENT_WRITES) - "scale" + "logs",
         )
         for ((role, expected) in denied) {
             val harness = DetailHarness().apply { session.actAs(role, "shop") }
@@ -432,10 +444,10 @@ class DetailViewModelTest {
             backgroundScope.launch(dispatcher) { viewModel.state.collect {} }
 
             val actions = viewModel.state.value.actions
-            assertEquals(listOf(WriteVerb.RESTART, WriteVerb.SCALE, WriteVerb.EDIT, WriteVerb.DELETE), actions.writes.map { it.verb })
+            assertEquals(DEPLOYMENT_WRITES, actions.writes.map { it.action })
             val actual = buildSet {
                 if (actions.logs?.enabled == false) add("logs")
-                actions.writes.filter { it.missing != null }.forEach { add(it.verb.name.lowercase()) }
+                actions.writes.filter { it.missing != null }.forEach { add(nameOf(it.action)) }
             }
             assertEquals(expected, actual, role.name)
 
@@ -457,13 +469,13 @@ class DetailViewModelTest {
         val logs = MissingPermission(AccessQuery("get", "", "pods", "log", anyName = true), "shop", scaler)
         assertEquals(LogsActionModel(logs), actions.logs)
         assertEquals("kubectl auth can-i get pods --subresource=log -n shop $asScaler", logs.kubectl())
-        val writes = actions.writes.associateBy { it.verb }
-        assertEquals(WriteActionModel(WriteVerb.SCALE), writes.getValue(WriteVerb.SCALE))
+        val writes = actions.writes.associateBy { it.action }
+        assertEquals(WriteActionModel(StandardAction.SCALE), writes.getValue(StandardAction.SCALE))
         val patch = MissingPermission(AccessQuery("patch", "apps", "deployments", name = "api"), "shop", scaler)
-        assertEquals(patch, writes.getValue(WriteVerb.RESTART).missing)
-        assertEquals(patch, writes.getValue(WriteVerb.EDIT).missing, "the same permission: the screen names it once")
+        assertEquals(patch, writes.getValue(StandardAction.RESTART).missing)
+        assertEquals(patch, writes.getValue(null).missing, "the same permission: the screen names it once")
         assertEquals("kubectl auth can-i patch deployments.apps/api -n shop $asScaler", patch.kubectl())
-        assertEquals(AccessQuery("delete", "apps", "deployments", name = "api"), writes.getValue(WriteVerb.DELETE).missing?.query)
+        assertEquals(AccessQuery("delete", "apps", "deployments", name = "api"), writes.getValue(StandardAction.DELETE).missing?.query)
     }
 
     /** Spec, "Lists and drill-down": pod leads to containers, container leads to logs; workloads have logs too. */
@@ -616,5 +628,81 @@ class DetailViewModelTest {
 
         assertEquals(1, harness.localNetwork.requests)
         assertTrue(harness.navigator.drilled.isEmpty())
+    }
+    /** Acceptance M4-2 from the detail: scale starts from the count the object has now; cancel leaves it untouched. */
+    @Test
+    fun scaleFromTheDetailStartsAtTheCurrentCountAndCancelSendsNothing() = runTest(dispatcher) {
+        val viewModel = detailOf(deployment)
+        harness.obj(deployment).value = ObjectState.Ready(deploymentDetail)
+
+        viewModel.onIntent(DetailIntent.Act(StandardAction.SCALE))
+
+        val input = assertIs<ActionStep.ScaleInput>(viewModel.state.value.action.step)
+        assertEquals(deployment, input.ref)
+        assertEquals(3, input.before)
+        viewModel.onIntent(DetailIntent.Action(ActionEvent.Cancel))
+        assertNull(viewModel.state.value.action.step)
+        assertTrue(harness.session.writes.sent.isEmpty() && harness.session.writes.dryRuns.isEmpty())
+    }
+
+    /**
+     * M4-2 review L6: while the access review is pending the detail's writes are disabled, and an Act that comes anyway
+     * starts nothing; once the cluster answered, the same Act starts the action.
+     */
+    @Test
+    fun aWriteIsNotStartedWhileItsPermissionIsUnchecked() = runTest(dispatcher) {
+        val answer = CompletableDeferred<Unit>()
+        harness.session.access.gate = answer
+        val viewModel = detailOf(deployment)
+        harness.obj(deployment).value = ObjectState.Ready(deploymentDetail)
+        val scale = viewModel.state.value.actions.writes.firstOrNull { it.action == StandardAction.SCALE }
+        assertTrue(scale?.enabled != true, "not offered enabled while the review is pending: $scale")
+        viewModel.onIntent(DetailIntent.Act(StandardAction.SCALE))
+        assertNull(viewModel.state.value.action.step)
+
+        answer.complete(Unit)
+        assertTrue(viewModel.state.value.actions.writes.first { it.action == StandardAction.SCALE }.enabled)
+        viewModel.onIntent(DetailIntent.Act(StandardAction.SCALE))
+        assertIs<ActionStep.ScaleInput>(viewModel.state.value.action.step)
+    }
+
+    /**
+     * After an unknown outcome the notice says to check, never to retry: Check shows the object's overview, read
+     * again, and sends nothing.
+     */
+    @Test
+    fun checkAfterAnUnknownOutcomeReadsTheObjectAgainAndSendsNothing() = runTest(dispatcher) {
+        val viewModel = detailOf(deployment, tab = DetailTab.YAML)
+        harness.obj(deployment).value = ObjectState.Ready(deploymentDetail)
+        harness.session.writes.result = { WriteResult.Unknown(UnknownReason.CONNECTION_LOST) }
+        viewModel.onIntent(DetailIntent.Act(StandardAction.RESTART))
+        viewModel.onIntent(DetailIntent.Action(ActionEvent.OpenWindow))
+        viewModel.onIntent(DetailIntent.Action(ActionEvent.Confirmed(Confirmation.Sheet(held = true))))
+        assertIs<ActionNotice.Unknown>(viewModel.state.value.action.notice)
+        val watches = harness.session.resources.observeRequests.size
+
+        viewModel.onIntent(DetailIntent.Action(ActionEvent.Check))
+
+        assertEquals(DetailTab.OVERVIEW, viewModel.state.value.tab)
+        assertTrue(harness.session.resources.observeRequests.size > watches, "the object is read again")
+        assertEquals(1, harness.session.writes.sent.size, "nothing is sent again")
+    }
+
+    private companion object {
+        /** A deployment nobody read yet: both sides of the pause toggle, the YAML edit (null) before delete. */
+        val DEPLOYMENT_WRITES: List<StandardAction?> = listOf(
+            StandardAction.SCALE, StandardAction.RESTART, StandardAction.PAUSE_ROLLOUT, StandardAction.RESUME_ROLLOUT,
+            StandardAction.UNDO_ROLLOUT, StandardAction.EDIT_LABELS, StandardAction.EDIT_ANNOTATIONS, null, StandardAction.DELETE,
+        )
+
+        /** A deployment read as running offers pause and not resume. */
+        val RUNNING_DEPLOYMENT_WRITES: List<StandardAction?> = DEPLOYMENT_WRITES - StandardAction.RESUME_ROLLOUT
+
+        /** What a kind without scale or rollout offers, the YAML edit included: all patch, but delete. */
+        val PATCHES_AND_DELETE = setOf("edit_labels", "edit_annotations", "edit", "delete")
+
+        fun nameOf(action: StandardAction?): String = action?.name?.lowercase() ?: "edit"
+
+        fun names(actions: List<StandardAction?>): Set<String> = actions.map(::nameOf).toSet()
     }
 }

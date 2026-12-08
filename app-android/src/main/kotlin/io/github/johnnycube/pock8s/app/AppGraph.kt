@@ -58,7 +58,6 @@ import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.map
 import io.github.johnnycube.pock8s.domain.port.ActionLogStore
 import io.github.johnnycube.pock8s.domain.port.AppSettingsStore
-import io.github.johnnycube.pock8s.domain.port.LicenceTexts
 import io.github.johnnycube.pock8s.domain.port.ClusterRepository
 import io.github.johnnycube.pock8s.domain.port.ClusterSessionFactory
 import io.github.johnnycube.pock8s.domain.port.ClusterSessions
@@ -70,6 +69,7 @@ import io.github.johnnycube.pock8s.domain.port.IdGenerator
 import io.github.johnnycube.pock8s.domain.port.IdentityConsentStore
 import io.github.johnnycube.pock8s.domain.port.IdentityRepository
 import io.github.johnnycube.pock8s.domain.port.KubeconfigReader
+import io.github.johnnycube.pock8s.domain.port.LicenceTexts
 import io.github.johnnycube.pock8s.domain.port.LocalNetworkAccess
 import io.github.johnnycube.pock8s.domain.port.NavigationStateStore
 import io.github.johnnycube.pock8s.domain.port.OidcLogin
@@ -138,7 +138,9 @@ import io.github.johnnycube.pock8s.domain.usecase.write.ExportActionLog
 import io.github.johnnycube.pock8s.domain.usecase.write.ObserveActionLogSize
 import io.github.johnnycube.pock8s.domain.usecase.write.ObserveWriteWindows
 import io.github.johnnycube.pock8s.domain.usecase.write.PlanWrite
+import io.github.johnnycube.pock8s.domain.usecase.write.PrepareAction
 import io.github.johnnycube.pock8s.domain.usecase.write.PreviewWrite
+import io.github.johnnycube.pock8s.domain.usecase.write.ReadRolloutHistory
 import io.github.johnnycube.pock8s.domain.usecase.write.RequestWriteWindow
 import io.github.johnnycube.pock8s.domain.usecase.write.WriteGate
 import io.github.johnnycube.pock8s.feature.access.AccessUseCases
@@ -153,6 +155,7 @@ import io.github.johnnycube.pock8s.feature.settings.SettingsUseCases
 import io.github.johnnycube.pock8s.feature.settings.licences.LicencesUseCases
 import io.github.johnnycube.pock8s.feature.shell.ShellUseCases
 import io.github.johnnycube.pock8s.feature.shell.home.HomeUseCases
+import io.github.johnnycube.pock8s.ui.action.StandardActionUseCases
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -199,7 +202,8 @@ interface AppGraph {
 
     /**
      * The one way a write reaches a cluster, with its plan and its dry run. The terminal takes its pieces through
-     * [terminalUseCases]; the edit and standard actions (M4-1, M4-2) take them from here.
+     * [terminalUseCases], the standard actions (M4-2) through `StandardActionUseCases`; the YAML edit (M4-1) will take
+     * them from here.
      */
     val planWrite: PlanWrite
     val writeGate: WriteGate
@@ -317,9 +321,24 @@ interface AppGraph {
         switchNamespace: SwitchNamespace,
         requestLocalNetworkAccess: RequestLocalNetworkAccess,
         checkAccess: CheckAccess,
+        standardActions: StandardActionUseCases,
     ): ResourceListUseCases = ResourceListUseCases(
         observeResourceList, observeListPrefs, saveListPrefs, observeListTextChanges, resolveDrill, switchNamespace,
-        requestLocalNetworkAccess, checkAccess,
+        requestLocalNetworkAccess, checkAccess, standardActions,
+    )
+
+    /** The standard actions of the list's sheet and the detail; every write goes through the plan, dry run and gate. */
+    @Provides
+    fun provideStandardActionUseCases(
+        observeObject: ObserveObject,
+        readRolloutHistory: ReadRolloutHistory,
+        prepareAction: PrepareAction,
+        planWrite: PlanWrite,
+        previewWrite: PreviewWrite,
+        writeGate: WriteGate,
+        requestWriteWindow: RequestWriteWindow,
+    ): StandardActionUseCases = StandardActionUseCases(
+        observeObject, readRolloutHistory, prepareAction, planWrite, previewWrite, writeGate, requestWriteWindow,
     )
 
     /** One for the app: the palette's `/text` reaches the list on screen through it. */
@@ -339,9 +358,10 @@ interface AppGraph {
         checkAccess: CheckAccess,
         observeAccessChanges: ObserveAccessChanges,
         describeField: DescribeField,
+        standardActions: StandardActionUseCases,
     ): DetailUseCases = DetailUseCases(
         observeObject, observeEvents, getObjectYaml, observeKinds, resolveDrill, switchNamespace, requestLocalNetworkAccess, checkAccess,
-        observeAccessChanges, describeField,
+        observeAccessChanges, describeField, standardActions,
     )
 
     @Provides

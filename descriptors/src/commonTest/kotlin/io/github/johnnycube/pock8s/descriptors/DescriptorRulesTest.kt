@@ -186,11 +186,11 @@ class ActionClassificationTest {
 
     @Test
     fun theTierComesFromTheCallNotFromTheLabel() {
-        // Labelled harmless, but it deletes the object, which has finalizers: wide.
+        // Labelled harmless, but it deletes the object: a descriptor's delete carries no facts the domain read, so wide.
         val d = descriptor("""{"id": "refresh", "label": "Refresh", "call": {"verb": "delete"}}""")
         val call = planned(d)
         assertEquals(ActionVerb.DELETE, call.request.verb)
-        assertEquals(true, call.request.hasFinalizers)
+        assertEquals(null, call.request.change)
         assertEquals(RiskTier.T3_DESTRUCTIVE_WIDE, tier(call))
     }
 
@@ -242,8 +242,9 @@ class ActionClassificationTest {
         val zero = planned(d, "zero")
         assertEquals(ActionVerb.SCALE, zero.request.verb)
         assertEquals(0, zero.request.replicas)
-        assertEquals(RiskTier.T1_REVERSIBLE, tier(zero))
-        assertEquals(RiskTier.T2_DESTRUCTIVE_SMALL, tier(zero, production = true))
+        // A descriptor's scale is never below T2 (M4-2 review M5); to zero on production it asks for the name.
+        assertEquals(RiskTier.T2_DESTRUCTIVE_SMALL, tier(zero))
+        assertEquals(RiskTier.T3_DESTRUCTIVE_WIDE, tier(zero, production = true))
         assertEquals(RiskTier.T3_DESTRUCTIVE_WIDE, tier(planned(d, "status")), "a status patch of a custom kind")
     }
 

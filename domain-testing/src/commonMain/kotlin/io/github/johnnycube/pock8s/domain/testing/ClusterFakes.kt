@@ -19,6 +19,7 @@ import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.ObjectState
 import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.model.ResourceType
+import io.github.johnnycube.pock8s.domain.model.RolloutRevision
 import io.github.johnnycube.pock8s.domain.model.SchemaUnavailable
 import io.github.johnnycube.pock8s.domain.model.Selectors
 import io.github.johnnycube.pock8s.domain.model.SessionRevisions
@@ -100,6 +101,12 @@ class FakeResourcePort : ResourcePort {
     }
 
     override suspend fun scaleSelector(ref: ObjectRef): Outcome<String?> = scaleSelectors[ref] ?: Outcome.Success(null)
+
+    /** The history each Deployment answers with; a Deployment without an entry has none. */
+    val histories: MutableMap<ObjectRef, Outcome<List<RolloutRevision>>> = mutableMapOf()
+
+    override suspend fun rolloutHistory(deployment: ObjectRef): Outcome<List<RolloutRevision>> =
+        histories[deployment] ?: Outcome.Success(emptyList())
 }
 
 class FakeEventPort : EventPort {

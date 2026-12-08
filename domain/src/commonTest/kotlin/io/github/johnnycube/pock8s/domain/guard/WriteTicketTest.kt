@@ -106,7 +106,7 @@ class WriteTicketTest {
     @Test
     fun theGuardWaitsOutTheDeleteDelay() = runTest {
         val delete =
-            ActionRequest(ActionVerb.DELETE, GroupKind.POD, "shop", listOf("api-1"), ownedByController = true, hasFinalizers = false)
+            readDelete(GroupKind.POD, "shop", "api-1", controller = GroupKind.REPLICA_SET)
         val permit = assertIs<ConfirmOutcome.Permitted>(guard.confirm(delete, labCluster, Confirmation.Sheet(held = false))).permit
         assertEquals(5.seconds, guard.untilSendable(permit))
         time += 3.seconds

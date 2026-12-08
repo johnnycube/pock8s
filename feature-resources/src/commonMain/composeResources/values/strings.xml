@@ -59,11 +59,9 @@
     <string name="action_copy_name">Copy name</string>
     <string name="action_copy_kubectl">Copy kubectl command</string>
     <string name="action_copy_kubectl_unsafe">Not offered: a name in it is not safe to paste into a shell</string>
-    <string name="action_restart">Restart</string>
-    <string name="action_scale">Scale</string>
-    <string name="action_edit">Edit</string>
-    <string name="action_delete">Delete</string>
-    <string name="action_not_in_release">Not in this release (read-only)</string>
-    <string name="action_missing_permission">Also %1$s</string>
+    <string name="action_edit">Edit YAML</string>
+    <string name="action_not_in_release">Not in this release</string>
+    <string name="action_checking">Checking the permission</string>
+    <string name="action_missing_permission">No permission: %1$s</string>
     <string name="detail_placeholder">Select an object to see its details here.</string>
 </resources>

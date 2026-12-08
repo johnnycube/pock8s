@@ -1,6 +1,7 @@
 package io.github.johnnycube.pock8s.feature.resources
 
 import androidx.compose.runtime.Immutable
+import io.github.johnnycube.pock8s.domain.action.StandardAction
 import io.github.johnnycube.pock8s.domain.model.FilterLine
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.LabelSelector
@@ -13,6 +14,8 @@ import io.github.johnnycube.pock8s.domain.model.SortOrder
 import io.github.johnnycube.pock8s.domain.rbac.KubectlCommand
 import io.github.johnnycube.pock8s.domain.rbac.MissingPermission
 import io.github.johnnycube.pock8s.domain.status.HealthState
+import io.github.johnnycube.pock8s.ui.action.ActionEvent
+import io.github.johnnycube.pock8s.ui.action.ActionFlowState
 import kotlin.time.Instant
 
 /**
@@ -37,6 +40,8 @@ data class ResourceListState(
     val drills: Boolean = false,
     val now: Instant = Instant.DISTANT_PAST,
     val sheet: ActionSheetModel? = null,
+    /** The standard action on screen, from the sheet: its input, confirmation, countdown or outcome. */
+    val action: ActionFlowState = ActionFlowState(),
     val message: ListMessage? = null,
     /** Short code or name of the cluster, for "Reconnecting to lab". */
     val cluster: String = "",
@@ -172,13 +177,16 @@ data class ActionSheetModel(
 }
 
 /**
- * A write action, listed so the sheet shows what exists, and disabled: this release is read-only. [missing] adds the
- * permission the cluster would deny on top; the sheet words it and offers its command when there is one.
+ * A write action of the sheet: a standard action, or the YAML edit ([action] null, backlog M4-1), which is listed
+ * disabled until it is built. [missing] is the permission the cluster would deny: the action stays visible and
+ * disabled, and the sheet words the permission and offers its command when there is one.
+ * [checked] is false while the access review is pending: the action is listed and disabled until the cluster
+ * answered, so a tap in that time sends nothing the cluster would deny (M4-2 review L6).
  */
 @Immutable
-data class WriteActionModel(val verb: WriteVerb, val missing: MissingPermission? = null)
-
-enum class WriteVerb { RESTART, SCALE, EDIT, DELETE }
+data class WriteActionModel(val action: StandardAction?, val missing: MissingPermission? = null, val checked: Boolean = true) {
+    val enabled: Boolean get() = action != null && missing == null && checked
+}
 
 /** A read, enabled unless the log is known to be denied; then it stays visible with the missing permission. */
 @Immutable
@@ -223,6 +231,12 @@ sealed interface ListIntent {
     data object DismissActions : ListIntent
 
     data class Read(val key: String, val action: ReadAction) : ListIntent
+
+    /** A write of the sheet: starts the standard action on the row's object. */
+    data class Act(val key: String, val action: StandardAction) : ListIntent
+
+    /** A step of the standard action on screen. */
+    data class Action(val event: ActionEvent) : ListIntent
 
     data object NameCopied : ListIntent
 

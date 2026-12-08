@@ -1,6 +1,7 @@
 package io.github.johnnycube.pock8s.feature.detail
 
 import androidx.compose.runtime.Immutable
+import io.github.johnnycube.pock8s.domain.action.StandardAction
 import io.github.johnnycube.pock8s.domain.model.DetailTab
 import io.github.johnnycube.pock8s.domain.model.EventType
 import io.github.johnnycube.pock8s.domain.model.FieldLookup
@@ -11,6 +12,8 @@ import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.rbac.MissingPermission
 import io.github.johnnycube.pock8s.domain.status.HealthState
 import io.github.johnnycube.pock8s.feature.detail.yaml.YamlDocument
+import io.github.johnnycube.pock8s.ui.action.ActionEvent
+import io.github.johnnycube.pock8s.ui.action.ActionFlowState
 import kotlin.time.Instant
 
 /**
@@ -30,6 +33,8 @@ data class DetailState(
     val events: EventsTabState = EventsTabState.Loading,
     val yaml: YamlTabState = YamlTabState.NotLoaded,
     val actions: DetailActions = DetailActions(),
+    /** The standard action on screen: its input, confirmation, countdown or outcome. */
+    val action: ActionFlowState = ActionFlowState(),
     val now: Instant = Instant.DISTANT_PAST,
     val message: DetailMessage? = null,
     /** The description of one field, open over the detail because the user asked for it; null when none is. */
@@ -208,10 +213,16 @@ data class LogsActionModel(val missing: MissingPermission? = null) {
 
 enum class DrillWord { PODS, CONTAINERS, JOBS, NAMESPACE }
 
+/**
+ * A write of the detail: a standard action, or the YAML edit ([action] null, backlog M4-1), which is listed disabled
+ * until it is built. [missing] is the permission the cluster would deny: the action stays visible and disabled.
+ * [checked] is false while the access review is pending: the action is listed and disabled until the cluster
+ * answered, so a tap in that time sends nothing the cluster would deny (M4-2 review L6).
+ */
 @Immutable
-data class WriteActionModel(val verb: WriteVerb, val missing: MissingPermission? = null)
-
-enum class WriteVerb { RESTART, SCALE, EDIT, DELETE }
+data class WriteActionModel(val action: StandardAction?, val missing: MissingPermission? = null, val checked: Boolean = true) {
+    val enabled: Boolean get() = action != null && missing == null && checked
+}
 
 sealed interface DetailMessage {
     data class DrillFailed(val failure: KubeFailure) : DetailMessage
@@ -250,6 +261,12 @@ sealed interface DetailIntent {
 
     /** Opens the description of the field at [path], from the object's root; replaces the one that is open. */
     data class DescribeField(val path: FieldPath) : DetailIntent
+
+    /** A write: starts the standard action on this object. */
+    data class Act(val action: StandardAction) : DetailIntent
+
+    /** A step of the standard action on screen. */
+    data class Action(val event: ActionEvent) : DetailIntent
 
     data object RetryField : DetailIntent
 

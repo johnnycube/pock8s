@@ -3,10 +3,8 @@ package io.github.johnnycube.pock8s.descriptors
 import io.github.johnnycube.pock8s.domain.model.GroupKind
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.booleanOrNull
 
 /**
  * One Kubernetes object as the descriptor engine reads it. Parse once, evaluate many times.
@@ -29,14 +27,6 @@ class ObjectDocument internal constructor(json: JsonObject) {
     val name: String? get() = (metadata?.get("name") as? JsonPrimitive)?.content
 
     val namespace: String? get() = (metadata?.get("namespace") as? JsonPrimitive)?.content
-
-    /** True when an owner reference marks a controller, which recreates the object after a delete. */
-    val ownedByController: Boolean
-        get() = (metadata?.get("ownerReferences") as? JsonArray).orEmpty().any { reference ->
-            ((reference as? JsonObject)?.get("controller") as? JsonPrimitive)?.booleanOrNull == true
-        }
-
-    val hasFinalizers: Boolean get() = (metadata?.get("finalizers") as? JsonArray)?.isNotEmpty() == true
 
     companion object {
         private val json = Json { isLenient = false }

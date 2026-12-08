@@ -3,6 +3,8 @@ package io.github.johnnycube.pock8s.feature.detail
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import io.github.johnnycube.pock8s.domain.action.OfferedActions
+import io.github.johnnycube.pock8s.domain.action.StandardAction
 import io.github.johnnycube.pock8s.domain.drill.DrillRules
 import io.github.johnnycube.pock8s.domain.drill.DrillTarget
 import io.github.johnnycube.pock8s.domain.guard.ActionVerb
@@ -49,6 +51,9 @@ import io.github.johnnycube.pock8s.feature.detail.yaml.YamlDocument
 import io.github.johnnycube.pock8s.navigation.FailurePrompt
 import io.github.johnnycube.pock8s.navigation.Navigator
 import io.github.johnnycube.pock8s.navigation.Route
+import io.github.johnnycube.pock8s.ui.action.ActionFlow
+import io.github.johnnycube.pock8s.ui.action.ActionFlowState
+import io.github.johnnycube.pock8s.ui.action.ActionSteps
 import io.github.johnnycube.pock8s.ui.time.ageTicker
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -132,6 +137,7 @@ class DetailViewModel(
     private val requestLocalNetworkAccess: RequestLocalNetworkAccess,
     private val describeField: DescribeField,
     private val navigator: Navigator,
+    actionSteps: ActionSteps,
     private val access: DetailAccess = DetailAccess.Unknown,
     /** Says something whenever the cluster's permission cache was invalidated (`ObserveAccessChanges`). */
     private val accessChanges: Flow<Long> = emptyFlow(),
@@ -156,6 +162,26 @@ class DetailViewModel(
     private var type: ResourceType? = null
     private var yamlJob: Job? = null
     private var fieldJob: Job? = null
+
+    /**
+     * The standard actions on this object. Check after an unknown outcome shows its overview, read again; after a run
+     * now it opens the Job that may have been created.
+     */
+    private val actionFlow = ActionFlow(args.cluster, actionSteps, viewModelScope, onCheck = { checked ->
+        if (checked == ref) {
+            tab.value = DetailTab.OVERVIEW
+            retries.update { it + 1 }
+        } else {
+            navigator.drill(Route.from(NavTarget.Detail(args.cluster, checked)))
+        }
+    })
+
+    /** The writes for the object as it is now: cordon or uncordon, not both, once it was read. */
+    private val shownActions: Flow<DetailActions> = combine(actions, latest) { actions, detail ->
+        val known = type ?: return@combine actions
+        val offered = OfferedActions.of(known, ref.name, detail).map { it.action }.toSet()
+        actions.copy(writes = actions.writes.filter { it.action == null || it.action in offered })
+    }
 
     /** One watch for the core state and the owner chain. */
     private val objectStates: Flow<ObjectState> = retries.flatMapLatest { observeObject(args.cluster, ref) }
@@ -216,9 +242,11 @@ class DetailViewModel(
         val field: FieldSheet?,
     )
 
-    private val extras: Flow<Extras> = combine(events, yaml, actions, message, field, ::Extras)
+    private val extras: Flow<Extras> = combine(events, yaml, shownActions, message, field, ::Extras)
 
-    val state: StateFlow<DetailState> = combine(core, owners, tab, extras, ages) { core, owners, tab, extras, now ->
+    private val timed: Flow<Pair<Instant, ActionFlowState>> = combine(ages, actionFlow.state, ::Pair)
+
+    val state: StateFlow<DetailState> = combine(core, owners, tab, extras, timed) { core, owners, tab, extras, (now, action) ->
         DetailState(
             ref = ref,
             cluster = args.clusterLabel,
@@ -229,6 +257,7 @@ class DetailViewModel(
             events = extras.events,
             yaml = extras.yaml,
             actions = extras.actions,
+            action = action,
             now = now,
             message = extras.message,
             field = extras.field,
@@ -266,6 +295,11 @@ class DetailViewModel(
             is DetailIntent.DescribeField -> describe(intent.path)
             DetailIntent.RetryField -> field.value?.let { describe(it.path) }
             DetailIntent.CloseField -> closeField()
+            // Only what the detail shows enabled: not while the access review is pending, not what it denies (L6).
+            is DetailIntent.Act -> if (state.value.actions.writes.any { it.action == intent.action && it.enabled }) {
+                actionFlow.start(ref, intent.action)
+            }
+            is DetailIntent.Action -> actionFlow.onEvent(intent.event)
             is DetailIntent.FilterByLabel -> {
                 val scope = ref.namespace?.let { NamespaceScope.Named(it) } ?: NamespaceScope.ClusterWide
                 // A filter on the list, not the list itself: Back drops it first and stays on the list. The server checked
@@ -383,29 +417,35 @@ class DetailViewModel(
             .first()
         val found = kinds.catalog.find(ref.kind) ?: return
         type = found
-        // The questions name the object: a permission granted by `resourceNames` holds for it alone.
-        val writes = WriteActions.of(found, ref.name)
+        // The questions name the object: a permission granted by `resourceNames` holds for it alone. Both sides of a
+        // toggle are asked; what the object is now picks one (`shownActions`).
+        val writes = OfferedActions.of(found, ref.name).map { it.action to it.permission } +
+            (null to ActionPermissions.of(ActionVerb.PATCH, found, ref.name))
         val logs = logsAction()
         val shell = shellAction()
         // A re-check keeps what is shown until the new answers are in, so nothing flickers.
         if (actions.value == DetailActions()) {
-            actions.value = DetailActions(drillWordOf(found), logs, writes.map { (verb, _) -> WriteActionModel(verb) }, shell)
+            actions.value = DetailActions(drillWordOf(found), logs, ordered(writes.map { (action, _) -> WriteActionModel(action, checked = false) }), shell)
         }
         suspend fun missing(query: AccessQuery) = (access.check(ref.namespace, query) as? AccessAnswer.Denied)?.missing
         // At once, not one after another: on a cluster whose rules review is incomplete each is a review of its own.
         actions.value = coroutineScope {
             val logsAnswer = logs?.let { async { LogsActionModel(missing(ActionPermissions.logs(ref))) } }
-            val writeAnswers = writes.map { (verb, query) -> async { WriteActionModel(verb, missing(query)) } }
+            val writeAnswers = writes.map { (action, query) -> async { WriteActionModel(action, missing(query)) } }
             // Both verbs of pods/exec: the server asks for get or create depending on its version.
             val shellAnswers = shell?.let { ActionPermissions.shell(ref).map { query -> async { missing(query) } } }
             DetailActions(
                 drillWordOf(found),
                 logsAnswer?.await(),
-                writeAnswers.awaitAll(),
+                ordered(writeAnswers.awaitAll()),
                 shellAnswers?.let { ShellActionModel(it.awaitAll().firstOrNull { missing -> missing != null }) },
             )
         }
     }
+
+    /** The standard actions in the domain's order, with the YAML edit before delete, which comes last. */
+    private fun ordered(writes: List<WriteActionModel>): List<WriteActionModel> =
+        writes.filter { it.action != StandardAction.DELETE } + writes.filter { it.action == StandardAction.DELETE }
 
     private fun logsAction(): LogsActionModel? = LogTarget.of(ref)?.let { LogsActionModel() }
 
@@ -518,15 +558,4 @@ internal object Conditions {
     }
 }
 
-/** The write actions of a kind with the permission each needs (`ActionPermissions`); listed disabled until 0.3. */
-internal object WriteActions {
-    private val restartable = setOf(GroupKind.DEPLOYMENT, GroupKind.STATEFUL_SET, GroupKind.DAEMON_SET)
 
-    /** [name] is the object the actions are offered on. */
-    fun of(type: ResourceType, name: String): List<Pair<WriteVerb, AccessQuery>> = buildList {
-        if (type.groupKind in restartable) add(WriteVerb.RESTART to ActionPermissions.of(ActionVerb.RESTART, type, name))
-        if (type.hasScale) add(WriteVerb.SCALE to ActionPermissions.of(ActionVerb.SCALE, type, name))
-        add(WriteVerb.EDIT to ActionPermissions.of(ActionVerb.PATCH, type, name))
-        add(WriteVerb.DELETE to ActionPermissions.of(ActionVerb.DELETE, type, name))
-    }
-}

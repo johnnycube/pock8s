@@ -38,17 +38,20 @@ class RiskClassifierTest {
         replicas: Int? = null,
         subresource: String? = null,
         minimumTier: RiskTier = RiskTier.T0_READ,
-    ) = ActionRequest(
-        verb = verb,
-        target = target,
-        namespace = namespace,
-        names = names,
-        subresource = subresource,
-        ownedByController = owned,
-        hasFinalizers = finalizers,
-        replicas = replicas,
-        minimumTier = minimumTier,
-    )
+    ) = if (verb == ActionVerb.DELETE && names.size == 1) {
+        readDelete(target, namespace, names.single(), controller = if (owned) GroupKind.REPLICA_SET else null, finalizers = finalizers)
+            .copy(minimumTier = minimumTier)
+    } else {
+        ActionRequest(
+            verb = verb,
+            target = target,
+            namespace = namespace,
+            names = names,
+            subresource = subresource,
+            replicas = replicas,
+            minimumTier = minimumTier,
+        )
+    }
 
     private fun tier(request: ActionRequest, production: Boolean = false) = RiskClassifier.classify(request, production)
 
@@ -76,12 +79,24 @@ class RiskClassifierTest {
     }
 
     @Test
-    fun scaleToZeroOnProductionIsDestructive() {
+    fun scaleToZeroOnProductionAsksForTheName() {
         assertEquals(RiskTier.T1_REVERSIBLE, tier(request(ActionVerb.SCALE, replicas = 0)))
-        assertEquals(RiskTier.T2_DESTRUCTIVE_SMALL, tier(request(ActionVerb.SCALE, replicas = 0), production = true))
+        // A production service at zero is down: typed, as a wide delete (M4-2 review L3).
+        assertEquals(RiskTier.T3_DESTRUCTIVE_WIDE, tier(request(ActionVerb.SCALE, replicas = 0), production = true))
         assertEquals(RiskTier.T1_REVERSIBLE, tier(request(ActionVerb.SCALE, replicas = 2), production = true))
         // A scale that does not say to what could be to zero.
-        assertEquals(RiskTier.T2_DESTRUCTIVE_SMALL, tier(request(ActionVerb.SCALE, replicas = null), production = true))
+        assertEquals(RiskTier.T3_DESTRUCTIVE_WIDE, tier(request(ActionVerb.SCALE, replicas = null), production = true))
+    }
+
+    /** M4-2 review M5: a CNPG Cluster's scale is its database instances; only the reviewed workload kinds scale at T1. */
+    @Test
+    fun aScaleOfAKindOutsideTheReviewedWorkloadsIsAtLeastT2() {
+        val cnpg = GroupKind("postgresql.cnpg.io", "Cluster")
+        assertEquals(RiskTier.T2_DESTRUCTIVE_SMALL, tier(request(ActionVerb.SCALE, cnpg, replicas = 3, subresource = "scale")))
+        assertEquals(RiskTier.T3_DESTRUCTIVE_WIDE, tier(request(ActionVerb.SCALE, cnpg, replicas = 0), production = true))
+        for (kind in listOf(GroupKind.DEPLOYMENT, GroupKind.STATEFUL_SET, GroupKind.REPLICA_SET)) {
+            assertEquals(RiskTier.T1_REVERSIBLE, tier(request(ActionVerb.SCALE, kind, replicas = 3)), "$kind")
+        }
     }
 
     @Test
@@ -111,16 +126,37 @@ class RiskClassifierTest {
         assertEquals(RiskTier.T3_DESTRUCTIVE_WIDE, tier(request(ActionVerb.DELETE, GroupKind.POD, owned = true, names = emptyList())))
     }
 
+    /** M4-2 review M2: only the facts the domain read lower a delete; a request that does not carry them is wide. */
     @Test
-    fun anUnknownOwnerOrUnknownFinalizersCountAsTheRiskierAnswer() {
+    fun aDeleteWithoutTheFactsTheDomainReadIsWide() {
         val pod = ActionRequest(ActionVerb.DELETE, GroupKind.POD, "shop", listOf("api-1"))
         assertEquals(RiskTier.T3_DESTRUCTIVE_WIDE, tier(pod))
-        assertEquals(RiskTier.T3_DESTRUCTIVE_WIDE, tier(pod.copy(ownedByController = true)), "finalizers unknown")
-        assertEquals(RiskTier.T3_DESTRUCTIVE_WIDE, tier(pod.copy(hasFinalizers = false)), "owner unknown")
-        assertEquals(RiskTier.T2_DESTRUCTIVE_SMALL, tier(pod.copy(ownedByController = true, hasFinalizers = false)))
+        assertEquals(RiskTier.T2_DESTRUCTIVE_SMALL, tier(readDelete(GroupKind.POD, "shop", "api-1", controller = GroupKind.REPLICA_SET)))
         val job = ActionRequest(ActionVerb.DELETE, GroupKind.JOB, "shop", listOf("migrate"))
         assertEquals(RiskTier.T3_DESTRUCTIVE_WIDE, tier(job))
-        assertEquals(RiskTier.T2_DESTRUCTIVE_SMALL, tier(job.copy(hasFinalizers = false)))
+        assertEquals(RiskTier.T2_DESTRUCTIVE_SMALL, tier(readDelete(GroupKind.JOB, "shop", "migrate")))
+        // Read for another object: the facts do not travel with a copy.
+        val moved = readDelete(GroupKind.POD, "shop", "api-1", controller = GroupKind.REPLICA_SET).copy(names = listOf("bare"))
+        assertEquals(RiskTier.T3_DESTRUCTIVE_WIDE, tier(moved))
+    }
+
+    /**
+     * M4-2 review M1: a controller is no promise of a replacement. A KubeVirt launcher, a Job's, a Spark driver's or a
+     * database operator's pod may not come back as it was; a Node's mirror pod is left out as well.
+     */
+    @Test
+    fun onlyAPodOfAReplicaSetStatefulSetOrDaemonSetIsASmallDelete() {
+        for (controller in listOf(GroupKind.REPLICA_SET, GroupKind.STATEFUL_SET, GroupKind.DAEMON_SET)) {
+            assertEquals(RiskTier.T2_DESTRUCTIVE_SMALL, tier(readDelete(GroupKind.POD, "shop", "p", controller = controller)), "$controller")
+        }
+        val others = listOf(
+            GroupKind("kubevirt.io", "VirtualMachineInstance"), GroupKind.JOB, GroupKind.NODE, GroupKind("argoproj.io", "Workflow"),
+            GroupKind("tekton.dev", "TaskRun"), GroupKind("sparkoperator.k8s.io", "SparkApplication"),
+            GroupKind("postgresql.cnpg.io", "Cluster"), GroupKind("", "ReplicationController"),
+        )
+        for (controller in others) {
+            assertEquals(RiskTier.T3_DESTRUCTIVE_WIDE, tier(readDelete(GroupKind.POD, "vms", "p", controller = controller)), "$controller")
+        }
     }
 
     @Test

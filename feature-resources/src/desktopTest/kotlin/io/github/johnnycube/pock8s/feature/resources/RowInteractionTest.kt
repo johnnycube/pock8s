@@ -15,6 +15,7 @@ import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.click
@@ -27,6 +28,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.rightClick
+import io.github.johnnycube.pock8s.domain.action.StandardAction
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.LabelSelector
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
@@ -171,14 +173,15 @@ class RowInteractionTest {
     }
 
     @Test
-    fun writeActionsAreVisibleButDisabledWithTheReason() = uiTest(compactLight) {
+    fun aWriteTheClusterAllowsStartsItsActionAndADeniedOneNamesThePermission() = uiTest(compactLight) {
+        val key = ListFixtures.withSheet().sheet!!.row.key
         setContent { Themed(compactLight) { ResourceListScreen(ListFixtures.withSheet(), onIntent = { intents += it }) } }
 
-        for (verb in listOf("Restart", "Scale", "Edit", "Delete")) {
-            onNode(hasText(verb) and stateContains("Not in this release (read-only)")).assertIsNotEnabled()
-        }
+        onNode(hasText("Edit YAML") and stateContains("Not in this release")).assertIsNotEnabled()
         onNode(hasText("Delete") and stateContains("needs delete on deployments.apps in namespace shop"))
             .assertIsNotEnabled()
+        onNodeWithText("Restart").assertIsEnabled().performTouchInput { click() }
+        assertEquals(ListIntent.Act(key, StandardAction.RESTART), intents.last())
         onNodeWithText("Pods").performTouchInput { click() }
         assertEquals(ListIntent.Read(ListFixtures.withSheet().sheet!!.row.key, ReadAction.DRILL), intents.last())
     }

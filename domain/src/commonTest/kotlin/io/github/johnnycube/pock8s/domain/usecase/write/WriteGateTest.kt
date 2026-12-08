@@ -12,6 +12,7 @@ import io.github.johnnycube.pock8s.domain.guard.ReauthPurpose
 import io.github.johnnycube.pock8s.domain.guard.RiskTier
 import io.github.johnnycube.pock8s.domain.guard.WriteTicket
 import io.github.johnnycube.pock8s.domain.guard.WriteWindow
+import io.github.johnnycube.pock8s.domain.guard.readDelete
 import io.github.johnnycube.pock8s.domain.model.ActionOutcome
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.Environment
@@ -29,6 +30,7 @@ import io.github.johnnycube.pock8s.domain.testing.FakeReauthProofVerifier
 import io.github.johnnycube.pock8s.domain.testing.FakeSha256
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.SequentialIds
+import io.github.johnnycube.pock8s.domain.testing.StandardFixtures
 import io.github.johnnycube.pock8s.domain.testing.TestTime
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -64,13 +66,15 @@ class WriteGateTest {
         ActionVerb.SCALE, GroupKind.DEPLOYMENT, "shop", listOf("api"), subresource = "scale", patchType = PatchType.MERGE,
         body = """{"spec":{"replicas":3}}""", replicas = 3,
     )
-    private val deletePod =
-        ActionRequest(ActionVerb.DELETE, GroupKind.POD, "shop", listOf("api-1"), ownedByController = true, hasFinalizers = false)
+    private val deletePod = readDelete(GroupKind.POD, "shop", "api-1", controller = GroupKind.REPLICA_SET)
     private val deleteDeployment = ActionRequest(ActionVerb.DELETE, GroupKind.DEPLOYMENT, "shop", listOf("api"))
 
     /** Every write verb, each with the confirmation its friction asks for inside a production window. */
-    private val everyWrite: List<Pair<ActionRequest, Confirmation>> = ActionVerb.entries.filterNot { it.isRead }.map { verb ->
-        val request = when (verb) {
+    private val everyWrite: List<Pair<ActionRequest, Confirmation>> = ActionVerb.entries.filterNot {
+        // No reviewed row names a reconcile: the guard refuses it before anything else (StandardActionsTest).
+        it.isRead || it == ActionVerb.RECONCILE
+    }.map { verb ->
+        val request = StandardFixtures.reviewed(verb) ?: when (verb) {
             ActionVerb.DELETE -> deleteDeployment
             ActionVerb.APPLY, ActionVerb.CREATE -> ActionRequest(verb, GroupKind.CONFIG_MAP, "shop", listOf("cfg"), body = "{}")
             ActionVerb.PATCH -> ActionRequest(verb, GroupKind.DEPLOYMENT, "shop", listOf("api"), patchType = PatchType.MERGE, body = "{}")

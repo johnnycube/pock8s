@@ -57,6 +57,21 @@ class WritesArchitectureTest {
         assertEquals(emptyList(), writes.filter { calledName(it) in setOf("exec", "execAndCollect", "portForward") })
     }
 
+    /**
+     * The exec adapter opens the client after the claim, which takes time; it asks the ticket again right before the
+     * upgrade request, with nothing that waits in between (M4-2 review M4).
+     */
+    @Test
+    fun theExecAdapterAsksItsTicketRightBeforeTheUpgrade() {
+        val adapter = code(sources.getValue(EXEC_ADAPTER))
+        val exec = Regex("""\bclient\.exec\(""").findAll(adapter).toList()
+        assertEquals(1, exec.size, "one upgrade")
+        val asked = adapter.lastIndexOf("if (!ticket.stillAllowed())", exec.single().range.first)
+        assertTrue(asked >= 0, "the ticket is asked before the upgrade")
+        val between = adapter.substring(asked, exec.single().range.first)
+        assertEquals(emptyList(), WAITS.findAll(between).map { it.value }.toList(), between)
+    }
+
     @Test
     fun theExecAdapterClaimsItsTicketBeforeAnything() {
         val adapter = sources.getValue(EXEC_ADAPTER)
@@ -121,6 +136,105 @@ class WritesArchitectureTest {
     /** The name an offender calls: `.exec` and `exec(` give `exec`. */
     private fun calledName(offender: String): String = Regex("""\w+""").findAll(offender.substringAfter(": ")).last().value
 
+    /**
+     * The reads before a write (discovery, the CronJob of a run now, the Deployment and ReplicaSet of an undo, the object
+     * of a delete) take time after the claim, so every write of the adapter sits in the lambda of `write(ticket, …)`,
+     * whose first line asks the ticket again without claiming it: a lock or a closed window during a read sends nothing
+     * (M4-2 review M4).
+     */
+    @Test
+    fun everyWriteOfTheAdapterAsksItsTicketRightBefore() {
+        val adapter = code(sources.getValue(WRITE_ADAPTER))
+        val helper = adapter.substringAfter("private suspend fun write(ticket: WriteTicket").substringAfter("{\n")
+            .lines().first { it.isNotBlank() }
+        assertTrue("if (!ticket.stillAllowed()) return WriteResult.TicketRefused" in helper, helper)
+        val writes = WRITE.findAll(adapter).toList()
+        assertTrue(writes.size >= 5, "the adapter's writes: ${writes.map { it.value }}")
+        assertEquals(emptyList(), writes.filterNot { insideAWrite(adapter, it.range.first) }.map { it.value.trim() })
+    }
+
+    @Test
+    fun theTicketScanSeesAWriteOutsideItsLambda() {
+        val outside = listOf(
+            "suspend fun a() { val got = read(type, ref)\n holder.get().create(jobs, job) }",
+            "suspend fun a() { write(ticket, subject) { client -> WriteResult.Accepted() }\n client.patch(target, p) }",
+            "private suspend fun write(ticket: WriteTicket, s: S) {\n holder.get().delete(ref) }",
+        )
+        for (text in outside) {
+            val code = code(text)
+            val write = WRITE.findAll(code).toList()
+            assertTrue(write.isNotEmpty() && write.any { !insideAWrite(code, it.range.first) }, text)
+        }
+        val inside = code("suspend fun a() = write(ticket, subject(\"patch\", t, r, n)) { client ->\n client.patch(target, p)\n }")
+        assertTrue(WRITE.findAll(inside).all { insideAWrite(inside, it.range.first) })
+    }
+
+    /**
+     * A standard action's request is written from the change the guard accepted in the shape of its reviewed row
+     * (spec, "The standard actions"), by the adapter and the pure [StandardPatches] it calls; nothing else in the
+     * gateway reads a change, so no second path turns one into a request.
+     */
+    @Test
+    fun onlyTheWriteAdapterAndItsRequestBuildersReadAStandardChange() {
+        // With the imports: an imported `StandardChange.Restart` or an alias names it there only.
+        val readers = sources.filterValues { CHANGE.containsMatchIn(KotlinSource.code(it)) }.keys
+        assertEquals(setOf(WRITE_ADAPTER, REQUEST_BUILDERS), readers)
+    }
+
+    /** The request builders only build: they hold no client and suspend for nothing, so all they make goes through [KubeWritePort]. */
+    @Test
+    fun theRequestBuildersHoldNoClient() {
+        for (file in listOf(REQUEST_BUILDERS, ROLLOUTS)) {
+            val found = CLIENT.findAll(code(sources.getValue(file))).map { it.value }.toList()
+            assertEquals(emptyList(), found, file)
+        }
+    }
+
+    @Test
+    fun theStandardActionScansSeeEveryShape() {
+        val changes = listOf(
+            "fun a(c: StandardChange) = c",
+            "import io.github.johnnycube.pock8s.domain.guard.StandardChange.Restart",
+            "val x = \"\${(request.change as StandardChange.Paused).paused}\"",
+            "import io.github.johnnycube.pock8s.domain.guard.StandardChange as Sc",
+            "import io.github.johnnycube.pock8s.domain.guard.*",
+            // The review's breach file: a second data-kube file that reads the change without naming its type.
+            "internal fun changeOf(request: ActionRequest): Any? = request.change",
+            "val c = request?.change",
+        )
+        changes.forEach { assertTrue(CHANGE.containsMatchIn(KotlinSource.code(it)), it) }
+        val clients = listOf(
+            "fun a(holder: ClientHolder) = holder",
+            "suspend fun a() = Unit",
+            "fun a(client: KubeClient) = client",
+            "val k = holder.get()",
+        )
+        clients.forEach { assertTrue(CLIENT.containsMatchIn(code(it)), it) }
+        // What the builders do today: they name the patch types and the delete options of the library, not a client.
+        listOf("Patch.StrategicMerge(body)", "DeleteOptions(propagationPolicy = p)", "fun job(cronJob: KubeObject)")
+            .forEach { assertTrue(!CLIENT.containsMatchIn(code(it)), it) }
+    }
+
+    /** Whether [at] lies in the lambda of a call `write(ticket, …) { … }` (not in the declaration of `write`). */
+    private fun insideAWrite(code: String, at: Int): Boolean = WRITE_CALL.findAll(code).any { call ->
+        var index = call.range.last + 1
+        var parens = 1
+        while (index < code.length && parens > 0) {
+            if (code[index] == '(') parens++
+            if (code[index] == ')') parens--
+            index++
+        }
+        val open = code.indexOf('{', index)
+        if (open < 0 || code.substring(index, open).isNotBlank() || at < open) return@any false
+        var depth = 0
+        for (position in open until at) {
+            if (code[position] == '{') depth++
+            if (code[position] == '}') depth--
+            if (depth == 0) return@any false
+        }
+        true
+    }
+
     private fun offenders(files: Map<String, String>): List<String> = files.flatMap { (file, text) ->
         val code = code(text)
         // An allowed use covers the whole match, so a write next to an allowed one is still found.
@@ -139,6 +253,23 @@ class WritesArchitectureTest {
         const val PACKAGE = "kotlin/io/github/johnnycube/pock8s/data/kube"
         const val WRITE_ADAPTER = "commonMain/$PACKAGE/Writes.kt"
         const val EXEC_ADAPTER = "commonMain/$PACKAGE/Exec.kt"
+                const val REQUEST_BUILDERS = "commonMain/$PACKAGE/StandardPatches.kt"
+        const val ROLLOUTS = "commonMain/$PACKAGE/Rollouts.kt"
+
+        /**
+         * The type, a read of a request's `change` (M4-2 review M2: `request.change` passed on untyped), or a wildcard
+         * import of the guard's package, which would bring it in unnamed.
+         */
+        val CHANGE = Regex("""\bStandardChange\b|\.change\b|import\s+io\.github\.johnnycube\.pock8s\.domain\.guard\.\*""")
+
+        /** What could wait between the ticket's last check and the request: a suspending call or a read. */
+        val WAITS = Regex("""\b(await\w*|delay|withTimeout\w*|first|get|receive|join|launch|async)\b""")
+
+        /** A call of the adapter's ticket-checking `write`; `fun write(` is its declaration. */
+        val WRITE_CALL = Regex("""(?<!fun )\bwrite\(ticket\b""")
+
+        /** A client, its holder, or a call that could wait on one. */
+        val CLIENT = Regex("""\b(ClientHolder|KubeClient|holder|suspend)\b""")
 
         /**
          * The library's writes, members and extensions. Ktor's `post` or `put` are too common as names (a JSON builder's

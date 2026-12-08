@@ -44,6 +44,7 @@ import io.github.johnnycube.pock8s.ui.resources.guard_dry_run_accepted
 import io.github.johnnycube.pock8s.ui.resources.guard_dry_run_count
 import io.github.johnnycube.pock8s.ui.resources.guard_dry_run_refused
 import io.github.johnnycube.pock8s.ui.resources.guard_dry_run_running
+import io.github.johnnycube.pock8s.ui.resources.guard_dry_run_unanswered
 import io.github.johnnycube.pock8s.ui.resources.guard_type_count
 import io.github.johnnycube.pock8s.ui.resources.guard_type_label
 import io.github.johnnycube.pock8s.ui.resources.guard_type_name
@@ -62,6 +63,9 @@ sealed interface DryRunState {
 
     /** The server refused it; [reason] is already a sentence from the failure texts. */
     data class Refused(val reason: String) : DryRunState
+
+    /** No answer came back, which says nothing about the request; [onDryRun] asks again. */
+    data object Unanswered : DryRunState
 }
 
 /**
@@ -83,7 +87,8 @@ fun confirmationWithoutSheet(friction: Friction): Confirmation? = when (friction
  * [friction] is the guard's, from `PlanWrite`: a sheet, a sheet held for a second, or the object's name typed. The
  * typed field takes the exact text only, so a name that differs by case or a trailing space does not confirm, and a
  * blank name (which the guard refuses anyway) is never confirmed by an empty field. A [dryRun] preview with its counts
- * shows when the screen asked the server first ([onDryRun]).
+ * shows when the screen asked the server first ([onDryRun]). With [typingOpen] false the typed field stays closed: a
+ * standard action at T3 opens it only once the server accepted the dry run (spec, "The standard actions").
  *
  * [action] and [consequence] may carry the cluster's names ("Delete pod web-1"), and the dry run's kinds and reasons
  * come from the server: all of them are drawn as untrusted text, on the buttons and in what a screen reader hears too,
@@ -101,6 +106,7 @@ fun WriteConfirmation(
     destructive: Boolean = false,
     dryRun: DryRunState? = null,
     onDryRun: (() -> Unit)? = null,
+    typingOpen: Boolean = true,
 ) {
     Column(modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         WholeUntrustedText(action, style = MaterialTheme.typography.titleLarge)
@@ -108,7 +114,7 @@ fun WriteConfirmation(
         WholeUntrustedText(consequence, style = MaterialTheme.typography.bodyMedium)
         if (dryRun != null) DryRunPreview(dryRun)
         if (friction is Friction.TypedConfirmation) {
-            TypedConfirmation(friction, action, destructive, onConfirm, onCancel, onDryRun)
+            TypedConfirmation(friction, action, destructive, onConfirm, onCancel, onDryRun, typingOpen)
             return@Column
         }
         FlowRow(
@@ -141,6 +147,7 @@ private fun TypedConfirmation(
     onConfirm: (Confirmation) -> Unit,
     onCancel: () -> Unit,
     onDryRun: (() -> Unit)?,
+    open: Boolean,
 ) {
     var typed by rememberSaveable(friction.text) { mutableStateOf("") }
     val prompt = when (friction.expected) {
@@ -154,6 +161,7 @@ private fun TypedConfirmation(
             value = typed,
             onValueChange = { typed = it },
             label = { Text(stringResource(Res.string.guard_type_label)) },
+            enabled = open,
             singleLine = true,
             textStyle = Pock8sTheme.type.mono,
             keyboardOptions = KeyboardOptions(
@@ -170,7 +178,7 @@ private fun TypedConfirmation(
         ) {
             TextButton(onClick = onCancel) { Text(stringResource(Res.string.guard_cancel)) }
             if (onDryRun != null) OutlinedButton(onClick = onDryRun) { Text(stringResource(Res.string.guard_dry_run)) }
-            ActionButton(action, destructive, enabled = friction.text.isNotBlank() && typed == friction.text) {
+            ActionButton(action, destructive, enabled = open && friction.text.isNotBlank() && typed == friction.text) {
                 onConfirm(Confirmation.Typed(typed))
             }
         }
@@ -217,6 +225,10 @@ fun DryRunPreview(state: DryRunState, modifier: Modifier = Modifier) {
                 is DryRunState.Refused -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Pock8sIcons.Blocked, contentDescription = null, Modifier.size(16.dp), tint = colors.status(HealthState.FAILED))
                     WholeUntrustedText(stringResource(Res.string.guard_dry_run_refused, state.reason), style = MaterialTheme.typography.bodyMedium)
+                }
+                DryRunState.Unanswered -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Pock8sIcons.Info, contentDescription = null, Modifier.size(16.dp), tint = colors.status(HealthState.UNKNOWN))
+                    Text(stringResource(Res.string.guard_dry_run_unanswered), style = MaterialTheme.typography.bodyMedium)
                 }
             }
         }

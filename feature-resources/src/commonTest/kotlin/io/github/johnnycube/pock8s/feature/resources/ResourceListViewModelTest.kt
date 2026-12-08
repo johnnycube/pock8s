@@ -1,6 +1,12 @@
 package io.github.johnnycube.pock8s.feature.resources
 
+import io.github.johnnycube.pock8s.domain.action.StandardAction
+import io.github.johnnycube.pock8s.domain.guard.Confirmation
+import io.github.johnnycube.pock8s.domain.guard.Friction
+import io.github.johnnycube.pock8s.domain.guard.StandardChange
 import io.github.johnnycube.pock8s.domain.model.DetailTab
+import io.github.johnnycube.pock8s.domain.model.Field
+import io.github.johnnycube.pock8s.domain.model.FieldNode
 import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.IdentityId
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
@@ -10,6 +16,7 @@ import io.github.johnnycube.pock8s.domain.model.ListState
 import io.github.johnnycube.pock8s.domain.model.LocalNetworkPermission
 import io.github.johnnycube.pock8s.domain.model.LogTarget
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
+import io.github.johnnycube.pock8s.domain.model.ObjectDetail
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.ObjectState
 import io.github.johnnycube.pock8s.domain.model.QuickFilter
@@ -33,15 +40,9 @@ import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.actAs
 import io.github.johnnycube.pock8s.navigation.DrillStack
 import io.github.johnnycube.pock8s.navigation.Route
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
-import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.test.setMain
+import io.github.johnnycube.pock8s.ui.action.ActionEvent
+import io.github.johnnycube.pock8s.ui.action.ActionNotice
+import io.github.johnnycube.pock8s.ui.action.ActionStep
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -52,6 +53,15 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.minutes
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ResourceListViewModelTest {
@@ -579,7 +589,7 @@ class ResourceListViewModelTest {
 
         val sheet = viewModel.state.value.sheet!!
         assertTrue(sheet.drill)
-        assertEquals(listOf(WriteVerb.RESTART, WriteVerb.SCALE, WriteVerb.EDIT, WriteVerb.DELETE), sheet.writes.map { it.verb })
+        assertEquals(DEPLOYMENT_WRITES, sheet.writes.map { it.action })
         val delete = sheet.writes.last()
         // The question names the object, so a grant by `resourceNames` would be seen; the command asks about it too.
         // It also says whom it was denied to: the command is for an admin, who asks for that subject.
@@ -588,7 +598,8 @@ class ResourceListViewModelTest {
             "kubectl auth can-i delete deployments.apps/api -n shop --as=ada@example.com --as-group=platform",
             delete.missing?.kubectl(),
         )
-        assertNull(sheet.writes.first { it.verb == WriteVerb.EDIT }.missing, "allowed actions are disabled for the release only")
+        assertNull(sheet.writes.first { it.action == null }.missing, "the YAML edit is allowed, and not in this release")
+        assertTrue(sheet.writes.first { it.action == StandardAction.RESTART }.enabled)
         assertFalse(sheet.checking, "the access review has answered")
 
         viewModel.onIntent(ListIntent.Read(key, ReadAction.YAML))
@@ -604,9 +615,9 @@ class ResourceListViewModelTest {
     fun theSheetOfTheThreeRolesDisablesWhatEachMayNotDo() = runTest(dispatcher) {
         val denied = mapOf(
             AccessRoles.clusterAdmin to emptySet(),
-            AccessRoles.namespaceViewer to setOf("restart", "scale", "edit", "delete"),
+            AccessRoles.namespaceViewer to DEPLOYMENT_WRITES.map(::nameOf).toSet(),
             // Partial verbs: the role scales (patch on deployments/scale) but may not patch or delete the deployment.
-            AccessRoles.narrow to setOf("logs", "restart", "edit", "delete"),
+            AccessRoles.narrow to DEPLOYMENT_WRITES.filter { it != StandardAction.SCALE }.map(::nameOf).toSet() + "logs",
         )
         for ((role, expected) in denied) {
             val harness = ListHarness().apply { session.actAs(role, "shop") }
@@ -618,10 +629,10 @@ class ResourceListViewModelTest {
 
             val sheet = assertNotNull(viewModel.state.value.sheet)
             assertFalse(sheet.checking, role.name)
-            assertEquals(listOf(WriteVerb.RESTART, WriteVerb.SCALE, WriteVerb.EDIT, WriteVerb.DELETE), sheet.writes.map { it.verb })
+            assertEquals(DEPLOYMENT_WRITES, sheet.writes.map { it.action })
             val actual = buildSet {
                 if (sheet.logs?.enabled == false) add("logs")
-                sheet.writes.filter { it.missing != null }.forEach { add(it.verb.name.lowercase()) }
+                sheet.writes.filter { it.missing != null }.forEach { add(nameOf(it.action)) }
             }
             assertEquals(expected, actual, role.name)
             assertEquals(1, harness.session.access.rulesCalls, "${role.name}: one rules review answers the whole sheet")
@@ -655,7 +666,7 @@ class ResourceListViewModelTest {
             val sheet = sheetOf(name)
             assertNull(sheet.kubectl, name)
             val denied = sheet.writes.mapNotNull { it.missing }
-            assertEquals(3, denied.size, "$name: the permission is still named")
+            assertEquals(8, denied.size, "$name: the permission is still named")
             assertTrue(denied.all { it.kubectl() == null }, "$name: without a command")
             // The log of the deployment's pods names no object, so its command stays.
             assertEquals("kubectl auth can-i get pods --subresource=log -n shop $asScaler", sheet.logs?.missing?.kubectl())
@@ -676,14 +687,14 @@ class ResourceListViewModelTest {
             viewModel.onIntent(ListIntent.ShowActions(viewModel.state.value.rows.single().key))
             val sheet = assertNotNull(viewModel.state.value.sheet)
             val denied = sheet.writes.mapNotNull { it.missing } + listOfNotNull(sheet.logs?.missing)
-            assertEquals(4, denied.size, "the permissions are named whoever asks")
+            assertEquals(9, denied.size, "the permissions are named whoever asks")
             assertEquals("kubectl get deployment.apps api -n shop", sheet.kubectl, "the user's own command needs no subject")
             return denied.map { it.kubectl() }
         }
-        assertEquals(List(4) { null }, commands(null))
-        assertEquals(List(4) { null }, commands(AccessSubject("x;id", listOf("system:authenticated"))))
-        assertEquals(List(4) { null }, commands(AccessSubject("ada@example.com", listOf("a b", "system:authenticated"))))
-        assertEquals(List(4) { null }, commands(AccessSubject("-rf", listOf("system:authenticated"))))
+        assertEquals(List(9) { null }, commands(null))
+        assertEquals(List(9) { null }, commands(AccessSubject("x;id", listOf("system:authenticated"))))
+        assertEquals(List(9) { null }, commands(AccessSubject("ada@example.com", listOf("a b", "system:authenticated"))))
+        assertEquals(List(9) { null }, commands(AccessSubject("-rf", listOf("system:authenticated"))))
         assertTrue(commands(Fixtures.ada).all { it != null && it.endsWith(" --as=ada@example.com --as-group=platform") })
     }
 
@@ -704,7 +715,7 @@ class ResourceListViewModelTest {
         assertNull(sheet.kubectl)
         assertEquals(namespace, sheet.logs?.missing?.namespace, "the permission is named with the namespace as it is")
         assertNull(sheet.logs?.missing?.kubectl())
-        assertEquals(4, sheet.writes.count { it.missing != null && it.missing?.kubectl() == null })
+        assertEquals(9, sheet.writes.count { it.missing != null && it.missing?.kubectl() == null })
     }
 
     /**
@@ -727,16 +738,16 @@ class ResourceListViewModelTest {
             val sheet = assertNotNull(viewModel.state.value.sheet)
             return buildSet {
                 if (sheet.logs?.enabled == false) add("logs")
-                sheet.writes.filter { it.missing != null }.forEach { add(it.verb.name.lowercase()) }
+                sheet.writes.filter { it.missing != null }.forEach { add(nameOf(it.action)) }
             }
         }
         val configMaps = ListState.Ready(ListHarness.configMapTable("app-config", "other"))
         assertEquals(emptySet(), deniedFor(ListHarness.configMaps.groupKind, "app-config", configMaps))
-        assertEquals(setOf("edit", "delete"), deniedFor(ListHarness.configMaps.groupKind, "other", configMaps))
+        assertEquals(PATCHES_AND_DELETE, deniedFor(ListHarness.configMaps.groupKind, "other", configMaps))
 
         val pods = ListState.Ready(Fixtures.podTable(Fixtures.podRow("db-0"), Fixtures.podRow("web-1")))
-        assertEquals(setOf("edit", "delete"), deniedFor(GroupKind.POD, "db-0", pods), "the log of db-0 is granted by name")
-        assertEquals(setOf("logs", "edit", "delete"), deniedFor(GroupKind.POD, "web-1", pods))
+        assertEquals(PATCHES_AND_DELETE, deniedFor(GroupKind.POD, "db-0", pods), "the log of db-0 is granted by name")
+        assertEquals(PATCHES_AND_DELETE + "logs", deniedFor(GroupKind.POD, "web-1", pods))
     }
 
     @Test
@@ -757,12 +768,14 @@ class ResourceListViewModelTest {
         val patch = MissingPermission(AccessQuery("patch", "apps", "deployments", name = "api"), "shop", scaler)
         val delete = MissingPermission(AccessQuery("delete", "apps", "deployments", name = "api"), "shop", scaler)
         assertEquals(
-            listOf(
-                WriteActionModel(WriteVerb.RESTART, patch),
-                WriteActionModel(WriteVerb.SCALE),
-                WriteActionModel(WriteVerb.EDIT, patch),
-                WriteActionModel(WriteVerb.DELETE, delete),
-            ),
+            DEPLOYMENT_WRITES.map { action ->
+                when (action) {
+                    StandardAction.SCALE -> WriteActionModel(action)
+                    StandardAction.DELETE -> WriteActionModel(action, delete)
+                    // Restart, pause, undo, labels, annotations and the YAML edit all patch the deployment.
+                    else -> WriteActionModel(action, patch)
+                }
+            },
             sheet.writes,
         )
         assertEquals("kubectl auth can-i patch deployments.apps/api -n shop $asScaler", patch.kubectl())
@@ -770,7 +783,7 @@ class ResourceListViewModelTest {
     }
 
     /**
-     * The four questions of a sheet are asked at once. On a cluster whose rules review is incomplete (a webhook
+     * The questions of a sheet are asked at once. On a cluster whose rules review is incomplete (a webhook
      * authorizer) each is a review of its own, and one after another they would add up.
      */
     @Test
@@ -788,7 +801,7 @@ class ResourceListViewModelTest {
 
         viewModel.onIntent(ListIntent.ShowActions(viewModel.state.value.rows.single().key))
 
-        assertEquals(5, asked.size, "restart, scale, edit, delete and logs are all on their way before one has answered")
+        assertEquals(10, asked.size, "the nine writes and the logs are all on their way before one has answered")
         assertTrue(viewModel.state.value.sheet!!.checking)
         answer.complete(Unit)
         assertFalse(viewModel.state.value.sheet!!.checking)
@@ -968,5 +981,115 @@ class ResourceListViewModelTest {
 
         assertEquals(ListContent.Rows, viewModel.state.value.content)
         assertTrue(seen.none { it is ListContent.Failed }, "no failure between lock and unlock: $seen")
+    }
+    /** A deployment read as paused offers resume, not pause: the object picks the side of the toggle. */
+    @Test
+    fun aPausedDeploymentOffersResumeAndNotPause() = runTest(dispatcher) {
+        val viewModel = listOf(GroupKind.DEPLOYMENT)
+        harness.table(GroupKind.DEPLOYMENT).value = ListState.Ready(ListHarness.deploymentTable(ListHarness.deploymentRow("api")))
+        harness.session.resources.obj(ObjectRef(GroupKind.DEPLOYMENT, "shop", "api")).value = ObjectState.Ready(paused(Fixtures.deploymentDetail()))
+
+        viewModel.onIntent(ListIntent.ShowActions(viewModel.state.value.rows.single().key))
+
+        val writes = assertNotNull(viewModel.state.value.sheet).writes.map { it.action }
+        assertTrue(StandardAction.RESUME_ROLLOUT in writes, "$writes")
+        assertFalse(StandardAction.PAUSE_ROLLOUT in writes, "$writes")
+    }
+
+    /**
+     * Acceptance M4-2 from the sheet: the restart closes the sheet, asks for the write window of a cluster that is
+     * read-only, and once it is open and the sheet held, sends one patch through the gate, which logs it.
+     */
+    @Test
+    fun aRestartFromTheSheetOpensTheWindowAndGoesThroughTheGate() = runTest(dispatcher) {
+        val viewModel = listOf(GroupKind.DEPLOYMENT)
+        harness.table(GroupKind.DEPLOYMENT).value = ListState.Ready(ListHarness.deploymentTable(ListHarness.deploymentRow("api")))
+        harness.session.resources.obj(ObjectRef(GroupKind.DEPLOYMENT, "shop", "api")).value = ObjectState.Ready(Fixtures.deploymentDetail())
+        val key = viewModel.state.value.rows.single().key
+        viewModel.onIntent(ListIntent.ShowActions(key))
+
+        viewModel.onIntent(ListIntent.Act(key, StandardAction.RESTART))
+
+        assertNull(viewModel.state.value.sheet)
+        assertIs<ActionStep.ReadOnly>(viewModel.state.value.action.step)
+        assertTrue(harness.session.writes.sent.isEmpty(), "nothing is sent while the cluster is read-only")
+
+        viewModel.onIntent(ListIntent.Action(ActionEvent.OpenWindow))
+        // A restart is T1; on a cluster behind a write window it is held to confirm, not undone from a snackbar.
+        val confirm = assertIs<ActionStep.Confirm>(viewModel.state.value.action.step)
+        assertEquals(Friction.ConfirmSheet(holdToConfirm = true), confirm.friction)
+        viewModel.onIntent(ListIntent.Action(ActionEvent.Confirmed(Confirmation.Sheet(held = true))))
+
+        val sent = assertNotNull(harness.session.writes.sent.singleOrNull(), "${viewModel.state.value.action}")
+        assertEquals(GroupKind.DEPLOYMENT, sent.target)
+        assertEquals(kotlin.collections.listOf("api"), sent.names)
+        assertIs<StandardChange.Restart>(sent.change)
+        assertIs<ActionNotice.Done>(viewModel.state.value.action.notice)
+        assertTrue(harness.log.entries.isNotEmpty(), "the gate logs the write")
+    }
+
+    /** A role that may not patch the deployment sees restart disabled: the sheet never starts it. */
+    @Test
+    fun aDeniedActionIsNeverStarted() = runTest(dispatcher) {
+        harness.session.actAs(AccessRoles.narrow, "shop")
+        val viewModel = listOf(GroupKind.DEPLOYMENT)
+        harness.table(GroupKind.DEPLOYMENT).value = ListState.Ready(ListHarness.deploymentTable(ListHarness.deploymentRow("api")))
+        viewModel.onIntent(ListIntent.ShowActions(viewModel.state.value.rows.single().key))
+
+        val restart = assertNotNull(viewModel.state.value.sheet).writes.first { it.action == StandardAction.RESTART }
+
+        assertFalse(restart.enabled)
+        assertEquals("patch", restart.missing?.query?.verb)
+    }
+
+    /**
+     * M4-2 review L6: until the cluster answered the access review, the sheet's writes are disabled, and an Act that
+     * arrives anyway (a fast tap, a stale screen) starts nothing; nor does one for an action the sheet does not offer.
+     */
+    @Test
+    fun aWriteIsNotStartedWhileItsPermissionIsUnchecked() = runTest(dispatcher) {
+        val viewModel = listOf(GroupKind.DEPLOYMENT)
+        harness.table(GroupKind.DEPLOYMENT).value = ListState.Ready(ListHarness.deploymentTable(ListHarness.deploymentRow("api")))
+        harness.session.resources.obj(ObjectRef(GroupKind.DEPLOYMENT, "shop", "api")).value = ObjectState.Ready(Fixtures.deploymentDetail())
+        val key = viewModel.state.value.rows.single().key
+        val answer = CompletableDeferred<Unit>()
+        harness.session.access.gate = answer
+        viewModel.onIntent(ListIntent.ShowActions(key))
+        val pending = assertNotNull(viewModel.state.value.sheet).writes.first { it.action == StandardAction.RESTART }
+        assertFalse(pending.enabled, "disabled while the review is pending")
+
+        viewModel.onIntent(ListIntent.Act(key, StandardAction.RESTART))
+        assertNull(viewModel.state.value.action.step)
+
+        answer.complete(Unit)
+        viewModel.onIntent(ListIntent.ShowActions(key))
+        assertTrue(assertNotNull(viewModel.state.value.sheet).writes.first { it.action == StandardAction.RESTART }.enabled)
+        viewModel.onIntent(ListIntent.Act(key, StandardAction.CORDON))
+        assertNull(viewModel.state.value.action.step, "not an action of this sheet")
+        viewModel.onIntent(ListIntent.ShowActions(key))
+        viewModel.onIntent(ListIntent.Act(key, StandardAction.RESTART))
+        assertIs<ActionStep.ReadOnly>(viewModel.state.value.action.step)
+    }
+
+    private fun paused(detail: ObjectDetail): ObjectDetail = detail.copy(
+        content = FieldNode.Fields(
+            detail.content.entries.map { field ->
+                val spec = field.value as? FieldNode.Fields
+                if (field.name != "spec" || spec == null) field else Field("spec", FieldNode.Fields(spec.entries + Field("paused", FieldNode.Bool(true))))
+            },
+        ),
+    )
+
+    private companion object {
+        /** A deployment nobody read yet: both sides of the pause toggle, the YAML edit (null) before delete. */
+        val DEPLOYMENT_WRITES: List<StandardAction?> = kotlin.collections.listOf(
+            StandardAction.SCALE, StandardAction.RESTART, StandardAction.PAUSE_ROLLOUT, StandardAction.RESUME_ROLLOUT,
+            StandardAction.UNDO_ROLLOUT, StandardAction.EDIT_LABELS, StandardAction.EDIT_ANNOTATIONS, null, StandardAction.DELETE,
+        )
+
+        /** What a kind without scale or rollout offers, the YAML edit included: all patch, but delete. */
+        val PATCHES_AND_DELETE = setOf("edit_labels", "edit_annotations", "edit", "delete")
+
+        fun nameOf(action: StandardAction?): String = action?.name?.lowercase() ?: "edit"
     }
 }

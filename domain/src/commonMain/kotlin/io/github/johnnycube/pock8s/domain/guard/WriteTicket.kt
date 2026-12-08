@@ -52,5 +52,13 @@ class WriteTicket internal constructor(
         WriteWindow.Lapse.WINDOW_CLOSED -> ExecCloseReason.WINDOW_CLOSED
     }
 
+    /**
+     * Whether the request [claim] handed out may still go out now: claimed, not expired, and neither the lock state nor
+     * the window changed since the confirmation. It claims nothing. A port that reads before it writes (discovery, the
+     * CronJob of a run now, the ReplicaSet of an undo) asks right before each request that changes the cluster, so a
+     * lock, a trip to the background or a window that closed during the reads still stops the write (M4-2 review M4).
+     */
+    fun stillAllowed(): Boolean = claimed.value && !expiresAt.hasPassedNow() && window.allows(cluster, lockEpoch, windowSession)
+
     override fun toString(): String = "WriteTicket(${request.verb} ${request.target} on ${cluster.value}${if (dryRun) ", dry run" else ""})"
 }

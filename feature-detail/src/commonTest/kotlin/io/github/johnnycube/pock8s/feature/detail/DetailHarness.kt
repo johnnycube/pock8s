@@ -1,6 +1,9 @@
 package io.github.johnnycube.pock8s.feature.detail
 
 import androidx.lifecycle.SavedStateHandle
+import io.github.johnnycube.pock8s.domain.guard.ActionGuard
+import io.github.johnnycube.pock8s.domain.guard.OpenWriteWindow
+import io.github.johnnycube.pock8s.domain.guard.WriteWindow
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.Field
 import io.github.johnnycube.pock8s.domain.model.FieldNode
@@ -9,17 +12,22 @@ import io.github.johnnycube.pock8s.domain.model.LabelSelector
 import io.github.johnnycube.pock8s.domain.model.ObjectDetail
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.ObjectState
+import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.model.OwnerRef
 import io.github.johnnycube.pock8s.domain.status.ConditionView
 import io.github.johnnycube.pock8s.domain.status.HealthState
 import io.github.johnnycube.pock8s.domain.status.HealthVerdict
+import io.github.johnnycube.pock8s.domain.testing.FakeActionLogStore
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterRepository
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterSessions
 import io.github.johnnycube.pock8s.domain.testing.FakeLocalNetworkAccess
 import io.github.johnnycube.pock8s.domain.testing.FakeNavigationStateStore
+import io.github.johnnycube.pock8s.domain.testing.FakeReauthProofVerifier
+import io.github.johnnycube.pock8s.domain.testing.FakeSha256
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.Fixtures.fields
 import io.github.johnnycube.pock8s.domain.testing.Fixtures.text
+import io.github.johnnycube.pock8s.domain.testing.SequentialIds
 import io.github.johnnycube.pock8s.domain.testing.TestTime
 import io.github.johnnycube.pock8s.domain.usecase.access.CheckAccess
 import io.github.johnnycube.pock8s.domain.usecase.access.ObserveAccessChanges
@@ -31,9 +39,16 @@ import io.github.johnnycube.pock8s.domain.usecase.resource.GetObjectYaml
 import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveEvents
 import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveKinds
 import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveObject
+import io.github.johnnycube.pock8s.domain.usecase.write.PlanWrite
+import io.github.johnnycube.pock8s.domain.usecase.write.PrepareAction
+import io.github.johnnycube.pock8s.domain.usecase.write.PreviewWrite
+import io.github.johnnycube.pock8s.domain.usecase.write.ReadRolloutHistory
+import io.github.johnnycube.pock8s.domain.usecase.write.RequestWriteWindow
+import io.github.johnnycube.pock8s.domain.usecase.write.WriteGate
 import io.github.johnnycube.pock8s.navigation.DrillStack
 import io.github.johnnycube.pock8s.navigation.Navigator
 import io.github.johnnycube.pock8s.navigation.Route
+import io.github.johnnycube.pock8s.ui.action.StandardActionUseCases
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -84,6 +99,23 @@ class DetailHarness(val time: TestTime = TestTime()) {
 
     fun obj(ref: ObjectRef): MutableStateFlow<ObjectState> = session.resources.obj(ref)
 
+    /** The standard actions as the app wires them, on the harness's fake sessions: plan, dry run and gate. */
+    val log: FakeActionLogStore = FakeActionLogStore()
+    val writeWindow: WriteWindow = WriteWindow(time)
+    private val verifier = FakeReauthProofVerifier()
+    val standardActions: StandardActionUseCases by lazy {
+        val guard = ActionGuard(writeWindow, FakeSha256, time)
+        StandardActionUseCases(
+            ObserveObject(sessions, time),
+            ReadRolloutHistory(sessions),
+            PrepareAction(sessions, time, SequentialIds()),
+            PlanWrite(clusters, guard),
+            PreviewWrite(clusters, sessions, guard, log, time, SequentialIds()),
+            WriteGate(clusters, sessions, guard, log, time, SequentialIds()),
+            RequestWriteWindow(clusters, { purpose -> Outcome.Success(verifier.issue(purpose)) }, OpenWriteWindow(writeWindow, verifier)),
+        )
+    }
+
     fun viewModel(
         ref: ObjectRef,
         computation: CoroutineDispatcher,
@@ -102,6 +134,7 @@ class DetailHarness(val time: TestTime = TestTime()) {
         checkAccess = CheckAccess(sessions),
         observeAccessChanges = ObserveAccessChanges(sessions),
         describeField = DescribeField(sessions),
+        standardActions = standardActions,
     ).let { useCases ->
         val ages = flowOf(time.now())
         // Without an answer of its own the detail asks the session's permission cache, as the app does.

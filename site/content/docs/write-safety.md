@@ -7,9 +7,8 @@ weight: 9
 Every cluster you add is read-only in pock8s until you open a write window for it. This page describes the window,
 the setting for exec and port-forward, and the action log.
 
-In pock8s {{< version >}} the [terminal](../terminal/) is the only screen that acts on a cluster: other write actions
-are still listed but disabled. The window, the setting and the log are in place for the editing and the standard
-actions that come next ([roadmap](../roadmap/)).
+The [standard actions](../actions/) and the [terminal](../terminal/) change a cluster and need the window; the
+YAML editor comes next ([roadmap](../roadmap/)).
 
 ## Read-only until you open a window
 

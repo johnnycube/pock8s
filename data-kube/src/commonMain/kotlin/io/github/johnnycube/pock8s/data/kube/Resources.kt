@@ -1,10 +1,12 @@
 package io.github.johnnycube.pock8s.data.kube
 
+import io.github.johnnycube.kubekmp.client.ListOptions
 import io.github.johnnycube.kubekmp.client.informer.Informer
 import io.github.johnnycube.kubekmp.client.informer.InformerOptions
 import io.github.johnnycube.kubekmp.client.informer.TableRowIdentity
 import io.github.johnnycube.kubekmp.client.informer.informer
 import io.github.johnnycube.kubekmp.client.informer.tableInformer
+import io.github.johnnycube.kubekmp.client.listAll
 import io.github.johnnycube.kubekmp.core.CollectionRef
 import io.github.johnnycube.kubekmp.core.GroupVersionResource
 import io.github.johnnycube.kubekmp.core.KubeObject
@@ -22,9 +24,11 @@ import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.ObjectState
 import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.model.ResourceType
+import io.github.johnnycube.pock8s.domain.model.RolloutRevision
 import io.github.johnnycube.pock8s.domain.model.SecretMasking
 import io.github.johnnycube.pock8s.domain.model.Selectors
 import io.github.johnnycube.pock8s.domain.model.flatMap
+import io.github.johnnycube.pock8s.domain.model.map
 import io.github.johnnycube.pock8s.domain.port.DiscoveryPort
 import io.github.johnnycube.pock8s.domain.port.ResourcePort
 import kotlinx.coroutines.CoroutineScope
@@ -145,6 +149,24 @@ internal class KubeResourcePort(
             val target = resourceRef(type).obj(ref.name, ref.namespace.takeIf { type.namespaced }).subresource("scale")
             val scale = holder.get().get(target)
             scale.string("status", "selector")?.takeIf { it.isNotEmpty() }
+        }
+    }
+
+    override suspend fun rolloutHistory(deployment: ObjectRef): Outcome<List<RolloutRevision>> {
+        val namespace = deployment.namespace ?: return Outcome.Failure(KubeFailure.UnknownKind(deployment.kind.toString()))
+        return resolve(GroupKind.DEPLOYMENT).flatMap { deployments ->
+            resolve(GroupKind.REPLICA_SET).flatMap { replicaSets ->
+                val read = RequestSubject("get", deployments.group, deployments.plural, namespace, deployment.name, ref = deployment)
+                outcomeOf(read, auth) { holder.get().get(resourceRef(deployments).obj(deployment.name, namespace)) }.flatMap { owner ->
+                    // The Deployment's own selector narrows the list as kubectl's does; the controller uid decides.
+                    val selector = owner.stringMap("spec", "selector", "matchLabels").entries.joinToString(",") { "${it.key}=${it.value}" }
+                    val list = RequestSubject("list", replicaSets.group, replicaSets.plural, namespace)
+                    outcomeOf(list, auth) {
+                        val options = ListOptions(labelSelector = selector.ifEmpty { null })
+                        holder.get().listAll(resourceRef(replicaSets).inNamespace(namespace), options).items
+                    }.map { Rollouts.history(owner, it) }
+                }
+            }
         }
     }
 

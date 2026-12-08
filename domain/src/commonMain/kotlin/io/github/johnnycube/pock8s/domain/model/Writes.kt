@@ -122,3 +122,20 @@ data class ActionLogEntry(
     /** Why it failed or was refused: a fixed word and an HTTP status, never a body, a header or a token. */
     val detail: String? = null,
 )
+
+/**
+ * One revision of a Deployment's rollout history: a ReplicaSet the Deployment controls, with the revision number its
+ * controller wrote on it (`deployment.kubernetes.io/revision`), as `kubectl rollout history` lists them. Text from the
+ * cluster.
+ */
+data class RolloutRevision(
+    val revision: Long,
+    val replicaSet: String,
+    val createdAt: Instant?,
+    /** The images of the pod template's containers, in order. */
+    val images: List<String>,
+    /** `kubernetes.io/change-cause`, when someone set it. */
+    val changeCause: String?,
+    /** The revision the Deployment runs now; undo to it changes nothing and is not offered. */
+    val current: Boolean,
+)

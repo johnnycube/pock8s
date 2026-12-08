@@ -68,6 +68,7 @@ import io.github.johnnycube.pock8s.feature.resources.generated.unreachable_banne
 import io.github.johnnycube.pock8s.feature.resources.generated.unreachable_title
 import io.github.johnnycube.pock8s.ui.access.CommandText
 import io.github.johnnycube.pock8s.ui.access.CopyCheckLabel
+import io.github.johnnycube.pock8s.ui.action.ActionFlowHost
 import io.github.johnnycube.pock8s.ui.activity.ActivityBar
 import io.github.johnnycube.pock8s.ui.activity.SkeletonLine
 import io.github.johnnycube.pock8s.ui.activity.rememberActivityShown
@@ -169,6 +170,7 @@ fun ResourceListScreen(
         }
         state.message?.let { MessageBar(it, onIntent, Modifier.align(Alignment.BottomCenter)) }
         state.sheet?.let { ActionSheet(it, layout, onIntent) }
+        ActionFlowHost(state.action, layout, onEvent = { onIntent(ListIntent.Action(it)) })
     }
 }
 

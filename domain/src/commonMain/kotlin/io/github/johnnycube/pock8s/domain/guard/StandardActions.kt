@@ -1,0 +1,172 @@
+package io.github.johnnycube.pock8s.domain.guard
+
+import io.github.johnnycube.pock8s.domain.model.GroupKind
+import io.github.johnnycube.pock8s.domain.model.LabelSyntax
+import io.github.johnnycube.pock8s.domain.model.ObjectRef
+import io.github.johnnycube.pock8s.domain.model.SecretMasking
+
+/**
+ * What a standard action changes (spec, "The standard actions"). The domain says what changes and the gateway writes the
+ * JSON, so the domain needs no JSON and the guard never has to read a body to know what a request does: the permit
+ * binds this value, and the adapter renders exactly it.
+ */
+sealed interface StandardChange {
+    /** `spec.template.metadata.annotations."kubectl.kubernetes.io/restartedAt"` set to [restartedAt] (RFC 3339). */
+    data class Restart(val restartedAt: String) : StandardChange
+
+    /** `spec.paused` of a Deployment: true pauses, false resumes (sent as `null`, as kubectl does). */
+    data class Paused(val paused: Boolean) : StandardChange
+
+    /** `spec.unschedulable` of a Node: true cordons, false uncordons (sent as `null`, as kubectl does). */
+    data class Unschedulable(val unschedulable: Boolean) : StandardChange
+
+    /** `spec.suspend` of a CronJob. */
+    data class Suspended(val suspended: Boolean) : StandardChange
+
+    /**
+     * The pod template of ReplicaSet [replicaSet], which must carry [revision] and be controlled by the Deployment with
+     * [deploymentUid] when the request goes out; the adapter reads it then and sends nothing otherwise.
+     */
+    data class UndoTo(val revision: Long, val replicaSet: String, val deploymentUid: String) : StandardChange
+
+    /** A Job [jobName] from the template of the CronJob with [cronJobUid], read when the request goes out. */
+    data class RunJob(val jobName: String, val cronJobUid: String) : StandardChange
+
+    /** Keys of [field] set to a value, and keys removed. */
+    data class Metadata(val field: MetadataField, val set: Map<String, String>, val remove: Set<String>) : StandardChange {
+        // Annotation values can be long and are the user's text: the log line and a crash report name the keys only.
+        override fun toString(): String = "Metadata($field, set=${set.keys}, remove=$remove)"
+    }
+
+    /**
+     * A delete of [target] as `PrepareAction` read it: how it treats what the object owns ([propagation]), the [uid] it
+     * must still have, so a recreated object is not deleted, and the facts its tier rests on: the kind of the controller
+     * that owns it ([controller], null when none does) and whether it had finalizers.
+     *
+     * Only the domain makes one or copies one (internal constructor and `copy`): a fact that lowers a tier comes from
+     * the object the domain read, never from a screen or an adapter (M4-2 review M2). A delete without it is wide.
+     */
+    @ConsistentCopyVisibility
+    data class Delete internal constructor(
+        val target: ObjectRef,
+        val propagation: Propagation,
+        val uid: String,
+        val controller: GroupKind?,
+        val hasFinalizers: Boolean,
+    ) : StandardChange
+}
+
+/** The kind of change without its values, for a request's `toString`; spelled out, because main code does not reflect. */
+internal fun StandardChange.kindName(): String = when (this) {
+    is StandardChange.Restart -> "Restart"
+    is StandardChange.Paused -> "Paused"
+    is StandardChange.Unschedulable -> "Unschedulable"
+    is StandardChange.Suspended -> "Suspended"
+    is StandardChange.UndoTo -> "UndoTo"
+    is StandardChange.RunJob -> "RunJob"
+    is StandardChange.Metadata -> "Metadata"
+    is StandardChange.Delete -> "Delete"
+}
+
+enum class MetadataField { LABELS, ANNOTATIONS }
+
+/** `DeleteOptions.propagationPolicy`. Background is kubectl's default. */
+enum class Propagation {
+    /** The object goes now, what it owns after it. */
+    BACKGROUND,
+
+    /** What the object owns goes first; the object waits for it. */
+    FOREGROUND,
+
+    /** What the object owns stays, without an owner. */
+    ORPHAN,
+}
+
+/**
+ * The reviewed table of the standard actions: which verb may change what on which kinds. It is the only way a write gets
+ * a tier below the one of a plain patch (spec, "The standard actions"; M4-4 security review): a verb with a row is
+ * accepted only in the shape of its row, and nothing a descriptor declares can add a row. A row for a pack's action
+ * (Flux reconcile, suspend, resume) comes with that pack's contract tests against the real operator and its own review.
+ */
+object StandardActions {
+    /** A verb, the kinds it acts on (null: every kind) and the changes it may carry. */
+    class Row internal constructor(val verb: ActionVerb, val kinds: Set<GroupKind>?, internal val accepts: (StandardChange) -> Boolean)
+
+    val ROWS: List<Row> = listOf(
+        Row(ActionVerb.RESTART, setOf(GroupKind.DEPLOYMENT, GroupKind.STATEFUL_SET, GroupKind.DAEMON_SET)) { it is StandardChange.Restart },
+        Row(ActionVerb.PAUSE_ROLLOUT, setOf(GroupKind.DEPLOYMENT)) { it == StandardChange.Paused(true) },
+        Row(ActionVerb.RESUME_ROLLOUT, setOf(GroupKind.DEPLOYMENT)) { it == StandardChange.Paused(false) },
+        Row(ActionVerb.UNDO_ROLLOUT, setOf(GroupKind.DEPLOYMENT)) { it is StandardChange.UndoTo },
+        Row(ActionVerb.CORDON, setOf(GroupKind.NODE)) { it == StandardChange.Unschedulable(true) },
+        Row(ActionVerb.UNCORDON, setOf(GroupKind.NODE)) { it == StandardChange.Unschedulable(false) },
+        Row(ActionVerb.SUSPEND, setOf(GroupKind.CRON_JOB)) { it == StandardChange.Suspended(true) },
+        Row(ActionVerb.RESUME, setOf(GroupKind.CRON_JOB)) { it == StandardChange.Suspended(false) },
+        Row(ActionVerb.RUN_NOW, setOf(GroupKind.CRON_JOB)) { it is StandardChange.RunJob },
+        Row(ActionVerb.LABEL, null) { it is StandardChange.Metadata && it.field == MetadataField.LABELS },
+        Row(ActionVerb.ANNOTATE, null) { it is StandardChange.Metadata && it.field == MetadataField.ANNOTATIONS },
+    )
+
+    private val byVerb = ROWS.associateBy { it.verb }
+
+    /** An annotation value and a whole edit are bounded, so one edit cannot fill the object's 256 KiB of annotations. */
+    const val MAX_ANNOTATION_EDIT_CHARS: Int = 64 * 1024
+
+    /** Kubernetes object names that become label values (a Job's name does, in its pods' `job-name`) have at most 63. */
+    const val MAX_JOB_NAME: Int = 63
+
+    private val dnsLabel = Regex("[a-z0-9]([-a-z0-9]*[a-z0-9])?")
+
+    /** True when [verb] names an action of the table rather than a patch, a create or a delete. */
+    fun isReviewed(verb: ActionVerb): Boolean = verb in byVerb
+
+    /**
+     * Why [request] does not fit the table, or null when it does. A verb with a row must be in its row's shape; a
+     * reconcile has none and is refused; a delete may carry only [StandardChange.Delete]; every other verb no change.
+     */
+    fun violation(request: ActionRequest): String? {
+        val change = request.change
+        val row = byVerb[request.verb]
+        if (row == null) {
+            return when {
+                request.verb == ActionVerb.RECONCILE -> "No reviewed action reconciles; a reconcile is a patch of its kind"
+                request.verb == ActionVerb.DELETE && change is StandardChange.Delete -> deleteViolation(request, change)
+                request.verb == ActionVerb.DELETE && change == null -> null
+                change != null -> "A ${request.verb.name.lowercase()} carries no standard change"
+                else -> null
+            }
+        }
+        return when {
+            change == null || !row.accepts(change) -> "Not the reviewed change of ${request.verb.name.lowercase()}"
+            row.kinds != null && request.target !in row.kinds -> "${request.verb.name.lowercase()} does not act on ${request.target}"
+            request.names.size != 1 -> "A standard action names one object"
+            request.body != null || request.patchType != null || request.subresource != null ->
+                "A standard action carries its change, not a body of its own"
+            change is StandardChange.RunJob && (request.namespace == null || !isJobName(change.jobName)) -> "Not a name for a Job"
+            change is StandardChange.Metadata -> metadataViolation(change)
+            else -> null
+        }
+    }
+
+    /** A delete's change belongs to the one object it was read from, and carries nothing else. */
+    private fun deleteViolation(request: ActionRequest, change: StandardChange.Delete): String? = when {
+        request.names.size != 1 -> "A delete with its read facts names one object"
+        change.target != ObjectRef(request.target, request.namespace, request.names.single()) -> "The delete was read for another object"
+        request.body != null || request.patchType != null || request.subresource != null -> "A delete carries no body"
+        else -> null
+    }
+
+    fun isJobName(name: String): Boolean = name.length <= MAX_JOB_NAME && dnsLabel.matches(name)
+
+    private fun metadataViolation(change: StandardChange.Metadata): String? = when {
+        change.set.isEmpty() && change.remove.isEmpty() -> "Nothing to change"
+        change.set.keys.any { it in change.remove } -> "A key is both set and removed"
+        (change.set.keys + change.remove).any { LabelSyntax.keyProblem(it) != null } -> "Not a valid key"
+        // The app masks it on every kind; changing what nobody may see would be a blind write.
+        (change.set.keys + change.remove).any { it == SecretMasking.LAST_APPLIED } -> "The last-applied configuration is not edited here"
+        change.field == MetadataField.LABELS && change.set.values.any { LabelSyntax.valueProblem(it) != null } -> "Not a valid label value"
+        change.field == MetadataField.ANNOTATIONS && change.set.values.any { '\n' in it || '\r' in it } -> "An annotation value is one line"
+        change.set.entries.sumOf { it.key.length + it.value.length } + change.remove.sumOf { it.length } > MAX_ANNOTATION_EDIT_CHARS ->
+            "The change is too long"
+        else -> null
+    }
+}

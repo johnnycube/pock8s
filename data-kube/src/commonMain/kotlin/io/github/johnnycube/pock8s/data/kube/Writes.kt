@@ -1,8 +1,8 @@
 package io.github.johnnycube.pock8s.data.kube
 
 import io.github.johnnycube.kubekmp.client.CreateOptions
-import io.github.johnnycube.kubekmp.client.DeleteOptions
 import io.github.johnnycube.kubekmp.client.DeleteResult
+import io.github.johnnycube.kubekmp.client.KubeClient
 import io.github.johnnycube.kubekmp.client.Patch
 import io.github.johnnycube.kubekmp.client.PatchOptions
 import io.github.johnnycube.kubekmp.client.WriteOptions
@@ -14,6 +14,8 @@ import io.github.johnnycube.pock8s.data.kube.KubeResourcePort.Companion.resource
 import io.github.johnnycube.pock8s.domain.guard.ActionRequest
 import io.github.johnnycube.pock8s.domain.guard.ActionVerb
 import io.github.johnnycube.pock8s.domain.guard.PatchType
+import io.github.johnnycube.pock8s.domain.guard.StandardActions
+import io.github.johnnycube.pock8s.domain.guard.StandardChange
 import io.github.johnnycube.pock8s.domain.guard.WriteTicket
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.DiscoveryState
@@ -41,9 +43,11 @@ import kotlin.time.Duration.Companion.seconds
  * and nothing else: the ticket is claimed first, so a used, expired or outdated one (the app locked, the window closed)
  * sends nothing, a ticket for another cluster sends nothing either, and a dry-run ticket is sent with `dryRun=All`.
  *
- * One object per ticket: a delete, a patch of the object or of its `scale` or `status` subresource, or a create from a
- * JSON body whose kind and name must be the ones the guard confirmed. Bulk writes, server-side apply (M4-1), drain,
- * exec and port-forward are not sent here yet and answer [WriteResult.Unsupported] without a request.
+ * One object per ticket: a delete, a patch of the object or of its `scale` or `status` subresource, a create from a
+ * JSON body whose kind and name must be the ones the guard confirmed, or a standard action, whose request
+ * [StandardPatches] writes from the ticket's change. A run now and an undo read their source (the CronJob, the
+ * ReplicaSet) first and send nothing when it is not the one the user confirmed. Bulk writes, server-side apply (M4-1),
+ * drain, exec and port-forward are not sent here yet and answer [WriteResult.Unsupported] without a request.
  */
 internal class KubeWritePort(
     private val cluster: ClusterId,
@@ -55,10 +59,12 @@ internal class KubeWritePort(
         val request = ticket.claim() ?: return WriteResult.TicketRefused
         // Claimed first, so a ticket that reached the wrong session is spent and cannot be tried on the right one later.
         if (ticket.cluster != cluster) return WriteResult.TicketRefused
-        val supported = when (request.verb) {
-            ActionVerb.DELETE -> request.names.size == 1
-            ActionVerb.CREATE -> request.names.size <= 1 && request.body != null
-            ActionVerb.APPLY, ActionVerb.DRAIN, ActionVerb.EXEC, ActionVerb.PORT_FORWARD -> false
+        val supported = when {
+            request.verb == ActionVerb.DELETE -> request.names.size == 1
+            request.verb == ActionVerb.CREATE -> request.names.size <= 1 && request.body != null
+            request.verb in NOT_SENT_HERE -> false
+            // The guard accepted the change only in the shape of its row; the adapter writes the request from it.
+            StandardActions.isReviewed(request.verb) -> request.names.size == 1 && request.change != null && request.body == null
             else -> !request.verb.isRead && request.names.size == 1 && request.patchType != null && request.body != null
         }
         if (!supported) return WriteResult.Unsupported(request.verb)
@@ -67,23 +73,44 @@ internal class KubeWritePort(
             is Outcome.Failure -> return WriteResult.Failed(resolved.failure)
         }
         if (type.namespaced != (request.namespace != null)) return WriteResult.Failed(KubeFailure.UnknownKind(request.target.toString()))
-        return when (request.verb) {
-            ActionVerb.DELETE -> delete(type, request, ticket.dryRun)
-            ActionVerb.CREATE -> create(type, request, ticket.dryRun)
-            else -> patch(type, request, ticket.dryRun)
+        val change = request.change
+        return when {
+            request.verb == ActionVerb.DELETE -> deleteObject(ticket, type, request)
+            request.verb == ActionVerb.CREATE -> createObject(ticket, type, request)
+            change is StandardChange.RunJob -> runNow(ticket, type, request, change)
+            change is StandardChange.UndoTo -> undo(ticket, type, request, change)
+            change is StandardChange.Restart && request.target == GroupKind.DEPLOYMENT -> restartDeployment(ticket, type, request, change)
+            change != null -> StandardPatches.of(change)?.let { standard(ticket, type, request, it) }
+                ?: WriteResult.Unsupported(request.verb)
+            else -> patchObject(ticket, type, request)
         }
     }
 
-    private suspend fun delete(type: ResourceType, request: ActionRequest, dryRun: Boolean): WriteResult {
+    /**
+     * A delete. One that a standard action prepared reads the object again first: its tier rested on the uid, the
+     * controller and the finalizers `PrepareAction` read, and nothing is sent when any of them changed since (a
+     * finalizer added, the owner gone). The uid goes out as a precondition as well, so the server refuses an object
+     * recreated after this read.
+     */
+    private suspend fun deleteObject(ticket: WriteTicket, type: ResourceType, request: ActionRequest): WriteResult {
         val name = request.names.single()
-        val subject = subject("delete", type, request, name)
-        return result(subject) {
-            val answer = holder.get().delete(resourceRef(type).obj(name, request.namespace), DeleteOptions(dryRun = dryRun))
+        val read = request.change as? StandardChange.Delete
+        if (read != null) {
+            val ref = ObjectRef(request.target, request.namespace, name)
+            val now = when (val got = read(type, ref)) {
+                is Outcome.Success -> got.value
+                is Outcome.Failure -> return WriteResult.Failed(got.failure)
+            }
+            if (!StandardPatches.stillAsRead(now, read)) return WriteResult.Failed(KubeFailure.Changed(ref))
+        }
+        val options = StandardPatches.deleteOptions(read, ticket.dryRun)
+        return write(ticket, subject("delete", type, request, name)) { client ->
+            val answer = client.delete(resourceRef(type).obj(name, request.namespace), options)
             WriteResult.Accepted(pending = answer is DeleteResult.Object && answer.stillExists)
         }
     }
 
-    private suspend fun patch(type: ResourceType, request: ActionRequest, dryRun: Boolean): WriteResult {
+    private suspend fun patchObject(ticket: WriteTicket, type: ResourceType, request: ActionRequest): WriteResult {
         val name = request.names.single()
         val subresource = request.subresource
         if (subresource != null && subresource !in PATCHABLE_SUBRESOURCES) return WriteResult.Unsupported(request.verb)
@@ -94,13 +121,114 @@ internal class KubeWritePort(
             PatchType.STRATEGIC -> Patch.StrategicMerge(body)
         }
         val target = resourceRef(type).obj(name, request.namespace).let { ref -> subresource?.let(ref::subresource) ?: ref }
-        return result(subject("patch", type, request, name, subresource)) {
-            holder.get().patch(target, patch, PatchOptions(WriteOptions(dryRun = dryRun, fieldManager = FIELD_MANAGER)))
+        return write(ticket, subject("patch", type, request, name, subresource)) { client ->
+            client.patch(target, patch, patchOptions(ticket))
             WriteResult.Accepted()
         }
     }
 
-    private suspend fun create(type: ResourceType, request: ActionRequest, dryRun: Boolean): WriteResult {
+    /** A standard action that is one patch of the object, as [StandardPatches] wrote it. */
+    private suspend fun standard(ticket: WriteTicket, type: ResourceType, request: ActionRequest, patch: Patch): WriteResult {
+        val name = request.names.single()
+        val target = resourceRef(type).obj(name, request.namespace)
+        return write(ticket, subject("patch", type, request, name)) { client ->
+            client.patch(target, patch, patchOptions(ticket))
+            WriteResult.Accepted()
+        }
+    }
+
+    /**
+     * `kubectl rollout restart` of a Deployment, which kubectl refuses while the rollout is paused: the new template would
+     * wait, and roll out unasked at the next resume. The Deployment is read first, and nothing is sent when it is paused
+     * now (M4-2 review L1).
+     */
+    private suspend fun restartDeployment(
+        ticket: WriteTicket,
+        type: ResourceType,
+        request: ActionRequest,
+        change: StandardChange.Restart,
+    ): WriteResult {
+        val ref = ObjectRef(request.target, request.namespace, request.names.single())
+        val deployment = when (val got = read(type, ref)) {
+            is Outcome.Success -> got.value
+            is Outcome.Failure -> return WriteResult.Failed(got.failure)
+        }
+        if (deployment.boolean("spec", "paused") == true) return WriteResult.Failed(KubeFailure.Changed(ref))
+        return standard(ticket, type, request, checkNotNull(StandardPatches.of(change)))
+    }
+
+    /**
+     * A Job from the CronJob's template. The CronJob is read first, so the Job is built from what it holds now, and a
+     * CronJob recreated under the same name since the confirmation (another uid) gets nothing. The read is not the
+     * write: when it fails, nothing went out.
+     */
+    private suspend fun runNow(ticket: WriteTicket, type: ResourceType, request: ActionRequest, change: StandardChange.RunJob): WriteResult {
+        val name = request.names.single()
+        val namespace = request.namespace ?: return WriteResult.Unsupported(request.verb)
+        val jobs = when (val resolved = prepare(GroupKind.JOB)) {
+            is Outcome.Success -> resolved.value
+            is Outcome.Failure -> return WriteResult.Failed(resolved.failure)
+        }
+        val ref = ObjectRef(request.target, namespace, name)
+        val cronJob = when (val got = read(type, ref)) {
+            is Outcome.Success -> got.value
+            is Outcome.Failure -> return WriteResult.Failed(got.failure)
+        }
+        val job = StandardPatches.job(cronJob, change, namespace) ?: return WriteResult.Failed(KubeFailure.Changed(ref))
+        val jobRef = ObjectRef(GroupKind.JOB, namespace, change.jobName)
+        val subject = RequestSubject("create", jobs.group, jobs.plural, namespace, change.jobName, ref = jobRef)
+        return write(ticket, subject) { client ->
+            client.create(resourceRef(jobs).inNamespace(namespace), job, CreateOptions(writeOptions(ticket)))
+            WriteResult.Accepted()
+        }
+    }
+
+    /**
+     * `kubectl rollout undo`: the Deployment is read, and refused while paused, as kubectl does; the ReplicaSet of the
+     * chosen revision is read, and its template and annotations go back on the Deployment only while the Deployment the
+     * user confirmed (by uid) still controls it and it still carries that revision. The JSON patch tests the
+     * Deployment's uid first, so a Deployment recreated under the same name is refused by the server.
+     */
+    private suspend fun undo(ticket: WriteTicket, type: ResourceType, request: ActionRequest, change: StandardChange.UndoTo): WriteResult {
+        val name = request.names.single()
+        val namespace = request.namespace ?: return WriteResult.Unsupported(request.verb)
+        val replicaSets = when (val resolved = prepare(GroupKind.REPLICA_SET)) {
+            is Outcome.Success -> resolved.value
+            is Outcome.Failure -> return WriteResult.Failed(resolved.failure)
+        }
+        val ref = ObjectRef(request.target, namespace, name)
+        val deployment = when (val got = read(type, ref)) {
+            is Outcome.Success -> got.value
+            is Outcome.Failure -> return WriteResult.Failed(got.failure)
+        }
+        if (deployment.uid != change.deploymentUid || deployment.boolean("spec", "paused") == true) {
+            return WriteResult.Failed(KubeFailure.Changed(ref))
+        }
+        val source = ObjectRef(GroupKind.REPLICA_SET, namespace, change.replicaSet)
+        val replicaSet = when (val got = read(replicaSets, source)) {
+            is Outcome.Success -> got.value
+            is Outcome.Failure -> return WriteResult.Failed(got.failure)
+        }
+        val body = Rollouts.undoBody(change.deploymentUid, deployment, change.revision, replicaSet)
+            ?: return WriteResult.Failed(KubeFailure.Changed(source))
+        val target = resourceRef(type).obj(name, namespace)
+        return write(ticket, subject("patch", type, request, name)) { client ->
+            client.patch(target, Patch.Json(body), patchOptions(ticket))
+            WriteResult.Accepted()
+        }
+    }
+
+    /** One object read before a write, as the user's own GET. Nothing has gone out when it fails. */
+    private suspend fun read(type: ResourceType, ref: ObjectRef): Outcome<KubeObject> {
+        val subject = RequestSubject("get", type.group, type.plural, ref.namespace, ref.name, ref = ref)
+        return outcomeOf(subject, auth) { holder.get().get(resourceRef(type).obj(ref.name, ref.namespace)) }
+    }
+
+    private fun writeOptions(ticket: WriteTicket) = WriteOptions(dryRun = ticket.dryRun, fieldManager = FIELD_MANAGER)
+
+    private fun patchOptions(ticket: WriteTicket) = PatchOptions(writeOptions(ticket))
+
+    private suspend fun createObject(ticket: WriteTicket, type: ResourceType, request: ActionRequest): WriteResult {
         val subject = subject("create", type, request, request.names.singleOrNull())
         // Read before the request, so a body that is not an object is a failure and not an answer that cannot be read.
         val obj = try {
@@ -113,26 +241,34 @@ internal class KubeWritePort(
         val sameName = request.names.isEmpty() || obj.name == request.names.single()
         val sameNamespace = obj.namespace == null || obj.namespace == request.namespace
         if (!sameKind || !sameName || !sameNamespace) return WriteResult.Failed(KubeFailure.InvalidName(obj.name.orEmpty()))
-        return result(subject) {
-            val collection = request.namespace?.let { resourceRef(type).inNamespace(it) } ?: resourceRef(type).clusterWide()
-            holder.get().create(collection, obj, CreateOptions(WriteOptions(dryRun = dryRun, fieldManager = FIELD_MANAGER)))
+        val collection = request.namespace?.let { resourceRef(type).inNamespace(it) } ?: resourceRef(type).clusterWide()
+        return write(ticket, subject) { client ->
+            client.create(collection, obj, CreateOptions(writeOptions(ticket)))
             WriteResult.Accepted()
         }
     }
 
     /**
-     * Runs one request. A failure that leaves open whether the server applied it is [WriteResult.Unknown], never a
-     * failure (review F1): the user must check the object before trying again, or a delete or create may run twice.
+     * Sends the one request that changes the cluster; every write of this adapter goes through here, and only here does
+     * it get the client (`WritesArchitectureTest`). The ticket is asked first, without claiming it again: the reads before
+     * (discovery, the CronJob of a run now, the ReplicaSet of an undo, the object of a delete) can take seconds, and a
+     * lock, a trip to the background or a closed window in that time stops the write here (M4-2 review M4).
+     *
+     * A failure that leaves open whether the server applied it is [WriteResult.Unknown], never a failure (review F1):
+     * the user must check the object before trying again, or a delete or create may run twice.
      */
-    private suspend fun result(subject: RequestSubject, block: suspend () -> WriteResult): WriteResult = try {
-        block()
-    } catch (cancellation: CancellationException) {
-        // The gate sends without interruption, so a cancellation of our own rethrows here. Any other one is the client
-        // that the session closed under the request (lock, removal, eviction).
-        currentCoroutineContext().ensureActive()
-        WriteResult.Unknown(UnknownReason.SESSION_CLOSED)
-    } catch (error: Exception) {
-        unknownReason(error)?.let { WriteResult.Unknown(it) } ?: WriteResult.Failed(KubeFailures.of(error, subject, auth))
+    private suspend fun write(ticket: WriteTicket, subject: RequestSubject, block: suspend (KubeClient) -> WriteResult): WriteResult {
+        if (!ticket.stillAllowed()) return WriteResult.TicketRefused
+        return try {
+            block(holder.get())
+        } catch (cancellation: CancellationException) {
+            // The gate sends without interruption, so a cancellation of our own rethrows here. Any other one is the client
+            // that the session closed under the request (lock, removal, eviction).
+            currentCoroutineContext().ensureActive()
+            WriteResult.Unknown(UnknownReason.SESSION_CLOSED)
+        } catch (error: Exception) {
+            unknownReason(error)?.let { WriteResult.Unknown(it) } ?: WriteResult.Failed(KubeFailures.of(error, subject, auth))
+        }
     }
 
     private fun subject(verb: String, type: ResourceType, request: ActionRequest, name: String?, subresource: String? = null) =
@@ -179,6 +315,9 @@ internal class KubeWritePort(
         /** The name in `managedFields`, so `kubectl` shows which fields pock8s set. */
         const val FIELD_MANAGER = "pock8s"
         val PATCHABLE_SUBRESOURCES = setOf("scale", "status")
+
+        /** Sessions or bulk work, not one request; a reconcile has no row in the reviewed table and never gets here. */
+        val NOT_SENT_HERE = setOf(ActionVerb.APPLY, ActionVerb.DRAIN, ActionVerb.EXEC, ActionVerb.PORT_FORWARD, ActionVerb.RECONCILE)
 
         /** A slow discovery ends as a named failure, well before the gate's own bound on a send. */
         val DISCOVERY_WAIT = 30.seconds

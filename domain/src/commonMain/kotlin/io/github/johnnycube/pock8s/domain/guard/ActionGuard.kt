@@ -65,7 +65,7 @@ sealed interface Confirmation {
  *
  * Only [ActionGuard.confirm] creates permits, and only after the confirmation matched the friction. The
  * constructor is internal, so no feature or adapter can make one. A permit is bound to the cluster, the
- * verb, the kind, the namespace, the names, the subresource and the hash of the body; `WriteGate` redeems it
+ * verb, the kind, the namespace, the names, the subresource, the hash of the body and the standard change; `WriteGate` redeems it
  * with [ActionGuard.redeem] right before it hands the port a [WriteTicket] for the request. A permit has no
  * `equals` beyond identity, so a copy is not a permit.
  */
@@ -78,6 +78,7 @@ class GuardPermit internal constructor(
     val subresource: String?,
     internal val patchType: PatchType?,
     internal val bodyDigest: String?,
+    internal val change: StandardChange?,
     val tier: RiskTier,
     internal val friction: Friction,
     internal val sendableFrom: ComparableTimeMark,
@@ -206,6 +207,7 @@ class ActionGuard(
             subresource = request.subresource,
             patchType = request.patchType,
             bodyDigest = digest(request.body),
+            change = request.change,
             tier = decision.tier,
             friction = decision.friction,
             sendableFrom = now + decision.cancelDelay,
@@ -284,7 +286,7 @@ class ActionGuard(
     private fun refused(reason: Redemption.Reason) = Redemption.Refused(reason)
 
     /** A request whose parts contradict each other, so its tier would not say what it does. */
-    private fun malformed(request: ActionRequest): String? = when {
+    private fun malformed(request: ActionRequest): String? = StandardActions.violation(request) ?: when {
         request.subresource != null && (request.verb == ActionVerb.DELETE || request.verb == ActionVerb.CREATE) ->
             "A ${request.verb.name.lowercase()} names no subresource"
         request.subresource == SCALE_SUBRESOURCE && request.verb != ActionVerb.SCALE -> "Only a scale writes the scale subresource"
@@ -311,7 +313,8 @@ class ActionGuard(
             names == request.names &&
             subresource == request.subresource &&
             patchType == request.patchType &&
-            bodyDigest == digest(request.body)
+            bodyDigest == digest(request.body) &&
+            change == request.change
 
     private fun Confirmation.answers(friction: Friction): Boolean = when (friction) {
         Friction.None, Friction.UndoSnackbar -> this == Confirmation.Implicit

@@ -28,10 +28,11 @@ class ActionGuardDecisionTest {
         names: List<String> = listOf("api"),
         owned: Boolean = false,
         namespace: String? = "shop",
-    ) = ActionRequest(
-        verb, target, namespace, names, ownedByController = owned, hasFinalizers = false,
-        replicas = if (verb == ActionVerb.SCALE) 2 else null,
-    )
+    ) = if (verb == ActionVerb.DELETE && names.size == 1) {
+        readDelete(target, namespace, names.single(), controller = if (owned) GroupKind.REPLICA_SET else null)
+    } else {
+        ActionRequest(verb, target, namespace, names, replicas = if (verb == ActionVerb.SCALE) 2 else null)
+    }
 
     private fun proceed(tier: RiskTier, friction: Friction, delay: Duration = Duration.ZERO) = GuardDecision.Proceed(tier, friction, delay)
 
@@ -108,9 +109,25 @@ class ActionGuardDecisionTest {
             proceed(RiskTier.T2_DESTRUCTIVE_SMALL, Friction.ConfirmSheet(holdToConfirm = true), 5.seconds),
             guard.decide(request(ActionVerb.DELETE, GroupKind.POD, owned = true), imported),
         )
-        // A scale without a count could be to zero there.
+        // A scale without a count could be to zero there: the name is typed (M4-2 review L3).
         val blind = request(ActionVerb.SCALE).copy(replicas = null)
-        assertEquals(RiskTier.T2_DESTRUCTIVE_SMALL, (guard.decide(blind, imported) as GuardDecision.Proceed).tier)
+        val decided = guard.decide(blind, imported) as GuardDecision.Proceed
+        assertEquals(RiskTier.T3_DESTRUCTIVE_WIDE, decided.tier)
+        assertIs<Friction.TypedConfirmation>(decided.friction)
+    }
+
+    /** M4-2 review L3, the reviewer's probe: on production a scale to zero asks for more than a scale to one. */
+    @Test
+    fun onProductionAScaleToZeroAsksForTheNameAndAScaleToOneForTheHold() {
+        val production = labCluster.copy(environment = Environment.PRODUCTION, writePolicy = WritePolicy.OPEN)
+        fun scale(n: Int) = ActionRequest(
+            ActionVerb.SCALE, GroupKind.DEPLOYMENT, "shop", listOf("web"), subresource = "scale", patchType = PatchType.MERGE,
+            body = """{"spec":{"replicas":$n}}""", replicas = n,
+        )
+        val zero = assertIs<GuardDecision.Proceed>(guard.decide(scale(0), production))
+        val one = assertIs<GuardDecision.Proceed>(guard.decide(scale(1), production))
+        assertEquals(Friction.TypedConfirmation(Friction.TypedConfirmation.Expected.OBJECT_NAME, "web", true), zero.friction)
+        assertEquals(Friction.ConfirmSheet(holdToConfirm = true), one.friction)
     }
 
     @Test
@@ -163,8 +180,7 @@ class GuardPermitTest {
     private val guard = ActionGuard(window, fakeSha256, time)
     private val scale = ActionRequest(ActionVerb.SCALE, GroupKind("apps", "Deployment"), "shop", listOf("api"), replicas = 3)
     private val deleteDeployment = ActionRequest(ActionVerb.DELETE, GroupKind("apps", "Deployment"), "shop", listOf("api"))
-    private val deletePod =
-        ActionRequest(ActionVerb.DELETE, GroupKind.POD, "shop", listOf("api-1"), ownedByController = true, hasFinalizers = false)
+    private val deletePod = readDelete(GroupKind.POD, "shop", "api-1", controller = GroupKind.REPLICA_SET)
     private val apply = ActionRequest(ActionVerb.APPLY, GroupKind("", "ConfigMap"), "shop", listOf("cfg"), body = """{"data":{"a":"1"}}""")
 
     private suspend fun permit(request: ActionRequest, cluster: ClusterProfile, confirmation: Confirmation): GuardPermit =
@@ -274,11 +290,11 @@ class GuardPermitTest {
 
     @Test
     fun theRiskIsCheckedAgainAtSendTime() = runTest {
-        // Between confirmation and send, the pod lost its owner, so the delete is no longer self-healing.
+        // The facts a delete's tier rests on are part of what the permit binds: other facts are another request.
         val permit = permit(deletePod, labCluster, Confirmation.Sheet(held = false))
         time += 5.seconds
-        val orphan = deletePod.copy(ownedByController = false)
-        assertEquals(Redemption.Refused(Redemption.Reason.RISK_CHANGED), guard.redeem(permit, orphan, labCluster))
+        val orphan = readDelete(GroupKind.POD, "shop", "api-1", controller = null)
+        assertEquals(Redemption.Refused(Redemption.Reason.MISMATCH), guard.redeem(permit, orphan, labCluster))
 
         // The cluster became production with an open policy: friction rose, so the confirmation no longer counts.
         val scalePermit = permit(scale, labCluster, Confirmation.Implicit)

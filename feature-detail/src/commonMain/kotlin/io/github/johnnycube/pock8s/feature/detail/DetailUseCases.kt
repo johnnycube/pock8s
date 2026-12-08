@@ -12,6 +12,7 @@ import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveEvents
 import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveKinds
 import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveObject
 import io.github.johnnycube.pock8s.navigation.Navigator
+import io.github.johnnycube.pock8s.ui.action.ActionSteps
 import io.github.johnnycube.pock8s.ui.time.ageTicker
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -36,6 +37,8 @@ class DetailUseCases(
     val checkAccess: CheckAccess,
     val observeAccessChanges: ObserveAccessChanges,
     val describeField: DescribeField,
+    /** The standard actions of the detail (spec, "The standard actions"). */
+    val standardActions: ActionSteps,
 ) {
     fun viewModel(
         args: DetailArgs,
@@ -48,6 +51,6 @@ class DetailUseCases(
         scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
     ): DetailViewModel = DetailViewModel(
         args, observeObject, observeEvents, getObjectYaml, observeKinds, resolveDrill, switchNamespace, requestLocalNetworkAccess,
-        describeField, navigator, access, observeAccessChanges(args.cluster), savedState, clock, ages, computation, scope,
+        describeField, navigator, standardActions, access, observeAccessChanges(args.cluster), savedState, clock, ages, computation, scope,
     )
 }

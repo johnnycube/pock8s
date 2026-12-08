@@ -18,10 +18,10 @@ import io.github.johnnycube.pock8s.domain.model.ResourceType
  * log of a workload, the evictions of a drain) the query says so ([AccessQuery.anyName]) and a grant by name answers
  * unknown instead of denied.
  *
- * Only the entries the app sends today are verified against a server (list, get, logs, and the patches and deletes
- * the three-role comparison asks about) and exec ([shell], both verbs, as kube-kmp measured them). To verify when their
- * actions are built: PORT_FORWARD with M5-4 (over WebSocket the server asks for `get`, newer servers for `create` as
- * well), DRAIN with M4-2 (it also patches the node to cordon it).
+ * Verified against a server: list, get, logs, the patches, deletes and creates of the standard actions (M4-2; a run
+ * now creates a Job from a CronJob, so it asks for `create jobs`), and exec ([shell], both verbs, as kube-kmp measured
+ * them). To verify when their actions are built: PORT_FORWARD with M5-4 (over WebSocket the server asks for `get`,
+ * newer servers for `create` as well), DRAIN with its backlog step (it also patches the node to cordon it).
  */
 object ActionPermissions {
     /**
@@ -47,6 +47,11 @@ object ActionPermissions {
             ActionVerb.DRAIN -> AccessQuery("create", GroupKind.CORE_GROUP, "pods", subresource = "eviction", anyName = true)
             ActionVerb.SCALE -> onObject(AccessQuery("patch", type.group, type.plural, subresource = "scale"))
             ActionVerb.RESTART,
+            ActionVerb.PAUSE_ROLLOUT,
+            ActionVerb.RESUME_ROLLOUT,
+            ActionVerb.UNDO_ROLLOUT,
+            ActionVerb.LABEL,
+            ActionVerb.ANNOTATE,
             ActionVerb.CORDON,
             ActionVerb.UNCORDON,
             ActionVerb.SUSPEND,
@@ -56,6 +61,8 @@ object ActionPermissions {
             ActionVerb.PATCH,
             -> onObject(AccessQuery("patch", type.group, type.plural))
             ActionVerb.CREATE -> AccessQuery("create", type.group, type.plural)
+            // The Job lands in the CronJob's namespace under a name made up at send time: create on the kind, not a name.
+            ActionVerb.RUN_NOW -> AccessQuery("create", GroupKind.JOB.group, "jobs")
             ActionVerb.DELETE -> onObject(AccessQuery("delete", type.group, type.plural))
         }
     }

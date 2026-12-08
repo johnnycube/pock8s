@@ -1,13 +1,14 @@
 package io.github.johnnycube.pock8s.domain.guard
 
 import io.github.johnnycube.pock8s.domain.model.GroupKind
+import io.github.johnnycube.pock8s.domain.model.ObjectRef
 
 /** Friction scales with reversibility and blast radius, never uniformly. Declared from low to high, so tiers compare. */
 enum class RiskTier {
     /** List, describe, logs, events. */
     T0_READ,
 
-    /** Reversible and limited to one object: scale, restart, cordon, suspend, reconcile. */
+    /** Reversible and limited to one object: scale, restart, pause a rollout, cordon, suspend. */
     T1_REVERSIBLE,
 
     /**
@@ -26,11 +27,37 @@ enum class ActionVerb(val isRead: Boolean = false) {
     LOGS(isRead = true),
     EVENTS(isRead = true),
     SCALE,
+
+    /** Rollout restart of a workload: a new pod template annotation, as `kubectl rollout restart` sets. */
     RESTART,
+
+    /** `kubectl rollout pause` of a Deployment. */
+    PAUSE_ROLLOUT,
+
+    /** `kubectl rollout resume` of a Deployment. */
+    RESUME_ROLLOUT,
+
+    /** `kubectl rollout undo` of a Deployment to one revision. */
+    UNDO_ROLLOUT,
     CORDON,
     UNCORDON,
+
+    /** Suspend a CronJob. */
     SUSPEND,
+
+    /** Resume a suspended CronJob. */
     RESUME,
+
+    /** A Job created now from a CronJob's template, as `kubectl create job --from=cronjob/…`. */
+    RUN_NOW,
+
+    /** Labels set or removed with a merge patch of `metadata.labels`. */
+    LABEL,
+
+    /** Annotations set or removed with a merge patch of `metadata.annotations`. */
+    ANNOTATE,
+
+    /** A descriptor pack's reconcile. No row of the reviewed table names it, so the guard refuses it (spec, "The standard actions"). */
     RECONCILE,
     EXEC,
     PORT_FORWARD,
@@ -65,16 +92,6 @@ data class ActionRequest(
     val patchType: PatchType? = null,
     /** The exact request body that will be sent. */
     val body: String? = null,
-    /**
-     * True when a controller owns every object and will recreate it. Null when nobody looked: the classifier then
-     * assumes no owner, the riskier answer, until the standard actions (M4-2) read it from the live object.
-     */
-    val ownedByController: Boolean? = null,
-    /**
-     * True when any object has finalizers. Deleting such an object can hang or cascade into external systems. Null when
-     * nobody looked: the classifier then assumes finalizers, the riskier answer.
-     */
-    val hasFinalizers: Boolean? = null,
     /** Target replica count of a scale. The guard checks it against the body, which is what the server gets. */
     val replicas: Int? = null,
     /**
@@ -82,6 +99,12 @@ data class ActionRequest(
      * engine after it looked at the rendered patch. It can raise the tier, never lower it.
      */
     val minimumTier: RiskTier = RiskTier.T0_READ,
+    /**
+     * What a standard action changes, in place of a body: the gateway writes the request from it, and the permit binds it.
+     * Only the verbs of a row in [StandardActions] take one, and those take nothing else (no body, patch type or
+     * subresource), so what the tier was decided for is exactly what goes out.
+     */
+    val change: StandardChange? = null,
 ) {
     val namespaced: Boolean get() = namespace != null
 
@@ -89,8 +112,8 @@ data class ActionRequest(
 
     override fun toString(): String =
         "ActionRequest(verb=$verb, target=$target, namespace=$namespace, names=$names, subresource=$subresource, " +
-            "patchType=$patchType, body=${if (body == null) "none" else "${body.length} chars"}, ownedByController=$ownedByController, " +
-            "hasFinalizers=$hasFinalizers, replicas=$replicas, minimumTier=$minimumTier)"
+            "patchType=$patchType, body=${if (body == null) "none" else "${body.length} chars"}, " +
+            "replicas=$replicas, minimumTier=$minimumTier, change=${change?.kindName()})"
 }
 
 object RiskClassifier {
@@ -122,8 +145,24 @@ object RiskClassifier {
     )
 
     /**
+     * The controllers that recreate a pod they own as it was: the delete of such a pod is a restart of one replica. A pod
+     * of any other controller (a Job, a KubeVirt VM, a Spark driver, a database operator) may be the only one of its kind,
+     * or come back as something else, so its delete is wide, like any other (M4-2 review M1). Node-owned mirror pods are
+     * left out: deleting one does nothing, and it is no reason for less friction.
+     */
+    val podReplacingControllers: Set<GroupKind> = setOf(GroupKind.REPLICA_SET, GroupKind.STATEFUL_SET, GroupKind.DAEMON_SET)
+
+    /**
+     * Kinds whose `scale` subresource is the count of identical pods and nothing else. A custom kind's scale can mean
+     * anything its operator makes of it (the instances of a database cluster, a ring's members), so a scale of one is
+     * at least T2, like a patch of it (M4-2 review M5).
+     */
+    private val knownScaleKinds = setOf(GroupKind.DEPLOYMENT, GroupKind.STATEFUL_SET, GroupKind.REPLICA_SET)
+
+    /**
      * [production] matters for a scale, which can take a production service down: to zero, or to a count the request does
-     * not name, and for an exec, which is the highest tier there. [execCountsAsWrite] is the cluster's choice for exec and port-forward (spec, "Production guard rails"):
+     * not name, which then asks for the typed name as a wide delete does (M4-2 review L3), and for an exec, which is the
+     * highest tier there. [execCountsAsWrite] is the cluster's choice for exec and port-forward (spec, "Production guard rails"):
      * when the user turned it off, they are reads there, without window and confirmation.
      */
     fun classify(request: ActionRequest, production: Boolean, execCountsAsWrite: Boolean = true): RiskTier =
@@ -133,8 +172,8 @@ object RiskClassifier {
         ActionVerb.LIST, ActionVerb.GET, ActionVerb.LOGS, ActionVerb.EVENTS -> RiskTier.T0_READ
 
         ActionVerb.SCALE -> when {
-            request.isBulk -> RiskTier.T2_DESTRUCTIVE_SMALL
-            production && (request.replicas == null || request.replicas == 0) -> RiskTier.T2_DESTRUCTIVE_SMALL
+            production && (request.replicas == null || request.replicas == 0) -> RiskTier.T3_DESTRUCTIVE_WIDE
+            request.isBulk || request.target !in knownScaleKinds -> RiskTier.T2_DESTRUCTIVE_SMALL
             else -> RiskTier.T1_REVERSIBLE
         }
 
@@ -154,13 +193,22 @@ object RiskClassifier {
             else -> RiskTier.T1_REVERSIBLE
         }
 
-        ActionVerb.RESTART, ActionVerb.CORDON, ActionVerb.UNCORDON,
-        ActionVerb.SUSPEND, ActionVerb.RESUME, ActionVerb.RECONCILE,
+        // Below a patch only as a row of the reviewed table has it; the guard refuses any other shape of these verbs.
+        ActionVerb.RESTART, ActionVerb.PAUSE_ROLLOUT, ActionVerb.RESUME_ROLLOUT,
+        ActionVerb.CORDON, ActionVerb.UNCORDON, ActionVerb.SUSPEND, ActionVerb.RESUME,
         -> if (request.isBulk) RiskTier.T2_DESTRUCTIVE_SMALL else RiskTier.T1_REVERSIBLE
 
+        // An undo replaces the running pod template; a manual job may send mail, migrate or bill, and cannot be undone.
+        ActionVerb.UNDO_ROLLOUT, ActionVerb.RUN_NOW -> if (request.isBulk) RiskTier.T3_DESTRUCTIVE_WIDE else RiskTier.T2_DESTRUCTIVE_SMALL
+
+        // No reviewed row: a reconcile is a patch of a custom kind, and that is wide (M4-4 security review).
+        ActionVerb.RECONCILE -> RiskTier.T3_DESTRUCTIVE_WIDE
+
         // A patch can be patched back, but nothing tells what it set before: a removed field, a changed image, a status
-        // that fights the controller. So never less than T2, and T3 on a kind nobody looked at.
-        ActionVerb.PATCH -> if (request.target in knownPatchKinds) RiskTier.T2_DESTRUCTIVE_SMALL else RiskTier.T3_DESTRUCTIVE_WIDE
+        // that fights the controller. So never less than T2, and T3 on a kind nobody looked at. A label or annotation is
+        // a patch too: a controller may act on one (an annotation is how Flux is told to reconcile).
+        ActionVerb.PATCH, ActionVerb.LABEL, ActionVerb.ANNOTATE ->
+            if (request.target in knownPatchKinds) RiskTier.T2_DESTRUCTIVE_SMALL else RiskTier.T3_DESTRUCTIVE_WIDE
 
         ActionVerb.CREATE, ActionVerb.APPLY ->
             if (!request.namespaced || request.isBulk) RiskTier.T3_DESTRUCTIVE_WIDE else RiskTier.T2_DESTRUCTIVE_SMALL
@@ -170,10 +218,17 @@ object RiskClassifier {
         ActionVerb.DELETE -> deleteTier(request)
     }
 
+    /**
+     * Small only with the facts `PrepareAction` read from the object ([StandardChange.Delete], which nothing outside the
+     * domain can make or change): one object, no finalizers, and a Job, an Event, or a pod that a ReplicaSet, a
+     * StatefulSet or a DaemonSet controls. A delete without them (a descriptor's, a screen's own) is wide.
+     */
     private fun deleteTier(request: ActionRequest): RiskTier {
-        if (request.names.size != 1 || request.hasFinalizers != false) return RiskTier.T3_DESTRUCTIVE_WIDE
+        val read = request.change as? StandardChange.Delete ?: return RiskTier.T3_DESTRUCTIVE_WIDE
+        if (request.names.size != 1 || read.hasFinalizers) return RiskTier.T3_DESTRUCTIVE_WIDE
+        if (read.target != ObjectRef(request.target, request.namespace, request.names.single())) return RiskTier.T3_DESTRUCTIVE_WIDE
         val small = when (request.target) {
-            GroupKind.POD -> request.ownedByController == true
+            GroupKind.POD -> read.controller in podReplacingControllers
             in smallDeletes -> true
             else -> false
         }

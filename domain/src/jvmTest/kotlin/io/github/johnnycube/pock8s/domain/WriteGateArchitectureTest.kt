@@ -100,6 +100,103 @@ class WriteGateArchitectureTest {
         functions.forEach { parameters -> assertTrue("WriteTicket" in parameters, "ExecPort function without a ticket: ($parameters)") }
     }
 
+    /**
+     * The reviewed table of the standard actions is the only way to a tier below a plain patch (spec, "The standard
+     * actions"). Its rows are made in one file, where a review sees all of them; `Row`'s constructor is internal, so no
+     * other module can make one at all.
+     */
+    @Test
+    fun onlyTheReviewedTableMakesRows() {
+        assertEquals(setOf("guard/StandardActions.kt"), filesMatching(mints("Row")))
+    }
+
+    /**
+     * A standard change carries a delete's uid, an undo's ReplicaSet and the like, read from the live object by
+     * `PrepareAction`. No main code of any module makes one but that use case and the table's own rows, so a screen cannot
+     * hand the gate a change it made up, for example a delete without the uid it read.
+     */
+    @Test
+    fun onlyPrepareActionMakesStandardChanges() {
+        val repository = module.canonicalFile.parentFile
+        val makers = kotlinFilesOutsideTests(repository)
+            .filter { CHANGE_MADE.containsMatchIn(code(it.readText())) }
+            .map { it.relativeTo(repository).invariantSeparatorsPath }
+            .toSet()
+        val domain = "domain/src/commonMain/kotlin/io/github/johnnycube/pock8s/domain"
+        // The test fixtures make one of each for the tests that walk every verb; `domain-testing` never ships.
+        val fixtures = "domain-testing/src/commonMain/kotlin/io/github/johnnycube/pock8s/domain/testing/StandardFixtures.kt"
+        assertEquals(setOf("$domain/guard/StandardActions.kt", "$domain/usecase/write/PrepareAction.kt", fixtures), makers)
+    }
+
+    /**
+     * A request's change is set in `domain` only (M4-2 review M2): no main code outside it passes `change =` to a request
+     * or to its `copy`, so a screen or an adapter cannot attach, swap or drop a change the domain built. A delete's facts
+     * cannot be made or copied outside `domain` at all ([io.github.johnnycube.pock8s.domain.guard.StandardChange.Delete]
+     * has an internal constructor and `copy`); dropping the change only makes a request wider.
+     */
+    @Test
+    fun noCodeOutsideTheDomainSetsARequestsChange() {
+        val repository = module.canonicalFile.parentFile
+        val setters = kotlinFilesOutsideTests(repository)
+            .filter { it.relativeTo(repository).invariantSeparatorsPath.substringBefore('/') != "domain" }
+            .filter { CHANGE_SET.containsMatchIn(code(it.readText())) }
+            .map { it.relativeTo(repository).invariantSeparatorsPath }
+            .toSet()
+        // The test fixtures build one request per row for the domain's own tests; `domain-testing` never ships.
+        assertEquals(setOf("domain-testing/src/commonMain/kotlin/io/github/johnnycube/pock8s/domain/testing/StandardFixtures.kt"), setters)
+    }
+
+    /**
+     * Descriptor data never reaches the reviewed table (M4-4 security review): the descriptor engine sends a patch, a scale,
+     * a create or a delete, never a verb of the table, and names neither the table nor a standard change. A pack's action
+     * below T3 needs a row in `domain`, reviewed with its contract test (M6-2).
+     */
+    @Test
+    fun descriptorDataNeverReachesTheReviewedTable() {
+        val repository = module.canonicalFile.parentFile
+        val descriptors = kotlinFilesOutsideTests(repository)
+            .filter { it.relativeTo(repository).invariantSeparatorsPath.startsWith("descriptors/") }
+        assertTrue(descriptors.isNotEmpty(), "the descriptor engine's sources are there")
+        val offenders = descriptors
+            .flatMap { file -> DESCRIPTOR_ESCAPES.findAll(code(file.readText())).map { "${file.name}: ${it.value}" } }
+            .toList()
+        assertEquals(emptyList(), offenders)
+    }
+
+    @Test
+    fun theStandardActionScansSeeEveryShape() {
+        val shapes = listOf<Pair<Regex, String>>(
+            mints("Row") to "val r = Row(ActionVerb.PATCH, null) { true }",
+            mints("Row") to "val r = StandardActions.`Row`(ActionVerb.PATCH, null) { true }",
+            CHANGE_MADE to "val c = StandardChange.Delete(Propagation.ORPHAN, null)",
+            CHANGE_MADE to "val c = StandardChange.`Restart`(\"now\")",
+            CHANGE_MADE to "val c = \"\${StandardChange.Unschedulable(true)}\"",
+            CHANGE_MADE to "val make = StandardChange::RunJob",
+            CHANGE_MADE to "import io.github.johnnycube.pock8s.domain.guard.StandardChange.Delete",
+            CHANGE_MADE to "import io.github.johnnycube.pock8s.domain.guard.StandardChange as Change",
+            DESCRIPTOR_ESCAPES to "val v = ActionVerb.CORDON",
+            DESCRIPTOR_ESCAPES to "val v = ActionVerb.`RECONCILE`",
+            DESCRIPTOR_ESCAPES to "val v = ActionVerb.valueOf(call.id)",
+            DESCRIPTOR_ESCAPES to "val v = ActionVerb.entries.first { it.name == id }",
+            DESCRIPTOR_ESCAPES to "val r = request.copy(change = change)",
+            DESCRIPTOR_ESCAPES to "import io.github.johnnycube.pock8s.domain.guard.StandardActions",
+            // The review's breach files (M4-2 review M2): a screen that drops, swaps or makes up a change.
+            CHANGE_SET to "is StandardChange.Delete -> request.copy(change = change.copy(uid = null))",
+            CHANGE_SET to "request.copy(change = null, minimumTier = RiskTier.T0_READ)",
+            CHANGE_SET to "ActionRequest(ActionVerb.DELETE, GroupKind.POD, namespace, listOf(name), change = taken)",
+            CHANGE_SET to "ActionRequest(verb, kind, ns, names,\n    change=c)",
+        )
+        shapes.forEach { (rule, shape) -> assertTrue(rule.containsMatchIn(code(shape)), "not seen by $rule: $shape") }
+        // What the code does today: a branch tests a type, the engine sends its four verbs, other rows are other types.
+        val today = mapOf(
+            CHANGE_MADE to listOf("is StandardChange.Restart -> a", "val c: StandardChange? = null"),
+            CHANGE_SET to listOf("val change = request.change", "if (change == null) a", "it.copy(step = step)"),
+            DESCRIPTOR_ESCAPES to listOf("ActionVerb.PATCH", "ActionVerb.SCALE else ActionVerb.DELETE", "minimumTier = floor"),
+            mints("Row") to listOf("ResourceRow(a)", "Row2(a)", "val r: Row = rows.first()"),
+        )
+        for ((rule, texts) in today) texts.forEach { assertTrue(!rule.containsMatchIn(code(it)), "$rule: $it") }
+    }
+
     /** An alias would rename a ticket, a permit or the port, and the rules above match names. The domain has none. */
     @Test
     fun theDomainRenamesNothing() {
@@ -504,6 +601,20 @@ class WriteGateArchitectureTest {
                 """|\bK?Class\s*<|:\s*K?Class\b|\bjavaClass\b|\.\s*kotlin\b|\.java\s*\.\s*newInstance\b""" +
                 """|\b(isAccessible|setAccessible|trySetAccessible)\b|\bjava\.lang\.(reflect|invoke)\b|\bMethodHandles?\b""" +
                 """|\bkotlin\.reflect\b|\bsun\.misc\b|\bUnsafe\b|\bServiceLoader\b""",
+        )
+
+        /** A standard change made: a constructor call or reference, or an import that could rename one. */
+        val CHANGE_MADE = Regex(
+            """\bStandardChange\s*\.\s*\w+\s*\(|\bStandardChange\s*::\s*\w+""" +
+                """|import\s+[\w.]*\.StandardChange\.|import\s+[\w.]*\bStandardChange\s+as\s""",
+        )
+
+        /** A change passed by name to a constructor or a `copy`; a local `val change =` and a comparison do not count. */
+        val CHANGE_SET = Regex("""(?<!val )(?<!var )\bchange\s*=(?!=)""")
+
+        /** What the descriptor engine may not name: a verb outside its four, the verbs by name, a change, the table. */
+        val DESCRIPTOR_ESCAPES = Regex(
+            """\bActionVerb\s*\.\s*(?!(PATCH|CREATE|DELETE|SCALE)\b)\w+|\bStandardChange\b|\bStandardActions\b|\bchange\s*=""",
         )
 
         val ALIAS = Regex("""^\s*import\s+\S+\s+as\s|\btypealias\s""", RegexOption.MULTILINE)

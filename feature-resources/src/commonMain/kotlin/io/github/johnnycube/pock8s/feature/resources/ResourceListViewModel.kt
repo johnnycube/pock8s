@@ -2,7 +2,10 @@ package io.github.johnnycube.pock8s.feature.resources
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import io.github.johnnycube.pock8s.domain.action.OfferedActions
+import io.github.johnnycube.pock8s.domain.action.StandardAction
 import io.github.johnnycube.pock8s.domain.drill.DrillRules
+import io.github.johnnycube.pock8s.domain.guard.ActionVerb
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.DetailTab
 import io.github.johnnycube.pock8s.domain.model.FailureResolution
@@ -18,6 +21,7 @@ import io.github.johnnycube.pock8s.domain.model.ListState
 import io.github.johnnycube.pock8s.domain.model.LogTarget
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.model.NavTarget
+import io.github.johnnycube.pock8s.domain.model.ObjectState
 import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.model.ResourceTable
 import io.github.johnnycube.pock8s.domain.model.RowView
@@ -42,6 +46,8 @@ import io.github.johnnycube.pock8s.navigation.DrillStack
 import io.github.johnnycube.pock8s.navigation.FailurePrompt
 import io.github.johnnycube.pock8s.navigation.Navigator
 import io.github.johnnycube.pock8s.navigation.Route
+import io.github.johnnycube.pock8s.ui.action.ActionFlow
+import io.github.johnnycube.pock8s.ui.action.ActionSteps
 import io.github.johnnycube.pock8s.ui.time.ageTicker
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -116,6 +122,7 @@ class ResourceListViewModel(
     private val switchNamespace: SwitchNamespace,
     private val requestLocalNetworkAccess: RequestLocalNetworkAccess,
     private val navigator: Navigator,
+    private val actionSteps: ActionSteps,
     private val access: ActionAccess = ActionAccess.Unknown,
     clock: Clock = Clock.System,
     ages: Flow<Instant> = ageTicker(clock),
@@ -138,6 +145,11 @@ class ResourceListViewModel(
     private val retries = MutableStateFlow(0)
     private val prompt = FailurePrompt(navigator)
     private val ui = MutableStateFlow(Ui())
+
+    /** The standard actions started from the sheet; Check after an unknown outcome opens the object's detail. */
+    private val actionFlow = ActionFlow(args.cluster, actionSteps, viewModelScope, onCheck = { ref ->
+        navigator.drill(Route.from(NavTarget.Detail(args.cluster, ref, DetailTab.OVERVIEW)))
+    })
     private val table = MutableStateFlow<ResourceTable?>(null)
     private var heldKeys: List<String> = emptyList()
 
@@ -167,10 +179,11 @@ class ResourceListViewModel(
         build(list, prefs, text, held)
     }.flowOn(computation).onEach { follow(it.phase) }
 
-    val state: StateFlow<ResourceListState> = combine(core, ui, ages) { core, ui, now ->
+    val state: StateFlow<ResourceListState> = combine(core, ui, ages, actionFlow.state) { core, ui, now, action ->
         core.copy(
             now = now,
             sheet = ui.sheet,
+            action = action,
             message = ui.message,
             filter = core.filter.copy(draft = ui.draft ?: core.filter.draft, selectorProblem = ui.problem),
         )
@@ -215,6 +228,15 @@ class ResourceListViewModel(
                     ReadAction.EVENTS -> openDetail(intent.key, DetailTab.EVENTS)
                 }
             }
+            is ListIntent.Act -> {
+                val row = state.value.rows.firstOrNull { it.key == intent.key }
+                // Only what the sheet offers enabled: not while the access review is pending, not what it denies (L6).
+                val sheet = ui.value.sheet
+                val enabled = sheet?.row?.key == intent.key && sheet.writes.any { it.action == intent.action && it.enabled }
+                ui.update { it.copy(sheet = null) }
+                if (enabled) row?.let { actionFlow.start(it.ref, intent.action) }
+            }
+            is ListIntent.Action -> actionFlow.onEvent(intent.event)
             ListIntent.NameCopied -> ui.update { it.copy(sheet = null, message = ListMessage.NameCopied) }
             is ListIntent.HoldOrder -> hold.value = intent.held
             ListIntent.Retry -> retries.update { it + 1 }
@@ -371,17 +393,20 @@ class ResourceListViewModel(
         val shown = table.value ?: return
         val row = state.value.rows.firstOrNull { it.key == key } ?: return
         // The questions name the object: a permission granted by `resourceNames` holds for it alone.
-        val writes = WriteActions.of(shown.type, row.ref.name)
+        val offered = OfferedActions.of(shown.type, row.ref.name)
+        val edit = ActionPermissions.of(ActionVerb.PATCH, shown.type, row.ref.name)
         val logs = LogTarget.of(row.ref)?.let { LogsActionModel() }
+        // What the object read says is offered; both answers update the sheet, in either order.
+        var read: Set<StandardAction>? = null
         ui.update {
             it.copy(
                 sheet = ActionSheetModel(
                     row,
                     args.clusterLabel,
                     state.value.drills,
-                    writes.map { (verb, _) -> WriteActionModel(verb) },
+                    writeModels(offered.map { action -> WriteActionModel(action.action, checked = false) }, WriteActionModel(null)),
                     logs = logs,
-                    checking = writes.isNotEmpty() || logs != null,
+                    checking = true,
                 ),
             )
         }
@@ -389,19 +414,35 @@ class ResourceListViewModel(
             // At once, not one after another: on a cluster whose rules review is incomplete each is a review of its own.
             suspend fun missing(query: AccessQuery) = (access.check(row.ref.namespace, query) as? AccessAnswer.Denied)?.missing
             val (answered, logsAnswer) = coroutineScope {
-                val writeAnswers = writes.map { (verb, query) -> async { WriteActionModel(verb, missing(query)) } }
+                val answers = offered.map { action -> async { WriteActionModel(action.action, missing(action.permission)) } }
+                val editAnswer = async { WriteActionModel(null, missing(edit)) }
                 val logAnswer = logs?.let { async { LogsActionModel(missing(ActionPermissions.logs(row.ref))) } }
-                writeAnswers.awaitAll() to logAnswer?.await()
+                writeModels(answers.awaitAll(), editAnswer.await()) to logAnswer?.await()
             }
-            ui.update { current ->
-                if (current.sheet?.row?.key == key) {
-                    current.copy(sheet = current.sheet.copy(writes = answered, logs = logsAnswer, checking = false))
-                } else {
-                    current
-                }
+            updateSheet(key) { it.copy(writes = answered.offeredNow(read), logs = logsAnswer, checking = false) }
+        }
+        // A node, a deployment or a CronJob is read, so the sheet offers cordon or uncordon, not both. Until the object
+        // is in, both are listed; the action reads it again before it plans, so a stale choice is refused there.
+        if (row.ref.kind in TOGGLED) {
+            viewModelScope.launch {
+                val detail = (actionSteps.read(args.cluster, row.ref) as? ObjectState.Ready)?.detail ?: return@launch
+                read = OfferedActions.of(shown.type, row.ref.name, detail).map { it.action }.toSet()
+                updateSheet(key) { sheet -> sheet.copy(writes = sheet.writes.offeredNow(read)) }
             }
         }
     }
+
+    private fun List<WriteActionModel>.offeredNow(offered: Set<StandardAction>?): List<WriteActionModel> =
+        if (offered == null) this else filter { it.action == null || it.action in offered }
+
+    private fun updateSheet(key: String, change: (ActionSheetModel) -> ActionSheetModel) = ui.update { current ->
+        val sheet = current.sheet
+        if (sheet?.row?.key == key) current.copy(sheet = change(sheet)) else current
+    }
+
+    /** The standard actions in the domain's order, with the YAML edit before delete, which comes last. */
+    private fun writeModels(standard: List<WriteActionModel>, edit: WriteActionModel): List<WriteActionModel> =
+        standard.filter { it.action != StandardAction.DELETE } + edit + standard.filter { it.action == StandardAction.DELETE }
 
     /**
      * Cluster and kind of this list. A namespace switch replaces the list's route and this ViewModel; the new list keeps
@@ -412,6 +453,9 @@ class ResourceListViewModel(
     private companion object {
         /** Keeps the watch through a rotation or a short trip to another app. */
         const val STOP_TIMEOUT_MILLIS = 5_000L
+
+        /** Kinds whose actions depend on a field of the object: pause or resume, cordon or uncordon, suspend or resume. */
+        val TOGGLED = setOf(GroupKind.DEPLOYMENT, GroupKind.NODE, GroupKind.CRON_JOB)
     }
 }
 

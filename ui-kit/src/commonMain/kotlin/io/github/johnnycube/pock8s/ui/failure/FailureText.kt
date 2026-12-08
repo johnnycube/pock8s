@@ -7,6 +7,7 @@ import io.github.johnnycube.pock8s.ui.access.permissionText
 import io.github.johnnycube.pock8s.ui.resources.Res
 import io.github.johnnycube.pock8s.ui.resources.failure_auth_cancelled
 import io.github.johnnycube.pock8s.ui.resources.failure_ca_changed
+import io.github.johnnycube.pock8s.ui.resources.failure_changed
 import io.github.johnnycube.pock8s.ui.resources.failure_consent
 import io.github.johnnycube.pock8s.ui.resources.failure_credential_unsupported
 import io.github.johnnycube.pock8s.ui.resources.failure_forbidden
@@ -52,6 +53,7 @@ fun failureText(failure: KubeFailure): String = when (failure) {
     is KubeFailure.UnknownCluster -> stringResource(Res.string.failure_unknown_cluster)
     is KubeFailure.UnknownKind -> stringResource(Res.string.failure_unknown_kind, failure.input)
     KubeFailure.SessionClosed -> stringResource(Res.string.failure_session_closed)
+    is KubeFailure.Changed -> stringResource(Res.string.failure_changed, failure.ref.label)
     is KubeFailure.AmbiguousKind, is KubeFailure.PolicyViolation, is KubeFailure.InvalidName, is KubeFailure.InvalidKubeconfig,
     is KubeFailure.Unexpected,
     -> stringResource(Res.string.failure_unexpected, failure.toString())

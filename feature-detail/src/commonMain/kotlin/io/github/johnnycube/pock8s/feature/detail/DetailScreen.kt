@@ -1,5 +1,6 @@
 package io.github.johnnycube.pock8s.feature.detail
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -71,6 +72,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import io.github.johnnycube.pock8s.domain.action.StandardAction
 import io.github.johnnycube.pock8s.domain.model.DetailTab
 import io.github.johnnycube.pock8s.domain.model.EventType
 import io.github.johnnycube.pock8s.domain.model.FieldPath
@@ -80,9 +82,9 @@ import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.SecretMasking
 import io.github.johnnycube.pock8s.domain.status.HealthState
 import io.github.johnnycube.pock8s.feature.detail.generated.Res
+import io.github.johnnycube.pock8s.feature.detail.generated.action_checking
 import io.github.johnnycube.pock8s.feature.detail.generated.action_containers
 import io.github.johnnycube.pock8s.feature.detail.generated.action_copy_name
-import io.github.johnnycube.pock8s.feature.detail.generated.action_delete
 import io.github.johnnycube.pock8s.feature.detail.generated.action_edit
 import io.github.johnnycube.pock8s.feature.detail.generated.action_jobs
 import io.github.johnnycube.pock8s.feature.detail.generated.action_logs
@@ -91,8 +93,6 @@ import io.github.johnnycube.pock8s.feature.detail.generated.action_missing_permi
 import io.github.johnnycube.pock8s.feature.detail.generated.action_namespace
 import io.github.johnnycube.pock8s.feature.detail.generated.action_not_in_release
 import io.github.johnnycube.pock8s.feature.detail.generated.action_pods
-import io.github.johnnycube.pock8s.feature.detail.generated.action_restart
-import io.github.johnnycube.pock8s.feature.detail.generated.action_scale
 import io.github.johnnycube.pock8s.feature.detail.generated.back
 import io.github.johnnycube.pock8s.feature.detail.generated.branch_list
 import io.github.johnnycube.pock8s.feature.detail.generated.branch_map
@@ -159,6 +159,8 @@ import io.github.johnnycube.pock8s.feature.detail.yaml.rememberYamlViewerState
 import io.github.johnnycube.pock8s.ui.access.CommandText
 import io.github.johnnycube.pock8s.ui.access.CopyCheckLabel
 import io.github.johnnycube.pock8s.ui.access.missingPermissionText
+import io.github.johnnycube.pock8s.ui.action.ActionFlowHost
+import io.github.johnnycube.pock8s.ui.action.standardActionTitle
 import io.github.johnnycube.pock8s.ui.activity.ActivityBar
 import io.github.johnnycube.pock8s.ui.activity.ButtonProgress
 import io.github.johnnycube.pock8s.ui.activity.keptWhileBusy
@@ -182,10 +184,10 @@ import io.github.johnnycube.pock8s.ui.text.UntrustedText
 import io.github.johnnycube.pock8s.ui.text.WholeUntrustedText
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import io.github.johnnycube.pock8s.ui.time.formatAge
+import kotlin.time.Instant
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
-import kotlin.time.Instant
 
 const val DETAIL_TAG = "detail"
 internal const val OVERVIEW_TAG = "detail-overview"
@@ -263,6 +265,7 @@ fun DetailScreen(
             }
         }
         state.field?.let { FieldDescriptionSheet(it, state.ref, onIntent) }
+        ActionFlowHost(state.action, LocalLayoutClass.current, onEvent = { onIntent(DetailIntent.Action(it)) })
     }
 }
 
@@ -812,8 +815,8 @@ private fun TreeRow(line: TreeLine, collapsed: Boolean, toggle: (String) -> Unit
 }
 
 /**
- * The detail's actions: the same read actions as the list's sheet, and the write actions listed but disabled with
- * the reason (product rule: forbidden actions stay visible and disabled).
+ * The detail's actions: the same read and write actions as the list's sheet. A write the cluster denies, and the YAML
+ * edit, which is not built yet, stay visible and disabled with the reason (product rule).
  */
 @Composable
 private fun ActionsBlock(state: DetailState, onIntent: (DetailIntent) -> Unit, onCopy: (String) -> Unit) {
@@ -860,16 +863,13 @@ private fun ActionsBlock(state: DetailState, onIntent: (DetailIntent) -> Unit, o
             )
         }
         if (state.actions.writes.isNotEmpty()) {
-            val reason = stringResource(Res.string.action_not_in_release)
-            FlowRow(Modifier.testTag(WRITE_ACTIONS_TAG), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                state.actions.writes.forEach { write ->
-                    val missing = write.missing?.let { stringResource(Res.string.action_missing_permission, missingPermissionText(it)) }
-                    OutlinedButton(
-                        onClick = {},
-                        enabled = false,
-                        modifier = Modifier.semantics { stateDescription = listOfNotNull(reason, missing).joinToString(". ") },
-                    ) { Text(stringResource(write.verb.title())) }
+            val (deletes, others) = state.actions.writes.partition { it.action == StandardAction.DELETE }
+            Column(Modifier.testTag(WRITE_ACTIONS_TAG)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    others.forEach { write -> WriteButton(write, onIntent) }
                 }
+                // Delete stands apart from the others and from Edit YAML, in the colour of failure (M4-2 review L5).
+                deletes.forEach { write -> WriteButton(write, onIntent, Modifier.padding(top = 8.dp), destructive = true) }
             }
             Muted(stringResource(Res.string.writes_note))
             // Every denied action names its permission (spec, "RBAC-aware UI"); actions that lack the same one share a
@@ -877,7 +877,7 @@ private fun ActionsBlock(state: DetailState, onIntent: (DetailIntent) -> Unit, o
             state.actions.writes.filter { it.missing != null }.groupBy { it.missing }.forEach { (missing, writes) ->
                 if (missing != null) {
                     MissingPermission(
-                        actions = writes.map { stringResource(it.verb.title()) }.joinToString(", "),
+                        actions = writes.map { writeTitle(it.action) }.joinToString(", "),
                         missing = stringResource(Res.string.action_missing_permission, missingPermissionText(missing)),
                         command = missing.kubectl(),
                         onCopy = onCopy,
@@ -887,6 +887,34 @@ private fun ActionsBlock(state: DetailState, onIntent: (DetailIntent) -> Unit, o
         }
         HorizontalDivider(Modifier.padding(top = 8.dp))
     }
+}
+
+/** Material's alpha of a disabled control's outline. */
+private const val DISABLED_ALPHA = 0.38f
+
+/** A write of the detail; one it may not run stays visible, disabled, with the reason as its spoken state. */
+@Composable
+private fun WriteButton(write: WriteActionModel, onIntent: (DetailIntent) -> Unit, modifier: Modifier = Modifier, destructive: Boolean = false) {
+    val standard = write.action
+    val reason = when {
+        standard == null -> stringResource(Res.string.action_not_in_release)
+        !write.checked -> stringResource(Res.string.action_checking)
+        else -> null
+    }
+    val missing = write.missing?.let { stringResource(Res.string.action_missing_permission, missingPermissionText(it)) }
+    val denied = listOfNotNull(reason, missing).joinToString(". ")
+    val failure = Pock8sTheme.colors.status(HealthState.FAILED)
+    OutlinedButton(
+        onClick = { standard?.let { onIntent(DetailIntent.Act(it)) } },
+        enabled = write.enabled,
+        modifier = modifier.semantics { if (!write.enabled) stateDescription = denied },
+        colors = if (destructive) ButtonDefaults.outlinedButtonColors(contentColor = failure) else ButtonDefaults.outlinedButtonColors(),
+        border = if (destructive) {
+            BorderStroke(1.dp, failure.copy(alpha = if (write.enabled) 1f else DISABLED_ALPHA))
+        } else {
+            ButtonDefaults.outlinedButtonBorder(write.enabled)
+        },
+    ) { Text(writeTitle(standard)) }
 }
 
 @Composable
@@ -912,12 +940,9 @@ private fun DrillWord.title(): StringResource = when (this) {
     DrillWord.NAMESPACE -> Res.string.action_namespace
 }
 
-private fun WriteVerb.title(): StringResource = when (this) {
-    WriteVerb.RESTART -> Res.string.action_restart
-    WriteVerb.SCALE -> Res.string.action_scale
-    WriteVerb.EDIT -> Res.string.action_edit
-    WriteVerb.DELETE -> Res.string.action_delete
-}
+@Composable
+private fun writeTitle(action: StandardAction?): String =
+    if (action == null) stringResource(Res.string.action_edit) else standardActionTitle(action)
 
 /**
  * The containers of a Pod. A card opens its container's log, the last step of the drill ("container leads to logs");

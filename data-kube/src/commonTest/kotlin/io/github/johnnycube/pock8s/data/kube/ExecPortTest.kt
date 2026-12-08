@@ -70,7 +70,13 @@ class ExecPortTest {
     private class Rig(scope: TestScope, lab: ClusterConfig, wrap: (KubeClient) -> KubeClient = { it }) {
         val client = FakeKubeClient()
         private val kube = wrap(client)
-        val holder = ClientHolder { kube }
+
+        /** Runs while the adapter opens the client, after it claimed the ticket. */
+        var whileOpening: () -> Unit = {}
+        val holder = ClientHolder {
+            whileOpening()
+            kube
+        }
         val port = KubeExecPort(lab.id, holder, AuthContext.None)
         val time = scope.testScheduler.timeSource
         val window = WriteWindow(time)
@@ -253,6 +259,18 @@ class ExecPortTest {
         runCurrent()
         assertFalse(rig.client.openedExecs.single().isOpen)
         assertEquals(listOf(ActionOutcome.STARTED, ActionOutcome.SUCCEEDED), rig.log.entries.map { it.outcome })
+    }
+
+    /** M4-2 review M4: a lock while the client opens, after the claim, sends no upgrade. */
+    @Test
+    fun aLockWhileTheClientOpensSendsNoUpgrade() = runTest(timeout = 20.seconds) {
+        val rig = Rig(this, lab)
+        rig.whileOpening = { rig.window.closeAll() }
+        val result = rig.shell()
+        assertEquals(ExecProgress.Failed(ExecFailure.Kube(KubeFailure.SessionClosed)), result)
+        runCurrent()
+        assertTrue(rig.client.openedExecs.isEmpty(), "no upgrade went out")
+        assertEquals(ActionOutcome.REFUSED, rig.log.entries.last().outcome)
     }
 
     @Test

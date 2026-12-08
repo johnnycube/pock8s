@@ -9,6 +9,7 @@ import io.github.johnnycube.pock8s.domain.usecase.browse.SwitchNamespace
 import io.github.johnnycube.pock8s.domain.usecase.cluster.RequestLocalNetworkAccess
 import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveResourceList
 import io.github.johnnycube.pock8s.navigation.Navigator
+import io.github.johnnycube.pock8s.ui.action.ActionSteps
 import io.github.johnnycube.pock8s.ui.time.ageTicker
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -32,6 +33,8 @@ class ResourceListUseCases(
     val switchNamespace: SwitchNamespace,
     val requestLocalNetworkAccess: RequestLocalNetworkAccess,
     val checkAccess: CheckAccess,
+    /** The standard actions of the sheet (spec, "The standard actions"). */
+    val standardActions: ActionSteps,
 ) {
     fun viewModel(
         args: ResourceListArgs,
@@ -43,6 +46,6 @@ class ResourceListUseCases(
         scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
     ): ResourceListViewModel = ResourceListViewModel(
         args, observeResourceList, observeListPrefs, saveListPrefs, observeListTextChanges, resolveDrill, switchNamespace,
-        requestLocalNetworkAccess, navigator, access, clock, ages, computation, scope,
+        requestLocalNetworkAccess, navigator, standardActions, access, clock, ages, computation, scope,
     )
 }

@@ -25,25 +25,25 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import io.github.johnnycube.pock8s.domain.action.StandardAction
 import io.github.johnnycube.pock8s.domain.status.HealthState
 import io.github.johnnycube.pock8s.feature.resources.generated.Res
+import io.github.johnnycube.pock8s.feature.resources.generated.action_checking
 import io.github.johnnycube.pock8s.feature.resources.generated.action_copy_kubectl
 import io.github.johnnycube.pock8s.feature.resources.generated.action_copy_kubectl_unsafe
 import io.github.johnnycube.pock8s.feature.resources.generated.action_copy_name
-import io.github.johnnycube.pock8s.feature.resources.generated.action_delete
 import io.github.johnnycube.pock8s.feature.resources.generated.action_edit
 import io.github.johnnycube.pock8s.feature.resources.generated.action_events
 import io.github.johnnycube.pock8s.feature.resources.generated.action_logs
 import io.github.johnnycube.pock8s.feature.resources.generated.action_missing_permission
 import io.github.johnnycube.pock8s.feature.resources.generated.action_not_in_release
-import io.github.johnnycube.pock8s.feature.resources.generated.action_restart
-import io.github.johnnycube.pock8s.feature.resources.generated.action_scale
 import io.github.johnnycube.pock8s.feature.resources.generated.action_yaml
 import io.github.johnnycube.pock8s.feature.resources.generated.details
 import io.github.johnnycube.pock8s.feature.resources.generated.logs_missing_permission
 import io.github.johnnycube.pock8s.feature.resources.generated.sheet_title
 import io.github.johnnycube.pock8s.ui.access.CopyCheckLabel
 import io.github.johnnycube.pock8s.ui.access.missingPermissionText
+import io.github.johnnycube.pock8s.ui.action.standardActionTitle
 import io.github.johnnycube.pock8s.ui.activity.ActivityBar
 import io.github.johnnycube.pock8s.ui.clipboard.rememberCopyText
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
@@ -60,7 +60,7 @@ internal const val ACTION_SHEET_TAG = "action-sheet"
 
 /**
  * The sheet of one object (research "Row interaction", action sheet): header, read verbs, copy, then the write verbs
- * disabled because v0.1 is read-only, delete last and set apart. A forbidden action stays visible and names the
+ * (spec, "The standard actions"), delete last and set apart. A forbidden action stays visible and names the
  * missing permission; nothing is hidden. Drawn inside the screen instead of a platform popup, so it is part of the
  * screen's state, its tests and its screenshots. On phones it rises from the bottom; on wider windows it is a card of
  * at most 480dp, as the spec's sheets are.
@@ -134,10 +134,11 @@ internal fun ActionSheet(sheet: ActionSheetModel, layout: LayoutClass, onIntent:
                 }
             }
             HorizontalDivider(Modifier.padding(vertical = 4.dp))
-            sheet.writes.filter { it.verb != WriteVerb.DELETE }.forEach { WriteItem(it, copy) }
-            sheet.writes.filter { it.verb == WriteVerb.DELETE }.forEach {
+            val act = { action: StandardAction -> onIntent(ListIntent.Act(key, action)) }
+            sheet.writes.filter { it.action != StandardAction.DELETE }.forEach { WriteItem(it, copy, act) }
+            sheet.writes.filter { it.action == StandardAction.DELETE }.forEach {
                 HorizontalDivider(Modifier.padding(vertical = 4.dp))
-                WriteItem(it, copy)
+                WriteItem(it, copy, act)
             }
         }
     }
@@ -206,41 +207,41 @@ private fun LogsItem(logs: LogsActionModel, copy: (String) -> Unit, onClick: () 
     }
 }
 
-private fun WriteVerb.label(): StringResource = when (this) {
-    WriteVerb.RESTART -> Res.string.action_restart
-    WriteVerb.SCALE -> Res.string.action_scale
-    WriteVerb.EDIT -> Res.string.action_edit
-    WriteVerb.DELETE -> Res.string.action_delete
-}
-
-/** A disabled write: visible, greyed, with the reason as text and as the spoken state. */
+/**
+ * A write: a standard action the cluster allows, or, visible and greyed with the reason as text and as the spoken
+ * state, one it denies or the YAML edit, which is not in this release. Delete is in the colour of failure.
+ */
 @Composable
-private fun WriteItem(action: WriteActionModel, copy: (String) -> Unit) {
-    val notInRelease = stringResource(Res.string.action_not_in_release)
+private fun WriteItem(action: WriteActionModel, copy: (String) -> Unit, onAct: (StandardAction) -> Unit) {
+    val standard = action.action
+    val label = if (standard == null) stringResource(Res.string.action_edit) else standardActionTitle(standard)
+    val notInRelease = if (standard == null) stringResource(Res.string.action_not_in_release) else null
     val missing = action.missing?.let { stringResource(Res.string.action_missing_permission, missingPermissionText(it)) }
-    val reason = listOfNotNull(notInRelease, missing).joinToString(". ")
-    val disabledColor = Pock8sTheme.colors.text.copy(alpha = 0.38f)
+    val checking = if (standard != null && !action.checked) stringResource(Res.string.action_checking) else null
+    val reason = listOfNotNull(notInRelease, checking, missing).joinToString(". ")
+    val enabled = action.enabled && standard != null
+    val alpha = if (enabled) 1f else 0.38f
     Row(
         Modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
-            .clickable(enabled = false, role = Role.Button) {}
-            .semantics(mergeDescendants = true) { stateDescription = reason }
+            .clickable(enabled = enabled, role = Role.Button) { standard?.let(onAct) }
+            .semantics(mergeDescendants = true) { if (!enabled) stateDescription = reason }
             .padding(start = 20.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Column(Modifier.weight(1f)) {
             Text(
-                stringResource(action.verb.label()),
+                label,
                 style = MaterialTheme.typography.bodyLarge,
-                color = if (action.verb == WriteVerb.DELETE) {
-                    Pock8sTheme.colors.status(HealthState.FAILED).copy(alpha = 0.5f)
+                color = if (standard == StandardAction.DELETE) {
+                    Pock8sTheme.colors.status(HealthState.FAILED).copy(alpha = if (enabled) 1f else 0.5f)
                 } else {
-                    disabledColor
+                    Pock8sTheme.colors.text.copy(alpha = alpha)
                 },
             )
-            Text(notInRelease, style = MaterialTheme.typography.bodySmall, color = Pock8sTheme.colors.textMuted)
+            notInRelease?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Pock8sTheme.colors.textMuted) }
             missing?.let {
                 WholeUntrustedText(it, style = MaterialTheme.typography.bodySmall, color = Pock8sTheme.colors.textMuted)
             }

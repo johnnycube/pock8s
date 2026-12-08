@@ -82,7 +82,10 @@ object DescriptorEngine {
         }
         val target = action.target?.groupKind ?: descriptor.match
         val callName = if (created != null) (createdMetadata?.get("name") as? JsonPrimitive)?.content else name
-        val floor = maxOf(action.risk ?: RiskTier.T0_READ, contentFloor(call, body))
+        // A descriptor's scale is never below T2: the tier of a scale comes from the reviewed kinds in `domain`, and a pack
+        // could name a Deployment (M4-2 review M5).
+        val scaleFloor = if (call.subresource == SCALE) RiskTier.T2_DESTRUCTIVE_SMALL else RiskTier.T0_READ
+        val floor = maxOf(action.risk ?: RiskTier.T0_READ, contentFloor(call, body), scaleFloor)
         val bodyText = body?.toString()
 
         val request = ActionRequest(
@@ -97,8 +100,6 @@ object DescriptorEngine {
             subresource = call.subresource,
             patchType = call.patchType,
             body = bodyText,
-            ownedByController = created == null && obj.ownedByController,
-            hasFinalizers = created == null && obj.hasFinalizers,
             replicas = if (call.subresource == SCALE) replicas(body) else null,
             minimumTier = floor,
         )

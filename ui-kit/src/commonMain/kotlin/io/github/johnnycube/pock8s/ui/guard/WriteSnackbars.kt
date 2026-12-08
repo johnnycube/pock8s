@@ -109,7 +109,13 @@ fun UndoSnackbar(message: String, onUndo: () -> Unit, modifier: Modifier = Modif
  * opens it so the user sees what happened before trying again.
  */
 @Composable
-fun UnknownOutcomeSnackbar(target: WriteTarget, onCheck: () -> Unit, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
+fun UnknownOutcomeSnackbar(
+    target: WriteTarget,
+    onCheck: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+    detail: String? = null,
+) {
     SnackbarFrame(modifier) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Pock8sIcons.Info, contentDescription = null, modifier = Modifier.size(20.dp), tint = Pock8sTheme.colors.status(HealthState.UNKNOWN))
@@ -120,6 +126,8 @@ fun UnknownOutcomeSnackbar(target: WriteTarget, onCheck: () -> Unit, onDismiss: 
             )
         }
         WriteTargetHeader(target)
+        // What the request may have made, such as a run now's Job: named, so the user looks for it before trying again.
+        detail?.let { WholeUntrustedText(it, style = MaterialTheme.typography.bodyMedium) }
         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
             TextButton(onClick = onDismiss) { Text(stringResource(Res.string.guard_unknown_dismiss)) }
             TextButton(onClick = onCheck) { Text(stringResource(Res.string.guard_unknown_check)) }

@@ -23,7 +23,17 @@
   starts behind a window and is treated as production, and a context name pock8s does not recognise is now suggested
   as Production instead of Lab; pick Lab or Development for a homelab cluster that skips TLS verification. The window lasts 10 minutes, its time left shows in the cluster chip, and it closes
   early from the same picker, when pock8s has been in the background for about a second, on every lock and on every
-  new start. There are no write actions yet; the editing and the standard actions of 0.3 will need the window.
+  new start. The standard actions need it, and so will the YAML editing of 0.3.
+- **Standard actions.** A row's actions and the object's detail now change the cluster: **Scale**, **Restart**,
+  **Pause rollout** and **Resume rollout**, **Undo rollout** to an earlier revision, **Cordon** and **Uncordon** a node,
+  **Suspend**, **Resume** and **Run now** for a CronJob, **Edit labels** and **Edit annotations** (`key=value` sets,
+  `key-` removes), and **Delete** with the choice of what happens to the objects it owns. Each one reads the object
+  first, asks before it sends, and stays disabled with the missing permission when your role may not run it. Deleting
+  a Deployment, a namespace or anything a controller does not recreate first asks the server for a dry run and then
+  for the object's name, and so does a scale to 0 on production. A pod counts as recreated only when a ReplicaSet,
+  StatefulSet or DaemonSet controls it. A delete sends only if the object is still the one pock8s read, with no new
+  finalizers, and an undo only if the deployment is not paused and the revision still belongs to it. See "Standard actions" in the guide. Drain and the YAML editor come
+  later; the command palette does not run write verbs yet.
 - **Exec and port-forward count as writes**, per cluster, in the cluster's settings. Turning it off asks for your
   fingerprint or device PIN and is recorded in the security log.
 - **Action log.** Every confirmed write and dry run will be recorded on the phone with time, cluster, identity, verb,
@@ -38,7 +48,8 @@
   it before anything else, and an open shell is bound to it, so a lock, the background or a closed window ends it.
   The architecture tests now also prove that only the exec use case reaches the exec port.
 - One gate for every write: a write reaches a cluster only with a single-use ticket from the guard, checked once
-  more when the request leaves, so a lock or a closed window in between stops it, and every delete waits five
+  more right before each request leaves, also after the reads some actions make first, so a lock or a closed window
+  in between stops it, and every delete waits five
   seconds in which it can be cancelled. The confirmation sheet, hold to confirm (timed, so animations off cannot
   shorten it, and also by holding Enter or Space), typed confirmation, dry-run preview and the delete and undo
   snackbars are ready for the screens that write. Names of the cluster on their buttons, in their titles and in what a

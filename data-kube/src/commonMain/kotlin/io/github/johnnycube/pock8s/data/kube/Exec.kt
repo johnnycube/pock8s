@@ -68,7 +68,7 @@ internal class KubeExecPort(
         // A screen that left before this point gets nothing started, and the log says failed: nothing went out.
         if (!scope.isActive) return ExecOpening.Failed(ExecFailure.Kube(KubeFailure.SessionClosed))
         val connection = KubeExecConnection(subject, auth)
-        val job = scope.launch { connection.run(client, target, spec, size, holder) }
+        val job = scope.launch { connection.run(client, target, spec, size, holder, ticket) }
         connection.job = job
         // The scope may end before the session's coroutine starts or before the server answers; the answer comes anyway.
         job.invokeOnCompletion { connection.finish(ExecEnd.Closed(ExecCloseReason.USER)) }
@@ -117,7 +117,7 @@ internal class KubeExecPort(
             finish(ExecEnd.Closed(ExecCloseReason.USER))
         }
 
-        suspend fun run(client: KubeClient, target: ExecTarget, spec: ExecSpec, size: TerminalSize, holder: ClientHolder) {
+        suspend fun run(client: KubeClient, target: ExecTarget, spec: ExecSpec, size: TerminalSize, holder: ClientHolder, ticket: WriteTicket) {
             try {
                 coroutineScope {
                     val sessionClosed = launch {
@@ -125,6 +125,13 @@ internal class KubeExecPort(
                         finish(ExecEnd.Closed(ExecCloseReason.SESSION_CLOSED))
                     }
                     try {
+                        // Asked again right before the upgrade goes out, without claiming: opening the client took time
+                        // after the claim, and a lock or a closed window in it sends nothing (M4-2 review M4).
+                        if (!ticket.stillAllowed()) {
+                            opened.complete(ExecOpening.TicketRefused)
+                            finish(ExecEnd.Closed(ExecCloseReason.USER))
+                            return@coroutineScope
+                        }
                         upgradeSent = true
                         val exit = client.exec(PODS.obj(target.pod.name, target.pod.namespace), options(spec, size)) { open ->
                             session = open

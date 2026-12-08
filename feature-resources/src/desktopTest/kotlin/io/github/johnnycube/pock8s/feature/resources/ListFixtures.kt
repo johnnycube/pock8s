@@ -9,6 +9,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import io.github.johnnycube.pock8s.domain.action.OfferedActions
+import io.github.johnnycube.pock8s.domain.action.StandardAction
+import io.github.johnnycube.pock8s.domain.guard.ActionVerb
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.ListPrefs
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
@@ -87,15 +90,9 @@ object ListFixtures {
             cluster = "LAB",
             drill = true,
             logs = logs,
-            writes = listOf(
-                WriteActionModel(WriteVerb.RESTART),
-                WriteActionModel(WriteVerb.SCALE),
-                WriteActionModel(WriteVerb.EDIT),
-                WriteActionModel(
-                    WriteVerb.DELETE,
-                    MissingPermission(AccessQuery("delete", "apps", "deployments", name = "api"), "shop", Fixtures.ada),
-                ),
-            ),
+            writes = deploymentWrites { query ->
+                MissingPermission(query, "shop", Fixtures.ada).takeIf { query.verb == "delete" }
+            },
         ),
     )
 
@@ -114,10 +111,20 @@ object ListFixtures {
                 cluster = "LAB",
                 drill = true,
                 logs = LogsActionModel(missing(ActionPermissions.logs(row.ref))),
-                writes = WriteActions.of(Fixtures.deployments, row.ref.name)
-                    .map { (verb, query) -> WriteActionModel(verb, missing(query)) },
+                writes = deploymentWrites(row.ref.name, ::missing),
             ),
         )
+    }
+
+    /**
+     * The writes of a running deployment as the sheet lists them once it read the object: pause, not resume; the
+     * YAML edit before delete, which is last.
+     */
+    fun deploymentWrites(name: String = "api", missing: (AccessQuery) -> MissingPermission?): List<WriteActionModel> {
+        val offered = OfferedActions.of(Fixtures.deployments, name, Fixtures.deploymentDetail(name))
+            .map { WriteActionModel(it.action, missing(it.permission)) }
+        val edit = WriteActionModel(null, missing(ActionPermissions.of(ActionVerb.PATCH, Fixtures.deployments, name)))
+        return offered.filter { it.action != StandardAction.DELETE } + edit + offered.filter { it.action == StandardAction.DELETE }
     }
 
     /** What the app puts in the pane; here a minimal stand-in, because features never depend on each other. */
