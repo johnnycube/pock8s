@@ -121,6 +121,24 @@ class ModuleDependencyRulesTest {
     }
 
     @Test
+    fun `the terminal core uses nothing but the standard library, and only the UI side may use it`() {
+        assertEquals(ModuleKind.TERMINAL_CORE, ModuleKind.of("terminal-core"))
+        assertEquals(emptyList(), ModuleDependencyRules.violations(":terminal-core", emptyList()))
+        assertEquals(
+            emptyList(),
+            ModuleDependencyRules.violations(":terminal-core", listOf(external("commonTestImplementation", "org.jetbrains.kotlin:kotlin-test"))),
+        )
+        assertEquals(1, ModuleDependencyRules.violations(":terminal-core", listOf(project("commonMainImplementation", ":domain"))).size)
+        val coroutines = external("commonMainImplementation", "org.jetbrains.kotlinx:kotlinx-coroutines-core")
+        assertEquals(1, ModuleDependencyRules.violations(":terminal-core", listOf(coroutines)).size)
+        val users = listOf(":ui-kit", ":feature-terminal", ":app-android")
+        users.forEach { assertEquals(emptyList(), ModuleDependencyRules.violations(it, listOf(project("commonMainApi", ":terminal-core")))) }
+        listOf(":domain", ":data-kube", ":navigation").forEach {
+            assertEquals(1, ModuleDependencyRules.violations(it, listOf(project("commonMainApi", ":terminal-core"))).size, it)
+        }
+    }
+
+    @Test
     fun `tool configurations of the Kotlin and Android plugins are ignored`() {
         assertTrue(ModuleDependencyRules.isDeclarationBucket("commonMainApi"))
         assertTrue(ModuleDependencyRules.isDeclarationBucket("implementation"))

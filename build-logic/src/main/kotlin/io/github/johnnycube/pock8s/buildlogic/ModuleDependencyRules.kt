@@ -11,6 +11,9 @@ enum class ModuleKind {
     DOMAIN_TESTING,
     NAVIGATION,
     DESCRIPTORS,
+
+    /** The terminal emulator core: pure Kotlin, no module and no library besides the standard library. */
+    TERMINAL_CORE,
     UI_KIT,
 
     /** Screenshot and Compose test helpers shared by the UI modules. Test configurations only, like [DOMAIN_TESTING]. */
@@ -27,6 +30,7 @@ enum class ModuleKind {
             "domain-testing" to DOMAIN_TESTING,
             "navigation" to NAVIGATION,
             "descriptors" to DESCRIPTORS,
+            "terminal-core" to TERMINAL_CORE,
             "ui-kit" to UI_KIT,
             "ui-testing" to UI_TESTING,
             "data-kube" to DATA_KUBE,
@@ -75,11 +79,13 @@ object ModuleDependencyRules {
         ModuleKind.DOMAIN_TESTING to setOf(ModuleKind.DOMAIN),
         ModuleKind.NAVIGATION to setOf(ModuleKind.DOMAIN),
         ModuleKind.DESCRIPTORS to setOf(ModuleKind.DOMAIN),
-        ModuleKind.UI_KIT to setOf(ModuleKind.DOMAIN, ModuleKind.NAVIGATION),
+        // A parser of hostile bytes knows nothing of the app: no domain, no cluster, no credential can reach it.
+        ModuleKind.TERMINAL_CORE to emptySet(),
+        ModuleKind.UI_KIT to setOf(ModuleKind.DOMAIN, ModuleKind.NAVIGATION, ModuleKind.TERMINAL_CORE),
         ModuleKind.UI_TESTING to setOf(ModuleKind.DOMAIN, ModuleKind.NAVIGATION, ModuleKind.UI_KIT),
         ModuleKind.DATA to setOf(ModuleKind.DOMAIN),
         ModuleKind.DATA_KUBE to setOf(ModuleKind.DOMAIN),
-        ModuleKind.FEATURE to setOf(ModuleKind.DOMAIN, ModuleKind.UI_KIT, ModuleKind.NAVIGATION),
+        ModuleKind.FEATURE to setOf(ModuleKind.DOMAIN, ModuleKind.UI_KIT, ModuleKind.NAVIGATION, ModuleKind.TERMINAL_CORE),
         // Everything except another shell and the test helpers: test doubles must never ship in the app.
         ModuleKind.APP to ModuleKind.entries.toSet() - ModuleKind.APP - ModuleKind.DOMAIN_TESTING - ModuleKind.UI_TESTING,
     )
@@ -88,13 +94,17 @@ object ModuleDependencyRules {
     private val testOnlyKinds = setOf(ModuleKind.DOMAIN_TESTING, ModuleKind.UI_TESTING)
 
     /**
-     * External libraries `domain` may use in production code. The domain stays pure Kotlin: coroutines and the
-     * Metro annotations (decision A9 in docs/decisions/0001), nothing with JSON, IO or a platform.
+     * External libraries the pure Kotlin modules may use in production code. The domain uses coroutines and the
+     * Metro annotations (decision A9 in docs/decisions/0001), nothing with JSON, IO or a platform. The terminal core
+     * uses the standard library alone (docs/decisions/0004).
      */
-    private val domainExternalAllowList = listOf(
-        "org.jetbrains.kotlin:kotlin-stdlib",
-        "org.jetbrains.kotlinx:kotlinx-coroutines-core",
-        "dev.zacsweers.metro:runtime",
+    private val pureExternalAllowLists: Map<ModuleKind, List<String>> = mapOf(
+        ModuleKind.DOMAIN to listOf(
+            "org.jetbrains.kotlin:kotlin-stdlib",
+            "org.jetbrains.kotlinx:kotlinx-coroutines-core",
+            "dev.zacsweers.metro:runtime",
+        ),
+        ModuleKind.TERMINAL_CORE to listOf("org.jetbrains.kotlin:kotlin-stdlib"),
     )
 
     /** Only the Kubernetes gateway adapter knows the client library (CONTRIBUTING.md, "Architecture rules"). */
@@ -131,7 +141,7 @@ object ModuleDependencyRules {
         val kind = ModuleKind.of(moduleName)
             ?: return listOf(
                 "$modulePath: no layer for module name '$moduleName'. Use domain, domain-testing, navigation, descriptors, " +
-                    "ui-kit, ui-testing, data-*, feature-* or app-*, or add the module to ModuleKind in build-logic.",
+                    "terminal-core, ui-kit, ui-testing, data-*, feature-* or app-*, or add the module to ModuleKind in build-logic.",
             )
         return dependencies
             .filter { isDeclarationBucket(it.configuration) }
@@ -170,11 +180,12 @@ object ModuleDependencyRules {
             return "$modulePath must not depend on ${dependency.target} in ${dependency.configuration}. " +
                 "Only data-kube may use kube-kmp."
         }
-        if (kind == ModuleKind.DOMAIN && !isTestConfiguration(dependency.configuration)) {
+        val allowList = pureExternalAllowLists[kind]
+        if (allowList != null && !isTestConfiguration(dependency.configuration)) {
             val coordinate = "$group:$name"
-            if (domainExternalAllowList.none { coordinate.startsWith(it) }) {
+            if (allowList.none { coordinate.startsWith(it) }) {
                 return "$modulePath must stay pure Kotlin but uses ${dependency.target} in ${dependency.configuration}. " +
-                    "Allowed: ${domainExternalAllowList.joinToString()}."
+                    "Allowed: ${allowList.joinToString()}."
             }
         }
         return null

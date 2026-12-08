@@ -27,6 +27,7 @@ include(
     ":domain-testing",
     ":navigation",
     ":descriptors",
+    ":terminal-core",
     ":data-db",
     ":data-vault",
     ":data-kube",

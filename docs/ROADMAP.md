@@ -43,7 +43,8 @@ Not placed in a version yet:
   a mock identity provider in the app (M2-4; it is tested in the library).
 - Actions of user descriptors. 0.5 shows user descriptors view-only, as the spec has it until version 1; the
   acceptance test of M6-4 ("Imported action shows its API call before first run") is about an action that runs.
-- The spikes M0-6 and M0-7 are "Open", not "Partly". They are due before 0.4 because M5-3 and M5-4 build on them.
+- The spike M0-7 is "Open", not "Partly". It is due before 0.4 because M5-4 builds on it. M0-6, the terminal core
+  M5-3 builds on, is done (decision 0004).
   M0-5 is recorded in kube-kmp's decision 0002; its backlog status is stale.
 
 The statuses of the library rows are stale: M0-5, M1-2, M1-5 and M1-8 and the introduction of the backlog describe

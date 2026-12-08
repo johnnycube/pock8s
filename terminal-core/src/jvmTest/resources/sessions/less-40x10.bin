@@ -1,0 +1,21 @@
+[?1049h[22;0;0t[10;1H[?1h=log line 1
+log line 2
+log line 3
+log line 4
+log line 5
+log line 6
+log line 7
+log line 8
+log line 9
+[7mbig.log[27m[K[Klog line 10
+:[K[K...skipping...
+log line 42
+log line 43
+log line 44
+log line 45
+log line 46
+log line 47
+log line 48
+log line 49
+log line 50
+[7m(END)[27m[K[K[K[?1l>[?1049l[23;0;0t
