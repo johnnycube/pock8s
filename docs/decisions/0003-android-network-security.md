@@ -140,7 +140,9 @@ How pock8s handles it:
 - Keyboard and clipboard hygiene (also finding 15) is for the UI work: secret and token fields use password
   keyboard options with autocorrect off; copies that may hold a secret set `ClipDescription.EXTRA_IS_SENSITIVE` (API 33+,
   the same key before) and are cleared after 60 seconds and on lock while the clipboard still holds them (spec,
-  "Security model"; `SensitiveClipboard` in `app-android`).
+  "Security model"; `SensitiveClipboard` in `app-android`). Selected text and text field copies go through the same
+  path (`ProvideClipboard`, `GuardedClipboard` in a platform window), and every copy loses the control characters a
+  terminal acts on.
 
 ## Backups
 

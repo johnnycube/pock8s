@@ -2,6 +2,7 @@ package io.github.johnnycube.pock8s.app
 
 import android.app.Application
 import dev.zacsweers.metro.createGraphFactory
+import io.github.johnnycube.pock8s.app.clipboard.keepSelectionsInTheApp
 import io.github.johnnycube.pock8s.app.clusters.LoginLinkReceiver
 import io.github.johnnycube.pock8s.app.lock.LockTriggers
 import io.github.johnnycube.pock8s.app.security.SecureWindowPolicy
@@ -16,6 +17,8 @@ class Pock8sApplication :
         super.onCreate()
         // Before any activity exists, so every window of the app is protected from its first frame.
         registerActivityLifecycleCallbacks(SecureWindowPolicy())
+        // Before the first composition, so no selection ever offers another app the text.
+        keepSelectionsInTheApp()
         // The vault's prompt needs the resumed activity; the lock needs to hear about background, screen off and keyguard.
         registerActivityLifecycleCallbacks(graph.foregroundActivities)
         LockTriggers(this, graph.appLock).register()

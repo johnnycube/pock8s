@@ -50,8 +50,10 @@ Very long lines are cut; the line sheet says where.
 ## One line
 
 Tap a line to open it in a sheet with its source, its time in UTC and the full text. A line that is JSON is also
-shown formatted. **Copy line** and **Copy JSON** copy it. Log lines can hold tokens and passwords, so every copy of
-log lines is sensitive and taken off the clipboard after 60 seconds, see [The clipboard](../app-lock/#the-clipboard).
+shown formatted. **Copy line** and **Copy JSON** copy it; to copy part of it, long-press the text and drag the handles.
+Log lines can hold tokens and passwords, so every copy of log lines, a selection included, is sensitive and taken off
+the clipboard after 60 seconds. Terminal control codes in a line are left out of the copy, and the menu of a selection
+offers no other app, see [The clipboard](../app-lock/#the-clipboard).
 
 {{< screenshot src="feature-logs/logs-line-sheet/compact-dark.png" alt="Log line sheet with source, time in UTC, the raw line and the formatted JSON, with Copy line and Copy JSON" caption="A JSON line, formatted" >}}
 

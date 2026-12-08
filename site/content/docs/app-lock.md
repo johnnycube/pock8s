@@ -71,6 +71,18 @@ If Android ends pock8s in the meantime, or you swipe it away, the next start cle
 60 seconds run out. After copying YAML the detail says "Copied. pock8s clears it from the clipboard after 60 seconds."
 Android 13 and newer also clear the clipboard by themselves after an hour.
 
+A log line can carry terminal control codes, such as the escape sequences that colour or hide text. pock8s leaves
+them out of every copy, plain or sensitive: tabs and line breaks stay, a Windows line end becomes a line break, and a
+carriage return on its own becomes a space, so the words on either side stay apart. So when you paste into a terminal,
+a hidden sequence or a carriage return cannot act there. Text you select copies such a character as the `‹U+001B›`
+marker the screen shows, and without the invisible marks pock8s draws around a value.
+
+When you select text, the menu offers **Copy** and **Select all**, in a text field also **Cut** and **Paste**. It does
+not offer Translate or other apps that process text, nor the actions Android suggests for a selection, such as opening
+an address: they would hand the text to another app without the sensitive flag. For the same reason Android's smart
+selection is off, so a long press does not send the text to the system's text classifier; it selects the word under
+your finger.
+
 ## Logins and the lock
 
 An OIDC login runs in your browser, which puts pock8s in the background. While a login waits for the browser or for

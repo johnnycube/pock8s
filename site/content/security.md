@@ -64,7 +64,10 @@ included, goes through one guard.
 - Copied YAML and log lines, and text you select and copy yourself, are flagged as sensitive: on Android 13 and newer
   the clipboard preview hides them, and keyboards that honour the flag keep them out of their history. pock8s clears
   them from the clipboard after 60 seconds and on lock if they are still there, and when you come back to pock8s if you
-  were away at that moment, also after pock8s was ended. Names and commands are copied as plain text. See
+  were away at that moment, also after pock8s was ended. Names and commands are copied as plain text. Every copy
+  leaves out terminal control codes, so pasting a log line into a terminal cannot run an escape sequence. The menu of
+  selected text offers no other app (Translate and the like) and no smart selection, so selected text stays in pock8s
+  unless you copy it. See
   [The clipboard](/docs/app-lock/#the-clipboard).
 - Text from a cluster is shown as text, never as markup. Invisible and direction-changing characters are made
   visible, so a name cannot pretend to be another one.
