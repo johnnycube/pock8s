@@ -65,9 +65,9 @@ sealed interface Confirmation {
  *
  * Only [ActionGuard.confirm] creates permits, and only after the confirmation matched the friction. The
  * constructor is internal, so no feature or adapter can make one. A permit is bound to the cluster, the
- * verb, the kind, the namespace, the names, the subresource and the hash of the body; the write adapter
- * redeems it with [ActionGuard.redeem] right before it sends the request. A permit has no `equals`
- * beyond identity, so a copy is not a permit.
+ * verb, the kind, the namespace, the names, the subresource and the hash of the body; `WriteGate` redeems it
+ * with [ActionGuard.redeem] right before it hands the port a [WriteTicket] for the request. A permit has no
+ * `equals` beyond identity, so a copy is not a permit.
  */
 class GuardPermit internal constructor(
     val cluster: ClusterId,
@@ -97,7 +97,10 @@ sealed interface ConfirmOutcome {
 }
 
 sealed interface Redemption {
-    data object Granted : Redemption
+    /** Send [ticket] now: the port takes it and nothing else. */
+    class Granted internal constructor(val ticket: WriteTicket) : Redemption {
+        override fun toString(): String = "Granted($ticket)"
+    }
 
     data class Refused(val reason: Reason) : Redemption
 
@@ -139,17 +142,23 @@ class ActionGuard(
     private val outstanding = mutableSetOf<GuardPermit>()
 
     fun decide(request: ActionRequest, cluster: ClusterProfile): GuardDecision {
-        val tier = RiskClassifier.classify(request, cluster.isProduction)
+        // A cluster behind a write window gets production friction too: every import starts behind one, whatever its
+        // environment, until the user says otherwise (decision 0001, review M6).
+        val production = cluster.isProduction || cluster.writePolicy == WritePolicy.WRITE_WINDOW
+        val tier = RiskClassifier.classify(request, production, cluster.execCountsAsWrite)
         if (tier == RiskTier.T0_READ) return GuardDecision.Proceed(tier, Friction.None)
         // Without names there is nothing to type for a wide action, and nothing to bind a permit to.
         if (request.names.isEmpty() && (request.verb != ActionVerb.CREATE || tier == RiskTier.T3_DESTRUCTIVE_WIDE)) {
             return GuardDecision.Refused("A write must name the objects it touches")
         }
+        // No object has a blank name or spaces around it. Typed for a wide delete, a blank name would be an empty field,
+        // and one with spaces could never be typed: the typed text is trimmed.
+        if (request.names.any { it.isBlank() || it.trim() != it }) return GuardDecision.Refused("A write must name the objects it touches")
+        malformed(request)?.let { return GuardDecision.Refused(it) }
         if (cluster.writePolicy == WritePolicy.WRITE_WINDOW && !writeWindow.isOpen(cluster.id)) {
             return GuardDecision.RequiresWriteWindow
         }
 
-        val production = cluster.isProduction
         val friction = when (tier) {
             RiskTier.T0_READ -> Friction.None
             RiskTier.T1_REVERSIBLE -> if (production) Friction.ConfirmSheet(holdToConfirm = true) else Friction.UndoSnackbar
@@ -171,14 +180,19 @@ class ActionGuard(
     /**
      * Issues a permit when [confirmation] answers the friction the guard asks for now. The guard decides again
      * here instead of trusting a decision the caller kept, so a stale or edited decision cannot weaken it.
+     *
+     * Internal: only the write use cases of the domain (`WriteGate`, `PreviewWrite`) confirm, and they load [cluster]
+     * from the repository themselves, so a caller cannot pass a profile that is more open than the stored one.
      */
-    suspend fun confirm(request: ActionRequest, cluster: ClusterProfile, confirmation: Confirmation): ConfirmOutcome {
+    internal suspend fun confirm(request: ActionRequest, cluster: ClusterProfile, confirmation: Confirmation): ConfirmOutcome {
         val decision = when (val decided = decide(request, cluster)) {
             GuardDecision.RequiresWriteWindow -> return ConfirmOutcome.RequiresWriteWindow
             is GuardDecision.Refused -> return ConfirmOutcome.Rejected(decided.reason)
             is GuardDecision.Proceed -> decided
         }
-        if (decision.tier == RiskTier.T0_READ) return ConfirmOutcome.Rejected("Reads need no permit")
+        // Exec and port-forward on a cluster where they do not count as writes are T0 and still need a permit: the port
+        // that opens them takes a ticket like every other port that can change something.
+        if (decision.tier == RiskTier.T0_READ && request.verb.isRead) return ConfirmOutcome.Rejected("Reads need no permit")
         if (!confirmation.answers(decision.friction)) {
             return ConfirmOutcome.Rejected("The confirmation does not match ${decision.friction}")
         }
@@ -207,7 +221,7 @@ class ActionGuard(
     }
 
     /** The user cancelled in the snackbar, or the screen went away. */
-    suspend fun cancel(permit: GuardPermit) {
+    internal suspend fun cancel(permit: GuardPermit) {
         mutex.withLock { outstanding.remove(permit) }
     }
 
@@ -215,7 +229,7 @@ class ActionGuard(
      * Called by the write adapter right before it sends [request]. Consumes the permit whatever the outcome,
      * then checks again everything the confirmation relied on: binding, time, lock, window and risk.
      */
-    suspend fun redeem(permit: GuardPermit, request: ActionRequest, cluster: ClusterProfile): Redemption {
+    internal suspend fun redeem(permit: GuardPermit, request: ActionRequest, cluster: ClusterProfile): Redemption {
         val known = mutex.withLock { outstanding.remove(permit) }
         if (!known) return refused(Redemption.Reason.UNKNOWN_OR_USED)
         if (permit.lockEpoch != writeWindow.lockEpoch) return refused(Redemption.Reason.CANCELLED)
@@ -228,14 +242,66 @@ class ActionGuard(
             is GuardDecision.Refused -> return refused(Redemption.Reason.RISK_CHANGED)
             is GuardDecision.Proceed -> decided
         }
-        if (cluster.writePolicy == WritePolicy.WRITE_WINDOW && writeWindow.current(cluster.id)?.session != permit.windowSession) {
-            return refused(Redemption.Reason.WINDOW_CLOSED)
+        // Exec on a cluster where it counts as no write (T0) needs no window; everything else behind one does.
+        val session = if (cluster.writePolicy == WritePolicy.WRITE_WINDOW && decision.tier != RiskTier.T0_READ) {
+            val open = writeWindow.current(cluster.id)?.session
+            if (open == null || open != permit.windowSession) return refused(Redemption.Reason.WINDOW_CLOSED)
+            open
+        } else {
+            null
         }
         if (decision.tier != permit.tier || decision.friction != permit.friction) return refused(Redemption.Reason.RISK_CHANGED)
-        return Redemption.Granted
+        // The ticket checks the lock and the window again when the port claims it: the send is later than this line.
+        val ticket = WriteTicket(
+            cluster.id, request, dryRun = false, expiresAt = timeSource.markNow() + TICKET_LIFETIME,
+            window = writeWindow, lockEpoch = permit.lockEpoch, windowSession = session,
+        )
+        return Redemption.Granted(ticket)
     }
 
+    /**
+     * A ticket for a server-side dry run of [request], which validates and admits it but persists nothing: the preview
+     * before a wide delete, the check before an apply. No confirmation, because nothing changes; but the cluster must be
+     * writable right now, so a production cluster without an open window gets no dry run either. Null when the guard
+     * would not let the request proceed, and for exec, port-forward and drain, which open sessions or evict pods and have
+     * no server-side dry run: a ticket for them would be a real one.
+     */
+    internal fun dryRunTicket(request: ActionRequest, cluster: ClusterProfile): WriteTicket? {
+        if (request.verb in NO_DRY_RUN) return null
+        val decision = decide(request, cluster) as? GuardDecision.Proceed ?: return null
+        if (decision.tier == RiskTier.T0_READ && request.verb.isRead) return null
+        val gated = cluster.writePolicy == WritePolicy.WRITE_WINDOW && decision.tier != RiskTier.T0_READ
+        val session = if (gated) writeWindow.current(cluster.id)?.session ?: return null else null
+        return WriteTicket(
+            cluster.id, request, dryRun = true, expiresAt = timeSource.markNow() + TICKET_LIFETIME,
+            window = writeWindow, lockEpoch = writeWindow.lockEpoch, windowSession = session,
+        )
+    }
+
+    /** How long the cancel delay of [permit] still runs. The gate waits this long before it redeems. */
+    internal fun untilSendable(permit: GuardPermit): Duration = (-permit.sendableFrom.elapsedNow()).coerceAtLeast(Duration.ZERO)
+
     private fun refused(reason: Redemption.Reason) = Redemption.Refused(reason)
+
+    /** A request whose parts contradict each other, so its tier would not say what it does. */
+    private fun malformed(request: ActionRequest): String? = when {
+        request.subresource != null && (request.verb == ActionVerb.DELETE || request.verb == ActionVerb.CREATE) ->
+            "A ${request.verb.name.lowercase()} names no subresource"
+        request.subresource == SCALE_SUBRESOURCE && request.verb != ActionVerb.SCALE -> "Only a scale writes the scale subresource"
+        request.verb == ActionVerb.SCALE && !scaleBodyMatches(request) -> "The scale must set exactly the replica count it names"
+        else -> null
+    }
+
+    /**
+     * The tier of a scale depends on [ActionRequest.replicas]; the server gets the body. They must agree: a merge patch
+     * with one `replicas` field, set to that count. Without a body there is nothing to send, and the port says so.
+     */
+    private fun scaleBodyMatches(request: ActionRequest): Boolean {
+        val body = request.body ?: return true
+        if (request.patchType == PatchType.JSON) return false
+        val counts = REPLICAS_FIELD.findAll(body).toList()
+        return counts.size == 1 && counts.single().groupValues[1].toIntOrNull() == request.replicas
+    }
 
     private fun GuardPermit.binds(request: ActionRequest, cluster: ClusterProfile): Boolean =
         this.cluster == cluster.id &&
@@ -251,7 +317,7 @@ class ActionGuard(
         Friction.None, Friction.UndoSnackbar -> this == Confirmation.Implicit
         is Friction.ConfirmSheet -> this is Confirmation.Sheet && (held || !friction.holdToConfirm)
         Friction.DiffConfirm -> this == Confirmation.DiffAccepted
-        is Friction.TypedConfirmation -> this is Confirmation.Typed && text.trim() == friction.text
+        is Friction.TypedConfirmation -> this is Confirmation.Typed && friction.text.isNotBlank() && text.trim() == friction.text
     }
 
     private fun digest(body: String?): String? = body?.let { text ->
@@ -264,5 +330,14 @@ class ActionGuard(
 
         /** Long enough to send right after the confirmation, too short to keep a permit around for later. */
         val DEFAULT_PERMIT_LIFETIME: Duration = 15.seconds
+
+        /** A ticket goes to the port at once; this only bounds a ticket someone held on to. */
+        val TICKET_LIFETIME: Duration = 15.seconds
+
+        private val NO_DRY_RUN = setOf(ActionVerb.EXEC, ActionVerb.PORT_FORWARD, ActionVerb.DRAIN)
+        private const val SCALE_SUBRESOURCE = "scale"
+
+        /** A `"replicas"` key with a number. Any key of that name counts, so a second one in a nested object refuses. */
+        private val REPLICAS_FIELD = Regex(""""replicas"\s*:\s*(-?\d+)""")
     }
 }

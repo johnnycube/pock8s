@@ -23,10 +23,13 @@ data class SafetyChange(
     val writePolicy: WritePolicy? = null,
     val server: ServerAddress? = null,
     val tls: TlsMode? = null,
+    /** Whether exec and port-forward count as writes. Turning it off needs re-authentication. */
+    val execCountsAsWrite: Boolean? = null,
 )
 
 /**
- * The only way to change environment, write policy, server or TLS trust of a stored cluster (decision 0001).
+ * The only way to change environment, write policy, whether exec and port-forward count as writes, server or TLS
+ * trust of a stored cluster (decision 0001).
  *
  * The guard decides: the stored [io.github.johnnycube.pock8s.domain.model.ClusterConfig] is mapped onto
  * [SecuritySettings] before and after, and [AuthorizeSecuritySettings] asks for a re-authentication proof for anything
@@ -52,6 +55,7 @@ class ChangeClusterSafety(
             profile = profile.copy(
                 environment = change.environment ?: profile.environment,
                 writePolicy = change.writePolicy ?: profile.writePolicy,
+                execCountsAsWrite = change.execCountsAsWrite ?: profile.execCountsAsWrite,
             ),
             endpoint = config.endpoint.copy(server = change.server ?: config.endpoint.server, tls = change.tls ?: config.endpoint.tls),
         )

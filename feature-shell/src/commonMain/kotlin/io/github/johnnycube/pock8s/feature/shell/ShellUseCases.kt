@@ -11,6 +11,9 @@ import io.github.johnnycube.pock8s.domain.usecase.browse.SwitchToObject
 import io.github.johnnycube.pock8s.domain.usecase.cluster.ObserveClusters
 import io.github.johnnycube.pock8s.domain.usecase.cluster.PinCluster
 import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveKinds
+import io.github.johnnycube.pock8s.domain.usecase.write.CloseWriteWindow
+import io.github.johnnycube.pock8s.domain.usecase.write.ObserveWriteWindows
+import io.github.johnnycube.pock8s.domain.usecase.write.RequestWriteWindow
 
 /**
  * The use cases behind the shell (contracts, "Screens of v0.1": shell, namespace picker, kind picker). One holder so
@@ -28,4 +31,7 @@ class ShellUseCases(
     val setFavourite: SetFavourite,
     val switchToObject: SwitchToObject,
     val pinCluster: PinCluster,
+    val observeWriteWindows: ObserveWriteWindows,
+    val requestWriteWindow: RequestWriteWindow,
+    val closeWriteWindow: CloseWriteWindow,
 )

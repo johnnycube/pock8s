@@ -190,6 +190,46 @@ class AppLockTest {
     }
 
     @Test
+    fun `a window opened with a proof before the lock revoked it closes when the lock is done`() = runTest {
+        val verifier = FakeReauthProofVerifier()
+        val prod = ClusterId("prod")
+        val proof = verifier.issue(ReauthPurpose.OpenWriteWindow(prod))
+        var openedDuringCleanup = false
+        val lock = AppLock(
+            UnlockApp(vault, sessions), LockApp(sessions, FakeConnectionPool(), vault), vault.state, writeWindow, time, backgroundScope,
+            onLock = {
+                // The proof is redeemed while the cleanup runs, before onLock would revoke it.
+                openedDuringCleanup = OpenWriteWindow(writeWindow, verifier)(prod, proof) is OpenWriteWindow.Result.Opened
+            },
+        )
+        lock.unlock()
+        runCurrent()
+
+        lock.lockNow()
+        runCurrent()
+
+        assertTrue(openedDuringCleanup)
+        assertEquals(false, writeWindow.isOpen(prod))
+    }
+
+    @Test
+    fun `going to the background closes write windows at once, also during a login`() = runTest {
+        val lock = unlocked()
+        val verifier = FakeReauthProofVerifier()
+        val prod = ClusterId("prod")
+        pendingLogins.value = 1
+        OpenWriteWindow(writeWindow, verifier)(prod, verifier.issue(ReauthPurpose.OpenWriteWindow(prod)))
+        assertTrue(writeWindow.isOpen(prod))
+
+        lock.onBackground()
+        lock.onForeground()
+        runCurrent()
+
+        assertEquals(LockState.Unlocked, lock.state.value)
+        assertEquals(false, writeWindow.isOpen(prod))
+    }
+
+    @Test
     fun `an unlock that finishes after a lock does not unlock the app`() = runTest {
         val gate = CompletableDeferred<Unit>()
         val slowVault = object : CredentialVault by vault {

@@ -24,6 +24,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Surface
@@ -48,6 +49,12 @@ import io.github.johnnycube.pock8s.feature.settings.generated.Res
 import io.github.johnnycube.pock8s.feature.settings.generated.about_licences
 import io.github.johnnycube.pock8s.feature.settings.generated.about_licences_meaning
 import io.github.johnnycube.pock8s.feature.settings.generated.about_title
+import io.github.johnnycube.pock8s.feature.settings.generated.action_log_export
+import io.github.johnnycube.pock8s.feature.settings.generated.action_log_failed
+import io.github.johnnycube.pock8s.feature.settings.generated.action_log_hint
+import io.github.johnnycube.pock8s.feature.settings.generated.action_log_saved
+import io.github.johnnycube.pock8s.feature.settings.generated.action_log_size
+import io.github.johnnycube.pock8s.feature.settings.generated.action_log_title
 import io.github.johnnycube.pock8s.feature.settings.generated.appearance_title
 import io.github.johnnycube.pock8s.feature.settings.generated.back
 import io.github.johnnycube.pock8s.feature.settings.generated.dismiss
@@ -87,6 +94,7 @@ import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
 object SettingsTags {
+    const val EXPORT_ACTION_LOG = "settings-export-action-log"
     const val BACK = "settings-back"
     const val THEME_GROUP = "settings-theme-group"
     const val LOCK_GROUP = "settings-lock-group"
@@ -134,6 +142,7 @@ fun SettingsScreen(state: SettingsState, onIntent: (SettingsIntent) -> Unit, mod
                     AppearanceSection(state, onIntent)
                     LockSection(state, onIntent)
                 }
+                ActionLogSection(state, onIntent)
                 AboutSection(onIntent)
             }
         }
@@ -213,6 +222,30 @@ private fun AboutSection(onIntent: (SettingsIntent) -> Unit, modifier: Modifier 
                 tint = Pock8sTheme.colors.textMuted,
                 modifier = Modifier.padding(start = 8.dp).size(20.dp),
             )
+        }
+    }
+}
+
+/**
+ * The action log (spec, "Production guard rails"): how many writes it holds and the export. It stays on the device;
+ * the export is the only way out, and only to a place the user picks.
+ */
+@Composable
+private fun ActionLogSection(state: SettingsState, onIntent: (SettingsIntent) -> Unit, modifier: Modifier = Modifier) {
+    Section(stringResource(Res.string.action_log_title), modifier) {
+        Text(stringResource(Res.string.action_log_size, state.actionLogSize), style = MaterialTheme.typography.bodyMedium)
+        Text(stringResource(Res.string.action_log_hint), style = MaterialTheme.typography.bodySmall, color = Pock8sTheme.colors.textMuted)
+        OutlinedButton(
+            onClick = { onIntent(SettingsIntent.ExportActionLog) },
+            enabled = !state.exporting && state.actionLogSize > 0,
+            modifier = Modifier.heightIn(min = Dimensions.MinTouchTarget).testTag(SettingsTags.EXPORT_ACTION_LOG),
+        ) { Text(stringResource(Res.string.action_log_export)) }
+        state.exportNotice?.let { notice ->
+            val text = when (notice) {
+                ExportNotice.SAVED -> stringResource(Res.string.action_log_saved)
+                ExportNotice.FAILED -> stringResource(Res.string.action_log_failed)
+            }
+            Notice(text, onDismiss = { onIntent(SettingsIntent.DismissNotice) }, done = notice == ExportNotice.SAVED)
         }
     }
 }
@@ -314,7 +347,7 @@ private fun ThemeSwatch(choice: ThemeChoice) {
 
 /** Why a choice was not saved, with a shape that is not colour alone, announced when it appears. */
 @Composable
-private fun Notice(text: String, onDismiss: () -> Unit) {
+private fun Notice(text: String, onDismiss: () -> Unit, done: Boolean = false) {
     val colors = Pock8sTheme.colors
     Surface(
         color = colors.raised,
@@ -322,7 +355,12 @@ private fun Notice(text: String, onDismiss: () -> Unit) {
         modifier = Modifier.fillMaxWidth().testTag(SettingsTags.NOTICE).semantics { liveRegion = LiveRegionMode.Polite },
     ) {
         Row(Modifier.padding(start = 14.dp, end = 4.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Pock8sIcons.Insecure, null, tint = colors.status(HealthState.WARNING), modifier = Modifier.size(20.dp))
+            // A finished export is good news: no warning triangle for it.
+            if (done) {
+                Icon(Pock8sIcons.Info, null, tint = colors.status(HealthState.HEALTHY), modifier = Modifier.size(20.dp))
+            } else {
+                Icon(Pock8sIcons.Insecure, null, tint = colors.status(HealthState.WARNING), modifier = Modifier.size(20.dp))
+            }
             Text(
                 text,
                 style = MaterialTheme.typography.bodyMedium,

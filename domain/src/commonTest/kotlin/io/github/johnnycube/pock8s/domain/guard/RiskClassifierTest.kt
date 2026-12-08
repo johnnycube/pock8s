@@ -69,6 +69,8 @@ class RiskClassifierTest {
         assertEquals(RiskTier.T1_REVERSIBLE, tier(request(ActionVerb.SCALE, replicas = 0)))
         assertEquals(RiskTier.T2_DESTRUCTIVE_SMALL, tier(request(ActionVerb.SCALE, replicas = 0), production = true))
         assertEquals(RiskTier.T1_REVERSIBLE, tier(request(ActionVerb.SCALE, replicas = 2), production = true))
+        // A scale that does not say to what could be to zero.
+        assertEquals(RiskTier.T2_DESTRUCTIVE_SMALL, tier(request(ActionVerb.SCALE, replicas = null), production = true))
     }
 
     @Test
@@ -99,11 +101,34 @@ class RiskClassifierTest {
     }
 
     @Test
+    fun anUnknownOwnerOrUnknownFinalizersCountAsTheRiskierAnswer() {
+        val pod = ActionRequest(ActionVerb.DELETE, GroupKind.POD, "shop", listOf("api-1"))
+        assertEquals(RiskTier.T3_DESTRUCTIVE_WIDE, tier(pod))
+        assertEquals(RiskTier.T3_DESTRUCTIVE_WIDE, tier(pod.copy(ownedByController = true)), "finalizers unknown")
+        assertEquals(RiskTier.T3_DESTRUCTIVE_WIDE, tier(pod.copy(hasFinalizers = false)), "owner unknown")
+        assertEquals(RiskTier.T2_DESTRUCTIVE_SMALL, tier(pod.copy(ownedByController = true, hasFinalizers = false)))
+        val job = ActionRequest(ActionVerb.DELETE, GroupKind.JOB, "shop", listOf("migrate"))
+        assertEquals(RiskTier.T3_DESTRUCTIVE_WIDE, tier(job))
+        assertEquals(RiskTier.T2_DESTRUCTIVE_SMALL, tier(job.copy(hasFinalizers = false)))
+    }
+
+    @Test
+    fun aPatchIsNeverLessThanT2AndWideOnAKindNobodyLookedAt() {
+        assertEquals(RiskTier.T2_DESTRUCTIVE_SMALL, tier(request(ActionVerb.PATCH)))
+        assertEquals(RiskTier.T2_DESTRUCTIVE_SMALL, tier(request(ActionVerb.PATCH, subresource = "status")))
+        assertEquals(RiskTier.T2_DESTRUCTIVE_SMALL, tier(request(ActionVerb.PATCH, names = listOf("a", "b"))))
+        assertEquals(RiskTier.T2_DESTRUCTIVE_SMALL, tier(request(ActionVerb.PATCH, GroupKind.NODE, namespace = null)))
+        val role = GroupKind("rbac.authorization.k8s.io", "Role")
+        val unlooked = listOf(GroupKind("example.com", "Widget"), GroupKind.SECRET, GroupKind.NAMESPACE, role)
+        for (kind in unlooked) {
+            assertEquals(RiskTier.T3_DESTRUCTIVE_WIDE, tier(request(ActionVerb.PATCH, kind)), "$kind")
+        }
+    }
+
+    @Test
     fun descriptorVerbs() {
         val widget = GroupKind("example.com", "Widget")
-        assertEquals(RiskTier.T1_REVERSIBLE, tier(request(ActionVerb.PATCH, widget)))
-        assertEquals(RiskTier.T2_DESTRUCTIVE_SMALL, tier(request(ActionVerb.PATCH, widget, subresource = "status")))
-        assertEquals(RiskTier.T2_DESTRUCTIVE_SMALL, tier(request(ActionVerb.PATCH, widget, namespace = null)))
+        assertEquals(RiskTier.T3_DESTRUCTIVE_WIDE, tier(request(ActionVerb.PATCH, widget)))
         assertEquals(RiskTier.T2_DESTRUCTIVE_SMALL, tier(request(ActionVerb.CREATE, widget, names = emptyList())))
         assertEquals(RiskTier.T3_DESTRUCTIVE_WIDE, tier(request(ActionVerb.CREATE, widget, namespace = null)))
     }

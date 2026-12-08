@@ -146,8 +146,9 @@ security:
       by you or a device administrator are never trusted.
   - term: Production
     text: >-
-      A production cluster always verifies TLS and is read-only. In version {version} every cluster is read-only:
-      each one you add starts so, no screen changes that, and the app has no write actions.
+      A production cluster always verifies TLS. Every cluster is read-only until you open a 10-minute write window
+      with your fingerprint or device credential; it closes when the app goes to the background. Version {version} has no write
+      actions yet, so it changes no cluster.
   - term: On the screen
     text: >-
       Every window sets `FLAG_SECURE`: screenshots, screen recording and the preview in the recent apps are blocked.

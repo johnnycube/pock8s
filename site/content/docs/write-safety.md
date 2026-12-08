@@ -1,0 +1,85 @@
+---
+title: Write window and action log
+linkTitle: Write window
+weight: 9
+---
+
+Every cluster you add is read-only in pock8s until you open a write window for it. This page describes the window,
+the setting for exec and port-forward, and the action log.
+
+In pock8s {{< version >}} no screen changes a cluster yet: write actions are still listed but disabled. The window,
+the setting and the log are in place for the editing and the standard actions that come next
+([roadmap](../roadmap/)).
+
+## Read-only until you open a window
+
+Every cluster starts behind a write window when you add it, whatever its name and its environment, and no setting
+changes that yet. pock8s treats such a cluster as a production cluster: until you say otherwise, it assumes a
+mistake there would hurt. Its cluster chip shows a lock next to the code.
+
+To open a write window:
+
+1. Make the cluster the active one and tap the cluster chip.
+2. Tap **Open write window on PRD** (with your cluster's code) at the top of the picker.
+3. Confirm with your fingerprint or your device credential, as when you unlock pock8s.
+
+If pock8s locks or goes to the background before the window is open, it stays closed; open it again.
+
+The window is open for 10 minutes. The cluster chip shows the time left instead of the lock, for example `9:41`.
+
+{{< screenshot src="feature-shell/shell-picker-cluster/compact-dark.png" alt="The cluster picker on a phone: at the top the row Open write window on PRD, Authenticate again, 10 minutes, then Add a cluster and the list of clusters" caption="The cluster picker of a production cluster" >}}
+
+The window closes:
+
+- when its 10 minutes are up,
+- when you tap **Close write window on PRD** in the cluster picker,
+- when pock8s has been in the background for about a second, even if it comes back right after and even while you log
+  in in the browser,
+- when pock8s locks,
+- when pock8s is closed or Android ends it. A new start never has a window open.
+
+A window belongs to one cluster. Opening it for one cluster leaves every other one read-only.
+
+## Exec and port-forward
+
+A shell in a container and a port-forward can change a cluster as much as an edit can, so pock8s counts them as
+writes: on a cluster behind a write window, which today is every cluster, they will need an open window like any
+other write.
+
+You can change this per cluster in its settings, under Environment: **Exec and port-forward count as writes**.
+Turning it off lowers the protection, so pock8s asks for your fingerprint or device PIN first and writes the change
+to its local security log. Turning it back on does not ask.
+
+## The action log
+
+pock8s records every confirmed write and every dry run in a log on the phone: the time, the cluster, who the server
+says you are, what was done, to which object, and how it ended (succeeded, pending, failed, unknown, cancelled or
+refused, with a short reason such as `SERVER_409`). It never records what was sent, a message from the server or a credential.
+
+A write that goes out gets two entries with the same attempt: **started**, written before the request leaves, and
+then how it ended. A started entry without a second one means pock8s stopped while the request was on its way, for
+example because Android ended it: the write may have reached the cluster, so check the object.
+
+## Outcome unknown
+
+Sometimes a write goes out and its answer never comes back, or comes back in a way that does not say whether it
+worked: the connection breaks while pock8s waits, the cluster takes too long to answer, the cluster says it timed out
+or answers with a server error such as 500 or 503, the answer cannot be read, or the app locks while the request is
+out. The
+cluster may have applied the write or not. pock8s does not call that a failure. It says **Outcome unknown: check this
+object before trying again**, offers **Check** to open the object, and has no retry button, because a second delete
+or create could do the same thing twice. The log records it as **unknown** with the reason, for example
+`READ_TIMEOUT`, `SERVER_TIMEOUT`, `SERVER_ERROR`, `CONNECTION_LOST`, `SESSION_CLOSED`, or `NO_ANSWER` when nothing came
+back within three minutes.
+
+A write that never left the phone is a plain failure: no connection, a connect timeout, or a cluster session that
+closed before the request was sent.
+
+Entries are never changed. pock8s keeps the newest 5,000 entries and drops older ones; none of the newest 5,000 can
+be deleted.
+
+The log stays on the phone. To take a copy, open [Settings](../settings/), go to **Action log** and tap **Export as
+CSV**. Android asks where to save the file. A value that a spreadsheet could run as a formula, also one behind spaces or
+written with fullwidth signs, gets a leading `'`, so opening the file runs nothing.
+
+{{< screenshot src="feature-settings/settings-action-log/expanded-dark.png" alt="Settings on a tablet: Appearance and App lock side by side, below them Action log with Actions recorded: 42, what is recorded, the button Export as CSV and the message The action log is saved" caption="The action log in the settings, on a tablet" >}}

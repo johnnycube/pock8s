@@ -40,7 +40,7 @@
     <string name="violation_scheme_mismatch">The TLS choice does not fit the server URL.</string>
     <string name="optin_skip_verify">Skip TLS verification (homelab)</string>
     <string name="optin_plain_http">Use plain http (homelab)</string>
-    <string name="optin_blocked_production">Not available for production clusters.</string>
+    <string name="optin_blocked_production">Not available for production clusters. Choose Lab or Development to allow it.</string>
     <string name="optin_blocked_credentials">Plain http is only for clusters without credentials.</string>
     <string name="homelab_warning">Homelab only. Without TLS verification anyone on the network path can read and change this cluster’s traffic. The cluster keeps an insecure badge.</string>
 
@@ -249,6 +249,8 @@
     <string name="settings_save_name">Save</string>
     <string name="settings_environment">Environment</string>
     <string name="settings_environment_hint">Moving to a less protected environment asks for your fingerprint or device PIN.</string>
+    <string name="settings_exec_counts">Exec and port-forward count as writes</string>
+    <string name="settings_exec_counts_hint">On a cluster behind a write window, which today is every cluster, they then need an open window. Turning this off asks for your fingerprint or device PIN.</string>
     <string name="settings_server">Server</string>
     <string name="settings_tls">TLS</string>
     <string name="settings_server_name">TLS server name</string>

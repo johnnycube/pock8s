@@ -100,13 +100,20 @@ object ClustersSamples {
             Fixtures.tokenContext("laptop", issues = listOf(ImportIssue.FileReference("token-file"))),
         )
         onIntent(AddClusterIntent.Picked(SourceKind.FILE, PickResult.Picked(ClustersHarness.FILE_TEXT)))
+        onIntent(AddClusterIntent.SetEnvironment("homelab", Environment.DEVELOPMENT))
         onIntent(AddClusterIntent.SetOptIn("homelab", InsecureOptIn.INSECURE_SKIP_VERIFY, true))
         onIntent(AddClusterIntent.Rename("prod-eu", "prod-frankfurt"))
+    }
+
+    fun addReviewBlocked(): AddClusterState = add { harness ->
+        harness.file(ClustersHarness.fiveContexts.single { it.contextName == "homelab" })
+        onIntent(AddClusterIntent.Picked(SourceKind.FILE, PickResult.Picked(ClustersHarness.FILE_TEXT)))
     }
 
     fun addDone(): AddClusterState = add { harness ->
         harness.file(*ClustersHarness.fiveContexts.toTypedArray())
         onIntent(AddClusterIntent.Picked(SourceKind.FILE, PickResult.Picked(ClustersHarness.FILE_TEXT)))
+        onIntent(AddClusterIntent.SetEnvironment("homelab", Environment.DEVELOPMENT))
         onIntent(AddClusterIntent.SetOptIn("homelab", InsecureOptIn.INSECURE_SKIP_VERIFY, true))
         onIntent(AddClusterIntent.Import)
     }

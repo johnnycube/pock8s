@@ -63,10 +63,13 @@ interface LockSignals {
  *   failure or its own five minutes, and the timeout counts from then if the app is still in the background. Screen
  *   off and device lock still lock at once; the login then holds its code and exchanges it only after the unlock, and
  *   one whose five minutes run out first fails with `VaultLocked`, which the login screen shows after the unlock.
+ * - Going to the background closes every write window at once, before any timeout, so a window opened for one task
+ *   never waits for whoever picks the phone up next.
  * - On lock: the state flips synchronously, before the next frame; then write windows close, `LockApp` disposes every
  *   cluster session, closes the pooled connections and wipes the vault's key material, and [onLock] takes a sensitive
  *   copy off the clipboard if it is still there (`SensitiveClipboard`) and revokes pending re-auth proofs. [onLock]
- *   runs even when `LockApp` throws or the cleanup is cancelled.
+ *   runs even when `LockApp` throws or the cleanup is cancelled. The write windows close once more after it, so a
+ *   proof redeemed before the revoke cannot leave a window open.
  *   An unlock waits until that cleanup is done, so a lock never takes effect after the unlock that followed it.
  *
  * - A lock closes a prompt that is still open, and the lock screen prompts by itself only when [canPrompt] says the
@@ -149,6 +152,9 @@ class AppLock(
     }
 
     override fun onBackground() {
+        // Spec, "Production guard rails": a write window never outlives the app's trip to the background, even a short
+        // one that keeps the app unlocked, and also not during a login in the browser.
+        writeWindow.closeAll()
         backgroundSince = timeSource.markNow()
         startTimer()
     }
@@ -201,7 +207,12 @@ class AppLock(
             try {
                 lockApp()
             } finally {
-                withContext(NonCancellable) { onLock() }
+                withContext(NonCancellable) {
+                    onLock()
+                    // A proof redeemed before onLock revoked it could have opened a window after the first closeAll
+                    // (review M5); OpenWriteWindow also refuses when the lock came between the prompt and the open.
+                    writeWindow.closeAll()
+                }
             }
         }
     }

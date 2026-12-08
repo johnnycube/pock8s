@@ -87,6 +87,7 @@ internal object ClusterRows {
             added_at = Codecs.nanos(config.addedAt),
             pinned = Codecs.bool(config.pinned),
             login_redirect = config.loginRedirect.name,
+            exec_counts_as_write = Codecs.bool(profile.execCountsAsWrite),
         )
     }
 
@@ -98,6 +99,8 @@ internal object ClusterRows {
             // An unknown value reads as the strictest one, so a damaged row never loosens a guard rail.
             environment = Codecs.enumOr(row.environment, Environment.PRODUCTION),
             writePolicy = Codecs.enumOr(row.write_policy, WritePolicy.WRITE_WINDOW),
+            // Any value but 0 reads as the safe side.
+            execCountsAsWrite = row.exec_counts_as_write != 0L,
         ),
         endpoint = Endpoint(
             server = ServerAddress(

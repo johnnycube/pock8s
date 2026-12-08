@@ -271,6 +271,7 @@ class DescriptorEngineTest {
         assertEquals("flux-system", request.namespace)
         assertEquals(listOf("apps"), request.names)
         assertEquals("""{"spec":{"suspend":true}}""", request.body)
-        assertEquals(RiskTier.T1_REVERSIBLE, RiskClassifier.classify(request, production = false))
+        // A patch of a custom kind is wide until someone reviewed what it does (security review M4).
+        assertEquals(RiskTier.T3_DESTRUCTIVE_WIDE, RiskClassifier.classify(request, production = false))
     }
 }

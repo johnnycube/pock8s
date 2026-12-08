@@ -39,6 +39,15 @@ class ClustersScreenshotTest {
     @Test
     fun addReview() = add("add-review", ClustersSamples.addReview())
 
+    /** A homelab context whose name says nothing is suggested as production: its insecure choice says how to get it. */
+    @Test
+    fun addReviewBlocked() = add("add-review-blocked", ClustersSamples.addReviewBlocked())
+
+    @Test
+    fun addReviewBlockedLargeFont() = ScreenshotMatrix.captureLargeFont("add-review-blocked", height = 2400) {
+        AddClusterScreen(ClustersSamples.addReviewBlocked(), onIntent = {})
+    }
+
     @Test
     fun addDone() = add("add-done", ClustersSamples.addDone())
 

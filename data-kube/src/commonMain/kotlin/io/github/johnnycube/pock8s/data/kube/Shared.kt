@@ -7,6 +7,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
@@ -43,15 +45,17 @@ internal class ClientHolder(private val open: suspend () -> KubeClient) {
     @Volatile
     private var client: KubeClient? = null
 
-    @Volatile
-    private var closed = false
+    private val closedState = MutableStateFlow(false)
+
+    /** True once [close] ran. A wait on the session's own state, which stops changing then, ends on it. */
+    val closed: StateFlow<Boolean> = closedState.asStateFlow()
 
     /** Throws [KubeFailureException] when the client cannot be opened or the session is closed. */
     suspend fun get(): KubeClient = mutex.withLock {
-        if (closed) throw KubeFailureException(KubeFailure.SessionClosed)
+        if (closed.value) throw KubeFailureException(KubeFailure.SessionClosed)
         client ?: open().also { opened ->
             // close() may have run while the credentials were read; the new client must not outlive the session.
-            if (closed) {
+            if (closed.value) {
                 opened.close()
                 throw KubeFailureException(KubeFailure.SessionClosed)
             }
@@ -61,7 +65,7 @@ internal class ClientHolder(private val open: suspend () -> KubeClient) {
 
     /** Closes the client. Calls in flight fail and later calls report [KubeFailure.SessionClosed]. */
     fun close() {
-        closed = true
+        closedState.value = true
         val current = client
         client = null
         current?.close()

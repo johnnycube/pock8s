@@ -138,6 +138,11 @@ private fun Choices(row: ReviewRow, onIntent: (AddClusterIntent) -> Unit) {
             enabled = block == null,
         )
         block?.let { Text(optInBlockText(it), style = MaterialTheme.typography.bodySmall, color = Pock8sTheme.colors.textMuted) }
+        // Unrecognised names are suggested as production. The choice that unblocks the opt-in sits right here, not
+        // only behind "Add this context", which the opt-in itself would tick.
+        if (block == OptInBlock.PRODUCTION && !choice.selected) {
+            EnvironmentChoice(choice.environment, { onIntent(AddClusterIntent.SetEnvironment(context, it)) })
+        }
     }
     LabelledCheckbox(
         checked = choice.selected,

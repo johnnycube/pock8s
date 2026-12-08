@@ -19,10 +19,16 @@ class ClusterModelTest {
         assertEquals(Environment.PRODUCTION, Environment.suggestFor("admin@prod2"))
         assertEquals(Environment.STAGING, Environment.suggestFor("staging-west"))
         assertEquals(Environment.DEVELOPMENT, Environment.suggestFor("dev"))
-        assertEquals(Environment.LAB, Environment.suggestFor("homelab"))
         // Substrings must not trigger: "delivery" contains "live", "product" starts with "prod".
-        assertEquals(Environment.LAB, Environment.suggestFor("delivery-cluster"))
-        assertEquals(Environment.LAB, Environment.suggestFor("product-team"))
+        assertEquals(Environment.DEVELOPMENT, Environment.suggestFor("delivery-dev"))
+        assertEquals(Environment.STAGING, Environment.suggestFor("product-uat"))
+    }
+
+    @Test
+    fun aNameItDoesNotRecogniseIsProduction() {
+        assertEquals(Environment.PRODUCTION, Environment.suggestFor("homelab"))
+        assertEquals(Environment.PRODUCTION, Environment.suggestFor("delivery-cluster"))
+        assertEquals(Environment.PRODUCTION, Environment.suggestFor("minikube"))
     }
 
     @Test

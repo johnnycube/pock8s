@@ -39,6 +39,7 @@
     <string name="shell_dismiss">Dismiss</string>
     <string name="shell_notice_no_previous">There is no previous value yet.</string>
     <string name="shell_notice_switch_failed">That value cannot be set. Check the name and try again.</string>
+    <string name="shell_notice_write_window_not_opened">The write window did not open. The cluster stays read-only.</string>
     <string name="shell_activity_none">Nothing is running. Logs, terminals and port-forwards will show here.</string>
     <string name="shell_activity">Activity</string>
 
@@ -123,6 +124,10 @@
     <string name="home_settings">Settings</string>
     <string name="picker_add_cluster">Add a cluster</string>
     <string name="picker_my_access">My access</string>
+    <string name="picker_open_write_window">Open write window on %1$s</string>
+    <string name="picker_open_write_window_detail">Authenticate again, 10 minutes</string>
+    <string name="picker_close_write_window">Close write window on %1$s</string>
+    <string name="picker_close_write_window_detail">%1$s left</string>
     <string name="picker_restricted_show">Show them</string>
     <string name="picker_restricted_hide">Hide them</string>
     <string name="pending_list">%1$s in %2$s</string>

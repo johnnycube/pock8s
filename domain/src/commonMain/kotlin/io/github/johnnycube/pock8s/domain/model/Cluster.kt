@@ -32,7 +32,8 @@ enum class Environment {
 
         /**
          * Suggests an environment from a kubeconfig context name for the import review screen. It looks at whole
-         * name parts only, so `prod-eu` is production and `delivery` or `product-team` is not.
+         * name parts only, so `prod-eu` is production and `staging-west` is staging. A name it does not recognise, like
+         * `delivery` or `homelab`, is production: every cluster counts as production until the user says otherwise.
          *
          * It is a suggestion for the colour and label only. The write policy never follows from it: a heuristic that
          * misses a production cluster must not leave it writable, so every import starts with
@@ -44,7 +45,7 @@ enum class Environment {
                 parts.any { production.matches(it) } -> PRODUCTION
                 parts.any { staging.matches(it) } -> STAGING
                 parts.any { development.matches(it) } -> DEVELOPMENT
-                else -> LAB
+                else -> PRODUCTION
             }
         }
     }
@@ -83,6 +84,12 @@ data class ClusterProfile(
     val code: String,
     val environment: Environment,
     val writePolicy: WritePolicy,
+    /**
+     * Exec and port-forward count as writes: they need the write window and a confirmation like any other write (spec,
+     * "Production guard rails"). True unless the user turned it off for this cluster, which lowers protection and so
+     * needs re-authentication. The default is the safe side, so a row or a caller that does not say is protected.
+     */
+    val execCountsAsWrite: Boolean = true,
 ) {
     val isProduction: Boolean get() = environment == Environment.PRODUCTION
 

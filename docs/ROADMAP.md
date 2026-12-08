@@ -46,6 +46,8 @@ Not placed in a version yet:
 - The spike M0-7 is "Open", not "Partly". It is due before 0.4 because M5-4 builds on it. M0-6, the terminal core
   M5-3 builds on, is done (decision 0004).
   M0-5 is recorded in kube-kmp's decision 0002; its backlog status is stale.
+- M4-5, the structural write wrapper, from the M4-4 security review: due before the security review of the gate for
+  1.0. M4-6, risk tiers for bulk patches, comes with the first bulk write.
 
 The statuses of the library rows are stale: M0-5, M1-2, M1-5 and M1-8 and the introduction of the backlog describe
 kube-kmp before its Ktor client, its informer and its YAML module existed. They get refreshed after the branches of

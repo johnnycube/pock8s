@@ -1,6 +1,7 @@
 package io.github.johnnycube.pock8s.feature.shell
 
 import androidx.lifecycle.SavedStateHandle
+import io.github.johnnycube.pock8s.domain.guard.ReauthPurpose
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.ClusterNavState
 import io.github.johnnycube.pock8s.domain.model.Environment
@@ -15,6 +16,7 @@ import io.github.johnnycube.pock8s.domain.testing.AccessRoles
 import io.github.johnnycube.pock8s.domain.testing.actAs
 import io.github.johnnycube.pock8s.feature.shell.picker.PickerValue
 import io.github.johnnycube.pock8s.feature.shell.picker.SectionKind
+import io.github.johnnycube.pock8s.feature.shell.picker.WriteWindowRow
 import io.github.johnnycube.pock8s.navigation.DrillStack
 import io.github.johnnycube.pock8s.navigation.Route
 import io.github.johnnycube.pock8s.ui.context.ContextSlot
@@ -22,6 +24,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -29,6 +32,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.minutes
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ShellViewModelTest {
@@ -60,6 +64,53 @@ class ShellViewModelTest {
         val prod = viewModel.state.value.rail.clusters.single { it.code == "PRD" }
         assertTrue(prod.readOnly)
         assertFalse(viewModel.state.value.rail.clusters.single { it.code == "LAB" }.readOnly)
+    }
+
+    @Test
+    fun `an open write window shows its countdown instead of the lock and closing it makes the cluster read-only again`() =
+        shellTest { viewModel ->
+            val prod = ShellHarness.PROD.id
+            viewModel.onIntent(ShellIntent.SelectCluster(prod))
+            viewModel.onIntent(ShellIntent.OpenPicker(ContextSlot.CLUSTER))
+            val row = assertNotNull(viewModel.state.value.picker?.writeWindow)
+            assertEquals(WriteWindowRow(prod, "PRD", left = null), row)
+
+            viewModel.onIntent(ShellIntent.OpenWriteWindow(prod))
+            assertEquals(listOf<ReauthPurpose>(ReauthPurpose.OpenWriteWindow(prod)), harness.prompt.asked)
+            val chip = assertNotNull(viewModel.state.value.bar.cluster)
+            assertEquals(10.minutes, chip.writeWindowLeft)
+            assertFalse(chip.readOnly)
+            assertNull(viewModel.state.value.picker, "the picker closes once the window is open")
+
+            harness.time += 4.minutes
+            advanceTimeBy(1_100)
+            assertEquals(6.minutes, viewModel.state.value.bar.cluster?.writeWindowLeft)
+
+            viewModel.onIntent(ShellIntent.OpenPicker(ContextSlot.CLUSTER))
+            assertEquals(6.minutes, viewModel.state.value.picker?.writeWindow?.left)
+            viewModel.onIntent(ShellIntent.CloseWriteWindow(prod))
+            assertTrue(assertNotNull(viewModel.state.value.bar.cluster).readOnly)
+            assertNull(viewModel.state.value.bar.cluster?.writeWindowLeft)
+            assertFalse(harness.writeWindow.isOpen(prod))
+        }
+
+    @Test
+    fun `a window that cannot open leaves the cluster read-only and says so while a dismissed prompt says nothing`() = shellTest { viewModel ->
+        val prod = ShellHarness.PROD.id
+        harness.prompt.cancel = true
+        viewModel.onIntent(ShellIntent.OpenWriteWindow(prod))
+        assertNull(viewModel.state.value.notice)
+
+        harness.prompt.cancel = false
+        viewModel.onIntent(ShellIntent.OpenWriteWindow(ClusterId("removed")))
+        assertEquals(ShellNotice.WRITE_WINDOW_NOT_OPENED, viewModel.state.value.notice)
+        assertFalse(harness.writeWindow.isOpen(prod))
+    }
+
+    @Test
+    fun `a cluster without a write window policy has no window row`() = shellTest { viewModel ->
+        viewModel.onIntent(ShellIntent.OpenPicker(ContextSlot.CLUSTER))
+        assertNull(assertNotNull(viewModel.state.value.picker).writeWindow)
     }
 
     @Test

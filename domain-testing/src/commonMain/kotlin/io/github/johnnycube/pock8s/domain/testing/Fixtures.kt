@@ -1,5 +1,9 @@
 package io.github.johnnycube.pock8s.domain.testing
 
+import io.github.johnnycube.pock8s.domain.guard.ActionVerb
+import io.github.johnnycube.pock8s.domain.guard.RiskTier
+import io.github.johnnycube.pock8s.domain.model.ActionLogEntry
+import io.github.johnnycube.pock8s.domain.model.ActionOutcome
 import io.github.johnnycube.pock8s.domain.model.AuthPreview
 import io.github.johnnycube.pock8s.domain.model.AuthRef
 import io.github.johnnycube.pock8s.domain.model.CellValue
@@ -271,5 +275,28 @@ object Fixtures {
             null
         },
         issues = if (embeddedTokens) listOf(ImportIssue.EmbeddedOidcTokens) else emptyList(),
+    )
+
+    /** One confirmed delete of a pod on a production cluster, as the action log stores it. */
+    fun actionLogEntry(
+        at: Instant = Now,
+        outcome: ActionOutcome = ActionOutcome.SUCCEEDED,
+        attempt: String = "attempt-1",
+    ): ActionLogEntry = ActionLogEntry(
+        at = at,
+        attempt = attempt,
+        cluster = ClusterId("prod"),
+        clusterCode = "PRD",
+        clusterName = "prod-eu-1",
+        environment = Environment.PRODUCTION,
+        identity = "ada@example.com",
+        verb = ActionVerb.DELETE,
+        target = GroupKind.POD,
+        namespace = "shop",
+        names = listOf("api-1"),
+        subresource = null,
+        tier = RiskTier.T2_DESTRUCTIVE_SMALL,
+        dryRun = false,
+        outcome = outcome,
     )
 }

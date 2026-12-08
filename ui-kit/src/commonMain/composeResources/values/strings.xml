@@ -108,4 +108,27 @@
     <string name="selector_value_too_long">The value “%1$s” is longer than 63 characters.</string>
     <string name="selector_value_characters">The value “%1$s” must start and end with a letter or digit, with only letters, digits, -, _ and . between.</string>
     <string name="selector_not_an_integer">&lt; and &gt; compare whole numbers, and “%1$s” is not one.</string>
+    <!-- Write confirmations, spec "Production guard rails". -->
+    <string name="guard_target_namespace">Namespace</string>
+    <string name="guard_target_cluster_wide">cluster-scoped</string>
+    <string name="guard_target_objects">%1$d objects</string>
+    <string name="guard_hold_hint">Hold for 1 second</string>
+    <string name="guard_cancel">Cancel</string>
+    <string name="guard_type_name">Type the name of the object to confirm:</string>
+    <string name="guard_type_count">Type the number of objects to confirm:</string>
+    <string name="guard_type_label">Confirmation</string>
+    <string name="guard_dry_run">Dry run</string>
+    <string name="guard_dry_run_running">Asking the server for a dry run…</string>
+    <string name="guard_dry_run_accepted">The server accepts it. Nothing was changed.</string>
+    <string name="guard_dry_run_count">%1$s: %2$d</string>
+    <string name="guard_dry_run_refused">The server refuses it: %1$s</string>
+    <string name="guard_sends_in">Goes out in %1$d s</string>
+    <string name="guard_snackbar_cancel">Cancel</string>
+    <string name="guard_snackbar_undo">Undo</string>
+    <string name="guard_unknown_outcome">Outcome unknown: check this object before trying again.</string>
+    <string name="guard_unknown_check">Check</string>
+    <string name="guard_unknown_dismiss">Dismiss</string>
+    <string name="guard_read_only_title">%1$s is read-only</string>
+    <string name="guard_read_only_body">Authenticate again to open a write window for %1$d minutes. It closes early when pock8s goes to the background or locks.</string>
+    <string name="guard_open_window">Open write window</string>
 </resources>

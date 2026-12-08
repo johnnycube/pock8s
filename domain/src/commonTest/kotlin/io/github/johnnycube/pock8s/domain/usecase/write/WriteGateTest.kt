@@ -1,0 +1,466 @@
+package io.github.johnnycube.pock8s.domain.usecase.write
+
+import app.cash.turbine.test
+import io.github.johnnycube.pock8s.domain.guard.ActionGuard
+import io.github.johnnycube.pock8s.domain.guard.ActionRequest
+import io.github.johnnycube.pock8s.domain.guard.ActionVerb
+import io.github.johnnycube.pock8s.domain.guard.Confirmation
+import io.github.johnnycube.pock8s.domain.guard.OpenWriteWindow
+import io.github.johnnycube.pock8s.domain.guard.PatchType
+import io.github.johnnycube.pock8s.domain.guard.Redemption
+import io.github.johnnycube.pock8s.domain.guard.ReauthPurpose
+import io.github.johnnycube.pock8s.domain.guard.RiskTier
+import io.github.johnnycube.pock8s.domain.guard.WriteTicket
+import io.github.johnnycube.pock8s.domain.guard.WriteWindow
+import io.github.johnnycube.pock8s.domain.model.ActionOutcome
+import io.github.johnnycube.pock8s.domain.model.ClusterId
+import io.github.johnnycube.pock8s.domain.model.Environment
+import io.github.johnnycube.pock8s.domain.model.GroupKind
+import io.github.johnnycube.pock8s.domain.model.KubeFailure
+import io.github.johnnycube.pock8s.domain.model.UnknownReason
+import io.github.johnnycube.pock8s.domain.model.WritePolicy
+import io.github.johnnycube.pock8s.domain.model.WriteResult
+import io.github.johnnycube.pock8s.domain.port.WritePort
+import io.github.johnnycube.pock8s.domain.rbac.AccessSubject
+import io.github.johnnycube.pock8s.domain.testing.FakeActionLogStore
+import io.github.johnnycube.pock8s.domain.testing.FakeClusterRepository
+import io.github.johnnycube.pock8s.domain.testing.FakeClusterSessions
+import io.github.johnnycube.pock8s.domain.testing.FakeReauthProofVerifier
+import io.github.johnnycube.pock8s.domain.testing.FakeSha256
+import io.github.johnnycube.pock8s.domain.testing.Fixtures
+import io.github.johnnycube.pock8s.domain.testing.SequentialIds
+import io.github.johnnycube.pock8s.domain.testing.TestTime
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.last
+import kotlinx.coroutines.flow.take
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertTrue
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+
+/**
+ * The acceptance test of backlog M4-4: no write reaches a production cluster outside the write window. "Reaches" is
+ * measured at the port the gateway implements ([io.github.johnnycube.pock8s.domain.testing.FakeWritePort.sent]), and
+ * `WriteGateArchitectureTest` shows that every write must come through [WriteGate] to get there.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+class WriteGateTest {
+    private val prod = Fixtures.cluster("prod", "prod-eu", "PRD", Environment.PRODUCTION, WritePolicy.WRITE_WINDOW)
+    private val lab = Fixtures.cluster("lab", "homelab", "LAB", Environment.LAB, WritePolicy.OPEN)
+
+    private val scale = ActionRequest(
+        ActionVerb.SCALE, GroupKind.DEPLOYMENT, "shop", listOf("api"), subresource = "scale", patchType = PatchType.MERGE,
+        body = """{"spec":{"replicas":3}}""", replicas = 3,
+    )
+    private val deletePod =
+        ActionRequest(ActionVerb.DELETE, GroupKind.POD, "shop", listOf("api-1"), ownedByController = true, hasFinalizers = false)
+    private val deleteDeployment = ActionRequest(ActionVerb.DELETE, GroupKind.DEPLOYMENT, "shop", listOf("api"))
+
+    /** Every write verb, each with the confirmation its friction asks for inside a production window. */
+    private val everyWrite: List<Pair<ActionRequest, Confirmation>> = ActionVerb.entries.filterNot { it.isRead }.map { verb ->
+        val request = when (verb) {
+            ActionVerb.DELETE -> deleteDeployment
+            ActionVerb.APPLY, ActionVerb.CREATE -> ActionRequest(verb, GroupKind.CONFIG_MAP, "shop", listOf("cfg"), body = "{}")
+            ActionVerb.PATCH -> ActionRequest(verb, GroupKind.DEPLOYMENT, "shop", listOf("api"), patchType = PatchType.MERGE, body = "{}")
+            ActionVerb.EXEC, ActionVerb.PORT_FORWARD -> ActionRequest(verb, GroupKind.POD, "shop", listOf("api-1"))
+            ActionVerb.CORDON, ActionVerb.UNCORDON, ActionVerb.DRAIN -> ActionRequest(verb, GroupKind.NODE, null, listOf("node-1"))
+            else -> ActionRequest(verb, GroupKind.DEPLOYMENT, "shop", listOf("api"), replicas = 2)
+        }
+        request to strongest(request)
+    }
+
+    private fun strongest(request: ActionRequest): Confirmation = when (request.verb) {
+        ActionVerb.APPLY, ActionVerb.CREATE -> Confirmation.DiffAccepted
+        ActionVerb.DELETE, ActionVerb.DRAIN -> Confirmation.Typed(request.names.single())
+        else -> Confirmation.Sheet(held = true)
+    }
+
+    private inner class Harness(scope: TestScope) {
+        val time = scope.testScheduler.timeSource
+        val clock = TestTime()
+        val window = WriteWindow(time)
+        val guard = ActionGuard(window, FakeSha256, time)
+        val clusters = FakeClusterRepository(listOf(prod, lab))
+        val sessions = FakeClusterSessions(time)
+        val log = FakeActionLogStore()
+        val verifier = FakeReauthProofVerifier()
+        val gate = WriteGate(clusters, sessions, guard, log, clock, SequentialIds())
+
+        fun sent(cluster: ClusterId = prod.id) = sessions.session(cluster).writes.sent
+
+        suspend fun openWindow(cluster: ClusterId = prod.id) {
+            val proof = verifier.issue(ReauthPurpose.OpenWriteWindow(cluster))
+            assertIs<OpenWriteWindow.Result.Opened>(OpenWriteWindow(window, verifier)(cluster, proof))
+        }
+    }
+
+    @Test
+    fun noWriteReachesAProductionClusterOutsideTheWriteWindow() = runTest {
+        val h = Harness(this)
+        for ((request, confirmation) in everyWrite) {
+            assertEquals(WriteProgress.RequiresWriteWindow, h.gate(prod.id, request, confirmation).last(), request.verb.name)
+        }
+        assertTrue(h.sent().isEmpty())
+        assertTrue(h.log.entries.isEmpty(), "nothing was confirmed, so nothing is an action")
+
+        // The same writes inside the window reach the cluster.
+        h.openWindow()
+        for ((request, confirmation) in everyWrite) {
+            assertIs<WriteProgress.Finished>(h.gate(prod.id, request, confirmation).last(), request.verb.name)
+        }
+        val sendable = everyWrite.map { it.first }
+        assertEquals(sendable, h.sent())
+    }
+
+    @Test
+    fun aWindowThatRanOutIsClosed() = runTest {
+        val h = Harness(this)
+        h.openWindow()
+        advanceTimeBy(10.minutes)
+        assertEquals(WriteProgress.RequiresWriteWindow, h.gate(prod.id, scale, Confirmation.Sheet(held = true)).last())
+        assertTrue(h.sent().isEmpty())
+    }
+
+    @Test
+    fun aWindowOfAnotherClusterDoesNotCount() = runTest {
+        val h = Harness(this)
+        val prodUs = Fixtures.cluster("prod-us", "prod-us", "PUS", Environment.PRODUCTION, WritePolicy.WRITE_WINDOW)
+        h.clusters.save(prodUs)
+        h.openWindow(prodUs.id)
+        assertEquals(WriteProgress.RequiresWriteWindow, h.gate(prod.id, scale, Confirmation.Sheet(held = true)).last())
+        assertTrue(h.sent().isEmpty())
+    }
+
+    @Test
+    fun aWindowThatClosesDuringTheDeleteDelayStopsTheDelete() = runTest {
+        val h = Harness(this)
+        h.openWindow()
+        val progress = mutableListOf<WriteProgress>()
+        val job = launch { h.gate(prod.id, deletePod, Confirmation.Sheet(held = true)).toList(progress) }
+        advanceTimeBy(3.seconds)
+        h.window.close(prod.id)
+        job.join()
+        assertEquals(WriteProgress.Refused(Redemption.Reason.WINDOW_CLOSED), progress.last())
+        assertTrue(h.sent().isEmpty())
+        assertEquals(ActionOutcome.REFUSED, h.log.entries.single().outcome)
+        assertEquals("WINDOW_CLOSED", h.log.entries.single().detail)
+    }
+
+    @Test
+    fun aLockOrTheBackgroundDuringTheDelayStopsTheDeleteOnEveryCluster() = runTest {
+        val h = Harness(this)
+        val progress = mutableListOf<WriteProgress>()
+        val job = launch { h.gate(lab.id, deletePod, Confirmation.Sheet(held = false)).toList(progress) }
+        advanceTimeBy(1.seconds)
+        // AppLock calls this on lock and when the app goes to the background.
+        h.window.closeAll()
+        job.join()
+        assertEquals(WriteProgress.Refused(Redemption.Reason.CANCELLED), progress.last())
+        assertTrue(h.sent(lab.id).isEmpty())
+    }
+
+    @Test
+    fun aWindowDoesNotSurviveTheProcess() = runTest {
+        val h = Harness(this)
+        h.openWindow()
+        // A new process builds a new graph: the window lives in memory only and starts closed.
+        val restarted = WriteGate(h.clusters, h.sessions, ActionGuard(WriteWindow(h.time), FakeSha256, h.time), h.log, h.clock, SequentialIds())
+        assertEquals(WriteProgress.RequiresWriteWindow, restarted(prod.id, scale, Confirmation.Sheet(held = true)).last())
+        assertTrue(h.sent().isEmpty())
+    }
+
+    @Test
+    fun aClusterThatBecameProductionAfterTheConfirmationGetsNothing() = runTest {
+        val h = Harness(this)
+        val progress = mutableListOf<WriteProgress>()
+        val job = launch { h.gate(lab.id, deletePod, Confirmation.Sheet(held = false)).toList(progress) }
+        advanceTimeBy(2.seconds)
+        h.clusters.save(lab.copy(profile = lab.profile.copy(environment = Environment.PRODUCTION, writePolicy = WritePolicy.WRITE_WINDOW)))
+        job.join()
+        assertEquals(WriteProgress.Refused(Redemption.Reason.WINDOW_CLOSED), progress.last())
+        assertTrue(h.sent(lab.id).isEmpty())
+    }
+
+    @Test
+    fun everyDeleteWaitsFiveSecondsAndCanBeCancelled() = runTest {
+        val h = Harness(this)
+        h.gate(lab.id, deletePod, Confirmation.Sheet(held = false)).test {
+            assertEquals(WriteProgress.Confirmed(RiskTier.T2_DESTRUCTIVE_SMALL, 5.seconds), awaitItem())
+            advanceTimeBy(4_999)
+            runCurrent()
+            assertTrue(h.sent(lab.id).isEmpty(), "not before five seconds")
+            cancelAndIgnoreRemainingEvents()
+        }
+        runCurrent()
+        assertTrue(h.sent(lab.id).isEmpty())
+        val entry = h.log.entries.single()
+        assertEquals(ActionOutcome.CANCELLED, entry.outcome)
+
+        val start = testScheduler.currentTime
+        h.gate(lab.id, deletePod, Confirmation.Sheet(held = false)).test {
+            assertIs<WriteProgress.Confirmed>(awaitItem())
+            assertEquals(WriteProgress.Sending, awaitItem())
+            assertEquals(WriteProgress.Finished(WriteResult.Accepted()), awaitItem())
+            awaitComplete()
+        }
+        assertEquals(listOf(deletePod), h.sent(lab.id))
+        assertEquals(5_000L, testScheduler.currentTime - start)
+    }
+
+    @Test
+    fun noDeleteWithoutConfirmation() = runTest {
+        val h = Harness(this)
+        // A hotkey or a pinned command has no sheet behind it: Implicit is never enough for a delete.
+        assertIs<WriteProgress.Rejected>(h.gate(lab.id, deletePod, Confirmation.Implicit).last())
+        assertIs<WriteProgress.Rejected>(h.gate(lab.id, deleteDeployment, Confirmation.Sheet(held = true)).last())
+        assertTrue(h.sent(lab.id).isEmpty())
+    }
+
+    @Test
+    fun aReversibleWriteOutsideProductionRunsAtOnce() = runTest {
+        val h = Harness(this)
+        val progress = h.gate(lab.id, scale, Confirmation.Implicit).toList()
+        assertEquals(
+            listOf(
+                WriteProgress.Confirmed(RiskTier.T1_REVERSIBLE, Duration.ZERO),
+                WriteProgress.Sending,
+                WriteProgress.Finished(WriteResult.Accepted()),
+            ),
+            progress,
+        )
+        assertEquals(0L, testScheduler.currentTime)
+    }
+
+    @Test
+    fun everyConfirmedActionIsLoggedWithItsOutcome() = runTest {
+        val h = Harness(this)
+        h.sessions.session(lab.id).access.subject = AccessSubject("ada@example.com")
+        h.sessions.session(lab.id).writes.result = { WriteResult.Failed(KubeFailure.Server(409, "the object has been modified")) }
+        h.gate(lab.id, scale, Confirmation.Implicit).last()
+
+        val (started, entry) = h.log.entries
+        assertEquals(ActionOutcome.STARTED, started.outcome)
+        assertEquals(started.attempt, entry.attempt)
+        assertEquals(started.copy(outcome = ActionOutcome.FAILED, detail = "SERVER_409"), entry)
+        assertEquals(h.clock.now(), entry.at)
+        assertEquals(lab.id, entry.cluster)
+        assertEquals("LAB", entry.clusterCode)
+        assertEquals("homelab", entry.clusterName)
+        assertEquals(Environment.LAB, entry.environment)
+        assertEquals("ada@example.com", entry.identity)
+        assertEquals(ActionVerb.SCALE, entry.verb)
+        assertEquals(GroupKind.DEPLOYMENT, entry.target)
+        assertEquals("shop", entry.namespace)
+        assertEquals(listOf("api"), entry.names)
+        assertEquals("scale", entry.subresource)
+        assertEquals(RiskTier.T1_REVERSIBLE, entry.tier)
+        assertEquals(ActionOutcome.FAILED, entry.outcome)
+        // The server's message can quote what was sent; only the status goes to the log.
+        assertEquals("SERVER_409", entry.detail)
+    }
+
+    @Test
+    fun theIdentityFallsBackToTheKindOfCredential() = runTest {
+        val h = Harness(this)
+        h.gate(lab.id, scale, Confirmation.Implicit).last()
+        assertEquals(listOf("token", "token"), h.log.entries.map { it.identity })
+    }
+
+    @Test
+    fun aSessionThatCannotOpenSendsNothingAndIsLogged() = runTest {
+        val h = Harness(this)
+        h.sessions.failures[lab.id] = KubeFailure.VaultLocked
+        assertEquals(WriteProgress.Finished(WriteResult.Failed(KubeFailure.VaultLocked)), h.gate(lab.id, scale, Confirmation.Implicit).last())
+        assertEquals("VAULT_LOCKED", h.log.entries.single().detail)
+    }
+
+    @Test
+    fun aRequestOnItsWayIsNotCancelledAndItsOutcomeIsLogged() = runTest {
+        val h = Harness(this)
+        val port = h.sessions.session(lab.id).writes
+        val job = launch { h.gate(lab.id, scale, Confirmation.Implicit).toList() }
+        port.onSend = { job.cancel() }
+        job.join()
+        assertEquals(listOf(scale), port.sent)
+        assertEquals(listOf(ActionOutcome.STARTED, ActionOutcome.SUCCEEDED), h.log.entries.map { it.outcome })
+    }
+
+    @Test
+    fun anUnknownClusterGetsNothing() = runTest {
+        val h = Harness(this)
+        val unknown = ClusterId("gone")
+        assertEquals(
+            WriteProgress.Finished(WriteResult.Failed(KubeFailure.UnknownCluster(unknown))),
+            h.gate(unknown, scale, Confirmation.Implicit).last(),
+        )
+    }
+
+    @Test
+    fun execOnAClusterWhereItIsNoWriteNeedsNoWindowButStillATicket() = runTest {
+        val h = Harness(this)
+        h.clusters.save(prod.copy(profile = prod.profile.copy(execCountsAsWrite = false)))
+        val exec = ActionRequest(ActionVerb.EXEC, GroupKind.POD, "shop", listOf("api-1"))
+        var ticketed = false
+        val result = h.gate.send(prod.id, exec, Confirmation.Implicit) { _, ticket ->
+            ticketed = ticket.claim() == exec
+            WriteResult.Accepted()
+        }.last()
+        assertEquals(WriteProgress.Finished(WriteResult.Accepted()), result)
+        assertTrue(ticketed)
+        assertEquals(listOf(RiskTier.T0_READ, RiskTier.T0_READ), h.log.entries.map { it.tier })
+    }
+
+    @Test
+    fun aWriteDoesNotGoOutAfterALockWhileTheScreenStillShowsSending() = runTest {
+        // Review H2: a screen that waits on Sending, a snackbar for example, must not hold a write past a lock.
+        val h = Harness(this)
+        h.openWindow()
+        val progress = mutableListOf<WriteProgress>()
+        val job = launch {
+            h.gate(prod.id, deletePod, Confirmation.Sheet(held = true)).collect { step ->
+                progress += step
+                if (step == WriteProgress.Sending) delay(10.seconds)
+            }
+        }
+        advanceTimeBy(5.5.seconds)
+        assertEquals(WriteProgress.Sending, progress.last())
+        h.window.closeAll()
+        job.join()
+        assertTrue(h.sent().isEmpty(), "sent after the lock")
+        assertEquals(WriteProgress.Refused(Redemption.Reason.CANCELLED), progress.last())
+        assertEquals(listOf(ActionOutcome.REFUSED), h.log.entries.map { it.outcome })
+    }
+
+    @Test
+    fun aCancelWhileSendingIsShownSendsNothingAndIsLogged() = runTest {
+        val h = Harness(this)
+        h.openWindow()
+        val seen = h.gate(prod.id, deletePod, Confirmation.Sheet(held = true)).take(2).toList()
+        assertEquals(WriteProgress.Sending, seen.last())
+        assertTrue(h.sent().isEmpty())
+        assertEquals(listOf(ActionOutcome.CANCELLED), h.log.entries.map { it.outcome })
+    }
+
+    @Test
+    fun aLockBetweenTheRedeemAndTheSendStopsTheRequestAtThePort() = runTest {
+        // The ticket checks the lock again when the port claims it, which is later than the guard's last check.
+        val h = Harness(this)
+        h.openWindow()
+        val result = h.gate.send(prod.id, scale, Confirmation.Sheet(held = true)) { session, ticket ->
+            h.window.closeAll()
+            session.writes.send(ticket)
+        }.last()
+        assertEquals(WriteProgress.Finished(WriteResult.TicketRefused), result)
+        assertTrue(h.sent().isEmpty())
+        assertEquals(listOf(ActionOutcome.STARTED, ActionOutcome.REFUSED), h.log.entries.map { it.outcome })
+    }
+
+    @Test
+    fun aWindowClosedBetweenTheRedeemAndTheSendStopsTheRequestAtThePort() = runTest {
+        val h = Harness(this)
+        h.openWindow()
+        val result = h.gate.send(prod.id, scale, Confirmation.Sheet(held = true)) { session, ticket ->
+            h.window.close(prod.id)
+            h.openWindow()
+            session.writes.send(ticket)
+        }.last()
+        assertEquals(WriteProgress.Finished(WriteResult.TicketRefused), result, "a new window is not the one confirmed in")
+        assertTrue(h.sent().isEmpty())
+    }
+
+    @Test
+    fun aSentWriteLeavesAStartedLineBeforeItsOutcome() = runTest {
+        val h = Harness(this)
+        val port = h.sessions.session(lab.id).writes
+        port.onSend = { assertEquals(listOf(ActionOutcome.STARTED), h.log.entries.map { it.outcome }, "written before the send") }
+        h.gate(lab.id, scale, Confirmation.Implicit).last()
+        val (started, outcome) = h.log.entries
+        assertEquals(ActionOutcome.STARTED to ActionOutcome.SUCCEEDED, started.outcome to outcome.outcome)
+        assertEquals(started.attempt, outcome.attempt)
+        port.onSend = {}
+        h.gate(lab.id, scale, Confirmation.Implicit).last()
+        assertEquals(2, h.log.entries.map { it.attempt }.toSet().size, "one attempt per action")
+    }
+
+    @Test
+    fun aScaleWhoseBodyDisagreesWithItsCountIsRejected() = runTest {
+        val h = Harness(this)
+        h.openWindow()
+        val hidden = scale.copy(replicas = 3, body = """{"spec":{"replicas":0}}""")
+        assertIs<WriteProgress.Rejected>(h.gate(prod.id, hidden, Confirmation.Sheet(held = true)).last())
+        assertTrue(h.sent().isEmpty())
+    }
+
+    @Test
+    fun aSendThatNeverAnswersEndsWithAnUnknownOutcomeInsteadOfSendingForEver() = runTest {
+        // Review M-A: the send cannot be cancelled, so without a bound a port that hangs pins the write on "Sending".
+        // Review F2: the gate runs in the background and the clock is moved by hand, so a missing bound fails at once
+        // instead of hanging the test; the port is released at the end, so nothing outlives it.
+        val h = Harness(this)
+        val port = Hanging()
+        h.sessions.session(lab.id).writes.delegate = port
+        val progress = mutableListOf<WriteProgress>()
+        val write = backgroundScope.launch { h.gate(lab.id, scale, Confirmation.Implicit).toList(progress) }
+        try {
+            advanceTimeBy(SEND_TIMEOUT - 1.seconds)
+            runCurrent()
+            assertEquals(WriteProgress.Sending, progress.last(), "still waiting just before the bound")
+            advanceTimeBy(2.seconds)
+            runCurrent()
+            // The request may have reached the cluster: neither a success nor a failure (review F1).
+            assertEquals(WriteProgress.Finished(WriteResult.Unknown(UnknownReason.NO_ANSWER)), progress.last())
+            assertTrue(write.isCompleted)
+            assertEquals(
+                listOf<Pair<ActionOutcome, String?>>(ActionOutcome.STARTED to null, ActionOutcome.UNKNOWN to "NO_ANSWER"),
+                h.log.entries.map { it.outcome to it.detail },
+                "the outcome line follows, so the STARTED line does not claim the app stopped",
+            )
+        } finally {
+            port.release()
+        }
+    }
+
+    @Test
+    fun aPortThatThrowsStillLeavesAnOutcomeLine() = runTest {
+        // Review M2: nothing may escape between the STARTED line and its outcome.
+        val cases = listOf<Pair<Exception, UnknownReason>>(
+            IllegalStateException("a bug in the port") to UnknownReason.SENDER_ERROR,
+            // The gate runs without interruption, so a cancellation from below is a client the session closed.
+            CancellationException("the client was closed") to UnknownReason.SESSION_CLOSED,
+        )
+        for ((error, reason) in cases) {
+            val h = Harness(this)
+            h.sessions.session(lab.id).writes.delegate = object : WritePort {
+                override suspend fun send(ticket: WriteTicket): WriteResult = throw error
+            }
+            assertEquals(WriteProgress.Finished(WriteResult.Unknown(reason)), h.gate(lab.id, scale, Confirmation.Implicit).last())
+            assertEquals(
+                listOf<Pair<ActionOutcome, String?>>(ActionOutcome.STARTED to null, ActionOutcome.UNKNOWN to reason.name),
+                h.log.entries.map { it.outcome to it.detail },
+            )
+        }
+    }
+
+    /** A port that answers only when [release]d. */
+    private class Hanging : WritePort {
+        private val answer = CompletableDeferred<WriteResult>()
+
+        override suspend fun send(ticket: WriteTicket): WriteResult = answer.await()
+
+        fun release() {
+            answer.complete(WriteResult.Accepted())
+        }
+    }
+}

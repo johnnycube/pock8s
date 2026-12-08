@@ -11,6 +11,9 @@ internal val fakeSha256 = Sha256 { input -> input.copyOf() }
 internal val prodCluster = ClusterProfile(ClusterId("prod"), "prod-eu", "PRD", Environment.PRODUCTION, WritePolicy.WRITE_WINDOW)
 internal val labCluster = ClusterProfile(ClusterId("lab"), "homelab", "LAB", Environment.LAB, WritePolicy.OPEN)
 
+/** Opens a window as [OpenWriteWindow] does after a good proof, with no lock in between. */
+internal fun WriteWindow.openNow(cluster: ClusterId): OpenWindow = checkNotNull(open(cluster, lockEpoch))
+
 /** A proof the fake verifier issued. Features cannot build one the verifier accepts. */
 internal class FakeProof(override val purpose: ReauthPurpose) : ReauthProof
 

@@ -26,6 +26,8 @@ data class ClusterSummary(
     val serverName: String?,
     val pin: CaFingerprint?,
     val auth: AuthKind,
+    /** Exec and port-forward go through the write guard like any write; off only after re-authentication. */
+    val execCountsAsWrite: Boolean = true,
 ) {
     val insecure: Boolean get() = tls == TlsKind.SKIP_VERIFY || tls == TlsKind.PLAIN_HTTP
 
@@ -47,6 +49,7 @@ data class ClusterSummary(
                 serverName = (tls as? TlsMode.Verified)?.serverName,
                 pin = config.endpoint.pin,
                 auth = AuthKind.of(config.auth),
+                execCountsAsWrite = config.profile.execCountsAsWrite,
             )
         }
     }

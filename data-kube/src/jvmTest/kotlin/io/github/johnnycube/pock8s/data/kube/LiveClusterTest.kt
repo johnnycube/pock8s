@@ -9,10 +9,19 @@ import io.github.johnnycube.kubekmp.core.KubeObject
 import io.github.johnnycube.kubekmp.core.ResourceRef
 import io.github.johnnycube.kubekmp.transport.JvmClientIdentity
 import io.github.johnnycube.kubekmp.transport.NoCredentialSource
+import io.github.johnnycube.pock8s.domain.guard.ActionGuard
+import io.github.johnnycube.pock8s.domain.guard.ActionRequest
+import io.github.johnnycube.pock8s.domain.guard.ActionVerb
+import io.github.johnnycube.pock8s.domain.guard.Confirmation
+import io.github.johnnycube.pock8s.domain.guard.OpenWriteWindow
+import io.github.johnnycube.pock8s.domain.guard.ReauthPurpose
+import io.github.johnnycube.pock8s.domain.guard.WriteWindow
+import io.github.johnnycube.pock8s.domain.model.ActionOutcome
 import io.github.johnnycube.pock8s.domain.model.AuthRef
 import io.github.johnnycube.pock8s.domain.model.ClusterConfig
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.ContextPreview
+import io.github.johnnycube.pock8s.domain.model.Environment
 import io.github.johnnycube.pock8s.domain.model.Endpoint
 import io.github.johnnycube.pock8s.domain.model.FieldDescription
 import io.github.johnnycube.pock8s.domain.model.FieldLookup
@@ -37,15 +46,25 @@ import io.github.johnnycube.pock8s.domain.model.TlsMode
 import io.github.johnnycube.pock8s.domain.model.TrustRoots
 import io.github.johnnycube.pock8s.domain.model.VaultRef
 import io.github.johnnycube.pock8s.domain.model.VaultSecret
+import io.github.johnnycube.pock8s.domain.model.WritePolicy
+import io.github.johnnycube.pock8s.domain.model.WriteResult
 import io.github.johnnycube.pock8s.domain.port.ManagedClusterSession
+import io.github.johnnycube.pock8s.domain.testing.FakeActionLogStore
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterRepository
+import io.github.johnnycube.pock8s.domain.testing.FakeClusterSessions
 import io.github.johnnycube.pock8s.domain.testing.FakeCredentialVault
 import io.github.johnnycube.pock8s.domain.testing.FakeIdentityConsentStore
 import io.github.johnnycube.pock8s.domain.testing.FakeIdentityRepository
 import io.github.johnnycube.pock8s.domain.testing.FakeLoginBrowser
+import io.github.johnnycube.pock8s.domain.testing.FakeReauthProofVerifier
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
+import io.github.johnnycube.pock8s.domain.testing.SequentialIds
+import io.github.johnnycube.pock8s.domain.usecase.write.PreviewWrite
+import io.github.johnnycube.pock8s.domain.usecase.write.WriteGate
+import io.github.johnnycube.pock8s.domain.usecase.write.WriteProgress
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.last
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -62,6 +81,7 @@ import kotlinx.serialization.json.putJsonObject
 import org.junit.Assume.assumeTrue
 import java.io.File
 import java.security.KeyStore
+import java.security.MessageDigest
 import java.util.Base64
 import javax.net.ssl.KeyManagerFactory
 import javax.net.ssl.X509KeyManager
@@ -73,6 +93,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import kotlin.test.fail
+import kotlin.time.Clock
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
@@ -358,6 +379,78 @@ class LiveClusterTest {
                         delay(1.seconds)
                     }
                 }
+            } finally {
+                session.close()
+            }
+        } finally {
+            try {
+                admin.delete(NAMESPACES.obj(namespace))
+            } catch (_: KubeException.Api) {
+                // Already gone.
+            }
+            admin.close()
+            engines.close()
+        }
+    }
+
+    /**
+     * Backlog M4-4 against the real API server: a production cluster outside its write window gets nothing, a dry run
+     * inside it leaves the object, and the confirmed delete takes it, after the five seconds every delete waits. Works
+     * in a namespace of its own (`POCK8S_IT_NAMESPACE_PREFIX`, then `writes`), deleted at the end.
+     */
+    @Test
+    fun aProductionWriteGoesOutOnlyInsideTheWindowAndADryRunLeavesTheObject() = runBlocking<Unit> {
+        val context = context(kubeconfig())
+        val identity = keyManagerOf(assertIs<ImportedCredential.ClientCertificate>(context.credential))
+        keyManager = identity
+        val endpoint = pinnedEndpoint(context)
+        val engines = KubeEngines.platformDefault()
+        val admin = Connections(engines).client(
+            endpoint,
+            NoCredentialSource,
+            identity = object : JvmClientIdentity {
+                override val id: String = "pock8s-it-admin"
+
+                override fun keyManager(): X509KeyManager = identity
+            },
+            pin = endpoint.pin?.let { setOf(Connections.fingerprint(it)) },
+        )
+        val namespace = System.getenv("POCK8S_IT_NAMESPACE_PREFIX").orEmpty().ifBlank { "pock8s-it-" } + "writes"
+        val ref = VaultRef.forCluster(ClusterId("it"), VaultRef.Purpose.CLIENT_CERTIFICATE)
+        val prod = Fixtures.cluster(
+            id = "it", name = "prod-it", code = "PRD", environment = Environment.PRODUCTION, writePolicy = WritePolicy.WRITE_WINDOW,
+            endpoint = endpoint, auth = AuthRef.ClientCertificate(ref),
+        )
+        try {
+            ignoreConflict { admin.create(NAMESPACES.clusterWide(), namespaceObject(namespace)) }
+            ignoreConflict { admin.create(CONFIG_MAP_REF.inNamespace(namespace), objectOf("v1", "ConfigMap", "target", namespace)) }
+            val session = gateway.sessionFactory.create(prod)
+            try {
+                val window = WriteWindow()
+                val guard = ActionGuard(window, { MessageDigest.getInstance("SHA-256").digest(it) })
+                val clusters = FakeClusterRepository(listOf(prod))
+                val sessions = FakeClusterSessions().apply { session(prod.id).writes.delegate = session.writes }
+                val log = FakeActionLogStore()
+                val gate = WriteGate(clusters, sessions, guard, log, Clock.System, SequentialIds())
+                val delete = ActionRequest(ActionVerb.DELETE, GroupKind.CONFIG_MAP, namespace, listOf("target"))
+
+                assertEquals(WriteProgress.RequiresWriteWindow, gate(prod.id, delete, Confirmation.Typed("target")).last())
+                admin.get(CONFIG_MAP_REF.obj("target", namespace))
+
+                val verifier = FakeReauthProofVerifier()
+                OpenWriteWindow(window, verifier)(prod.id, verifier.issue(ReauthPurpose.OpenWriteWindow(prod.id)))
+                val preview = PreviewWrite(clusters, sessions, guard, log, Clock.System, SequentialIds())
+                assertEquals(WriteProgress.Finished(WriteResult.Accepted(pending = false)), preview(prod.id, delete))
+                admin.get(CONFIG_MAP_REF.obj("target", namespace))
+
+                assertEquals(
+                    WriteProgress.Finished(WriteResult.Accepted(pending = false)),
+                    gate(prod.id, delete, Confirmation.Typed("target")).last(),
+                )
+                val gone = runCatching { admin.get(CONFIG_MAP_REF.obj("target", namespace)) }.exceptionOrNull()
+                assertEquals(404, (gone as? KubeException.Api)?.code)
+                assertEquals(listOf(true, false, false), log.entries.map { it.dryRun })
+                assertEquals(listOf(ActionOutcome.SUCCEEDED, ActionOutcome.STARTED, ActionOutcome.SUCCEEDED), log.entries.map { it.outcome })
             } finally {
                 session.close()
             }

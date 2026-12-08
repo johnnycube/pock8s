@@ -55,6 +55,8 @@ import io.github.johnnycube.pock8s.feature.clusters.resources.settings_code
 import io.github.johnnycube.pock8s.feature.clusters.resources.settings_credential
 import io.github.johnnycube.pock8s.feature.clusters.resources.settings_environment
 import io.github.johnnycube.pock8s.feature.clusters.resources.settings_environment_hint
+import io.github.johnnycube.pock8s.feature.clusters.resources.settings_exec_counts
+import io.github.johnnycube.pock8s.feature.clusters.resources.settings_exec_counts_hint
 import io.github.johnnycube.pock8s.feature.clusters.resources.settings_identity
 import io.github.johnnycube.pock8s.feature.clusters.resources.settings_name
 import io.github.johnnycube.pock8s.feature.clusters.resources.settings_notice_cancelled
@@ -86,6 +88,7 @@ import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import org.jetbrains.compose.resources.stringResource
 
 object SettingsTags {
+    const val EXEC_POLICY = "settings-exec-policy"
     const val NAME = "settings-name"
     const val CODE = "settings-code"
     const val SAVE_NAME = "settings-save-name"
@@ -152,6 +155,19 @@ private fun SettingsPage(state: ClusterSettingsState, onIntent: (ClusterSettings
                     EnvironmentChoice(cluster.environment, { onIntent(ClusterSettingsIntent.SetEnvironment(it)) }, enabled = !state.busy)
                     Text(stringResource(Res.string.settings_environment_hint), style = MaterialTheme.typography.bodySmall,
                         color = Pock8sTheme.colors.textMuted)
+                    // Spec, "Production guard rails": exec and port-forward count as writes unless turned off here.
+                    LabelledCheckbox(
+                        checked = cluster.execCountsAsWrite,
+                        onChange = { onIntent(ClusterSettingsIntent.SetExecCountsAsWrite(it)) },
+                        text = stringResource(Res.string.settings_exec_counts),
+                        tag = SettingsTags.EXEC_POLICY,
+                        enabled = !state.busy,
+                    )
+                    Text(
+                        stringResource(Res.string.settings_exec_counts_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Pock8sTheme.colors.textMuted,
+                    )
                 }
                 RemoveSection(onIntent)
             },

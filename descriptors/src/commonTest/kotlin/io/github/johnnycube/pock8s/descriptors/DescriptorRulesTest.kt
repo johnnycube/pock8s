@@ -190,7 +190,7 @@ class ActionClassificationTest {
         val d = descriptor("""{"id": "refresh", "label": "Refresh", "call": {"verb": "delete"}}""")
         val call = planned(d)
         assertEquals(ActionVerb.DELETE, call.request.verb)
-        assertTrue(call.request.hasFinalizers)
+        assertEquals(true, call.request.hasFinalizers)
         assertEquals(RiskTier.T3_DESTRUCTIVE_WIDE, tier(call))
     }
 
@@ -216,7 +216,7 @@ class ActionClassificationTest {
     }
 
     @Test
-    fun harmlessPatchesStayReversible() {
+    fun harmlessPatchesAddNoFloorButACustomKindIsWide() {
         val d = descriptor(
             """{"id": "a", "label": "A", "call": {"verb": "patch", "type": "merge"},
                 "body": {"metadata": {"annotations": {"at": "{{ now }}"}}}}""",
@@ -224,7 +224,11 @@ class ActionClassificationTest {
                 "body": [{"op": "add", "path": "/metadata/annotations/at", "value": "{{ now }}"},
                          {"op": "replace", "path": "/spec/suspend", "value": true}]}""",
         )
-        for (action in d.actions) assertEquals(RiskTier.T1_REVERSIBLE, tier(planned(d, action.id)), action.id)
+        for (action in d.actions) {
+            // The content adds nothing; the kind decides: a patch of a custom kind is wide (security review M4).
+            assertEquals(RiskTier.T0_READ, planned(d, action.id).request.minimumTier, action.id)
+            assertEquals(RiskTier.T3_DESTRUCTIVE_WIDE, tier(planned(d, action.id)), action.id)
+        }
     }
 
     @Test
@@ -240,7 +244,7 @@ class ActionClassificationTest {
         assertEquals(0, zero.request.replicas)
         assertEquals(RiskTier.T1_REVERSIBLE, tier(zero))
         assertEquals(RiskTier.T2_DESTRUCTIVE_SMALL, tier(zero, production = true))
-        assertEquals(RiskTier.T2_DESTRUCTIVE_SMALL, tier(planned(d, "status")))
+        assertEquals(RiskTier.T3_DESTRUCTIVE_WIDE, tier(planned(d, "status")), "a status patch of a custom kind")
     }
 
     @Test

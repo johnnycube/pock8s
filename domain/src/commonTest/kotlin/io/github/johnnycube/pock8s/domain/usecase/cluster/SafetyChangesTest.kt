@@ -91,6 +91,24 @@ class ChangeClusterSafetyTest {
     }
 
     @Test
+    fun execStopsCountingAsAWriteOnlyWithAProofAndIsAudited() = runTest {
+        clusters.save(prod)
+        val relax = SafetyChange(execCountsAsWrite = false)
+        val required = assertIs<SettingsDecision.RequiresReauth>((change(prod.id, relax) as Outcome.Success).value)
+        assertEquals(listOf<SecuritySettingChange>(SecuritySettingChange.ExecPolicyChange(countsAsWrite = false)), required.purpose.changes)
+        assertEquals(true, clusters[prod.id]?.profile?.execCountsAsWrite)
+
+        assertIs<SettingsDecision.Allowed>((change(prod.id, relax, verifier.issue(required.purpose)) as Outcome.Success).value)
+        assertEquals(false, clusters[prod.id]?.profile?.execCountsAsWrite)
+        assertEquals(listOf<Pair<ClusterId, SecuritySettingChange>>(prod.id to SecuritySettingChange.ExecPolicyChange(countsAsWrite = false)), audit.entries)
+
+        // Back to the safe side needs nothing.
+        assertIs<SettingsDecision.Allowed>((change(prod.id, SafetyChange(execCountsAsWrite = true)) as Outcome.Success).value)
+        assertEquals(true, clusters[prod.id]?.profile?.execCountsAsWrite)
+        assertEquals(1, audit.entries.size)
+    }
+
+    @Test
     fun aTrustChangeClosesTheLiveSession() = runTest {
         val lab = Fixtures.cluster(endpoint = Fixtures.endpoint(tls = TlsMode.Verified(TrustRoots.System, pin = pin)))
         clusters.save(lab)

@@ -1,5 +1,6 @@
 package io.github.johnnycube.pock8s.domain.guard
 
+import dev.zacsweers.metro.Inject
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.LockTimeout
 import io.github.johnnycube.pock8s.domain.model.Outcome
@@ -47,17 +48,27 @@ fun interface ReauthPrompt {
     suspend fun authenticate(purpose: ReauthPurpose): Outcome<ReauthProof>
 }
 
-/** Opens a write window. The only way to open one. */
+/**
+ * Opens a write window. The only way to open one.
+ *
+ * Call it right after the prompt returned: if the app locks or goes to the background before the window is open, it
+ * stays closed ([Result.Interrupted]), even though the proof was good.
+ */
+@Inject
 class OpenWriteWindow(private val window: WriteWindow, private val verifier: ReauthProofVerifier) {
     sealed interface Result {
         data class Opened(val window: OpenWindow) : Result
 
         /** The proof was forged, used, stale or issued for something else. Prompt again. */
         data object ProofRejected : Result
+
+        /** The app locked or went to the background while the proof was checked. No window opened. */
+        data object Interrupted : Result
     }
 
     suspend operator fun invoke(cluster: ClusterId, proof: ReauthProof): Result {
+        val epoch = window.lockEpoch
         if (!verifier.redeem(proof, ReauthPurpose.OpenWriteWindow(cluster))) return Result.ProofRejected
-        return Result.Opened(window.open(cluster))
+        return window.open(cluster, epoch)?.let(Result::Opened) ?: Result.Interrupted
     }
 }

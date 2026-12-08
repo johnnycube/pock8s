@@ -44,15 +44,19 @@ keeps open between requests and closes the vault. Details: [App lock and vault](
   waits for one, and only with that login's `state` and issuer.
 - Before a login is sent to a server for the first time, pock8s asks you to allow that server.
 
-## Production clusters are read-only
+## Clusters are read-only until you open a window
 
 Each cluster has an environment: Production, Staging, Development or Lab. A production cluster is marked with a
-constant colour band and a lock, always verifies TLS, and moving a cluster to a less protected environment asks for
-your fingerprint or device PIN.
+constant colour band, always verifies TLS, and moving a cluster to a less protected environment asks for your
+fingerprint or device PIN. A name pock8s does not recognise is suggested as Production.
 
-pock8s {{< version >}} has no write actions at all, for any cluster. Write actions are listed but disabled. Writes
-are planned: on production they will need a write window that biometrics open, and every write, the command palette
-included, goes through one guard.
+pock8s {{< version >}} has no write actions yet, for any cluster: they are listed but disabled. What they will pass
+is in place. Every cluster starts behind a write window and is treated like a production cluster: it stays
+read-only, marked with a lock, until you open a window for it with your fingerprint or device credential. The window
+lasts 10 minutes, lives only in memory, and closes when pock8s locks or has been in the background for about a
+second. Every write, the command palette included, will go through one gate that checks the window
+again right before it sends, and through a local, append-only action log you can export. See
+[Write window and action log](/docs/write-safety/).
 
 ## On the screen
 

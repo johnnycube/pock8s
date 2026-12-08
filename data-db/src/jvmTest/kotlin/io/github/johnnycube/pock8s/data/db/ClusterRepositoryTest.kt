@@ -67,6 +67,7 @@ class ClusterRepositoryTest {
         Fixtures.cluster(id = "exec", auth = AuthRef.Unsupported(UnsupportedAuth.ExecPlugin("kubelogin"))),
         Fixtures.cluster(id = "provider", auth = AuthRef.Unsupported(UnsupportedAuth.AuthProvider("gcp"))),
         Fixtures.cluster(id = "basic", auth = AuthRef.Unsupported(UnsupportedAuth.BasicAuth)),
+        Fixtures.cluster(id = "relaxed-exec").let { it.copy(profile = it.profile.copy(execCountsAsWrite = false)) },
     ).map { it.copy(sourceContext = "ctx-${it.id.value}", addedAt = Instant.parse("2026-11-30T23:59:59.987654321Z")) }
 
     @Test

@@ -47,6 +47,9 @@ enum class ShellNotice {
 
     /** The cluster, namespace or kind could not be set, for example an invalid namespace typed in the picker. */
     SWITCH_FAILED,
+
+    /** The authentication for a write window failed or its proof was refused; the cluster stays read-only. */
+    WRITE_WINDOW_NOT_OPENED,
 }
 
 sealed interface ShellIntent {
@@ -102,4 +105,10 @@ sealed interface ShellIntent {
     data class Navigate(val route: Route) : ShellIntent
 
     data object DismissNotice : ShellIntent
+
+    /** Authenticates again and opens the cluster's write window for ten minutes (spec, "Production guard rails"). */
+    data class OpenWriteWindow(val cluster: ClusterId) : ShellIntent
+
+    /** Closes the write window before its time; the cluster is read-only again at once. */
+    data class CloseWriteWindow(val cluster: ClusterId) : ShellIntent
 }

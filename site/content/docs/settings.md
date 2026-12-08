@@ -1,11 +1,11 @@
 ---
 title: Settings and appearance
 linkTitle: Settings
-weight: 9
+weight: 10
 ---
 
 The app's settings hold two choices: the theme and how soon pock8s locks in the background. Both apply at once and
-are kept on the phone. They belong to the app, not to a cluster; a cluster's own settings are described under
+are kept on the phone. Below them is the [action log](../write-safety/#the-action-log) with its export. They belong to the app, not to a cluster; a cluster's own settings are described under
 [Add a cluster](../add-cluster/#cluster-settings).
 
 ## Open the settings

@@ -76,6 +76,7 @@ class ClustersRecreationTest {
                 recreation.setContent { Themed(expanded) { LiveAdd(viewModel) } }
                 viewModel.onIntent(AddClusterIntent.Picked(SourceKind.FILE, PickResult.Picked(ClustersHarness.FILE_TEXT)))
                 onNodeWithTag(AddTags.select("dev")).performScrollTo().performClick()
+                viewModel.onIntent(AddClusterIntent.SetEnvironment("homelab", Environment.DEVELOPMENT))
                 onNodeWithTag(AddTags.optIn("homelab")).performScrollTo().performClick()
                 recreation.recreate()
                 onNodeWithTag(AddTags.select("dev")).performScrollTo().assertIsOff()

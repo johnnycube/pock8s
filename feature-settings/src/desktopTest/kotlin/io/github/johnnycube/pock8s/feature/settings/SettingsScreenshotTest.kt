@@ -33,7 +33,13 @@ class SettingsScreenshotTest {
         SampleSettings(SettingsState(notice = SettingsNotice.Failed(KubeFailure.VaultKeyInvalidated)))
     }
 
+    /** The action log with entries, after an export was saved. */
+    @Test
+    fun actionLogSaved() = ScreenshotMatrix.capture("settings-action-log", sizes = listOf(ScreenshotSize.COMPACT, ScreenshotSize.EXPANDED)) {
+        SampleSettings(SettingsState(actionLogSize = 42, exportNotice = ExportNotice.SAVED))
+    }
+
     /** Font scale 2 at 320 dp: everything wraps, nothing is cut. */
     @Test
-    fun largeFont() = ScreenshotMatrix.captureLargeFont("settings", height = 2600) { SampleSettings() }
+    fun largeFont() = ScreenshotMatrix.captureLargeFont("settings", height = 3400) { SampleSettings(SettingsState(actionLogSize = 42)) }
 }

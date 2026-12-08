@@ -54,7 +54,11 @@ import io.github.johnnycube.pock8s.feature.shell.resources.picker_favourite_remo
 import io.github.johnnycube.pock8s.feature.shell.resources.picker_kind
 import io.github.johnnycube.pock8s.feature.shell.resources.picker_loading_kinds
 import io.github.johnnycube.pock8s.feature.shell.resources.picker_loading_namespaces
+import io.github.johnnycube.pock8s.feature.shell.resources.picker_close_write_window
+import io.github.johnnycube.pock8s.feature.shell.resources.picker_close_write_window_detail
 import io.github.johnnycube.pock8s.feature.shell.resources.picker_my_access
+import io.github.johnnycube.pock8s.feature.shell.resources.picker_open_write_window
+import io.github.johnnycube.pock8s.feature.shell.resources.picker_open_write_window_detail
 import io.github.johnnycube.pock8s.feature.shell.resources.picker_namespace
 import io.github.johnnycube.pock8s.feature.shell.resources.picker_no_match
 import io.github.johnnycube.pock8s.feature.shell.resources.picker_not_allowed
@@ -83,6 +87,7 @@ import io.github.johnnycube.pock8s.ui.activity.SkeletonLine
 import io.github.johnnycube.pock8s.ui.activity.rememberActivityShown
 import io.github.johnnycube.pock8s.ui.chips.IconAction
 import io.github.johnnycube.pock8s.ui.context.ContextSlot
+import io.github.johnnycube.pock8s.ui.context.countdown
 import io.github.johnnycube.pock8s.ui.environment.EnvironmentSwatch
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
@@ -101,6 +106,7 @@ object PickerTags {
     const val RESTRICTED = "picker-restricted"
     const val ADD_CLUSTER = "picker-add-cluster"
     const val MY_ACCESS = "picker-my-access"
+    const val WRITE_WINDOW = "picker-write-window"
     fun row(section: SectionKind, value: PickerValue): String =
         "picker-row-${section.name}-${value.historyValue.ifEmpty { "all" }}"
 }
@@ -179,6 +185,14 @@ fun PickerOverlay(content: PickerContent, layoutClass: LayoutClass, onIntent: (S
             }
             if (content.slot == ContextSlot.CLUSTER && query.isEmpty() && !content.loading) {
                 item(key = "add-cluster") { AddClusterRow { onIntent(ShellIntent.Navigate(Route.ImportCluster)) } }
+            }
+            val window = content.writeWindow
+            if (window != null && query.isEmpty() && !content.loading) {
+                item(key = "write-window") {
+                    WriteWindowItem(window) {
+                        onIntent(if (window.left == null) ShellIntent.OpenWriteWindow(window.cluster) else ShellIntent.CloseWriteWindow(window.cluster))
+                    }
+                }
             }
             val accessNamespace = content.accessNamespace
             if (accessNamespace != null && query.isEmpty() && !content.loading) {
@@ -274,6 +288,44 @@ private fun MyAccessRow(namespace: String, onClick: () -> Unit) {
         Text(stringResource(Res.string.picker_my_access), style = MaterialTheme.typography.bodyLarge)
         UntrustedText(namespace, Modifier.weight(1f), style = Pock8sTheme.type.monoSmall, color = Pock8sTheme.colors.textMuted)
         Icon(Pock8sIcons.ChevronRight, contentDescription = null, tint = Pock8sTheme.colors.textMuted)
+    }
+}
+
+/**
+ * Opens the active cluster's write window, or closes it early. The window is per cluster, so the row names the code;
+ * the countdown is the same one the cluster chip shows.
+ */
+@Composable
+private fun WriteWindowItem(window: WriteWindowRow, onClick: () -> Unit) {
+    val open = window.left
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .testTag(PickerTags.WRITE_WINDOW)
+            .semantics(mergeDescendants = true) {}
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 20.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Icon(
+            if (open == null) Pock8sIcons.Lock else Pock8sIcons.LockOpen,
+            contentDescription = null,
+            modifier = Modifier.size(18.dp),
+            tint = Pock8sTheme.colors.accent,
+        )
+        Column(Modifier.weight(1f)) {
+            Text(
+                stringResource(if (open == null) Res.string.picker_open_write_window else Res.string.picker_close_write_window, window.code),
+                style = MaterialTheme.typography.bodyLarge,
+            )
+            Text(
+                if (open == null) stringResource(Res.string.picker_open_write_window_detail) else stringResource(Res.string.picker_close_write_window_detail, countdown(open)),
+                style = MaterialTheme.typography.bodySmall,
+                color = Pock8sTheme.colors.textMuted,
+            )
+        }
     }
 }
 

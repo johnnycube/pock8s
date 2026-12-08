@@ -10,9 +10,11 @@ import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.model.NamespaceSource
 import io.github.johnnycube.pock8s.domain.model.PickerHistory
 import io.github.johnnycube.pock8s.domain.model.ResourceType
+import io.github.johnnycube.pock8s.domain.model.WritePolicy
 import io.github.johnnycube.pock8s.feature.shell.ShellBadges
 import io.github.johnnycube.pock8s.ui.context.ClusterBadge
 import io.github.johnnycube.pock8s.ui.context.ContextSlot
+import kotlin.time.Duration
 
 /** A value a picker row sets. */
 sealed interface PickerValue {
@@ -89,24 +91,37 @@ data class PickerContent(
      * A name from the cluster or the kubeconfig, so drawn as untrusted text.
      */
     val accessNamespace: String? = null,
+    /** Cluster picker: the active cluster's write window, when the cluster is behind one; null hides the row. */
+    val writeWindow: WriteWindowRow? = null,
 ) {
     val rows: List<PickerRow> get() = sections.flatMap { it.rows }
 }
 
+/** The row that opens or closes the active cluster's write window. [left] is null while it is closed. */
+@Immutable
+data class WriteWindowRow(val cluster: ClusterId, val code: String, val left: Duration?)
+
 /** Builds picker rows from domain state. Pure, so ordering and flags are unit tested. */
 internal object PickerContents {
-    fun clusters(clusters: List<ClusterConfig>, active: ClusterId?, previous: ClusterId?): PickerContent {
+    fun clusters(
+        clusters: List<ClusterConfig>,
+        active: ClusterId?,
+        previous: ClusterId?,
+        windows: Map<ClusterId, Duration> = emptyMap(),
+    ): PickerContent {
         fun row(config: ClusterConfig) = PickerRow(
             value = PickerValue.Cluster(config.id),
             label = config.name,
             detail = config.endpoint.origin.toString(),
             selected = config.id == active,
             favourite = config.pinned,
-            cluster = ShellBadges.cluster(config),
+            cluster = ShellBadges.cluster(config, windows[config.id]),
         )
         val byId = clusters.associateBy { it.id }
+        val current = active?.let(byId::get)?.takeIf { it.profile.writePolicy == WritePolicy.WRITE_WINDOW }
         return PickerContent(
             slot = ContextSlot.CLUSTER,
+            writeWindow = current?.let { WriteWindowRow(it.id, it.profile.code, windows[it.id]) },
             sections = listOfNotNull(
                 previous?.let(byId::get)?.let { PickerSection(SectionKind.PREVIOUS, listOf(row(it))) },
                 clusters.filter { it.pinned }.takeIf { it.isNotEmpty() }?.let { PickerSection(SectionKind.FAVOURITES, it.map(::row)) },

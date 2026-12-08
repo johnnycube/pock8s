@@ -31,6 +31,7 @@ class MainActivity : FragmentActivity() {
         // FLAG_SECURE and overlay hiding come from SecureWindowPolicy, registered in Pock8sApplication.
         // Before the activity starts: result launchers must be registered on every creation, rotation included.
         graph.kubeconfigPickers.attach(this)
+        graph.actionLogFiles.attach(this)
         graph.localNetworkAccess.attach(this)
         setContent { Pock8sApp(graph, onWindowColors = ::applyWindowColors) }
         // For the splash screen of the next start, which Android draws before any of this runs.

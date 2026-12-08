@@ -1,0 +1,58 @@
+package io.github.johnnycube.pock8s.domain.testing
+
+import io.github.johnnycube.pock8s.domain.guard.ActionRequest
+import io.github.johnnycube.pock8s.domain.guard.WriteTicket
+import io.github.johnnycube.pock8s.domain.model.ActionLogEntry
+import io.github.johnnycube.pock8s.domain.model.WriteResult
+import io.github.johnnycube.pock8s.domain.port.ActionLogStore
+import io.github.johnnycube.pock8s.domain.port.WritePort
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.map
+
+/**
+ * Stands in for the gateway's write adapter and behaves like it towards tickets: it claims each one and records the
+ * request it got, so a test sees exactly what would have reached the cluster. A ticket that was used or ran out is
+ * [WriteResult.TicketRefused] and records nothing. [result] scripts the server's answer.
+ */
+class FakeWritePort : WritePort {
+    /** What reached the cluster, in order. Dry runs are in [dryRuns]. */
+    val sent: MutableList<ActionRequest> = mutableListOf()
+    val dryRuns: MutableList<ActionRequest> = mutableListOf()
+    var result: (ActionRequest) -> WriteResult = { WriteResult.Accepted() }
+
+    /** Runs before the answer, inside the send: a test can lock the app or close the window mid-request. */
+    var onSend: suspend (ActionRequest) -> Unit = {}
+
+    /** Every ticket handed in, used or not. */
+    val tickets: MutableList<WriteTicket> = mutableListOf()
+
+    /** A real adapter to hand the tickets to, for an adapter's tests behind the gate. Then this fake only records them. */
+    var delegate: WritePort? = null
+
+    override suspend fun send(ticket: WriteTicket): WriteResult {
+        tickets += ticket
+        delegate?.let { return it.send(ticket) }
+        val request = ticket.claim() ?: return WriteResult.TicketRefused
+        if (ticket.dryRun) dryRuns += request else sent += request
+        onSend(request)
+        return result(request)
+    }
+}
+
+/** The action log in memory, append-only like the table. [failing] makes [append] throw, as a full disk would. */
+class FakeActionLogStore : ActionLogStore {
+    private val rows = MutableStateFlow<List<ActionLogEntry>>(emptyList())
+    var failing: Boolean = false
+
+    val entries: List<ActionLogEntry> get() = rows.value
+
+    override suspend fun append(entry: ActionLogEntry) {
+        check(!failing) { "The action log cannot be written" }
+        rows.value = rows.value + entry
+    }
+
+    override suspend fun all(): List<ActionLogEntry> = rows.value
+
+    override fun observeCount(): Flow<Long> = rows.map { it.size.toLong() }
+}

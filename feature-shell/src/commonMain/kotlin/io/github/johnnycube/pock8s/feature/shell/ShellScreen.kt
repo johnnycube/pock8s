@@ -45,6 +45,7 @@ import io.github.johnnycube.pock8s.feature.shell.resources.shell_activity_none
 import io.github.johnnycube.pock8s.feature.shell.resources.shell_dismiss
 import io.github.johnnycube.pock8s.feature.shell.resources.shell_notice_no_previous
 import io.github.johnnycube.pock8s.feature.shell.resources.shell_notice_switch_failed
+import io.github.johnnycube.pock8s.feature.shell.resources.shell_notice_write_window_not_opened
 import io.github.johnnycube.pock8s.navigation.Route
 import io.github.johnnycube.pock8s.ui.activity.LocalPaneHandoff
 import io.github.johnnycube.pock8s.ui.activity.PaneHandoff
@@ -173,6 +174,7 @@ private fun NoticeBar(notice: ShellNotice?, onIntent: (ShellIntent) -> Unit) {
     val text = when (notice) {
         ShellNotice.NO_PREVIOUS -> Res.string.shell_notice_no_previous
         ShellNotice.SWITCH_FAILED -> Res.string.shell_notice_switch_failed
+        ShellNotice.WRITE_WINDOW_NOT_OPENED -> Res.string.shell_notice_write_window_not_opened
     }
     Surface(color = Pock8sTheme.colors.raised, modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }) {
         Row(Modifier.padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {

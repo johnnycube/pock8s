@@ -7,21 +7,26 @@ import io.github.johnnycube.pock8s.domain.model.ResourceType
 import io.github.johnnycube.pock8s.domain.model.WritePolicy
 import io.github.johnnycube.pock8s.ui.context.ClusterBadge
 import io.github.johnnycube.pock8s.ui.context.KindBadge
+import kotlin.time.Duration
 
 /** Maps domain values to what the chrome shows. Pure, so the mapping is tested without a screen. */
 internal object ShellBadges {
     /**
-     * Read-only follows the write policy: a cluster behind a write window shows the lock until one is open. Write
-     * windows arrive with M4, so in v0.1 every `WRITE_WINDOW` cluster is read-only.
+     * Read-only follows the write policy: a cluster behind a write window shows the lock until one is open, then the
+     * time the window has left ([windowLeft], from `ObserveWriteWindows`) instead.
      */
-    fun cluster(config: ClusterConfig): ClusterBadge = ClusterBadge(
-        id = config.id,
-        code = config.profile.code,
-        name = config.name,
-        environment = config.profile.environment,
-        readOnly = config.profile.writePolicy == WritePolicy.WRITE_WINDOW,
-        insecure = config.insecure,
-    )
+    fun cluster(config: ClusterConfig, windowLeft: Duration? = null): ClusterBadge {
+        val behindWindow = config.profile.writePolicy == WritePolicy.WRITE_WINDOW
+        return ClusterBadge(
+            id = config.id,
+            code = config.profile.code,
+            name = config.name,
+            environment = config.profile.environment,
+            readOnly = behindWindow && windowLeft == null,
+            insecure = config.insecure,
+            writeWindowLeft = windowLeft?.takeIf { behindWindow },
+        )
+    }
 
     /**
      * The dock shows the first discovery short name (`po`, `deploy`, `hr`), else the plural. Before discovery has

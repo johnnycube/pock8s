@@ -47,4 +47,11 @@
     <string name="licences_text_loading">Loading the text</string>
     <string name="licences_text_missing">This licence text could not be read from the app. Reinstalling pock8s restores it.</string>
     <string name="licences_text_unknown">This entry is not in the list of licences of this version of pock8s.</string>
+
+    <string name="action_log_title">Action log</string>
+    <string name="action_log_size">Actions recorded: %1$d</string>
+    <string name="action_log_hint">Every confirmed write is recorded on this phone with time, cluster, identity, verb, object and result, never with what was sent. The newest 5,000 are kept. Nothing leaves the phone unless you export it.</string>
+    <string name="action_log_export">Export as CSV</string>
+    <string name="action_log_saved">The action log is saved.</string>
+    <string name="action_log_failed">The action log could not be saved. Try again.</string>
 </resources>

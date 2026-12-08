@@ -21,16 +21,19 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import io.github.johnnycube.pock8s.domain.model.AuthRef
 import io.github.johnnycube.pock8s.domain.model.ClusterId
+import io.github.johnnycube.pock8s.domain.model.Environment
 import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.model.ProbeResult
 import io.github.johnnycube.pock8s.domain.model.RedirectStyle
 import io.github.johnnycube.pock8s.domain.model.TlsMode
 import io.github.johnnycube.pock8s.domain.model.TrustRoots
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
+import io.github.johnnycube.pock8s.feature.clusters.add.AddClusterIntent
 import io.github.johnnycube.pock8s.feature.clusters.add.AddTags
 import io.github.johnnycube.pock8s.feature.clusters.add.ManualField
 import io.github.johnnycube.pock8s.feature.clusters.add.SecretField
 import io.github.johnnycube.pock8s.feature.clusters.add.SourceKind
+import io.github.johnnycube.pock8s.feature.clusters.common.ClusterTags
 import io.github.johnnycube.pock8s.feature.clusters.login.LoginTags
 import io.github.johnnycube.pock8s.feature.clusters.settings.SettingsTags
 import io.github.johnnycube.pock8s.feature.clusters.trust.TrustTags
@@ -68,6 +71,26 @@ class ClustersUiTest {
     }
 
     @Test
+    fun `a homelab context suggested as production is unblocked by choosing Lab beside its opt-in`() {
+        val harness = ClustersHarness()
+        harness.file(ClustersHarness.fiveContexts.single { it.contextName == "homelab" })
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val viewModel = harness.add(scope)
+        try {
+            ScreenshotMatrix.render(compact, height = 2000, content = { LiveAdd(viewModel) }) {
+                viewModel.onIntent(AddClusterIntent.Picked(SourceKind.FILE, PickResult.Picked(ClustersHarness.FILE_TEXT)))
+                onNodeWithTag(AddTags.optIn("homelab")).performScrollTo().assertIsNotEnabled()
+                onNodeWithTag(ClusterTags.environment(Environment.LAB)).performScrollTo().performClick()
+                onNodeWithTag(AddTags.optIn("homelab")).performScrollTo().assertIsEnabled().performClick().assertIsOn()
+                onNodeWithTag(AddTags.IMPORT).performScrollTo().assertIsEnabled().performClick()
+            }
+            assertEquals(Environment.LAB, harness.clusters.clusters.value.values.single().profile.environment)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun `a pasted five-context kubeconfig becomes five clusters through the screens`() {
         val harness = ClustersHarness()
         harness.file(*ClustersHarness.fiveContexts.toTypedArray())
@@ -78,6 +101,9 @@ class ClustersUiTest {
                 onNodeWithTag(AddTags.source(SourceKind.PASTE)).performClick()
                 onNodeWithTag(AddTags.PASTE_FIELD).performTextInput("apiVersion: v1\nkind: Config\n")
                 onNodeWithTag(AddTags.PASTE_SUBMIT).performClick()
+                // Unrecognised names are suggested as production, which takes no insecure opt-in.
+                viewModel.onIntent(AddClusterIntent.SetEnvironment("homelab", Environment.DEVELOPMENT))
+                viewModel.onIntent(AddClusterIntent.SetEnvironment("proxy", Environment.DEVELOPMENT))
                 onNodeWithTag(AddTags.optIn("homelab")).performScrollTo().performClick()
                 onNodeWithTag(AddTags.optIn("proxy")).performScrollTo().performClick()
                 onNodeWithTag(AddTags.IMPORT).performScrollTo().assertIsEnabled().performClick()

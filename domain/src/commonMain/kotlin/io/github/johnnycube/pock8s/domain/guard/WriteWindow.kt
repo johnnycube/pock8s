@@ -33,9 +33,9 @@ class OpenWindow internal constructor(val session: Long, val expiresAt: Comparab
  * The state sits in [MutableStateFlow]s and changes through atomic updates, so the class is safe to call
  * from any thread without a lock and the UI can observe [windows].
  *
- * The default [TimeSource.Monotonic] pauses during deep sleep on Android. That cannot stretch a window in
- * use, because every window closes when the app goes to the background; an adapter may still pass a time
- * source based on `elapsedRealtimeNanos`.
+ * The app passes a time source based on `elapsedRealtimeNanos`, which counts deep sleep; the default
+ * [TimeSource.Monotonic] pauses then on Android. Either way a window cannot stretch in use, because every window
+ * closes when the app goes to the background.
  */
 class WriteWindow(
     private val timeSource: TimeSource.WithComparableMarks = TimeSource.Monotonic,
@@ -57,11 +57,29 @@ class WriteWindow(
      */
     internal val lockEpoch: Long get() = epoch.value
 
-    internal fun open(cluster: ClusterId): OpenWindow {
+    /**
+     * Opens a window on [cluster], unless the app locked or went to the background since [epoch] was read: a proof the
+     * user gave before that must not open a window after it. Null in that case.
+     */
+    internal fun open(cluster: ClusterId, epoch: Long): OpenWindow? {
+        if (lockEpoch != epoch) return null
         val window = OpenWindow(sessions.incrementAndGet(), timeSource.markNow() + duration)
         open.update { it + (cluster to window) }
+        // closeAll() bumps the epoch before it clears the map: if it ran between the check above and the update, the
+        // epoch moved, and this window must go again.
+        if (lockEpoch != epoch) {
+            open.update { windows -> if (windows[cluster] === window) windows - cluster else windows }
+            return null
+        }
         return window
     }
+
+    /**
+     * Whether a ticket confirmed in [epoch] (and, on a cluster behind a window, in window [session]) may still go out:
+     * the app has not locked or gone to the background since, and the same window is still open.
+     */
+    internal fun allows(cluster: ClusterId, epoch: Long, session: Long?): Boolean =
+        lockEpoch == epoch && (session == null || current(cluster)?.session == session)
 
     fun close(cluster: ClusterId) {
         open.update { it - cluster }

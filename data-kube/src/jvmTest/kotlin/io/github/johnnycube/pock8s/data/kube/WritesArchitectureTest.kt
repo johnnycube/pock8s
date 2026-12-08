@@ -1,0 +1,119 @@
+package io.github.johnnycube.pock8s.data.kube
+
+import io.github.johnnycube.pock8s.domain.testing.KotlinSource
+import java.io.File
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/**
+ * The gateway's half of "no code path may bypass `ActionGuard`" (CONTRIBUTING.md), checked on the sources of every main
+ * source set: `data-kube` is the only module that knows the client library (`checkModuleDependencies`), and inside it
+ * only [KubeWritePort] (`Writes.kt`) names a write of the library.
+ *
+ * The scan matches the names, whatever the receiver and whatever the shape: `client.delete(…)`, an alias's
+ * `kube.delete(…)`, `it.delete(…)` in a `let`, a bare `delete(…)` in `with(client) { … }`, a reference
+ * `client::delete`, a backticked ``client.`delete`(…)``, a call inside a string template, an import alias of an
+ * extension (its import names it). The few other uses of those names are listed one by one in [ALLOWED]: the access reviews, whose
+ * `SelfSubject*Review` objects ask a question and are never stored, and names that are not the library's (the vault's
+ * `delete`, the client and engine factories' `create`, a state flow's `update { … }`). A raw HTTP request around the
+ * library is forbidden as well. The domain's `WriteGateArchitectureTest` shows that only the guard makes the tickets
+ * [KubeWritePort] takes.
+ */
+class WritesArchitectureTest {
+    private val sources: Map<String, String> = File("src").listFiles().orEmpty()
+        .filter { it.isDirectory && it.name.endsWith("Main") }
+        .flatMap { set -> set.walkTopDown().filter { it.extension == "kt" }.map { "${set.name}/${it.name}" to it.readText() } }
+        .toMap()
+
+    @Test
+    fun onlyTheWriteAdapterNamesAWriteOfTheLibrary() {
+        assertTrue(sources.size > 15, "ran in ${File(".").absolutePath}")
+        assertTrue(sources.keys.any { it.startsWith("jvmMain/") }, "every main source set is scanned: ${sources.keys}")
+        assertEquals(emptyList(), offenders(sources.filterKeys { it != WRITE_ADAPTER }))
+    }
+
+    @Test
+    fun theScanCatchesEveryShapeOfAWrite() {
+        val shapes = mapOf(
+            "direct" to "suspend fun a() { holder.get().delete(ref, DeleteOptions()) }",
+            "alias" to "suspend fun a() { val kube = holder.get(); kube.delete(ref) }",
+            "with" to "suspend fun a() { with(holder.get()) { delete(ref) } }",
+            "let" to "suspend fun a() { holder.get().let { it.patch(ref, p) } }",
+            "reference" to "suspend fun a() { val remove = holder.get()::delete\n remove(ref) }",
+            "exec" to "suspend fun a() { client.execAndCollect(pod, options) }",
+            "apply" to "suspend fun a() { client.serverSideApply(ref, obj) }",
+            "update" to "suspend fun a() { client.update(ref, obj) }",
+            "collection" to "suspend fun a() { client.deleteCollection(ref) }",
+            "create" to "suspend fun a() { holder.get().create(PODS.inNamespace(ns), pod) }",
+            "ktor" to "import io.ktor.client.request.post\nsuspend fun a() { http.post(url) }",
+            "imported extension" to "import io.github.johnnycube.kubekmp.client.serverSideApply\nfun a() = Unit",
+            "aliased extension" to "import io.github.johnnycube.kubekmp.client.serverSideApply as ssa\nsuspend fun a() { client.ssa(r, o) }",
+            "template" to "suspend fun a() = \"gone: \${holder.get().delete(ref, DeleteOptions())}\"",
+            "raw template" to "suspend fun a() = \"\"\"\${client.patch(ref, p)}\"\"\"",
+            "bare in template" to "suspend fun a() = with(client) { \"\${delete(ref)}\" }",
+            "backticks" to "suspend fun a() { holder.get().`delete`(ref, DeleteOptions()) }",
+            "backticked reference" to "suspend fun a() { val remove = holder.get()::`delete`\n remove(ref) }",
+            "backticked bare" to "suspend fun a() { with(holder.get()) { `delete`(ref) } }",
+        )
+        shapes.forEach { (shape, text) -> assertTrue(offenders(mapOf("commonMain/Sneaky.kt" to text)).isNotEmpty(), shape) }
+    }
+
+    @Test
+    fun theWriteAdapterClaimsItsTicketBeforeAnything() {
+        val adapter = sources.getValue(WRITE_ADAPTER)
+        val send = adapter.substringAfter("override suspend fun send(ticket: WriteTicket)").lines().drop(1).first { it.isNotBlank() }
+        assertTrue("ticket.claim() ?: return WriteResult.TicketRefused" in send, send)
+        // Every library call in the adapter sits in a function that only `send` reaches, after the claim.
+        assertEquals(1, Regex("""override\s+suspend\s+fun""").findAll(adapter).count())
+    }
+
+    private fun offenders(files: Map<String, String>): List<String> = files.flatMap { (file, text) ->
+        val code = code(text)
+        // An allowed use covers the whole match, so a write next to an allowed one is still found.
+        val allowed = ALLOWED.flatMap { it.findAll(code).map { use -> use.range } }
+        val writes = WRITE.findAll(code).filterNot { match ->
+            val name = match.groupValues[2].ifEmpty { match.groupValues[4] }
+            allowed.any { match.range.first >= it.first && match.range.last <= it.last } ||
+                (name == "update" && LAMBDA_AFTER.matchesAt(code, match.range.last + 1))
+        }.map { "$file: ${it.value.trim()}" }
+        val raw = RAW_HTTP.findAll(code).map { "$file: ${it.value}" }
+        (writes + raw).toList()
+    }
+
+    private companion object {
+        const val WRITE_ADAPTER = "commonMain/Writes.kt"
+
+        /**
+         * The library's writes, members and extensions. Ktor's `post` or `put` are too common as names (a JSON builder's
+         * `put`); a raw request needs Ktor's request package or its client, which [RAW_HTTP] forbids.
+         */
+        const val NAMES = "create|update|patch|delete|deleteCollection|serverSideApply|exec|execAndCollect|portForward"
+
+        /** A member call or reference (`.name`, `::name`), or a bare call (`name(`, `name {`) as inside `with`. */
+        val WRITE = Regex("""(\.|::)\s*($NAMES)\b|(?<![\w.:])()($NAMES)\s*[({]""")
+
+        val LAMBDA_AFTER = Regex("""\s*\{""")
+
+        val ALLOWED = listOf(
+            Regex("""holder\.get\(\)\.create\(SELF_SUBJECT_(RULES_|ACCESS_)?REVIEWS\.clusterWide\(\)"""),
+            Regex("""\bKubeClients\.create\("""),
+            Regex("""\bfactory\.create\(spec\)"""),
+            Regex("""\bvault\.delete\("""),
+        )
+
+        val RAW_HTTP = Regex("""\bio\.ktor\.client\.(request|statement|call)\b|\bio\.ktor\.http\.HttpMethod\b|\bHttpClient\b""")
+
+        /**
+         * The code as [KotlinSource] reads it (no comments, no string contents but the code of templates, no
+         * backticks), without function declarations and the imports of other libraries, so a KDoc, a message,
+         * `fun create(…)` or `import kotlinx.coroutines.flow.update` does not count as a call. Imports of the client
+         * library stay: importing a write extension is a write, under an alias too.
+         */
+        fun code(source: String): String = KotlinSource.code(source)
+            .lines()
+            .filterNot { it.trimStart().startsWith("import ") && "io.github.johnnycube.kubekmp" !in it && "io.ktor" !in it }
+            .joinToString("\n")
+            .replace(Regex("""\bfun\s+(<[^>]*>\s*)?([\w.]+\.)?($NAMES)\b"""), "fun declared")
+    }
+}

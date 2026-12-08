@@ -9,6 +9,39 @@
   text of each, with the notices of pock8s and kube-kmp. The texts are part of the app; nothing is loaded from the network.
   On a tablet the text opens beside the list. The build checks the list against the libraries of the release, so a
   library cannot ship without an entry. See "Licences in the app" in the guide.
+- **Write window for every cluster.** A cluster stays read-only until you open a write window for it: tap the cluster
+  chip, then **Open write window**, and confirm with your fingerprint or device credential. Every cluster you add
+  starts behind a window and is treated as production, and a context name pock8s does not recognise is now suggested
+  as Production instead of Lab; pick Lab or Development for a homelab cluster that skips TLS verification. The window lasts 10 minutes, its time left shows in the cluster chip, and it closes
+  early from the same picker, when pock8s has been in the background for about a second, on every lock and on every
+  new start. There are no write actions yet; the editing and the standard actions of 0.3 will need the window.
+- **Exec and port-forward count as writes**, per cluster, in the cluster's settings. Turning it off asks for your
+  fingerprint or device PIN and is recorded in the security log.
+- **Action log.** Every confirmed write and dry run will be recorded on the phone with time, cluster, identity, verb,
+  object and result, never with what was sent. A write that goes out is recorded as started before it leaves, so a
+  write cut off by a crash still shows. A write whose answer never comes back is not called a failure: pock8s says
+  "Outcome unknown: check this object before trying again" and offers no retry, because the cluster may have applied it.
+  Settings shows how many entries it holds and exports them as a CSV file where you choose.
+
+## Under the hood
+
+- One gate for every write: a write reaches a cluster only with a single-use ticket from the guard, checked once
+  more when the request leaves, so a lock or a closed window in between stops it, and every delete waits five
+  seconds in which it can be cancelled. The confirmation sheet, hold to confirm (timed, so animations off cannot
+  shorten it, and also by holding Enter or Space), typed confirmation, dry-run preview and the delete and undo
+  snackbars are ready for the screens that write. Names of the cluster on their buttons, in their titles and in what a
+  screen reader hears show hidden and direction-changing characters as their code points, and a write that names a
+  blank object is refused, so a typed confirmation can never be answered by an empty field.
+- The compiler now rejects any suppression of its visibility errors, and the architecture tests read through string
+  templates, backticks and aliases, so a write or a ticket cannot be hidden from them that way.
+- The architecture tests now read every Kotlin file outside the tests and the build logic, so a source folder added by a
+  build file cannot hide code from them, and a build file may no longer add one. The reflection rule also catches
+  `.classes` and `nestedClasses`.
+  `check` now also asks Gradle which folders main code is built from and fails for one the tests skip, such as a source
+  set named like a test.
+  The reflection rule also refuses the `Class` and `KClass` types, `ServiceLoader` and service files.
+- The database moves to schema 4 (the action log and the exec setting); existing clusters keep exec counted as a
+  write.
 
 ## Fixed
 

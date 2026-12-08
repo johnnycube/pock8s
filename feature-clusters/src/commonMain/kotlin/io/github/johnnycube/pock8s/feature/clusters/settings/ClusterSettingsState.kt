@@ -49,6 +49,9 @@ sealed interface ClusterSettingsIntent {
     /** Lowering the environment asks for re-authentication; production refuses insecure TLS. */
     data class SetEnvironment(val environment: Environment) : ClusterSettingsIntent
 
+    /** Turning it off lowers protection, so it asks for re-authentication and is recorded in the security log. */
+    data class SetExecCountsAsWrite(val countsAsWrite: Boolean) : ClusterSettingsIntent
+
     data object OpenTrust : ClusterSettingsIntent
 
     data object OpenLogin : ClusterSettingsIntent

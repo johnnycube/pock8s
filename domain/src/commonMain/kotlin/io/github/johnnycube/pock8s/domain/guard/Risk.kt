@@ -1,6 +1,7 @@
 package io.github.johnnycube.pock8s.domain.guard
 
 import io.github.johnnycube.pock8s.domain.model.GroupKind
+
 /** Friction scales with reversibility and blast radius, never uniformly. Declared from low to high, so tiers compare. */
 enum class RiskTier {
     /** List, describe, logs, events. */
@@ -9,10 +10,13 @@ enum class RiskTier {
     /** Reversible and limited to one object: scale, restart, cordon, suspend, reconcile. */
     T1_REVERSIBLE,
 
-    /** Destructive but small or self-healing: delete an owned pod, a job or an event, apply an edit to one namespaced object. */
+    /**
+     * Destructive but small or self-healing: delete an owned pod, a job or an event, apply an edit to one namespaced
+     * object, patch an object of a common kind.
+     */
     T2_DESTRUCTIVE_SMALL,
 
-    /** Destructive and wide or unrecoverable: every delete outside the small allow-list, any bulk delete. */
+    /** Destructive and wide or unrecoverable: every delete outside the small allow-list, any bulk delete, a patch of any other kind. */
     T3_DESTRUCTIVE_WIDE,
 }
 
@@ -61,11 +65,17 @@ data class ActionRequest(
     val patchType: PatchType? = null,
     /** The exact request body that will be sent. */
     val body: String? = null,
-    /** True when a controller owns every object and will recreate it. */
-    val ownedByController: Boolean = false,
-    /** True when any object has finalizers. Deleting such an object can hang or cascade into external systems. */
-    val hasFinalizers: Boolean = false,
-    /** Target replica count of a scale. */
+    /**
+     * True when a controller owns every object and will recreate it. Null when nobody looked: the classifier then
+     * assumes no owner, the riskier answer, until the standard actions (M4-2) read it from the live object.
+     */
+    val ownedByController: Boolean? = null,
+    /**
+     * True when any object has finalizers. Deleting such an object can hang or cascade into external systems. Null when
+     * nobody looked: the classifier then assumes finalizers, the riskier answer.
+     */
+    val hasFinalizers: Boolean? = null,
+    /** Target replica count of a scale. The guard checks it against the body, which is what the server gets. */
     val replicas: Int? = null,
     /**
      * A floor set by whoever knows more about the content than the verb tells, for example the descriptor
@@ -94,28 +104,53 @@ object RiskClassifier {
         GroupKind("events.k8s.io", "Event"),
     )
 
-    /** [production] matters for scale to zero, which takes a production service down. */
-    fun classify(request: ActionRequest, production: Boolean): RiskTier = maxOf(baseTier(request, production), request.minimumTier)
+    /**
+     * Kinds whose objects a patch changes in a known, limited way. A patch of any other kind, a CRD for example, can mean
+     * anything its controller makes of it, so it is wide, like a delete of a kind outside [smallDeletes].
+     */
+    private val knownPatchKinds = setOf(
+        GroupKind.DEPLOYMENT,
+        GroupKind.STATEFUL_SET,
+        GroupKind.DAEMON_SET,
+        GroupKind.REPLICA_SET,
+        GroupKind.JOB,
+        GroupKind.CRON_JOB,
+        GroupKind.POD,
+        GroupKind.SERVICE,
+        GroupKind.CONFIG_MAP,
+        GroupKind.NODE,
+    )
 
-    private fun baseTier(request: ActionRequest, production: Boolean): RiskTier = when (request.verb) {
+    /**
+     * [production] matters for a scale, which can take a production service down: to zero, or to a count the request does
+     * not name. [execCountsAsWrite] is the cluster's choice for exec and port-forward (spec, "Production guard rails"):
+     * when the user turned it off, they are reads there, without window and confirmation.
+     */
+    fun classify(request: ActionRequest, production: Boolean, execCountsAsWrite: Boolean = true): RiskTier =
+        maxOf(baseTier(request, production, execCountsAsWrite), request.minimumTier)
+
+    private fun baseTier(request: ActionRequest, production: Boolean, execCountsAsWrite: Boolean): RiskTier = when (request.verb) {
         ActionVerb.LIST, ActionVerb.GET, ActionVerb.LOGS, ActionVerb.EVENTS -> RiskTier.T0_READ
 
         ActionVerb.SCALE -> when {
             request.isBulk -> RiskTier.T2_DESTRUCTIVE_SMALL
-            production && request.replicas == 0 -> RiskTier.T2_DESTRUCTIVE_SMALL
+            production && (request.replicas == null || request.replicas == 0) -> RiskTier.T2_DESTRUCTIVE_SMALL
+            else -> RiskTier.T1_REVERSIBLE
+        }
+
+        ActionVerb.EXEC, ActionVerb.PORT_FORWARD -> when {
+            !execCountsAsWrite -> RiskTier.T0_READ
+            request.isBulk -> RiskTier.T2_DESTRUCTIVE_SMALL
             else -> RiskTier.T1_REVERSIBLE
         }
 
         ActionVerb.RESTART, ActionVerb.CORDON, ActionVerb.UNCORDON,
         ActionVerb.SUSPEND, ActionVerb.RESUME, ActionVerb.RECONCILE,
-        ActionVerb.EXEC, ActionVerb.PORT_FORWARD,
         -> if (request.isBulk) RiskTier.T2_DESTRUCTIVE_SMALL else RiskTier.T1_REVERSIBLE
 
-        // A patch can be patched back. Status writes fight the controller, and cluster-scoped objects reach further.
-        ActionVerb.PATCH -> when {
-            request.isBulk || !request.namespaced || request.subresource == STATUS_SUBRESOURCE -> RiskTier.T2_DESTRUCTIVE_SMALL
-            else -> RiskTier.T1_REVERSIBLE
-        }
+        // A patch can be patched back, but nothing tells what it set before: a removed field, a changed image, a status
+        // that fights the controller. So never less than T2, and T3 on a kind nobody looked at.
+        ActionVerb.PATCH -> if (request.target in knownPatchKinds) RiskTier.T2_DESTRUCTIVE_SMALL else RiskTier.T3_DESTRUCTIVE_WIDE
 
         ActionVerb.CREATE, ActionVerb.APPLY ->
             if (!request.namespaced || request.isBulk) RiskTier.T3_DESTRUCTIVE_WIDE else RiskTier.T2_DESTRUCTIVE_SMALL
@@ -126,14 +161,12 @@ object RiskClassifier {
     }
 
     private fun deleteTier(request: ActionRequest): RiskTier {
-        if (request.names.size != 1 || request.hasFinalizers) return RiskTier.T3_DESTRUCTIVE_WIDE
+        if (request.names.size != 1 || request.hasFinalizers != false) return RiskTier.T3_DESTRUCTIVE_WIDE
         val small = when (request.target) {
-            GroupKind.POD -> request.ownedByController
+            GroupKind.POD -> request.ownedByController == true
             in smallDeletes -> true
             else -> false
         }
         return if (small) RiskTier.T2_DESTRUCTIVE_SMALL else RiskTier.T3_DESTRUCTIVE_WIDE
     }
-
-    private const val STATUS_SUBRESOURCE = "status"
 }

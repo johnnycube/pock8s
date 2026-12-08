@@ -101,7 +101,7 @@ class FluxPackTest {
     }
 
     @Test
-    fun everyActionIsOneReversiblePatchOfTheObjectItself() {
+    fun everyActionIsOnePatchOfTheObjectItself() {
         for (descriptor in descriptors) {
             val apiVersion = "${descriptor.match.group}/v1"
             val kind = descriptor.match.kind
@@ -114,7 +114,8 @@ class FluxPackTest {
                 assertEquals(ActionVerb.PATCH, call.request.verb)
                 assertEquals(descriptor.match, call.request.target)
                 val tier = RiskClassifier.classify(call.request, production = true)
-                assertEquals(RiskTier.T1_REVERSIBLE, tier, "${descriptor.name}/${action.id}")
+                // Flux kinds are custom kinds: their patches are wide until the pack's actions get a reviewed tier.
+                assertEquals(RiskTier.T3_DESTRUCTIVE_WIDE, tier, "${descriptor.name}/${action.id}")
             }
         }
     }

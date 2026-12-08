@@ -24,7 +24,7 @@ class WriteWindowTest {
 
     @Test
     fun expiresOnTheMonotonicClock() {
-        window.open(prod)
+        window.openNow(prod)
         assertEquals(10.minutes, window.remaining(prod))
         time += 599.seconds
         assertTrue(window.isOpen(prod))
@@ -37,7 +37,7 @@ class WriteWindowTest {
     @Test
     fun isObservable() {
         assertTrue(window.windows.value.isEmpty())
-        window.open(prod)
+        window.openNow(prod)
         assertEquals(setOf(prod), window.windows.value.keys)
         window.close(prod)
         assertTrue(window.windows.value.isEmpty())
@@ -45,11 +45,20 @@ class WriteWindowTest {
 
     @Test
     fun closeAllClosesEveryWindow() {
-        window.open(prod)
-        window.open(ClusterId("prod-us"))
+        window.openNow(prod)
+        window.openNow(ClusterId("prod-us"))
         window.closeAll()
         assertTrue(window.windows.value.isEmpty())
         assertFalse(window.isOpen(prod))
+    }
+
+    @Test
+    fun aWindowDoesNotOpenAfterALockThatCameBetweenTheProofAndTheOpen() {
+        val before = window.lockEpoch
+        window.closeAll()
+        assertEquals(null, window.open(prod, before))
+        assertFalse(window.isOpen(prod))
+        assertTrue(window.windows.value.isEmpty())
     }
 
     @Test
@@ -59,10 +68,10 @@ class WriteWindowTest {
             clusters.map { cluster ->
                 async {
                     repeat(20) {
-                        window.open(cluster)
+                        window.openNow(cluster)
                         window.close(cluster)
                     }
-                    window.open(cluster)
+                    window.openNow(cluster)
                 }
             }.awaitAll()
         }
@@ -98,6 +107,15 @@ class OpenWriteWindowTest {
         assertIs<OpenWriteWindow.Result.Opened>(openWriteWindow(prod, proof))
         window.close(prod)
         assertEquals(OpenWriteWindow.Result.ProofRejected, openWriteWindow(prod, proof))
+        assertFalse(window.isOpen(prod))
+    }
+
+    @Test
+    fun aLockWhileTheProofIsCheckedKeepsTheWindowClosed() = runTest {
+        val proof = verifier.issue(ReauthPurpose.OpenWriteWindow(prod))
+        // The app goes to the background between the prompt's answer and the open (review M5).
+        val locking = ReauthProofVerifier { given, purpose -> verifier.redeem(given, purpose).also { window.closeAll() } }
+        assertEquals(OpenWriteWindow.Result.Interrupted, OpenWriteWindow(window, locking)(prod, proof))
         assertFalse(window.isOpen(prod))
     }
 

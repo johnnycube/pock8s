@@ -1,17 +1,21 @@
 package io.github.johnnycube.pock8s.feature.shell
 
 import androidx.lifecycle.SavedStateHandle
+import io.github.johnnycube.pock8s.domain.guard.OpenWriteWindow
+import io.github.johnnycube.pock8s.domain.guard.WriteWindow
 import io.github.johnnycube.pock8s.domain.model.ClusterConfig
-import io.github.johnnycube.pock8s.domain.model.Environment
-import io.github.johnnycube.pock8s.domain.model.WritePolicy
 import io.github.johnnycube.pock8s.domain.model.ClusterSelection
+import io.github.johnnycube.pock8s.domain.model.Environment
 import io.github.johnnycube.pock8s.domain.model.ListState
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
+import io.github.johnnycube.pock8s.domain.model.WritePolicy
 import io.github.johnnycube.pock8s.domain.rbac.AccessRules
 import io.github.johnnycube.pock8s.domain.rbac.ResourceRule
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterRepository
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterSessions
 import io.github.johnnycube.pock8s.domain.testing.FakeNavigationStateStore
+import io.github.johnnycube.pock8s.domain.testing.FakeReauthPrompt
+import io.github.johnnycube.pock8s.domain.testing.FakeReauthProofVerifier
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.usecase.browse.ObserveBrowseContext
 import io.github.johnnycube.pock8s.domain.usecase.browse.ObserveHistory
@@ -21,10 +25,14 @@ import io.github.johnnycube.pock8s.domain.usecase.browse.SwitchCluster
 import io.github.johnnycube.pock8s.domain.usecase.browse.SwitchKind
 import io.github.johnnycube.pock8s.domain.usecase.browse.SwitchNamespace
 import io.github.johnnycube.pock8s.domain.usecase.browse.SwitchToObject
-import io.github.johnnycube.pock8s.domain.usecase.cluster.PinCluster
 import io.github.johnnycube.pock8s.domain.usecase.cluster.ObserveClusters
+import io.github.johnnycube.pock8s.domain.usecase.cluster.PinCluster
 import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveKinds
+import io.github.johnnycube.pock8s.domain.usecase.write.CloseWriteWindow
+import io.github.johnnycube.pock8s.domain.usecase.write.ObserveWriteWindows
+import io.github.johnnycube.pock8s.domain.usecase.write.RequestWriteWindow
 import kotlinx.coroutines.CoroutineScope
+import kotlin.time.TestTimeSource
 
 /**
  * The shell over the domain-testing fakes: three clusters (production, staging, lab), the fixture catalog with its
@@ -37,6 +45,10 @@ class ShellHarness(
     val repository = FakeClusterRepository(clusters)
     val navigation = FakeNavigationStateStore().apply { selection.value = ClusterSelection(active = active?.id) }
     val sessions = FakeClusterSessions()
+    val time = TestTimeSource()
+    val writeWindow = WriteWindow(time)
+    val verifier = FakeReauthProofVerifier()
+    val prompt = FakeReauthPrompt(verifier)
 
     val useCases = ShellUseCases(
         observeBrowseContext = ObserveBrowseContext(repository, navigation),
@@ -50,6 +62,9 @@ class ShellHarness(
         setFavourite = SetFavourite(navigation),
         switchToObject = SwitchToObject(repository, navigation),
         pinCluster = PinCluster(repository),
+        observeWriteWindows = ObserveWriteWindows(writeWindow),
+        requestWriteWindow = RequestWriteWindow(repository, prompt, OpenWriteWindow(writeWindow, verifier)),
+        closeWriteWindow = CloseWriteWindow(writeWindow),
     )
 
     init {

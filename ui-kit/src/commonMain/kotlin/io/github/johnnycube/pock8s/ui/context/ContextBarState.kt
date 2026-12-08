@@ -120,7 +120,7 @@ internal fun clusterDescription(cluster: ClusterBadge): String {
 internal fun kindDescription(kind: KindBadge): String = stringResource(Res.string.context_kind_description, kind.plural)
 
 /** `9:41` for a write window countdown. */
-internal fun countdown(left: Duration): String {
+fun countdown(left: Duration): String {
     val seconds = left.inWholeSeconds.coerceAtLeast(0)
     return "${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}"
 }

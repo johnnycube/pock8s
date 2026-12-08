@@ -79,6 +79,7 @@ class SqlSecurityLog(
         is SecuritySettingChange.CaChange -> "CA"
         is SecuritySettingChange.PinChange -> "PIN"
         is SecuritySettingChange.ServerNameChange -> "SERVER_NAME"
+        is SecuritySettingChange.ExecPolicyChange -> "EXEC_POLICY"
     }
 
     private fun describe(change: SecuritySettingChange): String = when (change) {
@@ -89,6 +90,7 @@ class SqlSecurityLog(
         is SecuritySettingChange.CaChange -> "${change.from ?: NONE} -> ${change.to ?: NONE}"
         is SecuritySettingChange.PinChange -> "${change.from ?: NONE} -> ${change.to ?: NONE}"
         is SecuritySettingChange.ServerNameChange -> "${change.from ?: NONE} -> ${change.to ?: NONE}"
+        is SecuritySettingChange.ExecPolicyChange -> if (change.countsAsWrite) "exec counts as write" else "exec counts as read"
     }
 
     companion object {

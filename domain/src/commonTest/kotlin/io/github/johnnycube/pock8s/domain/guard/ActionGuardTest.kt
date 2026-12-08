@@ -28,7 +28,10 @@ class ActionGuardDecisionTest {
         names: List<String> = listOf("api"),
         owned: Boolean = false,
         namespace: String? = "shop",
-    ) = ActionRequest(verb, target, namespace, names, ownedByController = owned, replicas = if (verb == ActionVerb.SCALE) 2 else null)
+    ) = ActionRequest(
+        verb, target, namespace, names, ownedByController = owned, hasFinalizers = false,
+        replicas = if (verb == ActionVerb.SCALE) 2 else null,
+    )
 
     private fun proceed(tier: RiskTier, friction: Friction, delay: Duration = Duration.ZERO) = GuardDecision.Proceed(tier, friction, delay)
 
@@ -42,7 +45,7 @@ class ActionGuardDecisionTest {
         assertEquals(GuardDecision.RequiresWriteWindow, guard.decide(request(ActionVerb.SCALE), prodCluster))
         assertEquals(GuardDecision.RequiresWriteWindow, guard.decide(request(ActionVerb.EXEC, GroupKind.POD), prodCluster))
         assertEquals(GuardDecision.RequiresWriteWindow, guard.decide(request(ActionVerb.PORT_FORWARD, GroupKind.POD), prodCluster))
-        window.open(prodCluster.id)
+        window.openNow(prodCluster.id)
         assertEquals(
             proceed(RiskTier.T1_REVERSIBLE, Friction.ConfirmSheet(holdToConfirm = true)),
             guard.decide(request(ActionVerb.SCALE), prodCluster),
@@ -52,7 +55,7 @@ class ActionGuardDecisionTest {
     @Test
     fun aWindowOnOneClusterDoesNotOpenAnother() {
         val otherProd = ClusterProfile(ClusterId("prod-us"), "prod-us", "PUS", Environment.PRODUCTION, WritePolicy.WRITE_WINDOW)
-        window.open(prodCluster.id)
+        window.openNow(prodCluster.id)
         assertEquals(GuardDecision.RequiresWriteWindow, guard.decide(request(ActionVerb.SCALE), otherProd))
     }
 
@@ -79,7 +82,7 @@ class ActionGuardDecisionTest {
 
     @Test
     fun frictionInsideTheProductionWindow() {
-        window.open(prodCluster.id)
+        window.openNow(prodCluster.id)
         assertEquals(
             proceed(RiskTier.T2_DESTRUCTIVE_SMALL, Friction.ConfirmSheet(holdToConfirm = true), 5.seconds),
             guard.decide(request(ActionVerb.DELETE, GroupKind.POD, owned = true), prodCluster),
@@ -95,11 +98,62 @@ class ActionGuardDecisionTest {
     }
 
     @Test
+    fun aClusterBehindAWindowGetsProductionFrictionWhateverItsEnvironment() {
+        // Review M6: every import starts behind a window, so an unrecognised name is treated as production.
+        val imported = labCluster.copy(writePolicy = WritePolicy.WRITE_WINDOW)
+        window.openNow(imported.id)
+        val scale = guard.decide(request(ActionVerb.SCALE), imported)
+        assertEquals(proceed(RiskTier.T1_REVERSIBLE, Friction.ConfirmSheet(holdToConfirm = true)), scale)
+        assertEquals(
+            proceed(RiskTier.T2_DESTRUCTIVE_SMALL, Friction.ConfirmSheet(holdToConfirm = true), 5.seconds),
+            guard.decide(request(ActionVerb.DELETE, GroupKind.POD, owned = true), imported),
+        )
+        // A scale without a count could be to zero there.
+        val blind = request(ActionVerb.SCALE).copy(replicas = null)
+        assertEquals(RiskTier.T2_DESTRUCTIVE_SMALL, (guard.decide(blind, imported) as GuardDecision.Proceed).tier)
+    }
+
+    @Test
+    fun aRequestWhosePartsContradictEachOtherIsRefused() {
+        val deployment = GroupKind("apps", "Deployment")
+        val scaleBody = """{"spec":{"replicas":2}}"""
+        fun scale(body: String?, replicas: Int? = 2, type: PatchType? = PatchType.MERGE) = ActionRequest(
+            ActionVerb.SCALE, deployment, "shop", listOf("api"), subresource = "scale", patchType = type, body = body, replicas = replicas,
+        )
+        assertIs<GuardDecision.Proceed>(guard.decide(scale(scaleBody), labCluster))
+        // The body is what the server gets; the count is what the tier is made of. They must agree.
+        assertIs<GuardDecision.Refused>(guard.decide(scale("""{"spec":{"replicas":0}}"""), labCluster))
+        assertIs<GuardDecision.Refused>(guard.decide(scale(scaleBody, replicas = null), labCluster))
+        assertIs<GuardDecision.Refused>(guard.decide(scale("""{"spec":{"replicas":2},"x":{"replicas":0}}"""), labCluster))
+        val jsonPatch = scale("""[{"op":"replace","path":"/spec/replicas","value":0}]""", type = PatchType.JSON)
+        assertIs<GuardDecision.Refused>(guard.decide(jsonPatch, labCluster))
+        // The scale subresource takes a scale only, and a delete or a create takes no subresource.
+        val patchScale = scale(scaleBody).copy(verb = ActionVerb.PATCH, replicas = null)
+        assertIs<GuardDecision.Refused>(guard.decide(patchScale, labCluster))
+        val deleteStatus = request(ActionVerb.DELETE, GroupKind.POD, owned = true).copy(subresource = "status")
+        assertIs<GuardDecision.Refused>(guard.decide(deleteStatus, labCluster))
+        assertIs<GuardDecision.Refused>(guard.decide(request(ActionVerb.CREATE).copy(subresource = "eviction"), labCluster))
+    }
+
+    @Test
     fun aWriteWithoutItsObjectsIsRefused() {
         assertIs<GuardDecision.Refused>(guard.decide(request(ActionVerb.RESTART, names = emptyList()), labCluster))
         // A namespaced create may use generateName. A cluster-scoped one is wide and must name what it creates.
         assertIs<GuardDecision.Proceed>(guard.decide(request(ActionVerb.CREATE, names = emptyList()), labCluster))
         assertIs<GuardDecision.Refused>(guard.decide(request(ActionVerb.CREATE, names = emptyList(), namespace = null), labCluster))
+    }
+
+    /**
+     * A blank name would make the typed confirmation of a wide delete answerable by an empty field. No Kubernetes object
+     * has a blank name or spaces around it, so the guard refuses the request.
+     */
+    @Test
+    fun aBlankNameIsRefusedSoNothingTypedCanConfirm() {
+        for (name in listOf("", " ", "\t", "\u3000", " api", "api\n")) {
+            assertIs<GuardDecision.Refused>(guard.decide(request(ActionVerb.DELETE, names = listOf(name)), labCluster), "'$name'")
+            assertIs<GuardDecision.Refused>(guard.decide(request(ActionVerb.DELETE, names = listOf("api", name)), labCluster), "'$name'")
+            assertIs<GuardDecision.Refused>(guard.decide(request(ActionVerb.RESTART, names = listOf(name)), labCluster), "'$name'")
+        }
     }
 }
 
@@ -109,7 +163,8 @@ class GuardPermitTest {
     private val guard = ActionGuard(window, fakeSha256, time)
     private val scale = ActionRequest(ActionVerb.SCALE, GroupKind("apps", "Deployment"), "shop", listOf("api"), replicas = 3)
     private val deleteDeployment = ActionRequest(ActionVerb.DELETE, GroupKind("apps", "Deployment"), "shop", listOf("api"))
-    private val deletePod = ActionRequest(ActionVerb.DELETE, GroupKind.POD, "shop", listOf("api-1"), ownedByController = true)
+    private val deletePod =
+        ActionRequest(ActionVerb.DELETE, GroupKind.POD, "shop", listOf("api-1"), ownedByController = true, hasFinalizers = false)
     private val apply = ActionRequest(ActionVerb.APPLY, GroupKind("", "ConfigMap"), "shop", listOf("cfg"), body = """{"data":{"a":"1"}}""")
 
     private suspend fun permit(request: ActionRequest, cluster: ClusterProfile, confirmation: Confirmation): GuardPermit =
@@ -124,7 +179,7 @@ class GuardPermitTest {
         permit(deleteDeployment, labCluster, Confirmation.Typed("api"))
 
         // Hold to confirm on production cannot be replaced by a tap.
-        window.open(prodCluster.id)
+        window.openNow(prodCluster.id)
         assertIs<ConfirmOutcome.Rejected>(guard.confirm(scale, prodCluster, Confirmation.Sheet(held = false)))
         permit(scale, prodCluster, Confirmation.Sheet(held = true))
 
@@ -143,7 +198,7 @@ class GuardPermitTest {
     @Test
     fun aPermitIsSingleUse() = runTest {
         val permit = permit(scale, labCluster, Confirmation.Implicit)
-        assertEquals(Redemption.Granted, guard.redeem(permit, scale, labCluster))
+        assertIs<Redemption.Granted>(guard.redeem(permit, scale, labCluster))
         assertEquals(Redemption.Refused(Redemption.Reason.UNKNOWN_OR_USED), guard.redeem(permit, scale, labCluster))
     }
 
@@ -181,7 +236,7 @@ class GuardPermitTest {
 
         val onTime = permit(deletePod, labCluster, Confirmation.Sheet(held = false))
         time += 5.seconds
-        assertEquals(Redemption.Granted, guard.redeem(onTime, deletePod, labCluster))
+        assertIs<Redemption.Granted>(guard.redeem(onTime, deletePod, labCluster))
     }
 
     @Test
@@ -194,7 +249,7 @@ class GuardPermitTest {
 
     @Test
     fun lockingCancelsEveryPendingPermit() = runTest {
-        window.open(prodCluster.id)
+        window.openNow(prodCluster.id)
         val onProd = permit(scale, prodCluster, Confirmation.Sheet(held = true))
         val onLab = permit(scale, labCluster, Confirmation.Implicit)
         window.closeAll()
@@ -204,16 +259,16 @@ class GuardPermitTest {
 
     @Test
     fun theWindowIsCheckedAgainAtSendTime() = runTest {
-        window.open(prodCluster.id)
+        window.openNow(prodCluster.id)
         val closed = permit(scale, prodCluster, Confirmation.Sheet(held = true))
         window.close(prodCluster.id)
         assertEquals(Redemption.Refused(Redemption.Reason.WINDOW_CLOSED), guard.redeem(closed, scale, prodCluster))
 
         // A window closed and opened again is a new window. Permits of the old one are gone.
-        window.open(prodCluster.id)
+        window.openNow(prodCluster.id)
         val reopened = permit(scale, prodCluster, Confirmation.Sheet(held = true))
         window.close(prodCluster.id)
-        window.open(prodCluster.id)
+        window.openNow(prodCluster.id)
         assertEquals(Redemption.Refused(Redemption.Reason.WINDOW_CLOSED), guard.redeem(reopened, scale, prodCluster))
     }
 
@@ -237,6 +292,6 @@ class GuardPermitTest {
         val results = withContext(Dispatchers.Default) {
             (1..64).map { async { guard.redeem(permit, scale, labCluster) } }.awaitAll()
         }
-        assertEquals(1, results.count { it == Redemption.Granted })
+        assertEquals(1, results.count { it is Redemption.Granted })
     }
 }

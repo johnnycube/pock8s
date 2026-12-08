@@ -10,15 +10,20 @@ import io.github.johnnycube.pock8s.domain.model.LockTimeout
 import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.model.SecurityEventKind
 import io.github.johnnycube.pock8s.domain.model.ThemeChoice
+import io.github.johnnycube.pock8s.domain.testing.FakeActionLogStore
 import io.github.johnnycube.pock8s.domain.testing.FakeAppSettingsStore
 import io.github.johnnycube.pock8s.domain.testing.FakeReauthPrompt
 import io.github.johnnycube.pock8s.domain.testing.FakeReauthProofVerifier
 import io.github.johnnycube.pock8s.domain.testing.FakeSecurityLog
+import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.TestTime
 import io.github.johnnycube.pock8s.domain.usecase.cluster.Reauthenticate
 import io.github.johnnycube.pock8s.domain.usecase.settings.ChangeLockTimeout
 import io.github.johnnycube.pock8s.domain.usecase.settings.ChangeTheme
 import io.github.johnnycube.pock8s.domain.usecase.settings.ObserveAppSettings
+import io.github.johnnycube.pock8s.domain.usecase.write.ActionLogCsv
+import io.github.johnnycube.pock8s.domain.usecase.write.ExportActionLog
+import io.github.johnnycube.pock8s.domain.usecase.write.ObserveActionLogSize
 import io.github.johnnycube.pock8s.navigation.DrillStack
 import io.github.johnnycube.pock8s.navigation.Navigator
 import io.github.johnnycube.pock8s.navigation.Route
@@ -50,6 +55,10 @@ class SettingsViewModelTest {
     private val prompt = FakeReauthPrompt(verifier)
     private val log = FakeSecurityLog()
     private val navigator = StackNavigator()
+    private val actions = FakeActionLogStore()
+    private val saved = mutableListOf<Pair<String, String>>()
+    private var saveResult = SaveResult.SAVED
+    private val files = ActionLogFiles { name, csv -> saved += name to csv; saveResult }
 
     @BeforeTest
     fun setUp() = Dispatchers.setMain(dispatcher)
@@ -62,6 +71,10 @@ class SettingsViewModelTest {
         changeTheme = ChangeTheme(store),
         changeLockTimeout = ChangeLockTimeout(store, verifier, log, TestTime()),
         reauthenticate = Reauthenticate(reauth),
+        observeActionLogSize = ObserveActionLogSize(actions),
+        exportActionLog = ExportActionLog(actions),
+        actionLogFiles = files,
+        clock = TestTime(),
     )
 
     private fun TestScope.settings(reauth: ReauthPrompt = prompt): SettingsViewModel {
@@ -220,6 +233,38 @@ class SettingsViewModelTest {
         navigator.navigate(Route.Settings)
         settings().onIntent(SettingsIntent.Back)
         assertEquals(Route.Home, navigator.stack.value.top)
+    }
+
+    @Test
+    fun `the action log shows its size and exports as a CSV named for the day`() = runTest(dispatcher) {
+        val settings = settings()
+        assertEquals(0, settings.state.value.actionLogSize)
+        actions.append(Fixtures.actionLogEntry())
+        assertEquals(1, settings.state.value.actionLogSize)
+
+        settings.onIntent(SettingsIntent.ExportActionLog)
+
+        val (name, csv) = saved.single()
+        assertEquals("pock8s-actions-2026-12-05.csv", name)
+        assertEquals(ActionLogCsv.HEADER.joinToString(","), csv.lineSequence().first())
+        assertEquals(2, csv.trimEnd().lines().size)
+        assertEquals(ExportNotice.SAVED, settings.state.value.exportNotice)
+        assertFalse(settings.state.value.exporting)
+    }
+
+    @Test
+    fun `a cancelled save says nothing and a failed one says so`() = runTest(dispatcher) {
+        actions.append(Fixtures.actionLogEntry())
+        val settings = settings()
+        saveResult = SaveResult.CANCELLED
+        settings.onIntent(SettingsIntent.ExportActionLog)
+        assertNull(settings.state.value.exportNotice)
+
+        saveResult = SaveResult.FAILED
+        settings.onIntent(SettingsIntent.ExportActionLog)
+        assertEquals(ExportNotice.FAILED, settings.state.value.exportNotice)
+        settings.onIntent(SettingsIntent.DismissNotice)
+        assertNull(settings.state.value.exportNotice)
     }
 }
 

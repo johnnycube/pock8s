@@ -15,9 +15,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlin.coroutines.cancellation.CancellationException
 
 /**
  * The app's settings. Both values live in the store, which the lock and the theme read too, so the screen keeps no
@@ -32,13 +34,19 @@ class SettingsViewModel(
     private val navigator: Navigator,
     scope: CoroutineScope,
 ) : ViewModel(scope) {
-    private data class Local(val busy: Boolean = false, val notice: SettingsNotice? = null, val themeNotice: SettingsNotice? = null)
+    private data class Local(
+        val busy: Boolean = false,
+        val notice: SettingsNotice? = null,
+        val themeNotice: SettingsNotice? = null,
+        val exporting: Boolean = false,
+        val exportNotice: ExportNotice? = null,
+    )
 
     private val local = MutableStateFlow(Local())
     private val settings = useCases.observeAppSettings()
 
-    val state: StateFlow<SettingsState> = combine(settings, local) { settings, local ->
-        SettingsState(settings.theme, settings.lockTimeout, local.busy, local.notice, local.themeNotice)
+    val state: StateFlow<SettingsState> = combine(settings, local, useCases.observeActionLogSize().onStart { emit(0) }) { settings, local, size ->
+        SettingsState(settings.theme, settings.lockTimeout, local.busy, local.notice, local.themeNotice, size, local.exporting, local.exportNotice)
     }.stateIn(scope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), initialState())
 
     private fun initialState(): SettingsState = settings.value.let { SettingsState(theme = it.theme, lockTimeout = it.lockTimeout) }
@@ -47,9 +55,33 @@ class SettingsViewModel(
         when (intent) {
             is SettingsIntent.SetTheme -> changeTheme(intent.theme)
             is SettingsIntent.SetLockTimeout -> changeLockTimeout(intent.timeout)
-            SettingsIntent.DismissNotice -> local.update { it.copy(notice = null, themeNotice = null) }
+            SettingsIntent.DismissNotice -> local.update { it.copy(notice = null, themeNotice = null, exportNotice = null) }
             SettingsIntent.OpenLicences -> navigator.drill(Route.Licences)
+            SettingsIntent.ExportActionLog -> export()
             SettingsIntent.Back -> if (!navigator.back()) navigator.navigate(Route.Home)
+        }
+    }
+
+    /** The CSV is made in memory and handed to the save dialog; nothing is written inside the app's storage. */
+    private fun export() {
+        if (local.value.exporting) return
+        local.update { it.copy(exporting = true, exportNotice = null) }
+        viewModelScope.launch {
+            val result = try {
+                val csv = useCases.exportActionLog()
+                val day = useCases.clock.now().toString().take(DATE_LENGTH)
+                useCases.actionLogFiles.save("pock8s-actions-$day.csv", csv)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                SaveResult.FAILED
+            }
+            val notice = when (result) {
+                SaveResult.SAVED -> ExportNotice.SAVED
+                SaveResult.CANCELLED -> null
+                SaveResult.FAILED -> ExportNotice.FAILED
+            }
+            local.update { it.copy(exporting = false, exportNotice = notice) }
         }
     }
 
@@ -91,5 +123,8 @@ class SettingsViewModel(
 
     private companion object {
         const val STOP_TIMEOUT_MILLIS = 5_000L
+
+        /** `2026-12-08` from an ISO instant. */
+        const val DATE_LENGTH = 10
     }
 }

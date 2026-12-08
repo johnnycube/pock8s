@@ -96,6 +96,7 @@ class ClusterSettingsViewModel(
             }
             ClusterSettingsIntent.SaveName -> saveName()
             is ClusterSettingsIntent.SetEnvironment -> changeEnvironment(intent)
+            is ClusterSettingsIntent.SetExecCountsAsWrite -> changeExecPolicy(intent.countsAsWrite)
             ClusterSettingsIntent.OpenTrust -> navigator.drill(Route.ServerTrust(cluster))
             ClusterSettingsIntent.OpenLogin -> navigator.drill(Route.ClusterLogin(cluster))
             is ClusterSettingsIntent.SetAppLink -> changeRedirect(if (intent.enabled) RedirectStyle.APP_LINK else RedirectStyle.LOOPBACK)
@@ -133,11 +134,21 @@ class ClusterSettingsViewModel(
     }
 
     private fun changeEnvironment(intent: ClusterSettingsIntent.SetEnvironment) {
-        if (local.value.busy || state.value.cluster?.environment == intent.environment) return
+        if (state.value.cluster?.environment == intent.environment) return
+        changeSafety(SafetyChange(environment = intent.environment))
+    }
+
+    private fun changeExecPolicy(countsAsWrite: Boolean) {
+        if (state.value.cluster?.execCountsAsWrite == countsAsWrite) return
+        changeSafety(SafetyChange(execCountsAsWrite = countsAsWrite))
+    }
+
+    private fun changeSafety(change: SafetyChange) {
+        if (local.value.busy) return
         local.update { it.copy(busy = true, notice = null) }
         viewModelScope.launch {
             val result = SettingsChanges.withReauth(useCases.reauthenticate) { proof ->
-                useCases.changeClusterSafety(cluster, SafetyChange(environment = intent.environment), proof)
+                useCases.changeClusterSafety(cluster, change, proof)
             }
             val notice = when (result) {
                 SettingsChanges.Result.Saved -> SettingsNotice.Saved

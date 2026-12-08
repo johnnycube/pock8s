@@ -1,0 +1,41 @@
+-- 0.3: the production guard rails (backlog M4-4). Adds the action log (ActionLog.sq) and, per cluster, whether exec and
+-- port-forward count as writes. Every existing cluster keeps them as writes, the safe side; no other row changes.
+-- A sent write has two rows with the same attempt: STARTED before the request, then its outcome. The second trigger
+-- refuses to delete any of the newest 5000 rows, the retention of SqlActionLog.
+-- No CHECK on the new column: SQLDelight cannot resolve a column check in ALTER TABLE. The adapter reads every value
+-- but 0 as "counts as a write".
+ALTER TABLE cluster ADD COLUMN exec_counts_as_write INTEGER NOT NULL DEFAULT 1;
+
+CREATE TABLE action_log (
+    seq INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+    at INTEGER NOT NULL,
+    attempt TEXT NOT NULL CHECK (length(attempt) > 0),
+    cluster_id TEXT NOT NULL CHECK (length(cluster_id) > 0),
+    cluster_code TEXT NOT NULL,
+    cluster_name TEXT NOT NULL,
+    environment TEXT NOT NULL,
+    identity TEXT,
+    verb TEXT NOT NULL CHECK (length(verb) > 0),
+    target_group TEXT NOT NULL,
+    target_kind TEXT NOT NULL CHECK (length(target_kind) > 0),
+    namespace TEXT,
+    names TEXT NOT NULL,
+    subresource TEXT,
+    tier TEXT NOT NULL,
+    dry_run INTEGER NOT NULL CHECK (dry_run IN (0, 1)),
+    outcome TEXT NOT NULL CHECK (outcome IN ('STARTED', 'SUCCEEDED', 'PENDING', 'FAILED', 'UNKNOWN', 'CANCELLED', 'REFUSED')),
+    detail TEXT
+);
+
+CREATE TRIGGER action_log_append_only
+BEFORE UPDATE ON action_log
+BEGIN
+    SELECT RAISE(ABORT, 'action_log is append-only');
+END;
+
+CREATE TRIGGER action_log_keeps_recent
+BEFORE DELETE ON action_log
+BEGIN
+    SELECT RAISE(ABORT, 'action_log keeps its newest 5000 rows')
+    WHERE old.seq >= coalesce((SELECT seq FROM action_log ORDER BY seq DESC LIMIT 1 OFFSET 4999), 0);
+END;

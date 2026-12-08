@@ -1,0 +1,61 @@
+-- The local action log (spec, "Production guard rails"): one row per confirmed write, whatever its outcome. Never
+-- uploaded; the user exports it. No request body is ever stored, only what the action was about.
+--
+-- No foreign key on cluster_id on purpose: the log outlives the cluster it names, which is why code, name and
+-- environment are copied into the row. Rows are never updated; only the oldest are trimmed beyond the retention limit,
+-- and the second trigger refuses to delete any of the newest 5000 (SqlActionLog.RETENTION), so neither a bug nor a
+-- stray query can drop recent actions.
+--
+-- A sent write has two rows with the same attempt: STARTED before the request, then its outcome. A STARTED row without
+-- an outcome row means the app stopped while the request was out; it may have reached the cluster.
+-- UNKNOWN is an outcome whose answer never came back (a timeout after the request was sent, a lost connection):
+-- the cluster may have applied it or not.
+CREATE TABLE action_log (
+    seq INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+    at INTEGER NOT NULL,
+    attempt TEXT NOT NULL CHECK (length(attempt) > 0),
+    cluster_id TEXT NOT NULL CHECK (length(cluster_id) > 0),
+    cluster_code TEXT NOT NULL,
+    cluster_name TEXT NOT NULL,
+    environment TEXT NOT NULL,
+    identity TEXT,
+    verb TEXT NOT NULL CHECK (length(verb) > 0),
+    target_group TEXT NOT NULL,
+    target_kind TEXT NOT NULL CHECK (length(target_kind) > 0),
+    namespace TEXT,
+    -- The object names, separated by a space: Kubernetes names never contain one.
+    names TEXT NOT NULL,
+    subresource TEXT,
+    tier TEXT NOT NULL,
+    dry_run INTEGER NOT NULL CHECK (dry_run IN (0, 1)),
+    outcome TEXT NOT NULL CHECK (outcome IN ('STARTED', 'SUCCEEDED', 'PENDING', 'FAILED', 'UNKNOWN', 'CANCELLED', 'REFUSED')),
+    detail TEXT
+);
+
+CREATE TRIGGER action_log_append_only
+BEFORE UPDATE ON action_log
+BEGIN
+    SELECT RAISE(ABORT, 'action_log is append-only');
+END;
+
+CREATE TRIGGER action_log_keeps_recent
+BEFORE DELETE ON action_log
+BEGIN
+    SELECT RAISE(ABORT, 'action_log keeps its newest 5000 rows')
+    WHERE old.seq >= coalesce((SELECT seq FROM action_log ORDER BY seq DESC LIMIT 1 OFFSET 4999), 0);
+END;
+
+insert:
+INSERT INTO action_log (
+    at, attempt, cluster_id, cluster_code, cluster_name, environment, identity, verb, target_group, target_kind, namespace, names,
+    subresource, tier, dry_run, outcome, detail
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+selectAll:
+SELECT * FROM action_log ORDER BY seq;
+
+count:
+SELECT count(*) FROM action_log;
+
+trim:
+DELETE FROM action_log WHERE seq <= (SELECT seq FROM action_log ORDER BY seq DESC LIMIT 1 OFFSET ?);

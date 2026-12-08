@@ -115,6 +115,17 @@ class SettingsScreenTest {
     }
 
     @Test
+    fun exportTakesATapOnlyWhenTheLogHasActionsAndNoExportRuns() {
+        val intents = mutableListOf<SettingsIntent>()
+        for (state in listOf(SettingsState(), SettingsState(actionLogSize = 3, exporting = true), SettingsState(actionLogSize = 3))) {
+            ScreenshotMatrix.render(compactDark, content = { SettingsScreen(state, onIntent = { intents += it }) }) {
+                onNodeWithTag(SettingsTags.EXPORT_ACTION_LOG).performScrollTo().performClick()
+            }
+        }
+        assertEquals(listOf<SettingsIntent>(SettingsIntent.ExportActionLog), intents)
+    }
+
+    @Test
     fun whileThePromptIsOpenTheLockChoicesTakeNoTaps() {
         ScreenshotMatrix.render(compactDark, content = { SettingsScreen(SettingsState(busy = true), onIntent = {}) }) {
             for (timeout in LockTimeout.entries) onNodeWithTag(SettingsTags.lockTimeout(timeout)).performScrollTo().assertIsNotEnabled()

@@ -62,8 +62,12 @@ class AddClusterViewModelTest {
         val review = assertNotNull(viewModel.state.value.review)
         assertEquals(AddStep.REVIEW, viewModel.state.value.step)
         assertEquals(listOf("prod-eu", "staging", "dev", "homelab", "proxy"), review.rows.map { it.contextName })
-        // The two homelab contexts wait for their opt-in; ticking it chooses them.
+        // The two homelab contexts wait for their opt-in. Their names say nothing, so they are suggested as production,
+        // which never takes an insecure opt-in: the user says what they are first, then ticks it.
         assertEquals(listOf(true, true, true, false, false), review.rows.map { it.willImport })
+        assertEquals(OptInBlock.PRODUCTION, viewModel.row("homelab").optInBlock(InsecureOptIn.INSECURE_SKIP_VERIFY))
+        viewModel.onIntent(AddClusterIntent.SetEnvironment("homelab", Environment.DEVELOPMENT))
+        viewModel.onIntent(AddClusterIntent.SetEnvironment("proxy", Environment.DEVELOPMENT))
         viewModel.onIntent(AddClusterIntent.SetOptIn("homelab", InsecureOptIn.INSECURE_SKIP_VERIFY, true))
         viewModel.onIntent(AddClusterIntent.SetOptIn("proxy", InsecureOptIn.PLAIN_HTTP, true))
         assertEquals(5, viewModel.state.value.review?.importCount)
@@ -83,6 +87,7 @@ class AddClusterViewModelTest {
     fun `the result names the next steps of each cluster`() = addTest { harness, viewModel ->
         harness.file(*ClustersHarness.fiveContexts.toTypedArray())
         viewModel.load()
+        viewModel.onIntent(AddClusterIntent.SetEnvironment("homelab", Environment.DEVELOPMENT))
         viewModel.onIntent(AddClusterIntent.SetOptIn("homelab", InsecureOptIn.INSECURE_SKIP_VERIFY, true))
         viewModel.onIntent(AddClusterIntent.Import)
 
@@ -113,6 +118,7 @@ class AddClusterViewModelTest {
         viewModel.load()
         assertEquals(listOf(ImportIssue.FileReference("token-file")), viewModel.row("sso").blockers)
         assertTrue(ImportIssue.CredentialsOverPlainHttp in viewModel.row("leaky").blockers)
+        viewModel.onIntent(AddClusterIntent.SetEnvironment("leaky", Environment.DEVELOPMENT))
         assertEquals(OptInBlock.CREDENTIALS, viewModel.row("leaky").optInBlock(InsecureOptIn.PLAIN_HTTP))
 
         viewModel.onIntent(AddClusterIntent.Select("sso", true))
@@ -129,6 +135,7 @@ class AddClusterViewModelTest {
     fun `homelab opt-ins are unavailable for production and withdrawn when a context becomes production`() = addTest { harness, viewModel ->
         harness.file(*ClustersHarness.fiveContexts.toTypedArray())
         viewModel.load()
+        viewModel.onIntent(AddClusterIntent.SetEnvironment("homelab", Environment.DEVELOPMENT))
         viewModel.onIntent(AddClusterIntent.SetOptIn("homelab", InsecureOptIn.INSECURE_SKIP_VERIFY, true))
         assertTrue(viewModel.row("homelab").willImport)
 

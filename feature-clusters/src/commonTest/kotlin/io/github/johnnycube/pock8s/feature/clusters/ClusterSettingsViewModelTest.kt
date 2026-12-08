@@ -1,6 +1,7 @@
 package io.github.johnnycube.pock8s.feature.clusters
 
 import androidx.lifecycle.SavedStateHandle
+import io.github.johnnycube.pock8s.domain.guard.SecuritySettingChange
 import io.github.johnnycube.pock8s.domain.model.AuthRef
 import io.github.johnnycube.pock8s.domain.model.ClusterViolation
 import io.github.johnnycube.pock8s.domain.model.Environment
@@ -23,6 +24,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -76,6 +78,27 @@ class ClusterSettingsViewModelTest {
         viewModel.onIntent(ClusterSettingsIntent.SetEnvironment(Environment.LAB))
         assertEquals(Environment.LAB, harness.clusters.clusters.value.getValue(lab.id).profile.environment)
         assertEquals(2, harness.prompt.asked.size)
+    }
+
+    @Test
+    fun `exec stops counting as a write only after re-authentication and goes to the security log`() = settingsTest { harness, viewModel ->
+        assertTrue(assertNotNull(viewModel.state.value.cluster).execCountsAsWrite)
+
+        harness.prompt.cancel = true
+        viewModel.onIntent(ClusterSettingsIntent.SetExecCountsAsWrite(false))
+        assertEquals(SettingsNotice.Cancelled, viewModel.state.value.notice)
+        assertTrue(harness.clusters.clusters.value.getValue(lab.id).profile.execCountsAsWrite)
+
+        harness.prompt.cancel = false
+        viewModel.onIntent(ClusterSettingsIntent.SetExecCountsAsWrite(false))
+        assertFalse(harness.clusters.clusters.value.getValue(lab.id).profile.execCountsAsWrite)
+        assertFalse(assertNotNull(viewModel.state.value.cluster).execCountsAsWrite)
+        assertEquals(SecuritySettingChange.ExecPolicyChange(countsAsWrite = false), harness.audit.entries.last().second)
+
+        val asked = harness.prompt.asked.size
+        viewModel.onIntent(ClusterSettingsIntent.SetExecCountsAsWrite(true))
+        assertTrue(harness.clusters.clusters.value.getValue(lab.id).profile.execCountsAsWrite)
+        assertEquals(asked, harness.prompt.asked.size, "raising protection needs no prompt")
     }
 
     @Test

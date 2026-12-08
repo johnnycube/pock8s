@@ -20,7 +20,9 @@ import io.github.johnnycube.pock8s.app.platform.AssetLicenceTexts
 import io.github.johnnycube.pock8s.app.platform.ElapsedRealtimeTimeSource
 import io.github.johnnycube.pock8s.app.platform.FileAppSettingsStore
 import io.github.johnnycube.pock8s.app.platform.Storage
+import io.github.johnnycube.pock8s.app.settings.AndroidActionLogFiles
 import io.github.johnnycube.pock8s.data.db.Pock8sDatabase
+import io.github.johnnycube.pock8s.data.db.SqlActionLog
 import io.github.johnnycube.pock8s.data.db.SqlClusterRepository
 import io.github.johnnycube.pock8s.data.db.SqlClusterSummaryStore
 import io.github.johnnycube.pock8s.data.db.SqlHttpCache
@@ -54,6 +56,7 @@ import io.github.johnnycube.pock8s.domain.guard.Sha256
 import io.github.johnnycube.pock8s.domain.guard.WriteWindow
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.map
+import io.github.johnnycube.pock8s.domain.port.ActionLogStore
 import io.github.johnnycube.pock8s.domain.port.AppSettingsStore
 import io.github.johnnycube.pock8s.domain.port.LicenceTexts
 import io.github.johnnycube.pock8s.domain.port.ClusterRepository
@@ -129,6 +132,14 @@ import io.github.johnnycube.pock8s.domain.usecase.settings.ChangeLockTimeout
 import io.github.johnnycube.pock8s.domain.usecase.settings.ChangeTheme
 import io.github.johnnycube.pock8s.domain.usecase.settings.ObserveAppSettings
 import io.github.johnnycube.pock8s.domain.usecase.settings.ReadLicenceFile
+import io.github.johnnycube.pock8s.domain.usecase.write.CloseWriteWindow
+import io.github.johnnycube.pock8s.domain.usecase.write.ExportActionLog
+import io.github.johnnycube.pock8s.domain.usecase.write.ObserveActionLogSize
+import io.github.johnnycube.pock8s.domain.usecase.write.ObserveWriteWindows
+import io.github.johnnycube.pock8s.domain.usecase.write.PlanWrite
+import io.github.johnnycube.pock8s.domain.usecase.write.PreviewWrite
+import io.github.johnnycube.pock8s.domain.usecase.write.RequestWriteWindow
+import io.github.johnnycube.pock8s.domain.usecase.write.WriteGate
 import io.github.johnnycube.pock8s.feature.access.AccessUseCases
 import io.github.johnnycube.pock8s.feature.clusters.ClustersUseCases
 import io.github.johnnycube.pock8s.feature.detail.DetailUseCases
@@ -166,6 +177,7 @@ interface AppGraph {
     val paletteUseCases: PaletteUseCases
     val clustersUseCases: ClustersUseCases
     val kubeconfigPickers: AndroidKubeconfigPickers
+    val actionLogFiles: AndroidActionLogFiles
     val localNetworkAccess: AndroidLocalNetworkAccess
     val resourceListUseCases: ResourceListUseCases
     val detailUseCases: DetailUseCases
@@ -181,6 +193,14 @@ interface AppGraph {
 
     /** For the login link activity, which hands the app link's callback URL to the waiting login. */
     val kubeGateway: KubeGateway
+
+    /**
+     * The one way a write reaches a cluster, with its plan and its dry run. No screen writes yet; the edit and
+     * standard actions (M4-1, M4-2) take them from here.
+     */
+    val planWrite: PlanWrite
+    val writeGate: WriteGate
+    val previewWrite: PreviewWrite
 
     @DependencyGraph.Factory
     fun interface Factory {
@@ -200,9 +220,13 @@ interface AppGraph {
         setFavourite: SetFavourite,
         switchToObject: SwitchToObject,
         pinCluster: PinCluster,
+        observeWriteWindows: ObserveWriteWindows,
+        requestWriteWindow: RequestWriteWindow,
+        closeWriteWindow: CloseWriteWindow,
     ): ShellUseCases = ShellUseCases(
         observeBrowseContext, observeClusters, observeNamespaces, observeKinds, observeHistory,
         switchCluster, switchNamespace, switchKind, setFavourite, switchToObject, pinCluster,
+        observeWriteWindows, requestWriteWindow, closeWriteWindow,
     )
 
     /** One instance for the app: its refresh bounds how many clusters read their lists at the same time. */
@@ -275,6 +299,11 @@ interface AppGraph {
     @SingleIn(AppScope::class)
     fun provideKubeconfigPickers(application: Application): AndroidKubeconfigPickers = AndroidKubeconfigPickers(application)
 
+    /** The save dialog of the action log export; app-scoped so a result survives a rotation. */
+    @Provides
+    @SingleIn(AppScope::class)
+    fun provideActionLogFiles(application: Application): AndroidActionLogFiles = AndroidActionLogFiles(application)
+
     @Provides
     fun provideResourceListUseCases(
         observeResourceList: ObserveResourceList,
@@ -333,7 +362,13 @@ interface AppGraph {
         changeTheme: ChangeTheme,
         changeLockTimeout: ChangeLockTimeout,
         reauthenticate: Reauthenticate,
-    ): SettingsUseCases = SettingsUseCases(observeAppSettings, changeTheme, changeLockTimeout, reauthenticate)
+        observeActionLogSize: ObserveActionLogSize,
+        exportActionLog: ExportActionLog,
+        actionLogFiles: AndroidActionLogFiles,
+        clock: Clock,
+    ): SettingsUseCases = SettingsUseCases(
+        observeAppSettings, changeTheme, changeLockTimeout, reauthenticate, observeActionLogSize, exportActionLog, actionLogFiles, clock,
+    )
 
     @Provides
     fun provideLicencesUseCases(readLicenceFile: ReadLicenceFile): LicencesUseCases = LicencesUseCases(readLicenceFile)
@@ -361,7 +396,9 @@ interface AppGraph {
 
     @Provides
     @SingleIn(AppScope::class)
-    fun provideActionGuard(writeWindow: WriteWindow, sha256: Sha256): ActionGuard = ActionGuard(writeWindow, sha256)
+    fun provideActionGuard(writeWindow: WriteWindow, sha256: Sha256, timeSource: TimeSource.WithComparableMarks): ActionGuard =
+        // The same clock as the window, counting deep sleep: a permit's delete delay and lifetime cannot pause in a pocket.
+        ActionGuard(writeWindow, sha256, timeSource)
 
     @Provides
     fun provideIdGenerator(): IdGenerator = IdGenerator { UUID.randomUUID().toString() }
@@ -403,6 +440,11 @@ interface AppGraph {
 
     @Binds
     val SqlSecurityLog.bindSecurityAuditLog: SecurityAuditLog
+
+    /** The action log (spec, "Production guard rails"): every confirmed write, local and append-only. */
+    @Provides
+    @SingleIn(AppScope::class)
+    fun provideActionLog(database: Pock8sDatabase): ActionLogStore = SqlActionLog(database, Dispatchers.IO)
 
     /** For the gateway adapter's discovery and OpenAPI lookups. */
     @Provides

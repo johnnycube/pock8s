@@ -14,6 +14,11 @@ data class SettingsState(
     val notice: SettingsNotice? = null,
     /** Why the last theme was not saved, shown in the appearance section. */
     val themeNotice: SettingsNotice? = null,
+    /** Actions in the local action log. */
+    val actionLogSize: Long = 0,
+    /** The export is being written or the save dialog is open. */
+    val exporting: Boolean = false,
+    val exportNotice: ExportNotice? = null,
 ) {
     val themes: List<ThemeChoice> get() = ThemeChoice.entries
     val lockTimeouts: List<LockTimeout> get() = LockTimeout.entries
@@ -30,6 +35,9 @@ sealed interface SettingsNotice {
     data class Failed(val failure: KubeFailure) : SettingsNotice
 }
 
+/** How the last export of the action log ended; a cancelled save dialog needs no word. */
+enum class ExportNotice { SAVED, FAILED }
+
 sealed interface SettingsIntent {
     data class SetTheme(val theme: ThemeChoice) : SettingsIntent
 
@@ -38,6 +46,9 @@ sealed interface SettingsIntent {
     data object DismissNotice : SettingsIntent
 
     data object OpenLicences : SettingsIntent
+
+    /** Saves the action log as a CSV file where the user chooses. */
+    data object ExportActionLog : SettingsIntent
 
     data object Back : SettingsIntent
 }

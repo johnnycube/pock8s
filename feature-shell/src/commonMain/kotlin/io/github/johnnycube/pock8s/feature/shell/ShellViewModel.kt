@@ -30,6 +30,7 @@ import io.github.johnnycube.pock8s.ui.context.ContextSlot
 import io.github.johnnycube.pock8s.ui.context.Crumb
 import io.github.johnnycube.pock8s.ui.context.KindBadge
 import io.github.johnnycube.pock8s.ui.context.RailState
+import io.github.johnnycube.pock8s.domain.usecase.write.WindowRequest
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -49,6 +50,7 @@ import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlin.time.Duration
 
 /**
  * State of the adaptive shell: the three context values, the pickers, the palette's open state and the drill stack.
@@ -91,6 +93,14 @@ class ShellViewModel(
     private val loaded: Flow<Boolean> = useCases.observeBrowseContext().map { true }.onStart { emit(false) }.distinctUntilChanged()
     private val clusters: Flow<List<ClusterConfig>> = useCases.observeClusters().shareIn(scope, sharing, replay = 1)
 
+    /** Open write windows and the time they have left, per second; for the countdown in the cluster chip. */
+    private val windows: Flow<Map<ClusterId, Duration>> = useCases.observeWriteWindows()
+        .onStart { emit(emptyMap()) }
+        .shareIn(scope, sharing, replay = 1)
+
+    private val clustersAndWindows: Flow<Pair<List<ClusterConfig>, Map<ClusterId, Duration>>> =
+        combine(clusters.onStart { emit(emptyList()) }, windows) { all, open -> all to open }
+
     private val kinds: Flow<KindsState?> = browse
         .map { context -> context?.let { it.cluster.id to it.namespace } }
         .distinctUntilChanged()
@@ -107,8 +117,8 @@ class ShellViewModel(
     private val pickerContent: Flow<PickerContent?> = openPicker.flatMapLatest { slot ->
         when (slot) {
             null -> flowOf(null)
-            ContextSlot.CLUSTER -> combine(clusters, browse) { all, context ->
-                PickerContents.clusters(all, context?.cluster?.id, context?.previousCluster)
+            ContextSlot.CLUSTER -> combine(clusters, browse, windows) { all, context, open ->
+                PickerContents.clusters(all, context?.cluster?.id, context?.previousCluster, open)
             }
             ContextSlot.NAMESPACE -> browse.map { it?.cluster?.id }.distinctUntilChanged().flatMapLatest { cluster ->
                 if (cluster == null) {
@@ -127,9 +137,9 @@ class ShellViewModel(
     private fun Flow<PickerContent>.withAccess(): Flow<PickerContent> =
         combine(this, browse) { content, context -> content.copy(accessNamespace = context?.accessNamespace) }
 
-    private val chrome: Flow<Chrome> = combine(browse, clusters.onStart { emit(emptyList()) }, kinds, kindHistory, navigatorImpl.stack) {
-            context, all, kindsState, history, stack ->
-        chromeOf(context, all, (kindsState as? KindsState.Ready)?.catalog, history, stack)
+    private val chrome: Flow<Chrome> = combine(browse, clustersAndWindows, kinds, kindHistory, navigatorImpl.stack) {
+            context, (all, open), kindsState, history, stack ->
+        chromeOf(context, all, open, (kindsState as? KindsState.Ready)?.catalog, history, stack)
     }
 
     val state: StateFlow<ShellState> = combine(chrome, loaded, pickerContent, palette, notice) { chrome, ready, picker, palette, notice ->
@@ -221,6 +231,15 @@ class ShellViewModel(
                 navigatorImpl.navigate(intent.route)
             }
             ShellIntent.DismissNotice -> notice.value = null
+            is ShellIntent.OpenWriteWindow -> viewModelScope.launch {
+                when (useCases.requestWriteWindow(intent.cluster)) {
+                    is WindowRequest.Opened -> setPicker(null)
+                    // Backing out of the prompt is an answer, not a failure.
+                    WindowRequest.Cancelled -> Unit
+                    WindowRequest.ProofRejected, is WindowRequest.Failed -> notice.value = ShellNotice.WRITE_WINDOW_NOT_OPENED
+                }
+            }
+            is ShellIntent.CloseWriteWindow -> useCases.closeWriteWindow(intent.cluster)
         }
     }
 
@@ -328,6 +347,7 @@ class ShellViewModel(
     private fun chromeOf(
         context: BrowseContext?,
         clusters: List<ClusterConfig>,
+        windows: Map<ClusterId, Duration>,
         catalog: KindCatalog?,
         kindHistory: PickerHistory,
         stack: DrillStack,
@@ -335,7 +355,7 @@ class ShellViewModel(
         val active = context?.cluster?.id
         val kind = context?.kind?.let { ShellBadges.kind(it, catalog) }
         val bar = ContextBarState(
-            cluster = context?.let { ShellBadges.cluster(it.cluster) },
+            cluster = context?.let { ShellBadges.cluster(it.cluster, windows[it.cluster.id]) },
             namespace = context?.let { scopeShown(it, catalog) },
             kind = kind,
             crumbs = crumbsOf(stack),
@@ -345,8 +365,9 @@ class ShellViewModel(
                 if (context?.previousKind != null) add(ContextSlot.KIND)
             },
         )
-        val rail = RailState(clusters.map(ShellBadges::cluster), railKinds(catalog, kindHistory, kind))
-        val rows = clusters.map { ClusterRow(ShellBadges.cluster(it), it.endpoint.origin.toString(), active = it.id == active) }
+        val badges = clusters.map { ShellBadges.cluster(it, windows[it.id]) }
+        val rail = RailState(badges, railKinds(catalog, kindHistory, kind))
+        val rows = clusters.zip(badges) { config, badge -> ClusterRow(badge, config.endpoint.origin.toString(), active = config.id == active) }
         return Chrome(bar, rail, rows, stack)
     }
 

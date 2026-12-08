@@ -25,7 +25,9 @@ Before anything is saved and before any network call, a review screen shows ever
 - the server, the credential type and how TLS is checked,
 - findings, for example a proxy, a file reference or a credential that cannot be used,
 - a name, a code of 2 to 4 letters or digits for the dock, and an environment: Production, Staging, Development or
-  Lab.
+  Lab. pock8s suggests one from the context name: `prod`, `prd` or `live` as a part of the name is Production,
+  `staging`, `stg` or `uat` Staging, `dev` or `test` Development. Any other name is suggested as Production, so a
+  cluster is never less protected by accident.
 
 Choose the contexts you want. The screen says what is kept and what is dropped:
 
@@ -71,11 +73,14 @@ cluster blocked and ask the cluster admin. **Accept the new CA** asks for your f
 - **Plain http** is for a homelab cluster too, and only for a cluster without credentials, such as `kubectl proxy`
   or an anonymous read-only endpoint. pock8s never sends credentials over plain http.
 
-Production clusters always verify TLS. Both homelab choices are refused for them.
+Production clusters always verify TLS. Both homelab choices are refused for them. A homelab context whose name
+pock8s does not recognise is suggested as Production, so set its environment to Lab or Development first; then the
+choice becomes available.
 
 ## Cluster settings
 
-In a cluster's settings you can rename it, change its code and environment, check the server again, open its login,
+In a cluster's settings you can rename it, change its code and environment, choose whether exec and port-forward
+count as writes ([Write window](../write-safety/#exec-and-port-forward)), check the server again, open its login,
 and remove it. Moving a cluster to a less protected environment asks for your fingerprint or device PIN. A cluster
 with an OIDC login can also [sign in through the pock8s link](../sign-in/#sign-in-through-the-pock8s-link) instead of
 the loopback address.

@@ -27,6 +27,8 @@ data class SecuritySettings(
     val pinnedSpki: String?,
     /** `tls-server-name`: the name the certificate is verified against. Changing it changes whom we trust. */
     val serverName: String? = null,
+    /** Exec and port-forward need the write window and a confirmation. Turning it off lowers protection. */
+    val execCountsAsWrite: Boolean = true,
 ) {
     companion object {
         /**
@@ -46,6 +48,7 @@ data class SecuritySettings(
                 },
                 pinnedSpki = config.endpoint.pin?.sha256Hex,
                 serverName = (tls as? TlsMode.Verified)?.serverName,
+                execCountsAsWrite = config.profile.execCountsAsWrite,
             )
         }
     }
@@ -65,6 +68,9 @@ sealed interface SecuritySettingChange {
     data class PinChange(val from: String?, val to: String?) : SecuritySettingChange
 
     data class ServerNameChange(val from: String?, val to: String?) : SecuritySettingChange
+
+    /** Whether exec and port-forward count as writes on the cluster. */
+    data class ExecPolicyChange(val countsAsWrite: Boolean) : SecuritySettingChange
 }
 
 /**
@@ -81,6 +87,7 @@ object SecuritySettingsClassifier {
         if (before.caFingerprint != after.caFingerprint) add(SecuritySettingChange.CaChange(before.caFingerprint, after.caFingerprint))
         if (before.pinnedSpki != after.pinnedSpki) add(SecuritySettingChange.PinChange(before.pinnedSpki, after.pinnedSpki))
         if (before.serverName != after.serverName) add(SecuritySettingChange.ServerNameChange(before.serverName, after.serverName))
+        if (before.execCountsAsWrite != after.execCountsAsWrite) add(SecuritySettingChange.ExecPolicyChange(after.execCountsAsWrite))
     }
 
     fun tier(change: SecuritySettingChange): RiskTier = if (lowersProtection(change)) RiskTier.T3_DESTRUCTIVE_WIDE else RiskTier.T0_READ
@@ -89,6 +96,7 @@ object SecuritySettingsClassifier {
         is SecuritySettingChange.EnvironmentChange -> strictness(change.to) < strictness(change.from)
         is SecuritySettingChange.WritePolicyChange -> change.from == WritePolicy.WRITE_WINDOW && change.to == WritePolicy.OPEN
         is SecuritySettingChange.InsecureTlsChange -> change.enabled
+        is SecuritySettingChange.ExecPolicyChange -> !change.countsAsWrite
         // A new server, CA or pin can point the stored credentials at someone else, whichever way it changes.
         is SecuritySettingChange.ServerChange,
         is SecuritySettingChange.CaChange,

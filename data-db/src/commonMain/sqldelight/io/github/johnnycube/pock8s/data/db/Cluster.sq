@@ -38,6 +38,10 @@ CREATE TABLE cluster (
     pinned INTEGER NOT NULL DEFAULT 0 CHECK (pinned IN (0, 1)),
     -- Where an OIDC login started from this cluster redirects (0.2, migration 2). The app link is opt-in.
     login_redirect TEXT NOT NULL DEFAULT 'LOOPBACK' CHECK (login_redirect IN ('LOOPBACK', 'APP_LINK')),
+    -- Exec and port-forward need the write window and a confirmation (0.3, migration 3). Turning it off needs
+    -- re-authentication and is in the security log. No CHECK, as in the migration (see 3.sqm); any value but 0 reads
+    -- as 1, the safe side.
+    exec_counts_as_write INTEGER NOT NULL DEFAULT 1,
     -- Production never runs with insecure TLS or plain http (decision 0001, ClusterViolation.PRODUCTION_INSECURE_TLS).
     CHECK (environment <> 'PRODUCTION' OR tls_mode = 'VERIFIED'),
     -- The TLS mode fits the scheme (SCHEME_MISMATCH).
@@ -66,8 +70,9 @@ upsert:
 INSERT INTO cluster (
     id, name, code, environment, write_policy, server_scheme, server_host, server_port, server_base_path, tls_mode,
     ca_pem, tls_server_name, pinned_ca_sha256, insecure_acknowledged_at, auth_type, vault_ref, identity_id,
-    unsupported_kind, unsupported_detail, default_namespace, source_context, added_at, pinned, login_redirect
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    unsupported_kind, unsupported_detail, default_namespace, source_context, added_at, pinned, login_redirect,
+    exec_counts_as_write
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (id) DO UPDATE SET
     name = excluded.name,
     code = excluded.code,
@@ -91,7 +96,8 @@ ON CONFLICT (id) DO UPDATE SET
     source_context = excluded.source_context,
     added_at = excluded.added_at,
     pinned = excluded.pinned,
-    login_redirect = excluded.login_redirect;
+    login_redirect = excluded.login_redirect,
+    exec_counts_as_write = excluded.exec_counts_as_write;
 
 -- Foreign keys cascade into navigation state, history, preferences and caches.
 deleteById:

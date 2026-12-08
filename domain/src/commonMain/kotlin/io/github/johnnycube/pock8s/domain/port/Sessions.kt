@@ -29,6 +29,9 @@ interface ClusterSession {
     val schema: SchemaPort
     val logs: LogPort
     val summary: SummaryPort
+
+    /** Changes objects. Takes only tickets of the guard; features reach it through `WriteGate`. */
+    val writes: WritePort
 }
 
 /** A session as its owner sees it. Only `ClusterSessions` closes sessions. */
