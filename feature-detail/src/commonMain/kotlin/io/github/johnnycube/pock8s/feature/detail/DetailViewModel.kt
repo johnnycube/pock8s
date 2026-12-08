@@ -502,7 +502,7 @@ class DetailViewModel(
                             navigator.drill(Route.from(target))
                         }
                     }
-                    is DrillResolution.ChangeContext -> resolution.change.namespace?.let {
+                    is DrillResolution.ChangeContext -> resolution.context.namespace?.let {
                         switchNamespace(args.cluster, NamespaceTarget.To(it))
                     }
                 }

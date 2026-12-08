@@ -110,7 +110,7 @@ class TerminalViewModelTest {
     }
 
     @Test
-    fun onProductionTheWindowOpensFirstAndThenThePodsNameIsTyped() = runTest(dispatcher, timeout = 20.seconds) {
+    fun onProductionTheWindowOpensFirstAndThenTheContainersNameIsTyped() = runTest(dispatcher, timeout = 20.seconds) {
         val h = harness()
         val vm = open(h, h.prod)
         measured(vm)
@@ -120,11 +120,12 @@ class TerminalViewModelTest {
         runCurrent()
         assertEquals(listOf<ReauthPurpose>(ReauthPurpose.OpenWriteWindow(h.prod)), h.prompt.asked)
         val confirm = assertIs<TerminalPhase.Confirm>(vm.state.value.phase)
-        assertIs<Friction.TypedConfirmation>(confirm.friction)
+        // The container, not the generated pod name.
+        assertEquals(Friction.TypedConfirmation(Friction.TypedConfirmation.Expected.CONTAINER_NAME, "api", true), confirm.friction)
         assertEquals("PRD", confirm.target.clusterCode)
         assertTrue(h.port(h.prod).sent.isEmpty(), "nothing goes out before the name is typed")
 
-        vm.onIntent(TerminalIntent.Confirm(Confirmation.Typed("api-1")))
+        vm.onIntent(TerminalIntent.Confirm(Confirmation.Typed("api")))
         runCurrent()
         assertEquals(TerminalPhase.Running, vm.state.value.phase)
         assertEquals(1, h.port(h.prod).sent.size)

@@ -140,7 +140,8 @@ class WritesArchitectureTest {
      * The reads before a write (discovery, the CronJob of a run now, the Deployment and ReplicaSet of an undo, the object
      * of a delete) take time after the claim, so every write of the adapter sits in the lambda of `write(ticket, …)`,
      * whose first line asks the ticket again without claiming it: a lock or a closed window during a read sends nothing
-     * (M4-2 review M4).
+     * (M4-2 review M4). The exec adapter's rule holds here too (M4-2 review N2): nothing that waits ([WAITS]) between the
+     * helper's last look at the ticket and the lambda, nor in the lambda before its write.
      */
     @Test
     fun everyWriteOfTheAdapterAsksItsTicketRightBefore() {
@@ -150,7 +151,7 @@ class WritesArchitectureTest {
         assertTrue("if (!ticket.stillAllowed()) return WriteResult.TicketRefused" in helper, helper)
         val writes = WRITE.findAll(adapter).toList()
         assertTrue(writes.size >= 5, "the adapter's writes: ${writes.map { it.value }}")
-        assertEquals(emptyList(), writes.filterNot { insideAWrite(adapter, it.range.first) }.map { it.value.trim() })
+        assertEquals(emptyList(), ticketBreaches(adapter))
     }
 
     @Test
@@ -164,10 +165,82 @@ class WritesArchitectureTest {
             val code = code(text)
             val write = WRITE.findAll(code).toList()
             assertTrue(write.isNotEmpty() && write.any { !insideAWrite(code, it.range.first) }, text)
+            assertTrue(ticketBreaches(code).isNotEmpty(), text)
         }
         val inside = code("suspend fun a() = write(ticket, subject(\"patch\", t, r, n)) { client ->\n client.patch(target, p)\n }")
         assertTrue(WRITE.findAll(inside).all { insideAWrite(inside, it.range.first) })
+        assertEquals(emptyList(), ticketBreaches(inside))
     }
+
+    /** M4-2 review N2: a wait inside the lambda before the write, or in the helper after its last check, is a breach. */
+    @Test
+    fun theTicketScanSeesAWaitBetweenTheCheckAndTheWrite() {
+        val helper = "private suspend fun write(ticket: WriteTicket, s: S, block: suspend (KubeClient) -> WriteResult): WriteResult {\n" +
+            " if (!ticket.stillAllowed()) return WriteResult.TicketRefused\n"
+        val breaches = mapOf(
+            // The review's breach: a read inside the lambda, after the helper's check, before the write.
+            "read in the lambda" to
+                "suspend fun a() = write(ticket, s) { client ->\n val now = client.get(ref)\n client.patch(target, p)\n }",
+            "delay in the lambda" to "suspend fun a() = write(ticket, s) { client ->\n delay(5000)\n client.delete(ref, o)\n }",
+            "await in the lambda" to "suspend fun a() = write(ticket, s) { c ->\n gate.await()\n c.create(jobs, job)\n }",
+            "read in the arguments" to "suspend fun a() = write(ticket, s) { c ->\n c.patch(target, body(c.get(ref)))\n }",
+            "client got after the check" to
+                "$helper return block(holder.get()) }\nsuspend fun a() = write(ticket, s) { c -> c.patch(t, p) }",
+            "helper without a check" to "private suspend fun write(ticket: WriteTicket, s: S): WriteResult {\n return block(client) }\n" +
+                "suspend fun a() = write(ticket, s) { c -> c.patch(t, p) }",
+        )
+        breaches.forEach { (shape, text) -> assertTrue(ticketBreaches(code(text)).isNotEmpty(), shape) }
+        // The helper as it is: the client first, then the ticket, then the write.
+        val today = "$helper val client = holder.get()\n if (!ticket.stillAllowed()) return WriteResult.TicketRefused\n" +
+            " return block(client) }\nsuspend fun a() = write(ticket, s) { client ->\n client.patch(target, p, patchOptions(ticket))\n }"
+        assertEquals(emptyList(), ticketBreaches(code(today)))
+    }
+
+    /**
+     * Where [code] lets time pass between the ticket's last check and a write: a write outside a `write(ticket, …)` lambda,
+     * a wait in such a lambda before its write, and, in the helper `write` when [code] declares one, no check before the
+     * call of its block or a wait between the last check and that call.
+     */
+    private fun ticketBreaches(code: String): List<String> {
+        val breaches = mutableListOf<String>()
+        for (write in WRITE.findAll(code)) {
+            val open = writeLambdaOpen(code, write.range.first)
+            if (open == null) {
+                breaches += "outside a write lambda: ${write.value.trim()}"
+                continue
+            }
+            // Up to the end of the write's arguments: they are evaluated before the request goes out. A bare call's match
+            // ends with its opening parenthesis.
+            val after = if (write.value.endsWith("(")) write.range.last else write.range.last + 1
+            val before = code.substring(open, write.range.first) + code.substring(after, argumentsEnd(code, after))
+            WAITS.findAll(before).forEach { breaches += "waits before ${write.value.trim()}: ${it.value}" }
+        }
+        val declared = HELPER.find(code) ?: return breaches
+        val body = code.substring(declared.range.last + 1)
+        val call = BLOCK_CALL.find(body) ?: return breaches + "the helper calls no block"
+        val check = body.lastIndexOf(TICKET_CHECK, call.range.first)
+        if (check < 0) return breaches + "the helper calls its block without asking the ticket"
+        val between = body.substring(check + TICKET_CHECK.length, argumentsEnd(body, call.range.last))
+        WAITS.findAll(between).forEach { breaches += "the helper waits: ${it.value}" }
+        return breaches
+    }
+
+    /** Where the argument list that opens at or after [from] (blanks first) closes; [from] when no list opens there. */
+    private fun argumentsEnd(code: String, from: Int): Int {
+        var index = from
+        while (index < code.length && code[index].isWhitespace()) index++
+        if (index >= code.length || code[index] != '(') return from
+        var depth = 0
+        while (index < code.length) {
+            if (code[index] == '(') depth++
+            if (code[index] == ')' && --depth == 0) return index + 1
+            index++
+        }
+        return code.length
+    }
+
+    /** Whether [at] lies in the lambda of a call `write(ticket, …) { … }` (not in the declaration of `write`). */
+    private fun insideAWrite(code: String, at: Int): Boolean = writeLambdaOpen(code, at) != null
 
     /**
      * A standard action's request is written from the change the guard accepted in the shape of its reviewed row
@@ -215,8 +288,8 @@ class WritesArchitectureTest {
             .forEach { assertTrue(!CLIENT.containsMatchIn(code(it)), it) }
     }
 
-    /** Whether [at] lies in the lambda of a call `write(ticket, …) { … }` (not in the declaration of `write`). */
-    private fun insideAWrite(code: String, at: Int): Boolean = WRITE_CALL.findAll(code).any { call ->
+    /** The opening brace of the `write(ticket, …) { … }` lambda that [at] lies in, or null when it lies in none. */
+    private fun writeLambdaOpen(code: String, at: Int): Int? = WRITE_CALL.findAll(code).firstNotNullOfOrNull { call ->
         var index = call.range.last + 1
         var parens = 1
         while (index < code.length && parens > 0) {
@@ -225,14 +298,14 @@ class WritesArchitectureTest {
             index++
         }
         val open = code.indexOf('{', index)
-        if (open < 0 || code.substring(index, open).isNotBlank() || at < open) return@any false
+        if (open < 0 || code.substring(index, open).isNotBlank() || at < open) return@firstNotNullOfOrNull null
         var depth = 0
         for (position in open until at) {
             if (code[position] == '{') depth++
             if (code[position] == '}') depth--
-            if (depth == 0) return@any false
+            if (depth == 0) return@firstNotNullOfOrNull null
         }
-        true
+        open
     }
 
     private fun offenders(files: Map<String, String>): List<String> = files.flatMap { (file, text) ->
@@ -267,6 +340,15 @@ class WritesArchitectureTest {
 
         /** A call of the adapter's ticket-checking `write`; `fun write(` is its declaration. */
         val WRITE_CALL = Regex("""(?<!fun )\bwrite\(ticket\b""")
+
+        /** The declaration of that helper, up to the brace that opens its body. */
+        val HELPER = Regex("""\bfun\s+write\(ticket:\s*WriteTicket\b[^{]*\{""")
+
+        /** Where the helper hands the client to the lambda. */
+        val BLOCK_CALL = Regex("""\bblock\(""")
+
+        /** The helper's look at the ticket, without claiming it. */
+        const val TICKET_CHECK = "if (!ticket.stillAllowed()) return WriteResult.TicketRefused"
 
         /** A client, its holder, or a call that could wait on one. */
         val CLIENT = Regex("""\b(ClientHolder|KubeClient|holder|suspend)\b""")

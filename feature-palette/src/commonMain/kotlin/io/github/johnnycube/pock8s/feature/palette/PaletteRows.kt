@@ -130,7 +130,7 @@ internal object PaletteRows {
         when (resolution) {
             PaletteResolution.Empty -> null
             is PaletteResolution.ChangeContext -> {
-                val change = resolution.change
+                val change = resolution.context
                 val cluster = change.cluster?.let { id -> clusters.firstOrNull { it.id == id } }?.let(::badge)
                 val kind = change.kind
                 when {

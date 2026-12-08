@@ -45,6 +45,7 @@ import io.github.johnnycube.pock8s.ui.resources.guard_dry_run_count
 import io.github.johnnycube.pock8s.ui.resources.guard_dry_run_refused
 import io.github.johnnycube.pock8s.ui.resources.guard_dry_run_running
 import io.github.johnnycube.pock8s.ui.resources.guard_dry_run_unanswered
+import io.github.johnnycube.pock8s.ui.resources.guard_type_container
 import io.github.johnnycube.pock8s.ui.resources.guard_type_count
 import io.github.johnnycube.pock8s.ui.resources.guard_type_label
 import io.github.johnnycube.pock8s.ui.resources.guard_type_name
@@ -153,6 +154,7 @@ private fun TypedConfirmation(
     val prompt = when (friction.expected) {
         Friction.TypedConfirmation.Expected.OBJECT_NAME -> Res.string.guard_type_name
         Friction.TypedConfirmation.Expected.OBJECT_COUNT -> Res.string.guard_type_count
+        Friction.TypedConfirmation.Expected.CONTAINER_NAME -> Res.string.guard_type_container
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(stringResource(prompt), style = MaterialTheme.typography.bodyMedium)

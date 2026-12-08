@@ -43,12 +43,14 @@ A window belongs to one cluster. Opening it for one cluster leaves every other o
 
 A shell in a container and a port-forward can change a cluster as much as an edit can, so pock8s counts them as
 writes: on a cluster behind a write window, which today is every cluster, they need an open window like any other
-write. A shell there also asks you to type the pod's name, and it ends when the window closes or runs out
+write. A shell there also asks you to type the container's name, and it ends when the window closes or runs out
 ([Terminal](../terminal/#what-a-shell-asks-of-you)).
 
 You can change this per cluster in its settings, under Environment: **Exec and port-forward count as writes**.
 Turning it off lowers the protection, so pock8s asks for your fingerprint or device PIN first and writes the change
-to its local security log. Turning it back on does not ask.
+to its local security log. Turning it back on does not ask. The setting does not apply to a production cluster: there
+exec and port-forward always count as writes, whatever the switch shows, and pock8s keeps your choice for the day you
+change the cluster's environment.
 
 ## The action log
 

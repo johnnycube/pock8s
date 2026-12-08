@@ -248,7 +248,7 @@ class PaletteViewModel(
      */
     private suspend fun pickNamespace(line: String) {
         when (val resolution = useCases.resolve(line, context.first())) {
-            is PaletteResolution.ChangeContext -> if (!apply(resolution.change, resolution.filter, resolution.labels)) return
+            is PaletteResolution.ChangeContext -> if (!apply(resolution.context, resolution.filter, resolution.labels)) return
             is PaletteResolution.OpenPicker -> if (resolution.picker != Picker.NAMESPACE) return
             else -> return
         }
@@ -264,7 +264,7 @@ class PaletteViewModel(
         val context = withTimeoutOrNull(VERB_CHECK_TIMEOUT) { useCases.checkVerb(line, known) } ?: known
         val cluster = context.browse?.cluster?.id
         val done = when (val resolution = useCases.resolve(line, context)) {
-            is PaletteResolution.ChangeContext -> apply(resolution.change, resolution.filter, resolution.labels)
+            is PaletteResolution.ChangeContext -> apply(resolution.context, resolution.filter, resolution.labels)
             is PaletteResolution.ApplyFilter -> filterList(context.browse, resolution.filter, resolution.labels)
             is PaletteResolution.OpenPicker -> {
                 effectChannel.send(PaletteEffect.OpenPicker(PaletteRows.slotOf(resolution.picker)))

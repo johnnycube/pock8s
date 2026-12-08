@@ -54,6 +54,5 @@ The plan in full is the repository's
 [roadmap](https://github.com/johnnycube/pock8s/blob/main/docs/ROADMAP.md).
 
 {{< callout type="info" >}}
-While the repositories are private, the links to GitHub on this page need a GitHub account that can read them. They
-become public with 0.2.0.
+While the repositories are private, the links to GitHub on this page need a GitHub account that can read them.
 {{< /callout >}}

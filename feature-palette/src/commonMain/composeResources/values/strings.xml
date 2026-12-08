@@ -34,7 +34,7 @@
     <string name="palette_invalid">Not a kind or command: %1$s</string>
     <string name="palette_invalid_selector">Not a label selector</string>
     <string name="palette_not_available">%1$s is not available in this release</string>
-    <string name="palette_not_available_body">This release only reads. Changes to the cluster arrive with write windows.</string>
+    <string name="palette_not_available_body">The palette runs no write actions yet. Start them from a row's actions or the object's detail.</string>
     <string name="palette_later">%1$s is not available in this release</string>
     <string name="palette_later_body">Shells and port-forwards arrive in a later release.</string>
     <string name="palette_needs_selection">%1$s needs an object</string>

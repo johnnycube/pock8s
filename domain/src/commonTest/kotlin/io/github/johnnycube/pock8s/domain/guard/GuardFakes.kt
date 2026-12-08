@@ -3,6 +3,10 @@ package io.github.johnnycube.pock8s.domain.guard
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.ClusterProfile
 import io.github.johnnycube.pock8s.domain.model.Environment
+import io.github.johnnycube.pock8s.domain.model.ExecRequests
+import io.github.johnnycube.pock8s.domain.model.ExecTarget
+import io.github.johnnycube.pock8s.domain.model.GroupKind
+import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.WritePolicy
 
 /** Not a hash, but injective, which is all the permit binding needs in a test. */
@@ -10,6 +14,10 @@ internal val fakeSha256 = Sha256 { input -> input.copyOf() }
 
 internal val prodCluster = ClusterProfile(ClusterId("prod"), "prod-eu", "PRD", Environment.PRODUCTION, WritePolicy.WRITE_WINDOW)
 internal val labCluster = ClusterProfile(ClusterId("lab"), "homelab", "LAB", Environment.LAB, WritePolicy.OPEN)
+
+/** A shell in the container `api` of the pod `api-1`, as `OpenExecSession` asks for one. */
+internal fun execRequest(pod: String = "api-1", container: String = "api", namespace: String = "shop"): ActionRequest =
+    ExecRequests.request(ExecTarget(ObjectRef(GroupKind.POD, namespace, pod), container))
 
 /** Opens a window as [OpenWriteWindow] does after a good proof, with no lock in between. */
 internal fun WriteWindow.openNow(cluster: ClusterId): OpenWindow = checkNotNull(open(cluster, lockEpoch))

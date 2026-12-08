@@ -16,8 +16,11 @@ import io.github.johnnycube.pock8s.domain.guard.readDelete
 import io.github.johnnycube.pock8s.domain.model.ActionOutcome
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.Environment
+import io.github.johnnycube.pock8s.domain.model.ExecRequests
+import io.github.johnnycube.pock8s.domain.model.ExecTarget
 import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
+import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.UnknownReason
 import io.github.johnnycube.pock8s.domain.model.WritePolicy
 import io.github.johnnycube.pock8s.domain.model.WriteResult
@@ -78,7 +81,8 @@ class WriteGateTest {
             ActionVerb.DELETE -> deleteDeployment
             ActionVerb.APPLY, ActionVerb.CREATE -> ActionRequest(verb, GroupKind.CONFIG_MAP, "shop", listOf("cfg"), body = "{}")
             ActionVerb.PATCH -> ActionRequest(verb, GroupKind.DEPLOYMENT, "shop", listOf("api"), patchType = PatchType.MERGE, body = "{}")
-            ActionVerb.EXEC, ActionVerb.PORT_FORWARD -> ActionRequest(verb, GroupKind.POD, "shop", listOf("api-1"))
+            ActionVerb.EXEC -> ExecRequests.request(ExecTarget(ObjectRef(GroupKind.POD, "shop", "api-1"), "api"))
+            ActionVerb.PORT_FORWARD -> ActionRequest(verb, GroupKind.POD, "shop", listOf("api-1"))
             ActionVerb.CORDON, ActionVerb.UNCORDON, ActionVerb.DRAIN -> ActionRequest(verb, GroupKind.NODE, null, listOf("node-1"))
             else -> ActionRequest(verb, GroupKind.DEPLOYMENT, "shop", listOf("api"), replicas = 2)
         }
@@ -87,7 +91,8 @@ class WriteGateTest {
 
     private fun strongest(request: ActionRequest): Confirmation = when (request.verb) {
         ActionVerb.APPLY, ActionVerb.CREATE -> Confirmation.DiffAccepted
-        ActionVerb.DELETE, ActionVerb.DRAIN, ActionVerb.EXEC -> Confirmation.Typed(request.names.single())
+        ActionVerb.DELETE, ActionVerb.DRAIN -> Confirmation.Typed(request.names.single())
+        ActionVerb.EXEC -> Confirmation.Typed(checkNotNull(ExecRequests.spec(request)).container)
         else -> Confirmation.Sheet(held = true)
     }
 
@@ -314,8 +319,9 @@ class WriteGateTest {
     @Test
     fun execOnAClusterWhereItIsNoWriteNeedsNoWindowButStillATicket() = runTest {
         val h = Harness(this)
-        h.clusters.save(prod.copy(profile = prod.profile.copy(execCountsAsWrite = false)))
-        val exec = ActionRequest(ActionVerb.EXEC, GroupKind.POD, "shop", listOf("api-1"))
+        // A Lab cluster behind a window: on production the setting relaxes nothing (OpenExecSessionTest).
+        h.clusters.save(prod.copy(profile = prod.profile.copy(environment = Environment.LAB, execCountsAsWrite = false)))
+        val exec = ExecRequests.request(ExecTarget(ObjectRef(GroupKind.POD, "shop", "api-1"), "api"))
         var ticketed = false
         val result = h.gate.send(prod.id, exec, Confirmation.Implicit) { _, ticket ->
             ticketed = ticket.claim() == exec

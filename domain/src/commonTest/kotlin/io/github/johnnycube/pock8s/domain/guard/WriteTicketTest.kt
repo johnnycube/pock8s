@@ -1,5 +1,6 @@
 package io.github.johnnycube.pock8s.domain.guard
 
+import io.github.johnnycube.pock8s.domain.model.Environment
 import io.github.johnnycube.pock8s.domain.model.GroupKind
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -16,7 +17,7 @@ class WriteTicketTest {
     private val window = WriteWindow(time)
     private val guard = ActionGuard(window, fakeSha256, time)
     private val scale = ActionRequest(ActionVerb.SCALE, GroupKind("apps", "Deployment"), "shop", listOf("api"), replicas = 3)
-    private val exec = ActionRequest(ActionVerb.EXEC, GroupKind.POD, "shop", listOf("api-1"))
+    private val exec = execRequest()
 
     private suspend fun ticket(request: ActionRequest = scale): WriteTicket {
         val permit = assertIs<ConfirmOutcome.Permitted>(guard.confirm(request, labCluster, Confirmation.Implicit)).permit
@@ -92,7 +93,8 @@ class WriteTicketTest {
         assertEquals(GuardDecision.RequiresWriteWindow, guard.decide(exec, prodCluster))
         assertEquals(GuardDecision.RequiresWriteWindow, guard.decide(exec.copy(verb = ActionVerb.PORT_FORWARD), prodCluster))
 
-        val relaxed = prodCluster.copy(execCountsAsWrite = false)
+        // A Lab cluster behind a window, as every import starts: the setting applies there.
+        val relaxed = prodCluster.copy(environment = Environment.LAB, execCountsAsWrite = false)
         assertEquals(GuardDecision.Proceed(RiskTier.T0_READ, Friction.None), guard.decide(exec, relaxed))
         assertEquals(GuardDecision.Proceed(RiskTier.T0_READ, Friction.None), guard.decide(exec.copy(verb = ActionVerb.PORT_FORWARD), relaxed))
         // Still a ticket, without window and friction: the exec port takes nothing else.
@@ -101,6 +103,39 @@ class WriteTicketTest {
         assertEquals(exec, ticket.claim())
         // The override changes exec only; a scale on the same cluster still needs the window.
         assertEquals(GuardDecision.RequiresWriteWindow, guard.decide(scale, relaxed))
+    }
+
+    /**
+     * On production the setting relaxes nothing. Exec and port-forward still
+     * need the window, and a shell inside it the typed container; the stored choice stays for a later Lab environment.
+     */
+    @Test
+    fun onProductionExecCountsAsAWriteWhateverTheSettingSays() = runTest {
+        val relaxed = prodCluster.copy(execCountsAsWrite = false)
+        assertEquals(true, relaxed.execIsAWrite)
+        assertEquals(GuardDecision.RequiresWriteWindow, guard.decide(exec, relaxed))
+        assertEquals(GuardDecision.RequiresWriteWindow, guard.decide(exec.copy(verb = ActionVerb.PORT_FORWARD), relaxed))
+        assertIs<ConfirmOutcome.RequiresWriteWindow>(guard.confirm(exec, relaxed, Confirmation.Implicit))
+
+        window.openNow(relaxed.id)
+        val typed = Friction.TypedConfirmation(Friction.TypedConfirmation.Expected.CONTAINER_NAME, "api", true)
+        assertEquals(GuardDecision.Proceed(RiskTier.T3_DESTRUCTIVE_WIDE, typed), guard.decide(exec, relaxed))
+        assertIs<ConfirmOutcome.Rejected>(guard.confirm(exec, relaxed, Confirmation.Implicit))
+        assertIs<ConfirmOutcome.Rejected>(guard.confirm(exec, relaxed, Confirmation.Typed("api-1")))
+        val permit = assertIs<ConfirmOutcome.Permitted>(guard.confirm(exec, relaxed, Confirmation.Typed("api"))).permit
+        val ticket = assertIs<Redemption.Granted>(guard.redeem(permit, exec, relaxed)).ticket
+        // The ticket is bound to the window like any production write.
+        window.close(relaxed.id)
+        assertNull(ticket.claim())
+    }
+
+    /** On a Lab cluster without a window the setting makes exec a read, as before the decision. */
+    @Test
+    fun onALabClusterTheSettingStillMakesExecARead() = runTest {
+        val relaxed = labCluster.copy(execCountsAsWrite = false)
+        assertEquals(false, relaxed.execIsAWrite)
+        assertEquals(GuardDecision.Proceed(RiskTier.T0_READ, Friction.None), guard.decide(exec, relaxed))
+        assertEquals(GuardDecision.Proceed(RiskTier.T1_REVERSIBLE, Friction.UndoSnackbar), guard.decide(exec, labCluster))
     }
 
     @Test

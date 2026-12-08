@@ -44,7 +44,7 @@ class ActionGuardDecisionTest {
     @Test
     fun productionIsReadOnlyUntilTheWindowOpens() {
         assertEquals(GuardDecision.RequiresWriteWindow, guard.decide(request(ActionVerb.SCALE), prodCluster))
-        assertEquals(GuardDecision.RequiresWriteWindow, guard.decide(request(ActionVerb.EXEC, GroupKind.POD), prodCluster))
+        assertEquals(GuardDecision.RequiresWriteWindow, guard.decide(execRequest(), prodCluster))
         assertEquals(GuardDecision.RequiresWriteWindow, guard.decide(request(ActionVerb.PORT_FORWARD, GroupKind.POD), prodCluster))
         window.openNow(prodCluster.id)
         assertEquals(
@@ -170,6 +170,26 @@ class ActionGuardDecisionTest {
             assertIs<GuardDecision.Refused>(guard.decide(request(ActionVerb.DELETE, names = listOf(name)), labCluster), "'$name'")
             assertIs<GuardDecision.Refused>(guard.decide(request(ActionVerb.DELETE, names = listOf("api", name)), labCluster), "'$name'")
             assertIs<GuardDecision.Refused>(guard.decide(request(ActionVerb.RESTART, names = listOf(name)), labCluster), "'$name'")
+        }
+    }
+
+    /**
+     * A shell on production is confirmed by typing its container's name, so the container gets the
+     * same care as a name: blank, padded or not a name Kubernetes allows is refused, on every cluster. A shell without
+     * one at all (no body the gateway could read) is refused too.
+     */
+    @Test
+    fun aShellIsConfirmedByItsContainerWhichMustBeAName() {
+        window.openNow(prodCluster.id)
+        val typed = Friction.TypedConfirmation(Friction.TypedConfirmation.Expected.CONTAINER_NAME, "api", true)
+        assertEquals(proceed(RiskTier.T3_DESTRUCTIVE_WIDE, typed), guard.decide(execRequest(pod = "api-7d9c8f6b5-x2kqz"), prodCluster))
+        for (container in listOf(" ", "\t", "\u3000", " api", "api ", "API", "a/b")) {
+            for (cluster in listOf(prodCluster, labCluster)) {
+                assertIs<GuardDecision.Refused>(guard.decide(execRequest(container = container), cluster), "'$container'")
+            }
+        }
+        for (cluster in listOf(prodCluster, labCluster)) {
+            assertIs<GuardDecision.Refused>(guard.decide(ActionRequest(ActionVerb.EXEC, GroupKind.POD, "shop", listOf("api-1")), cluster))
         }
     }
 }

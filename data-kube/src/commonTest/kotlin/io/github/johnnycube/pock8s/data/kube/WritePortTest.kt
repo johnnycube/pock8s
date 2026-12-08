@@ -18,8 +18,11 @@ import io.github.johnnycube.pock8s.domain.guard.WriteWindow
 import io.github.johnnycube.pock8s.domain.model.ClusterConfig
 import io.github.johnnycube.pock8s.domain.model.DiscoveryState
 import io.github.johnnycube.pock8s.domain.model.Environment
+import io.github.johnnycube.pock8s.domain.model.ExecRequests
+import io.github.johnnycube.pock8s.domain.model.ExecTarget
 import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
+import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.UnknownReason
 import io.github.johnnycube.pock8s.domain.model.WritePolicy
 import io.github.johnnycube.pock8s.domain.model.WriteResult
@@ -230,7 +233,8 @@ class WritePortTest {
     @Test
     fun whatTheAdapterCannotSendYetSendsNothing() = runTest {
         val rig = Rig(this, lab, prod)
-        val exec = ActionRequest(ActionVerb.EXEC, GroupKind.POD, "team-a", listOf("web-1"))
+        // A shell has a port of its own (`KubeExecPort`); this one does not open it.
+        val exec = ExecRequests.request(ExecTarget(ObjectRef(GroupKind.POD, "team-a", "web-1"), "web"))
         assertEquals(WriteProgress.Finished(WriteResult.Unsupported(ActionVerb.EXEC)), rig.gate(lab.id, exec, Confirmation.Implicit).last())
         val bulk = deletePod.copy(names = listOf("web-1", "web-2"))
         assertEquals(

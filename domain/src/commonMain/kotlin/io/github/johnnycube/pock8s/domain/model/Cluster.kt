@@ -87,11 +87,19 @@ data class ClusterProfile(
     /**
      * Exec and port-forward count as writes: they need the write window and a confirmation like any other write (spec,
      * "Production guard rails"). True unless the user turned it off for this cluster, which lowers protection and so
-     * needs re-authentication. The default is the safe side, so a row or a caller that does not say is protected.
+     * needs re-authentication. The default is the safe side, so a row or a caller that does not say is protected. It is
+     * the user's stored choice; what the guard applies is [execIsAWrite].
      */
     val execCountsAsWrite: Boolean = true,
 ) {
     val isProduction: Boolean get() = environment == Environment.PRODUCTION
+
+    /**
+     * Whether exec and port-forward are writes here. Always on production, whatever [execCountsAsWrite] says: there a shell
+     * needs the write window and the typed confirmation. The stored choice is
+     * kept, so it applies again when the cluster's environment changes back.
+     */
+    val execIsAWrite: Boolean get() = execCountsAsWrite || isProduction
 
     companion object {
         private val CODE = Regex("^[A-Z0-9]{2,4}$")

@@ -370,7 +370,7 @@ class ResourceListViewModel(
                 is Outcome.Success -> when (val resolution = resolved.value) {
                     is DrillResolution.Navigate -> navigator.drill(Route.from(resolution.target))
                     // The shell follows the browse context and replaces the list in place: no back stack entry.
-                    is DrillResolution.ChangeContext -> resolution.change.namespace?.let {
+                    is DrillResolution.ChangeContext -> resolution.context.namespace?.let {
                         switchNamespace(args.cluster, NamespaceTarget.To(it))
                     }
                 }

@@ -522,11 +522,13 @@ class LiveClusterTest {
                 val target = ExecTarget(ObjectRef(GroupKind.POD, namespace, "sleeper"), "app")
                 val size = TerminalSize(91, 27)
 
-                val typed = Confirmation.Typed("sleeper")
+                // On production the container's name confirms a shell, not the pod's.
+                val typed = Confirmation.Typed("app")
                 assertEquals(ExecProgress.RequiresWriteWindow, open(prod.id, target, size, typed, shellScope).last())
                 val verifier = FakeReauthProofVerifier()
                 OpenWriteWindow(window, verifier)(prod.id, verifier.issue(ReauthPurpose.OpenWriteWindow(prod.id)))
                 assertIs<ExecProgress.Rejected>(open(prod.id, target, size, Confirmation.Sheet(held = true), shellScope).last())
+                assertIs<ExecProgress.Rejected>(open(prod.id, target, size, Confirmation.Typed("sleeper"), shellScope).last())
 
                 val shell = assertIs<ExecProgress.Running>(open(prod.id, target, size, typed, shellScope).last()).connection
                 val output = StringBuilder()

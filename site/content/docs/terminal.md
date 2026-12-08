@@ -25,15 +25,18 @@ as a distroless one, has no shell to open, and pock8s says so.
 How much a shell asks depends on the cluster ([Write window](../write-safety/)):
 
 - On a cluster behind a write window, which is every cluster you add until you change it, the shell needs an open
-  window. pock8s offers to open it, and then asks you to type the pod's name, as for the riskiest changes.
+  window. pock8s offers to open it, and then asks you to type the container's name, such as `api`, as for the riskiest
+  changes. The container's name is shorter to type than the pod's, which Kubernetes often makes up
+  (`api-7d9c8f6b5-x2kqz`); the confirmation still names the pod.
 - On a Lab or Development cluster that you set to write without a window, the shell opens when you tap **Shell**.
-- On a cluster where exec does not count as a write (in the cluster's settings), the shell opens when you tap
-  **Shell**, also on a production cluster.
+- On a Lab, Development or Staging cluster where exec does not count as a write (in the cluster's settings), the
+  shell opens when you tap **Shell**. On a production cluster that setting changes nothing: a shell always needs the
+  window and the container's name.
 
 Every shell you open is recorded in the [action log](../write-safety/#the-action-log): when, on which cluster, which
 pod and container, and whether it opened. What you type and what the container prints are never recorded.
 
-{{< screenshot src="feature-terminal/terminal-confirm/compact-dark.png" alt="Open shell in ledger-0 on the production cluster PRD, namespace payments, with a field to type the pod's name" caption="A shell on a production cluster" >}}
+{{< screenshot src="feature-terminal/terminal-confirm/compact-dark.png" alt="Open shell in ledger-0 on the production cluster PRD, namespace payments, with a field to type the container's name, app" caption="A shell on a production cluster" >}}
 
 ## The terminal
 
@@ -62,8 +65,9 @@ pod and the container, never cut short. **Actions** at its end holds **Copy scre
 - **Paste** puts the clipboard into the shell. Text the keyboard puts in at once, such as a clipboard suggestion, a
   screen reader's Paste or dictation, goes the same way when it holds a line break or a control character. Control
   characters are removed first, so a paste cannot press keys of its own. When the text has more than one line, pock8s
-  shows how many and the start of the text, with control characters as visible marks, and asks before it sends it,
-  because a shell may run each line as a command. Programs that ask for it get the text marked as a paste, so they do
+  shows how many and the first six lines, with control characters as visible marks, and asks before it sends it,
+  because a shell may run each line as a command. A longer text says **First 6 of 9 lines** (for nine) above the
+  preview; **Paste** sends all of it. Programs that ask for it get the text marked as a paste, so they do
   not run it line by line either.
 
 A program in the container cannot write to your clipboard: pock8s refuses it and says so once. It cannot set a title,

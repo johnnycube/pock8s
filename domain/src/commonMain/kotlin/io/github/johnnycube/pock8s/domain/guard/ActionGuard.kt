@@ -1,7 +1,9 @@
 package io.github.johnnycube.pock8s.domain.guard
 
+import io.github.johnnycube.pock8s.domain.guard.Friction.TypedConfirmation.Expected
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.ClusterProfile
+import io.github.johnnycube.pock8s.domain.model.ExecRequests
 import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.WritePolicy
 import kotlinx.coroutines.sync.Mutex
@@ -30,9 +32,19 @@ sealed interface Friction {
     /** The diff against the live object is the confirmation. */
     data object DiffConfirm : Friction
 
-    /** The user types [text]: the object name, or the object count for a bulk action. */
+    /** The user types [text]: the object name, the object count for a bulk action, or the container of a shell. */
     data class TypedConfirmation(val expected: Expected, val text: String, val showOwnedObjectCounts: Boolean) : Friction {
-        enum class Expected { OBJECT_NAME, OBJECT_COUNT }
+        enum class Expected {
+            OBJECT_NAME,
+            OBJECT_COUNT,
+
+            /**
+             * A shell on production or behind a window: the container's name (`api`), not the generated pod name
+             * (`api-7d9c8f6b5-x2kqz`), which nobody types right on a phone. The
+             * confirmation still names the pod, and the permit binds both.
+             */
+            CONTAINER_NAME,
+        }
     }
 }
 
@@ -146,7 +158,7 @@ class ActionGuard(
         // A cluster behind a write window gets production friction too: every import starts behind one, whatever its
         // environment, until the user says otherwise (decision 0001, review M6).
         val production = cluster.isProduction || cluster.writePolicy == WritePolicy.WRITE_WINDOW
-        val tier = RiskClassifier.classify(request, production, cluster.execCountsAsWrite)
+        val tier = RiskClassifier.classify(request, production, cluster.execIsAWrite)
         if (tier == RiskTier.T0_READ) return GuardDecision.Proceed(tier, Friction.None)
         // Without names there is nothing to type for a wide action, and nothing to bind a permit to.
         if (request.names.isEmpty() && (request.verb != ActionVerb.CREATE || tier == RiskTier.T3_DESTRUCTIVE_WIDE)) {
@@ -167,12 +179,13 @@ class ActionGuard(
                 ActionVerb.APPLY, ActionVerb.CREATE -> Friction.DiffConfirm
                 else -> Friction.ConfirmSheet(holdToConfirm = production)
             }
-            RiskTier.T3_DESTRUCTIVE_WIDE ->
-                if (request.names.size == 1) {
-                    Friction.TypedConfirmation(Friction.TypedConfirmation.Expected.OBJECT_NAME, request.names.single(), production)
-                } else {
-                    Friction.TypedConfirmation(Friction.TypedConfirmation.Expected.OBJECT_COUNT, request.names.size.toString(), production)
-                }
+            RiskTier.T3_DESTRUCTIVE_WIDE -> when {
+                // [malformed] refused an exec without a valid container above, so the text is never blank.
+                request.verb == ActionVerb.EXEC ->
+                    Friction.TypedConfirmation(Expected.CONTAINER_NAME, execContainer(request).orEmpty(), production)
+                request.names.size == 1 -> Friction.TypedConfirmation(Expected.OBJECT_NAME, request.names.single(), production)
+                else -> Friction.TypedConfirmation(Expected.OBJECT_COUNT, request.names.size.toString(), production)
+            }
         }
         val delay = if (request.verb == ActionVerb.DELETE) DELETE_CANCEL_DELAY else Duration.ZERO
         return GuardDecision.Proceed(tier, friction, delay)
@@ -287,6 +300,9 @@ class ActionGuard(
 
     /** A request whose parts contradict each other, so its tier would not say what it does. */
     private fun malformed(request: ActionRequest): String? = StandardActions.violation(request) ?: when {
+        // The container is what a shell's typed confirmation asks for, so it must be one the server could name: never
+        // blank, never with spaces, an RFC 1123 label like every container name.
+        request.verb == ActionVerb.EXEC && execContainer(request) == null -> "An exec must name its container"
         request.subresource != null && (request.verb == ActionVerb.DELETE || request.verb == ActionVerb.CREATE) ->
             "A ${request.verb.name.lowercase()} names no subresource"
         request.subresource == SCALE_SUBRESOURCE && request.verb != ActionVerb.SCALE -> "Only a scale writes the scale subresource"
@@ -304,6 +320,10 @@ class ActionGuard(
         val counts = REPLICAS_FIELD.findAll(body).toList()
         return counts.size == 1 && counts.single().groupValues[1].toIntOrNull() == request.replicas
     }
+
+    /** The container of an exec request as the gateway will read it, or null when there is none it would accept. */
+    private fun execContainer(request: ActionRequest): String? =
+        ExecRequests.target(request)?.takeIf { it.hasValidContainer }?.container
 
     private fun GuardPermit.binds(request: ActionRequest, cluster: ClusterProfile): Boolean =
         this.cluster == cluster.id &&

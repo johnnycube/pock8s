@@ -32,8 +32,8 @@ Decided by the owner on 7 December 2026:
   hands in, and the cluster's settings turn it on.
 - **Lock timeout (M2-2).** The choices are immediately, 30 seconds, 60 seconds and 5 minutes. 60 seconds is the
   default. There is no "never".
-- **The repositories become public with 0.2.0,** pock8s together with kube-kmp, after a history audit. The notes
-  "while the repository is private" in the README and on the website stay until then and go with 0.2.0.
+- ~~The repositories become public with 0.2.0.~~ Superseded on 8 December 2026: pock8s and kube-kmp stay private, and the notes "while the repository is private" in the
+  README and on the website stay.
 
 Not placed in a version yet:
 
@@ -46,8 +46,12 @@ Not placed in a version yet:
 - The spike M0-7 is "Open", not "Partly". It is due before 0.4 because M5-4 builds on it. M0-6, the terminal core
   M5-3 builds on, is done (decision 0004).
   M0-5 is recorded in kube-kmp's decision 0002; its backlog status is stale.
-- M4-5, the structural write wrapper, from the M4-4 security review: due before the security review of the gate for
-  1.0. M4-6, risk tiers for bulk patches, comes with the first bulk write.
+- M4-5, the structural write wrapper, from the M4-4 security review. The owner confirmed it on 8 December 2026 as
+  the answer to the bypasses that source scans keep missing: it is next in line after
+  the steps in progress, and due before the security review of the gate for 1.0. M4-6, risk tiers for bulk patches,
+  comes with the first bulk write.
+- M5-5, an investigation: whether a shell on a lab cluster may outlive a short trip to the background, for a password
+  manager or a 2FA app. The owner kept "background or lock closes every shell" for now.
 
 The statuses of the library rows are stale: M0-5, M1-2, M1-5 and M1-8 and the introduction of the backlog describe
 kube-kmp before its Ktor client, its informer and its YAML module existed. They get refreshed after the branches of

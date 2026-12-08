@@ -87,6 +87,32 @@ data class PendingPaste(val text: String) {
     /** A line break at the end ends the last line; it adds none. */
     val lines: Int get() = text.trimEnd('\n', '\r').lines().size
     val characters: Int get() = text.length
+
+    /**
+     * The start the prompt shows: the first [PREVIEW_LINES] lines as they are, their own line breaks and control
+     * characters included, so the marks the screen draws for them stay where they are in the text.
+     */
+    val preview: String get() {
+        if (!cut) return text
+        var ends = 0
+        var index = 0
+        while (index < text.length) {
+            val char = text[index]
+            if (char == '\n' || char == '\r') {
+                if (++ends == PREVIEW_LINES) return text.substring(0, index)
+                if (char == '\r' && text.getOrNull(index + 1) == '\n') index++
+            }
+            index++
+        }
+        return text
+    }
+
+    /** Whether [preview] leaves lines out, so the prompt says "first 6 of N lines". */
+    val cut: Boolean get() = lines > PREVIEW_LINES
+
+    companion object {
+        const val PREVIEW_LINES: Int = 6
+    }
 }
 
 /** Everything of the screen but the cells, which come as [TerminalFrame] at their own pace. */

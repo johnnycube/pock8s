@@ -10,8 +10,8 @@
   the next key. The terminal follows the size of the screen, keeps 5,000 lines to scroll back, changes its text size
   with a pinch, and runs `vi`, `less` and `top`. Copy takes the lines on screen as a possibly secret copy; Paste is a
   button, text the keyboard inserts at once with a line break or a control character counts as a paste, and text with
-  several lines is shown first and sent only when you say so. A shell is a write: on a cluster
-  behind a write window it needs the window and the pod's name typed, and every shell opened is in the action log,
+  several lines is shown first, its first six lines with "First 6 of N lines" when there are more, and sent only when you say so. A shell is a write: on a cluster
+  behind a write window it needs the window and the container's name typed (`api`, not the pod's generated name), and every shell opened is in the action log,
   never what was typed. The shell ends when you leave the terminal, when pock8s locks or goes to the background, and
   when the window closes; it never reconnects by itself, and only a tap opens one. See "Terminal" in the guide.
 - **Licences in the app.** **Licences** in the About section of Settings lists pock8s, its fonts and the libraries, each with its licence, and shows the full
@@ -35,7 +35,8 @@
   finalizers, and an undo only if the deployment is not paused and the revision still belongs to it. See "Standard actions" in the guide. Drain and the YAML editor come
   later; the command palette does not run write verbs yet.
 - **Exec and port-forward count as writes**, per cluster, in the cluster's settings. Turning it off asks for your
-  fingerprint or device PIN and is recorded in the security log.
+  fingerprint or device PIN and is recorded in the security log. It does not apply to a production cluster: there
+  they always count as writes.
 - **Action log.** Every confirmed write and dry run will be recorded on the phone with time, cluster, identity, verb,
   object and result, never with what was sent. A write that goes out is recorded as started before it leaves, so a
   write cut off by a crash still shows. A write whose answer never comes back is not called a failure: pock8s says

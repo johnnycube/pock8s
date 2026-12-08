@@ -98,7 +98,7 @@ class OpenExecSessionTest {
     fun noShellOpensOnAProductionClusterOutsideTheWriteWindow() = runTest(timeout = 20.seconds) {
         val h = Harness(this)
         assertIs<WritePlan.NeedsWriteWindow>(h.plan(prod.id, ExecRequests.request(target)))
-        for (confirmation in listOf(Confirmation.Implicit, Confirmation.Sheet(held = true), Confirmation.Typed("api-1"))) {
+        for (confirmation in listOf(Confirmation.Implicit, Confirmation.Sheet(held = true), Confirmation.Typed("api"))) {
             assertEquals(ExecProgress.RequiresWriteWindow, h.shell(prod.id, confirmation))
         }
         assertTrue(h.port().sent.isEmpty())
@@ -106,18 +106,21 @@ class OpenExecSessionTest {
     }
 
     @Test
-    fun onProductionTheShellNeedsThePodsNameTyped() = runTest(timeout = 20.seconds) {
+    fun onProductionTheShellNeedsTheContainersNameTyped() = runTest(timeout = 20.seconds) {
         val h = Harness(this)
         h.openWindow()
         val plan = assertIs<WritePlan.Ready>(h.plan(prod.id, ExecRequests.request(target)))
         assertEquals(RiskTier.T3_DESTRUCTIVE_WIDE, plan.tier)
-        assertEquals(Friction.TypedConfirmation(Friction.TypedConfirmation.Expected.OBJECT_NAME, "api-1", true), plan.friction)
+        // The container, not the generated pod name.
+        assertEquals(Friction.TypedConfirmation(Friction.TypedConfirmation.Expected.CONTAINER_NAME, "api", true), plan.friction)
 
         assertIs<ExecProgress.Rejected>(h.shell(prod.id, Confirmation.Sheet(held = true)))
-        assertIs<ExecProgress.Rejected>(h.shell(prod.id, Confirmation.Typed("api-2")))
+        for (wrong in listOf("api-1", "ap", "API", "")) {
+            assertIs<ExecProgress.Rejected>(h.shell(prod.id, Confirmation.Typed(wrong)), wrong)
+        }
         assertTrue(h.port().sent.isEmpty())
 
-        assertIs<ExecProgress.Running>(h.shell(prod.id, Confirmation.Typed("api-1")))
+        assertIs<ExecProgress.Running>(h.shell(prod.id, Confirmation.Typed("api")))
         val request = h.port().sent.single()
         assertEquals(ExecSpec("api", ExecRequests.SHELL), ExecRequests.spec(request))
         assertEquals(target, ExecRequests.target(request))
@@ -139,14 +142,45 @@ class OpenExecSessionTest {
         assertEquals(1, h.port(lab.id).sent.size)
     }
 
+    /** A lab cluster behind a window, as every import starts: the setting that exec is no write applies there. */
     @Test
     fun execThatCountsAsNoWriteStillNeedsATicket() = runTest(timeout = 20.seconds) {
         val h = Harness(this)
-        h.clusters.save(prod.copy(profile = prod.profile.copy(execCountsAsWrite = false)))
+        h.clusters.save(prod.copy(profile = prod.profile.copy(environment = Environment.LAB, execCountsAsWrite = false)))
         assertIs<ExecProgress.Running>(h.shell(prod.id, Confirmation.Implicit))
         assertEquals(1, h.port().sent.size)
         assertEquals(1, h.port().tickets.size)
         assertEquals(listOf(RiskTier.T0_READ, RiskTier.T0_READ), h.log.entries.map { it.tier })
+    }
+
+    /** On production the setting relaxes nothing, the window and the typed container stay. */
+    @Test
+    fun onProductionTheSettingThatExecIsNoWriteRelaxesNothing() = runTest(timeout = 20.seconds) {
+        val h = Harness(this)
+        h.clusters.save(prod.copy(profile = prod.profile.copy(execCountsAsWrite = false)))
+        assertIs<WritePlan.NeedsWriteWindow>(h.plan(prod.id, ExecRequests.request(target)))
+        assertEquals(ExecProgress.RequiresWriteWindow, h.shell(prod.id, Confirmation.Implicit))
+        assertTrue(h.port().sent.isEmpty())
+
+        h.openWindow()
+        val plan = assertIs<WritePlan.Ready>(h.plan(prod.id, ExecRequests.request(target)))
+        assertEquals(RiskTier.T3_DESTRUCTIVE_WIDE, plan.tier)
+        assertEquals(Friction.TypedConfirmation(Friction.TypedConfirmation.Expected.CONTAINER_NAME, "api", true), plan.friction)
+        assertIs<ExecProgress.Rejected>(h.shell(prod.id, Confirmation.Implicit))
+        assertTrue(h.port().sent.isEmpty())
+        assertIs<ExecProgress.Running>(h.shell(prod.id, Confirmation.Typed("api")))
+        assertEquals(listOf(RiskTier.T3_DESTRUCTIVE_WIDE, RiskTier.T3_DESTRUCTIVE_WIDE), h.log.entries.map { it.tier })
+    }
+
+    /** The same setting on a lab cluster with no window: T0, as before the decision. */
+    @Test
+    fun onALabClusterTheSettingMakesTheShellARead() = runTest(timeout = 20.seconds) {
+        val h = Harness(this)
+        h.clusters.save(lab.copy(profile = lab.profile.copy(execCountsAsWrite = false)))
+        val plan = assertIs<WritePlan.Ready>(h.plan(lab.id, ExecRequests.request(target)))
+        assertEquals(RiskTier.T0_READ, plan.tier)
+        assertEquals(Friction.None, plan.friction)
+        assertIs<ExecProgress.Running>(h.shell(lab.id, Confirmation.Implicit))
     }
 
     @Test
@@ -169,7 +203,7 @@ class OpenExecSessionTest {
     fun theShellEndsWhenItsWriteWindowCloses() = runTest(timeout = 20.seconds) {
         val h = Harness(this)
         h.openWindow()
-        val shell = assertIs<ExecProgress.Running>(h.shell(prod.id, Confirmation.Typed("api-1"))).connection
+        val shell = assertIs<ExecProgress.Running>(h.shell(prod.id, Confirmation.Typed("api"))).connection
         runCurrent()
         assertTrue(h.port().opened.single().isOpen)
         h.window.close(prod.id)
@@ -181,7 +215,7 @@ class OpenExecSessionTest {
     fun theShellEndsWhenItsWriteWindowRunsOut() = runTest(timeout = 20.seconds) {
         val h = Harness(this)
         h.openWindow()
-        val shell = assertIs<ExecProgress.Running>(h.shell(prod.id, Confirmation.Typed("api-1"))).connection
+        val shell = assertIs<ExecProgress.Running>(h.shell(prod.id, Confirmation.Typed("api"))).connection
         advanceTimeBy(9.minutes)
         runCurrent()
         assertTrue(h.port().opened.single().isOpen, "the window is still open")

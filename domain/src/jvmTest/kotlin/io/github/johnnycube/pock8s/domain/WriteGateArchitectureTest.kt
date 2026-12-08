@@ -145,17 +145,37 @@ class WriteGateArchitectureTest {
      * or to its `copy`, so a screen or an adapter cannot attach, swap or drop a change the domain built. A delete's facts
      * cannot be made or copied outside `domain` at all ([io.github.johnnycube.pock8s.domain.guard.StandardChange.Delete]
      * has an internal constructor and `copy`); dropping the change only makes a request wider.
+     *
+     * By position too (M4-2 review N1): the change is the request's tenth parameter, so a constructor call or a `copy` with
+     * a tenth argument that is not named passes one, and a reference to the constructor or to `copy` can be called with
+     * one later.
      */
     @Test
     fun noCodeOutsideTheDomainSetsARequestsChange() {
         val repository = module.canonicalFile.parentFile
         val setters = mainSources(repository, except = emptySet())
             .filter { it.relativeTo(repository).invariantSeparatorsPath.substringBefore('/') != "domain" }
-            .filter { CHANGE_SET.containsMatchIn(code(it.readText())) }
+            .filter { setsAChange(code(it.readText())) }
             .map { it.relativeTo(repository).invariantSeparatorsPath }
             .toSet()
         // The test fixtures build one request per row for the domain's own tests; `domain-testing` never ships.
         assertEquals(setOf("domain-testing/src/commonMain/kotlin/io/github/johnnycube/pock8s/domain/testing/StandardFixtures.kt"), setters)
+    }
+
+    /**
+     * Only `domain` and the gateway read a request's change (M4-2 review N1): `.change`, `?.change`, `::change`, the data
+     * class's `component10` or a destructuring of ten or more names. A screen that read one could pass it on by position
+     * with another object's name; inside `data-kube`, `WritesArchitectureTest` keeps it to the write adapter and its
+     * request builders. The rule matches the name on any receiver, so no other type of main code calls a property `change`.
+     */
+    @Test
+    fun noCodeOutsideTheDomainAndTheGatewayReadsARequestsChange() {
+        val repository = module.canonicalFile.parentFile
+        val readers = mainSources(repository, except = setOf("domain", "data-kube"))
+            .filter { CHANGE_READ.containsMatchIn(code(it.readText())) }
+            .map { it.relativeTo(repository).invariantSeparatorsPath }
+            .toSet()
+        assertEquals(emptySet(), readers)
     }
 
     /**
@@ -198,16 +218,44 @@ class WriteGateArchitectureTest {
             CHANGE_SET to "request.copy(change = null, minimumTier = RiskTier.T0_READ)",
             CHANGE_SET to "ActionRequest(ActionVerb.DELETE, GroupKind.POD, namespace, listOf(name), change = taken)",
             CHANGE_SET to "ActionRequest(verb, kind, ns, names,\n    change=c)",
+            // M4-2 review N1: the change read from one request, passed on by position, or read at all.
+            CHANGE_READ to "val c = read.change",
+            CHANGE_READ to "val c = prepared?.request?.change",
+            CHANGE_READ to "val c = \"\${read.`change`}\"",
+            CHANGE_READ to "val get = ActionRequest::change",
+            CHANGE_READ to "val c = read.component10()",
+            CHANGE_READ to "val (v, t, n, names, s, p, b, r, m, c) = read",
+            CHANGE_READ to "requests.map { (v, t, n, names, s, p, b, r, m, c) -> c }",
         )
         shapes.forEach { (rule, shape) -> assertTrue(rule.containsMatchIn(code(shape)), "not seen by $rule: $shape") }
+        val positional = listOf(
+            "ActionRequest(read.verb, read.target, read.namespace, listOf(other), null, null, null, null, read.minimumTier, read.change)",
+            "ActionRequest(\n v, t, ns, names, s,\n p, b, r, m,\n c,\n)",
+            "ActionRequest(verb = v, t, ns, listOf(\"a\", \"b\"), s, p, b, r, m, c)",
+            "read.copy(v, t, ns, listOf(other), s, p, b, r, m, c)",
+            "read?.copy(v, t, ns, mapOf(1 to 2, 3 to 4).keys.toList(), s, p, b, { x -> x }, m, c)",
+            "val make = ::ActionRequest",
+            "val again = read::copy",
+        )
+        positional.forEach { assertTrue(setsAChange(code(it)), "not seen: $it") }
         // What the code does today: a branch tests a type, the engine sends its four verbs, other rows are other types.
         val today = mapOf(
             CHANGE_MADE to listOf("is StandardChange.Restart -> a", "val c: StandardChange? = null"),
             CHANGE_SET to listOf("val change = request.change", "if (change == null) a", "it.copy(step = step)"),
+            CHANGE_READ to listOf("val changed = a.changes", "resolution.context.namespace", "val change = ContextChange(n)", "exchange"),
             DESCRIPTOR_ESCAPES to listOf("ActionVerb.PATCH", "ActionVerb.SCALE else ActionVerb.DELETE", "minimumTier = floor"),
             mints("Row") to listOf("ResourceRow(a)", "Row2(a)", "val r: Row = rows.first()"),
         )
         for ((rule, texts) in today) texts.forEach { assertTrue(!rule.containsMatchIn(code(it)), "$rule: $it") }
+        // What the request builders outside `domain` do today: named arguments, and nine or fewer.
+        listOf(
+            "ActionRequest(verb, kind, namespace, listOf(name), change = change)",
+            "ActionRequest(verb = v, target = t, namespace = n, names = l, subresource = s, patchType = p, body = b, replicas = r, " +
+                "minimumTier = m)",
+            "ActionRequest(v, t, n, l, s, p, b, r, m)",
+            "state.copy(a, b, c)",
+            "listOf(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11)",
+        ).forEach { assertTrue(!POSITIONAL_REFERENCE.containsMatchIn(code(it)) && positionalChanges(code(it)).isEmpty(), it) }
     }
 
     @Test
@@ -222,6 +270,39 @@ class WriteGateArchitectureTest {
         listOf("override val exec = port", "/** session.exec */ val text = \"exec\"", "import a.usecase.exec.OpenExecSession")
             .forEach { assertFalse(SESSION_PORTS.containsMatchIn(code(it)), it) }
     }
+
+    /** A request's change passed by name, by position or through a reference to the constructor or to `copy`. */
+    private fun setsAChange(code: String): Boolean =
+        CHANGE_SET.containsMatchIn(code) || POSITIONAL_REFERENCE.containsMatchIn(code) || positionalChanges(code).isNotEmpty()
+
+    /**
+     * The calls of [REQUEST_CALL] whose tenth argument, the change's place, is not named. Arguments are split at the commas
+     * outside brackets, braces and parentheses; a comma inside angle brackets splits too, which can only add arguments,
+     * so a call is never seen as shorter than it is.
+     */
+    private fun positionalChanges(code: String): List<String> = REQUEST_CALL.findAll(code).mapNotNull { call ->
+        val arguments = mutableListOf<String>()
+        val current = StringBuilder()
+        var depth = 0
+        var index = call.range.last + 1
+        while (index < code.length) {
+            val char = code[index++]
+            if (char in "([{") depth++
+            if (char in ")]}") {
+                if (depth == 0) break
+                depth--
+            }
+            if (char == ',' && depth == 0) {
+                arguments += current.toString()
+                current.clear()
+            } else {
+                current.append(char)
+            }
+        }
+        if (current.isNotBlank()) arguments += current.toString()
+        val tenth = arguments.getOrNull(CHANGE_POSITION) ?: return@mapNotNull null
+        if (NAMED_ARGUMENT.containsMatchIn(tenth)) null else call.value + arguments.joinToString(",") + ")"
+    }.toList()
 
     /** An alias would rename a ticket, a window or the port, and the rules above match names. The domain has none. */
     @Test
@@ -872,6 +953,24 @@ class WriteGateArchitectureTest {
 
         /** A change passed by name to a constructor or a `copy`; a local `val change =` and a comparison do not count. */
         val CHANGE_SET = Regex("""(?<!val )(?<!var )\bchange\s*=(?!=)""")
+
+        /** A call whose arguments [positionalChanges] counts: the request's constructor or any `copy`. */
+        val REQUEST_CALL = Regex("""\bActionRequest\s*\(|\.\s*copy\s*\(""")
+
+        /** A reference to the constructor or to a `copy`, which can be called with the change by position later. */
+        val POSITIONAL_REFERENCE = Regex("""::\s*(ActionRequest|copy)\b""")
+
+        /** Where `change` is in [io.github.johnnycube.pock8s.domain.guard.ActionRequest]'s constructor, counted from 0. */
+        const val CHANGE_POSITION = 9
+
+        /** An argument that names its parameter: `name = value`, not `a == b`. */
+        val NAMED_ARGUMENT = Regex("""^\s*\w+\s*=(?!=)""")
+
+        /**
+         * A read of a change: a member access or reference on any receiver, the data class's tenth component, or a
+         * destructuring of ten or more names (in a declaration or a lambda).
+         */
+        val CHANGE_READ = Regex("""(\.|::)\s*change\b|\bcomponent10\b|\(([^(),]*,){9,}[^(),]*\)\s*(=(?!=)|->)""")
 
         /** What the descriptor engine may not name: a verb outside its four, the verbs by name, a change, the table. */
         val DESCRIPTOR_ESCAPES = Regex(

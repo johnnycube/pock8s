@@ -252,7 +252,9 @@ internal class KubeWritePort(
      * Sends the one request that changes the cluster; every write of this adapter goes through here, and only here does
      * it get the client (`WritesArchitectureTest`). The ticket is asked first, without claiming it again: the reads before
      * (discovery, the CronJob of a run now, the ReplicaSet of an undo, the object of a delete) can take seconds, and a
-     * lock, a trip to the background or a closed window in that time stops the write here (M4-2 review M4).
+     * lock, a trip to the background or a closed window in that time stops the write here (M4-2 review M4). Getting the
+     * client can wait too (the holder's lock, a client that is still opening), so the ticket is asked once more after it:
+     * nothing that waits sits between the last check and the request, as in the exec adapter (M4-2 review N2).
      *
      * A failure that leaves open whether the server applied it is [WriteResult.Unknown], never a failure (review F1):
      * the user must check the object before trying again, or a delete or create may run twice.
@@ -260,7 +262,9 @@ internal class KubeWritePort(
     private suspend fun write(ticket: WriteTicket, subject: RequestSubject, block: suspend (KubeClient) -> WriteResult): WriteResult {
         if (!ticket.stillAllowed()) return WriteResult.TicketRefused
         return try {
-            block(holder.get())
+            val client = holder.get()
+            if (!ticket.stillAllowed()) return WriteResult.TicketRefused
+            block(client)
         } catch (cancellation: CancellationException) {
             // The gate sends without interruption, so a cancellation of our own rethrows here. Any other one is the client
             // that the session closed under the request (lock, removal, eviction).

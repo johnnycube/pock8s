@@ -42,6 +42,9 @@ class TerminalScreenshotTest {
     fun paste() = capture("terminal-paste", TerminalFixtures.paste())
 
     @Test
+    fun longPaste() = capture("terminal-paste-long", TerminalFixtures.longPaste())
+
+    @Test
     fun clipboardRefused() = capture("terminal-clipboard-refused", TerminalFixtures.clipboard())
 
     /** Large text: the strip wraps, the key row keeps its touch size and scrolls, the cells grow with the font scale. */

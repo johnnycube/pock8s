@@ -47,6 +47,7 @@
         <item quantity="one">The text has %1$d line. A shell may run each line as a command.</item>
         <item quantity="other">The text has %1$d lines. A shell may run each line as a command.</item>
     </plurals>
+    <string name="paste_preview_cut">First %1$d of %2$d lines:</string>
     <string name="paste_send">Paste</string>
     <string name="paste_cancel">Keep it out</string>
 

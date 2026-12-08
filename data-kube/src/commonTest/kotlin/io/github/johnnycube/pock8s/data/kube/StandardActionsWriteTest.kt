@@ -358,6 +358,37 @@ class StandardActionsWriteTest {
         assertEquals("api:2", imageOf(stored))
     }
 
+    /**
+     * kubectl's `annotationsToSkip` (M4-2 review N3): the Deployment keeps its own bookkeeping and the newer scheduling
+     * keys of kubectl master, an old ReplicaSet's values never replace them, and a key the Deployment lacks is not added.
+     */
+    @Test
+    fun anUndoKeepsTheDeploymentsSchedulingAnnotations() {
+        val scheduling = listOf(
+            "scheduling.k8s.io/workload-name",
+            "scheduling.k8s.io/group-template-name",
+            "scheduling.k8s.io/parent-compositepodgroup",
+        )
+        assertTrue(Rollouts.ROLLBACK_SKIPPED_ANNOTATIONS.containsAll(scheduling))
+        fun annotated(json: String, values: Map<String, String>) = obj(
+            json.replace(
+                """"annotations":{""",
+                """"annotations":{""" + values.entries.joinToString("") { (key, value) -> """"$key":"$value",""" },
+            ),
+        )
+        val deploymentJson = deployment.raw.toString()
+        val replicaSetJson = replicaSet("api-h2", 2, "api:2").raw.toString()
+        val current = annotated(deploymentJson, scheduling.take(2).associateWith { "now-${it.substringAfter('/')}" })
+        val old = annotated(replicaSetJson, scheduling.associateWith { "old-${it.substringAfter('/')}" })
+        val body = checkNotNull(Rollouts.undoBody("uid-api", current, 2, old))
+        val annotations = Json.parseToJsonElement(body).jsonArray[2].jsonObject.getValue("value").jsonObject
+        assertEquals("now-workload-name", annotations["scheduling.k8s.io/workload-name"]?.jsonPrimitive?.content)
+        assertEquals("now-group-template-name", annotations["scheduling.k8s.io/group-template-name"]?.jsonPrimitive?.content)
+        assertFalse("scheduling.k8s.io/parent-compositepodgroup" in annotations, "a key the Deployment lacks stays out")
+        assertEquals("3", annotations[Rollouts.REVISION]?.jsonPrimitive?.content)
+        assertEquals("to api:2", annotations[Rollouts.CHANGE_CAUSE]?.jsonPrimitive?.content)
+    }
+
     /** As `kubectl rollout restart` and `undo` (M4-2 review L1, L2): a paused rollout is resumed first. */
     @Test
     fun aRestartOrAnUndoOfAPausedDeploymentSendsNothing() = runTest(timeout = 10.seconds) {

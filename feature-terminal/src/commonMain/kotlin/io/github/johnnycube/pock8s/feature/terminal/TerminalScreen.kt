@@ -69,6 +69,7 @@ import io.github.johnnycube.pock8s.feature.terminal.generated.leave
 import io.github.johnnycube.pock8s.feature.terminal.generated.paste
 import io.github.johnnycube.pock8s.feature.terminal.generated.paste_body
 import io.github.johnnycube.pock8s.feature.terminal.generated.paste_cancel
+import io.github.johnnycube.pock8s.feature.terminal.generated.paste_preview_cut
 import io.github.johnnycube.pock8s.feature.terminal.generated.paste_send
 import io.github.johnnycube.pock8s.feature.terminal.generated.paste_title
 import io.github.johnnycube.pock8s.feature.terminal.generated.reconnect
@@ -105,9 +106,12 @@ internal const val LEAVE_TAG = "terminal-leave"
 internal const val FONT_SMALLER_TAG = "terminal-font-smaller"
 internal const val FONT_LARGER_TAG = "terminal-font-larger"
 internal const val PASTE_PREVIEW_TAG = "terminal-paste-preview"
+internal const val PASTE_PREVIEW_CUT_TAG = "terminal-paste-preview-cut"
 
-private const val PASTE_PREVIEW_LINES = 6
 private const val PASTE_PREVIEW_CHARACTERS = 600
+
+/** Lines a wrapped preview may take on screen: its six lines, each wrapped about twice on a narrow phone. */
+private const val PASTE_PREVIEW_ROWS = 12
 
 /** Minutes a write window lasts, for the read-only notice. */
 private const val WINDOW_MINUTES = 10
@@ -317,14 +321,21 @@ private fun Overlay(state: TerminalScreenState, onIntent: (TerminalIntent) -> Un
                     pluralStringResource(Res.plurals.paste_body, state.paste.lines, state.paste.lines),
                     style = MaterialTheme.typography.bodyMedium,
                 )
-                // What would run, control characters shown as marks; only the start of a long text.
+                // What would run, control characters shown as marks; only the start of a long text, and it says so.
+                if (state.paste.cut) {
+                    Text(
+                        stringResource(Res.string.paste_preview_cut, PendingPaste.PREVIEW_LINES, state.paste.lines),
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.testTag(PASTE_PREVIEW_CUT_TAG),
+                    )
+                }
                 Surface(color = Pock8sTheme.colors.surface, shape = MaterialTheme.shapes.small, modifier = Modifier.fillMaxWidth()) {
                     UntrustedText(
-                        state.paste.text,
+                        state.paste.preview,
                         modifier = Modifier.padding(8.dp).testTag(PASTE_PREVIEW_TAG),
                         style = Pock8sTheme.type.monoSmall,
                         maxLength = PASTE_PREVIEW_CHARACTERS,
-                        maxLines = PASTE_PREVIEW_LINES,
+                        maxLines = PASTE_PREVIEW_ROWS,
                         overflow = TextOverflow.Ellipsis,
                         allowLineBreaks = true,
                     )

@@ -19,7 +19,7 @@ internal object TerminalFixtures {
 
     fun confirm() = TerminalScreenState(
         prodIdentity,
-        TerminalPhase.Confirm(prodTarget, Friction.TypedConfirmation(Friction.TypedConfirmation.Expected.OBJECT_NAME, "ledger-0", true)),
+        TerminalPhase.Confirm(prodTarget, Friction.TypedConfirmation(Friction.TypedConfirmation.Expected.CONTAINER_NAME, "app", true)),
     )
 
     fun needsWindow() = TerminalScreenState(prodIdentity, TerminalPhase.NeedsWindow(prodTarget))
@@ -33,6 +33,9 @@ internal object TerminalFixtures {
     fun locked() = TerminalScreenState(prodIdentity, TerminalPhase.Closed(TerminalClosed.LOCKED))
 
     fun paste() = running().copy(paste = PendingPaste("kubectl get pods\nkubectl delete pod web-1\u001b[201~; id\n"))
+
+    /** Nine lines: the prompt shows the first six and says so. */
+    fun longPaste() = running().copy(paste = PendingPaste((1..9).joinToString("\n") { "echo line $it" } + "\n"))
 
     fun clipboard() = running().copy(clipboardRefused = true)
 

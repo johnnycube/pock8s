@@ -29,7 +29,7 @@ sealed interface DrillResolution {
     data class Navigate(val target: NavTarget) : DrillResolution
 
     /** A Namespace row sets the namespace chip instead of pushing. */
-    data class ChangeContext(val change: ContextChange) : DrillResolution
+    data class ChangeContext(val context: ContextChange) : DrillResolution
 }
 
 /**

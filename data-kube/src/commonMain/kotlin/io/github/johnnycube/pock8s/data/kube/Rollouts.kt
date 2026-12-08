@@ -71,7 +71,11 @@ internal object Rollouts {
         }.toString()
     }
 
-    /** kubectl's `annotationsToSkip` of `rollout undo`: the Deployment's own bookkeeping, never copied from a ReplicaSet. */
+    /**
+     * kubectl's `annotationsToSkip` of `rollout undo`: the Deployment's own bookkeeping, never copied from a ReplicaSet. The
+     * last three are kubectl master's newer keys of workload-aware scheduling (M4-2 review N3): the workload and pod
+     * group a Deployment belongs to are its own, and an old ReplicaSet's values would move it to another.
+     */
     val ROLLBACK_SKIPPED_ANNOTATIONS = setOf(
         "kubectl.kubernetes.io/last-applied-configuration",
         REVISION,
@@ -79,6 +83,9 @@ internal object Rollouts {
         "deployment.kubernetes.io/desired-replicas",
         "deployment.kubernetes.io/max-replicas",
         "deprecated.deployment.rollback.to",
+        "scheduling.k8s.io/workload-name",
+        "scheduling.k8s.io/group-template-name",
+        "scheduling.k8s.io/parent-compositepodgroup",
     )
 
     private fun op(op: String, path: String, value: JsonElement) = buildJsonObject {

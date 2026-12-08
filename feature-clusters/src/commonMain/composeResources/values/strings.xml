@@ -250,7 +250,7 @@
     <string name="settings_environment">Environment</string>
     <string name="settings_environment_hint">Moving to a less protected environment asks for your fingerprint or device PIN.</string>
     <string name="settings_exec_counts">Exec and port-forward count as writes</string>
-    <string name="settings_exec_counts_hint">On a cluster behind a write window, which today is every cluster, they then need an open window. Turning this off asks for your fingerprint or device PIN.</string>
+    <string name="settings_exec_counts_hint">On a cluster behind a write window, which today is every cluster, they then need an open window. Turning this off asks for your fingerprint or device PIN. It does not apply to a production cluster: there they always count as writes.</string>
     <string name="settings_server">Server</string>
     <string name="settings_tls">TLS</string>
     <string name="settings_server_name">TLS server name</string>

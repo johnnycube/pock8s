@@ -212,18 +212,44 @@ class WriteConfirmationTest {
         assertEquals(listOf<Confirmation>(Confirmation.Typed("web-1")), confirmed)
     }
 
-    /** The guard refuses a blank name; should one reach the sheet anyway, an empty field must not confirm it. */
+    /** The guard refuses a blank name or container; should one reach the sheet anyway, an empty field must not confirm it. */
     @Test
     fun aBlankNameIsNeverConfirmedByAnEmptyField() {
-        for (blank in listOf("", " ")) {
-            test(Friction.TypedConfirmation(Friction.TypedConfirmation.Expected.OBJECT_NAME, blank, false)) {
-                actionButton().assertIsNotEnabled()
-                onNode(hasSetTextAction()).performTextReplacement(blank)
-                actionButton().assertIsNotEnabled()
+        for (expected in listOf(Friction.TypedConfirmation.Expected.OBJECT_NAME, Friction.TypedConfirmation.Expected.CONTAINER_NAME)) {
+            for (blank in listOf("", " ")) {
+                test(Friction.TypedConfirmation(expected, blank, false)) {
+                    actionButton().assertIsNotEnabled()
+                    onNode(hasSetTextAction()).performTextReplacement(blank)
+                    actionButton().assertIsNotEnabled()
+                }
             }
         }
         assertEquals(emptyList(), confirmed)
     }
+
+    /**
+     * A shell on production asks for its container: the prompt says so, the name comes from the
+     * cluster and is drawn as untrusted text, and only the container's exact name confirms, not the pod's.
+     */
+    @Test
+    fun aShellIsConfirmedByItsContainersName() = test(container("api")) {
+        onNodeWithText("Type the name of the container to confirm:").assertExists()
+        val field = onNode(hasSetTextAction())
+        field.performTextInput("web-1")
+        actionButton().assertIsNotEnabled()
+        field.performTextReplacement("ap")
+        actionButton().assertIsNotEnabled()
+        field.performTextReplacement("api")
+        actionButton().assertIsEnabled().performClick()
+        assertEquals(listOf<Confirmation>(Confirmation.Typed("api")), confirmed)
+    }
+
+    @Test
+    fun aContainerNameWithHiddenCharactersShowsThemAsCodePoints() =
+        test(container("ap\u202Ei")) {
+            onAllNodes(hasText("ap‹U+202E›i"), useUnmergedTree = true).assertCountEquals(1)
+            onAllNodes(hasText("\u202E", substring = true), useUnmergedTree = true).assertCountEquals(0)
+        }
 
     /**
      * The outcome may carry a name of the cluster. A right-to-left override or an invisible character in it shows as its
@@ -246,6 +272,8 @@ class WriteConfirmationTest {
         onNode(hasText(TRICKY_SHOWN) and hasClickAction()).assertIsEnabled()
         onAllNodes(hasText("\u202E", substring = true), useUnmergedTree = true).assertCountEquals(0)
     }
+
+    private fun container(name: String) = Friction.TypedConfirmation(Friction.TypedConfirmation.Expected.CONTAINER_NAME, name, true)
 
     private fun DesktopComposeUiTest.actionButton() = onNode(hasText("Delete pod") and hasClickAction())
 

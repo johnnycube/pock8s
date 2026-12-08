@@ -162,8 +162,9 @@ object RiskClassifier {
     /**
      * [production] matters for a scale, which can take a production service down: to zero, or to a count the request does
      * not name, which then asks for the typed name as a wide delete does (M4-2 review L3), and for an exec, which is the
-     * highest tier there. [execCountsAsWrite] is the cluster's choice for exec and port-forward (spec, "Production guard rails"):
-     * when the user turned it off, they are reads there, without window and confirmation.
+     * highest tier there. [execCountsAsWrite] is whether exec and port-forward are writes on the cluster (spec, "Production
+     * guard rails"): when not, they are reads there, without window and confirmation. The guard passes
+     * `ClusterProfile.execIsAWrite`, which is always true on a production cluster.
      */
     fun classify(request: ActionRequest, production: Boolean, execCountsAsWrite: Boolean = true): RiskTier =
         maxOf(baseTier(request, production, execCountsAsWrite), request.minimumTier)
@@ -178,9 +179,9 @@ object RiskClassifier {
         }
 
         // A shell can change anything the container can reach, a mounted volume or the cluster through its service
-        // account, and nothing tells what it did. On production, or behind a write window, it is the highest tier: the
-        // pod's name typed (M5-3; the spec names no tier, so the most careful one until the owner decides). Elsewhere it
-        // opens at once, like a reversible write.
+        // account, and nothing tells what it did. On production, or behind a write window, it is the highest tier, typed:
+        // the guard asks for the container's name. Elsewhere it opens at
+        // once, like a reversible write.
         ActionVerb.EXEC -> when {
             !execCountsAsWrite -> RiskTier.T0_READ
             production || request.isBulk -> RiskTier.T3_DESTRUCTIVE_WIDE

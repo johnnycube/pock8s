@@ -67,7 +67,7 @@ sealed interface PaletteResolution {
      * [labels], which Back drops first as it drops a tapped label.
      */
     data class ChangeContext(
-        val change: ContextChange,
+        val context: ContextChange,
         val filter: ListFilter.Text? = null,
         val labels: LabelSelector? = null,
     ) : PaletteResolution

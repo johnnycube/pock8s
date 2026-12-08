@@ -215,9 +215,25 @@ class TerminalScreenTest {
         onNodeWithText("The text has 2 lines", substring = true).assertIsDisplayed()
         // The prompt shows what would run, the bell as a visible mark.
         onNodeWithTag(PASTE_PREVIEW_TAG).assert(hasContentDescriptionOrText("echo two‹U+0007›"))
+        // Two lines are shown whole, so nothing says "first … of".
+        onNodeWithTag(PASTE_PREVIEW_CUT_TAG).assertDoesNotExist()
         assertTrue("echo one" !in session.process.input)
         onNodeWithTag(PASTE_SEND_TAG).performClick()
         untilScreen(session.viewModel) { it.contains("\none\n") && it.contains("\ntwo\n") }
+    }
+
+    /** A cut preview says how much of the text it shows. */
+    @Test
+    fun aLongPasteSaysItShowsOnlyItsFirstLines() = terminalTest { session ->
+        val text = (1..9).joinToString("\n") { "echo line$it" } + "\n"
+        runOnUiThread { session.viewModel.onIntent(TerminalIntent.Paste(text)) }
+        onNodeWithText("The text has 9 lines", substring = true).assertIsDisplayed()
+        onNodeWithTag(PASTE_PREVIEW_CUT_TAG).assert(hasContentDescriptionOrText("First 6 of 9 lines")).assertIsDisplayed()
+        onNodeWithTag(PASTE_PREVIEW_TAG).assert(hasContentDescriptionOrText("echo line6"))
+        onNodeWithTag(PASTE_PREVIEW_TAG).assert(!hasContentDescriptionOrText("echo line7"))
+        onNodeWithTag(PASTE_SEND_TAG).performClick()
+        // The whole text goes out, not the preview.
+        untilScreen(session.viewModel) { it.contains("\nline9\n") }
     }
 
     @Test
