@@ -1,6 +1,8 @@
 package io.github.johnnycube.pock8s.data.kube
 
+import io.github.johnnycube.kubekmp.auth.http.AppLinkRedirects
 import io.github.johnnycube.kubekmp.auth.http.RedirectReceiverFactory
+import io.github.johnnycube.pock8s.domain.model.RedirectStyle
 import io.github.johnnycube.pock8s.domain.port.ClusterRepository
 import io.github.johnnycube.pock8s.domain.port.ClusterSessionFactory
 import io.github.johnnycube.pock8s.domain.port.ConnectionPool
@@ -34,6 +36,8 @@ class KubeGateway internal constructor(
     receivers: RedirectReceiverFactory,
     clock: Clock,
     context: CoroutineContext,
+    /** The app link redirect of the process. Its callbacks arrive through [receiveLoginRedirect]. */
+    appLinks: AppLinkRedirects = AppLinkRedirects(RedirectStyle.APP_LINK_URI, OidcRuntime.LOGIN_TIMEOUT),
     /** Monotonic time for the permission cache of every session. */
     timeSource: TimeSource.WithComparableMarks = TimeSource.Monotonic,
 ) {
@@ -47,6 +51,7 @@ class KubeGateway internal constructor(
         ports.clusters,
         ports.browser,
         receivers,
+        appLinks,
         clock,
         scope,
         timeSource,
@@ -60,6 +65,15 @@ class KubeGateway internal constructor(
     val kubeconfigReader: KubeconfigReader = KubeKubeconfigReader(context)
 
     val oidcLogin: OidcLogin = oidc.login
+
+    /**
+     * Hands a URL that opened the app's login link activity to the logins waiting for the app link redirect
+     * ([RedirectStyle.APP_LINK_URI]). The URL is untrusted, as any app can send it: one at another address, without a
+     * waiting login, or without exactly the one state of a waiting login, however malformed, neither completes nor ends
+     * a login, and it never throws. Returns true only when a waiting login took the URL as its answer; only then may the
+     * app come to the front, which closes the browser tab the user may still be signing in with.
+     */
+    fun receiveLoginRedirect(callbackUri: String): Boolean = oidc.receiveAppLink(callbackUri)
 
     /** Every pooled connection of the process, closed by the app lock (`LockApp`) after the sessions. */
     val connectionPool: ConnectionPool = ConnectionPool { engines.closeAll() }

@@ -119,6 +119,8 @@ data class ClusterConfig(
     val addedAt: Instant,
     /** Pinned clusters sort first and refresh on Home. */
     val pinned: Boolean = false,
+    /** The redirect of an OIDC login started from this cluster. Only OIDC clusters use it; the app link is opt-in. */
+    val loginRedirect: RedirectStyle = RedirectStyle.LOOPBACK,
 ) {
     val id: ClusterId get() = profile.id
     val name: String get() = profile.name

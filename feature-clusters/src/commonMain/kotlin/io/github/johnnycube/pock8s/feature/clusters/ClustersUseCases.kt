@@ -3,6 +3,7 @@ package io.github.johnnycube.pock8s.feature.clusters
 import io.github.johnnycube.pock8s.domain.usecase.cluster.AcceptCaChange
 import io.github.johnnycube.pock8s.domain.usecase.cluster.AddCluster
 import io.github.johnnycube.pock8s.domain.usecase.cluster.ChangeClusterSafety
+import io.github.johnnycube.pock8s.domain.usecase.cluster.ChangeLoginRedirect
 import io.github.johnnycube.pock8s.domain.usecase.cluster.GrantServerConsent
 import io.github.johnnycube.pock8s.domain.usecase.cluster.ImportKubeconfig
 import io.github.johnnycube.pock8s.domain.usecase.cluster.LoginIdentity
@@ -39,4 +40,5 @@ class ClustersUseCases(
     val removeCluster: RemoveCluster,
     val observeVaultState: ObserveVaultState,
     val requestLocalNetworkAccess: RequestLocalNetworkAccess,
+    val changeLoginRedirect: ChangeLoginRedirect,
 )

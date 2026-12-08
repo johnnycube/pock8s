@@ -76,6 +76,8 @@ Production clusters always verify TLS. Both homelab choices are refused for them
 ## Cluster settings
 
 In a cluster's settings you can rename it, change its code and environment, check the server again, open its login,
-and remove it. Moving a cluster to a less protected environment asks for your fingerprint or device PIN.
+and remove it. Moving a cluster to a less protected environment asks for your fingerprint or device PIN. A cluster
+with an OIDC login can also [sign in through the pock8s link](../sign-in/#sign-in-through-the-pock8s-link) instead of
+the loopback address.
 Removing a cluster deletes it, its credentials in the vault and its history from this device. Nothing changes on the
 cluster itself.

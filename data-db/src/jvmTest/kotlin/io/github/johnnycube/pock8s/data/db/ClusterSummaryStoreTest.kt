@@ -104,7 +104,7 @@ class ClusterSummaryStoreTest {
             val driver = JdbcSqliteDriver("jdbc:sqlite:$file", Properties().apply { setProperty("foreign_keys", "true") })
             driver.use {
                 val old = Pock8sDatabase(driver)
-                SqlClusterRepository(old, EmptyCoroutineContext).save(lab)
+                TestDatabase.insertReleasedCluster(driver)
 
                 Pock8sDatabase.Schema.migrate(driver, 1, Pock8sDatabase.Schema.version)
 

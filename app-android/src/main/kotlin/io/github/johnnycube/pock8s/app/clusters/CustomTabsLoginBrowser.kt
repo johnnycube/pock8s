@@ -17,7 +17,8 @@ import kotlinx.coroutines.withContext
 
 /**
  * Opens the OIDC authorization page in a Custom Tab: the user's own browser with its cookies and password manager, never
- * a WebView, so the app never sees the password. The redirect comes back to the gateway's loopback listener.
+ * a WebView, so the app never sees the password. The redirect comes back to the gateway's loopback listener, or, for a
+ * cluster that opted in, through the app link to [LoginLinkActivity].
  *
  * Only `https` pages open, plus `http` on a loopback host for a provider on the same device. Sharing is off and the
  * address bar stays visible, so the user can check the provider's host. The URL carries the login's state and PKCE

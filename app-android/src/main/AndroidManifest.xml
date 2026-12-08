@@ -32,8 +32,8 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Pock8s">
 
-        <!-- The launcher activity is the only exported component; verifyReleaseManifest enforces the
-             allow-list. An empty task affinity keeps other apps from placing it in their task. -->
+        <!-- The launcher activity and the login link activity are the only exported components; verifyReleaseManifest
+             enforces the allow-list. An empty task affinity keeps other apps from placing them in their task. -->
         <activity
             android:name=".app.MainActivity"
             android:exported="true"
@@ -42,6 +42,29 @@
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- The app link of the OIDC login, opt-in per cluster (spec, "OIDC session rules", rule 2). autoVerify: Android
+             opens the link in the app only after it checked https://pock8s.johanneskueber.com/.well-known/assetlinks.json,
+             which names this package and its signing certificate; until then the browser shows the URL as a page. The
+             filter takes exactly this scheme, host and path. Any app can still start the activity with any URL, so it
+             hands the URL to the gateway, which checks it against the waiting login's state, and shows nothing. -->
+        <activity
+            android:name=".app.clusters.LoginLinkActivity"
+            android:exported="true"
+            android:taskAffinity=""
+            android:noHistory="true"
+            android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:scheme="https"
+                    android:host="pock8s.johanneskueber.com"
+                    android:path="/oidc/callback" />
             </intent-filter>
         </activity>
 

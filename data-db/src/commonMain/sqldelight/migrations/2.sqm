@@ -1,0 +1,3 @@
+-- 0.2: where an OIDC login started from a cluster redirects (Cluster.sq). Every existing cluster keeps the loopback
+-- redirect that 0.1 always used; the app link is opt-in per cluster. Changes no existing value.
+ALTER TABLE cluster ADD COLUMN login_redirect TEXT NOT NULL DEFAULT 'LOOPBACK' CHECK ("login_redirect" IN ('LOOPBACK', 'APP_LINK'));

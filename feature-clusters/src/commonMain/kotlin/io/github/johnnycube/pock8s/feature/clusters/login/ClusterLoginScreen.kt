@@ -15,6 +15,7 @@ import io.github.johnnycube.pock8s.domain.model.ClusterIdentity
 import io.github.johnnycube.pock8s.domain.model.IdentitySession
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.LoginStage
+import io.github.johnnycube.pock8s.domain.model.RedirectStyle
 import io.github.johnnycube.pock8s.domain.status.HealthState
 import io.github.johnnycube.pock8s.feature.clusters.common.ClusterPage
 import io.github.johnnycube.pock8s.feature.clusters.common.Columns
@@ -43,6 +44,7 @@ import io.github.johnnycube.pock8s.feature.clusters.resources.login_server
 import io.github.johnnycube.pock8s.feature.clusters.resources.login_stage_exchange_refused
 import io.github.johnnycube.pock8s.feature.clusters.resources.login_stage_exchange_unreachable
 import io.github.johnnycube.pock8s.feature.clusters.resources.login_stage_listener
+import io.github.johnnycube.pock8s.feature.clusters.resources.login_stage_no_app_link
 import io.github.johnnycube.pock8s.feature.clusters.resources.login_stage_no_redirect
 import io.github.johnnycube.pock8s.feature.clusters.resources.login_stage_not_returned
 import io.github.johnnycube.pock8s.feature.clusters.resources.login_stage_provider
@@ -58,6 +60,7 @@ import io.github.johnnycube.pock8s.feature.clusters.resources.login_status_rejec
 import io.github.johnnycube.pock8s.feature.clusters.resources.login_status_required
 import io.github.johnnycube.pock8s.feature.clusters.resources.login_title
 import io.github.johnnycube.pock8s.feature.clusters.resources.login_waiting
+import io.github.johnnycube.pock8s.feature.clusters.resources.login_waiting_app_link
 import io.github.johnnycube.pock8s.ui.environment.EnvironmentTag
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
@@ -169,7 +172,9 @@ private fun LoginActions(state: ClusterLoginState, onIntent: (ClusterLoginIntent
         when (state.phase) {
             LoginPhase.Waiting -> {
                 // The page's activity bar shows the wait; the text says what to do meanwhile.
-                Text(stringResource(Res.string.login_waiting), style = MaterialTheme.typography.bodyLarge)
+                val appLink = state.identity?.redirect == RedirectStyle.APP_LINK
+                val waiting = if (appLink) Res.string.login_waiting_app_link else Res.string.login_waiting
+                Text(stringResource(waiting), style = MaterialTheme.typography.bodyLarge)
                 OutlinedButton(
                     onClick = { onIntent(ClusterLoginIntent.CancelLogin) },
                     modifier = Modifier.heightIn(min = Dimensions.MinTouchTarget).testTag(LoginTags.CANCEL),
@@ -224,6 +229,7 @@ internal fun StatusLine(status: IdentityStatus) {
                         stringResource(Res.string.login_status_failed) + ". " + loginStageText(failure),
                         style = MaterialTheme.typography.bodyLarge,
                         maxLines = Int.MAX_VALUE,
+                        maxLength = STAGE_TEXT_MAX_LENGTH,
                         breakAtSpacesOnly = true,
                     )
                 } else {
@@ -248,6 +254,7 @@ internal fun ReloginFailedLine(failure: KubeFailure) {
                 stringResource(Res.string.login_relogin_failed, reason),
                 style = MaterialTheme.typography.bodyLarge,
                 maxLines = Int.MAX_VALUE,
+                maxLength = STAGE_TEXT_MAX_LENGTH,
                 breakAtSpacesOnly = true,
             )
         }
@@ -264,6 +271,12 @@ internal fun LostUnderSessionLine() {
     }
 }
 
+/**
+ * Room for the app's own stage texts, the longest with what to do next; the only provider text in them is the OAuth error
+ * code, which the library already cuts to 64 characters.
+ */
+private const val STAGE_TEXT_MAX_LENGTH = 600
+
 /** Where the login stopped and what the user does next. */
 @Composable
 internal fun loginStageText(failure: KubeFailure.LoginFailed): String {
@@ -272,6 +285,7 @@ internal fun loginStageText(failure: KubeFailure.LoginFailed): String {
         LoginStage.PROVIDER -> stringResource(Res.string.login_stage_provider)
         LoginStage.LISTENER -> stringResource(Res.string.login_stage_listener)
         LoginStage.NO_REDIRECT -> stringResource(Res.string.login_stage_no_redirect)
+        LoginStage.NO_APP_LINK -> stringResource(Res.string.login_stage_no_app_link)
         LoginStage.REDIRECT_REJECTED -> stringResource(Res.string.login_stage_redirect_rejected)
         LoginStage.PROVIDER_REFUSED -> stringResource(Res.string.login_stage_provider_refused, error)
         LoginStage.NOT_RETURNED -> stringResource(Res.string.login_stage_not_returned)

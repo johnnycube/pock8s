@@ -1,5 +1,6 @@
 package io.github.johnnycube.pock8s.data.kube
 
+import io.github.johnnycube.kubekmp.auth.http.AppLinkRedirects
 import io.github.johnnycube.kubekmp.auth.http.KtorOidcClient
 import io.github.johnnycube.kubekmp.auth.http.LoginResult
 import io.github.johnnycube.kubekmp.auth.http.OidcClientSettings
@@ -32,6 +33,7 @@ import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.LoginStage
 import io.github.johnnycube.pock8s.domain.model.OidcIdentity
 import io.github.johnnycube.pock8s.domain.model.Outcome
+import io.github.johnnycube.pock8s.domain.model.RedirectStyle
 import io.github.johnnycube.pock8s.domain.model.ServerBinding
 import io.github.johnnycube.pock8s.domain.model.ServerOrigin
 import io.github.johnnycube.pock8s.domain.model.ServerScheme
@@ -284,8 +286,9 @@ internal class RecordingCredentialSource(
  * Everything OIDC in the gateway: one HTTP client and one session registry per process (the library's rule), the
  * login flow, the domain's [OidcLogin] port and the credential sources of clusters that use an identity.
  *
- * Redirects use the loopback receiver kubelogin uses (`http://localhost:8000`, then `:18000`), the owner's decision
- * for v0.1.0, whatever [OidcIdentity.redirect] says; app links come later.
+ * Each login redirects as the cluster it starts from says (spec, "OIDC session rules", rule 2): to the loopback receiver
+ * kubelogin uses (`http://localhost:8000`, then `:18000`), the default, or to the app link [appLinks], whose callbacks
+ * the app's link activity hands in through [KubeGateway.receiveLoginRedirect].
  */
 internal class OidcRuntime(
     engines: io.github.johnnycube.kubekmp.client.KubeEngines,
@@ -295,6 +298,7 @@ internal class OidcRuntime(
     private val clusters: ClusterRepository,
     private val browser: LoginBrowser,
     private val receivers: RedirectReceiverFactory,
+    private val appLinks: AppLinkRedirects,
     clock: Clock,
     scope: CoroutineScope,
     /** Monotonic time for the login's five minutes. */
@@ -314,7 +318,7 @@ internal class OidcRuntime(
             .mapNotNull { state -> if (state == VaultState.Locked) null else sessionOf(identity) }
             .distinctUntilChanged()
 
-        override suspend fun login(identity: OidcIdentity): Outcome<Unit> = this@OidcRuntime.login(identity)
+        override suspend fun login(identity: OidcIdentity, redirect: RedirectStyle): Outcome<Unit> = this@OidcRuntime.login(identity, redirect)
 
         override suspend fun logout(identity: IdentityId): Outcome<Unit> = this@OidcRuntime.logout(identity)
     }
@@ -341,13 +345,16 @@ internal class OidcRuntime(
         return KubeFailure.ConsentRequired(id, config.endpoint.origin, others)
     }
 
-    private suspend fun login(identity: OidcIdentity): Outcome<Unit> {
+    private suspend fun login(identity: OidcIdentity, redirect: RedirectStyle): Outcome<Unit> {
         val library = registered(identity) ?: return Outcome.Failure(KubeFailure.Unexpected("The identity's settings are not valid"))
         val started = timeSource.markNow()
         return try {
             val result = flow.login(
                 library,
-                receivers,
+                when (redirect) {
+                    RedirectStyle.LOOPBACK -> receivers
+                    RedirectStyle.APP_LINK -> appLinks
+                },
                 openBrowser = { url ->
                     when (val opened = browser.open(url)) {
                         is Outcome.Success -> Unit
@@ -369,9 +376,16 @@ internal class OidcRuntime(
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (error: Exception) {
-            Outcome.Failure(loginFailure(error))
+            Outcome.Failure(loginFailure(error, redirect))
         }
     }
+
+    /**
+     * Hands a URL the app was opened with to the logins waiting for the app link. Untrusted: [AppLinkRedirects.deliver]
+     * passes only URLs at exactly the redirect URI, each login checks its one state before anything else, and true
+     * means a login took the URL as its answer.
+     */
+    fun receiveAppLink(callbackUri: String): Boolean = appLinks.deliver(callbackUri)
 
     /**
      * Holds the code until it can be exchanged and stored: the user is back in the app or has not left it yet, as
@@ -450,9 +464,10 @@ internal class OidcRuntime(
         }
 
         /** The stage a thrown login failure stopped at. Discovery runs before the browser opens, the exchange after it. */
-        fun loginFailure(error: Exception): KubeFailure = when (error) {
+        fun loginFailure(error: Exception, redirect: RedirectStyle = RedirectStyle.LOOPBACK): KubeFailure = when (error) {
             is KubeFailureException -> error.failure
-            is RedirectTimeoutException -> KubeFailure.LoginFailed(LoginStage.NO_REDIRECT)
+            is RedirectTimeoutException ->
+                KubeFailure.LoginFailed(if (redirect == RedirectStyle.APP_LINK) LoginStage.NO_APP_LINK else LoginStage.NO_REDIRECT)
             is RedirectPortUnavailableException -> KubeFailure.LoginFailed(LoginStage.LISTENER)
             is OidcHttpException -> when {
                 error.operation == OidcOperation.DISCOVERY -> KubeFailure.LoginFailed(LoginStage.PROVIDER)

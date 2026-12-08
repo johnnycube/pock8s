@@ -156,13 +156,16 @@ the same nine domains. `PlatformConfigTest` checks both files.
   invocation (checked with `dexdump`). Ktor logging is never installed in release builds.
 - A release build type with `isDebuggable` or `isJniDebuggable` fails configuration (`androidComponents.finalizeDsl`).
 - `verifyReleaseManifest` (task class in `build-logic`, run by `check` and `assembleRelease`) reads the merged release
-  manifest and fails if it is debuggable, if a component is exported that is not on the allow-list (today only
-  `MainActivity`; components guarded by `android.permission.DUMP`, such as the androidx profile installer receiver,
+  manifest and fails if it is debuggable, if a component is exported that is not on the allow-list (`MainActivity`
+  and `LoginLinkActivity`; components guarded by `android.permission.DUMP`, such as the androidx profile installer receiver,
   are accepted because only the system holds it), or if an exported activity lacks `android:taskAffinity=""`.
-- The OAuth redirect activity of task M2-4 is the second exported component. When it is added: add its class to
-  `allowedExported` in `app-android/build.gradle.kts`, give it `android:taskAffinity=""`,
-  `android:excludeFromRecents="true"`, an `autoVerify` app link with exact host and path, and follow the "OIDC
-  redirect" requirements of the security review. Nothing for it is in the manifest before then.
+- The OAuth redirect activity of task M2-4, `LoginLinkActivity`, is the second exported component. It is on
+  `allowedExported` in `app-android/build.gradle.kts`, has `android:taskAffinity=""`,
+  `android:excludeFromRecents="true"`, `android:noHistory="true"` and one `autoVerify` filter for exactly
+  `https://pock8s.johanneskueber.com/oidc/callback`, and follows the "OIDC redirect" requirements of the security
+  review: it reads only the data of a `VIEW` intent, logs nothing, and the library ends or completes only a waiting
+  login whose one `state` matches, then checks `iss`. It brings the app to the front only when a login took the URL
+  as its answer, so a forged intent cannot close the Custom Tab. `LoginLinkTest` pins the filter and that behaviour.
 
 ## Module dependency rule (architecture review, finding 14)
 

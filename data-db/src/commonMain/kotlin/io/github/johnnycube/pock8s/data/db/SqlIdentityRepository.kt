@@ -5,7 +5,6 @@ import app.cash.sqldelight.coroutines.mapToList
 import io.github.johnnycube.pock8s.domain.model.IdentityId
 import io.github.johnnycube.pock8s.domain.model.IdentityOrigin
 import io.github.johnnycube.pock8s.domain.model.OidcIdentity
-import io.github.johnnycube.pock8s.domain.model.RedirectStyle
 import io.github.johnnycube.pock8s.domain.port.IdentityRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -32,7 +31,8 @@ class SqlIdentityRepository(
             issuer = identity.issuer,
             client_id = identity.clientId,
             scopes = identity.scopes.joinToString(SCOPE_SEPARATOR),
-            redirect = identity.redirect.name,
+            // The column is unused since the redirect became a cluster setting; its CHECK still wants a value.
+            redirect = UNUSED_REDIRECT,
             origin = identity.origin.name,
             has_client_secret = Codecs.bool(identity.hasClientSecret),
         )
@@ -47,7 +47,6 @@ class SqlIdentityRepository(
         issuer = row.issuer,
         clientId = row.client_id,
         scopes = row.scopes.split(SCOPE_SEPARATOR).filter { it.isNotEmpty() },
-        redirect = Codecs.enumOr(row.redirect, RedirectStyle.APP_LINK),
         // Unknown origin reads as imported tokens, the kind that is never shared with another server.
         origin = Codecs.enumOr(row.origin, IdentityOrigin.IMPORTED_TOKENS),
         hasClientSecret = Codecs.bool(row.has_client_secret),
@@ -55,5 +54,6 @@ class SqlIdentityRepository(
 
     private companion object {
         const val SCOPE_SEPARATOR = " "
+        const val UNUSED_REDIRECT = "LOOPBACK"
     }
 }

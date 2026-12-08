@@ -24,7 +24,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import io.github.johnnycube.pock8s.domain.model.ClusterViolation
+import io.github.johnnycube.pock8s.domain.model.RedirectStyle
 import io.github.johnnycube.pock8s.domain.status.HealthState
+import io.github.johnnycube.pock8s.feature.clusters.add.LabelledCheckbox
 import io.github.johnnycube.pock8s.feature.clusters.common.AuthKind
 import io.github.johnnycube.pock8s.feature.clusters.common.ClusterPage
 import io.github.johnnycube.pock8s.feature.clusters.common.ClusterSummary
@@ -46,6 +48,9 @@ import io.github.johnnycube.pock8s.feature.clusters.resources.Res
 import io.github.johnnycube.pock8s.feature.clusters.resources.cluster_gone
 import io.github.johnnycube.pock8s.feature.clusters.resources.insecure
 import io.github.johnnycube.pock8s.feature.clusters.resources.login_issuer
+import io.github.johnnycube.pock8s.feature.clusters.resources.settings_app_link
+import io.github.johnnycube.pock8s.feature.clusters.resources.settings_app_link_body
+import io.github.johnnycube.pock8s.feature.clusters.resources.settings_app_link_uri
 import io.github.johnnycube.pock8s.feature.clusters.resources.settings_code
 import io.github.johnnycube.pock8s.feature.clusters.resources.settings_credential
 import io.github.johnnycube.pock8s.feature.clusters.resources.settings_environment
@@ -86,6 +91,7 @@ object SettingsTags {
     const val SAVE_NAME = "settings-save-name"
     const val OPEN_TRUST = "settings-open-trust"
     const val OPEN_LOGIN = "settings-open-login"
+    const val APP_LINK = "settings-app-link"
     const val REMOVE = "settings-remove"
     const val CONFIRM_REMOVE = "settings-confirm-remove"
     const val KEEP = "settings-keep"
@@ -192,6 +198,26 @@ private fun IdentitySection(state: ClusterSettingsState, onIntent: (ClusterSetti
             onClick = { onIntent(ClusterSettingsIntent.OpenLogin) },
             modifier = Modifier.heightIn(min = Dimensions.MinTouchTarget).testTag(SettingsTags.OPEN_LOGIN),
         ) { Text(stringResource(Res.string.settings_open_login)) }
+        state.loginRedirect?.let { redirect ->
+            LabelledCheckbox(
+                checked = redirect == RedirectStyle.APP_LINK,
+                onChange = { onIntent(ClusterSettingsIntent.SetAppLink(it)) },
+                text = stringResource(Res.string.settings_app_link),
+                tag = SettingsTags.APP_LINK,
+                enabled = !state.busy,
+            )
+            Text(
+                stringResource(Res.string.settings_app_link_body),
+                style = MaterialTheme.typography.bodySmall,
+                color = Pock8sTheme.colors.textMuted,
+            )
+            // The app's own address, to be copied into the provider's settings: never cut, at any font size.
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(stringResource(Res.string.settings_app_link_uri), style = MaterialTheme.typography.labelMedium,
+                    color = Pock8sTheme.colors.textMuted)
+                Text(RedirectStyle.APP_LINK_URI, style = Pock8sTheme.type.mono)
+            }
+        }
     }
 }
 

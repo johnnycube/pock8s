@@ -96,6 +96,7 @@ import io.github.johnnycube.pock8s.domain.usecase.browse.SwitchToObject
 import io.github.johnnycube.pock8s.domain.usecase.cluster.AcceptCaChange
 import io.github.johnnycube.pock8s.domain.usecase.cluster.AddCluster
 import io.github.johnnycube.pock8s.domain.usecase.cluster.ChangeClusterSafety
+import io.github.johnnycube.pock8s.domain.usecase.cluster.ChangeLoginRedirect
 import io.github.johnnycube.pock8s.domain.usecase.cluster.GrantServerConsent
 import io.github.johnnycube.pock8s.domain.usecase.cluster.ImportKubeconfig
 import io.github.johnnycube.pock8s.domain.usecase.cluster.LoginIdentity
@@ -173,6 +174,9 @@ interface AppGraph {
     val clusterRepository: ClusterRepository
     val navigationStateStore: NavigationStateStore
 
+    /** For the login link activity, which hands the app link's callback URL to the waiting login. */
+    val kubeGateway: KubeGateway
+
     @DependencyGraph.Factory
     fun interface Factory {
         fun create(@Provides application: Application): AppGraph
@@ -246,10 +250,11 @@ interface AppGraph {
         removeCluster: RemoveCluster,
         observeVaultState: ObserveVaultState,
         requestLocalNetworkAccess: RequestLocalNetworkAccess,
+        changeLoginRedirect: ChangeLoginRedirect,
     ): ClustersUseCases = ClustersUseCases(
         observeClusters, previewKubeconfig, importKubeconfig, addCluster, probeServer, pinServerCa, acceptCaChange,
         observeClusterIdentity, grantServerConsent, loginIdentity, renameCluster, changeClusterSafety, reauthenticate,
-        removeCluster, observeVaultState, requestLocalNetworkAccess,
+        removeCluster, observeVaultState, requestLocalNetworkAccess, changeLoginRedirect,
     )
 
     /** Android 17's local network permission; app-scoped so an answer that arrives after a rotation finds its waiter. */

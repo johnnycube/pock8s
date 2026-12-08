@@ -39,6 +39,7 @@ import io.github.johnnycube.pock8s.domain.testing.TestTime
 import io.github.johnnycube.pock8s.domain.usecase.cluster.AcceptCaChange
 import io.github.johnnycube.pock8s.domain.usecase.cluster.AddCluster
 import io.github.johnnycube.pock8s.domain.usecase.cluster.ChangeClusterSafety
+import io.github.johnnycube.pock8s.domain.usecase.cluster.ChangeLoginRedirect
 import io.github.johnnycube.pock8s.domain.usecase.cluster.CheckLocalNetwork
 import io.github.johnnycube.pock8s.domain.usecase.cluster.GrantServerConsent
 import io.github.johnnycube.pock8s.domain.usecase.cluster.ImportKubeconfig
@@ -104,6 +105,7 @@ class ClustersHarness(val oidc: OidcLogin = FakeOidcLogin(), root: Route = Route
         removeCluster = RemoveCluster(clusters, identities, consent, vault, sessions, navigation, oidc, time, log),
         observeVaultState = ObserveVaultState(vault),
         requestLocalNetworkAccess = RequestLocalNetworkAccess(localNetwork, sessions, clusters),
+        changeLoginRedirect = ChangeLoginRedirect(clusters, log, time),
     )
 
     val pickers = FakePickers()

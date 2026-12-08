@@ -13,6 +13,7 @@ import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.LoginStage
 import io.github.johnnycube.pock8s.domain.model.OidcIdentity
 import io.github.johnnycube.pock8s.domain.model.Outcome
+import io.github.johnnycube.pock8s.domain.model.RedirectStyle
 import io.github.johnnycube.pock8s.domain.model.ProbeResult
 import io.github.johnnycube.pock8s.domain.model.SecretValue
 import io.github.johnnycube.pock8s.domain.model.ServerBinding
@@ -263,7 +264,7 @@ class GatewayTlsTest {
 
     @Test
     fun aLoginWhoseProviderCannotBeReachedFailsBeforeTheBrowserOpens() = runBlocking<Unit> {
-        val failure = gateway.oidcLogin.login(identity).failureOrNull()
+        val failure = gateway.oidcLogin.login(identity, RedirectStyle.LOOPBACK).failureOrNull()
         assertEquals(KubeFailure.LoginFailed(LoginStage.PROVIDER), failure)
         assertEquals(emptyList(), browser.opened)
     }

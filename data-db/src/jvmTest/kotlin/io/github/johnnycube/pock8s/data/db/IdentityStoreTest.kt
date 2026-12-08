@@ -5,7 +5,6 @@ import io.github.johnnycube.pock8s.domain.model.CaFingerprint
 import io.github.johnnycube.pock8s.domain.model.IdentityId
 import io.github.johnnycube.pock8s.domain.model.IdentityOrigin
 import io.github.johnnycube.pock8s.domain.model.OidcIdentity
-import io.github.johnnycube.pock8s.domain.model.RedirectStyle
 import io.github.johnnycube.pock8s.domain.model.ServerBinding
 import io.github.johnnycube.pock8s.domain.model.ServerOrigin
 import io.github.johnnycube.pock8s.domain.model.ServerScheme
@@ -29,7 +28,6 @@ class IdentityStoreTest {
         issuer = "https://idp.example.com/realms/lab",
         clientId = "kubernetes",
         scopes = emptyList(),
-        redirect = RedirectStyle.LOOPBACK,
         origin = IdentityOrigin.IMPORTED_TOKENS,
         hasClientSecret = true,
     )

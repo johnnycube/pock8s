@@ -9,6 +9,7 @@ import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.LoginStage
 import io.github.johnnycube.pock8s.domain.model.OidcIdentity
 import io.github.johnnycube.pock8s.domain.model.Outcome
+import io.github.johnnycube.pock8s.domain.model.RedirectStyle
 import io.github.johnnycube.pock8s.domain.port.OidcLogin
 import io.github.johnnycube.pock8s.domain.testing.FakeOidcLogin
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
@@ -83,6 +84,19 @@ class ClusterLoginViewModelTest {
             fake.sessionOf(identity.id).value = IdentitySession.Active(null, account = "ada@example.com")
             assertEquals(IdentityStatus.LoggedIn("ada@example.com", null), viewModel.state.value.status)
             assertEquals(LoginPhase.Idle, viewModel.state.value.phase)
+        }
+    }
+
+    @Test
+    fun `the login takes the redirect the cluster chose and loopback unless the app link is on`() {
+        val fake = FakeOidcLogin()
+        loginTest(fake) { harness, viewModel ->
+            viewModel.onIntent(ClusterLoginIntent.Login)
+            harness.navigator.drill(Route.ClusterLogin(lab.id))
+            harness.useCases.changeLoginRedirect(lab.id, RedirectStyle.APP_LINK)
+            assertEquals(RedirectStyle.APP_LINK, viewModel.state.value.identity?.redirect)
+            viewModel.onIntent(ClusterLoginIntent.Login)
+            assertEquals(listOf(RedirectStyle.LOOPBACK, RedirectStyle.APP_LINK), fake.redirects)
         }
     }
 
@@ -192,7 +206,7 @@ class ClusterLoginViewModelTest {
         val pending = CompletableDeferred<Outcome<Unit>>()
         val fake = FakeOidcLogin()
         val slow = object : OidcLogin by fake {
-            override suspend fun login(identity: OidcIdentity): Outcome<Unit> = pending.await()
+            override suspend fun login(identity: OidcIdentity, redirect: RedirectStyle): Outcome<Unit> = pending.await()
         }
         val harness = ClustersHarness(slow, root = Route.ClusterLogin(lab.id))
         harness.clusters.save(lab)
@@ -233,7 +247,7 @@ class ClusterLoginViewModelTest {
         val pending = CompletableDeferred<Outcome<Unit>>()
         val fake = FakeOidcLogin()
         val slow = object : OidcLogin by fake {
-            override suspend fun login(identity: OidcIdentity): Outcome<Unit> = pending.await()
+            override suspend fun login(identity: OidcIdentity, redirect: RedirectStyle): Outcome<Unit> = pending.await()
         }
         val harness = ClustersHarness(slow, root = Route.ClusterLogin(lab.id))
         harness.clusters.save(lab)
@@ -259,7 +273,7 @@ class ClusterLoginViewModelTest {
         val pending = CompletableDeferred<Outcome<Unit>>()
         val fake = FakeOidcLogin()
         val slow = object : OidcLogin by fake {
-            override suspend fun login(identity: OidcIdentity): Outcome<Unit> = pending.await()
+            override suspend fun login(identity: OidcIdentity, redirect: RedirectStyle): Outcome<Unit> = pending.await()
         }
         val harness = ClustersHarness(slow, root = Route.ClusterLogin(lab.id))
         harness.clusters.save(lab)

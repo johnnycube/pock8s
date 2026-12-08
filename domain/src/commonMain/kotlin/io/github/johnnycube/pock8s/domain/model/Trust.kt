@@ -84,6 +84,8 @@ data class ClusterIdentity(
     val serverAllowed: Boolean,
     /** Other clusters that use the same identity. The consent screen names the number (decision 0001). */
     val otherClusters: Int,
+    /** The cluster's [ClusterConfig.loginRedirect]: where a login started here returns. */
+    val redirect: RedirectStyle = RedirectStyle.LOOPBACK,
 ) {
     val issuerHost: String get() = identity.issuer.substringAfter("://").substringBefore('/')
 }

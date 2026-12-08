@@ -31,8 +31,8 @@ import kotlinx.coroutines.launch
  * Sign-in and server consent for one cluster's OIDC identity (backlog M2-4, UI part; decision 0001, "consent per new
  * server").
  *
- * The login opens the authorization URL in Custom Tabs through the login adapter and waits for the loopback redirect;
- * the user can cancel the wait. Consent names the identity (issuer and account) and the server before any token is sent
+ * The login opens the authorization URL in Custom Tabs through the login adapter and waits for the redirect the cluster
+ * chose, loopback or the app link; the user can cancel the wait. Consent names the identity (issuer and account) and the server before any token is sent
  * to it; the session gate refuses the server until it is granted.
  *
  * Cluster screens open this one when they need a login or a consent. Once the identity is logged in and the server
@@ -111,6 +111,7 @@ class ClusterLoginViewModel(
     private fun startLogin() {
         if (login?.isActive == true) return
         val identity = state.value.identity?.identity?.id ?: return
+        val redirect = state.value.identity?.redirect ?: return
         val overSession = state.value.identity?.session is IdentitySession.Active
         local.update {
             it.copy(phase = LoginPhase.Waiting, lastFailure = null, failedOverSession = overSession, interrupted = false, lost = false)
@@ -118,7 +119,7 @@ class ClusterLoginViewModel(
         savedState[LOGIN_IN_PROGRESS] = true
         login = viewModelScope.launch {
             val outcome = try {
-                useCases.loginIdentity(identity)
+                useCases.loginIdentity(identity, redirect)
             } finally {
                 // Every end in this process clears it: a result, a cancel, the ViewModel cleared. Only process death keeps it.
                 savedState[LOGIN_IN_PROGRESS] = false

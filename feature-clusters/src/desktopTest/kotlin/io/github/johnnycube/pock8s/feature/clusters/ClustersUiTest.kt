@@ -9,6 +9,9 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -17,8 +20,10 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import io.github.johnnycube.pock8s.domain.model.AuthRef
+import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.model.ProbeResult
+import io.github.johnnycube.pock8s.domain.model.RedirectStyle
 import io.github.johnnycube.pock8s.domain.model.TlsMode
 import io.github.johnnycube.pock8s.domain.model.TrustRoots
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
@@ -185,6 +190,37 @@ class ClustersUiTest {
         }
         assertTrue(harness.clusters.clusters.value.isEmpty())
         assertEquals(Route.Clusters, harness.navigator.stack.value.top)
+    }
+
+    @Test
+    fun `the pock8s link is a checkbox that is off until tapped and only for OIDC clusters`() {
+        val harness = ClustersHarness(root = Route.Clusters)
+        val cluster = ClustersSamples.oidcCluster
+        harness.seed(cluster)
+        harness.seed(ClustersSamples.identity)
+        harness.seed(Fixtures.cluster(id = "token", name = "token", code = "TOK"))
+        live(content = { scope -> LiveSettings(remember { harness.settings(scope, cluster.id) }) }) {
+            onNodeWithTag(SettingsTags.APP_LINK).performScrollTo().assertIsOff().performClick()
+            onNodeWithTag(SettingsTags.APP_LINK).assertIsOn()
+            onNodeWithText(RedirectStyle.APP_LINK_URI, substring = true).assertExists()
+        }
+        assertEquals(RedirectStyle.APP_LINK, harness.clusters.clusters.value.getValue(cluster.id).loginRedirect)
+        live(content = { scope -> LiveSettings(remember { harness.settings(scope, ClusterId("token")) }) }) {
+            onNodeWithTag(SettingsTags.NAME).assertExists()
+            onNodeWithTag(SettingsTags.APP_LINK).assertDoesNotExist()
+        }
+    }
+
+    /** On a tablet the login section sits below the server: the address to allow at the provider is reached by scrolling. */
+    @Test
+    fun `the redirect URI of the pock8s link scrolls into view on a wide window`() {
+        val harness = ClustersHarness(root = Route.Clusters)
+        val cluster = ClustersSamples.oidcCluster
+        harness.seed(cluster)
+        harness.seed(ClustersSamples.identity)
+        live(expanded, content = { scope -> LiveSettings(remember { harness.settings(scope, cluster.id) }) }) {
+            onNodeWithText(RedirectStyle.APP_LINK_URI).performScrollTo().assertIsDisplayed()
+        }
     }
 
     @Test

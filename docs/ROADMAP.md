@@ -13,7 +13,7 @@ version. `docs/RELEASING.md` has the steps for the tag and the release.
 | Version | Theme | Backlog rows | What ships | Needs first |
 | --- | --- | --- | --- | --- |
 | 0.1 | Read-only browser | M0 to M3, M5-1 | Released; 0.1.4 is the current release. Import, vault and app lock, OIDC, the shell and the palette, every kind with detail, events and YAML, logs. 0.1.4 also ships most of 0.2: the RBAC states and My Access, Home across clusters without pinned objects, field descriptions and the lock timeout | |
-| 0.2 | Finish the browser | M4-3, M7-1, M3-5 (field descriptions from OpenAPI), M2-4 (app link, opt-in per cluster), M2-2 (configurable lock timeout) | RBAC states: forbidden kinds behind the counter row, forbidden actions disabled with the missing verb, My Access. The cross-cluster home with health and warnings. Field descriptions from OpenAPI in the detail. An app link as OIDC redirect, opt-in per cluster. A lock timeout to choose | kube-kmp: the app link redirect of the OIDC login needs a change in the library, which has the loopback receiver only |
+| 0.2 | Finish the browser | M4-3, M7-1, M3-5 (field descriptions from OpenAPI), M2-4 (app link, opt-in per cluster), M2-2 (configurable lock timeout) | RBAC states: forbidden kinds behind the counter row, forbidden actions disabled with the missing verb, My Access. The cross-cluster home with health and warnings. Field descriptions from OpenAPI in the detail. An app link as OIDC redirect, opt-in per cluster. A lock timeout to choose | kube-kmp: `AppLinkRedirects`, the app link redirect of the OIDC login, built |
 | 0.3 | Write safely | M4-4, M4-1, M4-2, M1-6 | The production profile: read-only by default, the write window, risk tiers. YAML edit with server-side dry run, diff, apply and the conflict view. The standard actions | kube-kmp: server-side apply and dry run (M1-6) |
 | 0.4 | Into the pod | M5-2, M5-3, M5-4 | The exec session, the terminal with its key row, port-forward in a foreground service with a notification | kube-kmp: exec and port-forward over WebSocket. The spikes M0-6 (terminal emulator core) and M0-7 (port-forward) |
 | 0.5 | CRDs with comfort | M6-1, M6-2, M6-3, M6-4 | The descriptor engine in the UI: columns, health, relations and actions, with the generic view as fallback. The packs for Flux, Argo CD, CloudNativePG, cert-manager and Cilium. User descriptors from a file, view-only | |
@@ -28,8 +28,8 @@ Which Kubernetes versions the app can talk to follows the library: see `../kube-
 Decided by the owner on 7 December 2026:
 
 - **OIDC redirect (M2-4).** The loopback redirect stays the default. An app link is opt-in per cluster, at
-  `https://pock8s.johanneskueber.com/oidc/callback`. It needs a change in kube-kmp, which has the loopback receiver
-  only.
+  `https://pock8s.johanneskueber.com/oidc/callback`. Built: kube-kmp's `AppLinkRedirects` takes the callback the app
+  hands in, and the cluster's settings turn it on.
 - **Lock timeout (M2-2).** The choices are immediately, 30 seconds, 60 seconds and 5 minutes. 60 seconds is the
   default. There is no "never".
 - **The repositories become public with 0.2.0,** pock8s together with kube-kmp, after a history audit. The notes

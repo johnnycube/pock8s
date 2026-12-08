@@ -2,6 +2,7 @@ package io.github.johnnycube.pock8s.data.db
 
 import app.cash.sqldelight.db.QueryResult
 import app.cash.sqldelight.db.SqlDriver
+import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import kotlin.coroutines.CoroutineContext
 import kotlin.test.assertFailsWith
 
@@ -40,5 +41,23 @@ class TestDatabase(val context: CoroutineContext) {
 
     fun assertRejected(sql: String) {
         assertFailsWith<Exception>(sql) { exec(sql) }
+    }
+
+    companion object {
+        /**
+         * The row a released app wrote for `Fixtures.cluster(id, auth = ...)`: only the columns of schema 1, so it fits
+         * every older schema the migration tests start from, where today's upsert would name columns they lack.
+         */
+        fun insertReleasedCluster(driver: SqlDriver, id: String = "lab", identity: String? = null) {
+            val auth = if (identity == null) "'TOKEN', 'cluster/$id/token', NULL" else "'OIDC', NULL, '$identity'"
+            driver.execute(
+                null,
+                "INSERT INTO cluster (id, name, code, environment, write_policy, server_scheme, server_host, server_port, " +
+                    "server_base_path, tls_mode, auth_type, vault_ref, identity_id, added_at, pinned) VALUES ('$id', 'homelab', " +
+                    "'LAB', 'LAB', 'WRITE_WINDOW', 'HTTPS', 'lab.example.com', 6443, '', 'VERIFIED', $auth, " +
+                    "${Codecs.nanos(Fixtures.Now)}, 0)",
+                0,
+            )
+        }
     }
 }

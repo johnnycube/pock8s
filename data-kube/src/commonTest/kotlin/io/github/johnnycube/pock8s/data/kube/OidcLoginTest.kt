@@ -11,6 +11,7 @@ import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.LoginStage
 import io.github.johnnycube.pock8s.domain.model.OidcIdentity
 import io.github.johnnycube.pock8s.domain.model.Outcome
+import io.github.johnnycube.pock8s.domain.model.RedirectStyle
 import io.github.johnnycube.pock8s.domain.model.VaultSecret
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterRepository
 import io.github.johnnycube.pock8s.domain.testing.FakeCredentialVault
@@ -33,6 +34,7 @@ import kotlinx.coroutines.test.runTest
 import kotlin.io.encoding.Base64
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.minutes
@@ -65,8 +67,14 @@ class OidcLoginTest {
         "http://localhost:8000?code=the-code&state=${url.parameters["state"]}"
     }
 
-    private fun TestScope.login(receivers: RedirectReceiverFactory = RedirectReceiverFactory { BrowserRedirect() }) =
-        async { gateway(receivers).oidcLogin.login(identity) }
+    /** The loopback receivers the gateway opened. The app link never opens one. */
+    private var loopbackOpened = 0
+
+    private fun TestScope.login(
+        receivers: RedirectReceiverFactory = RedirectReceiverFactory { BrowserRedirect().also { loopbackOpened++ } },
+        redirect: RedirectStyle = RedirectStyle.LOOPBACK,
+        gateway: KubeGateway = gateway(receivers),
+    ) = async { gateway.oidcLogin.login(identity, redirect) }
 
     private fun TestScope.gateway(receivers: RedirectReceiverFactory): KubeGateway {
         val dispatcher = StandardTestDispatcher(testScheduler)
@@ -213,6 +221,10 @@ class OidcLoginTest {
         assertEquals(Outcome.Failure(KubeFailure.LoginFailed(LoginStage.LISTENER)), busy.await())
         val late = login(receivers = { throw RedirectTimeoutException(5.minutes) })
         assertEquals(Outcome.Failure(KubeFailure.LoginFailed(LoginStage.NO_REDIRECT)), late.await())
+        assertEquals(
+            KubeFailure.LoginFailed(LoginStage.NO_APP_LINK),
+            OidcRuntime.loginFailure(RedirectTimeoutException(5.minutes), RedirectStyle.APP_LINK),
+        )
     }
 
     @Test
@@ -228,6 +240,72 @@ class OidcLoginTest {
         browser.comeBack()
         assertEquals(Outcome.Failure(KubeFailure.LoginFailed(LoginStage.EXCHANGE_UNREACHABLE)), login.await())
     }
+
+    @Test
+    fun theAppLinkSendsItsOwnRedirectAndCompletesTheLoginItWasHandedBack() = runTest {
+        val gateway = gateway(RedirectReceiverFactory { BrowserRedirect().also { loopbackOpened++ } })
+        val login = login(redirect = RedirectStyle.APP_LINK, gateway = gateway)
+        runCurrent()
+        val authorization = Url(browser.opened.single())
+        assertEquals(RedirectStyle.APP_LINK_URI, authorization.parameters["redirect_uri"])
+        assertEquals(0, loopbackOpened, "no loopback port is opened for an app link login")
+
+        // Android opens the app through the link: the user is back, and the activity hands the URL in.
+        browser.comeBack()
+        assertTrue(gateway.receiveLoginRedirect(appLink("the-code", authorization.parameters["state"])))
+        assertEquals(Outcome.Success(Unit), login.await())
+        assertEquals(listOf(true), exchanges)
+        assertEquals("alice@example.com", storedTokens()?.account)
+        assertFalse(gateway.receiveLoginRedirect(appLink("the-code", authorization.parameters["state"])), "a replay finds no login")
+    }
+
+    @Test
+    fun aForgedAppLinkLogsNobodyIn() = runTest {
+        val gateway = gateway(RedirectReceiverFactory { BrowserRedirect() })
+        // Without a waiting login a callback is dropped, whatever it says.
+        assertFalse(gateway.receiveLoginRedirect(appLink("attacker-code", "anything")))
+
+        val login = login(redirect = RedirectStyle.APP_LINK, gateway = gateway)
+        runCurrent()
+        browser.comeBack()
+        val state = Url(browser.opened.single()).parameters["state"]
+        // Another app sends the link with a state of its own, or the right state at another address.
+        // False with a login waiting: the link activity must not bring the app forward over the user's browser tab.
+        assertFalse(gateway.receiveLoginRedirect(appLink("attacker-code", "forged")))
+        assertFalse(gateway.receiveLoginRedirect(appLink("attacker-code", null)))
+        // Malformed, or the right state twice: proves nothing, ends nothing (security review of M2-4, finding 1).
+        val link = RedirectStyle.APP_LINK_URI
+        for (query in listOf("a=1&a=2", "x=%ZZ", "code=attacker-code&state=$state&state=$state")) {
+            assertFalse(gateway.receiveLoginRedirect("$link?$query"), query)
+        }
+        assertFalse(gateway.receiveLoginRedirect("https://evil.example/oidc/callback?code=attacker-code&state=$state"))
+        assertFalse(gateway.receiveLoginRedirect("https://pock8s.johanneskueber.com/other?code=attacker-code&state=$state"))
+        assertFalse(gateway.receiveLoginRedirect("http://pock8s.johanneskueber.com/oidc/callback?code=attacker-code&state=$state"))
+        assertFalse(gateway.receiveLoginRedirect("not a url"))
+        runCurrent()
+        assertTrue(login.isActive, "a forged callback neither completes nor ends the login")
+        assertEquals(emptyList(), exchanges)
+
+        advanceTimeBy(5.minutes + 1.seconds)
+        assertEquals(Outcome.Failure(KubeFailure.LoginFailed(LoginStage.NO_APP_LINK)), login.await())
+        assertEquals(emptyList(), exchanges, "no forged code ever reached the provider")
+        assertEquals(null, storedTokens())
+    }
+
+    @Test
+    fun aLoopbackLoginTakesNoAppLink() = runTest {
+        redirect = { url -> "http://localhost:8000?code=the-code&state=${url.parameters["state"]}" }
+        val gateway = gateway(RedirectReceiverFactory { BrowserRedirect() })
+        val login = login(gateway = gateway)
+        runCurrent()
+        assertEquals("http://localhost:8000", Url(browser.opened.single()).parameters["redirect_uri"])
+        assertFalse(gateway.receiveLoginRedirect(appLink("the-code", Url(browser.opened.single()).parameters["state"])))
+        browser.comeBack()
+        assertEquals(Outcome.Success(Unit), login.await())
+    }
+
+    private fun appLink(code: String, state: String?): String =
+        "${RedirectStyle.APP_LINK_URI}?code=$code" + (state?.let { "&state=$it" } ?: "")
 
     private companion object {
         val DISCOVERY = """{"issuer":"$ISSUER","authorization_endpoint":"$ISSUER/auth","token_endpoint":"$ISSUER/token",""" +

@@ -75,10 +75,10 @@ data class ProbeResult(
 )
 
 /**
- * Lifecycle events of the security log, and the app lock's timeout, which belongs to no cluster. Changes of stored
- * cluster settings (environment, policy, server, CA, pin) are not here: they go through `AuthorizeSecuritySettings`,
- * which writes them to `SecurityAuditLog` with before and after.
- * One adapter stores both ports in the same append-only table.
+ * Lifecycle events of the security log, the app lock's timeout, which belongs to no cluster, and a cluster's login
+ * redirect, which needs no re-authentication. Changes of the guarded cluster settings (environment, policy, server,
+ * CA, pin) are not here: they go through `AuthorizeSecuritySettings`, which writes them to `SecurityAuditLog` with
+ * before and after. One adapter stores both ports in the same append-only table.
  */
 enum class SecurityEventKind {
     CLUSTER_IMPORTED,
@@ -90,6 +90,9 @@ enum class SecurityEventKind {
 
     /** The app lock's background timeout changed; the detail holds before and after. */
     LOCK_TIMEOUT_CHANGED,
+
+    /** Where a cluster's OIDC login returns changed (loopback or app link); the detail holds before and after. */
+    LOGIN_REDIRECT_CHANGED,
 }
 
 /** One line of the local append-only security log. [detail] never contains secrets. */

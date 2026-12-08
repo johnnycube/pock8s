@@ -1,8 +1,12 @@
 package io.github.johnnycube.pock8s.feature.clusters
 
 import androidx.lifecycle.SavedStateHandle
+import io.github.johnnycube.pock8s.domain.model.AuthRef
 import io.github.johnnycube.pock8s.domain.model.ClusterViolation
 import io.github.johnnycube.pock8s.domain.model.Environment
+import io.github.johnnycube.pock8s.domain.model.IdentityId
+import io.github.johnnycube.pock8s.domain.model.OidcIdentity
+import io.github.johnnycube.pock8s.domain.model.RedirectStyle
 import io.github.johnnycube.pock8s.domain.model.TlsMode
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.feature.clusters.list.ClusterListIntent
@@ -19,6 +23,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -110,6 +115,39 @@ class ClusterSettingsViewModelTest {
             assertEquals("half", viewModel.state.value.nameDraft)
             assertTrue(viewModel.state.value.confirmRemove)
         }
+    }
+
+    @Test
+    fun `the app link is off by default and turned on and off for this cluster only`() = runTest(UnconfinedTestDispatcher()) {
+        val harness = ClustersHarness(root = Route.Clusters)
+        val identity = OidcIdentity(IdentityId("i1"), "https://login.example.com", "kubernetes", listOf("openid"))
+        val oidc = Fixtures.cluster(auth = AuthRef.Oidc(identity.id))
+        val twin = Fixtures.cluster(id = "twin", name = "twin", code = "TWN", auth = AuthRef.Oidc(identity.id))
+        harness.identities.save(identity)
+        harness.clusters.save(oidc)
+        harness.clusters.save(twin)
+        val viewModel = harness.settings(backgroundScope, oidc.id)
+        backgroundScope.launch { viewModel.state.collect {} }
+        assertEquals(RedirectStyle.LOOPBACK, viewModel.state.value.loginRedirect)
+
+        viewModel.onIntent(ClusterSettingsIntent.SetAppLink(true))
+        assertEquals(RedirectStyle.APP_LINK, viewModel.state.value.loginRedirect)
+        assertEquals(RedirectStyle.APP_LINK, harness.clusters.clusters.value.getValue(oidc.id).loginRedirect)
+        assertEquals(RedirectStyle.LOOPBACK, harness.clusters.clusters.value.getValue(twin.id).loginRedirect)
+        assertEquals(SettingsNotice.Saved, viewModel.state.value.notice)
+        assertTrue(harness.prompt.asked.isEmpty(), "the redirect changes no trust, so no re-authentication")
+        assertTrue(harness.sessions.renewed.isEmpty(), "the session stays; the next login uses the link")
+
+        viewModel.onIntent(ClusterSettingsIntent.SetAppLink(false))
+        assertEquals(RedirectStyle.LOOPBACK, harness.clusters.clusters.value.getValue(oidc.id).loginRedirect)
+    }
+
+    @Test
+    fun `a cluster without OIDC has no login redirect to change`() = settingsTest { harness, viewModel ->
+        assertNull(viewModel.state.value.loginRedirect)
+        viewModel.onIntent(ClusterSettingsIntent.SetAppLink(true))
+        assertEquals(RedirectStyle.LOOPBACK, harness.clusters.clusters.value.getValue(lab.id).loginRedirect)
+        assertNull(viewModel.state.value.notice)
     }
 
     @Test

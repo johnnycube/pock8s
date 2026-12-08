@@ -16,6 +16,7 @@ import io.github.johnnycube.pock8s.domain.model.ListPrefs
 import io.github.johnnycube.pock8s.domain.model.OidcIdentity
 import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.model.ProbeResult
+import io.github.johnnycube.pock8s.domain.model.RedirectStyle
 import io.github.johnnycube.pock8s.domain.model.SecurityEvent
 import io.github.johnnycube.pock8s.domain.model.ServerBinding
 import io.github.johnnycube.pock8s.domain.model.ServerOrigin
@@ -214,6 +215,9 @@ class FakeOidcLogin : OidcLogin {
     private val sessions = mutableMapOf<IdentityId, MutableStateFlow<IdentitySession>>()
     var loginResult: Outcome<Unit> = Outcome.Success(Unit)
     val logins: MutableList<IdentityId> = mutableListOf()
+
+    /** The redirect of each login in [logins], in the same order. */
+    val redirects: MutableList<RedirectStyle> = mutableListOf()
     val logouts: MutableList<IdentityId> = mutableListOf()
 
     fun sessionOf(identity: IdentityId): MutableStateFlow<IdentitySession> =
@@ -221,8 +225,9 @@ class FakeOidcLogin : OidcLogin {
 
     override fun session(identity: IdentityId): Flow<IdentitySession> = sessionOf(identity)
 
-    override suspend fun login(identity: OidcIdentity): Outcome<Unit> {
+    override suspend fun login(identity: OidcIdentity, redirect: RedirectStyle): Outcome<Unit> {
         logins += identity.id
+        redirects += redirect
         if (loginResult is Outcome.Success) sessionOf(identity.id).value = IdentitySession.Active(expiresAt = null)
         return loginResult
     }

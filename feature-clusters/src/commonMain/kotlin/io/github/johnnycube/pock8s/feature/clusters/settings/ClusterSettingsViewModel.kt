@@ -8,6 +8,7 @@ import io.github.johnnycube.pock8s.domain.model.ClusterViolation
 import io.github.johnnycube.pock8s.domain.model.IdentitySession
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.Outcome
+import io.github.johnnycube.pock8s.domain.model.RedirectStyle
 import io.github.johnnycube.pock8s.domain.usecase.cluster.SafetyChange
 import io.github.johnnycube.pock8s.feature.clusters.ClustersUseCases
 import io.github.johnnycube.pock8s.feature.clusters.common.ClusterSummary
@@ -29,7 +30,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /**
- * Settings of one cluster: name and dock code, environment, server and TLS with the pin, the OIDC identity, and removal.
+ * Settings of one cluster: name and dock code, environment, server and TLS with the pin, the OIDC identity with the
+ * redirect of its logins, and removal.
  *
  * The environment changes through `ChangeClusterSafety` with the two-step re-authentication; server and trust are shown
  * here and changed on the trust screen. Removal always asks first, with the cluster's name and environment on the
@@ -75,6 +77,7 @@ class ClusterSettingsViewModel(
                     IdentitySession.LoggedOut, IdentitySession.LoginRequired -> IdentityStatus.LoginRequired
                 }
             },
+            loginRedirect = identity?.redirect,
             busy = local.busy,
             notice = local.notice,
             confirmRemove = confirm && summary != null,
@@ -95,6 +98,7 @@ class ClusterSettingsViewModel(
             is ClusterSettingsIntent.SetEnvironment -> changeEnvironment(intent)
             ClusterSettingsIntent.OpenTrust -> navigator.drill(Route.ServerTrust(cluster))
             ClusterSettingsIntent.OpenLogin -> navigator.drill(Route.ClusterLogin(cluster))
+            is ClusterSettingsIntent.SetAppLink -> changeRedirect(if (intent.enabled) RedirectStyle.APP_LINK else RedirectStyle.LOOPBACK)
             ClusterSettingsIntent.AskRemove -> confirmRemove.value = true
             ClusterSettingsIntent.CancelRemove -> confirmRemove.value = false
             ClusterSettingsIntent.ConfirmRemove -> remove()
@@ -140,6 +144,20 @@ class ClusterSettingsViewModel(
                 SettingsChanges.Result.Cancelled -> SettingsNotice.Cancelled
                 is SettingsChanges.Result.Refused -> SettingsNotice.Refused(result.violations)
                 is SettingsChanges.Result.Failed -> SettingsNotice.Failed(result.failure)
+            }
+            local.update { it.copy(busy = false, notice = notice) }
+        }
+    }
+
+    /** Takes effect with the next login; the session and the tokens stay as they are, so no re-authentication. */
+    private fun changeRedirect(redirect: RedirectStyle) {
+        val current = state.value
+        if (local.value.busy || current.loginRedirect == null || current.loginRedirect == redirect) return
+        local.update { it.copy(busy = true, notice = null) }
+        viewModelScope.launch {
+            val notice = when (val outcome = useCases.changeLoginRedirect(cluster, redirect)) {
+                is Outcome.Success -> SettingsNotice.Saved
+                is Outcome.Failure -> SettingsNotice.Failed(outcome.failure)
             }
             local.update { it.copy(busy = false, notice = notice) }
         }

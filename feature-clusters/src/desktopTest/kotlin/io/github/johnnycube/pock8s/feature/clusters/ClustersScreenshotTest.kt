@@ -1,6 +1,7 @@
 package io.github.johnnycube.pock8s.feature.clusters
 
 import io.github.johnnycube.pock8s.domain.model.LocalNetworkPermission
+import io.github.johnnycube.pock8s.domain.model.RedirectStyle
 import io.github.johnnycube.pock8s.feature.clusters.add.AddClusterScreen
 import io.github.johnnycube.pock8s.feature.clusters.add.AddClusterState
 import io.github.johnnycube.pock8s.feature.clusters.list.ClusterListScreen
@@ -97,6 +98,20 @@ class ClustersScreenshotTest {
         ScreenshotMatrix.capture("trust-checking", sizes = listOf(ScreenshotSize.COMPACT)) { ServerTrustScreen(state, onIntent = {}) }
     }
 
+    /** Through the pock8s link the app opens again by itself, so the wait says that instead of "return here". */
+    @Test
+    fun loginWaitingForTheAppLink() {
+        val state = ClustersSamples.loginWaitingAppLink().copy(phase = LoginPhase.Waiting)
+        ScreenshotMatrix.capture("login-waiting-app-link") { ClusterLoginScreen(state, onIntent = {}) }
+    }
+
+    /** The pock8s link never opened the app: the stage names the address and both ways out. */
+    @Test
+    fun loginFailedAppLink() {
+        val state = ClustersSamples.loginFailedAppLink()
+        ScreenshotMatrix.capture("login-failed-app-link") { ClusterLoginScreen(state, onIntent = {}) }
+    }
+
     @Test
     fun loginActive() {
         val state = ClustersSamples.loginActive()
@@ -141,7 +156,25 @@ class ClustersScreenshotTest {
     @Test
     fun settings() {
         val state = ClustersSamples.settings()
-        ScreenshotMatrix.capture("cluster-settings") { ClusterSettingsScreen(state, onIntent = {}) }
+        // Tall enough for the whole page, the login section and the redirect URI of the pock8s link included.
+        ScreenshotMatrix.capture("cluster-settings", height = 1900) { ClusterSettingsScreen(state, onIntent = {}) }
+    }
+
+    /**
+     * The cluster opted into the pock8s link: the checkbox is on, the explanation names the address. Tall, so the login
+     * section below the server shows on a phone too.
+     */
+    @Test
+    fun settingsAppLink() {
+        val state = ClustersSamples.settings(redirect = RedirectStyle.APP_LINK)
+        ScreenshotMatrix.capture("cluster-settings-app-link", height = 1900) { ClusterSettingsScreen(state, onIntent = {}) }
+    }
+
+    /** At twice the font size the setting, its explanation and the address wrap and nothing is cut. */
+    @Test
+    fun settingsAppLinkLargeFont() {
+        val state = ClustersSamples.settings(redirect = RedirectStyle.APP_LINK)
+        ScreenshotMatrix.captureLargeFont("cluster-settings-app-link", height = 3500) { ClusterSettingsScreen(state, onIntent = {}) }
     }
 
     @Test

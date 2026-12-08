@@ -1,5 +1,6 @@
 package io.github.johnnycube.pock8s.data.db
 
+import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import app.cash.turbine.test
 import io.github.johnnycube.pock8s.domain.model.AuthRef
 import io.github.johnnycube.pock8s.domain.model.CaFingerprint
@@ -11,6 +12,7 @@ import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.IdentityId
 import io.github.johnnycube.pock8s.domain.model.ListPrefs
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
+import io.github.johnnycube.pock8s.domain.model.RedirectStyle
 import io.github.johnnycube.pock8s.domain.model.TlsMode
 import io.github.johnnycube.pock8s.domain.model.TrustRoots
 import io.github.johnnycube.pock8s.domain.model.UnsupportedAuth
@@ -19,6 +21,10 @@ import io.github.johnnycube.pock8s.domain.model.WritePolicy
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.StandardCopyOption
+import java.util.Properties
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -46,6 +52,7 @@ class ClusterRepositoryTest {
             defaultNamespace = "payments",
         ),
         Fixtures.cluster(id = "oidc", auth = AuthRef.Oidc(IdentityId("idp-1"))),
+        Fixtures.cluster(id = "oidc-app-link", auth = AuthRef.Oidc(IdentityId("idp-1"))).copy(loginRedirect = RedirectStyle.APP_LINK),
         Fixtures.cluster(
             id = "skip",
             endpoint = Fixtures.endpoint(tls = TlsMode.InsecureSkipVerify(acknowledged)),
@@ -135,8 +142,35 @@ class ClusterRepositoryTest {
         // A pin that is not 32 bytes of lower-case hex, and a port out of range.
         db.assertRejected(row("'a', 'a', 'AA', 'LAB', 'OPEN', 'HTTPS', 'h', 443, 'VERIFIED', 'ANONYMOUS', 0", "pinned_ca_sha256", "'AB'"))
         db.assertRejected(row("'a', 'a', 'AA', 'LAB', 'OPEN', 'HTTPS', 'h', 0, 'VERIFIED', 'ANONYMOUS', 0"))
+        // A redirect the app does not know.
+        db.assertRejected(row("'a', 'a', 'AA', 'LAB', 'OPEN', 'HTTPS', 'h', 443, 'VERIFIED', 'ANONYMOUS', 0", "login_redirect", "'CUSTOM'"))
         db.exec(row("'a', 'a', 'AA', 'LAB', 'OPEN', 'HTTPS', 'h', 443, 'VERIFIED', 'ANONYMOUS', 0"))
         assertEquals(1, db.rows("cluster"))
+    }
+
+    /** 0.1.4 has schema 2 on the phone: every OIDC cluster keeps the loopback redirect it always used, and can opt in. */
+    @Test
+    fun `a database of version 2 migrates with the loopback redirect for every cluster`() = runTest {
+        val file = Files.createTempFile("pock8s-v2-", ".db")
+        try {
+            Files.copy(Path.of("src/commonMain/sqldelight/databases/2.db"), file, StandardCopyOption.REPLACE_EXISTING)
+            val driver = JdbcSqliteDriver("jdbc:sqlite:$file", Properties().apply { setProperty("foreign_keys", "true") })
+            driver.use {
+                TestDatabase.insertReleasedCluster(driver, id = "lab", identity = "idp-1")
+                Pock8sDatabase.Schema.migrate(driver, 2, Pock8sDatabase.Schema.version)
+
+                val migrated = SqlClusterRepository(Pock8sDatabase(driver), EmptyCoroutineContext)
+                val lab = Fixtures.cluster(auth = AuthRef.Oidc(IdentityId("idp-1")))
+                assertEquals(lab, migrated.find(lab.id))
+                assertEquals(RedirectStyle.LOOPBACK, migrated.find(lab.id)?.loginRedirect)
+                migrated.save(lab.copy(loginRedirect = RedirectStyle.APP_LINK))
+                assertEquals(RedirectStyle.APP_LINK, migrated.find(lab.id)?.loginRedirect)
+                // The migrated column refuses what no domain value produces, as a new database does.
+                assertFailsWith<Exception> { driver.execute(null, "UPDATE cluster SET login_redirect = 'CUSTOM'", 0) }
+            }
+        } finally {
+            Files.deleteIfExists(file)
+        }
     }
 
     private fun row(values: String, extraColumn: String? = null, extraValue: String? = null): String {

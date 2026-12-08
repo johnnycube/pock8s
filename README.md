@@ -20,7 +20,8 @@ What it does:
   every context, its findings and what is kept before anything is saved or any network call is made. The
   server's certificate is checked and pinned on first use; a changed CA blocks the connection.
 - **Credentials:** bearer tokens, client certificates (the private key becomes a non-exportable Keystore key)
-  and OIDC login with PKCE through a Custom Tab and a loopback redirect, with refresh.
+  and OIDC login with PKCE through a Custom Tab and a loopback redirect or, opt-in per cluster, an app link, with
+  refresh.
 - **Vault and app lock:** credentials live in an AES-256-GCM vault whose Keystore key needs strong biometrics
   or the device credential. The local database is encrypted with SQLCipher. The app starts locked and locks
   again after a time in the background that you choose (immediately, 30 seconds, 60 seconds by default, or 5

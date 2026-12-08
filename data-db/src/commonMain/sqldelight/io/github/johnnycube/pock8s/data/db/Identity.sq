@@ -6,6 +6,8 @@ CREATE TABLE identity (
     client_id TEXT NOT NULL CHECK (length(client_id) > 0),
     -- Space separated, as OAuth writes them. Scope tokens never contain a space.
     scopes TEXT NOT NULL,
+    -- Unused since 0.2 and always written as 'LOOPBACK': the redirect is a setting of each cluster
+    -- (cluster.login_redirect). Rows of 0.1 hold 'APP_LINK', the old default, which never chose a redirect.
     redirect TEXT NOT NULL CHECK (redirect IN ('APP_LINK', 'LOOPBACK')),
     origin TEXT NOT NULL CHECK (origin IN ('LOGIN', 'IMPORTED_TOKENS')),
     has_client_secret INTEGER NOT NULL CHECK (has_client_secret IN (0, 1))

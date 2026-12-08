@@ -15,7 +15,7 @@ class SchemaTest {
     }
 
     @Test
-    fun `the schema has every table of v0_1 and the summaries of v0_2 and nothing that holds credentials`() {
+    fun `the schema has every table of v0_1 and the summaries and login redirect of v0_2 and nothing that holds credentials`() {
         assertEquals(
             listOf(
                 "cluster", "cluster_nav_state", "cluster_recent", "cluster_summary", "favourite", "global_favourite", "global_recent",
@@ -23,7 +23,7 @@ class SchemaTest {
             ),
             db.tables(),
         )
-        assertEquals(2, Pock8sDatabase.Schema.version)
+        assertEquals(3, Pock8sDatabase.Schema.version)
     }
 
     @Test

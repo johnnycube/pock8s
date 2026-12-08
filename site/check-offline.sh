@@ -5,7 +5,8 @@
 #    module proxy off and vendored modules only. A theme template that fetches anything (resources.GetRemote) fails
 #    the build here. Where unprivileged user namespaces are not available, it falls back to HUGO_MODULE_PROXY=off and
 #    GOFLAGS=-mod=vendor alone and says so.
-# 2. Fails on any warning or error of the build.
+# 2. Fails on any warning or error of the build, and when the CSP hashes of the app link's fallback page
+#    (static/oidc/callback/index.html) no longer match its style and script.
 # 3. Scans public/ for http:// and https:// references. Anything that loads a resource (src=, srcset=, <link href=,
 #    @import, url(, <iframe>, <embed>, <object>) must point to this site. Every other absolute URL must be on our own
 #    host or match the allow-list below: plain links and identifiers that a browser never fetches by itself.
@@ -116,6 +117,21 @@ if grep -Eq '^(WARN|ERROR)' "$log"; then
   exit 1
 fi
 grep -E 'Pages|Static files|Total in' "$log" | sed 's/^ */   /'
+
+# The fallback page of the OIDC app link (static/oidc/callback/index.html) allows only its own style and script, by
+# hash. A changed byte in either blocks it in the browser, so check that the hashes still match.
+echo "== CSP of /oidc/callback/"
+if ! perl -0777 -MDigest::SHA=sha256_base64 -ne '
+  my ($csp) = /Content-Security-Policy" content="([^"]+)"/ or die "no Content-Security-Policy\n";
+  for my $tag ("style", "script") {
+    my ($body) = /<$tag>(.*?)<\/$tag>/s or die "no <$tag>\n";
+    my $hash = sha256_base64($body);
+    $hash .= "=" x ((4 - length($hash) % 4) % 4);
+    index($csp, "$tag-src \x27sha256-$hash\x27") >= 0 or die "the CSP does not allow the page'"'"'s $tag\n";
+  }' public/oidc/callback/index.html; then
+  echo "FAIL: public/oidc/callback/index.html: update the sha256 hashes in its Content-Security-Policy"
+  exit 1
+fi
 
 export LC_ALL=C
 mapfile -t files < <(find public -type f \( -name '*.html' -o -name '*.css' -o -name '*.js' -o -name '*.json' \

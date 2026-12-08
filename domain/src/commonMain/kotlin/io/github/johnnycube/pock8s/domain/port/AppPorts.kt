@@ -17,6 +17,7 @@ import io.github.johnnycube.pock8s.domain.model.ListPrefs
 import io.github.johnnycube.pock8s.domain.model.LockTimeout
 import io.github.johnnycube.pock8s.domain.model.OidcIdentity
 import io.github.johnnycube.pock8s.domain.model.Outcome
+import io.github.johnnycube.pock8s.domain.model.RedirectStyle
 import io.github.johnnycube.pock8s.domain.model.ProbeResult
 import io.github.johnnycube.pock8s.domain.model.SecurityEvent
 import io.github.johnnycube.pock8s.domain.model.ServerBinding
@@ -202,7 +203,8 @@ fun interface LoginBrowser {
 interface OidcLogin {
     fun session(identity: IdentityId): Flow<IdentitySession>
 
-    suspend fun login(identity: OidcIdentity): Outcome<Unit>
+    /** Logs [identity] in, with the browser sent back to the [redirect] of the cluster the login started from. */
+    suspend fun login(identity: OidcIdentity, redirect: RedirectStyle): Outcome<Unit>
 
     /** Revokes the refresh token where the provider supports RFC 7009, then deletes the tokens. */
     suspend fun logout(identity: IdentityId): Outcome<Unit>

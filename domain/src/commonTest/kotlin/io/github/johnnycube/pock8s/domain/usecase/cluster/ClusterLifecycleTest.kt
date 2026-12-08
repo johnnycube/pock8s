@@ -9,6 +9,7 @@ import io.github.johnnycube.pock8s.domain.model.IdentitySession
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.OidcIdentity
 import io.github.johnnycube.pock8s.domain.model.Outcome
+import io.github.johnnycube.pock8s.domain.model.RedirectStyle
 import io.github.johnnycube.pock8s.domain.model.SecretValue
 import io.github.johnnycube.pock8s.domain.model.SecurityEventKind
 import io.github.johnnycube.pock8s.domain.model.ServerBinding
@@ -154,19 +155,26 @@ class LoginIdentityTest {
 
     @Test
     fun logsInThroughTheProvider() = runTest {
-        assertEquals(Outcome.Success(Unit), loginIdentity(login.id))
+        assertEquals(Outcome.Success(Unit), loginIdentity(login.id, RedirectStyle.LOOPBACK))
         assertEquals(listOf(login.id), oidc.logins)
         assertEquals(IdentitySession.Active(expiresAt = null), oidc.sessionOf(login.id).value)
     }
 
     @Test
+    fun theLoginTakesTheRedirectItIsGiven() = runTest {
+        loginIdentity(login.id, RedirectStyle.APP_LINK)
+        loginIdentity(login.id, RedirectStyle.LOOPBACK)
+        assertEquals(listOf(RedirectStyle.APP_LINK, RedirectStyle.LOOPBACK), oidc.redirects)
+    }
+
+    @Test
     fun aLoginRenewsTheClustersOfTheIdentitySoTheirScreensRecover() = runTest {
-        loginIdentity(login.id)
+        loginIdentity(login.id, RedirectStyle.LOOPBACK)
         assertEquals(listOf(lab.id), sessions.renewed)
 
         sessions.renewed.clear()
         oidc.loginResult = Outcome.Failure(KubeFailure.Timeout)
-        loginIdentity(login.id)
+        loginIdentity(login.id, RedirectStyle.LOOPBACK)
         assertTrue(sessions.renewed.isEmpty())
     }
 
@@ -174,12 +182,12 @@ class LoginIdentityTest {
     fun theLoginIsPendingWhileTheBrowserIsOpen() = runTest {
         var pendingDuringLogin = -1
         val watching = object : OidcLogin by oidc {
-            override suspend fun login(identity: OidcIdentity): Outcome<Unit> {
+            override suspend fun login(identity: OidcIdentity, redirect: RedirectStyle): Outcome<Unit> {
                 pendingDuringLogin = pending.count.value
                 return Outcome.Failure(KubeFailure.AuthenticationCancelled)
             }
         }
-        LoginIdentity(identities, clusters, vault, watching, sessions, pending)(login.id)
+        LoginIdentity(identities, clusters, vault, watching, sessions, pending)(login.id, RedirectStyle.LOOPBACK)
         assertEquals(1, pendingDuringLogin)
         assertEquals(0, pending.count.value)
     }
@@ -187,12 +195,12 @@ class LoginIdentityTest {
     @Test
     fun refusesWhileTheVaultCannotStoreTheTokens() = runTest {
         vault.lock()
-        assertEquals(Outcome.Failure(KubeFailure.VaultLocked), loginIdentity(login.id))
+        assertEquals(Outcome.Failure(KubeFailure.VaultLocked), loginIdentity(login.id, RedirectStyle.LOOPBACK))
         assertTrue(oidc.logins.isEmpty())
     }
 
     @Test
     fun unknownIdentitiesFail() = runTest {
-        assertTrue(loginIdentity(IdentityId("nope")) is Outcome.Failure)
+        assertTrue(loginIdentity(IdentityId("nope"), RedirectStyle.LOOPBACK) is Outcome.Failure)
     }
 }

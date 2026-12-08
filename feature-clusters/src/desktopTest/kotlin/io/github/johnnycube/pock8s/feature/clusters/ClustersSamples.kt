@@ -14,6 +14,7 @@ import io.github.johnnycube.pock8s.domain.model.LoginStage
 import io.github.johnnycube.pock8s.domain.model.OidcIdentity
 import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.model.ProbeResult
+import io.github.johnnycube.pock8s.domain.model.RedirectStyle
 import io.github.johnnycube.pock8s.domain.model.TlsMode
 import io.github.johnnycube.pock8s.domain.model.TrustRoots
 import io.github.johnnycube.pock8s.domain.testing.FakeOidcLogin
@@ -153,11 +154,22 @@ object ClustersSamples {
     fun loginFailed(): ClusterLoginState =
         login(allowed = true, loginResult = Outcome.Failure(KubeFailure.LoginFailed(LoginStage.NOT_RETURNED)))
 
-    fun settings(confirmRemove: Boolean = false): ClusterSettingsState {
+    /** The app link login of a cluster that opted in, while the browser is open. */
+    fun loginWaitingAppLink(): ClusterLoginState =
+        login(allowed = true, session = IdentitySession.Active(null, account = "ada@example.com"), redirect = RedirectStyle.APP_LINK)
+
+    /** The pock8s link never opened the app: the provider does not allow it, or Android did not verify it. */
+    fun loginFailedAppLink(): ClusterLoginState = login(
+        allowed = true,
+        loginResult = Outcome.Failure(KubeFailure.LoginFailed(LoginStage.NO_APP_LINK)),
+        redirect = RedirectStyle.APP_LINK,
+    )
+
+    fun settings(confirmRemove: Boolean = false, redirect: RedirectStyle = RedirectStyle.LOOPBACK): ClusterSettingsState {
         val oidc = FakeOidcLogin()
         oidc.sessionOf(identity.id).value = IdentitySession.Active(null, account = "ada@example.com")
         val harness = ClustersHarness(oidc, root = Route.Clusters)
-        harness.seed(oidcCluster)
+        harness.seed(oidcCluster.copy(loginRedirect = redirect))
         harness.seed(identity)
         return drive { scope ->
             val viewModel = harness.settings(scope, oidcCluster.id)
@@ -201,12 +213,13 @@ object ClustersSamples {
         session: IdentitySession = IdentitySession.LoggedOut,
         loginResult: Outcome<Unit>? = null,
         saved: SavedStateHandle = SavedStateHandle(),
+        redirect: RedirectStyle = RedirectStyle.LOOPBACK,
     ): ClusterLoginState {
         val oidc = FakeOidcLogin()
         oidc.sessionOf(identity.id).value = session
         loginResult?.let { oidc.loginResult = it }
         val harness = ClustersHarness(oidc, root = Route.Clusters)
-        harness.seed(oidcCluster)
+        harness.seed(oidcCluster.copy(loginRedirect = redirect))
         harness.seed(Fixtures.cluster(id = "stg", name = "staging", code = "STG", auth = AuthRef.Oidc(identity.id)))
         harness.seed(identity)
         return drive { scope ->

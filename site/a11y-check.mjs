@@ -334,7 +334,10 @@ async function tabWalk(view, { back = false, print = false, forced = false, draw
     else if (stop.contrast < 3) failures.push(`${where}: outline ${stop.colour} has ${stop.contrast}:1 against ${stop.around}, needs 3${forced ? " (forced colours)" : ""}`);
     if (stop.region && !stop.named) failures.push(`${where}: scrolling region has no name`);
   }
-  if (count < 5) failures.push(`focus${back ? ", backwards" : ""}, ${view}: only ${count} tab stops, the walk did not work`);
+  // A theme page has at least 5 stops (navigation, search, theme switch). A standalone page, such as the app link's
+  // fallback at /oidc/callback/, may have fewer: then the walk must reach every link and control it has.
+  const focusable = await page.run(`document.querySelectorAll("a[href], button, input, select, textarea, [tabindex]:not([tabindex='-1'])").length`);
+  if (count < Math.min(5, focusable)) failures.push(`focus${back ? ", backwards" : ""}, ${view}: only ${count} tab stops, the walk did not work`);
 }
 
 // A page that does not load fails its view and the checks go on with the next one.

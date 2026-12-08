@@ -131,6 +131,12 @@ enum class LoginStage {
     /** The browser did not hand the login back before the login's time ran out. */
     NO_REDIRECT,
 
+    /**
+     * The same through the app link ([RedirectStyle.APP_LINK]): the app was not opened by the link in time. Most likely
+     * the provider does not allow the link as a redirect URI, or Android has not verified the link for the app.
+     */
+    NO_APP_LINK,
+
     /** The browser handed back an answer that does not belong to this login (issuer, replay, expiry, no code). */
     REDIRECT_REJECTED,
 

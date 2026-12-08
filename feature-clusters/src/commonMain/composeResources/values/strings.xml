@@ -220,6 +220,7 @@
     <string name="login_relogin_failed">The new login failed: %1$s The old session is still in use.</string>
     <string name="login_stage_provider">pock8s could not reach the identity provider, or its configuration is not valid, so the browser did not open. Check the network and the provider, then log in again.</string>
     <string name="login_stage_listener">Ports 8000 and 18000 are both in use by another app, so the browser cannot hand the login back. Close that app, then log in again.</string>
+    <string name="login_stage_no_app_link">pock8s was not opened through the pock8s link within 5 minutes. The identity provider may not allow the link as a redirect URI, or Android has not verified it. Allow the link at the provider or turn it off in the cluster’s settings, then log in again.</string>
     <string name="login_stage_no_redirect">The browser did not hand the login back within 5 minutes. Log in again and finish the login in the browser.</string>
     <string name="login_stage_redirect_rejected">The browser handed back an answer that does not belong to this login, so it was refused and nothing was stored. Log in again.</string>
     <string name="login_stage_provider_refused">The identity provider refused the login (%1$s). Check your account and the cluster’s client settings at the provider, then log in again.</string>
@@ -236,6 +237,7 @@
     <string name="login_log_in">Log in</string>
     <string name="login_log_in_again">Log in again</string>
     <string name="login_waiting">Waiting for the browser. Finish the login there, then return here to complete it.</string>
+    <string name="login_waiting_app_link">Waiting for the browser. Finish the login there; the pock8s link opens pock8s again to complete it.</string>
     <string name="login_activity">Waiting for the browser login</string>
     <string name="login_cancel">Cancel</string>
     <string name="login_no_oidc">This cluster does not use an OIDC login.</string>
@@ -255,6 +257,9 @@
     <string name="settings_open_trust">Check the server</string>
     <string name="settings_identity">Login</string>
     <string name="settings_open_login">Login and server consent</string>
+    <string name="settings_app_link">Sign in through the pock8s link</string>
+    <string name="settings_app_link_body">The identity provider sends the browser back to the pock8s link, which opens pock8s directly. The provider must allow the link as a redirect URI of this cluster’s client; add it there before you turn this on. Off, the login returns to http://localhost:8000, as kubelogin does.</string>
+    <string name="settings_app_link_uri">Redirect URI to allow at the provider</string>
     <string name="settings_credential">Credential</string>
     <string name="settings_remove">Remove cluster</string>
     <string name="settings_remove_body">Removes the cluster, its credentials in the vault and its history from this device. Nothing changes on the cluster itself.</string>

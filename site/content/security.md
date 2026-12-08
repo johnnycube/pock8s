@@ -39,6 +39,9 @@ keeps open between requests and closes the vault. Details: [App lock and vault](
 
 - Login uses the authorization code flow with PKCE (S256) in the browser; `state` and the ID token are checked.
 - The redirect listener binds the phone's loopback address only, on port 8000 or 18000.
+- A cluster can instead [sign in through the pock8s link](/docs/sign-in/#sign-in-through-the-pock8s-link), an Android
+  app link that only the release build opens, off until you turn it on. pock8s takes a login from it only while it
+  waits for one, and only with that login's `state` and issuer.
 - Before a login is sent to a server for the first time, pock8s asks you to allow that server.
 
 ## Production clusters are read-only
@@ -77,7 +80,8 @@ providers you configure. Release builds strip the app's log calls. See [Privacy]
   APK. Every release is signed with the same key; [check its fingerprint](/docs/install/#verify-the-apk) before you
   install.
 - Every dependency of the build is checked against pinned SHA-256 sums, and the CI actions are pinned by commit.
-- The app's only exported component is its launcher activity.
+- The app exports two components: its launcher activity, and the activity behind the pock8s link, which takes only
+  the address `https://pock8s.johanneskueber.com/oidc/callback` and shows nothing.
 
 ## Report a vulnerability
 

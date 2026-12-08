@@ -5,6 +5,7 @@ import io.github.johnnycube.pock8s.domain.model.AuthRef
 import io.github.johnnycube.pock8s.domain.model.IdentityId
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.Outcome
+import io.github.johnnycube.pock8s.domain.model.RedirectStyle
 import io.github.johnnycube.pock8s.domain.model.VaultState
 import io.github.johnnycube.pock8s.domain.port.ClusterRepository
 import io.github.johnnycube.pock8s.domain.port.ClusterSessions
@@ -30,11 +31,12 @@ class LoginIdentity(
     private val sessions: ClusterSessions,
     private val pending: PendingLogins,
 ) {
-    suspend operator fun invoke(id: IdentityId): Outcome<Unit> {
+    /** [redirect] is the setting of the cluster the login starts from; the login covers every cluster of the identity. */
+    suspend operator fun invoke(id: IdentityId, redirect: RedirectStyle): Outcome<Unit> {
         val identity = identities.find(id) ?: return Outcome.Failure(KubeFailure.Unexpected("Unknown identity"))
         // Tokens go straight into the vault, so there is no point in a login the vault cannot store.
         if (vault.state.value == VaultState.Locked) return Outcome.Failure(KubeFailure.VaultLocked)
-        val outcome = pending.during { oidc.login(identity) }
+        val outcome = pending.during { oidc.login(identity, redirect) }
         if (outcome is Outcome.Success) {
             sessions.renew(clusters.observeAll().first().filter { (it.auth as? AuthRef.Oidc)?.identity == id }.map { it.id })
         }

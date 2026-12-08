@@ -2,10 +2,13 @@ package io.github.johnnycube.pock8s.app
 
 import android.app.Application
 import dev.zacsweers.metro.createGraphFactory
+import io.github.johnnycube.pock8s.app.clusters.LoginLinkReceiver
 import io.github.johnnycube.pock8s.app.lock.LockTriggers
 import io.github.johnnycube.pock8s.app.security.SecureWindowPolicy
 
-class Pock8sApplication : Application() {
+class Pock8sApplication :
+    Application(),
+    LoginLinkReceiver {
     /** The compile-time checked dependency graph of the app. */
     val graph: AppGraph by lazy { createGraphFactory<AppGraph.Factory>().create(this) }
 
@@ -18,4 +21,6 @@ class Pock8sApplication : Application() {
         LockTriggers(this, graph.appLock).register()
         BuildVariant.onCreate(this)
     }
+
+    override fun receiveLoginLink(url: String): Boolean = graph.kubeGateway.receiveLoginRedirect(url)
 }

@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import io.github.johnnycube.pock8s.domain.model.ClusterViolation
 import io.github.johnnycube.pock8s.domain.model.Environment
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
+import io.github.johnnycube.pock8s.domain.model.RedirectStyle
 import io.github.johnnycube.pock8s.feature.clusters.common.ClusterSummary
 import io.github.johnnycube.pock8s.feature.clusters.login.IdentityStatus
 
@@ -28,6 +29,8 @@ data class ClusterSettingsState(
     val nameErrors: Set<ClusterViolation> = emptySet(),
     val identityIssuer: String? = null,
     val identityStatus: IdentityStatus? = null,
+    /** Where a login started here redirects; null for clusters without OIDC. */
+    val loginRedirect: RedirectStyle? = null,
     val busy: Boolean = false,
     val notice: SettingsNotice? = null,
     /** The removal confirmation is open. Removal is never a swipe and never unconfirmed. */
@@ -49,6 +52,9 @@ sealed interface ClusterSettingsIntent {
     data object OpenTrust : ClusterSettingsIntent
 
     data object OpenLogin : ClusterSettingsIntent
+
+    /** "Sign in through the pock8s link": the app link redirect for this cluster's logins, or back to loopback. */
+    data class SetAppLink(val enabled: Boolean) : ClusterSettingsIntent
 
     data object AskRemove : ClusterSettingsIntent
 

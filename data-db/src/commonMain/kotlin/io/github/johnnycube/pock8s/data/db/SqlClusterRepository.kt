@@ -11,6 +11,7 @@ import io.github.johnnycube.pock8s.domain.model.ClusterProfile
 import io.github.johnnycube.pock8s.domain.model.Endpoint
 import io.github.johnnycube.pock8s.domain.model.Environment
 import io.github.johnnycube.pock8s.domain.model.IdentityId
+import io.github.johnnycube.pock8s.domain.model.RedirectStyle
 import io.github.johnnycube.pock8s.domain.model.ServerAddress
 import io.github.johnnycube.pock8s.domain.model.ServerOrigin
 import io.github.johnnycube.pock8s.domain.model.ServerScheme
@@ -85,6 +86,7 @@ internal object ClusterRows {
             source_context = config.sourceContext,
             added_at = Codecs.nanos(config.addedAt),
             pinned = Codecs.bool(config.pinned),
+            login_redirect = config.loginRedirect.name,
         )
     }
 
@@ -109,6 +111,8 @@ internal object ClusterRows {
         sourceContext = row.source_context,
         addedAt = Codecs.instant(row.added_at),
         pinned = Codecs.bool(row.pinned),
+        // An unknown value reads as the default, which works with every registration made for kubelogin.
+        loginRedirect = Codecs.enumOr(row.login_redirect, RedirectStyle.LOOPBACK),
     )
 
     private class TlsColumns(val mode: String, val caPem: String?, val serverName: String?, val pin: String?, val acknowledgedAt: Long?)

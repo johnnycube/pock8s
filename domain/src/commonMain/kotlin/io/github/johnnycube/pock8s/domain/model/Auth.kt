@@ -72,7 +72,24 @@ sealed interface AuthRef {
     }
 }
 
-enum class RedirectStyle { APP_LINK, LOOPBACK }
+/**
+ * Where the identity provider sends the browser back after an OIDC login. A setting of the cluster the login starts
+ * from (owner decision of 7 December 2026): [LOOPBACK] by default, because client registrations made for kubelogin
+ * allow it; [APP_LINK] only where the user turned it on, because the provider must allow [APP_LINK_URI] as well.
+ */
+enum class RedirectStyle {
+    /** `http://localhost:8000`, or `:18000` when 8000 is taken, as kubelogin uses. */
+    LOOPBACK,
+
+    /** [APP_LINK_URI], which Android hands to the app once it verified that the domain names the app. */
+    APP_LINK,
+    ;
+
+    companion object {
+        /** The app link redirect URI. The site publishes the `assetlinks.json` that lets Android verify it. */
+        const val APP_LINK_URI: String = "https://pock8s.johanneskueber.com/oidc/callback"
+    }
+}
 
 /** Where an identity came from. It decides whether its session may be shared. */
 enum class IdentityOrigin {
@@ -93,7 +110,6 @@ data class OidcIdentity(
     val issuer: String,
     val clientId: String,
     val scopes: List<String>,
-    val redirect: RedirectStyle = RedirectStyle.APP_LINK,
     val origin: IdentityOrigin = IdentityOrigin.LOGIN,
     val hasClientSecret: Boolean = false,
 ) {

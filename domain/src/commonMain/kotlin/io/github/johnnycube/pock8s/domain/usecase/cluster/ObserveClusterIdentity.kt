@@ -46,6 +46,7 @@ class ObserveClusterIdentity(
                         pin = config.endpoint.pin,
                         serverAllowed = consent.allowed(it.id).any { binding -> binding.covers(config.endpoint) },
                         otherClusters = others,
+                        redirect = config.loginRedirect,
                     )
                 }
             }

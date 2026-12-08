@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<!--
+  The fallback of the OIDC app link (spec, "OIDC session rules", rule 2). The identity provider sends the browser to
+  https://pock8s.johanneskueber.com/oidc/callback?code=...&state=...; Android normally opens pock8s instead. When it does
+  not (the link is not verified, or the browser kept a redirect without a tap), the browser shows this page. It loads
+  nothing, sends no referrer, and its one script only copies the query into the "Return to pock8s" link. System colours
+  only, light and dark, so it names no colour of its own (site/README.md). The CSP hashes
+  must match the style and script below exactly; site/check-offline.sh does not check them, a browser does.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'sha256-JK9bdeGOrc/Iwa/rvUMb6fJcNvGRHSWHs0xu3lfOC/w='; script-src 'sha256-BOR15YFyYCPtVRYacZnPJLbOIiucu5I4SCMhnUSLE4s='; base-uri 'none'; form-action 'none'">
+<title>Return to pock8s</title>
+<style>
+:root { color-scheme: light dark; }
+html { background: Canvas; color: CanvasText; }
+body { margin: 0 auto; max-width: 34rem; padding: 2.5rem 1.25rem; font: 1.0625rem/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+h1 { font-size: 1.5rem; line-height: 1.3; margin: 0 0 1rem; }
+p { margin: 0 0 1rem; }
+a { color: LinkText; text-underline-offset: 0.15em; }
+a:focus-visible { outline: 3px solid currentColor; outline-offset: 3px; border-radius: 2px; }
+.return { display: inline-block; margin: 0.5rem 0 1.5rem; padding: 0.75rem 1.25rem; border: 2px solid currentColor; border-radius: 999px; font-weight: 600; text-decoration: none; }
+</style>
+</head>
+<body>
+<main>
+<h1>pock8s did not open</h1>
+<p>Your login came back to this page instead of the pock8s app. Tap <strong>Return to pock8s</strong> to hand it to the
+app.</p>
+<p><a id="return" class="return" href="https://pock8s.johanneskueber.com/oidc/callback">Return to pock8s</a></p>
+<p>If that does nothing, switch back to pock8s. If the login keeps ending here, check the setting
+<strong>Sign in through the pock8s link</strong> as the <a href="/docs/sign-in/#sign-in-through-the-pock8s-link">sign-in
+guide</a> describes, or turn it off to sign in through the phone's loopback address.</p>
+<p>The code in this page's address is of no use without the app that started the login, and this page
+sends it nowhere.</p>
+</main>
+<script>
+(function () {
+  // Hand the login back to pock8s: the same address and query, as an Android intent for the app's own package, because
+  // Chrome keeps a link to the page's own site in the browser. Nothing leaves this page; without JavaScript the link
+  // stays the plain address.
+  var query = window.location.search;
+  if (query.length > 8192 || !/^[\x21-\x7e]*$/.test(query)) return;
+  var link = document.getElementById("return");
+  var address = "pock8s.johanneskueber.com/oidc/callback" + query;
+  link.href = /Android/.test(navigator.userAgent)
+    ? "intent://" + address + "#Intent;scheme=https;package=io.github.johnnycube.pock8s;end"
+    : "https://" + address;
+})();
+</script>
+</body>
+</html>
