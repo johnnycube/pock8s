@@ -49,6 +49,8 @@ import io.github.johnnycube.pock8s.feature.palette.PaletteViewModel
 import io.github.johnnycube.pock8s.feature.resources.ResourceListArgs
 import io.github.johnnycube.pock8s.feature.resources.ResourceListRoute
 import io.github.johnnycube.pock8s.feature.settings.SettingsRoute
+import io.github.johnnycube.pock8s.feature.settings.licences.LicenceTextRoute
+import io.github.johnnycube.pock8s.feature.settings.licences.LicencesRoute
 import io.github.johnnycube.pock8s.feature.shell.PaletteRequest
 import io.github.johnnycube.pock8s.feature.shell.ShellIntent
 import io.github.johnnycube.pock8s.feature.shell.ShellRouteContent
@@ -228,6 +230,10 @@ private fun RouteContent(route: Route, graph: AppGraph, shell: ShellViewModel, s
             shell::onIntent,
         )
         Route.Settings -> SettingsRoute(viewModel { graph.settingsUseCases.viewModel(shell.navigator) })
+        Route.Licences -> LicencesRoute(viewModel { graph.licencesUseCases.viewModel(shell.navigator) })
+        is Route.LicenceText -> LicenceTextRoute(
+            viewModel(key = "licence:${route.entry}") { graph.licencesUseCases.textViewModel(route.entry, shell.navigator) },
+        )
         else -> ShellRouteContent(route, state, shell::onIntent)
     }
 }

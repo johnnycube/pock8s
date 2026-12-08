@@ -18,6 +18,9 @@ internal object PaneLayout {
         val below = stack.routes.getOrNull(stack.routes.lastIndex - 1)
         return if (layoutClass.showsListAndDetail && top is Route.Detail && below is Route.ResourceList) {
             Panes(primary = below, secondary = top)
+        } else if (layoutClass == LayoutClass.EXPANDED && top is Route.LicenceText && below == Route.Licences) {
+            // The licence texts sit beside their list on a tablet in landscape; Back, Esc and the arrow follow the stack.
+            Panes(primary = below, secondary = top)
         } else {
             Panes(primary = top)
         }

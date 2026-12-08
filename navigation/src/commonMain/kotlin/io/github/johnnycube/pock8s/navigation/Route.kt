@@ -53,6 +53,19 @@ sealed interface Route {
     @SerialName("settings")
     data object Settings : Route
 
+    /** The fonts and libraries in pock8s and their licences, reached from Settings. */
+    @Serializable
+    @SerialName("licences")
+    data object Licences : Route
+
+    /**
+     * The full texts of one entry of [Licences]. [entry] is the id of the index (`kube-kmp`), nothing else, so a route of a
+     * saved stack cannot make the screen read another file. Expanded windows show it beside the list.
+     */
+    @Serializable
+    @SerialName("licence")
+    data class LicenceText(val entry: String) : Route
+
     /** The app lock screen. No use case leads here; the shell shows it when the vault locks. */
     @Serializable
     @SerialName("lock")

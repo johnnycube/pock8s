@@ -1,0 +1,278 @@
+{
+  "version": 1,
+  "entries": [
+    {
+      "id": "pock8s",
+      "group": "app",
+      "name": "pock8s",
+      "licence": "Apache License 2.0",
+      "note": "The app itself.",
+      "texts": [
+        "Apache-2.0.txt",
+        "pock8s-NOTICE.txt"
+      ]
+    },
+    {
+      "id": "atkinson-next",
+      "group": "fonts",
+      "name": "Atkinson Hyperlegible Next",
+      "licence": "SIL Open Font License 1.1",
+      "note": "The text face of the app.",
+      "texts": [
+        "AtkinsonHyperlegibleNext-OFL.txt"
+      ]
+    },
+    {
+      "id": "atkinson-mono",
+      "group": "fonts",
+      "name": "Atkinson Hyperlegible Mono",
+      "licence": "SIL Open Font License 1.1",
+      "note": "The monospace face of names, YAML and logs.",
+      "texts": [
+        "AtkinsonHyperlegibleMono-OFL.txt"
+      ]
+    },
+    {
+      "id": "kube-kmp",
+      "group": "libraries",
+      "name": "kube-kmp",
+      "licence": "Apache License 2.0",
+      "note": "The Kubernetes client library of pock8s. Its notice is included.",
+      "texts": [
+        "Apache-2.0.txt",
+        "kube-kmp-NOTICE.txt"
+      ],
+      "modules": [
+        "io.github.johnnycube:kube-kmp-core",
+        "io.github.johnnycube:kube-kmp-client",
+        "io.github.johnnycube:kube-kmp-stream",
+        "io.github.johnnycube:kube-kmp-auth",
+        "io.github.johnnycube:kube-kmp-auth-ktor",
+        "io.github.johnnycube:kube-kmp-config",
+        "io.github.johnnycube:kube-kmp-transport",
+        "io.github.johnnycube:kube-kmp-yaml",
+        "io.github.johnnycube:kube-kmp-crypto"
+      ]
+    },
+    {
+      "id": "kotlin",
+      "group": "libraries",
+      "name": "Kotlin and kotlinx",
+      "licence": "Apache License 2.0",
+      "note": "The language runtime, coroutines, serialization and date and time.",
+      "texts": [
+        "Apache-2.0.txt"
+      ],
+      "modules": [
+        "org.jetbrains.kotlin:*",
+        "org.jetbrains.kotlinx:*",
+        "org.jetbrains:*"
+      ]
+    },
+    {
+      "id": "compose",
+      "group": "libraries",
+      "name": "Compose Multiplatform",
+      "licence": "Apache License 2.0",
+      "note": "The user interface toolkit.",
+      "texts": [
+        "Apache-2.0.txt"
+      ],
+      "modules": [
+        "org.jetbrains.compose.*:*"
+      ]
+    },
+    {
+      "id": "androidx",
+      "group": "libraries",
+      "name": "AndroidX and Jetpack",
+      "licence": "Apache License 2.0",
+      "note": "Android platform libraries, also in their Kotlin Multiplatform builds: activity, lifecycle, camera, browser, biometric.",
+      "texts": [
+        "Apache-2.0.txt"
+      ],
+      "modules": [
+        "androidx.*:*",
+        "org.jetbrains.androidx.*:*"
+      ]
+    },
+    {
+      "id": "ktor",
+      "group": "libraries",
+      "name": "Ktor",
+      "licence": "Apache License 2.0",
+      "note": "The HTTP client under kube-kmp.",
+      "texts": [
+        "Apache-2.0.txt"
+      ],
+      "modules": [
+        "io.ktor.*:*"
+      ]
+    },
+    {
+      "id": "sqldelight",
+      "group": "libraries",
+      "name": "SQLDelight",
+      "licence": "Apache License 2.0",
+      "note": "Typed access to the local database.",
+      "texts": [
+        "Apache-2.0.txt"
+      ],
+      "modules": [
+        "app.cash.sqldelight:*"
+      ]
+    },
+    {
+      "id": "sqlcipher",
+      "group": "libraries",
+      "name": "SQLCipher for Android",
+      "licence": "BSD 3-Clause License",
+      "note": "Encrypts the local database. Its native library bundles LibTomCrypt and SQLite, both public domain. No OpenSSL is in it.",
+      "texts": [
+        "SQLCipher-BSD-3-Clause.txt"
+      ],
+      "modules": [
+        "net.zetetic:*"
+      ]
+    },
+    {
+      "id": "okhttp",
+      "group": "libraries",
+      "name": "OkHttp and Okio",
+      "licence": "Apache License 2.0; Public Suffix List: Mozilla Public License 2.0",
+      "note": "HTTP and I/O. OkHttp carries the Public Suffix List (assets/PublicSuffixDatabase.list, publicsuffix.org), under the Mozilla Public License 2.0.",
+      "texts": [
+        "Apache-2.0.txt",
+        "MPL-2.0.txt"
+      ],
+      "modules": [
+        "com.squareup.okhttp3:*",
+        "com.squareup.okio:*"
+      ]
+    },
+    {
+      "id": "metro",
+      "group": "libraries",
+      "name": "Metro",
+      "licence": "Apache License 2.0",
+      "note": "Dependency injection.",
+      "texts": [
+        "Apache-2.0.txt"
+      ],
+      "modules": [
+        "dev.zacsweers.metro:*"
+      ]
+    },
+    {
+      "id": "snakeyaml-engine",
+      "group": "libraries",
+      "name": "SnakeYAML Engine for Kotlin Multiplatform",
+      "licence": "Apache License 2.0",
+      "note": "Reads YAML.",
+      "texts": [
+        "Apache-2.0.txt"
+      ],
+      "modules": [
+        "it.krzeminski:*"
+      ]
+    },
+    {
+      "id": "urlencoder",
+      "group": "libraries",
+      "name": "URL Encoder",
+      "licence": "Apache License 2.0",
+      "note": "Percent-encoding.",
+      "texts": [
+        "Apache-2.0.txt"
+      ],
+      "modules": [
+        "net.thauvin.erik.urlencoder:*"
+      ]
+    },
+    {
+      "id": "zxing",
+      "group": "libraries",
+      "name": "ZXing",
+      "licence": "Apache License 2.0",
+      "note": "Reads kubeconfig QR codes.",
+      "texts": [
+        "Apache-2.0.txt"
+      ],
+      "modules": [
+        "com.google.zxing:*"
+      ]
+    },
+    {
+      "id": "guava",
+      "group": "libraries",
+      "name": "Guava and Google annotations",
+      "licence": "Apache License 2.0",
+      "note": "Guava and the annotation libraries it brings.",
+      "texts": [
+        "Apache-2.0.txt"
+      ],
+      "modules": [
+        "com.google.guava:*",
+        "com.google.code.findbugs:*",
+        "com.google.errorprone:*",
+        "com.google.j2objc:*",
+        "com.google.auto.value:*"
+      ]
+    },
+    {
+      "id": "dagger-inject",
+      "group": "libraries",
+      "name": "Dagger and the Jakarta and javax inject annotations",
+      "licence": "Apache License 2.0",
+      "note": "Dependency injection annotations. The notice of the Jakarta Dependency Injection project is included.",
+      "texts": [
+        "Apache-2.0.txt",
+        "JakartaInject-NOTICE.txt"
+      ],
+      "modules": [
+        "com.google.dagger:*",
+        "javax.inject:*",
+        "jakarta.inject:*"
+      ]
+    },
+    {
+      "id": "jspecify",
+      "group": "libraries",
+      "name": "JSpecify",
+      "licence": "Apache License 2.0",
+      "note": "Nullness annotations.",
+      "texts": [
+        "Apache-2.0.txt"
+      ],
+      "modules": [
+        "org.jspecify:*"
+      ]
+    },
+    {
+      "id": "checker-qual",
+      "group": "libraries",
+      "name": "Checker Framework qualifiers",
+      "licence": "MIT License",
+      "note": "Nullness and other annotations.",
+      "texts": [
+        "CheckerFramework-MIT.txt"
+      ],
+      "modules": [
+        "org.checkerframework:*"
+      ]
+    },
+    {
+      "id": "slf4j",
+      "group": "libraries",
+      "name": "SLF4J API",
+      "licence": "MIT License",
+      "note": "The logging interface that a library of the app compiles against.",
+      "texts": [
+        "SLF4J-MIT.txt"
+      ],
+      "modules": [
+        "org.slf4j:*"
+      ]
+    }
+  ]
+}

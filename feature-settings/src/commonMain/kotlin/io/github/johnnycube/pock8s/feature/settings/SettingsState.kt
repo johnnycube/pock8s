@@ -37,5 +37,7 @@ sealed interface SettingsIntent {
 
     data object DismissNotice : SettingsIntent
 
+    data object OpenLicences : SettingsIntent
+
     data object Back : SettingsIntent
 }

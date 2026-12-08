@@ -15,3 +15,9 @@ ij_kotlin_allow_trailing_comma_on_call_site = true
 
 [*.{yml,yaml,toml,json}]
 indent_size = 2
+
+# Licence texts are kept byte for byte as their sources have them.
+[{ui-kit,app-android}/licenses/**]
+trim_trailing_whitespace = false
+end_of_line = unset
+insert_final_newline = unset

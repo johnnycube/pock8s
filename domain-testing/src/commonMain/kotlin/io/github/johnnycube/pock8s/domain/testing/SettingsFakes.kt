@@ -6,6 +6,7 @@ import io.github.johnnycube.pock8s.domain.model.LockTimeout
 import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.model.ThemeChoice
 import io.github.johnnycube.pock8s.domain.port.AppSettingsStore
+import io.github.johnnycube.pock8s.domain.port.LicenceTexts
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 
@@ -30,5 +31,15 @@ class FakeAppSettingsStore(initial: AppSettings = AppSettings()) : AppSettingsSt
         failure?.let { return Outcome.Failure(it) }
         settings.update(change)
         return Outcome.Success(Unit)
+    }
+}
+
+/** The licence texts of a package as a map from file name to text; a name that is not in it reads as missing. */
+class FakeLicenceTexts(val files: MutableMap<String, String> = mutableMapOf()) : LicenceTexts {
+    val reads = mutableListOf<String>()
+
+    override suspend fun read(file: String): String? {
+        reads += file
+        return files[file]
     }
 }

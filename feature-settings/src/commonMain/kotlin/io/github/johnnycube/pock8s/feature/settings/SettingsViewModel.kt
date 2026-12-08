@@ -48,6 +48,7 @@ class SettingsViewModel(
             is SettingsIntent.SetTheme -> changeTheme(intent.theme)
             is SettingsIntent.SetLockTimeout -> changeLockTimeout(intent.timeout)
             SettingsIntent.DismissNotice -> local.update { it.copy(notice = null, themeNotice = null) }
+            SettingsIntent.OpenLicences -> navigator.drill(Route.Licences)
             SettingsIntent.Back -> if (!navigator.back()) navigator.navigate(Route.Home)
         }
     }

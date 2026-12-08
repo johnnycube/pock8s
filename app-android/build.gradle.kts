@@ -1,6 +1,13 @@
 import com.android.build.api.artifact.SingleArtifact
+import io.github.johnnycube.pock8s.buildlogic.ApkLicences
+import io.github.johnnycube.pock8s.buildlogic.LicenceAssets
 import io.github.johnnycube.pock8s.buildlogic.ReleaseSigning
+import io.github.johnnycube.pock8s.buildlogic.VerifyApkLicences
+import io.github.johnnycube.pock8s.buildlogic.VerifyLicenceIndex
 import io.github.johnnycube.pock8s.buildlogic.VerifyReleaseManifest
+import org.gradle.api.artifacts.component.ProjectComponentIdentifier
+import org.gradle.api.artifacts.result.ResolvedComponentResult
+import org.gradle.api.artifacts.result.ResolvedDependencyResult
 import java.security.MessageDigest
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
@@ -119,6 +126,54 @@ androidComponents {
         }
         tasks.matching { it.name == "check" || it.name == "assemble${variant.name.replaceFirstChar { c -> c.uppercase() }}" }
             .configureEach { dependsOn(verify) }
+    }
+
+    // The licence texts travel in every APK: ui-kit/licenses (the fonts) and app-android/licenses (the app, the libraries,
+    // their notices and the index of the Licences screen), unchanged, as the assets under licenses/. The repository keeps
+    // the one source.
+    val licenceSource = files(ApkLicences.SOURCES.map { rootProject.layout.projectDirectory.dir(it) })
+    onVariants { variant ->
+        val copy = tasks.register<LicenceAssets>("${variant.name}LicenceAssets") { licences.from(licenceSource) }
+        variant.sources.assets?.addGeneratedSourceDirectory(copy, LicenceAssets::outputDir)
+    }
+    // The release APK and the index are checked in `check`, so `./gradlew build` fails when a text is missing or changed
+    // or a library ships without its licence; releaseApk depends on both checks, whatever else the invocation names.
+    onVariants(selector().withBuildType("release")) { variant ->
+        val verify = tasks.register<VerifyApkLicences>("verifyReleaseLicences") {
+            group = "verification"
+            description = "Fails unless the release APK holds every text of the licence folders, unchanged, under assets/licenses/."
+            apkDirectory.set(variant.artifacts.get(SingleArtifact.APK))
+            licences.from(licenceSource)
+            report.set(layout.buildDirectory.file("reports/release-licences.txt"))
+        }
+        // The screen lists what the index says, so the index is held against what the release APK is built from.
+        val index = tasks.register<VerifyLicenceIndex>("verifyLicenceIndex") {
+            group = "verification"
+            description = "Fails unless every library of the release runtime classpath has its licence in the index of the Licences screen."
+            licences.from(licenceSource)
+            // The root NOTICE, which the index copies unchanged.
+            appNotice.set(rootProject.layout.projectDirectory.file("NOTICE"))
+            // The NOTICE of the library of this project, which the index copies unchanged.
+            libraryNotice.from(rootProject.layout.projectDirectory.file("../kube-kmp/NOTICE"))
+            // The module's group and name: an included build such as the sibling library appears as it does from Maven. The
+            // root build's own projects are not libraries.
+            val resolution = variant.runtimeConfiguration.incoming.resolutionResult
+            modules.set(
+                resolution.rootComponent.map {
+                    resolution.allComponents
+                        .filter { component ->
+                            val id = component.id
+                            !(id is ProjectComponentIdentifier && id.build.buildPath == ":")
+                        }
+                        .mapNotNull { component -> component.moduleVersion?.let { "${it.group}:${it.name}" } }
+                        .toSortedSet()
+                },
+            )
+            report.set(layout.buildDirectory.file("reports/licence-index.txt"))
+        }
+        tasks.matching { it.name == "check" }.configureEach { dependsOn(verify, index) }
+        // What is published has passed the licence checks, also when nothing else of the invocation asks for them.
+        tasks.matching { it.name == ReleaseSigning.SIGNING_TASK }.configureEach { dependsOn(verify, index) }
     }
 
     // When releaseApk was asked for, signing settings that are present but broken fail the release packaging with the

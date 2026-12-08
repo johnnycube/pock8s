@@ -201,6 +201,16 @@ class SettingsViewModelTest {
     }
 
     @Test
+    fun `the licences open one level deeper so Back returns to the settings`() = runTest(dispatcher) {
+        navigator.navigate(Route.Settings)
+        val settings = settings()
+        settings.onIntent(SettingsIntent.OpenLicences)
+        assertEquals(Route.Licences, navigator.stack.value.top)
+        navigator.back()
+        assertEquals(Route.Settings, navigator.stack.value.top)
+    }
+
+    @Test
     fun `back returns to where the user came from or Home`() = runTest(dispatcher) {
         navigator.navigate(Route.Home)
         navigator.drill(Route.Settings)
@@ -213,7 +223,7 @@ class SettingsViewModelTest {
     }
 }
 
-private class StackNavigator : Navigator {
+internal class StackNavigator : Navigator {
     private val mutableStack = MutableStateFlow(DrillStack(Route.Home))
     override val stack: StateFlow<DrillStack> = mutableStack
 
@@ -223,6 +233,10 @@ private class StackNavigator : Navigator {
 
     override fun drill(route: Route) {
         mutableStack.value = mutableStack.value.push(route)
+    }
+
+    override fun replaceTop(route: Route) {
+        mutableStack.value = mutableStack.value.replaceTop(route)
     }
 
     override fun back(): Boolean {

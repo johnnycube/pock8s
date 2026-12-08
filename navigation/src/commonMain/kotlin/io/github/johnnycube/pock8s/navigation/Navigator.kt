@@ -20,6 +20,15 @@ interface Navigator {
     fun drill(route: Route)
 
     /**
+     * Swaps the top route without growing the stack ([DrillStack.replaceTop]): another text beside the same list. The
+     * default is back and drill, for a navigator that keeps no stack of its own.
+     */
+    fun replaceTop(route: Route) {
+        back()
+        drill(route)
+    }
+
+    /**
      * Back: pops one level, or drops the filter of a list a tapped label filtered ([DrillStack.back]). False when there
      * is nothing to do, so the shell decides what Back means on the root.
      */

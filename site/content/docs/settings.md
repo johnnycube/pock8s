@@ -54,6 +54,11 @@ after you leave pock8s". Every row is at least 48 dp high and grows with the fon
 
 {{< screenshot src="feature-settings/settings/large-font-light.png" alt="The settings at twice the font size on a narrow phone: every line wraps between words" caption="Twice the font size on a 320 dp wide phone" >}}
 
+## Licences
+
+Under **About**, **Licences** opens the list of the fonts and libraries inside pock8s with their licences. It is described
+on its own page, [Licences in the app](../app-licences/).
+
 ## Where the settings are kept
 
 The two choices sit in a small file in the app's private storage, outside the vault and the database, because the

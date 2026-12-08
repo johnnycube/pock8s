@@ -80,6 +80,17 @@ class PaneLayoutTest {
         assertEquals(Panes(list), PaneLayout.panesFor(DrillStack(list), LayoutClass.EXPANDED))
         assertEquals(Panes(detail), PaneLayout.panesFor(DrillStack(detail), LayoutClass.EXPANDED))
     }
+
+    @Test
+    fun `an expanded window shows a licence text beside the licence list and the others show it alone`() {
+        val licences = DrillStack(Route.Settings).push(Route.Licences).push(Route.LicenceText("okhttp"))
+        assertEquals(Panes(Route.Licences, Route.LicenceText("okhttp")), PaneLayout.panesFor(licences, LayoutClass.EXPANDED))
+        assertEquals(Panes(Route.LicenceText("okhttp")), PaneLayout.panesFor(licences, LayoutClass.MEDIUM))
+        assertEquals(Panes(Route.LicenceText("okhttp")), PaneLayout.panesFor(licences, LayoutClass.COMPACT))
+        // A text that was not opened from the list is one pane, and so is the list.
+        assertEquals(Panes(Route.LicenceText("okhttp")), PaneLayout.panesFor(DrillStack(Route.LicenceText("okhttp")), LayoutClass.EXPANDED))
+        assertEquals(Panes(Route.Licences), PaneLayout.panesFor(DrillStack(Route.Settings).push(Route.Licences), LayoutClass.EXPANDED))
+    }
 }
 
 class ShellNavigatorTest {

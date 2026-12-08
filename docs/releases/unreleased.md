@@ -3,6 +3,13 @@
   only v*.md.
 -->
 
+## New
+
+- **Licences in the app.** **Licences** in the About section of Settings lists pock8s, its fonts and the libraries, each with its licence, and shows the full
+  text of each, with the notices of pock8s and kube-kmp. The texts are part of the app; nothing is loaded from the network.
+  On a tablet the text opens beside the list. The build checks the list against the libraries of the release, so a
+  library cannot ship without an entry. See "Licences in the app" in the guide.
+
 ## Fixed
 
 - **Copies leave out terminal control codes.** A log line can hold escape sequences that colour, retitle or hide

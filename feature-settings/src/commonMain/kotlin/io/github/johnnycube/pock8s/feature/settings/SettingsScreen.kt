@@ -2,6 +2,7 @@ package io.github.johnnycube.pock8s.feature.settings
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -44,6 +45,9 @@ import io.github.johnnycube.pock8s.domain.model.LockTimeout
 import io.github.johnnycube.pock8s.domain.model.ThemeChoice
 import io.github.johnnycube.pock8s.domain.status.HealthState
 import io.github.johnnycube.pock8s.feature.settings.generated.Res
+import io.github.johnnycube.pock8s.feature.settings.generated.about_licences
+import io.github.johnnycube.pock8s.feature.settings.generated.about_licences_meaning
+import io.github.johnnycube.pock8s.feature.settings.generated.about_title
 import io.github.johnnycube.pock8s.feature.settings.generated.appearance_title
 import io.github.johnnycube.pock8s.feature.settings.generated.back
 import io.github.johnnycube.pock8s.feature.settings.generated.dismiss
@@ -87,6 +91,7 @@ object SettingsTags {
     const val THEME_GROUP = "settings-theme-group"
     const val LOCK_GROUP = "settings-lock-group"
     const val NOTICE = "settings-notice"
+    const val LICENCES = "settings-licences"
 
     fun theme(choice: ThemeChoice): String = "settings-theme-${choice.name.lowercase()}"
 
@@ -96,7 +101,8 @@ object SettingsTags {
 /**
  * The app's settings: theme and lock timeout, each a radio group whose rows say what the choice means, so a screen
  * reader speaks "5 minutes, Locks 5 minutes after you leave pock8s" and not a bare number. Every row is a 48 dp target
- * or taller. Two columns on expanded windows, one otherwise, never wider than a reading width.
+ * or taller. Two columns on expanded windows, one otherwise, never wider than a reading width. The About section below
+ * them opens the Licences screen.
  */
 @Composable
 fun SettingsScreen(state: SettingsState, onIntent: (SettingsIntent) -> Unit, modifier: Modifier = Modifier) {
@@ -128,6 +134,7 @@ fun SettingsScreen(state: SettingsState, onIntent: (SettingsIntent) -> Unit, mod
                     AppearanceSection(state, onIntent)
                     LockSection(state, onIntent)
                 }
+                AboutSection(onIntent)
             }
         }
     }
@@ -174,6 +181,39 @@ private fun LockSection(state: SettingsState, onIntent: (SettingsIntent) -> Unit
         }
         state.notice?.let { notice -> Notice(noticeText(notice), onDismiss = { onIntent(SettingsIntent.DismissNotice) }) }
         Text(stringResource(Res.string.lock_hint), style = MaterialTheme.typography.bodySmall, color = Pock8sTheme.colors.textMuted)
+    }
+}
+
+/** What pock8s is made of. One row for now: the licences, a screen of their own. */
+@Composable
+private fun AboutSection(onIntent: (SettingsIntent) -> Unit, modifier: Modifier = Modifier) {
+    Section(stringResource(Res.string.about_title), modifier) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = Dimensions.MinTouchTarget)
+                .clip(RoundedCornerShape(8.dp))
+                .clickable(role = Role.Button) { onIntent(SettingsIntent.OpenLicences) }
+                .semantics(mergeDescendants = true) {}
+                .testTag(SettingsTags.LICENCES)
+                .padding(vertical = 6.dp, horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(stringResource(Res.string.about_licences), style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    stringResource(Res.string.about_licences_meaning),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Pock8sTheme.colors.textMuted,
+                )
+            }
+            Icon(
+                Pock8sIcons.ChevronRight,
+                contentDescription = null,
+                tint = Pock8sTheme.colors.textMuted,
+                modifier = Modifier.padding(start = 8.dp).size(20.dp),
+            )
+        }
     }
 }
 

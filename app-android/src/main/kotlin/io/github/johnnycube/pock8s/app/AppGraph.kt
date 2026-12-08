@@ -16,6 +16,7 @@ import io.github.johnnycube.pock8s.app.clusters.CustomTabsLoginBrowser
 import io.github.johnnycube.pock8s.app.lock.AppLock
 import io.github.johnnycube.pock8s.app.lock.screenOnAndDeviceUnlocked
 import io.github.johnnycube.pock8s.app.platform.AndroidLocalNetworkAccess
+import io.github.johnnycube.pock8s.app.platform.AssetLicenceTexts
 import io.github.johnnycube.pock8s.app.platform.ElapsedRealtimeTimeSource
 import io.github.johnnycube.pock8s.app.platform.FileAppSettingsStore
 import io.github.johnnycube.pock8s.app.platform.Storage
@@ -54,6 +55,7 @@ import io.github.johnnycube.pock8s.domain.guard.WriteWindow
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.map
 import io.github.johnnycube.pock8s.domain.port.AppSettingsStore
+import io.github.johnnycube.pock8s.domain.port.LicenceTexts
 import io.github.johnnycube.pock8s.domain.port.ClusterRepository
 import io.github.johnnycube.pock8s.domain.port.ClusterSessionFactory
 import io.github.johnnycube.pock8s.domain.port.ClusterSessions
@@ -126,6 +128,7 @@ import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveResourceList
 import io.github.johnnycube.pock8s.domain.usecase.settings.ChangeLockTimeout
 import io.github.johnnycube.pock8s.domain.usecase.settings.ChangeTheme
 import io.github.johnnycube.pock8s.domain.usecase.settings.ObserveAppSettings
+import io.github.johnnycube.pock8s.domain.usecase.settings.ReadLicenceFile
 import io.github.johnnycube.pock8s.feature.access.AccessUseCases
 import io.github.johnnycube.pock8s.feature.clusters.ClustersUseCases
 import io.github.johnnycube.pock8s.feature.detail.DetailUseCases
@@ -134,6 +137,7 @@ import io.github.johnnycube.pock8s.feature.logs.LogsUseCases
 import io.github.johnnycube.pock8s.feature.palette.PaletteUseCases
 import io.github.johnnycube.pock8s.feature.resources.ResourceListUseCases
 import io.github.johnnycube.pock8s.feature.settings.SettingsUseCases
+import io.github.johnnycube.pock8s.feature.settings.licences.LicencesUseCases
 import io.github.johnnycube.pock8s.feature.shell.ShellUseCases
 import io.github.johnnycube.pock8s.feature.shell.home.HomeUseCases
 import kotlinx.coroutines.CoroutineScope
@@ -170,6 +174,7 @@ interface AppGraph {
     val logsUseCases: LogsUseCases
     val homeUseCases: HomeUseCases
     val settingsUseCases: SettingsUseCases
+    val licencesUseCases: LicencesUseCases
     val appSettings: ObserveAppSettings
     val clusterRepository: ClusterRepository
     val navigationStateStore: NavigationStateStore
@@ -331,6 +336,9 @@ interface AppGraph {
     ): SettingsUseCases = SettingsUseCases(observeAppSettings, changeTheme, changeLockTimeout, reauthenticate)
 
     @Provides
+    fun provideLicencesUseCases(readLicenceFile: ReadLicenceFile): LicencesUseCases = LicencesUseCases(readLicenceFile)
+
+    @Provides
     @SingleIn(AppScope::class)
     fun provideClock(): Clock = Clock.System
 
@@ -409,6 +417,10 @@ interface AppGraph {
 
     @Binds
     val FileAppSettingsStore.bindAppSettingsStore: AppSettingsStore
+
+    /** The licence texts of the Licences screen: the APK's own assets, no network. */
+    @Provides
+    fun provideLicenceTexts(application: Application): LicenceTexts = AssetLicenceTexts(application.assets, Dispatchers.IO)
 
     // Vault and re-authentication (data-vault).
 

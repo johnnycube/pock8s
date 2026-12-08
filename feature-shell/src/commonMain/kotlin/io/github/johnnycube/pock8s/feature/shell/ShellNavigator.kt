@@ -35,6 +35,11 @@ class ShellNavigator(private val savedState: SavedStateHandle) : Navigator {
         set(mutableStack.value.push(route))
     }
 
+    override fun replaceTop(route: Route) {
+        if (mutableStack.value.top == route) return
+        set(mutableStack.value.replaceTop(route))
+    }
+
     override fun back(): Boolean {
         val current = mutableStack.value
         if (!current.canGoBack) return false
