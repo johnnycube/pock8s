@@ -5,12 +5,11 @@ import io.github.johnnycube.kubekmp.core.KubeException
 import io.github.johnnycube.kubekmp.core.Sha256Fingerprint
 import io.github.johnnycube.kubekmp.core.TransportFailure
 import io.github.johnnycube.kubekmp.core.UnauthenticatedReason
+import io.github.johnnycube.pock8s.data.kube.writes.RequestSubject as ChannelRequestSubject
 import io.github.johnnycube.pock8s.domain.model.CaFingerprint
 import io.github.johnnycube.pock8s.domain.model.IdentityId
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
-import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.Outcome
-import io.github.johnnycube.pock8s.domain.rbac.AccessQuery
 import kotlin.coroutines.cancellation.CancellationException
 
 /**
@@ -22,20 +21,10 @@ import kotlin.coroutines.cancellation.CancellationException
 typealias KubeFailureException = io.github.johnnycube.pock8s.domain.model.KubeFailureException
 
 /**
- * What a request was about. A 403 becomes "needs list on deployments.apps in namespace shop" only if the mapping knows
- * verb, resource and namespace; the library's exception does not carry them, because it never echoes the request.
+ * What a request was about, for the mapping below. The write channel names its requests in the same words, so the type
+ * is the channel's, shared by every port of the gateway.
  */
-internal data class RequestSubject(
-    val verb: String,
-    val group: String,
-    val resource: String,
-    val namespace: String?,
-    val name: String? = null,
-    val subresource: String? = null,
-    val ref: ObjectRef? = null,
-) {
-    val query: AccessQuery get() = AccessQuery(verb, group, resource, subresource, name)
-}
+internal typealias RequestSubject = ChannelRequestSubject
 
 /**
  * Who a session speaks as and what it trusts, for the failures that depend on it: an OIDC identity turns "login

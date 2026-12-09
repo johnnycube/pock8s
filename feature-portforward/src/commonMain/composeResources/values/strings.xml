@@ -41,6 +41,7 @@
     <string name="failure_unsupported">This cluster cannot forward ports from the app.</string>
     <string name="failure_rejected">The confirmation no longer matches what this forward needs. Try again.</string>
     <string name="failure_ticket">The confirmation ran out before the forward started: the app locked, the window closed or it took too long. Try again.</string>
+    <string name="failure_server_changed">The forward would have gone to another server than the one you confirmed. Open the cluster and confirm again.</string>
 
     <!-- The activity tray -->
     <string name="tray_title">Activity</string>

@@ -84,7 +84,7 @@ class WritePortTest {
         val tickets: List<WriteTicket> get() = labWrites.tickets
 
         private fun adapter(cluster: ClusterConfig) =
-            KubeWritePort(cluster.id, ClientHolder { client }, FakeDiscoveryPort(DiscoveryState.Ready(KubeFixtures.CATALOG)), AuthContext.None, guard)
+            writeChannel(cluster.id, ClientHolder { client }, guard, FakeDiscoveryPort(DiscoveryState.Ready(KubeFixtures.CATALOG)), cluster.endpoint).writes
 
         val writes: List<Verb> get() = client.calls.map { it.verb }.filter { it in WRITE_VERBS }
     }
@@ -162,7 +162,7 @@ class WritePortTest {
         // Review M-A: a closed session's discovery stays Loading for good; the write must end, not wait on it.
         val rig = Rig(this, lab, prod)
         val holder = ClientHolder { rig.client }
-        rig.sessions.session(lab.id).writes.delegate = KubeWritePort(lab.id, holder, FakeDiscoveryPort(), AuthContext.None, rig.guard)
+        rig.sessions.session(lab.id).writes.delegate = writeChannel(lab.id, holder, rig.guard).writes
         val write = async { rig.gate(lab.id, deletePod, Confirmation.Typed("web-1")).last() }
         // Past the delete's five seconds to cancel: the request is on its way and waits for the discovery.
         advanceTimeBy(6.seconds)
@@ -179,7 +179,7 @@ class WritePortTest {
     fun aDiscoveryThatNeverFinishesEndsTheWriteAsATimeout() = runTest {
         val rig = Rig(this, lab, prod)
         rig.sessions.session(lab.id).writes.delegate =
-            KubeWritePort(lab.id, ClientHolder { rig.client }, FakeDiscoveryPort(), AuthContext.None, rig.guard)
+            writeChannel(lab.id, ClientHolder { rig.client }, rig.guard).writes
         val result = rig.gate(lab.id, deletePod, Confirmation.Typed("web-1")).last()
         assertEquals(WriteProgress.Finished(WriteResult.Failed(KubeFailure.Timeout)), result)
         assertTrue(rig.client.calls.isEmpty())
@@ -254,7 +254,7 @@ class WritePortTest {
         val result = rig.gate(lab.id, create, Confirmation.DiffAccepted).last()
         assertEquals(WriteProgress.Finished(WriteResult.Failed(KubeFailure.InvalidName("something-else"))), result)
         // A body that is not an object fails before the request, not as an answer that cannot be read.
-        val notAnObject = create.copy(body = "[]")
+        val notAnObject = ActionRequest(ActionVerb.CREATE, GroupKind.POD, "team-a", listOf("web-2"), body = "[]")
         assertEquals(
             WriteProgress.Finished(WriteResult.Failed(KubeFailure.Unexpected("The object to create is not a JSON object"))),
             rig.gate(lab.id, notAnObject, Confirmation.DiffAccepted).last(),
@@ -268,7 +268,7 @@ class WritePortTest {
         // A shell has a port of its own (`KubeExecPort`); this one does not open it.
         val exec = ExecRequests.request(ExecTarget(ObjectRef(GroupKind.POD, "team-a", "web-1"), "web"))
         assertEquals(WriteProgress.Finished(WriteResult.Unsupported(ActionVerb.EXEC)), rig.gate(lab.id, exec, Confirmation.Implicit).last())
-        val bulk = deletePod.copy(names = listOf("web-1", "web-2"))
+        val bulk = ActionRequest(ActionVerb.DELETE, GroupKind.POD, "team-a", listOf("web-1", "web-2"))
         assertEquals(
             WriteProgress.Finished(WriteResult.Unsupported(ActionVerb.DELETE)),
             rig.gate(lab.id, bulk, Confirmation.Typed("2")).last(),

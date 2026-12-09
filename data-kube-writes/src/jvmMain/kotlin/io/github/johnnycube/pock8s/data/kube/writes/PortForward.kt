@@ -1,4 +1,4 @@
-package io.github.johnnycube.pock8s.data.kube
+package io.github.johnnycube.pock8s.data.kube.writes
 
 import io.github.johnnycube.kubekmp.client.KubeClient
 import io.github.johnnycube.kubekmp.client.LocalBindException
@@ -42,14 +42,15 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.concurrent.Volatile
 import kotlin.time.Duration.Companion.seconds
 
-internal actual fun portForwardPort(cluster: ClusterId, holder: ClientHolder, auth: AuthContext, authority: ActionGuard): PortForwardPort =
-    KubePortForwardPort(cluster, holder, auth, authority)
+internal actual fun portForwardPort(cluster: ClusterId, connection: WriteConnection, guard: ActionGuard): PortForwardPort =
+    KubePortForwardPort(cluster, connection, guard)
 
 /**
  * The only place in the app that forwards a port (`WritesArchitectureTest`). It forwards what a [WriteTicket] carries
- * and nothing else: the ticket is claimed first, with the app's one write authority, so a used, expired or outdated one
- * (the app locked, the window closed), one another guard minted and one for another cluster forward nothing. The pod
- * and both ports come from the claimed request ([PortForwardRequests.target]), never from the caller.
+ * and nothing else: one another guard issued forwards nothing, the request is taken from the ticket once, so a used,
+ * expired or outdated one (the app locked, the window closed) forwards nothing, and one for another cluster or whose
+ * client is of another server than the confirmed one forwards nothing either. The pod and both ports come from the
+ * taken request ([PortForwardRequests.target]), never from the caller.
  *
  * The listener binds `127.0.0.1` and no other address ([LoopbackAddress.IPV4], checked by a test that connects from the
  * device's other addresses): any app on the device reaches the pod through it with the user's credentials, a host on
@@ -60,27 +61,31 @@ internal actual fun portForwardPort(cluster: ClusterId, holder: ClientHolder, au
  */
 internal class KubePortForwardPort(
     private val cluster: ClusterId,
-    private val holder: ClientHolder,
-    private val auth: AuthContext,
-    /** The app's one write authority, from its graph: a ticket another guard minted forwards nothing here. */
-    private val authority: ActionGuard,
+    private val connection: WriteConnection,
+    /** The app's one write authority, from its graph: a ticket another guard issued forwards nothing here. */
+    private val guard: ActionGuard,
 ) : PortForwardPort {
     override suspend fun open(ticket: WriteTicket, scope: CoroutineScope): PortForwardOpening {
-        val request = ticket.claim(authority) ?: return PortForwardOpening.TicketRefused
-        // Claimed first, so a ticket that reached the wrong session is spent and cannot be tried on the right one later.
+        if (!ticket.issuedBy(guard)) return PortForwardOpening.TicketRefused
+        val request = ticket.takeSend() ?: return PortForwardOpening.TicketRefused
+        // Taken first, so a ticket that reached the wrong session is spent and cannot be tried on the right one later.
         if (ticket.cluster != cluster) return PortForwardOpening.TicketRefused
         val target = PortForwardRequests.target(request) ?: return PortForwardOpening.Failed(PortForwardFailure.Unsupported)
         val namespace = target.pod.namespace ?: return PortForwardOpening.Failed(PortForwardFailure.Unsupported)
         val subject = RequestSubject("create", "", "pods", namespace, target.pod.name, PortForwardRequests.SUBRESOURCE, target.pod)
-        val client = when (val opened = withTimeoutOrNull(PREPARE_WAIT) { outcomeOf(subject, auth) { holder.get() } }) {
+        val connected = when (val opened = withTimeoutOrNull(PREPARE_WAIT) { connection.outcomeOf(subject) { connection.client() } }) {
             null -> return PortForwardOpening.Failed(PortForwardFailure.Kube(KubeFailure.Timeout))
             is Outcome.Failure -> return PortForwardOpening.Failed(PortForwardFailure.Kube(opened.failure))
             is Outcome.Success -> opened.value
         }
+        // The gateway's report for the session's client must be the server the user confirmed, whatever cluster id
+        // it was wired to.
+        if (!ticket.server.admits(connected.server, connected.tls)) return PortForwardOpening.Failed(PortForwardFailure.ServerChanged)
+        val client = connected.client
         podFailure(client, target, namespace)?.let { return PortForwardOpening.Failed(it) }
         // A screen that left before this point gets nothing started, and the log says failed: nothing went out.
         if (!scope.isActive) return PortForwardOpening.Failed(PortForwardFailure.Kube(KubeFailure.SessionClosed))
-        val forward = KubeForward(subject, holder)
+        val forward = KubeForward(subject)
         val job = scope.launch { forward.run(client, ticket, target, namespace) }
         forward.job = job
         // The scope may end before the forward's coroutine starts; the opening is answered anyway.
@@ -101,7 +106,7 @@ internal class KubePortForwardPort(
      */
     private suspend fun podFailure(client: KubeClient, target: PortForwardTarget, namespace: String): PortForwardFailure? {
         val read = withTimeoutOrNull(PREPARE_WAIT) {
-            outcomeOf(RequestSubject("get", "", "pods", namespace, target.pod.name, ref = target.pod), auth) {
+            connection.outcomeOf(RequestSubject("get", "", "pods", namespace, target.pod.name, ref = target.pod)) {
                 client.get(PODS.obj(target.pod.name, namespace))
             }
         } ?: return PortForwardFailure.Kube(KubeFailure.Timeout)
@@ -116,7 +121,7 @@ internal class KubePortForwardPort(
         return if (pod.string("status", "phase") == RUNNING) null else PortForwardFailure.PodNotRunning
     }
 
-    private inner class KubeForward(private val subject: RequestSubject, private val holder: ClientHolder) : PortForwardHandle {
+    private inner class KubeForward(private val subject: RequestSubject) : PortForwardHandle {
         /** The port's answer: listening, or failed before. */
         val opened = CompletableDeferred<PortForwardOpening>()
         private val end = CompletableDeferred<PortForwardEnd>()
@@ -141,7 +146,7 @@ internal class KubePortForwardPort(
             try {
                 coroutineScope {
                     val sessionClosed = launch {
-                        holder.closed.first { it }
+                        connection.closed.first { it }
                         finish(PortForwardEnd.Stopped(PortForwardStopReason.SESSION_CLOSED))
                     }
                     try {
@@ -172,7 +177,7 @@ internal class KubePortForwardPort(
             } catch (error: Exception) {
                 // A client closed under the forward fails it with a transport error; the session's end is the reason.
                 finish(
-                    if (holder.closed.value) {
+                    if (connection.closed.value) {
                         PortForwardEnd.Stopped(PortForwardStopReason.SESSION_CLOSED)
                     } else {
                         PortForwardEnd.Failed(failureOf(error))
@@ -201,7 +206,7 @@ internal class KubePortForwardPort(
             PortForwardFailureReason.PROTOCOL_NOT_SUPPORTED -> PortForwardFailure.ProtocolNotSupported
             PortForwardFailureReason.FORBIDDEN, PortForwardFailureReason.POD_NOT_FOUND, PortForwardFailureReason.PORT_NOT_LISTENING,
             PortForwardFailureReason.CONNECTION_LOST, null,
-            -> PortForwardFailure.Kube(KubeFailures.of(error, subject, auth))
+            -> PortForwardFailure.Kube(connection.failure(error, subject))
         }
     }
 

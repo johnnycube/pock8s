@@ -130,6 +130,7 @@ import io.github.johnnycube.pock8s.ui.resources.std_not_sent_gone
 import io.github.johnnycube.pock8s.ui.resources.std_not_sent_paused
 import io.github.johnnycube.pock8s.ui.resources.std_not_sent_refused
 import io.github.johnnycube.pock8s.ui.resources.std_not_sent_revision
+import io.github.johnnycube.pock8s.ui.resources.std_not_sent_server_changed
 import io.github.johnnycube.pock8s.ui.resources.std_not_sent_window
 import io.github.johnnycube.pock8s.ui.resources.std_scale_invalid
 import io.github.johnnycube.pock8s.ui.resources.std_scale_label
@@ -442,6 +443,7 @@ private fun NoticeContent(notice: ActionNotice, onEvent: (ActionEvent) -> Unit, 
                 NotSentReason.NO_SUCH_REVISION -> stringResource(Res.string.std_not_sent_revision, name)
                 NotSentReason.REFUSED -> stringResource(Res.string.std_not_sent_refused, standardActionTitle(notice.action))
                 NotSentReason.WINDOW_NOT_OPENED -> stringResource(Res.string.std_not_sent_window)
+                NotSentReason.SERVER_CHANGED -> stringResource(Res.string.std_not_sent_server_changed)
             },
             onDismiss = { onEvent(ActionEvent.DismissNotice) },
             modifier = modifier,

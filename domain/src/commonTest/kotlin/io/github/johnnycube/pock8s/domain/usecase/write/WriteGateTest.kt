@@ -196,7 +196,7 @@ class WriteGateTest {
         assertEquals(WriteProgress.RequiresWriteWindow, rogue(prod.id, scale, Confirmation.Implicit).last())
         h.openWindow()
         assertIs<WriteProgress.Rejected>(rogue(prod.id, scale, Confirmation.Implicit).last())
-        assertIs<WriteProgress.Rejected>(rogue(invented.id, scale.copy(), Confirmation.Implicit).last())
+        assertIs<WriteProgress.Rejected>(rogue(invented.id, scale.revised(), Confirmation.Implicit).last())
         assertTrue(h.sent().isEmpty())
         assertTrue(h.sent(invented.id).isEmpty())
         // The same gate with the confirmation the stored profile asks for goes through: the guard decided, not the gate.
@@ -275,6 +275,21 @@ class WriteGateTest {
         assertEquals(0L, testScheduler.currentTime)
     }
 
+    /**
+     * A2 review L6: a write the channel did not send because the session's server is not the confirmed one is its own
+     * outcome, and the log names it.
+     */
+    @Test
+    fun aServerThatChangedIsRefusedAndLoggedAsSuch() = runTest {
+        val h = Harness(this)
+        h.sessions.session(lab.id).writes.result = { WriteResult.ServerChanged }
+        assertEquals(WriteProgress.Finished(WriteResult.ServerChanged), h.gate(lab.id, scale, Confirmation.Implicit).last())
+        assertEquals(
+            listOf(ActionOutcome.STARTED to null, ActionOutcome.REFUSED to "SERVER_CHANGED"),
+            h.log.entries.map { it.outcome to it.detail },
+        )
+    }
+
     @Test
     fun everyConfirmedActionIsLoggedWithItsOutcome() = runTest {
         val h = Harness(this)
@@ -347,7 +362,7 @@ class WriteGateTest {
         val exec = ExecRequests.request(ExecTarget(ObjectRef(GroupKind.POD, "shop", "api-1"), "api"))
         var ticketed = false
         val result = h.gate.send(prod.id, exec, Confirmation.Implicit) { _, ticket ->
-            ticketed = ticket.claim(h.guard) == exec
+            ticketed = ticket.issuedBy(h.guard) && ticket.takeSend() == exec
             WriteResult.Accepted()
         }.last()
         assertEquals(WriteProgress.Finished(WriteResult.Accepted()), result)
@@ -431,7 +446,7 @@ class WriteGateTest {
     fun aScaleWhoseBodyDisagreesWithItsCountIsRejected() = runTest {
         val h = Harness(this)
         h.openWindow()
-        val hidden = scale.copy(replicas = 3, body = """{"spec":{"replicas":0}}""")
+        val hidden = scale.revised(replicas = 3, body = """{"spec":{"replicas":0}}""")
         assertIs<WriteProgress.Rejected>(h.gate(prod.id, hidden, Confirmation.Sheet(held = true)).last())
         assertTrue(h.sent().isEmpty())
     }

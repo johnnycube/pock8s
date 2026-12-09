@@ -4,6 +4,8 @@ package fence
 
 import io.github.johnnycube.pock8s.domain.guard.ActionGuard
 import io.github.johnnycube.pock8s.domain.guard.ActionRequest
+import io.github.johnnycube.pock8s.domain.guard.ActionVerb
+import io.github.johnnycube.pock8s.domain.guard.ConfirmedServer
 import io.github.johnnycube.pock8s.domain.guard.Confirmation
 import io.github.johnnycube.pock8s.domain.guard.GuardPermit
 import io.github.johnnycube.pock8s.domain.guard.OpenWindow
@@ -16,6 +18,7 @@ import io.github.johnnycube.pock8s.domain.guard.WriteTicket
 import io.github.johnnycube.pock8s.domain.guard.WriteTicket as Pass
 import io.github.johnnycube.pock8s.domain.guard.WriteWindow
 import io.github.johnnycube.pock8s.domain.model.ClusterId
+import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.PortForwardRequests
 import io.github.johnnycube.pock8s.domain.model.PortForwardTarget
 import io.github.johnnycube.pock8s.domain.port.ActionLogStore
@@ -36,14 +39,14 @@ typealias Window = WriteWindow
 typealias Guard = ActionGuard
 typealias Gate = WriteGate
 
-fun aliasCall(c: ClusterId, r: ActionRequest, m: ComparableTimeMark, g: ActionGuard) = Ticket(c, r, false, m, g, 0L, null)  // expect: INVISIBLE_REFERENCE
+fun aliasCall(c: ClusterId, r: ActionRequest, m: ComparableTimeMark, g: ActionGuard, s: ConfirmedServer) = Ticket(c, r, false, m, g, 0L, null, s, 0L, m)  // expect: INVISIBLE_REFERENCE
 fun aliasReference() = ::Window  // expect: INVISIBLE_REFERENCE
-fun importAs(c: ClusterId, r: ActionRequest, m: ComparableTimeMark, g: ActionGuard) = Pass(c, r, false, m, g, 0L, null)  // expect: INVISIBLE_REFERENCE
-fun direct(c: ClusterId, r: ActionRequest, m: ComparableTimeMark, g: ActionGuard) = WriteTicket(c, r, false, m, g, 0L, null)  // expect: INVISIBLE_REFERENCE
+fun importAs(c: ClusterId, r: ActionRequest, m: ComparableTimeMark, g: ActionGuard, s: ConfirmedServer) = Pass(c, r, false, m, g, 0L, null, s, 0L, m)  // expect: INVISIBLE_REFERENCE
+fun direct(c: ClusterId, r: ActionRequest, m: ComparableTimeMark, g: ActionGuard, s: ConfirmedServer) = WriteTicket(c, r, false, m, g, 0L, null, s, 0L, m)  // expect: INVISIBLE_REFERENCE
 fun reference() = ::WriteTicket  // expect: INVISIBLE_REFERENCE
 
 // The factory, through the companion, a scope function, a reference or an alias of the companion.
-fun withCompanion(g: ActionGuard, c: ClusterId, r: ActionRequest, m: ComparableTimeMark) = with(WriteTicket) { g.issueTicket(c, r, false, m, 0L, null) }  // expect: INVISIBLE_REFERENCE, INVISIBLE_REFERENCE
+fun withCompanion(g: ActionGuard, c: ClusterId, r: ActionRequest, m: ComparableTimeMark, s: ConfirmedServer) = with(WriteTicket) { g.issueTicket(c, r, false, m, 0L, null, s, m) }  // expect: INVISIBLE_REFERENCE, INVISIBLE_REFERENCE
 fun letCompanion() = WriteTicket.Companion.let { it }  // expect: EXPOSED_FUNCTION_RETURN_TYPE, INVISIBLE_REFERENCE
 typealias Factory = WriteTicket.Companion  // expect: EXPOSED_TYPEALIAS_EXPANDED_TYPE, INVISIBLE_REFERENCE
 
@@ -58,7 +61,7 @@ fun secondPreview(c: ClusterRepository, s: ClusterSessions, g: ActionGuard, l: A
 // Their test entries, behind the internal marker: no opt-in outside `domain`.
 fun testWindow(v: ReauthProofVerifier) = WriteWindow.forTests(v)  // expect: OPT_IN_USAGE_ERROR
 fun testGuard(w: WriteWindow, c: ClusterRepository, s: Sha256) = ActionGuard.forTests(w, c, s)  // expect: OPT_IN_USAGE_ERROR
-fun testTicket(g: ActionGuard, c: ClusterId, r: ActionRequest) = g.ticketForTests(c, r)  // expect: OPT_IN_USAGE_ERROR
+suspend fun testTicket(g: ActionGuard, c: ClusterId, r: ActionRequest) = g.ticketForTests(c, r)  // expect: OPT_IN_USAGE_ERROR
 fun testClaim(t: WriteTicket) = t.claimForTests()  // expect: OPT_IN_USAGE_ERROR
 @OptIn(io.github.johnnycube.pock8s.domain.guard.SecondWriteAuthority::class)  // expect: INVISIBLE_REFERENCE
 fun optedIn(v: ReauthProofVerifier) = WriteWindow.forTests(v)
@@ -79,6 +82,26 @@ fun destructure(t: WriteTicket) { val (cluster, request) = t }  // expect: COMPO
 
 // The port-forward port (M5-4) takes a ticket and nothing else, and a forward's ticket is made like any other: not by
 // constructor, not by the guard's test entry, not as a request handed straight to the port.
-fun forwardTicket(c: ClusterId, t: PortForwardTarget, m: ComparableTimeMark, g: ActionGuard) = Ticket(c, PortForwardRequests.request(t), false, m, g, 0L, null)  // expect: INVISIBLE_REFERENCE
-fun forwardTestTicket(g: ActionGuard, c: ClusterId, t: PortForwardTarget) = g.ticketForTests(c, PortForwardRequests.request(t))  // expect: OPT_IN_USAGE_ERROR
+fun forwardTicket(c: ClusterId, t: PortForwardTarget, m: ComparableTimeMark, g: ActionGuard, s: ConfirmedServer) = Ticket(c, PortForwardRequests.request(t), false, m, g, 0L, null, s, 0L, m)  // expect: INVISIBLE_REFERENCE
+suspend fun forwardTestTicket(g: ActionGuard, c: ClusterId, t: PortForwardTarget) = g.ticketForTests(c, PortForwardRequests.request(t))  // expect: OPT_IN_USAGE_ERROR
 suspend fun forwardRequest(p: PortForwardPort, t: PortForwardTarget, s: CoroutineScope) = p.open(PortForwardRequests.request(t), s)  // expect: ARGUMENT_TYPE_MISMATCH
+
+// A request's standard change is attached in `domain` only (M4-5 step A2): by name, by position, by copy, through an
+// alias, a scope function or a reference, the change cannot be set, swapped or dropped outside it.
+typealias Request = ActionRequest
+fun requestNamed(c: StandardChange) = ActionRequest(ActionVerb.DELETE, GroupKind.POD, "a", listOf("b"), change = c)  // expect: INVISIBLE_REFERENCE
+fun requestPositional(r: ActionRequest) = ActionRequest(r.verb, r.target, r.namespace, r.names, null, null, null, null, r.minimumTier, r.change)  // expect: INVISIBLE_REFERENCE
+fun requestAlias(r: ActionRequest) = Request(r.verb, r.target, r.namespace, r.names, null, null, null, null, r.minimumTier, r.change)  // expect: INVISIBLE_REFERENCE
+fun requestCopy(r: ActionRequest, c: StandardChange) = r.copy(change = c)  // expect: INVISIBLE_REFERENCE
+fun requestCopyNoChange(r: ActionRequest) = r.copy(names = listOf("other"))  // expect: INVISIBLE_REFERENCE
+fun requestCopyWith(r: ActionRequest) = with(r) { copy(names = listOf("other")) }  // expect: INVISIBLE_REFERENCE
+fun requestCopyReference() = ActionRequest::copy  // expect: INVISIBLE_REFERENCE
+fun requestReference() = ::ActionRequest  // expect: INVISIBLE_REFERENCE
+fun requestStandard(c: StandardChange) = ActionRequest.standard(ActionVerb.DELETE, GroupKind.POD, "a", "b", c)  // expect: INVISIBLE_REFERENCE
+fun requestRevised(r: ActionRequest, c: StandardChange) = r.revised(change = c)  // expect: INVISIBLE_REFERENCE
+fun requestTestFactory(c: StandardChange) = ActionRequest.forTests(ActionVerb.DELETE, GroupKind.POD, "a", change = c)  // expect: OPT_IN_USAGE_ERROR
+
+// The server a ticket confirmed is the guard's reading: no constructor, no factory outside `domain`.
+fun confirmedServer(e: io.github.johnnycube.pock8s.domain.model.Endpoint) = ConfirmedServer.of(e)  // expect: INVISIBLE_REFERENCE
+fun confirmedServerCopy(s: ConfirmedServer) = s.copy(address = null)  // expect: INVISIBLE_REFERENCE
+fun claimed(t: WriteTicket, g: ActionGuard) = t.claim(g)  // expect: UNRESOLVED_REFERENCE

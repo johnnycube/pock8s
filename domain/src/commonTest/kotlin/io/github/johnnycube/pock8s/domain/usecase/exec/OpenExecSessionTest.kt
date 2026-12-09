@@ -300,6 +300,15 @@ class OpenExecSessionTest {
         assertEquals(listOf(ActionOutcome.REFUSED), h.log.entries.map { it.outcome })
     }
 
+    /** A2 review L6: the channel found another server than the confirmed one; the shell says so, the log too. */
+    @Test
+    fun aServerThatChangedIsItsOwnFailureAndLogged() = runTest(timeout = 20.seconds) {
+        val h = Harness(this)
+        h.port(lab.id).refusal = { ExecFailure.ServerChanged }
+        assertEquals(ExecProgress.Failed(ExecFailure.ServerChanged), h.shell(lab.id, Confirmation.Implicit))
+        assertEquals(listOf("STARTED" to null, "REFUSED" to "SERVER_CHANGED"), h.log.entries.map { it.outcome.name to it.detail })
+    }
+
     @Test
     fun theServersRefusalIsAFailureAndLogged() = runTest(timeout = 20.seconds) {
         val h = Harness(this)

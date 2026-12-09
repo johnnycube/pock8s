@@ -1,5 +1,6 @@
 package io.github.johnnycube.pock8s.data.kube
 
+import io.github.johnnycube.pock8s.data.kube.writes.KubeWriteChannels
 import io.github.johnnycube.kubekmp.auth.http.LoopbackRedirectReceiver
 import io.github.johnnycube.kubekmp.transport.EngineFactory
 import io.github.johnnycube.kubekmp.transport.OkHttpEngineFactory
@@ -91,7 +92,7 @@ class GatewayTlsTest {
             val keyManager = HandshakeCertificates.Builder().heldCertificate(key).build().keyManager
             Outcome.Success(ClientKeyManager("client-${ref.value}", keyManager))
         },
-        authority = TestWriteAuthority().guard,
+        channels = KubeWriteChannels.forTests(TestWriteAuthority().guard),
     )
 
     @AfterTest
@@ -323,7 +324,7 @@ class GatewayTlsTest {
             receivers = LoopbackRedirectReceiver.factory(timeout = OidcRuntime.LOGIN_TIMEOUT),
             clock = Clock.System,
             context = Dispatchers.Default,
-            authority = TestWriteAuthority().guard,
+            channels = KubeWriteChannels.forTests(TestWriteAuthority().guard),
         )
         try {
             val server = server()

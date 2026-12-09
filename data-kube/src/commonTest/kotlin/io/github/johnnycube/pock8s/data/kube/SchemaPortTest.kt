@@ -1,5 +1,7 @@
 package io.github.johnnycube.pock8s.data.kube
 
+import io.github.johnnycube.pock8s.domain.testing.Fixtures
+import io.github.johnnycube.pock8s.data.kube.writes.KubeWriteChannels
 import io.github.johnnycube.kubekmp.client.KubeClient
 import io.github.johnnycube.kubekmp.client.RawGet
 import io.github.johnnycube.kubekmp.client.RawResponse
@@ -129,7 +131,7 @@ class SchemaPortTest {
 
     private fun TestScope.session(client: KubeClient, cache: ApiDocumentCache = ApiDocumentCache.None): KubeClusterSession {
         val scope = CoroutineScope(backgroundScope.coroutineContext)
-        return KubeClusterSession(ClusterId("lab"), ClientHolder { client }, cache, time, AuthContext.None, scope, TestWriteAuthority().guard, time, parsing)
+        return KubeClusterSession(ClusterId("lab"), ClientHolder { client }, cache, time, AuthContext.None, scope, KubeWriteChannels.forTests(TestWriteAuthority().guard), Fixtures.endpoint(), time, parsing)
     }
 
     private fun served(hash: String = "ABC", replicas: String = "Number of pods."): RawClient = RawClient().apply {

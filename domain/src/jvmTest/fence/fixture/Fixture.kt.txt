@@ -8,5 +8,5 @@ import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.testing.FakeReauthProofVerifier
 import io.github.johnnycube.pock8s.domain.testing.TestWriteAuthority
 
-fun fixture(c: ClusterId, r: ActionRequest) = TestWriteAuthority().ticket(c, r)
+suspend fun fixture(c: ClusterId, r: ActionRequest) = TestWriteAuthority().ticket(c, r)
 fun direct() = WriteWindow.forTests(FakeReauthProofVerifier())  // expect: OPT_IN_USAGE_ERROR

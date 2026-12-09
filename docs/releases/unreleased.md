@@ -75,6 +75,12 @@
   app's one guard, which reads each cluster's protection from its own settings, never from the caller. Write tickets
   and their kin can no longer be built outside the core, also not through a type alias, and a build test compiles the
   forgeries a review found and checks that the compiler refuses each one.
+- One write channel: every write, shell and port-forward now leaves through one module, built once with the app's one
+  guard. Before a request goes out it checks that the guard issued the ticket, and that the server the app's connection
+  code reports for the session has the address, TLS server name and trust (the CA, or verification off) you confirmed;
+  a later release checks the server the request itself is addressed to. A cluster whose server or trust changed after
+  you confirmed sends nothing and tells you: "The write would have gone to another server than the one you confirmed.
+  Open the cluster and confirm again."
 - The compiler now rejects any suppression of its visibility errors, and the architecture tests read through string
   templates, backticks and aliases, so a write or a ticket cannot be hidden from them that way.
 - The architecture tests now read every Kotlin file outside the tests and the build logic, so a source folder added by a

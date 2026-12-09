@@ -60,6 +60,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import io.github.johnnycube.pock8s.domain.testing.StandardFixtures
 
 /**
  * What each standard action puts on the wire (spec, "The standard actions"), through the gate and the write adapter,
@@ -91,7 +92,7 @@ class StandardActionsWriteTest {
         val guard = authority.guard
         val sessions = FakeClusterSessions(time).apply {
             session(lab.id).writes.delegate =
-                KubeWritePort(lab.id, ClientHolder { reading }, FakeDiscoveryPort(DiscoveryState.Ready(CATALOG)), AuthContext.None, guard)
+                writeChannel(lab.id, ClientHolder { reading }, guard, FakeDiscoveryPort(DiscoveryState.Ready(CATALOG))).writes
         }
         private val prepare = PrepareAction(sessions, TestTime(), SequentialIds("a1b2c"))
 
@@ -112,7 +113,7 @@ class StandardActionsWriteTest {
     }
 
     private fun reviewed(verb: ActionVerb, kind: GroupKind, namespace: String?, name: String, change: StandardChange) =
-        ActionRequest(verb, kind, namespace, listOf(name), change = change)
+        StandardFixtures.request(verb, kind, namespace, name, change)
 
     private fun api(verb: ActionVerb, change: StandardChange) = reviewed(verb, GroupKind.DEPLOYMENT, "shop", "api", change)
 
@@ -232,7 +233,7 @@ class StandardActionsWriteTest {
         assertEquals("uid-api", body["preconditions"]?.jsonObject?.get("uid")?.jsonPrimitive?.content)
 
         // Without a change, a delete still names kubectl's default rather than the resource's own.
-        val plain = delete.copy(change = null)
+        val plain = StandardFixtures.request(delete.verb, delete.target, delete.namespace, delete.names.single(), null)
         rig.send(plain, Confirmation.Typed("api"))
         val sent = Json.parseToJsonElement(checkNotNull(rig.writes.last().body)).jsonObject
         assertEquals("Background", sent["propagationPolicy"]?.jsonPrimitive?.content)
@@ -354,37 +355,6 @@ class StandardActionsWriteTest {
         // The fake applied it: the Deployment runs revision 2's image again.
         val stored = rig.client.get(ResourceRef(deployments, true).obj("api", "shop"))
         assertEquals("api:2", imageOf(stored))
-    }
-
-    /**
-     * kubectl's `annotationsToSkip` (M4-2 review N3): the Deployment keeps its own bookkeeping and the newer scheduling
-     * keys of kubectl master, an old ReplicaSet's values never replace them, and a key the Deployment lacks is not added.
-     */
-    @Test
-    fun anUndoKeepsTheDeploymentsSchedulingAnnotations() {
-        val scheduling = listOf(
-            "scheduling.k8s.io/workload-name",
-            "scheduling.k8s.io/group-template-name",
-            "scheduling.k8s.io/parent-compositepodgroup",
-        )
-        assertTrue(Rollouts.ROLLBACK_SKIPPED_ANNOTATIONS.containsAll(scheduling))
-        fun annotated(json: String, values: Map<String, String>) = obj(
-            json.replace(
-                """"annotations":{""",
-                """"annotations":{""" + values.entries.joinToString("") { (key, value) -> """"$key":"$value",""" },
-            ),
-        )
-        val deploymentJson = deployment.raw.toString()
-        val replicaSetJson = replicaSet("api-h2", 2, "api:2").raw.toString()
-        val current = annotated(deploymentJson, scheduling.take(2).associateWith { "now-${it.substringAfter('/')}" })
-        val old = annotated(replicaSetJson, scheduling.associateWith { "old-${it.substringAfter('/')}" })
-        val body = checkNotNull(Rollouts.undoBody("uid-api", current, 2, old))
-        val annotations = Json.parseToJsonElement(body).jsonArray[2].jsonObject.getValue("value").jsonObject
-        assertEquals("now-workload-name", annotations["scheduling.k8s.io/workload-name"]?.jsonPrimitive?.content)
-        assertEquals("now-group-template-name", annotations["scheduling.k8s.io/group-template-name"]?.jsonPrimitive?.content)
-        assertFalse("scheduling.k8s.io/parent-compositepodgroup" in annotations, "a key the Deployment lacks stays out")
-        assertEquals("3", annotations[Rollouts.REVISION]?.jsonPrimitive?.content)
-        assertEquals("to api:2", annotations[Rollouts.CHANGE_CAUSE]?.jsonPrimitive?.content)
     }
 
     /** As `kubectl rollout restart` and `undo` (M4-2 review L1, L2): a paused rollout is resumed first. */

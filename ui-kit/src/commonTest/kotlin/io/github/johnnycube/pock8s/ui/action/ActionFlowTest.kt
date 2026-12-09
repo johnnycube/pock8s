@@ -47,6 +47,7 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import io.github.johnnycube.pock8s.domain.testing.StandardFixtures
 
 /**
  * The steps of a standard action on screen against fake use cases: which confirmation goes to the gate for which
@@ -59,7 +60,7 @@ class ActionFlowTest {
     private val node = ObjectRef(GroupKind.NODE, null, "node-1")
     private val web = ObjectRef(GroupKind.DEPLOYMENT, "shop", "web")
     private val cordon =
-        ActionRequest(StandardAction.CORDON.verb, GroupKind.NODE, null, listOf("node-1"), change = StandardChange.Unschedulable(true))
+        StandardFixtures.request(StandardAction.CORDON.verb, GroupKind.NODE, null, "node-1", StandardChange.Unschedulable(true))
 
     private class FakeSteps : ActionSteps {
         var object_: ObjectState = ObjectState.Failed(KubeFailure.Timeout)
@@ -161,9 +162,9 @@ class ActionFlowTest {
     @Test
     fun aT3ActionOpensItsTypedNameOnlyAfterTheServerAcceptedTheDryRun() = runTest(timeout = 10.seconds) {
         val steps = FakeSteps()
-        val labels = ActionRequest(
-            StandardAction.EDIT_LABELS.verb, GroupKind("example.com", "Gadget"), "shop", listOf("blue"),
-            change = StandardChange.Metadata(MetadataField.LABELS, mapOf("a" to "b"), emptySet()),
+        val labels = StandardFixtures.request(
+            StandardAction.EDIT_LABELS.verb, GroupKind("example.com", "Gadget"), "shop", "blue",
+            StandardChange.Metadata(MetadataField.LABELS, mapOf("a" to "b"), emptySet()),
         )
         val typed = Friction.TypedConfirmation(Friction.TypedConfirmation.Expected.OBJECT_NAME, "blue", false)
         steps.object_ = ObjectState.Ready(detail(ObjectRef(labels.target, "shop", "blue")))
@@ -239,9 +240,9 @@ class ActionFlowTest {
     fun anUnknownRunNowNamesItsJobAndCheckOpensIt() = runTest(timeout = 10.seconds) {
         val steps = FakeSteps()
         val nightly = ObjectRef(GroupKind.CRON_JOB, "shop", "nightly")
-        val run = ActionRequest(
-            StandardAction.RUN_NOW.verb, GroupKind.CRON_JOB, "shop", listOf("nightly"),
-            change = StandardChange.RunJob("nightly-manual-a1b2c", "uid-nightly"),
+        val run = StandardFixtures.request(
+            StandardAction.RUN_NOW.verb, GroupKind.CRON_JOB, "shop", "nightly",
+            StandardChange.RunJob("nightly-manual-a1b2c", "uid-nightly"),
         )
         steps.preparation = { action, _ ->
             ActionPreparation.Ready(run, ActionFacts(action, jobName = "nightly-manual-a1b2c"), null)
@@ -321,6 +322,39 @@ class ActionFlowTest {
         flow.onEvent(ActionEvent.Check)
         assertEquals(listOf(node), checked)
         assertNull(flow.state.value.notice)
+    }
+
+    /**
+     * A2 review L6: a write the channel did not send because the session's server is not the confirmed one is a notice of
+     * its own, and a dry run that met it is refused like any other.
+     */
+    @Test
+    fun aServerThatChangedIsItsOwnNoticeAndRefusesTheDryRun() = runTest(timeout = 10.seconds) {
+        val steps = FakeSteps()
+        steps.preparation = { action, _ -> ready(cordon, action) }
+        steps.plans += plan(cordon, Friction.UndoSnackbar)
+        steps.progress = finished(WriteResult.ServerChanged)
+        val flow = flowOf(steps)
+        flow.start(node, StandardAction.CORDON)
+        runCurrent()
+        assertEquals(ActionNotice.NotSent(node, StandardAction.CORDON, NotSentReason.SERVER_CHANGED), flow.state.value.notice)
+        flow.onEvent(ActionEvent.DismissNotice)
+
+        val labels = StandardFixtures.request(
+            StandardAction.EDIT_LABELS.verb, GroupKind("example.com", "Gadget"), "shop", "blue",
+            StandardChange.Metadata(MetadataField.LABELS, mapOf("a" to "b"), emptySet()),
+        )
+        val typed = Friction.TypedConfirmation(Friction.TypedConfirmation.Expected.OBJECT_NAME, "blue", false)
+        steps.object_ = ObjectState.Ready(detail(ObjectRef(labels.target, "shop", "blue")))
+        steps.preparation = { action, _ -> ready(labels, action) }
+        steps.plans += plan(labels, typed, RiskTier.T3_DESTRUCTIVE_WIDE)
+        steps.dryRun = WriteProgress.Finished(WriteResult.ServerChanged)
+        flow.start(ObjectRef(labels.target, "shop", "blue"), StandardAction.EDIT_LABELS)
+        runCurrent()
+        flow.onEvent(ActionEvent.LinesChanged("a=b"))
+        flow.onEvent(ActionEvent.Next)
+        runCurrent()
+        assertEquals(DryRun.Refused(null), assertIs<ActionStep.Confirm>(flow.state.value.step).dryRun)
     }
 
     @Test

@@ -2,6 +2,7 @@ package io.github.johnnycube.pock8s.domain.usecase.lock
 
 import dev.zacsweers.metro.Inject
 import io.github.johnnycube.pock8s.domain.forward.PortForwards
+import io.github.johnnycube.pock8s.domain.guard.WriteWindow
 import io.github.johnnycube.pock8s.domain.model.PortForwardStopReason
 import io.github.johnnycube.pock8s.domain.port.ClusterSessions
 import io.github.johnnycube.pock8s.domain.port.ConnectionPool
@@ -17,7 +18,8 @@ import kotlin.time.ComparableTimeMark
  * which cancels their calls, watches and log streams and drops their credentials; then the pooled connections are
  * closed, which the sessions leave open for the next session of the cluster; then the vault forgets its key material.
  * No session opens again until [UnlockApp], not even in the moment between the steps. The connections close and the
- * vault locks even when an earlier step throws or the lock is cancelled.
+ * vault locks even when an earlier step throws or the lock is cancelled. The write window learns of the lock and of its
+ * deadline first, so a running forward's tickets stop holding ([io.github.johnnycube.pock8s.domain.guard.WriteTicket.sessionHolds]).
  */
 @Inject
 class LockApp(
@@ -25,8 +27,13 @@ class LockApp(
     private val connections: ConnectionPool,
     private val vault: CredentialVault,
     private val forwards: PortForwards,
+    /** The app's one window: its lock generation moves here, so no connection of a forward is accepted after the lock. */
+    private val window: WriteWindow,
 ) {
     suspend operator fun invoke() {
+        // Before the forwards stop: a connection accepted in the instant between the lock and a listener's close is refused
+        // by its ticket (`WriteTicket.sessionHolds`).
+        window.locked()
         forwards.stopAll(PortForwardStopReason.LOCKED)
         try {
             try {
@@ -46,6 +53,7 @@ class LockApp(
      * window once it listens.
      */
     fun dueAt(deadline: ComparableTimeMark?) {
+        window.lockDueAt(deadline)
         forwards.lockDueAt(deadline)
     }
 }

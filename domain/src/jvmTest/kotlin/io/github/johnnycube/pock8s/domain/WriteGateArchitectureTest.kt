@@ -12,14 +12,15 @@ import kotlin.test.fail
 /**
  * The domain's half of "no code path may bypass `ActionGuard`" (CONTRIBUTING.md, product rules), checked on the sources.
  *
- * The guarantee is the app's one write authority: every ticket names the guard that minted it, and the ports refuse a
- * ticket of any other guard (`WriteTicket.claim`; `data-kube`'s adapters hold the graph's guard). The compiler keeps the
+ * The guarantee is the app's one write authority: every ticket names the guard that minted it, and the write channel
+ * refuses a ticket of any other guard (`WriteTicket.issuedBy`, then `WriteTicket.takeSend`; `data-kube-writes` holds the
+ * graph's guard) and a client of any other server than the confirmed one (`WriteTicket.server`). The compiler keeps the
  * rest outside `domain` away as defence in depth: the constructors of tickets, permits, windows, guards and the write
  * use cases are private (an internal one is reachable through a type alias), `confirm`, `redeem` and `WriteWindow.open`
  * are internal, and the test-only factories sit behind an internal opt-in marker. [noModuleSuppressesTheVisibilityChecks]
  * and [onlyTheTestFixturesOptIntoASecondWriteAuthority] make sure no module talks the compiler out of that, Metro's
  * generated factory included. This test keeps the inside narrow, so a later use case cannot mint a ticket, open a window or reach a
- * write port on the side. `data-kube` has the other half: only its write adapter sends writes, and only with a ticket.
+ * write port on the side. `data-kube-writes` has the other half: only its adapters send writes, and only with a ticket.
  *
  * The rules match names, not call shapes: a constructor reference (`::WriteTicket`), an alias (`val port =
  * session.writes`), a scope function (`with(session) { writes }`) or a member reference count like a call. The scan
@@ -168,41 +169,36 @@ class WriteGateArchitectureTest {
     }
 
     /**
-     * A request's change is set in `domain` only (M4-2 review M2): no main code outside it passes `change =` to a request
-     * or to its `copy`, so a screen or an adapter cannot attach, swap or drop a change the domain built. A delete's facts
-     * cannot be made or copied outside `domain` at all ([io.github.johnnycube.pock8s.domain.guard.StandardChange.Delete]
-     * has an internal constructor and `copy`); dropping the change only makes a request wider.
-     *
-     * By position too (M4-2 review N1): the change is the request's tenth parameter, so a constructor call or a `copy` with
-     * a tenth argument that is not named passes one, and a reference to the constructor or to `copy` can be called with
-     * one later.
+     * Inside `domain`, only `PrepareAction` attaches a standard change to a request (M4-5 step A2): it read the facts the
+     * change carries from the live object. Outside `domain` the compiler refuses every way to attach one
+     * (`CapabilityFenceTest`); this keeps the inside narrow. `revised`, which keeps a change, is used by nobody in main code.
      */
     @Test
-    fun noCodeOutsideTheDomainSetsARequestsChange() {
-        val repository = module.canonicalFile.parentFile
-        val setters = mainSources(repository, except = emptySet())
-            .filter { it.relativeTo(repository).invariantSeparatorsPath.substringBefore('/') != "domain" }
-            .filter { setsAChange(code(it.readText())) }
-            .map { it.relativeTo(repository).invariantSeparatorsPath }
-            .toSet()
-        // The test fixtures build one request per row for the domain's own tests; `domain-testing` never ships.
-        assertEquals(setOf("domain-testing/src/commonMain/kotlin/io/github/johnnycube/pock8s/domain/testing/StandardFixtures.kt"), setters)
+    fun onlyPrepareActionAttachesAChange() {
+        // A2 review L4: any call or reference of `standard`, also bare in `with(ActionRequest) { … }`; Risk.kt declares it.
+        assertEquals(setOf("guard/Risk.kt", "usecase/write/PrepareAction.kt"), filesMatching(STANDARD_USE))
+        assertEquals(1, STANDARD_USE.findAll(sources.getValue("guard/Risk.kt")).count(), "Risk.kt only declares it")
+        // And no main code of the domain calls the test entries, `ActionRequest.forTests` among them, under any opt-in.
+        assertEquals(emptySet(), filesMatching(TEST_ENTRY_CALL))
+        assertEquals(setOf("guard/Risk.kt"), filesMatching(Regex("""\brevised\b""")))
     }
 
-    /**
-     * Only `domain` and the gateway read a request's change (M4-2 review N1): `.change`, `?.change`, `::change`, the data
-     * class's `component10` or a destructuring of ten or more names. A screen that read one could pass it on by position
-     * with another object's name; inside `data-kube`, `WritesArchitectureTest` keeps it to the write adapter and its
-     * request builders. The rule matches the name on any receiver, so no other type of main code calls a property `change`.
-     */
     @Test
-    fun noCodeOutsideTheDomainAndTheGatewayReadsARequestsChange() {
-        val repository = module.canonicalFile.parentFile
-        val readers = mainSources(repository, except = setOf("domain", "data-kube"))
-            .filter { CHANGE_READ.containsMatchIn(code(it.readText())) }
-            .map { it.relativeTo(repository).invariantSeparatorsPath }
-            .toSet()
-        assertEquals(emptySet(), readers)
+    fun theChangeAttachScanSeesEveryShape() {
+        listOf(
+            "val r = ActionRequest.standard(v, k, n, name, c)",
+            "val r = with(ActionRequest) { standard(v, k, n, name, c) }",
+            "val r = ActionRequest.run { standard (v, k, n, name, c) }",
+            "val make = ActionRequest::standard",
+            "val make = ActionRequest.Companion::standard",
+        ).forEach { assertTrue(STANDARD_USE.containsMatchIn(code(it)), it) }
+        listOf(
+            "@OptIn(SecondWriteAuthority::class) val r = ActionRequest.forTests(v, k, n, name, change = c)",
+            "val r = with(ActionRequest) { forTests(v, k, n, name, change = c) }",
+            "val make = ActionRequest::forTests",
+        ).forEach { assertTrue(TEST_ENTRY_CALL.containsMatchIn(code(it)), it) }
+        listOf("fun forTests(a: Int) = a", "internal fun forTests(\n    a: Int,\n) = a", "val standardTier = 1")
+            .forEach { assertFalse(STANDARD_USE.containsMatchIn(code(it)) || TEST_ENTRY_CALL.containsMatchIn(code(it)), it) }
     }
 
     /**
@@ -240,49 +236,15 @@ class WriteGateArchitectureTest {
             DESCRIPTOR_ESCAPES to "val v = ActionVerb.entries.first { it.name == id }",
             DESCRIPTOR_ESCAPES to "val r = request.copy(change = change)",
             DESCRIPTOR_ESCAPES to "import io.github.johnnycube.pock8s.domain.guard.StandardActions",
-            // The review's breach files (M4-2 review M2): a screen that drops, swaps or makes up a change.
-            CHANGE_SET to "is StandardChange.Delete -> request.copy(change = change.copy(uid = null))",
-            CHANGE_SET to "request.copy(change = null, minimumTier = RiskTier.T0_READ)",
-            CHANGE_SET to "ActionRequest(ActionVerb.DELETE, GroupKind.POD, namespace, listOf(name), change = taken)",
-            CHANGE_SET to "ActionRequest(verb, kind, ns, names,\n    change=c)",
-            // M4-2 review N1: the change read from one request, passed on by position, or read at all.
-            CHANGE_READ to "val c = read.change",
-            CHANGE_READ to "val c = prepared?.request?.change",
-            CHANGE_READ to "val c = \"\${read.`change`}\"",
-            CHANGE_READ to "val get = ActionRequest::change",
-            CHANGE_READ to "val c = read.component10()",
-            CHANGE_READ to "val (v, t, n, names, s, p, b, r, m, c) = read",
-            CHANGE_READ to "requests.map { (v, t, n, names, s, p, b, r, m, c) -> c }",
         )
         shapes.forEach { (rule, shape) -> assertTrue(rule.containsMatchIn(code(shape)), "not seen by $rule: $shape") }
-        val positional = listOf(
-            "ActionRequest(read.verb, read.target, read.namespace, listOf(other), null, null, null, null, read.minimumTier, read.change)",
-            "ActionRequest(\n v, t, ns, names, s,\n p, b, r, m,\n c,\n)",
-            "ActionRequest(verb = v, t, ns, listOf(\"a\", \"b\"), s, p, b, r, m, c)",
-            "read.copy(v, t, ns, listOf(other), s, p, b, r, m, c)",
-            "read?.copy(v, t, ns, mapOf(1 to 2, 3 to 4).keys.toList(), s, p, b, { x -> x }, m, c)",
-            "val make = ::ActionRequest",
-            "val again = read::copy",
-        )
-        positional.forEach { assertTrue(setsAChange(code(it)), "not seen: $it") }
         // What the code does today: a branch tests a type, the engine sends its four verbs, other rows are other types.
         val today = mapOf(
             CHANGE_MADE to listOf("is StandardChange.Restart -> a", "val c: StandardChange? = null"),
-            CHANGE_SET to listOf("val change = request.change", "if (change == null) a", "it.copy(step = step)"),
-            CHANGE_READ to listOf("val changed = a.changes", "resolution.context.namespace", "val change = ContextChange(n)", "exchange"),
             DESCRIPTOR_ESCAPES to listOf("ActionVerb.PATCH", "ActionVerb.SCALE else ActionVerb.DELETE", "minimumTier = floor"),
             mints("Row") to listOf("ResourceRow(a)", "Row2(a)", "val r: Row = rows.first()"),
         )
         for ((rule, texts) in today) texts.forEach { assertTrue(!rule.containsMatchIn(code(it)), "$rule: $it") }
-        // What the request builders outside `domain` do today: named arguments, and nine or fewer.
-        listOf(
-            "ActionRequest(verb, kind, namespace, listOf(name), change = change)",
-            "ActionRequest(verb = v, target = t, namespace = n, names = l, subresource = s, patchType = p, body = b, replicas = r, " +
-                "minimumTier = m)",
-            "ActionRequest(v, t, n, l, s, p, b, r, m)",
-            "state.copy(a, b, c)",
-            "listOf(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11)",
-        ).forEach { assertTrue(!POSITIONAL_REFERENCE.containsMatchIn(code(it)) && positionalChanges(code(it)).isEmpty(), it) }
     }
 
     @Test
@@ -300,7 +262,8 @@ class WriteGateArchitectureTest {
             "import io.github.johnnycube.$APP.domain.usecase.exec.OpenExecSession",
             "import io . github . johnnycube . $APP . domain . usecase . exec . OpenExecSession",
             "import io.github.johnnycube.$APP.domain.usecase.writes.X",
-            "val open = io.github.johnnycube.$APP.domain.usecase.exec.OpenExecSession(gate)",
+            "import io.github.johnnycube.$APP.data.kube.writes.KubeWriteChannels",
+            "package io.github.johnnycube.$APP.data.kube.writes",
         ).forEach { assertFalse(SESSION_PORTS.containsMatchIn(code(it)), it) }
     }
 
@@ -316,41 +279,15 @@ class WriteGateArchitectureTest {
             "suspend fun a() = my.usecase.writes.send(x)",
             "import a.usecase.exec.OpenExecSession",
             "suspend fun a(domain: Any) = io.github.johnnycube.$APP.domain.usecase.writes; writes.send(x)",
+            "suspend fun a(kube: ClusterSession) = data.kube.writes.send(x)",
+            "suspend fun a() = my.data.kube.writes.send(x)",
+            // A2 review L3: in code the path is a property chain like any other; only import and package lines skip it.
+            "val open = io.github.johnnycube.$APP.domain.usecase.exec.OpenExecSession(gate)",
+            "val io = Holder()\nsuspend fun a() = io.github.johnnycube.$APP.data.kube.writes.send(t)",
+            "val io = Holder()\nsuspend fun a() = io.github.johnnycube.$APP.domain.usecase.exec.open(t, size, scope)",
+            "fun a() = listOf(1).map { io.github.johnnycube.$APP.data.kube.portForward }",
         ).forEach { assertTrue(SESSION_PORTS.containsMatchIn(code(it)), it) }
     }
-
-    /** A request's change passed by name, by position or through a reference to the constructor or to `copy`. */
-    private fun setsAChange(code: String): Boolean =
-        CHANGE_SET.containsMatchIn(code) || POSITIONAL_REFERENCE.containsMatchIn(code) || positionalChanges(code).isNotEmpty()
-
-    /**
-     * The calls of [REQUEST_CALL] whose tenth argument, the change's place, is not named. Arguments are split at the commas
-     * outside brackets, braces and parentheses; a comma inside angle brackets splits too, which can only add arguments,
-     * so a call is never seen as shorter than it is.
-     */
-    private fun positionalChanges(code: String): List<String> = REQUEST_CALL.findAll(code).mapNotNull { call ->
-        val arguments = mutableListOf<String>()
-        val current = StringBuilder()
-        var depth = 0
-        var index = call.range.last + 1
-        while (index < code.length) {
-            val char = code[index++]
-            if (char in "([{") depth++
-            if (char in ")]}") {
-                if (depth == 0) break
-                depth--
-            }
-            if (char == ',' && depth == 0) {
-                arguments += current.toString()
-                current.clear()
-            } else {
-                current.append(char)
-            }
-        }
-        if (current.isNotBlank()) arguments += current.toString()
-        val tenth = arguments.getOrNull(CHANGE_POSITION) ?: return@mapNotNull null
-        if (NAMED_ARGUMENT.containsMatchIn(tenth)) null else call.value + arguments.joinToString(",") + ")"
-    }.toList()
 
     @Test
     fun thePortForwardScanSeesEveryShape() {
@@ -596,25 +533,28 @@ class WriteGateArchitectureTest {
     }
 
     /**
-     * The app's graph builds the gateway, with the graph's one guard, and nothing else does (A0 review): a second
-     * gateway built with a second guard would send that guard's tickets. Outside the gateway's own modules, only the
-     * graph names [GATEWAY] other than as a type: a call of its factory or constructor, a reference, the companion held
-     * as a value (review of A1, L3), `?.`, an `if`, a scope function or an alias all count (its confirmation pass). The
-     * graph's one line that builds it is the only such use.
+     * The app's graph builds the gateway and the write channel, each with the graph's one guard, and nothing else does
+     * (A0 review; M4-5, step A2): a second gateway or a second channel built with a second guard would send that guard's
+     * tickets. Outside the modules that declare them ([GATEWAY_TYPES]), only the graph names [GATEWAY] or [WRITE_CHANNEL]
+     * other than as a type: a call of its factory or constructor, a reference, the companion held as a value (review of
+     * A1, L3), `?.`, an `if`, a scope function or an alias all count (its confirmation pass). The graph's one line that
+     * builds each is the only such use.
      */
     @Test
     fun onlyTheGraphBuildsTheGateway() {
         val repository = module.canonicalFile.parentFile
-        val building = mainSources(repository, except = GATEWAY_MODULES).flatMap { file ->
-            val text = code(file.readText())
-            lines(text, usedAsValue(text, GATEWAY)).map { "${file.relativeTo(repository).invariantSeparatorsPath}: $it" }
-        }.toList()
+        val building = GATEWAY_TYPES.flatMap { (type, homes) ->
+            mainSources(repository, except = homes).flatMap { file ->
+                val text = valueView(file.readText())
+                lines(text, usedAsValue(text, type)).map { "${file.relativeTo(repository).invariantSeparatorsPath}: $it" }
+            }.toList()
+        }
         assertSameLines(GATEWAY_BUILDERS, building)
     }
 
     @Test
     fun theGatewayScanSeesEveryShape() {
-        fun built(source: String): Boolean = code(source).let { usedAsValue(it, GATEWAY).any() }
+        fun built(source: String): Boolean = valueView(source).let { code -> GATEWAY_TYPES.keys.any { usedAsValue(code, it).any() } }
         listOf(
             "val g = $GATEWAY.$GATEWAY_FACTORY(ports, keys, guard)",
             "val g = $GATEWAY . Companion . $GATEWAY_FACTORY(ports, keys, guard)",
@@ -643,6 +583,27 @@ class WriteGateArchitectureTest {
             "import io.github.johnnycube.$APP.data.$GATEWAY.Companion",
             "val g = io.github.johnnycube.$APP.data.$GATEWAY.$GATEWAY_FACTORY(ports, keys, guard)",
             "val g = $GATEWAY\n    .$GATEWAY_FACTORY(ports, keys, guard)",
+            // The A1 leftovers (review pass 3, L3): a comparison before the companion is no type argument list, and a
+            // backticked infix function named like a type keyword is a call.
+            "val g = Pair(1 < 2, $GATEWAY).second.$GATEWAY_FACTORY(ports, keys, guard)",
+            "val g = listOf(1 <$GATEWAY)",
+            "infix fun Any.`as`(x: Any) = x\nval g = 1 `as` $GATEWAY",
+            "infix fun Any.`is`(x: Any) = x\nval g = 1 `is` $GATEWAY",
+            "infix fun Any.`as?`(x: Any) = x\nval g = 1 `as?` $GATEWAY",
+            // A2 review L1: a capitalised name before the comparison, a backticked name that only contains a keyword, and
+            // a comparison chain whose operands read like types.
+            "val g = Pair(Int.MAX_VALUE < 2, $GATEWAY).second.$GATEWAY_FACTORY(ports, keys, guard)",
+            "infix fun Any.`-as`(x: Any) = x\nval g = 1 `-as` $GATEWAY",
+            "infix fun Any.`as x`(x: Any) = x\nval g = 1 `as x` $GATEWAY",
+            "val g = listOf(Int.MAX_VALUE < Int.MIN_VALUE, $GATEWAY, Int.MIN_VALUE > Int.MAX_VALUE)",
+            "fun a(A: Int, B: Int) = listOf(A < B, $GATEWAY, B > A)",
+            "val g = `$GATEWAY`.$GATEWAY_FACTORY(ports, keys, guard)",
+            // A2 confirmation pass N1: a backtick in a string or a character literal opens no name.
+            "val g = Pair(\"`\", $GATEWAY).second.$GATEWAY_FACTORY(ports, keys, guard).also { \"`\" }",
+            "val g = Pair('`', $GATEWAY).second.$GATEWAY_FACTORY(ports, keys, guard).also { '`' }",
+            "val g = Pair(\"\"\"`\"\"\", $GATEWAY).second.$GATEWAY_FACTORY(ports, keys, guard).also { \"`\" }",
+            "val g = Pair(\"`\", $WRITE_CHANNEL).second.forTests(g).also { \"`\" }",
+            "val g = Pair('`', $WRITE_CHANNEL).second.forTests(g).also { '`' }",
         ).forEach { assertTrue(built(it), it) }
         listOf(
             "fun a(gateway: $GATEWAY) = gateway.sessionFactory",
@@ -1315,27 +1276,6 @@ class WriteGateArchitectureTest {
                 """|import\s+[\w.]*\.StandardChange\.|import\s+[\w.]*\bStandardChange\s+as\s""",
         )
 
-        /** A change passed by name to a constructor or a `copy`; a local `val change =` and a comparison do not count. */
-        val CHANGE_SET = Regex("""(?<!val )(?<!var )\bchange\s*=(?!=)""")
-
-        /** A call whose arguments [positionalChanges] counts: the request's constructor or any `copy`. */
-        val REQUEST_CALL = Regex("""\bActionRequest\s*\(|\.\s*copy\s*\(""")
-
-        /** A reference to the constructor or to a `copy`, which can be called with the change by position later. */
-        val POSITIONAL_REFERENCE = Regex("""::\s*(ActionRequest|copy)\b""")
-
-        /** Where `change` is in [io.github.johnnycube.pock8s.domain.guard.ActionRequest]'s constructor, counted from 0. */
-        const val CHANGE_POSITION = 9
-
-        /** An argument that names its parameter: `name = value`, not `a == b`. */
-        val NAMED_ARGUMENT = Regex("""^\s*\w+\s*=(?!=)""")
-
-        /**
-         * A read of a change: a member access or reference on any receiver, the data class's tenth component, or a
-         * destructuring of ten or more names (in a declaration or a lambda).
-         */
-        val CHANGE_READ = Regex("""(\.|::)\s*change\b|\bcomponent10\b|\(([^(),]*,){9,}[^(),]*\)\s*(=(?!=)|->)""")
-
         /** What the descriptor engine may not name: a verb outside its four, the verbs by name, a change, the table. */
         val DESCRIPTOR_ESCAPES = Regex(
             """\bActionVerb\s*\.\s*(?!(PATCH|CREATE|DELETE|SCALE)\b)\w+|\bStandardChange\b|\bStandardActions\b|\bchange\s*=""",
@@ -1391,12 +1331,22 @@ class WriteGateArchitectureTest {
         /** Where [WRITE_MARKER] may be named: the root build file, for the check, and the write channel's build file. */
         val WRITE_MARKER_HOMES = setOf("build.gradle.kts", "data-kube-writes/build.gradle.kts")
 
-        /** The gateway and its write channel, which hold the library and the credentials (the second does not exist yet). */
+        /** The gateway and its write channel, which hold the library and the credentials. */
         val GATEWAY_MODULES = setOf("data-kube", "data-kube-writes")
 
         /** The gateway's type and its factory, which only the graph calls ([onlyTheGraphBuildsTheGateway]). */
         const val GATEWAY = "KubeGateway"
         const val GATEWAY_FACTORY = "create"
+
+        /** The write channel's type (M4-5, step A2), which only the graph builds too. */
+        const val WRITE_CHANNEL = "KubeWriteChannels"
+
+        /** Each type the graph alone builds, and the modules that declare and use it, which the scan leaves out. */
+        val GATEWAY_TYPES = mapOf(GATEWAY to GATEWAY_MODULES, WRITE_CHANNEL to setOf("data-kube-writes"))
+        /**
+         * The graph's lines that build them: the gateway by its factory; the write channel by Metro, from its private
+         * `@Inject` constructor, so the graph names it only as a type (A2 review L2).
+         */
         val GATEWAY_BUILDERS = listOf("app-android/src/main/kotlin/io/github/johnnycube/pock8s/app/AppGraph.kt: return KubeGateway.create(")
 
         /**
@@ -1405,6 +1355,8 @@ class WriteGateArchitectureTest {
          */
         val GATEWAY_NAMES = listOf(
             "io.github.johnnycube.pock8s.domain.", "io.github.johnnycube.pock8s.data.kube.",
+            // Metro builds the write channel in the app's graph (A2 review L2).
+            "dev.zacsweers.metro.AppScope", "dev.zacsweers.metro.Inject", "dev.zacsweers.metro.SingleIn",
             "io.github.johnnycube.kubekmp.auth.", "io.github.johnnycube.kubekmp.client.", "io.github.johnnycube.kubekmp.config.",
             "io.github.johnnycube.kubekmp.core.", "io.github.johnnycube.kubekmp.crypto.", "io.github.johnnycube.kubekmp.stream.",
             "io.github.johnnycube.kubekmp.transport.", "io.github.johnnycube.kubekmp.yaml.",
@@ -1448,11 +1400,28 @@ class WriteGateArchitectureTest {
 
         /**
          * The ports of a session that change a cluster or open one to the device; their declarations (`override val
-         * writes`) and the domain's own package path (`io.github.johnnycube.pock8s.domain.usecase.exec`, by import or fully
-         * qualified) do not count. Any other prefix does: a receiver named `usecase` is a receiver.
+         * writes`) do not count, and neither does the domain's own package path (`io.github.johnnycube.pock8s.domain.usecase.exec`)
+         * or the write channel's (`io.github.johnnycube.pock8s.data.kube.writes`), but only on an import or a package line
+         * (A2 review L3): in code, a property chain that spells the path (`val io = …; io.github.…`) is a receiver like any
+         * other, and so is any other prefix (a receiver named `usecase`).
          */
-        val SESSION_PORTS = Regex("""(?<!val )(?<!\bio\s{0,20}\.\s{0,20}github\s{0,20}\.\s{0,20}johnnycube\s{0,20}\.\s{0,20}""" +
-            """$APP\s{0,20}\.\s{0,20}domain\s{0,20}\.\s{0,20}usecase\s{0,20}\.\s{0,20})\b(writes|exec|portForward)\b""")
+        val SESSION_PORTS = Regex(
+            """(?<!val )(?<!^[ \t]{0,20}(?:import|package)[ \t]{1,20}$OWN_PATH(?:domain${DOT}usecase|data${DOT}kube)$DOT)""" +
+                """\b(writes|exec|portForward)\b""",
+            RegexOption.MULTILINE,
+        )
+
+        /** A call or reference of `ActionRequest.standard`, with any receiver or none (A2 review L4). */
+        val STANDARD_USE = Regex("""\bstandard\s*\(|::\s*standard\b""")
+
+        /** A call or reference of a test entry (`forTests`), not its declaration. */
+        val TEST_ENTRY_CALL = Regex("""(?<!\bfun\s{1,20})\bforTests\b""")
+
+        /** A dot between two segments of a package path, with spaces around it as the compiler allows them. */
+        private const val DOT = """[ \t]{0,20}\.[ \t]{0,20}"""
+
+        /** `io.github.johnnycube.<app>.`, as [DOT] spells the dots. */
+        private const val OWN_PATH = """io${DOT}github${DOT}johnnycube$DOT$APP$DOT"""
 
         /**
          * The other uses of [SESSION_PORTS] outside the domain and its fakes ([noOtherModuleReachesAPortOfASession]):
@@ -1463,6 +1432,11 @@ class WriteGateArchitectureTest {
             val detail = "feature-detail/src/commonMain/kotlin/io/github/johnnycube/pock8s/feature/detail"
             val resources = "feature-resources/src/commonMain/kotlin/io/github/johnnycube/pock8s/feature/resources"
             listOf(
+                // The gateway's sessions hand on the write channel's ports (M4-5, step A2).
+                "data-kube/src/commonMain/kotlin/io/github/johnnycube/pock8s/data/kube/Sessions.kt: override val writes: WritePort = channel.writes",
+                "data-kube/src/commonMain/kotlin/io/github/johnnycube/pock8s/data/kube/Sessions.kt: override val exec: ExecPort = channel.exec",
+                "data-kube/src/commonMain/kotlin/io/github/johnnycube/pock8s/data/kube/Sessions.kt: " +
+                    "override val portForward: PortForwardPort = channel.portForward",
                 // The settings file is written under a lock named `writes`.
                 "app-android/src/main/kotlin/io/github/johnnycube/pock8s/app/platform/FileAppSettingsStore.kt: writes.withLock {",
                 // The write actions of the detail screen and of the action sheet, and the RBAC answers for each.
@@ -1490,8 +1464,8 @@ class WriteGateArchitectureTest {
                 "$resources/ResourceListViewModel.kt: " +
                     "updateSheet(key) { it.copy(writes = answered.offeredNow(read), logs = logsAnswer, checking = false) }",
                 "$resources/ResourceListViewModel.kt: updateSheet(key) { sheet -> sheet.copy(writes = sheet.writes.offeredNow(read)) }",
-                // The gateway's exec adapter calls kube-kmp's exec, with the ticket it claimed (data-kube's WritesArchitectureTest).
-                "data-kube/src/commonMain/kotlin/io/github/johnnycube/pock8s/data/kube/Exec.kt: " +
+                // The write channel's exec adapter calls kube-kmp's exec, with the ticket it took (its WritesArchitectureTest).
+                "data-kube-writes/src/commonMain/kotlin/io/github/johnnycube/pock8s/data/kube/writes/Exec.kt: " +
                     "val exit = client.exec(PODS.obj(target.pod.name, target.pod.namespace), options(spec, size)) { open ->",
                 // The demo clusters of the debug build give their fake exec port a fake shell.
                 "app-android/src/debug/kotlin/io/github/johnnycube/pock8s/app/DemoClusters.kt: exec.shell = { FakeShell(it) }",
@@ -1672,26 +1646,78 @@ class WriteGateArchitectureTest {
         private val TYPE_KEYWORD = Regex("""(?<![\w!])(?:!?is|as\??)$""")
         private val IMPORT_AS = Regex("""\bas\b""")
 
-        private fun isTypePosition(code: String, name: IntRange): Boolean {
+        private fun isTypePosition(code: String, name: IntRange, depth: Int = 0): Boolean {
             if (READ_AS_VALUE.matchAt(code, name.last + 1) != null) return false
             val line = code.substring(code.lastIndexOf('\n', name.first) + 1).substringBefore('\n').trimStart()
             if (line.startsWith("import ")) return !IMPORT_AS.containsMatchIn(line)
-            val near = code.substring(maxOf(0, name.first - 200), name.first)
+            val start = maxOf(0, name.first - 200)
+            val near = code.substring(start, name.first)
             val before = (PACKAGE_BEFORE.find(near)?.let { near.substring(0, it.range.first) } ?: near).trimEnd()
-            return (before.endsWith(":") && !before.endsWith("::") && !before.endsWith("?:")) || before.endsWith("<") ||
-                TYPE_KEYWORD.containsMatchIn(before) || (before.endsWith(",") && inTypeArguments(before))
+            return (before.endsWith(":") && !before.endsWith("::") && !before.endsWith("?:")) ||
+                opensTypeArguments(code, start + before.length - 1, depth) ||
+                TYPE_KEYWORD.containsMatchIn(before) || (before.endsWith(",") && inTypeArguments(code, start, before, depth))
         }
 
-        /** Whether the end of [before] lies in a type argument list: the nearest unclosed bracket on its line is `<`. */
-        private fun inTypeArguments(before: String): Boolean {
-            var depth = 0
+        /**
+         * Whether the `<` at [at] opens a type argument list, not a comparison (A1 leftover L3, A2 review L1). Three things
+         * must hold: a capitalised name before it (`List<`, `Map <`; a generic call with a lower-case name, `listOf<T>()`,
+         * counts as a value, which keeps the scan on the strict side); that name is itself in a type position or the
+         * result of a function type (`(Int) -> List<…>`), so `Int.MAX_VALUE < 2` is a comparison; and a matching `>`
+         * closes the list with nothing but types in it: capitalised names with an optional package, `*`, `?`, `in` and
+         * `out`, nested lists, commas and spaces. A `(`, a number or any operator before the `>` ends it as a comparison.
+         */
+        private fun opensTypeArguments(code: String, at: Int, depth: Int): Boolean {
+            if (at < 0 || code[at] != '<' || depth > MAX_TYPE_NESTING) return false
+            val owner = CAPITALISED_BEFORE.find(code.substring(maxOf(0, at - 200), at)) ?: return false
+            val ownerStart = maxOf(0, at - 200) + owner.range.first
+            val ownerName = Regex("""[A-Z]\w*""").matchAt(code, ownerStart) ?: return false
+            val afterArrow = code.substring(maxOf(0, ownerStart - 200), ownerStart).trimEnd().endsWith("->")
+            if (!afterArrow && !isTypePosition(code, ownerName.range, depth + 1)) return false
+            var open = 0
+            var index = at
+            while (index < code.length && index < at + MAX_TYPE_ARGUMENTS) {
+                val char = code[index]
+                when {
+                    char == '<' -> open++
+                    char == '>' -> {
+                        if (code[index - 1] == '-') return false
+                        open--
+                        if (open == 0) return typeArguments(code.substring(at + 1, index))
+                    }
+                    !(char.isLetterOrDigit() || char in "_ .,?*") -> return false
+                }
+                index++
+            }
+            return false
+        }
+
+        /** Whether every argument of a type argument list's text, nested lists included, reads as a type. */
+        private fun typeArguments(text: String): Boolean = text.split('<', '>', ',').all { part ->
+            val bare = part.trim().removeSuffix("?").trim().removePrefix("in ").removePrefix("out ").trim()
+            bare.isEmpty() || bare == "*" || TYPE_NAME.matches(bare)
+        }
+
+        private val CAPITALISED_BEFORE = Regex("""\b[A-Z]\w*\s*$""")
+        private val TYPE_NAME = Regex("""([a-z_]\w*\s*\.\s*)*[A-Z]\w*(\s*\.\s*[A-Z]\w*)*""")
+        private const val MAX_TYPE_ARGUMENTS = 300
+        private const val MAX_TYPE_NESTING = 8
+
+        /** The code view of [usedAsValue]: [code], with the backticked names that are no plain identifier renamed. */
+        fun valueView(source: String): String = KotlinSource.valueCode(source)
+
+        /**
+         * Whether [before], which starts at [start] in [code], ends in a type argument list: the nearest unclosed bracket
+         * on its line is `<`, and it opens one.
+         */
+        private fun inTypeArguments(code: String, start: Int, before: String, depth: Int): Boolean {
+            var open = 0
             var at = before.length - 1
             while (at >= 0 && before[at] != '\n') {
                 val char = before[at]
                 when {
                     char == '>' && at > 0 && before[at - 1] == '-' -> at--
-                    char in ")]}>" -> depth++
-                    char in "([{<" -> if (depth == 0) return char == '<' else depth--
+                    char in ")]}>" -> open++
+                    char in "([{<" -> if (open == 0) return opensTypeArguments(code, start + at, depth) else open--
                 }
                 at--
             }

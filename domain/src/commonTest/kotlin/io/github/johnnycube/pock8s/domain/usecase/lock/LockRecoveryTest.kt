@@ -20,6 +20,7 @@ import io.github.johnnycube.pock8s.domain.testing.FakeSecurityLog
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.TestTime
 import io.github.johnnycube.pock8s.domain.testing.idlePortForwards
+import io.github.johnnycube.pock8s.domain.testing.TestWriteAuthority
 import io.github.johnnycube.pock8s.domain.usecase.cluster.CheckLocalNetwork
 import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveResourceList
 import kotlin.test.Test
@@ -53,7 +54,7 @@ class LockRecoveryTest {
         time,
         CheckLocalNetwork(FakeLocalNetworkAccess()),
     )
-    private val lockApp = LockApp(sessions, FakeConnectionPool(), vault, idlePortForwards())
+    private val lockApp = LockApp(sessions, FakeConnectionPool(), vault, idlePortForwards(), TestWriteAuthority().window)
     private val unlockApp = UnlockApp(vault, sessions)
     private val pods = ObserveResourceList(sessions, time)(cluster.id, ListQuery(GroupKind.POD, shop))
 

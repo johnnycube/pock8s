@@ -80,7 +80,7 @@ class ExecPortTest {
         val authority = TestWriteAuthority(time, sha256 = FakeSha256, clusters = FakeClusterRepository(listOf(lab)))
         val window = authority.window
         val guard = authority.guard
-        val port = KubeExecPort(lab.id, holder, AuthContext.None, guard)
+        val port = writeChannel(lab.id, holder, guard).exec
         val sessions = FakeClusterSessions(time).apply { session(lab.id).exec.delegate = port }
         val log = FakeActionLogStore()
         val open = OpenExecSession(authority.writeGate(authority.clusters, sessions, log, TestTime(), SequentialIds()))

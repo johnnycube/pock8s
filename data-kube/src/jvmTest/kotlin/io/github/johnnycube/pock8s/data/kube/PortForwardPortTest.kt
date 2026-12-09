@@ -1,5 +1,6 @@
 package io.github.johnnycube.pock8s.data.kube
 
+import io.github.johnnycube.pock8s.data.kube.writes.KubeWriteChannels
 import io.github.johnnycube.kubekmp.client.GetOptions
 import io.github.johnnycube.kubekmp.client.KubeClient
 import io.github.johnnycube.kubekmp.core.GroupVersionResource
@@ -12,6 +13,7 @@ import io.github.johnnycube.kubekmp.testing.Verb
 import io.github.johnnycube.pock8s.domain.forward.PortForwardEntry
 import io.github.johnnycube.pock8s.domain.forward.PortForwardState
 import io.github.johnnycube.pock8s.domain.forward.PortForwards
+import io.github.johnnycube.pock8s.domain.guard.ActionRequest
 import io.github.johnnycube.pock8s.domain.guard.Confirmation
 import io.github.johnnycube.pock8s.domain.guard.WriteWindow
 import io.github.johnnycube.pock8s.domain.model.ActionOutcome
@@ -91,7 +93,7 @@ class PortForwardPortTest {
         val holder = ClientHolder { wrap(client, window) }
 
         /** Bound to [authority]'s guard, as the app's graph binds the gateway to its one guard. */
-        val port = KubePortForwardPort(portCluster, holder, AuthContext.None, authority.guard)
+        val port = writeChannel(portCluster, holder, authority.guard).portForward
         val sessions = FakeClusterSessions(time).apply { session(lab.id).portForward.delegate = port }
         val log = FakeActionLogStore()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -306,12 +308,12 @@ class PortForwardPortTest {
                 FakeCredentialVault(), FakeIdentityRepository(), FakeIdentityConsentStore(), FakeClusterRepository(), FakeLoginBrowser(),
             ),
             clientKeys = { _ -> Outcome.Failure(KubeFailure.NotFound(null)) },
-            authority = authority.guard,
+            channels = KubeWriteChannels.forTests(authority.guard),
         )
         val session = gateway.sessionFactory.create(lab)
         try {
-            val request = PortForwardRequests.request(PortForwardTarget(ObjectRef(GroupKind.POD, "team-a", "web-1"), 8080))
-                .copy(namespace = null)
+            val forward = PortForwardRequests.request(PortForwardTarget(ObjectRef(GroupKind.POD, "team-a", "web-1"), 8080))
+            val request = ActionRequest(forward.verb, forward.target, null, forward.names, forward.subresource, body = forward.body)
             assertEquals(PortForwardOpening.TicketRefused, session.portForward.open(TestWriteAuthority().ticket(lab.id, request), this))
             assertEquals(
                 PortForwardOpening.Failed(PortForwardFailure.Unsupported),

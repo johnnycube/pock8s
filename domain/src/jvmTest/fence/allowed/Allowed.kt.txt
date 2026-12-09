@@ -3,14 +3,28 @@ package fence
 
 import io.github.johnnycube.pock8s.domain.guard.ActionGuard
 import io.github.johnnycube.pock8s.domain.guard.ActionRequest
+import io.github.johnnycube.pock8s.domain.guard.ActionVerb
+import io.github.johnnycube.pock8s.domain.guard.PatchType
 import io.github.johnnycube.pock8s.domain.guard.WriteTicket
 import io.github.johnnycube.pock8s.domain.guard.WriteWindow
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.ClusterProfile
+import io.github.johnnycube.pock8s.domain.model.GroupKind
+import io.github.johnnycube.pock8s.domain.model.TlsMode
 import io.github.johnnycube.pock8s.domain.port.ClusterRepository
 
-fun port(t: WriteTicket, g: ActionGuard) = if (t.issuedBy(g) && t.stillAllowed()) t.claim(g) else null
+fun port(t: WriteTicket, g: ActionGuard) = if (t.issuedBy(g)) t.takeSend()?.takeIf { t.stillAllowed() } else null
+fun channel(t: WriteTicket, g: ActionGuard, tls: TlsMode) =
+    if (t.issuedBy(g)) t.takeSend()?.takeIf { t.server.admits("https://a.example", tls) && t.stillAllowed() } else null
+fun forward(t: WriteTicket) = t.sessionHolds()
 fun describe(t: WriteTicket) = "${t.verb} ${t.cluster} ${t.dryRun}"
 fun preview(g: ActionGuard, r: ActionRequest, p: ClusterProfile) = g.decide(r, p)
 fun wiring(g: ActionGuard, w: WriteWindow, c: ClusterRepository) = g.readsProfilesFrom(c) && g.checksWindow(w)
 fun close(w: WriteWindow, c: ClusterId) = w.close(c)
+
+// A request without a change, by name and by position, read back and destructured: what screens and the descriptor
+// engine do.
+fun request() = ActionRequest(ActionVerb.PATCH, GroupKind.DEPLOYMENT, "shop", listOf("api"), null, PatchType.MERGE, "{}", null)
+fun named() = ActionRequest(verb = ActionVerb.DELETE, target = GroupKind.POD, namespace = "a", names = listOf("b"))
+fun read(r: ActionRequest) = r.change to r.names
+fun destructure(r: ActionRequest) = r.let { (verb, target) -> "$verb $target" }

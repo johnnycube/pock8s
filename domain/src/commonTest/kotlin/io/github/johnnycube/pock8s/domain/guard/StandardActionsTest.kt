@@ -60,7 +60,7 @@ class StandardActionsTest {
 
     @Test
     fun aLabelEditOfACustomKindIsWide() {
-        val label = reviewed(ActionVerb.LABEL).copy(target = kustomization, names = listOf("apps"))
+        val label = reviewed(ActionVerb.LABEL).revised(target = kustomization, names = listOf("apps"))
         val decision = assertIs<GuardDecision.Proceed>(guard.decide(label, labCluster))
         assertEquals(RiskTier.T3_DESTRUCTIVE_WIDE, decision.tier)
         assertEquals(Friction.TypedConfirmation(Friction.TypedConfirmation.Expected.OBJECT_NAME, "apps", false), decision.friction)
@@ -81,7 +81,7 @@ class StandardActionsTest {
     @Test
     fun fluxSuspendIsAPatchOfACustomKindAndSoWide() {
         val asSuspend =
-            ActionRequest(ActionVerb.SUSPEND, kustomization, "flux-system", listOf("apps"), change = StandardChange.Suspended(true))
+            ActionRequest(ActionVerb.SUSPEND, kustomization, "flux-system", listOf("apps")).revised(change = StandardChange.Suspended(true))
         assertIs<GuardDecision.Refused>(guard.decide(asSuspend, labCluster), "the suspend row is for CronJobs only")
         val asPatch = ActionRequest(
             ActionVerb.PATCH, kustomization, "flux-system", listOf("apps"), patchType = PatchType.MERGE,
@@ -94,17 +94,17 @@ class StandardActionsTest {
     fun aReviewedVerbOutOfItsShapeIsRefused() {
         val restart = reviewed(ActionVerb.RESTART)
         val shapes = mapOf(
-            "no change" to restart.copy(change = null),
-            "another change" to restart.copy(change = StandardChange.Paused(true)),
-            "another kind" to restart.copy(target = GroupKind.CRON_JOB),
-            "a custom kind" to restart.copy(target = kustomization),
-            "a body" to restart.copy(body = """{"spec":{"replicas":0}}"""),
-            "a patch type" to restart.copy(patchType = PatchType.JSON),
-            "a subresource" to restart.copy(subresource = "status"),
-            "two objects" to restart.copy(names = listOf("api", "web")),
-            "cordon on uncordon" to reviewed(ActionVerb.UNCORDON).copy(change = StandardChange.Unschedulable(true)),
-            "run now without a namespace" to reviewed(ActionVerb.RUN_NOW).copy(namespace = null),
-            "run now with a bad name" to reviewed(ActionVerb.RUN_NOW).copy(change = StandardChange.RunJob("Bad_Name", "uid")),
+            "no change" to restart.revised(change = null),
+            "another change" to restart.revised(change = StandardChange.Paused(true)),
+            "another kind" to restart.revised(target = GroupKind.CRON_JOB),
+            "a custom kind" to restart.revised(target = kustomization),
+            "a body" to restart.revised(body = """{"spec":{"replicas":0}}"""),
+            "a patch type" to restart.revised(patchType = PatchType.JSON),
+            "a subresource" to restart.revised(subresource = "status"),
+            "two objects" to restart.revised(names = listOf("api", "web")),
+            "cordon on uncordon" to reviewed(ActionVerb.UNCORDON).revised(change = StandardChange.Unschedulable(true)),
+            "run now without a namespace" to reviewed(ActionVerb.RUN_NOW).revised(namespace = null),
+            "run now with a bad name" to reviewed(ActionVerb.RUN_NOW).revised(change = StandardChange.RunJob("Bad_Name", "uid")),
         )
         for ((shape, request) in shapes) assertIs<GuardDecision.Refused>(guard.decide(request, labCluster), shape)
     }
@@ -113,25 +113,24 @@ class StandardActionsTest {
     fun onlyTheVerbsOfTheTableCarryAChange() {
         val change = StandardChange.Restart("2026-12-08T10:00:00Z")
         val patch =
-            ActionRequest(
-                ActionVerb.PATCH, GroupKind.DEPLOYMENT, "shop", listOf("api"), patchType = PatchType.MERGE, body = "{}", change = change,
-            )
+            ActionRequest(ActionVerb.PATCH, GroupKind.DEPLOYMENT, "shop", listOf("api"), patchType = PatchType.MERGE, body = "{}")
+                .revised(change = change)
         assertIs<GuardDecision.Refused>(guard.decide(patch, labCluster))
-        val delete = ActionRequest(ActionVerb.DELETE, GroupKind.DEPLOYMENT, "shop", listOf("api"), change = change)
+        val delete = ActionRequest(ActionVerb.DELETE, GroupKind.DEPLOYMENT, "shop", listOf("api")).revised(change = change)
         assertIs<GuardDecision.Refused>(guard.decide(delete, labCluster))
         val propagated = readDelete(GroupKind.DEPLOYMENT, "shop", "api", propagation = Propagation.FOREGROUND)
         assertIs<GuardDecision.Proceed>(guard.decide(propagated, labCluster))
         // A delete read for one object does not travel to another (M4-2 review M2).
-        assertIs<GuardDecision.Refused>(guard.decide(propagated.copy(names = listOf("web")), labCluster))
-        assertIs<GuardDecision.Refused>(guard.decide(propagated.copy(target = GroupKind.STATEFUL_SET), labCluster))
+        assertIs<GuardDecision.Refused>(guard.decide(propagated.revised(names = listOf("web")), labCluster))
+        assertIs<GuardDecision.Refused>(guard.decide(propagated.revised(target = GroupKind.STATEFUL_SET), labCluster))
     }
 
     @Test
     fun aMetadataEditIsCheckedWhereverItComesFrom() {
         fun labels(set: Map<String, String> = emptyMap(), remove: Set<String> = emptySet()) =
-            reviewed(ActionVerb.LABEL).copy(change = StandardChange.Metadata(MetadataField.LABELS, set, remove))
+            reviewed(ActionVerb.LABEL).revised(change = StandardChange.Metadata(MetadataField.LABELS, set, remove))
         fun annotations(set: Map<String, String>) =
-            reviewed(ActionVerb.ANNOTATE).copy(change = StandardChange.Metadata(MetadataField.ANNOTATIONS, set, emptySet()))
+            reviewed(ActionVerb.ANNOTATE).revised(change = StandardChange.Metadata(MetadataField.ANNOTATIONS, set, emptySet()))
         val refused = mapOf(
             "nothing" to labels(),
             "set and removed" to labels(mapOf("a" to "1"), setOf("a")),
@@ -149,12 +148,12 @@ class StandardActionsTest {
     fun aPermitBindsTheChange() = runTest(timeout = 10.seconds) {
         val cordon = reviewed(ActionVerb.CORDON)
         val permit = assertIs<ConfirmOutcome.Permitted>(guard.confirm(cordon, labCluster, Confirmation.Implicit)).permit
-        val uncordonUnderTheSamePermit = cordon.copy(verb = ActionVerb.CORDON, change = StandardChange.Unschedulable(false))
+        val uncordonUnderTheSamePermit = cordon.revised(verb = ActionVerb.CORDON, change = StandardChange.Unschedulable(false))
         assertEquals(Redemption.Refused(Redemption.Reason.MISMATCH), guard.redeem(permit, uncordonUnderTheSamePermit, labCluster))
 
         val label = reviewed(ActionVerb.LABEL)
         val labelled = assertIs<ConfirmOutcome.Permitted>(guard.confirm(label, labCluster, Confirmation.Sheet(held = false))).permit
-        val other = label.copy(change = StandardChange.Metadata(MetadataField.LABELS, mapOf("tier" to "db"), emptySet()))
+        val other = label.revised(change = StandardChange.Metadata(MetadataField.LABELS, mapOf("tier" to "db"), emptySet()))
         assertEquals(Redemption.Refused(Redemption.Reason.MISMATCH), guard.redeem(labelled, other, labCluster))
     }
 

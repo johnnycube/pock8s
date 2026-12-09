@@ -28,6 +28,13 @@ sealed interface WriteResult {
     /** The ticket was used before or ran out. Nothing was sent. */
     data object TicketRefused : WriteResult
 
+    /**
+     * The write would have gone to another server than the one the user confirmed (M4-5 step A2): the client the gateway
+     * gave the write channel is not one of the confirmed server, address, TLS server name and trust. Nothing was sent;
+     * confirming again reads the cluster as it is stored now.
+     */
+    data object ServerChanged : WriteResult
+
     /** The port cannot send this verb, for example exec on the write port: it is a session and has its own. Nothing was sent. */
     data class Unsupported(val verb: ActionVerb) : WriteResult
 }

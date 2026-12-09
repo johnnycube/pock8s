@@ -115,6 +115,9 @@ sealed interface PortForwardFailure {
      * closed, or the ticket ran out ([PortForwardOpening.TicketRefused]). Nothing listened; a new start asks again.
      */
     data object TicketRefused : PortForwardFailure
+
+    /** The forward would have gone to another server than the one the user confirmed ([WriteResult.ServerChanged]). */
+    data object ServerChanged : PortForwardFailure
 }
 
 /** Why a forward was stopped. Nothing restarts by itself after any of them. */

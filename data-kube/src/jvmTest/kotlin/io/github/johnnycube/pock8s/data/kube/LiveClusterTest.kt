@@ -1,5 +1,6 @@
 package io.github.johnnycube.pock8s.data.kube
 
+import io.github.johnnycube.pock8s.data.kube.writes.KubeWriteChannels
 import io.github.johnnycube.kubekmp.client.KubeClient
 import io.github.johnnycube.kubekmp.client.KubeEngines
 import io.github.johnnycube.kubekmp.client.platformDefault
@@ -138,7 +139,7 @@ class LiveClusterTest {
     private val gateway = KubeGateway.create(
         GatewayPorts(vault, FakeIdentityRepository(), FakeIdentityConsentStore(), FakeClusterRepository(), FakeLoginBrowser(), documents),
         clientKeys = { _ -> keyManager?.let { Outcome.Success(ClientKeyManager("pock8s-it", it)) } ?: Outcome.Failure(MISSING) },
-        authority = authority.guard,
+        channels = KubeWriteChannels.forTests(authority.guard),
     )
 
     @AfterTest

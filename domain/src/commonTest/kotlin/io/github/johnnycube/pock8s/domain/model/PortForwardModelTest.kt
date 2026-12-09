@@ -30,11 +30,11 @@ class PortForwardModelTest {
             "podPort=0\nlocalPort=0", "podPort=70000\nlocalPort=0", "podPort=8080\nlocalPort=0\n", "podPort=8080",
             "podPort=8080\nlocalPort=0\nlocalPort=1", "localPort=0\npodPort=8080", "podPort=８０\nlocalPort=0", "",
         )
-        for (body in hostile) assertNull(PortForwardRequests.target(request.copy(body = body)), body)
-        assertNull(PortForwardRequests.target(request.copy(verb = ActionVerb.EXEC)))
-        assertNull(PortForwardRequests.target(request.copy(subresource = "exec")))
-        assertNull(PortForwardRequests.target(request.copy(names = listOf("a", "b"))))
-        assertNull(PortForwardRequests.target(request.copy(namespace = null)))
+        for (body in hostile) assertNull(PortForwardRequests.target(request.revised(body = body)), body)
+        assertNull(PortForwardRequests.target(request.revised(verb = ActionVerb.EXEC)))
+        assertNull(PortForwardRequests.target(request.revised(subresource = "exec")))
+        assertNull(PortForwardRequests.target(request.revised(names = listOf("a", "b"))))
+        assertNull(PortForwardRequests.target(request.revised(namespace = null)))
     }
 
     @Test

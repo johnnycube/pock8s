@@ -1,5 +1,6 @@
 package io.github.johnnycube.pock8s.data.kube
 
+import io.github.johnnycube.pock8s.data.kube.writes.KubeWriteChannels
 import io.github.johnnycube.kubekmp.client.KubeClient
 import io.github.johnnycube.kubekmp.client.KubeEngines
 import io.github.johnnycube.kubekmp.client.ListOptions
@@ -82,6 +83,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assume.assumeTrue
+import io.github.johnnycube.pock8s.domain.testing.StandardFixtures
 
 /**
  * Each standard action (spec, "The standard actions") through the gate and the gateway against the throwaway k3d
@@ -101,7 +103,7 @@ class LiveStandardActionsTest {
             FakeCredentialVault(), FakeIdentityRepository(), FakeIdentityConsentStore(), FakeClusterRepository(), FakeLoginBrowser(),
         ),
         clientKeys = { _ -> keyManager?.let { Outcome.Success(ClientKeyManager("pock8s-it", it)) } ?: Outcome.Failure(MISSING) },
-        authority = authority.guard,
+        channels = KubeWriteChannels.forTests(authority.guard),
     )
     private val namespace = System.getenv("POCK8S_IT_NAMESPACE_PREFIX").orEmpty().ifBlank { "pock8s-it-" } + "actions"
 
@@ -219,7 +221,7 @@ class LiveStandardActionsTest {
         assertEquals(WriteResult.Accepted(), send(restart, Confirmation.Implicit))
         val restarted = admin.get(DEPLOYMENTS.obj("web", namespace))
         val templateAnnotations = restarted.stringMap("spec", "template", "metadata", "annotations")
-        assertEquals("2026-12-08T10:00:00Z", templateAnnotations[StandardPatches.RESTARTED_AT])
+        assertEquals("2026-12-08T10:00:00Z", templateAnnotations["kubectl.kubernetes.io/restartedAt"])
 
         val pause = deploymentAction(ActionVerb.PAUSE_ROLLOUT, StandardChange.Paused(true))
         assertEquals(WriteResult.Accepted(), send(pause, Confirmation.Implicit))
@@ -249,15 +251,15 @@ class LiveStandardActionsTest {
         val undone = admin.get(DEPLOYMENTS.obj("web", namespace))
         assertEquals(previous.images, listOfNotNull(firstImage(undone)))
         // The second op of kubectl's undo: the revision's change cause is back, the revision bookkeeping the server's.
-        assertEquals(previous.changeCause, undone.annotations[Rollouts.CHANGE_CAUSE])
-        assertTrue(undone.annotations[Rollouts.REVISION] != null, "${undone.annotations}")
+        assertEquals(previous.changeCause, undone.annotations["kubernetes.io/change-cause"])
+        assertTrue(undone.annotations["deployment.kubernetes.io/revision"] != null, "${undone.annotations}")
     }
 
     @Test
     fun cordonAndUncordonANode() = live {
         val node = requireNotNull(admin.listAll(NODES.clusterWide(), ListOptions()).items.first().name)
-        val cordon = ActionRequest(ActionVerb.CORDON, GroupKind.NODE, null, listOf(node), change = StandardChange.Unschedulable(true))
-        val uncordon = cordon.copy(verb = ActionVerb.UNCORDON, change = StandardChange.Unschedulable(false))
+        val cordon = StandardFixtures.request(ActionVerb.CORDON, GroupKind.NODE, null, node, StandardChange.Unschedulable(true))
+        val uncordon = StandardFixtures.request(ActionVerb.UNCORDON, GroupKind.NODE, null, node, StandardChange.Unschedulable(false))
         try {
             assertEquals(WriteResult.Accepted(), send(cordon, Confirmation.Implicit))
             assertEquals(true, admin.get(NODES.obj(node)).boolean("spec", "unschedulable"))
@@ -274,22 +276,19 @@ class LiveStandardActionsTest {
         ignoreConflict { admin.create(CRON_JOBS.inNamespace(namespace), cronJob()) }
         val uid = requireNotNull(admin.get(CRON_JOBS.obj("nightly", namespace)).uid)
         val resume =
-            ActionRequest(ActionVerb.RESUME, GroupKind.CRON_JOB, namespace, listOf("nightly"), change = StandardChange.Suspended(false))
-        val suspended = resume.copy(verb = ActionVerb.SUSPEND, change = StandardChange.Suspended(true))
+            StandardFixtures.request(ActionVerb.RESUME, GroupKind.CRON_JOB, namespace, "nightly", StandardChange.Suspended(false))
+        val suspended = StandardFixtures.request(ActionVerb.SUSPEND, GroupKind.CRON_JOB, namespace, "nightly", StandardChange.Suspended(true))
         assertEquals(WriteResult.Accepted(), send(resume, Confirmation.Implicit))
         assertEquals(false, admin.get(CRON_JOBS.obj("nightly", namespace)).boolean("spec", "suspend"))
         assertEquals(WriteResult.Accepted(), send(suspended, Confirmation.Implicit))
         assertEquals(true, admin.get(CRON_JOBS.obj("nightly", namespace)).boolean("spec", "suspend"))
 
-        val run = ActionRequest(
-            ActionVerb.RUN_NOW, GroupKind.CRON_JOB, namespace, listOf("nightly"),
-            change = StandardChange.RunJob("nightly-manual-it001", uid),
-        )
+        val run = StandardFixtures.request(ActionVerb.RUN_NOW, GroupKind.CRON_JOB, namespace, "nightly", StandardChange.RunJob("nightly-manual-it001", uid))
         assertEquals(WriteResult.Accepted(), dryRun(run))
         assertTrue(runCatching { admin.get(JOBS.obj("nightly-manual-it001", namespace)) }.isFailure, "a dry run creates nothing")
         assertEquals(WriteResult.Accepted(), send(run, Confirmation.Sheet(held = false)))
         val job = admin.get(JOBS.obj("nightly-manual-it001", namespace))
-        assertEquals("manual", job.annotations[StandardPatches.INSTANTIATE])
+        assertEquals("manual", job.annotations["cronjob.kubernetes.io/instantiate"])
         assertEquals(uid, job.controller?.uid)
         // As kubectl's `create job` (M4-2 review M3): no blockOwnerDeletion, which needs `cronjobs/finalizers`.
         assertFalse("blockOwnerDeletion" in job.element("metadata", "ownerReferences").toString())
@@ -299,7 +298,7 @@ class LiveStandardActionsTest {
     fun editLabelsAndAnnotationsThenDeleteInTheForeground() = live {
         ignoreConflict { admin.create(DEPLOYMENTS.inNamespace(namespace), deployment("gone", "busybox:1.36")) }
         val gone = { verb: ActionVerb, change: StandardChange ->
-            ActionRequest(verb, GroupKind.DEPLOYMENT, namespace, listOf("gone"), change = change)
+            StandardFixtures.request(verb, GroupKind.DEPLOYMENT, namespace, "gone", change)
         }
         val labels = StandardChange.Metadata(MetadataField.LABELS, mapOf("tier" to "web"), emptySet())
         val annotations = StandardChange.Metadata(MetadataField.ANNOTATIONS, mapOf("note" to "a = b"), emptySet())
@@ -329,7 +328,7 @@ class LiveStandardActionsTest {
     }
 
     private fun deploymentAction(verb: ActionVerb, change: StandardChange) =
-        ActionRequest(verb, GroupKind.DEPLOYMENT, namespace, listOf("web"), change = change)
+        StandardFixtures.request(verb, GroupKind.DEPLOYMENT, namespace, "web", change)
 
     private suspend fun <T : Any> eventually(what: String, probe: suspend () -> T?): T {
         repeat(ATTEMPTS) {

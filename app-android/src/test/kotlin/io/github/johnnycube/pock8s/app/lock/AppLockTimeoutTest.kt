@@ -65,7 +65,7 @@ class AppLockTimeoutTest {
         val timeout = MutableStateFlow(choice)
         val lock = AppLock(
             unlockApp = UnlockApp(vault, sessions),
-            lockApp = LockApp(sessions, FakeConnectionPool(), vault, forwards),
+            lockApp = LockApp(sessions, FakeConnectionPool(), vault, forwards, TestWriteAuthority().window),
             vaultState = vault.state,
             writeWindow = TestWriteAuthority(time).window,
             timeSource = time,
@@ -100,7 +100,7 @@ class AppLockTimeoutTest {
         val time = TestTime()
         val vault = FakeCredentialVault(unlocked = false)
         val sessions = FakeClusterSessions()
-        val lock = AppLock(UnlockApp(vault, sessions), LockApp(sessions, FakeConnectionPool(), vault, idlePortForwards()), vault.state, TestWriteAuthority(time).window, time, backgroundScope, {})
+        val lock = AppLock(UnlockApp(vault, sessions), LockApp(sessions, FakeConnectionPool(), vault, idlePortForwards(), TestWriteAuthority().window), vault.state, TestWriteAuthority(time).window, time, backgroundScope, {})
         assertEquals(60.seconds, lock.backgroundTimeout)
     }
 

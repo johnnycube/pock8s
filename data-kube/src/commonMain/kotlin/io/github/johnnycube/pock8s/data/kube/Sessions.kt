@@ -6,10 +6,12 @@ import io.github.johnnycube.kubekmp.transport.ClientIdentity
 import io.github.johnnycube.kubekmp.transport.CredentialSource
 import io.github.johnnycube.kubekmp.transport.NoCredentialSource
 import io.github.johnnycube.kubekmp.transport.StaticTokenCredentialSource
-import io.github.johnnycube.pock8s.domain.guard.ActionGuard
+import io.github.johnnycube.pock8s.data.kube.writes.KubeWriteChannel
+import io.github.johnnycube.pock8s.data.kube.writes.KubeWriteChannels
 import io.github.johnnycube.pock8s.domain.model.AuthRef
 import io.github.johnnycube.pock8s.domain.model.ClusterConfig
 import io.github.johnnycube.pock8s.domain.model.ClusterId
+import io.github.johnnycube.pock8s.domain.model.Endpoint
 import io.github.johnnycube.pock8s.domain.model.IdentityId
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.Outcome
@@ -82,15 +84,16 @@ internal class KubeClusterSessionFactory(
     private val cache: ApiDocumentCache,
     private val clock: Clock,
     private val context: CoroutineContext,
-    /** The app's one write authority, which every session's write, exec and port-forward ports claim tickets with. */
-    private val authority: ActionGuard,
+    /** The app's one write channel, which every session's write, exec and port-forward ports come from. */
+    private val channels: KubeWriteChannels,
     private val timeSource: TimeSource.WithComparableMarks = TimeSource.Monotonic,
 ) : ClusterSessionFactory {
     override suspend fun create(config: ClusterConfig): ManagedClusterSession {
         val failures = CredentialFailures()
         val auth = AuthContext(identity = (config.auth as? AuthRef.Oidc)?.identity, pin = config.endpoint.pin) { failures.last }
         val holder = ClientHolder { open(config, failures) }
-        return KubeClusterSession(config.id, holder, cache, clock, auth, CoroutineScope(SupervisorJob() + context), authority, timeSource)
+        val scope = CoroutineScope(SupervisorJob() + context)
+        return KubeClusterSession(config.id, holder, cache, clock, auth, scope, channels, config.endpoint, timeSource)
     }
 
     private suspend fun open(config: ClusterConfig, failures: CredentialFailures): KubeClient {
@@ -132,8 +135,10 @@ internal class KubeClusterSession(
     clock: Clock,
     auth: AuthContext,
     private val scope: CoroutineScope,
-    /** The app's one write authority: [writes], [exec] and [portForward] act only on tickets it minted. */
-    authority: ActionGuard,
+    /** The app's one write channel: [writes], [exec] and [portForward] are its ports for this session. */
+    channels: KubeWriteChannels,
+    /** The endpoint [holder] opens its client for; the channel compares it with each ticket's confirmed server. */
+    endpoint: Endpoint,
     /** Monotonic time for the lifetime of cached permissions; it must keep counting while the device sleeps. */
     timeSource: TimeSource.WithComparableMarks = TimeSource.Monotonic,
     /** Where OpenAPI documents are parsed, off the thread that asked. */
@@ -147,18 +152,13 @@ internal class KubeClusterSession(
     override val schema: SchemaPort = KubeSchemaPort(holder, discovery, cache, clusterId, auth, timeSource, parsing)
     override val logs: LogPort = KubeLogPort(holder, auth)
     override val summary: SummaryPort = KubeSummaryPort(holder, auth)
-    override val writes: WritePort = KubeWritePort(clusterId, holder, discovery, auth, authority)
-    override val exec: ExecPort = KubeExecPort(clusterId, holder, auth, authority)
-    override val portForward: PortForwardPort = portForwardPort(clusterId, holder, auth, authority)
+    private val channel: KubeWriteChannel = channels.forCluster(clusterId, KubeWriteConnection(holder, endpoint, auth), discovery)
+    override val writes: WritePort = channel.writes
+    override val exec: ExecPort = channel.exec
+    override val portForward: PortForwardPort = channel.portForward
 
     override fun close() {
         scope.cancel()
         holder.close()
     }
 }
-
-/**
- * The port-forward adapter. Expected here and built in `jvmMain`, because kube-kmp's local listener
- * (`forwardLocalPort`) is a JVM socket: the only target of this module, which Android consumes, has it.
- */
-internal expect fun portForwardPort(cluster: ClusterId, holder: ClientHolder, auth: AuthContext, authority: ActionGuard): PortForwardPort

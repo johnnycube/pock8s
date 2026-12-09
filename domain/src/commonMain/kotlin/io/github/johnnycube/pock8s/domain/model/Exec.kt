@@ -130,6 +130,9 @@ sealed interface ExecFailure {
 
     /** The port could not open this request: the ticket does not hold an exec. A defect, never a server answer. */
     data object Unsupported : ExecFailure
+
+    /** The shell would have opened on another server than the one the user confirmed ([WriteResult.ServerChanged]). */
+    data object ServerChanged : ExecFailure
 }
 
 /** Why the app closed an exec session itself. Nothing reconnects by itself after any of them. */

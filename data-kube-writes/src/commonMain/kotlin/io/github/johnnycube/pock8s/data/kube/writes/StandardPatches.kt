@@ -1,4 +1,4 @@
-package io.github.johnnycube.pock8s.data.kube
+package io.github.johnnycube.pock8s.data.kube.writes
 
 import io.github.johnnycube.kubekmp.client.DeleteOptions
 import io.github.johnnycube.kubekmp.client.Patch

@@ -136,12 +136,14 @@ class StartPortForward(private val gate: WriteGate, private val forwards: PortFo
 
     private fun resultOf(failure: PortForwardFailure): WriteResult = when (failure) {
         is PortForwardFailure.Kube -> WriteResult.Failed(failure.failure)
+        PortForwardFailure.ServerChanged -> WriteResult.ServerChanged
         else -> WriteResult.Failed(KubeFailure.Unexpected(detailOf(failure)), detail = detailOf(failure))
     }
 
     /** Why nothing listens when the port gave no answer of its own: what the gate made of the send. */
     private fun failureOf(result: WriteResult): PortForwardFailure = when {
         result is WriteResult.Failed -> PortForwardFailure.Kube(result.failure)
+        result == WriteResult.ServerChanged -> PortForwardFailure.ServerChanged
         result is WriteResult.Unknown && result.reason == UnknownReason.NO_ANSWER -> PortForwardFailure.Kube(KubeFailure.Timeout)
         else -> PortForwardFailure.Kube(KubeFailure.SessionClosed)
     }

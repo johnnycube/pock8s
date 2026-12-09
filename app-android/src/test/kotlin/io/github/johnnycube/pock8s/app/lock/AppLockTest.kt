@@ -47,7 +47,7 @@ class AppLockTest {
 
     private fun TestScope.appLock() = AppLock(
         unlockApp = UnlockApp(vault, sessions),
-        lockApp = LockApp(sessions, FakeConnectionPool(), vault, idlePortForwards()),
+        lockApp = LockApp(sessions, FakeConnectionPool(), vault, idlePortForwards(), writeWindow),
         vaultState = vault.state,
         writeWindow = writeWindow,
         timeSource = time,
@@ -197,7 +197,7 @@ class AppLockTest {
         val proof = verifier.issue(ReauthPurpose.OpenWriteWindow(prod))
         var openedDuringCleanup = false
         val lock = AppLock(
-            UnlockApp(vault, sessions), LockApp(sessions, FakeConnectionPool(), vault, idlePortForwards()), vault.state, writeWindow, time, backgroundScope,
+            UnlockApp(vault, sessions), LockApp(sessions, FakeConnectionPool(), vault, idlePortForwards(), writeWindow), vault.state, writeWindow, time, backgroundScope,
             onLock = {
                 // The proof is redeemed while the cleanup runs, before onLock would revoke it.
                 openedDuringCleanup = authority.openWriteWindow(prod, proof) is OpenWriteWindow.Result.Opened
@@ -238,7 +238,7 @@ class AppLockTest {
                 return vault.unlock()
             }
         }
-        val lock = AppLock(UnlockApp(slowVault, sessions), LockApp(sessions, FakeConnectionPool(), vault, idlePortForwards()), vault.state, writeWindow, time, backgroundScope, {})
+        val lock = AppLock(UnlockApp(slowVault, sessions), LockApp(sessions, FakeConnectionPool(), vault, idlePortForwards(), writeWindow), vault.state, writeWindow, time, backgroundScope, {})
         lock.unlock()
         runCurrent()
         assertEquals(LockState.Unlocking, lock.state.value)
@@ -270,7 +270,7 @@ class AppLockTest {
                 return vault.unlock()
             }
         }
-        val lock = AppLock(UnlockApp(counting, slowSessions), LockApp(slowSessions, FakeConnectionPool(), vault, idlePortForwards()), vault.state, writeWindow, time, backgroundScope, {})
+        val lock = AppLock(UnlockApp(counting, slowSessions), LockApp(slowSessions, FakeConnectionPool(), vault, idlePortForwards(), writeWindow), vault.state, writeWindow, time, backgroundScope, {})
         lock.unlock()
         runCurrent()
         assertEquals(LockState.Unlocked, lock.state.value)
@@ -308,7 +308,7 @@ class AppLockTest {
                 }
             }
         }
-        val lock = AppLock(UnlockApp(waiting, sessions), LockApp(sessions, FakeConnectionPool(), vault, idlePortForwards()), vault.state, writeWindow, time, backgroundScope, {})
+        val lock = AppLock(UnlockApp(waiting, sessions), LockApp(sessions, FakeConnectionPool(), vault, idlePortForwards(), writeWindow), vault.state, writeWindow, time, backgroundScope, {})
         lock.unlock()
         runCurrent()
         assertTrue(promptOpen)
@@ -333,7 +333,7 @@ class AppLockTest {
         var interactive = false
         val lock = AppLock(
             UnlockApp(counting, sessions),
-            LockApp(sessions, FakeConnectionPool(), vault, idlePortForwards()),
+            LockApp(sessions, FakeConnectionPool(), vault, idlePortForwards(), writeWindow),
             vault.state,
             writeWindow,
             time,
@@ -359,7 +359,7 @@ class AppLockTest {
         var locks = 0
         val lock = AppLock(
             UnlockApp(vault, sessions),
-            LockApp(sessions, FakeConnectionPool(), vault, idlePortForwards()),
+            LockApp(sessions, FakeConnectionPool(), vault, idlePortForwards(), writeWindow),
             vault.state,
             writeWindow,
             time,
@@ -386,7 +386,7 @@ class AppLockTest {
                 return vault.unlock()
             }
         }
-        val lock = AppLock(UnlockApp(counting, sessions), LockApp(sessions, FakeConnectionPool(), vault, idlePortForwards()), vault.state, writeWindow, time, backgroundScope, {})
+        val lock = AppLock(UnlockApp(counting, sessions), LockApp(sessions, FakeConnectionPool(), vault, idlePortForwards(), writeWindow), vault.state, writeWindow, time, backgroundScope, {})
         vault.unlockResult = Outcome.Failure(KubeFailure.AuthenticationCancelled)
         lock.unlockOnResume()
         runCurrent()
@@ -418,7 +418,7 @@ class AppLockTest {
         var cleaned = 0
         val lock = AppLock(
             unlockApp = UnlockApp(vault, sessions),
-            lockApp = LockApp(sessions, FakeConnectionPool { throw IllegalStateException("engine close failed") }, vault, idlePortForwards()),
+            lockApp = LockApp(sessions, FakeConnectionPool { throw IllegalStateException("engine close failed") }, vault, idlePortForwards(), writeWindow),
             vaultState = vault.state,
             writeWindow = writeWindow,
             timeSource = time,
@@ -445,7 +445,7 @@ class AppLockTest {
         var cleaned = 0
         val lock = AppLock(
             unlockApp = UnlockApp(vault, sessions),
-            lockApp = LockApp(hanging, FakeConnectionPool(), vault, idlePortForwards()),
+            lockApp = LockApp(hanging, FakeConnectionPool(), vault, idlePortForwards(), writeWindow),
             vaultState = vault.state,
             writeWindow = writeWindow,
             timeSource = time,

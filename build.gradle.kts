@@ -193,8 +193,8 @@ project(":domain") {
 
 // The write fence (M4-5, backlog). Only the write channel, data-kube-writes, may have kube-kmp's writes artifact on a
 // compile classpath and enable its marker; without the artifact no source can call a write, and the flag above keeps
-// the compiler's errors about it from being suppressed. Built in step A1 before the channel exists, so every rule here
-// holds with no such module. The same in pock8s and poctos.
+// the compiler's errors about it from being suppressed. Built in step A1 before the channel existed; step A2 made the
+// module, and step A3 gives it the writes artifact. The same in pock8s and poctos.
 //
 // - checkCompileClasspaths (build-logic, CompileClasspaths.kt) in every module, part of check, judges what each Kotlin
 //   compilation, main and test, really compiles against: the resolved graph of its compile classpath and the files its
@@ -207,7 +207,7 @@ project(":domain") {
 // - checkWriteFence (build-logic, WriteFence.kt) in the gateways is the canary: it compiles the snippets in
 //   build-logic/src/main/resources/writeFence/<module> with the catalog's Kotlin compiler against the module's own
 //   classpath and arguments and requires the errors each snippet expects. A task of its own with its own heap. The
-//   corpus is empty until the channel exists.
+//   corpus is empty until step A3 gives the channel the writes artifact.
 // - The test fixtures' marker goes to the test compilations alone, decided by the compilation's own name, not by a task
 //   name: `test`, `hostTest`, `debugUnitTest`, `debugAndroidTest`. Every other compilation is judged as main.
 //
@@ -393,7 +393,8 @@ subprojects {
                             val task = main.compileTaskProvider.get() as org.jetbrains.kotlin.gradle.tasks.KotlinJvmCompile
                             val options = task.compilerOptions
                             // What else decides how the compiler reads the snippets: the module's name (internal visibility),
-                            // its language and API version. The gateways apply no compiler plugin.
+                            // its language and API version. The gateway applies no compiler plugin; the write channel applies Metro,
+                            // which only generates the channel's factory, so the snippets compile the same without it.
                             listOf("-jvm-target", options.jvmTarget.get().target) +
                                 listOfNotNull(options.moduleName.orNull).flatMap { listOf("-module-name", it) } +
                                 listOfNotNull(options.languageVersion.orNull).flatMap { listOf("-language-version", it.version) } +
@@ -434,4 +435,39 @@ project(":domain") {
         )
     }
     tasks.matching { it.name == LifecycleBasePlugin.CHECK_TASK_NAME }.configureEach { dependsOn(reports) }
+}
+
+// The tests that read files outside their module declare those files as inputs (A2 confirmation pass N2): with the
+// build cache on, a test whose inputs did not change comes from the cache, so a change only in what it reads would
+// otherwise pass on an old result. The write-safety scans, and the guard of the live tests, read the repository as
+// ShippedSources does: every file outside each build's output, the caches, the tooling folders and the notes. The
+// licence tests read the licence folders, the NOTICE and LICENSE and the library's NOTICE.
+val buildOutputs = (allprojects.map { it.projectDir } + rootDir.resolve("build-logic"))
+    .map { dir -> (dir.relativeTo(rootDir).invariantSeparatorsPath + "/build/**").removePrefix("/") }
+val repositoryFiles = fileTree(rootDir) {
+    exclude(buildOutputs)
+    exclude("**/.gradle/**", "**/.git/**", "**/.kotlin/**", "**/.idea/**", "**/node_modules/**", ".notes/**")
+}
+val licenceFiles = files("NOTICE", "LICENSE", "../kube-kmp/NOTICE", "ui-kit/licenses", "app-android/licenses")
+val repositoryReaders = mapOf(
+    ":domain" to setOf("jvmTest", "checkWriteFenceReports"),
+    ":data-kube-writes" to setOf("jvmTest"),
+)
+// A null task name: every test task of the module.
+val licenceReaders = mapOf<String, String?>(
+    ":feature-settings" to "desktopTest",
+)
+repositoryReaders.forEach { (path, names) ->
+    project(path) {
+        tasks.withType<Test>().matching { it.name in names }.configureEach {
+            inputs.files(repositoryFiles).withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("repositoryFiles")
+        }
+    }
+}
+licenceReaders.forEach { (path, name) ->
+    project(path) {
+        tasks.withType<Test>().matching { name == null || it.name == name }.configureEach {
+            inputs.files(licenceFiles).withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("licenceFiles")
+        }
+    }
 }

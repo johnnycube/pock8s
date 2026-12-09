@@ -16,7 +16,5 @@ internal fun readDelete(
     finalizers: Boolean = false,
     propagation: Propagation = Propagation.BACKGROUND,
     uid: String = "uid-$name",
-): ActionRequest = ActionRequest(
-    ActionVerb.DELETE, kind, namespace, listOf(name),
-    change = StandardChange.Delete.read(ObjectRef(kind, namespace, name), propagation, uid, controller, finalizers),
-)
+): ActionRequest = ActionRequest(ActionVerb.DELETE, kind, namespace, listOf(name))
+    .revised(change = StandardChange.Delete.read(ObjectRef(kind, namespace, name), propagation, uid, controller, finalizers))

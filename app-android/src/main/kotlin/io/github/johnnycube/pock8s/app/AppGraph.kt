@@ -36,6 +36,7 @@ import io.github.johnnycube.pock8s.data.kube.ApiDocumentCache
 import io.github.johnnycube.pock8s.data.kube.ClientKeyManager
 import io.github.johnnycube.pock8s.data.kube.GatewayPorts
 import io.github.johnnycube.pock8s.data.kube.KubeGateway
+import io.github.johnnycube.pock8s.data.kube.writes.KubeWriteChannels
 import io.github.johnnycube.pock8s.data.kube.create
 import io.github.johnnycube.pock8s.data.vault.AndroidClientKeyStore
 import io.github.johnnycube.pock8s.data.vault.AuthPrompt
@@ -213,6 +214,9 @@ interface AppGraph {
 
     /** For the login link activity, which hands the app link's callback URL to the waiting login. */
     val kubeGateway: KubeGateway
+
+    /** The one write channel; the graph test checks that it and the gateway hold [actionGuard]. */
+    val kubeWriteChannels: KubeWriteChannels
 
     /**
      * The one way a write reaches a cluster, with its plan and its dry run. The terminal takes its pieces through
@@ -630,7 +634,7 @@ interface AppGraph {
         activities: ForegroundActivities,
         clock: Clock,
         timeSource: TimeSource.WithComparableMarks,
-        authority: ActionGuard,
+        channels: KubeWriteChannels,
     ): KubeGateway {
         val cache = object : ApiDocumentCache {
             override suspend fun get(cluster: ClusterId, path: String): ApiDocument? =
@@ -644,8 +648,8 @@ interface AppGraph {
         return KubeGateway.create(
             GatewayPorts(vault, identities, consent, clusters, browser, cache),
             clientKeys = { ref -> vault.clientIdentity(ref).map { ClientKeyManager(it.id, it.keyManager()) } },
-            // The graph's one guard: the sessions' write, exec and port-forward ports send only tickets it minted.
-            authority = authority,
+            // The graph's one write channel: the sessions' write, exec and port-forward ports, bound to the graph's guard.
+            channels = channels,
             clock = clock,
             // Cached permissions age with the time that keeps counting in deep sleep.
             timeSource = timeSource,

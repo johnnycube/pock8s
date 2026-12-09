@@ -2,6 +2,7 @@ package io.github.johnnycube.pock8s.data.kube
 
 import io.github.johnnycube.kubekmp.auth.http.AppLinkRedirects
 import io.github.johnnycube.kubekmp.auth.http.RedirectReceiverFactory
+import io.github.johnnycube.pock8s.data.kube.writes.KubeWriteChannels
 import io.github.johnnycube.pock8s.domain.guard.ActionGuard
 import io.github.johnnycube.pock8s.domain.model.RedirectStyle
 import io.github.johnnycube.pock8s.domain.port.ClusterRepository
@@ -38,10 +39,10 @@ class KubeGateway internal constructor(
     clock: Clock,
     context: CoroutineContext,
     /**
-     * The app's one write authority, from its graph. Every session's write, exec and port-forward ports claim tickets with
-     * it, so a ticket of any other guard sends nothing.
+     * The app's one write channel, from its graph, built with the graph's one guard. Every session's write, exec and
+     * port-forward ports are its, so a ticket of any other guard sends nothing.
      */
-    private val authority: ActionGuard,
+    private val channels: KubeWriteChannels,
     /** The app link redirect of the process. Its callbacks arrive through [receiveLoginRedirect]. */
     appLinks: AppLinkRedirects = AppLinkRedirects(RedirectStyle.APP_LINK_URI, OidcRuntime.LOGIN_TIMEOUT),
     /** Monotonic time for the permission cache of every session. */
@@ -64,12 +65,15 @@ class KubeGateway internal constructor(
     )
 
     val sessionFactory: ClusterSessionFactory =
-        KubeClusterSessionFactory(connections, ports.vault, identities, oidc.credentials, ports.cache, clock, context, authority, timeSource)
+        KubeClusterSessionFactory(connections, ports.vault, identities, oidc.credentials, ports.cache, clock, context, channels, timeSource)
 
     val connectionProbe: ConnectionProbe = KubeConnectionProbe(connections)
 
-    /** Whether every session's write, exec and port-forward ports claim tickets with [guard]; for the app's graph test. */
-    fun claimsTicketsWith(guard: ActionGuard): Boolean = authority === guard
+    /** Whether every session's write, exec and port-forward ports send only tickets of [guard]; for the app's graph test. */
+    fun sendsOnlyTicketsOf(guard: ActionGuard): Boolean = channels.sendsOnlyTicketsOf(guard)
+
+    /** Whether every session's write, exec and port-forward ports are [channels]'; for the app's graph test. */
+    fun sendsThrough(channels: KubeWriteChannels): Boolean = this.channels === channels
 
     val kubeconfigReader: KubeconfigReader = KubeKubeconfigReader(context)
 

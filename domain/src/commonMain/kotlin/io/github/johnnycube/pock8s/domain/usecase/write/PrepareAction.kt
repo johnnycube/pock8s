@@ -122,7 +122,7 @@ class PrepareAction(
     ): ActionPreparation {
         val facts = ActionFacts(action)
         fun reviewed(change: StandardChange, inverse: InverseAction? = null): ActionPreparation {
-            val request = ActionRequest(action.verb, ref.kind, ref.namespace, listOf(ref.name), change = change)
+            val request = ActionRequest.standard(action.verb, ref.kind, ref.namespace, ref.name, change)
             if (StandardActions.violation(request) != null) return ActionPreparation.Refused(ActionPreparation.Reason.NOT_OFFERED)
             return ActionPreparation.Ready(request, facts, inverse)
         }
@@ -187,7 +187,7 @@ class PrepareAction(
                 val controller = detail.owners.firstOrNull { it.controller }?.ref?.kind
                 val finalizers = detail.finalizers.isNotEmpty()
                 val change = StandardChange.Delete.read(ref, propagation, detail.uid, controller, finalizers)
-                val request = ActionRequest(StandardAction.DELETE.verb, ref.kind, ref.namespace, listOf(ref.name), change = change)
+                val request = ActionRequest.standard(StandardAction.DELETE.verb, ref.kind, ref.namespace, ref.name, change)
                 if (StandardActions.violation(request) != null) return notOffered()
                 val replaced = ref.kind == GroupKind.POD && controller in RiskClassifier.podReplacingControllers
                 ActionPreparation.Ready(

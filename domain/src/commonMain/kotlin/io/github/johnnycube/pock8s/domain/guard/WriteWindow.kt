@@ -66,6 +66,8 @@ class WriteWindow private constructor(
     private val open = MutableStateFlow<Map<ClusterId, OpenWindow>>(emptyMap())
     private val sessions = MutableStateFlow(0L)
     private val epoch = MutableStateFlow(0L)
+    private val generation = MutableStateFlow(0L)
+    private val lockDue = MutableStateFlow<ComparableTimeMark?>(null)
 
     /**
      * Windows that were opened and not closed. A window that ran out stays in the map until the next read
@@ -122,6 +124,34 @@ class WriteWindow private constructor(
     }
 
     internal enum class Lapse { LOCKED, WINDOW_CLOSED }
+
+    /**
+     * Moves only when the app locks ([locked]), not on a trip to the background as [lockEpoch] does: a port-forward
+     * outlives its window and the background, and ends on the lock. A ticket remembers it, so a
+     * connection of a forward accepted after the lock is refused ([WriteTicket.sessionHolds]).
+     */
+    internal val lockGeneration: Long get() = generation.value
+
+    /**
+     * The app locks: called by `LockApp` before it stops the forwards, so a connection accepted in the instant between
+     * the lock and the listener's close is refused. Ends the lock's deadline too.
+     */
+    internal fun locked() {
+        generation.update { it + 1 }
+        lockDue.value = null
+    }
+
+    /**
+     * When the app locks at the latest, while it is in the background, or null in the foreground (`LockApp.dueAt`). The
+     * check of a running forward enforces it itself ([forwardHolds]) instead of waiting for the lock's timer, which may
+     * pause in deep sleep; the mark runs on the clock of the app's lock, which counts deep sleep.
+     */
+    internal fun lockDueAt(deadline: ComparableTimeMark?) {
+        lockDue.value = deadline
+    }
+
+    /** Whether the app has not locked since [generation] was read, and its lock's deadline, if any, has not passed. */
+    internal fun forwardHolds(generation: Long): Boolean = lockGeneration == generation && lockDue.value?.hasPassedNow() != true
 
     fun close(cluster: ClusterId) {
         open.update { it - cluster }

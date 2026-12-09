@@ -51,6 +51,6 @@ class PlanWriteTest {
     @Test
     fun unknownClustersAndNamelessWritesAreNotPlanned() = runTest {
         assertEquals(WritePlan.Failed(KubeFailure.UnknownCluster(ClusterId("gone"))), plan(ClusterId("gone"), deleteNamespace))
-        assertIs<WritePlan.Refused>(plan(lab.id, deleteNamespace.copy(names = emptyList())))
+        assertIs<WritePlan.Refused>(plan(lab.id, deleteNamespace.revised(names = emptyList())))
     }
 }

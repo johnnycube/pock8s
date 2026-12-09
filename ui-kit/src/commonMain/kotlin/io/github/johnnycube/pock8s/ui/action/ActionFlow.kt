@@ -174,6 +174,12 @@ enum class NotSentReason {
 
     /** The cluster is read-only and the write window did not open. */
     WINDOW_NOT_OPENED,
+
+    /**
+     * The write channel found the session's server or trust other than the ones the user confirmed (M4-5, A2 review L6):
+     * the cluster's endpoint changed since, or the session is wired to another server. Nothing was sent.
+     */
+    SERVER_CHANGED,
 }
 
 sealed interface ActionEvent {
@@ -392,7 +398,7 @@ class ActionFlow(
             is WriteResult.Accepted -> DryRun.Accepted
             is WriteResult.Failed -> if (result.failure.unanswered()) DryRun.Unanswered else DryRun.Refused(result.failure)
             is WriteResult.Unknown -> DryRun.Unanswered
-            WriteResult.TicketRefused, is WriteResult.Unsupported -> DryRun.Refused(null)
+            WriteResult.TicketRefused, WriteResult.ServerChanged, is WriteResult.Unsupported -> DryRun.Refused(null)
         }
         else -> DryRun.Refused(null)
     }
@@ -467,6 +473,7 @@ class ActionFlow(
         is WriteResult.Failed -> ActionNotice.Failed(ref, action, result.failure)
         is WriteResult.Unknown -> ActionNotice.Unknown(ref, action, target, facts.jobName?.let { ObjectRef(GroupKind.JOB, ref.namespace, it) })
         WriteResult.TicketRefused, is WriteResult.Unsupported -> ActionNotice.NotSent(ref, action, NotSentReason.REFUSED)
+        WriteResult.ServerChanged -> ActionNotice.NotSent(ref, action, NotSentReason.SERVER_CHANGED)
     }
 
     private fun reasonOf(reason: ActionPreparation.Reason): NotSentReason = when (reason) {

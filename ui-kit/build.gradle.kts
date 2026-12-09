@@ -49,6 +49,7 @@ kotlin {
         }
         commonTest.dependencies {
             implementation(kotlin("test"))
+            implementation(project(":domain-testing"))
             implementation(libs.compose.ui.test)
             implementation(libs.kotlinx.coroutines.test)
         }

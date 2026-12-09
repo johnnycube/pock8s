@@ -26,6 +26,7 @@
     <string name="failed_unsupported">This cluster cannot open a shell.</string>
     <string name="failed_rejected">The confirmation no longer matches what this shell needs. Try again.</string>
     <string name="failed_ticket">The confirmation ran out before the shell opened: the app locked, the window closed or it took too long. Try again.</string>
+    <string name="failed_server_changed">The shell would have gone to another server than the one you confirmed. Open the cluster and confirm again.</string>
     <string name="reconnect">Reconnect</string>
     <string name="disconnect">Disconnect</string>
     <string name="leave">Close</string>

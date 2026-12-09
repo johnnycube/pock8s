@@ -67,6 +67,12 @@ A write that goes out gets two entries with the same attempt: **started**, writt
 then how it ended. A started entry without a second one means pock8s stopped while the request was on its way, for
 example because Android ended it: the write may have reached the cluster, so check the object.
 
+Right before a write, a shell or a port-forward goes out, pock8s checks that the connection it is about to use is to
+the server you confirmed: the same address, TLS server name and certificate authority. If the cluster's server or trust
+changed since you confirmed, nothing is sent, pock8s says **The write would have gone to another server than the one
+you confirmed. Open the cluster and confirm again.** (for a shell, "The shell would have gone…"; for a port-forward,
+"The forward would have gone…"), and the log records it as **refused** with `SERVER_CHANGED`.
+
 ## Outcome unknown
 
 Sometimes a write goes out and its answer never comes back, or comes back in a way that does not say whether it

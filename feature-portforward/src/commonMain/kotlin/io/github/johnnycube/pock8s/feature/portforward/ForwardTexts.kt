@@ -17,6 +17,7 @@ import io.github.johnnycube.pock8s.feature.portforward.generated.failure_local_p
 import io.github.johnnycube.pock8s.feature.portforward.generated.failure_pod_not_running
 import io.github.johnnycube.pock8s.feature.portforward.generated.failure_protocol
 import io.github.johnnycube.pock8s.feature.portforward.generated.failure_rejected
+import io.github.johnnycube.pock8s.feature.portforward.generated.failure_server_changed
 import io.github.johnnycube.pock8s.feature.portforward.generated.failure_ticket
 import io.github.johnnycube.pock8s.feature.portforward.generated.failure_too_many
 import io.github.johnnycube.pock8s.feature.portforward.generated.failure_unsupported
@@ -47,6 +48,7 @@ internal fun forwardFailureText(failure: PortForwardFailure): String = when (fai
     PortForwardFailure.TooManyForwards -> stringResource(Res.string.failure_too_many)
     PortForwardFailure.Unsupported -> stringResource(Res.string.failure_unsupported)
     PortForwardFailure.TicketRefused -> stringResource(Res.string.failure_ticket)
+    PortForwardFailure.ServerChanged -> stringResource(Res.string.failure_server_changed)
 }
 
 @Composable

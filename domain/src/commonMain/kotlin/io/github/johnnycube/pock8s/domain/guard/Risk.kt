@@ -80,8 +80,14 @@ enum class PatchType { MERGE, JSON, STRATEGIC }
  *
  * The body is part of the request so that the permit can bind its hash. It is kept out of [toString],
  * because an apply of a Secret carries the secret values.
+ *
+ * Only `domain` attaches a [change] (M4-5 step A2): the constructor and `copy` are private, the public factory
+ * ([invoke], called as `ActionRequest(…)`) has no change, and only `PrepareAction` builds a request with one
+ * ([standard]). So a screen or an adapter cannot attach, swap or drop the change the domain read, by name, by position, by
+ * `copy` or through a type alias: the compiler refuses each (`CapabilityFenceTest`). Reading a change is harmless.
  */
-data class ActionRequest(
+@ConsistentCopyVisibility
+data class ActionRequest private constructor(
     val verb: ActionVerb,
     val target: GroupKind,
     /** Null for a cluster-scoped object, or for a collection across all namespaces. */
@@ -110,10 +116,59 @@ data class ActionRequest(
 
     val isBulk: Boolean get() = names.size > 1
 
+    /** This request with other values, the change included: inside `domain` only, which alone attaches a change. */
+    internal fun revised(
+        verb: ActionVerb = this.verb,
+        target: GroupKind = this.target,
+        namespace: String? = this.namespace,
+        names: List<String> = this.names,
+        subresource: String? = this.subresource,
+        patchType: PatchType? = this.patchType,
+        body: String? = this.body,
+        replicas: Int? = this.replicas,
+        minimumTier: RiskTier = this.minimumTier,
+        change: StandardChange? = this.change,
+    ): ActionRequest = ActionRequest(verb, target, namespace, names, subresource, patchType, body, replicas, minimumTier, change)
+
     override fun toString(): String =
         "ActionRequest(verb=$verb, target=$target, namespace=$namespace, names=$names, subresource=$subresource, " +
             "patchType=$patchType, body=${if (body == null) "none" else "${body.length} chars"}, " +
             "replicas=$replicas, minimumTier=$minimumTier, change=${change?.kindName()})"
+
+    companion object {
+        /** A request without a standard change: what every caller outside `domain` builds, as `ActionRequest(…)`. */
+        operator fun invoke(
+            verb: ActionVerb,
+            target: GroupKind,
+            namespace: String?,
+            names: List<String> = emptyList(),
+            subresource: String? = null,
+            patchType: PatchType? = null,
+            body: String? = null,
+            replicas: Int? = null,
+            minimumTier: RiskTier = RiskTier.T0_READ,
+        ): ActionRequest = ActionRequest(verb, target, namespace, names, subresource, patchType, body, replicas, minimumTier, null)
+
+        /** A standard action's request on one object: only `PrepareAction` builds one (`WriteGateArchitectureTest`). */
+        internal fun standard(verb: ActionVerb, target: GroupKind, namespace: String?, name: String, change: StandardChange): ActionRequest =
+            ActionRequest(verb, target, namespace, listOf(name), change = change)
+
+        /**
+         * A request with any [change], or none, for `domain-testing`'s fixtures: the tests that walk every row, and those
+         * that show the guard and the gateway refuse a change that does not fit its row.
+         */
+        @SecondWriteAuthority
+        fun forTests(
+            verb: ActionVerb,
+            target: GroupKind,
+            namespace: String?,
+            names: List<String> = emptyList(),
+            subresource: String? = null,
+            patchType: PatchType? = null,
+            body: String? = null,
+            change: StandardChange? = null,
+        ): ActionRequest = ActionRequest(verb, target, namespace, names, subresource, patchType, body, change = change)
+    }
 }
 
 object RiskClassifier {

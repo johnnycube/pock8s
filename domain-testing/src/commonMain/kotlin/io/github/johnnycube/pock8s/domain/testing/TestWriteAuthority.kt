@@ -74,8 +74,9 @@ class TestWriteAuthority(
 
     /**
      * A ticket straight from [guard], without a permit, a confirmation or a window: the shape of the forged ticket the
-     * review of 9 December 2026 sent. A port of this authority sends it; a port of any other refuses it.
+     * review of 9 December 2026 sent. A port of this authority sends it; a port of any other refuses it. Its server is the
+     * one [clusters] holds for [cluster], as the guard reads it; for a cluster it does not know, none is admitted.
      */
-    fun ticket(cluster: ClusterId, request: ActionRequest, dryRun: Boolean = false): WriteTicket =
+    suspend fun ticket(cluster: ClusterId, request: ActionRequest, dryRun: Boolean = false): WriteTicket =
         guard.ticketForTests(cluster, request, dryRun)
 }

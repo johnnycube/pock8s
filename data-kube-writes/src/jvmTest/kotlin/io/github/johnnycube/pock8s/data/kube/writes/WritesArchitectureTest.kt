@@ -1,4 +1,4 @@
-package io.github.johnnycube.pock8s.data.kube
+package io.github.johnnycube.pock8s.data.kube.writes
 
 import io.github.johnnycube.pock8s.domain.testing.KotlinSource
 import java.io.File
@@ -8,10 +8,11 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * The gateway's half of "no code path may bypass `ActionGuard`" (CONTRIBUTING.md), checked on the sources of every main
- * source set: `data-kube` is the only module that knows the client library (`checkModuleDependencies`), and inside it
- * only [KubeWritePort] (`Writes.kt`) names a write of the library, [KubeExecPort] (`Exec.kt`) its exec and
- * [KubePortForwardPort] (`PortForward.kt`) its port-forward.
+ * The gateway's half of "no code path may bypass `ActionGuard`" (the repository guide), checked on the sources of every
+ * main source set of the gateway (`data-kube`) and its write channel (`data-kube-writes`), the only modules that know the
+ * client library (`checkModuleDependencies`): only the channel's [KubeWritePort] (`Writes.kt`) names a write of the
+ * library, its [KubeExecPort] (`Exec.kt`) its exec and its [KubePortForwardPort] (`PortForward.kt`) its port-forward.
+ * The gateway names none (M4-5, step A2).
  *
  * The scan matches the names, whatever the receiver and whatever the shape: `client.delete(…)`, an alias's
  * `kube.delete(…)`, `it.delete(…)` in a `let`, a bare `delete(…)` in `with(client) { … }`, a reference
@@ -19,30 +20,68 @@ import kotlin.test.assertTrue
  * extension (its import names it). The few other uses of those names are listed one by one in [ALLOWED]: the access reviews, whose
  * `SelfSubject*Review` objects ask a question and are never stored, and names that are not the library's (the vault's
  * `delete`, the client and engine factories' `create`, a state flow's `update { … }`). A raw HTTP request around the
- * library is the domain's `theGatewaysNameOnlyTheAllowedPackages`: the gateway names no request API. The domain's `WriteGateArchitectureTest` shows that only the guard makes the tickets
- * [KubeWritePort] takes.
+ * library is the domain's `theGatewaysNameOnlyTheAllowedPackages`: the gateways name no request API. The domain's
+ * `WriteGateArchitectureTest` shows that only the guard makes the tickets [KubeWritePort] takes.
  */
 class WritesArchitectureTest {
-    private val sources: Map<String, String> = sourcesOf(File("src"))
+    private val sources: Map<String, String> = sourcesOf(File("src"), CHANNEL) + sourcesOf(File("../$GATEWAY/src"), GATEWAY)
 
     /**
-     * Every main source file by its path under [src], so a second `Exec.kt` in another package is a file of its own and
-     * not the adapter (it would replace the adapter in a map keyed by the file's name alone).
+     * Every main source file by its module and its path under [src], so a second `Exec.kt` in another package or module
+     * is a file of its own and not the adapter (it would replace the adapter in a map keyed by the file's name alone).
      */
-    private fun sourcesOf(src: File): Map<String, String> {
+    private fun sourcesOf(src: File, module: String): Map<String, String> {
         val files = src.listFiles().orEmpty()
             .filter { it.isDirectory && it.name.endsWith("Main") }
             .flatMap { set -> set.walkTopDown().filter { it.isFile && it.extension == "kt" } }
-            .map { it.relativeTo(src).invariantSeparatorsPath to it.readText() }
+            .map { "$module/${it.relativeTo(src).invariantSeparatorsPath}" to it.readText() }
         assertEquals(files.size, files.map { it.first }.toSet().size, "every source file has its own key")
         return files.toMap()
     }
 
     @Test
     fun onlyTheWriteAdapterNamesAWriteOfTheLibrary() {
-        assertTrue(sources.size > 15, "ran in ${File(".").absolutePath}")
-        assertTrue(sources.keys.any { it.startsWith("jvmMain/") }, "every main source set is scanned: ${sources.keys}")
+        assertTrue(sources.keys.count { it.startsWith("$GATEWAY/") } > 15, "ran in ${File(".").absolutePath}")
+        assertTrue(sources.keys.count { it.startsWith("$CHANNEL/") } > 5, "the channel's files: ${sources.keys}")
+        for (module in listOf(GATEWAY, CHANNEL)) {
+            assertTrue(sources.keys.any { it.startsWith("$module/jvmMain/") }, "every main source set is scanned: ${sources.keys}")
+        }
         assertEquals(emptyList(), offenders(sources.filterKeys { it !in ADAPTERS }))
+    }
+
+    /**
+     * Only the channel's adapters take a ticket's request or ask a ticket anything (M4-5, step A2): the gateway wires
+     * their ports into its sessions and holds no guard to check a ticket with.
+     */
+    @Test
+    fun onlyTheChannelsAdaptersUseATicket() {
+        val using = sources.filterValues { TICKET_USE.containsMatchIn(code(it)) }.keys
+        assertEquals(ADAPTERS, using)
+        listOf("ticket.takeSend()", "t.claim(guard)", "if (ticket.issuedBy(g)) 1", "x.stillAllowed()", "t.server.admits(s, n)")
+            .plus(listOf("t.claimForTests()", "with(t) { takeSend() }", "val f = t::takeSend", "t.run { stillAllowed() }"))
+            .plus(listOf("with(t.server) { admits(s, n) }", "val f = t.server::admits", "val f = WriteTicket::issuedBy"))
+            .forEach { assertTrue(TICKET_USE.containsMatchIn(code(it)), it) }
+    }
+
+    /**
+     * Every adapter compares the server of the client it is about to send on with the ticket's confirmed server (M4-5),
+     * after it got the client and before the request; the write adapter in its `write` helper, between getting the
+     * client and the last look at the ticket.
+     */
+    @Test
+    fun everyAdapterComparesTheClientsServerWithTheTickets() {
+        for (adapter in ADAPTERS) {
+            val text = code(sources.getValue(adapter))
+            val compared = SERVER_CHECK.findAll(text).toList()
+            assertEquals(1, compared.size, adapter)
+            val client = text.indexOf("connection.client()")
+            assertTrue(client in 0 until compared.single().range.first, "$adapter: the client first, then its server")
+        }
+        val helper = code(sources.getValue(WRITE_ADAPTER)).substringAfter("private suspend fun write(ticket: WriteTicket")
+        val call = helper.indexOf("block(connected.client)")
+        val order = listOf(helper.indexOf("val connected = connection.client()"), helper.indexOf("if (!ticket.server.admits("))
+            .plus(helper.lastIndexOf(TICKET_CHECK, call)).plus(call)
+        assertTrue(order.all { it >= 0 } && order == order.sorted(), "the helper's order: $order")
     }
 
     /**
@@ -72,7 +111,7 @@ class WritesArchitectureTest {
     }
 
     /**
-     * The port-forward adapter opens the client and reads the pod after the claim, which takes time; it asks the ticket
+     * The port-forward adapter opens the client and reads the pod after the take, which takes time; it asks the ticket
      * again right before it starts listening, as the exec adapter does before its upgrade: the `if (!ticket.stillAllowed())`
      * block is the statement directly before the listener ([askedDirectlyBefore]). Not before each later connection: a
      * forward outlives its ticket's 15 seconds, its window and the trip to the background by design, and
@@ -89,7 +128,8 @@ class WritesArchitectureTest {
     fun thePortForwardAdapterClaimsItsTicketBeforeAnything() {
         val adapter = sources.getValue(PORT_FORWARD_ADAPTER)
         val open = adapter.substringAfter("override suspend fun open(ticket: WriteTicket").lines().drop(1).first { it.isNotBlank() }
-        assertTrue("ticket.claim(authority) ?: return PortForwardOpening.TicketRefused" in open, open)
+        assertTrue("if (!ticket.issuedBy(guard)) return PortForwardOpening.TicketRefused" in open, open)
+        assertTrue("val request = ticket.takeSend() ?: return PortForwardOpening.TicketRefused" in second(adapter, "override suspend fun open(ticket: WriteTicket"))
         assertTrue(BOUND_TO_THE_GRAPHS_GUARD.containsMatchIn(adapter), "the authority comes from the graph, with no default")
         assertEquals(1, Regex("""override\s+suspend\s+fun\s+open\b""").findAll(adapter).count())
     }
@@ -104,7 +144,7 @@ class WritesArchitectureTest {
     }
 
     /**
-     * The exec adapter opens the client after the claim, which takes time; it asks the ticket again right before the
+     * The exec adapter opens the client after the take, which takes time; it asks the ticket again right before the
      * upgrade request (M4-2 review M4), and the check is the statement directly before it (M5-4 review L1).
      */
     @Test
@@ -285,7 +325,8 @@ class WritesArchitectureTest {
     fun theExecAdapterClaimsItsTicketBeforeAnything() {
         val adapter = sources.getValue(EXEC_ADAPTER)
         val open = adapter.substringAfter("override suspend fun open(ticket: WriteTicket").lines().drop(1).first { it.isNotBlank() }
-        assertTrue("ticket.claim(authority) ?: return ExecOpening.TicketRefused" in open, open)
+        assertTrue("if (!ticket.issuedBy(guard)) return ExecOpening.TicketRefused" in open, open)
+        assertTrue("val request = ticket.takeSend() ?: return ExecOpening.TicketRefused" in second(adapter, "override suspend fun open(ticket: WriteTicket"))
         assertTrue(BOUND_TO_THE_GRAPHS_GUARD.containsMatchIn(adapter), "the authority comes from the graph, with no default")
         assertEquals(1, Regex("""override\s+suspend\s+fun\s+open\b""").findAll(adapter).count())
     }
@@ -322,13 +363,13 @@ class WritesArchitectureTest {
         // A file named like an adapter in another package is not the adapter.
         val src = createTempDirectory("writes-scan").toFile()
         try {
-            File(src, EXEC_ADAPTER).apply { parentFile.mkdirs() }.writeText(sources.getValue(EXEC_ADAPTER))
+            File(src, EXEC_ADAPTER.removePrefix("$CHANNEL/")).apply { parentFile.mkdirs() }.writeText(sources.getValue(EXEC_ADAPTER))
             File(src, "commonMain/$PACKAGE/sneak/Exec.kt").apply { parentFile.mkdirs() }
                 .writeText("suspend fun shell() { holder.get().exec(pod, options) { it.write(bytes) } }")
-            val scanned = sourcesOf(src)
+            val scanned = sourcesOf(src, CHANNEL)
             assertEquals(2, scanned.size, scanned.keys.toString())
             assertEquals(
-                listOf("commonMain/$PACKAGE/sneak/Exec.kt: .exec"),
+                listOf("$CHANNEL/commonMain/$PACKAGE/sneak/Exec.kt: .exec"),
                 offenders(scanned.filterKeys { it != WRITE_ADAPTER && it != EXEC_ADAPTER }),
             )
         } finally {
@@ -340,11 +381,16 @@ class WritesArchitectureTest {
     fun theWriteAdapterClaimsItsTicketBeforeAnything() {
         val adapter = sources.getValue(WRITE_ADAPTER)
         val send = adapter.substringAfter("override suspend fun send(ticket: WriteTicket)").lines().drop(1).first { it.isNotBlank() }
-        assertTrue("ticket.claim(authority) ?: return WriteResult.TicketRefused" in send, send)
+        assertTrue("if (!ticket.issuedBy(guard)) return WriteResult.TicketRefused" in send, send)
+        assertTrue("val request = ticket.takeSend() ?: return WriteResult.TicketRefused" in second(adapter, "override suspend fun send(ticket: WriteTicket)"))
         assertTrue(BOUND_TO_THE_GRAPHS_GUARD.containsMatchIn(adapter), "the authority comes from the graph, with no default")
         // Every library call in the adapter sits in a function that only `send` reaches, after the claim.
         assertEquals(1, Regex("""override\s+suspend\s+fun""").findAll(adapter).count())
     }
+
+    /** The second line of code after [declaration] in [adapter]: the take, after the issuer's check. */
+    private fun second(adapter: String, declaration: String): String =
+        adapter.substringAfter(declaration).lines().drop(1).filter { it.isNotBlank() }[1]
 
     /** The name an offender calls: `.exec` and `exec(` give `exec`. */
     private fun calledName(offender: String): String = Regex("""\w+""").findAll(offender.substringAfter(": ")).last().value
@@ -467,7 +513,10 @@ class WritesArchitectureTest {
         assertEquals(setOf(WRITE_ADAPTER, REQUEST_BUILDERS), readers)
     }
 
-    /** The request builders only build: they hold no client and suspend for nothing, so all they make goes through [KubeWritePort]. */
+    /**
+     * The request builders only build: they hold no client and suspend for nothing, so all they make goes through
+     * [KubeWritePort].
+     */
     @Test
     fun theRequestBuildersHoldNoClient() {
         for (file in listOf(REQUEST_BUILDERS, ROLLOUTS)) {
@@ -534,12 +583,35 @@ class WritesArchitectureTest {
     }
 
     private companion object {
-        /** The gateway's package under a source set. */
-        const val PACKAGE = "kotlin/io/github/johnnycube/pock8s/data/kube"
-        const val WRITE_ADAPTER = "commonMain/$PACKAGE/Writes.kt"
-        const val EXEC_ADAPTER = "commonMain/$PACKAGE/Exec.kt"
-                const val REQUEST_BUILDERS = "commonMain/$PACKAGE/StandardPatches.kt"
-        const val ROLLOUTS = "commonMain/$PACKAGE/Rollouts.kt"
+        /** The write channel's module, this one, and the gateway's, which wires it. */
+        const val CHANNEL = "data-kube-writes"
+        const val GATEWAY = "data-kube"
+
+        /** The write channel's package under a source set. */
+        const val PACKAGE = "kotlin/io/github/johnnycube/pock8s/data/kube/writes"
+        const val WRITE_ADAPTER = "$CHANNEL/commonMain/$PACKAGE/Writes.kt"
+        const val EXEC_ADAPTER = "$CHANNEL/commonMain/$PACKAGE/Exec.kt"
+        const val REQUEST_BUILDERS = "$CHANNEL/commonMain/$PACKAGE/StandardPatches.kt"
+        const val ROLLOUTS = "$CHANNEL/commonMain/$PACKAGE/Rollbacks.kt"
+
+        /** A ticket asked or taken: what only the adapters do. */
+        val TICKET_USE = Regex(
+            """(\.|::)\s*($TICKET_CALLS)\b|(?<![\w.:])($TICKET_CALLS)\s*\(|\bserver\s*(\.|::)\s*admits\b|(?<![\w.:])admits\s*\(""",
+        )
+
+        /** What a ticket answers or hands out; as a call, a bare call in a scope function, or a reference (N3). */
+        const val TICKET_CALLS = "takeSend|claim|claimForTests|issuedBy|stillAllowed|sessionHolds"
+
+        /**
+         * The comparison of the server and trust the gateway reports for the client with the ticket's confirmed ones, and
+         * the refusal that names it (A2 review L6).
+         */
+        val SERVER_CHECK = Regex(
+            """\bif\s*\(\s*!\s*ticket\s*\.\s*server\s*\.\s*admits\s*\(""" +
+                """\s*connected\s*\.\s*server\s*,\s*connected\s*\.\s*tls\s*\)\s*\)\s*""" +
+                """return\s+(WriteResult\.ServerChanged|ExecOpening\.Failed\(ExecFailure\.ServerChanged\)|""" +
+                """PortForwardOpening\.Failed\(PortForwardFailure\.ServerChanged\))""",
+        )
 
         /**
          * The type, a read of a request's `change` (M4-2 review M2: `request.change` passed on untyped), or a wildcard
@@ -551,7 +623,7 @@ class WritesArchitectureTest {
          * The adapter's guard is a constructor parameter without a default: the gateway hands in the graph's one guard, and
          * nothing builds a second one on the side (review of 9 December 2026).
          */
-        val BOUND_TO_THE_GRAPHS_GUARD = Regex("""\n\s*private val authority: ActionGuard,\n""")
+        val BOUND_TO_THE_GRAPHS_GUARD = Regex("""\n\s*private val guard: ActionGuard,\n""")
 
         /** The port-forward adapter's listener and the exec adapter's upgrade, each asked for right before. */
         val LISTEN = Regex("""\bclient\.forwardLocalPort\(""")
@@ -575,9 +647,9 @@ class WritesArchitectureTest {
         /** The helper's look at the ticket, without claiming it. */
         const val TICKET_CHECK = "if (!ticket.stillAllowed()) return WriteResult.TicketRefused"
 
-        /** A client, its holder, or a call that could wait on one. */
-        val CLIENT = Regex("""\b(ClientHolder|KubeClient|holder|suspend)\b""")
-        const val PORT_FORWARD_ADAPTER = "jvmMain/$PACKAGE/PortForward.kt"
+        /** A client, its holder or connection, or a call that could wait on one. */
+        val CLIENT = Regex("""\b(ClientHolder|KubeClient|holder|connection|WriteConnection|suspend)\b""")
+        const val PORT_FORWARD_ADAPTER = "$CHANNEL/jvmMain/$PACKAGE/PortForward.kt"
         val ADAPTERS = setOf(WRITE_ADAPTER, EXEC_ADAPTER, PORT_FORWARD_ADAPTER)
 
         /**
@@ -597,6 +669,8 @@ class WritesArchitectureTest {
             Regex("""\bKubeClients\.create\("""),
             Regex("""\bfactory\.create\(spec\)"""),
             Regex("""\bvault\.delete\("""),
+            // The gateway's sessions hand on the write channel's ports, which are no library call.
+            Regex("""\bchannel\.(exec|portForward)\b"""),
         )
 
         /**

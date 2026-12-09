@@ -112,7 +112,7 @@ class ActionGuardDecisionTest {
             guard.decide(request(ActionVerb.DELETE, GroupKind.POD, owned = true), imported),
         )
         // A scale without a count could be to zero there: the name is typed (M4-2 review L3).
-        val blind = request(ActionVerb.SCALE).copy(replicas = null)
+        val blind = request(ActionVerb.SCALE).revised(replicas = null)
         val decided = guard.decide(blind, imported) as GuardDecision.Proceed
         assertEquals(RiskTier.T3_DESTRUCTIVE_WIDE, decided.tier)
         assertIs<Friction.TypedConfirmation>(decided.friction)
@@ -147,11 +147,11 @@ class ActionGuardDecisionTest {
         val jsonPatch = scale("""[{"op":"replace","path":"/spec/replicas","value":0}]""", type = PatchType.JSON)
         assertIs<GuardDecision.Refused>(guard.decide(jsonPatch, labCluster))
         // The scale subresource takes a scale only, and a delete or a create takes no subresource.
-        val patchScale = scale(scaleBody).copy(verb = ActionVerb.PATCH, replicas = null)
+        val patchScale = scale(scaleBody).revised(verb = ActionVerb.PATCH, replicas = null)
         assertIs<GuardDecision.Refused>(guard.decide(patchScale, labCluster))
-        val deleteStatus = request(ActionVerb.DELETE, GroupKind.POD, owned = true).copy(subresource = "status")
+        val deleteStatus = request(ActionVerb.DELETE, GroupKind.POD, owned = true).revised(subresource = "status")
         assertIs<GuardDecision.Refused>(guard.decide(deleteStatus, labCluster))
-        assertIs<GuardDecision.Refused>(guard.decide(request(ActionVerb.CREATE).copy(subresource = "eviction"), labCluster))
+        assertIs<GuardDecision.Refused>(guard.decide(request(ActionVerb.CREATE).revised(subresource = "eviction"), labCluster))
     }
 
     @Test
@@ -244,7 +244,7 @@ class GuardPermitTest {
     @Test
     fun aPermitIsBoundToWhatWasConfirmed() = runTest {
         val permit = permit(apply, labCluster, Confirmation.DiffAccepted)
-        val otherBody = apply.copy(body = """{"data":{"a":"2"}}""")
+        val otherBody = apply.revised(body = """{"data":{"a":"2"}}""")
         assertEquals(Redemption.Refused(Redemption.Reason.MISMATCH), guard.redeem(permit, otherBody, labCluster))
         // A failed redemption burns the permit, so a retry needs a new confirmation.
         assertEquals(Redemption.Refused(Redemption.Reason.UNKNOWN_OR_USED), guard.redeem(permit, apply, labCluster))
@@ -254,9 +254,9 @@ class GuardPermitTest {
         assertEquals(Redemption.Refused(Redemption.Reason.MISMATCH), guard.redeem(forLab, scale, otherLab))
 
         val forApi = permit(scale, labCluster, Confirmation.Implicit)
-        assertEquals(Redemption.Refused(Redemption.Reason.MISMATCH), guard.redeem(forApi, scale.copy(names = listOf("db")), labCluster))
+        assertEquals(Redemption.Refused(Redemption.Reason.MISMATCH), guard.redeem(forApi, scale.revised(names = listOf("db")), labCluster))
         val forShop = permit(scale, labCluster, Confirmation.Implicit)
-        val otherNamespace = scale.copy(namespace = "kube-system")
+        val otherNamespace = scale.revised(namespace = "kube-system")
         assertEquals(Redemption.Refused(Redemption.Reason.MISMATCH), guard.redeem(forShop, otherNamespace, labCluster))
     }
 

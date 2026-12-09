@@ -40,7 +40,7 @@ class RiskClassifierTest {
         minimumTier: RiskTier = RiskTier.T0_READ,
     ) = if (verb == ActionVerb.DELETE && names.size == 1) {
         readDelete(target, namespace, names.single(), controller = if (owned) GroupKind.REPLICA_SET else null, finalizers = finalizers)
-            .copy(minimumTier = minimumTier)
+            .revised(minimumTier = minimumTier)
     } else {
         ActionRequest(
             verb = verb,
@@ -143,7 +143,7 @@ class RiskClassifierTest {
         assertEquals(RiskTier.T3_DESTRUCTIVE_WIDE, tier(job))
         assertEquals(RiskTier.T2_DESTRUCTIVE_SMALL, tier(readDelete(GroupKind.JOB, "shop", "migrate")))
         // Read for another object: the facts do not travel with a copy.
-        val moved = readDelete(GroupKind.POD, "shop", "api-1", controller = GroupKind.REPLICA_SET).copy(names = listOf("bare"))
+        val moved = readDelete(GroupKind.POD, "shop", "api-1", controller = GroupKind.REPLICA_SET).revised(names = listOf("bare"))
         assertEquals(RiskTier.T3_DESTRUCTIVE_WIDE, tier(moved))
     }
 
@@ -195,7 +195,7 @@ class RiskClassifierTest {
 
     @Test
     fun theBodyNeverShowsUpInLogs() {
-        val apply = request(ActionVerb.APPLY).copy(body = """{"data":{"password":"hunter2"}}""")
+        val apply = request(ActionVerb.APPLY).revised(body = """{"data":{"password":"hunter2"}}""")
         assertTrue("hunter2" !in apply.toString())
     }
 }

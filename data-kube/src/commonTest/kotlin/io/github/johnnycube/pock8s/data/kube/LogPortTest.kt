@@ -242,7 +242,8 @@ class LogPortTest {
             io.github.johnnycube.pock8s.domain.testing.TestTime(),
             AuthContext.None,
             kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Job()),
-            io.github.johnnycube.pock8s.domain.testing.TestWriteAuthority().guard,
+            io.github.johnnycube.pock8s.data.kube.writes.KubeWriteChannels.forTests(io.github.johnnycube.pock8s.domain.testing.TestWriteAuthority().guard),
+            io.github.johnnycube.pock8s.domain.testing.Fixtures.endpoint(),
         )
         assertIs<KubeLogPort>(session.logs)
         session.close()

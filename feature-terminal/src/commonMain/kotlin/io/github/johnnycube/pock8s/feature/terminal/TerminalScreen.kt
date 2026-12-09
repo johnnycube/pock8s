@@ -59,6 +59,7 @@ import io.github.johnnycube.pock8s.feature.terminal.generated.failed_container_n
 import io.github.johnnycube.pock8s.feature.terminal.generated.failed_no_shell
 import io.github.johnnycube.pock8s.feature.terminal.generated.failed_protocol
 import io.github.johnnycube.pock8s.feature.terminal.generated.failed_rejected
+import io.github.johnnycube.pock8s.feature.terminal.generated.failed_server_changed
 import io.github.johnnycube.pock8s.feature.terminal.generated.failed_ticket
 import io.github.johnnycube.pock8s.feature.terminal.generated.failed_unknown_container
 import io.github.johnnycube.pock8s.feature.terminal.generated.failed_unsupported
@@ -409,4 +410,5 @@ private fun execFailureText(failure: ExecFailure): String = when (failure) {
     ExecFailure.ProtocolNotSupported -> stringResource(Res.string.failed_protocol)
     ExecFailure.ConnectionLost -> stringResource(Res.string.failed_connection_lost)
     ExecFailure.Unsupported -> stringResource(Res.string.failed_unsupported)
+    ExecFailure.ServerChanged -> stringResource(Res.string.failed_server_changed)
 }

@@ -1,4 +1,4 @@
-package io.github.johnnycube.pock8s.data.kube
+package io.github.johnnycube.pock8s.data.kube.writes
 
 import io.github.johnnycube.kubekmp.client.CreateOptions
 import io.github.johnnycube.kubekmp.client.DeleteResult
@@ -7,10 +7,11 @@ import io.github.johnnycube.kubekmp.client.Patch
 import io.github.johnnycube.kubekmp.client.PatchOptions
 import io.github.johnnycube.kubekmp.client.WriteOptions
 import io.github.johnnycube.kubekmp.core.KubeException
+import io.github.johnnycube.kubekmp.core.GroupVersionResource
 import io.github.johnnycube.kubekmp.core.KubeObject
+import io.github.johnnycube.kubekmp.core.ResourceRef
 import io.github.johnnycube.kubekmp.core.TimeoutPhase
 import io.github.johnnycube.kubekmp.core.TransportFailure
-import io.github.johnnycube.pock8s.data.kube.KubeResourcePort.Companion.resourceRef
 import io.github.johnnycube.pock8s.domain.guard.ActionGuard
 import io.github.johnnycube.pock8s.domain.guard.ActionRequest
 import io.github.johnnycube.pock8s.domain.guard.ActionVerb
@@ -41,8 +42,10 @@ import kotlin.time.Duration.Companion.seconds
 
 /**
  * The only place in the app that changes a cluster (`WritesArchitectureTest`). It sends what a [WriteTicket] carries
- * and nothing else: the ticket is claimed first, so a used, expired or outdated one (the app locked, the window closed)
- * sends nothing, a ticket for another cluster sends nothing either, and a dry-run ticket is sent with `dryRun=All`.
+ * and nothing else: a ticket another guard issued sends nothing, the request is taken from the ticket once, so a used,
+ * expired or outdated one (the app locked, the window closed) sends nothing, a ticket for another cluster sends nothing
+ * either, and a dry-run ticket is sent with `dryRun=All`. Right before the request, the client must be one of the server
+ * the user confirmed ([WriteTicket.server]): a client of another server sends nothing.
  *
  * One object per ticket: a delete, a patch of the object or of its `scale` or `status` subresource, a create from a
  * JSON body whose kind and name must be the ones the guard confirmed, or a standard action, whose request
@@ -52,15 +55,15 @@ import kotlin.time.Duration.Companion.seconds
  */
 internal class KubeWritePort(
     private val cluster: ClusterId,
-    private val holder: ClientHolder,
+    private val connection: WriteConnection,
     private val discovery: DiscoveryPort,
-    private val auth: AuthContext,
-    /** The app's one write authority, from its graph: a ticket another guard minted sends nothing here. */
-    private val authority: ActionGuard,
+    /** The app's one write authority, from its graph: a ticket another guard issued sends nothing here. */
+    private val guard: ActionGuard,
 ) : WritePort {
     override suspend fun send(ticket: WriteTicket): WriteResult {
-        val request = ticket.claim(authority) ?: return WriteResult.TicketRefused
-        // Claimed first, so a ticket that reached the wrong session is spent and cannot be tried on the right one later.
+        if (!ticket.issuedBy(guard)) return WriteResult.TicketRefused
+        val request = ticket.takeSend() ?: return WriteResult.TicketRefused
+        // Taken first, so a ticket that reached the wrong session is spent and cannot be tried on the right one later.
         if (ticket.cluster != cluster) return WriteResult.TicketRefused
         val supported = when {
             request.verb == ActionVerb.DELETE -> request.names.size == 1
@@ -212,7 +215,7 @@ internal class KubeWritePort(
             is Outcome.Success -> got.value
             is Outcome.Failure -> return WriteResult.Failed(got.failure)
         }
-        val body = Rollouts.undoBody(change.deploymentUid, deployment, change.revision, replicaSet)
+        val body = Rollbacks.undoBody(change.deploymentUid, deployment, change.revision, replicaSet)
             ?: return WriteResult.Failed(KubeFailure.Changed(source))
         val target = resourceRef(type).obj(name, namespace)
         return write(ticket, subject("patch", type, request, name)) { client ->
@@ -224,7 +227,7 @@ internal class KubeWritePort(
     /** One object read before a write, as the user's own GET. Nothing has gone out when it fails. */
     private suspend fun read(type: ResourceType, ref: ObjectRef): Outcome<KubeObject> {
         val subject = RequestSubject("get", type.group, type.plural, ref.namespace, ref.name, ref = ref)
-        return outcomeOf(subject, auth) { holder.get().get(resourceRef(type).obj(ref.name, ref.namespace)) }
+        return connection.outcomeOf(subject) { connection.client().client.get(resourceRef(type).obj(ref.name, ref.namespace)) }
     }
 
     private fun writeOptions(ticket: WriteTicket) = WriteOptions(dryRun = ticket.dryRun, fieldManager = FIELD_MANAGER)
@@ -253,11 +256,13 @@ internal class KubeWritePort(
 
     /**
      * Sends the one request that changes the cluster; every write of this adapter goes through here, and only here does
-     * it get the client (`WritesArchitectureTest`). The ticket is asked first, without claiming it again: the reads before
+     * it get the client (`WritesArchitectureTest`). The ticket is asked first, without taking it again: the reads before
      * (discovery, the CronJob of a run now, the ReplicaSet of an undo, the object of a delete) can take seconds, and a
      * lock, a trip to the background or a closed window in that time stops the write here (M4-2 review M4). Getting the
-     * client can wait too (the holder's lock, a client that is still opening), so the ticket is asked once more after it:
-     * nothing that waits sits between the last check and the request, as in the exec adapter (M4-2 review N2).
+     * client can wait too (the holder's lock, a client that is still opening), so the server the gateway reports for
+     * the client is compared with the confirmed one ([WriteResult.ServerChanged]) and the ticket is asked once more
+     * after it: nothing that waits sits between the last check and
+     * the request, as in the exec adapter (M4-2 review N2).
      *
      * A failure that leaves open whether the server applied it is [WriteResult.Unknown], never a failure (review F1):
      * the user must check the object before trying again, or a delete or create may run twice.
@@ -265,16 +270,17 @@ internal class KubeWritePort(
     private suspend fun write(ticket: WriteTicket, subject: RequestSubject, block: suspend (KubeClient) -> WriteResult): WriteResult {
         if (!ticket.stillAllowed()) return WriteResult.TicketRefused
         return try {
-            val client = holder.get()
+            val connected = connection.client()
+            if (!ticket.server.admits(connected.server, connected.tls)) return WriteResult.ServerChanged
             if (!ticket.stillAllowed()) return WriteResult.TicketRefused
-            block(client)
+            block(connected.client)
         } catch (cancellation: CancellationException) {
             // The gate sends without interruption, so a cancellation of our own rethrows here. Any other one is the client
             // that the session closed under the request (lock, removal, eviction).
             currentCoroutineContext().ensureActive()
             WriteResult.Unknown(UnknownReason.SESSION_CLOSED)
         } catch (error: Exception) {
-            unknownReason(error)?.let { WriteResult.Unknown(it) } ?: WriteResult.Failed(KubeFailures.of(error, subject, auth))
+            unknownReason(error)?.let { WriteResult.Unknown(it) } ?: WriteResult.Failed(connection.failure(error, subject))
         }
     }
 
@@ -291,7 +297,7 @@ internal class KubeWritePort(
     private suspend fun prepare(kind: GroupKind): Outcome<ResourceType> = withTimeoutOrNull(PREPARE_WAIT) {
         when (val resolved = resolve(kind)) {
             is Outcome.Failure -> resolved
-            is Outcome.Success -> when (val opened = outcomeOf(null, auth) { holder.get() }) {
+            is Outcome.Success -> when (val opened = connection.outcomeOf(null) { connection.client() }) {
                 is Outcome.Failure -> opened
                 is Outcome.Success -> resolved
             }
@@ -307,7 +313,7 @@ internal class KubeWritePort(
         val state = withTimeoutOrNull(DISCOVERY_WAIT) {
             merge(
                 discovery.catalog().filter { it !is DiscoveryState.Loading },
-                holder.closed.filter { it }.map { DiscoveryState.Failed(KubeFailure.SessionClosed) },
+                connection.closed.filter { it }.map { DiscoveryState.Failed(KubeFailure.SessionClosed) },
             ).first()
         } ?: DiscoveryState.Failed(KubeFailure.Timeout)
         return when (state) {
@@ -321,6 +327,9 @@ internal class KubeWritePort(
     internal companion object {
         /** The name in `managedFields`, so `kubectl` shows which fields pock8s set. */
         const val FIELD_MANAGER = "pock8s"
+
+        fun resourceRef(type: ResourceType): ResourceRef =
+            ResourceRef(GroupVersionResource(type.group, type.gvk.version, type.plural), type.namespaced)
         val PATCHABLE_SUBRESOURCES = setOf("scale", "status")
 
         /** Sessions or bulk work, not one request; a reconcile has no row in the reviewed table and never gets here. */

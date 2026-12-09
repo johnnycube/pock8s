@@ -1,5 +1,6 @@
 package io.github.johnnycube.pock8s.data.kube
 
+import io.github.johnnycube.pock8s.data.kube.writes.KubeWriteChannels
 import io.github.johnnycube.kubekmp.auth.http.RedirectPortUnavailableException
 import io.github.johnnycube.kubekmp.auth.http.RedirectReceiver
 import io.github.johnnycube.kubekmp.auth.http.RedirectReceiverFactory
@@ -109,7 +110,7 @@ class OidcLoginTest {
                 override fun now(): Instant = Instant.fromEpochSeconds(NOW)
             },
             context = dispatcher,
-            authority = TestWriteAuthority().guard,
+            channels = KubeWriteChannels.forTests(TestWriteAuthority().guard),
             timeSource = testScheduler.timeSource,
         )
     }

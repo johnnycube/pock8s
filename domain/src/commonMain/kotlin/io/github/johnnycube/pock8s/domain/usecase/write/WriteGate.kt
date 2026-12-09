@@ -103,6 +103,12 @@ class WriteGate private constructor(
     operator fun invoke(cluster: ClusterId, request: ActionRequest, confirmation: Confirmation): Flow<WriteProgress> =
         send(cluster, request, confirmation, WriteSender.Request)
 
+    /**
+     * Whether this gate confirms with [guard], by identity: for the app's graph test, which asks it of the graph's one
+     * guard, the guard the write channel sends for (M4-5, spec 8.2).
+     */
+    fun confirmsWith(guard: ActionGuard): Boolean = this.guard === guard
+
     internal fun send(
         cluster: ClusterId,
         request: ActionRequest,

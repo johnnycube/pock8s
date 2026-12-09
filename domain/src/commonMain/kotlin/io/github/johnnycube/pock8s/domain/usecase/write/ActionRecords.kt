@@ -94,6 +94,7 @@ internal class ActionRecord(
         is WriteResult.Failed -> entry(clock, ActionOutcome.FAILED, result.detail ?: detailOf(result.failure))
         is WriteResult.Unknown -> entry(clock, ActionOutcome.UNKNOWN, result.reason.name)
         WriteResult.TicketRefused -> entry(clock, ActionOutcome.REFUSED, "TICKET_REFUSED")
+        WriteResult.ServerChanged -> entry(clock, ActionOutcome.REFUSED, "SERVER_CHANGED")
         is WriteResult.Unsupported -> entry(clock, ActionOutcome.FAILED, "UNSUPPORTED")
     }
 

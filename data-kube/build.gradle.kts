@@ -1,9 +1,11 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
-// The Kubernetes gateway: the only module that knows kube-kmp. It implements the cluster ports of the domain (sessions,
-// discovery, live tables, objects, events, YAML, schemas, access reviews), the kubeconfig reader and the connection
-// probe. Logic lives in commonMain; jvmMain holds what needs JSSE (client certificates). The JVM target also serves
-// Android: kube-kmp ships one JVM artifact for both, with OkHttp and CIO engines.
+// The Kubernetes gateway: with its write channel (data-kube-writes), the only module that knows kube-kmp. It implements
+// the cluster ports of the domain (sessions, discovery, live tables, objects, events, YAML, schemas, access reviews), the
+// kubeconfig reader and the connection probe, and wires the write channel's write, exec and port-forward ports into
+// every session; it sends no write itself. Logic lives in commonMain; jvmMain holds what needs JSSE (client
+// certificates). The JVM target also serves Android: kube-kmp ships one JVM artifact for both, with OkHttp and CIO
+// engines.
 plugins {
     alias(libs.plugins.kotlin.multiplatform)
 }
@@ -18,6 +20,7 @@ kotlin {
     sourceSets {
         commonMain.dependencies {
             implementation(project(":domain"))
+            implementation(project(":data-kube-writes"))
             implementation(libs.kotlinx.coroutines.core)
             implementation(libs.kotlinx.serialization.json)
             implementation(libs.kube.kmp.core)

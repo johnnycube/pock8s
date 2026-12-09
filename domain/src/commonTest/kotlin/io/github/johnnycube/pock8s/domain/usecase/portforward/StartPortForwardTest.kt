@@ -102,7 +102,7 @@ class StartPortForwardTest {
         val start = StartPortForward(gate, forwards)
         val plan = PlanWrite(clusters, guard)
         val vault = FakeCredentialVault()
-        val lock = LockApp(sessions, FakeConnectionPool(), vault, forwards)
+        val lock = LockApp(sessions, FakeConnectionPool(), vault, forwards, TestWriteAuthority().window)
 
         fun port(cluster: ClusterId = prod.id) = sessions.session(cluster).portForward
 
@@ -359,6 +359,16 @@ class StartPortForwardTest {
         runCurrent()
         assertEquals(PortForwardState.Failed(PortForwardFailure.PodNotRunning), h.state(first.id))
         assertEquals(PortForwardState.Stopped(PortForwardStopReason.SESSION_CLOSED, second.localPort), h.state(second.id))
+    }
+
+    /** A2 review L6: the channel found another server than the confirmed one; the forward says so, the log too. */
+    @Test
+    fun aServerThatChangedIsItsOwnFailureAndLogged() = runTest(timeout = 20.seconds) {
+        val h = Harness(this)
+        h.port(lab.id).refusal = { PortForwardFailure.ServerChanged }
+        assertEquals(PortForwardStart.Failed(PortForwardFailure.ServerChanged), h.forward(lab.id, Confirmation.Implicit))
+        assertEquals(listOf("STARTED" to null, "REFUSED" to "SERVER_CHANGED"), h.log.entries.map { it.outcome.name to it.detail })
+        assertEquals(listOf(PortForwardState.Failed(PortForwardFailure.ServerChanged)), h.forwards.entries.value.map { it.state })
     }
 
     @Test

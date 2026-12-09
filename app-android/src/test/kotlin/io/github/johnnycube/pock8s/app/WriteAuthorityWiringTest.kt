@@ -4,6 +4,7 @@ import android.app.Application
 import android.os.Build
 import androidx.test.core.app.ApplicationProvider
 import dev.zacsweers.metro.createGraphFactory
+import io.github.johnnycube.pock8s.domain.guard.ActionRequest
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.Environment
 import io.github.johnnycube.pock8s.domain.model.GroupKind
@@ -20,6 +21,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
@@ -34,13 +36,26 @@ import kotlin.test.assertTrue
 class WriteAuthorityWiringTest {
     private val graph = createGraphFactory<AppGraph.Factory>().create(ApplicationProvider.getApplicationContext<Application>())
 
+    /**
+     * The guard's identity (M4-5, step A2): the write channel is a singleton of the graph, built by Metro with the graph's
+     * guard, the gateway's sessions take their ports from that channel and no other, and the write gate confirms with that
+     * same guard.
+     */
     @Test
-    fun `the graph has one guard, on its own repository and window, and the gateway's ports claim with it`() {
+    fun `the graph has one guard, on its own repository and window, and the write channel sends only its tickets`() {
         val guard = graph.actionGuard
         assertSame(guard, graph.actionGuard)
         assertTrue(guard.readsProfilesFrom(graph.clusterRepository), "the guard reads the graph's repository")
         assertTrue(guard.checksWindow(graph.writeWindow), "the guard checks the graph's one window")
-        assertTrue(graph.kubeGateway.claimsTicketsWith(guard), "the gateway's ports claim tickets with the graph's guard")
+        val channels = graph.kubeWriteChannels
+        assertSame(channels, graph.kubeWriteChannels, "one write channel")
+        assertTrue(channels.sendsOnlyTicketsOf(guard), "the write channel sends only the graph's guard's tickets")
+        assertFalse(channels.sendsOnlyTicketsOf(TestWriteAuthority().guard))
+        assertTrue(graph.kubeGateway.sendsThrough(channels), "the gateway's sessions take their ports from the graph's channel")
+        assertTrue(graph.kubeGateway.sendsOnlyTicketsOf(guard))
+        // The gate the screens confirm with asks that same guard, so what it confirms is what the channel sends (spec 8.2).
+        assertTrue(graph.writeGate.confirmsWith(guard), "the write gate confirms with the graph's guard")
+        assertFalse(graph.writeGate.confirmsWith(TestWriteAuthority().guard))
     }
 
     /**
@@ -52,8 +67,8 @@ class WriteAuthorityWiringTest {
     fun `a session of the graph's gateway forwards no ticket of a second authority`(): Unit = runBlocking {
         val session = graph.kubeGateway.sessionFactory.create(Fixtures.cluster("lab", "homelab", "LAB", Environment.LAB, WritePolicy.OPEN))
         try {
-            val request = PortForwardRequests.request(PortForwardTarget(ObjectRef(GroupKind.POD, "team-a", "web-1"), 8080))
-                .copy(namespace = null)
+            val forward = PortForwardRequests.request(PortForwardTarget(ObjectRef(GroupKind.POD, "team-a", "web-1"), 8080))
+            val request = ActionRequest(forward.verb, forward.target, null, forward.names, forward.subresource, body = forward.body)
             val forged = TestWriteAuthority().ticket(ClusterId("lab"), request)
             assertEquals(PortForwardOpening.TicketRefused, session.portForward.open(forged, this))
         } finally {
