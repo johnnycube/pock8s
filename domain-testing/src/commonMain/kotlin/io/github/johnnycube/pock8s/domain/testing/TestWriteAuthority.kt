@@ -1,0 +1,81 @@
+package io.github.johnnycube.pock8s.domain.testing
+
+import io.github.johnnycube.pock8s.domain.guard.ActionGuard
+import io.github.johnnycube.pock8s.domain.guard.ActionRequest
+import io.github.johnnycube.pock8s.domain.guard.OpenWriteWindow
+import io.github.johnnycube.pock8s.domain.guard.ReauthProofVerifier
+import io.github.johnnycube.pock8s.domain.guard.Sha256
+import io.github.johnnycube.pock8s.domain.guard.WriteTicket
+import io.github.johnnycube.pock8s.domain.guard.WriteWindow
+import io.github.johnnycube.pock8s.domain.model.ClusterId
+import io.github.johnnycube.pock8s.domain.port.ActionLogStore
+import io.github.johnnycube.pock8s.domain.port.ClusterRepository
+import io.github.johnnycube.pock8s.domain.port.ClusterSessions
+import io.github.johnnycube.pock8s.domain.port.IdGenerator
+import io.github.johnnycube.pock8s.domain.usecase.write.PreviewWrite
+import io.github.johnnycube.pock8s.domain.usecase.write.WriteGate
+import kotlin.time.Clock
+import kotlin.time.Duration
+import kotlin.time.TimeSource
+
+/**
+ * Marks the test fixture that builds a write authority of its own ([TestWriteAuthority]).
+ *
+ * `domain-testing` is on the classpath of the debug app too (its demo clusters), so the fixture must not be callable from
+ * main code. The marker is internal: no source outside this module can name it, so `@OptIn` does not compile there and
+ * suppressing that error fails every compilation. Only the compiler flag opts in, and the root build file sets it for
+ * test compilations alone; `WriteGateArchitectureTest` keeps it out of every other build file.
+ */
+@RequiresOptIn(
+    level = RequiresOptIn.Level.ERROR,
+    message = "Builds a second write authority. Test source sets only; main code gets the app's one authority from its graph.",
+)
+@Retention(AnnotationRetention.BINARY)
+@Target(AnnotationTarget.CLASS, AnnotationTarget.FUNCTION, AnnotationTarget.CONSTRUCTOR)
+internal annotation class WriteAuthorityFixture
+
+/**
+ * A write authority of its own for a test: a [window] with its fixed [verifier], the [guard] on it that reads profiles
+ * from [clusters], the [openWriteWindow] of the window, and the gate and the dry run on the guard. Main code cannot build
+ * any of them: their constructors are private, and the app's graph builds its one authority. Each instance is a second
+ * authority to every other one, so a ticket of one is refused by a port bound to another ([WriteTicket.claim]).
+ *
+ * The gate and the dry run take a repository of their own, as the app's do; a test passes [clusters], or another one to
+ * show that a gate's repository changes nothing about what the guard allows.
+ */
+@WriteAuthorityFixture
+class TestWriteAuthority(
+    time: TimeSource.WithComparableMarks = TimeSource.Monotonic,
+    val verifier: ReauthProofVerifier = FakeReauthProofVerifier(),
+    sha256: Sha256 = FakeSha256,
+    val clusters: ClusterRepository = FakeClusterRepository(),
+    windowDuration: Duration = WriteWindow.DEFAULT_DURATION,
+    permitLifetime: Duration = ActionGuard.DEFAULT_PERMIT_LIFETIME,
+) {
+    val window: WriteWindow = WriteWindow.forTests(verifier, time, windowDuration)
+    val guard: ActionGuard = ActionGuard.forTests(window, clusters, sha256, time, permitLifetime)
+    val openWriteWindow: OpenWriteWindow = OpenWriteWindow.forTests(window)
+
+    fun writeGate(
+        clusters: ClusterRepository,
+        sessions: ClusterSessions,
+        log: ActionLogStore,
+        clock: Clock,
+        ids: IdGenerator,
+    ): WriteGate = WriteGate.forTests(clusters, sessions, guard, log, clock, ids)
+
+    fun previewWrite(
+        clusters: ClusterRepository,
+        sessions: ClusterSessions,
+        log: ActionLogStore,
+        clock: Clock,
+        ids: IdGenerator,
+    ): PreviewWrite = PreviewWrite.forTests(clusters, sessions, guard, log, clock, ids)
+
+    /**
+     * A ticket straight from [guard], without a permit, a confirmation or a window: the shape of the forged ticket the
+     * review of 9 December 2026 sent. A port of this authority sends it; a port of any other refuses it.
+     */
+    fun ticket(cluster: ClusterId, request: ActionRequest, dryRun: Boolean = false): WriteTicket =
+        guard.ticketForTests(cluster, request, dryRun)
+}

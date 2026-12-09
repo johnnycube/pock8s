@@ -6,6 +6,7 @@ import io.github.johnnycube.kubekmp.transport.ClientIdentity
 import io.github.johnnycube.kubekmp.transport.CredentialSource
 import io.github.johnnycube.kubekmp.transport.NoCredentialSource
 import io.github.johnnycube.kubekmp.transport.StaticTokenCredentialSource
+import io.github.johnnycube.pock8s.domain.guard.ActionGuard
 import io.github.johnnycube.pock8s.domain.model.AuthRef
 import io.github.johnnycube.pock8s.domain.model.ClusterConfig
 import io.github.johnnycube.pock8s.domain.model.ClusterId
@@ -80,13 +81,15 @@ internal class KubeClusterSessionFactory(
     private val cache: ApiDocumentCache,
     private val clock: Clock,
     private val context: CoroutineContext,
+    /** The app's one write authority, which every session's write and exec ports claim tickets with. */
+    private val authority: ActionGuard,
     private val timeSource: TimeSource.WithComparableMarks = TimeSource.Monotonic,
 ) : ClusterSessionFactory {
     override suspend fun create(config: ClusterConfig): ManagedClusterSession {
         val failures = CredentialFailures()
         val auth = AuthContext(identity = (config.auth as? AuthRef.Oidc)?.identity, pin = config.endpoint.pin) { failures.last }
         val holder = ClientHolder { open(config, failures) }
-        return KubeClusterSession(config.id, holder, cache, clock, auth, CoroutineScope(SupervisorJob() + context), timeSource)
+        return KubeClusterSession(config.id, holder, cache, clock, auth, CoroutineScope(SupervisorJob() + context), authority, timeSource)
     }
 
     private suspend fun open(config: ClusterConfig, failures: CredentialFailures): KubeClient {
@@ -128,6 +131,8 @@ internal class KubeClusterSession(
     clock: Clock,
     auth: AuthContext,
     private val scope: CoroutineScope,
+    /** The app's one write authority: [writes] and [exec] send only tickets it minted. */
+    authority: ActionGuard,
     /** Monotonic time for the lifetime of cached permissions; it must keep counting while the device sleeps. */
     timeSource: TimeSource.WithComparableMarks = TimeSource.Monotonic,
     /** Where OpenAPI documents are parsed, off the thread that asked. */
@@ -141,8 +146,8 @@ internal class KubeClusterSession(
     override val schema: SchemaPort = KubeSchemaPort(holder, discovery, cache, clusterId, auth, timeSource, parsing)
     override val logs: LogPort = KubeLogPort(holder, auth)
     override val summary: SummaryPort = KubeSummaryPort(holder, auth)
-    override val writes: WritePort = KubeWritePort(clusterId, holder, discovery, auth)
-    override val exec: ExecPort = KubeExecPort(clusterId, holder, auth)
+    override val writes: WritePort = KubeWritePort(clusterId, holder, discovery, auth, authority)
+    override val exec: ExecPort = KubeExecPort(clusterId, holder, auth, authority)
 
     override fun close() {
         scope.cancel()

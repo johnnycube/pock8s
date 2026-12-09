@@ -43,17 +43,23 @@ sealed interface StandardChange {
      * must still have, so a recreated object is not deleted, and the facts its tier rests on: the kind of the controller
      * that owns it ([controller], null when none does) and whether it had finalizers.
      *
-     * Only the domain makes one or copies one (internal constructor and `copy`): a fact that lowers a tier comes from
-     * the object the domain read, never from a screen or an adapter (M4-2 review M2). A delete without it is wide.
+     * Only the domain makes one (private constructor and `copy`, internal factory): a fact that lowers a tier comes from
+     * the object the domain read, never from a screen or an adapter (M4-2 review M2). An internal constructor would not
+     * do: another module calls one through a type alias (review of 9 December 2026). A delete without it is wide.
      */
     @ConsistentCopyVisibility
-    data class Delete internal constructor(
+    data class Delete private constructor(
         val target: ObjectRef,
         val propagation: Propagation,
         val uid: String,
         val controller: GroupKind?,
         val hasFinalizers: Boolean,
-    ) : StandardChange
+    ) : StandardChange {
+        internal companion object {
+            fun read(target: ObjectRef, propagation: Propagation, uid: String, controller: GroupKind?, hasFinalizers: Boolean): Delete =
+                Delete(target, propagation, uid, controller, hasFinalizers)
+        }
+    }
 }
 
 /** The kind of change without its values, for a request's `toString`; spelled out, because main code does not reflect. */
@@ -90,20 +96,24 @@ enum class Propagation {
  */
 object StandardActions {
     /** A verb, the kinds it acts on (null: every kind) and the changes it may carry. */
-    class Row internal constructor(val verb: ActionVerb, val kinds: Set<GroupKind>?, internal val accepts: (StandardChange) -> Boolean)
+    class Row private constructor(val verb: ActionVerb, val kinds: Set<GroupKind>?, internal val accepts: (StandardChange) -> Boolean) {
+        internal companion object {
+            fun of(verb: ActionVerb, kinds: Set<GroupKind>?, accepts: (StandardChange) -> Boolean): Row = Row(verb, kinds, accepts)
+        }
+    }
 
     val ROWS: List<Row> = listOf(
-        Row(ActionVerb.RESTART, setOf(GroupKind.DEPLOYMENT, GroupKind.STATEFUL_SET, GroupKind.DAEMON_SET)) { it is StandardChange.Restart },
-        Row(ActionVerb.PAUSE_ROLLOUT, setOf(GroupKind.DEPLOYMENT)) { it == StandardChange.Paused(true) },
-        Row(ActionVerb.RESUME_ROLLOUT, setOf(GroupKind.DEPLOYMENT)) { it == StandardChange.Paused(false) },
-        Row(ActionVerb.UNDO_ROLLOUT, setOf(GroupKind.DEPLOYMENT)) { it is StandardChange.UndoTo },
-        Row(ActionVerb.CORDON, setOf(GroupKind.NODE)) { it == StandardChange.Unschedulable(true) },
-        Row(ActionVerb.UNCORDON, setOf(GroupKind.NODE)) { it == StandardChange.Unschedulable(false) },
-        Row(ActionVerb.SUSPEND, setOf(GroupKind.CRON_JOB)) { it == StandardChange.Suspended(true) },
-        Row(ActionVerb.RESUME, setOf(GroupKind.CRON_JOB)) { it == StandardChange.Suspended(false) },
-        Row(ActionVerb.RUN_NOW, setOf(GroupKind.CRON_JOB)) { it is StandardChange.RunJob },
-        Row(ActionVerb.LABEL, null) { it is StandardChange.Metadata && it.field == MetadataField.LABELS },
-        Row(ActionVerb.ANNOTATE, null) { it is StandardChange.Metadata && it.field == MetadataField.ANNOTATIONS },
+        Row.of(ActionVerb.RESTART, setOf(GroupKind.DEPLOYMENT, GroupKind.STATEFUL_SET, GroupKind.DAEMON_SET)) { it is StandardChange.Restart },
+        Row.of(ActionVerb.PAUSE_ROLLOUT, setOf(GroupKind.DEPLOYMENT)) { it == StandardChange.Paused(true) },
+        Row.of(ActionVerb.RESUME_ROLLOUT, setOf(GroupKind.DEPLOYMENT)) { it == StandardChange.Paused(false) },
+        Row.of(ActionVerb.UNDO_ROLLOUT, setOf(GroupKind.DEPLOYMENT)) { it is StandardChange.UndoTo },
+        Row.of(ActionVerb.CORDON, setOf(GroupKind.NODE)) { it == StandardChange.Unschedulable(true) },
+        Row.of(ActionVerb.UNCORDON, setOf(GroupKind.NODE)) { it == StandardChange.Unschedulable(false) },
+        Row.of(ActionVerb.SUSPEND, setOf(GroupKind.CRON_JOB)) { it == StandardChange.Suspended(true) },
+        Row.of(ActionVerb.RESUME, setOf(GroupKind.CRON_JOB)) { it == StandardChange.Suspended(false) },
+        Row.of(ActionVerb.RUN_NOW, setOf(GroupKind.CRON_JOB)) { it is StandardChange.RunJob },
+        Row.of(ActionVerb.LABEL, null) { it is StandardChange.Metadata && it.field == MetadataField.LABELS },
+        Row.of(ActionVerb.ANNOTATE, null) { it is StandardChange.Metadata && it.field == MetadataField.ANNOTATIONS },
     )
 
     private val byVerb = ROWS.associateBy { it.verb }

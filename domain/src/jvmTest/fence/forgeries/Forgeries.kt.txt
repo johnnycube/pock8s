@@ -1,0 +1,74 @@
+// Shapes that built a write capability or a second write authority outside `domain` before the review of 9 December
+// 2026, or that a breach would try next. Each line that must not compile names the diagnostics it gets.
+package fence
+
+import io.github.johnnycube.pock8s.domain.guard.ActionGuard
+import io.github.johnnycube.pock8s.domain.guard.ActionRequest
+import io.github.johnnycube.pock8s.domain.guard.Confirmation
+import io.github.johnnycube.pock8s.domain.guard.GuardPermit
+import io.github.johnnycube.pock8s.domain.guard.OpenWindow
+import io.github.johnnycube.pock8s.domain.guard.OpenWriteWindow
+import io.github.johnnycube.pock8s.domain.guard.ReauthProofVerifier
+import io.github.johnnycube.pock8s.domain.guard.Redemption
+import io.github.johnnycube.pock8s.domain.guard.Sha256
+import io.github.johnnycube.pock8s.domain.guard.StandardChange
+import io.github.johnnycube.pock8s.domain.guard.WriteTicket
+import io.github.johnnycube.pock8s.domain.guard.WriteTicket as Pass
+import io.github.johnnycube.pock8s.domain.guard.WriteWindow
+import io.github.johnnycube.pock8s.domain.model.ClusterId
+import io.github.johnnycube.pock8s.domain.port.ActionLogStore
+import io.github.johnnycube.pock8s.domain.port.ClusterRepository
+import io.github.johnnycube.pock8s.domain.port.ClusterSessions
+import io.github.johnnycube.pock8s.domain.port.IdGenerator
+import io.github.johnnycube.pock8s.domain.usecase.write.PreviewWrite
+import io.github.johnnycube.pock8s.domain.usecase.write.WriteGate
+import kotlin.time.Clock
+import kotlin.time.ComparableTimeMark
+import kotlin.time.TimeSource
+
+// The forged ticket of the review: a type alias called an internal constructor without a diagnostic.
+typealias Ticket = WriteTicket
+typealias Window = WriteWindow
+typealias Guard = ActionGuard
+typealias Gate = WriteGate
+
+fun aliasCall(c: ClusterId, r: ActionRequest, m: ComparableTimeMark, g: ActionGuard) = Ticket(c, r, false, m, g, 0L, null)  // expect: INVISIBLE_REFERENCE
+fun aliasReference() = ::Window  // expect: INVISIBLE_REFERENCE
+fun importAs(c: ClusterId, r: ActionRequest, m: ComparableTimeMark, g: ActionGuard) = Pass(c, r, false, m, g, 0L, null)  // expect: INVISIBLE_REFERENCE
+fun direct(c: ClusterId, r: ActionRequest, m: ComparableTimeMark, g: ActionGuard) = WriteTicket(c, r, false, m, g, 0L, null)  // expect: INVISIBLE_REFERENCE
+fun reference() = ::WriteTicket  // expect: INVISIBLE_REFERENCE
+
+// The factory, through the companion, a scope function, a reference or an alias of the companion.
+fun withCompanion(g: ActionGuard, c: ClusterId, r: ActionRequest, m: ComparableTimeMark) = with(WriteTicket) { g.issueTicket(c, r, false, m, 0L, null) }  // expect: INVISIBLE_REFERENCE, INVISIBLE_REFERENCE
+fun letCompanion() = WriteTicket.Companion.let { it }  // expect: EXPOSED_FUNCTION_RETURN_TYPE, INVISIBLE_REFERENCE
+typealias Factory = WriteTicket.Companion  // expect: EXPOSED_TYPEALIAS_EXPANDED_TYPE, INVISIBLE_REFERENCE
+
+// A second authority: window, guard, window opener, gate and dry run, by constructor or alias.
+fun secondWindow(v: ReauthProofVerifier) = Window(v)  // expect: INVISIBLE_REFERENCE
+fun secondWindowDirect(v: ReauthProofVerifier) = WriteWindow(v, TimeSource.Monotonic)  // expect: INVISIBLE_REFERENCE
+fun secondGuard(w: WriteWindow, c: ClusterRepository, s: Sha256) = Guard(w, c, s)  // expect: INVISIBLE_REFERENCE
+fun secondOpener(w: WriteWindow) = OpenWriteWindow(w)  // expect: INVISIBLE_REFERENCE
+fun secondGate(c: ClusterRepository, s: ClusterSessions, g: ActionGuard, l: ActionLogStore, k: Clock, i: IdGenerator) = Gate(c, s, g, l, k, i)  // expect: INVISIBLE_REFERENCE
+fun secondPreview(c: ClusterRepository, s: ClusterSessions, g: ActionGuard, l: ActionLogStore, k: Clock, i: IdGenerator) = PreviewWrite(c, s, g, l, k, i)  // expect: INVISIBLE_REFERENCE
+
+// Their test entries, behind the internal marker: no opt-in outside `domain`.
+fun testWindow(v: ReauthProofVerifier) = WriteWindow.forTests(v)  // expect: OPT_IN_USAGE_ERROR
+fun testGuard(w: WriteWindow, c: ClusterRepository, s: Sha256) = ActionGuard.forTests(w, c, s)  // expect: OPT_IN_USAGE_ERROR
+fun testTicket(g: ActionGuard, c: ClusterId, r: ActionRequest) = g.ticketForTests(c, r)  // expect: OPT_IN_USAGE_ERROR
+fun testClaim(t: WriteTicket) = t.claimForTests()  // expect: OPT_IN_USAGE_ERROR
+@OptIn(io.github.johnnycube.pock8s.domain.guard.SecondWriteAuthority::class)  // expect: INVISIBLE_REFERENCE
+fun optedIn(v: ReauthProofVerifier) = WriteWindow.forTests(v)
+
+// The guard's internals: a permit, a redemption, a window opened by hand.
+suspend fun confirm(g: ActionGuard, r: ActionRequest, c: ClusterId) = g.confirm(r, c, Confirmation.Implicit)  // expect: INVISIBLE_REFERENCE
+suspend fun dryRun(g: ActionGuard, r: ActionRequest, c: ClusterId) = g.dryRunTicket(r, c)  // expect: INVISIBLE_REFERENCE
+fun open(w: WriteWindow, c: ClusterId) = w.open(c, w.lockEpoch)  // expect: INVISIBLE_REFERENCE, INVISIBLE_REFERENCE
+fun granted(t: WriteTicket) = Redemption.Granted(t)  // expect: INVISIBLE_REFERENCE
+fun permit() = ::GuardPermit  // expect: INVISIBLE_REFERENCE
+fun openWindow(m: ComparableTimeMark) = OpenWindow(1L, m)  // expect: INVISIBLE_REFERENCE
+
+// A request's reviewed change: no constructor, no copy.
+fun change(d: StandardChange.Delete) = d.copy(uid = "other")  // expect: INVISIBLE_REFERENCE
+
+// Destructuring a ticket, as a data class would allow.
+fun destructure(t: WriteTicket) { val (cluster, request) = t }  // expect: COMPONENT_FUNCTION_MISSING, COMPONENT_FUNCTION_MISSING

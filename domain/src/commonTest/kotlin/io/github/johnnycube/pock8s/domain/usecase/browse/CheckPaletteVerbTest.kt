@@ -1,7 +1,5 @@
 package io.github.johnnycube.pock8s.domain.usecase.browse
 
-import io.github.johnnycube.pock8s.domain.guard.ActionGuard
-import io.github.johnnycube.pock8s.domain.guard.WriteWindow
 import io.github.johnnycube.pock8s.domain.model.BrowseContext
 import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.LogTarget
@@ -19,6 +17,7 @@ import io.github.johnnycube.pock8s.domain.testing.FakeClusterSessions
 import io.github.johnnycube.pock8s.domain.testing.FakeSha256
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.TestTime
+import io.github.johnnycube.pock8s.domain.testing.TestWriteAuthority
 import io.github.johnnycube.pock8s.domain.testing.actAs
 import io.github.johnnycube.pock8s.domain.usecase.access.CheckAccess
 import kotlinx.coroutines.test.runTest
@@ -31,7 +30,7 @@ class CheckPaletteVerbTest {
     private val lab = Fixtures.cluster()
     private val sessions = FakeClusterSessions()
     private val check = CheckPaletteVerb(CheckAccess(sessions))
-    private val resolve = ResolvePaletteCommand(ActionGuard(WriteWindow(TestTime()), FakeSha256))
+    private val resolve = ResolvePaletteCommand(TestWriteAuthority(TestTime(), sha256 = FakeSha256).guard)
     private val pod = ObjectRef(GroupKind.POD, "shop", "api-1")
     private val deployment = ObjectRef(GroupKind.DEPLOYMENT, "shop", "api")
 

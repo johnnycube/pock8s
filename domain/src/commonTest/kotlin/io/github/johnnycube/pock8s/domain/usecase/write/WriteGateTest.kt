@@ -1,7 +1,6 @@
 package io.github.johnnycube.pock8s.domain.usecase.write
 
 import app.cash.turbine.test
-import io.github.johnnycube.pock8s.domain.guard.ActionGuard
 import io.github.johnnycube.pock8s.domain.guard.ActionRequest
 import io.github.johnnycube.pock8s.domain.guard.ActionVerb
 import io.github.johnnycube.pock8s.domain.guard.Confirmation
@@ -11,7 +10,6 @@ import io.github.johnnycube.pock8s.domain.guard.Redemption
 import io.github.johnnycube.pock8s.domain.guard.ReauthPurpose
 import io.github.johnnycube.pock8s.domain.guard.RiskTier
 import io.github.johnnycube.pock8s.domain.guard.WriteTicket
-import io.github.johnnycube.pock8s.domain.guard.WriteWindow
 import io.github.johnnycube.pock8s.domain.guard.readDelete
 import io.github.johnnycube.pock8s.domain.model.ActionOutcome
 import io.github.johnnycube.pock8s.domain.model.ClusterId
@@ -35,6 +33,7 @@ import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.SequentialIds
 import io.github.johnnycube.pock8s.domain.testing.StandardFixtures
 import io.github.johnnycube.pock8s.domain.testing.TestTime
+import io.github.johnnycube.pock8s.domain.testing.TestWriteAuthority
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -99,19 +98,20 @@ class WriteGateTest {
     private inner class Harness(scope: TestScope) {
         val time = scope.testScheduler.timeSource
         val clock = TestTime()
-        val window = WriteWindow(time)
-        val guard = ActionGuard(window, FakeSha256, time)
+        val verifier = FakeReauthProofVerifier()
         val clusters = FakeClusterRepository(listOf(prod, lab))
+        val authority = TestWriteAuthority(time, verifier, FakeSha256, clusters = clusters)
+        val window = authority.window
+        val guard = authority.guard
         val sessions = FakeClusterSessions(time)
         val log = FakeActionLogStore()
-        val verifier = FakeReauthProofVerifier()
-        val gate = WriteGate(clusters, sessions, guard, log, clock, SequentialIds())
+        val gate = authority.writeGate(clusters, sessions, log, clock, SequentialIds())
 
         fun sent(cluster: ClusterId = prod.id) = sessions.session(cluster).writes.sent
 
         suspend fun openWindow(cluster: ClusterId = prod.id) {
             val proof = verifier.issue(ReauthPurpose.OpenWriteWindow(cluster))
-            assertIs<OpenWriteWindow.Result.Opened>(OpenWriteWindow(window, verifier)(cluster, proof))
+            assertIs<OpenWriteWindow.Result.Opened>(authority.openWriteWindow(cluster, proof))
         }
     }
 
@@ -180,12 +180,35 @@ class WriteGateTest {
         assertTrue(h.sent(lab.id).isEmpty())
     }
 
+    /**
+     * Design review of A0 (9 December 2026): a second gate on the app's own guard, with a repository of its own that
+     * lists the production cluster as an open lab cluster, gets nothing more. The guard reads the profile from its own
+     * repository, so it asks for the window, and inside the window for the production friction; a cluster only the
+     * gate's repository knows gets no permit at all.
+     */
+    @Test
+    fun aGateWithARepositoryOfItsOwnCannotLowerTheProfile() = runTest {
+        val h = Harness(this)
+        val lowered = prod.copy(profile = prod.profile.copy(environment = Environment.LAB, writePolicy = WritePolicy.OPEN))
+        val invented = Fixtures.cluster("ghost", "ghost", "GHO", Environment.LAB, WritePolicy.OPEN)
+        val rogue = h.authority.writeGate(FakeClusterRepository(listOf(lowered, invented)), h.sessions, h.log, h.clock, SequentialIds())
+
+        assertEquals(WriteProgress.RequiresWriteWindow, rogue(prod.id, scale, Confirmation.Implicit).last())
+        h.openWindow()
+        assertIs<WriteProgress.Rejected>(rogue(prod.id, scale, Confirmation.Implicit).last())
+        assertIs<WriteProgress.Rejected>(rogue(invented.id, scale.copy(), Confirmation.Implicit).last())
+        assertTrue(h.sent().isEmpty())
+        assertTrue(h.sent(invented.id).isEmpty())
+        // The same gate with the confirmation the stored profile asks for goes through: the guard decided, not the gate.
+        assertEquals(WriteProgress.Finished(WriteResult.Accepted()), rogue(prod.id, scale, Confirmation.Sheet(held = true)).last())
+    }
+
     @Test
     fun aWindowDoesNotSurviveTheProcess() = runTest {
         val h = Harness(this)
         h.openWindow()
         // A new process builds a new graph: the window lives in memory only and starts closed.
-        val restarted = WriteGate(h.clusters, h.sessions, ActionGuard(WriteWindow(h.time), FakeSha256, h.time), h.log, h.clock, SequentialIds())
+        val restarted = TestWriteAuthority(h.time, sha256 = FakeSha256, clusters = h.clusters).writeGate(h.clusters, h.sessions, h.log, h.clock, SequentialIds())
         assertEquals(WriteProgress.RequiresWriteWindow, restarted(prod.id, scale, Confirmation.Sheet(held = true)).last())
         assertTrue(h.sent().isEmpty())
     }
@@ -324,7 +347,7 @@ class WriteGateTest {
         val exec = ExecRequests.request(ExecTarget(ObjectRef(GroupKind.POD, "shop", "api-1"), "api"))
         var ticketed = false
         val result = h.gate.send(prod.id, exec, Confirmation.Implicit) { _, ticket ->
-            ticketed = ticket.claim() == exec
+            ticketed = ticket.claim(h.guard) == exec
             WriteResult.Accepted()
         }.last()
         assertEquals(WriteProgress.Finished(WriteResult.Accepted()), result)

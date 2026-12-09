@@ -1,7 +1,5 @@
 package io.github.johnnycube.pock8s.feature.resources
 
-import io.github.johnnycube.pock8s.domain.guard.ActionGuard
-import io.github.johnnycube.pock8s.domain.guard.OpenWriteWindow
 import io.github.johnnycube.pock8s.domain.guard.WriteWindow
 import io.github.johnnycube.pock8s.domain.model.CellValue
 import io.github.johnnycube.pock8s.domain.model.ClusterId
@@ -32,6 +30,7 @@ import io.github.johnnycube.pock8s.domain.testing.FakeSha256
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.SequentialIds
 import io.github.johnnycube.pock8s.domain.testing.TestTime
+import io.github.johnnycube.pock8s.domain.testing.TestWriteAuthority
 import io.github.johnnycube.pock8s.domain.usecase.access.CheckAccess
 import io.github.johnnycube.pock8s.domain.usecase.browse.ListTextChanges
 import io.github.johnnycube.pock8s.domain.usecase.browse.ObserveListPrefs
@@ -45,10 +44,8 @@ import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveObject
 import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveResourceList
 import io.github.johnnycube.pock8s.domain.usecase.write.PlanWrite
 import io.github.johnnycube.pock8s.domain.usecase.write.PrepareAction
-import io.github.johnnycube.pock8s.domain.usecase.write.PreviewWrite
 import io.github.johnnycube.pock8s.domain.usecase.write.ReadRolloutHistory
 import io.github.johnnycube.pock8s.domain.usecase.write.RequestWriteWindow
-import io.github.johnnycube.pock8s.domain.usecase.write.WriteGate
 import io.github.johnnycube.pock8s.navigation.DrillStack
 import io.github.johnnycube.pock8s.navigation.Navigator
 import io.github.johnnycube.pock8s.navigation.Route
@@ -139,18 +136,19 @@ class ListHarness(val time: TestTime = TestTime()) {
 
     /** The standard actions as the app wires them, on the harness's fake sessions: plan, dry run and gate. */
     val log: FakeActionLogStore = FakeActionLogStore()
-    val writeWindow: WriteWindow = WriteWindow(time)
     private val verifier = FakeReauthProofVerifier()
+    private val authority = TestWriteAuthority(time, verifier, FakeSha256, clusters)
+    val writeWindow: WriteWindow = authority.window
     val standardActions: StandardActionUseCases by lazy {
-        val guard = ActionGuard(writeWindow, FakeSha256, time)
+        val guard = authority.guard
         StandardActionUseCases(
             ObserveObject(sessions, time),
             ReadRolloutHistory(sessions),
             PrepareAction(sessions, time, SequentialIds()),
             PlanWrite(clusters, guard),
-            PreviewWrite(clusters, sessions, guard, log, time, SequentialIds()),
-            WriteGate(clusters, sessions, guard, log, time, SequentialIds()),
-            RequestWriteWindow(clusters, { purpose -> Outcome.Success(verifier.issue(purpose)) }, OpenWriteWindow(writeWindow, verifier)),
+            authority.previewWrite(clusters, sessions, log, time, SequentialIds()),
+            authority.writeGate(clusters, sessions, log, time, SequentialIds()),
+            RequestWriteWindow(clusters, { purpose -> Outcome.Success(verifier.issue(purpose)) }, authority.openWriteWindow),
         )
     }
 

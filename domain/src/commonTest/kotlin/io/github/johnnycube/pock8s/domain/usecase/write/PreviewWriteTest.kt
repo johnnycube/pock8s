@@ -1,12 +1,10 @@
 package io.github.johnnycube.pock8s.domain.usecase.write
 
-import io.github.johnnycube.pock8s.domain.guard.ActionGuard
 import io.github.johnnycube.pock8s.domain.guard.ActionRequest
 import io.github.johnnycube.pock8s.domain.guard.ActionVerb
 import io.github.johnnycube.pock8s.domain.guard.OpenWriteWindow
 import io.github.johnnycube.pock8s.domain.guard.ReauthPurpose
 import io.github.johnnycube.pock8s.domain.guard.WriteTicket
-import io.github.johnnycube.pock8s.domain.guard.WriteWindow
 import io.github.johnnycube.pock8s.domain.model.ActionOutcome
 import io.github.johnnycube.pock8s.domain.model.Environment
 import io.github.johnnycube.pock8s.domain.model.GroupKind
@@ -22,6 +20,7 @@ import io.github.johnnycube.pock8s.domain.testing.FakeSha256
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.SequentialIds
 import io.github.johnnycube.pock8s.domain.testing.TestTime
+import io.github.johnnycube.pock8s.domain.testing.TestWriteAuthority
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
@@ -36,12 +35,14 @@ import kotlin.time.Duration.Companion.seconds
 
 class PreviewWriteTest {
     private val time = TestTime()
-    private val window = WriteWindow(time)
-    private val guard = ActionGuard(window, FakeSha256, time)
+    private val verifier = FakeReauthProofVerifier()
     private val prod = Fixtures.cluster("prod", "prod-eu", "PRD", Environment.PRODUCTION, WritePolicy.WRITE_WINDOW)
+    private val authority = TestWriteAuthority(time, verifier, FakeSha256, FakeClusterRepository(listOf(prod)))
+    private val window = authority.window
+    private val guard = authority.guard
     private val sessions = FakeClusterSessions(time)
     private val log = FakeActionLogStore()
-    private val preview = PreviewWrite(FakeClusterRepository(listOf(prod)), sessions, guard, log, time, SequentialIds())
+    private val preview = authority.previewWrite(authority.clusters, sessions, log, time, SequentialIds())
     private val deleteNamespace = ActionRequest(ActionVerb.DELETE, GroupKind.NAMESPACE, null, listOf("shop"))
 
     @Test
@@ -52,8 +53,7 @@ class PreviewWriteTest {
 
     @Test
     fun aDryRunSendsADryRunTicketWithoutConfirmationAndIsLogged() = runTest {
-        val verifier = FakeReauthProofVerifier()
-        OpenWriteWindow(window, verifier)(prod.id, verifier.issue(ReauthPurpose.OpenWriteWindow(prod.id)))
+        authority.openWriteWindow(prod.id, verifier.issue(ReauthPurpose.OpenWriteWindow(prod.id)))
         assertEquals(WriteProgress.Finished(WriteResult.Accepted()), preview(prod.id, deleteNamespace))
         val port = sessions.session(prod.id).writes
         assertEquals(listOf(deleteNamespace), port.dryRuns)
@@ -70,8 +70,7 @@ class PreviewWriteTest {
 
     @Test
     fun execHasNoDryRunBecauseItWouldBeARealOne() = runTest {
-        val verifier = FakeReauthProofVerifier()
-        OpenWriteWindow(window, verifier)(prod.id, verifier.issue(ReauthPurpose.OpenWriteWindow(prod.id)))
+        authority.openWriteWindow(prod.id, verifier.issue(ReauthPurpose.OpenWriteWindow(prod.id)))
         val exec = ActionRequest(ActionVerb.EXEC, GroupKind.POD, "shop", listOf("api-1"))
         assertIs<WriteProgress.Rejected>(preview(prod.id, exec))
         val port = sessions.session(prod.id).writes
@@ -82,8 +81,7 @@ class PreviewWriteTest {
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun aDryRunThatNeverAnswersEndsWithAnUnknownOutcome() = runTest {
-        val verifier = FakeReauthProofVerifier()
-        OpenWriteWindow(window, verifier)(prod.id, verifier.issue(ReauthPurpose.OpenWriteWindow(prod.id)))
+        authority.openWriteWindow(prod.id, verifier.issue(ReauthPurpose.OpenWriteWindow(prod.id)))
         val answer = CompletableDeferred<WriteResult>()
         sessions.session(prod.id).writes.delegate = object : WritePort {
             override suspend fun send(ticket: WriteTicket): WriteResult = answer.await()

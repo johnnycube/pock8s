@@ -9,13 +9,13 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.test.core.app.ApplicationProvider
-import io.github.johnnycube.pock8s.domain.guard.WriteWindow
 import io.github.johnnycube.pock8s.domain.model.LockTimeout
 import io.github.johnnycube.pock8s.domain.model.VaultState
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterSessions
 import io.github.johnnycube.pock8s.domain.testing.FakeConnectionPool
 import io.github.johnnycube.pock8s.domain.testing.FakeCredentialVault
 import io.github.johnnycube.pock8s.domain.testing.TestTime
+import io.github.johnnycube.pock8s.domain.testing.TestWriteAuthority
 import io.github.johnnycube.pock8s.domain.usecase.lock.LockApp
 import io.github.johnnycube.pock8s.domain.usecase.lock.UnlockApp
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -53,7 +53,7 @@ class AppLockTimeoutTest {
             unlockApp = UnlockApp(vault, sessions),
             lockApp = LockApp(sessions, FakeConnectionPool(), vault),
             vaultState = vault.state,
-            writeWindow = WriteWindow(time),
+            writeWindow = TestWriteAuthority(time).window,
             timeSource = time,
             scope = scope.backgroundScope,
             onLock = {},
@@ -86,7 +86,7 @@ class AppLockTimeoutTest {
         val time = TestTime()
         val vault = FakeCredentialVault(unlocked = false)
         val sessions = FakeClusterSessions()
-        val lock = AppLock(UnlockApp(vault, sessions), LockApp(sessions, FakeConnectionPool(), vault), vault.state, WriteWindow(time), time, backgroundScope, {})
+        val lock = AppLock(UnlockApp(vault, sessions), LockApp(sessions, FakeConnectionPool(), vault), vault.state, TestWriteAuthority(time).window, time, backgroundScope, {})
         assertEquals(60.seconds, lock.backgroundTimeout)
     }
 

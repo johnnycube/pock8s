@@ -1,11 +1,9 @@
 package io.github.johnnycube.pock8s.domain.usecase.write
 
-import io.github.johnnycube.pock8s.domain.guard.ActionGuard
 import io.github.johnnycube.pock8s.domain.guard.ActionRequest
 import io.github.johnnycube.pock8s.domain.guard.ActionVerb
 import io.github.johnnycube.pock8s.domain.guard.Friction
 import io.github.johnnycube.pock8s.domain.guard.RiskTier
-import io.github.johnnycube.pock8s.domain.guard.WriteWindow
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.Environment
 import io.github.johnnycube.pock8s.domain.model.GroupKind
@@ -14,6 +12,7 @@ import io.github.johnnycube.pock8s.domain.model.WritePolicy
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterRepository
 import io.github.johnnycube.pock8s.domain.testing.FakeSha256
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
+import io.github.johnnycube.pock8s.domain.testing.TestWriteAuthority
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -23,10 +22,11 @@ import kotlin.time.TestTimeSource
 
 class PlanWriteTest {
     private val time = TestTimeSource()
-    private val window = WriteWindow(time)
+    private val authority = TestWriteAuthority(time, sha256 = FakeSha256)
+    private val window = authority.window
     private val prod = Fixtures.cluster("prod", "prod-eu", "PRD", Environment.PRODUCTION, WritePolicy.WRITE_WINDOW)
     private val lab = Fixtures.cluster("lab", "homelab", "LAB", Environment.LAB, WritePolicy.OPEN)
-    private val plan = PlanWrite(FakeClusterRepository(listOf(prod, lab)), ActionGuard(window, FakeSha256, time))
+    private val plan = PlanWrite(FakeClusterRepository(listOf(prod, lab)), authority.guard)
     private val deleteNamespace = ActionRequest(ActionVerb.DELETE, GroupKind.NAMESPACE, null, listOf("shop"))
 
     @Test

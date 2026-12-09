@@ -3,7 +3,6 @@ package io.github.johnnycube.pock8s.domain.usecase.write
 import io.github.johnnycube.pock8s.domain.action.ActionInput
 import io.github.johnnycube.pock8s.domain.action.MetadataEdit
 import io.github.johnnycube.pock8s.domain.action.StandardAction
-import io.github.johnnycube.pock8s.domain.guard.ActionGuard
 import io.github.johnnycube.pock8s.domain.guard.ActionRequest
 import io.github.johnnycube.pock8s.domain.guard.ActionVerb
 import io.github.johnnycube.pock8s.domain.guard.GuardDecision
@@ -13,7 +12,6 @@ import io.github.johnnycube.pock8s.domain.guard.Propagation
 import io.github.johnnycube.pock8s.domain.guard.RiskTier
 import io.github.johnnycube.pock8s.domain.guard.StandardActions
 import io.github.johnnycube.pock8s.domain.guard.StandardChange
-import io.github.johnnycube.pock8s.domain.guard.WriteWindow
 import io.github.johnnycube.pock8s.domain.guard.fakeSha256
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.ClusterProfile
@@ -34,6 +32,7 @@ import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.Fixtures.fields
 import io.github.johnnycube.pock8s.domain.testing.SequentialIds
 import io.github.johnnycube.pock8s.domain.testing.TestTime
+import io.github.johnnycube.pock8s.domain.testing.TestWriteAuthority
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -186,14 +185,14 @@ class PrepareActionTest {
         live(detail(podRef, owners = listOf(owner)))
         val owned = ready(podRef, StandardAction.DELETE, ActionInput.DeleteWith(Propagation.BACKGROUND))
         assertEquals(
-            StandardChange.Delete(podRef, Propagation.BACKGROUND, "uid-api-1", GroupKind.REPLICA_SET, hasFinalizers = false),
+            StandardChange.Delete.read(podRef, Propagation.BACKGROUND, "uid-api-1", GroupKind.REPLICA_SET, hasFinalizers = false),
             owned.request.change,
         )
         assertTrue(owned.facts.replacedByController)
 
         live(detail(podRef, finalizers = listOf("example.com/keep")))
         val kept = ready(podRef, StandardAction.DELETE, ActionInput.DeleteWith(Propagation.ORPHAN))
-        assertEquals(StandardChange.Delete(podRef, Propagation.ORPHAN, "uid-api-1", null, hasFinalizers = true), kept.request.change)
+        assertEquals(StandardChange.Delete.read(podRef, Propagation.ORPHAN, "uid-api-1", null, hasFinalizers = true), kept.request.change)
         assertFalse(kept.facts.replacedByController)
         assertTrue(kept.facts.hasFinalizers)
     }
@@ -210,7 +209,7 @@ class PrepareActionTest {
         val prepared = ready(launcher, StandardAction.DELETE, ActionInput.DeleteWith(Propagation.BACKGROUND))
         assertFalse(prepared.facts.replacedByController)
         val lab = ClusterProfile(ClusterId("lab"), "homelab", "LAB", Environment.LAB, WritePolicy.OPEN)
-        val decision = ActionGuard(WriteWindow(), fakeSha256).decide(prepared.request, lab)
+        val decision = TestWriteAuthority(sha256 = fakeSha256).guard.decide(prepared.request, lab)
         assertEquals(RiskTier.T3_DESTRUCTIVE_WIDE, assertIs<GuardDecision.Proceed>(decision).tier)
     }
 

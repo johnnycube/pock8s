@@ -1,7 +1,5 @@
 package io.github.johnnycube.pock8s.feature.palette
 
-import io.github.johnnycube.pock8s.domain.guard.ActionGuard
-import io.github.johnnycube.pock8s.domain.guard.WriteWindow
 import io.github.johnnycube.pock8s.domain.model.BrowseContext
 import io.github.johnnycube.pock8s.domain.model.Environment
 import io.github.johnnycube.pock8s.domain.model.GroupKind
@@ -23,6 +21,7 @@ import io.github.johnnycube.pock8s.domain.testing.AccessRole
 import io.github.johnnycube.pock8s.domain.testing.AccessRoles
 import io.github.johnnycube.pock8s.domain.testing.FakeSha256
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
+import io.github.johnnycube.pock8s.domain.testing.TestWriteAuthority
 import io.github.johnnycube.pock8s.domain.usecase.browse.PaletteContext
 import io.github.johnnycube.pock8s.domain.usecase.browse.PaletteSuggestions
 import io.github.johnnycube.pock8s.domain.usecase.browse.ResolvePaletteCommand
@@ -99,7 +98,7 @@ class PaletteScreenshotTest {
         val context = PaletteContext(browse, catalog, clusters, selection = selection, denied = denied.orEmpty())
         val suggestions = PaletteSuggestions.of(SuggestionRequest(line, line.length, context), namespaces)
         val command = suggestions.topHit ?: line
-        val resolution = ResolvePaletteCommand(ActionGuard(WriteWindow(), FakeSha256))(command, context)
+        val resolution = ResolvePaletteCommand(TestWriteAuthority(sha256 = FakeSha256).guard)(command, context)
         return PaletteState(
             input = line,
             caret = line.length,

@@ -1,6 +1,5 @@
 package io.github.johnnycube.pock8s.domain.usecase.exec
 
-import io.github.johnnycube.pock8s.domain.guard.ActionGuard
 import io.github.johnnycube.pock8s.domain.guard.ActionVerb
 import io.github.johnnycube.pock8s.domain.guard.Confirmation
 import io.github.johnnycube.pock8s.domain.guard.Friction
@@ -32,8 +31,8 @@ import io.github.johnnycube.pock8s.domain.testing.FakeSha256
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.SequentialIds
 import io.github.johnnycube.pock8s.domain.testing.TestTime
+import io.github.johnnycube.pock8s.domain.testing.TestWriteAuthority
 import io.github.johnnycube.pock8s.domain.usecase.write.PlanWrite
-import io.github.johnnycube.pock8s.domain.usecase.write.WriteGate
 import io.github.johnnycube.pock8s.domain.usecase.write.WritePlan
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -70,13 +69,14 @@ class OpenExecSessionTest {
 
     private inner class Harness(val scope: TestScope) {
         val time = scope.testScheduler.timeSource
-        val window = WriteWindow(time)
-        val guard = ActionGuard(window, FakeSha256, time)
+        val verifier = FakeReauthProofVerifier()
         val clusters = FakeClusterRepository(listOf(prod, lab))
+        val authority = TestWriteAuthority(time, verifier, FakeSha256, clusters = clusters)
+        val window = authority.window
+        val guard = authority.guard
         val sessions = FakeClusterSessions(time)
         val log = FakeActionLogStore()
-        val verifier = FakeReauthProofVerifier()
-        val gate = WriteGate(clusters, sessions, guard, log, TestTime(), SequentialIds())
+        val gate = authority.writeGate(clusters, sessions, log, TestTime(), SequentialIds())
         val open = OpenExecSession(gate)
         val plan = PlanWrite(clusters, guard)
 
@@ -87,7 +87,7 @@ class OpenExecSessionTest {
 
         suspend fun openWindow(cluster: ClusterId = prod.id) {
             val proof = verifier.issue(ReauthPurpose.OpenWriteWindow(cluster))
-            assertIs<OpenWriteWindow.Result.Opened>(OpenWriteWindow(window, verifier)(cluster, proof))
+            assertIs<OpenWriteWindow.Result.Opened>(authority.openWriteWindow(cluster, proof))
         }
 
         suspend fun shell(cluster: ClusterId, confirmation: Confirmation): ExecProgress =

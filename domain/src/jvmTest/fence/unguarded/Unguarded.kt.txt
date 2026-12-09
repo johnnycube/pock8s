@@ -1,0 +1,28 @@
+// What the compiler does NOT stop, so `WriteGateArchitectureTest` forbids it in every source: a suppression of the
+// error-level deprecation on Metro's generated factory, which calls a private `@Inject` constructor, and of the
+// opt-in error on the test entries. Both compile; the identity of the one write authority is what still holds.
+package fence
+
+import io.github.johnnycube.pock8s.domain.guard.ActionGuard
+import io.github.johnnycube.pock8s.domain.guard.ReauthProofVerifier
+import io.github.johnnycube.pock8s.domain.guard.Sha256
+import io.github.johnnycube.pock8s.domain.guard.WriteWindow
+import io.github.johnnycube.pock8s.domain.port.ActionLogStore
+import io.github.johnnycube.pock8s.domain.port.ClusterRepository
+import io.github.johnnycube.pock8s.domain.port.ClusterSessions
+import io.github.johnnycube.pock8s.domain.port.IdGenerator
+import io.github.johnnycube.pock8s.domain.usecase.write.WriteGate
+import kotlin.time.Clock
+
+fun unsuppressed(c: ClusterRepository, s: ClusterSessions, g: ActionGuard, l: ActionLogStore, k: Clock, i: IdGenerator) =
+    WriteGate.MetroFactory.newInstance(c, s, g, l, k, i)  // expect: DEPRECATION_ERROR, DEPRECATION_ERROR
+
+@Suppress("DEPRECATION_ERROR")
+fun gate(c: ClusterRepository, s: ClusterSessions, g: ActionGuard, l: ActionLogStore, k: Clock, i: IdGenerator) =
+    WriteGate.MetroFactory.newInstance(c, s, g, l, k, i)
+
+@Suppress("DEPRECATION_ERROR")
+fun guard(w: WriteWindow, c: ClusterRepository, s: Sha256) = ActionGuard.MetroFactory.newInstance(w, c, s)
+
+@Suppress("OPT_IN_USAGE_ERROR")
+fun window(v: ReauthProofVerifier) = WriteWindow.forTests(v)

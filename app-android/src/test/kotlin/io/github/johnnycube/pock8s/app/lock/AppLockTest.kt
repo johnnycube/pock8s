@@ -2,7 +2,6 @@ package io.github.johnnycube.pock8s.app.lock
 
 import io.github.johnnycube.pock8s.domain.guard.OpenWriteWindow
 import io.github.johnnycube.pock8s.domain.guard.ReauthPurpose
-import io.github.johnnycube.pock8s.domain.guard.WriteWindow
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.Outcome
@@ -14,6 +13,7 @@ import io.github.johnnycube.pock8s.domain.testing.FakeConnectionPool
 import io.github.johnnycube.pock8s.domain.testing.FakeCredentialVault
 import io.github.johnnycube.pock8s.domain.testing.FakeReauthProofVerifier
 import io.github.johnnycube.pock8s.domain.testing.TestTime
+import io.github.johnnycube.pock8s.domain.testing.TestWriteAuthority
 import io.github.johnnycube.pock8s.domain.usecase.lock.LockApp
 import io.github.johnnycube.pock8s.domain.usecase.lock.UnlockApp
 import kotlinx.coroutines.CompletableDeferred
@@ -38,7 +38,9 @@ class AppLockTest {
     private val time = TestTime()
     private val vault = FakeCredentialVault(unlocked = false)
     private val sessions = FakeClusterSessions()
-    private val writeWindow = WriteWindow(time)
+    private val verifier = FakeReauthProofVerifier()
+    private val authority = TestWriteAuthority(time, verifier)
+    private val writeWindow = authority.window
     private val pendingLogins = MutableStateFlow(0)
     private var onLockCalls = 0
 
@@ -173,9 +175,8 @@ class AppLockTest {
     @Test
     fun `locking closes write windows, sessions, the vault, clipboard and proofs`() = runTest {
         val lock = unlocked()
-        val verifier = FakeReauthProofVerifier()
         val prod = ClusterId("prod")
-        OpenWriteWindow(writeWindow, verifier)(prod, verifier.issue(ReauthPurpose.OpenWriteWindow(prod)))
+        authority.openWriteWindow(prod, verifier.issue(ReauthPurpose.OpenWriteWindow(prod)))
         sessions.open(prod)
         val session = sessions.session(prod)
         assertTrue(writeWindow.isOpen(prod))
@@ -191,7 +192,6 @@ class AppLockTest {
 
     @Test
     fun `a window opened with a proof before the lock revoked it closes when the lock is done`() = runTest {
-        val verifier = FakeReauthProofVerifier()
         val prod = ClusterId("prod")
         val proof = verifier.issue(ReauthPurpose.OpenWriteWindow(prod))
         var openedDuringCleanup = false
@@ -199,7 +199,7 @@ class AppLockTest {
             UnlockApp(vault, sessions), LockApp(sessions, FakeConnectionPool(), vault), vault.state, writeWindow, time, backgroundScope,
             onLock = {
                 // The proof is redeemed while the cleanup runs, before onLock would revoke it.
-                openedDuringCleanup = OpenWriteWindow(writeWindow, verifier)(prod, proof) is OpenWriteWindow.Result.Opened
+                openedDuringCleanup = authority.openWriteWindow(prod, proof) is OpenWriteWindow.Result.Opened
             },
         )
         lock.unlock()
@@ -215,10 +215,9 @@ class AppLockTest {
     @Test
     fun `going to the background closes write windows at once, also during a login`() = runTest {
         val lock = unlocked()
-        val verifier = FakeReauthProofVerifier()
         val prod = ClusterId("prod")
         pendingLogins.value = 1
-        OpenWriteWindow(writeWindow, verifier)(prod, verifier.issue(ReauthPurpose.OpenWriteWindow(prod)))
+        authority.openWriteWindow(prod, verifier.issue(ReauthPurpose.OpenWriteWindow(prod)))
         assertTrue(writeWindow.isOpen(prod))
 
         lock.onBackground()

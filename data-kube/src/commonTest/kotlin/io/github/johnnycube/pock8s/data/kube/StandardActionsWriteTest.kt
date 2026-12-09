@@ -13,7 +13,6 @@ import io.github.johnnycube.kubekmp.testing.FakeKubeClient
 import io.github.johnnycube.kubekmp.testing.Verb
 import io.github.johnnycube.pock8s.domain.action.ActionInput
 import io.github.johnnycube.pock8s.domain.action.StandardAction
-import io.github.johnnycube.pock8s.domain.guard.ActionGuard
 import io.github.johnnycube.pock8s.domain.guard.ActionRequest
 import io.github.johnnycube.pock8s.domain.guard.ActionVerb
 import io.github.johnnycube.pock8s.domain.guard.Confirmation
@@ -21,7 +20,6 @@ import io.github.johnnycube.pock8s.domain.guard.MetadataField
 import io.github.johnnycube.pock8s.domain.guard.PatchType
 import io.github.johnnycube.pock8s.domain.guard.Propagation
 import io.github.johnnycube.pock8s.domain.guard.StandardChange
-import io.github.johnnycube.pock8s.domain.guard.WriteWindow
 import io.github.johnnycube.pock8s.domain.model.DiscoveryState
 import io.github.johnnycube.pock8s.domain.model.Environment
 import io.github.johnnycube.pock8s.domain.model.GroupKind
@@ -44,10 +42,9 @@ import io.github.johnnycube.pock8s.domain.testing.FakeSha256
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.SequentialIds
 import io.github.johnnycube.pock8s.domain.testing.TestTime
+import io.github.johnnycube.pock8s.domain.testing.TestWriteAuthority
 import io.github.johnnycube.pock8s.domain.usecase.write.ActionPreparation
 import io.github.johnnycube.pock8s.domain.usecase.write.PrepareAction
-import io.github.johnnycube.pock8s.domain.usecase.write.PreviewWrite
-import io.github.johnnycube.pock8s.domain.usecase.write.WriteGate
 import io.github.johnnycube.pock8s.domain.usecase.write.WriteProgress
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -88,12 +85,13 @@ class StandardActionsWriteTest {
             }
         }
         val time = scope.testScheduler.timeSource
-        val window = WriteWindow(time)
-        val guard = ActionGuard(window, FakeSha256, time)
         val clusters = FakeClusterRepository(listOf(lab))
+        val authority = TestWriteAuthority(time, sha256 = FakeSha256, clusters = clusters)
+        val window = authority.window
+        val guard = authority.guard
         val sessions = FakeClusterSessions(time).apply {
             session(lab.id).writes.delegate =
-                KubeWritePort(lab.id, ClientHolder { reading }, FakeDiscoveryPort(DiscoveryState.Ready(CATALOG)), AuthContext.None)
+                KubeWritePort(lab.id, ClientHolder { reading }, FakeDiscoveryPort(DiscoveryState.Ready(CATALOG)), AuthContext.None, guard)
         }
         private val prepare = PrepareAction(sessions, TestTime(), SequentialIds("a1b2c"))
 
@@ -104,8 +102,8 @@ class StandardActionsWriteTest {
             return (prepared as ActionPreparation.Ready).request
         }
         val log = FakeActionLogStore()
-        val gate = WriteGate(clusters, sessions, guard, log, TestTime(), SequentialIds())
-        val preview = PreviewWrite(clusters, sessions, guard, log, TestTime(), SequentialIds())
+        val gate = authority.writeGate(clusters, sessions, log, TestTime(), SequentialIds())
+        val preview = authority.previewWrite(clusters, sessions, log, TestTime(), SequentialIds())
 
         suspend fun send(request: ActionRequest, confirmation: Confirmation = Confirmation.Implicit): WriteResult =
             (gate(lab.id, request, confirmation).last() as WriteProgress.Finished).result

@@ -14,7 +14,6 @@ import io.github.johnnycube.kubekmp.transport.JvmClientIdentity
 import io.github.johnnycube.kubekmp.transport.NoCredentialSource
 import io.github.johnnycube.pock8s.domain.action.ActionInput
 import io.github.johnnycube.pock8s.domain.action.StandardAction
-import io.github.johnnycube.pock8s.domain.guard.ActionGuard
 import io.github.johnnycube.pock8s.domain.guard.ActionRequest
 import io.github.johnnycube.pock8s.domain.guard.ActionVerb
 import io.github.johnnycube.pock8s.domain.guard.Confirmation
@@ -22,7 +21,6 @@ import io.github.johnnycube.pock8s.domain.guard.MetadataField
 import io.github.johnnycube.pock8s.domain.guard.PatchType
 import io.github.johnnycube.pock8s.domain.guard.Propagation
 import io.github.johnnycube.pock8s.domain.guard.StandardChange
-import io.github.johnnycube.pock8s.domain.guard.WriteWindow
 import io.github.johnnycube.pock8s.domain.model.AuthRef
 import io.github.johnnycube.pock8s.domain.model.ClusterConfig
 import io.github.johnnycube.pock8s.domain.model.ClusterId
@@ -54,9 +52,9 @@ import io.github.johnnycube.pock8s.domain.testing.FakeIdentityRepository
 import io.github.johnnycube.pock8s.domain.testing.FakeLoginBrowser
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.SequentialIds
+import io.github.johnnycube.pock8s.domain.testing.TestWriteAuthority
 import io.github.johnnycube.pock8s.domain.usecase.write.ActionPreparation
 import io.github.johnnycube.pock8s.domain.usecase.write.PrepareAction
-import io.github.johnnycube.pock8s.domain.usecase.write.PreviewWrite
 import io.github.johnnycube.pock8s.domain.usecase.write.WriteGate
 import io.github.johnnycube.pock8s.domain.usecase.write.WriteProgress
 import java.io.File
@@ -95,11 +93,15 @@ import org.junit.Assume.assumeTrue
 class LiveStandardActionsTest {
     private val path = System.getenv("POCK8S_IT_KUBECONFIG").orEmpty()
     private var keyManager: X509KeyManager? = null
+
+    /** The app's one write authority, as its graph gives the gateway and the gate the same guard. */
+    private val authority = TestWriteAuthority(sha256 = { MessageDigest.getInstance("SHA-256").digest(it) })
     private val gateway = KubeGateway.create(
         GatewayPorts(
             FakeCredentialVault(), FakeIdentityRepository(), FakeIdentityConsentStore(), FakeClusterRepository(), FakeLoginBrowser(),
         ),
         clientKeys = { _ -> keyManager?.let { Outcome.Success(ClientKeyManager("pock8s-it", it)) } ?: Outcome.Failure(MISSING) },
+        authority = authority.guard,
     )
     private val namespace = System.getenv("POCK8S_IT_NAMESPACE_PREFIX").orEmpty().ifBlank { "pock8s-it-" } + "actions"
 
@@ -109,13 +111,17 @@ class LiveStandardActionsTest {
     }
 
     /** The cluster, an admin client to arrange and read back, and the gate the app uses on a lab cluster. */
-    private class Live(val admin: KubeClient, val session: ManagedClusterSession, val cluster: ClusterConfig) {
+    private class Live(
+        val admin: KubeClient,
+        val session: ManagedClusterSession,
+        val cluster: ClusterConfig,
+        authority: TestWriteAuthority,
+    ) {
         val log = FakeActionLogStore()
-        private val guard = ActionGuard(WriteWindow(), { MessageDigest.getInstance("SHA-256").digest(it) })
-        private val clusters = FakeClusterRepository(listOf(cluster))
+        private val clusters = authority.clusters.also { runBlocking { it.save(cluster) } }
         private val sessions = FakeClusterSessions().apply { session(cluster.id).writes.delegate = session.writes }
-        private val gate = WriteGate(clusters, sessions, guard, log, Clock.System, SequentialIds())
-        private val preview = PreviewWrite(clusters, sessions, guard, log, Clock.System, SequentialIds())
+        private val gate = authority.writeGate(clusters, sessions, log, Clock.System, SequentialIds())
+        private val preview = authority.previewWrite(clusters, sessions, log, Clock.System, SequentialIds())
         private val prepare = PrepareAction(sessions, Clock.System, SequentialIds())
 
         /**
@@ -161,7 +167,7 @@ class LiveStandardActionsTest {
                 ignoreConflict { admin.create(NAMESPACES.clusterWide(), space) }
                 val session = gateway.sessionFactory.create(cluster)
                 try {
-                    Live(admin, session, cluster).block()
+                    Live(admin, session, cluster, authority).block()
                 } finally {
                     session.close()
                 }

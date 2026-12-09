@@ -1,8 +1,6 @@
 package io.github.johnnycube.pock8s.feature.shell
 
 import androidx.lifecycle.SavedStateHandle
-import io.github.johnnycube.pock8s.domain.guard.OpenWriteWindow
-import io.github.johnnycube.pock8s.domain.guard.WriteWindow
 import io.github.johnnycube.pock8s.domain.model.ClusterConfig
 import io.github.johnnycube.pock8s.domain.model.ClusterSelection
 import io.github.johnnycube.pock8s.domain.model.Environment
@@ -17,6 +15,7 @@ import io.github.johnnycube.pock8s.domain.testing.FakeNavigationStateStore
 import io.github.johnnycube.pock8s.domain.testing.FakeReauthPrompt
 import io.github.johnnycube.pock8s.domain.testing.FakeReauthProofVerifier
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
+import io.github.johnnycube.pock8s.domain.testing.TestWriteAuthority
 import io.github.johnnycube.pock8s.domain.usecase.browse.ObserveBrowseContext
 import io.github.johnnycube.pock8s.domain.usecase.browse.ObserveHistory
 import io.github.johnnycube.pock8s.domain.usecase.browse.ObserveNamespaces
@@ -46,8 +45,9 @@ class ShellHarness(
     val navigation = FakeNavigationStateStore().apply { selection.value = ClusterSelection(active = active?.id) }
     val sessions = FakeClusterSessions()
     val time = TestTimeSource()
-    val writeWindow = WriteWindow(time)
     val verifier = FakeReauthProofVerifier()
+    private val authority = TestWriteAuthority(time, verifier)
+    val writeWindow = authority.window
     val prompt = FakeReauthPrompt(verifier)
 
     val useCases = ShellUseCases(
@@ -63,7 +63,7 @@ class ShellHarness(
         switchToObject = SwitchToObject(repository, navigation),
         pinCluster = PinCluster(repository),
         observeWriteWindows = ObserveWriteWindows(writeWindow),
-        requestWriteWindow = RequestWriteWindow(repository, prompt, OpenWriteWindow(writeWindow, verifier)),
+        requestWriteWindow = RequestWriteWindow(repository, prompt, authority.openWriteWindow),
         closeWriteWindow = CloseWriteWindow(writeWindow),
     )
 

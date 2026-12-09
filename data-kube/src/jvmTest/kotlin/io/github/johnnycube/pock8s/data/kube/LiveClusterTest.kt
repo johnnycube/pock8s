@@ -9,13 +9,11 @@ import io.github.johnnycube.kubekmp.core.KubeObject
 import io.github.johnnycube.kubekmp.core.ResourceRef
 import io.github.johnnycube.kubekmp.transport.JvmClientIdentity
 import io.github.johnnycube.kubekmp.transport.NoCredentialSource
-import io.github.johnnycube.pock8s.domain.guard.ActionGuard
 import io.github.johnnycube.pock8s.domain.guard.ActionRequest
 import io.github.johnnycube.pock8s.domain.guard.ActionVerb
 import io.github.johnnycube.pock8s.domain.guard.Confirmation
 import io.github.johnnycube.pock8s.domain.guard.OpenWriteWindow
 import io.github.johnnycube.pock8s.domain.guard.ReauthPurpose
-import io.github.johnnycube.pock8s.domain.guard.WriteWindow
 import io.github.johnnycube.pock8s.domain.model.ActionOutcome
 import io.github.johnnycube.pock8s.domain.model.AuthRef
 import io.github.johnnycube.pock8s.domain.model.ClusterConfig
@@ -63,10 +61,9 @@ import io.github.johnnycube.pock8s.domain.testing.FakeLoginBrowser
 import io.github.johnnycube.pock8s.domain.testing.FakeReauthProofVerifier
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.SequentialIds
+import io.github.johnnycube.pock8s.domain.testing.TestWriteAuthority
 import io.github.johnnycube.pock8s.domain.usecase.exec.ExecProgress
 import io.github.johnnycube.pock8s.domain.usecase.exec.OpenExecSession
-import io.github.johnnycube.pock8s.domain.usecase.write.PreviewWrite
-import io.github.johnnycube.pock8s.domain.usecase.write.WriteGate
 import io.github.johnnycube.pock8s.domain.usecase.write.WriteProgress
 import java.io.File
 import java.security.KeyStore
@@ -123,9 +120,14 @@ class LiveClusterTest {
     private val vault = FakeCredentialVault()
     private var keyManager: X509KeyManager? = null
     private val documents = StoredDocuments()
+
+    /** The app's one write authority, as its graph gives the gateway and the gate the same guard. */
+    private val verifier = FakeReauthProofVerifier()
+    private val authority = TestWriteAuthority(verifier = verifier, sha256 = { MessageDigest.getInstance("SHA-256").digest(it) })
     private val gateway = KubeGateway.create(
         GatewayPorts(vault, FakeIdentityRepository(), FakeIdentityConsentStore(), FakeClusterRepository(), FakeLoginBrowser(), documents),
         clientKeys = { _ -> keyManager?.let { Outcome.Success(ClientKeyManager("pock8s-it", it)) } ?: Outcome.Failure(MISSING) },
+        authority = authority.guard,
     )
 
     @AfterTest
@@ -436,20 +438,17 @@ class LiveClusterTest {
             ignoreConflict { admin.create(CONFIG_MAP_REF.inNamespace(namespace), objectOf("v1", "ConfigMap", "target", namespace)) }
             val session = gateway.sessionFactory.create(prod)
             try {
-                val window = WriteWindow()
-                val guard = ActionGuard(window, { MessageDigest.getInstance("SHA-256").digest(it) })
-                val clusters = FakeClusterRepository(listOf(prod))
+                val clusters = authority.clusters.also { it.save(prod) }
                 val sessions = FakeClusterSessions().apply { session(prod.id).writes.delegate = session.writes }
                 val log = FakeActionLogStore()
-                val gate = WriteGate(clusters, sessions, guard, log, Clock.System, SequentialIds())
+                val gate = authority.writeGate(clusters, sessions, log, Clock.System, SequentialIds())
                 val delete = ActionRequest(ActionVerb.DELETE, GroupKind.CONFIG_MAP, namespace, listOf("target"))
 
                 assertEquals(WriteProgress.RequiresWriteWindow, gate(prod.id, delete, Confirmation.Typed("target")).last())
                 admin.get(CONFIG_MAP_REF.obj("target", namespace))
 
-                val verifier = FakeReauthProofVerifier()
-                OpenWriteWindow(window, verifier)(prod.id, verifier.issue(ReauthPurpose.OpenWriteWindow(prod.id)))
-                val preview = PreviewWrite(clusters, sessions, guard, log, Clock.System, SequentialIds())
+                authority.openWriteWindow(prod.id, verifier.issue(ReauthPurpose.OpenWriteWindow(prod.id)))
+                val preview = authority.previewWrite(clusters, sessions, log, Clock.System, SequentialIds())
                 assertEquals(WriteProgress.Finished(WriteResult.Accepted(pending = false)), preview(prod.id, delete))
                 admin.get(CONFIG_MAP_REF.obj("target", namespace))
 
@@ -513,11 +512,10 @@ class LiveClusterTest {
             val session = gateway.sessionFactory.create(prod)
             val shellScope = CoroutineScope(SupervisorJob())
             try {
-                val window = WriteWindow()
-                val guard = ActionGuard(window, { MessageDigest.getInstance("SHA-256").digest(it) })
                 val sessions = FakeClusterSessions().apply { session(prod.id).exec.delegate = session.exec }
                 val log = FakeActionLogStore()
-                val gate = WriteGate(FakeClusterRepository(listOf(prod)), sessions, guard, log, Clock.System, SequentialIds())
+                authority.clusters.save(prod)
+                val gate = authority.writeGate(authority.clusters, sessions, log, Clock.System, SequentialIds())
                 val open = OpenExecSession(gate)
                 val target = ExecTarget(ObjectRef(GroupKind.POD, namespace, "sleeper"), "app")
                 val size = TerminalSize(91, 27)
@@ -525,8 +523,7 @@ class LiveClusterTest {
                 // On production the container's name confirms a shell, not the pod's.
                 val typed = Confirmation.Typed("app")
                 assertEquals(ExecProgress.RequiresWriteWindow, open(prod.id, target, size, typed, shellScope).last())
-                val verifier = FakeReauthProofVerifier()
-                OpenWriteWindow(window, verifier)(prod.id, verifier.issue(ReauthPurpose.OpenWriteWindow(prod.id)))
+                authority.openWriteWindow(prod.id, verifier.issue(ReauthPurpose.OpenWriteWindow(prod.id)))
                 assertIs<ExecProgress.Rejected>(open(prod.id, target, size, Confirmation.Sheet(held = true), shellScope).last())
                 assertIs<ExecProgress.Rejected>(open(prod.id, target, size, Confirmation.Typed("sleeper"), shellScope).last())
 

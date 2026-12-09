@@ -2,6 +2,7 @@ package io.github.johnnycube.pock8s.data.kube
 
 import io.github.johnnycube.kubekmp.auth.http.AppLinkRedirects
 import io.github.johnnycube.kubekmp.auth.http.RedirectReceiverFactory
+import io.github.johnnycube.pock8s.domain.guard.ActionGuard
 import io.github.johnnycube.pock8s.domain.model.RedirectStyle
 import io.github.johnnycube.pock8s.domain.port.ClusterRepository
 import io.github.johnnycube.pock8s.domain.port.ClusterSessionFactory
@@ -36,6 +37,11 @@ class KubeGateway internal constructor(
     receivers: RedirectReceiverFactory,
     clock: Clock,
     context: CoroutineContext,
+    /**
+     * The app's one write authority, from its graph. Every session's write and exec ports claim tickets with it, so a
+     * ticket of any other guard sends nothing.
+     */
+    private val authority: ActionGuard,
     /** The app link redirect of the process. Its callbacks arrive through [receiveLoginRedirect]. */
     appLinks: AppLinkRedirects = AppLinkRedirects(RedirectStyle.APP_LINK_URI, OidcRuntime.LOGIN_TIMEOUT),
     /** Monotonic time for the permission cache of every session. */
@@ -58,9 +64,12 @@ class KubeGateway internal constructor(
     )
 
     val sessionFactory: ClusterSessionFactory =
-        KubeClusterSessionFactory(connections, ports.vault, identities, oidc.credentials, ports.cache, clock, context, timeSource)
+        KubeClusterSessionFactory(connections, ports.vault, identities, oidc.credentials, ports.cache, clock, context, authority, timeSource)
 
     val connectionProbe: ConnectionProbe = KubeConnectionProbe(connections)
+
+    /** Whether every session's write and exec ports claim tickets with [guard]; for the app's graph test. */
+    fun claimsTicketsWith(guard: ActionGuard): Boolean = authority === guard
 
     val kubeconfigReader: KubeconfigReader = KubeKubeconfigReader(context)
 

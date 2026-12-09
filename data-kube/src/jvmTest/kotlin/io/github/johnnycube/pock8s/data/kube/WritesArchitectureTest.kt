@@ -76,7 +76,8 @@ class WritesArchitectureTest {
     fun theExecAdapterClaimsItsTicketBeforeAnything() {
         val adapter = sources.getValue(EXEC_ADAPTER)
         val open = adapter.substringAfter("override suspend fun open(ticket: WriteTicket").lines().drop(1).first { it.isNotBlank() }
-        assertTrue("ticket.claim() ?: return ExecOpening.TicketRefused" in open, open)
+        assertTrue("ticket.claim(authority) ?: return ExecOpening.TicketRefused" in open, open)
+        assertTrue(BOUND_TO_THE_GRAPHS_GUARD.containsMatchIn(adapter), "the authority comes from the graph, with no default")
         assertEquals(1, Regex("""override\s+suspend\s+fun\s+open\b""").findAll(adapter).count())
     }
 
@@ -128,7 +129,8 @@ class WritesArchitectureTest {
     fun theWriteAdapterClaimsItsTicketBeforeAnything() {
         val adapter = sources.getValue(WRITE_ADAPTER)
         val send = adapter.substringAfter("override suspend fun send(ticket: WriteTicket)").lines().drop(1).first { it.isNotBlank() }
-        assertTrue("ticket.claim() ?: return WriteResult.TicketRefused" in send, send)
+        assertTrue("ticket.claim(authority) ?: return WriteResult.TicketRefused" in send, send)
+        assertTrue(BOUND_TO_THE_GRAPHS_GUARD.containsMatchIn(adapter), "the authority comes from the graph, with no default")
         // Every library call in the adapter sits in a function that only `send` reaches, after the claim.
         assertEquals(1, Regex("""override\s+suspend\s+fun""").findAll(adapter).count())
     }
@@ -334,6 +336,12 @@ class WritesArchitectureTest {
          * import of the guard's package, which would bring it in unnamed.
          */
         val CHANGE = Regex("""\bStandardChange\b|\.change\b|import\s+io\.github\.johnnycube\.pock8s\.domain\.guard\.\*""")
+
+        /**
+         * The adapter's guard is a constructor parameter without a default: the gateway hands in the graph's one guard, and
+         * nothing builds a second one on the side (review of 9 December 2026).
+         */
+        val BOUND_TO_THE_GRAPHS_GUARD = Regex("""\n\s*private val authority: ActionGuard,\n""")
 
         /** What could wait between the ticket's last check and the request: a suspending call or a read. */
         val WAITS = Regex("""\b(await\w*|delay|withTimeout\w*|first|get|receive|join|launch|async)\b""")

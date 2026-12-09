@@ -3,7 +3,6 @@ package io.github.johnnycube.pock8s.domain.usecase.write
 import io.github.johnnycube.pock8s.domain.guard.OpenWriteWindow
 import io.github.johnnycube.pock8s.domain.guard.ReauthPrompt
 import io.github.johnnycube.pock8s.domain.guard.ReauthPurpose
-import io.github.johnnycube.pock8s.domain.guard.WriteWindow
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.Environment
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
@@ -13,6 +12,7 @@ import io.github.johnnycube.pock8s.domain.testing.FakeClusterRepository
 import io.github.johnnycube.pock8s.domain.testing.FakeReauthPrompt
 import io.github.johnnycube.pock8s.domain.testing.FakeReauthProofVerifier
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
+import io.github.johnnycube.pock8s.domain.testing.TestWriteAuthority
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -24,12 +24,13 @@ import kotlin.time.TestTimeSource
 
 class RequestWriteWindowTest {
     private val time = TestTimeSource()
-    private val window = WriteWindow(time)
     private val verifier = FakeReauthProofVerifier()
-    private val prompt = FakeReauthPrompt(verifier)
     private val prod = Fixtures.cluster("prod", "prod-eu", "PRD", Environment.PRODUCTION, WritePolicy.WRITE_WINDOW)
     private val clusters = FakeClusterRepository(listOf(prod))
-    private val request = RequestWriteWindow(clusters, prompt, OpenWriteWindow(window, verifier))
+    private val authority = TestWriteAuthority(time, verifier, clusters = clusters)
+    private val window = authority.window
+    private val prompt = FakeReauthPrompt(verifier)
+    private val request = RequestWriteWindow(clusters, prompt, authority.openWriteWindow)
 
     @Test
     fun aFreshAuthenticationForThisClusterOpensTenMinutes() = runTest {
@@ -51,7 +52,7 @@ class RequestWriteWindowTest {
         val wrong = RequestWriteWindow(
             clusters,
             ReauthPrompt { Outcome.Success(verifier.issue(ReauthPurpose.OpenWriteWindow(ClusterId("other")))) },
-            OpenWriteWindow(window, verifier),
+            authority.openWriteWindow,
         )
         assertEquals(WindowRequest.ProofRejected, wrong(prod.id))
         assertFalse(window.isOpen(prod.id))

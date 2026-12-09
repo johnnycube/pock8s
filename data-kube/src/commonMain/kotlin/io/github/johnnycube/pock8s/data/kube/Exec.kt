@@ -8,6 +8,7 @@ import io.github.johnnycube.kubekmp.stream.ExecFailureReason
 import io.github.johnnycube.kubekmp.stream.ExecOptions
 import io.github.johnnycube.kubekmp.stream.ExecSession
 import io.github.johnnycube.kubekmp.stream.execFailureReason
+import io.github.johnnycube.pock8s.domain.guard.ActionGuard
 import io.github.johnnycube.pock8s.domain.guard.WriteTicket
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.ExecCloseReason
@@ -52,9 +53,11 @@ internal class KubeExecPort(
     private val cluster: ClusterId,
     private val holder: ClientHolder,
     private val auth: AuthContext,
+    /** The app's one write authority, from its graph: a ticket another guard minted opens nothing here. */
+    private val authority: ActionGuard,
 ) : ExecPort {
     override suspend fun open(ticket: WriteTicket, size: TerminalSize, scope: CoroutineScope): ExecOpening {
-        val request = ticket.claim() ?: return ExecOpening.TicketRefused
+        val request = ticket.claim(authority) ?: return ExecOpening.TicketRefused
         // Claimed first, so a ticket that reached the wrong session is spent and cannot be tried on the right one later.
         if (ticket.cluster != cluster) return ExecOpening.TicketRefused
         val spec = ExecRequests.spec(request) ?: return ExecOpening.Failed(ExecFailure.Unsupported)

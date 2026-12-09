@@ -1,0 +1,16 @@
+// Positive control: what code outside `domain` does with the write capabilities today compiles without a diagnostic.
+package fence
+
+import io.github.johnnycube.pock8s.domain.guard.ActionGuard
+import io.github.johnnycube.pock8s.domain.guard.ActionRequest
+import io.github.johnnycube.pock8s.domain.guard.WriteTicket
+import io.github.johnnycube.pock8s.domain.guard.WriteWindow
+import io.github.johnnycube.pock8s.domain.model.ClusterId
+import io.github.johnnycube.pock8s.domain.model.ClusterProfile
+import io.github.johnnycube.pock8s.domain.port.ClusterRepository
+
+fun port(t: WriteTicket, g: ActionGuard) = if (t.issuedBy(g) && t.stillAllowed()) t.claim(g) else null
+fun describe(t: WriteTicket) = "${t.verb} ${t.cluster} ${t.dryRun}"
+fun preview(g: ActionGuard, r: ActionRequest, p: ClusterProfile) = g.decide(r, p)
+fun wiring(g: ActionGuard, w: WriteWindow, c: ClusterRepository) = g.readsProfilesFrom(c) && g.checksWindow(w)
+fun close(w: WriteWindow, c: ClusterId) = w.close(c)

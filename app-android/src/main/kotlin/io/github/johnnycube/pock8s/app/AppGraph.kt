@@ -419,17 +419,12 @@ interface AppGraph {
     fun provideAppScope(): CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     @Provides
-    @SingleIn(AppScope::class)
-    fun provideWriteWindow(timeSource: TimeSource.WithComparableMarks): WriteWindow = WriteWindow(timeSource)
-
-    @Provides
     fun provideSha256(): Sha256 = Sha256 { input -> MessageDigest.getInstance("SHA-256").digest(input) }
 
-    @Provides
-    @SingleIn(AppScope::class)
-    fun provideActionGuard(writeWindow: WriteWindow, sha256: Sha256, timeSource: TimeSource.WithComparableMarks): ActionGuard =
-        // The same clock as the window, counting deep sleep: a permit's delete delay and lifetime cannot pause in a pocket.
-        ActionGuard(writeWindow, sha256, timeSource)
+    // The write authority (WriteWindow, ActionGuard, OpenWriteWindow, WriteGate, PreviewWrite) comes from the domain's
+    // `@Inject` constructors, which are private: no other code builds a second one. The window and the guard take the
+    // time source above, which counts deep sleep, so a window, a permit's delete delay and its lifetime cannot pause in a
+    // pocket; the window opens with the re-authentication verifier bound below, fixed for its life.
 
     @Provides
     fun provideIdGenerator(): IdGenerator = IdGenerator { UUID.randomUUID().toString() }
@@ -585,6 +580,7 @@ interface AppGraph {
         activities: ForegroundActivities,
         clock: Clock,
         timeSource: TimeSource.WithComparableMarks,
+        authority: ActionGuard,
     ): KubeGateway {
         val cache = object : ApiDocumentCache {
             override suspend fun get(cluster: ClusterId, path: String): ApiDocument? =
@@ -598,6 +594,8 @@ interface AppGraph {
         return KubeGateway.create(
             GatewayPorts(vault, identities, consent, clusters, browser, cache),
             clientKeys = { ref -> vault.clientIdentity(ref).map { ClientKeyManager(it.id, it.keyManager()) } },
+            // The graph's one guard: the sessions' write and exec ports send only tickets it minted.
+            authority = authority,
             clock = clock,
             // Cached permissions age with the time that keeps counting in deep sleep.
             timeSource = timeSource,

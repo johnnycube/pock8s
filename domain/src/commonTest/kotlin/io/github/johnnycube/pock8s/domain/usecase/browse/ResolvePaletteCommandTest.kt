@@ -1,7 +1,5 @@
 package io.github.johnnycube.pock8s.domain.usecase.browse
 
-import io.github.johnnycube.pock8s.domain.guard.ActionGuard
-import io.github.johnnycube.pock8s.domain.guard.WriteWindow
 import io.github.johnnycube.pock8s.domain.model.BrowseContext
 import io.github.johnnycube.pock8s.domain.model.ContextChange
 import io.github.johnnycube.pock8s.domain.model.DetailTab
@@ -22,6 +20,7 @@ import io.github.johnnycube.pock8s.domain.rbac.MissingPermission
 import io.github.johnnycube.pock8s.domain.testing.FakeSha256
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.TestTime
+import io.github.johnnycube.pock8s.domain.testing.TestWriteAuthority
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -40,7 +39,7 @@ class ResolvePaletteCommandTest {
         catalog = Fixtures.catalog,
         clusters = listOf(lab, prod),
     )
-    private val resolve = ResolvePaletteCommand(ActionGuard(WriteWindow(TestTime()), FakeSha256))
+    private val resolve = ResolvePaletteCommand(TestWriteAuthority(TestTime(), sha256 = FakeSha256).guard)
 
     @Test
     fun kindAliasesResolveThroughDiscovery() {

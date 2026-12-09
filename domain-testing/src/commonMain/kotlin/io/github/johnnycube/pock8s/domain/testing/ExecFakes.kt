@@ -55,7 +55,7 @@ class FakeExecPort : ExecPort {
     override suspend fun open(ticket: WriteTicket, size: TerminalSize, scope: CoroutineScope): ExecOpening {
         tickets += ticket
         delegate?.let { return it.open(ticket, size, scope) }
-        val request = ticket.claim() ?: return ExecOpening.TicketRefused
+        val request = ticket.claimForTests() ?: return ExecOpening.TicketRefused
         val target = ExecRequests.target(request) ?: return ExecOpening.Failed(ExecFailure.Unsupported)
         val spec = checkNotNull(ExecRequests.spec(request))
         sent += request

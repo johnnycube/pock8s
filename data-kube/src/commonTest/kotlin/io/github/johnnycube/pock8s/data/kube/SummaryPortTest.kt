@@ -17,6 +17,7 @@ import io.github.johnnycube.pock8s.domain.status.HealthRules
 import io.github.johnnycube.pock8s.domain.status.HealthState
 import io.github.johnnycube.pock8s.domain.status.HealthVerdict
 import io.github.johnnycube.pock8s.domain.testing.TestTime
+import io.github.johnnycube.pock8s.domain.testing.TestWriteAuthority
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
@@ -40,6 +41,7 @@ class SummaryPortTest {
         TestTime(),
         AuthContext.None,
         CoroutineScope(backgroundScope.coroutineContext),
+        TestWriteAuthority().guard,
     ).summary
 
     private fun obj(json: String) = KubeObject(Json.parseToJsonElement(json).jsonObject)

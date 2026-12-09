@@ -5,6 +5,7 @@ import io.github.johnnycube.kubekmp.transport.ClientIdentity
 import io.github.johnnycube.kubekmp.transport.JvmClientIdentity
 import io.github.johnnycube.kubekmp.transport.OkHttpEngineFactory
 import io.github.johnnycube.kubekmp.transport.PlainHttpEngineFactory
+import io.github.johnnycube.pock8s.domain.guard.ActionGuard
 import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.model.VaultRef
 import io.github.johnnycube.pock8s.domain.model.map
@@ -47,6 +48,8 @@ internal class JvmClientIdentitySource(private val keyManagers: ClientKeyManager
 fun KubeGateway.Companion.create(
     ports: GatewayPorts,
     clientKeys: ClientKeyManagers,
+    /** The app's one write authority, from its graph: the guard whose tickets the sessions' ports send. */
+    authority: ActionGuard,
     clock: Clock = Clock.System,
     context: CoroutineContext = Dispatchers.Default,
     timeSource: TimeSource.WithComparableMarks = TimeSource.Monotonic,
@@ -58,5 +61,6 @@ fun KubeGateway.Companion.create(
     receivers = LoopbackRedirectReceiver.factory(timeout = OidcRuntime.LOGIN_TIMEOUT),
     clock = clock,
     context = context,
+    authority = authority,
     timeSource = timeSource,
 )

@@ -28,6 +28,7 @@ import io.github.johnnycube.pock8s.domain.testing.FakeIdentityConsentStore
 import io.github.johnnycube.pock8s.domain.testing.FakeIdentityRepository
 import io.github.johnnycube.pock8s.domain.testing.FakeLoginBrowser
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
+import io.github.johnnycube.pock8s.domain.testing.TestWriteAuthority
 import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.engine.okhttp.OkHttpEngine
 import kotlinx.coroutines.Dispatchers
@@ -90,6 +91,7 @@ class GatewayTlsTest {
             val keyManager = HandshakeCertificates.Builder().heldCertificate(key).build().keyManager
             Outcome.Success(ClientKeyManager("client-${ref.value}", keyManager))
         },
+        authority = TestWriteAuthority().guard,
     )
 
     @AfterTest
@@ -321,6 +323,7 @@ class GatewayTlsTest {
             receivers = LoopbackRedirectReceiver.factory(timeout = OidcRuntime.LOGIN_TIMEOUT),
             clock = Clock.System,
             context = Dispatchers.Default,
+            authority = TestWriteAuthority().guard,
         )
         try {
             val server = server()

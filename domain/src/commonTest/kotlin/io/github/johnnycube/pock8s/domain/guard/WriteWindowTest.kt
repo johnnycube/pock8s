@@ -2,6 +2,7 @@ package io.github.johnnycube.pock8s.domain.guard
 
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.WritePolicy
+import io.github.johnnycube.pock8s.domain.testing.TestWriteAuthority
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -19,7 +20,7 @@ import kotlin.time.TestTimeSource
 
 class WriteWindowTest {
     private val time = TestTimeSource()
-    private val window = WriteWindow(time)
+    private val window = TestWriteAuthority(time).window
     private val prod = ClusterId("prod")
 
     @Test
@@ -81,9 +82,12 @@ class WriteWindowTest {
 }
 
 class OpenWriteWindowTest {
-    private val window = WriteWindow(TestTimeSource())
     private val verifier = FakeVerifier()
-    private val openWriteWindow = OpenWriteWindow(window, verifier)
+
+    // The verifier is the window's own, fixed when it was built: no caller hands in another.
+    private val authority = TestWriteAuthority(TestTimeSource(), verifier)
+    private val window = authority.window
+    private val openWriteWindow = authority.openWriteWindow
     private val prod = ClusterId("prod")
 
     @Test
@@ -114,9 +118,12 @@ class OpenWriteWindowTest {
     fun aLockWhileTheProofIsCheckedKeepsTheWindowClosed() = runTest {
         val proof = verifier.issue(ReauthPurpose.OpenWriteWindow(prod))
         // The app goes to the background between the prompt's answer and the open (review M5).
-        val locking = ReauthProofVerifier { given, purpose -> verifier.redeem(given, purpose).also { window.closeAll() } }
-        assertEquals(OpenWriteWindow.Result.Interrupted, OpenWriteWindow(window, locking)(prod, proof))
-        assertFalse(window.isOpen(prod))
+        lateinit var locked: WriteWindow
+        val locking = ReauthProofVerifier { given, purpose -> verifier.redeem(given, purpose).also { locked.closeAll() } }
+        val authority = TestWriteAuthority(TestTimeSource(), locking)
+        locked = authority.window
+        assertEquals(OpenWriteWindow.Result.Interrupted, authority.openWriteWindow(prod, proof))
+        assertFalse(locked.isOpen(prod))
     }
 
     @Test

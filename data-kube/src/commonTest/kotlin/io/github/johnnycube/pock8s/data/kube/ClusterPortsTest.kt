@@ -36,6 +36,7 @@ import io.github.johnnycube.pock8s.domain.rbac.AccessSubject
 import io.github.johnnycube.pock8s.domain.rbac.NonResourceRule
 import io.github.johnnycube.pock8s.domain.rbac.ResourceRule
 import io.github.johnnycube.pock8s.domain.testing.TestTime
+import io.github.johnnycube.pock8s.domain.testing.TestWriteAuthority
 import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveKinds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -117,7 +118,7 @@ class ClusterPortsTest {
 
     private fun TestScope.session(client: KubeClient, cache: ApiDocumentCache = ApiDocumentCache.None): KubeClusterSession {
         val scope = CoroutineScope(backgroundScope.coroutineContext)
-        return KubeClusterSession(cluster, ClientHolder { client }, cache, TestTime(), AuthContext.None, scope)
+        return KubeClusterSession(cluster, ClientHolder { client }, cache, TestTime(), AuthContext.None, scope, TestWriteAuthority().guard)
     }
 
     private fun FakeKubeClient.serveDiscovery() {

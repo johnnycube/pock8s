@@ -8,13 +8,13 @@ import io.github.johnnycube.kubekmp.core.TransportFailure
 import io.github.johnnycube.kubekmp.testing.FakeKubeClient
 import io.github.johnnycube.kubekmp.testing.Verb
 import io.github.johnnycube.pock8s.data.kube.KubeFixtures.pod
-import io.github.johnnycube.pock8s.domain.guard.ActionGuard
 import io.github.johnnycube.pock8s.domain.guard.ActionRequest
 import io.github.johnnycube.pock8s.domain.guard.ActionVerb
 import io.github.johnnycube.pock8s.domain.guard.Confirmation
+import io.github.johnnycube.pock8s.domain.guard.OpenWriteWindow
 import io.github.johnnycube.pock8s.domain.guard.PatchType
+import io.github.johnnycube.pock8s.domain.guard.ReauthPurpose
 import io.github.johnnycube.pock8s.domain.guard.WriteTicket
-import io.github.johnnycube.pock8s.domain.guard.WriteWindow
 import io.github.johnnycube.pock8s.domain.model.ClusterConfig
 import io.github.johnnycube.pock8s.domain.model.DiscoveryState
 import io.github.johnnycube.pock8s.domain.model.Environment
@@ -30,10 +30,12 @@ import io.github.johnnycube.pock8s.domain.testing.FakeActionLogStore
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterRepository
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterSessions
 import io.github.johnnycube.pock8s.domain.testing.FakeDiscoveryPort
+import io.github.johnnycube.pock8s.domain.testing.FakeReauthProofVerifier
 import io.github.johnnycube.pock8s.domain.testing.FakeSha256
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.SequentialIds
 import io.github.johnnycube.pock8s.domain.testing.TestTime
+import io.github.johnnycube.pock8s.domain.testing.TestWriteAuthority
 import io.github.johnnycube.pock8s.domain.usecase.write.PreviewWrite
 import io.github.johnnycube.pock8s.domain.usecase.write.WriteGate
 import io.github.johnnycube.pock8s.domain.usecase.write.WriteProgress
@@ -48,6 +50,7 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
@@ -64,25 +67,54 @@ class WritePortTest {
 
     private class Rig(scope: TestScope, lab: ClusterConfig, prod: ClusterConfig) {
         val client = FakeKubeClient()
+        val time = scope.testScheduler.timeSource
+        val clusters = FakeClusterRepository(listOf(lab, prod))
+        val authority = TestWriteAuthority(time, sha256 = FakeSha256, clusters = clusters)
+        val guard = authority.guard
         val port = adapter(lab)
         val prodPort = adapter(prod)
-        val time = scope.testScheduler.timeSource
-        val guard = ActionGuard(WriteWindow(time), FakeSha256, time)
-        val clusters = FakeClusterRepository(listOf(lab, prod))
         val sessions = FakeClusterSessions(time).apply {
             session(lab.id).writes.delegate = port
             session(prod.id).writes.delegate = prodPort
         }
         val log = FakeActionLogStore()
-        val gate = WriteGate(clusters, sessions, guard, log, TestTime(), SequentialIds())
-        val preview = PreviewWrite(clusters, sessions, guard, log, TestTime(), SequentialIds())
+        val gate = authority.writeGate(clusters, sessions, log, TestTime(), SequentialIds())
+        val preview = authority.previewWrite(clusters, sessions, log, TestTime(), SequentialIds())
         private val labWrites = sessions.session(lab.id).writes
         val tickets: List<WriteTicket> get() = labWrites.tickets
 
         private fun adapter(cluster: ClusterConfig) =
-            KubeWritePort(cluster.id, ClientHolder { client }, FakeDiscoveryPort(DiscoveryState.Ready(KubeFixtures.CATALOG)), AuthContext.None)
+            KubeWritePort(cluster.id, ClientHolder { client }, FakeDiscoveryPort(DiscoveryState.Ready(KubeFixtures.CATALOG)), AuthContext.None, guard)
 
         val writes: List<Verb> get() = client.calls.map { it.verb }.filter { it in WRITE_VERBS }
+    }
+
+    /**
+     * The adapter claims every ticket with the app's one write authority, the guard its graph gave it. The breaches of the
+     * review of 9 December 2026 no longer compile outside `domain` (`CapabilityFenceTest`); built here by the test fixture,
+     * the adapter still sends nothing for them, on production: a forged-shaped ticket (no permit, no window), a genuine
+     * ticket of a second authority with its own window open and a confirmed delete, and a second gate on the app's own
+     * guard whose repository lists production as an open lab cluster (the guard reads its own).
+     */
+    @Test
+    fun aTicketOfASecondAuthoritySendsNothing() = runTest {
+        val rig = Rig(this, lab, prod)
+        rig.client.put(pods, pod("web-1"))
+        val forger = TestWriteAuthority(rig.time, sha256 = FakeSha256)
+        assertEquals(WriteResult.TicketRefused, rig.prodPort.send(forger.ticket(prod.id, deletePod)))
+
+        val verifier = FakeReauthProofVerifier()
+        val second = TestWriteAuthority(rig.time, verifier, FakeSha256, FakeClusterRepository(listOf(prod)))
+        assertIs<OpenWriteWindow.Result.Opened>(second.openWriteWindow(prod.id, verifier.issue(ReauthPurpose.OpenWriteWindow(prod.id))))
+        val sessions = FakeClusterSessions(rig.time).apply { session(prod.id).writes.delegate = rig.prodPort }
+        val gate = second.writeGate(second.clusters, sessions, FakeActionLogStore(), TestTime(), SequentialIds())
+        assertEquals(WriteProgress.Finished(WriteResult.TicketRefused), gate(prod.id, deletePod, Confirmation.Typed("web-1")).last())
+
+        val lowered = FakeClusterRepository(listOf(prod.copy(profile = prod.profile.copy(environment = Environment.LAB, writePolicy = WritePolicy.OPEN))))
+        val rogue = rig.authority.writeGate(lowered, rig.sessions, FakeActionLogStore(), TestTime(), SequentialIds())
+        assertEquals(WriteProgress.RequiresWriteWindow, rogue(prod.id, deletePod, Confirmation.Sheet(held = false)).last())
+        assertTrue(rig.writes.isEmpty())
+        assertTrue(rig.client.calls.isEmpty())
     }
 
     @Test
@@ -130,7 +162,7 @@ class WritePortTest {
         // Review M-A: a closed session's discovery stays Loading for good; the write must end, not wait on it.
         val rig = Rig(this, lab, prod)
         val holder = ClientHolder { rig.client }
-        rig.sessions.session(lab.id).writes.delegate = KubeWritePort(lab.id, holder, FakeDiscoveryPort(), AuthContext.None)
+        rig.sessions.session(lab.id).writes.delegate = KubeWritePort(lab.id, holder, FakeDiscoveryPort(), AuthContext.None, rig.guard)
         val write = async { rig.gate(lab.id, deletePod, Confirmation.Typed("web-1")).last() }
         // Past the delete's five seconds to cancel: the request is on its way and waits for the discovery.
         advanceTimeBy(6.seconds)
@@ -147,7 +179,7 @@ class WritePortTest {
     fun aDiscoveryThatNeverFinishesEndsTheWriteAsATimeout() = runTest {
         val rig = Rig(this, lab, prod)
         rig.sessions.session(lab.id).writes.delegate =
-            KubeWritePort(lab.id, ClientHolder { rig.client }, FakeDiscoveryPort(), AuthContext.None)
+            KubeWritePort(lab.id, ClientHolder { rig.client }, FakeDiscoveryPort(), AuthContext.None, rig.guard)
         val result = rig.gate(lab.id, deletePod, Confirmation.Typed("web-1")).last()
         assertEquals(WriteProgress.Finished(WriteResult.Failed(KubeFailure.Timeout)), result)
         assertTrue(rig.client.calls.isEmpty())

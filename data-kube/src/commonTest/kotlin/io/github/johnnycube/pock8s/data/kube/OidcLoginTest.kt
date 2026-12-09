@@ -18,6 +18,7 @@ import io.github.johnnycube.pock8s.domain.testing.FakeCredentialVault
 import io.github.johnnycube.pock8s.domain.testing.FakeIdentityConsentStore
 import io.github.johnnycube.pock8s.domain.testing.FakeIdentityRepository
 import io.github.johnnycube.pock8s.domain.testing.FakeLoginBrowser
+import io.github.johnnycube.pock8s.domain.testing.TestWriteAuthority
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.MockEngineConfig
 import io.ktor.client.engine.mock.respond
@@ -108,6 +109,7 @@ class OidcLoginTest {
                 override fun now(): Instant = Instant.fromEpochSeconds(NOW)
             },
             context = dispatcher,
+            authority = TestWriteAuthority().guard,
             timeSource = testScheduler.timeSource,
         )
     }

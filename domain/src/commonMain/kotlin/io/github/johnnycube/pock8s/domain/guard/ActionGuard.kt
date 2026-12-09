@@ -1,11 +1,15 @@
 package io.github.johnnycube.pock8s.domain.guard
 
+import dev.zacsweers.metro.AppScope
+import dev.zacsweers.metro.Inject
+import dev.zacsweers.metro.SingleIn
 import io.github.johnnycube.pock8s.domain.guard.Friction.TypedConfirmation.Expected
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.ClusterProfile
 import io.github.johnnycube.pock8s.domain.model.ExecRequests
 import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.WritePolicy
+import io.github.johnnycube.pock8s.domain.port.ClusterRepository
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlin.time.ComparableTimeMark
@@ -76,12 +80,13 @@ sealed interface Confirmation {
  * The right to send one write, once, soon.
  *
  * Only [ActionGuard.confirm] creates permits, and only after the confirmation matched the friction. The
- * constructor is internal, so no feature or adapter can make one. A permit is bound to the cluster, the
+ * constructor is private and the factory internal, so no feature or adapter can make one, also not through a type
+ * alias. A permit is bound to the cluster, the
  * verb, the kind, the namespace, the names, the subresource, the hash of the body and the standard change; `WriteGate` redeems it
  * with [ActionGuard.redeem] right before it hands the port a [WriteTicket] for the request. A permit has no
  * `equals` beyond identity, so a copy is not a permit.
  */
-class GuardPermit internal constructor(
+class GuardPermit private constructor(
     val cluster: ClusterId,
     val verb: ActionVerb,
     val target: GroupKind,
@@ -99,6 +104,29 @@ class GuardPermit internal constructor(
     internal val windowSession: Long?,
 ) {
     override fun toString(): String = "GuardPermit($verb $target ${namespace ?: "-"}/${names.joinToString()} on ${cluster.value}, $tier)"
+
+    internal companion object {
+        fun issue(
+            cluster: ClusterId,
+            verb: ActionVerb,
+            target: GroupKind,
+            namespace: String?,
+            names: List<String>,
+            subresource: String?,
+            patchType: PatchType?,
+            bodyDigest: String?,
+            change: StandardChange?,
+            tier: RiskTier,
+            friction: Friction,
+            sendableFrom: ComparableTimeMark,
+            expiresAt: ComparableTimeMark,
+            lockEpoch: Long,
+            windowSession: Long?,
+        ): GuardPermit = GuardPermit(
+            cluster, verb, target, namespace, names, subresource, patchType, bodyDigest, change, tier, friction, sendableFrom,
+            expiresAt, lockEpoch, windowSession,
+        )
+    }
 }
 
 sealed interface ConfirmOutcome {
@@ -111,8 +139,12 @@ sealed interface ConfirmOutcome {
 
 sealed interface Redemption {
     /** Send [ticket] now: the port takes it and nothing else. */
-    class Granted internal constructor(val ticket: WriteTicket) : Redemption {
+    class Granted private constructor(val ticket: WriteTicket) : Redemption {
         override fun toString(): String = "Granted($ticket)"
+
+        internal companion object {
+            fun issue(ticket: WriteTicket): Granted = Granted(ticket)
+        }
     }
 
     data class Refused(val reason: Reason) : Redemption
@@ -144,9 +176,21 @@ sealed interface Redemption {
  * writes need. No code path sends a write without a permit, so no code path can bypass the guard.
  *
  * Durations run on [timeSource], a monotonic clock. Outstanding permits are guarded by a [Mutex].
+ *
+ * The app's one write authority: its graph builds one guard on its one [WriteWindow] and its one [ClusterRepository],
+ * and gives the same instance to the ports that change a cluster. Every ticket names the guard that minted it, and those
+ * ports refuse a ticket of any other ([WriteTicket.claim]); that identity is the guarantee. The guard reads every input
+ * of a ticket itself: [confirm], [redeem] and [dryRunTicket] take a cluster's id and load its profile from [clusters],
+ * so a caller with a repository of its own (a second gate, a breach) cannot lower the friction or skip the window.
+ * Only [decide], a preview that mints nothing, takes the profile from the caller. The private constructor is defence in depth: a type alias
+ * cannot reach it, Metro's generated factory can, behind an error-level deprecation no module may suppress
+ * (`WriteGateArchitectureTest`). Tests get their guards from `domain-testing`'s `TestWriteAuthority` ([forTests]).
  */
-class ActionGuard(
-    private val writeWindow: WriteWindow,
+@SingleIn(AppScope::class)
+@Inject
+class ActionGuard private constructor(
+    internal val writeWindow: WriteWindow,
+    internal val clusters: ClusterRepository,
     private val sha256: Sha256,
     private val timeSource: TimeSource.WithComparableMarks = TimeSource.Monotonic,
     private val permitLifetime: Duration = DEFAULT_PERMIT_LIFETIME,
@@ -195,10 +239,11 @@ class ActionGuard(
      * Issues a permit when [confirmation] answers the friction the guard asks for now. The guard decides again
      * here instead of trusting a decision the caller kept, so a stale or edited decision cannot weaken it.
      *
-     * Internal: only the write use cases of the domain (`WriteGate`, `PreviewWrite`) confirm, and they load [cluster]
-     * from the repository themselves, so a caller cannot pass a profile that is more open than the stored one.
+     * Internal: only the write use cases of the domain (`WriteGate`, `PreviewWrite`) confirm. The guard loads the
+     * profile of [clusterId] from its own repository, so no caller can pass one more open than the stored one.
      */
-    internal suspend fun confirm(request: ActionRequest, cluster: ClusterProfile, confirmation: Confirmation): ConfirmOutcome {
+    internal suspend fun confirm(request: ActionRequest, clusterId: ClusterId, confirmation: Confirmation): ConfirmOutcome {
+        val cluster = profileOf(clusterId) ?: return ConfirmOutcome.Rejected("Unknown cluster")
         val decision = when (val decided = decide(request, cluster)) {
             GuardDecision.RequiresWriteWindow -> return ConfirmOutcome.RequiresWriteWindow
             is GuardDecision.Refused -> return ConfirmOutcome.Rejected(decided.reason)
@@ -211,7 +256,7 @@ class ActionGuard(
             return ConfirmOutcome.Rejected("The confirmation does not match ${decision.friction}")
         }
         val now = timeSource.markNow()
-        val permit = GuardPermit(
+        val permit = GuardPermit.issue(
             cluster = cluster.id,
             verb = request.verb,
             target = request.target,
@@ -242,11 +287,13 @@ class ActionGuard(
 
     /**
      * Called by the write adapter right before it sends [request]. Consumes the permit whatever the outcome,
-     * then checks again everything the confirmation relied on: binding, time, lock, window and risk.
+     * then checks again everything the confirmation relied on: binding, time, lock, window and risk, on the profile
+     * of [clusterId] as the guard's repository holds it now.
      */
-    internal suspend fun redeem(permit: GuardPermit, request: ActionRequest, cluster: ClusterProfile): Redemption {
+    internal suspend fun redeem(permit: GuardPermit, request: ActionRequest, clusterId: ClusterId): Redemption {
         val known = mutex.withLock { outstanding.remove(permit) }
         if (!known) return refused(Redemption.Reason.UNKNOWN_OR_USED)
+        val cluster = profileOf(clusterId) ?: return refused(Redemption.Reason.RISK_CHANGED)
         if (permit.lockEpoch != writeWindow.lockEpoch) return refused(Redemption.Reason.CANCELLED)
         if (permit.expiresAt.hasPassedNow()) return refused(Redemption.Reason.EXPIRED)
         if (permit.sendableFrom.hasNotPassedNow()) return refused(Redemption.Reason.NOT_YET_SENDABLE)
@@ -267,11 +314,8 @@ class ActionGuard(
         }
         if (decision.tier != permit.tier || decision.friction != permit.friction) return refused(Redemption.Reason.RISK_CHANGED)
         // The ticket checks the lock and the window again when the port claims it: the send is later than this line.
-        val ticket = WriteTicket(
-            cluster.id, request, dryRun = false, expiresAt = timeSource.markNow() + TICKET_LIFETIME,
-            window = writeWindow, lockEpoch = permit.lockEpoch, windowSession = session,
-        )
-        return Redemption.Granted(ticket)
+        val ticket = mint(cluster.id, request, dryRun = false, lockEpoch = permit.lockEpoch, windowSession = session)
+        return Redemption.Granted.issue(ticket)
     }
 
     /**
@@ -279,19 +323,29 @@ class ActionGuard(
      * before a wide delete, the check before an apply. No confirmation, because nothing changes; but the cluster must be
      * writable right now, so a production cluster without an open window gets no dry run either. Null when the guard
      * would not let the request proceed, and for exec, port-forward and drain, which open sessions or evict pods and have
-     * no server-side dry run: a ticket for them would be a real one.
+     * no server-side dry run: a ticket for them would be a real one. The profile comes from the guard's repository.
      */
-    internal fun dryRunTicket(request: ActionRequest, cluster: ClusterProfile): WriteTicket? {
+    internal suspend fun dryRunTicket(request: ActionRequest, clusterId: ClusterId): WriteTicket? {
         if (request.verb in NO_DRY_RUN) return null
+        val cluster = profileOf(clusterId) ?: return null
         val decision = decide(request, cluster) as? GuardDecision.Proceed ?: return null
         if (decision.tier == RiskTier.T0_READ && request.verb.isRead) return null
         val gated = cluster.writePolicy == WritePolicy.WRITE_WINDOW && decision.tier != RiskTier.T0_READ
         val session = if (gated) writeWindow.current(cluster.id)?.session ?: return null else null
-        return WriteTicket(
-            cluster.id, request, dryRun = true, expiresAt = timeSource.markNow() + TICKET_LIFETIME,
-            window = writeWindow, lockEpoch = writeWindow.lockEpoch, windowSession = session,
-        )
+        return mint(cluster.id, request, dryRun = true, lockEpoch = writeWindow.lockEpoch, windowSession = session)
     }
+
+    /** Whether this guard reads its profiles from [repository]; for the app's graph test. */
+    fun readsProfilesFrom(repository: ClusterRepository): Boolean = clusters === repository
+
+    /** Whether this guard checks [window], the one its tickets are bound to; for the app's graph test. */
+    fun checksWindow(window: WriteWindow): Boolean = writeWindow === window
+
+    private suspend fun profileOf(cluster: ClusterId): ClusterProfile? = clusters.find(cluster)?.profile
+
+    /** Every ticket this guard makes: issued by this guard, on its window, for [TICKET_LIFETIME]. */
+    private fun mint(cluster: ClusterId, request: ActionRequest, dryRun: Boolean, lockEpoch: Long, windowSession: Long?): WriteTicket =
+        with(WriteTicket) { issueTicket(cluster, request, dryRun, timeSource.markNow() + TICKET_LIFETIME, lockEpoch, windowSession) }
 
     /** How long the cancel delay of [permit] still runs. The gate waits this long before it redeems. */
     internal fun untilSendable(permit: GuardPermit): Duration = (-permit.sendableFrom.elapsedNow()).coerceAtLeast(Duration.ZERO)
@@ -362,5 +416,29 @@ class ActionGuard(
 
         /** A `"replicas"` key with a number. Any key of that name counts, so a second one in a nested object refuses. */
         private val REPLICAS_FIELD = Regex(""""replicas"\s*:\s*(-?\d+)""")
+
+        /** A guard of its own on [writeWindow] and [clusters], for `domain-testing`'s `TestWriteAuthority` only. */
+        @SecondWriteAuthority
+        fun forTests(
+            writeWindow: WriteWindow,
+            clusters: ClusterRepository,
+            sha256: Sha256,
+            timeSource: TimeSource.WithComparableMarks = TimeSource.Monotonic,
+            permitLifetime: Duration = DEFAULT_PERMIT_LIFETIME,
+        ): ActionGuard = ActionGuard(writeWindow, clusters, sha256, timeSource, permitLifetime).also { it.builtForTests = true }
+    }
+
+    /** Set by [forTests] alone: the graph's guard never mints through [ticketForTests], whoever opted in. */
+    private var builtForTests = false
+
+    /**
+     * A ticket for [request] straight from this guard, without a permit, a window or a confirmation: the shape of the
+     * forged ticket of the review of 9 December 2026, bound to this guard. For `domain-testing`'s `TestWriteAuthority`
+     * only, whose tests show that a port of another guard refuses it.
+     */
+    @SecondWriteAuthority
+    fun ticketForTests(cluster: ClusterId, request: ActionRequest, dryRun: Boolean = false): WriteTicket {
+        check(builtForTests) { "Only a guard built for tests mints without a permit." }
+        return mint(cluster, request, dryRun, lockEpoch = writeWindow.lockEpoch, windowSession = null)
     }
 }

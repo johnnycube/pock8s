@@ -2,7 +2,6 @@ package io.github.johnnycube.pock8s.domain.usecase.write
 
 import io.github.johnnycube.pock8s.domain.action.ActionInput
 import io.github.johnnycube.pock8s.domain.action.StandardAction
-import io.github.johnnycube.pock8s.domain.guard.ActionGuard
 import io.github.johnnycube.pock8s.domain.guard.ActionRequest
 import io.github.johnnycube.pock8s.domain.guard.ActionVerb
 import io.github.johnnycube.pock8s.domain.guard.Confirmation
@@ -10,7 +9,6 @@ import io.github.johnnycube.pock8s.domain.guard.Friction
 import io.github.johnnycube.pock8s.domain.guard.PatchType
 import io.github.johnnycube.pock8s.domain.guard.Propagation
 import io.github.johnnycube.pock8s.domain.guard.RiskTier
-import io.github.johnnycube.pock8s.domain.guard.WriteWindow
 import io.github.johnnycube.pock8s.domain.model.ActionOutcome
 import io.github.johnnycube.pock8s.domain.model.Environment
 import io.github.johnnycube.pock8s.domain.model.GroupKind
@@ -29,6 +27,7 @@ import io.github.johnnycube.pock8s.domain.testing.FakeSha256
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.SequentialIds
 import io.github.johnnycube.pock8s.domain.testing.TestTime
+import io.github.johnnycube.pock8s.domain.testing.TestWriteAuthority
 import kotlinx.coroutines.flow.last
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
@@ -50,13 +49,14 @@ class StandardActionGateTest {
     private inner class Rig(scope: TestScope) {
         val time = scope.testScheduler.timeSource
         val clock = TestTime()
-        val guard = ActionGuard(WriteWindow(time), FakeSha256, time)
         val clusters = FakeClusterRepository(listOf(lab))
+        val authority = TestWriteAuthority(time, sha256 = FakeSha256, clusters = clusters)
+        val guard = authority.guard
         val sessions = FakeClusterSessions(time)
         val log = FakeActionLogStore()
         val prepare = PrepareAction(sessions, clock, SequentialIds())
         val plan = PlanWrite(clusters, guard)
-        val gate = WriteGate(clusters, sessions, guard, log, clock, SequentialIds())
+        val gate = authority.writeGate(clusters, sessions, log, clock, SequentialIds())
         val port get() = sessions.session(lab.id).writes
 
         fun live(ref: ObjectRef) {

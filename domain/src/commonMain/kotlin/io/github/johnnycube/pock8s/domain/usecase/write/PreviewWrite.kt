@@ -1,6 +1,7 @@
 package io.github.johnnycube.pock8s.domain.usecase.write
 
 import dev.zacsweers.metro.Inject
+import io.github.johnnycube.pock8s.domain.guard.SecondWriteAuthority
 import io.github.johnnycube.pock8s.domain.guard.ActionGuard
 import io.github.johnnycube.pock8s.domain.guard.ActionRequest
 import io.github.johnnycube.pock8s.domain.guard.GuardDecision
@@ -28,7 +29,7 @@ import kotlin.time.Clock
  * [WriteProgress.Rejected].
  */
 @Inject
-class PreviewWrite(
+class PreviewWrite private constructor(
     private val clusters: ClusterRepository,
     private val sessions: ClusterSessions,
     private val guard: ActionGuard,
@@ -43,7 +44,7 @@ class PreviewWrite(
             is GuardDecision.Refused -> return WriteProgress.Rejected(decision.reason)
             is GuardDecision.Proceed -> decision.tier
         }
-        val ticket = guard.dryRunTicket(request, config.profile) ?: return WriteProgress.Rejected("${request.verb} has no dry run")
+        val ticket = guard.dryRunTicket(request, cluster) ?: return WriteProgress.Rejected("${request.verb} has no dry run")
         val record = ActionRecord(config, request, tier, dryRun = true, attempt = ids.newId())
         val session = when (val opened = sessions.open(cluster)) {
             is Outcome.Success -> opened.value
@@ -58,5 +59,21 @@ class PreviewWrite(
             boundedSend { session.writes.send(ticket) }.also { log.append(record.entry(clock, it)) }
         }
         return WriteProgress.Finished(result)
+    }
+
+    companion object {
+        /**
+         * A dry run for `domain-testing`'s `TestWriteAuthority` only. The constructor is private as defence in depth; a
+         * dry run on another repository would still get nothing the guard's own repository does not allow.
+         */
+        @SecondWriteAuthority
+        fun forTests(
+            clusters: ClusterRepository,
+            sessions: ClusterSessions,
+            guard: ActionGuard,
+            log: ActionLogStore,
+            clock: Clock,
+            ids: IdGenerator,
+        ): PreviewWrite = PreviewWrite(clusters, sessions, guard, log, clock, ids)
     }
 }

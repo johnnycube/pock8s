@@ -5,6 +5,7 @@ import io.github.johnnycube.pock8s.domain.model.ClusterProfile
 import io.github.johnnycube.pock8s.domain.model.Environment
 import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.WritePolicy
+import io.github.johnnycube.pock8s.domain.testing.TestWriteAuthority
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -19,8 +20,9 @@ import kotlin.time.TestTimeSource
 
 class ActionGuardDecisionTest {
     private val time = TestTimeSource()
-    private val window = WriteWindow(time)
-    private val guard = ActionGuard(window, fakeSha256, time)
+    private val authority = TestWriteAuthority(time, sha256 = fakeSha256)
+    private val window = authority.window
+    private val guard = authority.guard
 
     private fun request(
         verb: ActionVerb,
@@ -196,8 +198,9 @@ class ActionGuardDecisionTest {
 
 class GuardPermitTest {
     private val time = TestTimeSource()
-    private val window = WriteWindow(time)
-    private val guard = ActionGuard(window, fakeSha256, time)
+    private val authority = TestWriteAuthority(time, sha256 = fakeSha256)
+    private val window = authority.window
+    private val guard = authority.guard
     private val scale = ActionRequest(ActionVerb.SCALE, GroupKind("apps", "Deployment"), "shop", listOf("api"), replicas = 3)
     private val deleteDeployment = ActionRequest(ActionVerb.DELETE, GroupKind("apps", "Deployment"), "shop", listOf("api"))
     private val deletePod = readDelete(GroupKind.POD, "shop", "api-1", controller = GroupKind.REPLICA_SET)

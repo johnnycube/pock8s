@@ -20,7 +20,7 @@ import io.github.johnnycube.pock8s.domain.testing.FakeShell
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.SequentialIds
 import io.github.johnnycube.pock8s.domain.testing.TestTime
-import io.github.johnnycube.pock8s.domain.guard.OpenWriteWindow
+import io.github.johnnycube.pock8s.domain.testing.TestWriteAuthority
 import io.github.johnnycube.pock8s.domain.usecase.exec.OpenExecSession
 import io.github.johnnycube.pock8s.domain.usecase.write.PlanWrite
 import io.github.johnnycube.pock8s.domain.usecase.write.RequestWriteWindow
@@ -45,22 +45,23 @@ import kotlin.time.TimeSource
 class TerminalHarness(time: TimeSource.WithComparableMarks = TimeSource.Monotonic) {
     val lab: ClusterId = ClusterId("lab")
     val prod: ClusterId = ClusterId("prod")
-    val window: WriteWindow = WriteWindow(time)
-    val guard: ActionGuard = ActionGuard(window, FakeSha256, time)
+    val verifier: FakeReauthProofVerifier = FakeReauthProofVerifier()
     val clusters: FakeClusterRepository = FakeClusterRepository(
         listOf(
             Fixtures.cluster("lab", "homelab", "LAB", Environment.LAB, WritePolicy.OPEN),
             Fixtures.cluster("prod", "prod-eu", "PRD", Environment.PRODUCTION, WritePolicy.WRITE_WINDOW),
         ),
     )
+    val authority = TestWriteAuthority(time, verifier, FakeSha256, clusters)
+    val window: WriteWindow = authority.window
+    val guard: ActionGuard = authority.guard
     val sessions: FakeClusterSessions = FakeClusterSessions(time)
     val log: FakeActionLogStore = FakeActionLogStore()
-    val verifier: FakeReauthProofVerifier = FakeReauthProofVerifier()
     val prompt: FakeReauthPrompt = FakeReauthPrompt(verifier)
-    val gate: WriteGate = WriteGate(clusters, sessions, guard, log, TestTime(), SequentialIds())
+    val gate: WriteGate = authority.writeGate(clusters, sessions, log, TestTime(), SequentialIds())
     val useCases: TerminalUseCases = TerminalUseCases(
         PlanWrite(clusters, guard),
-        RequestWriteWindow(clusters, prompt, OpenWriteWindow(window, verifier)),
+        RequestWriteWindow(clusters, prompt, authority.openWriteWindow),
         OpenExecSession(gate),
     )
 

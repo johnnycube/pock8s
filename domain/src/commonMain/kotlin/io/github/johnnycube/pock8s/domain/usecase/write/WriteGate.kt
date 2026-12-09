@@ -1,6 +1,7 @@
 package io.github.johnnycube.pock8s.domain.usecase.write
 
 import dev.zacsweers.metro.Inject
+import io.github.johnnycube.pock8s.domain.guard.SecondWriteAuthority
 import io.github.johnnycube.pock8s.domain.guard.ActionGuard
 import io.github.johnnycube.pock8s.domain.guard.ActionRequest
 import io.github.johnnycube.pock8s.domain.guard.ConfirmOutcome
@@ -74,12 +75,12 @@ internal fun interface WriteSender {
  * The one way a write reaches a cluster (spec, "Production guard rails"; backlog M4-4). Every write passes it: the
  * YAML apply (M4-1), the standard actions (M4-2), descriptor actions, exec and port-forward (M5).
  *
- * 1. Loads the cluster's profile from the repository itself. The caller names the cluster, never its profile, so it
- *    cannot pass a more open one.
- * 2. Asks [ActionGuard] for a permit: the cluster must be writable now (a production cluster only inside its write
+ * 1. Loads the cluster from the repository, for the action log. The caller names the cluster, never its profile.
+ * 2. Asks [ActionGuard] for a permit: the guard loads the profile from its own repository, the graph's, so a gate built
+ *    on another one decides nothing. The cluster must be writable now (a production cluster only inside its write
  *    window) and [Confirmation] must answer the friction of the request's tier.
  * 3. Waits the cancel delay (every delete waits five seconds). Cancelling the collection in this time cancels the write.
- * 4. Loads the profile again and reports [WriteProgress.Sending]; a cancel up to here cancels the write.
+ * 4. Checks that the cluster is still there and reports [WriteProgress.Sending]; a cancel up to here cancels the write.
  * 5. Redeems the permit, which checks the window, the lock and the risk once more and gets the [WriteTicket] the port
  *    takes, writes a [ActionOutcome.STARTED] line, sends and writes the outcome line, all in one step that a cancel does
  *    not interrupt and that does not wait for the collector. The ticket checks the lock and the window again when the
@@ -91,7 +92,7 @@ internal fun interface WriteSender {
  * says the app stopped while the request was out: it may have reached the cluster.
  */
 @Inject
-class WriteGate(
+class WriteGate private constructor(
     private val clusters: ClusterRepository,
     private val sessions: ClusterSessions,
     private val guard: ActionGuard,
@@ -113,7 +114,7 @@ class WriteGate(
             emit(WriteProgress.Finished(WriteResult.Failed(KubeFailure.UnknownCluster(cluster))))
             return@flow
         }
-        val permit = when (val confirmed = guard.confirm(request, config.profile, confirmation)) {
+        val permit = when (val confirmed = guard.confirm(request, cluster, confirmation)) {
             is ConfirmOutcome.Permitted -> confirmed.permit
             ConfirmOutcome.RequiresWriteWindow -> return@flow emit(WriteProgress.RequiresWriteWindow)
             is ConfirmOutcome.Rejected -> return@flow emit(WriteProgress.Rejected(confirmed.reason))
@@ -142,7 +143,7 @@ class WriteGate(
             emit(WriteProgress.Sending)
             settled = true
             val outcome = withContext(NonCancellable) {
-                when (val redeemed = guard.redeem(permit, request, fresh.profile)) {
+                when (val redeemed = guard.redeem(permit, request, cluster)) {
                     is Redemption.Refused -> {
                         log.append(record.refused(clock, redeemed.reason))
                         WriteProgress.Refused(redeemed.reason)
@@ -186,5 +187,21 @@ class WriteGate(
             if (left <= Duration.ZERO) return
             delay(left)
         }
+    }
+
+    companion object {
+        /**
+         * A gate for `domain-testing`'s `TestWriteAuthority` only. The constructor is private as defence in depth; a gate
+         * on another repository would still get nothing the guard's own repository does not allow.
+         */
+        @SecondWriteAuthority
+        fun forTests(
+            clusters: ClusterRepository,
+            sessions: ClusterSessions,
+            guard: ActionGuard,
+            log: ActionLogStore,
+            clock: Clock,
+            ids: IdGenerator,
+        ): WriteGate = WriteGate(clusters, sessions, guard, log, clock, ids)
     }
 }

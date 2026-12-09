@@ -1,13 +1,12 @@
 package io.github.johnnycube.pock8s.domain.palette
 
-import io.github.johnnycube.pock8s.domain.guard.ActionGuard
 import io.github.johnnycube.pock8s.domain.guard.ActionRequest
 import io.github.johnnycube.pock8s.domain.guard.ActionVerb
 import io.github.johnnycube.pock8s.domain.guard.ConfirmOutcome
 import io.github.johnnycube.pock8s.domain.guard.Confirmation
 import io.github.johnnycube.pock8s.domain.guard.Friction
 import io.github.johnnycube.pock8s.domain.guard.GuardDecision
-import io.github.johnnycube.pock8s.domain.guard.WriteWindow
+import io.github.johnnycube.pock8s.domain.guard.confirm
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.ClusterProfile
 import io.github.johnnycube.pock8s.domain.model.Environment
@@ -20,6 +19,7 @@ import io.github.johnnycube.pock8s.domain.model.SelectorPart
 import io.github.johnnycube.pock8s.domain.model.SelectorProblem
 import io.github.johnnycube.pock8s.domain.model.ValueProblem
 import io.github.johnnycube.pock8s.domain.model.WritePolicy
+import io.github.johnnycube.pock8s.domain.testing.TestWriteAuthority
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -259,7 +259,7 @@ class KindIndexTest {
 
 class PinnedCommandTest {
     private val time = TestTimeSource()
-    private val guard = ActionGuard(WriteWindow(time), { it.copyOf() }, time)
+    private val guard = TestWriteAuthority(time, sha256 = { it.copyOf() }).guard
     private val lab = ClusterProfile(ClusterId("lab"), "homelab", "LAB", Environment.LAB, WritePolicy.OPEN)
 
     @Test

@@ -3,6 +3,7 @@ package io.github.johnnycube.pock8s.domain.guard
 import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.SecretMasking
 import io.github.johnnycube.pock8s.domain.testing.StandardFixtures
+import io.github.johnnycube.pock8s.domain.testing.TestWriteAuthority
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -20,8 +21,9 @@ import kotlin.time.TestTimeSource
  */
 class StandardActionsTest {
     private val time = TestTimeSource()
-    private val window = WriteWindow(time)
-    private val guard = ActionGuard(window, fakeSha256, time)
+    private val authority = TestWriteAuthority(time, sha256 = fakeSha256)
+    private val window = authority.window
+    private val guard = authority.guard
     private val kustomization = GroupKind("kustomize.toolkit.fluxcd.io", "Kustomization")
 
     private fun reviewed(verb: ActionVerb): ActionRequest = assertNotNull(StandardFixtures.reviewed(verb), verb.name)

@@ -56,6 +56,10 @@
   snackbars are ready for the screens that write. Names of the cluster on their buttons, in their titles and in what a
   screen reader hears show hidden and direction-changing characters as their code points, and a write that names a
   blank object is refused, so a typed confirmation can never be answered by an empty field.
+- One write authority: every write ticket names the guard that minted it, and the gateway sends only tickets of the
+  app's one guard, which reads each cluster's protection from its own settings, never from the caller. Write tickets
+  and their kin can no longer be built outside the core, also not through a type alias, and a build test compiles the
+  forgeries a review found and checks that the compiler refuses each one.
 - The compiler now rejects any suppression of its visibility errors, and the architecture tests read through string
   templates, backticks and aliases, so a write or a ticket cannot be hidden from them that way.
 - The architecture tests now read every Kotlin file outside the tests and the build logic, so a source folder added by a

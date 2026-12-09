@@ -11,6 +11,7 @@ import io.github.johnnycube.kubekmp.core.KubeObject
 import io.github.johnnycube.kubekmp.core.TimeoutPhase
 import io.github.johnnycube.kubekmp.core.TransportFailure
 import io.github.johnnycube.pock8s.data.kube.KubeResourcePort.Companion.resourceRef
+import io.github.johnnycube.pock8s.domain.guard.ActionGuard
 import io.github.johnnycube.pock8s.domain.guard.ActionRequest
 import io.github.johnnycube.pock8s.domain.guard.ActionVerb
 import io.github.johnnycube.pock8s.domain.guard.PatchType
@@ -54,9 +55,11 @@ internal class KubeWritePort(
     private val holder: ClientHolder,
     private val discovery: DiscoveryPort,
     private val auth: AuthContext,
+    /** The app's one write authority, from its graph: a ticket another guard minted sends nothing here. */
+    private val authority: ActionGuard,
 ) : WritePort {
     override suspend fun send(ticket: WriteTicket): WriteResult {
-        val request = ticket.claim() ?: return WriteResult.TicketRefused
+        val request = ticket.claim(authority) ?: return WriteResult.TicketRefused
         // Claimed first, so a ticket that reached the wrong session is spent and cannot be tried on the right one later.
         if (ticket.cluster != cluster) return WriteResult.TicketRefused
         val supported = when {

@@ -33,7 +33,7 @@ class FakeWritePort : WritePort {
     override suspend fun send(ticket: WriteTicket): WriteResult {
         tickets += ticket
         delegate?.let { return it.send(ticket) }
-        val request = ticket.claim() ?: return WriteResult.TicketRefused
+        val request = ticket.claimForTests() ?: return WriteResult.TicketRefused
         if (ticket.dryRun) dryRuns += request else sent += request
         onSend(request)
         return result(request)

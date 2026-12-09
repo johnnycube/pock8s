@@ -4,15 +4,14 @@ import io.github.johnnycube.kubekmp.core.GroupVersionResource
 import io.github.johnnycube.kubekmp.core.ResourceRef
 import io.github.johnnycube.kubekmp.testing.FakeExecErrors
 import io.github.johnnycube.kubekmp.testing.FakeKubeClient
-import io.github.johnnycube.pock8s.domain.guard.ActionGuard
 import io.github.johnnycube.pock8s.domain.guard.Confirmation
-import io.github.johnnycube.pock8s.domain.guard.WriteWindow
 import io.github.johnnycube.pock8s.domain.model.ActionOutcome
 import io.github.johnnycube.pock8s.domain.model.ClusterConfig
 import io.github.johnnycube.pock8s.domain.model.Environment
 import io.github.johnnycube.pock8s.domain.model.ExecCloseReason
 import io.github.johnnycube.pock8s.domain.model.ExecEnd
 import io.github.johnnycube.pock8s.domain.model.ExecFailure
+import io.github.johnnycube.pock8s.domain.model.ExecOpening
 import io.github.johnnycube.pock8s.domain.model.ExecRequests
 import io.github.johnnycube.pock8s.domain.model.ExecTarget
 import io.github.johnnycube.pock8s.domain.model.GroupKind
@@ -28,9 +27,9 @@ import io.github.johnnycube.pock8s.domain.testing.FakeSha256
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.SequentialIds
 import io.github.johnnycube.pock8s.domain.testing.TestTime
+import io.github.johnnycube.pock8s.domain.testing.TestWriteAuthority
 import io.github.johnnycube.pock8s.domain.usecase.exec.ExecProgress
 import io.github.johnnycube.pock8s.domain.usecase.exec.OpenExecSession
-import io.github.johnnycube.pock8s.domain.usecase.write.WriteGate
 import io.github.johnnycube.kubekmp.client.KubeClient
 import io.github.johnnycube.kubekmp.core.ObjectRef as KubeObjectRef
 import io.github.johnnycube.kubekmp.stream.ExecOptions
@@ -77,13 +76,14 @@ class ExecPortTest {
             whileOpening()
             kube
         }
-        val port = KubeExecPort(lab.id, holder, AuthContext.None)
         val time = scope.testScheduler.timeSource
-        val window = WriteWindow(time)
-        val guard = ActionGuard(window, FakeSha256, time)
+        val authority = TestWriteAuthority(time, sha256 = FakeSha256, clusters = FakeClusterRepository(listOf(lab)))
+        val window = authority.window
+        val guard = authority.guard
+        val port = KubeExecPort(lab.id, holder, AuthContext.None, guard)
         val sessions = FakeClusterSessions(time).apply { session(lab.id).exec.delegate = port }
         val log = FakeActionLogStore()
-        val open = OpenExecSession(WriteGate(FakeClusterRepository(listOf(lab)), sessions, guard, log, TestTime(), SequentialIds()))
+        val open = OpenExecSession(authority.writeGate(authority.clusters, sessions, log, TestTime(), SequentialIds()))
         val shellScope = CoroutineScope(scope.backgroundScope.coroutineContext + Job(scope.backgroundScope.coroutineContext[Job]))
     }
 
@@ -273,13 +273,24 @@ class ExecPortTest {
         assertEquals(ActionOutcome.REFUSED, rig.log.entries.last().outcome)
     }
 
+    /** A shell's ticket minted by a second write authority opens nothing, as a write's does (WritePortTest). */
+    @Test
+    fun aTicketOfASecondAuthorityOpensNothing() = runTest(timeout = 20.seconds) {
+        val rig = Rig(this, lab)
+        val forger = TestWriteAuthority(rig.time, sha256 = FakeSha256)
+        val opening = rig.port.open(forger.ticket(lab.id, ExecRequests.request(target)), TerminalSize(80, 24), rig.shellScope)
+        assertEquals(ExecOpening.TicketRefused, opening)
+        assertTrue(rig.client.openedExecs.isEmpty())
+    }
+
     @Test
     fun aTicketForAnotherClusterOpensNothing() = runTest(timeout = 20.seconds) {
         val rig = Rig(this, lab)
         val other = Fixtures.cluster("other", "other", "OTH", Environment.LAB, WritePolicy.OPEN)
         // The lab's adapter gets the other cluster's ticket.
         rig.sessions.session(other.id).exec.delegate = rig.port
-        val gate = WriteGate(FakeClusterRepository(listOf(other)), rig.sessions, rig.guard, rig.log, TestTime(), SequentialIds())
+        rig.authority.clusters.save(other)
+        val gate = rig.authority.writeGate(rig.authority.clusters, rig.sessions, rig.log, TestTime(), SequentialIds())
         val result = withTimeout(5.seconds) {
             OpenExecSession(gate)(other.id, target, TerminalSize(80, 24), Confirmation.Implicit, rig.shellScope).last()
         }

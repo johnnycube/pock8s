@@ -1,5 +1,8 @@
 package io.github.johnnycube.pock8s.domain.guard
 
+import dev.zacsweers.metro.AppScope
+import dev.zacsweers.metro.Inject
+import dev.zacsweers.metro.SingleIn
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -20,20 +23,30 @@ import kotlin.time.TimeSource
  *
  * [session] tells two windows on the same cluster apart, so a permit confirmed in a window that was
  * closed and opened again does not carry over. [expiresAt] is a monotonic mark: changing the device
- * clock must not stretch a window.
+ * clock must not stretch a window. Only [WriteWindow] makes one: the constructor is private, the factory internal.
  */
-class OpenWindow internal constructor(val session: Long, val expiresAt: ComparableTimeMark) {
+class OpenWindow private constructor(val session: Long, val expiresAt: ComparableTimeMark) {
     /** Drives the countdown in the cluster chip. */
     fun remaining(): Duration = (-expiresAt.elapsedNow()).coerceAtLeast(Duration.ZERO)
 
     val isExpired: Boolean get() = expiresAt.hasPassedNow()
+
+    internal companion object {
+        fun issue(session: Long, expiresAt: ComparableTimeMark): OpenWindow = OpenWindow(session, expiresAt)
+    }
 }
 
 /**
  * Timed write windows per cluster.
  *
- * Only [OpenWriteWindow] can open a window, and only with a re-authentication proof. [open] is internal so
- * that no feature module can call it; closing is always safe and stays public.
+ * Only [OpenWriteWindow] can open a window, and only with a re-authentication proof that [verifier] redeems. [open] is
+ * internal so that no feature module can call it; closing is always safe and stays public. The verifier is fixed here,
+ * when the app's graph builds its one window, so no caller can open a window with a verifier of its own.
+ *
+ * The app has one window, built by its graph. A second one would not help a breach: it opens only with its own fixed
+ * verifier, and a guard on it is a second authority whose tickets the ports refuse ([WriteTicket.claim]). The private
+ * constructor is defence in depth (a type alias cannot reach it; Metro's generated factory can, behind an error-level
+ * deprecation no module may suppress). Tests build theirs through `domain-testing`'s `TestWriteAuthority` ([forTests]).
  *
  * The state sits in [MutableStateFlow]s and changes through atomic updates, so the class is safe to call
  * from any thread without a lock and the UI can observe [windows].
@@ -42,7 +55,11 @@ class OpenWindow internal constructor(val session: Long, val expiresAt: Comparab
  * [TimeSource.Monotonic] pauses then on Android. Either way a window cannot stretch in use, because every window
  * closes when the app goes to the background.
  */
-class WriteWindow(
+@SingleIn(AppScope::class)
+@Inject
+class WriteWindow private constructor(
+    /** Checks the proof that opens a window: the platform's re-authentication, the one issuer of proofs. */
+    private val verifier: ReauthProofVerifier,
     private val timeSource: TimeSource.WithComparableMarks = TimeSource.Monotonic,
     val duration: Duration = DEFAULT_DURATION,
 ) {
@@ -62,13 +79,16 @@ class WriteWindow(
      */
     internal val lockEpoch: Long get() = epoch.value
 
+    /** Whether [proof] is a fresh proof of the platform's prompt for [purpose]; true once per proof. */
+    internal suspend fun redeems(proof: ReauthProof, purpose: ReauthPurpose): Boolean = verifier.redeem(proof, purpose)
+
     /**
      * Opens a window on [cluster], unless the app locked or went to the background since [epoch] was read: a proof the
      * user gave before that must not open a window after it. Null in that case.
      */
     internal fun open(cluster: ClusterId, epoch: Long): OpenWindow? {
         if (lockEpoch != epoch) return null
-        val window = OpenWindow(sessions.incrementAndGet(), timeSource.markNow() + duration)
+        val window = OpenWindow.issue(sessions.incrementAndGet(), timeSource.markNow() + duration)
         open.update { it + (cluster to window) }
         // closeAll() bumps the epoch before it clears the map: if it ran between the check above and the update, the
         // epoch moved, and this window must go again.
@@ -137,5 +157,13 @@ class WriteWindow(
 
         /** How soon a window that ran out ends what lives on it; closing and locking end it at once. */
         internal val LAPSE_CHECK: Duration = 1.seconds
+
+        /** A window of its own, for `domain-testing`'s `TestWriteAuthority` only. */
+        @SecondWriteAuthority
+        fun forTests(
+            verifier: ReauthProofVerifier,
+            timeSource: TimeSource.WithComparableMarks = TimeSource.Monotonic,
+            duration: Duration = DEFAULT_DURATION,
+        ): WriteWindow = WriteWindow(verifier, timeSource, duration)
     }
 }
