@@ -194,7 +194,19 @@ data class DetailActions(
     val writes: List<WriteActionModel> = emptyList(),
     /** A shell in one of a pod's containers; null for every other kind. */
     val shell: ShellActionModel? = null,
+    /** A port-forward to a pod, or through a service to its ready pod; null for every other kind. */
+    val forwarding: PortForwardActionModel? = null,
 )
+
+/**
+ * Port-forward, enabled unless RBAC is known to deny it on the pod; then it stays visible with the missing permission.
+ * A service's pod is only known on the start screen, which checks it there. A forward is a write: the start screen asks
+ * the guard.
+ */
+@Immutable
+data class PortForwardActionModel(val missing: MissingPermission? = null) {
+    val enabled: Boolean get() = missing == null
+}
 
 /**
  * A shell, enabled unless RBAC is known to deny it; then it stays visible with the missing permission. The shell is a
@@ -245,6 +257,9 @@ sealed interface DetailIntent {
 
     /** A shell in [container]; null opens the pod's only main container, or the Containers tab to pick one. */
     data class OpenShell(val container: String? = null) : DetailIntent
+
+    /** The start screen of a port-forward to this pod or through this service. */
+    data object OpenPortForward : DetailIntent
 
     data object Copied : DetailIntent
 

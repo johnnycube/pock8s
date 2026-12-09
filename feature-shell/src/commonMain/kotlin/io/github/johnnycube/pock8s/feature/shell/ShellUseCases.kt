@@ -10,6 +10,7 @@ import io.github.johnnycube.pock8s.domain.usecase.browse.SwitchNamespace
 import io.github.johnnycube.pock8s.domain.usecase.browse.SwitchToObject
 import io.github.johnnycube.pock8s.domain.usecase.cluster.ObserveClusters
 import io.github.johnnycube.pock8s.domain.usecase.cluster.PinCluster
+import io.github.johnnycube.pock8s.domain.usecase.portforward.ObservePortForwards
 import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveKinds
 import io.github.johnnycube.pock8s.domain.usecase.write.CloseWriteWindow
 import io.github.johnnycube.pock8s.domain.usecase.write.ObserveWriteWindows
@@ -34,4 +35,6 @@ class ShellUseCases(
     val observeWriteWindows: ObserveWriteWindows,
     val requestWriteWindow: RequestWriteWindow,
     val closeWriteWindow: CloseWriteWindow,
+    /** The running forwards are the dock's activity count. */
+    val observePortForwards: ObservePortForwards,
 )

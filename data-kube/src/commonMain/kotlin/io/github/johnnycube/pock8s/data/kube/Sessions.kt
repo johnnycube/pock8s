@@ -21,6 +21,7 @@ import io.github.johnnycube.pock8s.domain.port.DiscoveryPort
 import io.github.johnnycube.pock8s.domain.port.EventPort
 import io.github.johnnycube.pock8s.domain.port.LogPort
 import io.github.johnnycube.pock8s.domain.port.ManagedClusterSession
+import io.github.johnnycube.pock8s.domain.port.PortForwardPort
 import io.github.johnnycube.pock8s.domain.port.ResourcePort
 import io.github.johnnycube.pock8s.domain.port.SchemaPort
 import io.github.johnnycube.pock8s.domain.port.SummaryPort
@@ -81,7 +82,7 @@ internal class KubeClusterSessionFactory(
     private val cache: ApiDocumentCache,
     private val clock: Clock,
     private val context: CoroutineContext,
-    /** The app's one write authority, which every session's write and exec ports claim tickets with. */
+    /** The app's one write authority, which every session's write, exec and port-forward ports claim tickets with. */
     private val authority: ActionGuard,
     private val timeSource: TimeSource.WithComparableMarks = TimeSource.Monotonic,
 ) : ClusterSessionFactory {
@@ -131,7 +132,7 @@ internal class KubeClusterSession(
     clock: Clock,
     auth: AuthContext,
     private val scope: CoroutineScope,
-    /** The app's one write authority: [writes] and [exec] send only tickets it minted. */
+    /** The app's one write authority: [writes], [exec] and [portForward] act only on tickets it minted. */
     authority: ActionGuard,
     /** Monotonic time for the lifetime of cached permissions; it must keep counting while the device sleeps. */
     timeSource: TimeSource.WithComparableMarks = TimeSource.Monotonic,
@@ -148,9 +149,16 @@ internal class KubeClusterSession(
     override val summary: SummaryPort = KubeSummaryPort(holder, auth)
     override val writes: WritePort = KubeWritePort(clusterId, holder, discovery, auth, authority)
     override val exec: ExecPort = KubeExecPort(clusterId, holder, auth, authority)
+    override val portForward: PortForwardPort = portForwardPort(clusterId, holder, auth, authority)
 
     override fun close() {
         scope.cancel()
         holder.close()
     }
 }
+
+/**
+ * The port-forward adapter. Expected here and built in `jvmMain`, because kube-kmp's local listener
+ * (`forwardLocalPort`) is a JVM socket: the only target of this module, which Android consumes, has it.
+ */
+internal expect fun portForwardPort(cluster: ClusterId, holder: ClientHolder, auth: AuthContext, authority: ActionGuard): PortForwardPort

@@ -78,11 +78,13 @@ rows:
     text: No edit, apply, scale, restart or delete. Write actions are listed but disabled.
     link: docs/roadmap/
     linkText: Planned for 0.3
-  - state: notyet
+  - state: works
     name: Terminal and port-forward
-    text: No exec and no port-forward. Attach is not planned.
-    link: docs/roadmap/
-    linkText: Planned for 0.4
+    text: >-
+      A shell in a container with a key row, and port-forward to a pod or a service that keeps running behind a
+      notification. Attach is not planned.
+    link: docs/port-forward/
+    linkText: Port-forward
   - state: notyet
     name: Cloud logins
     text: >-

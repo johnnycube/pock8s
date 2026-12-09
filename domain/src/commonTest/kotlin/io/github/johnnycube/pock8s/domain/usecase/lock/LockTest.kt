@@ -10,15 +10,16 @@ import io.github.johnnycube.pock8s.domain.port.CredentialVault
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterSessions
 import io.github.johnnycube.pock8s.domain.testing.FakeConnectionPool
 import io.github.johnnycube.pock8s.domain.testing.FakeCredentialVault
+import io.github.johnnycube.pock8s.domain.testing.idlePortForwards
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.yield
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertFalse
-import kotlin.test.assertTrue
 
 class UnlockAppTest {
     @Test
@@ -45,7 +46,7 @@ class LockAppTest {
         val vault = FakeCredentialVault()
         sessions.open(ClusterId("a"))
         val session = sessions.session(ClusterId("a"))
-        LockApp(sessions, FakeConnectionPool(), vault)()
+        LockApp(sessions, FakeConnectionPool(), vault, idlePortForwards())()
         assertEquals(1, sessions.disposeAllCount)
         assertTrue(session.closed)
         assertTrue(sessions.live.value.isEmpty())
@@ -64,7 +65,7 @@ class LockAppTest {
             seen += "sessions disposed: ${sessions.disposeAllCount}"
             seen += "vault: ${vault.state.value}"
         }
-        LockApp(sessions, pool, vault)()
+        LockApp(sessions, pool, vault, idlePortForwards())()
         assertEquals(1, pool.closeAllCount)
         assertEquals(listOf("sessions disposed: 1", "vault: ${VaultState.Unlocked}"), seen)
         assertEquals(VaultState.Locked, vault.state.value)
@@ -76,7 +77,7 @@ class LockAppTest {
         val sessions = FakeClusterSessions()
         val vault = FakeCredentialVault()
         val pool = FakeConnectionPool { throw IllegalStateException("engine close failed") }
-        runCatching { LockApp(sessions, pool, vault)() }
+        runCatching { LockApp(sessions, pool, vault, idlePortForwards())() }
         assertEquals(VaultState.Locked, vault.state.value)
         assertTrue(sessions.suspended)
     }
@@ -88,7 +89,7 @@ class LockAppTest {
         }
         val vault = FakeCredentialVault()
         val pool = FakeConnectionPool()
-        val result = runCatching { LockApp(failing, pool, vault)() }
+        val result = runCatching { LockApp(failing, pool, vault, idlePortForwards())() }
         assertEquals("session close failed", result.exceptionOrNull()?.message)
         assertEquals(1, pool.closeAllCount)
         assertEquals(VaultState.Locked, vault.state.value)
@@ -114,7 +115,7 @@ class LockAppTest {
                 closed++
             }
         }
-        val lock = launch { LockApp(hanging, pool, suspendingVault)() }
+        val lock = launch { LockApp(hanging, pool, suspendingVault, idlePortForwards())() }
         runCurrent()
         lock.cancel()
         lock.join()

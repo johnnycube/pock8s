@@ -35,6 +35,9 @@ interface ClusterSession {
 
     /** Opens shells in containers. Takes only tickets of the guard; features reach it through `OpenExecSession`. */
     val exec: ExecPort
+
+    /** Forwards local ports to pods. Takes only tickets of the guard; features reach it through `StartPortForward`. */
+    val portForward: PortForwardPort
 }
 
 /** A session as its owner sees it. Only `ClusterSessions` closes sessions. */

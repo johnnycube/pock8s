@@ -107,7 +107,7 @@ class WriteGateArchitectureTest {
     fun onlyTheExecUseCaseReachesTheExecPort() {
         assertEquals(setOf(EXEC_USE_CASE), filesMatching(EXEC))
         assertEquals(setOf("port/ExecPort.kt", "port/Sessions.kt"), filesMatching(Regex("""\bExecPort\b""")))
-        assertEquals(setOf("usecase/write/WriteGate.kt", EXEC_USE_CASE), filesMatching(Regex("""\bWriteSender\b""")))
+        assertEquals(setOf("usecase/write/WriteGate.kt", EXEC_USE_CASE, PORT_FORWARD_USE_CASE), filesMatching(Regex("""\bWriteSender\b""")))
     }
 
     @Test
@@ -117,6 +117,26 @@ class WriteGateArchitectureTest {
         val functions = Regex("""fun\s+\w+\(([^)]*)\)""").findAll(execPort).map { it.groupValues[1] }.toList()
         assertTrue(functions.isNotEmpty())
         functions.forEach { parameters -> assertTrue("WriteTicket" in parameters, "ExecPort function without a ticket: ($parameters)") }
+    }
+
+    /**
+     * `portForward` is the session's port-forward port, which lets every app on the device reach a pod with the user's
+     * credentials: only `StartPortForward` touches it, with a sender of its own that the gate hands a granted ticket
+     * (M5-4). The registry of forwards holds handles, never the port.
+     */
+    @Test
+    fun onlyThePortForwardUseCaseReachesThePortForwardPort() {
+        assertEquals(setOf(PORT_FORWARD_USE_CASE), filesMatching(PORT_FORWARD))
+        assertEquals(setOf("port/PortForwardPort.kt", "port/Sessions.kt"), filesMatching(Regex("""\bPortForwardPort\b""")))
+    }
+
+    @Test
+    fun everyFunctionOfThePortForwardPortTakesATicket() {
+        val port = sources["port/PortForwardPort.kt"] ?: fail("port/PortForwardPort.kt is gone")
+        val forwardPort = port.substringAfter("interface PortForwardPort")
+        val functions = Regex("""fun\s+\w+\(([^)]*)\)""").findAll(forwardPort).map { it.groupValues[1] }.toList()
+        assertTrue(functions.isNotEmpty())
+        functions.forEach { parameters -> assertTrue("WriteTicket" in parameters, "PortForwardPort function without a ticket: ($parameters)") }
     }
 
     /**
@@ -331,6 +351,20 @@ class WriteGateArchitectureTest {
         val tenth = arguments.getOrNull(CHANGE_POSITION) ?: return@mapNotNull null
         if (NAMED_ARGUMENT.containsMatchIn(tenth)) null else call.value + arguments.joinToString(",") + ")"
     }.toList()
+
+    @Test
+    fun thePortForwardScanSeesEveryShape() {
+        listOf(
+            "suspend fun a(session: ClusterSession) = session.run { portForward.open(ticket, scope) }",
+            "suspend fun a(session: ClusterSession) = \"\${session.portForward.open(ticket, scope)}\"",
+            "fun a(session: ClusterSession) = with(session) { \"\$portForward\" }",
+            "fun a(session: ClusterSession) = session.`portForward`",
+            "fun a(session: ClusterSession) = session::portForward",
+            "fun a(session: ClusterSession) = session.let { s -> s.portForward }",
+        ).forEach { assertTrue(PORT_FORWARD.containsMatchIn(code(it)) && SESSION_PORTS.containsMatchIn(code(it)), it) }
+        listOf("override val portForward = port", "val forwards = portForwards", "import a.feature.portforward.PortForwardRoute")
+            .forEach { assertFalse(SESSION_PORTS.containsMatchIn(code(it)), it) }
+    }
 
     /** An alias would rename a ticket, a window or the port, and the rules above match names. The domain has none. */
     @Test
@@ -549,9 +583,9 @@ class WriteGateArchitectureTest {
 
     /**
      * Outside `domain` no main source names a port of a session ([SESSION_PORTS]: the write port, and in pock8s the exec
-     * port) either: a feature that held one would still need a ticket, which only the use cases of the domain get, but
-     * it has no business there. The gateway implements them (`override val writes`), and `domain-testing`, which no
-     * release build reaches, fakes them. Other uses of the names are listed line by line in [OTHER_WRITES].
+     * and the port-forward port) either: a feature that held one would still need a ticket, which only the use cases of
+     * the domain get, but it has no business there. The gateway implements them (`override val writes`), and
+     * `domain-testing`, which no release build reaches, fakes them. Other uses of the names are listed line by line in [OTHER_WRITES].
      */
     @Test
     fun noOtherModuleReachesAPortOfASession() {
@@ -1067,6 +1101,11 @@ class WriteGateArchitectureTest {
         val EXEC = Regex("""(?<!val )\bexec\b""")
 
         const val EXEC_USE_CASE = "usecase/exec/OpenExecSession.kt"
+
+        /** `portForward` is the session's port-forward port; its declaration (`val portForward`) does not count. */
+        val PORT_FORWARD = Regex("""(?<!val )\bportForward\b""")
+
+        const val PORT_FORWARD_USE_CASE = "usecase/portforward/StartPortForward.kt"
         val WRITE_PORT_DECLARATION = Triple("port/WritePort.kt", "interface WritePort", "}")
         const val CONFIRMATIONS = "Sheet|Typed|DiffAccepted|Implicit"
         const val CONFIRMATION_SHEET = "ui-kit/src/commonMain/kotlin/io/github/johnnycube/pock8s/ui/guard/WriteConfirmation.kt"
@@ -1130,12 +1169,12 @@ class WriteGateArchitectureTest {
         )
 
         /**
-         * The ports of a session that change a cluster; their declarations (`override val writes`) and the domain's own
-         * package path (`io.github.johnnycube.pock8s.domain.usecase.exec`, by import or fully qualified) do not count.
-         * Any other prefix does: a receiver named `usecase` is a receiver.
+         * The ports of a session that change a cluster or open one to the device; their declarations (`override val
+         * writes`) and the domain's own package path (`io.github.johnnycube.pock8s.domain.usecase.exec`, by import or fully
+         * qualified) do not count. Any other prefix does: a receiver named `usecase` is a receiver.
          */
         val SESSION_PORTS = Regex("""(?<!val )(?<!\bio\s{0,20}\.\s{0,20}github\s{0,20}\.\s{0,20}johnnycube\s{0,20}\.\s{0,20}""" +
-            """$APP\s{0,20}\.\s{0,20}domain\s{0,20}\.\s{0,20}usecase\s{0,20}\.\s{0,20})\b(writes|exec)\b""")
+            """$APP\s{0,20}\.\s{0,20}domain\s{0,20}\.\s{0,20}usecase\s{0,20}\.\s{0,20})\b(writes|exec|portForward)\b""")
 
         /**
          * The other uses of [SESSION_PORTS] outside the domain and its fakes ([noOtherModuleReachesAPortOfASession]):

@@ -53,6 +53,8 @@ class RouteTest {
             LogOptions(timestamps = true, tailLines = null, since = 15.minutes),
         ),
         Route.Terminal(lab, ObjectRef(GroupKind.POD, "shop", "api-1"), "api"),
+        Route.PortForward(lab, ObjectRef(GroupKind.POD, "shop", "api-1")),
+        Route.PortForward(lab, ObjectRef(GroupKind.SERVICE, "shop", "api")),
         Route.ClusterSettings(lab),
         Route.ServerTrust(lab),
         Route.ClusterLogin(lab),
@@ -114,10 +116,18 @@ class RouteTest {
         assertEquals(route, json.decodeFromString(Route.serializer(), json.encodeToString(Route.serializer(), route)))
     }
 
+    /** A port-forward route names the object and nothing else: no ports, no forward, so a restore starts nothing. */
+    @Test
+    fun aPortForwardRouteSavesTheObjectOnly() {
+        val route = Route.PortForward(lab, ObjectRef(GroupKind.SERVICE, "shop", "api"))
+        val saved = json.parseToJsonElement(json.encodeToString(Route.serializer(), route)).jsonObject
+        assertEquals(setOf("type", "cluster", "ref"), saved.keys)
+    }
+
     @Test
     fun clusterRoutesCarryTheirCluster() {
         everyRoute.filterIsInstance<ClusterRoute>().forEach { assertEquals(lab, it.cluster) }
-        assertEquals(16, everyRoute.filterIsInstance<ClusterRoute>().size)
+        assertEquals(18, everyRoute.filterIsInstance<ClusterRoute>().size)
     }
 
     @Test

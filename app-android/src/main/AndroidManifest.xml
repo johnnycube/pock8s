@@ -17,6 +17,13 @@
          optional, so devices without one still install the app and import from a file or by pasting. -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera.any" android:required="false" />
+    <!-- Port-forward (M5-4): a forward keeps running while the app is in the background, in a foreground service with
+         an ongoing notification and Stop (PortForwardService). FOREGROUND_SERVICE and its special-use type are normal
+         permissions, granted at install. POST_NOTIFICATIONS is a runtime permission from Android 13, asked once after
+         the first forward that listens; without it a forward stops when the app leaves the screen (PortForwardHost). -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!-- Secure by default: nothing about a cluster leaves the device through backups, no cleartext
          traffic and no user-installed CA (docs/decisions/0003). -->
@@ -74,5 +81,17 @@
             android:exported="false"
             android:excludeFromRecents="true"
             android:taskAffinity="" />
+
+        <!-- Keeps running port-forwards alive in the background and shows their notification. Not exported: only this
+             app starts it, by an explicit intent or its own immutable pending intent. specialUse because a loopback
+             listener for another app on the device fits none of the defined types; the subtype says what it is. -->
+        <service
+            android:name=".app.platform.PortForwardService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Port-forward: a listener on 127.0.0.1 that carries the user's connections from apps on this device to a port of a Kubernetes pod, until the user stops it, the app locks, or 30 minutes pass" />
+        </service>
     </application>
 </manifest>

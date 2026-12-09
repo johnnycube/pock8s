@@ -21,13 +21,14 @@ import io.github.johnnycube.pock8s.domain.testing.FakeCredentialVault
 import io.github.johnnycube.pock8s.domain.testing.FakeOidcLogin
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.TestTime
+import io.github.johnnycube.pock8s.domain.testing.idlePortForwards
 import io.github.johnnycube.pock8s.domain.usecase.cluster.RemoveCluster
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.test.runTest
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runTest
 
 /**
  * Security review, finding 22: removing a cluster leaves no row behind. Runs the domain's RemoveCluster against the real
@@ -47,7 +48,7 @@ class ClusterRemovalTest {
     private val vault = FakeCredentialVault()
     private val sessions = FakeClusterSessions()
     private val oidc = FakeOidcLogin()
-    private val remove = RemoveCluster(clusters, identities, consent, vault, sessions, navigation, oidc, time, log)
+    private val remove = RemoveCluster(clusters, identities, consent, vault, sessions, navigation, oidc, time, log, idlePortForwards())
 
     private val identity = OidcIdentity(IdentityId("idp-lab"), "https://dex.lab.example.com", "pock8s", listOf("openid"))
     private val lab = Fixtures.cluster(id = "lab", auth = AuthRef.Oidc(identity.id))

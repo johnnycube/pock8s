@@ -19,9 +19,9 @@ import io.github.johnnycube.pock8s.domain.model.ResourceType
  * unknown instead of denied.
  *
  * Verified against a server: list, get, logs, the patches, deletes and creates of the standard actions (M4-2; a run
- * now creates a Job from a CronJob, so it asks for `create jobs`), and exec ([shell], both verbs, as kube-kmp measured
- * them). To verify when their actions are built: PORT_FORWARD with M5-4 (over WebSocket the server asks for `get`,
- * newer servers for `create` as well), DRAIN with its backlog step (it also patches the node to cordon it).
+ * now creates a Job from a CronJob, so it asks for `create jobs`), and exec ([shell]) and port-forward ([forwarding]),
+ * both verbs each, as kube-kmp measured them. To verify when its action is built: DRAIN with its backlog step (it also
+ * patches the node to cordon it).
  */
 object ActionPermissions {
     /**
@@ -42,8 +42,8 @@ object ActionPermissions {
             ActionVerb.LOGS -> onPods("get", "log")
             // The newer of the two verbs a shell needs; [shell] asks both.
             ActionVerb.EXEC -> onPods("create", "exec")
-            // Not verified against a server yet: see the class comment.
-            ActionVerb.PORT_FORWARD -> onPods("create", "portforward")
+            // The newer of the two verbs a forward needs; [forwarding] asks both.
+            ActionVerb.PORT_FORWARD -> onPods("create", PORT_FORWARD_SUBRESOURCE)
             ActionVerb.DRAIN -> AccessQuery("create", GroupKind.CORE_GROUP, "pods", subresource = "eviction", anyName = true)
             ActionVerb.SCALE -> onObject(AccessQuery("patch", type.group, type.plural, subresource = "scale"))
             ActionVerb.RESTART,
@@ -77,6 +77,15 @@ object ActionPermissions {
         AccessQuery("create", GroupKind.CORE_GROUP, "pods", EXEC_SUBRESOURCE, pod.name),
     )
 
+    /**
+     * A port-forward to [pod]. Over WebSocket the API server authorizes it as `get` on `pods/portforward`, and from 1.35
+     * as `create` as well; kube-kmp measured both refused alone on 1.37. `get` first, because every server asks for it.
+     */
+    fun forwarding(pod: ObjectRef): List<AccessQuery> = listOf(
+        AccessQuery("get", GroupKind.CORE_GROUP, "pods", PORT_FORWARD_SUBRESOURCE, pod.name),
+        AccessQuery("create", GroupKind.CORE_GROUP, "pods", PORT_FORWARD_SUBRESOURCE, pod.name),
+    )
+
     /** The log of [ref]: of that pod by name, or of the pods of a workload, whose names are not known here. */
     fun logs(ref: ObjectRef): AccessQuery = if (ref.kind == GroupKind.POD) LOGS.named(ref.name) else LOGS_OF_SOME_PODS
 
@@ -87,6 +96,7 @@ object ActionPermissions {
     val LOGS: AccessQuery = AccessQuery("get", GroupKind.CORE_GROUP, "pods", subresource = "log")
 
     private const val EXEC_SUBRESOURCE = "exec"
+    private const val PORT_FORWARD_SUBRESOURCE = "portforward"
 
     private val LOGS_OF_SOME_PODS = AccessQuery("get", GroupKind.CORE_GROUP, "pods", subresource = "log", anyName = true)
 }

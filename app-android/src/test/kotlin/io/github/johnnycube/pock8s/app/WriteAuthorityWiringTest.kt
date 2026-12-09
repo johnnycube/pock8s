@@ -4,17 +4,30 @@ import android.app.Application
 import android.os.Build
 import androidx.test.core.app.ApplicationProvider
 import dev.zacsweers.metro.createGraphFactory
+import io.github.johnnycube.pock8s.domain.model.ClusterId
+import io.github.johnnycube.pock8s.domain.model.Environment
+import io.github.johnnycube.pock8s.domain.model.GroupKind
+import io.github.johnnycube.pock8s.domain.model.ObjectRef
+import io.github.johnnycube.pock8s.domain.model.PortForwardOpening
+import io.github.johnnycube.pock8s.domain.model.PortForwardRequests
+import io.github.johnnycube.pock8s.domain.model.PortForwardTarget
+import io.github.johnnycube.pock8s.domain.model.WritePolicy
+import io.github.johnnycube.pock8s.domain.testing.Fixtures
+import io.github.johnnycube.pock8s.domain.testing.TestWriteAuthority
+import kotlinx.coroutines.runBlocking
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import kotlin.test.assertEquals
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 /**
  * The app has one write authority, and the real graph wires it so (review of 9 December 2026): one guard, which reads
- * cluster profiles from the graph's own repository, and whose tickets are the only ones the gateway's write and exec
- * ports send. A second guard or a gate on another repository would then get nothing past the ports or the guard.
+ * cluster profiles from the graph's own repository, and whose tickets are the only ones the gateway's write, exec and
+ * port-forward ports act on. A second guard or a gate on another repository would then get nothing past the ports or the
+ * guard.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [Build.VERSION_CODES.BAKLAVA], application = Application::class)
@@ -28,5 +41,23 @@ class WriteAuthorityWiringTest {
         assertTrue(guard.readsProfilesFrom(graph.clusterRepository), "the guard reads the graph's repository")
         assertTrue(guard.checksWindow(graph.writeWindow), "the guard checks the graph's one window")
         assertTrue(graph.kubeGateway.claimsTicketsWith(guard), "the gateway's ports claim tickets with the graph's guard")
+    }
+
+    /**
+     * The port-forward port of a session the graph's gateway opens is bound to that guard too: a ticket of a second
+     * authority opens nothing on it (M5-4). `PortForwardPortTest` shows that the gateway's own authority gets past the
+     * claim. The request names no namespace, and the ticket is refused before it is read, so nothing reaches a network.
+     */
+    @Test
+    fun `a session of the graph's gateway forwards no ticket of a second authority`(): Unit = runBlocking {
+        val session = graph.kubeGateway.sessionFactory.create(Fixtures.cluster("lab", "homelab", "LAB", Environment.LAB, WritePolicy.OPEN))
+        try {
+            val request = PortForwardRequests.request(PortForwardTarget(ObjectRef(GroupKind.POD, "team-a", "web-1"), 8080))
+                .copy(namespace = null)
+            val forged = TestWriteAuthority().ticket(ClusterId("lab"), request)
+            assertEquals(PortForwardOpening.TicketRefused, session.portForward.open(forged, this))
+        } finally {
+            session.close()
+        }
     }
 }

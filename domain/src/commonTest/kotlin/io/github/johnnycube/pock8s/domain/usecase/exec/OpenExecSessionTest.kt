@@ -1,5 +1,6 @@
 package io.github.johnnycube.pock8s.domain.usecase.exec
 
+import io.github.johnnycube.pock8s.domain.guard.ActionRequest
 import io.github.johnnycube.pock8s.domain.guard.ActionVerb
 import io.github.johnnycube.pock8s.domain.guard.Confirmation
 import io.github.johnnycube.pock8s.domain.guard.Friction
@@ -64,13 +65,16 @@ import kotlin.time.Duration.Companion.seconds
 class OpenExecSessionTest {
     private val prod = Fixtures.cluster("prod", "prod-eu", "PRD", Environment.PRODUCTION, WritePolicy.WRITE_WINDOW)
     private val lab = Fixtures.cluster("lab", "homelab", "LAB", Environment.LAB, WritePolicy.OPEN)
+
+    /** Production that the user set to write without a window: the other writes go without one, a shell does not. */
+    private val prodOpen = Fixtures.cluster("prod-open", "prod-us", "PRU", Environment.PRODUCTION, WritePolicy.OPEN)
     private val target = ExecTarget(ObjectRef(GroupKind.POD, "shop", "api-1"), "api")
     private val size = TerminalSize(80, 24)
 
     private inner class Harness(val scope: TestScope) {
         val time = scope.testScheduler.timeSource
         val verifier = FakeReauthProofVerifier()
-        val clusters = FakeClusterRepository(listOf(prod, lab))
+        val clusters = FakeClusterRepository(listOf(prod, lab, prodOpen))
         val authority = TestWriteAuthority(time, verifier, FakeSha256, clusters = clusters)
         val window = authority.window
         val guard = authority.guard
@@ -103,6 +107,33 @@ class OpenExecSessionTest {
         }
         assertTrue(h.port().sent.isEmpty())
         assertTrue(h.log.entries.isEmpty(), "nothing was confirmed, so nothing is an action")
+    }
+
+    /**
+     * On production a shell needs an open write window whatever the cluster's write setting
+     * says. `OPEN` still lets the other writes of that cluster go without one.
+     */
+    @Test
+    fun onAProductionClusterThatWritesWithoutAWindowAShellStillNeedsOne() = runTest(timeout = 20.seconds) {
+        val h = Harness(this)
+        val deletePod = ActionRequest(ActionVerb.DELETE, GroupKind.POD, "shop", listOf("api-1"))
+        assertIs<WritePlan.Ready>(h.plan(prodOpen.id, deletePod), "OPEN still relaxes a delete")
+        assertIs<WritePlan.NeedsWriteWindow>(h.plan(prodOpen.id, ExecRequests.request(target)))
+        for (confirmation in listOf(Confirmation.Implicit, Confirmation.Sheet(held = true), Confirmation.Typed("api"))) {
+            assertEquals(ExecProgress.RequiresWriteWindow, h.shell(prodOpen.id, confirmation))
+        }
+        assertTrue(h.port(prodOpen.id).sent.isEmpty())
+        assertTrue(h.log.entries.isEmpty(), "nothing was confirmed, so nothing is an action")
+
+        h.openWindow(prodOpen.id)
+        val plan = assertIs<WritePlan.Ready>(h.plan(prodOpen.id, ExecRequests.request(target)))
+        assertEquals(Friction.TypedConfirmation(Friction.TypedConfirmation.Expected.CONTAINER_NAME, "api", true), plan.friction)
+        val shell = assertIs<ExecProgress.Running>(h.shell(prodOpen.id, Confirmation.Typed("api"))).connection
+        assertEquals(target, ExecRequests.target(h.port(prodOpen.id).sent.single()))
+
+        // Bound to that window like any shell on production.
+        h.window.close(prodOpen.id)
+        assertEquals(ExecEnd.Closed(ExecCloseReason.WINDOW_CLOSED), withTimeout(5.seconds) { shell.awaitEnd() })
     }
 
     @Test

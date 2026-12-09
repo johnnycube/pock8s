@@ -48,7 +48,7 @@ for source in licenses/hextra-MIT.txt licenses/tailwindcss-MIT.txt licenses/hero
   ../docs/releases ../branding/pock8s-mark.svg ../branding/png/favicon.ico ../branding/png/apple-touch-icon.png \
   ../branding/png/social-preview.png ../feature-resources/screenshots ../feature-detail/screenshots \
   ../feature-logs/screenshots ../feature-palette/screenshots ../feature-shell/screenshots ../feature-clusters/screenshots \
-  ../feature-access/screenshots ../feature-terminal/screenshots; do
+  ../feature-access/screenshots ../feature-terminal/screenshots ../feature-portforward/screenshots; do
   if [[ ! -e "$source" ]]; then
     echo "FAIL: mount source $source is missing (see module.mounts in hugo.yaml)"
     exit 1

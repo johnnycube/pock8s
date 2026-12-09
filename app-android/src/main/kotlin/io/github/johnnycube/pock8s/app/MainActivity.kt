@@ -33,6 +33,7 @@ class MainActivity : FragmentActivity() {
         graph.kubeconfigPickers.attach(this)
         graph.actionLogFiles.attach(this)
         graph.localNetworkAccess.attach(this)
+        graph.notificationAccess.attach(this)
         setContent { Pock8sApp(graph, onWindowColors = ::applyWindowColors) }
         // For the splash screen of the next start, which Android draws before any of this runs.
         lifecycleScope.launch {

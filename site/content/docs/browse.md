@@ -96,7 +96,8 @@ Where a tap on the body leads:
 Copy kubectl command is disabled, with the reason under it, for an object whose name or namespace is not safe to
 paste into a shell.
 Below them are the [standard actions](../actions/) for the object's kind, such as Scale, Restart, Edit labels and
-Delete. A pod also offers a [shell in a container](../terminal/).
+Delete. A pod also offers a [shell in a container](../terminal/), and a pod or a service a
+[port-forward](../port-forward/).
 
 ## Access and permissions
 

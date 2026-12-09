@@ -161,9 +161,9 @@ object RiskClassifier {
 
     /**
      * [production] matters for a scale, which can take a production service down: to zero, or to a count the request does
-     * not name, which then asks for the typed name as a wide delete does (M4-2 review L3), and for an exec, which is the
-     * highest tier there. [execCountsAsWrite] is whether exec and port-forward are writes on the cluster (spec, "Production
-     * guard rails"): when not, they are reads there, without window and confirmation. The guard passes
+     * not name, which then asks for the typed name as a wide delete does (M4-2 review L3), and for an exec or a port-forward,
+     * which are the highest tier there. [execCountsAsWrite] is whether exec and port-forward are writes on the cluster
+     * (spec, "Production guard rails"): when not, they are reads there, without window and confirmation. The guard passes
      * `ClusterProfile.execIsAWrite`, which is always true on a production cluster.
      */
     fun classify(request: ActionRequest, production: Boolean, execCountsAsWrite: Boolean = true): RiskTier =
@@ -188,9 +188,12 @@ object RiskClassifier {
             else -> RiskTier.T1_REVERSIBLE
         }
 
+        // A forward lets every app on the device reach the pod's port with the user's credentials: a database, an admin
+        // UI, whatever listens there. So it is the tier of a shell (M5-4, the spec names none, pending the owner's
+        // review): the pod's name typed on production or behind a window, a tap elsewhere.
         ActionVerb.PORT_FORWARD -> when {
             !execCountsAsWrite -> RiskTier.T0_READ
-            request.isBulk -> RiskTier.T2_DESTRUCTIVE_SMALL
+            production || request.isBulk -> RiskTier.T3_DESTRUCTIVE_WIDE
             else -> RiskTier.T1_REVERSIBLE
         }
 

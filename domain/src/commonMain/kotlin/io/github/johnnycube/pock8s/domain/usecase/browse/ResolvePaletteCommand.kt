@@ -181,7 +181,8 @@ class ResolvePaletteCommand(private val guard: ActionGuard) {
         Destination.ACTIVITY -> PaletteResolution.Navigate(NavTarget.Activity)
         Destination.SETTINGS -> PaletteResolution.Navigate(NavTarget.Settings)
         Destination.ADD_CLUSTER -> PaletteResolution.Navigate(NavTarget.ImportCluster)
-        Destination.PORT_FORWARDS -> PaletteResolution.NotAvailable(PaletteVerb.PORT_FORWARD, Unavailable.LATER_MILESTONE)
+        // The forwards are in the activity tray; `pf` alone opens it (M5-4). A forward starts from a pod or a service.
+        Destination.PORT_FORWARDS -> PaletteResolution.Navigate(NavTarget.Activity)
         Destination.ACCESS -> context.browse?.let { PaletteResolution.Navigate(NavTarget.Access(it.cluster.id, it.accessNamespace)) }
             ?: PaletteResolution.Invalid(input, "No cluster to show access for")
     }

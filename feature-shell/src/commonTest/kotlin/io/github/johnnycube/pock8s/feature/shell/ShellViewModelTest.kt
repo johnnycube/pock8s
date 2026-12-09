@@ -1,6 +1,7 @@
 package io.github.johnnycube.pock8s.feature.shell
 
 import androidx.lifecycle.SavedStateHandle
+import io.github.johnnycube.pock8s.domain.guard.Confirmation
 import io.github.johnnycube.pock8s.domain.guard.ReauthPurpose
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.ClusterNavState
@@ -11,28 +12,39 @@ import io.github.johnnycube.pock8s.domain.model.LabelSelector
 import io.github.johnnycube.pock8s.domain.model.LogTarget
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
+import io.github.johnnycube.pock8s.domain.model.PortForwardTarget
 import io.github.johnnycube.pock8s.domain.testing.AccessRole
 import io.github.johnnycube.pock8s.domain.testing.AccessRoles
+import io.github.johnnycube.pock8s.domain.testing.FakeActionLogStore
+import io.github.johnnycube.pock8s.domain.testing.FakeSha256
+import io.github.johnnycube.pock8s.domain.testing.SequentialIds
+import io.github.johnnycube.pock8s.domain.testing.TestTime
+import io.github.johnnycube.pock8s.domain.testing.TestWriteAuthority
 import io.github.johnnycube.pock8s.domain.testing.actAs
+import io.github.johnnycube.pock8s.domain.usecase.portforward.PortForwardStart
+import io.github.johnnycube.pock8s.domain.usecase.portforward.StartPortForward
+import io.github.johnnycube.pock8s.domain.usecase.portforward.StopPortForward
 import io.github.johnnycube.pock8s.feature.shell.picker.PickerValue
 import io.github.johnnycube.pock8s.feature.shell.picker.SectionKind
 import io.github.johnnycube.pock8s.feature.shell.picker.WriteWindowRow
 import io.github.johnnycube.pock8s.navigation.DrillStack
 import io.github.johnnycube.pock8s.navigation.Route
 import io.github.johnnycube.pock8s.ui.context.ContextSlot
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.last
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runTest
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertFalse
-import kotlin.test.assertNotNull
-import kotlin.test.assertNull
-import kotlin.test.assertTrue
-import kotlin.time.Duration.Companion.minutes
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ShellViewModelTest {
@@ -57,6 +69,19 @@ class ShellViewModelTest {
         assertEquals(NamespaceScope.Named("default"), bar.namespace)
         assertEquals("po", bar.kind?.shortName)
         assertEquals(listOf("PRD", "LAB", "STG"), viewModel.state.value.rail.clusters.map { it.code }.sortedBy { it != "PRD" })
+    }
+
+    /** A forward runs on in the background; the activity button counts it, so it is never out of sight (M5-4). */
+    @Test
+    fun `a running port-forward is counted in the chrome until it stops`() = shellTest { viewModel ->
+        assertEquals(0, viewModel.state.value.bar.activityCount)
+        val authority = TestWriteAuthority(harness.time, sha256 = FakeSha256, clusters = harness.repository)
+        val gate = authority.writeGate(harness.repository, harness.sessions, FakeActionLogStore(), TestTime(), SequentialIds())
+        val target = PortForwardTarget(ObjectRef(GroupKind.POD, "default", "api-1"), 8080)
+        val active = assertIs<PortForwardStart.Active>(StartPortForward(gate, harness.forwards)(lab, target, Confirmation.Implicit).last())
+        assertEquals(1, viewModel.state.value.bar.activityCount)
+        StopPortForward(harness.forwards)(active.id)
+        assertEquals(0, viewModel.state.value.bar.activityCount)
     }
 
     @Test

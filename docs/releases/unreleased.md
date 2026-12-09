@@ -11,9 +11,19 @@
   with a pinch, and runs `vi`, `less` and `top`. Copy takes the lines on screen as a possibly secret copy; Paste is a
   button, text the keyboard inserts at once with a line break or a control character counts as a paste, and text with
   several lines is shown first, its first six lines with "First 6 of N lines" when there are more, and sent only when you say so. A shell is a write: on a cluster
-  behind a write window it needs the window and the container's name typed (`api`, not the pod's generated name), and every shell opened is in the action log,
+  behind a write window, and on every production cluster, it needs the window and the container's name typed (`api`, not the pod's generated name), and every shell opened is in the action log,
   never what was typed. The shell ends when you leave the terminal, when pock8s locks or goes to the background, and
   when the window closes; it never reconnects by itself, and only a tap opens one. See "Terminal" in the guide.
+- **Port-forward.** **Port-forward** on a pod or a service forwards a port on the phone to a port of the pod, so a
+  browser or another app on the phone reaches it at `127.0.0.1`, never from another device. Pick one of the ports the
+  pod declares or type another, and a local port or none for a free one; a service goes to its oldest ready pod. A
+  forward is a write: on production it always needs the write window to start, also on a cluster set to write
+  without one, and the pod's port typed, and every forward started is in the action log, never its traffic. The
+  window only lets it start: it keeps running when you switch to another app and when the window closes, behind a
+  notification with **Stop**; it ends when pock8s locks (also when the phone slept past the lock timeout), after 30
+  minutes at the latest, and when you stop it. **Activity** lists every forward with its address, **Copy address**, **Open**
+  and **Stop**, how many connections are open and why one ended. At most five run at once. Without permission for
+  notifications a forward stops when pock8s leaves the screen. See "Port-forward" in the guide.
 - **Licences in the app.** **Licences** in the About section of Settings lists pock8s, its fonts and the libraries, each with its licence, and shows the full
   text of each, with the notices of pock8s and kube-kmp. The texts are part of the app; nothing is loaded from the network.
   On a tablet the text opens beside the list. The build checks the list against the libraries of the release, so a
@@ -48,6 +58,11 @@
 - A shell opens only through the write gate: the exec port takes nothing but a single-use ticket, the gateway claims
   it before anything else, and an open shell is bound to it, so a lock, the background or a closed window ends it.
   The architecture tests now also prove that only the exec use case reaches the exec port.
+- A port-forward starts only through the write gate in the same way: the port-forward port takes a single-use ticket,
+  the gateway claims it, asks it once more right before it listens and binds `127.0.0.1` only, and the architecture
+  tests prove that only the port-forward use case reaches the port. The app gains three Android permissions for it:
+  `FOREGROUND_SERVICE` and `FOREGROUND_SERVICE_SPECIAL_USE` for the service that keeps forwards running, and
+  `POST_NOTIFICATIONS` for its notification. The service is not exported.
 - One gate for every write: a write reaches a cluster only with a single-use ticket from the guard, checked once
   more right before each request leaves, also after the reads some actions make first, so a lock or a closed window
   in between stops it, and every delete waits five

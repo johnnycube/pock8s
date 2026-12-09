@@ -74,8 +74,15 @@ class RiskClassifierTest {
         assertEquals(RiskTier.T1_REVERSIBLE, tier(request(ActionVerb.EXEC, GroupKind.POD)))
         val relaxed = RiskClassifier.classify(request(ActionVerb.EXEC, GroupKind.POD), production = true, execCountsAsWrite = false)
         assertEquals(RiskTier.T0_READ, relaxed)
-        // Port-forward keeps its tier; it is built with M5-4.
-        assertEquals(RiskTier.T1_REVERSIBLE, tier(request(ActionVerb.PORT_FORWARD, GroupKind.POD), production = true))
+    }
+
+    /** A forward lets every app on the device reach the pod's port: the tier of a shell (M5-4). */
+    @Test
+    fun portForwardIsTheHighestTierOnProduction() {
+        assertEquals(RiskTier.T3_DESTRUCTIVE_WIDE, tier(request(ActionVerb.PORT_FORWARD, GroupKind.POD), production = true))
+        assertEquals(RiskTier.T1_REVERSIBLE, tier(request(ActionVerb.PORT_FORWARD, GroupKind.POD)))
+        val relaxed = RiskClassifier.classify(request(ActionVerb.PORT_FORWARD, GroupKind.POD), production = true, execCountsAsWrite = false)
+        assertEquals(RiskTier.T0_READ, relaxed)
     }
 
     @Test

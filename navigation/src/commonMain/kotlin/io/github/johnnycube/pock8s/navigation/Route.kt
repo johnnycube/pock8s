@@ -71,7 +71,7 @@ sealed interface Route {
     @SerialName("lock")
     data object Lock : Route
 
-    /** Running logs, terminals and port-forwards. Empty in v0.1. */
+    /** The activity tray: the port-forwards of every cluster, running or ended (M5-4). */
     @Serializable
     @SerialName("activity")
     data object Activity : Route
@@ -117,6 +117,14 @@ sealed interface Route {
     @Serializable
     @SerialName("terminal")
     data class Terminal(override val cluster: ClusterId, val pod: ObjectRef, val container: String) : ClusterRoute
+
+    /**
+     * Starting a port-forward from [ref], a pod or a service. Holds the object only: the ports are chosen on the screen,
+     * and a route restored after the process died starts nothing until the user taps Start again.
+     */
+    @Serializable
+    @SerialName("port-forward")
+    data class PortForward(override val cluster: ClusterId, val ref: ObjectRef) : ClusterRoute
 
     /** Name, environment, server and TLS of one cluster, and its removal. */
     @Serializable

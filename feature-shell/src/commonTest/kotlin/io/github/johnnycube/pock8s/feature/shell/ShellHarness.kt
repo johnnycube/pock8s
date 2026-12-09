@@ -16,6 +16,7 @@ import io.github.johnnycube.pock8s.domain.testing.FakeReauthPrompt
 import io.github.johnnycube.pock8s.domain.testing.FakeReauthProofVerifier
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.TestWriteAuthority
+import io.github.johnnycube.pock8s.domain.testing.idlePortForwards
 import io.github.johnnycube.pock8s.domain.usecase.browse.ObserveBrowseContext
 import io.github.johnnycube.pock8s.domain.usecase.browse.ObserveHistory
 import io.github.johnnycube.pock8s.domain.usecase.browse.ObserveNamespaces
@@ -26,12 +27,13 @@ import io.github.johnnycube.pock8s.domain.usecase.browse.SwitchNamespace
 import io.github.johnnycube.pock8s.domain.usecase.browse.SwitchToObject
 import io.github.johnnycube.pock8s.domain.usecase.cluster.ObserveClusters
 import io.github.johnnycube.pock8s.domain.usecase.cluster.PinCluster
+import io.github.johnnycube.pock8s.domain.usecase.portforward.ObservePortForwards
 import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveKinds
 import io.github.johnnycube.pock8s.domain.usecase.write.CloseWriteWindow
 import io.github.johnnycube.pock8s.domain.usecase.write.ObserveWriteWindows
 import io.github.johnnycube.pock8s.domain.usecase.write.RequestWriteWindow
-import kotlinx.coroutines.CoroutineScope
 import kotlin.time.TestTimeSource
+import kotlinx.coroutines.CoroutineScope
 
 /**
  * The shell over the domain-testing fakes: three clusters (production, staging, lab), the fixture catalog with its
@@ -49,6 +51,7 @@ class ShellHarness(
     private val authority = TestWriteAuthority(time, verifier)
     val writeWindow = authority.window
     val prompt = FakeReauthPrompt(verifier)
+    val forwards = idlePortForwards()
 
     val useCases = ShellUseCases(
         observeBrowseContext = ObserveBrowseContext(repository, navigation),
@@ -65,6 +68,7 @@ class ShellHarness(
         observeWriteWindows = ObserveWriteWindows(writeWindow),
         requestWriteWindow = RequestWriteWindow(repository, prompt, authority.openWriteWindow),
         closeWriteWindow = CloseWriteWindow(writeWindow),
+        observePortForwards = ObservePortForwards(forwards),
     )
 
     init {

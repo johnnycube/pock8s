@@ -22,7 +22,7 @@ class FailurePrompt(private val navigator: Navigator) {
         if (route == prompted) return
         val top = navigator.stack.value.top
         val showsCluster = top is Route.ResourceList || top is Route.Detail || top is Route.Events || top is Route.Logs ||
-            top is Route.Access || top is Route.Terminal
+            top is Route.Access || top is Route.Terminal || top is Route.PortForward
         val onScreen = showsCluster && (top as ClusterRoute).cluster == cluster
         if (!onScreen) return
         prompted = route

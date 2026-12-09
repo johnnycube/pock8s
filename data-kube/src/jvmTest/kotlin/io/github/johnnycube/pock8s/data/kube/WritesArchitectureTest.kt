@@ -10,7 +10,8 @@ import kotlin.test.assertTrue
 /**
  * The gateway's half of "no code path may bypass `ActionGuard`" (CONTRIBUTING.md), checked on the sources of every main
  * source set: `data-kube` is the only module that knows the client library (`checkModuleDependencies`), and inside it
- * only [KubeWritePort] (`Writes.kt`) names a write of the library.
+ * only [KubeWritePort] (`Writes.kt`) names a write of the library, [KubeExecPort] (`Exec.kt`) its exec and
+ * [KubePortForwardPort] (`PortForward.kt`) its port-forward.
  *
  * The scan matches the names, whatever the receiver and whatever the shape: `client.delete(…)`, an alias's
  * `kube.delete(…)`, `it.delete(…)` in a `let`, a bare `delete(…)` in `with(client) { … }`, a reference
@@ -41,7 +42,7 @@ class WritesArchitectureTest {
     fun onlyTheWriteAdapterNamesAWriteOfTheLibrary() {
         assertTrue(sources.size > 15, "ran in ${File(".").absolutePath}")
         assertTrue(sources.keys.any { it.startsWith("jvmMain/") }, "every main source set is scanned: ${sources.keys}")
-        assertEquals(emptyList(), offenders(sources.filterKeys { it != WRITE_ADAPTER && it != EXEC_ADAPTER }))
+        assertEquals(emptyList(), offenders(sources.filterKeys { it !in ADAPTERS }))
     }
 
     /**
@@ -54,22 +55,230 @@ class WritesArchitectureTest {
         assertTrue(exec.isNotEmpty(), "the exec adapter opens an exec")
         assertEquals(emptyList(), exec.filterNot { calledName(it) == "exec" })
         val writes = offenders(mapOf(WRITE_ADAPTER to sources.getValue(WRITE_ADAPTER)))
-        assertEquals(emptyList(), writes.filter { calledName(it) in setOf("exec", "execAndCollect", "portForward") })
+        assertEquals(emptyList(), writes.filter { calledName(it) in setOf("exec", "execAndCollect", "portForward", "forwardLocalPort") })
+    }
+
+    /**
+     * The port-forward adapter (M5-4) names the library's local forward and nothing else of [NAMES]; the other two name
+     * no forward. A forward opened anywhere else would let every app on the device reach a pod without a ticket.
+     */
+    @Test
+    fun onlyThePortForwardAdapterForwardsAPort() {
+        val forward = offenders(mapOf(PORT_FORWARD_ADAPTER to sources.getValue(PORT_FORWARD_ADAPTER)))
+        assertTrue(forward.isNotEmpty(), "the port-forward adapter forwards a port")
+        assertEquals(emptyList(), forward.filterNot { calledName(it) == "forwardLocalPort" })
+        val others = offenders(sources.filterKeys { it == WRITE_ADAPTER || it == EXEC_ADAPTER })
+        assertEquals(emptyList(), others.filter { calledName(it) in setOf("portForward", "forwardLocalPort") })
+    }
+
+    /**
+     * The port-forward adapter opens the client and reads the pod after the claim, which takes time; it asks the ticket
+     * again right before it starts listening, as the exec adapter does before its upgrade: the `if (!ticket.stillAllowed())`
+     * block is the statement directly before the listener ([askedDirectlyBefore]). Not before each later connection: a
+     * forward outlives its ticket's 15 seconds, its window and the trip to the background by design, and
+     * `PortForwards` ends it on the lock and its deadline, Stop, its maximum duration and the rest.
+     */
+    @Test
+    fun thePortForwardAdapterAsksItsTicketRightBeforeItListens() {
+        val adapter = code(sources.getValue(PORT_FORWARD_ADAPTER))
+        assertEquals(1, LISTEN.findAll(adapter).count(), "one listener")
+        assertEquals(null, askedDirectlyBefore(adapter, LISTEN))
+    }
+
+    @Test
+    fun thePortForwardAdapterClaimsItsTicketBeforeAnything() {
+        val adapter = sources.getValue(PORT_FORWARD_ADAPTER)
+        val open = adapter.substringAfter("override suspend fun open(ticket: WriteTicket").lines().drop(1).first { it.isNotBlank() }
+        assertTrue("ticket.claim(authority) ?: return PortForwardOpening.TicketRefused" in open, open)
+        assertTrue(BOUND_TO_THE_GRAPHS_GUARD.containsMatchIn(adapter), "the authority comes from the graph, with no default")
+        assertEquals(1, Regex("""override\s+suspend\s+fun\s+open\b""").findAll(adapter).count())
+    }
+
+    /** The listener binds `127.0.0.1` and nothing else (spec, "Security model"); `PortForwardPortTest` connects to check it. */
+    @Test
+    fun thePortForwardAdapterListensOnIpv4LoopbackOnly() {
+        val adapter = code(sources.getValue(PORT_FORWARD_ADAPTER))
+        assertEquals(listOf("LoopbackAddress.IPV4"), Regex("""\bLoopbackAddress\s*\.\s*\w+""").findAll(adapter).map { it.value }.toList())
+        assertEquals(1, Regex("""\bLocalPortForwardOptions\s*\(""").findAll(adapter).count(), "one set of options, with the address")
+        assertTrue(Regex("""\baddress\s*=\s*LoopbackAddress\.IPV4\b""").containsMatchIn(adapter))
     }
 
     /**
      * The exec adapter opens the client after the claim, which takes time; it asks the ticket again right before the
-     * upgrade request, with nothing that waits in between (M4-2 review M4).
+     * upgrade request (M4-2 review M4), and the check is the statement directly before it (M5-4 review L1).
      */
     @Test
     fun theExecAdapterAsksItsTicketRightBeforeTheUpgrade() {
         val adapter = code(sources.getValue(EXEC_ADAPTER))
-        val exec = Regex("""\bclient\.exec\(""").findAll(adapter).toList()
-        assertEquals(1, exec.size, "one upgrade")
-        val asked = adapter.lastIndexOf("if (!ticket.stillAllowed())", exec.single().range.first)
-        assertTrue(asked >= 0, "the ticket is asked before the upgrade")
-        val between = adapter.substring(asked, exec.single().range.first)
-        assertEquals(emptyList(), WAITS.findAll(between).map { it.value }.toList(), between)
+        assertEquals(1, UPGRADE.findAll(adapter).count(), "one upgrade")
+        assertEquals(null, askedDirectlyBefore(adapter, UPGRADE))
+    }
+
+    /**
+     * M5-4 review L1: a list of names that wait cannot see a call it does not list, such as a pod read through a helper
+     * (`podFailure(client, target, namespace)`) between the check and the listener. So the rule is the shape: the check's
+     * block, which ends in a return of its own, and then the call, with at most `val x =` in between and nothing in the
+     * call's arguments that could wait. The re-review's shapes (a return inside a lambda, a lambda among the arguments)
+     * passed the first version of the rule.
+     */
+    @Test
+    fun theDirectlyBeforeScanSeesAnyStatementInBetween() {
+        val check = "if (!ticket.stillAllowed()) {\n opened.complete(Refused)\n return@coroutineScope\n }\n"
+        fun inScope(body: String) = "coroutineScope {\n try {\n $body\n } finally {\n done()\n }\n}"
+        fun checkWith(block: String) = "if (!ticket.stillAllowed()) {\n $block\n }\nclient.forwardLocalPort(ref, o) { }"
+        val breaches = mapOf(
+            "the review's pod read" to "${check}podFailure(client, target, namespace)?.let { throw it }\nclient.forwardLocalPort(ref, o) { }",
+            "a flag" to "${check}upgradeSent = true\nval exit = client.exec(ref, o) { }",
+            "a call in the binding" to "${check}val exit = read(client).let { client.exec(ref, o) { } }",
+            "a check that does not return" to "if (!ticket.stillAllowed()) {\n log(ticket)\n }\nclient.forwardLocalPort(ref, o) { }",
+            "a check as an else" to "if (ready) {\n go()\n } else if (!ticket.stillAllowed()) {\n return\n }\nclient.forwardLocalPort(ref, o) { }",
+            "another check" to "if (!other.stillAllowed()) {\n return\n }\nclient.forwardLocalPort(ref, o) { }",
+            "no check" to "val p = 1\nclient.forwardLocalPort(ref, o) { }",
+            "a return from a lambda" to checkWith("listOf(1).forEach { return@forEach }"),
+            "a return from a run" to checkWith("run { return@run 1 }"),
+            "a return that may not run" to checkWith("if (strict) return"),
+            "a return before the end" to checkWith("return\n log(ticket)"),
+            "a return to a label not around it" to checkWith("return@forEach"),
+            "a lambda in the arguments" to "${check}client.forwardLocalPort(ref.also { podFailure(client, t, ns) }, o) { }",
+            "a call in the arguments" to "${check}val exit = client.exec(podOf(client, target), o) { }",
+            "a suspend options" to "suspend fun options(t: T) = read(t)\n${check}client.forwardLocalPort(ref, options(t)) { }",
+        )
+        breaches.forEach { (shape, text) ->
+            val call = if ("client.exec(" in text) UPGRADE else LISTEN
+            assertTrue(askedDirectlyBefore(code(inScope(text)), call) != null, shape)
+        }
+        val good = listOf(
+            "${check}client.forwardLocalPort(ref, o) { }",
+            "${check}val exit = client.exec(ref, o) { }",
+            "${check}client.forwardLocalPort(PODS.obj(target.pod.name, namespace), options(target)) { local -> }",
+            checkWith("finish(\n Stopped(LOCKED),\n )\n return"),
+        )
+        good.forEach { assertEquals(null, askedDirectlyBefore(code(inScope(it)), if ("client.exec(" in it) UPGRADE else LISTEN), it) }
+        val inAFunction = "suspend fun run() {\n if (x) {\n go()\n }\n ${checkWith("return@run")}\n}"
+        assertEquals(null, askedDirectlyBefore(code(inAFunction), LISTEN))
+    }
+
+    /**
+     * Why [call] is not directly preceded by the ticket's check, or null when it is: the statement before it must be an
+     * `if (!ticket.stillAllowed()) { … }` block whose last statement is its own `return`, bare or to the label of the
+     * lambda or function around it, not one inside a lambda of the block; only `val x =` may stand between the block's
+     * brace and the call; and the call's arguments hold no lambda and no call but [ARGUMENT_CALLS], none of them
+     * declared `suspend`.
+     */
+    private fun askedDirectlyBefore(code: String, call: Regex): String? {
+        val match = call.find(code) ?: return "no call"
+        val at = match.range.first
+        argumentsBreach(code, match.range.last)?.let { return it }
+        val before = code.substring(0, at).trimEnd()
+        val binding = Regex("""(?:\b(?:val|var)\s+\w+\s*=\s*)?$""").find(before)?.value.orEmpty()
+        val head = before.dropLast(binding.length).trimEnd()
+        if (!head.endsWith("}")) return "no block right before the call: ${head.takeLast(80)}"
+        val open = openingOf(head, head.length - 1) ?: return "unbalanced braces"
+        val body = head.substring(open + 1, head.length - 1)
+        val condition = head.substring(0, open).trimEnd()
+        val check = Regex("""(?<!else )\bif\s*\(\s*!\s*ticket\s*\.\s*stillAllowed\s*\(\s*\)\s*\)$""").find(condition)
+            ?: return "the block before the call is not the ticket's check: ${condition.takeLast(80)}"
+        val last = topLevelStatements(body).lastOrNull() ?: return "the check's block is empty"
+        val ret = Regex("""^return(?:@(\w+))?$""").find(last) ?: return "the check's block does not end in its own return: $last"
+        val label = ret.groupValues[1]
+        if (label.isNotEmpty()) {
+            val around = labelAround(code, check.range.first) ?: return "return@$label, but no lambda or function is around the check"
+            if (label != around) return "return@$label leaves $label, not the code around the check ($around)"
+        }
+        return null
+    }
+
+    /** Why the arguments of the call whose `(` is at [paren] could wait, or null when they hold only plain values. */
+    private fun argumentsBreach(code: String, paren: Int): String? {
+        val close = closingOf(code, paren) ?: return "unbalanced parentheses"
+        val arguments = code.substring(paren + 1, close)
+        if ('{' in arguments) return "a lambda in the call's arguments: $arguments"
+        Regex("""(\w+)\s*\(""").findAll(arguments).map { it.groupValues[1] }.forEach { name ->
+            if (name !in ARGUMENT_CALLS) return "a call in the call's arguments: $name"
+            if (Regex("""\bsuspend\s+fun\s+(<[^>]*>\s*)?([\w.]+\.)?$name\b""").containsMatchIn(code)) return "$name is declared suspend"
+        }
+        return null
+    }
+
+    /** The statements of a block's [body] outside any nested bracket, trimmed, without blank ones. */
+    private fun topLevelStatements(body: String): List<String> {
+        val statements = mutableListOf<String>()
+        var depth = 0
+        val current = StringBuilder()
+        body.forEach { c ->
+            when (c) {
+                '(', '[', '{' -> depth++
+                ')', ']', '}' -> depth--
+            }
+            if ((c == '\n' || c == ';') && depth == 0) {
+                statements += current.toString().trim()
+                current.clear()
+            } else {
+                current.append(c)
+            }
+        }
+        statements += current.toString().trim()
+        return statements.filter { it.isNotEmpty() }
+    }
+
+    /**
+     * The label a `return@` at [at] may name to leave the code around it: the call that takes the innermost lambda
+     * around it (`coroutineScope {`), or the name of the function, past `try`, `if`, `when` and other blocks that are
+     * not lambdas. Null when there is none, or when the lambda has no name to return to.
+     */
+    private fun labelAround(code: String, at: Int): String? {
+        var depth = 0
+        var i = at - 1
+        while (i >= 0) {
+            when (code[i]) {
+                '}' -> depth++
+                '{' -> if (depth > 0) depth-- else labelOfBlock(code.substring(0, i).trimEnd())?.let { return it.ifEmpty { null } }
+            }
+            i--
+        }
+        return null
+    }
+
+    /** What the block opened after [before] is: null for a block that is no lambda, else its label ("" for none). */
+    private fun labelOfBlock(before: String): String? {
+        if (Regex("""\b(try|finally|else|do)$|->$""").containsMatchIn(before)) return null
+        val function = Regex("""\bfun\s+(<[^>]*>\s*)?([\w.]+\.)?(\w+)\s*\(""")
+        val head = if (before.endsWith(")")) {
+            val open = openingOf(before, before.length - 1, '(', ')') ?: return ""
+            val name = Regex("""(\w+)\s*$""").find(before.substring(0, open))?.groupValues?.get(1).orEmpty()
+            if (name in setOf("if", "while", "for", "catch", "when")) return null
+            function.findAll(before.substring(0, open + 1)).lastOrNull()?.takeIf { it.range.last == open }
+                ?.let { return it.groupValues[3] }
+            return name
+        } else {
+            before
+        }
+        function.findAll(head).lastOrNull()?.let { declared ->
+            if (Regex("""^\([^{}=]*\)\s*:\s*[\w.<>?, ]+$""").matches(head.substring(declared.range.last))) return declared.groupValues[3]
+        }
+        return Regex("""(\w+)$""").find(head)?.groupValues?.get(1) ?: ""
+    }
+
+    /** Where the `{` (or [open]) that the `}` (or [close]) at [end] closes is, counted back. */
+    private fun openingOf(text: String, end: Int, open: Char = '{', close: Char = '}'): Int? {
+        var depth = 0
+        var i = end
+        while (i >= 0) {
+            if (text[i] == close) depth++
+            if (text[i] == open && --depth == 0) return i
+            i--
+        }
+        return null
+    }
+
+    /** Where the `)` that closes the `(` at [start] is. */
+    private fun closingOf(text: String, start: Int): Int? {
+        var depth = 0
+        for (i in start until text.length) {
+            if (text[i] == '(') depth++
+            if (text[i] == ')' && --depth == 0) return i
+        }
+        return null
     }
 
     @Test
@@ -92,6 +301,9 @@ class WritesArchitectureTest {
             "exec" to "suspend fun a() { client.execAndCollect(pod, options) }",
             "exec session" to "suspend fun a() { holder.get().exec(pod, options) { it.write(bytes) } }",
             "port-forward" to "suspend fun a() { client.portForward(pod, options) { it.read() } }",
+            "local port-forward" to "suspend fun a() { holder.get().forwardLocalPort(pod, options) { awaitCancellation() } }",
+            "local port-forward in with" to "suspend fun a() { with(client) { forwardLocalPort(pod, options) { } } }",
+            "imported local port-forward" to "import io.github.johnnycube.kubekmp.client.forwardLocalPort\nfun a() = Unit",
             "apply" to "suspend fun a() { client.serverSideApply(ref, obj) }",
             "update" to "suspend fun a() { client.update(ref, obj) }",
             "collection" to "suspend fun a() { client.deleteCollection(ref) }",
@@ -343,6 +555,13 @@ class WritesArchitectureTest {
          */
         val BOUND_TO_THE_GRAPHS_GUARD = Regex("""\n\s*private val authority: ActionGuard,\n""")
 
+        /** The port-forward adapter's listener and the exec adapter's upgrade, each asked for right before. */
+        val LISTEN = Regex("""\bclient\.forwardLocalPort\(""")
+        val UPGRADE = Regex("""\bclient\.exec\(""")
+
+        /** The only calls the listener's or the upgrade's arguments may make: the pod's reference and the options. */
+        val ARGUMENT_CALLS = setOf("obj", "options")
+
         /** What could wait between the ticket's last check and the request: a suspending call or a read. */
         val WAITS = Regex("""\b(await\w*|delay|withTimeout\w*|first|get|receive|join|launch|async)\b""")
 
@@ -360,12 +579,14 @@ class WritesArchitectureTest {
 
         /** A client, its holder, or a call that could wait on one. */
         val CLIENT = Regex("""\b(ClientHolder|KubeClient|holder|suspend)\b""")
+        const val PORT_FORWARD_ADAPTER = "jvmMain/$PACKAGE/PortForward.kt"
+        val ADAPTERS = setOf(WRITE_ADAPTER, EXEC_ADAPTER, PORT_FORWARD_ADAPTER)
 
         /**
          * The library's writes, members and extensions. Ktor's `post` or `put` are too common as names (a JSON builder's
          * `put`); a raw request needs Ktor's request package or its client, which [RAW_HTTP] forbids.
          */
-        const val NAMES = "create|update|patch|delete|deleteCollection|serverSideApply|exec|execAndCollect|portForward"
+        const val NAMES = "create|update|patch|delete|deleteCollection|serverSideApply|exec|execAndCollect|portForward|forwardLocalPort"
 
         /** A member call or reference (`.name`, `::name`), or a bare call (`name(`, `name {`) as inside `with`. */
         val WRITE = Regex("""(\.|::)\s*($NAMES)\b|(?<![\w.:])()($NAMES)\s*[({]""")

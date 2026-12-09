@@ -42,6 +42,7 @@ include(
     ":feature-access",
     ":feature-logs",
     ":feature-terminal",
+    ":feature-portforward",
     ":feature-settings",
     ":app-android",
 )

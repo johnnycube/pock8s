@@ -85,4 +85,14 @@ class ActionPermissionsTest {
             ActionPermissions.shell(pod),
         )
     }
+
+    /** A forward needs `get` and `create` on `pods/portforward` of that pod, as kube-kmp measured on 1.37. */
+    @Test
+    fun aForwardNeedsBothVerbsOnThePortForwardOfThatPod() {
+        val pod = ObjectRef(GroupKind.POD, "shop", "api-1")
+        assertEquals(
+            listOf(AccessQuery("get", "", "pods", "portforward", "api-1"), AccessQuery("create", "", "pods", "portforward", "api-1")),
+            ActionPermissions.forwarding(pod),
+        )
+    }
 }

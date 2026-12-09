@@ -8,6 +8,7 @@ import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.ClusterProfile
 import io.github.johnnycube.pock8s.domain.model.ExecRequests
 import io.github.johnnycube.pock8s.domain.model.GroupKind
+import io.github.johnnycube.pock8s.domain.model.PortForwardRequests
 import io.github.johnnycube.pock8s.domain.model.WritePolicy
 import io.github.johnnycube.pock8s.domain.port.ClusterRepository
 import kotlinx.coroutines.sync.Mutex
@@ -36,7 +37,10 @@ sealed interface Friction {
     /** The diff against the live object is the confirmation. */
     data object DiffConfirm : Friction
 
-    /** The user types [text]: the object name, the object count for a bulk action, or the container of a shell. */
+    /**
+     * The user types [text]: the object name, the object count for a bulk action, the container of a shell, or the pod's
+     * port of a port-forward.
+     */
     data class TypedConfirmation(val expected: Expected, val text: String, val showOwnedObjectCounts: Boolean) : Friction {
         enum class Expected {
             OBJECT_NAME,
@@ -48,6 +52,12 @@ sealed interface Friction {
              * confirmation still names the pod, and the permit binds both.
              */
             CONTAINER_NAME,
+
+            /**
+             * A port-forward on production or behind a window: the pod's port (`8080`), short and what the forward is
+             * about, where the pod's generated name would be long to type on a phone.
+             */
+            PORT,
         }
     }
 }
@@ -212,9 +222,7 @@ class ActionGuard private constructor(
         // and one with spaces could never be typed: the typed text is trimmed.
         if (request.names.any { it.isBlank() || it.trim() != it }) return GuardDecision.Refused("A write must name the objects it touches")
         malformed(request)?.let { return GuardDecision.Refused(it) }
-        if (cluster.writePolicy == WritePolicy.WRITE_WINDOW && !writeWindow.isOpen(cluster.id)) {
-            return GuardDecision.RequiresWriteWindow
-        }
+        if (behindWindow(request, cluster) && !writeWindow.isOpen(cluster.id)) return GuardDecision.RequiresWriteWindow
 
         val friction = when (tier) {
             RiskTier.T0_READ -> Friction.None
@@ -227,6 +235,9 @@ class ActionGuard private constructor(
                 // [malformed] refused an exec without a valid container above, so the text is never blank.
                 request.verb == ActionVerb.EXEC ->
                     Friction.TypedConfirmation(Expected.CONTAINER_NAME, execContainer(request).orEmpty(), production)
+                // The pod's port. A request whose body names no port falls back to the pod's name.
+                request.verb == ActionVerb.PORT_FORWARD && forwardedPort(request) != null ->
+                    Friction.TypedConfirmation(Expected.PORT, forwardedPort(request).toString(), production)
                 request.names.size == 1 -> Friction.TypedConfirmation(Expected.OBJECT_NAME, request.names.single(), production)
                 else -> Friction.TypedConfirmation(Expected.OBJECT_COUNT, request.names.size.toString(), production)
             }
@@ -305,7 +316,7 @@ class ActionGuard private constructor(
             is GuardDecision.Proceed -> decided
         }
         // Exec on a cluster where it counts as no write (T0) needs no window; everything else behind one does.
-        val session = if (cluster.writePolicy == WritePolicy.WRITE_WINDOW && decision.tier != RiskTier.T0_READ) {
+        val session = if (behindWindow(request, cluster) && decision.tier != RiskTier.T0_READ) {
             val open = writeWindow.current(cluster.id)?.session
             if (open == null || open != permit.windowSession) return refused(Redemption.Reason.WINDOW_CLOSED)
             open
@@ -330,7 +341,7 @@ class ActionGuard private constructor(
         val cluster = profileOf(clusterId) ?: return null
         val decision = decide(request, cluster) as? GuardDecision.Proceed ?: return null
         if (decision.tier == RiskTier.T0_READ && request.verb.isRead) return null
-        val gated = cluster.writePolicy == WritePolicy.WRITE_WINDOW && decision.tier != RiskTier.T0_READ
+        val gated = behindWindow(request, cluster) && decision.tier != RiskTier.T0_READ
         val session = if (gated) writeWindow.current(cluster.id)?.session ?: return null else null
         return mint(cluster.id, request, dryRun = true, lockEpoch = writeWindow.lockEpoch, windowSession = session)
     }
@@ -343,6 +354,15 @@ class ActionGuard private constructor(
 
     private suspend fun profileOf(cluster: ClusterId): ClusterProfile? = clusters.find(cluster)?.profile
 
+    /**
+     * Whether [request] needs an open write window on [cluster]: every write behind [WritePolicy.WRITE_WINDOW], and a
+     * shell or a port-forward on production whatever the write setting says.
+     * `OPEN` relaxes the other writes of a production cluster, not these two: each opens a way into the cluster that
+     * lasts, where the other writes are one change the user confirmed.
+     */
+    private fun behindWindow(request: ActionRequest, cluster: ClusterProfile): Boolean =
+        cluster.writePolicy == WritePolicy.WRITE_WINDOW || (cluster.isProduction && request.verb in ALWAYS_WINDOWED_ON_PRODUCTION)
+
     /** Every ticket this guard makes: issued by this guard, on its window, for [TICKET_LIFETIME]. */
     private fun mint(cluster: ClusterId, request: ActionRequest, dryRun: Boolean, lockEpoch: Long, windowSession: Long?): WriteTicket =
         with(WriteTicket) { issueTicket(cluster, request, dryRun, timeSource.markNow() + TICKET_LIFETIME, lockEpoch, windowSession) }
@@ -351,6 +371,9 @@ class ActionGuard private constructor(
     internal fun untilSendable(permit: GuardPermit): Duration = (-permit.sendableFrom.elapsedNow()).coerceAtLeast(Duration.ZERO)
 
     private fun refused(reason: Redemption.Reason) = Redemption.Refused(reason)
+
+    /** The pod's port a port-forward request names in its body, or null when the body is not one `PortForwardRequests` wrote. */
+    private fun forwardedPort(request: ActionRequest): Int? = PortForwardRequests.target(request)?.podPort
 
     /** A request whose parts contradict each other, so its tier would not say what it does. */
     private fun malformed(request: ActionRequest): String? = StandardActions.violation(request) ?: when {
@@ -402,6 +425,9 @@ class ActionGuard private constructor(
     }
 
     companion object {
+        /** What needs a write window on production even when the cluster's write setting is `OPEN`. */
+        private val ALWAYS_WINDOWED_ON_PRODUCTION: Set<ActionVerb> = setOf(ActionVerb.EXEC, ActionVerb.PORT_FORWARD)
+
         /** Every delete waits this long in a cancellable snackbar. */
         val DELETE_CANCEL_DELAY: Duration = 5.seconds
 

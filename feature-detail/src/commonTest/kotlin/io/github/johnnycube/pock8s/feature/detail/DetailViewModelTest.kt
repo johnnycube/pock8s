@@ -423,7 +423,10 @@ class DetailViewModelTest {
         harness.session.accessCache.invalidateAll()
 
         val writes = listOf(StandardAction.EDIT_LABELS, StandardAction.EDIT_ANNOTATIONS, null, StandardAction.DELETE).map(::WriteActionModel)
-        assertEquals(DetailActions(DrillWord.CONTAINERS, LogsActionModel(), writes, ShellActionModel()), viewModel.state.value.actions)
+        assertEquals(
+            DetailActions(DrillWord.CONTAINERS, LogsActionModel(), writes, ShellActionModel(), PortForwardActionModel()),
+            viewModel.state.value.actions,
+        )
     }
 
     /**
@@ -549,6 +552,36 @@ class DetailViewModelTest {
         harness.session.actAs(AccessRoles.clusterAdmin, "shop")
         harness.session.accessCache.invalidateAll()
         assertEquals(ShellActionModel(), podView.state.value.actions.shell)
+    }
+
+    /**
+     * Backlog M5-4: Port-forward on a pod and on a service opens the start screen, which asks the guard; a viewer sees it
+     * disabled on a pod with the verb the server asks for. A service's pod is only known on the start screen.
+     */
+    @Test
+    fun portForwardOpensTheStartScreenFromAPodOrAServiceUnlessDenied() = runTest(dispatcher) {
+        val podView = detailOf(pod)
+        harness.obj(pod).value = ObjectState.Ready(podDetail)
+        assertEquals(PortForwardActionModel(), podView.state.value.actions.forwarding)
+        podView.onIntent(DetailIntent.OpenPortForward)
+
+        val service = ObjectRef(GroupKind.SERVICE, "shop", "api")
+        val serviceView = detailOf(service)
+        assertEquals(PortForwardActionModel(), serviceView.state.value.actions.forwarding)
+        serviceView.onIntent(DetailIntent.OpenPortForward)
+        assertEquals(
+            listOf<Route>(Route.PortForward(harness.cluster, pod), Route.PortForward(harness.cluster, service)),
+            harness.navigator.drilled,
+        )
+        assertNull(detailOf(deployment).state.value.actions.forwarding, "a deployment is forwarded through its pods or a service")
+
+        harness.session.actAs(AccessRoles.namespaceViewer, "shop")
+        harness.session.accessCache.invalidateAll()
+        val denied = assertNotNull(podView.state.value.actions.forwarding)
+        assertFalse(denied.enabled)
+        assertEquals(AccessQuery("get", "", "pods", "portforward", pod.name), denied.missing?.query)
+        podView.onIntent(DetailIntent.OpenPortForward)
+        assertEquals(2, harness.navigator.drilled.size)
     }
 
     @Test

@@ -9,16 +9,29 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.test.core.app.ApplicationProvider
+import io.github.johnnycube.pock8s.app.platform.ForwardRig
+import io.github.johnnycube.pock8s.domain.forward.PortForwardState
+import io.github.johnnycube.pock8s.domain.forward.PortForwards
 import io.github.johnnycube.pock8s.domain.model.LockTimeout
+import io.github.johnnycube.pock8s.domain.model.PortForwardStopReason
 import io.github.johnnycube.pock8s.domain.model.VaultState
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterSessions
 import io.github.johnnycube.pock8s.domain.testing.FakeConnectionPool
 import io.github.johnnycube.pock8s.domain.testing.FakeCredentialVault
 import io.github.johnnycube.pock8s.domain.testing.TestTime
 import io.github.johnnycube.pock8s.domain.testing.TestWriteAuthority
+import io.github.johnnycube.pock8s.domain.testing.idlePortForwards
 import io.github.johnnycube.pock8s.domain.usecase.lock.LockApp
 import io.github.johnnycube.pock8s.domain.usecase.lock.UnlockApp
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -28,10 +41,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import kotlin.test.assertEquals
-import kotlin.time.Duration.Companion.milliseconds
-import kotlin.time.Duration.Companion.minutes
-import kotlin.time.Duration.Companion.seconds
 
 /**
  * The background timeout as a setting (M2-2): every choice on both paths, the timer while the app stays away and the
@@ -43,15 +52,20 @@ import kotlin.time.Duration.Companion.seconds
 @Config(sdk = [Build.VERSION_CODES.BAKLAVA])
 class AppLockTimeoutTest {
     /** One app with its own clock, vault and sessions, so the cases of one test cannot see each other. */
-    private class App(scope: TestScope, choice: LockTimeout) {
+    private class App(
+        scope: TestScope,
+        choice: LockTimeout,
+        registry: (TestTime) -> PortForwards = { idlePortForwards() },
+    ) {
         val time = TestTime()
+        val forwards = registry(time)
         val vault = FakeCredentialVault(unlocked = false)
         val sessions = FakeClusterSessions()
         val pendingLogins = MutableStateFlow(0)
         val timeout = MutableStateFlow(choice)
         val lock = AppLock(
             unlockApp = UnlockApp(vault, sessions),
-            lockApp = LockApp(sessions, FakeConnectionPool(), vault),
+            lockApp = LockApp(sessions, FakeConnectionPool(), vault, forwards),
             vaultState = vault.state,
             writeWindow = TestWriteAuthority(time).window,
             timeSource = time,
@@ -86,7 +100,7 @@ class AppLockTimeoutTest {
         val time = TestTime()
         val vault = FakeCredentialVault(unlocked = false)
         val sessions = FakeClusterSessions()
-        val lock = AppLock(UnlockApp(vault, sessions), LockApp(sessions, FakeConnectionPool(), vault), vault.state, TestWriteAuthority(time).window, time, backgroundScope, {})
+        val lock = AppLock(UnlockApp(vault, sessions), LockApp(sessions, FakeConnectionPool(), vault, idlePortForwards()), vault.state, TestWriteAuthority(time).window, time, backgroundScope, {})
         assertEquals(60.seconds, lock.backgroundTimeout)
     }
 
@@ -130,6 +144,42 @@ class AppLockTimeoutTest {
             advanceTimeBy(1.milliseconds)
             runCurrent()
             assertLocked(app, "${choice.name}: timer at the boundary")
+        }
+    }
+
+    /**
+     * A forward is bound to the lock, so it keeps the lock's deadline itself: the lock's timer may
+     * pause in deep sleep and fire late, the registry checks the clock that counts deep sleep. Here the timer never
+     * runs (the test's scheduler stays put) while the clock passes the deadline; the forward stops anyway, and one that
+     * came back before the deadline keeps running.
+     */
+    @Test
+    fun `a forward stops at the lock's deadline even while the lock's timer is late`() = runTest {
+        val registry = TestCoroutineScheduler()
+        val app = App(this, LockTimeout.SECONDS_60) { time -> PortForwards(time, StandardTestDispatcher(registry) + Job()) }
+        app.lock.unlock()
+        runCurrent()
+        val rig = ForwardRig(app.forwards)
+
+        val back = rig.forward()
+        app.lock.onBackground()
+        registry.runCurrent()
+        app.time.advanceBy(30.seconds)
+        app.lock.onForeground()
+        app.time.advanceBy(5.minutes)
+        registry.advanceTimeBy(PortForwards.CHECK * 11)
+        registry.runCurrent()
+        assertIs<PortForwardState.Active>(app.forwards.entries.value.single { it.id == back }.state, "back before the deadline")
+
+        val away = rig.forward()
+        app.lock.onBackground()
+        registry.runCurrent()
+        app.time.advanceBy(60.seconds)
+        registry.advanceTimeBy(PortForwards.CHECK)
+        registry.runCurrent()
+        assertEquals(LockState.Unlocked, app.lock.state.value, "the lock's timer has not fired")
+        for (id in listOf(back, away)) {
+            assertEquals(PortForwardStopReason.LOCKED, (app.forwards.entries.value.single { it.id == id }.state as PortForwardState.Stopped).reason)
         }
     }
 

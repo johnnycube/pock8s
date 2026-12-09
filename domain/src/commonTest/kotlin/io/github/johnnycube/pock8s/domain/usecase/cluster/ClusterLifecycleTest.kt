@@ -1,14 +1,20 @@
 package io.github.johnnycube.pock8s.domain.usecase.cluster
 
 import app.cash.turbine.test
+import io.github.johnnycube.pock8s.domain.forward.PortForwardState
+import io.github.johnnycube.pock8s.domain.forward.UrlScheme
 import io.github.johnnycube.pock8s.domain.model.AuthRef
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.ClusterSelection
+import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.IdentityId
 import io.github.johnnycube.pock8s.domain.model.IdentitySession
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
+import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.OidcIdentity
 import io.github.johnnycube.pock8s.domain.model.Outcome
+import io.github.johnnycube.pock8s.domain.model.PortForwardStopReason
+import io.github.johnnycube.pock8s.domain.model.PortForwardTarget
 import io.github.johnnycube.pock8s.domain.model.RedirectStyle
 import io.github.johnnycube.pock8s.domain.model.SecretValue
 import io.github.johnnycube.pock8s.domain.model.SecurityEventKind
@@ -27,11 +33,13 @@ import io.github.johnnycube.pock8s.domain.testing.FakeOidcLogin
 import io.github.johnnycube.pock8s.domain.testing.FakeSecurityLog
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.TestTime
-import kotlinx.coroutines.test.runTest
+import io.github.johnnycube.pock8s.domain.testing.idlePortForwards
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.test.runTest
 
 private val login = OidcIdentity(IdentityId("i1"), "https://login.example.com", "kubernetes", listOf("openid"))
 
@@ -56,7 +64,25 @@ class RemoveClusterTest {
     private val navigation = FakeNavigationStateStore()
     private val oidc = FakeOidcLogin()
     private val log = FakeSecurityLog()
-    private val remove = RemoveCluster(clusters, identities, consent, vault, sessions, navigation, oidc, TestTime(), log)
+    private val forwards = idlePortForwards()
+    private val remove = RemoveCluster(clusters, identities, consent, vault, sessions, navigation, oidc, TestTime(), log, forwards)
+
+    /** A forward reaches the pod with the cluster's credentials, which the removal deletes: it stops first (M5-4). */
+    @Test
+    fun stopsTheForwardsOfTheClusterOnly() = runTest {
+        val lab = Fixtures.cluster()
+        val other = ClusterId("other")
+        clusters.save(lab)
+        val pod = ObjectRef(GroupKind.POD, "shop", "api-1")
+        val mine = assertNotNull(forwards.begin(lab.id, PortForwardTarget(pod, 8080), null, UrlScheme.HTTP))
+        val theirs = assertNotNull(forwards.begin(other, PortForwardTarget(pod, 8080), null, UrlScheme.HTTP))
+
+        remove(lab.id)
+        val states = forwards.entries.value.associate { it.id to it.state }
+        assertEquals(PortForwardState.Stopped(PortForwardStopReason.CLUSTER_REMOVED), states[mine.id])
+        assertEquals(PortForwardState.Connecting, states[theirs.id])
+        forwards.stopAll(PortForwardStopReason.USER)
+    }
 
     @Test
     fun closesTheSessionAndDeletesSecretsAndSelection() = runTest {

@@ -16,6 +16,7 @@ import io.github.johnnycube.pock8s.app.clusters.CustomTabsLoginBrowser
 import io.github.johnnycube.pock8s.app.lock.AppLock
 import io.github.johnnycube.pock8s.app.lock.screenOnAndDeviceUnlocked
 import io.github.johnnycube.pock8s.app.platform.AndroidLocalNetworkAccess
+import io.github.johnnycube.pock8s.app.platform.AndroidNotificationAccess
 import io.github.johnnycube.pock8s.app.platform.AssetLicenceTexts
 import io.github.johnnycube.pock8s.app.platform.ElapsedRealtimeTimeSource
 import io.github.johnnycube.pock8s.app.platform.FileAppSettingsStore
@@ -47,6 +48,7 @@ import io.github.johnnycube.pock8s.data.vault.SoftwareKeyPolicy
 import io.github.johnnycube.pock8s.data.vault.UserAuthenticator
 import io.github.johnnycube.pock8s.data.vault.WrappingKey
 import io.github.johnnycube.pock8s.domain.di.ClusterScope
+import io.github.johnnycube.pock8s.domain.forward.PortForwards
 import io.github.johnnycube.pock8s.domain.guard.ActionGuard
 import io.github.johnnycube.pock8s.domain.guard.ReauthPrompt
 import io.github.johnnycube.pock8s.domain.guard.ReauthProofVerifier
@@ -72,6 +74,7 @@ import io.github.johnnycube.pock8s.domain.port.KubeconfigReader
 import io.github.johnnycube.pock8s.domain.port.LicenceTexts
 import io.github.johnnycube.pock8s.domain.port.LocalNetworkAccess
 import io.github.johnnycube.pock8s.domain.port.NavigationStateStore
+import io.github.johnnycube.pock8s.domain.port.NotificationAccess
 import io.github.johnnycube.pock8s.domain.port.OidcLogin
 import io.github.johnnycube.pock8s.domain.port.SecurityLog
 import io.github.johnnycube.pock8s.domain.session.DefaultClusterSessions
@@ -116,13 +119,20 @@ import io.github.johnnycube.pock8s.domain.usecase.cluster.Reauthenticate
 import io.github.johnnycube.pock8s.domain.usecase.cluster.RemoveCluster
 import io.github.johnnycube.pock8s.domain.usecase.cluster.RenameCluster
 import io.github.johnnycube.pock8s.domain.usecase.cluster.RequestLocalNetworkAccess
+import io.github.johnnycube.pock8s.domain.usecase.exec.OpenExecSession
 import io.github.johnnycube.pock8s.domain.usecase.home.ObserveLastKnownSummaries
 import io.github.johnnycube.pock8s.domain.usecase.home.ObserveLiveClusters
 import io.github.johnnycube.pock8s.domain.usecase.home.RefreshClusterSummaries
 import io.github.johnnycube.pock8s.domain.usecase.lock.LockApp
 import io.github.johnnycube.pock8s.domain.usecase.lock.UnlockApp
-import io.github.johnnycube.pock8s.domain.usecase.exec.OpenExecSession
 import io.github.johnnycube.pock8s.domain.usecase.logs.FollowLogs
+import io.github.johnnycube.pock8s.domain.usecase.portforward.CheckForwardNotifications
+import io.github.johnnycube.pock8s.domain.usecase.portforward.DismissPortForward
+import io.github.johnnycube.pock8s.domain.usecase.portforward.ObservePortForwards
+import io.github.johnnycube.pock8s.domain.usecase.portforward.RequestForwardNotifications
+import io.github.johnnycube.pock8s.domain.usecase.portforward.ResolvePortForwardChoices
+import io.github.johnnycube.pock8s.domain.usecase.portforward.StartPortForward
+import io.github.johnnycube.pock8s.domain.usecase.portforward.StopPortForward
 import io.github.johnnycube.pock8s.domain.usecase.resource.DescribeField
 import io.github.johnnycube.pock8s.domain.usecase.resource.GetObjectYaml
 import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveEvents
@@ -148,21 +158,22 @@ import io.github.johnnycube.pock8s.feature.clusters.ClustersUseCases
 import io.github.johnnycube.pock8s.feature.detail.DetailUseCases
 import io.github.johnnycube.pock8s.feature.events.EventsUseCases
 import io.github.johnnycube.pock8s.feature.logs.LogsUseCases
-import io.github.johnnycube.pock8s.feature.terminal.TerminalUseCases
 import io.github.johnnycube.pock8s.feature.palette.PaletteUseCases
+import io.github.johnnycube.pock8s.feature.portforward.PortForwardUseCases
 import io.github.johnnycube.pock8s.feature.resources.ResourceListUseCases
 import io.github.johnnycube.pock8s.feature.settings.SettingsUseCases
 import io.github.johnnycube.pock8s.feature.settings.licences.LicencesUseCases
 import io.github.johnnycube.pock8s.feature.shell.ShellUseCases
 import io.github.johnnycube.pock8s.feature.shell.home.HomeUseCases
+import io.github.johnnycube.pock8s.feature.terminal.TerminalUseCases
 import io.github.johnnycube.pock8s.ui.action.StandardActionUseCases
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import java.security.MessageDigest
 import java.util.UUID
 import kotlin.time.Clock
 import kotlin.time.TimeSource
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 
 /**
  * Singletons of the app: clocks, guard, the persistence, vault and gateway adapters behind the domain's ports, the app
@@ -190,6 +201,9 @@ interface AppGraph {
     val accessUseCases: AccessUseCases
     val logsUseCases: LogsUseCases
     val terminalUseCases: TerminalUseCases
+    val portForwardUseCases: PortForwardUseCases
+    val portForwards: PortForwards
+    val notificationAccess: AndroidNotificationAccess
     val homeUseCases: HomeUseCases
     val settingsUseCases: SettingsUseCases
     val licencesUseCases: LicencesUseCases
@@ -230,10 +244,11 @@ interface AppGraph {
         observeWriteWindows: ObserveWriteWindows,
         requestWriteWindow: RequestWriteWindow,
         closeWriteWindow: CloseWriteWindow,
+        observePortForwards: ObservePortForwards,
     ): ShellUseCases = ShellUseCases(
         observeBrowseContext, observeClusters, observeNamespaces, observeKinds, observeHistory,
         switchCluster, switchNamespace, switchKind, setFavourite, switchToObject, pinCluster,
-        observeWriteWindows, requestWriteWindow, closeWriteWindow,
+        observeWriteWindows, requestWriteWindow, closeWriteWindow, observePortForwards,
     )
 
     /** One instance for the app: its refresh bounds how many clusters read their lists at the same time. */
@@ -300,6 +315,14 @@ interface AppGraph {
 
     @Binds
     val AndroidLocalNetworkAccess.bindLocalNetworkAccess: LocalNetworkAccess
+
+    /** Whether the forwards' notification can show; app-scoped like the local network permission, for the same reason. */
+    @Provides
+    @SingleIn(AppScope::class)
+    fun provideNotificationAccess(application: Application): AndroidNotificationAccess = AndroidNotificationAccess(application)
+
+    @Binds
+    val AndroidNotificationAccess.bindNotificationAccess: NotificationAccess
 
     /** The document picker and the QR scanner of the add flow; app-scoped so a result survives a rotation. */
     @Provides
@@ -387,6 +410,25 @@ interface AppGraph {
         openExecSession: OpenExecSession,
     ): TerminalUseCases = TerminalUseCases(planWrite, requestWriteWindow, openExecSession)
 
+    /** The start screen and the tray reach the port-forward port only through the write gate (`StartPortForward`). */
+    @Provides
+    fun providePortForwardUseCases(
+        resolve: ResolvePortForwardChoices,
+        planWrite: PlanWrite,
+        requestWriteWindow: RequestWriteWindow,
+        start: StartPortForward,
+        observe: ObservePortForwards,
+        stop: StopPortForward,
+        dismiss: DismissPortForward,
+        checkAccess: CheckAccess,
+        observeClusters: ObserveClusters,
+        checkNotifications: CheckForwardNotifications,
+        requestNotifications: RequestForwardNotifications,
+    ): PortForwardUseCases = PortForwardUseCases(
+        resolve, planWrite, requestWriteWindow, start, observe, stop, dismiss, checkAccess, observeClusters, checkNotifications,
+        requestNotifications,
+    )
+
     @Provides
     fun provideSettingsUseCases(
         observeAppSettings: ObserveAppSettings,
@@ -417,6 +459,14 @@ interface AppGraph {
     @Provides
     @SingleIn(AppScope::class)
     fun provideAppScope(): CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    /**
+     * Every port-forward of the app. Its own scope off the main thread, since the forwards outlive every screen; on the
+     * clock that counts deep sleep, so the maximum duration does not pause in a pocket.
+     */
+    @Provides
+    @SingleIn(AppScope::class)
+    fun providePortForwards(timeSource: TimeSource.WithComparableMarks): PortForwards = PortForwards(timeSource, Dispatchers.Default)
 
     @Provides
     fun provideSha256(): Sha256 = Sha256 { input -> MessageDigest.getInstance("SHA-256").digest(input) }
@@ -594,7 +644,7 @@ interface AppGraph {
         return KubeGateway.create(
             GatewayPorts(vault, identities, consent, clusters, browser, cache),
             clientKeys = { ref -> vault.clientIdentity(ref).map { ClientKeyManager(it.id, it.keyManager()) } },
-            // The graph's one guard: the sessions' write and exec ports send only tickets it minted.
+            // The graph's one guard: the sessions' write, exec and port-forward ports send only tickets it minted.
             authority = authority,
             clock = clock,
             // Cached permissions age with the time that keeps counting in deep sleep.

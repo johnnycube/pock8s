@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The start screen -->
+    <string name="start_title">Port-forward</string>
+    <string name="start_resolving">Finding the pod and its ports</string>
+    <string name="start_via">Through the service %1$s, to its ready pod %2$s</string>
+    <string name="start_pod">To the pod %1$s</string>
+    <string name="start_pod_ports">Port in the pod</string>
+    <string name="start_no_ports">The pod declares no port. Type the one to forward to.</string>
+    <string name="start_port_custom">Another port</string>
+    <string name="start_port_custom_label">Port in the pod (1 to 65535)</string>
+    <string name="start_port_not_tcp">%1$s: port-forward carries TCP only</string>
+    <string name="start_port_unresolved">%1$s: the service names a port the pod does not declare</string>
+    <string name="start_local_port_label">Local port (1024 to 65535, empty picks a free one)</string>
+    <string name="start_local_port_hint">Listens on 127.0.0.1 only, so only apps on this device reach it.</string>
+    <string name="start_port_invalid">Not a port number in that range</string>
+    <string name="start_button">Start forward</string>
+    <string name="start_checking_access">Checking your permissions</string>
+    <string name="start_missing_permission">Port-forward is not allowed</string>
+    <string name="start_planning">Checking what this forward needs</string>
+    <string name="start_connecting">Starting the forward</string>
+    <string name="start_active">Forwarding %1$s to port %2$d in the pod</string>
+    <string name="start_ended">The forward ended.</string>
+    <string name="start_show_activity">Show all forwards</string>
+    <string name="start_again">Try again</string>
+    <string name="start_back">Back</string>
+
+    <!-- The confirmation of a forward -->
+    <string name="confirm_action">Forward port %1$d of %2$s</string>
+    <string name="confirm_consequence">Every app on this device can reach port %1$d of the pod through the local port, with your credentials, until the forward stops. The traffic is not logged; that a forward started is.</string>
+
+    <!-- Why choices or a start failed -->
+    <string name="resolve_no_selector">The service selects no pods, so there is no pod to forward to.</string>
+    <string name="resolve_no_ready_pod">No pod the service selects is ready.</string>
+    <string name="resolve_not_forwardable">Only a pod or a service can be forwarded to.</string>
+    <string name="failure_pod_not_running">The pod is not running.</string>
+    <string name="failure_local_port_in_use">Local port %1$d is in use. Pick another, or leave the field empty for a free one.</string>
+    <string name="failure_local_port_unavailable">Local port %1$d cannot be used on this device.</string>
+    <string name="failure_protocol">The cluster does not offer port-forward over WebSocket.</string>
+    <string name="failure_too_many">Five forwards already run. Stop one first.</string>
+    <string name="failure_unsupported">This cluster cannot forward ports from the app.</string>
+    <string name="failure_rejected">The confirmation no longer matches what this forward needs. Try again.</string>
+    <string name="failure_ticket">The confirmation ran out before the forward started: the app locked, the window closed or it took too long. Try again.</string>
+
+    <!-- The activity tray -->
+    <string name="tray_title">Activity</string>
+    <string name="tray_empty">No port-forwards. Start one from a pod or a service.</string>
+    <string name="tray_ports">Port %1$d at %2$s</string>
+    <string name="tray_auto_port">auto</string>
+    <string name="tray_via">via %1$s</string>
+    <string name="tray_connecting">Connecting</string>
+    <string name="tray_active">Active, %1$d open</string>
+    <string name="tray_failed">Failed</string>
+    <string name="tray_stopped">Stopped</string>
+    <string name="tray_running_for">Running for %1$s, ends in %2$s at the latest</string>
+    <string name="tray_connections_failed">%1$d connections failed; the last: %2$s</string>
+    <string name="tray_copy">Copy address</string>
+    <string name="tray_open">Open</string>
+    <string name="tray_stop">Stop</string>
+    <string name="tray_dismiss">Dismiss</string>
+    <string name="tray_copied">Address copied</string>
+    <string name="notifications_off">Notifications are off, so a forward stops when pock8s leaves the screen. Allow them to keep forwards running in the background.</string>
+    <string name="notifications_allow">Allow notifications</string>
+    <string name="notifications_settings">Open settings</string>
+
+    <!-- Why a forward stopped -->
+    <string name="stop_user">Stopped.</string>
+    <string name="stop_locked">Stopped when the app locked.</string>
+    <string name="stop_max_duration">Stopped after 30 minutes, the longest a forward runs.</string>
+    <string name="stop_cluster_removed">Stopped when the cluster was removed.</string>
+    <string name="stop_session">Stopped when the connection to the cluster closed.</string>
+    <string name="stop_not_visible">Stopped when pock8s left the screen: notifications are off.</string>
+
+    <!-- A failed connection of a running forward -->
+    <string name="connection_refused">nothing listens on that port in the pod</string>
+    <string name="connection_lost">the connection to the pod was lost</string>
+    <string name="connection_other">a failure the app cannot name</string>
+</resources>

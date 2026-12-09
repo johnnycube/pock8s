@@ -49,7 +49,7 @@ What it does:
 What it does not do yet:
 
 - No writes of any kind: no edit, apply, scale, restart or delete.
-- No exec, attach or port-forward.
+- No attach.
 - No cloud logins (EKS, GKE, AKS) and no kubeconfig exec plugins; such users are imported as unsupported. The
   exception is kubelogin's `oidc-login`, whose OIDC login pock8s does itself.
 - No iOS, desktop or web app yet; the shared modules compile for iOS, but there is no app for it.

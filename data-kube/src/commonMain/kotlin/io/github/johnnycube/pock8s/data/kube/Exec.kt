@@ -128,6 +128,9 @@ internal class KubeExecPort(
                         finish(ExecEnd.Closed(ExecCloseReason.SESSION_CLOSED))
                     }
                     try {
+                        // Set before the check, so the check is the statement right before the upgrade (M5-4 review L1);
+                        // a refused ticket answers the opening first, and the flag no longer changes that answer.
+                        upgradeSent = true
                         // Asked again right before the upgrade goes out, without claiming: opening the client took time
                         // after the claim, and a lock or a closed window in it sends nothing (M4-2 review M4).
                         if (!ticket.stillAllowed()) {
@@ -135,7 +138,6 @@ internal class KubeExecPort(
                             finish(ExecEnd.Closed(ExecCloseReason.USER))
                             return@coroutineScope
                         }
-                        upgradeSent = true
                         val exit = client.exec(PODS.obj(target.pod.name, target.pod.namespace), options(spec, size)) { open ->
                             session = open
                             opened.complete(ExecOpening.Opened(this@KubeExecConnection))

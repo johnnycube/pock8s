@@ -42,12 +42,12 @@ import io.github.johnnycube.pock8s.feature.events.EventsArgs
 import io.github.johnnycube.pock8s.feature.events.EventsRoute
 import io.github.johnnycube.pock8s.feature.logs.LogsArgs
 import io.github.johnnycube.pock8s.feature.logs.LogsRoute
-import io.github.johnnycube.pock8s.feature.terminal.TerminalArgs
-import io.github.johnnycube.pock8s.feature.terminal.TerminalRoute
 import io.github.johnnycube.pock8s.feature.palette.PaletteEffect
 import io.github.johnnycube.pock8s.feature.palette.PaletteIntent
 import io.github.johnnycube.pock8s.feature.palette.PaletteScreen
 import io.github.johnnycube.pock8s.feature.palette.PaletteViewModel
+import io.github.johnnycube.pock8s.feature.portforward.ActivityRoute
+import io.github.johnnycube.pock8s.feature.portforward.PortForwardRoute
 import io.github.johnnycube.pock8s.feature.resources.ResourceListArgs
 import io.github.johnnycube.pock8s.feature.resources.ResourceListRoute
 import io.github.johnnycube.pock8s.feature.settings.SettingsRoute
@@ -60,6 +60,8 @@ import io.github.johnnycube.pock8s.feature.shell.ShellScreen
 import io.github.johnnycube.pock8s.feature.shell.ShellState
 import io.github.johnnycube.pock8s.feature.shell.ShellViewModel
 import io.github.johnnycube.pock8s.feature.shell.home.HomeRoute
+import io.github.johnnycube.pock8s.feature.terminal.TerminalArgs
+import io.github.johnnycube.pock8s.feature.terminal.TerminalRoute
 import io.github.johnnycube.pock8s.navigation.ClusterRoute
 import io.github.johnnycube.pock8s.navigation.Route
 import io.github.johnnycube.pock8s.ui.clipboard.rememberCopyText
@@ -205,6 +207,11 @@ private fun RouteContent(route: Route, graph: AppGraph, shell: ShellViewModel, s
             }
             TerminalRoute(terminal)
         }
+        is Route.PortForward -> PortForwardRoute(
+            viewModel(key = "portforward:$route") { graph.portForwardUseCases.viewModel(route, shell.navigator, createSavedStateHandle()) },
+        )
+        // Every forward of the app, on every cluster: one tray, however it was reached.
+        Route.Activity -> ActivityRoute(viewModel(key = "activity") { graph.portForwardUseCases.activityViewModel() })
         Route.ImportCluster -> {
             val add = viewModel {
                 AddClusterViewModel(createSavedStateHandle(), graph.clustersUseCases, shell.navigator, graph.kubeconfigPickers)

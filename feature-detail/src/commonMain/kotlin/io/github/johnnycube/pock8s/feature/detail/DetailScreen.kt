@@ -88,6 +88,7 @@ import io.github.johnnycube.pock8s.feature.detail.generated.action_copy_name
 import io.github.johnnycube.pock8s.feature.detail.generated.action_edit
 import io.github.johnnycube.pock8s.feature.detail.generated.action_jobs
 import io.github.johnnycube.pock8s.feature.detail.generated.action_logs
+import io.github.johnnycube.pock8s.feature.detail.generated.action_port_forward
 import io.github.johnnycube.pock8s.feature.detail.generated.action_shell
 import io.github.johnnycube.pock8s.feature.detail.generated.action_missing_permission
 import io.github.johnnycube.pock8s.feature.detail.generated.action_namespace
@@ -206,6 +207,7 @@ internal fun containerTag(name: String): String = "container:$name"
 
 internal const val LOGS_ACTION_TAG = "detail-logs"
 internal const val SHELL_ACTION_TAG = "detail-shell"
+internal const val PORT_FORWARD_ACTION_TAG = "detail-port-forward"
 
 internal fun containerShellTag(name: String) = "detail-container-shell-$name"
 
@@ -841,6 +843,14 @@ private fun ActionsBlock(state: DetailState, onIntent: (DetailIntent) -> Unit, o
                     modifier = Modifier.testTag(SHELL_ACTION_TAG).semantics { denied?.let { stateDescription = it } },
                 ) { Text(stringResource(Res.string.action_shell)) }
             }
+            state.actions.forwarding?.let { forward ->
+                val denied = forward.missing?.let { stringResource(Res.string.logs_missing_permission, missingPermissionText(it)) }
+                OutlinedButton(
+                    onClick = { onIntent(DetailIntent.OpenPortForward) },
+                    enabled = forward.enabled,
+                    modifier = Modifier.testTag(PORT_FORWARD_ACTION_TAG).semantics { denied?.let { stateDescription = it } },
+                ) { Text(stringResource(Res.string.action_port_forward)) }
+            }
             OutlinedButton(onClick = {
                 onCopy(state.ref.name)
                 onIntent(DetailIntent.Copied)
@@ -857,6 +867,14 @@ private fun ActionsBlock(state: DetailState, onIntent: (DetailIntent) -> Unit, o
         state.actions.shell?.missing?.let { missing ->
             MissingPermission(
                 actions = stringResource(Res.string.action_shell),
+                missing = stringResource(Res.string.logs_missing_permission, missingPermissionText(missing)),
+                command = missing.kubectl(),
+                onCopy = onCopy,
+            )
+        }
+        state.actions.forwarding?.missing?.let { missing ->
+            MissingPermission(
+                actions = stringResource(Res.string.action_port_forward),
                 missing = stringResource(Res.string.logs_missing_permission, missingPermissionText(missing)),
                 command = missing.kubectl(),
                 onCopy = onCopy,

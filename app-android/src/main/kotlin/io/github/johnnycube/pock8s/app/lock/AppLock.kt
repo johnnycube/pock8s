@@ -64,7 +64,9 @@ interface LockSignals {
  *   off and device lock still lock at once; the login then holds its code and exchanges it only after the unlock, and
  *   one whose five minutes run out first fails with `VaultLocked`, which the login screen shows after the unlock.
  * - Going to the background closes every write window at once, before any timeout, so a window opened for one task
- *   never waits for whoever picks the phone up next.
+ *   never waits for whoever picks the phone up next. A port-forward started in a window runs on
+ *   until the lock, and stops at the lock's deadline by its own check even when the timer here runs late in deep sleep
+ *   (`LockApp.dueAt`).
  * - On lock: the state flips synchronously, before the next frame; then write windows close, `LockApp` disposes every
  *   cluster session, closes the pooled connections and wipes the vault's key material, and [onLock] takes a sensitive
  *   copy off the clipboard if it is still there (`SensitiveClipboard`) and revokes pending re-auth proofs. [onLock]
@@ -162,6 +164,7 @@ class AppLock(
     override fun onForeground() {
         backgroundTimer?.cancel()
         backgroundTimer = null
+        lockApp.dueAt(null)
         val since = backgroundSince ?: return
         backgroundSince = null
         if (!loginPending && since.elapsedNow() >= backgroundTimeout) lockNow()
@@ -172,12 +175,17 @@ class AppLock(
     private fun startTimer() {
         backgroundTimer?.cancel()
         backgroundTimer = null
-        if (loginPending) return
+        if (loginPending) {
+            lockApp.dueAt(null)
+            return
+        }
         val timeout = backgroundTimeout
         if (timeout <= Duration.ZERO) {
             lockNow()
             return
         }
+        // The forwards check the deadline themselves on the clock that counts deep sleep; the timer below may run late.
+        lockApp.dueAt((backgroundSince ?: timeSource.markNow()) + timeout)
         backgroundTimer = scope.launch {
             delay(timeout)
             lockNow()
@@ -197,6 +205,7 @@ class AppLock(
         unlockJob = null
         backgroundTimer?.cancel()
         backgroundTimer = null
+        lockApp.dueAt(null)
         // Locked already: coming back must not lock a second time, which would bump the epoch and undo an unlock.
         backgroundSince = null
         mutableState.value = LockState.Locked()

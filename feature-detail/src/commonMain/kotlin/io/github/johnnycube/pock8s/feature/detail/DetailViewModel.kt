@@ -155,7 +155,9 @@ class DetailViewModel(
     private val prompt = FailurePrompt(navigator)
     private val eventsWanted = MutableStateFlow(false)
     private val yaml = MutableStateFlow<YamlTabState>(YamlTabState.NotLoaded)
-    private val actions = MutableStateFlow(DetailActions(drill = drillWordOf(null), logs = logsAction(), shell = shellAction()))
+    private val actions = MutableStateFlow(
+        DetailActions(drill = drillWordOf(null), logs = logsAction(), shell = shellAction(), forwarding = portForwardAction()),
+    )
     private val message = MutableStateFlow<DetailMessage?>(null)
     private val latest = MutableStateFlow<ObjectDetail?>(null)
     private val field = MutableStateFlow<FieldSheet?>(null)
@@ -286,6 +288,9 @@ class DetailViewModel(
             DetailIntent.Drill -> drill()
             is DetailIntent.OpenLogs -> LogTarget.of(ref, intent.container)?.let { navigator.drill(Route.Logs(args.cluster, it)) }
             is DetailIntent.OpenShell -> openShell(intent.container)
+            DetailIntent.OpenPortForward -> if (actions.value.forwarding?.enabled == true) {
+                navigator.drill(Route.PortForward(args.cluster, ref))
+            }
             DetailIntent.Copied -> message.value = DetailMessage.Copied
             DetailIntent.CopiedSensitive -> message.value = DetailMessage.CopiedSensitive
             DetailIntent.ReloadYaml -> loadYaml()
@@ -423,9 +428,11 @@ class DetailViewModel(
             (null to ActionPermissions.of(ActionVerb.PATCH, found, ref.name))
         val logs = logsAction()
         val shell = shellAction()
+        val forwarding = portForwardAction()
         // A re-check keeps what is shown until the new answers are in, so nothing flickers.
         if (actions.value == DetailActions()) {
             actions.value = DetailActions(drillWordOf(found), logs, ordered(writes.map { (action, _) -> WriteActionModel(action, checked = false) }), shell)
+                .copy(forwarding = forwarding)
         }
         suspend fun missing(query: AccessQuery) = (access.check(ref.namespace, query) as? AccessAnswer.Denied)?.missing
         // At once, not one after another: on a cluster whose rules review is incomplete each is a review of its own.
@@ -434,11 +441,16 @@ class DetailViewModel(
             val writeAnswers = writes.map { (action, query) -> async { WriteActionModel(action, missing(query)) } }
             // Both verbs of pods/exec: the server asks for get or create depending on its version.
             val shellAnswers = shell?.let { ActionPermissions.shell(ref).map { query -> async { missing(query) } } }
+            // Both verbs of pods/portforward, on the pod itself; a service's pod is checked on the start screen.
+            val forwardAnswers = forwarding?.takeIf { ref.kind == GroupKind.POD }?.let {
+                ActionPermissions.forwarding(ref).map { query -> async { missing(query) } }
+            }
             DetailActions(
                 drillWordOf(found),
                 logsAnswer?.await(),
                 ordered(writeAnswers.awaitAll()),
                 shellAnswers?.let { ShellActionModel(it.awaitAll().firstOrNull { missing -> missing != null }) },
+                forwarding?.let { PortForwardActionModel(forwardAnswers?.awaitAll()?.firstOrNull { missing -> missing != null }) },
             )
         }
     }
@@ -450,6 +462,9 @@ class DetailViewModel(
     private fun logsAction(): LogsActionModel? = LogTarget.of(ref)?.let { LogsActionModel() }
 
     private fun shellAction(): ShellActionModel? = if (ref.kind == GroupKind.POD && ref.namespace != null) ShellActionModel() else null
+
+    private fun portForwardAction(): PortForwardActionModel? =
+        if ((ref.kind == GroupKind.POD || ref.kind == GroupKind.SERVICE) && ref.namespace != null) PortForwardActionModel() else null
 
     /**
      * A pod with one main container opens its shell; with several, the Containers tab shows them to pick one. The

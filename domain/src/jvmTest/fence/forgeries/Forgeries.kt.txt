@@ -16,12 +16,16 @@ import io.github.johnnycube.pock8s.domain.guard.WriteTicket
 import io.github.johnnycube.pock8s.domain.guard.WriteTicket as Pass
 import io.github.johnnycube.pock8s.domain.guard.WriteWindow
 import io.github.johnnycube.pock8s.domain.model.ClusterId
+import io.github.johnnycube.pock8s.domain.model.PortForwardRequests
+import io.github.johnnycube.pock8s.domain.model.PortForwardTarget
 import io.github.johnnycube.pock8s.domain.port.ActionLogStore
 import io.github.johnnycube.pock8s.domain.port.ClusterRepository
 import io.github.johnnycube.pock8s.domain.port.ClusterSessions
 import io.github.johnnycube.pock8s.domain.port.IdGenerator
+import io.github.johnnycube.pock8s.domain.port.PortForwardPort
 import io.github.johnnycube.pock8s.domain.usecase.write.PreviewWrite
 import io.github.johnnycube.pock8s.domain.usecase.write.WriteGate
+import kotlinx.coroutines.CoroutineScope
 import kotlin.time.Clock
 import kotlin.time.ComparableTimeMark
 import kotlin.time.TimeSource
@@ -72,3 +76,9 @@ fun change(d: StandardChange.Delete) = d.copy(uid = "other")  // expect: INVISIB
 
 // Destructuring a ticket, as a data class would allow.
 fun destructure(t: WriteTicket) { val (cluster, request) = t }  // expect: COMPONENT_FUNCTION_MISSING, COMPONENT_FUNCTION_MISSING
+
+// The port-forward port (M5-4) takes a ticket and nothing else, and a forward's ticket is made like any other: not by
+// constructor, not by the guard's test entry, not as a request handed straight to the port.
+fun forwardTicket(c: ClusterId, t: PortForwardTarget, m: ComparableTimeMark, g: ActionGuard) = Ticket(c, PortForwardRequests.request(t), false, m, g, 0L, null)  // expect: INVISIBLE_REFERENCE
+fun forwardTestTicket(g: ActionGuard, c: ClusterId, t: PortForwardTarget) = g.ticketForTests(c, PortForwardRequests.request(t))  // expect: OPT_IN_USAGE_ERROR
+suspend fun forwardRequest(p: PortForwardPort, t: PortForwardTarget, s: CoroutineScope) = p.open(PortForwardRequests.request(t), s)  // expect: ARGUMENT_TYPE_MISMATCH

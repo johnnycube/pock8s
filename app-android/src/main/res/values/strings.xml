@@ -9,4 +9,14 @@
     <string name="qr_scan_hint">Point the camera at a QR code that holds a kubeconfig</string>
     <string name="prompt_security_settings_title">Confirm security settings change</string>
     <string name="prompt_lock_timeout_title">Confirm a longer app lock time</string>
+    <!-- The notification of running port-forwards (PortForwardService) -->
+    <string name="forward_channel">Port-forwards</string>
+    <string name="forward_channel_description">Shows while a port-forward runs, with Stop. Without it a forward stops when pock8s leaves the screen.</string>
+    <plurals name="forward_title">
+        <item quantity="one">Port-forward running</item>
+        <item quantity="other">%1$d port-forwards running</item>
+    </plurals>
+    <string name="forward_stopping">Stopping port-forwards</string>
+    <string name="forward_stop">Stop</string>
+    <string name="forward_stop_all">Stop all</string>
 </resources>

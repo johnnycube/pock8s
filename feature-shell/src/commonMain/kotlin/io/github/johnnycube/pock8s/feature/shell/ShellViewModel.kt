@@ -98,8 +98,12 @@ class ShellViewModel(
         .onStart { emit(emptyMap()) }
         .shareIn(scope, sharing, replay = 1)
 
-    private val clustersAndWindows: Flow<Pair<List<ClusterConfig>, Map<ClusterId, Duration>>> =
-        combine(clusters.onStart { emit(emptyList()) }, windows) { all, open -> all to open }
+    /** Forwards that connect or run: the activity button's count, so a forward in the background is never out of sight. */
+    private val runningForwards: Flow<Int> =
+        useCases.observePortForwards().map { all -> all.count { it.running } }.distinctUntilChanged()
+
+    private val clustersAndWindows: Flow<Triple<List<ClusterConfig>, Map<ClusterId, Duration>, Int>> =
+        combine(clusters.onStart { emit(emptyList()) }, windows, runningForwards) { all, open, running -> Triple(all, open, running) }
 
     private val kinds: Flow<KindsState?> = browse
         .map { context -> context?.let { it.cluster.id to it.namespace } }
@@ -138,8 +142,8 @@ class ShellViewModel(
         combine(this, browse) { content, context -> content.copy(accessNamespace = context?.accessNamespace) }
 
     private val chrome: Flow<Chrome> = combine(browse, clustersAndWindows, kinds, kindHistory, navigatorImpl.stack) {
-            context, (all, open), kindsState, history, stack ->
-        chromeOf(context, all, open, (kindsState as? KindsState.Ready)?.catalog, history, stack)
+            context, (all, open, running), kindsState, history, stack ->
+        chromeOf(context, all, open, (kindsState as? KindsState.Ready)?.catalog, history, stack, running)
     }
 
     val state: StateFlow<ShellState> = combine(chrome, loaded, pickerContent, palette, notice) { chrome, ready, picker, palette, notice ->
@@ -351,6 +355,7 @@ class ShellViewModel(
         catalog: KindCatalog?,
         kindHistory: PickerHistory,
         stack: DrillStack,
+        activity: Int,
     ): Chrome {
         val active = context?.cluster?.id
         val kind = context?.kind?.let { ShellBadges.kind(it, catalog) }
@@ -359,6 +364,7 @@ class ShellViewModel(
             namespace = context?.let { scopeShown(it, catalog) },
             kind = kind,
             crumbs = crumbsOf(stack),
+            activityCount = activity,
             hasPrevious = buildSet {
                 if (context?.previousCluster != null) add(ContextSlot.CLUSTER)
                 if (context?.previousNamespace != null) add(ContextSlot.NAMESPACE)
@@ -394,6 +400,7 @@ class ShellViewModel(
             is Route.Events -> Crumb("events")
             is Route.Logs -> Crumb("logs")
             is Route.Terminal -> Crumb("shell")
+            is Route.PortForward -> Crumb("port-forward")
             is Route.Access -> Crumb("access")
             is Route.ClusterSettings -> Crumb("settings")
             is Route.ServerTrust -> Crumb("server trust")

@@ -49,6 +49,7 @@ import io.github.johnnycube.pock8s.ui.resources.guard_type_container
 import io.github.johnnycube.pock8s.ui.resources.guard_type_count
 import io.github.johnnycube.pock8s.ui.resources.guard_type_label
 import io.github.johnnycube.pock8s.ui.resources.guard_type_name
+import io.github.johnnycube.pock8s.ui.resources.guard_type_port
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
 import io.github.johnnycube.pock8s.ui.text.WholeUntrustedText
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
@@ -155,7 +156,11 @@ private fun TypedConfirmation(
         Friction.TypedConfirmation.Expected.OBJECT_NAME -> Res.string.guard_type_name
         Friction.TypedConfirmation.Expected.OBJECT_COUNT -> Res.string.guard_type_count
         Friction.TypedConfirmation.Expected.CONTAINER_NAME -> Res.string.guard_type_container
+        Friction.TypedConfirmation.Expected.PORT -> Res.string.guard_type_port
     }
+    // Digits only for a count and a port; names, the container's included, need letters.
+    val numeric = friction.expected == Friction.TypedConfirmation.Expected.OBJECT_COUNT ||
+        friction.expected == Friction.TypedConfirmation.Expected.PORT
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(stringResource(prompt), style = MaterialTheme.typography.bodyMedium)
         UntrustedText(friction.text, style = Pock8sTheme.type.mono, maxLength = 253, maxLines = 3, allowLineBreaks = false)
@@ -169,7 +174,7 @@ private fun TypedConfirmation(
             keyboardOptions = KeyboardOptions(
                 capitalization = KeyboardCapitalization.None,
                 autoCorrectEnabled = false,
-                keyboardType = if (friction.expected == Friction.TypedConfirmation.Expected.OBJECT_COUNT) KeyboardType.Number else KeyboardType.Ascii,
+                keyboardType = if (numeric) KeyboardType.Number else KeyboardType.Ascii,
             ),
             modifier = Modifier.fillMaxWidth(),
         )

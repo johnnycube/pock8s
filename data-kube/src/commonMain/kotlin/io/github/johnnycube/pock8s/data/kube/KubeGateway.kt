@@ -38,8 +38,8 @@ class KubeGateway internal constructor(
     clock: Clock,
     context: CoroutineContext,
     /**
-     * The app's one write authority, from its graph. Every session's write and exec ports claim tickets with it, so a
-     * ticket of any other guard sends nothing.
+     * The app's one write authority, from its graph. Every session's write, exec and port-forward ports claim tickets with
+     * it, so a ticket of any other guard sends nothing.
      */
     private val authority: ActionGuard,
     /** The app link redirect of the process. Its callbacks arrive through [receiveLoginRedirect]. */
@@ -68,7 +68,7 @@ class KubeGateway internal constructor(
 
     val connectionProbe: ConnectionProbe = KubeConnectionProbe(connections)
 
-    /** Whether every session's write and exec ports claim tickets with [guard]; for the app's graph test. */
+    /** Whether every session's write, exec and port-forward ports claim tickets with [guard]; for the app's graph test. */
     fun claimsTicketsWith(guard: ActionGuard): Boolean = authority === guard
 
     val kubeconfigReader: KubeconfigReader = KubeKubeconfigReader(context)

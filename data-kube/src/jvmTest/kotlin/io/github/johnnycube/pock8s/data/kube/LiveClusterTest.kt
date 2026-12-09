@@ -9,6 +9,8 @@ import io.github.johnnycube.kubekmp.core.KubeObject
 import io.github.johnnycube.kubekmp.core.ResourceRef
 import io.github.johnnycube.kubekmp.transport.JvmClientIdentity
 import io.github.johnnycube.kubekmp.transport.NoCredentialSource
+import io.github.johnnycube.pock8s.domain.forward.PortForwardState
+import io.github.johnnycube.pock8s.domain.forward.PortForwards
 import io.github.johnnycube.pock8s.domain.guard.ActionRequest
 import io.github.johnnycube.pock8s.domain.guard.ActionVerb
 import io.github.johnnycube.pock8s.domain.guard.Confirmation
@@ -39,6 +41,8 @@ import io.github.johnnycube.pock8s.domain.model.LogSource
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.Outcome
+import io.github.johnnycube.pock8s.domain.model.PortForwardStopReason
+import io.github.johnnycube.pock8s.domain.model.PortForwardTarget
 import io.github.johnnycube.pock8s.domain.model.ResourceType
 import io.github.johnnycube.pock8s.domain.model.SecretValue
 import io.github.johnnycube.pock8s.domain.model.Selectors
@@ -64,8 +68,12 @@ import io.github.johnnycube.pock8s.domain.testing.SequentialIds
 import io.github.johnnycube.pock8s.domain.testing.TestWriteAuthority
 import io.github.johnnycube.pock8s.domain.usecase.exec.ExecProgress
 import io.github.johnnycube.pock8s.domain.usecase.exec.OpenExecSession
+import io.github.johnnycube.pock8s.domain.usecase.portforward.PortForwardStart
+import io.github.johnnycube.pock8s.domain.usecase.portforward.StartPortForward
 import io.github.johnnycube.pock8s.domain.usecase.write.WriteProgress
 import java.io.File
+import java.net.InetAddress
+import java.net.Socket
 import java.security.KeyStore
 import java.security.MessageDigest
 import java.util.Base64
@@ -82,7 +90,9 @@ import kotlin.test.fail
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
@@ -91,6 +101,7 @@ import kotlinx.coroutines.flow.last
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -556,6 +567,107 @@ class LiveClusterTest {
             engines.close()
         }
     }
+
+    /**
+     * Backlog M5-4 against the real API server: a forward to a production pod starts only inside the write window and
+     * with the pod's port typed, listens on `127.0.0.1`, carries an HTTP request to busybox's `httpd` in the pod and its
+     * answer back, runs on after the window closes and stops with the lock. The pod runs in a namespace of its own (`POCK8S_IT_NAMESPACE_PREFIX`,
+     * then `pf`), deleted at the end.
+     */
+    @Test
+    fun aForwardStartsOnlyInsideTheWindowCarriesHttpAndOutlivesTheWindow() = runBlocking<Unit> {
+        val context = context(kubeconfig())
+        val identity = keyManagerOf(assertIs<ImportedCredential.ClientCertificate>(context.credential))
+        keyManager = identity
+        val endpoint = pinnedEndpoint(context)
+        val engines = KubeEngines.platformDefault()
+        val admin = Connections(engines).client(
+            endpoint,
+            NoCredentialSource,
+            identity = object : JvmClientIdentity {
+                override val id: String = "pock8s-it-admin"
+
+                override fun keyManager(): X509KeyManager = identity
+            },
+            pin = endpoint.pin?.let { setOf(Connections.fingerprint(it)) },
+        )
+        val namespace = System.getenv("POCK8S_IT_NAMESPACE_PREFIX").orEmpty().ifBlank { "pock8s-it-" } + "pf"
+        val ref = VaultRef.forCluster(ClusterId("it"), VaultRef.Purpose.CLIENT_CERTIFICATE)
+        val prod = Fixtures.cluster(
+            id = "it", name = "prod-it", code = "PRD", environment = Environment.PRODUCTION, writePolicy = WritePolicy.WRITE_WINDOW,
+            endpoint = endpoint, auth = AuthRef.ClientCertificate(ref),
+        )
+        try {
+            ignoreConflict { admin.create(NAMESPACES.clusterWide(), namespaceObject(namespace)) }
+            ignoreConflict { admin.create(POD_REF.inNamespace(namespace), webServer(namespace)) }
+            withTimeout(2.minutes) {
+                while (admin.get(POD_REF.obj("web", namespace)).string("status", "phase") != "Running") delay(POLL_MILLIS)
+            }
+            val session = gateway.sessionFactory.create(prod)
+            val registryScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                // The gateway's port claims with the authority's guard, so the gate is that authority's too.
+                val window = authority.window
+                authority.clusters.save(prod)
+                val sessions = FakeClusterSessions().apply { session(prod.id).portForward.delegate = session.portForward }
+                val log = FakeActionLogStore()
+                val gate = authority.writeGate(authority.clusters, sessions, log, Clock.System, SequentialIds())
+                val forwards = PortForwards(TimeSource.Monotonic, registryScope.coroutineContext)
+                val start = StartPortForward(gate, forwards)
+                val target = PortForwardTarget(ObjectRef(GroupKind.POD, namespace, "web"), 8080)
+
+                // The port in the pod is what a production forward asks to type.
+                val typed = Confirmation.Typed("8080")
+                assertEquals(PortForwardStart.RequiresWriteWindow, start(prod.id, target, typed).last())
+                authority.openWriteWindow(prod.id, verifier.issue(ReauthPurpose.OpenWriteWindow(prod.id)))
+                assertIs<PortForwardStart.Rejected>(start(prod.id, target, Confirmation.Sheet(held = true)).last())
+
+                val active = assertIs<PortForwardStart.Active>(withTimeout(1.minutes) { start(prod.id, target, typed).last() })
+                suspend fun fetch(): String = withContext(Dispatchers.IO) {
+                    Socket(InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1)), active.localPort).use { socket ->
+                        socket.soTimeout = 30_000
+                        socket.getOutputStream().apply { write("GET /index.html HTTP/1.0\r\n\r\n".encodeToByteArray()); flush() }
+                        socket.getInputStream().readBytes().decodeToString()
+                    }
+                }
+                fetch().let { answer -> assertTrue("hello-pf" in answer, answer) }
+                assertEquals(listOf(ActionOutcome.STARTED, ActionOutcome.SUCCEEDED), log.entries.map { it.outcome })
+
+                // The window guards the start only: the forward runs on after it closes, and ends with the lock.
+                window.close(prod.id)
+                delay(2.seconds)
+                fetch().let { answer -> assertTrue("hello-pf" in answer, answer) }
+                forwards.stopAll(PortForwardStopReason.LOCKED)
+                assertEquals(
+                    PortForwardState.Stopped(PortForwardStopReason.LOCKED, active.localPort),
+                    forwards.entries.value.single { it.id == active.id }.state,
+                )
+            } finally {
+                registryScope.cancel()
+                session.close()
+            }
+        } finally {
+            try {
+                admin.delete(NAMESPACES.obj(namespace))
+            } catch (_: KubeException.Api) {
+                // Already gone.
+            }
+            admin.close()
+            engines.close()
+        }
+    }
+
+    /** busybox's `httpd` on port 8080, serving one page: something to forward to. */
+    private fun webServer(namespace: String) = KubeObject(
+        Json.parseToJsonElement(
+            """
+            {"apiVersion":"v1","kind":"Pod","metadata":{"name":"web","namespace":"$namespace"},
+             "spec":{"terminationGracePeriodSeconds":0,"containers":[{"name":"app","image":"busybox:1.37",
+               "imagePullPolicy":"IfNotPresent","ports":[{"name":"http","containerPort":8080}],
+               "command":["sh","-c","echo hello-pf > /tmp/index.html && exec httpd -f -p 8080 -h /tmp"]}]}}
+            """.trimIndent(),
+        ).jsonObject,
+    )
 
     /** Sleeps for an hour: a running container to open a shell in. */
     private fun sleeper(namespace: String) = KubeObject(

@@ -134,6 +134,9 @@ class ResolvePaletteCommandTest {
     fun destinationsSearchAndEmptyInput() {
         assertEquals(PaletteResolution.Navigate(NavTarget.Home), resolve("home", context))
         assertEquals(PaletteResolution.Navigate(NavTarget.ImportCluster), resolve("import", context))
+        // The port-forwards are in the activity tray; `pf` with ports does not start one from the palette yet.
+        assertEquals(PaletteResolution.Navigate(NavTarget.Activity), resolve("pf", context))
+        assertEquals(PaletteResolution.NotAvailable(PaletteVerb.PORT_FORWARD, Unavailable.LATER_MILESTONE), resolve("pf 8080", context))
         assertEquals(PaletteResolution.Empty, resolve("  ", context))
         assertEquals(PaletteResolution.Search("api-gateway"), resolve("api-gateway", context))
         // Without discovery no word is a kind, so it is a search rather than an error.

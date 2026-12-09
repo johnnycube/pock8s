@@ -186,7 +186,7 @@ private fun NoticeBar(notice: ShellNotice?, onIntent: (ShellIntent) -> Unit) {
     }
 }
 
-/** The bottom panel of expanded windows. Logs, terminals and port-forwards (M5) get tabs here; v0.1 runs none. */
+/** The bottom panel of expanded windows: the count of running port-forwards, which opens the activity tray (M5-4). */
 @Composable
 private fun ActivityPanel(count: Int, onIntent: (ShellIntent) -> Unit) {
     val colors = Pock8sTheme.colors
