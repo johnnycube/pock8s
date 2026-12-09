@@ -83,7 +83,7 @@ class ModuleDependenciesPluginTest {
 
         val result = runner("checkModuleDependencies").buildAndFail()
 
-        assertTrue(result.output.contains("Only data-kube may use kube-kmp"), result.output)
+        assertTrue(result.output.contains("Only data-kube and data-kube-writes may use kube-kmp"), result.output)
     }
 
     @Test

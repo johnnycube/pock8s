@@ -1,0 +1,221 @@
+package io.github.johnnycube.pock8s.buildlogic
+
+import org.gradle.testkit.runner.GradleRunner
+import org.gradle.testkit.runner.TaskOutcome
+import java.io.File
+import java.nio.file.Files
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/**
+ * Runs `checkCompileClasspaths` on a small build with Gradle TestKit (M4-5): the writes artifact, provided by an
+ * included build that substitutes its published coordinates, is found by its identity in the resolved graph, also when
+ * a renamed project substitutes it, and by content in a renamed jar; and a main classpath that reads a jar packed from
+ * test output or a folder outside the build is refused, as neither is a resolved artifact or a module's main output.
+ * Plain `java-library` modules feed the task the way the root build file feeds it from each Kotlin compilation, so the
+ * task and the resolution are the real ones; the Kotlin wiring is shown on the app itself (`.notes/`). The same in
+ * pock8s and poctos.
+ */
+class CheckCompileClasspathsTest {
+    /** The app's build in `app`, and beside it, as kube-kmp beside the app, the library's build in `library`. */
+    private val folder: File = Files.createTempDirectory("compile-classpaths").toFile()
+    private val projectDir = File(folder, "app")
+
+    @AfterTest
+    fun cleanUp() {
+        folder.deleteRecursively()
+    }
+
+    private fun write(path: String, content: String) {
+        File(projectDir, path).apply { parentFile.mkdirs() }.writeText(content.trimIndent())
+    }
+
+    private fun setUp(dataKube: String, writes: String = "", domain: String = "", substitution: String = "") {
+        write(
+            "settings.gradle.kts",
+            """
+            include(":domain", ":data-kube", ":data-kube-writes")
+            includeBuild("../library") $substitution
+            """,
+        )
+        write("../library/settings.gradle.kts", """include(":kube-kmp-writes", ":w")""")
+        listOf("kube-kmp-writes", "w").forEach {
+            write(
+                "../library/$it/build.gradle.kts",
+                """
+                plugins { `java-library` }
+                group = "io.github.johnnycube"
+                version = "0.3.0"
+                """,
+            )
+        }
+        write(
+            "build.gradle.kts",
+            """
+            import io.github.johnnycube.pock8s.buildlogic.CheckCompileClasspaths
+            import io.github.johnnycube.pock8s.buildlogic.CompilationClasspath
+            import io.github.johnnycube.pock8s.buildlogic.ResolvedArtifact
+            import io.github.johnnycube.pock8s.buildlogic.ResolvedModule
+            import org.gradle.api.artifacts.component.ModuleComponentIdentifier
+            import org.gradle.api.artifacts.component.ProjectComponentIdentifier
+
+            plugins { id("pock8s.module-dependencies") }
+            val folders = subprojects.associate { it.name to it.projectDir.absolutePath }
+            val mainClasses = sortedMapOf<String, FileCollection>()
+            subprojects {
+                group = "io.github.johnnycube.app"
+                apply(plugin = "java-library")
+                val module = this
+                val check = tasks.register<CheckCompileClasspaths>("checkCompileClasspaths") {
+                    buildId.set("fixture")
+                    moduleName.set(module.name)
+                    repository.set(rootDir.absolutePath)
+                    modules.set(folders)
+                    writesModule.set("data-kube-writes")
+                    writeMarker.set("lib.writes.WriteMarker")
+                    writesPackage.set("lib.writes")
+                    fixtureMarker.set("app.testing.FixtureMarker")
+                    suppressionFlag.set("-Xsome-level=QUIET:error")
+                    mainOutputs.set(provider { mainClasses.mapValues { (_, files) -> files.files.map { it.absolutePath } } })
+                    platformRoots.set(emptyList())
+                    mainVariants.set(setOf("apiElements", "runtimeElements"))
+                    report.set(layout.buildDirectory.file("reports/compile-classpaths.txt"))
+                }
+                afterEvaluate {
+                    mainClasses[module.name] = the<SourceSetContainer>()["main"].output.classesDirs
+                    listOf("compileClasspath" to true, "testCompileClasspath" to false).forEach { (name, main) ->
+                        val configuration = configurations.getByName(name)
+                        check.configure {
+                            dependsOn(configuration)
+                            compilations.add(
+                                provider {
+                                    val graph = configuration.incoming.resolutionResult.allComponents.filterNot {
+                                        val id = it.id
+                                        id is ProjectComponentIdentifier && id.build.buildPath == ":" && id.projectPath == module.path
+                                    }.map { component ->
+                                        val id = component.id as? ProjectComponentIdentifier
+                                        ResolvedModule(
+                                            component.moduleVersion?.let { "${'$'}{it.group}:${'$'}{it.name}" }.orEmpty(),
+                                            id?.build?.buildPath, id?.projectPath,
+                                            component.variants.map { it.displayName },
+                                            component.variants.flatMap { v -> v.capabilities.map { "${'$'}{it.group}:${'$'}{it.name}" } },
+                                            component.dependents.map { it.requested.displayName },
+                                        )
+                                    }
+                                    val artifacts = configuration.incoming.artifactView { isLenient = true }.artifacts.artifacts.map { artifact ->
+                                        val id = artifact.id.componentIdentifier
+                                        val project = id as? ProjectComponentIdentifier
+                                        ResolvedArtifact(
+                                            artifact.file.absolutePath,
+                                            when (id) {
+                                                is ModuleComponentIdentifier -> "${'$'}{id.group}:${'$'}{id.module}"
+                                                is ProjectComponentIdentifier -> "${'$'}{id.build.buildPath} ${'$'}{id.projectPath}"
+                                                else -> ""
+                                            },
+                                            project?.build?.buildPath, project?.projectPath, artifact.variant.displayName,
+                                        )
+                                    }
+                                    CompilationClasspath(
+                                        name, main, graph, configuration.files.map { it.absolutePath }, listOf("-Xsome-level=QUIET:error"), artifacts,
+                                    )
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+            """,
+        )
+        write("domain/build.gradle.kts", domain)
+        write("domain/src/main/java/app/Domain.java", "package app; public class Domain {}")
+        write("domain/src/test/java/app/Helper.java", "package app; public class Helper {}")
+        write("data-kube/build.gradle.kts", "dependencies {\n$dataKube\n}")
+        write("data-kube-writes/build.gradle.kts", "dependencies {\n$writes\n}")
+    }
+
+    private fun runner(vararg arguments: String) = GradleRunner.create()
+        .withProjectDir(projectDir)
+        .withPluginClasspath()
+        .withArguments(*arguments, "--continue", "--stacktrace")
+
+    @Test
+    fun `the channel may resolve the writes artifact, and main code reads other modules' main output`() {
+        val writes = """implementation("io.github.johnnycube:kube-kmp-writes:0.3.0"); implementation(project(":domain"))"""
+        setUp(dataKube = """implementation(project(":domain"))""", writes = writes)
+
+        val result = runner("checkCompileClasspaths").build()
+
+        assertEquals(TaskOutcome.SUCCESS, result.task(":data-kube-writes:checkCompileClasspaths")?.outcome)
+        assertEquals(TaskOutcome.SUCCESS, result.task(":data-kube:checkCompileClasspaths")?.outcome)
+        val report = File(projectDir, "data-kube-writes/build/reports/compile-classpaths.txt").readLines()
+        assertEquals(listOf("build-id: fixture", "OK"), listOf(report.first(), report.last()), "$report")
+    }
+
+    @Test
+    fun `the writes artifact anywhere else fails, by its identity under substitution`() {
+        setUp(dataKube = """testImplementation("io.github.johnnycube:kube-kmp-writes:0.3.0")""")
+
+        val result = runner("checkCompileClasspaths").buildAndFail()
+
+        assertEquals(TaskOutcome.FAILED, result.task(":data-kube:checkCompileClasspaths")?.outcome)
+        val expected = "testCompileClasspath resolves the writes artifact " +
+            "(io.github.johnnycube:kube-kmp-writes, project :kube-kmp-writes of build :library"
+        assertTrue(expected in result.output, result.output)
+    }
+
+    @Test
+    fun `a renamed project that substitutes the writes artifact fails by what was requested`() {
+        setUp(
+            dataKube = """testImplementation("io.github.johnnycube:kube-kmp-writes:0.3.0")""",
+            substitution = """{ dependencySubstitution { substitute(module("io.github.johnnycube:kube-kmp-writes")).using(project(":w")) } }""",
+        )
+
+        val result = runner("checkCompileClasspaths").buildAndFail()
+
+        assertEquals(TaskOutcome.FAILED, result.task(":data-kube:checkCompileClasspaths")?.outcome)
+        val expected = "testCompileClasspath resolves the writes artifact " +
+            "(io.github.johnnycube:w, project :w of build :library, requested as io.github.johnnycube:kube-kmp-writes:0.3.0)"
+        assertTrue(expected in result.output, result.output)
+    }
+
+    @Test
+    fun `a renamed jar that holds the writes package fails by its content`() {
+        setUp(dataKube = """testImplementation(files("../tools.jar"))""")
+        ZipOutputStream(File(projectDir, "tools.jar").outputStream()).use { zip ->
+            zip.putNextEntry(ZipEntry("lib/writes/Writer.class"))
+            zip.closeEntry()
+        }
+
+        val result = runner("checkCompileClasspaths").buildAndFail()
+
+        val jar = File(projectDir, "tools.jar").canonicalFile.path
+        assertTrue("testCompileClasspath compiles against $jar, which holds the library's writes" in result.output, result.output)
+    }
+
+    @Test
+    fun `a jar packed from test output or a folder outside the build on a main classpath fails`() {
+        val outside = File(folder, "elsewhere/test-classes").apply { mkdirs() }
+        setUp(
+            domain = """tasks.register<Jar>("helpersJar") { from(project.the<SourceSetContainer>()["test"].output); archiveFileName.set("domain-helpers.jar") }""",
+            dataKube = """
+                implementation(project(":domain"))
+                compileOnly(files("../domain/build/libs/domain-helpers.jar").builtBy(":domain:helpersJar"))
+                compileOnly(files("${outside.invariantSeparatorsPath}"))
+            """,
+        )
+
+        val result = runner("checkCompileClasspaths").buildAndFail()
+
+        assertEquals(TaskOutcome.FAILED, result.task(":data-kube:checkCompileClasspaths")?.outcome, result.output)
+        val helpers = File(projectDir, "domain/build/libs/domain-helpers.jar").canonicalFile.path
+        val why = "which is no resolved artifact and no main output of a module it depends on"
+        assertTrue("compileClasspath compiles against $helpers, $why" in result.output, result.output)
+        assertTrue("compileClasspath compiles against ${outside.canonicalFile.path}, $why" in result.output, result.output)
+        // The same files on a test classpath are a test reading test output.
+        assertTrue("testCompileClasspath compiles against" !in result.output, result.output)
+    }
+}

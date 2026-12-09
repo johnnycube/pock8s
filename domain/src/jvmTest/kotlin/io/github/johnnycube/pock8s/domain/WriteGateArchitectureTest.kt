@@ -460,7 +460,10 @@ class WriteGateArchitectureTest {
      * file), and it sees through a name split over a concatenation or kept in a constant. This test keeps that flag in
      * place, keeps the flags that undo it or open a module to another (friend paths) out of the repository, tests and
      * build files included, and asks every `@Suppress` to name its warnings in plain literals, so a reader sees what is
-     * suppressed.
+     * suppressed. Every `Suppress` in the code is `@Suppress(` or `@file:Suppress(` with plain literals: the bracket
+     * form `@[Suppress(…)]`, a use-site target, a qualified or a referenced `Suppress` hides its arguments from a reader,
+     * and a constant built by concatenation can name an opt-in error (review of A1, M1). The compiler backs this only for
+     * the visibility errors; an opt-in error stays the scan's.
      */
     @Test
     fun noModuleSuppressesTheVisibilityChecks() {
@@ -504,9 +507,38 @@ class WriteGateArchitectureTest {
             "val f = WriteGate . MetroFactory . Companion",
             "@Suppress(\"OPT_IN_USAGE_ERROR\") fun a(w: WriteWindow) = WriteWindow.forTests(w)",
             "@Suppress(\"OPT_IN_USAGE_FUTURE_ERROR\")",
+            // M4-5 (T12): every opt-in error the compiler lets a suppression open, whatever the marker.
+            "@Suppress(\"OPT_IN_USAGE\")",
+            "@Suppress(\"OPT_IN_OVERRIDE_ERROR\") override fun a() = Unit",
+            "@Suppress(\"OPT_IN_TO_INHERITANCE_ERROR\") class A : B",
+            "@file:Suppress(\"MagicNumber\", \"OPT_IN_USAGE_ERROR\")",
+            // Review of A1 (M1): the bracket form, with a constant built by concatenation, hid a second write authority.
+            "@[Suppress(QUIET)] fun a(w: WriteWindow) = WriteWindow.forTests(w)\nconst val QUIET = \"OPT_\" + \"IN_USAGE_ERROR\"",
+            "@file:[Suppress(QUIET_TOO)]\nconst val QUIET_TOO = \"OPT_\" + \"IN_USAGE_ERROR\"",
+            "@[Suppress(\"DEPRECATION\")]",
+            "@[Deprecated(\"x\") Suppress(\"DEPRECATION\")]",
+            "@get:Suppress(\"DEPRECATION\")",
+            "@kotlin.Suppress(\"DEPRECATION\")",
+            "val quiet = Suppress::class",
+            "@Suppress (QUIET) fun a() = Unit",
+            // The confirmation pass of A1 (M1): backticks hid the annotation from the rule on its arguments.
+            "@`Suppress`(QT) fun a(w: WriteWindow) = WriteWindow.forTests(w)\nconst val QT = \"OPT_\" + \"IN_USAGE_ERROR\"",
+            "@file:`Suppress`(QF)\nconst val QF = \"OPT_\" + \"IN_USAGE_ERROR\"",
+            "@`Suppress`(\"DEPRECATION\")",
+            "@file:`Suppress`(\"MagicNumber\")",
+            "@`kotlin`.Suppress(\"DEPRECATION\")",
+            "import kotlin.`Suppress` as Quiet",
+            "val s = \"\${`Suppress`::class}\"",
         ).forEach { assertTrue(suppressesVisibility(it), it) }
-        listOf("@Suppress(\"DEPRECATION\")", "@Suppress(\"MagicNumber\", \"CyclomaticComplexMethod\",)", "val invisible = true")
-            .forEach { assertFalse(suppressesVisibility(it), it) }
+        listOf(
+            "@Suppress(\"DEPRECATION\")",
+            "@Suppress(\"MagicNumber\", \"CyclomaticComplexMethod\",)",
+            "@file:Suppress(\"MagicNumber\")",
+            "val invisible = true",
+            "// Suppress the warning with @[Suppress(X)]",
+            "/* @`Suppress`(QT) in a comment */ val a = 1",
+            "fun noModuleSuppressesTheVisibilityChecks() = Unit",
+        ).forEach { assertFalse(suppressesVisibility(it), it) }
     }
 
     /**
@@ -543,6 +575,218 @@ class WriteGateArchitectureTest {
             "kotlin.compiler.OPTIN=x",
         ).forEach { assertTrue(OPT_IN.containsMatchIn(it), it) }
         listOf("val option = 1", "// a plain line").forEach { assertFalse(OPT_IN.containsMatchIn(it), it) }
+    }
+
+    /**
+     * The write fence (M4-5): the library's write marker is enabled only by the write channel's build file, never named
+     * in a source, so no `@OptIn` anywhere can stand in for it. The root build file names it for `checkCompileClasspaths`,
+     * which keeps it out of every other module's compiler arguments. The marker is a second wall; the guarantee is the
+     * compile classpath.
+     */
+    @Test
+    fun onlyTheWriteChannelNamesTheWriteMarker() {
+        val repository = module.canonicalFile.parentFile
+        val naming = ShippedSources.files(repository, setOf("kt", "kts", "properties"), tests = true)
+            .filter { Regex("""\b$WRITE_MARKER\b""").containsMatchIn(it.readText()) }
+            .map { it.relativeTo(repository).invariantSeparatorsPath }
+            .filterNot { it in WRITE_MARKER_HOMES || it == "domain/src/jvmTest/kotlin/io/github/johnnycube/$APP/domain/WriteGateArchitectureTest.kt" }
+            .toList()
+        assertEquals(emptyList(), naming)
+        assertTrue(WRITE_MARKER in repository.resolve("build.gradle.kts").readText(), "the root build file hands the marker to the check")
+    }
+
+    /**
+     * The app's graph builds the gateway, with the graph's one guard, and nothing else does (A0 review): a second
+     * gateway built with a second guard would send that guard's tickets. Outside the gateway's own modules, only the
+     * graph names [GATEWAY] other than as a type: a call of its factory or constructor, a reference, the companion held
+     * as a value (review of A1, L3), `?.`, an `if`, a scope function or an alias all count (its confirmation pass). The
+     * graph's one line that builds it is the only such use.
+     */
+    @Test
+    fun onlyTheGraphBuildsTheGateway() {
+        val repository = module.canonicalFile.parentFile
+        val building = mainSources(repository, except = GATEWAY_MODULES).flatMap { file ->
+            val text = code(file.readText())
+            lines(text, usedAsValue(text, GATEWAY)).map { "${file.relativeTo(repository).invariantSeparatorsPath}: $it" }
+        }.toList()
+        assertSameLines(GATEWAY_BUILDERS, building)
+    }
+
+    @Test
+    fun theGatewayScanSeesEveryShape() {
+        fun built(source: String): Boolean = code(source).let { usedAsValue(it, GATEWAY).any() }
+        listOf(
+            "val g = $GATEWAY.$GATEWAY_FACTORY(ports, keys, guard)",
+            "val g = $GATEWAY . Companion . $GATEWAY_FACTORY(ports, keys, guard)",
+            "val make = $GATEWAY::$GATEWAY_FACTORY",
+            "val make = ::$GATEWAY",
+            "val g = $GATEWAY(context, guard)",
+            "val g = with($GATEWAY) { $GATEWAY_FACTORY(ports, keys, guard) }",
+            "val g = $GATEWAY.run { $GATEWAY_FACTORY(ports, keys, guard) }",
+            "import io.github.johnnycube.$APP.data.$GATEWAY as G",
+            "typealias G = io.github.johnnycube.$APP.data.$GATEWAY",
+            "val g = \"\${$GATEWAY.$GATEWAY_FACTORY(ports, keys, guard)}\"",
+            // Review of A1 (L3): the companion held as a value, then called.
+            "private val factory = $GATEWAY\nfun a() = factory.$GATEWAY_FACTORY(ports, keys, guard)",
+            "val factories = listOf($GATEWAY, other)",
+            "fun a() = use($GATEWAY)",
+            "fun a(): Any {\n    return $GATEWAY\n}",
+            "val pick = { $GATEWAY }",
+            // The confirmation pass of A1: a safe call, an `if` and a scope function before the factory.
+            "val g = $GATEWAY?.$GATEWAY_FACTORY(ports, keys, guard)",
+            "val pick = if (true) $GATEWAY else $GATEWAY\nfun a() = pick.$GATEWAY_FACTORY(ports, keys, guard)",
+            "val g = $GATEWAY.takeIf { true }!!.$GATEWAY_FACTORY(ports, keys, guard)",
+            "val g = x ?: $GATEWAY",
+            "when (x) { $GATEWAY -> Unit }",
+            "val c: $GATEWAY.Companion = TODO()",
+            "val k = $GATEWAY::class",
+            "import io.github.johnnycube.$APP.data.$GATEWAY.Companion",
+            "val g = io.github.johnnycube.$APP.data.$GATEWAY.$GATEWAY_FACTORY(ports, keys, guard)",
+            "val g = $GATEWAY\n    .$GATEWAY_FACTORY(ports, keys, guard)",
+        ).forEach { assertTrue(built(it), it) }
+        listOf(
+            "fun a(gateway: $GATEWAY) = gateway.sessionFactory",
+            "import io.github.johnnycube.$APP.data.$GATEWAY",
+            "val $GATEWAY_FACTORY = 1",
+            "val g: $GATEWAY = graph.gateway",
+            "fun a(g: $GATEWAY, x: Int) = g",
+            "val gs: List<$GATEWAY> = emptyList()",
+            "fun a(): $GATEWAY? = null",
+            "fun a(x: Any) = if (x is $GATEWAY) 1 else if (x !is $GATEWAY) 2 else 3",
+            "val g = x as? $GATEWAY",
+            "val m: Map<String, $GATEWAY> = emptyMap()",
+            "val f: (Int) -> List<$GATEWAY> = { emptyList() }",
+            "fun a(g: io.github.johnnycube.$APP.data.$GATEWAY) = g",
+            "class A(private val gateway: $GATEWAY)",
+            "fun provide$GATEWAY() = Unit",
+        ).forEach { assertFalse(built(it), it) }
+    }
+
+    /**
+     * Raw HTTP or gRPC around the library (M4-5, T11): a gateway holds the credentials and has an HTTP stack on its
+     * classpath, so it could build a write the library never sees. Its main code names only the packages and classes
+     * of [GATEWAY_NAMES], by import or fully qualified: the app's domain and its own package, the library's packages,
+     * Kotlin's, coroutines and serialization, and a few classes one by one. A request API (Ktor's `request`, OkHttp, a
+     * gRPC or Wire client) is none of them. Names of the Java platform are left to [mainCodeUsesOnlyTheAllowedJavaClasses],
+     * which allows no HTTP client of the JDK. This replaces the gateway's earlier rule on raw Ktor requests and the
+     * protocol rules; an entry no longer used leaves the list.
+     */
+    @Test
+    fun theGatewaysNameOnlyTheAllowedPackages() {
+        val repository = module.canonicalFile.parentFile
+        val scanned = mainSources(repository, except = emptySet()).filter { it.relativeTo(repository).invariantSeparatorsPath.substringBefore('/') in GATEWAY_MODULES }.toList()
+        assertTrue(scanned.size > 2, "scanned ${scanned.size} files of the gateways")
+        val named = scanned.flatMap { file -> gatewayNames(code(file.readText())).map { it to file.relativeTo(repository).invariantSeparatorsPath } }
+            .groupBy({ it.first }, { it.second })
+        assertEquals(emptyMap(), named.filterKeys { !allowedInGateway(it) }, "names outside the gateways' list")
+        assertEquals(emptyList(), GATEWAY_NAMES.filter { entry -> named.keys.none { allowedBy(entry, it) } }, "allowed, but no longer used")
+    }
+
+    @Test
+    fun theGatewayNameScanSeesEveryShape() {
+        listOf(
+            "import io.ktor.client.request.post" to "io.ktor.client.request.post",
+            "suspend fun a() = io.ktor.client.request.post(url)" to "io.ktor.client.request.post",
+            "val r = io . ktor . client . request . HttpRequestBuilder()" to "io.ktor.client.request.HttpRequestBuilder",
+            "import io.ktor.client.*" to "io.ktor.client.*",
+            "import io.ktor.client.HttpClient as Http" to "io.ktor.client.HttpClient",
+            "import io.ktor.http.HttpMethod" to "io.ktor.http.HttpMethod",
+            "val c = okhttp3.OkHttpClient()" to "okhttp3.OkHttpClient",
+            "import okhttp3.Request" to "okhttp3.Request",
+            "import com.squareup.wire.GrpcClient" to "com.squareup.wire.GrpcClient",
+            "import io.grpc.ManagedChannel" to "io.grpc.ManagedChannel",
+            "val s = \"\${okhttp3.Request.Builder()}\"" to "okhttp3.Request",
+            "import io.github.johnnycube.kubekmp.writes.KubeWriter" to "io.github.johnnycube.kubekmp.writes.KubeWriter",
+            "import io.github.johnnycube.taloskmp.api.machine.RebootRequest" to "io.github.johnnycube.taloskmp.api.machine.RebootRequest",
+            // Talos's protocol around the library: its requests and its generated machine service client.
+            "import dev.talos.api.machine.UpgradeRequest" to "dev.talos.api.machine.UpgradeRequest",
+            "fun a() = dev.talos.api.machine.GrpcMachineServiceClient(grpc)" to "dev.talos.api.machine.GrpcMachineServiceClient",
+            "import com.squareup.wire.GrpcCall" to "com.squareup.wire.GrpcCall",
+            "import org.bouncycastle.jsse.provider.BouncyCastleJsseProvider" to "org.bouncycastle.jsse.provider.BouncyCastleJsseProvider",
+        ).forEach { (shape, name) ->
+            assertEquals(setOf(name), gatewayNames(code(shape)), shape)
+            assertFalse(allowedInGateway(name), name)
+        }
+        // The JDK's own HTTP client is the Java class list's: it allows none.
+        assertEquals(emptySet(), gatewayNames(code("import java.net.http.HttpClient")))
+        assertFalse("java.net.http.HttpClient" in ALLOWED_JAVA || "java.net.HttpURLConnection" in ALLOWED_JAVA)
+        // A receiver, a string, a comment and a name without a package name nothing.
+        listOf("client.list(pods)", "val s = \"io.ktor.client.request.post\"", "// okhttp3.OkHttpClient()", "val io = 1", "x.io.ktor")
+            .forEach { assertEquals(emptySet(), gatewayNames(code(it)), it) }
+    }
+
+    /**
+     * No main code outside the gateways names a request API, by import or fully qualified (review of A1): OkHttp, Wire,
+     * gRPC, Talos's protocol, Ktor's request builders and the JDK's HTTP clients. Outside the gateways nothing holds a
+     * cluster's credentials, and the module rule keeps the client libraries away, but a library could still bring one of
+     * them along; the gateways have their own, stricter list ([theGatewaysNameOnlyTheAllowedPackages]).
+     */
+    @Test
+    fun noOtherMainCodeNamesARequestApi() {
+        val repository = module.canonicalFile.parentFile
+        val naming = mainSources(repository, except = GATEWAY_MODULES).flatMap { file ->
+            requestApis(code(file.readText())).map { "${file.relativeTo(repository).invariantSeparatorsPath}: $it" }
+        }.toList()
+        assertEquals(emptyList(), naming)
+    }
+
+    @Test
+    fun theRequestApiScanSeesEveryShape() {
+        listOf(
+            "import okhttp3.OkHttpClient" to "okhttp3.OkHttpClient",
+            "val c = okhttp3.Request.Builder()" to "okhttp3.Request",
+            "import com.squareup.wire.GrpcClient" to "com.squareup.wire.GrpcClient",
+            "import io.grpc.ManagedChannel" to "io.grpc.ManagedChannel",
+            "import dev.talos.api.machine.RebootRequest" to "dev.talos.api.machine.RebootRequest",
+            "suspend fun a() = io.ktor.client.request.post(url)" to "io.ktor.client.request.post",
+            "import io.ktor.client.request.*" to "io.ktor.client.request.*",
+            "import java.net.http.HttpClient" to "java.net.http.HttpClient",
+            "val c = java.net.HttpURLConnection::class" to "java.net.HttpURLConnection",
+        ).forEach { (shape, name) -> assertEquals(listOf(name), requestApis(code(shape)), shape) }
+        listOf("import io.ktor.client.engine.HttpClientEngine", "val s = \"okhttp3.OkHttpClient\"", "import kotlinx.coroutines.flow.Flow")
+            .forEach { assertEquals(emptyList(), requestApis(code(it)), it) }
+    }
+
+    /**
+     * What Kotlin imports by default from `java.lang` needs no import, so the Java class list does not see it (M4-5,
+     * T9): a process (`ProcessBuilder`, `Runtime`), a thread of its own, the stack walker that hands out classes, a
+     * module layer, or native code loaded by name. Kotlin's own `thread {}`, `timer` and `fixedRateTimer` start a thread
+     * too, and the allowed `kotlin.` package does not tell them apart, so `kotlin.concurrent`'s are named here (review of
+     * A1, L4). No main code names them, but the uses listed in [JAVA_LANG_USES].
+     */
+    @Test
+    fun noMainCodeStartsAProcessAThreadOrNativeCode() {
+        val repository = module.canonicalFile.parentFile
+        val found = mainSources(repository, except = emptySet()).flatMap { file ->
+            linesMatching(code(file.readText()), JAVA_LANG).map { "${file.relativeTo(repository).invariantSeparatorsPath}: $it" }
+        }.toList()
+        assertSameLines(JAVA_LANG_USES, found)
+    }
+
+    @Test
+    fun theJavaLangScanSeesEveryShape() {
+        listOf(
+            "val p = ProcessBuilder(\"kubectl\", \"delete\", \"pod\", name).start()",
+            "Runtime.getRuntime().exec(arrayOf(\"sh\"))",
+            "val r = Runtime::getRuntime",
+            "Thread { send() }.start()",
+            "val t = Thread.ofVirtual()",
+            "val h = ProcessHandle.current()",
+            "fun a(p: Process) = p.waitFor()",
+            "System.load(path)",
+            "System . loadLibrary(name)",
+            "val l = System::loadLibrary",
+            "val w = StackWalker.getInstance()",
+            "val m = ModuleLayer.boot()",
+            "val g = ThreadGroup(\"x\")",
+            "import kotlin.concurrent.thread",
+            "fun a() = kotlin.concurrent.thread { send() }",
+            "import kotlin.concurrent.fixedRateTimer",
+            "import kotlin.concurrent.timer as every",
+            "import kotlin.concurrent.*",
+        ).forEach { assertTrue(JAVA_LANG.containsMatchIn(code(it)), it) }
+        listOf("val s = \"ProcessBuilder\"", "// Thread-safe", "val threads = 2", "fun processed() = Unit", "System.currentTimeMillis()")
+            .forEach { assertFalse(JAVA_LANG.containsMatchIn(code(it)), it) }
     }
 
     /**
@@ -1134,9 +1378,43 @@ class WriteGateArchitectureTest {
             "javax.crypto.AEADBadTagException", "javax.crypto.Cipher", "javax.crypto.KeyGenerator", "javax.crypto.SecretKey",
             "javax.crypto.SecretKeyFactory",
             "javax.crypto.spec.GCMParameterSpec", "javax.crypto.spec.SecretKeySpec",
+            // Gradle's injection of its services into a task of the build logic (the write fence's canary).
+            "javax.inject.Inject",
             "javax.net.ssl.X509KeyManager",
             "javax.xml.XMLConstants",
             "javax.xml.parsers.DocumentBuilderFactory",
+        )
+
+        /** The library's write marker ([onlyTheWriteChannelNamesTheWriteMarker]). */
+        const val WRITE_MARKER = "KubeWriteApi"
+
+        /** Where [WRITE_MARKER] may be named: the root build file, for the check, and the write channel's build file. */
+        val WRITE_MARKER_HOMES = setOf("build.gradle.kts", "data-kube-writes/build.gradle.kts")
+
+        /** The gateway and its write channel, which hold the library and the credentials (the second does not exist yet). */
+        val GATEWAY_MODULES = setOf("data-kube", "data-kube-writes")
+
+        /** The gateway's type and its factory, which only the graph calls ([onlyTheGraphBuildsTheGateway]). */
+        const val GATEWAY = "KubeGateway"
+        const val GATEWAY_FACTORY = "create"
+        val GATEWAY_BUILDERS = listOf("app-android/src/main/kotlin/io/github/johnnycube/pock8s/app/AppGraph.kt: return KubeGateway.create(")
+
+        /**
+         * What the gateways' main code may name ([theGatewaysNameOnlyTheAllowedPackages]): a package by its name and a
+         * dot, a class by its full name. Ktor's engine type is what the gateway hands the library's client factory.
+         */
+        val GATEWAY_NAMES = listOf(
+            "io.github.johnnycube.pock8s.domain.", "io.github.johnnycube.pock8s.data.kube.",
+            "io.github.johnnycube.kubekmp.auth.", "io.github.johnnycube.kubekmp.client.", "io.github.johnnycube.kubekmp.config.",
+            "io.github.johnnycube.kubekmp.core.", "io.github.johnnycube.kubekmp.crypto.", "io.github.johnnycube.kubekmp.stream.",
+            "io.github.johnnycube.kubekmp.transport.", "io.github.johnnycube.kubekmp.yaml.",
+            "kotlin.", "kotlinx.coroutines.", "kotlinx.serialization.",
+            "io.ktor.client.engine.HttpClientEngine",
+        )
+
+        /** The main code's uses of [JAVA_LANG]: SQLCipher's native library, loaded by its fixed name. */
+        val JAVA_LANG_USES = listOf(
+            "data-db/src/androidMain/kotlin/io/github/johnnycube/pock8s/data/db/SqlCipherDatabases.kt: System.loadLibrary(\"\")",
         )
 
         /** The build files' own uses of what [noBuildFileAddsASourceFolder] forbids, each with its reason. */
@@ -1379,13 +1657,99 @@ class WriteGateArchitectureTest {
             (if (type < 0) parts else parts.take(type + 1)).joinToString(".")
         }.toSet()
 
+        /**
+         * Where [code] names [type] other than as a type: an allow-list of type positions, not a list of the shapes a call
+         * may take (the confirmation pass of A1). The name is a type after `:` (not `::` or `?:`), in a type argument list,
+         * after `is`, `!is`, `as` or `as?`, or in an import without `as`, each time with an optional package before it and
+         * nothing after it that reads it as a value (`.`, `?.`, `::`, `(`). Anything else is the companion or the
+         * constructor used as a value.
+         */
+        fun usedAsValue(code: String, type: String): Sequence<Int> =
+            Regex("""\b$type\b""").findAll(code).filterNot { isTypePosition(code, it.range) }.map { it.range.first }
+
+        private val READ_AS_VALUE = Regex("""\s*(\?\s*\.|\.|::|\()""")
+        private val PACKAGE_BEFORE = Regex("""(?:\b[a-z_]\w*\s*\.\s*)+$""")
+        private val TYPE_KEYWORD = Regex("""(?<![\w!])(?:!?is|as\??)$""")
+        private val IMPORT_AS = Regex("""\bas\b""")
+
+        private fun isTypePosition(code: String, name: IntRange): Boolean {
+            if (READ_AS_VALUE.matchAt(code, name.last + 1) != null) return false
+            val line = code.substring(code.lastIndexOf('\n', name.first) + 1).substringBefore('\n').trimStart()
+            if (line.startsWith("import ")) return !IMPORT_AS.containsMatchIn(line)
+            val near = code.substring(maxOf(0, name.first - 200), name.first)
+            val before = (PACKAGE_BEFORE.find(near)?.let { near.substring(0, it.range.first) } ?: near).trimEnd()
+            return (before.endsWith(":") && !before.endsWith("::") && !before.endsWith("?:")) || before.endsWith("<") ||
+                TYPE_KEYWORD.containsMatchIn(before) || (before.endsWith(",") && inTypeArguments(before))
+        }
+
+        /** Whether the end of [before] lies in a type argument list: the nearest unclosed bracket on its line is `<`. */
+        private fun inTypeArguments(before: String): Boolean {
+            var depth = 0
+            var at = before.length - 1
+            while (at >= 0 && before[at] != '\n') {
+                val char = before[at]
+                when {
+                    char == '>' && at > 0 && before[at - 1] == '-' -> at--
+                    char in ")]}>" -> depth++
+                    char in "([{<" -> if (depth == 0) return char == '<' else depth--
+                }
+                at--
+            }
+            return false
+        }
+
+        /** The top-level package names a library on a gateway's classpath starts with, by import or fully qualified. */
+        private val QUALIFIED = Regex("""(?<!\.\s{0,20})\b(io|okhttp3|okio|com|org|net|dev|kotlinx|kotlin|android|androidx)(\s*\.\s*\w+)+(\s*\.\s*\*)?""")
+
+        private val IMPORT = Regex("""^\s*import\s+(\w+(\s*\.\s*\w+)*(\s*\.\s*\*)?)""", RegexOption.MULTILINE)
+
+        /**
+         * The names [code] uses by import or fully qualified, each up to its first capitalised segment (a class), or whole
+         * (a function, a star import). Package and import lines are judged by their import only; Java's are left out.
+         */
+        fun gatewayNames(code: String): Set<String> {
+            fun name(found: String): String {
+                val parts = found.replace(Regex("""\s+"""), "").split('.').filter { it.isNotEmpty() }
+                val type = parts.indexOfFirst { it.first().isUpperCase() }
+                return (if (type < 0) parts else parts.take(type + 1)).joinToString(".")
+            }
+            val imports = IMPORT.findAll(code).map { name(it.groupValues[1]) }
+            val body = code.lines().filterNot { it.trimStart().startsWith("import ") || it.trimStart().startsWith("package ") }.joinToString("\n")
+            return (imports + QUALIFIED.findAll(body).map { name(it.value) })
+                .filterNot { it.startsWith("java.") || it.startsWith("javax.") || it.startsWith("com.sun.") }
+                .toSet()
+        }
+
+        /** The request APIs no main code outside the gateways names ([noOtherMainCodeNamesARequestApi]). */
+        val REQUEST_APIS = listOf("okhttp3.", "com.squareup.wire.", "io.grpc.", "dev.talos.api.", "io.ktor.client.request.")
+
+        private val JDK_HTTP = Regex("""\bjava\s*\.\s*net\s*\.\s*(http\s*\.\s*\w+|HttpURLConnection|HttpsURLConnection)\b""")
+
+        fun requestApis(code: String): List<String> =
+            gatewayNames(code).filter { name -> REQUEST_APIS.any { name.startsWith(it) } }.sorted() +
+                JDK_HTTP.findAll(code).map { it.value.replace(Regex("""\s+"""), "") }.distinct()
+
+        fun allowedBy(entry: String, name: String): Boolean = if (entry.endsWith('.')) name.startsWith(entry) else name == entry
+
+        fun allowedInGateway(name: String): Boolean = GATEWAY_NAMES.any { allowedBy(it, name) }
+
+        /** The `java.lang` names Kotlin imports by default that start a process or a thread, walk the stack or load code. */
+        val JAVA_LANG = Regex(
+            """\b(ProcessBuilder|ProcessHandle|Process|Runtime|Thread|ThreadGroup|StackWalker|ModuleLayer)\b|""" +
+                """\bSystem\s*(\.|::)\s*(load|loadLibrary|mapLibraryName)\b|""" +
+                """\bkotlin\s*\.\s*concurrent\s*\.\s*(thread|timer|fixedRateTimer|\*)""",
+        )
+
         /** An opt-in in a build or properties file, in any spelling: `-opt-in=`, `-Xopt-in=`, `optIn`. */
         val OPT_IN = Regex("""opt-?in""", RegexOption.IGNORE_CASE)
 
         /** Every opt-in flag of the repository's build files, line by line ([onlyTheTestFixturesOptIntoASecondWriteAuthority]). */
         val OPT_IN_FLAGS = listOf(
-            "build.gradle.kts: if (\"Test\" in name) compilerOptions.freeCompilerArgs.add(" +
-                "\"-opt-in=io.github.johnnycube.$APP.domain.testing.WriteAuthorityFixture\")",
+            // The test fixtures' marker, for the test compilations by their own names; and the write fence reading what
+            // every compilation enables, for checkCompileClasspaths and the canary.
+            "build.gradle.kts: if (isTest(compilation)) compilerOptions.freeCompilerArgs.add(\"-opt-in=\$fenceFixtureMarker\")",
+            "build.gradle.kts: silenced + options.freeCompilerArgs.get() + (options.optIn.get() + compilation.allKotlinSourceSets" +
+                ".flatMap { it.languageSettings.optInAnnotationsInUse }).map { \"-opt-in=\$it\" }",
             "domain-testing/build.gradle.kts: compilerOptions.freeCompilerArgs.add(\"-opt-in=io.github.johnnycube.$APP.domain.guard.SecondWriteAuthority\")",
         )
 
@@ -1416,17 +1780,42 @@ class WriteGateArchitectureTest {
 
         private val SUPPRESS = Regex("""@(\w+:)?(kotlin\.)?Suppress\s*\(""")
 
+        /** Every `Suppress` of the code, and the two shapes it may take: `@Suppress(` and `@file:Suppress(`. */
+        private val SUPPRESS_TOKEN = Regex("""\bSuppress\b""")
+        private val PLAIN_SUPPRESS = Regex("""@(file:)?Suppress\(""")
+
         private val SUPPRESS_ALIAS = Regex("""import\s+kotlin\.Suppress\s+as\s|typealias\s+\w+\s*=\s*(kotlin\.)?Suppress\b""")
 
         /** One warning's name as a plain literal: no concatenation, no constant, no template. */
         private val PLAIN_NAME = Regex("""\s*"[A-Za-z_]+"\s*""")
 
-        fun suppressesVisibility(text: String): Boolean =
-            FORBIDDEN.containsMatchIn(text) || SUPPRESS_ALIAS.containsMatchIn(text) ||
-                SUPPRESS.findAll(text).any { annotation ->
-                    val arguments = argumentsAfter(text, annotation.range.last + 1) ?: return@any true
+        /**
+         * Every rule on the suppressions runs on one text: the code without comments, its backticks gone as the compiler
+         * reads them, its strings kept (review of A1, M1: ``@`Suppress`(X)`` hid its arguments from a rule on the raw
+         * text). A backticked `Suppress` in the code is refused outright.
+         */
+        fun suppressesVisibility(text: String): Boolean {
+            val code = KotlinSource.withoutComments(text)
+            return FORBIDDEN.containsMatchIn(text) || FORBIDDEN.containsMatchIn(code) || SUPPRESS_ALIAS.containsMatchIn(code) ||
+                backtickedSuppress(text) || otherSuppress(code) ||
+                SUPPRESS.findAll(code).any { annotation ->
+                    val arguments = argumentsAfter(code, annotation.range.last + 1) ?: return@any true
                     arguments.split(',').filter { it.isNotBlank() }.any { !PLAIN_NAME.matches(it) || "INVISIBLE" in it }
                 }
+        }
+
+        private val BACKTICKED_SUPPRESS = Regex("""`\s*Suppress\s*`""")
+        private const val BACKTICKED_MARK = "BacktickedSuppressInTheCode"
+
+        /** A backticked `Suppress` in the code, a string template's included, but not in a comment or a string. */
+        private fun backtickedSuppress(text: String): Boolean =
+            BACKTICKED_SUPPRESS.containsMatchIn(text) && BACKTICKED_MARK in KotlinSource.code(text.replace(BACKTICKED_SUPPRESS, BACKTICKED_MARK))
+
+        /** A `Suppress` in [code] that is not the start of `@Suppress(` or `@file:Suppress(`. */
+        private fun otherSuppress(code: String): Boolean = SUPPRESS_TOKEN.findAll(code).any { token ->
+            val start = code.lastIndexOf('@', token.range.first).takeIf { it >= 0 && token.range.first - it <= "@file:".length }
+            start == null || PLAIN_SUPPRESS.matchAt(code, start)?.range?.last != token.range.last + 1
+        }
 
         /** The text between the opening parenthesis before [from] and its closing one, or null if it never closes. */
         private fun argumentsAfter(text: String, from: Int): String? {

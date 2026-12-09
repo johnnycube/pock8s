@@ -19,7 +19,7 @@ import kotlin.test.assertTrue
  * extension (its import names it). The few other uses of those names are listed one by one in [ALLOWED]: the access reviews, whose
  * `SelfSubject*Review` objects ask a question and are never stored, and names that are not the library's (the vault's
  * `delete`, the client and engine factories' `create`, a state flow's `update { … }`). A raw HTTP request around the
- * library is forbidden as well. The domain's `WriteGateArchitectureTest` shows that only the guard makes the tickets
+ * library is the domain's `theGatewaysNameOnlyTheAllowedPackages`: the gateway names no request API. The domain's `WriteGateArchitectureTest` shows that only the guard makes the tickets
  * [KubeWritePort] takes.
  */
 class WritesArchitectureTest {
@@ -308,7 +308,6 @@ class WritesArchitectureTest {
             "update" to "suspend fun a() { client.update(ref, obj) }",
             "collection" to "suspend fun a() { client.deleteCollection(ref) }",
             "create" to "suspend fun a() { holder.get().create(PODS.inNamespace(ns), pod) }",
-            "ktor" to "import io.ktor.client.request.post\nsuspend fun a() { http.post(url) }",
             "imported extension" to "import io.github.johnnycube.kubekmp.client.serverSideApply\nfun a() = Unit",
             "aliased extension" to "import io.github.johnnycube.kubekmp.client.serverSideApply as ssa\nsuspend fun a() { client.ssa(r, o) }",
             "template" to "suspend fun a() = \"gone: \${holder.get().delete(ref, DeleteOptions())}\"",
@@ -531,8 +530,7 @@ class WritesArchitectureTest {
             allowed.any { match.range.first >= it.first && match.range.last <= it.last } ||
                 (name == "update" && LAMBDA_AFTER.matchesAt(code, match.range.last + 1))
         }.map { "$file: ${it.value.trim()}" }
-        val raw = RAW_HTTP.findAll(code).map { "$file: ${it.value}" }
-        (writes + raw).toList()
+        writes.toList()
     }
 
     private companion object {
@@ -584,7 +582,8 @@ class WritesArchitectureTest {
 
         /**
          * The library's writes, members and extensions. Ktor's `post` or `put` are too common as names (a JSON builder's
-         * `put`); a raw request needs Ktor's request package or its client, which [RAW_HTTP] forbids.
+         * `put`); a raw request needs Ktor's request package or its client, which the gateway may not name (the domain's
+         * `theGatewaysNameOnlyTheAllowedPackages`).
          */
         const val NAMES = "create|update|patch|delete|deleteCollection|serverSideApply|exec|execAndCollect|portForward|forwardLocalPort"
 
@@ -600,8 +599,6 @@ class WritesArchitectureTest {
             Regex("""\bvault\.delete\("""),
         )
 
-        val RAW_HTTP = Regex("""\bio\.ktor\.client\.(request|statement|call)\b|\bio\.ktor\.http\.HttpMethod\b|\bHttpClient\b""")
-
         /**
          * The code as [KotlinSource] reads it (no comments, no string contents but the code of templates, no
          * backticks), without function declarations and the imports of other libraries, so a KDoc, a message,
@@ -610,7 +607,7 @@ class WritesArchitectureTest {
          */
         fun code(source: String): String = KotlinSource.code(source)
             .lines()
-            .filterNot { it.trimStart().startsWith("import ") && "io.github.johnnycube.kubekmp" !in it && "io.ktor" !in it }
+            .filterNot { it.trimStart().startsWith("import ") && "io.github.johnnycube.kubekmp" !in it }
             .joinToString("\n")
             .replace(Regex("""\bfun\s+(<[^>]*>\s*)?([\w.]+\.)?($NAMES)\b"""), "fun declared")
     }
