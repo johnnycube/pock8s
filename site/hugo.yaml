@@ -27,6 +27,8 @@ module:
     - { source: static, target: static }
     # Licence texts of what the site ships (THIRD-PARTY.md), served under /licenses/.
     - { source: licenses, target: static/licenses }
+    # The licence of the app itself, one copy: the LICENSE of the repository.
+    - { source: ../LICENSE, target: static/licenses/Apache-2.0.txt }
     - { source: assets/vendor/flexsearch/LICENSE, target: static/licenses/flexsearch-Apache-2.0.txt }
     - { source: data, target: data }
     - { source: i18n, target: i18n }
@@ -73,10 +75,6 @@ menu:
     - { name: Privacy, pageRef: /privacy, weight: 3 }
     - { name: Releases, pageRef: /releases, weight: 4 }
     - { name: Search, weight: 5, params: { type: search } }
-    - name: GitHub
-      weight: 6
-      url: https://github.com/johnnycube/pock8s
-      params: { icon: github }
 
 params:
   # og:image and twitter:image of every page.
@@ -93,6 +91,15 @@ params:
   # follows the system's theme; leave this out to show the light goldens on the light page.
   screenshotTheme: dark
   repoURL: https://github.com/johnnycube/pock8s
+  # The source is private until the owner publishes it. true shows the footer link "Source on GitHub".
+  sourcePublic: false
+  # When the source goes public, set sourcePublic to true. The {{% source-public %}} blocks in the content and the
+  # footer link then return by themselves. The navbar entry is a static menu item that cannot read the param, so it
+  # was removed while the repository is private. Restore it at the end of menu.main:
+  #     - name: GitHub
+  #       weight: 6
+  #       url: https://github.com/johnnycube/pock8s
+  #       params: { icon: github }
 
   navbar:
     # The lockup already spells the name, two-tone; a text title beside it would say it twice.

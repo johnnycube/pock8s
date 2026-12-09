@@ -36,7 +36,7 @@
     <string name="about_licences_meaning">The fonts and open-source libraries inside pock8s, and their licence texts</string>
 
     <string name="licences_title">Licences</string>
-    <string name="licences_intro">pock8s is open source under the Apache License 2.0. These are the fonts and libraries inside pock8s, each with its licence. Tap one to read it. Every text is part of the app; nothing is loaded from the network.</string>
+    <string name="licences_intro">pock8s is licensed under the Apache License 2.0. Its source will be published once the main features are stable. These are the fonts and libraries inside pock8s, each with its licence. Tap one to read it. Every text is part of the app; nothing is loaded from the network.</string>
     <string name="licences_group_app">This app</string>
     <string name="licences_group_fonts">Fonts</string>
     <string name="licences_group_glyphs">Glyph sets in the monospace font</string>

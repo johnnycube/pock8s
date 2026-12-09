@@ -3,7 +3,7 @@ title: Install and verify
 weight: 1
 ---
 
-pock8s is not in the Play Store or on F-Droid. Each release is one signed APK on the project's GitHub Releases page.
+pock8s is not in the Play Store or on F-Droid yet. Each release is one signed APK on the project's GitHub Releases page.
 
 ## Requirements
 

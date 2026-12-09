@@ -19,7 +19,7 @@ version. `docs/RELEASING.md` has the steps for the tag and the release.
 | 0.5 | CRDs with comfort | M6-1, M6-2, M6-3, M6-4 | The descriptor engine in the UI: columns, health, relations and actions, with the generic view as fallback. The packs for Flux, Argo CD, CloudNativePG, cert-manager and Cilium. User descriptors from a file, view-only | |
 | 0.6 | More clusters, more signal | M7-2, M7-3, M7-4, M7-5 | Cross-cluster search. metrics-server top with sparklines. Prometheus charts. Helm releases, read-only | |
 | 0.7 | Keep your setup | M8-4, and what is left of the M0 to M3 rows whose status is "Partly" | Encrypted export and import of the configuration. The open ends of the earlier milestones | |
-| 1.0 | Release | M9-1, M9-2, M9-3 without its Play listing, M9-4 | The accessibility, large font and tablet pass. The startup and list performance budget. The reproducible build and the F-Droid metadata. The complete user and contributor documentation | kube-kmp 1.0 (proposed). The gate below |
+| 1.0 | Release | M9-1, M9-2, M9-3 without its Play listing, M9-4, M9-8 | The accessibility, large font and tablet pass. The startup and list performance budget. The reproducible build. The complete user and contributor documentation | kube-kmp 1.0 (proposed). The gate below |
 
 Which Kubernetes versions the app can talk to follows the library: see `../kube-kmp/docs/COMPATIBILITY.md`.
 
@@ -76,6 +76,17 @@ tunnels and proxies, drain, debug containers, cp and attach, native Helm rollbac
 descriptors loaded from a ConfigMap, session recording, custom dashboards, fully merged multi-cluster lists, a push
 relay and any sync backend.
 
+## After the repositories go public
+
+Decided by the owner on 9 December 2026. The repositories stay private for now. They go public once the major
+functionality is stable; that change needs the owner's explicit approval at the time. Until then the apps say that
+they are licensed under the Apache License 2.0 and that the source will be published once the main features are stable,
+and never that they are open source.
+
+| Backlog row | What |
+| --- | --- |
+| M9-7 | F-Droid metadata and onboarding. Not part of 1.0; it waits for the repositories to go public |
+
 ## Distribution and signing
 
 Decided by the owner on 7 December 2026.
@@ -83,10 +94,10 @@ Decided by the owner on 7 December 2026.
 | Channel | When | Signed with |
 | --- | --- | --- |
 | GitHub Releases, followed by Obtainium | Today | The owner's release key (`docs/RELEASING.md`) |
-| F-Droid | With 1.0 (M9-3) | The same release key. The build is reproducible, so F-Droid can build the app from source and ship the APK that carries the owner's signature |
+| F-Droid | After the repositories go public (M9-7). Not part of 1.0 | The same release key. The build is reproducible, so F-Droid can build the app from source and ship the APK that carries the owner's signature |
 | Google Play | Not part of 1.0. It can follow later | A key of its own: Play App Signing with an app signing key that Google generates, and a separate upload key |
 
-GitHub Releases with Obtainium and F-Droid are the first-class channels. Both carry the owner's signature.
+GitHub Releases with Obtainium are the first-class channel today, and F-Droid joins it once the repositories are public. Both carry the owner's signature.
 
 Google Play is not part of 1.0. If it follows, it gets its own signing key; the release key is never handed to
 Google, and the upload key is used for uploads to Play and for nothing else. The package name is the same as on the
@@ -94,7 +105,7 @@ other channels, without a suffix. So there are no updates across Play and the ot
 
 What follows once there is a Play listing:
 
-- An install from Play and an install from GitHub, Obtainium or F-Droid cannot update each other. Android refuses an
+- An install from Play and an install from GitHub, Obtainium or F-Droid (once it exists) cannot update each other. Android refuses an
   update that is signed with another certificate.
 - Switching the channel means uninstalling the app, and that deletes the vault and every imported cluster. Export
   first (M8-4), install from the other channel, import. Credentials are in the export only if the user chooses so,
@@ -106,7 +117,7 @@ What follows once there is a Play listing:
   same key. With a Play listing they name both certificates and which channel uses which, and so does
   `docs/RELEASING.md`.
 - Play takes an app bundle, and Google builds and signs the APKs from it. The check of M9-3, two independent builds
-  giving identical APKs, is about the APK on GitHub and F-Droid.
+  giving identical APKs, is about the APK on GitHub and, later, on F-Droid.
 
 Android developer verification: the owner registers both package names, pock8s's and poctos's, before 1 March 2027.
 

@@ -92,13 +92,16 @@ Both are part of the accessibility, large font and tablet pass that is planned f
   and the caption say what they show.
 - On a phone with the text size doubled, some pages of the guide scroll sideways: parts of them, such as the link
   to the next page, are wider than the screen. The home page does not.
+{{% source-public %}}
 - The GitHub icon in the bar on top opens a new tab and shows no arrow. A screen reader is told.
+{{% /source-public %}}
 
 ## Report a problem
 
-Open an issue in the project's repository:
-[github.com/johnnycube/pock8s/issues](https://github.com/johnnycube/pock8s/issues). Say what you tried, what
-happened, and which device, Android version and assistive technology you use.
+Use the contact on the [imprint page](https://johanneskueber.com/imprint/). Say what you tried, what happened, and
+which device, Android version and assistive technology you use.
 
-While the repository is private, its issues are closed to the public. Until then, use the contact on the
-[imprint page](https://johanneskueber.com/imprint/).
+{{% source-public %}}
+You can also open an issue in the project's repository:
+[github.com/johnnycube/pock8s/issues](https://github.com/johnnycube/pock8s/issues).
+{{% /source-public %}}

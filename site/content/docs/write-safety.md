@@ -8,7 +8,8 @@ Every cluster you add is read-only in pock8s until you open a write window for i
 the setting for exec and port-forward, and the action log.
 
 The [standard actions](../actions/) and the [terminal](../terminal/) change a cluster and need the window; the
-YAML editor comes next ([roadmap](../roadmap/)).
+YAML editor comes next ([roadmap](../roadmap/)). For more safety than the window, register a cluster twice, once
+with a read-only identity: see [Read-only and admin registrations](../registrations/).
 
 ## Read-only until you open a window
 

@@ -44,7 +44,7 @@ ALLOW=(
 
 # Hugo skips a mount whose source is missing without a word, so check the sources from outside site/ and the licence
 # texts first.
-for source in licenses/hextra-MIT.txt licenses/tailwindcss-MIT.txt licenses/heroicons-MIT.txt assets/vendor/flexsearch/LICENSE \
+for source in ../LICENSE licenses/hextra-MIT.txt licenses/tailwindcss-MIT.txt licenses/heroicons-MIT.txt assets/vendor/flexsearch/LICENSE \
   ../docs/releases ../branding/pock8s-mark.svg ../branding/png/favicon.ico ../branding/png/apple-touch-icon.png \
   ../branding/png/social-preview.png ../feature-resources/screenshots ../feature-detail/screenshots \
   ../feature-logs/screenshots ../feature-palette/screenshots ../feature-shell/screenshots ../feature-clusters/screenshots \

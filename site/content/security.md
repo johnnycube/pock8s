@@ -92,9 +92,15 @@ providers you configure. Release builds strip the app's log calls. See [Privacy]
 
 ## Report a vulnerability
 
-Please report vulnerabilities privately through GitHub's private vulnerability reporting: open the repository's
+Please report vulnerabilities privately, through the contact on the
+[imprint page](https://johanneskueber.com/imprint/). The repository is private for now, so GitHub's private
+vulnerability reporting is not open to you. Say in the first message that it is a security report and keep the
+details to the reply.
+{{% source-public %}}
+Once the source is public, you can also use GitHub's private vulnerability reporting: open the repository's
 **Security** tab and choose **Report a vulnerability**
 ([github.com/johnnycube/pock8s/security/advisories/new](https://github.com/johnnycube/pock8s/security/advisories/new)).
+{{% /source-public %}}
 
 Do not open a public issue, pull request or discussion for a vulnerability.
 
@@ -105,12 +111,12 @@ A useful report contains:
   another app on the device, or physical access to an unlocked or locked device,
 - the impact, and steps or a test that reproduce it.
 
-You will get an acknowledgement within seven days. Fixes are developed in a private fork of the advisory and
-published together with the advisory once a fixed release is available. Reporters are credited unless they prefer
+You will get an acknowledgement within seven days. Fixes are developed in private
+and published once a fixed release is available. Reporters are credited unless they prefer
 otherwise.
 
-Problems in the Kubernetes client library belong to [kube-kmp](https://github.com/johnnycube/kube-kmp) and its own
-security policy. If you are unsure where a problem lives, report it to pock8s.
+Problems in the Kubernetes client library, kube-kmp, belong to its own security policy{{% source-public %}}
+([kube-kmp](https://github.com/johnnycube/kube-kmp)){{% /source-public %}}. If you are unsure where a problem lives, report it to pock8s.
 
 ### Supported versions
 

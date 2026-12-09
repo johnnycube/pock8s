@@ -17,12 +17,15 @@ planned before 1.0. The versions are an order, not dates, and nothing on this pa
 | 0.5 | **Better views for common CRDs.** Every CRD already gets a generic view. Descriptors, small files that describe a kind, add tailored columns, health, relations and actions for Flux, Argo CD, CloudNativePG, cert-manager and Cilium. You can load your own descriptors from a file; those only change what is shown and run no actions |
 | 0.6 | **More clusters, more signal.** Search across clusters, CPU and memory from metrics-server, Prometheus charts, Helm releases to read |
 | 0.7 | **Keep your setup.** Encrypted export and import of your clusters and settings |
-| 1.0 | **Release.** A full accessibility and tablet pass, a performance budget, a reproducible build, F-Droid, and a guide that covers every feature |
+| 1.0 | **Release.** A full accessibility and tablet pass, a performance budget, a reproducible build, and a guide that covers every feature |
 
 1.0 is released only after independent security, usability and architecture reviews.
 
-Which Kubernetes versions pock8s can talk to follows its client library, kube-kmp: see the library's
-[compatibility matrix](https://github.com/johnnycube/kube-kmp/blob/main/docs/COMPATIBILITY.md).
+Which Kubernetes versions pock8s can talk to follows its client library, kube-kmp. The library aims at the four
+newest Kubernetes minors, 1.34 to 1.37 as of 9 December 2026, and counts a minor as tested only where a live run
+against a cluster of that minor is recorded; as of that date no run is recorded, so all four are "expected", not
+"tested". Older minors work on a best-effort basis down to the features the library needs; nothing is promised for
+them.
 
 ## Not planned before 1.0
 
@@ -34,6 +37,7 @@ These come after 1.0:
 - A widget for the phone's home screen.
 - Snapshots of a cluster for reading offline.
 - Google Play. See "Where to get it".
+- F-Droid, once the repository is public.
 
 Not planned: apps for iOS, desktop and web, SSH tunnels and proxies, drain, debug containers, `cp` and attach, a
 native Helm rollback, an account, a sync service and a push relay.
@@ -41,7 +45,7 @@ native Helm rollback, an account, a sync service and a push relay.
 ## Where to get it
 
 Today each release is one signed APK on GitHub Releases, which [Obtainium](../install/#obtainium) can follow.
-F-Droid is planned for 1.0. Both carry the same signature, the project's own.
+F-Droid follows once the repository is public, which the owner decides when the main features are stable. Both carry the same signature, the project's own.
 
 Google Play is not part of 1.0; it can follow later. A Google Play version would be signed with a different key: the
 project's release key is not handed to Google. Android does not let an app signed with one key update an app signed
@@ -50,9 +54,3 @@ one to the other would mean uninstalling pock8s, which deletes its vault and you
 0.7 carries your clusters and settings across. Credentials are in the export only if you choose so, and client
 certificate keys held by the Keystore cannot be exported: you import those certificates again.
 
-The plan in full is the repository's
-[roadmap](https://github.com/johnnycube/pock8s/blob/main/docs/ROADMAP.md).
-
-{{< callout type="info" >}}
-While the repositories are private, the links to GitHub on this page need a GitHub account that can read them.
-{{< /callout >}}

@@ -53,7 +53,7 @@ What it does not do yet:
 - No cloud logins (EKS, GKE, AKS) and no kubeconfig exec plugins; such users are imported as unsupported. The
   exception is kubelogin's `oidc-login`, whose OIDC login pock8s does itself.
 - No iOS, desktop or web app yet; the shared modules compile for iOS, but there is no app for it.
-- No Play Store or F-Droid listing. The APK is attached to each GitHub Release.
+- No Play Store or F-Droid listing. The APK is attached to each GitHub Release. F-Droid follows once the repository is public.
 
 The road to 1.0, version by version, is in [docs/ROADMAP.md](docs/ROADMAP.md); `docs/spec.md` and the maintainer's task list
 hold the design and the tasks.
@@ -71,7 +71,7 @@ each release has exactly one APK. While the repository is private, Obtainium nee
 
 ## Build
 
-Check out this repository and [kube-kmp](https://github.com/johnnycube/kube-kmp), the Kubernetes client library,
+For people with access to the repositories, which stay private until the source is published: check out this repository and [kube-kmp](https://github.com/johnnycube/kube-kmp), the Kubernetes client library,
 side by side; the app builds the library from `../kube-kmp`. With JDK 27 and the Android SDK:
 
 ```
@@ -89,3 +89,4 @@ Report vulnerabilities privately, see [SECURITY.md](SECURITY.md).
 ## License
 
 Copyright 2026 Johannes Küber. Apache License 2.0, see [LICENSE](LICENSE) and [NOTICE](NOTICE).
+The source will be published once the main features are stable.

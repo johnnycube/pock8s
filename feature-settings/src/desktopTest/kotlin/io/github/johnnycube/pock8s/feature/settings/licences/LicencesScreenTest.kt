@@ -63,7 +63,7 @@ class LicencesScreenTest {
     @Test
     fun theIntroNamesTheLicenceAndSaysThatNothingComesFromTheNetwork() {
         ScreenshotMatrix.render(compact, content = { LicencesScreen(sampleList(), onIntent = {}) }) {
-            onNode(hasText("pock8s is open source under the Apache License 2.0.", substring = true)).assertIsDisplayed()
+            onNode(hasText("pock8s is licensed under the Apache License 2.0.", substring = true)).assertIsDisplayed()
             onNode(hasText("nothing is loaded from the network", substring = true)).assertIsDisplayed()
         }
     }

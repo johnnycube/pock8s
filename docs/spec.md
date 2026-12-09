@@ -4,7 +4,7 @@ Dec 4, 2026
 
 ## Summary and decision log
 
-The app is an open source Kubernetes admin client for Android first, built with Kotlin Multiplatform and Compose Multiplatform, on top of a standalone pure Kotlin Kubernetes client library. It targets experienced admins and homelab users who want k9s speed on a touch device.
+The app is a Kubernetes admin client for Android first, built with Kotlin Multiplatform and Compose Multiplatform, on top of a standalone pure Kotlin Kubernetes client library. It targets experienced admins and homelab users who want k9s speed on a touch device.
 
 | Topic | Decision |
 | --- | --- |
@@ -23,7 +23,7 @@ The app is an open source Kubernetes admin client for Android first, built with 
 | RBAC in the UI | Forbidden resource kinds are hidden behind a permanent, visible counter row that reveals them in one tap. Forbidden actions stay visible, disabled, with the missing verb. |
 | Backup | Passphrase-encrypted export file. No sync backend. |
 | Local data | Configs, favourites, history, descriptors and discovery cache in SQLDelight. Resource snapshots only as opt-in per cluster, encrypted, never with Secret contents; they come after 1.0. |
-| License and distribution | Apache 2.0 for app and library. Decided on 7 December 2026: GitHub Releases with Obtainium and F-Droid are the first-class channels, and both carry the owner's signature, F-Droid through reproducible builds. Google Play is not part of 1.0. It can follow later with its own signing key (Play App Signing with an app signing key that Google generates, plus a separate upload key) and the same package name, so there are no updates across Play and the other channels. See `docs/ROADMAP.md`, "Distribution and signing". |
+| License and distribution | Apache 2.0 for app and library. The source will be published once the main features are stable; the repositories stay private until then and going public needs the owner's explicit approval. Decided on 7 December 2026: GitHub Releases with Obtainium is the first-class channel, and F-Droid, through reproducible builds, follows once the repositories are public (moved out of 1.0); both carry the owner's signature. Google Play is not part of 1.0. It can follow later with its own signing key (Play App Signing with an app signing key that Google generates, plus a separate upload key) and the same package name, so there are no updates across Play and the other channels. See `docs/ROADMAP.md`, "Distribution and signing". |
 | Team | One maintainer. Backlog is cut into small tasks with acceptance tests. |
 | Process | Spec review first, repository scaffold after approval. |
 | Road to 1.0 | Decided by the owner on 7 December 2026 and written down in `docs/ROADMAP.md`: versions 0.2 to 0.7, then 1.0. Cloud logins, alerts, the widget and snapshots moved behind 1.0. Every implementation step gets an independent review; there is no `v1.0.0` before a security, a UX/UI and an architecture review are in and the owner has decided on them. |
@@ -604,7 +604,7 @@ A lost or borrowed phone must not give access to any cluster, and nothing about 
 | Data at rest | The database holds no credentials and no resource data. Opt-in snapshots are sealed per row with a vault key and never contain Secret contents |
 | Background access | The vault key cannot be used without the user. Alerts need a separate credential that the user provides on purpose, ideally a read-only service account |
 | Privacy | No analytics, no crash upload. Crash logs stay local and can be shared by hand. Release builds log no headers or bodies |
-| Supply chain | Gradle dependency verification, pinned versions, automated update PRs, SBOM, signed and reproducible release builds for F-Droid |
+| Supply chain | Gradle dependency verification, pinned versions, automated update PRs, SBOM, signed and reproducible release builds (for F-Droid later) |
 
 The app treats RBAC pre-checks as a UX feature only. The API server stays the single authority.
 
@@ -813,7 +813,7 @@ The backlog has ten milestones, and each task is sized for one working session w
 7. **M6 Descriptors.** Engine, five built-in packs, user import.
 8. **M7 Multi cluster and observability.** Home, cross-cluster search, metrics, Prometheus, Helm.
 9. **M8 Cloud logins and background.** EKS, GKE, AKS, alerts, widget, backup, snapshots. Only the backup (M8-4) is part of 1.0, in version 0.7. The cloud logins, the alerts, the widget and the snapshots (M8-1, M8-2, M8-3, M8-5) come after 1.0 by the owner's decision.
-10. **M9 Release.** Accessibility, performance, store and F-Droid release, documentation. This is version 1.0, with the gate of `docs/ROADMAP.md`. Google Play, the store of M9-3, is not part of 1.0 (decided on 7 December 2026); F-Droid and GitHub Releases are.
+10. **M9 Release.** Accessibility, performance, reproducible build, documentation. This is version 1.0, with the gate of `docs/ROADMAP.md`. Google Play, the store of M9-3, is not part of 1.0 (decided on 7 December 2026), and neither is F-Droid (M9-7), which follows once the repositories are public; GitHub Releases are.
 
 ### Tasks
 
@@ -872,7 +872,7 @@ The backlog has ten milestones, and each task is sized for one working session w
 | M8-5 | Opt-in snapshots | Secret contents never written, verified by database inspection test |
 | M9-1 | Accessibility, large font and tablet pass | TalkBack walk-through of the core flows on a phone and on a tablet, plus split screen and rotation checks |
 | M9-2 | Startup and list performance budget | Cold start under 1.5 seconds on a mid-range device, 5,000 row list at 60 fps |
-| M9-3 | Reproducible build, F-Droid metadata, Play listing | Two independent builds give identical APKs |
+| M9-3 | Reproducible build, Play listing | Two independent builds give identical APKs |
 | M9-4 | User and contributor documentation | Descriptor authoring guide with tested examples |
 
 ## Open questions
