@@ -162,8 +162,14 @@
     <string name="std_button_labels">Change labels</string>
     <string name="std_button_annotations">Change annotations</string>
     <string name="std_button_delete">Delete %1$s</string>
-    <string name="std_does_scale">Runs %2$d replicas instead of %1$d.</string>
-    <string name="std_does_scale_unknown">Runs %1$d replicas.</string>
+    <plurals name="std_does_scale">
+        <item quantity="one">Runs %2$d replica instead of %1$d.</item>
+        <item quantity="other">Runs %2$d replicas instead of %1$d.</item>
+    </plurals>
+    <plurals name="std_does_scale_unknown">
+        <item quantity="one">Runs %1$d replica.</item>
+        <item quantity="other">Runs %1$d replicas.</item>
+    </plurals>
     <string name="std_does_restart">Replaces every pod, a few at a time, as the rollout strategy says.</string>
     <string name="std_does_pause">Changes to the pod template wait until the rollout is resumed.</string>
     <string name="std_does_resume_rollout">Rolls out the current pod template.</string>

@@ -34,11 +34,11 @@ your cluster admin (see [Asking for a permission](../browse/#asking-for-a-permis
 How much a forward asks depends on the cluster ([Write window](../write-safety/)):
 
 - On a production cluster a forward always needs an open write window, and pock8s asks you to type the pod's port
-  before it starts. Neither the setting **Exec and port-forward count as writes** nor setting the cluster to write
-  without a window changes this on production.
-- On any other cluster behind a write window, the forward needs an open window and a confirmation.
-- On a Lab or Development cluster that you set to write without a window, or where exec and port-forward do not count
-  as writes, the forward starts when you tap **Start forward**.
+  before it starts. The setting **Exec and port-forward count as writes** does not change this on production.
+- On any other cluster behind a write window, which today is every cluster (no setting changes that yet), the
+  forward needs an open window and a confirmation.
+- On a Lab, Development or Staging cluster where exec and port-forward do not count as writes (in the cluster's
+  settings), the forward starts when you tap **Start forward**.
 
 Every forward you start is recorded in the [action log](../write-safety/#the-action-log): when, on which cluster,
 which pod and port, and whether it started. The traffic through it is never recorded.

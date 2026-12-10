@@ -10,9 +10,10 @@
 A Kubernetes admin app for people who love k9s and want the same speed on a phone.
 Android first, then iOS, desktop and web. Kotlin Multiplatform, Compose Multiplatform.
 
-## Status: 0.1.5, a read-only browser
+## Status: 0.2.0
 
-0.1.5 is the sixth release. It reads clusters and their logs; it never changes them. What changed is in `docs/releases/`.
+0.2.0 is the seventh release and the first that changes a cluster: standard actions, a shell in a container and
+port-forward, each behind a write window. What changed is in `docs/releases/`.
 
 What it does:
 
@@ -41,14 +42,25 @@ What it does:
   the missing permission and a check to copy for your admin, and My Access, what you may do in a namespace.
 - **Logs** of a container, a pod or a whole workload, merged across its pods and followed live, with previous
   container logs, a filter and a JSON view of single lines.
-- **Settings:** the theme (follow the system, dark, light or true black) and the lock time.
+- **Write window:** every cluster is read-only until you open a 10-minute write window for it with your fingerprint
+  or screen lock. Every write is confirmed, checked once more right before it leaves, and recorded in an action log
+  on the phone, which you can export as CSV. A write whose answer never came back is shown as an unknown outcome,
+  without a retry.
+- **Standard actions:** scale, restart, pause, resume and undo a rollout, cordon and uncordon a node, suspend,
+  resume and run a CronJob now, edit labels and annotations, and delete, each disabled with the missing permission
+  when your role may not run it.
+- **Terminal and port-forward:** a shell in a container with a key row for Esc, Tab, Ctrl, Alt and the arrows, and
+  port-forward from a pod or a service to `127.0.0.1` on the phone, kept running behind a notification until you
+  stop it, pock8s locks or 30 minutes pass. Both count as writes.
+- **Settings:** the theme (follow the system, dark, light or true black), the lock time, the action log and the
+  licences of everything in the app.
 - **Secure by default:** no account, no analytics, no crash upload, no user-installed CAs, screenshots and screen
   recording blocked. Plain `http://` only for a homelab cluster you opt in at import, never for production and never
   with credentials.
 
 What it does not do yet:
 
-- No writes of any kind: no edit, apply, scale, restart or delete.
+- No YAML editing or apply, no drain, and no write verbs in the command palette.
 - No attach.
 - No cloud logins (EKS, GKE, AKS) and no kubeconfig exec plugins; such users are imported as unsupported. The
   exception is kubelogin's `oidc-login`, whose OIDC login pock8s does itself.

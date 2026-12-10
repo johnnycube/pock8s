@@ -161,6 +161,7 @@ import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
 const val ACTION_STEP_TAG = "action-step"
@@ -487,8 +488,9 @@ private fun dryRunState(dryRun: DryRun): DryRunState = when (dryRun) {
 private fun consequence(action: StandardAction, facts: ActionFacts): String = when (action) {
     StandardAction.SCALE -> {
         val after = facts.replicasAfter ?: 0
-        facts.replicasBefore?.let { stringResource(Res.string.std_does_scale, it, after) }
-            ?: stringResource(Res.string.std_does_scale_unknown, after)
+        // The plural follows the count the scale goes to: "Runs 1 replica instead of 2."
+        facts.replicasBefore?.let { pluralStringResource(Res.plurals.std_does_scale, after, it, after) }
+            ?: pluralStringResource(Res.plurals.std_does_scale_unknown, after, after)
     }
     StandardAction.RESTART -> stringResource(Res.string.std_does_restart)
     StandardAction.PAUSE_ROLLOUT -> stringResource(Res.string.std_does_pause)

@@ -1,13 +1,14 @@
 ---
 title: pock8s
-description: A Kubernetes admin app for Android with k9s-style navigation, OIDC login, every CRD and a strict security model. Read-only for now.
+description: A Kubernetes admin app for Android with k9s-style navigation, OIDC login, every CRD and a strict security model. Every cluster is read-only until you open a write window.
 
 # The home page is laid out by layouts/home.html from these values. Strings are inline Markdown; {version} becomes
 # params.version of hugo.yaml. Describe only what is built.
 
 statement: pock8s is a Kubernetes admin app for Android with k9s-style navigation.
 lead: >-
-  Version {version} is a read-only browser. It reads clusters and their logs and never changes them.
+  Version {version} reads clusters and their logs, and changes them only inside a write window you open: standard
+  actions, a shell in a container and port-forward.
 
 hero:
   shot: feature-resources/list-pods/compact
@@ -73,11 +74,18 @@ rows:
       Of one container, of all containers of a pod, or of all pods of a workload, merged and followed live.
     link: docs/logs/
     linkText: Logs
-  - state: notyet
+  - state: works
     name: Writes
-    text: No edit, apply, scale, restart or delete. Write actions are listed but disabled.
+    text: >-
+      Scale, restart, roll back, cordon, suspend, relabel and delete, each confirmed, inside a 10-minute write window
+      you open with your fingerprint or screen lock, and recorded in an action log on the phone.
+    link: docs/actions/
+    linkText: Standard actions
+  - state: notyet
+    name: YAML editing
+    text: No YAML edit or apply and no drain yet.
     link: docs/roadmap/
-    linkText: Planned for 0.3
+    linkText: Roadmap
   - state: works
     name: Terminal and port-forward
     text: >-
@@ -149,8 +157,8 @@ security:
   - term: Production
     text: >-
       A production cluster always verifies TLS. Every cluster is read-only until you open a 10-minute write window
-      with your fingerprint or device credential; it closes when the app goes to the background. Version {version} has no write
-      actions yet, so it changes no cluster.
+      with your fingerprint or device credential; it closes when the app goes to the background. Every write is
+      confirmed, checked again right before it leaves, and recorded in an action log on the phone.
   - term: On the screen
     text: >-
       Every window sets `FLAG_SECURE`: screenshots, screen recording and the preview in the recent apps are blocked.

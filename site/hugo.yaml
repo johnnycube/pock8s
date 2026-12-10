@@ -85,7 +85,7 @@ params:
   # The imprint page, one for the websites of pock8s and poctos. The footer links to it.
   imprintURL: "https://johanneskueber.com/imprint/"
 
-  version: "0.1.5"
+  version: "0.2.0"
 
   # The home page shows the app's dark goldens on the light page too, one look for all pictures. Since 0.1.4 the app
   # follows the system's theme; leave this out to show the light goldens on the light page.

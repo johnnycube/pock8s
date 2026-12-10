@@ -3,7 +3,8 @@ title: Roadmap
 weight: 13
 ---
 
-pock8s {{< version >}} is a read-only browser. This page says what comes next, in which order, and what is not
+pock8s {{< version >}} browses every kind and, inside a write window, runs the standard actions, a shell and
+port-forward. This page says what comes next, in which order, and what is not
 planned before 1.0. The versions are an order, not dates, and nothing on this page is in the app until the
 [release notes](/releases/) say so.
 
@@ -11,9 +12,9 @@ planned before 1.0. The versions are an order, not dates, and nothing on this pa
 
 | Version | What it adds |
 | --- | --- |
-| 0.2 | **Finish the browser.** What your RBAC allows, shown everywhere: kinds you cannot list behind a visible counter row, actions you may not run disabled with the missing permission, and a view of your own access. An overview of all clusters with their health and warnings. Field descriptions in the detail. OIDC login through an app link, as an option per cluster; the loopback redirect stays the default. A lock timeout you choose: immediately, 30 seconds, 60 seconds or 5 minutes. 0.1.5 already has all of this |
-| 0.3 | **Write safely.** Production clusters stay read-only until you open a time-limited write window with your fingerprint or device credential. Edit YAML with a dry run on the server, a diff and a conflict view before anything is applied. The standard actions: scale, restart, undo, pause and resume, cordon and uncordon, delete, trigger a CronJob |
-| 0.4 | **Into the pod.** A terminal in a container with an extra key row, and port-forward that keeps running behind a notification |
+| 0.2 | **Finish the browser.** What your RBAC allows, shown everywhere: kinds you cannot list behind a visible counter row, actions you may not run disabled with the missing permission, and a view of your own access. An overview of all clusters with their health and warnings. Field descriptions in the detail. OIDC login through an app link, as an option per cluster; the loopback redirect stays the default. A lock timeout you choose: immediately, 30 seconds, 60 seconds or 5 minutes. 0.2.0 has all of this |
+| 0.3 | **Write safely.** Production clusters stay read-only until you open a time-limited write window with your fingerprint or device credential. Edit YAML with a dry run on the server, a diff and a conflict view before anything is applied. The standard actions: scale, restart, undo, pause and resume, cordon and uncordon, delete, trigger a CronJob. 0.2.0 already has the write window and the standard actions; the YAML editor is still to come |
+| 0.4 | **Into the pod.** A terminal in a container with an extra key row, and port-forward that keeps running behind a notification. 0.2.0 already has both |
 | 0.5 | **Better views for common CRDs.** Every CRD already gets a generic view. Descriptors, small files that describe a kind, add tailored columns, health, relations and actions for Flux, Argo CD, CloudNativePG, cert-manager and Cilium. You can load your own descriptors from a file; those only change what is shown and run no actions |
 | 0.6 | **More clusters, more signal.** Search across clusters, CPU and memory from metrics-server, Prometheus charts, Helm releases to read |
 | 0.7 | **Keep your setup.** Encrypted export and import of your clusters and settings |

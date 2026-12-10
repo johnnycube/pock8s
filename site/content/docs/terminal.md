@@ -24,12 +24,10 @@ as a distroless one, has no shell to open, and pock8s says so.
 
 How much a shell asks depends on the cluster ([Write window](../write-safety/)):
 
-- On a cluster behind a write window, which is every cluster you add until you change it, the shell needs an open
-  window. pock8s offers to open it, and then asks you to type the container's name, such as `api`, as for the riskiest
-  changes. The container's name is shorter to type than the pod's, which Kubernetes often makes up
+- On a cluster behind a write window, which today is every cluster (no setting changes that yet), the shell needs an
+  open window. pock8s offers to open it, and then asks you to type the container's name, such as `api`, as for the
+  riskiest changes. The container's name is shorter to type than the pod's, which Kubernetes often makes up
   (`api-7d9c8f6b5-x2kqz`); the confirmation still names the pod.
-- On a Lab or Development cluster that you set to write without a window, the shell opens when you tap **Shell**.
-  A production cluster set that way still needs an open window for a shell.
 - On a Lab, Development or Staging cluster where exec does not count as a write (in the cluster's settings), the
   shell opens when you tap **Shell**. On a production cluster that setting changes nothing: a shell always needs the
   window and the container's name.

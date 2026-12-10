@@ -50,12 +50,11 @@ Each cluster has an environment: Production, Staging, Development or Lab. A prod
 constant colour band, always verifies TLS, and moving a cluster to a less protected environment asks for your
 fingerprint or device PIN. A name pock8s does not recognise is suggested as Production.
 
-pock8s {{< version >}} has no write actions yet, for any cluster: they are listed but disabled. What they will pass
-is in place. Every cluster starts behind a write window and is treated like a production cluster: it stays
-read-only, marked with a lock, until you open a window for it with your fingerprint or device credential. The window
-lasts 10 minutes, lives only in memory, and closes when pock8s locks or has been in the background for about a
-second. Every write, the command palette included, will go through one gate that checks the window
-again right before it sends, and through a local, append-only action log you can export. See
+Every cluster starts behind a write window and is treated like a production cluster: it stays read-only, marked
+with a lock, until you open a window for it with your fingerprint or device credential. The window lasts 10
+minutes, lives only in memory, and closes when pock8s locks or has been in the background for about a second. Every
+write, shell and port-forward goes through one gate that checks the window and your confirmation again right before
+it sends, and into a local, append-only action log you can export. The command palette runs no writes yet. See
 [Write window and action log](/docs/write-safety/).
 
 ## On the screen
