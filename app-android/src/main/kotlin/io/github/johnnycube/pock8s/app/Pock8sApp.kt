@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
@@ -18,9 +19,12 @@ import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.johnnycube.pock8s.app.clipboard.ProvideClipboard
 import io.github.johnnycube.pock8s.app.lock.LockGate
+import io.github.johnnycube.pock8s.app.navigation.KeepRoutes
+import io.github.johnnycube.pock8s.app.navigation.RouteScope
+import io.github.johnnycube.pock8s.app.navigation.RouteViewModels
+import io.github.johnnycube.pock8s.app.navigation.rememberRouteViewModels
 import io.github.johnnycube.pock8s.app.platform.ProvideKeyboardPrivacy
 import io.github.johnnycube.pock8s.data.vault.KeySecurityLevel
-import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.feature.access.AccessArgs
 import io.github.johnnycube.pock8s.feature.access.AccessRoute
@@ -103,6 +107,8 @@ fun Pock8sApp(graph: AppGraph, onWindowColors: (Pock8sColors) -> Unit = {}) {
                     val state by lock.state.collectAsStateWithLifecycle()
                     val keyLevel by graph.credentialVault.securityLevel.collectAsStateWithLifecycle()
                     val scope = rememberCoroutineScope()
+                    // Outside the lock, so a state saved while the app is locked still holds every route's.
+                    val routes = rememberRouteViewModels()
                     // The canvas and the content colour every screen expects at the root (`Themed` in ui-testing does the same).
                     // Test tags double as resource ids so the instrumented tests can tell the lock screen from the shell.
                     Surface(
@@ -122,7 +128,7 @@ fun Pock8sApp(graph: AppGraph, onWindowColors: (Pock8sColors) -> Unit = {}) {
                                 }
                             },
                         ) {
-                            Box(Modifier.fillMaxSize().testTag(APP_CONTENT_TAG)) { Unlocked(graph) }
+                            Box(Modifier.fillMaxSize().testTag(APP_CONTENT_TAG)) { Unlocked(graph, routes) }
                         }
                     }
                 }
@@ -132,22 +138,25 @@ fun Pock8sApp(graph: AppGraph, onWindowColors: (Pock8sColors) -> Unit = {}) {
 }
 
 @Composable
-private fun Unlocked(graph: AppGraph) {
+private fun Unlocked(graph: AppGraph, routes: RouteViewModels) {
     val shell = viewModel { ShellViewModel(createSavedStateHandle(), graph.shellUseCases) }
     val palette = viewModel { PaletteViewModel(createSavedStateHandle(), graph.paletteUseCases, shell.navigator) }
     val state by shell.state.collectAsStateWithLifecycle()
     BackHandler(enabled = state.consumesBack) { shell.back() }
+    KeepRoutes(routes, state.stack.kept.mapTo(HashSet()) { it.toString() })
     ShellScreen(
         state = state,
         onIntent = shell::onIntent,
         palette = { state.palette?.let { PaletteHost(palette, it, shell::onIntent) } },
-        routeContent = { route -> RouteContent(route, graph, shell, state) },
+        routeContent = { route -> RouteContent(route, graph, shell, state, routes) },
     )
 }
 
 /**
- * The browse screens behind the shell's routes. Each route gets its own ViewModel, keyed by the route, so two lists of
- * different kinds on the stack keep their own state, and Back returns to a list as it was left.
+ * The browse screens behind the shell's routes. Each route gets its own ViewModels in its own store ([RouteScope]), so
+ * two lists of different kinds on the stack keep their own state, Back returns to a list as it was left, and a route
+ * that left the stack for good takes its ViewModels with it: opened again, an edit starts from the object, not from a
+ * discarded draft (M4-1 A5). The screens of which there is one keep the activity's store ([ownsViewModels]).
  *
  * Tablets show a detail beside its list in one of two ways, never both: when the list is the top route, its own pane
  * follows the selected row (the info zone selects); when a detail was drilled onto the stack above the list, the shell
@@ -158,7 +167,26 @@ private fun Unlocked(graph: AppGraph) {
  * route, one ViewModel per cluster.
  */
 @Composable
-private fun RouteContent(route: Route, graph: AppGraph, shell: ShellViewModel, state: ShellState) {
+private fun RouteContent(route: Route, graph: AppGraph, shell: ShellViewModel, state: ShellState, routes: RouteViewModels) {
+    if (route.ownsViewModels) {
+        RouteScope(routes, route.toString()) { RouteScreen(route, graph, shell, state, routes) }
+    } else {
+        RouteScreen(route, graph, shell, state, routes)
+    }
+}
+
+/**
+ * Whether a route's ViewModels live and go with it. Home, the app's settings, its licences, the cluster list and the
+ * forwards' tray are one of a kind; the add flow's survives a step out to the trust or login screen and back.
+ */
+private val Route.ownsViewModels: Boolean
+    get() = when (this) {
+        Route.Home, Route.Settings, Route.Licences, Route.Clusters, Route.Activity, Route.ImportCluster -> false
+        else -> true
+    }
+
+@Composable
+private fun RouteScreen(route: Route, graph: AppGraph, shell: ShellViewModel, state: ShellState, routes: RouteViewModels) {
     val label = state.clusters.firstOrNull { it.badge.id == (route as? ClusterRoute)?.cluster }?.badge?.code
     when (route) {
         is Route.ResourceList -> {
@@ -169,7 +197,7 @@ private fun RouteContent(route: Route, graph: AppGraph, shell: ShellViewModel, s
             val overlay = state.palette != null || state.picker != null
             ResourceListRoute(
                 viewModel = list,
-                detailPane = if (ownsPane) { ref, close -> PaneDetail(route.cluster, ref, label, graph, shell, overlay, close) } else null,
+                detailPane = if (ownsPane) { ref, close -> PaneDetail(route, ref, label, graph, shell, routes, overlay, close) } else null,
             )
         }
         is Route.Detail -> {
@@ -271,23 +299,31 @@ private fun RouteContent(route: Route, graph: AppGraph, shell: ShellViewModel, s
     }
 }
 
-/** The detail in a list's own pane: closing it clears the selection instead of popping the stack. */
+/**
+ * The detail in a list's own pane: closing it clears the selection instead of popping the stack. The pane's ViewModels
+ * are the list's and live inside its store, one object at a time: selecting another clears the one before.
+ */
 @Composable
 private fun PaneDetail(
-    cluster: ClusterId,
+    list: Route.ResourceList,
     ref: ObjectRef,
     label: String?,
     graph: AppGraph,
     shell: ShellViewModel,
+    routes: RouteViewModels,
     overlay: Boolean,
     onClose: () -> Unit,
 ) {
-    val route = Route.Detail(cluster, ref)
-    val detail = viewModel(key = "pane:$route") {
-        graph.detailUseCases.viewModel(DetailArgs.of(route, label ?: cluster.value), shell.navigator, createSavedStateHandle())
+    val route = Route.Detail(list.cluster, ref)
+    val pane = "pane:$route"
+    SideEffect { routes.keepOnlyChild(list.toString(), pane) }
+    RouteScope(routes, list.toString(), child = pane) {
+        val detail = viewModel(key = pane) {
+            graph.detailUseCases.viewModel(DetailArgs.of(route, label ?: list.cluster.value), shell.navigator, createSavedStateHandle())
+        }
+        FieldDescriptionBack(detail, overlay)
+        DetailRoute(viewModel = detail, onClose = onClose)
     }
-    FieldDescriptionBack(detail, overlay)
-    DetailRoute(viewModel = detail, onClose = onClose)
 }
 
 /**

@@ -24,6 +24,7 @@ import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
@@ -138,7 +139,8 @@ private fun actionsOf(onIntent: (ShellIntent) -> Unit) = ContextBarActions(
 
 /**
  * One or two panes from the drill stack. Each route keeps its saveable state (scroll position, filters) while it is
- * off screen, so popping back or resizing restores it.
+ * off screen, so popping back or resizing restores it. A route that left the stack for good (`DrillStack.kept`) loses
+ * it: opened again, it starts afresh.
  *
  * Each pane slot has its own [PaneHandoff]: a namespace or kind switch replaces the route in a slot, and the new
  * content can keep what the old one showed on screen until its own data arrives (spec, "Loading and waiting").
@@ -147,6 +149,17 @@ private fun actionsOf(onIntent: (ShellIntent) -> Unit) = ContextBarActions(
 private fun PaneArea(state: ShellState, layoutClass: LayoutClass, routeContent: @Composable (Route) -> Unit, modifier: Modifier) {
     val panes = PaneLayout.panesFor(state.stack, layoutClass)
     val holder = rememberSaveableStateHolder()
+    val shown = remember { mutableSetOf<String>() }
+    val kept = state.stack.kept
+    // After the frame that stopped composing them; the holder drops a key that is still composed only when it leaves.
+    SideEffect {
+        shown += listOfNotNull(panes.primary, panes.secondary).map { it.toString() }
+        val keys = kept.mapTo(HashSet()) { it.toString() }
+        shown.filter { it !in keys }.forEach { key ->
+            holder.removeState(key)
+            shown -= key
+        }
+    }
     val primaryHandoff = remember { PaneHandoff() }
     val secondaryHandoff = remember { PaneHandoff() }
     val pane: @Composable (Route, PaneHandoff) -> Unit = { route, handoff ->

@@ -13,9 +13,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -36,6 +39,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.Placeholder
+import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -45,6 +50,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import io.github.johnnycube.pock8s.domain.status.HealthState
 import io.github.johnnycube.pock8s.feature.detail.FoldMarker
 import io.github.johnnycube.pock8s.feature.detail.generated.Res
@@ -233,6 +239,7 @@ internal fun YamlLineRow(
     onToggle: (() -> Unit)?,
     modifier: Modifier,
     onToggleLabel: String? = null,
+    inlineContent: Map<String, InlineTextContent> = emptyMap(),
 ) {
     val gutter = Pock8sTheme.colors.textMuted
     Row(
@@ -257,6 +264,7 @@ internal fun YamlLineRow(
             if (folded == null) text else text + AnnotatedString("  $folded"),
             modifier = Modifier.weight(1f),
             style = style,
+            inlineContent = inlineContent,
         )
     }
 }
@@ -289,15 +297,31 @@ internal fun render(
     append(POP_DIRECTIONAL_ISOLATE)
 }
 
-/** How a masked value's token is drawn in a line: [label] in [style], a locked chip in place of the token's text. */
+/**
+ * How a masked value's token is drawn in a line: a lock ([MASKED_LOCK], drawn by [maskedLock]) and [label] in [style], a
+ * locked chip in place of the token's text, so it is not told by its tint alone.
+ */
 internal class MaskedChip(val label: String, val style: SpanStyle)
+
+/** The inline content id of the lock before a masked value's label. */
+internal const val MASKED_LOCK: String = "masked-lock"
+
+/** The lock of [MASKED_LOCK], one character cell wide, in [tint]. */
+internal fun maskedLock(tint: Color): Map<String, InlineTextContent> = mapOf(
+    MASKED_LOCK to InlineTextContent(Placeholder(1.em, 1.em, PlaceholderVerticalAlign.TextCenter)) {
+        Icon(Pock8sIcons.Lock, contentDescription = null, modifier = Modifier.fillMaxSize(), tint = tint)
+    },
+)
 
 private fun AnnotatedString.Builder.appendUntrusted(raw: String, escape: SpanStyle, chip: MaskedChip?) {
     if (chip == null || MaskedTokens.MARKER !in raw) return appendUntrusted(raw, escape)
     var position = 0
     for (token in MaskedTokens.find(raw)) {
         if (token.first > position) appendUntrusted(raw.substring(position, token.first), escape)
-        withStyle(chip.style) { append(chip.label) }
+        withStyle(chip.style) {
+            appendInlineContent(MASKED_LOCK, " ")
+            append(chip.label)
+        }
         position = token.last + 1
     }
     if (position < raw.length) appendUntrusted(raw.substring(position), escape)

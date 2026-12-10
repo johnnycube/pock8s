@@ -43,7 +43,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.vector.VectorPainter
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
@@ -59,6 +66,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -395,6 +403,7 @@ class SectionYamlEditor(
         val chipStyle = SpanStyle(color = colors.textMuted, background = colors.escapeBackground, fontStyle = FontStyle.Italic)
         val label = stringResource(Res.string.editor_masked)
         val chip = remember(label, chipStyle) { MaskedChip(label, chipStyle) }
+        val lock = remember(colors.textMuted) { maskedLock(colors.textMuted) }
         val lineStyle = Pock8sTheme.type.monoSmall
         val doc = document
         val open = section
@@ -478,6 +487,7 @@ class SectionYamlEditor(
                                 if (foldEnd != null && folded) collapsed = collapsed - line else openAt(line)
                             },
                             modifier = Modifier.testTag(editorLineTag(line)),
+                            inlineContent = lock,
                             onToggleLabel = label,
                         )
                     }
@@ -615,6 +625,8 @@ class SectionYamlEditor(
         description: String,
     ) {
         val colors = Pock8sTheme.colors
+        var layout by remember(open) { mutableStateOf<(() -> TextLayoutResult?)?>(null) }
+        val lock = rememberVectorPainter(Pock8sIcons.Lock)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             // One text for all numbers: lines of one text are spaced as the field's are, while a text per line would
             // trim its line height and drift from the field's lines.
@@ -648,9 +660,14 @@ class SectionYamlEditor(
                             .focusRequester(open.focus)
                             .onFocusChanged { fieldFocused = it.isFocused }
                             .semantics { contentDescription = description }
+                            .drawWithContent {
+                                drawContent()
+                                drawLocks(open.field.text, layout?.invoke(), lock, colors.textMuted)
+                            }
                             .testTag(EDITOR_SECTION_TAG),
                         inputTransformation = guard,
                         outputTransformation = transformation,
+                        onTextLayout = { result -> layout = result },
                         textStyle = style.copy(color = colors.text),
                         lineLimits = TextFieldLineLimits.MultiLine(),
                         keyboardOptions = KeyboardOptions(
@@ -665,6 +682,22 @@ class SectionYamlEditor(
         }
     }
 
+    /**
+     * A lock in the first cell of each masked value's token, which [SectionHighlight] leaves blank: the token is a locked
+     * chip by its lock and its text, not by its tint alone, as in the read-only lines.
+     */
+    private fun DrawScope.drawLocks(text: CharSequence, layout: TextLayoutResult?, lock: VectorPainter, tint: Color) {
+        if (layout == null || MaskedTokens.MARKER !in text) return
+        for (token in MaskedTokens.find(text)) {
+            if (token.first >= layout.layoutInput.text.length) break
+            val cell = layout.getBoundingBox(token.first)
+            val side = minOf(cell.width * LOCK_SCALE, cell.height)
+            translate(cell.center.x - side / 2, cell.center.y - side / 2) {
+                with(lock) { draw(Size(side, side), colorFilter = ColorFilter.tint(tint)) }
+            }
+        }
+    }
+
     private companion object {
         /** Closed blocks kept for undo; each is the document's text before a block was closed. */
         const val MAX_UNDO = 50
@@ -674,6 +707,12 @@ class SectionYamlEditor(
         const val WINDOW = 100
 
         const val MARK_ALPHA = 0.18f
+
+        /**
+         * The lock's body is 13 of the icon's 24 units wide: drawn this much larger than the cell, the body fills the cell
+         * and only the icon's empty margins reach the cells beside it.
+         */
+        const val LOCK_SCALE = 24f / 13f
 
         const val KIB = 1024
 
@@ -695,8 +734,8 @@ class SectionYamlEditor(
 /**
  * Highlights lines [first] to [last] of an open block (A0: styling only a window around the viewport keeps layout
  * cheap) and every masked value's token, from the YAML highlighter's tokens of the block's text. Only a token's two
- * brackets are drawn otherwise, one character for one ([MaskedTokens.SHOWN_OPEN]): the offsets stay as they are, so
- * selection, undo and the input checks see the real text.
+ * brackets are drawn otherwise, one character for one (a blank cell for the lock, [LOCK_CELL], and
+ * [MaskedTokens.SHOWN_CLOSE]): the offsets stay as they are, so selection, undo and the input checks see the real text.
  *
  * A character untrusted text never shows as it is, a bidi control, a zero-width or another invisible one
  * ([UntrustedString.hides]), is drawn as [STAND_IN] in [escape] style, one for each of its chars (A4 security review L4):
@@ -724,9 +763,10 @@ internal class SectionHighlight(
             index += size
         }
         val tokens = MaskedTokens.find(text)
-        // The token's brackets in the fonts' brackets, one character for one, so every offset stays.
+        // The token's brackets, one character for one, so every offset stays: the opening one is a blank cell the field
+        // draws a lock in, the closing one the fonts' bracket.
         for (token in tokens) {
-            replace(token.first, token.first + 1, MaskedTokens.SHOWN_OPEN.toString())
+            replace(token.first, token.first + 1, LOCK_CELL.toString())
             replace(token.last, token.last + 1, MaskedTokens.SHOWN_CLOSE.toString())
         }
         val raw = text.split('\n')
@@ -750,6 +790,9 @@ internal class SectionHighlight(
     companion object {
         /** The stand-in of a hidden character: the currency sign, which the bundled fonts have and YAML rarely holds. */
         const val STAND_IN: Char = '\u00A4'
+
+        /** What a masked value's opening bracket is drawn as: a blank cell, for the lock the field draws over it. */
+        const val LOCK_CELL: Char = ' '
     }
 }
 

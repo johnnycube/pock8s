@@ -40,8 +40,8 @@ configuration. These notices add no extra step.
 
 ## Secrets
 
-The values of a Secret are never shown and never leave the cluster's answer: each one is a locked chip that you can
-keep or delete as a whole, but not change, split, copy or type. You can edit a Secret's
+The values of a Secret are never shown and never leave the cluster's answer: each one is a chip marked with a lock that
+you can keep or delete as a whole, but not change, split, copy or type. You can edit a Secret's
 labels, annotations, type and keys. Setting a new value, or `stringData`, comes in a later version; the editor says so
 when you try.
 
@@ -116,5 +116,7 @@ your change again: opening the current version drops your draft.
 ## Your draft is not stored
 
 The draft lives in the app's memory only, never on disk, because it may hold a Secret's keys. Turning the phone or
-resizing the window keeps it, with the diff and your choices; leaving the editor asks first. If Android closes pock8s
-while you edit, the draft is gone, and the editor says so and opens the current version.
+resizing the window keeps it, with the diff and your choices; leaving the editor asks first. A draft you discard, or
+leave after saving, is gone: Edit YAML on the same object starts again from the object as the cluster holds it, with
+nothing to undo. If Android closes pock8s while you edit, the draft is gone, and the editor says so and opens the
+current version.

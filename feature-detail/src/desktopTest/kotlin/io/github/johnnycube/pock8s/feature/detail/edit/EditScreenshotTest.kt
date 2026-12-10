@@ -39,6 +39,13 @@ class EditScreenshotTest {
         editor.Content(Modifier.fillMaxSize())
     }
 
+    /** An open block holding masked values: each token is a locked chip, its lock drawn in the bracket's cell (A5). */
+    @Test
+    fun sectionTokens() = ScreenshotMatrix.capture("edit-section-tokens", sizes = listOf(ScreenshotSize.COMPACT)) {
+        val editor = remember { SectionYamlEditor(SECRET, onChange = {}, limits = EditorLimits(sectionLines = 8)).apply { openAt(11) } }
+        editor.Content(Modifier.fillMaxSize())
+    }
+
     @Test
     fun diff() = ScreenshotMatrix.capture("edit-diff") { remember { EditFixtures.diff() }.Screen() }
 

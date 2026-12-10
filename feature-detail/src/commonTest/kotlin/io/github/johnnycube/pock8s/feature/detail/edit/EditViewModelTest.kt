@@ -408,6 +408,25 @@ class EditViewModelTest {
         assertIs<Route.Detail>(navigator.stack.value.top)
     }
 
+    /** A discarded draft is dropped, not only left: nothing of it, not even an undo step, is there to show again (A5). */
+    @Test
+    fun aDiscardedDraftIsDroppedWithItsUndo() = runTest(dispatcher) {
+        val server = EditCluster()
+        navigator.drill(Route.Detail(server.cluster, server.ref))
+        navigator.drill(Route.Edit(server.cluster, server.ref))
+        val vm = viewModel(server)
+        draft.replace("replicas: 2", "replicas: 3")
+        vm.review()
+        vm.onIntent(EditIntent.BackToEditor)
+        vm.onIntent(EditIntent.Leave)
+        vm.onIntent(EditIntent.Discard)
+        assertIs<Route.Detail>(navigator.stack.value.top)
+        assertEquals(server.base.text, draft.text)
+        assertFalse(draft.canUndo)
+        assertFalse(vm.state.value.dirty)
+        assertIs<EditStep.Editing>(vm.step)
+    }
+
     /** Back from the diff and from the conflict view goes to the draft, not away from it (A4 UX review). */
     @Test
     fun backFromTheReviewOrTheConflictReturnsToTheDraft() = runTest(dispatcher) {

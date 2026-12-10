@@ -188,7 +188,12 @@ class EditViewModel(
             EditIntent.Discard -> {
                 val reopen = discardReopens
                 mutable.update { it.copy(confirmingDiscard = false) }
-                if (reopen) open() else navigator.back()
+                if (reopen) {
+                    open()
+                } else {
+                    dropDraft()
+                    navigator.back()
+                }
             }
             EditIntent.KeepEditing -> mutable.update { it.copy(confirmingDiscard = false) }
             EditIntent.CheckObject -> navigator.back()
@@ -196,6 +201,18 @@ class EditViewModel(
     }
 
     private var discardReopens = false
+
+    /**
+     * A discarded draft is gone, not only off screen: the editor goes back to the object as it was opened, with no undo
+     * into the draft, should this ViewModel ever be shown again. The app clears it with its route (M4-1 A5); this holds
+     * without that.
+     */
+    private fun dropDraft() {
+        work?.cancel()
+        prepared = null
+        base?.let { editor?.replaceText(it.text) }
+        mutable.update { it.copy(step = EditStep.Editing(), dirty = false, message = null) }
+    }
 
     private fun ask(reopen: Boolean) {
         discardReopens = reopen
