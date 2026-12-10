@@ -20,9 +20,16 @@ kotlin {
     sourceSets {
         commonMain.dependencies {
             implementation(project(":domain"))
-            implementation(project(":data-kube-writes"))
             implementation(libs.kotlinx.coroutines.core)
             implementation(libs.kotlinx.serialization.json)
+        }
+        // kube-kmp and the write channel on the JVM compilation, the only one that runs (it compiles commonMain too, the
+        // module having one target). kube-kmp-client depends on the writes artifact as `implementation`, which keeps it
+        // off this module's JVM classpath, but a shared metadata compilation sees a dependency's commonMain
+        // `implementation` too, so declared on commonMain the writes artifact would reach this module's metadata/main,
+        // which checkCompileClasspaths refuses (M4-5, step A3).
+        jvmMain.dependencies {
+            implementation(project(":data-kube-writes"))
             implementation(libs.kube.kmp.core)
             implementation(libs.kube.kmp.transport)
             implementation(libs.kube.kmp.client)

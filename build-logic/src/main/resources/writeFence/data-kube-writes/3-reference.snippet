@@ -1,0 +1,10 @@
+// Control of corpus 3.
+package io.github.johnnycube.pock8s.data.kube.writes.canary
+
+import io.github.johnnycube.kubekmp.client.KubeClient
+import io.github.johnnycube.kubekmp.client.writer
+
+fun reference(client: KubeClient) {
+    val f = KubeClient::writer
+    val all = listOf(client).map { it.writer() }
+}

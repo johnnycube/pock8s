@@ -129,6 +129,9 @@ import org.junit.Assume.assumeTrue
  */
 class LiveClusterTest {
     private val path = System.getenv("POCK8S_IT_KUBECONFIG").orEmpty()
+
+    /** The admin's writes for setup and cleanup: only the write channel compiles against kube-kmp's writes (M4-5). */
+    private val adminWrites = KubectlAdmin(path, CONTEXT)
     private val vault = FakeCredentialVault()
     private var keyManager: X509KeyManager? = null
     private val documents = StoredDocuments()
@@ -231,13 +234,13 @@ class LiveClusterTest {
                 val states = session.resources.watchTable(CONFIG_MAPS, NamespaceScope.Named("default"), Selectors.None)
                 withTimeout(30.seconds) { states.first { it is ListState.Ready } }
                 val name = "pock8s-it-${System.nanoTime()}"
-                admin.create(CONFIG_MAP_REF.inNamespace("default"), configMap(name))
+                adminWrites.create(CONFIG_MAP_REF.inNamespace("default"), configMap(name))
                 try {
                     withTimeout(10.seconds) {
                         states.first { state -> state is ListState.Ready && state.table.rows.any { it.ref.name == name } }
                     }
                 } finally {
-                    admin.delete(CONFIG_MAP_REF.obj(name, "default"))
+                    adminWrites.delete(CONFIG_MAP_REF.obj(name, "default"))
                 }
             } finally {
                 session.close()
@@ -275,10 +278,10 @@ class LiveClusterTest {
         val ref = VaultRef.forCluster(Fixtures.cluster(id = "it").id, VaultRef.Purpose.CLIENT_CERTIFICATE)
         val config = cluster(endpoint, AuthRef.ClientCertificate(ref))
         try {
-            ignoreConflict { admin.create(NAMESPACES.clusterWide(), namespaceObject(namespace)) }
+            ignoreConflict { adminWrites.create(NAMESPACES.clusterWide(), namespaceObject(namespace)) }
             val crd = Json.parseToJsonElement(OpenApiFixtures.text("gadget-crd.json")).jsonObject
-            ignoreConflict { admin.create(CRDS.clusterWide(), KubeObject(crd)) }
-            ignoreConflict { admin.create(DEPLOYMENTS.inNamespace(namespace), deployment(namespace)) }
+            ignoreConflict { adminWrites.create(CRDS.clusterWide(), KubeObject(crd)) }
+            ignoreConflict { adminWrites.create(DEPLOYMENTS.inNamespace(namespace), deployment(namespace)) }
 
             val session = gateway.sessionFactory.create(config)
             try {
@@ -315,7 +318,7 @@ class LiveClusterTest {
                 }
                 found
             }
-            ignoreConflict { admin.create(GADGETS.inNamespace(namespace), gadget(namespace)) }
+            ignoreConflict { adminWrites.create(GADGETS.inNamespace(namespace), gadget(namespace)) }
             assertEquals("v1", size.gvk.version, "the version the session shows, not v1alpha1")
             assertEquals("Number of parts.", size.description)
             assertEquals(Triple("integer", "1", true), Triple(size.type, size.default, size.required))
@@ -338,7 +341,7 @@ class LiveClusterTest {
         } finally {
             for (target in listOf(CRDS.obj(GADGET_CRD), NAMESPACES.obj(namespace))) {
                 try {
-                    admin.delete(target)
+                    adminWrites.delete(target)
                 } catch (_: KubeException.Api) {
                     // Already gone.
                 }
@@ -375,8 +378,8 @@ class LiveClusterTest {
         val namespace = System.getenv("POCK8S_IT_NAMESPACE_PREFIX").orEmpty().ifBlank { "pock8s-it-" } + "logs"
         val ref = VaultRef.forCluster(Fixtures.cluster(id = "it").id, VaultRef.Purpose.CLIENT_CERTIFICATE)
         try {
-            ignoreConflict { admin.create(NAMESPACES.clusterWide(), namespaceObject(namespace)) }
-            ignoreConflict { admin.create(POD_REF.inNamespace(namespace), looper(namespace)) }
+            ignoreConflict { adminWrites.create(NAMESPACES.clusterWide(), namespaceObject(namespace)) }
+            ignoreConflict { adminWrites.create(POD_REF.inNamespace(namespace), looper(namespace)) }
             withTimeout(2.minutes) {
                 while (restarts(admin.get(POD_REF.obj("looper", namespace))) < 1) delay(POLL_MILLIS)
             }
@@ -408,7 +411,7 @@ class LiveClusterTest {
             }
         } finally {
             try {
-                admin.delete(NAMESPACES.obj(namespace))
+                adminWrites.delete(NAMESPACES.obj(namespace))
             } catch (_: KubeException.Api) {
                 // Already gone.
             }
@@ -446,8 +449,8 @@ class LiveClusterTest {
             endpoint = endpoint, auth = AuthRef.ClientCertificate(ref),
         )
         try {
-            ignoreConflict { admin.create(NAMESPACES.clusterWide(), namespaceObject(namespace)) }
-            ignoreConflict { admin.create(CONFIG_MAP_REF.inNamespace(namespace), objectOf("v1", "ConfigMap", "target", namespace)) }
+            ignoreConflict { adminWrites.create(NAMESPACES.clusterWide(), namespaceObject(namespace)) }
+            ignoreConflict { adminWrites.create(CONFIG_MAP_REF.inNamespace(namespace), objectOf("v1", "ConfigMap", "target", namespace)) }
             val session = gateway.sessionFactory.create(prod)
             try {
                 val clusters = authority.clusters.also { it.save(prod) }
@@ -477,7 +480,7 @@ class LiveClusterTest {
             }
         } finally {
             try {
-                admin.delete(NAMESPACES.obj(namespace))
+                adminWrites.delete(NAMESPACES.obj(namespace))
             } catch (_: KubeException.Api) {
                 // Already gone.
             }
@@ -516,8 +519,8 @@ class LiveClusterTest {
             endpoint = endpoint, auth = AuthRef.ClientCertificate(ref),
         )
         try {
-            ignoreConflict { admin.create(NAMESPACES.clusterWide(), namespaceObject(namespace)) }
-            ignoreConflict { admin.create(POD_REF.inNamespace(namespace), sleeper(namespace)) }
+            ignoreConflict { adminWrites.create(NAMESPACES.clusterWide(), namespaceObject(namespace)) }
+            ignoreConflict { adminWrites.create(POD_REF.inNamespace(namespace), sleeper(namespace)) }
             withTimeout(2.minutes) {
                 while (admin.get(POD_REF.obj("sleeper", namespace)).string("status", "phase") != "Running") delay(POLL_MILLIS)
             }
@@ -560,7 +563,7 @@ class LiveClusterTest {
             }
         } finally {
             try {
-                admin.delete(NAMESPACES.obj(namespace))
+                adminWrites.delete(NAMESPACES.obj(namespace))
             } catch (_: KubeException.Api) {
                 // Already gone.
             }
@@ -599,8 +602,8 @@ class LiveClusterTest {
             endpoint = endpoint, auth = AuthRef.ClientCertificate(ref),
         )
         try {
-            ignoreConflict { admin.create(NAMESPACES.clusterWide(), namespaceObject(namespace)) }
-            ignoreConflict { admin.create(POD_REF.inNamespace(namespace), webServer(namespace)) }
+            ignoreConflict { adminWrites.create(NAMESPACES.clusterWide(), namespaceObject(namespace)) }
+            ignoreConflict { adminWrites.create(POD_REF.inNamespace(namespace), webServer(namespace)) }
             withTimeout(2.minutes) {
                 while (admin.get(POD_REF.obj("web", namespace)).string("status", "phase") != "Running") delay(POLL_MILLIS)
             }
@@ -638,6 +641,8 @@ class LiveClusterTest {
                 window.close(prod.id)
                 delay(2.seconds)
                 fetch().let { answer -> assertTrue("hello-pf" in answer, answer) }
+                // stopAll returns with the state final, also when the forward's own end settles it on another thread
+                // (seen here on 10 December 2026 before PortForwards was fixed; PortForwardsStopTest makes that race certain).
                 forwards.stopAll(PortForwardStopReason.LOCKED)
                 assertEquals(
                     PortForwardState.Stopped(PortForwardStopReason.LOCKED, active.localPort),
@@ -649,7 +654,7 @@ class LiveClusterTest {
             }
         } finally {
             try {
-                admin.delete(NAMESPACES.obj(namespace))
+                adminWrites.delete(NAMESPACES.obj(namespace))
             } catch (_: KubeException.Api) {
                 // Already gone.
             }
@@ -733,9 +738,9 @@ class LiveClusterTest {
 
     /** A service account with the `view` role and its long-lived token, created with the admin client. */
     private suspend fun serviceAccountToken(admin: KubeClient): String {
-        ignoreConflict { admin.create(SERVICE_ACCOUNTS.inNamespace("default"), objectOf("v1", "ServiceAccount", NAME, "default")) }
+        ignoreConflict { adminWrites.create(SERVICE_ACCOUNTS.inNamespace("default"), objectOf("v1", "ServiceAccount", NAME, "default")) }
         ignoreConflict {
-            admin.create(
+            adminWrites.create(
                 CLUSTER_ROLE_BINDINGS.clusterWide(),
                 KubeObject(
                     buildJsonObject {
@@ -761,7 +766,7 @@ class LiveClusterTest {
             )
         }
         ignoreConflict {
-            admin.create(
+            adminWrites.create(
                 SECRETS.inNamespace("default"),
                 KubeObject(
                     buildJsonObject {
@@ -792,7 +797,7 @@ class LiveClusterTest {
     private suspend fun cleanUp(admin: KubeClient) {
         for (target in listOf(SECRETS.obj(NAME, "default"), SERVICE_ACCOUNTS.obj(NAME, "default"), CLUSTER_ROLE_BINDINGS.obj(NAME))) {
             try {
-                admin.delete(target)
+                adminWrites.delete(target)
             } catch (_: KubeException.Api) {
                 // Already gone.
             }

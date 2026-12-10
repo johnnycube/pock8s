@@ -21,12 +21,11 @@ import io.github.johnnycube.pock8s.domain.port.WritePort
  * Every send takes three steps before its request goes out: the ticket must be one the graph's guard issued
  * ([io.github.johnnycube.pock8s.domain.guard.WriteTicket.issuedBy]); its request is taken once
  * ([io.github.johnnycube.pock8s.domain.guard.WriteTicket.takeSend]) and must be for the session's cluster; and the
- * server the gateway reports for the client the request goes out on must be the one the user confirmed
- * ([io.github.johnnycube.pock8s.domain.guard.WriteTicket.server], [ConnectedClient]), with
- * [io.github.johnnycube.pock8s.domain.guard.WriteTicket.stillAllowed] asked again right before the call. A ticket of
- * any other guard sends nothing; a report of another server sends nothing and says so
- * ([io.github.johnnycube.pock8s.domain.model.WriteResult.ServerChanged]). Until step A3 that report is the gateway's,
- * not the client's.
+ * request goes out only on the client's writer with a [TicketCheck] ([writerFor]), which kube-kmp asks right before
+ * every attempt and every upgrade: the ticket still holds, the attempt goes to the server the user confirmed
+ * ([io.github.johnnycube.pock8s.domain.guard.WriteTicket.server], as kube-kmp reports it in its `OutgoingWrite`), and it
+ * is exactly the request the channel rendered from the ticket's. A ticket of any other guard sends nothing; an attempt
+ * to another server sends nothing and says so ([io.github.johnnycube.pock8s.domain.model.WriteResult.ServerChanged]).
  */
 @SingleIn(AppScope::class)
 @Inject

@@ -44,7 +44,6 @@ class SummaryPortTest {
         AuthContext.None,
         CoroutineScope(backgroundScope.coroutineContext),
         KubeWriteChannels.forTests(TestWriteAuthority().guard),
-        Fixtures.endpoint(),
     ).summary
 
     private fun obj(json: String) = KubeObject(Json.parseToJsonElement(json).jsonObject)

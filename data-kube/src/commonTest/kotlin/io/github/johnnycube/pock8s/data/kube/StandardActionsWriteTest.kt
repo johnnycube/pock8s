@@ -1,15 +1,11 @@
 package io.github.johnnycube.pock8s.data.kube
 
-import io.github.johnnycube.kubekmp.client.GetOptions
-import io.github.johnnycube.kubekmp.client.KubeClient
 import io.github.johnnycube.kubekmp.core.GroupVersionResource
 import io.github.johnnycube.kubekmp.core.KubeException
 import io.github.johnnycube.kubekmp.core.KubeObject
-import io.github.johnnycube.kubekmp.core.ObjectRef as KubeObjectRef
 import io.github.johnnycube.kubekmp.core.ResourceRef
 import io.github.johnnycube.kubekmp.core.TransportFailure
 import io.github.johnnycube.kubekmp.testing.FakeCall
-import io.github.johnnycube.kubekmp.testing.FakeKubeClient
 import io.github.johnnycube.kubekmp.testing.Verb
 import io.github.johnnycube.pock8s.domain.action.ActionInput
 import io.github.johnnycube.pock8s.domain.action.StandardAction
@@ -37,6 +33,7 @@ import io.github.johnnycube.pock8s.domain.model.WriteResult
 import io.github.johnnycube.pock8s.domain.testing.FakeActionLogStore
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterRepository
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterSessions
+import io.github.johnnycube.pock8s.domain.port.DiscoveryPort
 import io.github.johnnycube.pock8s.domain.testing.FakeDiscoveryPort
 import io.github.johnnycube.pock8s.domain.testing.FakeSha256
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
@@ -52,6 +49,8 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.last
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
@@ -75,15 +74,23 @@ class StandardActionsWriteTest {
     private val cronJobs = GroupVersionResource("batch", "v1", "cronjobs")
 
     private inner class Rig(scope: TestScope) {
-        val client = FakeKubeClient()
+        val client = serving(lab)
 
-        /** Runs inside every GET, before the fake answers: what happens on the phone while the adapter reads. */
-        var duringRead: suspend () -> Unit = {}
-        private val reading = object : KubeClient by client {
-            override suspend fun get(target: KubeObjectRef, options: GetOptions): KubeObject {
-                duringRead()
-                return client.get(target, options)
+        /**
+         * Runs whenever the adapter asks the session's discovery for a kind, after it claimed the ticket and before its
+         * reads: what happens on the phone while the adapter prepares the request. (A hook inside the client's reads would
+         * need a client of its own that writes, which these tests cannot build without kube-kmp's writes artifact.)
+         */
+        var whilePreparing: suspend () -> Unit = {}
+        private val discovery = object : DiscoveryPort {
+            private val ready = FakeDiscoveryPort(DiscoveryState.Ready(CATALOG))
+
+            override fun catalog() = flow {
+                whilePreparing()
+                emitAll(ready.catalog())
             }
+
+            override suspend fun refresh() = ready.refresh()
         }
         val time = scope.testScheduler.timeSource
         val clusters = FakeClusterRepository(listOf(lab))
@@ -92,7 +99,7 @@ class StandardActionsWriteTest {
         val guard = authority.guard
         val sessions = FakeClusterSessions(time).apply {
             session(lab.id).writes.delegate =
-                writeChannel(lab.id, ClientHolder { reading }, guard, FakeDiscoveryPort(DiscoveryState.Ready(CATALOG))).writes
+                writeChannel(lab.id, ClientHolder { client }, guard, discovery).writes
         }
         private val prepare = PrepareAction(sessions, TestTime(), SequentialIds("a1b2c"))
 
@@ -293,24 +300,28 @@ class StandardActionsWriteTest {
         assertEquals(cronJob().objectAt("spec", "jobTemplate", "spec"), job["spec"] as JsonObject)
     }
 
-    /** M4-2 review M4: the app locks while the adapter reads the CronJob, after the ticket was claimed. */
+    /**
+     * M4-2 review M4: the app locks while the adapter prepares a run now (the kind, the CronJob), after the ticket was
+     * claimed. Since step A3 kube-kmp also asks the ticket right before the request leaves (data-kube-writes'
+     * `KubeWriteChannelsTest`).
+     */
     @Test
-    fun aLockWhileTheCronJobIsReadSendsNothing() = runTest(timeout = 10.seconds) {
+    fun aLockWhileTheAdapterPreparesSendsNothing() = runTest(timeout = 10.seconds) {
         val rig = Rig(this)
         rig.client.put(cronJobs, cronJob())
-        rig.duringRead = { rig.window.closeAll() }
-        assertEquals(WriteResult.TicketRefused, rig.send(runNow, Confirmation.Sheet(held = false)))
+        rig.whilePreparing = { rig.window.closeAll() }
+        assertEquals(WriteResult.Lapsed, rig.send(runNow, Confirmation.Sheet(held = false)))
         assertEquals(listOf(Verb.GET), rig.client.calls.map { it.verb })
 
-        // The same for an undo's reads and a delete's read.
+        // The same for an undo and a delete.
         rig.client.put(deployments, deployment)
         rig.client.put(replicaSets, replicaSet("api-h2", 2, "api:2"))
         val undo = api(ActionVerb.UNDO_ROLLOUT, StandardChange.UndoTo(2, "api-h2", "uid-api"))
-        assertEquals(WriteResult.TicketRefused, rig.send(undo, Confirmation.Sheet(held = false)))
-        rig.duringRead = {}
+        assertEquals(WriteResult.Lapsed, rig.send(undo, Confirmation.Sheet(held = false)))
+        rig.whilePreparing = {}
         val delete = rig.readDelete(ObjectDetail(apiRef, "uid-api", "1"), Propagation.BACKGROUND)
-        rig.duringRead = { rig.window.closeAll() }
-        assertEquals(WriteResult.TicketRefused, rig.send(delete, Confirmation.Typed("api")))
+        rig.whilePreparing = { rig.window.closeAll() }
+        assertEquals(WriteResult.Lapsed, rig.send(delete, Confirmation.Typed("api")))
         assertTrue(rig.writes.isEmpty())
     }
 

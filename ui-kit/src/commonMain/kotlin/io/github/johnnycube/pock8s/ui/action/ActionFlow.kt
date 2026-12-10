@@ -180,6 +180,12 @@ enum class NotSentReason {
      * the cluster's endpoint changed since, or the session is wired to another server. Nothing was sent.
      */
     SERVER_CHANGED,
+
+    /**
+     * The confirmation lapsed after the write channel took it and before the request went out: the app locked or went to
+     * the background, the write window closed, or it ran out ([WriteResult.Lapsed]). Nothing was sent.
+     */
+    LAPSED,
 }
 
 sealed interface ActionEvent {
@@ -398,7 +404,7 @@ class ActionFlow(
             is WriteResult.Accepted -> DryRun.Accepted
             is WriteResult.Failed -> if (result.failure.unanswered()) DryRun.Unanswered else DryRun.Refused(result.failure)
             is WriteResult.Unknown -> DryRun.Unanswered
-            WriteResult.TicketRefused, WriteResult.ServerChanged, is WriteResult.Unsupported -> DryRun.Refused(null)
+            WriteResult.TicketRefused, WriteResult.Lapsed, WriteResult.ServerChanged, is WriteResult.Unsupported -> DryRun.Refused(null)
         }
         else -> DryRun.Refused(null)
     }
@@ -474,6 +480,7 @@ class ActionFlow(
         is WriteResult.Unknown -> ActionNotice.Unknown(ref, action, target, facts.jobName?.let { ObjectRef(GroupKind.JOB, ref.namespace, it) })
         WriteResult.TicketRefused, is WriteResult.Unsupported -> ActionNotice.NotSent(ref, action, NotSentReason.REFUSED)
         WriteResult.ServerChanged -> ActionNotice.NotSent(ref, action, NotSentReason.SERVER_CHANGED)
+        WriteResult.Lapsed -> ActionNotice.NotSent(ref, action, NotSentReason.LAPSED)
     }
 
     private fun reasonOf(reason: ActionPreparation.Reason): NotSentReason = when (reason) {

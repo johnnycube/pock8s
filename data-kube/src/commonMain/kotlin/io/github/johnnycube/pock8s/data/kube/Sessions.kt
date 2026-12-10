@@ -11,7 +11,6 @@ import io.github.johnnycube.pock8s.data.kube.writes.KubeWriteChannels
 import io.github.johnnycube.pock8s.domain.model.AuthRef
 import io.github.johnnycube.pock8s.domain.model.ClusterConfig
 import io.github.johnnycube.pock8s.domain.model.ClusterId
-import io.github.johnnycube.pock8s.domain.model.Endpoint
 import io.github.johnnycube.pock8s.domain.model.IdentityId
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.Outcome
@@ -93,7 +92,7 @@ internal class KubeClusterSessionFactory(
         val auth = AuthContext(identity = (config.auth as? AuthRef.Oidc)?.identity, pin = config.endpoint.pin) { failures.last }
         val holder = ClientHolder { open(config, failures) }
         val scope = CoroutineScope(SupervisorJob() + context)
-        return KubeClusterSession(config.id, holder, cache, clock, auth, scope, channels, config.endpoint, timeSource)
+        return KubeClusterSession(config.id, holder, cache, clock, auth, scope, channels, timeSource)
     }
 
     private suspend fun open(config: ClusterConfig, failures: CredentialFailures): KubeClient {
@@ -137,8 +136,6 @@ internal class KubeClusterSession(
     private val scope: CoroutineScope,
     /** The app's one write channel: [writes], [exec] and [portForward] are its ports for this session. */
     channels: KubeWriteChannels,
-    /** The endpoint [holder] opens its client for; the channel compares it with each ticket's confirmed server. */
-    endpoint: Endpoint,
     /** Monotonic time for the lifetime of cached permissions; it must keep counting while the device sleeps. */
     timeSource: TimeSource.WithComparableMarks = TimeSource.Monotonic,
     /** Where OpenAPI documents are parsed, off the thread that asked. */
@@ -152,7 +149,7 @@ internal class KubeClusterSession(
     override val schema: SchemaPort = KubeSchemaPort(holder, discovery, cache, clusterId, auth, timeSource, parsing)
     override val logs: LogPort = KubeLogPort(holder, auth)
     override val summary: SummaryPort = KubeSummaryPort(holder, auth)
-    private val channel: KubeWriteChannel = channels.forCluster(clusterId, KubeWriteConnection(holder, endpoint, auth), discovery)
+    private val channel: KubeWriteChannel = channels.forCluster(clusterId, KubeWriteConnection(holder, auth), discovery)
     override val writes: WritePort = channel.writes
     override val exec: ExecPort = channel.exec
     override val portForward: PortForwardPort = channel.portForward

@@ -1,0 +1,7 @@
+// Corpus 2: a check of the gateway's own, as a lambda converted to the library's SendCheck.
+package io.github.johnnycube.pock8s.data.kube.canary
+
+import io.github.johnnycube.kubekmp.client.KubeClient
+import io.github.johnnycube.kubekmp.client.writer
+
+fun samLambda(client: KubeClient) = client.writer { true } // expect: ARGUMENT_TYPE_MISMATCH, MISSING_DEPENDENCY_CLASS, MISSING_DEPENDENCY_CLASS

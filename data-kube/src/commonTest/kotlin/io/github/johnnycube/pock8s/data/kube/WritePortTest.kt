@@ -1,6 +1,7 @@
 package io.github.johnnycube.pock8s.data.kube
 
 import io.github.johnnycube.kubekmp.core.GroupVersionResource
+import io.github.johnnycube.kubekmp.core.KubeClientClosedException
 import io.github.johnnycube.kubekmp.core.KubeException
 import io.github.johnnycube.kubekmp.core.KubeStatus
 import io.github.johnnycube.kubekmp.core.TimeoutPhase
@@ -39,6 +40,12 @@ import io.github.johnnycube.pock8s.domain.testing.TestWriteAuthority
 import io.github.johnnycube.pock8s.domain.usecase.write.PreviewWrite
 import io.github.johnnycube.pock8s.domain.usecase.write.WriteGate
 import io.github.johnnycube.pock8s.domain.usecase.write.WriteProgress
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
@@ -47,12 +54,6 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertFalse
-import kotlin.test.assertIs
-import kotlin.test.assertTrue
-import kotlin.time.Duration.Companion.seconds
 
 /**
  * The gateway's write adapter behind the domain's gate, against the library's fake client: what a confirmed write
@@ -66,12 +67,14 @@ class WritePortTest {
     private val deletePod = ActionRequest(ActionVerb.DELETE, GroupKind.POD, "team-a", listOf("web-1"))
 
     private class Rig(scope: TestScope, lab: ClusterConfig, prod: ClusterConfig) {
-        val client = FakeKubeClient()
+        // The lab's: the production adapter refuses every ticket here before it reaches a client.
+        val client = serving(lab)
         val time = scope.testScheduler.timeSource
         val clusters = FakeClusterRepository(listOf(lab, prod))
         val authority = TestWriteAuthority(time, sha256 = FakeSha256, clusters = clusters)
         val guard = authority.guard
-        val port = adapter(lab)
+        val labHolder = ClientHolder { client }
+        val port = adapter(lab, labHolder)
         val prodPort = adapter(prod)
         val sessions = FakeClusterSessions(time).apply {
             session(lab.id).writes.delegate = port
@@ -83,8 +86,8 @@ class WritePortTest {
         private val labWrites = sessions.session(lab.id).writes
         val tickets: List<WriteTicket> get() = labWrites.tickets
 
-        private fun adapter(cluster: ClusterConfig) =
-            writeChannel(cluster.id, ClientHolder { client }, guard, FakeDiscoveryPort(DiscoveryState.Ready(KubeFixtures.CATALOG)), cluster.endpoint).writes
+        private fun adapter(cluster: ClusterConfig, holder: ClientHolder = ClientHolder { client }) =
+            writeChannel(cluster.id, holder, guard, FakeDiscoveryPort(DiscoveryState.Ready(KubeFixtures.CATALOG))).writes
 
         val writes: List<Verb> get() = client.calls.map { it.verb }.filter { it in WRITE_VERBS }
     }
@@ -201,8 +204,9 @@ class WritePortTest {
             serverError(501) to WriteResult.Failed(KubeFailure.Server(501, "error 501")),
             // Only a success carries a body to read.
             KubeException.Decode("not an object") to WriteResult.Unknown(UnknownReason.UNREADABLE_ANSWER),
-            // The client the session closed under the request cancels it; the gate itself was not cancelled.
-            CancellationException("the client was closed") to WriteResult.Unknown(UnknownReason.SESSION_CLOSED),
+            // A cancellation from inside the call while the gate itself runs on. kube-kmp's client reports its own close
+            // under the call otherwise: aSessionThatClosesWhileTheWriteIsOutLeavesItsOutcomeUnknown.
+            CancellationException("cancelled inside the call") to WriteResult.Unknown(UnknownReason.SESSION_CLOSED),
             KubeException.Transport(TransportFailure.Timeout(TimeoutPhase.CONNECT)) to WriteResult.Failed(KubeFailure.Timeout),
             KubeException.Transport(TransportFailure.Unreachable) to WriteResult.Failed(KubeFailure.Unreachable()),
         )
@@ -216,6 +220,33 @@ class WritePortTest {
             assertEquals(if (unknown) "UNKNOWN" else "FAILED", outcome.outcome.name, "$error")
             if (expected is WriteResult.Unknown) assertEquals(expected.reason.name, outcome.detail)
         }
+    }
+
+    /**
+     * kube-kmp's client fails a call its close cut short with `KubeClientClosedException` and `maybeSent` true, after the
+     * request may have left (A3 review M2, review F1). The session closes the client on a lock, an eviction or a
+     * removal: the outcome is unknown, never "nothing was sent".
+     */
+    @Test
+    fun aSessionThatClosesWhileTheWriteIsOutLeavesItsOutcomeUnknown() = runTest {
+        val rig = Rig(this, lab, prod)
+        rig.client.put(pods, pod("web-1"))
+        // Runs inside the patch, after its check allowed it: the session closes the client under the call.
+        rig.client.setValidator(pods) {
+            rig.labHolder.close()
+            throw KubeClientClosedException(maybeSent = true)
+        }
+        val label = ActionRequest(
+            ActionVerb.PATCH, GroupKind.POD, "team-a", listOf("web-1"), patchType = PatchType.MERGE,
+            body = """{"metadata":{"labels":{"tier":"gold"}}}""",
+        )
+        assertEquals(
+            WriteProgress.Finished(WriteResult.Unknown(UnknownReason.SESSION_CLOSED)),
+            rig.gate(lab.id, label, Confirmation.Sheet(held = false)).last(),
+        )
+        val outcome = rig.log.entries.last()
+        assertEquals("UNKNOWN", outcome.outcome.name)
+        assertEquals(UnknownReason.SESSION_CLOSED.name, outcome.detail)
     }
 
     private fun serverError(code: Int) =

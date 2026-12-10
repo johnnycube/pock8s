@@ -104,6 +104,13 @@ class StartPortForward(private val gate: WriteGate, private val forwards: PortFo
                     forwards.failed(begun.id, refused)
                     WriteResult.TicketRefused
                 }
+                PortForwardOpening.Lapsed -> {
+                    // The tray's words for a lapsed confirmation; the log says LAPSED, apart from a refused ticket.
+                    val refused = PortForwardFailure.TicketRefused
+                    failure = refused
+                    forwards.failed(begun.id, refused)
+                    WriteResult.Lapsed
+                }
             }
         }
         try {

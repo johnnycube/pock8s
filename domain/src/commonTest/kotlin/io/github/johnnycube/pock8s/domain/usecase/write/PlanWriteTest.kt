@@ -22,11 +22,13 @@ import kotlin.time.TestTimeSource
 
 class PlanWriteTest {
     private val time = TestTimeSource()
-    private val authority = TestWriteAuthority(time, sha256 = FakeSha256)
-    private val window = authority.window
     private val prod = Fixtures.cluster("prod", "prod-eu", "PRD", Environment.PRODUCTION, WritePolicy.WRITE_WINDOW)
     private val lab = Fixtures.cluster("lab", "homelab", "LAB", Environment.LAB, WritePolicy.OPEN)
-    private val plan = PlanWrite(FakeClusterRepository(listOf(prod, lab)), authority.guard)
+
+    // One repository for the plan and the guard, as in the app's graph: the guard decides from its own.
+    private val authority = TestWriteAuthority(time, sha256 = FakeSha256, clusters = FakeClusterRepository(listOf(prod, lab)))
+    private val window = authority.window
+    private val plan = PlanWrite(authority.clusters, authority.guard)
     private val deleteNamespace = ActionRequest(ActionVerb.DELETE, GroupKind.NAMESPACE, null, listOf("shop"))
 
     @Test

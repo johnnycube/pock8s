@@ -1,0 +1,13 @@
+// Control of corpus 1 (M4-5 design 8.2): the same write compiles in the write channel, so the gateway's errors are the
+// fence and not a typo. (In the channel's own code the bytecode test allows one writer, with a TicketCheck.)
+package io.github.johnnycube.pock8s.data.kube.writes.canary
+
+import io.github.johnnycube.kubekmp.client.KubeClient
+import io.github.johnnycube.kubekmp.client.writer
+import io.github.johnnycube.kubekmp.core.ObjectRef
+import io.github.johnnycube.kubekmp.writes.SendCheck
+
+suspend fun direct(client: KubeClient, ref: ObjectRef, check: SendCheck) {
+    client.writer(check).delete(ref)
+    client.writer().delete(ref)
+}

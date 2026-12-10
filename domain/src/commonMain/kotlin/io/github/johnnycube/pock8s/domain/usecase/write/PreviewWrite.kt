@@ -39,7 +39,8 @@ class PreviewWrite private constructor(
 ) {
     suspend operator fun invoke(cluster: ClusterId, request: ActionRequest): WriteProgress {
         val config = clusters.find(cluster) ?: return WriteProgress.Finished(WriteResult.Failed(KubeFailure.UnknownCluster(cluster)))
-        val tier = when (val decision = guard.decide(request, config.profile)) {
+        val decision = guard.decide(request, cluster) ?: return WriteProgress.Finished(WriteResult.Failed(KubeFailure.UnknownCluster(cluster)))
+        val tier = when (decision) {
             GuardDecision.RequiresWriteWindow -> return WriteProgress.RequiresWriteWindow
             is GuardDecision.Refused -> return WriteProgress.Rejected(decision.reason)
             is GuardDecision.Proceed -> decision.tier

@@ -1,8 +1,7 @@
 package io.github.johnnycube.pock8s.data.kube
 
-import io.github.johnnycube.kubekmp.core.GroupVersionResource
+import io.github.johnnycube.kubekmp.client.ReviewResource
 import io.github.johnnycube.kubekmp.core.KubeObject
-import io.github.johnnycube.kubekmp.core.ResourceRef
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.rbac.AccessIdentity
 import io.github.johnnycube.pock8s.domain.rbac.AccessQuery
@@ -51,7 +50,7 @@ internal class KubeAccessReviewPort(
      */
     private suspend fun whoAmI(): WhoAmI = mutex.withLock {
         whoAmI ?: try {
-            val review = holder.get().create(SELF_SUBJECT_REVIEWS.clusterWide(), review("SelfSubjectReview", "authentication.k8s.io/v1"))
+            val review = holder.get().review(ReviewResource.SELF_SUBJECT_REVIEWS, review("SelfSubjectReview", "authentication.k8s.io/v1"))
             val user = review.objectAt("status", "userInfo")
             val name = review.string("status", "userInfo", "username")?.takeIf { it.isNotEmpty() }
             val groups = user?.stringList("groups").orEmpty()
@@ -74,7 +73,7 @@ internal class KubeAccessReviewPort(
 
     override suspend fun rules(namespace: String): AccessRules = call(RULES_SUBJECT) {
         val body = review("SelfSubjectRulesReview", "authorization.k8s.io/v1") { put("namespace", namespace) }
-        val answer = holder.get().create(SELF_SUBJECT_RULES_REVIEWS.clusterWide(), body)
+        val answer = holder.get().review(ReviewResource.SELF_SUBJECT_RULES_REVIEWS, body)
         AccessRules(
             rules = answer.arrayAt("status", "resourceRules").orEmpty().mapNotNull { element ->
                 val rule = element.asObjectOrNull() ?: return@mapNotNull null
@@ -106,7 +105,7 @@ internal class KubeAccessReviewPort(
                     query.name?.let { put("name", it) }
                 }
             }
-            holder.get().create(SELF_SUBJECT_ACCESS_REVIEWS.clusterWide(), body).boolean("status", "allowed") == true
+            holder.get().review(ReviewResource.SELF_SUBJECT_ACCESS_REVIEWS, body).boolean("status", "allowed") == true
         }
 
     private suspend fun <T> call(subject: RequestSubject, block: suspend () -> T): T = try {
@@ -130,14 +129,8 @@ internal class KubeAccessReviewPort(
     private companion object {
         /** The server's reason for an incomplete review is shown on My Access; a bound keeps a hostile one small. */
         const val MAX_EVALUATION_ERROR = 512
-        val SELF_SUBJECT_REVIEWS =
-            ResourceRef(GroupVersionResource("authentication.k8s.io", "v1", "selfsubjectreviews"), namespaced = false)
         val WHOAMI_SUBJECT = RequestSubject("create", "authentication.k8s.io", "selfsubjectreviews", null)
         val RULES_SUBJECT = RequestSubject("create", "authorization.k8s.io", "selfsubjectrulesreviews", null)
         val ACCESS_SUBJECT = RequestSubject("create", "authorization.k8s.io", "selfsubjectaccessreviews", null)
-        val SELF_SUBJECT_RULES_REVIEWS =
-            ResourceRef(GroupVersionResource("authorization.k8s.io", "v1", "selfsubjectrulesreviews"), namespaced = false)
-        val SELF_SUBJECT_ACCESS_REVIEWS =
-            ResourceRef(GroupVersionResource("authorization.k8s.io", "v1", "selfsubjectaccessreviews"), namespaced = false)
     }
 }

@@ -10,12 +10,11 @@ import io.github.johnnycube.pock8s.domain.guard.WriteWindow
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.ClusterProfile
 import io.github.johnnycube.pock8s.domain.model.GroupKind
-import io.github.johnnycube.pock8s.domain.model.TlsMode
 import io.github.johnnycube.pock8s.domain.port.ClusterRepository
 
 fun port(t: WriteTicket, g: ActionGuard) = if (t.issuedBy(g)) t.takeSend()?.takeIf { t.stillAllowed() } else null
-fun channel(t: WriteTicket, g: ActionGuard, tls: TlsMode) =
-    if (t.issuedBy(g)) t.takeSend()?.takeIf { t.server.admits("https://a.example", tls) && t.stillAllowed() } else null
+fun channel(t: WriteTicket, g: ActionGuard, tlsServerName: String?) =
+    if (t.issuedBy(g)) t.takeSend()?.takeIf { t.server.admits("https://a.example", tlsServerName) && t.stillAllowed() } else null
 fun forward(t: WriteTicket) = t.sessionHolds()
 fun describe(t: WriteTicket) = "${t.verb} ${t.cluster} ${t.dryRun}"
 fun preview(g: ActionGuard, r: ActionRequest, p: ClusterProfile) = g.decide(r, p)

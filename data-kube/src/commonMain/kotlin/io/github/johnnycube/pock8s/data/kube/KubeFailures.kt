@@ -2,6 +2,7 @@ package io.github.johnnycube.pock8s.data.kube
 
 import io.github.johnnycube.kubekmp.core.InvalidPathException
 import io.github.johnnycube.kubekmp.core.KubeException
+import io.github.johnnycube.kubekmp.core.KubeFenceRefusedException
 import io.github.johnnycube.kubekmp.core.Sha256Fingerprint
 import io.github.johnnycube.kubekmp.core.TransportFailure
 import io.github.johnnycube.kubekmp.core.UnauthenticatedReason
@@ -47,6 +48,9 @@ internal data class AuthContext(
  * response body except the server's capped `Status.message` reaches the UI.
  */
 internal object KubeFailures {
+    /** A read kube-kmp's fence refused; the write channel has its own word for a write (`LIBRARY_REFUSED`). */
+    val FENCE_REFUSED: KubeFailure = KubeFailure.Unexpected("kube-kmp refused to send the request, a fault of the library; nothing was sent")
+
     fun of(error: Throwable, subject: RequestSubject? = null, auth: AuthContext = AuthContext.None): KubeFailure {
         if (error is CancellationException) throw error
         return when (error) {
@@ -56,7 +60,10 @@ internal object KubeFailures {
             is KubeException.Transport -> transport(error.failure, auth)
             is KubeException.Decode -> KubeFailure.Unexpected("The cluster sent a response that cannot be read")
             is InvalidPathException -> KubeFailure.InvalidName(error.reason)
-            // A call on a closed client: the session was disposed while a flow or call was still running.
+            // kube-kmp's run-time fence refused a request: a fault of the library, not the session's end.
+            is KubeFenceRefusedException -> FENCE_REFUSED
+            // A call on a closed client: the session was disposed while a flow or call was still running. Its typed
+            // form, KubeClientClosedException, is an IllegalStateException too.
             is IllegalStateException -> KubeFailure.SessionClosed
             else -> KubeFailure.Unexpected(error::class.simpleName ?: "unknown error")
         }

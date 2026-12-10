@@ -46,6 +46,7 @@
         "io.github.johnnycube:kube-kmp-core",
         "io.github.johnnycube:kube-kmp-client",
         "io.github.johnnycube:kube-kmp-stream",
+        "io.github.johnnycube:kube-kmp-writes",
         "io.github.johnnycube:kube-kmp-auth",
         "io.github.johnnycube:kube-kmp-auth-ktor",
         "io.github.johnnycube:kube-kmp-config",

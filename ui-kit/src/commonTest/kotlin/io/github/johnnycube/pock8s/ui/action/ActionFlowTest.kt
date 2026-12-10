@@ -325,6 +325,46 @@ class ActionFlowTest {
     }
 
     /**
+     * A write whose confirmation lapsed after the channel took it (the app locked, the window closed, it ran out while the
+     * client waited) is a notice of its own, not "refused", and a dry run that met it is refused like any other.
+     */
+    @Test
+    fun aLapsedConfirmationIsItsOwnNoticeAndRefusesTheDryRun() = runTest(timeout = 10.seconds) {
+        val steps = FakeSteps()
+        steps.preparation = { action, _ -> ready(cordon, action) }
+        steps.plans += plan(cordon, Friction.UndoSnackbar)
+        steps.progress = finished(WriteResult.Lapsed)
+        val flow = flowOf(steps)
+        flow.start(node, StandardAction.CORDON)
+        runCurrent()
+        assertEquals(ActionNotice.NotSent(node, StandardAction.CORDON, NotSentReason.LAPSED), flow.state.value.notice)
+        flow.onEvent(ActionEvent.DismissNotice)
+
+        steps.progress = finished(WriteResult.TicketRefused)
+        steps.plans += plan(cordon, Friction.UndoSnackbar)
+        flow.start(node, StandardAction.CORDON)
+        runCurrent()
+        assertEquals(ActionNotice.NotSent(node, StandardAction.CORDON, NotSentReason.REFUSED), flow.state.value.notice, "a refused ticket")
+        flow.onEvent(ActionEvent.DismissNotice)
+
+        val labels = StandardFixtures.request(
+            StandardAction.EDIT_LABELS.verb, GroupKind("example.com", "Gadget"), "shop", "blue",
+            StandardChange.Metadata(MetadataField.LABELS, mapOf("a" to "b"), emptySet()),
+        )
+        val typed = Friction.TypedConfirmation(Friction.TypedConfirmation.Expected.OBJECT_NAME, "blue", false)
+        steps.object_ = ObjectState.Ready(detail(ObjectRef(labels.target, "shop", "blue")))
+        steps.preparation = { action, _ -> ready(labels, action) }
+        steps.plans += plan(labels, typed, RiskTier.T3_DESTRUCTIVE_WIDE)
+        steps.dryRun = WriteProgress.Finished(WriteResult.Lapsed)
+        flow.start(ObjectRef(labels.target, "shop", "blue"), StandardAction.EDIT_LABELS)
+        runCurrent()
+        flow.onEvent(ActionEvent.LinesChanged("a=b"))
+        flow.onEvent(ActionEvent.Next)
+        runCurrent()
+        assertEquals(DryRun.Refused(null), assertIs<ActionStep.Confirm>(flow.state.value.step).dryRun)
+    }
+
+    /**
      * A2 review L6: a write the channel did not send because the session's server is not the confirmed one is a notice of
      * its own, and a dry run that met it is refused like any other.
      */

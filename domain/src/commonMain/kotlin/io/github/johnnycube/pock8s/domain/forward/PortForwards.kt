@@ -166,7 +166,8 @@ class PortForwards(
             setState(id) { state -> if (state is PortForwardState.Stopped) state.copy(localPort = handle.localPort) else state }
             return false
         }
-        setState(id) { PortForwardState.Active(handle.localPort, handle.traffic.value) }
+        // Not over a final state: a stop or the handle's end may have settled it since the slot took the handle.
+        setState(id) { state -> if (state.final) state else PortForwardState.Active(handle.localPort, handle.traffic.value) }
         running.scope.launch {
             handle.traffic.collect { traffic ->
                 setState(id) { state -> if (state is PortForwardState.Active) state.copy(traffic = traffic) else state }
@@ -215,7 +216,11 @@ class PortForwards(
         finish(id, PortForwardEnd.Failed(failure))
     }
 
-    /** Stops one forward. Does nothing to one that ended. */
+    /**
+     * Stops one forward. Does nothing to one that ended. Returns once the entry's state is final, also when the handle's
+     * own end settles it on another thread meanwhile, or another stop came first: the slot is gone only after the state
+     * was set ([finish]), and while it is there this call settles the entry itself, with the first reason.
+     */
     fun stop(id: String, reason: PortForwardStopReason = PortForwardStopReason.USER) {
         var slot: Slot? = null
         slots.update { current ->
@@ -224,12 +229,11 @@ class PortForwards(
             if (found == null || found.stopReason != null) current else current + (id to found.copy(stopReason = reason))
         }
         val stopping = slot ?: return
-        if (stopping.stopReason != null) return
-        stopping.handle?.close()
+        if (stopping.stopReason == null) stopping.handle?.close()
         finish(id, PortForwardEnd.Stopped(reason))
     }
 
-    /** Stops every running forward, on every cluster. */
+    /** Stops every running forward, on every cluster. Returns once each of them has its final state. */
     fun stopAll(reason: PortForwardStopReason) {
         slots.value.keys.forEach { stop(it, reason) }
     }
@@ -245,22 +249,25 @@ class PortForwards(
         mutableEntries.update { entries -> entries.filterNot { it.id == id && !it.running } }
     }
 
-    /** Settles [id] once: the first reason to stop it wins over how the handle reports its end. */
+    /**
+     * Settles [id] once: the first reason to stop it wins over how the handle reports its end. The state is set before the
+     * slot goes, and only while it is not final yet, so whoever gets here first decides it and nobody finds the slot gone
+     * with the state still running: a [stop] that races the handle's own end on another thread returns with it final.
+     */
     private fun finish(id: String, end: PortForwardEnd) {
-        var removed: Slot? = null
-        slots.update { current ->
-            removed = current[id]
-            current - id
-        }
-        val slot = removed ?: return
+        val slot = slots.value[id] ?: return
         val localPort = slot.handle?.localPort
         val final = slot.stopReason?.let { PortForwardState.Stopped(it, localPort) } ?: when (end) {
             is PortForwardEnd.Failed -> PortForwardState.Failed(end.failure)
             is PortForwardEnd.Stopped -> PortForwardState.Stopped(end.reason, localPort)
         }
-        setState(id) { final }
+        setState(id) { state -> if (state.final) state else final }
+        slots.update { current -> current - id }
         slot.scope.cancel()
     }
+
+    /** Failed or stopped: nothing changes it but the port it listened on, once known ([opened]). */
+    private val PortForwardState.final: Boolean get() = this is PortForwardState.Failed || this is PortForwardState.Stopped
 
     private fun setState(id: String, next: (PortForwardState) -> PortForwardState) {
         mutableEntries.update { entries -> entries.map { if (it.id == id) it.copy(state = next(it.state)) else it } }

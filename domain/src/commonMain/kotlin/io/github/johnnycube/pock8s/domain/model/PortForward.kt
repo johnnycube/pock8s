@@ -112,7 +112,8 @@ sealed interface PortForwardFailure {
 
     /**
      * The confirmation lapsed between the claim and the listener: the app locked or went to the background, the window
-     * closed, or the ticket ran out ([PortForwardOpening.TicketRefused]). Nothing listened; a new start asks again.
+     * closed, or the ticket ran out ([PortForwardOpening.Lapsed], or [PortForwardOpening.TicketRefused] when it had
+     * lapsed already when the port took it). Nothing listened; a new start asks again.
      */
     data object TicketRefused : PortForwardFailure
 
@@ -181,6 +182,12 @@ sealed interface PortForwardOpening {
 
     /** The ticket was used before, ran out, was confirmed before a lock or for a window that closed, or names another cluster. */
     data object TicketRefused : PortForwardOpening
+
+    /**
+     * The port took the ticket, and it lapsed before the listener opened ([WriteResult.Lapsed]): the app locked or went
+     * to the background, the write window closed, or the confirmation ran out. Nothing listened.
+     */
+    data object Lapsed : PortForwardOpening
 }
 
 /**

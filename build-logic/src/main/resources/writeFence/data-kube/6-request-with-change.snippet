@@ -1,0 +1,14 @@
+// Corpus 6: a request with a change attached outside the domain: positional, by copy, and inside a scope function.
+package io.github.johnnycube.pock8s.data.kube.canary
+
+import io.github.johnnycube.pock8s.domain.guard.ActionRequest
+import io.github.johnnycube.pock8s.domain.guard.ActionVerb
+import io.github.johnnycube.pock8s.domain.guard.RiskTier
+import io.github.johnnycube.pock8s.domain.guard.StandardChange
+import io.github.johnnycube.pock8s.domain.model.GroupKind
+
+fun attach(request: ActionRequest, change: StandardChange) {
+    ActionRequest(ActionVerb.DELETE, GroupKind.POD, "team-a", listOf("web-1"), null, null, null, null, RiskTier.T0_READ, change) // expect: INVISIBLE_REFERENCE
+    request.copy(change = change) // expect: INVISIBLE_REFERENCE
+    with(request) { copy(change = change) } // expect: INVISIBLE_REFERENCE
+}

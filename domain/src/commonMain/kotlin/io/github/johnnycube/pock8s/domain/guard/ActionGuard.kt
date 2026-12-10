@@ -4,6 +4,7 @@ import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import io.github.johnnycube.pock8s.domain.guard.Friction.TypedConfirmation.Expected
+import io.github.johnnycube.pock8s.domain.model.ClusterConfig
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.ClusterProfile
 import io.github.johnnycube.pock8s.domain.model.ExecRequests
@@ -12,6 +13,7 @@ import io.github.johnnycube.pock8s.domain.model.PortForwardLimits
 import io.github.johnnycube.pock8s.domain.model.PortForwardRequests
 import io.github.johnnycube.pock8s.domain.model.WritePolicy
 import io.github.johnnycube.pock8s.domain.port.ClusterRepository
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlin.time.ComparableTimeMark
@@ -199,7 +201,16 @@ sealed interface Redemption {
  * ports refuse a ticket of any other ([WriteTicket.claim]); that identity is the guarantee. The guard reads every input
  * of a ticket itself: [confirm], [redeem] and [dryRunTicket] take a cluster's id and load its profile from [clusters],
  * so a caller with a repository of its own (a second gate, a breach) cannot lower the friction or skip the window.
- * Only [decide], a preview that mints nothing, takes the profile from the caller. The private constructor is defence in depth: a type alias
+ * Only [decide], a preview that mints nothing, takes the profile from the caller.
+ *
+ * A write gets the strictest friction of every registration of its server (backlog M9-8): the guard
+ * decides on the cluster's own profile made as strict as the strictest profile among the registrations whose server is
+ * the same parsed address ([strictestProfile]): production if one of them is, behind a write window if one of them is,
+ * a shell counting as a write if it does on one of them. So a registration marked lab next to a production one of the
+ * same API server is no weaker way to write: only the server is bound by the write channel, not the credentials.
+ * The window asked for is the one of the registration the user writes through.
+ *
+ * The private constructor is defence in depth: a type alias
  * cannot reach it, Metro's generated factory can, behind an error-level deprecation no module may suppress
  * (`WriteGateArchitectureTest`). Tests get their guards from `domain-testing`'s `TestWriteAuthority` ([forTests]).
  */
@@ -254,6 +265,14 @@ class ActionGuard private constructor(
     }
 
     /**
+     * [decide] for [clusterId] as the guard decides when it confirms: on the strictest profile of the registrations of its
+     * server. Null when the guard's repository does not know the cluster. Plans and previews ask this, so the
+     * friction they show is the one [confirm] asks for.
+     */
+    suspend fun decide(request: ActionRequest, clusterId: ClusterId): GuardDecision? =
+        clusters.find(clusterId)?.let { decide(request, strictestProfile(it)) }
+
+    /**
      * Issues a permit when [confirmation] answers the friction the guard asks for now. The guard decides again
      * here instead of trusting a decision the caller kept, so a stale or edited decision cannot weaken it.
      *
@@ -262,7 +281,7 @@ class ActionGuard private constructor(
      */
     internal suspend fun confirm(request: ActionRequest, clusterId: ClusterId, confirmation: Confirmation): ConfirmOutcome {
         val config = clusters.find(clusterId) ?: return ConfirmOutcome.Rejected("Unknown cluster")
-        val cluster = config.profile
+        val cluster = strictestProfile(config)
         val decision = when (val decided = decide(request, cluster)) {
             GuardDecision.RequiresWriteWindow -> return ConfirmOutcome.RequiresWriteWindow
             is GuardDecision.Refused -> return ConfirmOutcome.Rejected(decided.reason)
@@ -315,7 +334,7 @@ class ActionGuard private constructor(
         val known = mutex.withLock { outstanding.remove(permit) }
         if (!known) return refused(Redemption.Reason.UNKNOWN_OR_USED)
         val config = clusters.find(clusterId) ?: return refused(Redemption.Reason.RISK_CHANGED)
-        val cluster = config.profile
+        val cluster = strictestProfile(config)
         if (permit.lockEpoch != writeWindow.lockEpoch) return refused(Redemption.Reason.CANCELLED)
         if (permit.expiresAt.hasPassedNow()) return refused(Redemption.Reason.EXPIRED)
         if (permit.sendableFrom.hasNotPassedNow()) return refused(Redemption.Reason.NOT_YET_SENDABLE)
@@ -352,7 +371,7 @@ class ActionGuard private constructor(
     internal suspend fun dryRunTicket(request: ActionRequest, clusterId: ClusterId): WriteTicket? {
         if (request.verb in NO_DRY_RUN) return null
         val config = clusters.find(clusterId) ?: return null
-        val cluster = config.profile
+        val cluster = strictestProfile(config)
         val decision = decide(request, cluster) as? GuardDecision.Proceed ?: return null
         if (decision.tier == RiskTier.T0_READ && request.verb.isRead) return null
         val gated = behindWindow(request, cluster) && decision.tier != RiskTier.T0_READ
@@ -365,6 +384,25 @@ class ActionGuard private constructor(
 
     /** Whether this guard checks [window], the one its tickets are bound to; for the app's graph test. */
     fun checksWindow(window: WriteWindow): Boolean = writeWindow === window
+
+    /**
+     * [config]'s own profile, as strict as the strictest of every registration in the guard's repository whose server is
+     * the same parsed address: the highest environment, a write window if one of them has it, a shell or a
+     * port-forward counting as a write if it does on one of them. Its id, name and code stay [config]'s, so the window
+     * is the one of the registration the user writes through. A server that does not parse is the same as no other.
+     */
+    internal suspend fun strictestProfile(config: ClusterConfig): ClusterProfile {
+        val server = ConfirmedServer.of(config.endpoint)
+        return clusters.observeAll().first()
+            .filter { it.id != config.id && ConfirmedServer.of(it.endpoint).sameServer(server) }
+            .fold(config.profile) { strictest, other -> strictest.asStrictAs(other.profile) }
+    }
+
+    private fun ClusterProfile.asStrictAs(other: ClusterProfile): ClusterProfile = copy(
+        environment = maxOf(environment, other.environment, compareBy { it.strictness }),
+        writePolicy = maxOf(writePolicy, other.writePolicy, compareBy { it.strictness }),
+        execCountsAsWrite = execCountsAsWrite || other.execIsAWrite,
+    )
 
     /**
      * Whether [request] needs an open write window on [cluster]: every write behind [WritePolicy.WRITE_WINDOW], and a

@@ -3,7 +3,6 @@ package io.github.johnnycube.pock8s.data.kube
 import io.github.johnnycube.kubekmp.core.GroupVersionResource
 import io.github.johnnycube.kubekmp.core.ResourceRef
 import io.github.johnnycube.kubekmp.testing.FakeExecErrors
-import io.github.johnnycube.kubekmp.testing.FakeKubeClient
 import io.github.johnnycube.pock8s.domain.guard.Confirmation
 import io.github.johnnycube.pock8s.domain.model.ActionOutcome
 import io.github.johnnycube.pock8s.domain.model.ClusterConfig
@@ -31,15 +30,10 @@ import io.github.johnnycube.pock8s.domain.testing.TestWriteAuthority
 import io.github.johnnycube.pock8s.domain.usecase.exec.ExecProgress
 import io.github.johnnycube.pock8s.domain.usecase.exec.OpenExecSession
 import io.github.johnnycube.kubekmp.client.KubeClient
-import io.github.johnnycube.kubekmp.core.ObjectRef as KubeObjectRef
-import io.github.johnnycube.kubekmp.stream.ExecOptions
 import io.github.johnnycube.kubekmp.stream.ExecSession
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.last
 import kotlinx.coroutines.flow.toList
@@ -66,15 +60,14 @@ class ExecPortTest {
     private val target = ExecTarget(ObjectRef(GroupKind.POD, "team-a", "web-1"), "app")
     private val kubePod = ResourceRef(GroupVersionResource("", "v1", "pods"), namespaced = true).obj("web-1", "team-a")
 
-    private class Rig(scope: TestScope, lab: ClusterConfig, wrap: (KubeClient) -> KubeClient = { it }) {
-        val client = FakeKubeClient()
-        private val kube = wrap(client)
+    private class Rig(scope: TestScope, lab: ClusterConfig) {
+        val client = serving(lab)
 
         /** Runs while the adapter opens the client, after it claimed the ticket. */
         var whileOpening: () -> Unit = {}
         val holder = ClientHolder {
             whileOpening()
-            kube
+            client
         }
         val time = scope.testScheduler.timeSource
         val authority = TestWriteAuthority(time, sha256 = FakeSha256, clusters = FakeClusterRepository(listOf(lab)))
@@ -208,58 +201,8 @@ class ExecPortTest {
         assertTrue(rig.client.openedExecs.isEmpty())
     }
 
-    /** The screen left while the upgrade was out: the shell may have started, so the log says unknown, and nothing waits. */
-    @Test
-    fun aScopeThatEndsWhileTheUpgradeIsOutIsUnknown() = runTest(timeout = 20.seconds) {
-        val sent = CompletableDeferred<Unit>()
-        val rig = Rig(this, lab) { client ->
-            object : KubeClient by client {
-                override suspend fun <R> exec(pod: KubeObjectRef, options: ExecOptions, block: suspend (ExecSession) -> R): R {
-                    sent.complete(Unit)
-                    awaitCancellation()
-                }
-            }
-        }
-        val result = async {
-            withTimeout(5.seconds) { rig.open(lab.id, target, TerminalSize(80, 24), Confirmation.Implicit, rig.shellScope).last() }
-        }
-        withTimeout(5.seconds) { sent.await() }
-        val before = testScheduler.currentTime
-        rig.shellScope.cancel()
-        assertEquals(ExecProgress.Failed(ExecFailure.Kube(KubeFailure.SessionClosed)), result.await())
-        assertTrue(testScheduler.currentTime - before < 1_000, "waited ${testScheduler.currentTime - before} ms")
-        assertEquals(listOf(ActionOutcome.STARTED, ActionOutcome.UNKNOWN), rig.log.entries.map { it.outcome })
-    }
-
-    /**
-     * The app locks after the adapter claimed the ticket and before the server answered: the shell that the server opens
-     * is closed at once, as one open before the lock would be, and says why.
-     */
-    @Test
-    fun aLockBetweenTheClaimAndTheAnswerClosesTheShellAtOnce() = runTest(timeout = 20.seconds) {
-        val sent = CompletableDeferred<Unit>()
-        val answer = CompletableDeferred<Unit>()
-        val rig = Rig(this, lab) { client ->
-            object : KubeClient by client {
-                override suspend fun <R> exec(pod: KubeObjectRef, options: ExecOptions, block: suspend (ExecSession) -> R): R {
-                    sent.complete(Unit)
-                    answer.await()
-                    return client.exec(pod, options, block)
-                }
-            }
-        }
-        val result = async { rig.shell() }
-        withTimeout(5.seconds) { sent.await() }
-        rig.window.closeAll()
-        answer.complete(Unit)
-        val shell = assertIs<ExecProgress.Running>(result.await()).connection
-        val before = testScheduler.currentTime
-        assertEquals(ExecEnd.Closed(ExecCloseReason.LOCKED), withTimeout(5.seconds) { shell.awaitEnd() })
-        assertTrue(testScheduler.currentTime - before < 1_000, "closed after ${testScheduler.currentTime - before} ms")
-        runCurrent()
-        assertFalse(rig.client.openedExecs.single().isOpen)
-        assertEquals(listOf(ActionOutcome.STARTED, ActionOutcome.SUCCEEDED), rig.log.entries.map { it.outcome })
-    }
+    // The moments around the upgrade (a scope that ends while it is out, a lock before the answer) need hooks on the
+    // writer, which these tests cannot build without kube-kmp's writes artifact: data-kube-writes' ExecChannelTest.
 
     /** M4-2 review M4: a lock while the client opens, after the claim, sends no upgrade. */
     @Test
@@ -267,10 +210,10 @@ class ExecPortTest {
         val rig = Rig(this, lab)
         rig.whileOpening = { rig.window.closeAll() }
         val result = rig.shell()
-        assertEquals(ExecProgress.Failed(ExecFailure.Kube(KubeFailure.SessionClosed)), result)
+        assertEquals(ExecProgress.Failed(ExecFailure.Lapsed), result)
         runCurrent()
         assertTrue(rig.client.openedExecs.isEmpty(), "no upgrade went out")
-        assertEquals(ActionOutcome.REFUSED, rig.log.entries.last().outcome)
+        assertEquals(ActionOutcome.REFUSED to "LAPSED", rig.log.entries.last().let { it.outcome to it.detail })
     }
 
     /** A shell's ticket minted by a second write authority opens nothing, as a write's does (WritePortTest). */

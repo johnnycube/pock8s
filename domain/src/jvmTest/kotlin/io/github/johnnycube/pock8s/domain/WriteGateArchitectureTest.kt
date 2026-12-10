@@ -255,38 +255,8 @@ class WriteGateArchitectureTest {
             "fun a(session: ClusterSession) = with(session) { \"\$exec\" }",
             "fun a(session: ClusterSession) = session.`exec`",
             "fun a(session: ClusterSession) = session::exec",
-        ).forEach { assertTrue(EXEC.containsMatchIn(code(it)) && SESSION_PORTS.containsMatchIn(code(it)), it) }
-        listOf(
-            "override val exec = port",
-            "/** session.exec */ val text = \"exec\"",
-            "import io.github.johnnycube.$APP.domain.usecase.exec.OpenExecSession",
-            "import io . github . johnnycube . $APP . domain . usecase . exec . OpenExecSession",
-            "import io.github.johnnycube.$APP.domain.usecase.writes.X",
-            "import io.github.johnnycube.$APP.data.kube.writes.KubeWriteChannels",
-            "package io.github.johnnycube.$APP.data.kube.writes",
-        ).forEach { assertFalse(SESSION_PORTS.containsMatchIn(code(it)), it) }
-    }
-
-    /**
-     * Review of 9 December 2026: the scan let any `usecase.` prefix pass, so a local named `usecase` reached a port. Only
-     * the domain's own package path, by import or fully qualified, is no port.
-     */
-    @Test
-    fun theSessionPortScanSkipsOnlyTheDomainsPackagePath() {
-        listOf(
-            "suspend fun a(usecase: ClusterSession) = usecase.writes.send(x)",
-            "suspend fun a(usecase: ClusterSession) = usecase . exec . open(t, size, scope)",
-            "suspend fun a() = my.usecase.writes.send(x)",
-            "import a.usecase.exec.OpenExecSession",
-            "suspend fun a(domain: Any) = io.github.johnnycube.$APP.domain.usecase.writes; writes.send(x)",
-            "suspend fun a(kube: ClusterSession) = data.kube.writes.send(x)",
-            "suspend fun a() = my.data.kube.writes.send(x)",
-            // A2 review L3: in code the path is a property chain like any other; only import and package lines skip it.
-            "val open = io.github.johnnycube.$APP.domain.usecase.exec.OpenExecSession(gate)",
-            "val io = Holder()\nsuspend fun a() = io.github.johnnycube.$APP.data.kube.writes.send(t)",
-            "val io = Holder()\nsuspend fun a() = io.github.johnnycube.$APP.domain.usecase.exec.open(t, size, scope)",
-            "fun a() = listOf(1).map { io.github.johnnycube.$APP.data.kube.portForward }",
-        ).forEach { assertTrue(SESSION_PORTS.containsMatchIn(code(it)), it) }
+        ).forEach { assertTrue(EXEC.containsMatchIn(code(it)), it) }
+        listOf("override val exec = port", "/** session.exec */ val text = \"exec\"").forEach { assertFalse(EXEC.containsMatchIn(code(it)), it) }
     }
 
     @Test
@@ -298,9 +268,9 @@ class WriteGateArchitectureTest {
             "fun a(session: ClusterSession) = session.`portForward`",
             "fun a(session: ClusterSession) = session::portForward",
             "fun a(session: ClusterSession) = session.let { s -> s.portForward }",
-        ).forEach { assertTrue(PORT_FORWARD.containsMatchIn(code(it)) && SESSION_PORTS.containsMatchIn(code(it)), it) }
+        ).forEach { assertTrue(PORT_FORWARD.containsMatchIn(code(it)), it) }
         listOf("override val portForward = port", "val forwards = portForwards", "import a.feature.portforward.PortForwardRoute")
-            .forEach { assertFalse(SESSION_PORTS.containsMatchIn(code(it)), it) }
+            .forEach { assertFalse(PORT_FORWARD.containsMatchIn(code(it)), it) }
     }
 
     /** An alias would rename a ticket, a window or the port, and the rules above match names. The domain has none. */
@@ -657,7 +627,8 @@ class WriteGateArchitectureTest {
             "import com.squareup.wire.GrpcClient" to "com.squareup.wire.GrpcClient",
             "import io.grpc.ManagedChannel" to "io.grpc.ManagedChannel",
             "val s = \"\${okhttp3.Request.Builder()}\"" to "okhttp3.Request",
-            "import io.github.johnnycube.kubekmp.writes.KubeWriter" to "io.github.johnnycube.kubekmp.writes.KubeWriter",
+            // The writes package is allowed since step A3, for the write channel; checkCompileClasspaths keeps it from the rest.
+            "import io.github.johnnycube.kubekmp.testing.FakeKubeClient" to "io.github.johnnycube.kubekmp.testing.FakeKubeClient",
             "import io.github.johnnycube.taloskmp.api.machine.RebootRequest" to "io.github.johnnycube.taloskmp.api.machine.RebootRequest",
             // Talos's protocol around the library: its requests and its generated machine service client.
             "import dev.talos.api.machine.UpgradeRequest" to "dev.talos.api.machine.UpgradeRequest",
@@ -784,22 +755,6 @@ class WriteGateArchitectureTest {
         CONFIRMATIONS.split('|').forEach { name -> assertTrue(CONFIRMATION_MADE.containsMatchIn(code("val a = Confirmation.$name")), name) }
         listOf("/** Confirmation.$made() */\nfun a(c: Confirmation) = \"$made(\"", "fun a(c: Confirmation) = onConfirm(c)")
             .forEach { assertFalse(CONFIRMATION_MADE.containsMatchIn(code(it)), it) }
-    }
-
-    /**
-     * Outside `domain` no main source names a port of a session ([SESSION_PORTS]: the write port, and in pock8s the exec
-     * and the port-forward port) either: a feature that held one would still need a ticket, which only the use cases of
-     * the domain get, but it has no business there. The gateway implements them (`override val writes`), and
-     * `domain-testing`, which no release build reaches, fakes them. Other uses of the names are listed line by line in [OTHER_WRITES].
-     */
-    @Test
-    fun noOtherModuleReachesAPortOfASession() {
-        val repository = module.canonicalFile.parentFile
-        val reaching = mainSources(repository, except = setOf("domain", "domain-testing")).flatMap { file ->
-            linesMatching(code(file.readText()), SESSION_PORTS).map { "${file.relativeTo(repository).invariantSeparatorsPath}: $it" }
-        }.toList()
-        assertTrue(mainSources(repository, except = emptySet()).count() > MIN_SOURCES * 2)
-        assertSameLines(OTHER_WRITES, reaching)
     }
 
     /**
@@ -1360,6 +1315,8 @@ class WriteGateArchitectureTest {
             "io.github.johnnycube.kubekmp.auth.", "io.github.johnnycube.kubekmp.client.", "io.github.johnnycube.kubekmp.config.",
             "io.github.johnnycube.kubekmp.core.", "io.github.johnnycube.kubekmp.crypto.", "io.github.johnnycube.kubekmp.stream.",
             "io.github.johnnycube.kubekmp.transport.", "io.github.johnnycube.kubekmp.yaml.",
+            // kube-kmp's writes artifact, which only the write channel declares (M4-5, step A3).
+            "io.github.johnnycube.kubekmp.writes.",
             "kotlin.", "kotlinx.coroutines.", "kotlinx.serialization.",
             "io.ktor.client.engine.HttpClientEngine",
         )
@@ -1398,79 +1355,11 @@ class WriteGateArchitectureTest {
             "domain/build.gradle.kts: tasks.named(\"check\") { dependsOn(capabilityFence) }",
         )
 
-        /**
-         * The ports of a session that change a cluster or open one to the device; their declarations (`override val
-         * writes`) do not count, and neither does the domain's own package path (`io.github.johnnycube.pock8s.domain.usecase.exec`)
-         * or the write channel's (`io.github.johnnycube.pock8s.data.kube.writes`), but only on an import or a package line
-         * (A2 review L3): in code, a property chain that spells the path (`val io = …; io.github.…`) is a receiver like any
-         * other, and so is any other prefix (a receiver named `usecase`).
-         */
-        val SESSION_PORTS = Regex(
-            """(?<!val )(?<!^[ \t]{0,20}(?:import|package)[ \t]{1,20}$OWN_PATH(?:domain${DOT}usecase|data${DOT}kube)$DOT)""" +
-                """\b(writes|exec|portForward)\b""",
-            RegexOption.MULTILINE,
-        )
-
         /** A call or reference of `ActionRequest.standard`, with any receiver or none (A2 review L4). */
         val STANDARD_USE = Regex("""\bstandard\s*\(|::\s*standard\b""")
 
         /** A call or reference of a test entry (`forTests`), not its declaration. */
         val TEST_ENTRY_CALL = Regex("""(?<!\bfun\s{1,20})\bforTests\b""")
-
-        /** A dot between two segments of a package path, with spaces around it as the compiler allows them. */
-        private const val DOT = """[ \t]{0,20}\.[ \t]{0,20}"""
-
-        /** `io.github.johnnycube.<app>.`, as [DOT] spells the dots. */
-        private const val OWN_PATH = """io${DOT}github${DOT}johnnycube$DOT$APP$DOT"""
-
-        /**
-         * The other uses of [SESSION_PORTS] outside the domain and its fakes ([noOtherModuleReachesAPortOfASession]):
-         * the write actions an action sheet or a detail screen offers (`WriteActions`, the RBAC answers), a lock, the
-         * gateway's call of kube-kmp's `exec` and the demo clusters' fake shell.
-         */
-        val OTHER_WRITES = run {
-            val detail = "feature-detail/src/commonMain/kotlin/io/github/johnnycube/pock8s/feature/detail"
-            val resources = "feature-resources/src/commonMain/kotlin/io/github/johnnycube/pock8s/feature/resources"
-            listOf(
-                // The gateway's sessions hand on the write channel's ports (M4-5, step A2).
-                "data-kube/src/commonMain/kotlin/io/github/johnnycube/pock8s/data/kube/Sessions.kt: override val writes: WritePort = channel.writes",
-                "data-kube/src/commonMain/kotlin/io/github/johnnycube/pock8s/data/kube/Sessions.kt: override val exec: ExecPort = channel.exec",
-                "data-kube/src/commonMain/kotlin/io/github/johnnycube/pock8s/data/kube/Sessions.kt: " +
-                    "override val portForward: PortForwardPort = channel.portForward",
-                // The settings file is written under a lock named `writes`.
-                "app-android/src/main/kotlin/io/github/johnnycube/pock8s/app/platform/FileAppSettingsStore.kt: writes.withLock {",
-                // The write actions of the detail screen and of the action sheet, and the RBAC answers for each.
-                "$detail/DetailScreen.kt: if (state.actions.writes.isNotEmpty()) {",
-                "$detail/DetailScreen.kt: " +
-                    "state.actions.writes.filter { it.missing != null }.groupBy { it.missing }.forEach { (missing, writes) ->",
-                "$detail/DetailScreen.kt: val (deletes, others) = state.actions.writes.partition { it.action == StandardAction.DELETE }",
-                "$detail/DetailScreen.kt: actions = writes.map { writeTitle(it.action) }.joinToString(\"\"),",
-                "$detail/DetailViewModel.kt: actions.copy(writes = actions.writes.filter { it.action == null || it.action in offered })",
-                "$detail/DetailViewModel.kt: " +
-                    "is DetailIntent.Act -> if (state.value.actions.writes.any { it.action == intent.action && it.enabled }) {",
-                "$detail/DetailViewModel.kt: " +
-                    "actions.value = DetailActions(drillWordOf(found), logs, ordered(writes.map {" +
-                    " (action, _) -> WriteActionModel(action, checked = false) }), shell)",
-                "$detail/DetailViewModel.kt: " +
-                    "val writeAnswers = writes.map { (action, query) -> async { WriteActionModel(action, missing(query)) } }",
-                "$detail/DetailViewModel.kt: private fun ordered(writes: List<WriteActionModel>): List<WriteActionModel> =",
-                "$detail/DetailViewModel.kt: " +
-                    "writes.filter { it.action != StandardAction.DELETE } + writes.filter { it.action == StandardAction.DELETE }",
-                "$resources/ActionSheet.kt: " +
-                    "sheet.writes.filter { it.action != StandardAction.DELETE }.forEach { WriteItem(it, copy, act) }",
-                "$resources/ActionSheet.kt: sheet.writes.filter { it.action == StandardAction.DELETE }.forEach {",
-                "$resources/ResourceListViewModel.kt: " +
-                    "val enabled = sheet?.row?.key == intent.key && sheet.writes.any { it.action == intent.action && it.enabled }",
-                "$resources/ResourceListViewModel.kt: " +
-                    "updateSheet(key) { it.copy(writes = answered.offeredNow(read), logs = logsAnswer, checking = false) }",
-                "$resources/ResourceListViewModel.kt: updateSheet(key) { sheet -> sheet.copy(writes = sheet.writes.offeredNow(read)) }",
-                // The write channel's exec adapter calls kube-kmp's exec, with the ticket it took (its WritesArchitectureTest).
-                "data-kube-writes/src/commonMain/kotlin/io/github/johnnycube/pock8s/data/kube/writes/Exec.kt: " +
-                    "val exit = client.exec(PODS.obj(target.pod.name, target.pod.namespace), options(spec, size)) { open ->",
-                // The demo clusters of the debug build give their fake exec port a fake shell.
-                "app-android/src/debug/kotlin/io/github/johnnycube/pock8s/app/DemoClusters.kt: exec.shell = { FakeShell(it) }",
-            )
-        }
 
         // The same in pock8s and poctos.
 
@@ -1777,6 +1666,11 @@ class WriteGateArchitectureTest {
             "build.gradle.kts: silenced + options.freeCompilerArgs.get() + (options.optIn.get() + compilation.allKotlinSourceSets" +
                 ".flatMap { it.languageSettings.optInAnnotationsInUse }).map { \"-opt-in=\$it\" }",
             "domain-testing/build.gradle.kts: compilerOptions.freeCompilerArgs.add(\"-opt-in=io.github.johnnycube.$APP.domain.guard.SecondWriteAuthority\")",
+            // The library's write marker, in the write channel's build file alone (M4-5, step A3).
+            "data-kube-writes/build.gradle.kts: compilerOptions { optIn.add(\"io.github.johnnycube.kubekmp.writes.KubeWriteApi\") }",
+            // The build script's own use of Kotlin's ABI validation DSL, which records the channel's public API in api/:
+            // an opt-in of the script, not of any compilation (A3 review L2).
+            "data-kube-writes/build.gradle.kts: @OptIn(ExperimentalAbiValidation::class)",
         )
 
         /** The UI modules' test source sets opt into Compose's test API; that line is no write authority's business. */

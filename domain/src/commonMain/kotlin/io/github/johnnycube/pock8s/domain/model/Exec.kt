@@ -133,6 +133,9 @@ sealed interface ExecFailure {
 
     /** The shell would have opened on another server than the one the user confirmed ([WriteResult.ServerChanged]). */
     data object ServerChanged : ExecFailure
+
+    /** The confirmation lapsed before the upgrade went out ([ExecOpening.Lapsed]): nothing was sent. */
+    data object Lapsed : ExecFailure
 }
 
 /** Why the app closed an exec session itself. Nothing reconnects by itself after any of them. */
@@ -170,11 +173,18 @@ sealed interface ExecOpening {
     data object TicketRefused : ExecOpening
 
     /**
-     * The caller's scope ended after the upgrade request went out and before the server answered. The shell may have
-     * started on the server and ended with the connection, so the log says unknown, not failed (at most once: nothing
-     * sends the request again).
+     * The port took the ticket, and it lapsed before the upgrade went out ([WriteResult.Lapsed]): the app locked or went
+     * to the background, the write window closed, or the confirmation ran out. No shell opened.
      */
-    data object Interrupted : ExecOpening
+    data object Lapsed : ExecOpening
+
+    /**
+     * The opening broke off after the upgrade request went out and before the server answered: the caller's scope ended,
+     * the session closed, or the client failed in a way that does not say whether the upgrade left. The shell may have
+     * started on the server and ended with the connection, so the log says unknown with [reason], not failed (at most
+     * once: nothing sends the request again).
+     */
+    data class Interrupted(val reason: UnknownReason) : ExecOpening
 }
 
 /**

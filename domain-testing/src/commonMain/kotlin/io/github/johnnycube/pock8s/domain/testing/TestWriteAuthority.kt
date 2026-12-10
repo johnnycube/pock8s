@@ -22,8 +22,10 @@ import kotlin.time.TimeSource
  * Marks the test fixture that builds a write authority of its own ([TestWriteAuthority]).
  *
  * `domain-testing` is on the classpath of the debug app too (its demo clusters), so the fixture must not be callable from
- * main code. The marker is internal: no source outside this module can name it, so `@OptIn` does not compile there and
- * suppressing that error fails every compilation. Only the compiler flag opts in, and the root build file sets it for
+ * main code. The marker is internal: no source outside this module can name it, so `@OptIn` does not compile there.
+ * Suppressing the error does: a plain suppression of the opt-in usage error on the call compiles, since the compiler's
+ * check of suppressed errors, which the root build file makes an error, backs only the visibility errors (M4-5 design 2,
+ * E1). Only the domain's suppression scan (`noModuleSuppressesTheVisibilityChecks`) stops it. Only the compiler flag opts in, and the root build file sets it for
  * test compilations alone; `WriteGateArchitectureTest` keeps it out of every other build file.
  */
 @RequiresOptIn(

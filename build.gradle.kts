@@ -207,7 +207,8 @@ project(":domain") {
 // - checkWriteFence (build-logic, WriteFence.kt) in the gateways is the canary: it compiles the snippets in
 //   build-logic/src/main/resources/writeFence/<module> with the catalog's Kotlin compiler against the module's own
 //   classpath and arguments and requires the errors each snippet expects. A task of its own with its own heap. The
-//   corpus is empty until step A3 gives the channel the writes artifact.
+//   gateway's snippets (a writer, a check of its own, a port-forward, a minted ticket, a request with a change, a
+//   suppression, an alias) must fail; the channel's twins must compile, so the gateway's errors are the fence.
 // - The test fixtures' marker goes to the test compilations alone, decided by the compilation's own name, not by a task
 //   name: `test`, `hostTest`, `debugUnitTest`, `debugAndroidTest`. Every other compilation is judged as main.
 //
@@ -223,11 +224,15 @@ val fenceWritesPackage = fenceWriteMarker.substringBeforeLast('.')
 // from a project.
 val fenceMainVariants = mutableSetOf<String>()
 val fenceMainOutputs = sortedMapOf<String, MutableList<FileCollection>>()
+// The archives each module's main targets pack from that output: a target's own artifact task (`jvmJar`) and an Android
+// AAR bundle not named like a test. A project's resolved artifact explains a file only as one of these or a main output.
+val fenceMainArchives = sortedMapOf<String, MutableList<FileCollection>>()
 // The catalog's Kotlin version, read here: inside `subprojects` the catalog accessor would look in the module.
 val fenceKotlin = libs.versions.kotlin
-// The folders whose files need no other explanation on a compiler's path: this Kotlin's Kotlin/Native distribution (its
-// platform libraries) and the Android SDK's platforms and build tools (android.jar and the lambda stubs). Gradle's caches
-// are not among them: a file there is explained only as a resolved artifact, or what a transform made of one.
+// The folders whose libraries need no other explanation on a compiler's path: this Kotlin's Kotlin/Native distribution
+// (only its platform libraries count) and the Android SDK's platforms and build tools (only android.jar and the lambda
+// stubs; CompileClasspathRules.isPlatformFile). Gradle's caches are not among them: a file there is explained only as a
+// resolved artifact, or what a transform made of one.
 val fencePlatformRoots = run {
     val konan = File(System.getenv("KONAN_DATA_DIR") ?: "${System.getProperty("user.home")}/.konan")
     val local = rootDir.resolve("local.properties").takeIf { it.isFile }
@@ -244,6 +249,8 @@ subprojects {
     val module = this
     val kind = io.github.johnnycube.pock8s.buildlogic.ModuleKind.of(name)
     val compilationNames = fenceCompilations.getOrPut(name) { mutableListOf() }
+    // The artifact tasks of the module's targets that are not tests: what packs a main output into a jar.
+    val mainArchiveTasks = mutableSetOf<String>()
     fun eachTarget(action: (org.jetbrains.kotlin.gradle.plugin.KotlinTarget) -> Unit) {
         pluginManager.withPlugin("org.jetbrains.kotlin.multiplatform") {
             extensions.getByType<org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension>().targets.configureEach { action(this) }
@@ -257,6 +264,7 @@ subprojects {
             ?.let { throw GradleException(it) }
         if (!io.github.johnnycube.pock8s.buildlogic.CompileClasspathRules.isTestNamed(target.name)) {
             fenceMainVariants += listOf(target.apiElementsConfigurationName, target.runtimeElementsConfigurationName)
+            mainArchiveTasks += target.artifactsTaskName
         }
     }
     // A compilation is a test compilation by its own name, as a source set is (`test`, `hostTest`, `debugUnitTest`,
@@ -270,6 +278,14 @@ subprojects {
         silenced + options.freeCompilerArgs.get() + (options.optIn.get() + compilation.allKotlinSourceSets.flatMap { it.languageSettings.optInAnnotationsInUse }).map { "-opt-in=$it" }
     }
     val ownMainOutputs = fenceMainOutputs.getOrPut(name) { mutableListOf() }
+    val ownMainArchives = fenceMainArchives.getOrPut(name) { mutableListOf() }
+    ownMainArchives += files(
+        provider {
+            tasks.withType<org.gradle.api.tasks.bundling.AbstractArchiveTask>()
+                .filter { it.name in mainArchiveTasks || (Regex("bundle\\w*Aar").matches(it.name) && !io.github.johnnycube.pock8s.buildlogic.CompileClasspathRules.isTestNamed(it.name)) }
+                .map { it.archiveFile.get().asFile }
+        },
+    )
     val classpaths = tasks.register<io.github.johnnycube.pock8s.buildlogic.CheckCompileClasspaths>("checkCompileClasspaths") {
         group = LifecycleBasePlugin.VERIFICATION_GROUP
         description = "Fails if a compilation resolves the writes artifact outside the write channel, or a main one compiles test output."
@@ -288,6 +304,13 @@ subprojects {
             provider {
                 fenceMainOutputs.mapValues { (_, outputs) ->
                     outputs.flatMap { output -> runCatching { output.files }.getOrDefault(emptySet()) }.map { it.absolutePath }.sorted()
+                }
+            },
+        )
+        mainArchives.set(
+            provider {
+                fenceMainArchives.mapValues { (_, archives) ->
+                    archives.flatMap { archive -> runCatching { archive.files }.getOrDefault(emptySet()) }.map { it.absolutePath }.sorted()
                 }
             },
         )
@@ -461,8 +484,15 @@ repositoryReaders.forEach { (path, names) ->
     project(path) {
         tasks.withType<Test>().matching { it.name in names }.configureEach {
             inputs.files(repositoryFiles).withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("repositoryFiles")
+            // The write channel's ABI dump is part of what they read: `./gradlew updateKotlinAbi build` writes it first.
+            mustRunAfter(":$fenceWritesModule:updateKotlinAbi")
         }
     }
+}
+// The Kotlin plugin does not order its own check after its update: in `./gradlew updateKotlinAbi build` Gradle rejects
+// the check for reading the dump the update writes, unless the update comes first.
+project(":$fenceWritesModule") {
+    tasks.matching { it.name == "checkKotlinAbi" }.configureEach { mustRunAfter("updateKotlinAbi") }
 }
 licenceReaders.forEach { (path, name) ->
     project(path) {

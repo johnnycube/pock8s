@@ -108,7 +108,8 @@ object FenceDiagnostics {
  * gets the module's own compiler arguments from the root build file and adds `-Xrender-internal-diagnostic-names`.
  *
  * Its report is `build-id`, the compiler version, the snippets and `OK`; the domain's `WriteFenceReportsTest` asserts
- * it for every gateway. The corpus is empty until the writes module exists (step A3 adds it).
+ * it for every gateway. The corpus is the design's (8.2): eight shapes the gateway must not compile, five controls the
+ * write channel must.
  */
 abstract class CheckWriteFence : DefaultTask() {
     @get:Inject
@@ -129,7 +130,7 @@ abstract class CheckWriteFence : DefaultTask() {
     @get:Input
     abstract val pluginVersion: Property<String>
 
-    /** The module's snippets (`*.snippet`); none yet. */
+    /** The module's snippets (`*.snippet`). */
     @get:InputFiles
     @get:PathSensitive(PathSensitivity.NAME_ONLY)
     abstract val snippets: ConfigurableFileCollection

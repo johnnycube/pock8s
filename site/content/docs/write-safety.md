@@ -71,7 +71,17 @@ Right before a write, a shell or a port-forward goes out, pock8s checks that the
 the server you confirmed: the same address, TLS server name and certificate authority. If the cluster's server or trust
 changed since you confirmed, nothing is sent, pock8s says **The write would have gone to another server than the one
 you confirmed. Open the cluster and confirm again.** (for a shell, "The shell would have gone…"; for a port-forward,
-"The forward would have gone…"), and the log records it as **refused** with `SERVER_CHANGED`.
+"The forward would have gone…"), and the log records it as **refused** with `SERVER_CHANGED`. The certificate
+authority is compared certificate by certificate, as the connection reads the cluster's CA bundle and as pock8s reads
+it: a bundle whose blocks the two read differently, such as `X509 CERTIFICATE`, `TRUSTED CERTIFICATE` or PKCS #7 blocks
+next to the plain `CERTIFICATE` ones, refuses every write this way. Reads still work.
+
+pock8s also checks, right before a write goes out, that your confirmation still holds. If pock8s locked or went to
+the background, the write window closed, or the confirmation ran out while pock8s prepared the write or the cluster
+asked it to wait, nothing is sent: pock8s says **Not sent: the app locked or went to the background, the write window
+closed, or the confirmation ran out before it went out. Nothing was sent.**, and the log records it as **refused**
+with `LAPSED`. A shell or a port-forward that does not start for that reason says that the confirmation ran out before
+it opened, and the log records `LAPSED` too. Confirm again to send it.
 
 ## Outcome unknown
 

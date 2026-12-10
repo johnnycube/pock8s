@@ -44,8 +44,7 @@ class WriteFenceReportsTest {
 
     /**
      * The canary compiled every snippet of its corpus, and the corpus is as large as this test says: deleting the
-     * corpus, or a snippet, fails here, not only in the canary that no longer sees it. Step A3 adds the snippets and
-     * raises [SNIPPETS].
+     * corpus, or a snippet, fails here, not only in the canary that no longer sees it.
      */
     @Test
     fun everyGatewayRanTheCanary() {
@@ -80,7 +79,10 @@ class WriteFenceReportsTest {
         const val GATEWAY = "data-kube"
         const val MIN_MODULES = 15
 
-        /** How many snippets each gateway's corpus holds; none until step A3 puts the writes artifact on the write channel. */
-        val SNIPPETS = mapOf("data-kube" to 0, "data-kube-writes" to 0)
+        /**
+         * How many snippets each gateway's corpus holds (M4-5 step A3, design 8.2): the gateway's eight must not compile, the
+         * write channel's five are their controls and must.
+         */
+        val SNIPPETS = mapOf("data-kube" to 8, "data-kube-writes" to 5)
     }
 }

@@ -94,6 +94,9 @@ import io.github.johnnycube.pock8s.domain.testing.StandardFixtures
  */
 class LiveStandardActionsTest {
     private val path = System.getenv("POCK8S_IT_KUBECONFIG").orEmpty()
+
+    /** The admin's writes for setup and cleanup: only the write channel compiles against kube-kmp's writes (M4-5). */
+    private val adminWrites = KubectlAdmin(path, CONTEXT)
     private var keyManager: X509KeyManager? = null
 
     /** The app's one write authority, as its graph gives the gateway and the gate the same guard. */
@@ -166,7 +169,7 @@ class LiveStandardActionsTest {
             )
             try {
                 val space = parse("""{"apiVersion":"v1","kind":"Namespace","metadata":{"name":"$namespace"}}""")
-                ignoreConflict { admin.create(NAMESPACES.clusterWide(), space) }
+                ignoreConflict { adminWrites.create(NAMESPACES.clusterWide(), space) }
                 val session = gateway.sessionFactory.create(cluster)
                 try {
                     Live(admin, session, cluster, authority).block()
@@ -175,7 +178,7 @@ class LiveStandardActionsTest {
                 }
             } finally {
                 try {
-                    admin.delete(NAMESPACES.obj(namespace))
+                    adminWrites.delete(NAMESPACES.obj(namespace))
                     awaitGone(admin)
                 } catch (_: KubeException.Api) {
                     // Already gone.
@@ -206,7 +209,7 @@ class LiveStandardActionsTest {
 
     @Test
     fun scaleRestartPauseResumeAndUndoADeployment() = live {
-        ignoreConflict { admin.create(DEPLOYMENTS.inNamespace(namespace), deployment("web", "busybox:1.36")) }
+        ignoreConflict { adminWrites.create(DEPLOYMENTS.inNamespace(namespace), deployment("web", "busybox:1.36")) }
         val web = ObjectRef(GroupKind.DEPLOYMENT, namespace, "web")
         val uid = requireNotNull(admin.get(DEPLOYMENTS.obj("web", namespace)).uid)
 
@@ -234,7 +237,7 @@ class LiveStandardActionsTest {
         assertNull(admin.get(DEPLOYMENTS.obj("web", namespace)).boolean("spec", "paused"), "kubectl's resume drops the field")
 
         // A second image makes a later revision; the history then names both, newest first, and undo goes back.
-        admin.patch(
+        adminWrites.patch(
             DEPLOYMENTS.obj("web", namespace),
             Patch.StrategicMerge(
                 """{"spec":{"template":{"spec":{"containers":[{"name":"main","image":"busybox:1.37"}]}}}}""",
@@ -267,13 +270,13 @@ class LiveStandardActionsTest {
             assertNull(admin.get(NODES.obj(node)).boolean("spec", "unschedulable"))
         } finally {
             // The cluster is shared by the other live tests: never leave its node cordoned.
-            admin.patch(NODES.obj(node), Patch.StrategicMerge("""{"spec":{"unschedulable":null}}"""))
+            adminWrites.patch(NODES.obj(node), Patch.StrategicMerge("""{"spec":{"unschedulable":null}}"""))
         }
     }
 
     @Test
     fun suspendResumeAndRunACronJob() = live {
-        ignoreConflict { admin.create(CRON_JOBS.inNamespace(namespace), cronJob()) }
+        ignoreConflict { adminWrites.create(CRON_JOBS.inNamespace(namespace), cronJob()) }
         val uid = requireNotNull(admin.get(CRON_JOBS.obj("nightly", namespace)).uid)
         val resume =
             StandardFixtures.request(ActionVerb.RESUME, GroupKind.CRON_JOB, namespace, "nightly", StandardChange.Suspended(false))
@@ -296,7 +299,7 @@ class LiveStandardActionsTest {
 
     @Test
     fun editLabelsAndAnnotationsThenDeleteInTheForeground() = live {
-        ignoreConflict { admin.create(DEPLOYMENTS.inNamespace(namespace), deployment("gone", "busybox:1.36")) }
+        ignoreConflict { adminWrites.create(DEPLOYMENTS.inNamespace(namespace), deployment("gone", "busybox:1.36")) }
         val gone = { verb: ActionVerb, change: StandardChange ->
             StandardFixtures.request(verb, GroupKind.DEPLOYMENT, namespace, "gone", change)
         }

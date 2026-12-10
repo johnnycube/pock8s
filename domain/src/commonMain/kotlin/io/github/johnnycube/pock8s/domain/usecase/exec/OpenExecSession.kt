@@ -124,13 +124,15 @@ class OpenExecSession(private val gate: WriteGate) {
             else -> WriteResult.Failed(KubeFailure.Unexpected(detailOf(failure)), detail = detailOf(failure))
         }
         ExecOpening.TicketRefused -> WriteResult.TicketRefused
-        ExecOpening.Interrupted -> WriteResult.Unknown(UnknownReason.SESSION_CLOSED)
+        ExecOpening.Lapsed -> WriteResult.Lapsed
+        is ExecOpening.Interrupted -> WriteResult.Unknown(reason)
     }
 
     /** Why nothing runs: the port's answer when it gave one, else what the gate made of the send. */
     private fun failureOf(opening: ExecOpening?, result: WriteResult): ExecFailure = when {
         opening is ExecOpening.Failed -> opening.failure
         result == WriteResult.ServerChanged -> ExecFailure.ServerChanged
+        opening == ExecOpening.Lapsed || result == WriteResult.Lapsed -> ExecFailure.Lapsed
         opening == ExecOpening.TicketRefused || result == WriteResult.TicketRefused -> ExecFailure.Kube(KubeFailure.SessionClosed)
         result is WriteResult.Failed -> ExecFailure.Kube(result.failure)
         result is WriteResult.Unknown && result.reason == UnknownReason.NO_ANSWER -> ExecFailure.Kube(KubeFailure.Timeout)

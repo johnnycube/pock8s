@@ -2,12 +2,16 @@ package io.github.johnnycube.pock8s.data.kube.writes
 
 import io.github.johnnycube.kubekmp.client.KubeClient
 import io.github.johnnycube.kubekmp.core.GroupVersionResource
+import io.github.johnnycube.kubekmp.core.KubeClientClosedException
 import io.github.johnnycube.kubekmp.core.KubeException
+import io.github.johnnycube.kubekmp.core.KubeFenceRefusedException
 import io.github.johnnycube.kubekmp.core.ResourceRef
 import io.github.johnnycube.kubekmp.stream.ExecFailureReason
 import io.github.johnnycube.kubekmp.stream.ExecOptions
 import io.github.johnnycube.kubekmp.stream.ExecSession
+import io.github.johnnycube.kubekmp.stream.TerminalSize as KubeTerminalSize
 import io.github.johnnycube.kubekmp.stream.execFailureReason
+import io.github.johnnycube.kubekmp.writes.WriteKind
 import io.github.johnnycube.pock8s.domain.guard.ActionGuard
 import io.github.johnnycube.pock8s.domain.guard.WriteTicket
 import io.github.johnnycube.pock8s.domain.model.ClusterId
@@ -22,29 +26,32 @@ import io.github.johnnycube.pock8s.domain.model.ExecTarget
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.model.TerminalSize
+import io.github.johnnycube.pock8s.domain.model.UnknownReason
 import io.github.johnnycube.pock8s.domain.port.ExecPort
+import kotlin.concurrent.Volatile
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlin.concurrent.Volatile
-import kotlin.time.Duration.Companion.seconds
-import io.github.johnnycube.kubekmp.stream.TerminalSize as KubeTerminalSize
 
 /**
  * The only place in the app that opens an exec (`WritesArchitectureTest`). It opens what a [WriteTicket] carries and
  * nothing else: a ticket another guard issued opens nothing, the request is taken from the ticket once, so a used,
- * expired or outdated one (the app locked, the window closed) opens nothing, and one for another cluster or whose
- * client is of another server than the confirmed one opens nothing either. The container and the command come from the
- * taken request ([ExecRequests.spec]), never from the caller.
+ * expired or outdated one (the app locked, the window closed) opens nothing, and one for another cluster opens nothing
+ * either. The container and the command come from the taken request ([ExecRequests.spec]), never from the caller. The
+ * upgrade goes out on the client's writer with a [TicketCheck] ([writerFor]), which kube-kmp asks right before it: a
+ * ticket that lapsed meanwhile, an upgrade to another server than the confirmed one, or one with another command,
+ * container or terminal setting opens nothing ([ExecOpening.Lapsed], [ExecFailure.ServerChanged],
+ * [ExecOpening.TicketRefused]).
  *
  * The session runs in the caller's scope, with a terminal (stdin, tty, the first size with the request), and ends with
  * that scope, with [ExecConnection.close], when the shell exits or fails, and when the cluster's session closes. Output
@@ -64,18 +71,15 @@ internal class KubeExecPort(
         val spec = ExecRequests.spec(request) ?: return ExecOpening.Failed(ExecFailure.Unsupported)
         val target = ExecRequests.target(request) ?: return ExecOpening.Failed(ExecFailure.Unsupported)
         val subject = RequestSubject("create", "", "pods", target.pod.namespace, target.pod.name, ExecRequests.SUBRESOURCE, target.pod)
-        val connected = when (val opened = withTimeoutOrNull(PREPARE_WAIT) { connection.outcomeOf(subject) { connection.client() } }) {
+        val client = when (val opened = withTimeoutOrNull(PREPARE_WAIT) { connection.outcomeOf(subject) { connection.client() } }) {
             null -> return ExecOpening.Failed(ExecFailure.Kube(KubeFailure.Timeout))
             is Outcome.Failure -> return ExecOpening.Failed(ExecFailure.Kube(opened.failure))
             is Outcome.Success -> opened.value
         }
-        // The gateway's report for the session's client must be the server the user confirmed, whatever cluster id
-        // it was wired to.
-        if (!ticket.server.admits(connected.server, connected.tls)) return ExecOpening.Failed(ExecFailure.ServerChanged)
         // A screen that left before this point gets nothing started, and the log says failed: nothing went out.
         if (!scope.isActive) return ExecOpening.Failed(ExecFailure.Kube(KubeFailure.SessionClosed))
         val shell = KubeExecConnection(subject, connection)
-        val job = scope.launch { shell.run(connected.client, target, spec, size, ticket) }
+        val job = scope.launch { shell.run(client, target, spec, size, ticket) }
         shell.job = job
         // The scope may end before the session's coroutine starts or before the server answers; the answer comes anyway.
         job.invokeOnCompletion { shell.finish(ExecEnd.Closed(ExecCloseReason.USER)) }
@@ -132,17 +136,18 @@ internal class KubeExecPort(
                         finish(ExecEnd.Closed(ExecCloseReason.SESSION_CLOSED))
                     }
                     try {
-                        // Set before the check, so the check is the statement right before the upgrade (M5-4 review L1);
-                        // a refused ticket answers the opening first, and the flag no longer changes that answer.
-                        upgradeSent = true
-                        // Asked again right before the upgrade goes out, without taking it again: opening the client took
-                        // time after the take, and a lock or a closed window in it sends nothing (M4-2 review M4).
+                        // Opening the client took time after the take: a lock or a closed window in it sends nothing (M4-2
+                        // review M4). Asked here without taking the ticket again, and by kube-kmp right before the upgrade.
                         if (!ticket.stillAllowed()) {
-                            opened.complete(ExecOpening.TicketRefused)
+                            opened.complete(ExecOpening.Lapsed)
                             finish(ExecEnd.Closed(ExecCloseReason.USER))
                             return@coroutineScope
                         }
-                        val exit = client.exec(PODS.obj(target.pod.name, target.pod.namespace), options(spec, size)) { open ->
+                        val expected = expected(target, spec)
+                        val writer = client.writerFor(ticket, expected).also { armed = it }.writer
+                        // From here on, an end without an answer may have opened a shell; a refusal of the check is certain.
+                        upgradeSent = true
+                        val exit = writer.exec(PODS.obj(target.pod.name, target.pod.namespace), options(spec, size)) { open ->
                             session = open
                             opened.complete(ExecOpening.Opened(this@KubeExecConnection))
                             coroutineScope {
@@ -161,9 +166,52 @@ internal class KubeExecPort(
             } catch (cancelled: CancellationException) {
                 finish(ExecEnd.Closed(ExecCloseReason.USER))
                 throw cancelled
+            } catch (notSent: KubeException.NotSent) {
+                // Certain: no upgrade went out. Another server is said as such; else the ticket lapsed or the upgrade
+                // was not the confirmed one, and the shell was not opened.
+                refused(
+                    when (armed?.check?.refusal) {
+                        TicketCheck.Refusal.SERVER -> ExecOpening.Failed(ExecFailure.ServerChanged)
+                        TicketCheck.Refusal.LAPSED -> ExecOpening.Lapsed
+                        TicketCheck.Refusal.MISMATCH, null -> ExecOpening.TicketRefused
+                    },
+                )
+            } catch (closed: KubeClientClosedException) {
+                // The session closed the client. Under the call, the upgrade may have opened a shell, so the opening is
+                // interrupted (finish says so once the upgrade was out); before, nothing was sent.
+                if (closed.maybeSent) {
+                    finish(ExecEnd.Closed(ExecCloseReason.SESSION_CLOSED))
+                } else {
+                    refused(ExecOpening.Failed(ExecFailure.Kube(KubeFailure.SessionClosed)))
+                }
+            } catch (fault: KubeFenceRefusedException) {
+                // kube-kmp's run-time fence refused the call: a fault of the library, nothing was sent.
+                refused(ExecOpening.Failed(ExecFailure.Kube(LIBRARY_REFUSED)))
+            } catch (fault: IllegalStateException) {
+                // Neither of kube-kmp's typed faults: nothing in it says whether the upgrade left. Once it was handed to
+                // the client the shell may have opened, so the opening is interrupted, unknown, as the write channel
+                // takes such an exception (SENDER_ERROR), never failed with nothing sent. A shell already open ends failed.
+                if (upgradeSent) opened.complete(ExecOpening.Interrupted(UnknownReason.SENDER_ERROR))
+                finish(ExecEnd.Failed(failureOf(fault)))
             } catch (error: Exception) {
                 finish(ExecEnd.Failed(failureOf(error)))
             }
+        }
+
+        private fun expected(target: ExecTarget, spec: ExecSpec): ExpectedWrite = ExpectedWrite(
+            WriteKind.EXEC, "", "v1", "pods", ExecRequests.SUBRESOURCE, target.pod.namespace, target.pod.name,
+            query = spec.command.map { "command" to it } + listOfNotNull(spec.container?.let { "container" to it }) +
+                listOf("stdin" to "true", "stdout" to "true", "tty" to "true"),
+        )
+
+        /** The writer and its check, once built: the check says why it refused the upgrade. */
+        @Volatile
+        private var armed: Armed? = null
+
+        /** Answers the opening with [answer] before anything went out: never interrupted, as nothing was sent. */
+        private fun refused(answer: ExecOpening) {
+            opened.complete(answer)
+            finish(ExecEnd.Closed(ExecCloseReason.USER))
         }
 
         /**
@@ -176,7 +224,7 @@ internal class KubeExecPort(
             opened.complete(
                 when {
                     how is ExecEnd.Failed -> ExecOpening.Failed(how.failure)
-                    upgradeSent -> ExecOpening.Interrupted
+                    upgradeSent -> ExecOpening.Interrupted(UnknownReason.SESSION_CLOSED)
                     else -> ExecOpening.Failed(ExecFailure.Kube(KubeFailure.SessionClosed))
                 },
             )

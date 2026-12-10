@@ -11,7 +11,7 @@ compose-material3 = "1.13.0"
 metro = "1.6.1"                  # supports Kotlin 2.5.0
 sqldelight = "2.4.1"
 turbine = "1.2.1"                # latest stable on Maven Central, 5 December 2026
-kube-kmp = "0.1.0-SNAPSHOT"
+kube-kmp = "0.3.1"
 # JetBrains multiplatform builds of androidx lifecycle (ViewModel, SavedStateHandle); on Android they resolve to androidx.
 jetbrains-lifecycle = "2.11.0"
 roborazzi = "1.81.0"             # screenshot tests on the JVM desktop target, decision 0001
@@ -67,6 +67,8 @@ turbine = { module = "app.cash.turbine:turbine", version.ref = "turbine" }
 kube-kmp-core = { module = "io.github.johnnycube:kube-kmp-core", version.ref = "kube-kmp" }
 kube-kmp-client = { module = "io.github.johnnycube:kube-kmp-client", version.ref = "kube-kmp" }
 kube-kmp-stream = { module = "io.github.johnnycube:kube-kmp-stream", version.ref = "kube-kmp" }
+# The writes artifact: only data-kube-writes may declare it (checkModuleDependencies, checkCompileClasspaths).
+kube-kmp-writes = { module = "io.github.johnnycube:kube-kmp-writes", version.ref = "kube-kmp" }
 kube-kmp-auth = { module = "io.github.johnnycube:kube-kmp-auth", version.ref = "kube-kmp" }
 kube-kmp-auth-ktor = { module = "io.github.johnnycube:kube-kmp-auth-ktor", version.ref = "kube-kmp" }
 kube-kmp-config = { module = "io.github.johnnycube:kube-kmp-config", version.ref = "kube-kmp" }

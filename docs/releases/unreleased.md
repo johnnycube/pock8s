@@ -77,10 +77,24 @@
   forgeries a review found and checks that the compiler refuses each one.
 - One write channel: every write, shell and port-forward now leaves through one module, built once with the app's one
   guard. Before a request goes out it checks that the guard issued the ticket, and that the server the app's connection
-  code reports for the session has the address, TLS server name and trust (the CA, or verification off) you confirmed;
-  a later release checks the server the request itself is addressed to. A cluster whose server or trust changed after
-  you confirmed sends nothing and tells you: "The write would have gone to another server than the one you confirmed.
-  Open the cluster and confirm again."
+  code reports for the session has the address, TLS server name and trust (the CA, or verification off) you confirmed.
+  A cluster whose server or trust changed after you confirmed sends nothing and tells you: "The write would have gone
+  to another server than the one you confirmed. Open the cluster and confirm again."
+- Writes go out through kube-kmp 0.3.1's writer, the only part of the library that can send one, and only the write
+  channel can compile against it. The library asks pock8s right before each attempt leaves, after every wait and before
+  every shell and every connection of a port-forward, and pock8s says yes only while the ticket holds and the request
+  is exactly the one you confirmed, to the server you confirmed. A lock during a wait or a retry sends nothing more, and
+  a port-forward's next connection after a lock or after its 30 minutes is refused at once.
+- A write stopped that way says why: "Not sent: the app locked or went to the background, the write window closed, or
+  the confirmation ran out before it went out. Nothing was sent." The action log records it as refused with `LAPSED`,
+  apart from a refused confirmation (`TICKET_REFUSED`).
+- The trust pock8s compares before a write is now the one the connection really uses: kube-kmp 0.3.1 reports the
+  certificates its TLS stack read from the cluster's CA bundle, and pock8s compares them with the ones it reads itself.
+  A CA bundle with blocks that only the TLS stack reads (`X509 CERTIFICATE`, `TRUSTED CERTIFICATE`, PKCS #7) is now
+  refused for writes as "The write would have gone to another server than the one you confirmed", where kube-kmp 0.3.0
+  could let the write go. Reads are not affected, nor is a bundle of plain `CERTIFICATE` blocks only.
+- A write gets the strictest protection of every cluster entry of the same server, so a second entry marked Lab cannot
+  be a weaker way to write to a production cluster. See "Read-only and admin registrations" in the guide.
 - The compiler now rejects any suppression of its visibility errors, and the architecture tests read through string
   templates, backticks and aliases, so a write or a ticket cannot be hidden from them that way.
 - The architecture tests now read every Kotlin file outside the tests and the build logic, so a source folder added by a

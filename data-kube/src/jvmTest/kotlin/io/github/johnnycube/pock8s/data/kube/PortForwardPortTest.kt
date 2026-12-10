@@ -1,13 +1,8 @@
 package io.github.johnnycube.pock8s.data.kube
 
 import io.github.johnnycube.pock8s.data.kube.writes.KubeWriteChannels
-import io.github.johnnycube.kubekmp.client.GetOptions
-import io.github.johnnycube.kubekmp.client.KubeClient
 import io.github.johnnycube.kubekmp.core.GroupVersionResource
-import io.github.johnnycube.kubekmp.core.KubeObject
-import io.github.johnnycube.kubekmp.core.ObjectRef as KubeObjectRef
 import io.github.johnnycube.kubekmp.core.ResourceRef
-import io.github.johnnycube.kubekmp.testing.FakeKubeClient
 import io.github.johnnycube.kubekmp.testing.FakePortForwardErrors
 import io.github.johnnycube.kubekmp.testing.Verb
 import io.github.johnnycube.pock8s.domain.forward.PortForwardEntry
@@ -84,13 +79,17 @@ class PortForwardPortTest {
     private class Rig(
         lab: ClusterConfig,
         portCluster: ClusterId = lab.id,
-        wrap: (KubeClient, WriteWindow) -> KubeClient = { client, _ -> client },
+        /** Runs while the adapter opens the client, after it claimed the ticket and before it reads the pod. */
+        whileOpening: (WriteWindow) -> Unit = {},
     ) : AutoCloseable {
-        val client = FakeKubeClient()
+        val client = serving(lab)
         val time = TimeSource.Monotonic
         val authority = TestWriteAuthority(time, clusters = FakeClusterRepository(listOf(lab)))
         val window = authority.window
-        val holder = ClientHolder { wrap(client, window) }
+        val holder = ClientHolder {
+            whileOpening(window)
+            client
+        }
 
         /** Bound to [authority]'s guard, as the app's graph binds the gateway to its one guard. */
         val port = writeChannel(portCluster, holder, authority.guard).portForward
@@ -238,22 +237,19 @@ class PortForwardPortTest {
     }
 
     /**
-     * The app locks while the adapter reads the pod, after the claim: the ticket is asked again right before the
-     * listener, so no port opens (M4-2 review M4).
+     * The app locks while the adapter opens the client, after the claim and before it reads the pod: the ticket is asked
+     * again right before the listener, so no port opens (M4-2 review M4). (A hook inside the pod's read would need a client
+     * of its own that writes, which these tests cannot build without kube-kmp's writes artifact; kube-kmp asks every
+     * connection's ticket itself since step A3, data-kube-writes' `PortForwardChannelTest`.)
      */
     @Test
-    fun aLockWhileThePodIsReadOpensNoPort(): Unit = runBlocking {
-        val rig = Rig(lab) { client, window ->
-            object : KubeClient by client {
-                override suspend fun get(target: KubeObjectRef, options: GetOptions): KubeObject {
-                    window.closeAll()
-                    return client.get(target, options)
-                }
-            }
-        }
+    fun aLockWhileTheClientOpensOpensNoPort(): Unit = runBlocking {
+        val rig = Rig(lab) { window -> window.closeAll() }
         rig.use {
             rig.client.put(pods, running())
             assertEquals(PortForwardStart.Failed(PortForwardFailure.TicketRefused), rig.forward())
+            // The tray's words for a lapsed confirmation; the log tells the lapse apart from a refused ticket.
+            assertEquals("REFUSED" to "LAPSED", rig.log.entries.last().let { it.outcome.name to it.detail })
             assertTrue(rig.client.calls.none { it.verb == Verb.PORT_FORWARD }, "nothing listened: ${rig.client.calls}")
             assertTrue(rig.forwards.entries.value.none { it.running })
         }

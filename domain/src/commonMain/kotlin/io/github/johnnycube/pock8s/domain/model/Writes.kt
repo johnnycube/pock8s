@@ -25,8 +25,20 @@ sealed interface WriteResult {
      */
     data class Unknown(val reason: UnknownReason) : WriteResult
 
-    /** The ticket was used before or ran out. Nothing was sent. */
+    /**
+     * The port did not take the ticket: it was used before, had lapsed already when the port took it, another guard
+     * issued it, or it is for another cluster; or the request kube-kmp was about to send was not the one the channel
+     * rendered from it (a mismatch, a fault of the channel or the library). Nothing was sent.
+     */
     data object TicketRefused : WriteResult
+
+    /**
+     * The port took the ticket, and it lapsed before the request went out: the app locked or went to the background,
+     * the write window closed, or the confirmation ran out while the port read what it needs or the client waited (a
+     * `Retry-After`, a credential refresh). The channel or kube-kmp's last check asked it right before the request and
+     * stopped it. Nothing was sent; confirming again starts over.
+     */
+    data object Lapsed : WriteResult
 
     /**
      * The write would have gone to another server than the one the user confirmed (M4-5 step A2): the client the gateway

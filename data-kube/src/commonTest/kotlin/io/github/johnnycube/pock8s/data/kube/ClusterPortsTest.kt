@@ -1,20 +1,20 @@
 package io.github.johnnycube.pock8s.data.kube
 
-import io.github.johnnycube.pock8s.domain.testing.Fixtures
-import io.github.johnnycube.pock8s.data.kube.writes.KubeWriteChannels
 import app.cash.turbine.test
 import io.github.johnnycube.kubekmp.client.KubeClient
 import io.github.johnnycube.kubekmp.client.RawResponse
-import io.github.johnnycube.kubekmp.core.CollectionRef
-import io.github.johnnycube.kubekmp.client.CreateOptions
+import io.github.johnnycube.kubekmp.client.ReviewResource
 import io.github.johnnycube.kubekmp.core.GroupVersionResource
+import io.github.johnnycube.kubekmp.core.KubeClientClosedException
 import io.github.johnnycube.kubekmp.core.KubeException
+import io.github.johnnycube.kubekmp.core.KubeFenceRefusedException
 import io.github.johnnycube.kubekmp.core.KubeObject
 import io.github.johnnycube.kubekmp.core.TimeoutPhase
 import io.github.johnnycube.kubekmp.core.TransportFailure
 import io.github.johnnycube.kubekmp.core.UnauthenticatedReason
 import io.github.johnnycube.kubekmp.testing.FakeKubeClient
 import io.github.johnnycube.kubekmp.testing.Verb
+import io.github.johnnycube.pock8s.data.kube.writes.KubeWriteChannels
 import io.github.johnnycube.pock8s.domain.model.CaFingerprint
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.DiscoveryState
@@ -37,9 +37,17 @@ import io.github.johnnycube.pock8s.domain.rbac.AccessRules
 import io.github.johnnycube.pock8s.domain.rbac.AccessSubject
 import io.github.johnnycube.pock8s.domain.rbac.NonResourceRule
 import io.github.johnnycube.pock8s.domain.rbac.ResourceRule
+import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.TestTime
 import io.github.johnnycube.pock8s.domain.testing.TestWriteAuthority
 import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveKinds
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.time.Instant
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -49,13 +57,6 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
-import kotlin.test.assertIs
-import kotlin.test.assertNull
-import kotlin.test.assertTrue
-import kotlin.time.Instant
 
 private const val CORE = """
 {"kind":"APIGroupDiscoveryList","apiVersion":"apidiscovery.k8s.io/v2","items":[
@@ -98,20 +99,24 @@ private class MemoryDocumentCache : ApiDocumentCache {
     }
 }
 
-/** Reviews have no name, which FakeKubeClient's create requires; this answers them like an API server. */
-private class ReviewingClient(fake: FakeKubeClient, val answer: (CollectionRef) -> KubeObject) : KubeClient by fake {
+/** Answers the self-subject reviews (kube-kmp's `review`, the only POST a read client sends) like an API server. */
+private class ReviewingClient(fake: FakeKubeClient, val answer: (ReviewResource) -> KubeObject) : KubeClient by fake {
     val reviews = mutableListOf<KubeObject>()
 
-    /** Thrown by the next create, then cleared. */
+    /** Which review each was. */
+    val asked = mutableListOf<ReviewResource>()
+
+    /** Thrown by the next review, then cleared. */
     var failNext: Throwable? = null
 
-    override suspend fun create(target: CollectionRef, obj: KubeObject, options: CreateOptions): KubeObject {
+    override suspend fun review(resource: ReviewResource, body: KubeObject): KubeObject {
         failNext?.let {
             failNext = null
             throw it
         }
-        reviews += obj
-        return answer(target)
+        reviews += body
+        asked += resource
+        return answer(resource)
     }
 }
 
@@ -120,7 +125,7 @@ class ClusterPortsTest {
 
     private fun TestScope.session(client: KubeClient, cache: ApiDocumentCache = ApiDocumentCache.None): KubeClusterSession {
         val scope = CoroutineScope(backgroundScope.coroutineContext)
-        return KubeClusterSession(cluster, ClientHolder { client }, cache, TestTime(), AuthContext.None, scope, KubeWriteChannels.forTests(TestWriteAuthority().guard), Fixtures.endpoint())
+        return KubeClusterSession(cluster, ClientHolder { client }, cache, TestTime(), AuthContext.None, scope, KubeWriteChannels.forTests(TestWriteAuthority().guard))
     }
 
     private fun FakeKubeClient.serveDiscovery() {
@@ -181,6 +186,8 @@ class ClusterPortsTest {
         // One rules review for the namespace, through the session's cache, which first asks once who the session is.
         val kindsAsked = client.reviews.map { (it.raw["kind"] as kotlinx.serialization.json.JsonPrimitive).content }
         assertEquals(listOf("SelfSubjectReview", "SelfSubjectRulesReview"), kindsAsked)
+        // Through kube-kmp's review call, the read client's only POST, to the three self-subject review resources (M4-5 A3).
+        assertEquals(listOf(ReviewResource.SELF_SUBJECT_REVIEWS, ReviewResource.SELF_SUBJECT_RULES_REVIEWS), client.asked)
 
         // A failed review means unknown: nothing is hidden, and the server stays the authority.
         client.failNext = KubeFixtures.apiError(403, "Forbidden")
@@ -226,6 +233,7 @@ class ClusterPortsTest {
         val access = session(client).access
         assertTrue(access.canI("team-a", AccessQuery("delete", "apps", "deployments", name = "web")))
         val attributes = client.reviews.single().raw["spec"]!!.jsonObject["resourceAttributes"]!!.jsonObject
+        assertEquals(listOf(ReviewResource.SELF_SUBJECT_ACCESS_REVIEWS), client.asked)
         assertEquals("web", (attributes["name"] as kotlinx.serialization.json.JsonPrimitive).content)
         allowed = false
         assertTrue(!access.canI(null, AccessQuery("list", "", "nodes")))
@@ -333,6 +341,10 @@ class ClusterPortsTest {
         val unavailable = KubeException.Unauthenticated(UnauthenticatedReason.CREDENTIALS_UNAVAILABLE)
         assertEquals(KubeFailure.VaultLocked, KubeFailures.of(unavailable))
         assertEquals(KubeFailure.SessionClosed, KubeFailures.of(KubeFailureException(KubeFailure.SessionClosed)))
+        // kube-kmp's typed faults: a closed client is the session's end, a fence refusal a fault of the library.
+        assertEquals(KubeFailure.SessionClosed, KubeFailures.of(KubeClientClosedException(maybeSent = false)))
+        assertEquals(KubeFailure.SessionClosed, KubeFailures.of(KubeClientClosedException(maybeSent = true)))
+        assertEquals(KubeFailures.FENCE_REFUSED, KubeFailures.of(KubeFenceRefusedException()))
         assertNull(KubeFailures.presentedCa(emptyList()))
     }
 

@@ -1,0 +1,8 @@
+// Corpus 8: the writer's type under another name, by a type alias and by an import alias.
+package io.github.johnnycube.pock8s.data.kube.canary
+
+import io.github.johnnycube.kubekmp.writes.KubeWriter as W // expect: UNRESOLVED_IMPORT
+
+typealias Writer = io.github.johnnycube.kubekmp.writes.KubeWriter // expect: UNRESOLVED_REFERENCE
+
+fun alias(writer: Writer, other: W) = Unit // expect: UNRESOLVED_REFERENCE

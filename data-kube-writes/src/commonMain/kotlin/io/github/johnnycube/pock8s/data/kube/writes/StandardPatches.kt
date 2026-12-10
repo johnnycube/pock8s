@@ -55,6 +55,24 @@ internal object StandardPatches {
     }
 
     /**
+     * The `DeleteOptions` body [deleteOptions] stands for, as the API server reads it: what the write channel's check
+     * requires a delete's attempt to carry (the uid precondition the domain read and the propagation the user chose; a
+     * dry run in the body too). Written here from the domain's change, not by kube-kmp, so the comparison is not circular.
+     */
+    fun deleteBody(delete: StandardChange.Delete?, dryRun: Boolean): JsonObject = buildJsonObject {
+        put("kind", JsonPrimitive("DeleteOptions"))
+        put("apiVersion", JsonPrimitive("v1"))
+        val policy = when (delete?.propagation ?: Propagation.BACKGROUND) {
+            Propagation.BACKGROUND -> "Background"
+            Propagation.FOREGROUND -> "Foreground"
+            Propagation.ORPHAN -> "Orphan"
+        }
+        put("propagationPolicy", JsonPrimitive(policy))
+        delete?.let { put("preconditions", buildJsonObject { put("uid", JsonPrimitive(it.uid)) }) }
+        if (dryRun) put("dryRun", buildJsonArray { add(JsonPrimitive("All")) })
+    }
+
+    /**
      * Whether [current] is still the object a delete's tier was read from: the same uid, the same controlling owner's
      * kind, and finalizers only where there were some. Anything else may make the delete wider than what the user
      * confirmed (M4-2 review M2), so the adapter sends nothing.

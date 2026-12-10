@@ -4,39 +4,29 @@ import io.github.johnnycube.kubekmp.client.KubeClient
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.Outcome
-import io.github.johnnycube.pock8s.domain.model.TlsMode
 import io.github.johnnycube.pock8s.domain.rbac.AccessQuery
 import kotlinx.coroutines.flow.StateFlow
 import kotlin.coroutines.cancellation.CancellationException
 
 /**
  * A session's connection as the write channel sees it: its client, opened on first use, and the one mapping of the
- * library's failures, both the gateway's. The channel holds no credential of its own.
+ * library's failures, both the gateway's. The channel holds no credential of its own, and it takes nothing the gateway
+ * says about the client on trust: which server a write goes to is what kube-kmp reports for each attempt
+ * (`OutgoingWrite`), compared with the ticket by [TicketCheck].
  */
 interface WriteConnection {
     /** True once the session closed. A wait on the session's own state, which stops changing then, ends on it. */
     val closed: StateFlow<Boolean>
 
     /**
-     * The session's client and the server it sends to. Throws [io.github.johnnycube.pock8s.domain.model.KubeFailureException]
-     * when the client cannot be opened or the session is closed.
+     * The session's client. Throws [io.github.johnnycube.pock8s.domain.model.KubeFailureException] when it cannot be
+     * opened or the session is closed.
      */
-    suspend fun client(): ConnectedClient
+    suspend fun client(): KubeClient
 
     /** The domain's failure for [error], in the words of [subject] (gateway's `KubeFailures`). */
     fun failure(error: Throwable, subject: RequestSubject?): KubeFailure
 }
-
-/**
- * A client and what the gateway says it was built for: the base URL and the TLS settings (configured server name and
- * trust). The channel compares them with the ticket's confirmed server before a request goes out.
- *
- * This is the gateway's report, not the client's: in step A2 the library's client does not say where it connects, so a
- * gateway that builds a client for one server and reports another passes the check. What A2 checks is that the gateway
- * wired the confirmed cluster's endpoint to the session. Step A3 binds the comparison to the library's outgoing write
- * (`OutgoingWrite`), which the client fills in itself.
- */
-class ConnectedClient(val client: KubeClient, val server: String, val tls: TlsMode)
 
 /**
  * What a request was about. A 403 becomes "needs list on deployments.apps in namespace shop" only if the mapping knows
@@ -62,3 +52,12 @@ internal suspend fun <T> WriteConnection.outcomeOf(subject: RequestSubject?, blo
 } catch (error: Exception) {
     Outcome.Failure(failure(error, subject))
 }
+
+/**
+ * What the user sees when kube-kmp's run-time fence refused to send a write (`KubeFenceRefusedException`): a fault of
+ * the library, nothing went out, never tried again.
+ */
+internal val LIBRARY_REFUSED: KubeFailure = KubeFailure.Unexpected("kube-kmp refused to send the request, a fault of the library; nothing was sent")
+
+/** The action log's word for [LIBRARY_REFUSED]. */
+internal const val LIBRARY_REFUSED_DETAIL = "LIBRARY_REFUSED"

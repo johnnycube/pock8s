@@ -1,0 +1,13 @@
+// Corpus 4: the port-forward of M5-4 as it was before step A3, on the client; since A3 it is an extension of the writer.
+package io.github.johnnycube.pock8s.data.kube.canary
+
+import io.github.johnnycube.kubekmp.client.KubeClient
+import io.github.johnnycube.kubekmp.client.LocalPortForwardOptions
+import io.github.johnnycube.kubekmp.client.forwardLocalPort
+import io.github.johnnycube.kubekmp.client.writer
+import io.github.johnnycube.kubekmp.core.ObjectRef
+
+suspend fun forward(client: KubeClient, pod: ObjectRef) {
+    client.writer().forwardLocalPort(pod, LocalPortForwardOptions(podPort = 8080)) { } // expect: MISSING_DEPENDENCY_CLASS, MISSING_DEPENDENCY_CLASS
+    client.forwardLocalPort(pod, LocalPortForwardOptions(podPort = 8080)) { } // expect: NONE_APPLICABLE
+}

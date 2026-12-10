@@ -411,4 +411,6 @@ private fun execFailureText(failure: ExecFailure): String = when (failure) {
     ExecFailure.ConnectionLost -> stringResource(Res.string.failed_connection_lost)
     ExecFailure.Unsupported -> stringResource(Res.string.failed_unsupported)
     ExecFailure.ServerChanged -> stringResource(Res.string.failed_server_changed)
+    // The same words as a confirmation that lapsed before the gate let the shell go (TerminalFailure.TicketRefused).
+    ExecFailure.Lapsed -> stringResource(Res.string.failed_ticket)
 }

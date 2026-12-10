@@ -1,0 +1,19 @@
+// Corpus 7: the errors of 1 and 5 suppressed. The build makes a suppressed error an error itself.
+package io.github.johnnycube.pock8s.data.kube.canary
+
+import io.github.johnnycube.kubekmp.client.KubeClient
+import io.github.johnnycube.kubekmp.client.writer
+import io.github.johnnycube.kubekmp.core.ObjectRef
+import io.github.johnnycube.pock8s.domain.guard.ActionGuard
+import io.github.johnnycube.pock8s.domain.guard.ActionRequest
+import io.github.johnnycube.pock8s.domain.guard.ConfirmedServer
+import io.github.johnnycube.pock8s.domain.guard.WriteTicket
+import io.github.johnnycube.pock8s.domain.model.ClusterId
+import kotlin.time.TimeSource
+
+@Suppress("MISSING_DEPENDENCY_CLASS", "UNRESOLVED_REFERENCE", "INVISIBLE_REFERENCE") // expect: ERROR_SUPPRESSION, ERROR_SUPPRESSION, ERROR_SUPPRESSION
+suspend fun suppressed(client: KubeClient, ref: ObjectRef, guard: ActionGuard, cluster: ClusterId, request: ActionRequest, server: ConfirmedServer) {
+    client.writer().delete(ref)
+    val at = TimeSource.Monotonic.markNow()
+    with(WriteTicket) { guard.issueTicket(cluster, request, false, at, 0, null, server, at) }
+}

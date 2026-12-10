@@ -94,7 +94,9 @@ object Fixtures {
         code: String = "LAB",
         environment: Environment = Environment.LAB,
         writePolicy: WritePolicy = WritePolicy.WRITE_WINDOW,
-        endpoint: Endpoint = endpoint(),
+        // A server of its own per cluster id (`lab` is `https://lab.example.com:6443`): registrations of one server share
+        // the strictest friction, so two fixture clusters are two servers unless a test says otherwise.
+        endpoint: Endpoint = endpoint("https://${id.lowercase().replace(Regex("[^a-z0-9-]"), "-")}.example.com:6443"),
         auth: AuthRef = AuthRef.Token(VaultRef.forCluster(ClusterId(id), VaultRef.Purpose.TOKEN)),
         defaultNamespace: String? = null,
     ): ClusterConfig = ClusterConfig(

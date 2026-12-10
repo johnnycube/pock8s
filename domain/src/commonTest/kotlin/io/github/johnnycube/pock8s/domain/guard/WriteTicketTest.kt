@@ -234,13 +234,13 @@ class WriteTicketTest {
     @Test
     fun aTicketCarriesTheServerTheGuardRead() = runTest {
         val ticket = ticket()
-        assertTrue(ticket.server.admits("https://lab.example.com:6443", Fixtures.endpoint().tls))
-        assertFalse(ticket.server.admits("https://prod.example.com:6443", Fixtures.endpoint().tls))
+        assertTrue(ticket.server.admits("https://lab.example.com:6443", null))
+        assertFalse(ticket.server.admits("https://prod.example.com:6443", null))
         val dryRun = assertNotNull(guard.dryRunTicket(scale, labCluster))
-        assertTrue(dryRun.server.admits("https://LAB.example.com:6443/", Fixtures.endpoint().tls))
+        assertTrue(dryRun.server.admits("https://LAB.example.com:6443/", null))
         // A forged ticket of a cluster its guard does not know goes nowhere.
         val forged = TestWriteAuthority(time).ticket(labCluster.id, scale)
-        assertFalse(forged.server.admits("https://lab.example.com:6443", Fixtures.endpoint().tls))
+        assertFalse(forged.server.admits("https://lab.example.com:6443", null))
     }
 
     /** Editing the server or its TLS server name between confirming and sending needs a new confirmation. */

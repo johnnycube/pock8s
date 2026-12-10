@@ -9,7 +9,8 @@ import kotlinx.coroutines.flow.Flow
  * The cluster port that changes objects: delete, patch (merge, JSON, strategic; also of the `scale` and `status`
  * subresources) and create. Every function takes a [WriteTicket], which only the guard makes, so the port cannot be
  * called around it. The adapter claims the ticket and sends exactly the request it returns, with `dryRun=All` for a
- * dry-run ticket; a ticket that was used or ran out is [WriteResult.TicketRefused] and nothing goes out.
+ * dry-run ticket; a ticket that was used or ran out is [WriteResult.TicketRefused], one that lapses after the port took
+ * it and before the request leaves is [WriteResult.Lapsed], and nothing goes out.
  *
  * Exec and port-forward are sessions, not requests. Their ports will take a ticket the same way (M5); until then this
  * port answers them [WriteResult.Unsupported], like a server-side apply before M4-1.

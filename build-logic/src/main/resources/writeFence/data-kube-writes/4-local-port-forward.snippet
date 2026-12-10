@@ -1,0 +1,12 @@
+// Control of corpus 4: a port-forward is an extension of the writer.
+package io.github.johnnycube.pock8s.data.kube.writes.canary
+
+import io.github.johnnycube.kubekmp.client.KubeClient
+import io.github.johnnycube.kubekmp.client.LocalPortForwardOptions
+import io.github.johnnycube.kubekmp.client.forwardLocalPort
+import io.github.johnnycube.kubekmp.client.writer
+import io.github.johnnycube.kubekmp.core.ObjectRef
+
+suspend fun forward(client: KubeClient, pod: ObjectRef) {
+    client.writer().forwardLocalPort(pod, LocalPortForwardOptions(podPort = 8080)) { }
+}

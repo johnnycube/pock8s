@@ -35,11 +35,19 @@ registration leaves the other one read-only, because a window belongs to one clu
 
 ## Two registrations of the same server
 
-Planned, not in the app yet: a write will get the strictest friction of any registration that points to the same
-server, so that the read-only registration cannot become a weaker way to write. The owner has decided it, and it is
-on the backlog (M9-8), but the spec does not state it yet. Until then each registration keeps its own settings. Give
-the read-only registration the same environment as the admin one, Production if in doubt, and leave **Exec and
-port-forward count as writes** on.
+A write gets the strictest friction of every registration that points to the same server, so the read-only
+registration cannot become a weaker way to write. Say `homelab-view` is marked Lab with writes allowed at once, and
+`homelab-admin`, the same API server, is marked Production: a change through `homelab-view` then asks for the write
+window of `homelab-view` and the confirmation of Production, as one through `homelab-admin` does. A shell or a
+port-forward counts as a write if either registration says so. The window you open is the one of the registration
+you write through; opening it for one leaves the other one closed.
+
+The same server means the same address: `https`, the host and the port (443 when none is given) and any path after
+it. Upper and lower case in the host and a slash at the end do not count, and neither do the CA or the credentials.
+Another port or another path is another server, and keeps its own settings.
+
+If you add or change a registration of the same server while a confirmation sheet is open, pock8s refuses that
+confirmation, and you confirm again with the new friction.
 
 ## Create a read-only kubeconfig
 

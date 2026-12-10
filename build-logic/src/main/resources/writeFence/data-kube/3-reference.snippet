@@ -1,0 +1,10 @@
+// Corpus 3: the writer by reference, and escaping through a scope function.
+package io.github.johnnycube.pock8s.data.kube.canary
+
+import io.github.johnnycube.kubekmp.client.KubeClient
+import io.github.johnnycube.kubekmp.client.writer
+
+fun reference(client: KubeClient) {
+    val f = KubeClient::writer // expect: MISSING_DEPENDENCY_CLASS
+    val all = listOf(client).map { it.writer() } // expect: MISSING_DEPENDENCY_CLASS, MISSING_DEPENDENCY_CLASS
+}

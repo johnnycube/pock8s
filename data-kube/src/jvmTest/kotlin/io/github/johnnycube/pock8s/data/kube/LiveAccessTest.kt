@@ -86,6 +86,9 @@ import kotlin.time.Duration.Companion.seconds
  */
 class LiveAccessTest {
     private val path = System.getenv("POCK8S_IT_KUBECONFIG").orEmpty()
+
+    /** The admin's writes for setup and cleanup: only the write channel compiles against kube-kmp's writes (M4-5). */
+    private val adminWrites = KubectlAdmin(path, CONTEXT)
     private val namespace = System.getenv("POCK8S_IT_NAMESPACE_PREFIX").orEmpty().ifBlank { "pock8s-it-" } + "roles"
     private val vault = FakeCredentialVault()
     private var keyManager: X509KeyManager? = null
@@ -135,7 +138,7 @@ class LiveAccessTest {
             }
         } finally {
             try {
-                admin.delete(NAMESPACES.obj(namespace))
+                adminWrites.delete(NAMESPACES.obj(namespace))
             } catch (_: KubeException.Api) {
                 // Never created, or already gone.
             }
@@ -238,7 +241,7 @@ class LiveAccessTest {
 
     private suspend fun setUp(admin: KubeClient) {
         val ns = manifest("""{"apiVersion":"v1","kind":"Namespace","metadata":{"name":"$namespace"}}""")
-        ignoreConflict { admin.create(NAMESPACES.clusterWide(), ns) }
+        ignoreConflict { adminWrites.create(NAMESPACES.clusterWide(), ns) }
         for (account in listOf(VIEWER, SCALER, GRANULAR)) {
             create(admin, SERVICE_ACCOUNTS, """{"apiVersion":"v1","kind":"ServiceAccount","metadata":{"name":"$account"}}""")
             create(
@@ -278,7 +281,7 @@ class LiveAccessTest {
             "subjects":[{"kind":"ServiceAccount","name":"$account","namespace":"$namespace"}]}"""
 
     private suspend fun create(admin: KubeClient, type: ResourceRef, json: String) {
-        ignoreConflict { admin.create(type.inNamespace(namespace), manifest(json)) }
+        ignoreConflict { adminWrites.create(type.inNamespace(namespace), manifest(json)) }
     }
 
     private fun manifest(json: String) = KubeObject(Json.parseToJsonElement(json).jsonObject)

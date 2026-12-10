@@ -7,10 +7,13 @@ import io.github.johnnycube.kubekmp.client.LocalPortForwardState
 import io.github.johnnycube.kubekmp.client.LoopbackAddress
 import io.github.johnnycube.kubekmp.client.forwardLocalPort
 import io.github.johnnycube.kubekmp.core.GroupVersionResource
+import io.github.johnnycube.kubekmp.core.KubeClientClosedException
 import io.github.johnnycube.kubekmp.core.KubeException
+import io.github.johnnycube.kubekmp.core.KubeFenceRefusedException
 import io.github.johnnycube.kubekmp.core.ResourceRef
 import io.github.johnnycube.kubekmp.stream.PortForwardFailureReason
 import io.github.johnnycube.kubekmp.stream.portForwardFailureReason
+import io.github.johnnycube.kubekmp.writes.WriteKind
 import io.github.johnnycube.pock8s.domain.guard.ActionGuard
 import io.github.johnnycube.pock8s.domain.guard.WriteTicket
 import io.github.johnnycube.pock8s.domain.model.ClusterId
@@ -27,6 +30,8 @@ import io.github.johnnycube.pock8s.domain.model.PortForwardStopReason
 import io.github.johnnycube.pock8s.domain.model.PortForwardTarget
 import io.github.johnnycube.pock8s.domain.model.PortForwardTraffic
 import io.github.johnnycube.pock8s.domain.port.PortForwardPort
+import kotlin.concurrent.Volatile
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -39,8 +44,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlin.concurrent.Volatile
-import kotlin.time.Duration.Companion.seconds
 
 internal actual fun portForwardPort(cluster: ClusterId, connection: WriteConnection, guard: ActionGuard): PortForwardPort =
     KubePortForwardPort(cluster, connection, guard)
@@ -48,9 +51,13 @@ internal actual fun portForwardPort(cluster: ClusterId, connection: WriteConnect
 /**
  * The only place in the app that forwards a port (`WritesArchitectureTest`). It forwards what a [WriteTicket] carries
  * and nothing else: one another guard issued forwards nothing, the request is taken from the ticket once, so a used,
- * expired or outdated one (the app locked, the window closed) forwards nothing, and one for another cluster or whose
- * client is of another server than the confirmed one forwards nothing either. The pod and both ports come from the
- * taken request ([PortForwardRequests.target]), never from the caller.
+ * expired or outdated one (the app locked, the window closed) forwards nothing, and one for another cluster forwards
+ * nothing either. The pod and both ports come from the taken request ([PortForwardRequests.target]), never from the
+ * caller. The forward runs on the client's writer with a [TicketCheck] ([writerFor]): kube-kmp asks it right before
+ * the upgrade of every connection the listener accepts, and it says yes while the ticket's session holds
+ * ([WriteTicket.sessionHolds]: no lock since the confirmation, the lock's deadline and the forward's maximum duration
+ * not passed) and the upgrade goes to the confirmed server, pod and port. A refused connection ends
+ * the forward: [PortForwardFailure.ServerChanged] for another server, else stopped as locked.
  *
  * The listener binds `127.0.0.1` and no other address ([LoopbackAddress.IPV4], checked by a test that connects from the
  * device's other addresses): any app on the device reaches the pod through it with the user's credentials, a host on
@@ -73,19 +80,15 @@ internal class KubePortForwardPort(
         val target = PortForwardRequests.target(request) ?: return PortForwardOpening.Failed(PortForwardFailure.Unsupported)
         val namespace = target.pod.namespace ?: return PortForwardOpening.Failed(PortForwardFailure.Unsupported)
         val subject = RequestSubject("create", "", "pods", namespace, target.pod.name, PortForwardRequests.SUBRESOURCE, target.pod)
-        val connected = when (val opened = withTimeoutOrNull(PREPARE_WAIT) { connection.outcomeOf(subject) { connection.client() } }) {
+        val client = when (val opened = withTimeoutOrNull(PREPARE_WAIT) { connection.outcomeOf(subject) { connection.client() } }) {
             null -> return PortForwardOpening.Failed(PortForwardFailure.Kube(KubeFailure.Timeout))
             is Outcome.Failure -> return PortForwardOpening.Failed(PortForwardFailure.Kube(opened.failure))
             is Outcome.Success -> opened.value
         }
-        // The gateway's report for the session's client must be the server the user confirmed, whatever cluster id
-        // it was wired to.
-        if (!ticket.server.admits(connected.server, connected.tls)) return PortForwardOpening.Failed(PortForwardFailure.ServerChanged)
-        val client = connected.client
         podFailure(client, target, namespace)?.let { return PortForwardOpening.Failed(it) }
         // A screen that left before this point gets nothing started, and the log says failed: nothing went out.
         if (!scope.isActive) return PortForwardOpening.Failed(PortForwardFailure.Kube(KubeFailure.SessionClosed))
-        val forward = KubeForward(subject)
+        val forward = KubeForward(subject, expected(target, namespace))
         val job = scope.launch { forward.run(client, ticket, target, namespace) }
         forward.job = job
         // The scope may end before the forward's coroutine starts; the opening is answered anyway.
@@ -121,7 +124,7 @@ internal class KubePortForwardPort(
         return if (pod.string("status", "phase") == RUNNING) null else PortForwardFailure.PodNotRunning
     }
 
-    private inner class KubeForward(private val subject: RequestSubject) : PortForwardHandle {
+    private inner class KubeForward(private val subject: RequestSubject, private val expected: ExpectedWrite) : PortForwardHandle {
         /** The port's answer: listening, or failed before. */
         val opened = CompletableDeferred<PortForwardOpening>()
         private val end = CompletableDeferred<PortForwardEnd>()
@@ -143,6 +146,8 @@ internal class KubePortForwardPort(
         }
 
         suspend fun run(client: KubeClient, ticket: WriteTicket, target: PortForwardTarget, namespace: String) {
+            // The writer and its check, once built: the check says why it refused a connection.
+            var armed: Armed? = null
             try {
                 coroutineScope {
                     val sessionClosed = launch {
@@ -151,15 +156,16 @@ internal class KubePortForwardPort(
                     }
                     try {
                         // Opening the client and reading the pod took time: a lock, a trip to the background or a
-                        // window that closed meanwhile starts nothing (M4-2 review M4). Asked once, right here: the
-                        // window guards the start only; later connections are the forward's own, and
-                        // PortForwards ends it on the lock and its deadline, Stop, its maximum duration and the rest.
+                        // window that closed meanwhile starts nothing (M4-2 review M4). The window guards the start
+                        // only: every connection after asks the ticket's session through the check, and
+                        // PortForwards ends the forward on the lock and its deadline, Stop, its maximum duration and the rest.
                         if (!ticket.stillAllowed()) {
-                            opened.complete(PortForwardOpening.TicketRefused)
+                            opened.complete(PortForwardOpening.Lapsed)
                             finish(PortForwardEnd.Stopped(PortForwardStopReason.LOCKED))
                             return@coroutineScope
                         }
-                        client.forwardLocalPort(PODS.obj(target.pod.name, namespace), options(target)) { local ->
+                        val writer = client.writerFor(ticket, expected).also { armed = it }.writer
+                        writer.forwardLocalPort(PODS.obj(target.pod.name, namespace), options(target)) { local ->
                             listening = local.localPort
                             opened.complete(PortForwardOpening.Opened(this@KubeForward))
                             // Runs until the forward is cancelled: a state flow never completes.
@@ -174,6 +180,23 @@ internal class KubePortForwardPort(
                 throw cancelled
             } catch (bind: LocalBindException) {
                 finish(PortForwardEnd.Failed(bindFailure(bind, target.localPort)))
+            } catch (notSent: KubeException.NotSent) {
+                // A connection the check refused, certain and not sent: another server is said as such; else the
+                // ticket's session ended (the lock, its deadline, the maximum duration) or the upgrade was not the
+                // confirmed one, and the forward stops as the lock stops it.
+                finish(
+                    if (armed?.check?.refusal == TicketCheck.Refusal.SERVER) {
+                        PortForwardEnd.Failed(PortForwardFailure.ServerChanged)
+                    } else {
+                        PortForwardEnd.Stopped(PortForwardStopReason.LOCKED)
+                    },
+                )
+            } catch (closed: KubeClientClosedException) {
+                // The session closed the client, before a connection or under one: the forward stops as the session.
+                finish(PortForwardEnd.Stopped(PortForwardStopReason.SESSION_CLOSED))
+            } catch (fault: KubeFenceRefusedException) {
+                // kube-kmp's run-time fence refused the call: a fault of the library, nothing was sent.
+                finish(PortForwardEnd.Failed(PortForwardFailure.Kube(LIBRARY_REFUSED)))
             } catch (error: Exception) {
                 // A client closed under the forward fails it with a transport error; the session's end is the reason.
                 finish(
@@ -217,6 +240,12 @@ internal class KubePortForwardPort(
 
         /** Opening the client and reading the pod; the WebSockets are bounded by the client's own timeouts. */
         val PREPARE_WAIT = 40.seconds
+
+        /** Every connection's upgrade: the confirmed pod and its port, nothing else. */
+        fun expected(target: PortForwardTarget, namespace: String) = ExpectedWrite(
+            WriteKind.PORT_FORWARD, "", "v1", "pods", PortForwardRequests.SUBRESOURCE, namespace, target.pod.name,
+            query = listOf("ports" to target.podPort.toString()),
+        )
 
         /** Only `127.0.0.1`: the spec's security model, and the address every Android device has. */
         fun options(target: PortForwardTarget) = LocalPortForwardOptions(

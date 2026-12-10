@@ -226,6 +226,7 @@
     <string name="std_not_sent_revision">%1$s has no earlier revision to go back to. Nothing was sent.</string>
     <string name="std_not_sent_refused">%1$s was refused before it went out. Nothing was sent.</string>
     <string name="std_not_sent_window">The write window did not open. Nothing was sent.</string>
+    <string name="std_not_sent_lapsed">Not sent: the app locked or went to the background, the write window closed, or the confirmation ran out before it went out. Nothing was sent.</string>
     <string name="std_not_sent_server_changed">The write would have gone to another server than the one you confirmed. Open the cluster and confirm again.</string>
     <string name="std_counting_delete">Deleting %1$s</string>
     <string name="std_counting">%1$s: %2$s</string>

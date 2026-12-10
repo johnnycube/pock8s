@@ -1,0 +1,19 @@
+// Corpus 5: a ticket minted outside the domain, by its constructor, through an alias, and with the guard's own factory.
+// The domain's controls call the factory where it is allowed (domain/src/jvmTest/fence/allowed, CapabilityFenceTest).
+package io.github.johnnycube.pock8s.data.kube.canary
+
+import io.github.johnnycube.pock8s.domain.guard.ActionGuard
+import io.github.johnnycube.pock8s.domain.guard.ActionRequest
+import io.github.johnnycube.pock8s.domain.guard.ConfirmedServer
+import io.github.johnnycube.pock8s.domain.guard.WriteTicket
+import io.github.johnnycube.pock8s.domain.model.ClusterId
+import kotlin.time.TimeSource
+
+typealias T = WriteTicket
+
+fun mint(guard: ActionGuard, cluster: ClusterId, request: ActionRequest, server: ConfirmedServer) {
+    val at = TimeSource.Monotonic.markNow()
+    T(cluster, request, false, at, guard, 0, null, server, 0, at) // expect: INVISIBLE_REFERENCE
+    with(WriteTicket) { guard.issueTicket(cluster, request, false, at, 0, null, server, at) } // expect: INVISIBLE_REFERENCE, INVISIBLE_REFERENCE
+    with(WriteTicket.Companion) { guard.issueTicket(cluster, request, false, at, 0, null, server, at) } // expect: INVISIBLE_REFERENCE, INVISIBLE_REFERENCE
+}

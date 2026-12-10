@@ -43,7 +43,10 @@ sealed interface WritePlan {
 class PlanWrite(private val clusters: ClusterRepository, private val guard: ActionGuard) {
     suspend operator fun invoke(cluster: ClusterId, request: ActionRequest): WritePlan {
         val profile = clusters.find(cluster)?.profile ?: return WritePlan.Failed(KubeFailure.UnknownCluster(cluster))
-        return when (val decision = guard.decide(request, profile)) {
+        // The friction of the strictest registration of the cluster's server, as the guard asks for it at the
+        // confirmation; the plan names the cluster's own profile.
+        val decision = guard.decide(request, cluster) ?: return WritePlan.Failed(KubeFailure.UnknownCluster(cluster))
+        return when (decision) {
             is GuardDecision.Proceed -> WritePlan.Ready(profile, request, decision.tier, decision.friction, decision.cancelDelay)
             GuardDecision.RequiresWriteWindow -> WritePlan.NeedsWriteWindow(profile)
             is GuardDecision.Refused -> WritePlan.Refused(decision.reason)

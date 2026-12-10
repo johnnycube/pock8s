@@ -1,0 +1,7 @@
+// Control of corpus 2.
+package io.github.johnnycube.pock8s.data.kube.writes.canary
+
+import io.github.johnnycube.kubekmp.client.KubeClient
+import io.github.johnnycube.kubekmp.client.writer
+
+fun samLambda(client: KubeClient) = client.writer { true }
