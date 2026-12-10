@@ -8,7 +8,7 @@ description: A Kubernetes admin app for Android with k9s-style navigation, OIDC 
 statement: pock8s is a Kubernetes admin app for Android with k9s-style navigation.
 lead: >-
   Version {version} reads clusters and their logs, and changes them only inside a write window you open: standard
-  actions, a shell in a container and port-forward.
+  actions, YAML editing with a dry run and a diff, a shell in a container and port-forward.
 
 hero:
   shot: feature-resources/list-pods/compact
@@ -81,9 +81,16 @@ rows:
       you open with your fingerprint or screen lock, and recorded in an action log on the phone.
     link: docs/actions/
     linkText: Standard actions
-  - state: notyet
+  - state: works
     name: YAML editing
-    text: No YAML edit or apply and no drain yet.
+    text: >-
+      Edit an object as YAML, see the server's dry run of your change as a diff, and resolve a change someone else
+      made meanwhile in a conflict view, before anything is saved. A Secret's values stay masked.
+    link: docs/edit/
+    linkText: Edit YAML
+  - state: notyet
+    name: Apply a manifest
+    text: No create or apply from a manifest yet.
     link: docs/roadmap/
     linkText: Roadmap
   - state: works
@@ -119,7 +126,7 @@ screens:
     caption: >-
       Home on a tablet: the rail, the breadcrumb and the cluster table. The striped band marks a production cluster.
       The clusters are test data, and so is "Writable" beside two of them: in version {version} every cluster you
-      add is "Read-only", no setting changes that, and nothing is written.
+      add is read-only until you open a write window for it.
   strip:
     - shot: feature-detail/detail-deployment/compact
       alt: Deployment detail with the tabs Overview, Events and YAML, disabled write actions, metadata and conditions

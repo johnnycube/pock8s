@@ -10,10 +10,10 @@
 A Kubernetes admin app for people who love k9s and want the same speed on a phone.
 Android first, then iOS, desktop and web. Kotlin Multiplatform, Compose Multiplatform.
 
-## Status: 0.2.0
+## Status: 0.3.0
 
-0.2.0 is the seventh release and the first that changes a cluster: standard actions, a shell in a container and
-port-forward, each behind a write window. What changed is in `docs/releases/`.
+0.3.0 is the eighth release. It changes a cluster only inside a write window: standard actions, YAML editing with a
+dry run and a diff, a shell in a container and port-forward. What changed is in `docs/releases/`.
 
 What it does:
 
@@ -49,6 +49,10 @@ What it does:
 - **Standard actions:** scale, restart, pause, resume and undo a rollout, cordon and uncordon a node, suspend,
   resume and run a CronJob now, edit labels and annotations, and delete, each disabled with the missing permission
   when your role may not run it.
+- **Edit YAML:** change an object in an editor that opens large objects block by block, see the server's dry run
+  of exactly your change as a diff before you confirm the save, and resolve a change someone else made meanwhile in
+  a conflict view. A Secret's values stay masked: they can be kept or deleted, never shown or changed. The draft
+  lives in memory only.
 - **Terminal and port-forward:** a shell in a container with a key row for Esc, Tab, Ctrl, Alt and the arrows, and
   port-forward from a pod or a service to `127.0.0.1` on the phone, kept running behind a notification until you
   stop it, pock8s locks or 30 minutes pass. Both count as writes.
@@ -60,7 +64,8 @@ What it does:
 
 What it does not do yet:
 
-- No YAML editing or apply, no drain, and no write verbs in the command palette.
+- No create or apply from a manifest, no new Secret values in the editor, no drain, and no write verbs in the command
+  palette.
 - No attach.
 - No cloud logins (EKS, GKE, AKS) and no kubeconfig exec plugins; such users are imported as unsupported. The
   exception is kubelogin's `oidc-login`, whose OIDC login pock8s does itself.
