@@ -64,8 +64,10 @@ offers no other app, see [The clipboard](../app-lock/#the-clipboard).
 | Waiting for the container to start | The container has not started. The reason is shown, for example the scheduler's reason for a pod without a node. pock8s tries again with growing pauses. |
 | No permission to read these logs | You lack `get pods/log` in the namespace. **Copy check for admin** copies a line for your cluster admin that checks your access. |
 | No lines yet | The container has written nothing since the view opened. New lines appear as it writes them. |
-| The log is empty | The container wrote nothing. |
-| No pod belongs to this workload right now | Their logs appear when pods start. |
+| The log ended without lines | No line came from the sources shown before their logs ended. |
+| No pods | No pod belongs to this workload right now. Their logs appear when pods start. |
+| Every source is hidden | You turned off every source. **Sources** lets you choose one again. |
+| No line matches | No line in the buffer matches the filter. **Clear the filter** shows every line again. |
 | No previous container | The container has not restarted, so there is no earlier log. |
 | Previous log not available yet | The container crashed moments ago. Until its restart back-off is over, at most about a minute and a half, the node cannot hand out the previous log. pock8s asks again every few seconds for 2 minutes while the screen is open, then stops; **Retry** asks again, and so does returning to the screen. Until the container restarts, **Show the current log** shows what the crashed container wrote. |
 | The log cannot be read: the node cannot hand out this container's log | The node's container runtime removed the container or does not answer. pock8s tries again a few times with growing pauses, then offers **Retry**. |

@@ -44,14 +44,21 @@ import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.SortKey
 import io.github.johnnycube.pock8s.domain.status.HealthState
 import io.github.johnnycube.pock8s.feature.resources.generated.Res
+import io.github.johnnycube.pock8s.feature.resources.generated.detail_nothing_to_open_empty
+import io.github.johnnycube.pock8s.feature.resources.generated.detail_nothing_to_open_failed
+import io.github.johnnycube.pock8s.feature.resources.generated.detail_nothing_to_open_title
 import io.github.johnnycube.pock8s.feature.resources.generated.detail_placeholder
+import io.github.johnnycube.pock8s.feature.resources.generated.detail_placeholder_title
 import io.github.johnnycube.pock8s.feature.resources.generated.dismiss
 import io.github.johnnycube.pock8s.feature.resources.generated.drill_failed
 import io.github.johnnycube.pock8s.feature.resources.generated.empty
+import io.github.johnnycube.pock8s.feature.resources.generated.empty_body
 import io.github.johnnycube.pock8s.feature.resources.generated.empty_selector
+import io.github.johnnycube.pock8s.feature.resources.generated.empty_selector_body
 import io.github.johnnycube.pock8s.feature.resources.generated.failed_title
 import io.github.johnnycube.pock8s.feature.resources.generated.filter_clear
 import io.github.johnnycube.pock8s.feature.resources.generated.filtered_empty
+import io.github.johnnycube.pock8s.feature.resources.generated.filtered_empty_body
 import io.github.johnnycube.pock8s.feature.resources.generated.forbidden_counter
 import io.github.johnnycube.pock8s.feature.resources.generated.forbidden_title
 import io.github.johnnycube.pock8s.feature.resources.generated.hidden_by_filter
@@ -74,10 +81,12 @@ import io.github.johnnycube.pock8s.ui.activity.SkeletonLine
 import io.github.johnnycube.pock8s.ui.activity.rememberActivityShown
 import io.github.johnnycube.pock8s.ui.activity.rememberRetryHold
 import io.github.johnnycube.pock8s.ui.clipboard.rememberCopyText
+import io.github.johnnycube.pock8s.ui.empty.EmptyPane
 import io.github.johnnycube.pock8s.ui.failure.FailureAction
 import io.github.johnnycube.pock8s.ui.failure.failureText
 import io.github.johnnycube.pock8s.ui.failure.kubectl
 import io.github.johnnycube.pock8s.ui.failure.missingPermission
+import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
 import io.github.johnnycube.pock8s.ui.status.StatusGlyph
@@ -85,12 +94,19 @@ import io.github.johnnycube.pock8s.ui.text.UntrustedText
 import io.github.johnnycube.pock8s.ui.text.WholeUntrustedText
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import io.github.johnnycube.pock8s.ui.time.formatAge
+import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
 internal const val LIST_TAG = "resource-list"
 internal const val DETAIL_PANE_TAG = "detail-pane"
 internal const val LIST_PANE_TAG = "list-pane"
 internal const val RETRY_TAG = "list-retry"
+
+/** The pane beside the list while no object is open. */
+internal const val DETAIL_PLACEHOLDER_TAG = "detail-placeholder"
+
+/** The empty list: nothing exists, a selector leaves nothing, or the filters hide every row. */
+internal const val LIST_EMPTY_TAG = "list-empty"
 
 /** The detail shown beside the list on medium and expanded windows. The app fills it with the detail feature. */
 typealias DetailPane = @Composable (ref: ObjectRef, onClose: () -> Unit) -> Unit
@@ -158,12 +174,7 @@ fun ResourceListScreen(
                     if (selection != null) {
                         detailPane(selection) { onSelect(null) }
                     } else {
-                        Text(
-                            stringResource(Res.string.detail_placeholder),
-                            modifier = Modifier.align(Alignment.Center).padding(24.dp),
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = Pock8sTheme.colors.textMuted,
-                        )
+                        DetailPlaceholder(state.content)
                     }
                 }
             }
@@ -231,15 +242,25 @@ private fun ListPane(
                 } else {
                     Box(Modifier.fillMaxSize())
                 }
-                ListContent.Empty -> StateBlock(
-                    HealthState.HEALTHY,
+                // Nothing exists yet, or a selector leaves nothing: named apart from the filtered list.
+                ListContent.Empty -> {
                     // Empty because of a selector, the drill's or the user's: the selector is named, not the namespace.
-                    listOfNotNull(state.filter.routeSelector, state.filter.labelFilter?.text).joinToString(",").ifEmpty { null }
-                        ?.let { stringResource(Res.string.empty_selector, state.kindLabel, it) }
-                        ?: stringResource(Res.string.empty, state.kindLabel, scope),
-                )
-                ListContent.FilteredEmpty -> StateBlock(HealthState.UNKNOWN, stringResource(Res.string.filtered_empty, state.kindLabel)) {
-                    Text(stringResource(Res.string.hidden_by_filter, state.hiddenByFilter, state.kindLabel))
+                    val selector = listOfNotNull(state.filter.routeSelector, state.filter.labelFilter?.text)
+                        .joinToString(",").ifEmpty { null }
+                    EmptyPane(
+                        Pock8sIcons.Kind,
+                        selector?.let { stringResource(Res.string.empty_selector, state.kindLabel, it) }
+                            ?: stringResource(Res.string.empty, state.kindLabel, scope),
+                        stringResource(if (selector != null) Res.string.empty_selector_body else Res.string.empty_body),
+                        Modifier.testTag(LIST_EMPTY_TAG),
+                    )
+                }
+                ListContent.FilteredEmpty -> EmptyPane(
+                    Pock8sIcons.Search,
+                    stringResource(Res.string.filtered_empty, state.kindLabel),
+                    pluralStringResource(Res.plurals.filtered_empty_body, state.hiddenByFilter, state.hiddenByFilter),
+                    Modifier.testTag(LIST_EMPTY_TAG),
+                ) {
                     OutlinedButton(onClick = { onIntent(ListIntent.ClearFilters) }) { Text(stringResource(Res.string.filter_clear)) }
                 }
                 is ListContent.Forbidden -> Forbidden(state.kindLabel, content.failure)
@@ -436,6 +457,26 @@ private fun StateBlock(glyph: HealthState, title: String, extra: @Composable () 
             extra()
         }
     }
+}
+
+/**
+ * The pane beside the list while no object is open says what opens there, as poctos's pane beside its member
+ * list: while the list syncs or shows rows, the info icon opens an object here; beside a list with no row, or one that
+ * could not be read, there is nothing to open, and it says why.
+ */
+@Composable
+private fun DetailPlaceholder(content: ListContent) {
+    val body = when (content) {
+        ListContent.Rows, ListContent.Syncing -> null
+        ListContent.Empty, ListContent.FilteredEmpty -> Res.string.detail_nothing_to_open_empty
+        is ListContent.Forbidden, is ListContent.UnreachableNoData, is ListContent.Failed -> Res.string.detail_nothing_to_open_failed
+    }
+    EmptyPane(
+        Pock8sIcons.Info,
+        stringResource(if (body == null) Res.string.detail_placeholder_title else Res.string.detail_nothing_to_open_title),
+        stringResource(body ?: Res.string.detail_placeholder),
+        Modifier.testTag(DETAIL_PLACEHOLDER_TAG),
+    )
 }
 
 /** The forbidden state is a visible counter row with the missing permission, never an empty list (CONTRIBUTING.md). */

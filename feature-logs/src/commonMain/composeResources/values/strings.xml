@@ -36,11 +36,16 @@
     <!-- States of the screen -->
     <string name="loading">Opening the log of %1$s</string>
     <string name="reconnecting">Reconnecting to the log of %1$s</string>
-    <string name="no_lines">No lines yet. New lines appear here as the container writes them.</string>
-    <string name="empty_log">The log is empty.</string>
+    <string name="no_lines_title">No lines yet</string>
+    <string name="no_lines">New lines appear here as the container writes them.</string>
+    <string name="empty_log_title">The log ended without lines</string>
+    <string name="empty_log">No line came from the sources shown before their logs ended.</string>
+    <string name="no_sources_title">No pods</string>
     <string name="no_sources">No pod belongs to this workload right now. Their logs appear here when pods start.</string>
-    <string name="all_hidden">Every source is hidden. Choose a source to show its lines.</string>
-    <string name="filtered_empty">No line in the buffer matches the filter.</string>
+    <string name="all_hidden_title">Every source is hidden</string>
+    <string name="all_hidden">Choose a source to show its lines.</string>
+    <string name="filtered_empty_title">No line matches</string>
+    <string name="filtered_empty">No line in the buffer matches the filter. Clear it to see every line.</string>
     <string name="waiting_title">Waiting for the container to start</string>
     <string name="waiting_reason">Reason: %1$s</string>
     <string name="waiting_body">The log opens when the container starts. Pock8s tries again with growing pauses.</string>

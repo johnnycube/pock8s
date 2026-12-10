@@ -33,6 +33,15 @@ class ResourceListScreenshotTest {
     @Test
     fun podsWithDetailPane() = ScreenshotMatrix.capture("list-pods-detail") { ListFixtures.Screen(ListFixtures.ready()) }
 
+    /** The pane beside the list while no object is open: it says what opens there. */
+    @Test
+    fun podsWithNoObjectOpen() = ScreenshotMatrix.capture(
+        "list-detail-placeholder",
+        sizes = listOf(ScreenshotSize.MEDIUM, ScreenshotSize.EXPANDED),
+    ) {
+        ResourceListScreen(ListFixtures.ready(), onIntent = {}, selection = null, detailPane = ListFixtures.stubDetail)
+    }
+
     @Test
     fun deploymentsSortedByReadyWithSheet() = ScreenshotMatrix.capture("list-sheet") {
         ListFixtures.Screen(ListFixtures.withSheet(), withPane = false)

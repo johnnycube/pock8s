@@ -3,6 +3,17 @@
   only v*.md.
 -->
 
+## Changed
+
+- **An empty list says why it is empty and what helps.** A kind with no objects, a list filtered to nothing, a
+  namespace without events or without warnings, and a log without lines, an empty log, a workload without pods, every
+  source hidden or a filter that matches no line each show an icon, a short title and one sentence, with the button
+  that helps where there is one: **Clear filters**, **Show all events**, **Clear the filter** or **Sources**. A screen
+  reader reads the title and the sentence together. A list you may not read still says so with the missing
+  permission.
+- **On a tablet the space beside a list says what opens there** until you tap a row's info icon, or that there is
+  nothing to open beside a list with no row or one that could not be read.
+
 ## Fixed
 
 - **A lock keeps a login that renewed itself meanwhile.** When pock8s locked while it renewed an OIDC login, the

@@ -50,6 +50,15 @@ class LogsScreenshotTest {
     fun noSources() = capture("logs-no-sources", LogsFixtures.noSources())
 
     @Test
+    fun filteredEmpty() = capture("logs-filtered-empty", LogsFixtures.filteredEmpty())
+
+    @Test
+    fun emptyLog() = capture("logs-empty", LogsFixtures.emptyLog())
+
+    @Test
+    fun allHidden() = capture("logs-all-hidden", LogsFixtures.allHidden())
+
+    @Test
     fun waiting() = capture("logs-waiting", LogsFixtures.waiting())
 
     @Test

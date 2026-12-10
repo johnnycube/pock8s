@@ -29,9 +29,15 @@
     <string name="activity_reconnecting">Reconnecting to %1$s</string>
     <string name="activity_reconnecting_unnamed">Reconnecting to the cluster</string>
     <string name="activity_checking_access">Checking your permissions for these actions</string>
-    <string name="empty">No %1$s in %2$s.</string>
-    <string name="empty_selector">No %1$s match %2$s.</string>
-    <string name="filtered_empty">No %1$s match the filters.</string>
+    <string name="empty">No %1$s in %2$s</string>
+    <string name="empty_body">None exists here yet. The list updates by itself when one is created.</string>
+    <string name="empty_selector">No %1$s match %2$s</string>
+    <string name="empty_selector_body">None carries these labels now. The list updates by itself when one does.</string>
+    <string name="filtered_empty">No %1$s match the filters</string>
+    <plurals name="filtered_empty_body">
+        <item quantity="one">The filters hide %1$d row. Clear them to see the whole list.</item>
+        <item quantity="other">The filters hide %1$d rows. Clear them to see the whole list.</item>
+    </plurals>
     <string name="hidden_by_filter">%1$d %2$s hidden by filters</string>
     <string name="forbidden_title">No permission to list %1$s</string>
     <string name="forbidden_counter">Nothing is shown because the server denied the list. Ask for: %1$s</string>
@@ -63,5 +69,9 @@
     <string name="action_not_in_release">Not in this release</string>
     <string name="action_checking">Checking the permission</string>
     <string name="action_missing_permission">No permission: %1$s</string>
-    <string name="detail_placeholder">Select an object to see its details here.</string>
+    <string name="detail_placeholder_title">No object open</string>
+    <string name="detail_placeholder">Tap the info icon at the end of a row to see the object's details here.</string>
+    <string name="detail_nothing_to_open_title">No object to open</string>
+    <string name="detail_nothing_to_open_empty">The list shows no object, so there is none to open here.</string>
+    <string name="detail_nothing_to_open_failed">The list could not be read. Once it loads, tap the info icon of a row to see the object here.</string>
 </resources>

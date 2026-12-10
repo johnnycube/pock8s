@@ -34,6 +34,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
@@ -50,6 +51,7 @@ import io.github.johnnycube.pock8s.domain.model.LogPhase
 import io.github.johnnycube.pock8s.domain.status.HealthState
 import io.github.johnnycube.pock8s.feature.logs.generated.Res
 import io.github.johnnycube.pock8s.feature.logs.generated.all_hidden
+import io.github.johnnycube.pock8s.feature.logs.generated.all_hidden_title
 import io.github.johnnycube.pock8s.feature.logs.generated.banner_cap_reached
 import io.github.johnnycube.pock8s.feature.logs.generated.banner_choose
 import io.github.johnnycube.pock8s.feature.logs.generated.banner_dismiss
@@ -60,17 +62,21 @@ import io.github.johnnycube.pock8s.feature.logs.generated.connection_lost_title
 import io.github.johnnycube.pock8s.feature.logs.generated.copy_visible
 import io.github.johnnycube.pock8s.feature.logs.generated.copy_visible_description
 import io.github.johnnycube.pock8s.feature.logs.generated.empty_log
+import io.github.johnnycube.pock8s.feature.logs.generated.empty_log_title
 import io.github.johnnycube.pock8s.feature.logs.generated.failed_title
 import io.github.johnnycube.pock8s.feature.logs.generated.filter_clear
 import io.github.johnnycube.pock8s.feature.logs.generated.filter_placeholder
 import io.github.johnnycube.pock8s.feature.logs.generated.filtered_empty
+import io.github.johnnycube.pock8s.feature.logs.generated.filtered_empty_title
 import io.github.johnnycube.pock8s.feature.logs.generated.forbidden_counter
 import io.github.johnnycube.pock8s.feature.logs.generated.forbidden_title
 import io.github.johnnycube.pock8s.feature.logs.generated.lines
 import io.github.johnnycube.pock8s.feature.logs.generated.no_lines
+import io.github.johnnycube.pock8s.feature.logs.generated.no_lines_title
 import io.github.johnnycube.pock8s.feature.logs.generated.no_previous_body
 import io.github.johnnycube.pock8s.feature.logs.generated.no_previous_title
 import io.github.johnnycube.pock8s.feature.logs.generated.no_sources
+import io.github.johnnycube.pock8s.feature.logs.generated.no_sources_title
 import io.github.johnnycube.pock8s.feature.logs.generated.not_found_body
 import io.github.johnnycube.pock8s.feature.logs.generated.not_found_title
 import io.github.johnnycube.pock8s.feature.logs.generated.not_retrievable_body
@@ -98,6 +104,7 @@ import io.github.johnnycube.pock8s.ui.failure.FailureAction
 import io.github.johnnycube.pock8s.ui.failure.failureText
 import io.github.johnnycube.pock8s.ui.failure.kubectl
 import io.github.johnnycube.pock8s.ui.failure.missingPermission
+import io.github.johnnycube.pock8s.ui.empty.EmptyPane
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
@@ -106,10 +113,14 @@ import io.github.johnnycube.pock8s.ui.status.statusWord
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
 import io.github.johnnycube.pock8s.ui.text.WholeUntrustedText
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
 const val LOG_FILTER_TAG = "log-filter"
+
+/** The empty state of a log: no line yet, none that matches, an empty log, no pods, or every source hidden. */
+const val LOG_EMPTY_TAG = "log-empty"
 
 /** Cap for failure texts: a server message, long enough to read, short enough for one block. */
 private const val MESSAGE_LENGTH = 4096
@@ -366,19 +377,26 @@ private fun Body(
 ) {
     when (state.content) {
         LogsContent.LINES -> LogList(state, onIntent, wrap, listState, horizontal)
-        LogsContent.FILTERED_EMPTY -> Block(horizontal) {
-            Message(stringResource(Res.string.filtered_empty))
+        // Each empty log says why it is empty and what helps, in the empty state poctos's logs share.
+        LogsContent.FILTERED_EMPTY -> Empty(Pock8sIcons.Search, Res.string.filtered_empty_title, Res.string.filtered_empty) {
             OutlinedButton(onClick = clearFilter) { Text(stringResource(Res.string.filter_clear)) }
         }
         // Drawn by LogsScreen: placeholder lines after the activity delay, blank before.
         LogsContent.LOADING -> Unit
-        LogsContent.NO_LINES -> Block(horizontal) { Message(stringResource(Res.string.no_lines)) }
-        LogsContent.EMPTY_LOG -> Block(horizontal) { Message(stringResource(Res.string.empty_log)) }
-        LogsContent.NO_SOURCES -> Block(horizontal) { Message(stringResource(Res.string.no_sources)) }
-        LogsContent.ALL_HIDDEN -> Block(horizontal) {
-            Message(stringResource(Res.string.all_hidden))
-            if (!pane) OutlinedButton(onClick = { onIntent(LogsIntent.OpenSources) }) { Text(stringResource(Res.string.sources)) }
-        }
+        LogsContent.NO_LINES -> Empty(Pock8sIcons.History, Res.string.no_lines_title, Res.string.no_lines)
+        LogsContent.EMPTY_LOG -> Empty(Pock8sIcons.History, Res.string.empty_log_title, Res.string.empty_log)
+        LogsContent.NO_SOURCES -> Empty(Pock8sIcons.Kind, Res.string.no_sources_title, Res.string.no_sources)
+        // Beside the source list of a pane the choice is already in view; elsewhere the action opens it.
+        LogsContent.ALL_HIDDEN -> Empty(
+            Pock8sIcons.Sliders,
+            Res.string.all_hidden_title,
+            Res.string.all_hidden,
+            action = if (pane) {
+                null
+            } else {
+                { OutlinedButton(onClick = { onIntent(LogsIntent.OpenSources) }) { Text(stringResource(Res.string.sources)) } }
+            },
+        )
         LogsContent.WAITING -> Block(horizontal) {
             Headline(HealthState.PROGRESSING, stringResource(Res.string.waiting_title))
             val waiting = state.sources.firstOrNull { it.condition == SourceCondition.WAITING }
@@ -479,8 +497,8 @@ private fun Block(horizontal: Dp, content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun Message(text: String) {
-    Text(text, color = Pock8sTheme.colors.textMuted)
+private fun Empty(icon: ImageVector, title: StringResource, body: StringResource, action: (@Composable () -> Unit)? = null) {
+    EmptyPane(icon, stringResource(title), stringResource(body), Modifier.testTag(LOG_EMPTY_TAG), action = action)
 }
 
 /**

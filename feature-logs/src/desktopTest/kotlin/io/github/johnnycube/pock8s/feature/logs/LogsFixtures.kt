@@ -205,6 +205,16 @@ internal object LogsFixtures {
 
     fun noSources(): LogsScreenState = empty(sources = emptyList())
 
+    /** Lines in the buffer, none of them matching the filter. */
+    fun filteredEmpty(): LogsScreenState =
+        lines(rows = emptyList(), filter = "no such text").copy(shownLines = rows().count { it is LogRow.Line })
+
+    /** Every source ended without a line. */
+    fun emptyLog(): LogsScreenState = empty(sources = sources().map { it.copy(condition = SourceCondition.COMPLETE) })
+
+    /** The user hid every source. */
+    fun allHidden(): LogsScreenState = empty(sources = sources().map { it.copy(condition = SourceCondition.HIDDEN) })
+
     private fun singleSource(condition: SourceCondition, failure: LogFailure?) =
         listOf(SourceItem(LogSource("shop", pod.name, "orders"), SourceStyle("A1", 0), "orders", condition, failure = failure))
 

@@ -46,8 +46,10 @@ import io.github.johnnycube.pock8s.ui.context.ContextSlot
 import io.github.johnnycube.pock8s.ui.context.Crumb
 import io.github.johnnycube.pock8s.ui.context.KindBadge
 import io.github.johnnycube.pock8s.ui.context.RailState
+import io.github.johnnycube.pock8s.ui.empty.EmptyPane
 import io.github.johnnycube.pock8s.ui.environment.EnvironmentBand
 import io.github.johnnycube.pock8s.ui.environment.EnvironmentTag
+import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.overlay.Overlay
 import io.github.johnnycube.pock8s.ui.overlay.OverlayPlacement
@@ -178,6 +180,19 @@ class DesignSystemScreenshotTest {
         sizes = listOf(ScreenshotSize.COMPACT),
         themes = listOf(ScreenshotTheme.TRUE_BLACK),
     ) { ActivitySample() }
+
+    /** The empty state: icon, title, sentence and one action, in every theme, the shape poctos has too. */
+    @Test
+    fun emptyState() = ScreenshotMatrix.capture(
+        "empty-state",
+        height = 420,
+        sizes = listOf(ScreenshotSize.COMPACT),
+        themes = ScreenshotTheme.entries,
+    ) {
+        EmptyPane(Pock8sIcons.Search, "No line matches", "No line in the buffer matches the filter. Clear it to see every line.") {
+            OutlinedButton(onClick = {}) { Text("Clear the filter") }
+        }
+    }
 
     @Composable
     private fun ActivitySample() {

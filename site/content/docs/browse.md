@@ -73,6 +73,14 @@ A list always says what it is doing. "Syncing", "empty", "nothing matches the fi
 for how long the cluster has been unreachable. While a list loads, it shows placeholder rows in the shape of the real
 ones.
 
+An empty list says why, with an icon, a short title and one sentence. **No pods in shop** means none exists there
+yet; the list updates by itself when one is created. **No pods match the filters** says how many rows the filters
+hide, with **Clear filters**. A list you may not read says so with the missing permission instead, never as an empty
+list. On a tablet the space beside the list says **No object open** until you tap a row's info icon, and **No object
+to open** beside a list with no row or one that could not be read.
+
+{{< screenshot src="feature-resources/list-filtered-empty/compact-dark.png" alt="The pod list filtered to nothing: a search icon, No pods match the filters, The filters hide 8 rows. Clear them to see the whole list, and a Clear filters button" caption="A list filtered to nothing" >}}
+
 ### Rows
 
 A row has two targets:
@@ -261,3 +269,5 @@ clipboard after 60 seconds, see [The clipboard](../app-lock/#the-clipboard).
 - **Events** in a row's long-press actions opens the same tab.
 - To see all events of a namespace, open the kind `ev` (events) like any other kind, for example `ev` in the
   palette.
+- A namespace without events says **No events**: the server keeps events for about an hour by default, and new ones
+  appear as they happen. With **Warnings** on and no warning among the events, **No warnings** offers **Show all events**.

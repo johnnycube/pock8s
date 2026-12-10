@@ -48,8 +48,10 @@ import io.github.johnnycube.pock8s.feature.events.generated.column_reason
 import io.github.johnnycube.pock8s.feature.events.generated.column_type
 import io.github.johnnycube.pock8s.feature.events.generated.count
 import io.github.johnnycube.pock8s.feature.events.generated.empty
+import io.github.johnnycube.pock8s.feature.events.generated.empty_title
 import io.github.johnnycube.pock8s.feature.events.generated.failed_title
 import io.github.johnnycube.pock8s.feature.events.generated.filtered_empty
+import io.github.johnnycube.pock8s.feature.events.generated.filtered_empty_title
 import io.github.johnnycube.pock8s.feature.events.generated.forbidden_counter
 import io.github.johnnycube.pock8s.feature.events.generated.forbidden_title
 import io.github.johnnycube.pock8s.feature.events.generated.grouped
@@ -70,10 +72,12 @@ import io.github.johnnycube.pock8s.ui.access.CopyCheckLabel
 import io.github.johnnycube.pock8s.ui.activity.ActivityBar
 import io.github.johnnycube.pock8s.ui.activity.rememberActivityShown
 import io.github.johnnycube.pock8s.ui.activity.rememberRetryHold
+import io.github.johnnycube.pock8s.ui.empty.EmptyPane
 import io.github.johnnycube.pock8s.ui.failure.FailureAction
 import io.github.johnnycube.pock8s.ui.failure.failureText
 import io.github.johnnycube.pock8s.ui.failure.kubectl
 import io.github.johnnycube.pock8s.ui.failure.missingPermission
+import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
 import io.github.johnnycube.pock8s.ui.status.StatusBadge
@@ -89,6 +93,9 @@ import org.jetbrains.compose.resources.stringResource
 import kotlin.time.Instant
 
 const val EVENTS_LIST_TAG = "events-list"
+
+/** No events, or none that is a warning while the filter is on. */
+const val EVENTS_EMPTY_TAG = "events-empty"
 
 internal fun eventRowTag(key: String): String = "event:$key"
 
@@ -151,12 +158,19 @@ fun EventsScreen(
             else -> when (state.content) {
                 EventsContent.Rows -> Rows(state, onIntent, listState, table, horizontal)
                 EventsContent.Syncing -> if (shown) EventsSkeleton(table, horizontal, description.orEmpty())
-                EventsContent.Empty -> Message(stringResource(Res.string.empty), horizontal)
-                EventsContent.FilteredEmpty -> Column(
-                    Modifier.padding(horizontal = horizontal, vertical = 24.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                // Nothing happened lately, or the warning filter hides it all: told apart, with what helps.
+                EventsContent.Empty -> EmptyPane(
+                    Pock8sIcons.History,
+                    stringResource(Res.string.empty_title),
+                    stringResource(Res.string.empty),
+                    Modifier.testTag(EVENTS_EMPTY_TAG),
+                )
+                EventsContent.FilteredEmpty -> EmptyPane(
+                    Pock8sIcons.Search,
+                    stringResource(Res.string.filtered_empty_title),
+                    stringResource(Res.string.filtered_empty),
+                    Modifier.testTag(EVENTS_EMPTY_TAG),
                 ) {
-                    Text(stringResource(Res.string.filtered_empty, state.total))
                     OutlinedButton(onClick = { onIntent(EventsIntent.ToggleWarnings) }) { Text(stringResource(Res.string.show_all)) }
                 }
                 EventsContent.Forbidden -> {
@@ -232,11 +246,6 @@ private fun Header(state: EventsScreenState, onIntent: (EventsIntent) -> Unit, h
             )
         }
     }
-}
-
-@Composable
-private fun Message(text: String, horizontal: Dp) {
-    Text(text, Modifier.padding(horizontal = horizontal, vertical = 24.dp), color = Pock8sTheme.colors.textMuted)
 }
 
 @Composable
