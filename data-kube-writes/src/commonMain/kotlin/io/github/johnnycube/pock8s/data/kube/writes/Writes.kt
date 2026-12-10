@@ -336,7 +336,7 @@ internal class KubeWritePort(
             WriteResult.Accepted(answer = answer)
         } catch (refused: KubeException.Api) {
             val scrubbed = values.scrubbed(refused)
-            EditAnswers.failure(scrubbed, request.verb, versioned = sent.resourceVersion != null)?.let { WriteResult.Failed(it) }
+            EditAnswers.failure(scrubbed, request.verb, versioned = !sent.resourceVersion.isNullOrEmpty())?.let { WriteResult.Failed(it) }
                 ?: throw scrubbed
         }
     }

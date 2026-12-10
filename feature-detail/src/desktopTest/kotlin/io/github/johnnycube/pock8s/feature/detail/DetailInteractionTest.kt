@@ -82,7 +82,8 @@ class DetailInteractionTest {
         val delete = onNode(hasText("Delete") and writes)
         delete.assertIsDisplayed().assertIsNotEnabled()
         delete.assert(stateContains("needs delete on deployments.apps in namespace shop"))
-        onNode(hasText("Edit YAML") and writes).assertIsNotEnabled().assert(stateContains("Not in this release"))
+        onNode(hasText("Edit YAML") and writes).assertIsEnabled().performClick()
+        assertEquals(DetailIntent.Edit, intents.last())
         onNode(hasText("Restart") and writes).assertIsEnabled().performClick()
         assertEquals(DetailIntent.Act(StandardAction.RESTART), intents.last())
     }
@@ -162,18 +163,20 @@ class DetailInteractionTest {
         onNode(hasText("Delete") and writes).assert(stateContains("needs delete on deployments.apps in namespace shop"))
 
         val lines = onAllNodesWithTag(MISSING_PERMISSION_TAG)
-        lines.assertCountEquals(3)
+        lines.assertCountEquals(4)
         lines[0].assert(hasAnyDescendant(hasText("Logs")))
         lines[0].assert(hasAnyDescendant(hasText("No permission: needs get on pods/log in namespace shop")))
-        lines[1].assert(hasAnyDescendant(hasText("Restart, Pause rollout, Undo rollout, Edit labels, Edit annotations, Edit YAML")))
+        lines[1].assert(hasAnyDescendant(hasText("Restart, Pause rollout, Undo rollout, Edit labels, Edit annotations")))
         lines[1].assert(hasAnyDescendant(hasText("No permission: needs patch on deployments.apps in namespace shop")))
-        lines[2].assert(hasAnyDescendant(hasText("Delete")))
-        lines[2].assert(hasAnyDescendant(hasText("No permission: needs delete on deployments.apps in namespace shop")))
+        lines[2].assert(hasAnyDescendant(hasText("Edit YAML")))
+        lines[2].assert(hasAnyDescendant(hasText("No permission: needs update on deployments.apps in namespace shop")))
+        lines[3].assert(hasAnyDescendant(hasText("Delete")))
+        lines[3].assert(hasAnyDescendant(hasText("No permission: needs delete on deployments.apps in namespace shop")))
 
         // The command is the admin's check: it names the object and asks for the subject that was denied. Beside a
         // permission the button is short; screen readers hear whom the check is for.
-        onAllNodes(hasContentDescription("Copy check for admin")).assertCountEquals(3)
-        onAllNodes(hasText("Copy check") and hasAnyAncestor(hasTestTag(MISSING_PERMISSION_TAG)))[2].performClick()
+        onAllNodes(hasContentDescription("Copy check for admin")).assertCountEquals(4)
+        onAllNodes(hasText("Copy check") and hasAnyAncestor(hasTestTag(MISSING_PERMISSION_TAG)))[3].performClick()
         assertEquals(listOf("kubectl auth can-i delete deployments.apps/api -n shop --as=system:serviceaccount:shop:scaler"), copied)
     }
 
@@ -188,10 +191,11 @@ class DetailInteractionTest {
         setContent { Themed(compactLight) { DetailFixtures.Screen(state, ScreenshotSize.COMPACT) } }
 
         val lines = onAllNodesWithTag(MISSING_PERMISSION_TAG)
-        lines.assertCountEquals(3)
+        lines.assertCountEquals(4)
         lines[0].assert(hasAnyDescendant(hasText("No permission: needs patch on deployments.apps/scale in namespace shop")))
         lines[1].assert(hasAnyDescendant(hasText("No permission: needs patch on deployments.apps in namespace shop")))
-        lines[2].assert(hasAnyDescendant(hasText("No permission: needs delete on deployments.apps in namespace shop")))
+        lines[2].assert(hasAnyDescendant(hasText("No permission: needs update on deployments.apps in namespace shop")))
+        lines[3].assert(hasAnyDescendant(hasText("No permission: needs delete on deployments.apps in namespace shop")))
         onAllNodes(hasText("Copy check")).assertCountEquals(0)
         onNodeWithText("Copy name").assertIsDisplayed()
     }
@@ -204,7 +208,7 @@ class DetailInteractionTest {
         onNodeWithTag(LOGS_ACTION_TAG).assertIsEnabled()
         onAllNodesWithTag(MISSING_PERMISSION_TAG).assertCountEquals(0)
         onNode(hasText("Delete") and hasAnyAncestor(hasTestTag(WRITE_ACTIONS_TAG))).assertIsEnabled()
-        onNode(hasText("Edit YAML") and hasAnyAncestor(hasTestTag(WRITE_ACTIONS_TAG))).assertIsNotEnabled()
+        onNode(hasText("Edit YAML") and hasAnyAncestor(hasTestTag(WRITE_ACTIONS_TAG))).assertIsEnabled()
     }
 
     @Test

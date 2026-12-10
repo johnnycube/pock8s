@@ -190,7 +190,7 @@ class ListHarness(val time: TestTime = TestTime()) {
 
         /** A leaf kind: no drill rule, no info zone. */
         val configMaps: ResourceType = ResourceType(Fixtures.gvk("", "v1", "ConfigMap"), "configmaps", namespaced = true,
-            verbs = setOf("get", "list", "watch"), singular = "configmap", shortNames = listOf("cm"))
+            verbs = setOf("delete", "get", "list", "patch", "update", "watch"), singular = "configmap", shortNames = listOf("cm"))
 
         val deploymentColumns: List<TableColumn> = listOf(
             TableColumn("Name", "string"),

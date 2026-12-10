@@ -1,0 +1,120 @@
+---
+title: Edit YAML
+weight: 9
+---
+
+**Edit YAML** on the detail of an object, or in the actions of its row, opens the object in the YAML editor. Nothing
+reaches the cluster until the server has answered a dry run of exactly your change, you have seen the diff, and you
+confirm it. The editor needs `update` on the object; without it, Edit YAML stays visible and greyed with the
+permission it needs. A kind whose API offers no `update` at all, as the server's discovery lists it, has no Edit YAML.
+
+## The editor
+
+A small object opens whole for editing. A larger one opens as a list of lines, with line numbers, folding and search,
+as the YAML tab shows it; **tap a line** to edit its block: the largest folded section around the line that fits, up
+to 150 lines or 12 KiB, or the lines around it that fit. The open block has a border and says which lines it holds,
+for example "Editing lines 9–40"; with TalkBack or a keyboard, each line says which lines it opens. **Done** puts the
+block back into the document. This keeps typing as fast in an object of 5,000 lines as in one of 50. Lines do not
+wrap; scroll sideways for long ones. A single line longer than 12 KiB cannot be edited here: a note above it says so,
+and you change it with `kubectl edit`.
+
+**Undo** and **Redo** step back and forth through every change, inside the open block first, then block by block, up
+to 50 closed blocks. Search finds every place of a text, ignoring case, and opens the fold it is in. With a hardware
+keyboard, **Ctrl+Z** undoes, **Ctrl+Shift+Z** redoes, **Ctrl+F** goes to the search, and **Esc** closes the open block.
+
+Characters that hide or reorder text, such as direction overrides and zero-width spaces, show as `¤` in the open
+block, one for each, so you see that they are there; the YAML keeps them as they are.
+
+On a phone, while you type, the cluster's card, the notices and the problems fold away to give the text the room; the
+first problem stays in one line. Tap a problem with a line to open that line in the editor.
+
+The keyboard is asked not to correct, capitalise, suggest or learn from what you type, so it cannot learn a key or a
+value of a Secret. The same holds for the editor's search and for every field where you type an object's name to
+confirm. Most keyboards follow that request; pock8s cannot make one that ignores it.
+
+Above the editor pock8s says when a change may not last: when a controller owns the object (a ReplicaSet of a
+Deployment), when Flux or Argo CD applies it from a repository, or when it carries `kubectl apply`'s last applied
+configuration. These notices add no extra step.
+
+{{< screenshot src="feature-detail/edit-editor/compact-dark.png" alt="The editor on a phone: the cluster and object at the top, a notice that Flux applies the object, the server's reason next to spec.replicas, and the YAML with line numbers" caption="Editing, after the server refused a value" >}}
+
+## Secrets
+
+The values of a Secret are never shown and never leave the cluster's answer: each one is a locked chip that you can
+keep or delete as a whole, but not change, split, copy or type. You can edit a Secret's
+labels, annotations, type and keys. Setting a new value, or `stringData`, comes in a later version; the editor says so
+when you try.
+
+{{< screenshot src="feature-detail/edit-sections/medium-dark.png" alt="A Secret in the editor on a tablet: masked values as chips on read-only lines, and one block open for editing with a mark on its line" caption="A Secret, one block open" >}}
+
+## Review the changes
+
+**Review changes** checks the YAML first: that it is one object, that its kind, name, namespace, `resourceVersion` and
+`uid` are as you opened them, and that each masked value is in its place. A problem stands next to its line and nothing
+is sent. Fields the schema does not know are only a hint: the server decides.
+
+Then the server gets a dry run, which checks the change without saving it, of exactly the bytes a save would send, with strict field validation. On a cluster
+behind a [write window](../write-safety/), the dry run needs the window too; pock8s asks for it, and your draft stays as
+it is. If the server refuses, its reasons stand next to the fields they name. If it does not answer, nothing was
+changed and you try again.
+
+The diff shows what the server would store, in three views:
+
+- **Changes**: each field with its value before and after, whether it is your change, set by the server (a default or
+  a webhook), or your change that the server set otherwise, and who manages the field now, for example `Managed by
+  argocd-controller (Apply)`.
+- **Lines**: the YAML before and after, `-` for removed and `+` for added lines.
+- **Side by side**: the same in two columns, on tablets and wide windows.
+
+The diff scrolls, and **Save** stays below it, with the field for the name where one is asked. **Back to editing**,
+or Back, returns to your draft as it is. The server's warnings, such as a deprecated API or a Pod Security warning,
+stand above the diff. Every text from the
+cluster is shown as it is, with hidden and direction-changing characters marked.
+
+{{< screenshot src="feature-detail/edit-diff/compact-dark.png" alt="The review on a phone: the save button, the change list with spec.replicas from 2 to 3 as your change and imagePullPolicy set by the server" caption="The diff of the dry run" >}}
+
+{{< screenshot src="feature-detail/edit-diff-side/expanded-dark.png" alt="The review on a wide tablet with the YAML before and after side by side" caption="Side by side" >}}
+
+## Confirm and save
+
+The confirmation is of the diff on screen and nothing else: change the YAML after the dry run, wait more than ten
+minutes, or let the app lock, and you review again. How you confirm depends on the change:
+
+- most objects in a namespace: tap **Save**, or hold it for a second on production and behind a write window;
+- Secrets, ServiceAccounts, Roles and RoleBindings, cluster-scoped objects and custom resources, and an edit that
+  overwrites someone else's change: type the object's name.
+
+{{< screenshot src="feature-detail/edit-warnings/compact-dark.png" alt="The review on production after an overwrite: the server's warnings, the diff, and a field to type the object's name" caption="Warnings, and the name to type" >}}
+
+After the save pock8s says whether the server stored the object as the dry run showed, or how many values differ, for
+example because a webhook changed since. If the write window closed before you confirmed, open it again: the same diff
+still confirms. If pock8s did not send the change, it says why, for example because the app locked after you confirmed,
+and what to do. If the answer was lost, pock8s says the outcome is unknown; your draft stays in memory until you leave
+the screen, and **Check the object** takes you to the object to see what it holds. pock8s never sends the change again
+by itself. A field another manager owns is listed with its manager and never taken over.
+
+## When someone else changed the object
+
+If the object changed on the cluster since you opened it, the server refuses the save, and pock8s shows what changed:
+
+- **Changed by others since you opened it**, each field with its old and new value and who changed it;
+- **Your changes**, and whether each still applies as it is;
+- **Both changed**, the values you both changed differently, with a choice of **Keep theirs** (the default) or **Keep
+  mine** for each.
+
+**Keep my edit on the current version** puts your changes on the current version with your choices and opens the
+editor again; **Overwrite their changes**, in red, keeps your value everywhere, so their version is lost, and saving
+then asks for the object's name. Either way nothing is sent yet: a new dry run, diff and confirmation follow. **Back to
+editing** keeps your draft as it is. If only the status changed, one
+tap rebases.
+
+{{< screenshot src="feature-detail/edit-conflict/compact-dark.png" alt="The conflict view on a phone: the replicas changed by others, your image change, and the image both changed with Keep theirs and Keep mine" caption="The conflict view" >}}
+
+A masked value of a Secret cannot be merged. If one changed on the cluster as well, open the current version and make
+your change again: opening the current version drops your draft.
+
+## Your draft is not stored
+
+The draft lives in the app's memory only, never on disk, because it may hold a Secret's keys. Turning the phone or
+resizing the window keeps it, with the diff and your choices; leaving the editor asks first. If Android closes pock8s
+while you edit, the draft is gone, and the editor says so and opens the current version.

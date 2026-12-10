@@ -1,0 +1,731 @@
+package io.github.johnnycube.pock8s.feature.detail.edit
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
+import io.github.johnnycube.pock8s.domain.edit.EditNotice
+import io.github.johnnycube.pock8s.domain.edit.GitOpsTool
+import io.github.johnnycube.pock8s.domain.edit.MergeSide
+import io.github.johnnycube.pock8s.domain.model.EditProblem
+import io.github.johnnycube.pock8s.domain.status.HealthState
+import io.github.johnnycube.pock8s.feature.detail.generated.Res
+import io.github.johnnycube.pock8s.feature.detail.generated.edit_again
+import io.github.johnnycube.pock8s.feature.detail.generated.edit_back
+import io.github.johnnycube.pock8s.feature.detail.generated.edit_back_to_object
+import io.github.johnnycube.pock8s.feature.detail.generated.edit_cause
+import io.github.johnnycube.pock8s.feature.detail.generated.edit_check
+import io.github.johnnycube.pock8s.feature.detail.generated.edit_checking
+import io.github.johnnycube.pock8s.feature.detail.generated.edit_conflict_base
+import io.github.johnnycube.pock8s.feature.detail.generated.edit_conflict_both
+import io.github.johnnycube.pock8s.feature.detail.generated.edit_conflict_keep_mine
+import io.github.johnnycube.pock8s.feature.detail.generated.edit_conflict_keep_theirs
+import io.github.johnnycube.pock8s.feature.detail.generated.edit_conflict_mine
+import io.github.johnnycube.pock8s.feature.detail.generated.edit_conflict_mine_clean
+import io.github.johnnycube.pock8s.feature.detail.generated.edit_conflict_mine_overlaps
+import io.github.johnnycube.pock8s.feature.detail.generated.edit_conflict_my_value
+import io.github.johnnycube.pock8s.feature.detail.generated.edit_conflict_status_only
+import io.github.johnnycube.pock8s.feature.detail.generated.edit_conflict_their_value
+import io.github.johnnycube.pock8s.feature.detail.generated.edit_conflict_theirs
+import io.github.johnnycube.pock8s.feature.detail.generated.edit_conflict_title
+import io.github.johnnycube.pock8s.feature.detail.generated.edit_discard
+import io.github.johnnycube.pock8s.feature.detail.generated.edit_discard_body
+import io.github.johnnycube.pock8s.feature.detail.generated.edit_discard_title
+import io.github.johnnycube.pock8s.feature.detail.generated.edit_draft_gone
+import io.github.johnnycube.pock8s.feature.detail.generated.edit_draft_gone_title
+import io.github.johnnycube.pock8s.feature.detail.generated.edit_dry_run_again
+import io.github.johnnycube.pock8s.feature.detail.generated.edit_go_to_line
+import io.github.johnnycube.pock8s.feature.detail.generated.edit_keep_editing
+import io.github.johnnycube.pock8s.feature.detail.generated.edit_lapsed
+import io.github.johnnycube.pock8s.feature.detail.generated.edit_masked_changed
+import io.github.johnnycube.pock8s.feature.detail.generated.edit_no_changes
+import io.github.johnnycube.pock8s.feature.detail.generated.edit_not_finished
+import io.github.johnnycube.pock8s.feature.detail.generated.edit_not_from_server
+import io.github.johnnycube.pock8s.feature.detail.generated.edit_not_sent_expired
+import io.github.johnnycube.pock8s.feature.detail.generated.edit_not_sent_locked
+import io.github.johnnycube.pock8s.feature.detail.generated.edit_not_sent_mismatch
+import io.github.johnnycube.pock8s.feature.detail.generated.edit_not_sent_risk
+import io.github.johnnycube.pock8s.feature.detail.generated.edit_not_sent_stale
+import io.github.johnnycube.pock8s.feature.detail.generated.edit_not_sent_unsupported
+import io.github.johnnycube.pock8s.feature.detail.generated.edit_notice_controlled
+import io.github.johnnycube.pock8s.feature.detail.generated.edit_notice_gitops_argo
+import io.github.johnnycube.pock8s.feature.detail.generated.edit_notice_gitops_flux
+import io.github.johnnycube.pock8s.feature.detail.generated.edit_notice_gitops_source
+import io.github.johnnycube.pock8s.feature.detail.generated.edit_notice_kubectl
+import io.github.johnnycube.pock8s.feature.detail.generated.edit_open_current
+import io.github.johnnycube.pock8s.feature.detail.generated.edit_open_failed
+import io.github.johnnycube.pock8s.feature.detail.generated.edit_opening
+import io.github.johnnycube.pock8s.feature.detail.generated.edit_overwrite
+import io.github.johnnycube.pock8s.feature.detail.generated.edit_overwrite_hint
+import io.github.johnnycube.pock8s.feature.detail.generated.edit_owners_title
+import io.github.johnnycube.pock8s.feature.detail.generated.edit_owners_unlisted
+import io.github.johnnycube.pock8s.feature.detail.generated.edit_problem_duplicate_key
+import io.github.johnnycube.pock8s.feature.detail.generated.edit_problem_identity
+import io.github.johnnycube.pock8s.feature.detail.generated.edit_problem_line
+import io.github.johnnycube.pock8s.feature.detail.generated.edit_problem_line_column
+import io.github.johnnycube.pock8s.feature.detail.generated.edit_problem_managed_fields
+import io.github.johnnycube.pock8s.feature.detail.generated.edit_problem_masked_set
+import io.github.johnnycube.pock8s.feature.detail.generated.edit_problem_syntax
+import io.github.johnnycube.pock8s.feature.detail.generated.edit_problem_token
+import io.github.johnnycube.pock8s.feature.detail.generated.edit_problem_type
+import io.github.johnnycube.pock8s.feature.detail.generated.edit_problem_unknown_field
+import io.github.johnnycube.pock8s.feature.detail.generated.edit_problem_version
+import io.github.johnnycube.pock8s.feature.detail.generated.edit_problems
+import io.github.johnnycube.pock8s.feature.detail.generated.edit_problems_more
+import io.github.johnnycube.pock8s.feature.detail.generated.edit_rebase
+import io.github.johnnycube.pock8s.feature.detail.generated.edit_rebase_failed
+import io.github.johnnycube.pock8s.feature.detail.generated.edit_rebase_hint
+import io.github.johnnycube.pock8s.feature.detail.generated.edit_rebased
+import io.github.johnnycube.pock8s.feature.detail.generated.edit_rebased_mine
+import io.github.johnnycube.pock8s.feature.detail.generated.edit_refused
+import io.github.johnnycube.pock8s.feature.detail.generated.edit_rejected
+import io.github.johnnycube.pock8s.feature.detail.generated.edit_review
+import io.github.johnnycube.pock8s.feature.detail.generated.edit_rollout
+import io.github.johnnycube.pock8s.feature.detail.generated.edit_save
+import io.github.johnnycube.pock8s.feature.detail.generated.edit_saved
+import io.github.johnnycube.pock8s.feature.detail.generated.edit_saved_differs
+import io.github.johnnycube.pock8s.feature.detail.generated.edit_saved_pending
+import io.github.johnnycube.pock8s.feature.detail.generated.edit_saved_title
+import io.github.johnnycube.pock8s.feature.detail.generated.edit_saving
+import io.github.johnnycube.pock8s.feature.detail.generated.edit_server_changed
+import io.github.johnnycube.pock8s.feature.detail.generated.edit_server_refused
+import io.github.johnnycube.pock8s.feature.detail.generated.edit_stale_at_prepare
+import io.github.johnnycube.pock8s.feature.detail.generated.edit_title
+import io.github.johnnycube.pock8s.feature.detail.generated.edit_truncated
+import io.github.johnnycube.pock8s.feature.detail.generated.edit_try_again
+import io.github.johnnycube.pock8s.feature.detail.generated.edit_unchanged
+import io.github.johnnycube.pock8s.feature.detail.generated.edit_unknown_body
+import io.github.johnnycube.pock8s.feature.detail.generated.edit_unknown_title
+import io.github.johnnycube.pock8s.feature.detail.generated.edit_warnings
+import io.github.johnnycube.pock8s.feature.detail.generated.edit_warnings_truncated
+import io.github.johnnycube.pock8s.feature.detail.generated.edit_window_closed
+import io.github.johnnycube.pock8s.feature.detail.generated.edit_window_not_opened
+import io.github.johnnycube.pock8s.feature.detail.yaml.YamlEditor
+import io.github.johnnycube.pock8s.ui.chips.IconAction
+import io.github.johnnycube.pock8s.ui.empty.EmptyState
+import io.github.johnnycube.pock8s.ui.failure.failureText
+import io.github.johnnycube.pock8s.ui.guard.DiffConfirmation
+import io.github.johnnycube.pock8s.ui.guard.ReadOnlyNotice
+import io.github.johnnycube.pock8s.ui.guard.WriteTargetHeader
+import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
+import io.github.johnnycube.pock8s.ui.status.StatusGlyph
+import io.github.johnnycube.pock8s.ui.text.UntrustedText
+import io.github.johnnycube.pock8s.ui.text.WholeUntrustedText
+import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
+import kotlin.math.roundToInt
+import org.jetbrains.compose.resources.stringResource
+
+internal const val EDIT_REVIEW_TAG = "edit-review"
+internal const val EDIT_CONFLICT_TAG = "edit-conflict"
+internal const val EDIT_PROBLEMS_FOLDED_TAG = "edit-problems-folded"
+
+/** Wide enough for two columns of YAML side by side (medium and expanded windows). */
+private val SIDE_BY_SIDE_WIDTH = 600.dp
+
+/**
+ * The edit screen (M4-1): the editor with its notices and problems, then the dry run's diff and its confirmation, the
+ * conflict view, and the outcome. [editor] is the ViewModel's, holding the draft; null until the object is open.
+ */
+@Composable
+fun EditScreen(state: EditState, editor: YamlEditor?, onIntent: (EditIntent) -> Unit, modifier: Modifier = Modifier) {
+    BoxWithConstraints(modifier.fillMaxSize().aboveKeyboard()) {
+        // On a phone the keyboard leaves little room: while the user types, the target, the notices and the problems
+        // fold away, and the text gets the height (A4 UX review).
+        val typing = maxWidth < SIDE_BY_SIDE_WIDTH && editor?.editing == true && state.step is EditStep.Editing
+        EditColumn(state, editor, typing, onIntent)
+    }
+    if (state.confirmingDiscard) {
+        AlertDialog(
+            onDismissRequest = { onIntent(EditIntent.KeepEditing) },
+            title = { Text(stringResource(Res.string.edit_discard_title)) },
+            text = { Text(stringResource(Res.string.edit_discard_body)) },
+            confirmButton = { TextButton(onClick = { onIntent(EditIntent.Discard) }) { Text(stringResource(Res.string.edit_discard)) } },
+            dismissButton = {
+                TextButton(onClick = { onIntent(EditIntent.KeepEditing) }) { Text(stringResource(Res.string.edit_keep_editing)) }
+            },
+        )
+    }
+}
+
+/**
+ * Pads the bottom by the part of the keyboard that covers the screen. The app is edge to edge, and on a phone the screen
+ * sits above the context dock, so the keyboard covers the dock first: the distance from the screen's bottom to the
+ * window's counts as consumed, and only what reaches higher pads the screen.
+ */
+@Composable
+private fun Modifier.aboveKeyboard(): Modifier {
+    val window = LocalWindowInfo.current.containerSize.height
+    val density = LocalDensity.current
+    var below by remember { mutableIntStateOf(0) }
+    return onGloballyPositioned { below = (window - it.boundsInWindow().bottom).roundToInt().coerceAtLeast(0) }
+        .consumeWindowInsets(PaddingValues(bottom = with(density) { below.toDp() }))
+        .imePadding()
+}
+
+@Composable
+private fun EditColumn(state: EditState, editor: YamlEditor?, typing: Boolean, onIntent: (EditIntent) -> Unit) {
+    Column(Modifier.fillMaxSize()) {
+        TopBar(state, typing, onIntent)
+        HorizontalDivider()
+        state.message?.let { Message(it) }
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            when (val step = state.step) {
+                EditStep.Opening -> Progress(stringResource(Res.string.edit_opening, "${state.ref.kind.kind}/${state.ref.name}"))
+                is EditStep.OpenFailed -> Centered {
+                    EmptyState(
+                        Pock8sIcons.Blocked,
+                        stringResource(Res.string.edit_open_failed),
+                        if (step.truncated) stringResource(Res.string.edit_truncated) else step.failure?.let { failureText(it) }.orEmpty(),
+                        action = if (step.truncated) {
+                            null
+                        } else {
+                            { Button(onClick = { onIntent(EditIntent.Retry) }) { Text(stringResource(Res.string.edit_try_again)) } }
+                        },
+                    )
+                }
+                EditStep.DraftGone -> Centered {
+                    EmptyState(
+                        Pock8sIcons.History,
+                        stringResource(Res.string.edit_draft_gone_title),
+                        stringResource(Res.string.edit_draft_gone),
+                        action = {
+                            Button(onClick = { onIntent(EditIntent.OpenCurrent) }) { Text(stringResource(Res.string.edit_open_current)) }
+                        },
+                    )
+                }
+                is EditStep.Editing -> Editing(state, step, editor, typing, onIntent)
+                EditStep.Checking -> Column {
+                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                    Text(
+                        stringResource(Res.string.edit_checking),
+                        Modifier.padding(16.dp, 8.dp),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    editor?.Content(Modifier.weight(1f))
+                }
+                EditStep.NeedsWindow -> Column(Modifier.verticalScroll(rememberScrollState())) {
+                    state.target?.let { target ->
+                        ReadOnlyNotice(
+                            target,
+                            WINDOW_MINUTES,
+                            onOpenWindow = { onIntent(EditIntent.OpenWindow) },
+                            onCancel = { onIntent(EditIntent.BackToEditor) },
+                        )
+                    }
+                }
+                is EditStep.Review -> Review(state, step, onIntent)
+                EditStep.Saving -> Progress(stringResource(Res.string.edit_saving))
+                is EditStep.Saved -> Centered {
+                    EmptyState(
+                        Pock8sIcons.Info,
+                        stringResource(Res.string.edit_saved_title),
+                        when {
+                            step.pending -> stringResource(Res.string.edit_saved_pending)
+                            step.differences > 0 -> stringResource(Res.string.edit_saved_differs, step.differences)
+                            else -> stringResource(Res.string.edit_saved)
+                        },
+                        action = {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(onClick = { onIntent(EditIntent.OpenCurrent) }) {
+                                    Text(stringResource(Res.string.edit_again))
+                                }
+                                Button(onClick = { onIntent(EditIntent.CheckObject) }) {
+                                    Text(stringResource(Res.string.edit_back_to_object))
+                                }
+                            }
+                        },
+                    )
+                }
+                is EditStep.Conflict -> ConflictView(step, onIntent)
+                EditStep.Unknown -> Centered {
+                    EmptyState(
+                        Pock8sIcons.Blocked,
+                        stringResource(Res.string.edit_unknown_title),
+                        stringResource(Res.string.edit_unknown_body),
+                        action = { Button(onClick = { onIntent(EditIntent.CheckObject) }) { Text(stringResource(Res.string.edit_check)) } },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TopBar(state: EditState, typing: Boolean, onIntent: (EditIntent) -> Unit) {
+    Column(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconAction(Pock8sIcons.Back, stringResource(Res.string.edit_back), onClick = { onIntent(EditIntent.Leave) })
+            UntrustedText(
+                stringResource(Res.string.edit_title, "${state.ref.kind.kind.lowercase()}/${state.ref.name}"),
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.weight(1f),
+            )
+        }
+        // The confirmation and the window's notice name the target themselves; twice would push the diff down.
+        val named = state.step is EditStep.Review || state.step == EditStep.NeedsWindow
+        if (!named && !typing) state.target?.let { WriteTargetHeader(it, Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
+        if (!typing) state.notices.forEach { Notice(it) }
+    }
+}
+
+@Composable
+private fun Notice(notice: EditNotice) {
+    val text = when (notice) {
+        is EditNotice.ControlledBy -> stringResource(Res.string.edit_notice_controlled, notice.owner.kind.kind, notice.owner.name)
+        is EditNotice.GitOps -> when (notice.tool) {
+            GitOpsTool.FLUX -> stringResource(Res.string.edit_notice_gitops_flux)
+            GitOpsTool.ARGO_CD -> stringResource(Res.string.edit_notice_gitops_argo)
+        } + (notice.source?.let { " " + stringResource(Res.string.edit_notice_gitops_source, it) } ?: "")
+        EditNotice.KubectlApply -> stringResource(Res.string.edit_notice_kubectl)
+    }
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Icon(Pock8sIcons.Info, contentDescription = null, tint = Pock8sTheme.colors.textMuted, modifier = Modifier.size(16.dp))
+        WholeUntrustedText(text, style = MaterialTheme.typography.bodySmall, color = Pock8sTheme.colors.textMuted)
+    }
+}
+
+@Composable
+private fun Message(message: EditMessage) {
+    val text = when (message) {
+        EditMessage.UNCHANGED -> stringResource(Res.string.edit_unchanged)
+        EditMessage.NOT_FINISHED -> stringResource(Res.string.edit_not_finished)
+        EditMessage.SERVER_CHANGED -> stringResource(Res.string.edit_server_changed)
+        EditMessage.STALE_AT_PREPARE -> stringResource(Res.string.edit_stale_at_prepare)
+        EditMessage.LAPSED -> stringResource(Res.string.edit_lapsed)
+        EditMessage.NOT_SENT_EXPIRED -> stringResource(Res.string.edit_not_sent_expired)
+        EditMessage.NOT_SENT_LOCKED -> stringResource(Res.string.edit_not_sent_locked)
+        EditMessage.NOT_SENT_MISMATCH -> stringResource(Res.string.edit_not_sent_mismatch)
+        EditMessage.NOT_SENT_RISK_CHANGED -> stringResource(Res.string.edit_not_sent_risk)
+        EditMessage.NOT_SENT_STALE -> stringResource(Res.string.edit_not_sent_stale)
+        EditMessage.NOT_SENT_UNSUPPORTED -> stringResource(Res.string.edit_not_sent_unsupported)
+        EditMessage.DRY_RUN_AGAIN -> stringResource(Res.string.edit_dry_run_again)
+        EditMessage.WINDOW_CLOSED -> stringResource(Res.string.edit_window_closed)
+        EditMessage.WINDOW_NOT_OPENED -> stringResource(Res.string.edit_window_not_opened)
+        EditMessage.REBASED -> stringResource(Res.string.edit_rebased)
+        EditMessage.REBASED_MINE -> stringResource(Res.string.edit_rebased_mine)
+        EditMessage.REBASE_FAILED -> stringResource(Res.string.edit_rebase_failed)
+    }
+    Surface(color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.fillMaxWidth()) {
+        Text(text, Modifier.padding(16.dp, 8.dp), style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+@Composable
+private fun Editing(state: EditState, step: EditStep.Editing, editor: YamlEditor?, typing: Boolean, onIntent: (EditIntent) -> Unit) {
+    Column(Modifier.fillMaxSize()) {
+        if (state.message == EditMessage.STALE_AT_PREPARE) {
+            TextButton(onClick = { onIntent(EditIntent.OpenCurrent) }, modifier = Modifier.padding(horizontal = 8.dp)) {
+                Text(stringResource(Res.string.edit_open_current))
+            }
+        }
+        Problems(step, collapsed = typing, onLine = { line -> editor?.edit(line - 1) })
+        editor?.Content(Modifier.weight(1f))
+        HorizontalDivider()
+        Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.End) {
+            Button(onClick = { onIntent(EditIntent.Review) }) { Text(stringResource(Res.string.edit_review)) }
+        }
+    }
+}
+
+/**
+ * The problems of the last check: local ones by line, the server's causes as untrusted text, owners never forced. A
+ * problem with a line opens it in the editor ([onLine], 1-based). [collapsed] shows the first problem only, while the
+ * user types on a phone.
+ */
+@Composable
+private fun Problems(step: EditStep.Editing, collapsed: Boolean, onLine: (Int) -> Unit) {
+    val any = step.problems.isNotEmpty() || step.causes.isNotEmpty() || step.owners.isNotEmpty() || step.ownersUnlisted ||
+        step.refusal != null || step.rejected != null
+    if (!any) return
+    val colors = Pock8sTheme.colors
+    if (collapsed && (step.problems.isNotEmpty() || step.causes.isNotEmpty())) {
+        val more = step.problems.size + step.causes.size - 1
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp).testTag(EDIT_PROBLEMS_FOLDED_TAG)) {
+            val problem = step.problems.firstOrNull()
+            if (problem != null) ProblemRow(problem, onLine) else CauseRow(step.causes.first(), onLine)
+            if (more > 0) Text(stringResource(Res.string.edit_problems_more, more), style = MaterialTheme.typography.labelSmall)
+        }
+        return
+    }
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).widthIn(max = 900.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        if (step.problems.isNotEmpty()) {
+            Text(stringResource(Res.string.edit_problems), style = MaterialTheme.typography.titleSmall)
+            step.problems.take(MAX_PROBLEMS).forEach { problem -> ProblemRow(problem, onLine) }
+        }
+        if (step.causes.isNotEmpty()) {
+            Text(stringResource(Res.string.edit_server_refused), style = MaterialTheme.typography.titleSmall)
+            step.causes.take(MAX_PROBLEMS).forEach { located -> CauseRow(located, onLine) }
+        }
+        if (step.owners.isNotEmpty()) {
+            Text(stringResource(Res.string.edit_owners_title), style = MaterialTheme.typography.bodySmall)
+            step.owners.take(MAX_PROBLEMS).forEach { owner ->
+                WholeUntrustedText(
+                    listOfNotNull(owner.field, owner.manager, owner.operation, owner.subresource).joinToString(" · "),
+                    style = Pock8sTheme.type.monoSmall,
+                )
+            }
+        }
+        if (step.ownersUnlisted) Text(stringResource(Res.string.edit_owners_unlisted), style = MaterialTheme.typography.bodySmall)
+        step.refusal?.let {
+            Text(stringResource(Res.string.edit_refused), style = MaterialTheme.typography.titleSmall)
+            WholeUntrustedText(failureText(it), style = MaterialTheme.typography.bodySmall)
+        }
+        step.rejected?.let {
+            Text(stringResource(Res.string.edit_rejected), style = MaterialTheme.typography.titleSmall)
+            WholeUntrustedText(it, style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
+
+@Composable
+private fun ProblemRow(problem: EditProblem, onLine: (Int) -> Unit) {
+    val colors = Pock8sTheme.colors
+    Text(
+        listOfNotNull(problemPlace(problem), problemText(problem.kind)).joinToString(": "),
+        style = MaterialTheme.typography.bodySmall,
+        color = if (problem.kind.blocking) colors.status(HealthState.FAILED) else colors.text,
+        modifier = Modifier.atLine(problem.line, onLine),
+    )
+}
+
+@Composable
+private fun CauseRow(located: LocatedCause, onLine: (Int) -> Unit) {
+    val place = located.line?.let { stringResource(Res.string.edit_problem_line, it) }
+    val field = located.cause.field ?: located.cause.reason.orEmpty()
+    val text = stringResource(Res.string.edit_cause, field, located.cause.message.orEmpty())
+    // Text from the cluster: untrusted, never logged (A3 review).
+    WholeUntrustedText(
+        listOfNotNull(place, text).joinToString(" · "),
+        style = MaterialTheme.typography.bodySmall,
+        modifier = Modifier.atLine(located.line, onLine),
+    )
+}
+
+/** A row that names a line opens it in the editor: a tap, a key or TalkBack's action, at least 48 dp high. */
+@Composable
+private fun Modifier.atLine(line: Int?, onLine: (Int) -> Unit): Modifier {
+    line ?: return this
+    val label = stringResource(Res.string.edit_go_to_line, line)
+    return fillMaxWidth()
+        .heightIn(min = 48.dp)
+        .clickable(role = Role.Button, onClickLabel = label) { onLine(line) }
+        .wrapContentHeight(Alignment.CenterVertically)
+}
+
+@Composable
+private fun problemPlace(problem: EditProblem): String? = when {
+    problem.line != null && problem.column != null -> stringResource(Res.string.edit_problem_line_column, problem.line!!, problem.column!!)
+    problem.line != null -> stringResource(Res.string.edit_problem_line, problem.line!!)
+    else -> problem.path
+}
+
+@Composable
+private fun problemText(kind: EditProblem.Kind): String = when (kind) {
+    EditProblem.Kind.SYNTAX -> stringResource(Res.string.edit_problem_syntax)
+    EditProblem.Kind.DUPLICATE_KEY -> stringResource(Res.string.edit_problem_duplicate_key)
+    EditProblem.Kind.IDENTITY_CHANGED -> stringResource(Res.string.edit_problem_identity)
+    EditProblem.Kind.VERSION_CHANGED -> stringResource(Res.string.edit_problem_version)
+    EditProblem.Kind.MANAGED_FIELDS -> stringResource(Res.string.edit_problem_managed_fields)
+    EditProblem.Kind.TOKEN_MISPLACED -> stringResource(Res.string.edit_problem_token)
+    EditProblem.Kind.MASKED_VALUE_SET -> stringResource(Res.string.edit_problem_masked_set)
+    EditProblem.Kind.UNKNOWN_FIELD -> stringResource(Res.string.edit_problem_unknown_field)
+    EditProblem.Kind.TYPE_MISMATCH -> stringResource(Res.string.edit_problem_type)
+}
+
+/** The dry run's answer and its confirmation: warnings above, the diff in the chosen view, the confirmation below it. */
+@Composable
+private fun Review(state: EditState, step: EditStep.Review, onIntent: (EditIntent) -> Unit) {
+    val preview = step.preview
+    val target = state.target ?: return
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val wide = maxWidth >= SIDE_BY_SIDE_WIDTH
+        run {
+            DiffConfirmation(
+                target = target,
+                action = stringResource(Res.string.edit_save, state.ref.kind.kind.lowercase(), state.ref.name),
+                friction = preview.friction,
+                receipt = preview.receipt,
+                onConfirm = { onIntent(EditIntent.Confirm(it)) },
+                onCancel = { onIntent(EditIntent.BackToEditor) },
+                modifier = Modifier.fillMaxSize().testTag(EDIT_REVIEW_TAG),
+                destructive = false,
+                // Cancelling keeps the draft: the button says where it goes (A4 UX review).
+                cancelLabel = stringResource(Res.string.edit_keep_editing),
+                lead = {
+                    if (step.windowClosed) {
+                        ReadOnlyNotice(
+                            target,
+                            WINDOW_MINUTES,
+                            onOpenWindow = { onIntent(EditIntent.OpenWindow) },
+                            onCancel = { onIntent(EditIntent.BackToEditor) },
+                        )
+                    }
+                },
+            ) {
+                val colors = Pock8sTheme.colors
+                if (preview.warnings.isNotEmpty()) {
+                    Card(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                stringResource(Res.string.edit_warnings),
+                                style = MaterialTheme.typography.titleSmall,
+                                color = colors.status(HealthState.WARNING),
+                            )
+                            // Text from the cluster: untrusted, never logged (A3 review).
+                            preview.warnings.forEach { WholeUntrustedText(it, style = MaterialTheme.typography.bodySmall) }
+                            if (preview.warningsTruncated) {
+                                Text(stringResource(Res.string.edit_warnings_truncated), style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    }
+                }
+                step.hints.take(MAX_PROBLEMS).forEach { hint ->
+                    Text(
+                        listOfNotNull(problemPlace(hint), problemText(hint.kind)).joinToString(": "),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.textMuted,
+                    )
+                }
+                if (preview.diff.startsRollout) Text(stringResource(Res.string.edit_rollout), style = MaterialTheme.typography.bodyMedium)
+                if (!preview.fromServer) {
+                    Text(
+                        stringResource(Res.string.edit_not_from_server),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.textMuted,
+                    )
+                }
+                DiffViewChooser(state.diffView, wide) { onIntent(EditIntent.ShowDiff(it)) }
+                when {
+                    state.diffView == DiffView.LIST -> if (preview.diff.isEmpty) {
+                        Text(stringResource(Res.string.edit_no_changes), style = MaterialTheme.typography.bodyMedium)
+                    } else {
+                        ChangeList(preview.diff.entries)
+                    }
+                    state.diffView == DiffView.SIDE_BY_SIDE && wide -> SideBySideDiff(step.diff.sideBySide, step.diff.truncated)
+                    else -> UnifiedDiff(step.diff.lines, step.diff.truncated)
+                }
+            }
+        }
+    }
+}
+
+/** The conflict view (design 3.10): theirs, mine, the overlaps with a choice each, and Rebase, Overwrite, Cancel. */
+@Composable
+private fun ConflictView(step: EditStep.Conflict, onIntent: (EditIntent) -> Unit) {
+    val conflict = step.conflict
+    val colors = Pock8sTheme.colors
+    val mono = Pock8sTheme.type.monoSmall
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp).testTag(EDIT_CONFLICT_TAG),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(stringResource(Res.string.edit_conflict_title), style = MaterialTheme.typography.titleLarge)
+        if (conflict.statusOnly) Text(stringResource(Res.string.edit_conflict_status_only), style = MaterialTheme.typography.bodyMedium)
+        if (conflict.theirChanges.isNotEmpty()) {
+            Section(stringResource(Res.string.edit_conflict_theirs)) {
+                conflict.theirChanges.forEach { change ->
+                    Column {
+                        UntrustedText(change.path.text, style = mono.copy(color = colors.text), maxLines = 3)
+                        BeforeAfter(valueText(change.before), valueText(change.after))
+                        ownersText(change.owners)?.let {
+                            UntrustedText(it, style = MaterialTheme.typography.labelSmall, color = colors.textMuted, maxLines = 2)
+                        }
+                    }
+                }
+            }
+        }
+        if (conflict.myChanges.isNotEmpty()) {
+            Section(stringResource(Res.string.edit_conflict_mine)) {
+                conflict.myChanges.forEach { change ->
+                    Column {
+                        UntrustedText(change.path.text, style = mono.copy(color = colors.text), maxLines = 3)
+                        BeforeAfter(valueText(change.before), valueText(change.after))
+                        if (change.clean) {
+                            Text(
+                                stringResource(Res.string.edit_conflict_mine_clean),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.textMuted,
+                            )
+                        } else {
+                            // The warning's glyph carries the colour; the words stay in the text's colour, which reads
+                            // at 4.5:1 and more in both themes (A4 UX review).
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                StatusGlyph(HealthState.WARNING, size = 12.dp)
+                                Text(
+                                    stringResource(Res.string.edit_conflict_mine_overlaps),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.text,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if (conflict.overlaps.isNotEmpty()) {
+            Section(stringResource(Res.string.edit_conflict_both)) {
+                conflict.overlaps.forEach { overlap ->
+                    val chosen = step.choices[overlap.path] ?: MergeSide.THEIRS
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        UntrustedText(overlap.path.text, style = mono.copy(color = colors.text), maxLines = 3)
+                        Labelled(stringResource(Res.string.edit_conflict_base), valueText(overlap.base))
+                        Labelled(stringResource(Res.string.edit_conflict_their_value), valueText(overlap.theirs))
+                        Labelled(stringResource(Res.string.edit_conflict_my_value), valueText(overlap.mine))
+                        // One choice of two: a radio group, read as such by TalkBack (A4 UX review).
+                        Column(Modifier.selectableGroup()) {
+                            SideChoice(stringResource(Res.string.edit_conflict_keep_theirs), chosen == MergeSide.THEIRS) {
+                                onIntent(EditIntent.Choose(overlap.path, MergeSide.THEIRS))
+                            }
+                            SideChoice(stringResource(Res.string.edit_conflict_keep_mine), chosen == MergeSide.MINE) {
+                                onIntent(EditIntent.Choose(overlap.path, MergeSide.MINE))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if (step.maskedChanged.isNotEmpty()) {
+            Text(
+                stringResource(Res.string.edit_masked_changed),
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.status(HealthState.FAILED),
+            )
+            step.maskedChanged.forEach { UntrustedText(it.text, style = mono, maxLines = 2) }
+            Button(onClick = { onIntent(EditIntent.OpenCurrent) }) { Text(stringResource(Res.string.edit_open_current)) }
+        }
+        if (step.rebasing) LinearProgressIndicator(Modifier.fillMaxWidth())
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Button(onClick = { onIntent(EditIntent.Rebase) }, enabled = !step.rebasing && step.maskedChanged.isEmpty()) {
+                Text(stringResource(Res.string.edit_rebase))
+            }
+            Text(stringResource(Res.string.edit_rebase_hint), style = MaterialTheme.typography.bodySmall, color = colors.textMuted)
+        }
+        if (conflict.overlaps.isNotEmpty()) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                // Their version is lost: the danger colour and a warning's glyph, and the typed name before the save.
+                val danger = colors.status(HealthState.FAILED)
+                val enabled = !step.rebasing && step.maskedChanged.isEmpty()
+                OutlinedButton(
+                    onClick = { onIntent(EditIntent.Overwrite) },
+                    enabled = enabled,
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = danger),
+                    border = BorderStroke(1.dp, if (enabled) danger else colors.line),
+                ) {
+                    StatusGlyph(HealthState.WARNING, size = 16.dp)
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(Res.string.edit_overwrite))
+                }
+                Text(stringResource(Res.string.edit_overwrite_hint), style = MaterialTheme.typography.bodySmall, color = colors.text)
+            }
+        }
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            TextButton(onClick = { onIntent(EditIntent.CancelConflict) }) { Text(stringResource(Res.string.edit_keep_editing)) }
+        }
+    }
+}
+
+@Composable
+private fun SideChoice(label: String, selected: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+            .padding(end = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(selected = selected, onClick = null)
+        Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(start = 4.dp))
+        if (selected) {
+            Spacer(Modifier.width(8.dp))
+            StatusGlyph(HealthState.HEALTHY, size = 14.dp)
+        }
+    }
+}
+
+@Composable
+private fun Section(title: String, content: @Composable () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(title, style = MaterialTheme.typography.titleSmall)
+        content()
+    }
+}
+
+@Composable
+private fun Labelled(label: String, value: String) {
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            label,
+            style = MaterialTheme.typography.labelSmall,
+            color = Pock8sTheme.colors.textMuted,
+            modifier = Modifier.widthIn(min = 56.dp),
+        )
+        UntrustedText(value, style = Pock8sTheme.type.monoSmall, maxLines = 3)
+    }
+}
+
+@Composable
+private fun Progress(text: String) {
+    Column(Modifier.fillMaxWidth()) {
+        LinearProgressIndicator(Modifier.fillMaxWidth())
+        UntrustedText(text, Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+@Composable
+private fun Centered(content: @Composable () -> Unit) {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { content() }
+}
+
+private const val WINDOW_MINUTES = 10
+private const val MAX_PROBLEMS = 20

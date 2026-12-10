@@ -3,6 +3,7 @@ package io.github.johnnycube.pock8s.data.kube.writes
 import io.github.johnnycube.kubekmp.core.KubeException
 import io.github.johnnycube.kubekmp.core.KubeObject
 import io.github.johnnycube.kubekmp.core.KubeWarning
+import io.github.johnnycube.kubekmp.core.StatusCauseReasons
 import io.github.johnnycube.pock8s.domain.edit.MaskFingerprints
 import io.github.johnnycube.pock8s.domain.guard.ActionRequest
 import io.github.johnnycube.pock8s.domain.guard.ActionVerb
@@ -182,9 +183,9 @@ internal object EditAnswers {
      *
      * - An update's 409 (other than `AlreadyExists`) is stale: its version or uid is no longer the object's. Causes that
      *   name field managers change nothing, since an update has no `force` to take them over (review L1).
-     * - An apply's 409 that names its owners is a field-manager conflict, which `force` may take over; one that names
-     *   none is stale only when the configuration carried a `resourceVersion`, else nobody can say what `force` would
-     *   take, and it is [ConflictReason.Unlisted] (review L2).
+     * - An apply's 409 whose causes name a field is a field-manager conflict, which `force` may take over; one that names
+     *   none is stale only when the configuration carried a non-empty `resourceVersion`, else nobody can say what `force`
+     *   would take, and it is [ConflictReason.Unlisted] (review L2, A3 re-check).
      * - A 422, and an apply whose configuration does not fit the kind's schema (a 500 "failed to create typed patch
      *   object" from a 1.37 server, kube-kmp's `isApplySchemaError`), are invalid (review L3).
      *
@@ -193,7 +194,8 @@ internal object EditAnswers {
     fun failure(error: KubeException.Api, verb: ActionVerb, versioned: Boolean): KubeFailure? = when {
         !error.isConflict && error.code == CONFLICT -> null
         error.isConflict && verb == ActionVerb.UPDATE -> KubeFailure.Conflict(ConflictReason.Stale)
-        error.isConflict && error.isFieldManagerConflict -> KubeFailure.Conflict(
+        // A list in which no cause names a field says nothing `force` could be shown to take over (A3 re-check).
+        error.isConflict && error.fieldManagerConflicts.any { it.field != null } -> KubeFailure.Conflict(
             ConflictReason.FieldManagers(
                 error.fieldManagerConflicts.map {
                     FieldManagerConflict(
@@ -232,7 +234,15 @@ internal object EditAnswers {
  * (M4-1 review M1): a Kyverno or ValidatingAdmissionPolicy `messageExpression` can put `object.data.password` into a
  * warning, a 422 cause or the status message, and that text reaches the screen. Each `data` value as sent (base64) and
  * decoded, each `stringData` value as sent and base64-encoded, is replaced with [HIDDEN] wherever it stands, longest
- * first. Hiding a short value that also stands in other words hides more than needed, which leaks nothing.
+ * first.
+ *
+ * Hiding more than needed leaks nothing, so a text is replaced as a whole with [HIDDEN_TEXT] whenever part of a value
+ * could stay in it (A4 security review M1): when it is longer than [MAX_TEXT] (cutting it first could cut a value in
+ * two and leave its first part standing), when a form of a value is longer than [MAX_TEXT] (a kubeconfig in a Secret,
+ * which a policy may quote in part), and when it holds a value shorter than [SHORT] characters (such a value stands
+ * in too many words to be cut out of them; its context around the marker would narrow it down). This also bounds the
+ * scrub's cost: it only ever searches a text of at most [MAX_TEXT] characters, and a form longer than the text cannot
+ * stand in it and is not looked for.
  *
  * Out of reach: a value only the stored object holds (a policy's `oldObject` of a key the edit removed), and one quoted
  * in another encoding than these.
@@ -240,24 +250,44 @@ internal object EditAnswers {
 internal class SecretValues private constructor(private val forms: List<String>) {
     operator fun plus(other: SecretValues): SecretValues = SecretValues((forms + other.forms).distinct().sortedByDescending { it.length })
 
-    /** One pass over [text], longest form first, so a short value never matches inside a longer one or the marker. */
-    private val pattern: Regex? = forms.takeIf { it.isNotEmpty() }?.joinToString("|") { Regex.escape(it) }?.toRegex()
+    private val short: List<String> = forms.filter { it.length < SHORT }
+    private val long: List<String> = forms.filter { it.length >= SHORT }
 
-    fun scrub(text: String): String = pattern?.replace(text) { HIDDEN } ?: text
+    /** One pass over a text, longest form first, so a short value never matches inside a longer one or the marker. */
+    private val pattern: Regex? = pattern(long)
+
+    fun scrub(text: String): String {
+        if (forms.isEmpty()) return text
+        if (text.length > MAX_TEXT || tooLong || short.any { it in text }) return HIDDEN_TEXT
+        val fitting = if (long.all { it.length <= text.length }) pattern else pattern(long.filter { it.length <= text.length })
+        return fitting?.replace(text) { HIDDEN } ?: text
+    }
+
+    /** A form longer than any text that is scrubbed in place: a text may quote only a part of it, which no search finds. */
+    private val tooLong: Boolean = forms.any { it.length > MAX_TEXT }
 
     private fun scrubOrNull(text: String?): String? = text?.let(::scrub)
 
     /**
-     * [error] with every text the server sent scrubbed: the message and every cause's, and without the warnings of the
-     * error answer, which the domain does not carry. The code, reason and details stay, so every mapping reads the
-     * same answer; the exception's own message is the status's and so scrubbed too.
+     * [error] with every text the server sent scrubbed: the message and every cause's message, field and reason, and
+     * without the warnings of the error answer, which the domain does not carry. A cause's reason is one of the server's
+     * own words ([KNOWN_REASONS]) or is scrubbed like any other text. The code, the status's reason and its details stay,
+     * so every mapping reads the same answer; the exception's own message is the status's and so scrubbed too.
      */
     fun scrubbed(error: KubeException.Api): KubeException.Api = if (forms.isEmpty()) {
         error
     } else {
         val status = error.status
         val details = status.details?.let { details ->
-            details.copy(causes = details.causes.map { it.copy(message = scrubOrNull(it.message), field = scrubOrNull(it.field)) })
+            details.copy(
+                causes = details.causes.map {
+                    it.copy(
+                        reason = it.reason?.let { reason -> if (reason in KNOWN_REASONS) reason else scrub(reason) },
+                        message = scrubOrNull(it.message),
+                        field = scrubOrNull(it.field),
+                    )
+                },
+            )
         }
         KubeException.Api(status.copy(message = scrubOrNull(status.message), details = details), error.retryAfterSeconds)
     }
@@ -266,7 +296,32 @@ internal class SecretValues private constructor(private val forms: List<String>)
         /** What stands in a cluster's text where a Secret's value stood. */
         const val HIDDEN = "⟪secret value hidden⟫"
 
+        /** What stands for a whole text of the cluster that held a short value of the Secret. */
+        const val HIDDEN_TEXT = "⟪text hidden: it may quote a secret value⟫"
+
+        /** The longest text of the cluster that is scrubbed in place; a longer one is hidden whole. */
+        const val MAX_TEXT = 4096
+
+        /** Values shorter than this hide the whole text they stand in. */
+        const val SHORT = 4
+
+        /** The reasons a server gives a cause: its own words, which say nothing of a value and which the mappings read. */
+        private val KNOWN_REASONS = setOf(
+            StatusCauseReasons.FIELD_MANAGER_CONFLICT,
+            StatusCauseReasons.FIELD_VALUE_INVALID,
+            StatusCauseReasons.FIELD_VALUE_REQUIRED,
+            StatusCauseReasons.FIELD_VALUE_DUPLICATE,
+            StatusCauseReasons.FIELD_VALUE_NOT_FOUND,
+            StatusCauseReasons.FIELD_VALUE_NOT_SUPPORTED,
+            StatusCauseReasons.FIELD_VALUE_FORBIDDEN,
+            StatusCauseReasons.FIELD_VALUE_TOO_LONG,
+            StatusCauseReasons.FIELD_VALUE_TOO_MANY,
+            StatusCauseReasons.FIELD_VALUE_TYPE_INVALID,
+        )
+
         val NONE = SecretValues(emptyList())
+
+        private fun pattern(forms: List<String>): Regex? = forms.takeIf { it.isNotEmpty() }?.joinToString("|") { Regex.escape(it) }?.toRegex()
 
         /** The values of [obj] when it is a Secret, or [kind] says it is one; nothing for any other kind. */
         fun of(obj: JsonObject, kind: GroupKind): SecretValues {

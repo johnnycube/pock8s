@@ -66,7 +66,6 @@
     <string name="action_copy_kubectl">Copy kubectl command</string>
     <string name="action_copy_kubectl_unsafe">Not offered: a name in it is not safe to paste into a shell</string>
     <string name="action_edit">Edit YAML</string>
-    <string name="action_not_in_release">Not in this release</string>
     <string name="action_checking">Checking the permission</string>
     <string name="action_missing_permission">No permission: %1$s</string>
     <string name="detail_placeholder_title">No object open</string>

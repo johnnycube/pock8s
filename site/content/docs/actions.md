@@ -27,7 +27,7 @@ below the read actions. Delete is always last.
 pock8s reads the object when the actions open, so a running rollout offers **Pause rollout** and a paused one
 **Resume rollout**; a node offers **Cordon** or **Uncordon**, a CronJob **Suspend** or **Resume**.
 
-**Edit YAML** is listed too, but it is not in this release.
+**Edit YAML** opens the object in the [YAML editor](../edit/), with a dry run and a diff before anything is saved.
 
 {{< screenshot src="feature-resources/list-sheet/compact-dark.png" alt="The actions of a deployment on a phone: Details, Pods, Logs, YAML, Events and the copy actions, then Scale, Restart, Pause rollout, Undo rollout, Edit labels and Edit annotations" caption="The actions of a deployment" >}}
 
@@ -109,5 +109,5 @@ Every write you confirmed and every dry run is recorded in the [action log](../w
 
 ## Not in this release
 
-Drain, actions on several objects at once and the YAML editor come later ([roadmap](../roadmap/)). The command palette
+Drain and actions on several objects at once come later ([roadmap](../roadmap/)). The command palette
 recognises `scale`, `restart` and `delete` but does not run them yet; start them from a row or the detail.

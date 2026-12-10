@@ -234,7 +234,12 @@ class ResourceListViewModel(
                 val sheet = ui.value.sheet
                 val enabled = sheet?.row?.key == intent.key && sheet.writes.any { it.action == intent.action && it.enabled }
                 ui.update { it.copy(sheet = null) }
-                if (enabled) row?.let { actionFlow.start(it.ref, intent.action) }
+                if (enabled) {
+                    row?.let {
+                        val action = intent.action
+                        if (action == null) navigator.drill(Route.Edit(args.cluster, it.ref)) else actionFlow.start(it.ref, action)
+                    }
+                }
             }
             is ListIntent.Action -> actionFlow.onEvent(intent.event)
             ListIntent.NameCopied -> ui.update { it.copy(sheet = null, message = ListMessage.NameCopied) }
@@ -394,7 +399,9 @@ class ResourceListViewModel(
         val row = state.value.rows.firstOrNull { it.key == key } ?: return
         // The questions name the object: a permission granted by `resourceNames` holds for it alone.
         val offered = OfferedActions.of(shown.type, row.ref.name)
-        val edit = ActionPermissions.of(ActionVerb.PATCH, shown.type, row.ref.name)
+        // Edit YAML saves with an update of the whole object (M4-1).
+        // Only a kind whose discovery lists `update` is offered the YAML edit.
+        val edit = if (shown.type.canUpdate) ActionPermissions.of(ActionVerb.UPDATE, shown.type, row.ref.name) else null
         val logs = LogTarget.of(row.ref)?.let { LogsActionModel() }
         // What the object read says is offered; both answers update the sheet, in either order.
         var read: Set<StandardAction>? = null
@@ -404,7 +411,10 @@ class ResourceListViewModel(
                     row,
                     args.clusterLabel,
                     state.value.drills,
-                    writeModels(offered.map { action -> WriteActionModel(action.action, checked = false) }, WriteActionModel(null)),
+                    writeModels(
+                        offered.map { action -> WriteActionModel(action.action, checked = false) },
+                        edit?.let { WriteActionModel(null, checked = false) },
+                    ),
                     logs = logs,
                     checking = true,
                 ),
@@ -415,9 +425,9 @@ class ResourceListViewModel(
             suspend fun missing(query: AccessQuery) = (access.check(row.ref.namespace, query) as? AccessAnswer.Denied)?.missing
             val (answered, logsAnswer) = coroutineScope {
                 val answers = offered.map { action -> async { WriteActionModel(action.action, missing(action.permission)) } }
-                val editAnswer = async { WriteActionModel(null, missing(edit)) }
+                val editAnswer = edit?.let { async { WriteActionModel(null, missing(it)) } }
                 val logAnswer = logs?.let { async { LogsActionModel(missing(ActionPermissions.logs(row.ref))) } }
-                writeModels(answers.awaitAll(), editAnswer.await()) to logAnswer?.await()
+                writeModels(answers.awaitAll(), editAnswer?.await()) to logAnswer?.await()
             }
             updateSheet(key) { it.copy(writes = answered.offeredNow(read), logs = logsAnswer, checking = false) }
         }
@@ -441,8 +451,9 @@ class ResourceListViewModel(
     }
 
     /** The standard actions in the domain's order, with the YAML edit before delete, which comes last. */
-    private fun writeModels(standard: List<WriteActionModel>, edit: WriteActionModel): List<WriteActionModel> =
-        standard.filter { it.action != StandardAction.DELETE } + edit + standard.filter { it.action == StandardAction.DELETE }
+    private fun writeModels(standard: List<WriteActionModel>, edit: WriteActionModel?): List<WriteActionModel> =
+        standard.filter { it.action != StandardAction.DELETE } + listOfNotNull(edit) +
+            standard.filter { it.action == StandardAction.DELETE }
 
     /**
      * Cluster and kind of this list. A namespace switch replaces the list's route and this ViewModel; the new list keeps

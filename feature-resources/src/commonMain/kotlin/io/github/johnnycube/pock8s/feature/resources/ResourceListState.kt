@@ -185,7 +185,8 @@ data class ActionSheetModel(
  */
 @Immutable
 data class WriteActionModel(val action: StandardAction?, val missing: MissingPermission? = null, val checked: Boolean = true) {
-    val enabled: Boolean get() = action != null && missing == null && checked
+    /** A null action is Edit YAML (M4-1), which opens the edit screen instead of a standard action. */
+    val enabled: Boolean get() = missing == null && checked
 }
 
 /** A read, enabled unless the log is known to be denied; then it stays visible with the missing permission. */
@@ -232,8 +233,8 @@ sealed interface ListIntent {
 
     data class Read(val key: String, val action: ReadAction) : ListIntent
 
-    /** A write of the sheet: starts the standard action on the row's object. */
-    data class Act(val key: String, val action: StandardAction) : ListIntent
+    /** A write of the sheet: starts the standard action on the row's object; a null action opens it in the YAML editor. */
+    data class Act(val key: String, val action: StandardAction?) : ListIntent
 
     /** A step of the standard action on screen. */
     data class Action(val event: ActionEvent) : ListIntent

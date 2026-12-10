@@ -36,7 +36,6 @@ import io.github.johnnycube.pock8s.feature.resources.generated.action_edit
 import io.github.johnnycube.pock8s.feature.resources.generated.action_events
 import io.github.johnnycube.pock8s.feature.resources.generated.action_logs
 import io.github.johnnycube.pock8s.feature.resources.generated.action_missing_permission
-import io.github.johnnycube.pock8s.feature.resources.generated.action_not_in_release
 import io.github.johnnycube.pock8s.feature.resources.generated.action_yaml
 import io.github.johnnycube.pock8s.feature.resources.generated.details
 import io.github.johnnycube.pock8s.feature.resources.generated.logs_missing_permission
@@ -134,7 +133,7 @@ internal fun ActionSheet(sheet: ActionSheetModel, layout: LayoutClass, onIntent:
                 }
             }
             HorizontalDivider(Modifier.padding(vertical = 4.dp))
-            val act = { action: StandardAction -> onIntent(ListIntent.Act(key, action)) }
+            val act = { action: StandardAction? -> onIntent(ListIntent.Act(key, action)) }
             sheet.writes.filter { it.action != StandardAction.DELETE }.forEach { WriteItem(it, copy, act) }
             sheet.writes.filter { it.action == StandardAction.DELETE }.forEach {
                 HorizontalDivider(Modifier.padding(vertical = 4.dp))
@@ -208,24 +207,23 @@ private fun LogsItem(logs: LogsActionModel, copy: (String) -> Unit, onClick: () 
 }
 
 /**
- * A write: a standard action the cluster allows, or, visible and greyed with the reason as text and as the spoken
- * state, one it denies or the YAML edit, which is not in this release. Delete is in the colour of failure.
+ * A write: a standard action or the YAML edit the cluster allows, or, visible and greyed with the reason as text and as
+ * the spoken state, one it denies. Delete is in the colour of failure.
  */
 @Composable
-private fun WriteItem(action: WriteActionModel, copy: (String) -> Unit, onAct: (StandardAction) -> Unit) {
+private fun WriteItem(action: WriteActionModel, copy: (String) -> Unit, onAct: (StandardAction?) -> Unit) {
     val standard = action.action
     val label = if (standard == null) stringResource(Res.string.action_edit) else standardActionTitle(standard)
-    val notInRelease = if (standard == null) stringResource(Res.string.action_not_in_release) else null
     val missing = action.missing?.let { stringResource(Res.string.action_missing_permission, missingPermissionText(it)) }
-    val checking = if (standard != null && !action.checked) stringResource(Res.string.action_checking) else null
-    val reason = listOfNotNull(notInRelease, checking, missing).joinToString(". ")
-    val enabled = action.enabled && standard != null
+    val checking = if (!action.checked) stringResource(Res.string.action_checking) else null
+    val reason = listOfNotNull(checking, missing).joinToString(". ")
+    val enabled = action.enabled
     val alpha = if (enabled) 1f else 0.38f
     Row(
         Modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
-            .clickable(enabled = enabled, role = Role.Button) { standard?.let(onAct) }
+            .clickable(enabled = enabled, role = Role.Button) { onAct(standard) }
             .semantics(mergeDescendants = true) { if (!enabled) stateDescription = reason }
             .padding(start = 20.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -241,7 +239,6 @@ private fun WriteItem(action: WriteActionModel, copy: (String) -> Unit, onAct: (
                     Pock8sTheme.colors.text.copy(alpha = alpha)
                 },
             )
-            notInRelease?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Pock8sTheme.colors.textMuted) }
             missing?.let {
                 WholeUntrustedText(it, style = MaterialTheme.typography.bodySmall, color = Pock8sTheme.colors.textMuted)
             }

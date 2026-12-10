@@ -944,7 +944,20 @@ class KubeWriteChannelsTest {
         val unnamed = StatusDetails(causes = listOf(StatusCause("FieldManagerConflict", "an owner the server did not name", null)))
         rig.fake.failNext(Verb.PATCH, KubeException.Api(KubeStatus(code = 409, status = "Failure", reason = "Conflict", details = unnamed)))
         val unknown = assertIs<KubeFailure.Conflict>(assertIs<WriteResult.Failed>(channel.sent(rig, apply(settings(null)))).failure)
-        assertEquals(ConflictReason.FieldManagers(listOf(FieldManagerConflict(null, null))), unknown.reason, "an unknown owner")
+        assertEquals(ConflictReason.Unlisted, unknown.reason, "owners that name no field leave nothing to take over")
+        rig.fake.failNext(Verb.PATCH, KubeException.Api(KubeStatus(code = 409, status = "Failure", reason = "Conflict", details = unnamed)))
+        assertEquals(stale, channel.sent(rig, apply(settings(current))), "the same of a versioned apply is stale")
+        val someNamed = listOf(LibraryConflict(null, "kubectl-edit"), LibraryConflict(".data.mode", "argocd-controller"))
+        rig.fake.failNext(Verb.PATCH, FakeWriteErrors.fieldManagerConflict(someNamed))
+        val listed = assertIs<KubeFailure.Conflict>(assertIs<WriteResult.Failed>(channel.sent(rig, apply(settings(null)))).failure)
+        assertEquals(2, assertIs<ConflictReason.FieldManagers>(listed.reason).fields.size, "one named field lists them all")
+        // An empty `resourceVersion` is no version: the server reads the apply as unversioned (A3 re-check).
+        rig.fake.failNext(Verb.PATCH, bare)
+        assertEquals(
+            WriteResult.Failed(KubeFailure.Conflict(ConflictReason.Unlisted)),
+            channel.sent(rig, apply(settings(""))),
+            "an empty version is none",
+        )
 
         for ((verb, request) in listOf(Verb.UPDATE to update(settings(current)), Verb.PATCH to apply(settings(null)))) {
             rig.fake.failNext(verb, exists)
@@ -980,7 +993,8 @@ class KubeWriteChannelsTest {
             values.scrub("data c3VwZXJzZWNyZXQ= is supersecret; token tok-123 is dG9rLTEyMw=="),
         )
         assertEquals(hidden, values.scrub("supersecret"))
-        assertEquals("a${hidden}b", values.scrub("axb"), "a one-letter value is hidden wherever it stands, once")
+        assertEquals(SecretValues.HIDDEN_TEXT, values.scrub("axb"), "a short value hides the whole text it stands in")
+        assertEquals("$hidden is $hidden", values.scrub("eA== is supersecret"), "its encoded form is long enough to cut out")
         val configMap = Json.parseToJsonElement("""{"apiVersion":"v1","kind":"ConfigMap","data":{"mode":"on"}}""").jsonObject
         assertEquals("mode on", SecretValues.of(configMap, GroupKind.CONFIG_MAP).scrub("mode on"))
         assertEquals(hidden, SecretValues.of(secret, GroupKind.CONFIG_MAP).scrub("supersecret"), "a Secret's answer is one")
@@ -988,19 +1002,60 @@ class KubeWriteChannelsTest {
         val refused = KubeException.Api(
             KubeStatus(
                 code = 422, status = "Failure", reason = "Invalid", message = "Secret \"db\" is invalid: data.password: supersecret",
-                details = StatusDetails(causes = listOf(StatusCause("FieldValueInvalid", "not tok-123", "x"))),
+                details = StatusDetails(
+                    causes = listOf(
+                        StatusCause("FieldValueInvalid", "not tok-123", "y"),
+                        StatusCause("tok-123", "a reason of the policy's", "z"),
+                    ),
+                ),
             ),
         )
         val scrubbed = values.scrubbed(refused)
         assertEquals(422, scrubbed.code)
         assertEquals("Secret \"db\" is invalid: data.password: $hidden", scrubbed.status.message)
-        assertEquals("not $hidden", scrubbed.causes.single().message)
-        assertEquals(hidden, scrubbed.causes.single().field, "a field is the server's text too")
+        assertEquals("not $hidden", scrubbed.causes.first().message)
+        assertEquals("FieldValueInvalid", scrubbed.causes.first().reason, "the server's own reasons stay as they are")
+        assertEquals(hidden, scrubbed.causes.last().reason, "any other reason is the server's text too")
+        val fielded = values.scrubbed(
+            KubeException.Api(KubeStatus(code = 422, details = StatusDetails(causes = listOf(StatusCause("FieldValueInvalid", "m", "tok-123"))))),
+        )
+        assertEquals(hidden, fielded.causes.single().field, "a field is the server's text too")
         assertFalse("supersecret" in scrubbed.message.orEmpty(), "the exception's own message is the scrubbed status's")
         assertEquals(refused, SecretValues.NONE.scrubbed(refused), "nothing to hide changes nothing")
 
         val invalid = KubeFailure.Invalid(listOf(InvalidCause("data.password", "FieldValueInvalid", "supersecret")))
         assertFalse("supersecret" in invalid.toString() || "supersecret" in invalid.causes.single().toString())
+    }
+
+    /**
+     * A text that would have to be cut is hidden whole, never cut and scrubbed (A4 security review M1): a cut can split a
+     * value and leave its first part, which no search for the whole value finds. A value longer than the limit hides
+     * every text, since a policy may quote only a part of it. So the scrub never searches more than the limit.
+     */
+    @Test
+    fun aTextThatNeedsCuttingOrALongValueIsHiddenWhole() {
+        fun secret(vararg data: Pair<String, String>) = SecretValues.of(
+            Json.parseToJsonElement(
+                """{"apiVersion":"v1","kind":"Secret","data":{""" +
+                    data.joinToString(",") { (key, value) -> "\"$key\":${JsonPrimitive(Base64.encode(value.encodeToByteArray()))}" } +
+                    "}}",
+            ).jsonObject,
+            GroupKind.SECRET,
+        )
+        // A value of 200 characters that starts just before the limit: cut first, its first part would stay.
+        val token = (0 until 200).joinToString("") { ('a' + it % 26).toString() }
+        val values = secret("token" to token)
+        val crossing = "w".repeat(SecretValues.MAX_TEXT - 100) + token + " end"
+        assertEquals(SecretValues.HIDDEN_TEXT, values.scrub(crossing))
+        assertEquals(SecretValues.HIDDEN_TEXT, values.scrub("w".repeat(SecretValues.MAX_TEXT * 50)), "any text over the limit")
+        // A kubeconfig in a Secret, longer than the limit, quoted in part by a policy.
+        val kubeconfig = "apiVersion: v1\nclusters:\n" + "- cluster: {certificate-authority-data: QUJD}\n".repeat(120)
+        assertTrue(kubeconfig.length > SecretValues.MAX_TEXT)
+        val quoted = secret("config" to kubeconfig).scrub("policy denies: ${kubeconfig.take(300)}")
+        assertEquals(SecretValues.HIDDEN_TEXT, quoted)
+        // Within the limit and with values that fit, a value is replaced where it stands, and a text without one stays.
+        assertEquals("policy says ${SecretValues.HIDDEN} here", values.scrub("policy says $token here"))
+        assertEquals("replicas must be at least 0", values.scrub("replicas must be at least 0"))
     }
 
     /** The server's warnings reach the domain with the answer, the dry run's and the send's, and say when some were dropped. */

@@ -1,0 +1,201 @@
+package io.github.johnnycube.pock8s.ui.guard
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.Text
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.v2.runDesktopComposeUiTest
+import androidx.compose.ui.unit.dp
+import io.github.johnnycube.pock8s.domain.guard.Confirmation
+import io.github.johnnycube.pock8s.domain.guard.DryRunReceipt
+import io.github.johnnycube.pock8s.domain.guard.Friction
+import io.github.johnnycube.pock8s.domain.model.Environment
+import io.github.johnnycube.pock8s.domain.model.Field
+import io.github.johnnycube.pock8s.domain.model.FieldNode
+import io.github.johnnycube.pock8s.domain.model.GroupKind
+import io.github.johnnycube.pock8s.domain.model.ObjectRef
+import io.github.johnnycube.pock8s.domain.testing.EditRig
+import io.github.johnnycube.pock8s.domain.usecase.edit.EditPreview
+import io.github.johnnycube.pock8s.ui.testing.MarkingKeyboardPrivacy
+import io.github.johnnycube.pock8s.ui.testing.ScreenshotMatrix
+import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
+import io.github.johnnycube.pock8s.ui.theme.ThemeVariant
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertSame
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.minutes
+import kotlinx.coroutines.runBlocking
+
+/**
+ * The diff confirmation of an edit (M4-1): it hands the dry run's receipt back inside the confirmation the guard asks
+ * for, held on production, typed at T3, and nothing for a friction an edit never has.
+ */
+@OptIn(ExperimentalTestApi::class)
+class DiffConfirmationTest {
+    private val confirmed = mutableListOf<Confirmation>()
+    private val receipt = Receipts.one()
+    private val privacy = MarkingKeyboardPrivacy()
+
+    private fun test(
+        friction: Friction,
+        lines: Int = 1,
+        cancelLabel: String? = null,
+        block: androidx.compose.ui.test.DesktopComposeUiTest.() -> Unit,
+    ) = runDesktopComposeUiTest(width = 400, height = 900, testTimeout = 5.minutes) {
+        setContent {
+            Pock8sTheme(ThemeVariant.DARK) {
+                privacy.Provide {
+                    DiffConfirmation(
+                        TARGET,
+                        "Save config map",
+                        friction,
+                        receipt,
+                        onConfirm = { confirmed += it },
+                        onCancel = {},
+                        cancelLabel = cancelLabel,
+                    ) {
+                        Text("data.mode: on -> off")
+                        repeat(lines - 1) { Text("data.line$it: same") }
+                    }
+                }
+            }
+        }
+        block()
+    }
+
+    /** A long diff scrolls under the buttons: Save and the typed name stay on screen (A4 UX review). */
+    @Test
+    fun theButtonsStayInReachBelowALongDiff() =
+        test(Friction.TypedConfirmation(Friction.TypedConfirmation.Expected.OBJECT_NAME, "settings", false), lines = 200) {
+            onNodeWithText("data.line198: same").assertIsNotDisplayed()
+            onNode(hasText("Save config map") and hasClickAction()).assertIsDisplayed()
+            onNode(hasSetTextAction()).assertIsDisplayed()
+            onNodeWithTag(DIFF_CONFIRMATION_BODY_TAG).performScrollToNode(hasText("data.line198: same"))
+            onNodeWithText("data.line198: same").assertIsDisplayed()
+            onNode(hasText("Save config map") and hasClickAction()).assertIsDisplayed()
+        }
+
+    /** The edit screen names what cancelling does: it goes back to the draft. */
+    @Test
+    fun theCancelButtonCarriesTheCallersLabel() =
+        test(Friction.DiffConfirm(holdToConfirm = false), cancelLabel = "Back to editing") {
+            onNode(hasText("Back to editing") and hasClickAction()).assertExists()
+            assertEquals(0, onAllNodes(hasText("Cancel")).fetchSemanticsNodes().size)
+        }
+
+    @Test
+    fun theDiffIsShownAndItsReceiptConfirms() = test(Friction.DiffConfirm(holdToConfirm = false)) {
+        onNodeWithText("data.mode: on -> off").assertExists()
+        onNode(hasText("Save config map") and hasClickAction()).performClick()
+        val accepted = confirmed.single() as Confirmation.DiffAccepted
+        assertSame(receipt, accepted.receipt)
+        assertEquals(false, accepted.held)
+    }
+
+    @Test
+    fun onProductionTheDiffIsHeldForASecond() = test(Friction.DiffConfirm(holdToConfirm = true)) {
+        onNodeWithContentDescription("Save config map").performClick()
+        mainClock.advanceTimeBy(2_000)
+        assertTrue(confirmed.isEmpty(), "a tap does not confirm a hold")
+        mainClock.autoAdvance = false
+        onNodeWithContentDescription("Save config map").performTouchInput { down(center) }
+        mainClock.advanceTimeBy(1_200)
+        onNodeWithContentDescription("Save config map").performTouchInput { up() }
+        mainClock.advanceTimeBy(500)
+        val accepted = confirmed.single() as Confirmation.DiffAccepted
+        assertSame(receipt, accepted.receipt)
+        assertTrue(accepted.held)
+    }
+
+    @Test
+    fun atT3TheExactNameIsTypedAndCarriesTheReceipt() =
+        test(Friction.TypedConfirmation(Friction.TypedConfirmation.Expected.OBJECT_NAME, "settings", false)) {
+            val field = onNode(hasSetTextAction())
+            val button = onNode(hasText("Save config map") and hasClickAction())
+            field.performTextInput("Settings")
+            button.assertIsNotEnabled()
+            field.performTextReplacement("settings")
+            button.assertIsEnabled().performClick()
+            val typed = confirmed.single() as Confirmation.Typed
+            assertEquals("settings", typed.text)
+            assertSame(receipt, typed.receipt)
+        }
+
+    /** The name typed may be a Secret's: its field asks the platform's keyboard for privacy (A4 security review L1). */
+    @Test
+    fun theTypedNameIsAPrivateField() =
+        test(Friction.TypedConfirmation(Friction.TypedConfirmation.Expected.OBJECT_NAME, "settings", false)) {
+            onNode(hasTestTag(TYPED_CONFIRMATION_TAG) and hasAnyAncestor(hasTestTag(MarkingKeyboardPrivacy.PRIVATE_KEYBOARD_TAG)))
+                .assertExists()
+            assertEquals(1, privacy.wrapped)
+        }
+
+    @Test
+    fun aFrictionAnEditNeverHasOffersCancelOnly() = test(Friction.ConfirmSheet(holdToConfirm = false)) {
+        assertEquals(0, onAllNodes(hasText("Save config map") and hasClickAction()).fetchSemanticsNodes().size)
+        onNodeWithText("Cancel").performClick()
+        assertTrue(confirmed.isEmpty())
+    }
+
+    @Test
+    fun screenshots() = ScreenshotMatrix.capture("diff-confirmation", height = 900) {
+        Column(Modifier.widthIn(max = 560.dp)) {
+            DiffConfirmation(
+                TARGET,
+                "Save config map",
+                Friction.DiffConfirm(holdToConfirm = false),
+                receipt,
+                onConfirm = {},
+                onCancel = {},
+            ) {
+                Text("data.mode: on -> off")
+            }
+            DiffConfirmation(
+                TARGET.copy(clusterCode = "PRD", clusterName = "prod-eu-1", environment = Environment.PRODUCTION),
+                "Save config map",
+                Friction.TypedConfirmation(Friction.TypedConfirmation.Expected.OBJECT_NAME, "settings", true),
+                receipt,
+                onConfirm = {},
+                onCancel = {},
+                consequence = "You keep your value over a change someone else made: type the name to overwrite it.",
+                destructive = true,
+            ) { Text("data.mode: on -> off") }
+        }
+    }
+
+    private companion object {
+        val TARGET = WriteTarget("LAB", "homelab", Environment.LAB, "shop", "ConfigMap", listOf("settings"))
+    }
+}
+
+/** A real receipt: the guard of [EditRig] gives it for an accepted dry run of an edit of a config map. */
+internal object Receipts {
+    fun one(): DryRunReceipt = runBlocking {
+        val rig = EditRig()
+        val ref = ObjectRef(GroupKind.CONFIG_MAP, "shop", "settings")
+        val content = FieldNode.Fields(listOf(Field("kind", FieldNode.Text("ConfigMap"))))
+        val base = rig.authority.edits.base(ref, "v1", "uid-1", "7", "kind: ConfigMap\n", content)
+        val edited = FieldNode.Fields(content.entries + Field("data", FieldNode.Fields(listOf(Field("mode", FieldNode.Text("off"))))))
+        val edit = rig.authority.edits.prepared(base, """{"kind":"ConfigMap","data":{"mode":"off"}}""", edited)
+        (rig.previewEdit(rig.lab.profile.id, edit) as EditPreview.Ready).receipt
+    }
+}

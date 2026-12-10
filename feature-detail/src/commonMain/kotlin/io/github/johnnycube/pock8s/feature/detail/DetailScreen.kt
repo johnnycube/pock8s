@@ -92,7 +92,6 @@ import io.github.johnnycube.pock8s.feature.detail.generated.action_port_forward
 import io.github.johnnycube.pock8s.feature.detail.generated.action_shell
 import io.github.johnnycube.pock8s.feature.detail.generated.action_missing_permission
 import io.github.johnnycube.pock8s.feature.detail.generated.action_namespace
-import io.github.johnnycube.pock8s.feature.detail.generated.action_not_in_release
 import io.github.johnnycube.pock8s.feature.detail.generated.action_pods
 import io.github.johnnycube.pock8s.feature.detail.generated.back
 import io.github.johnnycube.pock8s.feature.detail.generated.branch_list
@@ -916,7 +915,6 @@ private const val DISABLED_ALPHA = 0.38f
 private fun WriteButton(write: WriteActionModel, onIntent: (DetailIntent) -> Unit, modifier: Modifier = Modifier, destructive: Boolean = false) {
     val standard = write.action
     val reason = when {
-        standard == null -> stringResource(Res.string.action_not_in_release)
         !write.checked -> stringResource(Res.string.action_checking)
         else -> null
     }
@@ -924,7 +922,7 @@ private fun WriteButton(write: WriteActionModel, onIntent: (DetailIntent) -> Uni
     val denied = listOfNotNull(reason, missing).joinToString(". ")
     val failure = Pock8sTheme.colors.status(HealthState.FAILED)
     OutlinedButton(
-        onClick = { standard?.let { onIntent(DetailIntent.Act(it)) } },
+        onClick = { onIntent(standard?.let { DetailIntent.Act(it) } ?: DetailIntent.Edit) },
         enabled = write.enabled,
         modifier = modifier.semantics { if (!write.enabled) stateDescription = denied },
         colors = if (destructive) ButtonDefaults.outlinedButtonColors(contentColor = failure) else ButtonDefaults.outlinedButtonColors(),

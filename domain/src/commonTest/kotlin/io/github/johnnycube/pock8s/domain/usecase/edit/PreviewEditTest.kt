@@ -51,6 +51,8 @@ class PreviewEditTest {
         assertEquals(listOf(ChangeOrigin.YOURS, ChangeOrigin.SERVER), ready.diff.entries.map { it.origin })
         assertTrue(ready.diff.startsRollout)
         assertTrue(ready.fromServer)
+        // What the line diff draws against the base: the server's object, as it will store it.
+        assertEquals(stored, ready.stored)
         assertEquals(listOf("spec.template: deprecated"), ready.warnings)
         assertTrue(ready.warningsTruncated)
         assertEquals(RiskTier.T2_DESTRUCTIVE_SMALL, ready.tier)
@@ -64,6 +66,7 @@ class PreviewEditTest {
         val ready = assertIs<EditPreview.Ready>(h.preview(h.lab.id, h.prepared(base, edited)))
         assertEquals(listOf(ChangeOrigin.YOURS), ready.diff.entries.map { it.origin })
         assertEquals(false, ready.fromServer)
+        assertEquals(edited, ready.stored)
     }
 
     @Test
@@ -85,6 +88,7 @@ class PreviewEditTest {
         val ready = assertIs<EditPreview.Ready>(h.preview(h.lab.id, h.prepared(secretBase, content("b"))))
         assertTrue("aHVudGVyMg" !in ready.diff.toString())
         assertTrue(ready.diff.entries.none { entry -> entry.after == text("aHVudGVyMg==") })
+        assertTrue("aHVudGVyMg" !in ready.stored.toString(), "the object the line diff draws is masked too")
         assertEquals(RiskTier.T3_DESTRUCTIVE_WIDE, ready.tier)
     }
 
@@ -146,5 +150,22 @@ class PreviewEditTest {
         assertEquals(RiskTier.T3_DESTRUCTIVE_WIDE, ready.request.minimumTier)
         assertEquals(RiskTier.T3_DESTRUCTIVE_WIDE, ready.tier)
         assertEquals(Friction.TypedConfirmation(Friction.TypedConfirmation.Expected.OBJECT_NAME, "web", false), ready.friction)
+    }
+
+    /**
+     * The name to type and the request's object come from the base the edit was opened on, never from the edited
+     * content (A4 security review): content that names another object cannot make the user type, or the dry run
+     * touch, that object. The edit port refuses such a text before it is prepared; this pins the second line.
+     */
+    @Test
+    fun theTypedNameAndTheTargetComeFromTheBaseNotTheContent() = runTest {
+        val metadata = edited.at("metadata") as FieldNode.Fields
+        val named = FieldNode.Fields(metadata.entries.map { if (it.name == "name") Field("name", text("payments")) else it })
+        val renamed = FieldNode.Fields(edited.entries.map { if (it.name == "metadata") Field("metadata", named) else it })
+        val floored = base.raisedTo(RiskTier.T3_DESTRUCTIVE_WIDE)
+        val ready = assertIs<EditPreview.Ready>(h.preview(h.lab.id, h.prepared(floored, renamed)))
+        assertEquals(Friction.TypedConfirmation(Friction.TypedConfirmation.Expected.OBJECT_NAME, "web", false), ready.friction)
+        assertEquals(listOf("web"), ready.request.names)
+        assertEquals("web", ready.receipt.name)
     }
 }

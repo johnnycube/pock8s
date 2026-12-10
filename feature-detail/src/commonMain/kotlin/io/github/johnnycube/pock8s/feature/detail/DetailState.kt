@@ -233,7 +233,8 @@ enum class DrillWord { PODS, CONTAINERS, JOBS, NAMESPACE }
  */
 @Immutable
 data class WriteActionModel(val action: StandardAction?, val missing: MissingPermission? = null, val checked: Boolean = true) {
-    val enabled: Boolean get() = action != null && missing == null && checked
+    /** A null action is Edit YAML (M4-1), which opens the edit screen instead of a standard action. */
+    val enabled: Boolean get() = missing == null && checked
 }
 
 sealed interface DetailMessage {
@@ -276,6 +277,9 @@ sealed interface DetailIntent {
 
     /** Opens the description of the field at [path], from the object's root; replaces the one that is open. */
     data class DescribeField(val path: FieldPath) : DetailIntent
+
+    /** Opens the object in the YAML editor (M4-1). */
+    data object Edit : DetailIntent
 
     /** A write: starts the standard action on this object. */
     data class Act(val action: StandardAction) : DetailIntent

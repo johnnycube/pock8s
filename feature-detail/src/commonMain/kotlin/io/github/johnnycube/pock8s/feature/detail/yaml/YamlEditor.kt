@@ -1,0 +1,109 @@
+package io.github.johnnycube.pock8s.feature.detail.yaml
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.Stable
+import androidx.compose.ui.Modifier
+
+/**
+ * One place in the edited text that something is wrong with: from [line] and [column] to [endLine] and [endColumn], all
+ * 1-based, the end column exclusive; a null column marks the whole line. [blocking] problems stop the review, the
+ * others are advice (the schema's hints). The message is the screen's to show, next to the field, as untrusted text:
+ * the editor only marks the place.
+ */
+@Immutable
+data class YamlDiagnostic(
+    val line: Int,
+    val column: Int? = null,
+    val endLine: Int = line,
+    val endColumn: Int? = null,
+    val blocking: Boolean = true,
+)
+
+/**
+ * The YAML editor of M4-1 as the edit screen sees it ("put it behind an interface so it can be
+ * swapped later"). The screen's ViewModel holds one in memory for the draft, never in saved state, and depends on
+ * nothing else of it: an editor built on Aardink, sora or a WebView implements this and replaces [SectionYamlEditor]
+ * through the [YamlEditorFactory], without a change to the domain, the edit port or the screen's state.
+ *
+ * Every implementation keeps these promises:
+ * - [text] is the whole document as it stands, the open part included, as snapshot state: reading it in a composition
+ *   or a derived state follows every change.
+ * - The masked values' tokens ([MaskedTokens]) are read-only: the user can delete a token whole, but not split it, edit
+ *   it, paste one or type one. The editor keeps a token's characters, not its place: renaming the keys around two tokens
+ *   swaps them, and only the edit port sees that, because it refuses every token at a path other than its own.
+ * - The keyboard is asked for no autocorrect, no capitals, no suggestions and no personalised learning, so it cannot
+ *   learn a Secret's key or a value typed by mistake (`PrivateKeyboard`).
+ * - A keystroke stays within the frame budget whatever the document's size (A0: one text field over the whole of a
+ *   large document cannot).
+ * - The change callback the factory got runs on every change the user makes, undo and redo included, never on
+ *   [replaceText].
+ */
+@Stable
+interface YamlEditor {
+    val text: String
+
+    /** Replaces the whole text, after opening the object or a rebase, and forgets the undo history and the marks. */
+    fun replaceText(text: String)
+
+    /** Where the last check found problems, in [text]'s lines and columns; cleared by [replaceText]. */
+    var diagnostics: List<YamlDiagnostic>
+
+    val canUndo: Boolean
+    val canRedo: Boolean
+
+    fun undo()
+
+    fun redo()
+
+    /** Every place of [query] in [text], ignoring case, line by line (0-based lines). */
+    fun search(query: String): List<YamlMatch>
+
+    /** Shows [match]: scrolls to its line, opens the folds around it, and selects it where it can be edited now. */
+    fun reveal(match: YamlMatch)
+
+    /** Whether the whole document is open for editing at once, because it is small enough for the keystroke budget. */
+    val wholeEditable: Boolean
+
+    /**
+     * Whether the user is typing in the editor now: its field has the focus, so a phone's keyboard is up. The screen
+     * gives the text the room then (A4 UX review).
+     */
+    val editing: Boolean
+
+    /** Opens [line] (0-based, in [text]'s lines) for editing, brings it into view and puts the cursor on it. */
+    fun edit(line: Int)
+
+    @Composable
+    fun Content(modifier: Modifier)
+}
+
+/** Makes the [YamlEditor] of one edit; [onChange] runs on every change the user makes. */
+fun interface YamlEditorFactory {
+    fun create(text: String, onChange: () -> Unit): YamlEditor
+
+    companion object {
+        /** The editor of 0.3: a read-only document whose blocks open one at a time in a text field ([SectionYamlEditor]). */
+        val Sections: YamlEditorFactory = YamlEditorFactory { text, onChange -> SectionYamlEditor(text, onChange) }
+    }
+}
+
+/**
+ * How much text one text field holds, set from the A0 measurements: one `BasicTextField`
+ * lays out its whole text on every keystroke, about 10 to 17 ms for 100 lines with highlighting on a desktop JVM and
+ * 25 to 35 ms for 250, and a phone is slower. 150 lines or 12 KiB keeps a keystroke near one frame; a larger document is
+ * edited one block at a time, and the whole of it is a field only when it fits.
+ */
+@Immutable
+data class EditorLimits(
+    /** The most lines of one open block, and of a document that is edited whole. */
+    val sectionLines: Int = 150,
+    /** The most characters of one open block, and of a document that is edited whole. */
+    val sectionChars: Int = 12 * 1024,
+    /** The most characters an open block may grow to by typing or pasting; an edit beyond is not taken. */
+    val maxSectionChars: Int = 64 * 1024,
+) {
+    companion object {
+        val DEFAULT: EditorLimits = EditorLimits()
+    }
+}

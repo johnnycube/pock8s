@@ -2,16 +2,20 @@ package io.github.johnnycube.pock8s.ui.guard
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -27,6 +31,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -34,9 +39,11 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import io.github.johnnycube.pock8s.domain.guard.Confirmation
+import io.github.johnnycube.pock8s.domain.guard.DryRunReceipt
 import io.github.johnnycube.pock8s.domain.guard.Friction
 import io.github.johnnycube.pock8s.domain.status.HealthState
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
+import io.github.johnnycube.pock8s.ui.input.PrivateKeyboard
 import io.github.johnnycube.pock8s.ui.resources.Res
 import io.github.johnnycube.pock8s.ui.resources.guard_cancel
 import io.github.johnnycube.pock8s.ui.resources.guard_dry_run
@@ -54,6 +61,12 @@ import io.github.johnnycube.pock8s.ui.text.UntrustedText
 import io.github.johnnycube.pock8s.ui.text.WholeUntrustedText
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import org.jetbrains.compose.resources.stringResource
+
+/** The scrolling part of a [DiffConfirmation]: everything above its buttons. */
+const val DIFF_CONFIRMATION_BODY_TAG: String = "diff-confirmation-body"
+
+/** The field where a typed confirmation is typed. */
+const val TYPED_CONFIRMATION_TAG: String = "typed-confirmation"
 
 /** The server's answer to a dry run of the request, shown above the confirmation. */
 @Immutable
@@ -98,6 +111,7 @@ fun confirmationWithoutSheet(friction: Friction): Confirmation? = when (friction
  * come from the server: all of them are drawn as untrusted text, on the buttons and in what a screen reader hears too,
  * so a right-to-left override or an invisible character cannot make the button say something else.
  */
+
 @Composable
 fun WriteConfirmation(
     target: WriteTarget,
@@ -118,7 +132,7 @@ fun WriteConfirmation(
         WholeUntrustedText(consequence, style = MaterialTheme.typography.bodyMedium)
         if (dryRun != null) DryRunPreview(dryRun)
         if (friction is Friction.TypedConfirmation) {
-            TypedConfirmation(friction, action, destructive, onConfirm, onCancel, onDryRun, typingOpen)
+            TypedConfirmation(friction, action, destructive, onConfirm, onCancel, onDryRun, typingOpen, receipt = null)
             return@Column
         }
         FlowRow(
@@ -147,6 +161,79 @@ fun WriteConfirmation(
     }
 }
 
+/**
+ * The confirmation of an edit or an apply (M4-1 design 3.8): the diff of the accepted dry run is what the user confirms,
+ * so [diff] stands between the target and the buttons, and the [receipt] of that dry run goes into the confirmation.
+ * The guard confirms only with the receipt it gave for exactly these bytes, at most ten minutes ago and with no lock
+ * since; a screen that shows another diff, or none, cannot make one that holds.
+ *
+ * [friction] is the guard's for the edit: the diff with a plain button, the button held for a second on production or
+ * behind a window ([Friction.DiffConfirm]), or, at T3, the object's name typed below the diff
+ * ([Friction.TypedConfirmation]); the dry run has already happened, so the field is open. The guard asks no other
+ * friction of an edit; for one it shows Cancel only. [action] names the outcome ("Save deployment web") and is drawn as
+ * untrusted text, as in [WriteConfirmation].
+ *
+ * The diff can be long, so the confirmation takes the height it is given: [lead], the target and the diff scroll, and
+ * the buttons, with the typed name where one is asked, stay at the bottom (A4 UX review: Save stays in reach).
+ * [cancelLabel] names what cancelling does where "Cancel" would say too little: on the edit screen it keeps the draft.
+ */
+@Composable
+fun DiffConfirmation(
+    target: WriteTarget,
+    action: String,
+    friction: Friction,
+    receipt: DryRunReceipt,
+    onConfirm: (Confirmation) -> Unit,
+    onCancel: () -> Unit,
+    modifier: Modifier = Modifier,
+    consequence: String? = null,
+    destructive: Boolean = false,
+    cancelLabel: String? = null,
+    lead: @Composable ColumnScope.() -> Unit = {},
+    diff: @Composable ColumnScope.() -> Unit,
+) {
+    val cancel = cancelLabel ?: stringResource(Res.string.guard_cancel)
+    Column(modifier.fillMaxWidth()) {
+        Column(
+            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).testTag(DIFF_CONFIRMATION_BODY_TAG),
+        ) {
+            lead()
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                WholeUntrustedText(action, style = MaterialTheme.typography.titleLarge)
+                WriteTargetHeader(target)
+                if (consequence != null) WholeUntrustedText(consequence, style = MaterialTheme.typography.bodyMedium)
+                diff()
+            }
+        }
+        HorizontalDivider(color = Pock8sTheme.colors.line)
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+            if (friction is Friction.TypedConfirmation) {
+                TypedConfirmation(friction, action, destructive, onConfirm, onCancel, onDryRun = null, open = true, receipt, cancel)
+            } else {
+                FlowRow(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically,
+                ) {
+                    TextButton(onClick = onCancel) { Text(cancel) }
+                    if (friction is Friction.DiffConfirm) {
+                        if (friction.holdToConfirm) {
+                            HoldToConfirmButton(
+                                action,
+                                onConfirmed = { onConfirm(Confirmation.DiffAccepted(receipt, held = true)) },
+                                destructive = destructive,
+                            )
+                        } else {
+                            ActionButton(action, destructive) { onConfirm(Confirmation.DiffAccepted(receipt)) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun TypedConfirmation(
     friction: Friction.TypedConfirmation,
@@ -156,6 +243,8 @@ private fun TypedConfirmation(
     onCancel: () -> Unit,
     onDryRun: (() -> Unit)?,
     open: Boolean,
+    receipt: DryRunReceipt?,
+    cancel: String? = null,
 ) {
     var typed by rememberSaveable(friction.text) { mutableStateOf("") }
     val prompt = when (friction.expected) {
@@ -170,29 +259,32 @@ private fun TypedConfirmation(
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(stringResource(prompt), style = MaterialTheme.typography.bodyMedium)
         UntrustedText(friction.text, style = Pock8sTheme.type.mono, maxLength = 253, maxLines = 3, allowLineBreaks = false)
-        OutlinedTextField(
-            value = typed,
-            onValueChange = { typed = it },
-            label = { Text(stringResource(Res.string.guard_type_label)) },
-            enabled = open,
-            singleLine = true,
-            textStyle = Pock8sTheme.type.mono,
-            keyboardOptions = KeyboardOptions(
-                capitalization = KeyboardCapitalization.None,
-                autoCorrectEnabled = false,
-                keyboardType = if (numeric) KeyboardType.Number else KeyboardType.Ascii,
-            ),
-            modifier = Modifier.fillMaxWidth(),
-        )
+        // The name typed is an object's, maybe a Secret's: the keyboard is asked not to learn it (A4 security review L1).
+        PrivateKeyboard {
+            OutlinedTextField(
+                value = typed,
+                onValueChange = { typed = it },
+                label = { Text(stringResource(Res.string.guard_type_label)) },
+                enabled = open,
+                singleLine = true,
+                textStyle = Pock8sTheme.type.mono,
+                keyboardOptions = KeyboardOptions(
+                    capitalization = KeyboardCapitalization.None,
+                    autoCorrectEnabled = false,
+                    keyboardType = if (numeric) KeyboardType.Number else KeyboardType.Ascii,
+                ),
+                modifier = Modifier.fillMaxWidth().testTag(TYPED_CONFIRMATION_TAG),
+            )
+        }
         FlowRow(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            TextButton(onClick = onCancel) { Text(stringResource(Res.string.guard_cancel)) }
+            TextButton(onClick = onCancel) { Text(cancel ?: stringResource(Res.string.guard_cancel)) }
             if (onDryRun != null) OutlinedButton(onClick = onDryRun) { Text(stringResource(Res.string.guard_dry_run)) }
             ActionButton(action, destructive, enabled = open && friction.text.isNotBlank() && typed == friction.text) {
-                onConfirm(Confirmation.Typed(typed))
+                onConfirm(Confirmation.Typed(typed, receipt))
             }
         }
     }

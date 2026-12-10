@@ -47,7 +47,8 @@ import kotlin.time.Instant
 object Fixtures {
     val Now: Instant = Instant.parse("2026-12-05T10:00:00Z")
 
-    private val readVerbs = setOf("get", "list", "watch")
+    /** What discovery lists for these kinds on a real server: every one can be read, changed and deleted. */
+    private val readVerbs = setOf("create", "delete", "deletecollection", "get", "list", "patch", "update", "watch")
 
     val pods: ResourceType = ResourceType(gvk("", "v1", "Pod"), "pods", namespaced = true, verbs = readVerbs, singular = "pod",
         shortNames = listOf("po"), categories = listOf("all"), subresources = setOf("log", "exec", "status"))

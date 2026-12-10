@@ -123,7 +123,7 @@ object ListFixtures {
     fun deploymentWrites(name: String = "api", missing: (AccessQuery) -> MissingPermission?): List<WriteActionModel> {
         val offered = OfferedActions.of(Fixtures.deployments, name, Fixtures.deploymentDetail(name))
             .map { WriteActionModel(it.action, missing(it.permission)) }
-        val edit = WriteActionModel(null, missing(ActionPermissions.of(ActionVerb.PATCH, Fixtures.deployments, name)))
+        val edit = WriteActionModel(null, missing(ActionPermissions.of(ActionVerb.UPDATE, Fixtures.deployments, name)))
         return offered.filter { it.action != StandardAction.DELETE } + edit + offered.filter { it.action == StandardAction.DELETE }
     }
 

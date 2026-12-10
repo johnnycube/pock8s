@@ -26,6 +26,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.rightClick
 import io.github.johnnycube.pock8s.domain.action.StandardAction
@@ -177,13 +178,15 @@ class RowInteractionTest {
         val key = ListFixtures.withSheet().sheet!!.row.key
         setContent { Themed(compactLight) { ResourceListScreen(ListFixtures.withSheet(), onIntent = { intents += it }) } }
 
-        onNode(hasText("Edit YAML") and stateContains("Not in this release")).assertIsNotEnabled()
         onNode(hasText("Delete") and stateContains("needs delete on deployments.apps in namespace shop"))
             .assertIsNotEnabled()
         onNodeWithText("Restart").assertIsEnabled().performTouchInput { click() }
         assertEquals(ListIntent.Act(key, StandardAction.RESTART), intents.last())
         onNodeWithText("Pods").performTouchInput { click() }
         assertEquals(ListIntent.Read(ListFixtures.withSheet().sheet!!.row.key, ReadAction.DRILL), intents.last())
+        // Edit YAML (M4-1) is further down the sheet.
+        onNodeWithText("Edit YAML").assertIsEnabled().performScrollTo().performTouchInput { click() }
+        assertEquals(ListIntent.Act(key, null), intents.last())
     }
 
     private fun stateContains(text: String) = SemanticsMatcher("state description contains '$text'") { node ->

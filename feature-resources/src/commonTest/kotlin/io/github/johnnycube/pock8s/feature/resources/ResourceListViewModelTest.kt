@@ -8,6 +8,7 @@ import io.github.johnnycube.pock8s.domain.model.DetailTab
 import io.github.johnnycube.pock8s.domain.model.Field
 import io.github.johnnycube.pock8s.domain.model.FieldNode
 import io.github.johnnycube.pock8s.domain.model.GroupKind
+import io.github.johnnycube.pock8s.domain.model.KindCatalog
 import io.github.johnnycube.pock8s.domain.model.IdentityId
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.LabelSelector
@@ -576,7 +577,7 @@ class ResourceListViewModelTest {
     @Test
     fun actionSheetListsWritesDisabledWithTheMissingPermission() = runTest(dispatcher) {
         harness.session.access.rules["shop"] = AccessRules(listOf(ResourceRule(
-            setOf("get", "list", "watch", "patch"),
+            setOf("get", "list", "watch", "patch", "update"),
             setOf("apps"),
             setOf("deployments"),
         )))
@@ -598,7 +599,7 @@ class ResourceListViewModelTest {
             "kubectl auth can-i delete deployments.apps/api -n shop --as=ada@example.com --as-group=platform",
             delete.missing?.kubectl(),
         )
-        assertNull(sheet.writes.first { it.action == null }.missing, "the YAML edit is allowed, and not in this release")
+        assertTrue(sheet.writes.first { it.action == null }.enabled, "the YAML edit is allowed")
         assertTrue(sheet.writes.first { it.action == StandardAction.RESTART }.enabled)
         assertFalse(sheet.checking, "the access review has answered")
 
@@ -727,7 +728,7 @@ class ResourceListViewModelTest {
         harness.session.access.rules["shop"] = AccessRules(
             listOf(
                 ResourceRule(setOf("get", "list", "watch"), setOf(""), setOf("configmaps", "pods")),
-                ResourceRule(setOf("get", "delete", "patch"), setOf(""), setOf("configmaps"), resourceNames = setOf("app-config")),
+                ResourceRule(setOf("get", "delete", "patch", "update"), setOf(""), setOf("configmaps"), resourceNames = setOf("app-config")),
                 ResourceRule(setOf("get"), setOf(""), setOf("pods/log"), resourceNames = setOf("db-0")),
             ),
         )
@@ -766,13 +767,16 @@ class ResourceListViewModelTest {
         assertEquals(LogsActionModel(logs), sheet.logs)
         assertEquals("kubectl auth can-i get pods --subresource=log -n shop $asScaler", logs.kubectl())
         val patch = MissingPermission(AccessQuery("patch", "apps", "deployments", name = "api"), "shop", scaler)
+        val update = MissingPermission(AccessQuery("update", "apps", "deployments", name = "api"), "shop", scaler)
         val delete = MissingPermission(AccessQuery("delete", "apps", "deployments", name = "api"), "shop", scaler)
         assertEquals(
             DEPLOYMENT_WRITES.map { action ->
                 when (action) {
                     StandardAction.SCALE -> WriteActionModel(action)
                     StandardAction.DELETE -> WriteActionModel(action, delete)
-                    // Restart, pause, undo, labels, annotations and the YAML edit all patch the deployment.
+                    // The YAML edit updates the deployment (M4-1).
+                    null -> WriteActionModel(null, update)
+                    // Restart, pause, undo, labels and annotations patch it.
                     else -> WriteActionModel(action, patch)
                 }
             },
@@ -994,6 +998,39 @@ class ResourceListViewModelTest {
         val writes = assertNotNull(viewModel.state.value.sheet).writes.map { it.action }
         assertTrue(StandardAction.RESUME_ROLLOUT in writes, "$writes")
         assertFalse(StandardAction.PAUSE_ROLLOUT in writes, "$writes")
+    }
+
+    /** A kind whose discovery lists no `update` cannot be saved by an edit: the sheet offers no Edit YAML. */
+    @Test
+    fun aKindWithoutUpdateOffersNoYamlEditInTheSheet() = runTest(dispatcher) {
+        val readOnly = Fixtures.deployments.copy(verbs = setOf("get", "list", "watch", "patch", "delete"))
+        harness.session.discovery.ready(KindCatalog(Fixtures.catalog.types.map { if (it == Fixtures.deployments) readOnly else it }))
+        val viewModel = listOf(GroupKind.DEPLOYMENT)
+        // The list's table carries the type as discovery described it.
+        val table = ListHarness.deploymentTable(ListHarness.deploymentRow("api")).copy(type = readOnly)
+        harness.table(GroupKind.DEPLOYMENT).value = ListState.Ready(table)
+        viewModel.onIntent(ListIntent.ShowActions(viewModel.state.value.rows.single().key))
+
+        val writes = assertNotNull(viewModel.state.value.sheet).writes
+        assertTrue(writes.isNotEmpty(), "the standard actions stay")
+        assertTrue(writes.none { it.action == null }, "no Edit YAML")
+    }
+
+    /** Edit YAML from the sheet (M4-1) opens the edit screen of the row's object; the sheet closes. */
+    @Test
+    fun editYamlFromTheSheetOpensTheEditor() = runTest(dispatcher) {
+        val viewModel = listOf(GroupKind.DEPLOYMENT)
+        harness.table(GroupKind.DEPLOYMENT).value = ListState.Ready(ListHarness.deploymentTable(ListHarness.deploymentRow("api")))
+        harness.session.resources.obj(ObjectRef(GroupKind.DEPLOYMENT, "shop", "api")).value = ObjectState.Ready(Fixtures.deploymentDetail())
+        val key = viewModel.state.value.rows.single().key
+        viewModel.onIntent(ListIntent.ShowActions(key))
+        assertTrue(viewModel.state.value.sheet!!.writes.single { it.action == null }.enabled)
+
+        viewModel.onIntent(ListIntent.Act(key, null))
+
+        assertNull(viewModel.state.value.sheet)
+        assertEquals(Route.Edit(harness.cluster, ObjectRef(GroupKind.DEPLOYMENT, "shop", "api")), harness.navigator.drilled.last())
+        assertTrue(harness.session.writes.sent.isEmpty())
     }
 
     /**

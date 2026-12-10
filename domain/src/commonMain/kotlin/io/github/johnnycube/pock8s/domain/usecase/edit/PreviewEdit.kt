@@ -10,6 +10,7 @@ import io.github.johnnycube.pock8s.domain.guard.RiskTier
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.ConflictReason
 import io.github.johnnycube.pock8s.domain.model.EditBase
+import io.github.johnnycube.pock8s.domain.model.FieldNode
 import io.github.johnnycube.pock8s.domain.model.InvalidCause
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.PreparedEdit
@@ -40,6 +41,11 @@ sealed interface EditPreview {
         val friction: Friction,
         /** Whether [diff] is the server's answer; false when the server sent no object back and it shows the edit itself. */
         val fromServer: Boolean,
+        /**
+         * The object as the dry run says the server will store it, masked: what the line diff draws against the base. A
+         * masked value is its length and fingerprint, never its value.
+         */
+        val stored: FieldNode.Fields,
     ) : EditPreview {
         override fun toString(): String = "Ready(${base.ref.label}, ${diff.entries.size} changes, $tier, $friction)"
 
@@ -54,7 +60,8 @@ sealed interface EditPreview {
                 tier: RiskTier,
                 friction: Friction,
                 fromServer: Boolean,
-            ): Ready = Ready(base, request, receipt, diff, warnings, warningsTruncated, tier, friction, fromServer)
+                stored: FieldNode.Fields,
+            ): Ready = Ready(base, request, receipt, diff, warnings, warningsTruncated, tier, friction, fromServer, stored)
         }
     }
 
@@ -117,6 +124,7 @@ class PreviewEdit(private val preview: PreviewWrite, private val plan: PlanWrite
                 EditPreview.Ready.of(
                     base, request, receipt, diff, answer?.warnings.orEmpty(), answer?.warningsTruncated == true, tier, friction,
                     fromServer = answer != null,
+                    stored = stored,
                 )
             }
             is WriteResult.Failed -> when (val failure = result.failure) {

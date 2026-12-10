@@ -37,8 +37,8 @@ import io.github.johnnycube.pock8s.data.kube.ClientKeyManager
 import io.github.johnnycube.pock8s.data.kube.EditMasking
 import io.github.johnnycube.pock8s.data.kube.GatewayPorts
 import io.github.johnnycube.pock8s.data.kube.KubeGateway
-import io.github.johnnycube.pock8s.data.kube.writes.KubeWriteChannels
 import io.github.johnnycube.pock8s.data.kube.create
+import io.github.johnnycube.pock8s.data.kube.writes.KubeWriteChannels
 import io.github.johnnycube.pock8s.data.vault.AndroidClientKeyStore
 import io.github.johnnycube.pock8s.data.vault.AuthPrompt
 import io.github.johnnycube.pock8s.data.vault.BiometricPromptAuthenticator
@@ -71,7 +71,6 @@ import io.github.johnnycube.pock8s.domain.port.ConnectionPool
 import io.github.johnnycube.pock8s.domain.port.ConnectionProbe
 import io.github.johnnycube.pock8s.domain.port.CredentialVault
 import io.github.johnnycube.pock8s.domain.port.IdGenerator
-import io.github.johnnycube.pock8s.domain.port.SecureRandomBytes
 import io.github.johnnycube.pock8s.domain.port.IdentityConsentStore
 import io.github.johnnycube.pock8s.domain.port.IdentityRepository
 import io.github.johnnycube.pock8s.domain.port.KubeconfigReader
@@ -80,6 +79,7 @@ import io.github.johnnycube.pock8s.domain.port.LocalNetworkAccess
 import io.github.johnnycube.pock8s.domain.port.NavigationStateStore
 import io.github.johnnycube.pock8s.domain.port.NotificationAccess
 import io.github.johnnycube.pock8s.domain.port.OidcLogin
+import io.github.johnnycube.pock8s.domain.port.SecureRandomBytes
 import io.github.johnnycube.pock8s.domain.port.SecurityLog
 import io.github.johnnycube.pock8s.domain.port.TokenRefreshes
 import io.github.johnnycube.pock8s.domain.session.DefaultClusterSessions
@@ -124,6 +124,12 @@ import io.github.johnnycube.pock8s.domain.usecase.cluster.Reauthenticate
 import io.github.johnnycube.pock8s.domain.usecase.cluster.RemoveCluster
 import io.github.johnnycube.pock8s.domain.usecase.cluster.RenameCluster
 import io.github.johnnycube.pock8s.domain.usecase.cluster.RequestLocalNetworkAccess
+import io.github.johnnycube.pock8s.domain.usecase.edit.ApplyEdit
+import io.github.johnnycube.pock8s.domain.usecase.edit.OpenEdit
+import io.github.johnnycube.pock8s.domain.usecase.edit.PrepareEdit
+import io.github.johnnycube.pock8s.domain.usecase.edit.PreviewEdit
+import io.github.johnnycube.pock8s.domain.usecase.edit.ReadEditConflict
+import io.github.johnnycube.pock8s.domain.usecase.edit.RebaseEdit
 import io.github.johnnycube.pock8s.domain.usecase.exec.OpenExecSession
 import io.github.johnnycube.pock8s.domain.usecase.home.ObserveLastKnownSummaries
 import io.github.johnnycube.pock8s.domain.usecase.home.ObserveLiveClusters
@@ -161,6 +167,7 @@ import io.github.johnnycube.pock8s.domain.usecase.write.WriteGate
 import io.github.johnnycube.pock8s.feature.access.AccessUseCases
 import io.github.johnnycube.pock8s.feature.clusters.ClustersUseCases
 import io.github.johnnycube.pock8s.feature.detail.DetailUseCases
+import io.github.johnnycube.pock8s.feature.detail.edit.EditUseCases
 import io.github.johnnycube.pock8s.feature.events.EventsUseCases
 import io.github.johnnycube.pock8s.feature.logs.LogsUseCases
 import io.github.johnnycube.pock8s.feature.palette.PaletteUseCases
@@ -203,6 +210,7 @@ interface AppGraph {
     val localNetworkAccess: AndroidLocalNetworkAccess
     val resourceListUseCases: ResourceListUseCases
     val detailUseCases: DetailUseCases
+    val editUseCases: EditUseCases
     val eventsUseCases: EventsUseCases
     val accessUseCases: AccessUseCases
     val logsUseCases: LogsUseCases
@@ -398,6 +406,20 @@ interface AppGraph {
         observeObject, observeEvents, getObjectYaml, observeKinds, resolveDrill, switchNamespace, requestLocalNetworkAccess, checkAccess,
         observeAccessChanges, describeField, standardActions,
     )
+
+    /** The YAML editor's steps (M4-1): every save through the guard's dry-run receipt and the write gate. */
+    @Provides
+    fun provideEditUseCases(
+        openEdit: OpenEdit,
+        prepareEdit: PrepareEdit,
+        previewEdit: PreviewEdit,
+        applyEdit: ApplyEdit,
+        readEditConflict: ReadEditConflict,
+        rebaseEdit: RebaseEdit,
+        requestWriteWindow: RequestWriteWindow,
+        observeClusters: ObserveClusters,
+    ): EditUseCases =
+        EditUseCases(openEdit, prepareEdit, previewEdit, applyEdit, readEditConflict, rebaseEdit, requestWriteWindow, observeClusters)
 
     @Provides
     fun provideAccessUseCases(

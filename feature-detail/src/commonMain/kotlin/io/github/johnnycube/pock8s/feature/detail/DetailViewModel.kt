@@ -305,6 +305,7 @@ class DetailViewModel(
                 actionFlow.start(ref, intent.action)
             }
             is DetailIntent.Action -> actionFlow.onEvent(intent.event)
+            DetailIntent.Edit -> navigator.drill(Route.Edit(args.cluster, ref))
             is DetailIntent.FilterByLabel -> {
                 val scope = ref.namespace?.let { NamespaceScope.Named(it) } ?: NamespaceScope.ClusterWide
                 // A filter on the list, not the list itself: Back drops it first and stays on the list. The server checked
@@ -425,7 +426,9 @@ class DetailViewModel(
         // The questions name the object: a permission granted by `resourceNames` holds for it alone. Both sides of a
         // toggle are asked; what the object is now picks one (`shownActions`).
         val writes = OfferedActions.of(found, ref.name).map { it.action to it.permission } +
-            (null to ActionPermissions.of(ActionVerb.PATCH, found, ref.name))
+            // Edit YAML saves with an update of the whole object (M4-1); a kind that discovery lists without `update`
+            // is not offered it at all.
+            listOfNotNull(if (found.canUpdate) null to ActionPermissions.of(ActionVerb.UPDATE, found, ref.name) else null)
         val logs = logsAction()
         val shell = shellAction()
         val forwarding = portForwardAction()

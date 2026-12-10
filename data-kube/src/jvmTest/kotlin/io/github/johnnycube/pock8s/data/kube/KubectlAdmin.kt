@@ -43,6 +43,32 @@ internal class KubectlAdmin(private val kubeconfig: String, private val context:
         check(ran.exit == 0) { "kubectl patch ${typeOf(target.resource.resource)} ${target.name} failed: ${ran.error}" }
     }
 
+    /** A JSON merge patch of [target] as `kubectl patch` sends it: its field manager is `kubectl-patch`. */
+    suspend fun patchMerge(target: ObjectRef, body: String) {
+        val type = typeOf(target.resource.resource)
+        val ran = kubectl(listOf("patch", type, target.name, "--type", "merge", "-p", body) + namespaceOf(target))
+        check(ran.exit == 0) { "kubectl patch ${target.name} failed: ${ran.error}" }
+    }
+
+    /** A client-side `kubectl apply` of [json] in [namespace], which records `last-applied-configuration`. */
+    suspend fun apply(namespace: String, json: String) {
+        val ran = kubectl(listOf("apply", "-f", "-", "--namespace", namespace), input = json)
+        check(ran.exit == 0) { "kubectl apply failed: ${ran.error}" }
+    }
+
+    /** A server-side apply of [json] in [namespace] by the field manager [manager]. */
+    suspend fun serverSideApply(namespace: String, json: String, manager: String) {
+        val ran = kubectl(listOf("apply", "--server-side", "--field-manager", manager, "-f", "-", "--namespace", namespace), input = json)
+        check(ran.exit == 0) { "kubectl apply --server-side failed: ${ran.error}" }
+    }
+
+    /** [target] as `kubectl get -o json` prints it. */
+    suspend fun json(target: ObjectRef): KubeObject {
+        val ran = kubectl(listOf("get", typeOf(target.resource.resource), target.name, "-o", "json") + namespaceOf(target))
+        check(ran.exit == 0) { "kubectl get ${target.name} failed: ${ran.error}" }
+        return KubeObject.parse(ran.output)
+    }
+
     /**
      * A short-lived token of the service account [serviceAccount] in [namespace] (`kubectl create token`, the TokenRequest
      * API), for a test's token session. Never logged.

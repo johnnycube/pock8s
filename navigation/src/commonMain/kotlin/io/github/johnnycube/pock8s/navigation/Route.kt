@@ -126,6 +126,15 @@ sealed interface Route {
     @SerialName("port-forward")
     data class PortForward(override val cluster: ClusterId, val ref: ObjectRef) : ClusterRoute
 
+    /**
+     * Editing the YAML of [ref] (M4-1). Holds the object only: the draft lives in the screen's memory and never in saved
+     * state, because it may hold what the user typed into a Secret. A route restored after the
+     * process died says the draft is gone and opens the object again.
+     */
+    @Serializable
+    @SerialName("edit")
+    data class Edit(override val cluster: ClusterId, val ref: ObjectRef) : ClusterRoute
+
     /** Name, environment, server and TLS of one cluster, and its removal. */
     @Serializable
     @SerialName("cluster-settings")

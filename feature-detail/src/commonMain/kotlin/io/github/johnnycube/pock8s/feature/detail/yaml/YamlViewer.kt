@@ -70,7 +70,7 @@ internal const val YAML_SEARCH_TAG = "yaml-search"
 internal fun yamlLineTag(line: Int): String = "yaml-line:$line"
 
 /** Longest line drawn in full. A base64 blob on one line would otherwise lay out megabytes of text per frame. */
-private const val MAX_LINE = 2_000
+internal const val MAX_LINE = 2_000
 
 /**
  * View state of one YAML document: closed folds, the search query and the current hit. Saved, so a rotation keeps
@@ -109,7 +109,7 @@ fun rememberYamlViewerState(): YamlViewerState {
  * numbers, booleans and nulls borrow two status hues only as a tint, and every kind also differs in weight or style.
  */
 @Composable
-private fun tokenStyles(): Map<YamlTokenKind, SpanStyle> {
+internal fun tokenStyles(): Map<YamlTokenKind, SpanStyle> {
     val colors = Pock8sTheme.colors
     return remember(colors) {
         mapOf(
@@ -222,7 +222,7 @@ fun YamlViewer(
 }
 
 @Composable
-private fun YamlLineRow(
+internal fun YamlLineRow(
     number: Int,
     digits: Int,
     text: AnnotatedString,
@@ -232,13 +232,16 @@ private fun YamlLineRow(
     style: TextStyle,
     onToggle: (() -> Unit)?,
     modifier: Modifier,
+    onToggleLabel: String? = null,
 ) {
     val gutter = Pock8sTheme.colors.textMuted
     Row(
         modifier
             .fillMaxWidth()
             .background(background)
-            .then(if (onToggle != null) Modifier.clickable(role = Role.Button, onClick = onToggle) else Modifier)
+            .then(
+                if (onToggle != null) Modifier.clickable(role = Role.Button, onClickLabel = onToggleLabel, onClick = onToggle) else Modifier,
+            )
             .padding(end = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
@@ -261,23 +264,43 @@ private fun YamlLineRow(
 /**
  * Highlights one line from its tokens. Each span goes through [UntrustedString], so control, bidi and zero-width
  * characters show as `‹U+XXXX›` in [escape] style, as everywhere else in the app; the line as a whole is isolated
- * (FSI ... PDI), so right-to-left text in it cannot reorder the gutter.
+ * (FSI ... PDI), so right-to-left text in it cannot reorder the gutter. With [chip], a masked value's token
+ * ([MaskedTokens]) is drawn as the chip's label in its style instead of its characters.
  */
-internal fun render(line: YamlLine, styles: Map<YamlTokenKind, SpanStyle>, escape: SpanStyle): AnnotatedString = buildAnnotatedString {
+internal fun render(
+    line: YamlLine,
+    styles: Map<YamlTokenKind, SpanStyle>,
+    escape: SpanStyle,
+    chip: MaskedChip? = null,
+): AnnotatedString = buildAnnotatedString {
     append(FIRST_STRONG_ISOLATE)
     val text = line.text
     val limit = minOf(text.length, MAX_LINE)
     var position = 0
     for (token in line.tokens) {
         if (token.start >= limit) break
-        if (token.start > position) appendUntrusted(text.substring(position, token.start), escape)
+        if (token.start > position) appendUntrusted(text.substring(position, token.start), escape, chip)
         val end = minOf(token.end, limit)
-        withStyle(styles.getValue(token.kind)) { appendUntrusted(text.substring(token.start, end), escape) }
+        withStyle(styles.getValue(token.kind)) { appendUntrusted(text.substring(token.start, end), escape, chip) }
         position = end
     }
-    if (position < limit) appendUntrusted(text.substring(position, limit), escape)
+    if (position < limit) appendUntrusted(text.substring(position, limit), escape, chip)
     if (limit < text.length) withStyle(escape) { append(" … +${text.length - limit}") }
     append(POP_DIRECTIONAL_ISOLATE)
+}
+
+/** How a masked value's token is drawn in a line: [label] in [style], a locked chip in place of the token's text. */
+internal class MaskedChip(val label: String, val style: SpanStyle)
+
+private fun AnnotatedString.Builder.appendUntrusted(raw: String, escape: SpanStyle, chip: MaskedChip?) {
+    if (chip == null || MaskedTokens.MARKER !in raw) return appendUntrusted(raw, escape)
+    var position = 0
+    for (token in MaskedTokens.find(raw)) {
+        if (token.first > position) appendUntrusted(raw.substring(position, token.first), escape)
+        withStyle(chip.style) { append(chip.label) }
+        position = token.last + 1
+    }
+    if (position < raw.length) appendUntrusted(raw.substring(position), escape)
 }
 
 private fun AnnotatedString.Builder.appendUntrusted(raw: String, escape: SpanStyle) {

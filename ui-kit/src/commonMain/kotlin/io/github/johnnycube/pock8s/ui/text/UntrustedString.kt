@@ -85,6 +85,14 @@ class UntrustedString private constructor(
             return high.code to 1
         }
 
+        /**
+         * Whether [codePoint] is one that untrusted text never shows as it is: a control, bidi or zero-width character, an
+         * invisible filler or a tag character. A field that must keep the text's bytes, the YAML editor's open block,
+         * draws such a character as a visible stand-in, one for one, where [of] would write `‹U+XXXX›`. A line break
+         * is shown as it is.
+         */
+        fun hides(codePoint: Int): Boolean = mustEscape(codePoint, allowLineBreaks = true)
+
         @Suppress("MagicNumber", "CyclomaticComplexMethod")
         internal fun mustEscape(codePoint: Int, allowLineBreaks: Boolean): Boolean = when (codePoint) {
             0x0A -> !allowLineBreaks

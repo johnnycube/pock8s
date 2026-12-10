@@ -9,6 +9,7 @@ import io.github.johnnycube.pock8s.domain.model.EventsState
 import io.github.johnnycube.pock8s.domain.model.FieldNode
 import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.IdentityId
+import io.github.johnnycube.pock8s.domain.model.KindCatalog
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.LocalNetworkPermission
 import io.github.johnnycube.pock8s.domain.model.LogFailure
@@ -304,6 +305,31 @@ class DetailViewModelTest {
         assertEquals(NamespaceScope.Named("shop"), route.scope)
     }
 
+    /** Edit YAML (M4-1) saves with an update: it asks for that verb on the object, and opens the edit screen. */
+    @Test
+    fun editYamlAsksForUpdateAndOpensTheEditor() = runTest(dispatcher) {
+        val access = DetailAccess { namespace, query ->
+            if (query.verb == "update") AccessAnswer.Denied(MissingPermission(query, namespace, Fixtures.ada)) else AccessAnswer.Allowed
+        }
+        val viewModel = detailOf(deployment, access = access)
+        val edit = viewModel.state.value.actions.writes.single { it.action == null }
+        assertEquals(AccessQuery("update", "apps", "deployments", name = "api"), edit.missing?.query)
+        assertFalse(edit.enabled)
+
+        viewModel.onIntent(DetailIntent.Edit)
+        assertEquals(Route.Edit(harness.cluster, deployment), harness.navigator.drilled.last())
+    }
+
+    /** A kind whose discovery lists no `update` cannot be saved by an edit, so Edit YAML is not offered. */
+    @Test
+    fun aKindWithoutUpdateOffersNoYamlEdit() = runTest(dispatcher) {
+        val readOnly = Fixtures.deployments.copy(verbs = setOf("get", "list", "watch", "patch", "delete"))
+        harness.session.discovery.ready(KindCatalog(Fixtures.catalog.types.map { if (it == Fixtures.deployments) readOnly else it }))
+        val writes = detailOf(deployment).state.value.actions.writes
+        assertTrue(writes.isNotEmpty(), "the standard actions stay")
+        assertTrue(writes.none { it.action == null }, "no Edit YAML")
+    }
+
     @Test
     fun writeActionsStayDisabledAndNameTheMissingPermission() = runTest(dispatcher) {
         val access = DetailAccess { namespace, query ->
@@ -331,7 +357,7 @@ class DetailViewModelTest {
     fun aPermissionGrantedByNameHoldsForThatObjectOnly() = runTest(dispatcher) {
         harness.session.access.rules["shop"] = AccessRules(
             listOf(
-                ResourceRule(setOf("get", "patch", "delete"), setOf("apps"), setOf("deployments"), resourceNames = setOf("api")),
+                ResourceRule(setOf("get", "patch", "update", "delete"), setOf("apps"), setOf("deployments"), resourceNames = setOf("api")),
                 ResourceRule(setOf("get"), setOf(""), setOf("pods/log"), resourceNames = setOf(pod.name)),
             ),
         )
@@ -361,10 +387,12 @@ class DetailViewModelTest {
             }
         }
         val asAda = "--as=ada@example.com --as-group=platform"
-        // Scale, then restart, pause, resume, undo, labels, annotations and the YAML edit, which all patch; delete last.
+        // Scale, then restart, pause, resume, undo, labels and annotations, which all patch; the YAML edit, which
+        // updates; delete last.
         val patch = "kubectl auth can-i patch deployments.apps/api -n shop $asAda"
         assertEquals(
-            listOf("kubectl auth can-i patch deployments.apps/api --subresource=scale -n shop $asAda") + List(7) { patch } +
+            listOf("kubectl auth can-i patch deployments.apps/api --subresource=scale -n shop $asAda") + List(6) { patch } +
+                "kubectl auth can-i update deployments.apps/api -n shop $asAda" +
                 "kubectl auth can-i delete deployments.apps/api -n shop $asAda" +
                 "kubectl auth can-i get pods --subresource=log -n shop $asAda",
             commands(deployment),
@@ -476,8 +504,10 @@ class DetailViewModelTest {
         assertEquals(WriteActionModel(StandardAction.SCALE), writes.getValue(StandardAction.SCALE))
         val patch = MissingPermission(AccessQuery("patch", "apps", "deployments", name = "api"), "shop", scaler)
         assertEquals(patch, writes.getValue(StandardAction.RESTART).missing)
-        assertEquals(patch, writes.getValue(null).missing, "the same permission: the screen names it once")
         assertEquals("kubectl auth can-i patch deployments.apps/api -n shop $asScaler", patch.kubectl())
+        // Edit YAML saves with an update, which the role does not grant (M4-1).
+        val update = MissingPermission(AccessQuery("update", "apps", "deployments", name = "api"), "shop", scaler)
+        assertEquals(update, writes.getValue(null).missing)
         assertEquals(AccessQuery("delete", "apps", "deployments", name = "api"), writes.getValue(StandardAction.DELETE).missing?.query)
     }
 

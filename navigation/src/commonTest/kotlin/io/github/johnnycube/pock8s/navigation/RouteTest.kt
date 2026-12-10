@@ -55,6 +55,7 @@ class RouteTest {
         Route.Terminal(lab, ObjectRef(GroupKind.POD, "shop", "api-1"), "api"),
         Route.PortForward(lab, ObjectRef(GroupKind.POD, "shop", "api-1")),
         Route.PortForward(lab, ObjectRef(GroupKind.SERVICE, "shop", "api")),
+        Route.Edit(lab, ObjectRef(GroupKind.DEPLOYMENT, "shop", "api")),
         Route.ClusterSettings(lab),
         Route.ServerTrust(lab),
         Route.ClusterLogin(lab),
@@ -124,10 +125,19 @@ class RouteTest {
         assertEquals(setOf("type", "cluster", "ref"), saved.keys)
     }
 
+    /** An edit route names the object and nothing else: the draft is never in saved state. */
+    @Test
+    fun anEditRouteSavesTheObjectOnly() {
+        val route = Route.Edit(lab, ObjectRef(GroupKind.SECRET, "shop", "db"))
+        val saved = json.parseToJsonElement(json.encodeToString(Route.serializer(), route)).jsonObject
+        assertEquals(setOf("type", "cluster", "ref"), saved.keys)
+        assertEquals(route, json.decodeFromString(Route.serializer(), json.encodeToString(Route.serializer(), route)))
+    }
+
     @Test
     fun clusterRoutesCarryTheirCluster() {
         everyRoute.filterIsInstance<ClusterRoute>().forEach { assertEquals(lab, it.cluster) }
-        assertEquals(18, everyRoute.filterIsInstance<ClusterRoute>().size)
+        assertEquals(19, everyRoute.filterIsInstance<ClusterRoute>().size)
     }
 
     @Test
