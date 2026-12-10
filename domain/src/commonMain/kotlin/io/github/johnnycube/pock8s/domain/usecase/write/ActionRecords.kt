@@ -142,6 +142,7 @@ internal class ActionRecord(
             is KubeFailure.Conflict -> when (failure.reason) {
                 ConflictReason.Stale -> "CONFLICT_STALE"
                 is ConflictReason.FieldManagers -> "CONFLICT_FIELD_MANAGERS"
+                ConflictReason.Unlisted -> "CONFLICT_UNLISTED"
             }
             is KubeFailure.Forbidden -> "FORBIDDEN"
             is KubeFailure.NotFound -> "NOT_FOUND"

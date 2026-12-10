@@ -2,6 +2,7 @@ package io.github.johnnycube.pock8s.data.kube
 
 import io.github.johnnycube.pock8s.data.kube.writes.KubeWriteChannel
 import io.github.johnnycube.pock8s.data.kube.writes.KubeWriteChannels
+import io.github.johnnycube.pock8s.domain.edit.MaskFingerprints
 import io.github.johnnycube.pock8s.domain.guard.ActionGuard
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.kubekmp.testing.FakeKubeClient
@@ -20,7 +21,8 @@ internal fun writeChannel(
     guard: ActionGuard,
     discovery: DiscoveryPort = FakeDiscoveryPort(),
     auth: AuthContext = AuthContext.None,
-): KubeWriteChannel = KubeWriteChannels.forTests(guard).forCluster(cluster, KubeWriteConnection(holder, auth), discovery)
+    fingerprints: MaskFingerprints = KubeFixtures.editMasking().fingerprints,
+): KubeWriteChannel = KubeWriteChannels.forTests(guard).forCluster(cluster, KubeWriteConnection(holder, auth), discovery, fingerprints)
 
 /** A fake client of [cluster]'s server, as the gateway would open one for it: its writes report that server. */
 internal fun serving(cluster: ClusterConfig): FakeKubeClient = FakeKubeClient().apply { server = cluster.endpoint.server.url }

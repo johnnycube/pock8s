@@ -3,6 +3,7 @@ package io.github.johnnycube.pock8s.data.kube.writes
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
+import io.github.johnnycube.pock8s.domain.edit.MaskFingerprints
 import io.github.johnnycube.pock8s.domain.guard.ActionGuard
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.port.DiscoveryPort
@@ -30,9 +31,17 @@ import io.github.johnnycube.pock8s.domain.port.WritePort
 @SingleIn(AppScope::class)
 @Inject
 class KubeWriteChannels private constructor(private val guard: ActionGuard) {
-    /** The ports of one session of [cluster], over its [connection]; [discovery] resolves the kinds a write names. */
-    fun forCluster(cluster: ClusterId, connection: WriteConnection, discovery: DiscoveryPort): KubeWriteChannel =
-        KubeWriteChannel(cluster, guard, connection, discovery)
+    /**
+     * The ports of one session of [cluster], over its [connection]; [discovery] resolves the kinds a write names.
+     * [fingerprints] is the process's key the session's edit port masks with: the answers of an update or an apply are
+     * masked with it too, so the diff of an edit can compare the masked values the two report (M4-1 design 3.5).
+     */
+    fun forCluster(
+        cluster: ClusterId,
+        connection: WriteConnection,
+        discovery: DiscoveryPort,
+        fingerprints: MaskFingerprints,
+    ): KubeWriteChannel = KubeWriteChannel(cluster, guard, connection, discovery, fingerprints)
 
     /** Whether this channel sends only the tickets [guard] issued; for the app's graph test. */
     fun sendsOnlyTicketsOf(guard: ActionGuard): Boolean = this.guard === guard
@@ -51,8 +60,14 @@ class KubeWriteChannels private constructor(private val guard: ActionGuard) {
 }
 
 /** The write, exec and port-forward ports of one session. */
-class KubeWriteChannel internal constructor(cluster: ClusterId, guard: ActionGuard, connection: WriteConnection, discovery: DiscoveryPort) {
-    val writes: WritePort = KubeWritePort(cluster, connection, discovery, guard)
+class KubeWriteChannel internal constructor(
+    cluster: ClusterId,
+    guard: ActionGuard,
+    connection: WriteConnection,
+    discovery: DiscoveryPort,
+    fingerprints: MaskFingerprints,
+) {
+    val writes: WritePort = KubeWritePort(cluster, connection, discovery, guard, fingerprints)
     val exec: ExecPort = KubeExecPort(cluster, connection, guard)
     val portForward: PortForwardPort = portForwardPort(cluster, connection, guard)
 }

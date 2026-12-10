@@ -80,7 +80,7 @@ class KubeGateway internal constructor(
     /** Whether every session's write, exec and port-forward ports send only tickets of [guard]; for the app's graph test. */
     fun sendsOnlyTicketsOf(guard: ActionGuard): Boolean = channels.sendsOnlyTicketsOf(guard)
 
-    /** Whether every session's edit port masks with [fingerprints]; for the app's graph test. */
+    /** Whether every session's edit port, and its write channel's answers, mask with [fingerprints]; for the app's graph test. */
     fun masksWith(fingerprints: MaskFingerprints): Boolean = masking.fingerprints === fingerprints
 
     /** Whether every session's write, exec and port-forward ports are [channels]'; for the app's graph test. */

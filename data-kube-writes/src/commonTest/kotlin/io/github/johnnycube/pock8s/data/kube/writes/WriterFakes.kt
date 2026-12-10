@@ -10,6 +10,7 @@ import io.github.johnnycube.kubekmp.client.KubeClient
 import io.github.johnnycube.kubekmp.client.KubeWriterProvider
 import io.github.johnnycube.kubekmp.client.Patch
 import io.github.johnnycube.kubekmp.client.PatchOptions
+import io.github.johnnycube.kubekmp.client.UpdateOptions
 import io.github.johnnycube.kubekmp.client.writer
 import io.github.johnnycube.kubekmp.core.CollectionRef
 import io.github.johnnycube.kubekmp.core.InternalKubeKmpApi
@@ -24,15 +25,18 @@ import io.github.johnnycube.kubekmp.writes.KubeWriter
 import io.github.johnnycube.kubekmp.writes.OutgoingWrite
 import io.github.johnnycube.kubekmp.writes.SendCheck
 import io.github.johnnycube.kubekmp.writes.WriteKind
+import io.github.johnnycube.pock8s.domain.edit.MaskFingerprints
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.KubeFailureException
+import io.github.johnnycube.pock8s.domain.port.SecureRandomBytes
+import io.github.johnnycube.pock8s.domain.testing.FakeSha256
 import kotlinx.coroutines.flow.MutableStateFlow
 
 /**
  * kube-kmp's fake client as the channel's tests need it: [alter] changes what the check is shown of each attempt, one
  * field at a time, as a library or adapter bug would change what leaves (design 8.2); [beforeGet] runs inside every read
- * before the fake answers, [beforeSend] inside a create, patch, delete or exec before the fake's writer has it (where
- * kube-kmp's fence refuses), [afterSend] after a create, patch or delete went out and before its answer reaches the
+ * before the fake answers, [beforeSend] inside a create, update, patch, delete or exec before the fake's writer has it (where
+ * kube-kmp's fence refuses), [afterSend] after a create, update, patch or delete went out and before its answer reaches the
  * adapter, and [afterUpgrade] after an exec's upgrade was allowed and before the server's answer reaches the adapter.
  * The writes themselves are the fake's, which records only the attempts the check allowed.
  */
@@ -63,6 +67,11 @@ internal class HookedClient(val fake: FakeKubeClient = FakeKubeClient()) : KubeC
         override suspend fun create(target: CollectionRef, obj: KubeObject, options: CreateOptions): KubeObject {
             beforeSend()
             return delegate.create(target, obj, options).also { afterSend() }
+        }
+
+        override suspend fun update(target: ObjectRef, obj: KubeObject, options: UpdateOptions): KubeObject {
+            beforeSend()
+            return delegate.update(target, obj, options).also { afterSend() }
         }
 
         override suspend fun patch(target: ObjectRef, patch: Patch, options: PatchOptions): KubeObject {
@@ -125,3 +134,6 @@ internal fun closedDuringTheCall(connection: FakeConnection): Nothing {
     connection.closed.value = true
     throw KubeClientClosedException(maybeSent = true)
 }
+
+/** The process's fingerprint key as the tests have it: a fixed key over a hash that is not SHA-256 but tells values apart. */
+internal fun testFingerprints(): MaskFingerprints = MaskFingerprints(FakeSha256, SecureRandomBytes { count -> ByteArray(count) { 7 } })

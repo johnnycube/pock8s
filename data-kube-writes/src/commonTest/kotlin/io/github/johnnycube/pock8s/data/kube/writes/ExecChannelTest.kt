@@ -60,7 +60,7 @@ class ExecChannelTest {
         val window = authority.window
         val connection = FakeConnection(client)
         val port = KubeWriteChannels.forTests(authority.guard)
-            .forCluster(lab.id, connection, FakeDiscoveryPort(DiscoveryState.Ready(KubeWriteChannelsTest.CATALOG)))
+            .forCluster(lab.id, connection, FakeDiscoveryPort(DiscoveryState.Ready(KubeWriteChannelsTest.CATALOG)), testFingerprints())
             .exec
         val sessions = FakeClusterSessions(time).apply { session(lab.id).exec.delegate = port }
         val log = FakeActionLogStore()

@@ -107,10 +107,13 @@ sealed interface KubeFailure {
     data class Conflict(val reason: ConflictReason) : KubeFailure
 
     /**
-     * The server refused the object as invalid (422), with [causes] per field when it named them. Text from the cluster:
-     * drawn as untrusted text, and never in the action log.
+     * The server refused the object as invalid (422, or a server-side apply that does not fit the kind's schema), with
+     * [causes] per field when it named them. Text from the cluster: drawn as untrusted text, and never in the action log.
+     * [toString] counts the causes and prints none of their text, which can quote what the request carried.
      */
-    data class Invalid(val causes: List<InvalidCause>) : KubeFailure
+    data class Invalid(val causes: List<InvalidCause>) : KubeFailure {
+        override fun toString(): String = "Invalid(${causes.size} causes)"
+    }
 
     /** Anything not covered above. [message] must not contain secrets. */
     data class Unexpected(val message: String) : KubeFailure
@@ -139,23 +142,37 @@ sealed interface ConflictReason {
 
     /** A server-side apply would change [fields] that other managers own. */
     data class FieldManagers(val fields: List<FieldManagerConflict>) : ConflictReason
+
+    /**
+     * A server-side apply without a `resourceVersion` was refused with 409, and the answer names no owner pock8s can
+     * read: nobody can say which fields `force` would take over, so it is not offered (M4-1 review L2). It is not
+     * [Stale] either: such an apply has no version to be stale against.
+     */
+    data object Unlisted : ConflictReason
 }
 
 /**
  * One field of a field-manager conflict, as the server names it: [field] in its own notation (`.spec.replicas`), the
  * [manager] that owns it, how it wrote it ([operation] `Apply` or `Update`, with its [apiVersion]) and through which
- * [subresource]. Text from the cluster.
+ * [subresource]. Text from the cluster. A null [field] or [manager] is one the server's cause did not name: an unknown
+ * owner, never an empty name.
  */
 data class FieldManagerConflict(
-    val field: String,
-    val manager: String,
+    val field: String?,
+    val manager: String?,
     val operation: String? = null,
     val subresource: String? = null,
     val apiVersion: String? = null,
 )
 
-/** One reason the server gave for refusing an object as invalid: the [field] when it named one, a [reason] and a [message]. */
-data class InvalidCause(val field: String?, val reason: String?, val message: String?)
+/**
+ * One reason the server gave for refusing an object as invalid: the [field] when it named one, a [reason] and a
+ * [message]. The message is the cluster's text and can quote what the request carried (an admission policy's
+ * `messageExpression` may name a Secret's value), so [toString] leaves it out.
+ */
+data class InvalidCause(val field: String?, val reason: String?, val message: String?) {
+    override fun toString(): String = "InvalidCause(field=$field, reason=$reason)"
+}
 
 /**
  * A [KubeFailure] travelling as an exception, for the few port calls whose contract is to throw (the access reviews)

@@ -6,7 +6,7 @@ public final class io/github/johnnycube/pock8s/data/kube/writes/KubeWriteChannel
 
 public final class io/github/johnnycube/pock8s/data/kube/writes/KubeWriteChannels {
 	public static final field Companion Lio/github/johnnycube/pock8s/data/kube/writes/KubeWriteChannels$Companion;
-	public final fun forCluster-cD5iasg (Ljava/lang/String;Lio/github/johnnycube/pock8s/data/kube/writes/WriteConnection;Lio/github/johnnycube/pock8s/domain/port/DiscoveryPort;)Lio/github/johnnycube/pock8s/data/kube/writes/KubeWriteChannel;
+	public final fun forCluster-MPcE6F8 (Ljava/lang/String;Lio/github/johnnycube/pock8s/data/kube/writes/WriteConnection;Lio/github/johnnycube/pock8s/domain/port/DiscoveryPort;Lio/github/johnnycube/pock8s/domain/edit/MaskFingerprints;)Lio/github/johnnycube/pock8s/data/kube/writes/KubeWriteChannel;
 	public final fun sendsOnlyTicketsOf (Lio/github/johnnycube/pock8s/domain/guard/ActionGuard;)Z
 }
 

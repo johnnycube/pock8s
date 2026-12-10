@@ -70,7 +70,7 @@ class PortForwardChannelTest {
             fake.put(GroupVersionResource("", "v1", "pods"), running())
         }
         val port = KubeWriteChannels.forTests(authority.guard)
-            .forCluster(cluster.id, FakeConnection(client), FakeDiscoveryPort(DiscoveryState.Ready(KubeWriteChannelsTest.CATALOG)))
+            .forCluster(cluster.id, FakeConnection(client), FakeDiscoveryPort(DiscoveryState.Ready(KubeWriteChannelsTest.CATALOG)), testFingerprints())
             .portForward
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         private val sessions = FakeClusterSessions(time)

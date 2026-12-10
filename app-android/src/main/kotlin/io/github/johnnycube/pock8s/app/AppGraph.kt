@@ -671,7 +671,7 @@ interface AppGraph {
             clientKeys = { ref -> vault.clientIdentity(ref).map { ClientKeyManager(it.id, it.keyManager()) } },
             // The graph's one write channel: the sessions' write, exec and port-forward ports, bound to the graph's guard.
             channels = channels,
-            // The graph's one fingerprint key, which the write channel will mask its answers with too (M4-1).
+            // The graph's one fingerprint key: every session's edit port and its write channel's answers mask with it (M4-1).
             masking = EditMasking(fingerprints, random),
             clock = clock,
             // Cached permissions age with the time that keeps counting in deep sleep.

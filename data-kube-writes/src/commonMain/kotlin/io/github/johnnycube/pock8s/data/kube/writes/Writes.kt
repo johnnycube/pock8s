@@ -2,8 +2,10 @@ package io.github.johnnycube.pock8s.data.kube.writes
 
 import io.github.johnnycube.kubekmp.client.CreateOptions
 import io.github.johnnycube.kubekmp.client.DeleteResult
+import io.github.johnnycube.kubekmp.client.FieldValidation
 import io.github.johnnycube.kubekmp.client.Patch
 import io.github.johnnycube.kubekmp.client.PatchOptions
+import io.github.johnnycube.kubekmp.client.UpdateOptions
 import io.github.johnnycube.kubekmp.client.WriteOptions
 import io.github.johnnycube.kubekmp.core.GroupVersionResource
 import io.github.johnnycube.kubekmp.core.KubeClientClosedException
@@ -13,8 +15,10 @@ import io.github.johnnycube.kubekmp.core.KubeObject
 import io.github.johnnycube.kubekmp.core.ResourceRef
 import io.github.johnnycube.kubekmp.core.TimeoutPhase
 import io.github.johnnycube.kubekmp.core.TransportFailure
+import io.github.johnnycube.kubekmp.core.collectWarnings
 import io.github.johnnycube.kubekmp.writes.KubeWriter
 import io.github.johnnycube.kubekmp.writes.WriteKind
+import io.github.johnnycube.pock8s.domain.edit.MaskFingerprints
 import io.github.johnnycube.pock8s.domain.guard.ActionGuard
 import io.github.johnnycube.pock8s.domain.guard.ActionRequest
 import io.github.johnnycube.pock8s.domain.guard.ActionVerb
@@ -53,10 +57,11 @@ import kotlinx.coroutines.withTimeoutOrNull
  * any wait (a read here, a `Retry-After`, a credential refresh) sends nothing.
  *
  * One object per ticket: a delete, a patch of the object or of its `scale` or `status` subresource, a create from a
- * JSON body whose kind and name must be the ones the guard confirmed, or a standard action, whose request
- * [StandardPatches] writes from the ticket's change. A run now and an undo read their source (the CronJob, the
- * ReplicaSet) first and send nothing when it is not the one the user confirmed. Bulk writes, server-side apply (M4-1),
- * drain, exec and port-forward are not sent here yet and answer [WriteResult.Unsupported] without a request.
+ * JSON body whose kind and name must be the ones the guard confirmed, an update or a server-side apply of an edited
+ * object ([editObject], M4-1), or a standard action, whose request [StandardPatches] writes from the ticket's change. A
+ * run now and an undo read their source (the CronJob, the ReplicaSet) first and send nothing when it is not the one the
+ * user confirmed. Bulk writes, drain, exec and port-forward are not sent here and answer [WriteResult.Unsupported]
+ * without a request.
  */
 internal class KubeWritePort(
     private val cluster: ClusterId,
@@ -64,6 +69,8 @@ internal class KubeWritePort(
     private val discovery: DiscoveryPort,
     /** The app's one write authority, from its graph: a ticket another guard issued sends nothing here. */
     private val guard: ActionGuard,
+    /** The process's key the answers of an update or an apply are masked with, the session's edit port's own. */
+    private val fingerprints: MaskFingerprints,
 ) : WritePort {
     override suspend fun send(ticket: WriteTicket): WriteResult {
         if (!ticket.issuedBy(guard)) return WriteResult.TicketRefused
@@ -73,6 +80,8 @@ internal class KubeWritePort(
         val supported = when {
             request.verb == ActionVerb.DELETE -> request.names.size == 1
             request.verb == ActionVerb.CREATE -> request.names.size <= 1 && request.body != null
+            // Checked in full once discovery named the kind, and refused as a ticket that is not what was confirmed.
+            request.verb in EDIT_VERBS -> true
             request.verb in NOT_SENT_HERE -> false
             // The guard accepted the change only in the shape of its row; the adapter writes the request from it.
             StandardActions.isReviewed(request.verb) -> request.names.size == 1 && request.change != null && request.body == null
@@ -88,6 +97,7 @@ internal class KubeWritePort(
         return when {
             request.verb == ActionVerb.DELETE -> deleteObject(ticket, type, request)
             request.verb == ActionVerb.CREATE -> createObject(ticket, type, request)
+            request.verb in EDIT_VERBS -> editObject(ticket, type, request)
             change is StandardChange.RunJob -> runNow(ticket, type, request, change)
             change is StandardChange.UndoTo -> undo(ticket, type, request, change)
             change is StandardChange.Restart && request.target == GroupKind.DEPLOYMENT -> restartDeployment(ticket, type, request, change)
@@ -276,6 +286,62 @@ internal class KubeWritePort(
     }
 
     /**
+     * An update (`PUT` carrying the `resourceVersion` and uid the edit was opened at) or a server-side
+     * apply of one object (M4-1 design 3.9), sent as exactly the request's body: the bytes the dry run sent, the permit
+     * binds and the user's diff was computed from. Nothing renders the object again. [EditBodies] first checks that the
+     * body is its own canonical text, holds no token of a masked value and names the confirmed object, else nothing is
+     * built ([WriteResult.TicketRefused]); [TicketCheck] then compares every attempt with these bytes, the method and the
+     * whole query: `dryRun=All` exactly for a dry-run ticket, the field manager `pock8s`, strict field validation,
+     * and `force=true` exactly when the request, which the permit binds, asks for it on an apply.
+     *
+     * The answer, a dry run's too, reaches the domain masked ([EditAnswers]) with the server's warnings (G1). A conflict,
+     * a 422 and an apply's schema error become the domain's conflict and invalid failures ([EditAnswers.failure]);
+     * anything else is told as for every write. For a Secret, every text the server sends back is scrubbed of the values
+     * it carried first ([SecretValues]).
+     */
+    private suspend fun editObject(ticket: WriteTicket, type: ResourceType, request: ActionRequest): WriteResult {
+        val (obj, refusal) = EditBodies.check(request, type)
+        if (obj == null || refusal != null) return WriteResult.TicketRefused
+        val body = checkNotNull(request.body)
+        val name = request.names.single()
+        val target = resourceRef(type).obj(name, request.namespace)
+        val options = WriteOptions(dryRun = ticket.dryRun, fieldManager = FIELD_MANAGER, fieldValidation = FieldValidation.STRICT)
+        val query = writeQuery(ticket) + ("fieldValidation" to FieldValidation.STRICT.value)
+        return if (request.verb == ActionVerb.UPDATE) {
+            val expected = expected(WriteKind.UPDATE, type, request.namespace, name, query = query, body = ExpectedBody.Exactly(JSON, body))
+            write(ticket, subject("update", type, request, name), expected) { writer ->
+                answered(request, obj) { writer.update(target, obj, UpdateOptions(options)) }
+            }
+        } else {
+            val forced = if (request.force) listOf("force" to "true") else emptyList()
+            val expected = expected(
+                WriteKind.PATCH, type, request.namespace, name, query = query + forced, body = ExpectedBody.Exactly(APPLY_PATCH, body),
+            )
+            write(ticket, subject("patch", type, request, name), expected) { writer ->
+                answered(request, obj) { writer.patch(target, Patch.Apply(body, FIELD_MANAGER, request.force), PatchOptions(options)) }
+            }
+        }
+    }
+
+    /**
+     * The answer of an update or an apply, masked, with the warnings of every attempt; the server's refusals of an edit in
+     * the domain's words, every other failure left to [write].
+     */
+    private suspend fun answered(request: ActionRequest, sent: KubeObject, call: suspend () -> KubeObject): WriteResult {
+        // A Secret's values never reach the domain in the server's words either (review M1), whatever answer it was.
+        val values = SecretValues.of(sent.raw, request.target)
+        return try {
+            val collected = collectWarnings { call() }
+            val answer = EditAnswers.of(request.target, collected.value, collected.warnings, collected.truncated, fingerprints, values)
+            WriteResult.Accepted(answer = answer)
+        } catch (refused: KubeException.Api) {
+            val scrubbed = values.scrubbed(refused)
+            EditAnswers.failure(scrubbed, request.verb, versioned = sent.resourceVersion != null)?.let { WriteResult.Failed(it) }
+                ?: throw scrubbed
+        }
+    }
+
+    /**
      * Sends the one request that changes the cluster; every write of this adapter goes through here, on the client's
      * writer with a [TicketCheck] for [expected] ([writerFor]). The ticket is asked first, without taking it again: the
      * reads before (discovery, the CronJob of a run now, the ReplicaSet of an undo, the object of a delete) can take
@@ -406,17 +472,18 @@ internal class KubeWritePort(
         /** The content type of an object or delete options kube-kmp sends as JSON. */
         const val JSON = "application/json"
 
+        /** The content type of a server-side apply, whose body is the configuration's JSON (JSON is YAML). */
+        const val APPLY_PATCH = "application/apply-patch+yaml"
+
+        /** The verbs that write one whole object from the request's body (M4-1). */
+        val EDIT_VERBS = setOf(ActionVerb.UPDATE, ActionVerb.APPLY)
+
         fun resourceRef(type: ResourceType): ResourceRef =
             ResourceRef(GroupVersionResource(type.group, type.gvk.version, type.plural), type.namespaced)
         val PATCHABLE_SUBRESOURCES = setOf("scale", "status")
 
-        /**
-         * Sessions or bulk work, not one request; a reconcile has no row in the reviewed table and never gets here. An
-         * update and an apply are sent here once their checks are built (M4-1 step A3).
-         */
-        val NOT_SENT_HERE = setOf(
-            ActionVerb.APPLY, ActionVerb.UPDATE, ActionVerb.DRAIN, ActionVerb.EXEC, ActionVerb.PORT_FORWARD, ActionVerb.RECONCILE,
-        )
+        /** Sessions or bulk work, not one request; a reconcile has no row in the reviewed table and never gets here. */
+        val NOT_SENT_HERE = setOf(ActionVerb.DRAIN, ActionVerb.EXEC, ActionVerb.PORT_FORWARD, ActionVerb.RECONCILE)
 
         /** A slow discovery ends as a named failure, well before the gate's own bound on a send. */
         val DISCOVERY_WAIT = 30.seconds

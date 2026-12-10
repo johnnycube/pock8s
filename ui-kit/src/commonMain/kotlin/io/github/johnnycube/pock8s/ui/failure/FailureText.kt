@@ -11,6 +11,7 @@ import io.github.johnnycube.pock8s.ui.resources.failure_ca_changed
 import io.github.johnnycube.pock8s.ui.resources.failure_changed
 import io.github.johnnycube.pock8s.ui.resources.failure_conflict_managers
 import io.github.johnnycube.pock8s.ui.resources.failure_conflict_stale
+import io.github.johnnycube.pock8s.ui.resources.failure_conflict_unlisted
 import io.github.johnnycube.pock8s.ui.resources.failure_consent
 import io.github.johnnycube.pock8s.ui.resources.failure_credential_unsupported
 import io.github.johnnycube.pock8s.ui.resources.failure_forbidden
@@ -61,6 +62,7 @@ fun failureText(failure: KubeFailure): String = when (failure) {
     is KubeFailure.Conflict -> when (failure.reason) {
         ConflictReason.Stale -> stringResource(Res.string.failure_conflict_stale)
         is ConflictReason.FieldManagers -> stringResource(Res.string.failure_conflict_managers)
+        ConflictReason.Unlisted -> stringResource(Res.string.failure_conflict_unlisted)
     }
     is KubeFailure.Invalid -> stringResource(Res.string.failure_invalid)
     is KubeFailure.AmbiguousKind, is KubeFailure.PolicyViolation, is KubeFailure.InvalidName, is KubeFailure.InvalidKubeconfig,

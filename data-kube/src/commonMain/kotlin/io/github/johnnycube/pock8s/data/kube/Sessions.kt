@@ -143,7 +143,10 @@ internal class KubeClusterSession(
     timeSource: TimeSource.WithComparableMarks = TimeSource.Monotonic,
     /** Where OpenAPI documents are parsed and edits read and written, off the thread that asked. */
     parsing: CoroutineContext = Dispatchers.Default,
-    /** The process's fingerprint key and nonce source for the edit port. */
+    /**
+     * The process's fingerprint key and nonce source for the edit port; the write channel masks the answers of an update
+     * or an apply with the same key.
+     */
     masking: EditMasking,
 ) : ManagedClusterSession {
     override val discovery: DiscoveryPort = KubeDiscoveryPort(holder, cache, clusterId, auth, scope)
@@ -156,7 +159,7 @@ internal class KubeClusterSession(
     override val logs: LogPort = KubeLogPort(holder, auth)
     override val summary: SummaryPort = KubeSummaryPort(holder, auth)
     override val edits: EditPort = KubeEditPort(holder, discovery, schemas, masking, auth, parsing)
-    private val channel: KubeWriteChannel = channels.forCluster(clusterId, KubeWriteConnection(holder, auth), discovery)
+    private val channel: KubeWriteChannel = channels.forCluster(clusterId, KubeWriteConnection(holder, auth), discovery, masking.fingerprints)
     override val writes: WritePort = channel.writes
     override val exec: ExecPort = channel.exec
     override val portForward: PortForwardPort = channel.portForward
