@@ -1,0 +1,9 @@
+// Control 1 (M4-7): the twin of the feature's corpus 1. ui-kit's build file opts in, so every kind compiles here.
+package io.github.johnnycube.pock8s.ui.canary
+
+import io.github.johnnycube.pock8s.domain.guard.Confirmation
+
+fun held() = Confirmation.Sheet(held = true)
+fun typed() = Confirmation.Typed("api")
+fun diff() = Confirmation.DiffAccepted()
+fun implicit() = Confirmation.Implicit()

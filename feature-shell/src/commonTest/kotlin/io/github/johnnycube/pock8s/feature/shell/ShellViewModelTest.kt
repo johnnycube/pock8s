@@ -78,7 +78,7 @@ class ShellViewModelTest {
         val authority = TestWriteAuthority(harness.time, sha256 = FakeSha256, clusters = harness.repository)
         val gate = authority.writeGate(harness.repository, harness.sessions, FakeActionLogStore(), TestTime(), SequentialIds())
         val target = PortForwardTarget(ObjectRef(GroupKind.POD, "default", "api-1"), 8080)
-        val active = assertIs<PortForwardStart.Active>(StartPortForward(gate, harness.forwards)(lab, target, Confirmation.Implicit).last())
+        val active = assertIs<PortForwardStart.Active>(StartPortForward(gate, harness.forwards)(lab, target, Confirmation.Implicit()).last())
         assertEquals(1, viewModel.state.value.bar.activityCount)
         StopPortForward(harness.forwards)(active.id)
         assertEquals(0, viewModel.state.value.bar.activityCount)

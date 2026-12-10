@@ -34,7 +34,7 @@ class ForwardRig(forwards: PortForwards) {
 
     /** Forwards [pod] port 8080 and returns how the start ended. */
     fun start(pod: ObjectRef = ObjectRef(GroupKind.POD, "shop", "api-1")): PortForwardStart = runBlocking {
-        start(lab, PortForwardTarget(pod, 8080), Confirmation.Implicit).last()
+        start(lab, PortForwardTarget(pod, 8080), Confirmation.Implicit()).last()
     }
 
     /** Forwards [pod] port 8080 and returns the forward's id once it listens. */

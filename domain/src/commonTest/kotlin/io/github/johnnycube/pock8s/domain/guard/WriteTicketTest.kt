@@ -27,7 +27,7 @@ class WriteTicketTest {
     private val exec = execRequest()
 
     private suspend fun ticket(request: ActionRequest = scale): WriteTicket {
-        val permit = assertIs<ConfirmOutcome.Permitted>(guard.confirm(request, labCluster, Confirmation.Implicit)).permit
+        val permit = assertIs<ConfirmOutcome.Permitted>(guard.confirm(request, labCluster, Confirmation.Implicit())).permit
         return assertIs<Redemption.Granted>(guard.redeem(permit, request, labCluster)).ticket
     }
 
@@ -48,7 +48,7 @@ class WriteTicketTest {
     fun aTicketOfASecondAuthorityIsRefused() = runTest {
         val second = TestWriteAuthority(time, sha256 = fakeSha256)
         val theirs = run {
-            val permit = assertIs<ConfirmOutcome.Permitted>(second.guard.confirm(scale, labCluster, Confirmation.Implicit)).permit
+            val permit = assertIs<ConfirmOutcome.Permitted>(second.guard.confirm(scale, labCluster, Confirmation.Implicit())).permit
             assertIs<Redemption.Granted>(second.guard.redeem(permit, scale, labCluster)).ticket
         }
         assertNull(theirs.sentBy(guard))
@@ -134,7 +134,7 @@ class WriteTicketTest {
     fun readsHaveNoTicket() = runTest {
         val logs = ActionRequest(ActionVerb.LOGS, GroupKind.POD, "shop", listOf("api-1"))
         assertNull(guard.dryRunTicket(logs, labCluster))
-        assertIs<ConfirmOutcome.Rejected>(guard.confirm(logs, labCluster, Confirmation.Implicit))
+        assertIs<ConfirmOutcome.Rejected>(guard.confirm(logs, labCluster, Confirmation.Implicit()))
     }
 
     @Test
@@ -147,7 +147,7 @@ class WriteTicketTest {
         assertEquals(GuardDecision.Proceed(RiskTier.T0_READ, Friction.None), guard.decide(exec, relaxed))
         assertEquals(GuardDecision.Proceed(RiskTier.T0_READ, Friction.None), guard.decide(exec.revised(verb = ActionVerb.PORT_FORWARD), relaxed))
         // Still a ticket, without window and friction: the exec port takes nothing else.
-        val permit = assertIs<ConfirmOutcome.Permitted>(guard.confirm(exec, relaxed, Confirmation.Implicit)).permit
+        val permit = assertIs<ConfirmOutcome.Permitted>(guard.confirm(exec, relaxed, Confirmation.Implicit())).permit
         val ticket = assertIs<Redemption.Granted>(guard.redeem(permit, exec, relaxed)).ticket
         assertEquals(exec, ticket.sentBy(guard))
         // The override changes exec only; a scale on the same cluster still needs the window.
@@ -164,12 +164,12 @@ class WriteTicketTest {
         assertEquals(true, relaxed.execIsAWrite)
         assertEquals(GuardDecision.RequiresWriteWindow, guard.decide(exec, relaxed))
         assertEquals(GuardDecision.RequiresWriteWindow, guard.decide(exec.revised(verb = ActionVerb.PORT_FORWARD), relaxed))
-        assertIs<ConfirmOutcome.RequiresWriteWindow>(guard.confirm(exec, relaxed, Confirmation.Implicit))
+        assertIs<ConfirmOutcome.RequiresWriteWindow>(guard.confirm(exec, relaxed, Confirmation.Implicit()))
 
         window.openNow(relaxed.id)
         val typed = Friction.TypedConfirmation(Friction.TypedConfirmation.Expected.CONTAINER_NAME, "api", true)
         assertEquals(GuardDecision.Proceed(RiskTier.T3_DESTRUCTIVE_WIDE, typed), guard.decide(exec, relaxed))
-        assertIs<ConfirmOutcome.Rejected>(guard.confirm(exec, relaxed, Confirmation.Implicit))
+        assertIs<ConfirmOutcome.Rejected>(guard.confirm(exec, relaxed, Confirmation.Implicit()))
         assertIs<ConfirmOutcome.Rejected>(guard.confirm(exec, relaxed, Confirmation.Typed("api-1")))
         val permit = assertIs<ConfirmOutcome.Permitted>(guard.confirm(exec, relaxed, Confirmation.Typed("api"))).permit
         val ticket = assertIs<Redemption.Granted>(guard.redeem(permit, exec, relaxed)).ticket
@@ -246,18 +246,18 @@ class WriteTicketTest {
     /** Editing the server or its TLS server name between confirming and sending needs a new confirmation. */
     @Test
     fun aServerEditedAfterTheConfirmationSendsNothing() = runTest {
-        val permit = assertIs<ConfirmOutcome.Permitted>(guard.confirm(scale, labCluster, Confirmation.Implicit)).permit
+        val permit = assertIs<ConfirmOutcome.Permitted>(guard.confirm(scale, labCluster, Confirmation.Implicit())).permit
         val stored = checkNotNull(authority.clusters.find(labCluster.id))
         authority.clusters.save(stored.copy(endpoint = Fixtures.endpoint("https://other.example.com:6443")))
         assertEquals(Redemption.Refused(Redemption.Reason.RISK_CHANGED), guard.redeem(permit, scale, labCluster.id))
 
-        val second = assertIs<ConfirmOutcome.Permitted>(guard.confirm(scale, labCluster, Confirmation.Implicit)).permit
+        val second = assertIs<ConfirmOutcome.Permitted>(guard.confirm(scale, labCluster, Confirmation.Implicit())).permit
         val again = checkNotNull(authority.clusters.find(labCluster.id))
         authority.clusters.save(again.copy(endpoint = again.endpoint.copy(tls = TlsMode.Verified(TrustRoots.System, serverName = "api.internal"))))
         assertEquals(Redemption.Refused(Redemption.Reason.RISK_CHANGED), guard.redeem(second, scale, labCluster.id))
 
         // Another CA for the same URL is another server too (A2 review L8).
-        val third = assertIs<ConfirmOutcome.Permitted>(guard.confirm(scale, labCluster, Confirmation.Implicit)).permit
+        val third = assertIs<ConfirmOutcome.Permitted>(guard.confirm(scale, labCluster, Confirmation.Implicit())).permit
         val withCa = checkNotNull(authority.clusters.find(labCluster.id))
         authority.clusters.save(withCa.copy(endpoint = withCa.endpoint.copy(tls = TlsMode.Verified(TrustRoots.CustomCa("CA")))))
         assertEquals(Redemption.Refused(Redemption.Reason.RISK_CHANGED), guard.redeem(third, scale, labCluster.id))

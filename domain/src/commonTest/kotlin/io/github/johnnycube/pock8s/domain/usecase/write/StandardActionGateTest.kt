@@ -79,7 +79,7 @@ class StandardActionGateTest {
         rig.port.result = { WriteResult.Unknown(UnknownReason.CONNECTION_LOST) }
         assertEquals(
             WriteProgress.Finished(WriteResult.Unknown(UnknownReason.CONNECTION_LOST)),
-            rig.gate(lab.id, cordon, Confirmation.Implicit).last(),
+            rig.gate(lab.id, cordon, Confirmation.Implicit()).last(),
         )
         assertEquals(listOf(cordon), rig.port.sent)
         assertEquals(listOf(ActionOutcome.STARTED, ActionOutcome.UNKNOWN), rig.log.entries.map { it.outcome })
@@ -131,7 +131,7 @@ class StandardActionGateTest {
             patchType = PatchType.MERGE, body = """{"metadata":{"annotations":{"reconcile.fluxcd.io/requestedAt":"now"}}}""",
         )
         assertIs<WritePlan.Refused>(rig.plan(lab.id, reconcile))
-        for (confirmation in listOf(Confirmation.Implicit, Confirmation.Sheet(held = true), Confirmation.Typed("apps"))) {
+        for (confirmation in listOf(Confirmation.Implicit(), Confirmation.Sheet(held = true), Confirmation.Typed("apps"))) {
             assertIs<WriteProgress.Rejected>(rig.gate(lab.id, reconcile, confirmation).last())
         }
         assertTrue(rig.port.tickets.isEmpty() && rig.log.entries.isEmpty())

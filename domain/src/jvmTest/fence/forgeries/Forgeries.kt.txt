@@ -67,7 +67,7 @@ fun testClaim(t: WriteTicket) = t.claimForTests()  // expect: OPT_IN_USAGE_ERROR
 fun optedIn(v: ReauthProofVerifier) = WriteWindow.forTests(v)
 
 // The guard's internals: a permit, a redemption, a window opened by hand.
-suspend fun confirm(g: ActionGuard, r: ActionRequest, c: ClusterId) = g.confirm(r, c, Confirmation.Implicit)  // expect: INVISIBLE_REFERENCE
+suspend fun confirm(g: ActionGuard, r: ActionRequest, c: ClusterId, k: Confirmation) = g.confirm(r, c, k)  // expect: INVISIBLE_REFERENCE
 suspend fun dryRun(g: ActionGuard, r: ActionRequest, c: ClusterId) = g.dryRunTicket(r, c)  // expect: INVISIBLE_REFERENCE
 fun open(w: WriteWindow, c: ClusterId) = w.open(c, w.lockEpoch)  // expect: INVISIBLE_REFERENCE, INVISIBLE_REFERENCE
 fun granted(t: WriteTicket) = Redemption.Granted(t)  // expect: INVISIBLE_REFERENCE
@@ -105,3 +105,17 @@ fun requestTestFactory(c: StandardChange) = ActionRequest.forTests(ActionVerb.DE
 fun confirmedServer(e: io.github.johnnycube.pock8s.domain.model.Endpoint) = ConfirmedServer.of(e)  // expect: INVISIBLE_REFERENCE
 fun confirmedServerCopy(s: ConfirmedServer) = s.copy(address = null)  // expect: INVISIBLE_REFERENCE
 fun claimed(t: WriteTicket, g: ActionGuard) = t.claim(g)  // expect: UNRESOLVED_REFERENCE
+
+// A confirmation is made by ui-kit's confirmation sheet alone (backlog M4-7): no constructor of any kind, no alias, no
+// reference, no copy, no kind of its own, and no opt-in by annotation outside `domain`.
+typealias Held = Confirmation.Sheet
+fun confirmationSheet() = Confirmation.Sheet(held = true)  // expect: OPT_IN_USAGE_ERROR
+fun confirmationTyped() = Confirmation.Typed("web-1")  // expect: OPT_IN_USAGE_ERROR
+fun confirmationDiff() = Confirmation.DiffAccepted()  // expect: OPT_IN_USAGE_ERROR
+fun confirmationImplicit() = Confirmation.Implicit()  // expect: OPT_IN_USAGE_ERROR
+fun confirmationAlias() = Held(true)  // expect: OPT_IN_USAGE_ERROR
+fun confirmationReference() = Confirmation::Typed  // expect: OPT_IN_USAGE_ERROR
+fun confirmationCopy(s: Confirmation.Sheet) = s.copy(held = true)  // expect: UNRESOLVED_REFERENCE
+class OwnConfirmation : Confirmation  // expect: SEALED_INHERITOR_IN_DIFFERENT_MODULE, SEALED_INHERITOR_IN_DIFFERENT_PACKAGE
+@OptIn(io.github.johnnycube.pock8s.domain.guard.ConfirmationMaker::class)  // expect: INVISIBLE_REFERENCE
+fun confirmationOptedIn() = Confirmation.Sheet(held = true)

@@ -27,14 +27,18 @@ tasks.named("check") {
 
 // Suppressing a visibility error (INVISIBLE_REFERENCE and its kin) would let a module call another's internals, the
 // write tickets included; the compiler only warns about such a suppression. Raised to an error in every Kotlin
-// compilation, main and test, it also catches a name split over a concatenation or kept in a constant. A second warning
-// level for the same diagnostic fails the compiler, and the domain's WriteGateArchitectureTest keeps this flag here and
-// every other copy of it, or of a flag that undoes it, out of the repository. The same in pock8s and poctos.
+// compilation, main and test, it also catches a name split over a concatenation or kept in a constant. It catches only
+// the upper-case spelling: the compiler matches a suppressed name ignoring case, so a lower-case invisible_reference
+// compiles, and the domain's WriteGateArchitectureTest refuses a name in any other spelling. A second warning level for
+// the same diagnostic fails the compiler, and that test keeps this flag here and every other copy of it, or of a flag
+// that undoes it, out of the repository. The same in pock8s and poctos.
 //
 // The write fence relies on this flag (M4-5): a module without the library's writes artifact on its compile classpath
-// cannot call a write, because the compiler's missing-class errors can then not be suppressed either. A module that sets
-// its compiler arguments instead of adding to them would drop it, so checkCompileClasspaths requires it in every
-// compilation and refuses any argument it does not know.
+// cannot call a write, because the compiler's missing-class errors can then not be suppressed either (in upper case;
+// another spelling is the domain test's, and the compiler's back end cannot generate a call to a missing class anyway,
+// though it lets such a module hold a ticket typed as Any). A module that sets its compiler arguments instead of adding
+// to them would drop it, so checkCompileClasspaths requires it in every compilation and refuses any argument it does
+// not know.
 val suppressionIsAnError = "-Xwarning-level=ERROR_SUPPRESSION:error"
 subprojects {
     tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompilationTask<*>>().configureEach {
@@ -211,11 +215,22 @@ project(":domain") {
 //   suppression, an alias) must fail; the channel's twins must compile, so the gateway's errors are the fence.
 // - The test fixtures' marker goes to the test compilations alone, decided by the compilation's own name, not by a task
 //   name: `test`, `hostTest`, `debugUnitTest`, `debugAndroidTest`. Every other compilation is judged as main.
+// - Confirmations (backlog M4-7): the domain marks the constructors of every `Confirmation` with an internal marker,
+//   which ui-kit's build file enables for the confirmation sheet and this file for the test compilations, by the
+//   compilations' own names. checkCompileClasspaths refuses it in a main compilation of any other module, and the canary
+//   checkConfirmationFence compiles the forgeries in feature-terminal, a feature that passes confirmations on, and
+//   their twins in ui-kit, which must compile.
 //
 // Each report carries this build's id; the domain's WriteFenceReportsTest, in a task of its own that runs after every
 // one of them, fails unless every module's reports are of this build, judged the compilations listed here and say OK.
 val fenceWriteMarker = "io.github.johnnycube.kubekmp.writes.KubeWriteApi"
 val fenceFixtureMarker = "io.github.johnnycube.pock8s.domain.testing.WriteAuthorityFixture"
+// The domain's marker on the constructors of a confirmation (backlog M4-7): ui-kit's build file enables it for the
+// confirmation sheet, and the test compilations get it here, so tests make the confirmations they send.
+val fenceConfirmationMarker = "io.github.johnnycube.pock8s.domain.guard.ConfirmationMaker"
+val fenceConfirmationModule = "ui-kit"
+// The canaries of the confirmation fence: a feature whose snippets must fail, and ui-kit, whose twins must compile.
+val confirmationCanaries = listOf("feature-terminal", fenceConfirmationModule)
 val fenceWritesModule = "data-kube-writes"
 // The library's writes package, which checkCompileClasspaths looks for in every jar and class folder a compiler gets.
 val fenceWritesPackage = fenceWriteMarker.substringBeforeLast('.')
@@ -297,6 +312,8 @@ subprojects {
         writeMarker.set(fenceWriteMarker)
         writesPackage.set(fenceWritesPackage)
         fixtureMarker.set(fenceFixtureMarker)
+        confirmationMarker.set(fenceConfirmationMarker)
+        confirmationModule.set(fenceConfirmationModule)
         suppressionFlag.set(suppressionIsAnError)
         // A module whose compile tasks this run never configured has no output yet, and none on any classpath this run
         // judges (a compilation's dependencies are configured with it).
@@ -327,7 +344,7 @@ subprojects {
             compilationNames += label
             val compileTask = compilation.compileTaskProvider
             compileTask.configure {
-                if (isTest(compilation)) compilerOptions.freeCompilerArgs.add("-opt-in=$fenceFixtureMarker")
+                if (isTest(compilation)) compilerOptions.freeCompilerArgs.addAll("-opt-in=$fenceFixtureMarker", "-opt-in=$fenceConfirmationMarker")
             }
             if (!isTest(compilation)) ownMainOutputs += compilation.output.classesDirs
             val configuration = configurations.named(compilation.compileDependencyConfigurationName)
@@ -387,24 +404,27 @@ subprojects {
             }
         }
     }
-    // The canary, in the gateways: the catalog's compiler against the module's own main view.
-    if (kind in io.github.johnnycube.pock8s.buildlogic.ModuleKind.GATEWAYS) {
-        val fenceCompiler = configurations.create("writeFenceCompiler") {
+    // A canary: the catalog's compiler against the module's own main view, on the snippets of [corpus] for this module.
+    // The gateways run the write fence's; feature-terminal and ui-kit the confirmation fence's (M4-7).
+    fun canary(taskName: String, corpus: String, reportName: String, fence: String, failing: Boolean) {
+        val fenceCompiler = configurations.create("${corpus}Compiler") {
             isCanBeConsumed = false
         }
         dependencies.add(fenceCompiler.name, "org.jetbrains.kotlin:kotlin-compiler-embeddable:${fenceKotlin.get()}")
-        val canary = tasks.register<io.github.johnnycube.pock8s.buildlogic.CheckWriteFence>("checkWriteFence") {
+        val canary = tasks.register<io.github.johnnycube.pock8s.buildlogic.CheckWriteFence>(taskName) {
             group = LifecycleBasePlugin.VERIFICATION_GROUP
-            description = "Compiles the write fence's snippets with the build's Kotlin compiler and checks every error it reports."
+            description = "Compiles the $fence's snippets with the build's Kotlin compiler and checks every error it reports."
+            title.set(fence)
+            mustFail.set(failing)
             compiler.from(fenceCompiler)
             buildId.set(thisBuild)
             catalogVersion.set(fenceKotlin)
             pluginVersion.set(provider { getKotlinPluginVersion() })
-            snippets.from(fileTree(rootDir.resolve("build-logic/src/main/resources/writeFence/${module.name}")) { include("*.snippet") })
-            workDirectory.set(layout.buildDirectory.dir("write-fence"))
-            report.set(layout.buildDirectory.file("reports/write-fence.txt"))
+            snippets.from(fileTree(rootDir.resolve("build-logic/src/main/resources/$corpus/${module.name}")) { include("*.snippet") })
+            workDirectory.set(layout.buildDirectory.dir(reportName))
+            report.set(layout.buildDirectory.file("reports/$reportName.txt"))
         }
-        fenceChecks += "$path:checkWriteFence"
+        fenceChecks += "$path:$taskName"
         tasks.matching { it.name == LifecycleBasePlugin.CHECK_TASK_NAME }.configureEach { dependsOn(canary) }
         eachTarget { target ->
             if (target.platformType == org.jetbrains.kotlin.gradle.plugin.KotlinPlatformType.jvm) {
@@ -417,7 +437,8 @@ subprojects {
                             val options = task.compilerOptions
                             // What else decides how the compiler reads the snippets: the module's name (internal visibility),
                             // its language and API version. The gateway applies no compiler plugin; the write channel applies Metro,
-                            // which only generates the channel's factory, so the snippets compile the same without it.
+                            // which only generates the channel's factory, and feature-terminal and ui-kit apply Compose's, which
+                            // only rewrites composable functions: the snippets have none, so they compile the same without them.
                             listOf("-jvm-target", options.jvmTarget.get().target) +
                                 listOfNotNull(options.moduleName.orNull).flatMap { listOf("-module-name", it) } +
                                 listOfNotNull(options.languageVersion.orNull).flatMap { listOf("-language-version", it.version) } +
@@ -429,10 +450,18 @@ subprojects {
             }
         }
     }
+    if (kind in io.github.johnnycube.pock8s.buildlogic.ModuleKind.GATEWAYS) {
+        canary("checkWriteFence", "writeFence", "write-fence", "write fence", failing = name != fenceWritesModule)
+    }
+    if (name in confirmationCanaries) {
+        val failing = name != fenceConfirmationModule
+        canary("checkConfirmationFence", "confirmationFence", "confirmation-fence", "confirmation fence", failing)
+    }
 }
 
 // WriteFenceReportsTest leaves the domain's jvmTest, which stays a fast loop, for a task of its own: it runs after every
-// module's checkCompileClasspaths and every gateway's checkWriteFence, and with the domain's check.
+// module's checkCompileClasspaths, every gateway's checkWriteFence and every checkConfirmationFence, and with the
+// domain's check.
 project(":domain") {
     tasks.withType<Test>().matching { it.name == "jvmTest" }.configureEach {
         filter { excludeTestsMatching("*.WriteFenceReportsTest") }
@@ -453,6 +482,7 @@ project(":domain") {
                     "-Dpock8s.fence.buildId=$thisBuild",
                     "-Dpock8s.fence.modules=${moduleFolders.keys.sorted().joinToString(",")}",
                     "-Dpock8s.fence.gateways=${gatewayModules.joinToString(",")}",
+                    "-Dpock8s.fence.confirmationCanaries=${confirmationCanaries.sorted().joinToString(",")}",
                 ) + fenceCompilations.map { (name, labels) -> "-Dpock8s.fence.compilations.$name=${labels.sorted().joinToString(",")}" }
             },
         )

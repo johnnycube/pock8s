@@ -217,23 +217,23 @@ class LiveStandardActionsTest {
             ActionVerb.SCALE, GroupKind.DEPLOYMENT, namespace, listOf("web"), subresource = "scale", patchType = PatchType.MERGE,
             body = """{"spec":{"replicas":0}}""", replicas = 0,
         )
-        assertEquals(WriteResult.Accepted(), send(scale, Confirmation.Implicit))
+        assertEquals(WriteResult.Accepted(), send(scale, Confirmation.Implicit()))
         assertEquals(0L, admin.get(DEPLOYMENTS.obj("web", namespace)).long("spec", "replicas"))
 
         val restart = deploymentAction(ActionVerb.RESTART, StandardChange.Restart("2026-12-08T10:00:00Z"))
-        assertEquals(WriteResult.Accepted(), send(restart, Confirmation.Implicit))
+        assertEquals(WriteResult.Accepted(), send(restart, Confirmation.Implicit()))
         val restarted = admin.get(DEPLOYMENTS.obj("web", namespace))
         val templateAnnotations = restarted.stringMap("spec", "template", "metadata", "annotations")
         assertEquals("2026-12-08T10:00:00Z", templateAnnotations["kubectl.kubernetes.io/restartedAt"])
 
         val pause = deploymentAction(ActionVerb.PAUSE_ROLLOUT, StandardChange.Paused(true))
-        assertEquals(WriteResult.Accepted(), send(pause, Confirmation.Implicit))
+        assertEquals(WriteResult.Accepted(), send(pause, Confirmation.Implicit()))
         assertEquals(true, admin.get(DEPLOYMENTS.obj("web", namespace)).boolean("spec", "paused"))
         // As kubectl (M4-2 review L1): a paused rollout is not restarted, the adapter reads it first and sends nothing.
         val pausedRestart = deploymentAction(ActionVerb.RESTART, StandardChange.Restart("2026-12-08T11:00:00Z"))
-        assertEquals(WriteResult.Failed(KubeFailure.Changed(web)), send(pausedRestart, Confirmation.Implicit))
+        assertEquals(WriteResult.Failed(KubeFailure.Changed(web)), send(pausedRestart, Confirmation.Implicit()))
         val resume = deploymentAction(ActionVerb.RESUME_ROLLOUT, StandardChange.Paused(false))
-        assertEquals(WriteResult.Accepted(), send(resume, Confirmation.Implicit))
+        assertEquals(WriteResult.Accepted(), send(resume, Confirmation.Implicit()))
         assertNull(admin.get(DEPLOYMENTS.obj("web", namespace)).boolean("spec", "paused"), "kubectl's resume drops the field")
 
         // A second image makes a later revision; the history then names both, newest first, and undo goes back.
@@ -264,9 +264,9 @@ class LiveStandardActionsTest {
         val cordon = StandardFixtures.request(ActionVerb.CORDON, GroupKind.NODE, null, node, StandardChange.Unschedulable(true))
         val uncordon = StandardFixtures.request(ActionVerb.UNCORDON, GroupKind.NODE, null, node, StandardChange.Unschedulable(false))
         try {
-            assertEquals(WriteResult.Accepted(), send(cordon, Confirmation.Implicit))
+            assertEquals(WriteResult.Accepted(), send(cordon, Confirmation.Implicit()))
             assertEquals(true, admin.get(NODES.obj(node)).boolean("spec", "unschedulable"))
-            assertEquals(WriteResult.Accepted(), send(uncordon, Confirmation.Implicit))
+            assertEquals(WriteResult.Accepted(), send(uncordon, Confirmation.Implicit()))
             assertNull(admin.get(NODES.obj(node)).boolean("spec", "unschedulable"))
         } finally {
             // The cluster is shared by the other live tests: never leave its node cordoned.
@@ -281,9 +281,9 @@ class LiveStandardActionsTest {
         val resume =
             StandardFixtures.request(ActionVerb.RESUME, GroupKind.CRON_JOB, namespace, "nightly", StandardChange.Suspended(false))
         val suspended = StandardFixtures.request(ActionVerb.SUSPEND, GroupKind.CRON_JOB, namespace, "nightly", StandardChange.Suspended(true))
-        assertEquals(WriteResult.Accepted(), send(resume, Confirmation.Implicit))
+        assertEquals(WriteResult.Accepted(), send(resume, Confirmation.Implicit()))
         assertEquals(false, admin.get(CRON_JOBS.obj("nightly", namespace)).boolean("spec", "suspend"))
-        assertEquals(WriteResult.Accepted(), send(suspended, Confirmation.Implicit))
+        assertEquals(WriteResult.Accepted(), send(suspended, Confirmation.Implicit()))
         assertEquals(true, admin.get(CRON_JOBS.obj("nightly", namespace)).boolean("spec", "suspend"))
 
         val run = StandardFixtures.request(ActionVerb.RUN_NOW, GroupKind.CRON_JOB, namespace, "nightly", StandardChange.RunJob("nightly-manual-it001", uid))

@@ -147,7 +147,7 @@ class StandardActionsTest {
     @Test
     fun aPermitBindsTheChange() = runTest(timeout = 10.seconds) {
         val cordon = reviewed(ActionVerb.CORDON)
-        val permit = assertIs<ConfirmOutcome.Permitted>(guard.confirm(cordon, labCluster, Confirmation.Implicit)).permit
+        val permit = assertIs<ConfirmOutcome.Permitted>(guard.confirm(cordon, labCluster, Confirmation.Implicit())).permit
         val uncordonUnderTheSamePermit = cordon.revised(verb = ActionVerb.CORDON, change = StandardChange.Unschedulable(false))
         assertEquals(Redemption.Refused(Redemption.Reason.MISMATCH), guard.redeem(permit, uncordonUnderTheSamePermit, labCluster))
 

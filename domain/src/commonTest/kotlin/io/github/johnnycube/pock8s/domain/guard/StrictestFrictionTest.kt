@@ -58,13 +58,13 @@ class StrictestFrictionTest {
     fun aLabRegistrationOfAProductionServerNeedsProductionFrictionAndItsWindow() = runTest {
         twoRegistrationsOfOneServer()
         assertEquals(GuardDecision.RequiresWriteWindow, guard.decide(scale, view))
-        assertEquals(ConfirmOutcome.RequiresWriteWindow, guard.confirm(scale, view, Confirmation.Implicit))
+        assertEquals(ConfirmOutcome.RequiresWriteWindow, guard.confirm(scale, view, Confirmation.Implicit()))
         // The admin registration's window opens nothing for the view: the window is the one written through.
         authority.window.openNow(admin)
         assertEquals(GuardDecision.RequiresWriteWindow, guard.decide(scale, view))
         authority.window.openNow(view)
         assertEquals(GuardDecision.Proceed(RiskTier.T1_REVERSIBLE, Friction.ConfirmSheet(holdToConfirm = true)), guard.decide(scale, view))
-        assertIs<ConfirmOutcome.Rejected>(guard.confirm(scale, view, Confirmation.Implicit))
+        assertIs<ConfirmOutcome.Rejected>(guard.confirm(scale, view, Confirmation.Implicit()))
         assertIs<ConfirmOutcome.Rejected>(guard.confirm(scale, view, Confirmation.Sheet(held = false)))
         val permit = assertIs<ConfirmOutcome.Permitted>(guard.confirm(scale, view, Confirmation.Sheet(held = true))).permit
         val granted = assertIs<Redemption.Granted>(guard.redeem(permit, scale, view))
@@ -101,7 +101,7 @@ class StrictestFrictionTest {
     @Test
     fun aStricterRegistrationAddedAfterTheConfirmationRefusesTheRedemption() = runTest {
         register(view, "https://api.example.com:6443", Environment.LAB, WritePolicy.OPEN)
-        val permit = assertIs<ConfirmOutcome.Permitted>(guard.confirm(scale, view, Confirmation.Implicit)).permit
+        val permit = assertIs<ConfirmOutcome.Permitted>(guard.confirm(scale, view, Confirmation.Implicit())).permit
         register(admin, "https://api.example.com:6443", Environment.PRODUCTION, WritePolicy.OPEN)
         assertEquals(Redemption.Refused(Redemption.Reason.RISK_CHANGED), guard.redeem(permit, scale, view))
     }

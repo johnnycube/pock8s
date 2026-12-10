@@ -272,9 +272,9 @@ class LiveWriteChannelTest {
         suspend fun confirmation(cluster: ClusterId, request: ActionRequest): Confirmation =
             when (val decision = authority.guard.decide(request, cluster)) {
                 is GuardDecision.Proceed -> when (val friction = decision.friction) {
-                    Friction.None, Friction.UndoSnackbar -> Confirmation.Implicit
+                    Friction.None, Friction.UndoSnackbar -> Confirmation.Implicit()
                     is Friction.ConfirmSheet -> Confirmation.Sheet(held = friction.holdToConfirm)
-                    Friction.DiffConfirm -> Confirmation.DiffAccepted
+                    Friction.DiffConfirm -> Confirmation.DiffAccepted()
                     is Friction.TypedConfirmation -> Confirmation.Typed(friction.text)
                 }
                 else -> Confirmation.Sheet(held = true)

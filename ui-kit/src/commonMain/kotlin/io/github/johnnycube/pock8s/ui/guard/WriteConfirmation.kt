@@ -73,11 +73,13 @@ sealed interface DryRunState {
 /**
  * The confirmation of a write whose friction asks for no sheet (T0, and T1 outside production): the tap that started it
  * is the user's answer, as the Implicit button of [WriteConfirmation] would be. Null for every other friction, which
- * needs the sheet. It lives here because only this file makes [Confirmation] values; `WriteGate` decides again on the
- * stored profile, so an implicit answer for a plan that went stale is refused there.
+ * needs the sheet. It lives here because only this file makes [Confirmation] values: the compiler keeps them in
+ * `ui-kit`, whose build file alone opts in to their constructors, and `WriteGateArchitectureTest` keeps them in this
+ * file (backlog M4-7). `WriteGate` decides again on the stored profile, so an implicit answer for a plan that went
+ * stale is refused there.
  */
 fun confirmationWithoutSheet(friction: Friction): Confirmation? = when (friction) {
-    Friction.None, Friction.UndoSnackbar -> Confirmation.Implicit
+    Friction.None, Friction.UndoSnackbar -> Confirmation.Implicit()
     is Friction.ConfirmSheet, Friction.DiffConfirm, is Friction.TypedConfirmation -> null
 }
 
@@ -133,8 +135,8 @@ fun WriteConfirmation(
                 } else {
                     ActionButton(action, destructive) { onConfirm(Confirmation.Sheet(held = false)) }
                 }
-                Friction.DiffConfirm -> ActionButton(action, destructive) { onConfirm(Confirmation.DiffAccepted) }
-                Friction.UndoSnackbar, Friction.None -> ActionButton(action, destructive) { onConfirm(Confirmation.Implicit) }
+                Friction.DiffConfirm -> ActionButton(action, destructive) { onConfirm(Confirmation.DiffAccepted()) }
+                Friction.UndoSnackbar, Friction.None -> ActionButton(action, destructive) { onConfirm(Confirmation.Implicit()) }
                 is Friction.TypedConfirmation -> Unit
             }
         }

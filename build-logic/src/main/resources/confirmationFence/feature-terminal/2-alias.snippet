@@ -1,0 +1,13 @@
+// Corpus 2 (M4-7): the same through a type alias, an import alias and constructor references.
+package io.github.johnnycube.pock8s.feature.terminal.canary
+
+import io.github.johnnycube.pock8s.domain.guard.Confirmation
+import io.github.johnnycube.pock8s.domain.guard.Confirmation.Typed as Answer
+
+typealias Held = Confirmation.Sheet
+
+fun alias() = Held(true) // expect: OPT_IN_USAGE_ERROR
+fun importAlias() = Answer("api") // expect: OPT_IN_USAGE_ERROR
+fun reference() = Confirmation::Sheet // expect: OPT_IN_USAGE_ERROR
+fun aliasReference() = ::Held // expect: OPT_IN_USAGE_ERROR
+fun make(): (String) -> Confirmation = Confirmation::Typed // expect: OPT_IN_USAGE_ERROR

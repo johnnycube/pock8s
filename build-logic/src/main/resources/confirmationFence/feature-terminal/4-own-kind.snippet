@@ -1,0 +1,8 @@
+// Corpus 4 (M4-7): a kind of the feature's own, a subclass of a kind, an anonymous confirmation.
+package io.github.johnnycube.pock8s.feature.terminal.canary
+
+import io.github.johnnycube.pock8s.domain.guard.Confirmation
+
+class Mine : Confirmation // expect: SEALED_INHERITOR_IN_DIFFERENT_MODULE, SEALED_INHERITOR_IN_DIFFERENT_PACKAGE
+class Firmer : Confirmation.Sheet(true) // expect: FINAL_SUPERTYPE, OPT_IN_USAGE_ERROR
+fun anonymous(): Confirmation = object : Confirmation {} // expect: SEALED_SUPERTYPE_IN_LOCAL_CLASS

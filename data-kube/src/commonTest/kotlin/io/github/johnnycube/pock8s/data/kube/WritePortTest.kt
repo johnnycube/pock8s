@@ -282,13 +282,13 @@ class WritePortTest {
         val rig = Rig(this, lab, prod)
         val other = """{"apiVersion":"v1","kind":"Pod","metadata":{"name":"something-else"}}"""
         val create = ActionRequest(ActionVerb.CREATE, GroupKind.POD, "team-a", listOf("web-2"), body = other)
-        val result = rig.gate(lab.id, create, Confirmation.DiffAccepted).last()
+        val result = rig.gate(lab.id, create, Confirmation.DiffAccepted()).last()
         assertEquals(WriteProgress.Finished(WriteResult.Failed(KubeFailure.InvalidName("something-else"))), result)
         // A body that is not an object fails before the request, not as an answer that cannot be read.
         val notAnObject = ActionRequest(ActionVerb.CREATE, GroupKind.POD, "team-a", listOf("web-2"), body = "[]")
         assertEquals(
             WriteProgress.Finished(WriteResult.Failed(KubeFailure.Unexpected("The object to create is not a JSON object"))),
-            rig.gate(lab.id, notAnObject, Confirmation.DiffAccepted).last(),
+            rig.gate(lab.id, notAnObject, Confirmation.DiffAccepted()).last(),
         )
         assertTrue(rig.writes.isEmpty())
     }
@@ -298,7 +298,7 @@ class WritePortTest {
         val rig = Rig(this, lab, prod)
         // A shell has a port of its own (`KubeExecPort`); this one does not open it.
         val exec = ExecRequests.request(ExecTarget(ObjectRef(GroupKind.POD, "team-a", "web-1"), "web"))
-        assertEquals(WriteProgress.Finished(WriteResult.Unsupported(ActionVerb.EXEC)), rig.gate(lab.id, exec, Confirmation.Implicit).last())
+        assertEquals(WriteProgress.Finished(WriteResult.Unsupported(ActionVerb.EXEC)), rig.gate(lab.id, exec, Confirmation.Implicit()).last())
         val bulk = ActionRequest(ActionVerb.DELETE, GroupKind.POD, "team-a", listOf("web-1", "web-2"))
         assertEquals(
             WriteProgress.Finished(WriteResult.Unsupported(ActionVerb.DELETE)),

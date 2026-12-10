@@ -1,1 +1,2 @@
 -opt-in=io.github.johnnycube.pock8s.domain.testing.WriteAuthorityFixture
+-opt-in=io.github.johnnycube.pock8s.domain.guard.ConfirmationMaker

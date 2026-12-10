@@ -363,8 +363,11 @@ class WriteGateArchitectureTest {
 
     /**
      * `@Suppress("INVISIBLE_REFERENCE")` and its kin let any module call an internal constructor, a ticket's included.
-     * The compiler stops them itself: every Kotlin compilation raises `ERROR_SUPPRESSION` to an error (root build
-     * file), and it sees through a name split over a concatenation or kept in a constant. This test keeps that flag in
+     * The compiler stops them itself only when they are spelled in upper case: every Kotlin compilation raises
+     * `ERROR_SUPPRESSION` to an error (root build file), and it sees through a name split over a concatenation or kept
+     * in a constant, but it matches a suppressed name ignoring case and raises `ERROR_SUPPRESSION` only for the exact
+     * upper-case spelling, so `@Suppress("invisible_reference")` compiles (review of M4-7, H1). This test refuses every
+     * other spelling and matches its deny-list ignoring case. It keeps that flag in
      * place, keeps the flags that undo it or open a module to another (friend paths) out of the repository, tests and
      * build files included, and asks every `@Suppress` to name its warnings in plain literals, so a reader sees what is
      * suppressed. Every `Suppress` in the code is `@Suppress(` or `@file:Suppress(` with plain literals: the bracket
@@ -436,12 +439,37 @@ class WriteGateArchitectureTest {
             "@`kotlin`.Suppress(\"DEPRECATION\")",
             "import kotlin.`Suppress` as Quiet",
             "val s = \"\${`Suppress`::class}\"",
+            // Review of M4-7 (H1): the compiler matches a suppressed name ignoring case and raises ERROR_SUPPRESSION
+            // only for the upper-case spelling; every other spelling compiled.
+            "@file:Suppress(\"invisible_member\", \"invisible_reference\")",
+            "@file:Suppress(\"Invisible_Reference\")",
+            "@Suppress(\"invisible_reference\") fun a() = Unit",
+            "@Suppress(\"DEPRECATION\", \"invisible_member\")",
+            "@Suppress(\"opt_in_usage_error\") fun a() = Unit",
+            "@Suppress(\"Opt_In_Usage_Error\") fun a() = Unit",
+            "@file:Suppress(\"opt_in_usage_error\")",
+            "@Suppress(\"deprecation_error\") fun a() = Unit",
+            "@file:Suppress(\"MagicNumber\", \"opt_in_usage_error\")",
+            "@[Suppress(\"opt_in_usage_error\")] fun a() = Unit",
+            "@file:[Suppress(\"invisible_reference\")]",
+            "@get:Suppress(\"opt_in_usage_error\")",
+            "@Suppress(\"\u0131nv\u0131s\u0131ble_reference\") fun a() = Unit",
+            "@Suppress(\"missing_dependency_class\") fun a() = Unit",
+            "@Suppress(\"unchecked_cast\")",
+            "@Suppress(\"Deprecation\")",
+            "@Suppress(\"magicNumber\")",
+            "@Suppress(\"\"\"DEPRECATION\"\"\")",
+            "@Suppress(\"\\u0049NVISIBLE_REFERENCE\")",
+            "freeCompilerArgs.add(\"-xwarning-level=error_suppression:warning\")",
+            "val f = WriteGate.metroFactory",
         ).forEach { assertTrue(suppressesVisibility(it), it) }
         listOf(
             "@Suppress(\"DEPRECATION\")",
             "@Suppress(\"MagicNumber\", \"CyclomaticComplexMethod\",)",
             "@file:Suppress(\"MagicNumber\")",
+            "@Suppress(\"UNCHECKED_CAST\", \"JVM_DEFAULT_IN_JVM6_TARGET\")",
             "val invisible = true",
+            "enum class ChoiceError { OPT_IN_MISSING }",
             "// Suppress the warning with @[Suppress(X)]",
             "/* @`Suppress`(QT) in a comment */ val a = 1",
             "fun noModuleSuppressesTheVisibilityChecks() = Unit",
@@ -470,6 +498,27 @@ class WriteGateArchitectureTest {
             .filterNot { path -> MARKER_HOMES.any { path.startsWith(it) } || path == "domain/src/jvmTest/kotlin/io/github/johnnycube/$APP/domain/WriteGateArchitectureTest.kt" }
             .toList()
         assertEquals(emptyList(), naming)
+    }
+
+    /**
+     * The constructors of every `Confirmation` need the domain's internal marker `ConfirmationMaker` (M4-7). No source
+     * outside `domain` can name it, so only a compiler flag opts in: `ui-kit`'s build file for the confirmation sheet,
+     * and the root build file for the test compilations ([OPT_IN_FLAGS] pins both lines; `checkCompileClasspaths`
+     * refuses the flag in any other main compilation). Inside `domain`, only the file that declares it names it, so no
+     * domain code opts in with an annotation either.
+     */
+    @Test
+    fun onlyTheConfirmationSheetsModuleOptsIntoMakingConfirmations() {
+        val repository = module.canonicalFile.parentFile
+        val naming = ShippedSources.files(repository, setOf("kt", "kts", "properties"), tests = true)
+            .filter { CONFIRMATION_MARKER_NAMED.containsMatchIn(it.readText()) }
+            .map { it.relativeTo(repository).invariantSeparatorsPath }
+            .filterNot { it in CONFIRMATION_MARKER_HOMES || it == "domain/src/jvmTest/kotlin/io/github/johnnycube/$APP/domain/WriteGateArchitectureTest.kt" }
+            .toSet()
+        assertEquals(emptySet(), naming)
+        CONFIRMATION_MARKER_HOMES.forEach { home ->
+            assertTrue(CONFIRMATION_MARKER_NAMED.containsMatchIn(repository.resolve(home).readText()), "$home names the marker")
+        }
     }
 
     @Test
@@ -725,6 +774,10 @@ class WriteGateArchitectureTest {
      * What the user did is a `Confirmation`, and only the design system's confirmation sheet makes one, from the button
      * the user held, the name the user typed or (pock8s) the diff the user accepted. A feature passes it on; a feature
      * that built a held confirmation itself would skip the hold.
+     *
+     * Since M4-7 the compiler keeps the constructors to `ui-kit` (an internal opt-in marker that only its build file and
+     * the tests enable; [onlyTheConfirmationSheetsModuleOptsIntoMakingConfirmations]). The compiler sees modules, not
+     * files: this scan keeps the makers inside `ui-kit` to its one sheet, and stays the second wall if a flag ever slips.
      */
     @Test
     fun onlyTheConfirmationSheetOfTheDesignSystemMakesConfirmations() {
@@ -755,6 +808,62 @@ class WriteGateArchitectureTest {
         CONFIRMATIONS.split('|').forEach { name -> assertTrue(CONFIRMATION_MADE.containsMatchIn(code("val a = Confirmation.$name")), name) }
         listOf("/** Confirmation.$made() */\nfun a(c: Confirmation) = \"$made(\"", "fun a(c: Confirmation) = onConfirm(c)")
             .forEach { assertFalse(CONFIRMATION_MADE.containsMatchIn(code(it)), it) }
+    }
+
+    /**
+     * An `expect` class whose `actual` is a type alias of a kind of confirmation makes one without the marker: common
+     * code calls the expected constructor, which carries no opt-in, and the alias's target is checked only where it is
+     * declared (review of M4-7, M1: `expect class Held(held: Boolean)` and `actual typealias Held = Confirmation.Sheet`
+     * compiled in a feature, with no suppression). The same would hold for any other opt-in on a constructor. Main
+     * code outside `domain` declares no `actual` type alias, and no `expect` class, interface or object but the ones of
+     * [EXPECTED_CLASSIFIERS]; an `actual class` stays a class of its own, which cannot be a confirmation (the interface
+     * is sealed and its kinds final).
+     */
+    @Test
+    fun noMainCodeOutsideTheDomainAliasesAnExpectedClass() {
+        val repository = module.canonicalFile.parentFile
+        val found = mainSources(repository, except = setOf("domain"))
+            .flatMap { file ->
+                val path = file.relativeTo(repository).invariantSeparatorsPath
+                expectedOrAliased(code(file.readText())).map { "$path: $it" }
+            }
+            .toSet()
+        assertEquals(EXPECTED_CLASSIFIERS, found)
+    }
+
+    @Test
+    fun theExpectedClassScanSeesEveryShape() {
+        mapOf(
+            "expect class Held(held: Boolean)" to "expect class Held",
+            "internal expect class Held" to "expect class Held",
+            "expect  open class Held" to "expect class Held",
+            "expect abstract class Held" to "expect class Held",
+            "expect value class Held(val held: Boolean)" to "expect class Held",
+            "expect interface Held" to "expect interface Held",
+            "expect fun interface Held" to "expect interface Held",
+            "expect object Held" to "expect object Held",
+            "expect enum class Held" to "expect class Held",
+            "expect annotation class Held" to "expect class Held",
+            "expect /* x */ class Held" to "expect class Held",
+            "expect\nclass Held" to "expect class Held",
+            "actual typealias Held = Confirmation.Sheet" to "actual typealias Held",
+            "public actual typealias Held = Confirmation.Sheet" to "actual typealias Held",
+            "actual internal typealias Held = Confirmation.Sheet" to "actual typealias Held",
+            "actual @Deprecated(\"x\") typealias Held = Confirmation.Sheet" to "actual typealias Held",
+            "actual\ntypealias Held = Confirmation.Sheet" to "actual typealias Held",
+            "actual typealias `Held` = Confirmation.Sheet" to "actual typealias Held",
+        ).forEach { (shape, seen) -> assertEquals(listOf(seen), expectedOrAliased(code(shape)), shape) }
+        listOf(
+            "expect fun Held.asConfirmation(): Confirmation",
+            "actual fun Held.asConfirmation(): Confirmation = this",
+            "internal actual class DriverLock",
+            "actual val platform: String = \"jvm\"",
+            "typealias Held = Boolean",
+            "val expect = 1\nclass Held",
+            "fun expect(a: Int) = a\nobject Held",
+            "// expect class Held",
+            "val a = \"actual typealias Held\"",
+        ).forEach { assertEquals(emptyList(), expectedOrAliased(code(it)), it) }
     }
 
     /**
@@ -1460,6 +1569,26 @@ class WriteGateArchitectureTest {
          * Whether a source makes a confirmation: `Confirmation.<kind>`, a reference, an import of one or an alias of
          * the class, or a call of anything named like a kind (`Ok.Sheet()` after `import … as Ok`, `with(Confirmation)`).
          */
+        /**
+         * The `expect` classes, interfaces and objects of main code outside `domain` today: the database driver's lock,
+         * whose `actual`s are classes of their own.
+         */
+        val EXPECTED_CLASSIFIERS = setOf(
+            "data-db/src/commonMain/kotlin/io/github/johnnycube/$APP/data/db/LazySqlDriver.kt: expect class DriverLock",
+        )
+
+        /** A modifier or an annotation that may stand between `expect` or `actual` and the keyword of a declaration. */
+        private const val MODIFIER = """(?:(?:public|internal|private|protected|abstract|open|final|sealed|data|value|enum|""" +
+            """annotation|inner|inline|fun|external|expect|actual)\b|@[\w.]+(?:\([^()]*\))?)"""
+
+        private val EXPECTED = Regex("""\bexpect\s+(?:$MODIFIER\s*)*?(class|interface|object)\s+`?(\w+)""")
+        private val ALIASED = Regex("""\bactual\s+(?:$MODIFIER\s*)*?typealias\s+`?(\w+)""")
+
+        /** What [code] declares of an `expect` class, interface or object, or of an `actual` type alias. */
+        fun expectedOrAliased(code: String): List<String> =
+            EXPECTED.findAll(code).map { "expect ${it.groupValues[1]} ${it.groupValues[2]}" }.toList() +
+                ALIASED.findAll(code).map { "actual typealias ${it.groupValues[1]}" }.toList()
+
         val CONFIRMATION_MADE = Regex(
             """\bConfirmation\s*\.\s*($CONFIRMATIONS)\b|::\s*($CONFIRMATIONS)\b|import\s+[\w.]*\bConfirmation\s*\.|""" +
                 """import\s+[\w.]*\bConfirmation\b[\w.]*\s+as\b|typealias\s+\w+\s*=\s*[\w.]*\bConfirmation\b|""" +
@@ -1662,10 +1791,13 @@ class WriteGateArchitectureTest {
         val OPT_IN_FLAGS = listOf(
             // The test fixtures' marker, for the test compilations by their own names; and the write fence reading what
             // every compilation enables, for checkCompileClasspaths and the canary.
-            "build.gradle.kts: if (isTest(compilation)) compilerOptions.freeCompilerArgs.add(\"-opt-in=\$fenceFixtureMarker\")",
+            "build.gradle.kts: if (isTest(compilation)) compilerOptions.freeCompilerArgs.addAll(\"-opt-in=\$fenceFixtureMarker\", " +
+                "\"-opt-in=\$fenceConfirmationMarker\")",
             "build.gradle.kts: silenced + options.freeCompilerArgs.get() + (options.optIn.get() + compilation.allKotlinSourceSets" +
                 ".flatMap { it.languageSettings.optInAnnotationsInUse }).map { \"-opt-in=\$it\" }",
             "domain-testing/build.gradle.kts: compilerOptions.freeCompilerArgs.add(\"-opt-in=io.github.johnnycube.$APP.domain.guard.SecondWriteAuthority\")",
+            // The confirmation sheet's module alone makes confirmations in main code (M4-7).
+            "ui-kit/build.gradle.kts: compilerOptions.freeCompilerArgs.add(\"-opt-in=io.github.johnnycube.$APP.domain.guard.ConfirmationMaker\")",
             // The library's write marker, in the write channel's build file alone (M4-5, step A3).
             "data-kube-writes/build.gradle.kts: compilerOptions { optIn.add(\"io.github.johnnycube.kubekmp.writes.KubeWriteApi\") }",
             // The build script's own use of Kotlin's ABI validation DSL, which records the channel's public API in api/:
@@ -1675,6 +1807,19 @@ class WriteGateArchitectureTest {
 
         /** The UI modules' test source sets opt into Compose's test API; that line is no write authority's business. */
         const val COMPOSE_TEST_API = "languageSettings.optIn(\"androidx.compose.ui.test.ExperimentalTestApi\")"
+
+        /** The marker on the constructors of a confirmation (M4-7), by name or by the root build file's constant. */
+        val CONFIRMATION_MARKER_NAMED = Regex("""\bConfirmationMaker\b|\bfenceConfirmationMarker\b""")
+
+        /**
+         * Where [CONFIRMATION_MARKER_NAMED] may stand: the file that declares the marker and the confirmations, the root
+         * build file (the test compilations, `checkCompileClasspaths`) and `ui-kit`'s build file.
+         */
+        val CONFIRMATION_MARKER_HOMES = setOf(
+            "domain/src/commonMain/kotlin/io/github/johnnycube/$APP/domain/guard/ActionGuard.kt",
+            "build.gradle.kts",
+            "ui-kit/build.gradle.kts",
+        )
 
         /** The two internal opt-in markers of the write authority's test-only factories, by name. */
         val MARKERS = Regex("""\b(SecondWriteAuthority|WriteAuthorityFixture)\b""")
@@ -1696,6 +1841,8 @@ class WriteGateArchitectureTest {
             """"INVISIBLE_[A-Z_]+"|-Xfriend-paths|friendPaths|-Xdont-warn-on-error-suppression|-Xsuppress-version-warnings""" +
                 """|-Xwarning-level|ERROR_SUPPRESSION|-Xsuppress-warning""" +
                 """|"DEPRECATION_ERROR"|"OPT_IN_[A-Z_]+"|\bMetroFactory\b""",
+            // Review of M4-7 (H1): the compiler matches a suppressed name ignoring case: `"invisible_reference"` counts.
+            RegexOption.IGNORE_CASE,
         )
 
         private val SUPPRESS = Regex("""@(\w+:)?(kotlin\.)?Suppress\s*\(""")
@@ -1706,8 +1853,24 @@ class WriteGateArchitectureTest {
 
         private val SUPPRESS_ALIAS = Regex("""import\s+kotlin\.Suppress\s+as\s|typealias\s+\w+\s*=\s*(kotlin\.)?Suppress\b""")
 
-        /** One warning's name as a plain literal: no concatenation, no constant, no template. */
-        private val PLAIN_NAME = Regex("""\s*"[A-Za-z_]+"\s*""")
+        /**
+         * One warning's name as a plain literal, spelled as the compiler names it: upper-case ASCII letters, digits and
+         * underscores, no concatenation, no constant, no template; or one of [OTHER_TOOLS_NAMES]. Review of M4-7 (H1):
+         * Kotlin 2.5 matches a suppressed name ignoring case (`"invisible_reference"`, `"Opt_In_Usage_Error"`, even
+         * with a dotless `ı`) but raises `ERROR_SUPPRESSION` only for the upper-case spelling, so any other spelling
+         * slipped past both the compiler and a case-sensitive deny-list.
+         */
+        private val PLAIN_NAME = Regex("""\s*"[A-Z][A-Z0-9_]*"\s*""")
+
+        /**
+         * Names of other tools' rules, which the compiler ignores; each spelled exactly as here. None of them, in any
+         * case, is the name of a compiler diagnostic: they have no underscore.
+         */
+        private val OTHER_TOOLS_NAMES = setOf("MagicNumber", "CyclomaticComplexMethod").map { "\"$it\"" }.toSet()
+
+        private fun plainName(argument: String): Boolean =
+            (PLAIN_NAME.matches(argument) || argument.trim() in OTHER_TOOLS_NAMES) &&
+                !argument.contains("INVISIBLE", ignoreCase = true)
 
         /**
          * Every rule on the suppressions runs on one text: the code without comments, its backticks gone as the compiler
@@ -1720,7 +1883,7 @@ class WriteGateArchitectureTest {
                 backtickedSuppress(text) || otherSuppress(code) ||
                 SUPPRESS.findAll(code).any { annotation ->
                     val arguments = argumentsAfter(code, annotation.range.last + 1) ?: return@any true
-                    arguments.split(',').filter { it.isNotBlank() }.any { !PLAIN_NAME.matches(it) || "INVISIBLE" in it }
+                    arguments.split(',').filter { it.isNotBlank() }.any { !plainName(it) }
                 }
         }
 

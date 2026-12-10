@@ -76,17 +76,72 @@ sealed interface GuardDecision {
     data class Refused(val reason: String) : GuardDecision
 }
 
-/** What the user did in answer to a [Friction]. Must match the friction the guard asks for, nothing weaker. */
+/**
+ * Marks the constructors of every [Confirmation]: only the design system's confirmation sheet makes one, from the
+ * button the user held, the name the user typed or the diff the user accepted (backlog M4-7). A feature passes a
+ * confirmation on and never makes one; one that built a held confirmation itself would skip the hold.
+ *
+ * The marker is internal: no source outside `domain` can name it, so `@OptIn` of it does not compile there, and the
+ * build raises a suppressed visibility error to an error. Only a compiler flag opts in: `ui-kit`'s build file, for its
+ * main code, and the root build file, for every test compilation. `checkCompileClasspaths` refuses the flag in any other
+ * main compilation, `WriteGateArchitectureTest` keeps it to those two build-file lines and refuses a suppression of the
+ * opt-in error, which the compiler would accept, and the `checkConfirmationFence` canary compiles the forgeries in a
+ * feature module and their twins in `ui-kit`.
+ */
+@RequiresOptIn(
+    level = RequiresOptIn.Level.ERROR,
+    message = "Makes a confirmation. Only ui-kit's confirmation sheet does: a feature passes on the one the sheet made.",
+)
+@Retention(AnnotationRetention.BINARY)
+@Target(AnnotationTarget.CONSTRUCTOR)
+internal annotation class ConfirmationMaker
+
+/**
+ * What the user did in answer to a [Friction]. Must match the friction the guard asks for, nothing weaker.
+ *
+ * Every kind is a final class whose constructor needs [ConfirmationMaker], and none is a data class or an object: a data
+ * class's `copy` would make a held sheet from one that was not, without the constructor, and an object is made by naming
+ * it. The interface is sealed, so no other module adds a kind. Two confirmations of the same kind and contents are equal.
+ */
 sealed interface Confirmation {
     /** No sheet was shown, for [Friction.UndoSnackbar]. */
-    data object Implicit : Confirmation
+    class Implicit @ConfirmationMaker constructor() : Confirmation {
+        override fun equals(other: Any?): Boolean = other is Implicit
 
-    data class Sheet(val held: Boolean) : Confirmation
+        override fun hashCode(): Int = IMPLICIT_HASH
+
+        override fun toString(): String = "Implicit"
+    }
+
+    class Sheet @ConfirmationMaker constructor(val held: Boolean) : Confirmation {
+        override fun equals(other: Any?): Boolean = other is Sheet && other.held == held
+
+        override fun hashCode(): Int = held.hashCode()
+
+        override fun toString(): String = "Sheet(held=$held)"
+    }
 
     /** The user accepted the diff of exactly the body in the request. */
-    data object DiffAccepted : Confirmation
+    class DiffAccepted @ConfirmationMaker constructor() : Confirmation {
+        override fun equals(other: Any?): Boolean = other is DiffAccepted
 
-    data class Typed(val text: String) : Confirmation
+        override fun hashCode(): Int = DIFF_ACCEPTED_HASH
+
+        override fun toString(): String = "DiffAccepted"
+    }
+
+    class Typed @ConfirmationMaker constructor(val text: String) : Confirmation {
+        override fun equals(other: Any?): Boolean = other is Typed && other.text == text
+
+        override fun hashCode(): Int = text.hashCode()
+
+        override fun toString(): String = "Typed(text=$text)"
+    }
+
+    private companion object {
+        const val IMPLICIT_HASH = 1
+        const val DIFF_ACCEPTED_HASH = 2
+    }
 }
 
 /**
@@ -479,9 +534,9 @@ class ActionGuard private constructor(
             change == request.change
 
     private fun Confirmation.answers(friction: Friction): Boolean = when (friction) {
-        Friction.None, Friction.UndoSnackbar -> this == Confirmation.Implicit
+        Friction.None, Friction.UndoSnackbar -> this is Confirmation.Implicit
         is Friction.ConfirmSheet -> this is Confirmation.Sheet && (held || !friction.holdToConfirm)
-        Friction.DiffConfirm -> this == Confirmation.DiffAccepted
+        Friction.DiffConfirm -> this is Confirmation.DiffAccepted
         is Friction.TypedConfirmation -> this is Confirmation.Typed && friction.text.isNotBlank() && text.trim() == friction.text
     }
 

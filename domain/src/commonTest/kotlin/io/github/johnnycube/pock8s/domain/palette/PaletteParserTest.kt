@@ -273,7 +273,7 @@ class PinnedCommandTest {
             assertIs<Friction.TypedConfirmation>(it.friction)
         }
         // A hotkey is not a confirmation.
-        assertIs<ConfirmOutcome.Rejected>(guard.confirm(request, lab, Confirmation.Implicit))
+        assertIs<ConfirmOutcome.Rejected>(guard.confirm(request, lab, Confirmation.Implicit()))
     }
 
     @Test

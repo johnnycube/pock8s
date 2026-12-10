@@ -52,7 +52,7 @@ class ActivityViewModelTest {
     private fun TestScope.tray(h: PortForwardHarness) = ActivityViewModel(h.useCases, scope = vmScope())
 
     private suspend fun PortForwardHarness.forward(target: PortForwardTarget = PortForwardTarget(PortForwardHarness.pod, 8080)): String =
-        assertIs<PortForwardStart.Active>(useCases.start(lab, target, Confirmation.Implicit).last()).id
+        assertIs<PortForwardStart.Active>(useCases.start(lab, target, Confirmation.Implicit()).last()).id
 
     @Test
     fun aRunningForwardShowsWhereItGoesHowLongItRunsAndItsConnections() = runTest(dispatcher, timeout = 20.seconds) {

@@ -89,7 +89,7 @@ class WriteGateTest {
     }
 
     private fun strongest(request: ActionRequest): Confirmation = when (request.verb) {
-        ActionVerb.APPLY, ActionVerb.CREATE -> Confirmation.DiffAccepted
+        ActionVerb.APPLY, ActionVerb.CREATE -> Confirmation.DiffAccepted()
         ActionVerb.DELETE, ActionVerb.DRAIN, ActionVerb.PORT_FORWARD -> Confirmation.Typed(request.names.single())
         ActionVerb.EXEC -> Confirmation.Typed(checkNotNull(ExecRequests.spec(request)).container)
         else -> Confirmation.Sheet(held = true)
@@ -193,10 +193,10 @@ class WriteGateTest {
         val invented = Fixtures.cluster("ghost", "ghost", "GHO", Environment.LAB, WritePolicy.OPEN)
         val rogue = h.authority.writeGate(FakeClusterRepository(listOf(lowered, invented)), h.sessions, h.log, h.clock, SequentialIds())
 
-        assertEquals(WriteProgress.RequiresWriteWindow, rogue(prod.id, scale, Confirmation.Implicit).last())
+        assertEquals(WriteProgress.RequiresWriteWindow, rogue(prod.id, scale, Confirmation.Implicit()).last())
         h.openWindow()
-        assertIs<WriteProgress.Rejected>(rogue(prod.id, scale, Confirmation.Implicit).last())
-        assertIs<WriteProgress.Rejected>(rogue(invented.id, scale.revised(), Confirmation.Implicit).last())
+        assertIs<WriteProgress.Rejected>(rogue(prod.id, scale, Confirmation.Implicit()).last())
+        assertIs<WriteProgress.Rejected>(rogue(invented.id, scale.revised(), Confirmation.Implicit()).last())
         assertTrue(h.sent().isEmpty())
         assertTrue(h.sent(invented.id).isEmpty())
         // The same gate with the confirmation the stored profile asks for goes through: the guard decided, not the gate.
@@ -255,7 +255,7 @@ class WriteGateTest {
     fun noDeleteWithoutConfirmation() = runTest {
         val h = Harness(this)
         // A hotkey or a pinned command has no sheet behind it: Implicit is never enough for a delete.
-        assertIs<WriteProgress.Rejected>(h.gate(lab.id, deletePod, Confirmation.Implicit).last())
+        assertIs<WriteProgress.Rejected>(h.gate(lab.id, deletePod, Confirmation.Implicit()).last())
         assertIs<WriteProgress.Rejected>(h.gate(lab.id, deleteDeployment, Confirmation.Sheet(held = true)).last())
         assertTrue(h.sent(lab.id).isEmpty())
     }
@@ -263,7 +263,7 @@ class WriteGateTest {
     @Test
     fun aReversibleWriteOutsideProductionRunsAtOnce() = runTest {
         val h = Harness(this)
-        val progress = h.gate(lab.id, scale, Confirmation.Implicit).toList()
+        val progress = h.gate(lab.id, scale, Confirmation.Implicit()).toList()
         assertEquals(
             listOf(
                 WriteProgress.Confirmed(RiskTier.T1_REVERSIBLE, Duration.ZERO),
@@ -283,7 +283,7 @@ class WriteGateTest {
     fun aServerThatChangedIsRefusedAndLoggedAsSuch() = runTest {
         val h = Harness(this)
         h.sessions.session(lab.id).writes.result = { WriteResult.ServerChanged }
-        assertEquals(WriteProgress.Finished(WriteResult.ServerChanged), h.gate(lab.id, scale, Confirmation.Implicit).last())
+        assertEquals(WriteProgress.Finished(WriteResult.ServerChanged), h.gate(lab.id, scale, Confirmation.Implicit()).last())
         assertEquals(
             listOf(ActionOutcome.STARTED to null, ActionOutcome.REFUSED to "SERVER_CHANGED"),
             h.log.entries.map { it.outcome to it.detail },
@@ -295,7 +295,7 @@ class WriteGateTest {
         val h = Harness(this)
         h.sessions.session(lab.id).access.subject = AccessSubject("ada@example.com")
         h.sessions.session(lab.id).writes.result = { WriteResult.Failed(KubeFailure.Server(409, "the object has been modified")) }
-        h.gate(lab.id, scale, Confirmation.Implicit).last()
+        h.gate(lab.id, scale, Confirmation.Implicit()).last()
 
         val (started, entry) = h.log.entries
         assertEquals(ActionOutcome.STARTED, started.outcome)
@@ -321,7 +321,7 @@ class WriteGateTest {
     @Test
     fun theIdentityFallsBackToTheKindOfCredential() = runTest {
         val h = Harness(this)
-        h.gate(lab.id, scale, Confirmation.Implicit).last()
+        h.gate(lab.id, scale, Confirmation.Implicit()).last()
         assertEquals(listOf("token", "token"), h.log.entries.map { it.identity })
     }
 
@@ -329,7 +329,7 @@ class WriteGateTest {
     fun aSessionThatCannotOpenSendsNothingAndIsLogged() = runTest {
         val h = Harness(this)
         h.sessions.failures[lab.id] = KubeFailure.VaultLocked
-        assertEquals(WriteProgress.Finished(WriteResult.Failed(KubeFailure.VaultLocked)), h.gate(lab.id, scale, Confirmation.Implicit).last())
+        assertEquals(WriteProgress.Finished(WriteResult.Failed(KubeFailure.VaultLocked)), h.gate(lab.id, scale, Confirmation.Implicit()).last())
         assertEquals("VAULT_LOCKED", h.log.entries.single().detail)
     }
 
@@ -337,7 +337,7 @@ class WriteGateTest {
     fun aRequestOnItsWayIsNotCancelledAndItsOutcomeIsLogged() = runTest {
         val h = Harness(this)
         val port = h.sessions.session(lab.id).writes
-        val job = launch { h.gate(lab.id, scale, Confirmation.Implicit).toList() }
+        val job = launch { h.gate(lab.id, scale, Confirmation.Implicit()).toList() }
         port.onSend = { job.cancel() }
         job.join()
         assertEquals(listOf(scale), port.sent)
@@ -350,7 +350,7 @@ class WriteGateTest {
         val unknown = ClusterId("gone")
         assertEquals(
             WriteProgress.Finished(WriteResult.Failed(KubeFailure.UnknownCluster(unknown))),
-            h.gate(unknown, scale, Confirmation.Implicit).last(),
+            h.gate(unknown, scale, Confirmation.Implicit()).last(),
         )
     }
 
@@ -361,7 +361,7 @@ class WriteGateTest {
         h.clusters.save(prod.copy(profile = prod.profile.copy(environment = Environment.LAB, execCountsAsWrite = false)))
         val exec = ExecRequests.request(ExecTarget(ObjectRef(GroupKind.POD, "shop", "api-1"), "api"))
         var ticketed = false
-        val result = h.gate.send(prod.id, exec, Confirmation.Implicit) { _, ticket ->
+        val result = h.gate.send(prod.id, exec, Confirmation.Implicit()) { _, ticket ->
             ticketed = ticket.issuedBy(h.guard) && ticket.takeSend() == exec
             WriteResult.Accepted()
         }.last()
@@ -433,12 +433,12 @@ class WriteGateTest {
         val h = Harness(this)
         val port = h.sessions.session(lab.id).writes
         port.onSend = { assertEquals(listOf(ActionOutcome.STARTED), h.log.entries.map { it.outcome }, "written before the send") }
-        h.gate(lab.id, scale, Confirmation.Implicit).last()
+        h.gate(lab.id, scale, Confirmation.Implicit()).last()
         val (started, outcome) = h.log.entries
         assertEquals(ActionOutcome.STARTED to ActionOutcome.SUCCEEDED, started.outcome to outcome.outcome)
         assertEquals(started.attempt, outcome.attempt)
         port.onSend = {}
-        h.gate(lab.id, scale, Confirmation.Implicit).last()
+        h.gate(lab.id, scale, Confirmation.Implicit()).last()
         assertEquals(2, h.log.entries.map { it.attempt }.toSet().size, "one attempt per action")
     }
 
@@ -460,7 +460,7 @@ class WriteGateTest {
         val port = Hanging()
         h.sessions.session(lab.id).writes.delegate = port
         val progress = mutableListOf<WriteProgress>()
-        val write = backgroundScope.launch { h.gate(lab.id, scale, Confirmation.Implicit).toList(progress) }
+        val write = backgroundScope.launch { h.gate(lab.id, scale, Confirmation.Implicit()).toList(progress) }
         try {
             advanceTimeBy(SEND_TIMEOUT - 1.seconds)
             runCurrent()
@@ -493,7 +493,7 @@ class WriteGateTest {
             h.sessions.session(lab.id).writes.delegate = object : WritePort {
                 override suspend fun send(ticket: WriteTicket): WriteResult = throw error
             }
-            assertEquals(WriteProgress.Finished(WriteResult.Unknown(reason)), h.gate(lab.id, scale, Confirmation.Implicit).last())
+            assertEquals(WriteProgress.Finished(WriteResult.Unknown(reason)), h.gate(lab.id, scale, Confirmation.Implicit()).last())
             assertEquals(
                 listOf<Pair<ActionOutcome, String?>>(ActionOutcome.STARTED to null, ActionOutcome.UNKNOWN to reason.name),
                 h.log.entries.map { it.outcome to it.detail },

@@ -112,7 +112,7 @@ class PortForwardPortTest {
     private fun running(phase: String = "Running") = KubeFixtures.pod("web-1", phase = phase)
 
     private suspend fun Rig.forward(target: PortForwardTarget = PortForwardTarget(pod, 8080), cluster: ClusterId = lab.id): PortForwardStart =
-        withTimeout(10.seconds) { start(cluster, target, Confirmation.Implicit).last() }
+        withTimeout(10.seconds) { start(cluster, target, Confirmation.Implicit()).last() }
 
     private suspend fun connect(port: Int, address: InetAddress = InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1))): Socket =
         withContext(Dispatchers.IO) { Socket().apply { connect(InetSocketAddress(address, port), 2_000); soTimeout = 5_000 } }
@@ -282,7 +282,7 @@ class PortForwardPortTest {
             val sessions = FakeClusterSessions(rig.time).apply { session(lab.id).portForward.delegate = rig.port }
             val gate = forger.writeGate(forger.clusters, sessions, FakeActionLogStore(), TestTime(), SequentialIds())
             val second = StartPortForward(gate, PortForwards(rig.time, rig.scope.coroutineContext))
-            val refused = withTimeout(10.seconds) { second(lab.id, PortForwardTarget(pod, 8080), Confirmation.Implicit).last() }
+            val refused = withTimeout(10.seconds) { second(lab.id, PortForwardTarget(pod, 8080), Confirmation.Implicit()).last() }
             assertEquals(PortForwardStart.Failed(PortForwardFailure.TicketRefused), refused)
             assertTrue(rig.client.calls.isEmpty(), "not even the pod was read: ${rig.client.calls}")
 

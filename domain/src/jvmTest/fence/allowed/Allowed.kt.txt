@@ -4,6 +4,7 @@ package fence
 import io.github.johnnycube.pock8s.domain.guard.ActionGuard
 import io.github.johnnycube.pock8s.domain.guard.ActionRequest
 import io.github.johnnycube.pock8s.domain.guard.ActionVerb
+import io.github.johnnycube.pock8s.domain.guard.Confirmation
 import io.github.johnnycube.pock8s.domain.guard.PatchType
 import io.github.johnnycube.pock8s.domain.guard.WriteTicket
 import io.github.johnnycube.pock8s.domain.guard.WriteWindow
@@ -27,3 +28,8 @@ fun request() = ActionRequest(ActionVerb.PATCH, GroupKind.DEPLOYMENT, "shop", li
 fun named() = ActionRequest(verb = ActionVerb.DELETE, target = GroupKind.POD, namespace = "a", names = listOf("b"))
 fun read(r: ActionRequest) = r.change to r.names
 fun destructure(r: ActionRequest) = r.let { (verb, target) -> "$verb $target" }
+
+// A confirmation the sheet made, passed on, compared and read: what features do with one.
+fun passOn(c: Confirmation, send: (Confirmation) -> Unit) = send(c)
+fun held(c: Confirmation) = (c as? Confirmation.Sheet)?.held == true
+fun same(a: Confirmation, b: Confirmation) = a == b

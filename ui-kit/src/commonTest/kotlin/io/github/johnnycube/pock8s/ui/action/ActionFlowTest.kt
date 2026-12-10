@@ -126,7 +126,7 @@ class ActionFlowTest {
 
         flow.start(node, StandardAction.CORDON)
         runCurrent()
-        assertEquals(listOf<Confirmation>(Confirmation.Implicit), steps.confirmations, "no sheet: the friction asks for none")
+        assertEquals(listOf<Confirmation>(Confirmation.Implicit()), steps.confirmations, "no sheet: the friction asks for none")
         val done = assertIs<ActionNotice.Done>(flow.state.value.notice)
         assertEquals(uncordon, done.undo)
         assertNull(flow.state.value.step)

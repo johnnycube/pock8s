@@ -113,7 +113,7 @@ class StandardActionsWriteTest {
         val gate = authority.writeGate(clusters, sessions, log, TestTime(), SequentialIds())
         val preview = authority.previewWrite(clusters, sessions, log, TestTime(), SequentialIds())
 
-        suspend fun send(request: ActionRequest, confirmation: Confirmation = Confirmation.Implicit): WriteResult =
+        suspend fun send(request: ActionRequest, confirmation: Confirmation = Confirmation.Implicit()): WriteResult =
             (gate(lab.id, request, confirmation).last() as WriteProgress.Finished).result
 
         val writes: List<FakeCall> get() = client.calls.filter { it.verb in setOf(Verb.CREATE, Verb.PATCH, Verb.DELETE, Verb.UPDATE) }

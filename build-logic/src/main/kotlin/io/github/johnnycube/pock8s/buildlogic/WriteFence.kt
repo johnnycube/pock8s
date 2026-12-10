@@ -29,8 +29,9 @@ data class FenceDiagnostic(val file: String, val line: Int, val id: String) : Co
 
 /**
  * How the write fence's canary reads its snippets and the compiler's answer. A snippet line that must not compile ends
- * in `// expect: ID, …`; a snippet without such a line must compile cleanly (a positive control). Each snippet is
- * compiled on its own. The compiler, run with `-Xrender-internal-diagnostic-names`, reports
+ * in `// expect: ID, …`; a snippet without such a line must compile cleanly (a positive control), unless its corpus
+ * must fail (a gateway's, a feature's), where it is refused: it would pass as a control (review of M4-7, L3). Each
+ * snippet is compiled on its own. The compiler, run with `-Xrender-internal-diagnostic-names`, reports
  * `file:line:col: error: [ID] message`; the canary requires exactly the expected errors, so a typo or a missing import
  * that fails for another reason fails the canary instead of passing as a fence. It also requires the exit code to match
  * (zero and class files for a positive control, not zero for a snippet that expects errors) and refuses an exception
@@ -78,11 +79,21 @@ object FenceDiagnostics {
 
     /**
      * Everything wrong with one snippet's run: [differences], a crash, and an exit code or class output that does not
-     * fit what the snippet is. [exitCode] is the compiler's, [classFiles] how many class files it wrote.
+     * fit what the snippet is. [exitCode] is the compiler's, [classFiles] how many class files it wrote; [mustFail]
+     * says the snippet's corpus holds no positive control.
      */
-    fun verdict(snippet: String, expected: List<FenceDiagnostic>, output: String, exitCode: Int, classFiles: Int): List<String> {
+    fun verdict(
+        snippet: String,
+        expected: List<FenceDiagnostic>,
+        output: String,
+        exitCode: Int,
+        classFiles: Int,
+        mustFail: Boolean = false,
+    ): List<String> {
         val crash = CRASH.find(output)?.let { listOf("$snippet: the compiler crashed: ${it.value.trim()}") }.orEmpty()
         val exit = when {
+            mustFail && expected.isEmpty() ->
+                listOf("$snippet expects no error, but its corpus must fail: every snippet names its errors")
             expected.isEmpty() && exitCode != 0 -> listOf("$snippet is a positive control, but the compiler exited with $exitCode")
             expected.isEmpty() && classFiles == 0 -> listOf("$snippet is a positive control, but the compiler wrote no class file")
             expected.isNotEmpty() && exitCode == 0 -> listOf("$snippet expects errors, but the compiler exited with 0")
@@ -107,11 +118,20 @@ object FenceDiagnostics {
  * folder and the scans do not read them. The task spells none of the compiler flags the architecture test guards: it
  * gets the module's own compiler arguments from the root build file and adds `-Xrender-internal-diagnostic-names`.
  *
- * Its report is `build-id`, the compiler version, the snippets and `OK`; the domain's `WriteFenceReportsTest` asserts
+ * Its report is `build-id`, the compiler version, the snippets with the compiler's answer to each (its exit code and the
+ * errors it reported by line, or the class files it wrote) and `OK`; the domain's `WriteFenceReportsTest` asserts
  * it for every gateway. The corpus is the design's (8.2): eight shapes the gateway must not compile, five controls the
  * write channel must.
+ *
+ * The confirmation fence (backlog M4-7) runs the same canary as `checkConfirmationFence`, on its own corpus
+ * (`confirmationFence/<module>`): the shapes that would make a `Confirmation` outside the confirmation sheet must not
+ * compile in a feature, and their twins must compile in `ui-kit`, whose build file opts in to the constructors.
  */
 abstract class CheckWriteFence : DefaultTask() {
+    init {
+        title.convention("write fence")
+    }
+
     @get:Inject
     abstract val processes: ExecOperations
 
@@ -121,6 +141,18 @@ abstract class CheckWriteFence : DefaultTask() {
 
     @get:Input
     abstract val buildId: Property<String>
+
+    /** Which fence this canary shows, for its failure: `write fence` or `confirmation fence`. */
+    @get:Input
+    abstract val title: Property<String>
+
+    /**
+     * Whether every snippet must fail, as a gateway's and a feature's do: one without `// expect:` is then refused, not
+     * taken for a positive control (review of M4-7, L3). False for the corpora of controls, the write channel's and
+     * `ui-kit`'s; set by the root build file and written to the report, which `WriteFenceReportsTest` reads.
+     */
+    @get:Input
+    abstract val mustFail: Property<Boolean>
 
     /** `kotlin` of the version catalog, which the compiler configuration resolves. */
     @get:Input
@@ -161,6 +193,7 @@ abstract class CheckWriteFence : DefaultTask() {
         if (version != catalogVersion.get()) problems += "the compiler reports version $version, not ${catalogVersion.get()}"
         val sources = snippets.files.filter { it.isFile && it.extension == "snippet" }.sortedBy { it.name }
         val work = workDirectory.get().asFile.apply { deleteRecursively() }
+        val answers = mutableMapOf<String, String>()
         if (problems.isEmpty()) {
             sources.forEach { source ->
                 val copy = source.copyTo(work.resolve("${source.nameWithoutExtension}/src/${source.nameWithoutExtension}.kt"), overwrite = true)
@@ -175,7 +208,10 @@ abstract class CheckWriteFence : DefaultTask() {
                     ),
                 )
                 val classFiles = out.walkTopDown().count { it.isFile && it.extension == "class" }
-                problems += FenceDiagnostics.verdict(source.name, expected, output, exitCode, classFiles)
+                problems += FenceDiagnostics.verdict(source.name, expected, output, exitCode, classFiles, mustFail.get())
+                val reported = FenceDiagnostics.reported(output)
+                answers[source.name] = "exit $exitCode, " +
+                    if (reported.isEmpty()) "$classFiles class files" else reported.joinToString { "line ${it.line} ${it.id}" }
             }
         }
         work.deleteRecursively()
@@ -185,11 +221,12 @@ abstract class CheckWriteFence : DefaultTask() {
             "build-id: ${buildId.get()}\n" +
                 "compiler: $version\n" +
                 "snippets: ${sources.size}\n" +
-                sources.joinToString("") { "  ${it.name}\n" } +
+                "must fail: ${mustFail.get()}\n" +
+                sources.joinToString("") { "  ${it.name}: ${answers[it.name] ?: "not compiled"}\n" } +
                 problems.joinToString("") { "VIOLATION $it\n" }.ifEmpty { "$REPORT_OK\n" },
         )
         if (problems.isNotEmpty()) {
-            throw GradleException("The write fence's canary failed (M4-5, build-logic WriteFence.kt):\n" + problems.joinToString("\n") { "  - $it" })
+            throw GradleException("The ${title.get()}'s canary failed (build-logic WriteFence.kt):\n" + problems.joinToString("\n") { "  - $it" })
         }
     }
 

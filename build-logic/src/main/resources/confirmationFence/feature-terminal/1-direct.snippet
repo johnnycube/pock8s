@@ -1,0 +1,9 @@
+// Corpus 1 (M4-7): a feature makes a confirmation of each kind by its constructor. Only ui-kit's sheet may.
+package io.github.johnnycube.pock8s.feature.terminal.canary
+
+import io.github.johnnycube.pock8s.domain.guard.Confirmation
+
+fun held() = Confirmation.Sheet(held = true) // expect: OPT_IN_USAGE_ERROR
+fun typed() = Confirmation.Typed("api") // expect: OPT_IN_USAGE_ERROR
+fun diff() = Confirmation.DiffAccepted() // expect: OPT_IN_USAGE_ERROR
+fun implicit() = Confirmation.Implicit() // expect: OPT_IN_USAGE_ERROR

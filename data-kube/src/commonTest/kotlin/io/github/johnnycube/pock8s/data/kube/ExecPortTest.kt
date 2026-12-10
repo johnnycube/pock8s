@@ -81,7 +81,7 @@ class ExecPortTest {
     }
 
     private suspend fun Rig.shell(cluster: ClusterConfig = lab): ExecProgress =
-        withTimeout(5.seconds) { open(cluster.id, target, TerminalSize(80, 24), Confirmation.Implicit, shellScope).last() }
+        withTimeout(5.seconds) { open(cluster.id, target, TerminalSize(80, 24), Confirmation.Implicit(), shellScope).last() }
 
     @Test
     fun aShellAsksForATerminalWithTheConfirmedContainerAndCommand() = runTest(timeout = 20.seconds) {
@@ -194,7 +194,7 @@ class ExecPortTest {
         val rig = Rig(this, lab)
         val ended = CoroutineScope(Job()).apply { cancel() }
         val before = testScheduler.currentTime
-        val result = withTimeout(5.seconds) { rig.open(lab.id, target, TerminalSize(80, 24), Confirmation.Implicit, ended).last() }
+        val result = withTimeout(5.seconds) { rig.open(lab.id, target, TerminalSize(80, 24), Confirmation.Implicit(), ended).last() }
         assertEquals(ExecProgress.Failed(ExecFailure.Kube(KubeFailure.SessionClosed)), result)
         assertTrue(testScheduler.currentTime - before < 1_000, "waited ${testScheduler.currentTime - before} ms")
         assertEquals(listOf(ActionOutcome.STARTED, ActionOutcome.FAILED), rig.log.entries.map { it.outcome })
@@ -235,7 +235,7 @@ class ExecPortTest {
         rig.authority.clusters.save(other)
         val gate = rig.authority.writeGate(rig.authority.clusters, rig.sessions, rig.log, TestTime(), SequentialIds())
         val result = withTimeout(5.seconds) {
-            OpenExecSession(gate)(other.id, target, TerminalSize(80, 24), Confirmation.Implicit, rig.shellScope).last()
+            OpenExecSession(gate)(other.id, target, TerminalSize(80, 24), Confirmation.Implicit(), rig.shellScope).last()
         }
         assertEquals(ExecProgress.Failed(ExecFailure.Kube(KubeFailure.SessionClosed)), result)
         assertTrue(rig.client.openedExecs.isEmpty())

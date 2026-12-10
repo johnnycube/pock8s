@@ -1,0 +1,13 @@
+// Control 2 (M4-7): the twin of the feature's corpus 2, which compiles in ui-kit.
+package io.github.johnnycube.pock8s.ui.canary
+
+import io.github.johnnycube.pock8s.domain.guard.Confirmation
+import io.github.johnnycube.pock8s.domain.guard.Confirmation.Typed as Answer
+
+typealias Held = Confirmation.Sheet
+
+fun alias() = Held(true)
+fun importAlias() = Answer("api")
+fun reference() = Confirmation::Sheet
+fun aliasReference() = ::Held
+fun make(): (String) -> Confirmation = Confirmation::Typed

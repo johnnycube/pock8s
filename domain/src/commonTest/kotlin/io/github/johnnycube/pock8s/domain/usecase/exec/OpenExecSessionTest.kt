@@ -102,7 +102,7 @@ class OpenExecSessionTest {
     fun noShellOpensOnAProductionClusterOutsideTheWriteWindow() = runTest(timeout = 20.seconds) {
         val h = Harness(this)
         assertIs<WritePlan.NeedsWriteWindow>(h.plan(prod.id, ExecRequests.request(target)))
-        for (confirmation in listOf(Confirmation.Implicit, Confirmation.Sheet(held = true), Confirmation.Typed("api"))) {
+        for (confirmation in listOf(Confirmation.Implicit(), Confirmation.Sheet(held = true), Confirmation.Typed("api"))) {
             assertEquals(ExecProgress.RequiresWriteWindow, h.shell(prod.id, confirmation))
         }
         assertTrue(h.port().sent.isEmpty())
@@ -119,7 +119,7 @@ class OpenExecSessionTest {
         val deletePod = ActionRequest(ActionVerb.DELETE, GroupKind.POD, "shop", listOf("api-1"))
         assertIs<WritePlan.Ready>(h.plan(prodOpen.id, deletePod), "OPEN still relaxes a delete")
         assertIs<WritePlan.NeedsWriteWindow>(h.plan(prodOpen.id, ExecRequests.request(target)))
-        for (confirmation in listOf(Confirmation.Implicit, Confirmation.Sheet(held = true), Confirmation.Typed("api"))) {
+        for (confirmation in listOf(Confirmation.Implicit(), Confirmation.Sheet(held = true), Confirmation.Typed("api"))) {
             assertEquals(ExecProgress.RequiresWriteWindow, h.shell(prodOpen.id, confirmation))
         }
         assertTrue(h.port(prodOpen.id).sent.isEmpty())
@@ -167,7 +167,7 @@ class OpenExecSessionTest {
         val plan = assertIs<WritePlan.Ready>(h.plan(lab.id, ExecRequests.request(target)))
         assertEquals(RiskTier.T1_REVERSIBLE, plan.tier)
         assertEquals(Friction.UndoSnackbar, plan.friction)
-        val progress = h.open(lab.id, target, size, Confirmation.Implicit, h.shellScope).toList()
+        val progress = h.open(lab.id, target, size, Confirmation.Implicit(), h.shellScope).toList()
         assertEquals(ExecProgress.Connecting, progress.first())
         assertIs<ExecProgress.Running>(progress.last())
         assertEquals(1, h.port(lab.id).sent.size)
@@ -178,7 +178,7 @@ class OpenExecSessionTest {
     fun execThatCountsAsNoWriteStillNeedsATicket() = runTest(timeout = 20.seconds) {
         val h = Harness(this)
         h.clusters.save(prod.copy(profile = prod.profile.copy(environment = Environment.LAB, execCountsAsWrite = false)))
-        assertIs<ExecProgress.Running>(h.shell(prod.id, Confirmation.Implicit))
+        assertIs<ExecProgress.Running>(h.shell(prod.id, Confirmation.Implicit()))
         assertEquals(1, h.port().sent.size)
         assertEquals(1, h.port().tickets.size)
         assertEquals(listOf(RiskTier.T0_READ, RiskTier.T0_READ), h.log.entries.map { it.tier })
@@ -190,14 +190,14 @@ class OpenExecSessionTest {
         val h = Harness(this)
         h.clusters.save(prod.copy(profile = prod.profile.copy(execCountsAsWrite = false)))
         assertIs<WritePlan.NeedsWriteWindow>(h.plan(prod.id, ExecRequests.request(target)))
-        assertEquals(ExecProgress.RequiresWriteWindow, h.shell(prod.id, Confirmation.Implicit))
+        assertEquals(ExecProgress.RequiresWriteWindow, h.shell(prod.id, Confirmation.Implicit()))
         assertTrue(h.port().sent.isEmpty())
 
         h.openWindow()
         val plan = assertIs<WritePlan.Ready>(h.plan(prod.id, ExecRequests.request(target)))
         assertEquals(RiskTier.T3_DESTRUCTIVE_WIDE, plan.tier)
         assertEquals(Friction.TypedConfirmation(Friction.TypedConfirmation.Expected.CONTAINER_NAME, "api", true), plan.friction)
-        assertIs<ExecProgress.Rejected>(h.shell(prod.id, Confirmation.Implicit))
+        assertIs<ExecProgress.Rejected>(h.shell(prod.id, Confirmation.Implicit()))
         assertTrue(h.port().sent.isEmpty())
         assertIs<ExecProgress.Running>(h.shell(prod.id, Confirmation.Typed("api")))
         assertEquals(listOf(RiskTier.T3_DESTRUCTIVE_WIDE, RiskTier.T3_DESTRUCTIVE_WIDE), h.log.entries.map { it.tier })
@@ -211,13 +211,13 @@ class OpenExecSessionTest {
         val plan = assertIs<WritePlan.Ready>(h.plan(lab.id, ExecRequests.request(target)))
         assertEquals(RiskTier.T0_READ, plan.tier)
         assertEquals(Friction.None, plan.friction)
-        assertIs<ExecProgress.Running>(h.shell(lab.id, Confirmation.Implicit))
+        assertIs<ExecProgress.Running>(h.shell(lab.id, Confirmation.Implicit()))
     }
 
     @Test
     fun outputInputResizeAndTheExitCodePassThrough() = runTest(timeout = 20.seconds) {
         val h = Harness(this)
-        val running = assertIs<ExecProgress.Running>(h.shell(lab.id, Confirmation.Implicit))
+        val running = assertIs<ExecProgress.Running>(h.shell(lab.id, Confirmation.Implicit()))
         val process = h.port(lab.id).opened.single()
         val shell = running.connection
         process.print("$ ")
@@ -259,7 +259,7 @@ class OpenExecSessionTest {
     fun theShellEndsWhenTheAppLocksOrGoesToTheBackground() = runTest(timeout = 20.seconds) {
         val h = Harness(this)
         // A lab cluster has no window; the lock epoch alone ends the shell, so no exec runs in the background.
-        val shell = assertIs<ExecProgress.Running>(h.shell(lab.id, Confirmation.Implicit)).connection
+        val shell = assertIs<ExecProgress.Running>(h.shell(lab.id, Confirmation.Implicit())).connection
         runCurrent()
         h.window.closeAll()
         assertEquals(ExecEnd.Closed(ExecCloseReason.LOCKED), withTimeout(5.seconds) { shell.awaitEnd() })
@@ -269,7 +269,7 @@ class OpenExecSessionTest {
     @Test
     fun theShellEndsWithItsScope() = runTest(timeout = 20.seconds) {
         val h = Harness(this)
-        val shell = assertIs<ExecProgress.Running>(h.shell(lab.id, Confirmation.Implicit)).connection
+        val shell = assertIs<ExecProgress.Running>(h.shell(lab.id, Confirmation.Implicit())).connection
         h.shellScope.cancel()
         runCurrent()
         assertFalse(h.port(lab.id).opened.single().isOpen)
@@ -279,7 +279,7 @@ class OpenExecSessionTest {
     @Test
     fun anExitBeforeALockStaysAnExit() = runTest(timeout = 20.seconds) {
         val h = Harness(this)
-        val shell = assertIs<ExecProgress.Running>(h.shell(lab.id, Confirmation.Implicit)).connection
+        val shell = assertIs<ExecProgress.Running>(h.shell(lab.id, Confirmation.Implicit())).connection
         h.port(lab.id).opened.single().exit(0)
         runCurrent()
         h.window.closeAll()
@@ -291,7 +291,7 @@ class OpenExecSessionTest {
     fun aLockBetweenTheConfirmationAndTheOpenOpensNothing() = runTest(timeout = 20.seconds) {
         val h = Harness(this)
         val last = withTimeout(5.seconds) {
-            h.open(lab.id, target, size, Confirmation.Implicit, h.shellScope)
+            h.open(lab.id, target, size, Confirmation.Implicit(), h.shellScope)
                 .onEach { if (it == ExecProgress.Connecting) h.window.closeAll() }
                 .last()
         }
@@ -305,7 +305,7 @@ class OpenExecSessionTest {
     fun aServerThatChangedIsItsOwnFailureAndLogged() = runTest(timeout = 20.seconds) {
         val h = Harness(this)
         h.port(lab.id).refusal = { ExecFailure.ServerChanged }
-        assertEquals(ExecProgress.Failed(ExecFailure.ServerChanged), h.shell(lab.id, Confirmation.Implicit))
+        assertEquals(ExecProgress.Failed(ExecFailure.ServerChanged), h.shell(lab.id, Confirmation.Implicit()))
         assertEquals(listOf("STARTED" to null, "REFUSED" to "SERVER_CHANGED"), h.log.entries.map { it.outcome.name to it.detail })
     }
 
@@ -314,9 +314,9 @@ class OpenExecSessionTest {
         val h = Harness(this)
         val forbidden = KubeFailure.Forbidden(AccessQuery("create", GroupKind.CORE_GROUP, "pods", "exec", "api-1"), "shop")
         h.port(lab.id).refusal = { ExecFailure.Kube(forbidden) }
-        assertEquals(ExecProgress.Failed(ExecFailure.Kube(forbidden)), h.shell(lab.id, Confirmation.Implicit))
+        assertEquals(ExecProgress.Failed(ExecFailure.Kube(forbidden)), h.shell(lab.id, Confirmation.Implicit()))
         h.port(lab.id).refusal = { ExecFailure.ContainerNotRunning }
-        assertEquals(ExecProgress.Failed(ExecFailure.ContainerNotRunning), h.shell(lab.id, Confirmation.Implicit))
+        assertEquals(ExecProgress.Failed(ExecFailure.ContainerNotRunning), h.shell(lab.id, Confirmation.Implicit()))
         assertEquals(
             listOf("STARTED" to null, "FAILED" to "FORBIDDEN", "STARTED" to null, "FAILED" to "CONTAINER_NOT_RUNNING"),
             h.log.entries.map { it.outcome.name to it.detail },
@@ -330,7 +330,7 @@ class OpenExecSessionTest {
         for (name in listOf("api\ncommand=rm", "api\r", "", "API", "-api", "a".repeat(64))) {
             val hostile = ExecTarget(target.pod, name)
             assertFalse(hostile.hasValidContainer, name)
-            val result = withTimeout(5.seconds) { h.open(lab.id, hostile, size, Confirmation.Implicit, h.shellScope).last() }
+            val result = withTimeout(5.seconds) { h.open(lab.id, hostile, size, Confirmation.Implicit(), h.shellScope).last() }
             assertEquals(ExecProgress.Failed(ExecFailure.UnknownContainer), result, name)
         }
         assertTrue(ExecTarget(target.pod, "a".repeat(63)).hasValidContainer)
@@ -343,6 +343,6 @@ class OpenExecSessionTest {
     fun anUnknownClusterOpensNothing() = runTest(timeout = 20.seconds) {
         val h = Harness(this)
         val gone = ClusterId("gone")
-        assertEquals(ExecProgress.Failed(ExecFailure.Kube(KubeFailure.UnknownCluster(gone))), h.shell(gone, Confirmation.Implicit))
+        assertEquals(ExecProgress.Failed(ExecFailure.Kube(KubeFailure.UnknownCluster(gone))), h.shell(gone, Confirmation.Implicit()))
     }
 }

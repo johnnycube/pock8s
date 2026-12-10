@@ -78,7 +78,7 @@ class ExecChannelTest {
             awaitCancellation()
         }
         val result = async {
-            withTimeout(5.seconds) { rig.open(lab.id, target, TerminalSize(80, 24), Confirmation.Implicit, rig.shellScope).last() }
+            withTimeout(5.seconds) { rig.open(lab.id, target, TerminalSize(80, 24), Confirmation.Implicit(), rig.shellScope).last() }
         }
         withTimeout(5.seconds) { sent.await() }
         val before = testScheduler.currentTime
@@ -96,7 +96,7 @@ class ExecChannelTest {
     fun aSessionThatClosesWhileTheUpgradeIsOutIsUnknown() = runTest(timeout = 20.seconds) {
         val rig = Rig(this, lab)
         rig.client.afterUpgrade = { closedDuringTheCall(rig.connection) }
-        val result = withTimeout(5.seconds) { rig.open(lab.id, target, TerminalSize(80, 24), Confirmation.Implicit, rig.shellScope).last() }
+        val result = withTimeout(5.seconds) { rig.open(lab.id, target, TerminalSize(80, 24), Confirmation.Implicit(), rig.shellScope).last() }
         assertEquals(ExecProgress.Failed(ExecFailure.Kube(KubeFailure.SessionClosed)), result)
         assertEquals(listOf(ActionOutcome.STARTED, ActionOutcome.UNKNOWN), rig.log.entries.map { it.outcome })
     }
@@ -110,7 +110,7 @@ class ExecChannelTest {
     fun anotherIllegalStateAfterTheUpgradeIsUnknown() = runTest(timeout = 20.seconds) {
         val rig = Rig(this, lab)
         rig.client.afterUpgrade = { throw IllegalStateException("something else") }
-        val result = withTimeout(5.seconds) { rig.open(lab.id, target, TerminalSize(80, 24), Confirmation.Implicit, rig.shellScope).last() }
+        val result = withTimeout(5.seconds) { rig.open(lab.id, target, TerminalSize(80, 24), Confirmation.Implicit(), rig.shellScope).last() }
         assertIs<ExecProgress.Failed>(result)
         assertEquals(
             listOf(ActionOutcome.STARTED to null, ActionOutcome.UNKNOWN to UnknownReason.SENDER_ERROR.name),
@@ -132,7 +132,7 @@ class ExecChannelTest {
             answer.await()
         }
         val result = async {
-            withTimeout(5.seconds) { rig.open(lab.id, target, TerminalSize(80, 24), Confirmation.Implicit, rig.shellScope).last() }
+            withTimeout(5.seconds) { rig.open(lab.id, target, TerminalSize(80, 24), Confirmation.Implicit(), rig.shellScope).last() }
         }
         withTimeout(5.seconds) { sent.await() }
         rig.window.closeAll()
@@ -154,7 +154,7 @@ class ExecChannelTest {
             rig.window.closeAll()
             write
         }
-        val result = withTimeout(5.seconds) { rig.open(lab.id, target, TerminalSize(80, 24), Confirmation.Implicit, rig.shellScope).last() }
+        val result = withTimeout(5.seconds) { rig.open(lab.id, target, TerminalSize(80, 24), Confirmation.Implicit(), rig.shellScope).last() }
         assertEquals(ExecProgress.Failed(ExecFailure.Lapsed), result)
         assertEquals(true, rig.client.fake.openedExecs.isEmpty())
         assertEquals(listOf(ActionOutcome.STARTED to null, ActionOutcome.REFUSED to "LAPSED"), rig.log.entries.map { it.outcome to it.detail })

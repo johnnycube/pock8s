@@ -212,7 +212,7 @@ class GuardPermitTest {
     @Test
     fun noPermitWithoutTheMatchingConfirmation() = runTest {
         // T3 needs the typed name. Tapping a sheet, or typing something else, is not enough.
-        assertIs<ConfirmOutcome.Rejected>(guard.confirm(deleteDeployment, labCluster, Confirmation.Implicit))
+        assertIs<ConfirmOutcome.Rejected>(guard.confirm(deleteDeployment, labCluster, Confirmation.Implicit()))
         assertIs<ConfirmOutcome.Rejected>(guard.confirm(deleteDeployment, labCluster, Confirmation.Sheet(held = true)))
         assertIs<ConfirmOutcome.Rejected>(guard.confirm(deleteDeployment, labCluster, Confirmation.Typed("ap")))
         permit(deleteDeployment, labCluster, Confirmation.Typed("api"))
@@ -224,45 +224,45 @@ class GuardPermitTest {
 
         // Apply is confirmed by the diff.
         assertIs<ConfirmOutcome.Rejected>(guard.confirm(apply, labCluster, Confirmation.Sheet(held = true)))
-        permit(apply, labCluster, Confirmation.DiffAccepted)
+        permit(apply, labCluster, Confirmation.DiffAccepted())
     }
 
     @Test
     fun readsAndClosedWindowsGetNoPermit() = runTest {
         val logs = ActionRequest(ActionVerb.LOGS, GroupKind.POD, "shop", listOf("api-1"))
-        assertIs<ConfirmOutcome.Rejected>(guard.confirm(logs, labCluster, Confirmation.Implicit))
+        assertIs<ConfirmOutcome.Rejected>(guard.confirm(logs, labCluster, Confirmation.Implicit()))
         assertEquals(ConfirmOutcome.RequiresWriteWindow, guard.confirm(scale, prodCluster, Confirmation.Sheet(held = true)))
     }
 
     @Test
     fun aPermitIsSingleUse() = runTest {
-        val permit = permit(scale, labCluster, Confirmation.Implicit)
+        val permit = permit(scale, labCluster, Confirmation.Implicit())
         assertIs<Redemption.Granted>(guard.redeem(permit, scale, labCluster))
         assertEquals(Redemption.Refused(Redemption.Reason.UNKNOWN_OR_USED), guard.redeem(permit, scale, labCluster))
     }
 
     @Test
     fun aPermitIsBoundToWhatWasConfirmed() = runTest {
-        val permit = permit(apply, labCluster, Confirmation.DiffAccepted)
+        val permit = permit(apply, labCluster, Confirmation.DiffAccepted())
         val otherBody = apply.revised(body = """{"data":{"a":"2"}}""")
         assertEquals(Redemption.Refused(Redemption.Reason.MISMATCH), guard.redeem(permit, otherBody, labCluster))
         // A failed redemption burns the permit, so a retry needs a new confirmation.
         assertEquals(Redemption.Refused(Redemption.Reason.UNKNOWN_OR_USED), guard.redeem(permit, apply, labCluster))
 
-        val forLab = permit(scale, labCluster, Confirmation.Implicit)
+        val forLab = permit(scale, labCluster, Confirmation.Implicit())
         val otherLab = labCluster.copy(id = ClusterId("lab-2"))
         assertEquals(Redemption.Refused(Redemption.Reason.MISMATCH), guard.redeem(forLab, scale, otherLab))
 
-        val forApi = permit(scale, labCluster, Confirmation.Implicit)
+        val forApi = permit(scale, labCluster, Confirmation.Implicit())
         assertEquals(Redemption.Refused(Redemption.Reason.MISMATCH), guard.redeem(forApi, scale.revised(names = listOf("db")), labCluster))
-        val forShop = permit(scale, labCluster, Confirmation.Implicit)
+        val forShop = permit(scale, labCluster, Confirmation.Implicit())
         val otherNamespace = scale.revised(namespace = "kube-system")
         assertEquals(Redemption.Refused(Redemption.Reason.MISMATCH), guard.redeem(forShop, otherNamespace, labCluster))
     }
 
     @Test
     fun permitsExpireWithinSeconds() = runTest {
-        val permit = permit(scale, labCluster, Confirmation.Implicit)
+        val permit = permit(scale, labCluster, Confirmation.Implicit())
         time += ActionGuard.DEFAULT_PERMIT_LIFETIME
         assertEquals(Redemption.Refused(Redemption.Reason.EXPIRED), guard.redeem(permit, scale, labCluster))
     }
@@ -290,7 +290,7 @@ class GuardPermitTest {
     fun lockingCancelsEveryPendingPermit() = runTest {
         window.openNow(prodCluster.id)
         val onProd = permit(scale, prodCluster, Confirmation.Sheet(held = true))
-        val onLab = permit(scale, labCluster, Confirmation.Implicit)
+        val onLab = permit(scale, labCluster, Confirmation.Implicit())
         window.closeAll()
         assertEquals(Redemption.Refused(Redemption.Reason.CANCELLED), guard.redeem(onProd, scale, prodCluster))
         assertEquals(Redemption.Refused(Redemption.Reason.CANCELLED), guard.redeem(onLab, scale, labCluster))
@@ -320,14 +320,14 @@ class GuardPermitTest {
         assertEquals(Redemption.Refused(Redemption.Reason.MISMATCH), guard.redeem(permit, orphan, labCluster))
 
         // The cluster became production with an open policy: friction rose, so the confirmation no longer counts.
-        val scalePermit = permit(scale, labCluster, Confirmation.Implicit)
+        val scalePermit = permit(scale, labCluster, Confirmation.Implicit())
         val nowProduction = labCluster.copy(environment = Environment.PRODUCTION, writePolicy = WritePolicy.OPEN)
         assertEquals(Redemption.Refused(Redemption.Reason.RISK_CHANGED), guard.redeem(scalePermit, scale, nowProduction))
     }
 
     @Test
     fun concurrentRedemptionsGrantExactlyOnce() = runTest {
-        val permit = permit(scale, labCluster, Confirmation.Implicit)
+        val permit = permit(scale, labCluster, Confirmation.Implicit())
         val results = withContext(Dispatchers.Default) {
             (1..64).map { async { guard.redeem(permit, scale, labCluster) } }.awaitAll()
         }

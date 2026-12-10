@@ -1,0 +1,9 @@
+// Corpus 5 (M4-7): a held confirmation made from one that was not, or a typed one with other text, by copy. No kind is
+// a data class, so there is no copy and no destructuring.
+package io.github.johnnycube.pock8s.feature.terminal.canary
+
+import io.github.johnnycube.pock8s.domain.guard.Confirmation
+
+fun firmer(sheet: Confirmation.Sheet) = sheet.copy(held = true) // expect: UNRESOLVED_REFERENCE
+fun retyped(typed: Confirmation.Typed) = typed.copy(text = "api") // expect: UNRESOLVED_REFERENCE
+fun parts(typed: Confirmation.Typed): String { val (text) = typed; return text } // expect: COMPONENT_FUNCTION_MISSING

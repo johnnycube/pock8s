@@ -1,9 +1,15 @@
 // What the compiler does NOT stop, so `WriteGateArchitectureTest` forbids it in every source: a suppression of the
 // error-level deprecation on Metro's generated factory, which calls a private `@Inject` constructor, and of the
-// opt-in error on the test entries. Both compile; the identity of the one write authority is what still holds.
+// opt-in error on the test entries and on the constructors of a confirmation (M4-7). They compile; the identity of
+// the one write authority is what still holds for the first two, the suppression rule for the last. And any
+// suppression not spelled in upper case (review of M4-7, H1): the compiler matches a suppressed name ignoring case
+// but raises ERROR_SUPPRESSION only for the upper-case spelling, so a lower-case INVISIBLE_REFERENCE opens a write
+// window without a reauthentication. The suppression rule, which refuses any other spelling, is all that holds.
 package fence
 
+import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.guard.ActionGuard
+import io.github.johnnycube.pock8s.domain.guard.Confirmation
 import io.github.johnnycube.pock8s.domain.guard.ReauthProofVerifier
 import io.github.johnnycube.pock8s.domain.guard.Sha256
 import io.github.johnnycube.pock8s.domain.guard.WriteWindow
@@ -26,3 +32,12 @@ fun guard(w: WriteWindow, c: ClusterRepository, s: Sha256) = ActionGuard.MetroFa
 
 @Suppress("OPT_IN_USAGE_ERROR")
 fun window(v: ReauthProofVerifier) = WriteWindow.forTests(v)
+
+@Suppress("OPT_IN_USAGE_ERROR")
+fun held() = Confirmation.Sheet(held = true)
+
+@Suppress("invisible_member", "invisible_reference")
+fun openWithoutReauth(window: WriteWindow, cluster: ClusterId) = window.open(cluster, window.lockEpoch)
+
+@Suppress("Opt_In_Usage_Error")
+fun heldToo() = Confirmation.Sheet(held = true)
