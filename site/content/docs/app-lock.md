@@ -20,11 +20,32 @@ pock8s starts locked and asks for your fingerprint, for face unlock where the ph
 class 3), or for the device credential. It locks again:
 
 - after a time in the background that you choose: immediately, 30 seconds, 60 seconds (the default) or 5 minutes,
-- at once when the screen turns off,
-- at once when the device locks.
+- when the screen turns off,
+- when the device locks.
 
 The time counts from the moment pock8s leaves the screen, also while the phone sleeps. Rotating the phone or
 resizing the window does not count as leaving.
+
+## When Android pauses pock8s
+
+On Android 14 and newer, Android pauses (freezes) an app a short while after you leave it. On the Android 17
+emulator that took about 10 seconds after switching to another app, and a little over a minute after going to the
+home screen. A paused app runs nothing, so pock8s cannot lock while it is paused. The lock for a screen that turned off,
+and the lock at the end of the time you chose, take effect when you return to pock8s:
+
+- If the time you chose has passed, pock8s locks before it shows anything.
+- If the phone went to sleep while you were away, pock8s locks before it shows anything, also within the time you
+  chose.
+- If the phone stayed awake while the screen was off, because it was off only briefly or because another app kept the
+  phone awake (music playing, for example), pock8s locks a fraction of a second after you return, and the screen you
+  left may show for that moment.
+
+Until pock8s locks, the vault's key and your clusters' credentials stay in the paused app's memory. Reading them there
+takes full (root) access to the phone or a debugger, and release builds of pock8s do not accept a debugger.
+
+**Immediately** avoids all of this: pock8s locks as it leaves the screen, before Android can pause it. The exception
+is a login in your browser: while it waits, the lock time does not run, not even with Immediately (see
+[Logins and the lock](#logins-and-the-lock)).
 
 ## Choose the lock time
 
@@ -54,9 +75,9 @@ pock8s locks with the screen on, after the time you chose in the background or i
 seconds for the renewal already sent, so a new refresh token from your identity provider is stored. The lock screen is
 there at once; the wait happens behind it, and if you unlock right away, the prompt comes when the wait is over. When
 the screen turns off or the phone locks, the vault locks at once without waiting, because the phone may go to sleep
-right away. A renewal that answers too late, or after the screen turned off, is kept in memory and stored after the
-unlock. Only if Android closed pock8s in the meantime, and your identity provider issues a new refresh token on every
-renewal, do you log in again after the unlock.
+right away; so does the lock when you return after the phone slept. A renewal that answers too late, or after the
+screen turned off, is kept in memory and stored after the unlock. Only if Android closed pock8s in the meantime, and
+your identity provider issues a new refresh token on every renewal, do you log in again after the unlock.
 
 ## The clipboard
 
@@ -94,8 +115,9 @@ your finger.
 An OIDC login runs in your browser, which puts pock8s in the background. While a login waits for the browser or for
 your return to pock8s, the lock time does not run, for up to the login's own 5 minutes, whichever time you chose,
 Immediately included; it counts from the end of the login. Turning the screen off or locking the device still locks
-pock8s at once. The login then waits: pock8s completes it, and stores the tokens, only after you unlock pock8s. If the
-5 minutes run out first, the login screen says "The app locked before the login finished. Log in again."
+pock8s, at the latest when you return to it ([when Android pauses pock8s](#when-android-pauses-pock8s)). The login
+then waits: pock8s completes it, and stores the tokens, only after you unlock pock8s. If the 5 minutes run out first,
+the login screen says "The app locked before the login finished. Log in again."
 
 ## When you remove the screen lock
 

@@ -5,6 +5,7 @@ import android.app.KeyguardManager
 import android.content.Intent
 import android.os.Build
 import android.os.Looper
+import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
@@ -31,9 +32,11 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -282,5 +285,155 @@ class AppLockTimeoutTest {
             assertLocked(app, "${choice.name}: back on a locked device")
         }
         keyguard.setIsDeviceLocked(false)
+    }
+
+    /** Through the platform's triggers, on the device's two clocks: the app goes to the background and is frozen there. */
+    private class Away(val app: App) {
+        val clocks = FakeDeviceClocks()
+        val screen = FakeScreen()
+        val owner = Owner()
+
+        init {
+            LockTriggers(ApplicationProvider.getApplicationContext<Application>(), app.lock, clocks, screen).register(owner)
+        }
+
+        /** The screen-off broadcast the freezer held, delivered now. */
+        fun heldScreenOff() {
+            ApplicationProvider.getApplicationContext<Application>().sendBroadcast(Intent(Intent.ACTION_SCREEN_OFF))
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+
+        fun leave() {
+            owner.lifecycle.currentState = Lifecycle.State.RESUMED
+            owner.lifecycle.currentState = Lifecycle.State.CREATED
+        }
+
+        /** Frozen: neither the timer nor a broadcast runs, only the clocks move. */
+        fun awake(time: kotlin.time.Duration) {
+            clocks.awake(time)
+            app.time.advanceBy(time)
+        }
+
+        fun asleep(time: kotlin.time.Duration) {
+            clocks.asleep(time)
+            app.time.advanceBy(time)
+        }
+
+        fun comeBack() {
+            owner.lifecycle.currentState = Lifecycle.State.STARTED
+        }
+    }
+
+    /**
+     * Freezer findings, 2026-12-10: Android 14 and newer hold a frozen app's screen-off broadcast until it returns, and
+     * it arrived after the first frame. A device that slept had its screen off, so the return locks, before the frame.
+     */
+    @Test
+    fun `a device that slept while the app was away locks it on return within every timeout`() = runTest {
+        for (choice in LockTimeout.entries) {
+            val away = Away(unlocked(choice))
+            away.leave()
+            runCurrent()
+            if (choice == LockTimeout.IMMEDIATELY) {
+                assertLocked(away.app, "IMMEDIATELY: locked as it left")
+            } else {
+                away.app.assertUnlocked("${choice.name}: away")
+            }
+            away.awake(1.seconds)
+            away.asleep(2.seconds)
+            away.awake(1.seconds)
+            away.comeBack()
+            if (choice == LockTimeout.IMMEDIATELY) {
+                // Locked as it left; the return locks once more, as it does on a locked device.
+                assertEquals(LockState.Locked(), away.app.lock.state.value, "IMMEDIATELY: still locked")
+                runCurrent()
+                assertEquals(VaultState.Locked, away.app.vault.state.value, "IMMEDIATELY: the vault is locked")
+                assertEquals(2, away.app.sessions.disposeAllCount, "IMMEDIATELY: left, then the return")
+                continue
+            }
+            assertLocked(away.app, "${choice.name}: slept 2 seconds")
+        }
+    }
+
+    @Test
+    fun `a device that stayed awake keeps the app open on return within the timeout`() = runTest {
+        for (choice in LockTimeout.entries - LockTimeout.IMMEDIATELY) {
+            val away = Away(unlocked(choice))
+            away.leave()
+            away.awake(choice.duration - 1.milliseconds)
+            away.comeBack()
+            runCurrent()
+            away.app.assertUnlocked("${choice.name}: awake, one millisecond short")
+        }
+    }
+
+    @Test
+    fun `a device that stayed awake past the timeout locks the app on return`() = runTest {
+        for (choice in LockTimeout.entries - LockTimeout.IMMEDIATELY) {
+            val away = Away(unlocked(choice))
+            away.leave()
+            away.awake(choice.duration)
+            away.comeBack()
+            assertLocked(away.app, "${choice.name}: awake, at the timeout")
+        }
+    }
+
+    /**
+     * The lock lands in `ProcessLifecycleOwner`'s ON_START, which runs in the first activity's `onStart`, before its
+     * first frame: an observer that starts after the triggers, as every screen does, already sees the lock, and the
+     * lock's state never says unlocked after the return.
+     */
+    @Test
+    fun `after a sleep the lock is set before anything that starts with the app sees the state`() = runTest {
+        val away = Away(unlocked(LockTimeout.MINUTES_5))
+        val seenAtStart = mutableListOf<LockState>()
+        away.owner.lifecycle.addObserver(
+            object : DefaultLifecycleObserver {
+                override fun onStart(owner: LifecycleOwner) {
+                    seenAtStart += away.app.lock.state.value
+                }
+            },
+        )
+        val emitted = mutableListOf<LockState>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { away.app.lock.state.collect { emitted += it } }
+        away.leave()
+        away.asleep(1.seconds)
+        emitted.clear()
+        away.comeBack()
+        assertEquals(listOf<LockState>(LockState.Unlocked, LockState.Locked()), seenAtStart, "first start, then the return")
+        assertEquals(listOf<LockState>(LockState.Locked()), emitted, "no state but the lock after the return")
+    }
+
+    /**
+     * Review L1: after the return locked, the prompt opens; the screen-off the freezer held arrives 100 to 390 ms later
+     * with the screen on. It must not close that prompt, and it must still lock an app that is unlocked.
+     */
+    @Test
+    fun `the held screen-off after a sleep lock leaves the prompt open`() = runTest {
+        val away = Away(unlocked(LockTimeout.SECONDS_60))
+        away.leave()
+        away.asleep(10.seconds)
+        away.comeBack()
+        assertLocked(away.app, "slept")
+        away.app.lock.unlockOnResume()
+        assertEquals(LockState.Unlocking, away.app.lock.state.value, "the prompt is open")
+        away.heldScreenOff()
+        assertEquals(LockState.Unlocking, away.app.lock.state.value, "the stale screen-off closed nothing")
+        runCurrent()
+        assertEquals(LockState.Unlocked, away.app.lock.state.value, "the prompt's unlock counts")
+        assertEquals(VaultState.Unlocked, away.app.vault.state.value, "the prompt's unlock counts")
+        assertEquals(1, away.app.sessions.disposeAllCount, "one lock, the return's")
+    }
+
+    @Test
+    fun `a screen-off that arrives with the screen on still locks an unlocked app`() = runTest {
+        val away = Away(unlocked(LockTimeout.MINUTES_5))
+        away.leave()
+        away.awake(3.minutes)
+        away.comeBack()
+        runCurrent()
+        away.app.assertUnlocked("back within the timeout, the device awake (music playing)")
+        away.heldScreenOff()
+        assertLocked(away.app, "the held screen-off")
     }
 }

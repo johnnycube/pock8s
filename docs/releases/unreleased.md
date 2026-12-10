@@ -13,6 +13,13 @@
   over. A lock when the screen turns off or the phone locks does not wait, because the phone may go to sleep at once.
   A renewal that answers later is kept in memory and stored after the unlock; you log in again only if Android
   closed pock8s in the meantime.
+- **pock8s locks before it shows anything when the phone slept while you were away.** On Android 14 and newer,
+  Android pauses an app a short while after you leave it, and a paused app learns that the screen turned off only
+  when you return. If you unlocked the phone and opened pock8s again within the lock time, it could show the screen you
+  left for a fraction of a second before it locked. Now pock8s locks before it shows anything if the phone went to
+  sleep in the meantime. If the phone stayed awake while the screen was off, because it was off only briefly or
+  because another app kept it awake (music playing, for example), the lock still comes that fraction of a second late.
+  The settings and the guide now say when a lock takes effect while Android has paused pock8s.
 
 ## Under the hood
 

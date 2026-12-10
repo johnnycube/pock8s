@@ -26,6 +26,7 @@ class LockPlatformTest {
 
     private class RecordingSignals : LockSignals {
         val events = mutableListOf<String>()
+        override var unlocked = true
 
         override fun onBackground() {
             events += "background"
@@ -64,6 +65,77 @@ class LockPlatformTest {
         LockTriggers(application, signals).register(owner)
         owner.lifecycle.currentState = Lifecycle.State.STARTED
         assertEquals(listOf("lock"), signals.events)
+    }
+
+    /**
+     * Android 14 and newer freeze a cached app and hold its screen-off broadcast until it returns, after its first frame
+     * (freezer findings, 2026-12-10). A device that slept had its screen off: the lock comes in the return itself,
+     * before the foreground, so nothing of a cluster is drawn first (review, App lock 1), and without the wait for
+     * refreshes, like the screen-off lock it stands in for.
+     */
+    @Test
+    fun `a device that slept while the app was away locks it on return, before the foreground`() {
+        val signals = RecordingSignals()
+        val owner = Owner()
+        val clocks = FakeDeviceClocks()
+        LockTriggers(application, signals, clocks).register(owner)
+        owner.lifecycle.currentState = Lifecycle.State.RESUMED
+        owner.lifecycle.currentState = Lifecycle.State.CREATED
+        clocks.awake(10.seconds)
+        clocks.asleep(20.seconds)
+        clocks.awake(2.seconds)
+        owner.lifecycle.currentState = Lifecycle.State.STARTED
+        assertEquals(listOf("foreground", "background", "lock"), signals.events)
+    }
+
+    @Test
+    fun `a device that stayed awake reports a plain return, and a sleep counts for one return only`() {
+        val signals = RecordingSignals()
+        val owner = Owner()
+        val clocks = FakeDeviceClocks()
+        LockTriggers(application, signals, clocks).register(owner)
+        owner.lifecycle.currentState = Lifecycle.State.STARTED
+        owner.lifecycle.currentState = Lifecycle.State.CREATED
+        clocks.awake(30.seconds)
+        owner.lifecycle.currentState = Lifecycle.State.STARTED
+        assertEquals(listOf("foreground", "background", "foreground"), signals.events, "awake")
+        clocks.asleep(1.seconds)
+        owner.lifecycle.currentState = Lifecycle.State.CREATED
+        owner.lifecycle.currentState = Lifecycle.State.STARTED
+        assertEquals(listOf("foreground", "background", "foreground", "background", "foreground"), signals.events, "slept before")
+    }
+
+    private fun screenOff() {
+        application.sendBroadcast(Intent(Intent.ACTION_SCREEN_OFF))
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+    }
+
+    /**
+     * Review L1: the held screen-off of a frozen app arrives after the return locked it, with the screen on again;
+     * another lock would close the prompt that has just opened. An unlocked app locks on every screen-off.
+     */
+    @Test
+    fun `a screen-off that arrives with the screen on adds no lock to an app that is not unlocked`() {
+        val signals = RecordingSignals()
+        val screen = FakeScreen(on = true)
+        LockTriggers(application, signals, FakeDeviceClocks(), screen).register(Owner())
+        signals.unlocked = false
+        screenOff()
+        assertEquals(emptyList(), signals.events, "stale: the screen is on and the app is locked or unlocking")
+        screen.on = false
+        screenOff()
+        assertEquals(listOf("lock"), signals.events, "the screen is off: lock, even when locked already")
+    }
+
+    @Test
+    fun `an unlocked app locks on every screen-off, whatever the screen says by then`() {
+        val signals = RecordingSignals()
+        val screen = FakeScreen(on = true)
+        LockTriggers(application, signals, FakeDeviceClocks(), screen).register(Owner())
+        screenOff()
+        screen.on = false
+        screenOff()
+        assertEquals(listOf("lock", "lock"), signals.events)
     }
 
     @Test

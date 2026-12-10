@@ -126,9 +126,10 @@ When a cluster needs a new login, for example after the refresh token expired, t
 from the screen that needed it. After the login you return to that screen and it loads. If you go back without
 logging in, the screen offers **Log in** instead of a retry.
 
-Turning the screen off or locking the device locks pock8s at once, also during a login (see the
-[app lock](../app-lock/)). A login that was in the browser then completes after you unlock pock8s, if that is within
-its 5 minutes; otherwise the login screen says "The app locked before the login finished. Log in again."
+Turning the screen off or locking the device also locks pock8s during a login, at the latest when you return to it
+(see the [app lock](../app-lock/#when-android-pauses-pock8s)). A login that was in the browser then completes after
+you unlock pock8s, if that is within its 5 minutes; otherwise the login screen says "The app locked before the login
+finished. Log in again."
 
 If Android ends pock8s while the browser is open, for example when memory runs low, the login is lost. When you return
 to pock8s, the cluster's login screen says "The login was interrupted because Android closed pock8s while the browser

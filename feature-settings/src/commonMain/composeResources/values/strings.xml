@@ -25,7 +25,7 @@
     <string name="lock_seconds_60_meaning">Locks 60 seconds after you leave pock8s. The default</string>
     <string name="lock_minutes_5">5 minutes</string>
     <string name="lock_minutes_5_meaning">Locks 5 minutes after you leave pock8s</string>
-    <string name="lock_hint">Turning the screen off or locking the phone locks pock8s at once, whatever you choose here. A longer time asks for your fingerprint or screen lock first.</string>
+    <string name="lock_hint">Turning the screen off or locking the phone also locks pock8s, whatever you choose here. If Android has paused pock8s in the background, a lock that falls due meanwhile takes effect when you return. A longer time asks for your fingerprint or screen lock first.</string>
     <string name="lock_busy">Waiting for your fingerprint or screen lock</string>
     <string name="notice_cancelled">Not changed: the confirmation was cancelled.</string>
     <string name="notice_refused">Not changed: the confirmation did not count. Try again.</string>

@@ -40,8 +40,9 @@ The QR code scanner shows the camera picture and is the same in every theme.
 ## App lock
 
 Choose how long pock8s may stay in the background before it locks: immediately, 30 seconds, 60 seconds or 5
-minutes. 60 seconds is the default. There is no "never". Turning the screen off or locking the phone locks pock8s at
-once, whatever you choose.
+minutes. 60 seconds is the default. There is no "never". Turning the screen off or locking the phone also locks
+pock8s, whatever you choose. If Android has paused pock8s in the background, a lock that falls due meanwhile takes
+effect when you return; see [When Android pauses pock8s](../app-lock/#when-android-pauses-pock8s).
 
 A shorter time is saved at once. A longer time leaves pock8s open longer for whoever holds your phone, so pock8s asks
 for your fingerprint, face unlock (where the phone rates it as strong) or screen lock first. If you cancel, the time

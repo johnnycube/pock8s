@@ -21,7 +21,8 @@ give access to any cluster. Every protection below is on from the first launch; 
 
 pock8s starts locked and locks again after a time in the background that you choose (immediately, 30 seconds, 60
 seconds by default, or 5 minutes; a longer time needs your fingerprint or screen lock), when the screen turns off and
-when the device locks. Locking ends every cluster session, cancels its running requests, closes the connections pock8s
+when the device locks. On Android 14 and newer Android may pause pock8s in the background; a lock that falls due then
+takes effect when you return, before anything is shown if the phone slept or the time passed. Locking ends every cluster session, cancels its running requests, closes the connections pock8s
 keeps open between requests and closes the vault. Details: [App lock and vault](/docs/app-lock/).
 
 ## Server trust
