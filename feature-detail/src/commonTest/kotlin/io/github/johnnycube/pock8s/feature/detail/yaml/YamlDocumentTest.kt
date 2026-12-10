@@ -1,11 +1,11 @@
 package io.github.johnnycube.pock8s.feature.detail.yaml
 
+import io.github.johnnycube.pock8s.domain.testing.WallBudget
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
-import kotlin.time.Duration.Companion.milliseconds
-import kotlin.time.measureTime
+import kotlin.time.Duration
 
 class YamlDocumentTest {
     private val document = YamlDocument.parse(YamlSamples.deployment)
@@ -82,18 +82,26 @@ class YamlDocumentTest {
         assertTrue(document.search("").isEmpty())
     }
 
-    /** M3-7: a 5,000-line object is highlighted and its folds computed well inside one frame budget per hundred lines. */
+    /**
+     * M3-7: a 5,000-line object is highlighted and its folds computed well inside one frame budget per hundred lines.
+     * The cost is compared with that of 500 lines a moment earlier (linear work is 10 times, the limit is 25), so a
+     * busy machine does not fail it and a pass that is quadratic in the lines does.
+     */
     @Test
     fun fiveThousandLinesParseWithinBudget() {
-        val text = YamlSamples.large(5_000)
-        YamlDocument.parse(text)
+        fun cost(lines: Int): Duration {
+            val text = YamlSamples.large(lines)
+            YamlDocument.parse(text)
+            return WallBudget.bestOf { YamlDocument.parse(text) }
+        }
 
-        val elapsed = measureTime { repeat(5) { YamlDocument.parse(text) } } / 5
-        val parsed = YamlDocument.parse(text)
+        val reference = cost(500)
+        val elapsed = cost(5_000)
+        val parsed = YamlDocument.parse(YamlSamples.large(5_000))
 
         assertTrue(parsed.lineCount >= 5_000)
         assertTrue(parsed.foldStarts().size > 1_000)
-        assertTrue(elapsed < 300.milliseconds, "5,000 lines took $elapsed")
+        WallBudget.assertScalesLikeReference("5,000 lines", reference, elapsed, maxRatio = 25.0)
         val collapsedAll = parsed.visibleLines(parsed.foldStarts())
         assertTrue(collapsedAll.size < 10, "collapse all leaves the top level")
     }

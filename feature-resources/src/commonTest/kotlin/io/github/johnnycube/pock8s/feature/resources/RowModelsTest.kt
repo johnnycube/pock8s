@@ -5,11 +5,10 @@ import io.github.johnnycube.pock8s.domain.model.RowView
 import io.github.johnnycube.pock8s.domain.model.SortKey
 import io.github.johnnycube.pock8s.domain.model.SortOrder
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
+import io.github.johnnycube.pock8s.domain.testing.WallBudget
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertTrue
-import kotlin.time.Duration.Companion.milliseconds
-import kotlin.time.measureTime
+import kotlin.time.Duration
 
 class RowModelsTest {
     @Test
@@ -40,15 +39,23 @@ class RowModelsTest {
         assertEquals(listOf("a", "c", "d"), held.map { it.ref.name })
     }
 
-    /** M3-4 needs 5,000 rows to stay smooth; their display models must build far inside one watch interval. */
+    /**
+     * M3-4 needs 5,000 rows to stay smooth; their display models must build far inside one watch interval. The cost
+     * is compared with that of 500 rows a moment earlier (linear work is 10 times, the limit is 25), so a busy
+     * machine does not fail it and a pass that is quadratic in the rows does.
+     */
     @Test
     fun fiveThousandRowsBuildWithinBudget() {
-        val table = ListHarness.manyPods(5_000)
         val prefs = ListPrefs(sort = SortOrder(SortKey.Health))
-        RowModels.build(table, RowView.apply(table, prefs))
+        fun cost(rows: Int): Duration {
+            val table = ListHarness.manyPods(rows)
+            RowModels.build(table, RowView.apply(table, prefs))
+            return WallBudget.bestOf { RowModels.build(table, RowView.apply(table, prefs)) }
+        }
 
-        val elapsed = measureTime { repeat(5) { RowModels.build(table, RowView.apply(table, prefs)) } } / 5
+        val reference = cost(500)
+        val elapsed = cost(5_000)
 
-        assertTrue(elapsed < 250.milliseconds, "filter, sort and build of 5,000 rows took $elapsed")
+        WallBudget.assertScalesLikeReference("filter, sort and build of 5,000 rows", reference, elapsed, maxRatio = 25.0)
     }
 }

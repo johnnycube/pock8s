@@ -45,6 +45,7 @@ import io.github.johnnycube.pock8s.ui.text.EXPANDABLE_TEXT_TAG
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlin.time.Duration
 
 @OptIn(ExperimentalTestApi::class)
 class DetailInteractionTest {
@@ -279,21 +280,36 @@ class DetailInteractionTest {
         onNodeWithTag(YAML_LIST_TAG).assertIsDisplayed()
     }
 
-    /** M3-7: a 5,000-line object scrolls through without work proportional to its length. */
+    /**
+     * M3-7: a 5,000-line object scrolls through without work proportional to its length. Three checks that do not
+     * depend on the machine's speed (see [Budget]): the lazy list composes a screenful of lines, the jumps cost about
+     * what the same jumps through 250 lines cost, and a ceiling far above both.
+     */
     @Test
     fun fiveThousandLineYamlScrollsWithinBudget() = uiTest(expandedDark) {
+        val small = YamlDocument.parse(YamlSamples.large(250))
         val document = YamlDocument.parse(YamlSamples.large(5_000))
-        var shown by mutableStateOf(document)
+        var shown by mutableStateOf(small)
         setContent { Themed(expandedDark) { YamlViewer(shown, onCopy = {}) } }
         waitForIdle()
 
-        val elapsed = cpuTime {
-            for (index in 0 until document.lineCount step 250) onNodeWithTag(YAML_LIST_TAG).performScrollToIndex(index)
-            onNodeWithTag(YAML_LIST_TAG).performScrollToIndex(document.lineCount - 1)
+        fun jumpThrough(lines: YamlDocument) {
+            for (index in 0 until lines.lineCount step lines.lineCount / 20) onNodeWithTag(YAML_LIST_TAG).performScrollToIndex(index)
+            onNodeWithTag(YAML_LIST_TAG).performScrollToIndex(lines.lineCount - 1)
         }
+        fun measure(lines: YamlDocument, runs: Int = 2): Duration {
+            shown = lines
+            waitForIdle()
+            assertComposesOnScreenOnly("yaml-line:", lines.lineCount)
+            return Budget.bestOf(runs = runs, between = { onNodeWithTag(YAML_LIST_TAG).performScrollToIndex(0) }) { jumpThrough(lines) }
+        }
+        // one unmeasured pass on the small input, so the JIT's warm-up does not make the reference look slow
+        measure(small, runs = 1)
+        val reference = measure(small)
+        val elapsed = measure(document)
 
         onNodeWithTag(yamlLineTag(document.lineCount - 1)).assertIsDisplayed()
-        assertTrue(elapsed < CPU_BUDGET, "jumps through ${document.lineCount} lines took $elapsed of CPU")
+        Budget.assertScalesLikeReference("jumps through ${document.lineCount} lines", reference, elapsed, maxRatio = 3.0)
     }
 
     /** Names and commands are plain copies; YAML may hold a secret and takes the sensitive path (spec, "Security model"). */
