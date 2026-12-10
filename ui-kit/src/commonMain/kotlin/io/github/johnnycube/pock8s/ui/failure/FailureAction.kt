@@ -50,9 +50,9 @@ fun FailureAction(
             Text(stringResource(if (blocked) Res.string.failure_action_open_settings else Res.string.failure_action_grant_access))
         }
         null -> OutlinedButton(
-            onClick = onRetry,
+            // Enabled while it retries, so a focus on it is kept; a tap then does nothing.
+            onClick = { if (!retrying) onRetry() },
             modifier = modifier,
-            enabled = !retrying,
             colors = ButtonDefaults.outlinedButtonColors().keptWhileBusy(retrying),
             border = outlineKeptWhileBusy(enabled = true, busy = retrying),
         ) { ButtonProgress(retrying) { Text(stringResource(Res.string.failure_action_retry)) } }

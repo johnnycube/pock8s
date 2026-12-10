@@ -5,18 +5,21 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.ui.activity.ACTIVITY_BAR_TAG
@@ -132,11 +135,14 @@ class ListLoadingTest {
 
         onNodeWithTag(RETRY_TAG).performClick()
         assertEquals(listOf<ListIntent>(ListIntent.Retry), intents.filterNot { it is ListIntent.HoldOrder })
+        onNodeWithTag(RETRY_TAG).performSemanticsAction(SemanticsActions.RequestFocus)
         state = syncing()
         waitForIdle()
 
         onNodeWithText("etcd timeout", substring = true).assertExists()
-        onNodeWithTag(RETRY_TAG).assertIsNotEnabled()
+        // Enabled and focused while it retries; a tap runs no second retry.
+        onNodeWithTag(RETRY_TAG).assertIsEnabled().assertIsFocused().performClick()
+        assertEquals(listOf<ListIntent>(ListIntent.Retry), intents.filterNot { it is ListIntent.HoldOrder })
         assertEquals(button, onNodeWithTag(RETRY_TAG).getBoundsInRoot(), "the busy button keeps its size")
         onNodeWithTag(BUTTON_PROGRESS_TAG, useUnmergedTree = true).assertExists()
         assertEquals(0, onAllNodesWithTag(LIST_SKELETON_TAG).fetchSemanticsNodes().size)

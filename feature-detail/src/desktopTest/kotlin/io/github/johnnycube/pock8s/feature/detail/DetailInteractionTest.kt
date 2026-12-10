@@ -3,6 +3,7 @@ package io.github.johnnycube.pock8s.feature.detail
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -11,6 +12,7 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasAnyDescendant
@@ -24,6 +26,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import io.github.johnnycube.pock8s.domain.action.StandardAction
 import io.github.johnnycube.pock8s.domain.model.DetailTab
@@ -262,6 +265,27 @@ class DetailInteractionTest {
     }
 
     @Test
+    fun theBannerRetryKeepsItsFocusWhileTheRetryRuns() = uiTest(compactLight) {
+        val intents = mutableListOf<DetailIntent>()
+        val unreachable = DetailFixtures.unreachable()
+        var state by mutableStateOf(unreachable)
+        setContent { Themed(compactLight) { DetailFixtures.Screen(state, ScreenshotSize.COMPACT) { intents += it } } }
+
+        onNodeWithText("Retry").performClick()
+        val asked = intents.toList()
+        assertEquals(1, asked.size)
+        onNodeWithText("Retry").performSemanticsAction(SemanticsActions.RequestFocus)
+        onNodeWithText("Retry").assertIsFocused()
+        state = unreachable.copy(phase = DetailPhase.Loading)
+        waitForIdle()
+
+        // Enabled and in focus while it retries; a tap runs no second retry.
+        onNodeWithText("Retry").assertIsEnabled().assertIsFocused().performClick()
+        assertEquals(asked, intents)
+        onNodeWithTag(BUTTON_PROGRESS_TAG, useUnmergedTree = true).assertExists()
+    }
+
+    @Test
     fun aFailedYamlRequestStaysWhileItsRetryRuns() = uiTest(compactLight) {
         val intents = mutableListOf<DetailIntent>()
         val failed = DetailFixtures.deploymentYaml().copy(yaml = YamlTabState.Failed(KubeFailure.Timeout))
@@ -270,10 +294,13 @@ class DetailInteractionTest {
 
         onNodeWithText("Retry").performClick()
         assertEquals(listOf<DetailIntent>(DetailIntent.ReloadYaml), intents)
+        onNodeWithText("Retry").performSemanticsAction(SemanticsActions.RequestFocus)
         state = failed.copy(yaml = YamlTabState.Loading)
         waitForIdle()
 
-        onNodeWithText("Retry").assertIsNotEnabled()
+        // Enabled and focused while it retries; a tap runs no second retry.
+        onNodeWithText("Retry").assertIsEnabled().assertIsFocused().performClick()
+        assertEquals(listOf<DetailIntent>(DetailIntent.ReloadYaml), intents)
         onNodeWithTag(BUTTON_PROGRESS_TAG, useUnmergedTree = true).assertExists()
         state = DetailFixtures.deploymentYaml()
         waitForIdle()

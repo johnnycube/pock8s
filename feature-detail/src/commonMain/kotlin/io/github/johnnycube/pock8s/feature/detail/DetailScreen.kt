@@ -339,9 +339,10 @@ private fun DetailContent(
         Box(Modifier.weight(1f).fillMaxWidth()) {
             val overview = state.overview
             when {
-                overview == null && held != null -> Unavailable(state, held, onCopy, retry, resolve, retrying = true)
-                overview == null && state.phase == DetailPhase.Loading -> if (shown) OverviewSkeleton(layout, description.orEmpty())
-                overview == null -> Unavailable(state, state.phase, onCopy, retry, resolve, retrying = false)
+                // One branch with or without a retry running, so Retry keeps its place and its focus.
+                overview == null && (held != null || state.phase != DetailPhase.Loading) ->
+                    Unavailable(state, held ?: state.phase, onCopy, retry, resolve, retrying = held != null)
+                overview == null -> if (shown) OverviewSkeleton(layout, description.orEmpty())
                 state.tab == DetailTab.OVERVIEW -> Overview(state, overview, layout, onIntent, onCopy, view)
                 state.tab == DetailTab.CONTAINERS -> ContainersTab(state.containers, state.actions.logs, state.actions.shell, onIntent)
                 state.tab == DetailTab.EVENTS -> EventsTab(state.events, state.now, shown, description.orEmpty())
@@ -392,8 +393,8 @@ private fun PhaseBanner(state: DetailState, phase: DetailPhase, retry: () -> Uni
             Text(text, Modifier.weight(1f).padding(start = 8.dp), style = MaterialTheme.typography.bodySmall)
             if (phase is DetailPhase.Unreachable) {
                 TextButton(
-                    onClick = retry,
-                    enabled = !retrying,
+                    // Enabled while it retries, so a focus on it is kept; a tap then does nothing.
+                    onClick = { if (!retrying) retry() },
                     colors = ButtonDefaults.textButtonColors().keptWhileBusy(retrying),
                 ) { ButtonProgress(retrying) { Text(stringResource(Res.string.retry)) } }
             }
@@ -455,8 +456,8 @@ private fun FailureBlock(title: String, failure: KubeFailure, retry: () -> Unit,
 @Composable
 internal fun RetryButton(retrying: Boolean, onClick: () -> Unit) {
     OutlinedButton(
-        onClick = onClick,
-        enabled = !retrying,
+        // Enabled while it retries, so a focus on it is kept; a tap then does nothing.
+        onClick = { if (!retrying) onClick() },
         colors = ButtonDefaults.outlinedButtonColors().keptWhileBusy(retrying),
         border = outlineKeptWhileBusy(enabled = true, busy = retrying),
     ) { ButtonProgress(retrying) { Text(stringResource(Res.string.retry)) } }

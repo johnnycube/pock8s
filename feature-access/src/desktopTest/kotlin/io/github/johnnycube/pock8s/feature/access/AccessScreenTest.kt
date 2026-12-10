@@ -4,11 +4,13 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -16,6 +18,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
 import io.github.johnnycube.pock8s.domain.rbac.AccessRow
 import io.github.johnnycube.pock8s.domain.testing.AccessRoles
 import io.github.johnnycube.pock8s.ui.activity.BUTTON_PROGRESS_TAG
@@ -93,13 +96,21 @@ class AccessScreenTest {
     /** Spec, "Loading and waiting": a refresh keeps the rules, dimmed and inert, and the button takes no second tap. */
     @Test
     fun aRefreshKeepsTheRulesDimmedUntilTheNewOnesArrive() = uiTest(compactLight) {
-        var state by mutableStateOf(AccessFixtures.refreshing())
-        setContent { Themed(compactLight) { AccessScreen(state, onIntent = {}) } }
+        val intents = mutableListOf<AccessIntent>()
+        var state by mutableStateOf(AccessFixtures.of(AccessRoles.namespaceViewer))
+        setContent { Themed(compactLight) { AccessScreen(state, onIntent = { intents += it }) } }
+        onNodeWithTag(ACCESS_REFRESH_TAG).performSemanticsAction(SemanticsActions.RequestFocus)
+        onNodeWithTag(ACCESS_REFRESH_TAG).assertIsFocused()
 
+        state = AccessFixtures.refreshing()
+        waitForIdle()
         onNodeWithTag(STALE_CONTENT_TAG, useUnmergedTree = true).assertExists()
         val description = SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf("Loading your access in shop"))
         onNode(description).assertExists()
-        onNodeWithTag(ACCESS_REFRESH_TAG).assertIsNotEnabled()
+        // Enabled and focused while it refreshes, so a keyboard user keeps the focus; a tap runs no second refresh.
+        onNodeWithTag(ACCESS_REFRESH_TAG).assertIsEnabled().assertIsFocused()
+        onNodeWithTag(ACCESS_REFRESH_TAG).performClick()
+        assertEquals(emptyList<AccessIntent>(), intents)
 
         state = AccessFixtures.of(AccessRoles.namespaceViewer)
         waitForIdle()
@@ -120,9 +131,13 @@ class AccessScreenTest {
         setContent { Themed(compactLight) { AccessScreen(state, onIntent = { intents += it }) } }
 
         onNodeWithText("Retry").performClick()
+        onNodeWithText("Retry").performSemanticsAction(SemanticsActions.RequestFocus)
         state = AccessFixtures.loading()
         waitForIdle()
 
+        assertEquals(listOf<AccessIntent>(AccessIntent.Retry), intents)
+        // Enabled and in focus while it retries; a tap runs no second retry.
+        onNodeWithText("Retry").assertIsEnabled().assertIsFocused().performClick()
         assertEquals(listOf<AccessIntent>(AccessIntent.Retry), intents)
         onNodeWithText("etcdserver", substring = true).assertExists()
         onNodeWithTag(BUTTON_PROGRESS_TAG, useUnmergedTree = true).assertExists()

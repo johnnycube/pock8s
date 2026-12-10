@@ -228,8 +228,11 @@ private fun ListPane(
         ActivityBar(activity != null, if (describedBelow) null else description, shown = shown)
         HorizontalDivider()
         val scope = scopeLabel(state.scope)
+        // One branch for a failure and for the same failure while its Retry runs, so the button stays in place and keeps
+        // its focus when the retry starts.
+        val failure = held ?: content.takeIf { stale == null && (it is ListContent.UnreachableNoData || it is ListContent.Failed) }
         when {
-            held != null -> Failure(state, held, retry, resolve, retrying = true)
+            failure != null -> Failure(state, failure, retry, resolve, retrying = held != null)
             stale != null -> StaleRows(stale, presentation, description.orEmpty())
             else -> when (content) {
                 ListContent.Rows -> Rows(state, onIntent, presentation, selection, callbacks, listState)
@@ -264,7 +267,7 @@ private fun ListPane(
                     OutlinedButton(onClick = { onIntent(ListIntent.ClearFilters) }) { Text(stringResource(Res.string.filter_clear)) }
                 }
                 is ListContent.Forbidden -> Forbidden(state.kindLabel, content.failure)
-                is ListContent.UnreachableNoData, is ListContent.Failed -> Failure(state, content, retry, resolve, retrying = false)
+                is ListContent.UnreachableNoData, is ListContent.Failed -> Unit // drawn above
             }
         }
     }

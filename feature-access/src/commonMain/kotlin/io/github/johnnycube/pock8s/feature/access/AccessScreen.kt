@@ -127,18 +127,17 @@ fun AccessScreen(
         val describedBelow = loading && held == null && shown
         ActivityBar(loading, if (describedBelow) null else description, shown = shown)
         HorizontalDivider()
+        // One branch with or without a retry running, so Retry keeps its place and its focus.
+        val failure = held?.failure ?: (state.phase as? AccessPhase.Failed)?.failure?.takeIf { state.content == AccessContent.Failed }
         when {
-            held != null -> Failure(held.failure, retry, resolve, retrying = true, horizontal)
+            failure != null -> Failure(failure, retry, resolve, retrying = held != null, horizontal)
             else -> when (state.content) {
                 AccessContent.Loading -> if (shown) AccessSkeleton(table, horizontal, description)
                 // A refresh dims the rules it is about to replace, after the same delay as the bar.
                 AccessContent.Rules -> StaleContent(stale = loading && shown, description = description, Modifier.fillMaxSize()) {
                     Rules(state, listState, table, horizontal)
                 }
-                AccessContent.Failed -> {
-                    val failure = (state.phase as? AccessPhase.Failed)?.failure
-                    if (failure != null) Failure(failure, retry, resolve, retrying = false, horizontal)
-                }
+                AccessContent.Failed -> Unit // drawn above
             }
         }
     }
@@ -177,9 +176,10 @@ private fun Header(
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             // Only over rules already shown: the first load and a Retry have their own indicators.
-            val enabled = state.phase == AccessPhase.Ready
+            // While it refreshes it stays enabled, so a keyboard focus on it is kept; a tap then does nothing.
+            val enabled = state.phase == AccessPhase.Ready || refreshing
             OutlinedButton(
-                onClick = { onIntent(AccessIntent.Refresh) },
+                onClick = { if (!refreshing) onIntent(AccessIntent.Refresh) },
                 modifier = Modifier.testTag(ACCESS_REFRESH_TAG),
                 enabled = enabled,
                 colors = ButtonDefaults.outlinedButtonColors().keptWhileBusy(refreshing),
