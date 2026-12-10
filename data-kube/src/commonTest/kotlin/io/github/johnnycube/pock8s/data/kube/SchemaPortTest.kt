@@ -131,7 +131,18 @@ class SchemaPortTest {
 
     private fun TestScope.session(client: KubeClient, cache: ApiDocumentCache = ApiDocumentCache.None): KubeClusterSession {
         val scope = CoroutineScope(backgroundScope.coroutineContext)
-        return KubeClusterSession(ClusterId("lab"), ClientHolder { client }, cache, time, AuthContext.None, scope, KubeWriteChannels.forTests(TestWriteAuthority().guard), time, parsing)
+        return KubeClusterSession(
+            ClusterId("lab"),
+            ClientHolder { client },
+            cache,
+            time,
+            AuthContext.None,
+            scope,
+            KubeWriteChannels.forTests(TestWriteAuthority().guard),
+            time,
+            parsing,
+            masking = KubeFixtures.editMasking(),
+        )
     }
 
     private fun served(hash: String = "ABC", replicas: String = "Number of pods."): RawClient = RawClient().apply {

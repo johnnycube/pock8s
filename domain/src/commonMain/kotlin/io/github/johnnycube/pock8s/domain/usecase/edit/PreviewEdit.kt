@@ -92,7 +92,7 @@ class PreviewEdit(private val preview: PreviewWrite, private val plan: PlanWrite
         val request = ActionRequest.edit(
             ActionVerb.UPDATE, base.ref.kind, base.ref.namespace, base.ref.name, edit.body,
             // The base's floor, and the one the domain keeps for this object at this version (review L1).
-            minimumTier = floors.of(cluster, base),
+            minimumTier = floors.of(base),
         )
         val (tier, friction) = when (val planned = plan(cluster, request)) {
             is WritePlan.Ready -> planned.tier to planned.friction

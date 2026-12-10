@@ -5,6 +5,7 @@ import io.github.johnnycube.pock8s.domain.edit.MergeSide
 import io.github.johnnycube.pock8s.domain.edit.ThreeWayMerge
 import io.github.johnnycube.pock8s.domain.edit.Trees
 import io.github.johnnycube.pock8s.domain.guard.RiskTier
+import io.github.johnnycube.pock8s.domain.guard.SecondWriteAuthority
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.EditBase
 import io.github.johnnycube.pock8s.domain.model.FieldNode
@@ -40,7 +41,7 @@ sealed interface RebaseOutcome {
  * object's name is typed after the new dry run.
  */
 @Inject
-class RebaseEdit(private val sessions: ClusterSessions, private val floors: EditFloors) {
+class RebaseEdit private constructor(private val sessions: ClusterSessions, private val floors: EditFloors) {
     suspend operator fun invoke(cluster: ClusterId, conflict: EditConflict, choices: Map<ObjectPath, MergeSide> = emptyMap()): RebaseOutcome {
         val base = conflict.mine.base
         val theirs = conflict.theirs
@@ -60,9 +61,19 @@ class RebaseEdit(private val sessions: ClusterSessions, private val floors: Edit
             is Outcome.Success -> rendered.value
             is Outcome.Failure -> return RebaseOutcome.Failed(rendered.failure)
         }
-        val floor = maxOf(floors.of(cluster, base), if (merged.keptMine) RiskTier.T3_DESTRUCTIVE_WIDE else RiskTier.T0_READ)
+        val floor = maxOf(floors.of(base), if (merged.keptMine) RiskTier.T3_DESTRUCTIVE_WIDE else RiskTier.T0_READ)
         // Kept for the object at their version, so a base opened again at it gets the floor too (review L1).
-        floors.raise(cluster, theirs, floor)
+        floors.raise(theirs, floor)
         return RebaseOutcome.Rebased(theirs.raisedTo(floor), text, merged.keptMine)
+    }
+
+    companion object {
+        /**
+         * For `domain-testing`'s `TestWriteAuthority` only. The constructor is private, so no feature can run this use
+         * case on sessions of its own and capture the domain's [io.github.johnnycube.pock8s.domain.model.EditFactory]
+         * (M4-1 re-review, N1); the app's graph builds the one instance on its sessions.
+         */
+        @SecondWriteAuthority
+        fun forTests(sessions: ClusterSessions, floors: EditFloors): RebaseEdit = RebaseEdit(sessions, floors)
     }
 }

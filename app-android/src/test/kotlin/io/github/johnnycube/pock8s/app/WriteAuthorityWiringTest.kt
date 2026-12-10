@@ -4,6 +4,7 @@ import android.app.Application
 import android.os.Build
 import androidx.test.core.app.ApplicationProvider
 import dev.zacsweers.metro.createGraphFactory
+import io.github.johnnycube.pock8s.domain.edit.MaskFingerprints
 import io.github.johnnycube.pock8s.domain.guard.ActionRequest
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.Environment
@@ -13,6 +14,7 @@ import io.github.johnnycube.pock8s.domain.model.PortForwardOpening
 import io.github.johnnycube.pock8s.domain.model.PortForwardRequests
 import io.github.johnnycube.pock8s.domain.model.PortForwardTarget
 import io.github.johnnycube.pock8s.domain.model.WritePolicy
+import io.github.johnnycube.pock8s.domain.testing.FakeSha256
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.TestWriteAuthority
 import kotlinx.coroutines.runBlocking
@@ -56,6 +58,19 @@ class WriteAuthorityWiringTest {
         // The gate the screens confirm with asks that same guard, so what it confirms is what the channel sends (spec 8.2).
         assertTrue(graph.writeGate.confirmsWith(guard), "the write gate confirms with the graph's guard")
         assertFalse(graph.writeGate.confirmsWith(TestWriteAuthority().guard))
+    }
+
+    /**
+     * The masked values of an edit (M4-1): the graph holds one fingerprint key for the process, and the gateway's edit
+     * ports mask with it, so the fingerprints of an opened object and of the write channel's answer can be compared.
+     */
+    @Test
+    fun `the graph has one fingerprint key and the gateway's edit ports mask with it`() {
+        val fingerprints = graph.maskFingerprints
+        assertSame(fingerprints, graph.maskFingerprints, "one key per process")
+        assertTrue(graph.kubeGateway.masksWith(fingerprints))
+        assertFalse(graph.kubeGateway.masksWith(MaskFingerprints(FakeSha256) { count -> ByteArray(count) }))
+        assertEquals(fingerprints.of("same"), graph.maskFingerprints.of("same"))
     }
 
     /**

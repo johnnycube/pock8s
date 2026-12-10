@@ -14,6 +14,10 @@ import io.github.johnnycube.pock8s.domain.port.ClusterRepository
 import io.github.johnnycube.pock8s.domain.port.ClusterSessions
 import io.github.johnnycube.pock8s.domain.port.IdGenerator
 import io.github.johnnycube.pock8s.domain.usecase.edit.EditFloors
+import io.github.johnnycube.pock8s.domain.usecase.edit.OpenEdit
+import io.github.johnnycube.pock8s.domain.usecase.edit.PrepareEdit
+import io.github.johnnycube.pock8s.domain.usecase.edit.ReadEditConflict
+import io.github.johnnycube.pock8s.domain.usecase.edit.RebaseEdit
 import io.github.johnnycube.pock8s.domain.usecase.write.PreviewWrite
 import io.github.johnnycube.pock8s.domain.usecase.write.WriteGate
 import kotlin.time.Clock
@@ -65,6 +69,15 @@ class TestWriteAuthority(
 
     /** The floors of the edit use cases of this authority (M4-1 review L1). */
     val editFloors: EditFloors = EditFloors.forTests()
+
+    /** The edit use cases on [sessions] with this authority's [editFloors]: their constructors are private (N1). */
+    fun openEdit(sessions: ClusterSessions): OpenEdit = OpenEdit.forTests(sessions, editFloors)
+
+    fun prepareEdit(sessions: ClusterSessions): PrepareEdit = PrepareEdit.forTests(sessions)
+
+    fun readEditConflict(sessions: ClusterSessions): ReadEditConflict = ReadEditConflict.forTests(sessions)
+
+    fun rebaseEdit(sessions: ClusterSessions): RebaseEdit = RebaseEdit.forTests(sessions, editFloors)
 
     fun writeGate(
         clusters: ClusterRepository,

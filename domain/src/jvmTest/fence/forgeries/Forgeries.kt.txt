@@ -26,16 +26,25 @@ import io.github.johnnycube.pock8s.domain.model.FieldNode
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.PreparedEdit
 import io.github.johnnycube.pock8s.domain.model.GroupKind
+import io.github.johnnycube.pock8s.domain.model.EditPreparation
+import io.github.johnnycube.pock8s.domain.model.Outcome
+import io.github.johnnycube.pock8s.domain.model.map
 import io.github.johnnycube.pock8s.domain.model.PortForwardRequests
 import io.github.johnnycube.pock8s.domain.model.PortForwardTarget
 import io.github.johnnycube.pock8s.domain.port.ActionLogStore
 import io.github.johnnycube.pock8s.domain.port.ClusterRepository
+import io.github.johnnycube.pock8s.domain.port.ClusterSession
 import io.github.johnnycube.pock8s.domain.port.ClusterSessions
+import io.github.johnnycube.pock8s.domain.port.EditPort
 import io.github.johnnycube.pock8s.domain.port.IdGenerator
 import io.github.johnnycube.pock8s.domain.port.PortForwardPort
 import io.github.johnnycube.pock8s.domain.usecase.edit.EditConflict
 import io.github.johnnycube.pock8s.domain.usecase.edit.EditFloors
 import io.github.johnnycube.pock8s.domain.usecase.edit.EditPreview
+import io.github.johnnycube.pock8s.domain.usecase.edit.OpenEdit
+import io.github.johnnycube.pock8s.domain.usecase.edit.PrepareEdit
+import io.github.johnnycube.pock8s.domain.usecase.edit.ReadEditConflict
+import io.github.johnnycube.pock8s.domain.usecase.edit.RebaseEdit
 import io.github.johnnycube.pock8s.domain.usecase.write.PreviewWrite
 import io.github.johnnycube.pock8s.domain.usecase.write.WriteGate
 import kotlinx.coroutines.CoroutineScope
@@ -174,4 +183,32 @@ fun previewRequest(p: EditPreview.Ready) = p.request  // expect: INVISIBLE_REFER
 fun receiptDigest(k: DryRunReceipt) = k.bodyDigest  // expect: INVISIBLE_REFERENCE
 fun ownFloors() = ::EditFloors  // expect: INVISIBLE_REFERENCE
 fun ownFloorsForTests() = EditFloors.forTests()  // expect: OPT_IN_USAGE_ERROR
-fun floorRaised(f: EditFloors, c: ClusterId, b: EditBase) = f.raise(c, b, RiskTier.T0_READ)  // expect: INVISIBLE_REFERENCE
+fun floorRaised(f: EditFloors, b: EditBase) = f.raise(b, RiskTier.T3_DESTRUCTIVE_WIDE)  // expect: INVISIBLE_REFERENCE
+
+// The re-review's capture (M4-1, N1): sessions of a feature's own, which hand the domain's factory to the feature when an
+// edit use case runs on them. The wrapper compiles, as any implementation of a port does; the use cases' constructors
+// are private, so no feature runs one on it.
+var capturedFactory: EditFactory? = null
+class CapturingSessions(private val real: ClusterSessions) : ClusterSessions by real {
+    override suspend fun open(id: ClusterId): Outcome<ClusterSession> = real.open(id).map { session ->
+        object : ClusterSession by session {
+            override val edits: EditPort = object : EditPort by session.edits {
+                override suspend fun prepare(base: EditBase, text: String, factory: EditFactory): EditPreparation {
+                    capturedFactory = factory
+                    return session.edits.prepare(base, text, factory)
+                }
+            }
+        }
+    }
+}
+fun capturePrepare(s: ClusterSessions) = PrepareEdit(CapturingSessions(s))  // expect: INVISIBLE_REFERENCE
+fun captureOpen(s: ClusterSessions, f: EditFloors) = OpenEdit(CapturingSessions(s), f)  // expect: INVISIBLE_REFERENCE
+fun captureConflict(s: ClusterSessions) = ReadEditConflict(CapturingSessions(s))  // expect: INVISIBLE_REFERENCE
+fun captureRebase(s: ClusterSessions, f: EditFloors) = RebaseEdit(CapturingSessions(s), f)  // expect: INVISIBLE_REFERENCE
+fun openReference() = ::OpenEdit  // expect: INVISIBLE_REFERENCE
+fun prepareReference() = ::PrepareEdit  // expect: INVISIBLE_REFERENCE
+typealias Opener = OpenEdit
+fun openAlias(s: ClusterSessions, f: EditFloors) = Opener(s, f)  // expect: INVISIBLE_REFERENCE
+fun prepareForTests(s: ClusterSessions) = PrepareEdit.forTests(CapturingSessions(s))  // expect: OPT_IN_USAGE_ERROR
+fun conflictForTests(s: ClusterSessions) = ReadEditConflict.forTests(CapturingSessions(s))  // expect: OPT_IN_USAGE_ERROR
+fun floorsOf(f: EditFloors, b: EditBase) = f.of(b)  // expect: INVISIBLE_REFERENCE

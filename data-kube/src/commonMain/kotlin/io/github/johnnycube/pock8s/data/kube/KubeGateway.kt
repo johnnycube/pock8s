@@ -3,6 +3,7 @@ package io.github.johnnycube.pock8s.data.kube
 import io.github.johnnycube.kubekmp.auth.http.AppLinkRedirects
 import io.github.johnnycube.kubekmp.auth.http.RedirectReceiverFactory
 import io.github.johnnycube.pock8s.data.kube.writes.KubeWriteChannels
+import io.github.johnnycube.pock8s.domain.edit.MaskFingerprints
 import io.github.johnnycube.pock8s.domain.guard.ActionGuard
 import io.github.johnnycube.pock8s.domain.model.RedirectStyle
 import io.github.johnnycube.pock8s.domain.port.ClusterRepository
@@ -44,6 +45,11 @@ class KubeGateway internal constructor(
      * port-forward ports are its, so a ticket of any other guard sends nothing.
      */
     private val channels: KubeWriteChannels,
+    /**
+     * The graph's fingerprint key and nonce source: every session's edit port masks with it, and so does the write
+     * channel, so the diff of an edit can compare the masked values the two report.
+     */
+    private val masking: EditMasking,
     /** The app link redirect of the process. Its callbacks arrive through [receiveLoginRedirect]. */
     appLinks: AppLinkRedirects = AppLinkRedirects(RedirectStyle.APP_LINK_URI, OidcRuntime.LOGIN_TIMEOUT),
     /** Monotonic time for the permission cache of every session. */
@@ -65,13 +71,17 @@ class KubeGateway internal constructor(
         timeSource,
     )
 
-    val sessionFactory: ClusterSessionFactory =
-        KubeClusterSessionFactory(connections, ports.vault, identities, oidc.credentials, ports.cache, clock, context, channels, timeSource)
+    val sessionFactory: ClusterSessionFactory = KubeClusterSessionFactory(
+        connections, ports.vault, identities, oidc.credentials, ports.cache, clock, context, channels, masking, timeSource,
+    )
 
     val connectionProbe: ConnectionProbe = KubeConnectionProbe(connections)
 
     /** Whether every session's write, exec and port-forward ports send only tickets of [guard]; for the app's graph test. */
     fun sendsOnlyTicketsOf(guard: ActionGuard): Boolean = channels.sendsOnlyTicketsOf(guard)
+
+    /** Whether every session's edit port masks with [fingerprints]; for the app's graph test. */
+    fun masksWith(fingerprints: MaskFingerprints): Boolean = masking.fingerprints === fingerprints
 
     /** Whether every session's write, exec and port-forward ports are [channels]'; for the app's graph test. */
     fun sendsThrough(channels: KubeWriteChannels): Boolean = this.channels === channels

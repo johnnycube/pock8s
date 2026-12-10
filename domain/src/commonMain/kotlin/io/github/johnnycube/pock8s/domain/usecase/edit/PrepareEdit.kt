@@ -3,6 +3,7 @@ package io.github.johnnycube.pock8s.domain.usecase.edit
 import dev.zacsweers.metro.Inject
 import io.github.johnnycube.pock8s.domain.edit.Noise
 import io.github.johnnycube.pock8s.domain.edit.ObjectDiff
+import io.github.johnnycube.pock8s.domain.guard.SecondWriteAuthority
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.EditBase
 import io.github.johnnycube.pock8s.domain.model.EditFactory
@@ -27,7 +28,7 @@ import io.github.johnnycube.pock8s.domain.port.ClusterSessions
  * - an edit that changes nothing is [EditPreparation.Unchanged], so there is nothing to review.
  */
 @Inject
-class PrepareEdit(private val sessions: ClusterSessions) {
+class PrepareEdit private constructor(private val sessions: ClusterSessions) {
     private val factory = EditFactory.create()
 
     suspend operator fun invoke(cluster: ClusterId, base: EditBase, text: String): EditPreparation {
@@ -63,8 +64,16 @@ class PrepareEdit(private val sessions: ClusterSessions) {
             content.at("metadata", "name") == FieldNode.Text(base.ref.name) &&
             content.at("metadata", "namespace") == base.ref.namespace?.let { FieldNode.Text(it) }
 
-    private companion object {
+    companion object {
         /** How a masked value's token starts; the gateway puts the value back for every one, so none may reach the body. */
-        const val TOKEN = "⟪masked:"
+        private const val TOKEN = "⟪masked:"
+
+        /**
+         * For `domain-testing`'s `TestWriteAuthority` only. The constructor is private, so no feature can run this use
+         * case on sessions of its own and capture the domain's [io.github.johnnycube.pock8s.domain.model.EditFactory]
+         * (M4-1 re-review, N1); the app's graph builds the one instance on its sessions.
+         */
+        @SecondWriteAuthority
+        fun forTests(sessions: ClusterSessions): PrepareEdit = PrepareEdit(sessions)
     }
 }

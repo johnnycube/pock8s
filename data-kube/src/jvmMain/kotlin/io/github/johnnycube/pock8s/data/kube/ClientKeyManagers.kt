@@ -50,6 +50,8 @@ fun KubeGateway.Companion.create(
     clientKeys: ClientKeyManagers,
     /** The app's one write channel, from its graph, built with its one guard: the sessions' write, exec and forward ports. */
     channels: KubeWriteChannels,
+    /** The graph's fingerprint key and nonce source for every session's edit port; see [EditMasking]. */
+    masking: EditMasking,
     clock: Clock = Clock.System,
     context: CoroutineContext = Dispatchers.Default,
     timeSource: TimeSource.WithComparableMarks = TimeSource.Monotonic,
@@ -62,5 +64,6 @@ fun KubeGateway.Companion.create(
     clock = clock,
     context = context,
     channels = channels,
+    masking = masking,
     timeSource = timeSource,
 )

@@ -40,12 +40,12 @@ internal class EditHarness {
     private val previewWrite = authority.previewWrite(clusters, sessions, log, time, SequentialIds())
     val gate = authority.writeGate(clusters, sessions, log, time, SequentialIds())
 
-    val open = OpenEdit(sessions, authority.editFloors)
-    val prepare = PrepareEdit(sessions)
+    val open = authority.openEdit(sessions)
+    val prepare = authority.prepareEdit(sessions)
     val preview = PreviewEdit(previewWrite, PlanWrite(clusters, authority.guard), authority.editFloors)
     val apply = ApplyEdit(gate)
-    val readConflict = ReadEditConflict(sessions)
-    val rebase = RebaseEdit(sessions, authority.editFloors)
+    val readConflict = authority.readEditConflict(sessions)
+    val rebase = authority.rebaseEdit(sessions)
 
     fun edits(cluster: ClusterId = lab.id): FakeEditPort = sessions.session(cluster).edits
 

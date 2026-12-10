@@ -89,12 +89,40 @@ class RebaseEditTest {
         val edited = deployment(replicas = 3, resourceVersion = "101")
         val ready = assertIs<EditPreview.Ready>(h.preview(h.lab.id, h.prepared(fresh, edited)))
         assertEquals(RiskTier.T3_DESTRUCTIVE_WIDE, ready.tier)
-        // Another version of the object is no conflict that was overwritten, and another cluster another object.
+        // Another version of the object, or another object under its name, is no conflict that was overwritten.
         val newer = base(deployment(replicas = 5, resourceVersion = "102"), resourceVersion = "102")
         assertEquals(RiskTier.T2_DESTRUCTIVE_SMALL, assertIs<EditPreview.Ready>(h.preview(h.lab.id, h.prepared(newer, edited))).tier)
+        val recreated = base(deployment(replicas = 5, resourceVersion = "101"), resourceVersion = "101", uid = "u-2")
+        assertEquals(RiskTier.T2_DESTRUCTIVE_SMALL, assertIs<EditPreview.Ready>(h.preview(h.lab.id, h.prepared(recreated, edited))).tier)
+        // The floor is the object's, not the registration's: another registration that reads the same object keeps it.
         h.openWindow()
         val elsewhere = assertIs<EditPreview.Ready>(h.preview(h.prod.id, h.prepared(fresh, edited)))
-        assertEquals(RiskTier.T2_DESTRUCTIVE_SMALL, elsewhere.tier)
+        assertEquals(RiskTier.T3_DESTRUCTIVE_WIDE, elsewhere.tier)
+    }
+
+    /** A rebase that kept their values sets no floor, so it cannot push a real one out of the bounded store (N2). */
+    @Test
+    fun rebasesThatKeepTheirValuesEvictNoFloor() = runTest {
+        val conflict = conflict()
+        assertIs<RebaseOutcome.Rebased>(h.rebase(h.lab.id, conflict, conflict.keepingMine()))
+        repeat(EditFloors.CAPACITY + 1) { version ->
+            val other = base(deployment(resourceVersion = "v$version"), resourceVersion = "v$version", uid = "other-$version")
+            h.authority.editFloors.raise(other, RiskTier.T0_READ)
+        }
+        assertEquals("EditFloors(1)", h.authority.editFloors.toString())
+        assertEquals(RiskTier.T3_DESTRUCTIVE_WIDE, h.authority.editFloors.of(base(deployment(resourceVersion = "101"), resourceVersion = "101")))
+        // Rebases on their side through the use case take no room either.
+        repeat(3) { assertIs<RebaseOutcome.Rebased>(h.rebase(h.lab.id, conflict)) }
+        assertEquals("EditFloors(1)", h.authority.editFloors.toString())
+    }
+
+    @Test
+    fun theOldestOfMoreThanItsCapacityOfFloorsGoes() = runTest {
+        val floors = h.authority.editFloors
+        val bases = (0..EditFloors.CAPACITY).map { base(deployment(resourceVersion = "v$it"), resourceVersion = "v$it", uid = "o-$it") }
+        bases.forEach { floors.raise(it, RiskTier.T3_DESTRUCTIVE_WIDE) }
+        assertEquals(RiskTier.T0_READ, floors.of(bases.first()))
+        bases.drop(1).forEach { assertEquals(RiskTier.T3_DESTRUCTIVE_WIDE, floors.of(it)) }
     }
 
     @Test

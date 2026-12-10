@@ -8,13 +8,16 @@ import io.github.johnnycube.pock8s.domain.model.FieldPosition
 import io.github.johnnycube.pock8s.domain.model.FieldStep
 import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.GroupVersionKind
+import io.github.johnnycube.pock8s.domain.model.ObjectPath
 import io.github.johnnycube.pock8s.domain.model.SchemaUnavailable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 
 /**
  * The schemas of one OpenAPI v3 document (`/openapi/v3/apis/apps/v1`), parsed once and asked one field at a time.
@@ -80,6 +83,85 @@ internal class OpenApiDocument private constructor(
             node = resolve(child)
         }
         return FieldLookup.Described(describe(gvk, path, node, position, required, container))
+    }
+
+    /**
+     * What the schema of [gvk] says about a whole object (M4-1 design 3.5): advice for an edit ([SchemaReading.hints],
+     * a field the schema does not name or a value of another type, at most [maxHints]) and the key fields of the keyed
+     * lists it holds. Advice only: the server's strict dry run decides. Null when the document has no schema of the
+     * kind.
+     *
+     * A field is unknown only where the schema names the fields of its object and keeps no others
+     * (`x-kubernetes-preserve-unknown-fields`, `additionalProperties`); a value is checked only where the schema gives
+     * its type, `int-or-string` and `oneOf` included. Null values are never advice: the server reads them as absent.
+     */
+    fun read(gvk: GroupVersionKind, obj: JsonObject, maxHints: Int = MAX_HINTS): SchemaReading? {
+        val root = kinds[gvk] ?: return null
+        val hints = ArrayList<SchemaHint>()
+        val keys = LinkedHashMap<FieldPath, List<String>>()
+        var dropped = false
+
+        fun hint(path: ObjectPath, kind: SchemaHint.Kind) {
+            if (hints.size < maxHints) hints += SchemaHint(path, kind) else dropped = true
+        }
+
+        fun walk(node: Resolved, json: JsonElement, path: ObjectPath) {
+            if (json == JsonNull) return
+            val types = typesOf(node)
+            if (types != null && !fits(json, types)) {
+                hint(path, SchemaHint.Kind.TYPE_MISMATCH)
+                return
+            }
+            when (json) {
+                is JsonObject -> {
+                    val properties = node.first { it.obj("properties") }
+                    val additional = node.first { it["additionalProperties"] }
+                    val keepsUnknown = node.any { it.boolean(PRESERVE_UNKNOWN) == true }
+                    val closed = additional == null || (additional as? JsonPrimitive)?.booleanOrNull == false
+                    for ((name, value) in json) {
+                        val property = properties?.obj(name)
+                        when {
+                            property != null -> walk(resolve(property), value, path + ObjectPath.Step.Key(name))
+                            additional is JsonObject -> walk(resolve(additional), value, path + ObjectPath.Step.Key(name))
+                            properties != null && !keepsUnknown && closed ->
+                                hint(path + ObjectPath.Step.Key(name), SchemaHint.Kind.UNKNOWN_FIELD)
+                        }
+                    }
+                }
+                is JsonArray -> {
+                    node.first { it.array("x-kubernetes-list-map-keys") }
+                        ?.mapNotNull { (it as? JsonPrimitive)?.takeIf(JsonPrimitive::isString)?.content }
+                        ?.takeIf { it.isNotEmpty() }
+                        ?.let { keys.getOrPut(path.field) { it } }
+                    val items = node.first { it.obj("items") }?.let(::resolve) ?: return
+                    json.forEachIndexed { index, item -> walk(items, item, path + ObjectPath.Step.Index(index)) }
+                }
+                else -> Unit
+            }
+        }
+        walk(resolve(root), obj, ObjectPath.ROOT)
+        return SchemaReading(hints, keys, dropped)
+    }
+
+    /** The JSON types a value may have here, or null when the schema does not say. */
+    private fun typesOf(node: Resolved): Set<String>? {
+        if (node.any { it.boolean("x-kubernetes-int-or-string") == true || it.string("format") == "int-or-string" }) {
+            return setOf("integer", "string")
+        }
+        node.first { it.string("type") }?.let { return setOf(it) }
+        val choices = node.first { it.array("oneOf") ?: it.array("anyOf") } ?: return null
+        return choices.map { choice -> choice.asObjectOrNull()?.string("type") ?: return null }.toSet()
+    }
+
+    private fun fits(json: JsonElement, types: Set<String>): Boolean = when (json) {
+        is JsonObject -> "object" in types
+        is JsonArray -> "array" in types
+        is JsonPrimitive -> when {
+            json.isString -> "string" in types
+            json.booleanOrNull != null -> "boolean" in types
+            json.content.all { it.isDigit() || it == '-' } -> "integer" in types || "number" in types
+            else -> "number" in types
+        }
     }
 
     private fun describe(
@@ -197,6 +279,9 @@ internal class OpenApiDocument private constructor(
         private const val PRESERVE_UNKNOWN = "x-kubernetes-preserve-unknown-fields"
         private const val INT_OR_STRING = "int-or-string"
 
+        /** Advice beyond this many would bury the editor; the strict dry run names every field anyway. */
+        const val MAX_HINTS = 50
+
         /** Kubernetes publishes one reference per field; a few more cover a CRD generator that chains them. */
         private const val MAX_REFERENCES = 8
 
@@ -242,6 +327,21 @@ internal class OpenApiDocument private constructor(
         private val KEPT_PREFIX = "{\"components\":{\"schemas\":".encodeToByteArray()
         private val KEPT_SUFFIX = "}}".encodeToByteArray()
     }
+}
+
+/**
+ * What a schema says about one object: advice for an edit, and the key fields of its keyed lists by schema path.
+ * [truncated] when there was more advice than [OpenApiDocument.MAX_HINTS].
+ */
+internal class SchemaReading(val hints: List<SchemaHint>, val listKeys: Map<FieldPath, List<String>>, val truncated: Boolean) {
+    override fun toString(): String = "SchemaReading(${hints.size} hints, ${listKeys.size} keyed lists)"
+}
+
+/** One piece of advice at [path]. The path names fields of the edited text, never a value. */
+internal class SchemaHint(val path: ObjectPath, val kind: Kind) {
+    enum class Kind { UNKNOWN_FIELD, TYPE_MISMATCH }
+
+    override fun toString(): String = "SchemaHint($kind)"
 }
 
 /**

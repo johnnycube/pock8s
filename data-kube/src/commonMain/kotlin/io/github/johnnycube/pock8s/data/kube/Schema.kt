@@ -17,12 +17,22 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonObject
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.ComparableTimeMark
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
+
+/** Reads a whole object against its kind's schema, for the edit port; see [KubeSchemaPort.read]. */
+internal fun interface SchemaReader {
+    suspend fun read(kind: GroupKind, obj: JsonObject): SchemaReading?
+
+    companion object {
+        val None: SchemaReader = SchemaReader { _, _ -> null }
+    }
+}
 
 /**
  * Field descriptions from the server's OpenAPI v3 documents, one document per group version, read when a field is
@@ -48,7 +58,7 @@ internal class KubeSchemaPort(
     private val timeSource: TimeSource.WithComparableMarks = TimeSource.Monotonic,
     /** Where documents are parsed: megabytes of JSON must not hold up the caller's thread. */
     private val parsing: CoroutineContext,
-) : SchemaPort {
+) : SchemaPort, SchemaReader {
     private class Index(val paths: Map<String, String>?, val readAt: ComparableTimeMark)
 
     private val mutex = Mutex()
@@ -69,6 +79,24 @@ internal class KubeSchemaPort(
         return mutex.withLock { outcomeOf(null, auth) { lookup(gvk, path) } }
     }
 
+    /**
+     * The schema's reading of a whole object of [kind] (an edit's advice and list keys), or null when there is no schema
+     * to read it with or it could not be had: the reading is advice, and an edit goes on without it.
+     */
+    override suspend fun read(kind: GroupKind, obj: JsonObject): SchemaReading? {
+        val gvk = version(kind).getOrNull() ?: return null
+        val document = mutex.withLock {
+            outcomeOf(null, auth) {
+                try {
+                    document(documentKey(gvk))
+                } catch (_: Unavailable) {
+                    null
+                }
+            }
+        }.getOrNull() ?: return null
+        return withContext(parsing) { document.read(gvk, obj) }
+    }
+
     private suspend fun version(kind: GroupKind): Outcome<GroupVersionKind> =
         when (val ready = discovery.catalog().first { it !is DiscoveryState.Loading }) {
             is DiscoveryState.Ready -> ready.catalog.find(kind)?.let { Outcome.Success(it.gvk) }
@@ -78,9 +106,8 @@ internal class KubeSchemaPort(
         }
 
     private suspend fun lookup(gvk: GroupVersionKind, path: FieldPath): FieldLookup {
-        val key = if (gvk.groupKind.isCore) "api/${gvk.version}" else "apis/${gvk.group}/${gvk.version}"
         val document = try {
-            document(key)
+            document(documentKey(gvk))
         } catch (unavailable: Unavailable) {
             return FieldLookup.Unavailable(unavailable.reason ?: SchemaUnavailable.NotPublished(gvk))
         }
@@ -175,6 +202,9 @@ internal class KubeSchemaPort(
     }
 
     private fun documentPath(key: String): String = "$INDEX_PATH/$key"
+
+    private fun documentKey(gvk: GroupVersionKind): String =
+        if (gvk.groupKind.isCore) "api/${gvk.version}" else "apis/${gvk.group}/${gvk.version}"
 
     companion object {
         const val INDEX_PATH = "/openapi/v3"

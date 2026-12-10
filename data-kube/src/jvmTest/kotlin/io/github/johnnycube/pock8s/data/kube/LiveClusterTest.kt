@@ -143,6 +143,7 @@ class LiveClusterTest {
         GatewayPorts(vault, FakeIdentityRepository(), FakeIdentityConsentStore(), FakeClusterRepository(), FakeLoginBrowser(), documents),
         clientKeys = { _ -> keyManager?.let { Outcome.Success(ClientKeyManager("pock8s-it", it)) } ?: Outcome.Failure(MISSING) },
         channels = KubeWriteChannels.forTests(authority.guard),
+        masking = KubeFixtures.editMasking(),
     )
 
     @AfterTest

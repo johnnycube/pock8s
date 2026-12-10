@@ -93,6 +93,7 @@ class GatewayTlsTest {
             Outcome.Success(ClientKeyManager("client-${ref.value}", keyManager))
         },
         channels = KubeWriteChannels.forTests(TestWriteAuthority().guard),
+        masking = KubeFixtures.editMasking(),
     )
 
     @AfterTest
@@ -325,6 +326,7 @@ class GatewayTlsTest {
             clock = Clock.System,
             context = Dispatchers.Default,
             channels = KubeWriteChannels.forTests(TestWriteAuthority().guard),
+            masking = KubeFixtures.editMasking(),
         )
         try {
             val server = server()

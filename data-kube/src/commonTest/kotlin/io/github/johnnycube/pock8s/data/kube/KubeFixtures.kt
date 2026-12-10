@@ -7,10 +7,13 @@ import io.github.johnnycube.kubekmp.core.Sha256Fingerprint
 import io.github.johnnycube.kubekmp.core.TableColumn
 import io.github.johnnycube.kubekmp.core.TableRow
 import io.github.johnnycube.kubekmp.core.TransportFailure
+import io.github.johnnycube.pock8s.domain.edit.MaskFingerprints
 import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.GroupVersionKind
 import io.github.johnnycube.pock8s.domain.model.KindCatalog
 import io.github.johnnycube.pock8s.domain.model.ResourceType
+import io.github.johnnycube.pock8s.domain.port.SecureRandomBytes
+import io.github.johnnycube.pock8s.domain.testing.FakeSha256
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -146,6 +149,16 @@ internal object KubeFixtures {
             putJsonObject("stringData") { put("token", "plain-$value") }
         },
     )
+
+    /**
+     * The process's masking for tests: fingerprints under a fixed key, over a hash that is not SHA-256 but tells test
+     * values apart, and nonces that differ for every opening.
+     */
+    fun editMasking(): EditMasking {
+        var next = 0
+        val random = SecureRandomBytes { count -> ByteArray(count) { (next++).toByte() } }
+        return EditMasking(MaskFingerprints(FakeSha256, SecureRandomBytes { count -> ByteArray(count) { 7 } }), random)
+    }
 
     fun apiError(code: Int, reason: String = "Failure", message: String = "denied"): KubeException.Api =
         KubeException.Api(KubeStatus(code = code, status = "Failure", reason = reason, message = message))

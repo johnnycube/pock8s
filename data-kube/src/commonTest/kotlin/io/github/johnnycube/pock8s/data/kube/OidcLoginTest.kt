@@ -111,6 +111,7 @@ class OidcLoginTest {
             },
             context = dispatcher,
             channels = KubeWriteChannels.forTests(TestWriteAuthority().guard),
+            masking = KubeFixtures.editMasking(),
             timeSource = testScheduler.timeSource,
         )
     }

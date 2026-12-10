@@ -125,7 +125,16 @@ class ClusterPortsTest {
 
     private fun TestScope.session(client: KubeClient, cache: ApiDocumentCache = ApiDocumentCache.None): KubeClusterSession {
         val scope = CoroutineScope(backgroundScope.coroutineContext)
-        return KubeClusterSession(cluster, ClientHolder { client }, cache, TestTime(), AuthContext.None, scope, KubeWriteChannels.forTests(TestWriteAuthority().guard))
+        return KubeClusterSession(
+            cluster,
+            ClientHolder { client },
+            cache,
+            TestTime(),
+            AuthContext.None,
+            scope,
+            KubeWriteChannels.forTests(TestWriteAuthority().guard),
+            masking = KubeFixtures.editMasking(),
+        )
     }
 
     private fun FakeKubeClient.serveDiscovery() {

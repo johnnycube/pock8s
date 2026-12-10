@@ -120,6 +120,7 @@ class LiveHomeTest {
         GatewayPorts(vault, FakeIdentityRepository(), FakeIdentityConsentStore(), FakeClusterRepository(), FakeLoginBrowser()),
         clientKeys = { _ -> keyManager?.let { Outcome.Success(ClientKeyManager("pock8s-it", it)) } ?: Outcome.Failure(MISSING) },
         channels = KubeWriteChannels.forTests(TestWriteAuthority().guard),
+        masking = KubeFixtures.editMasking(),
     )
     private val clusters = FakeClusterRepository()
     private val navigation = FakeNavigationStateStore()

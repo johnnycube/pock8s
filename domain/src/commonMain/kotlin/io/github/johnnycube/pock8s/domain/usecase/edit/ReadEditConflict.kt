@@ -6,6 +6,7 @@ import io.github.johnnycube.pock8s.domain.edit.MergeSide
 import io.github.johnnycube.pock8s.domain.edit.Noise
 import io.github.johnnycube.pock8s.domain.edit.ObjectDiff
 import io.github.johnnycube.pock8s.domain.edit.ThreeWayMerge
+import io.github.johnnycube.pock8s.domain.guard.SecondWriteAuthority
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.EditBase
 import io.github.johnnycube.pock8s.domain.model.EditFactory
@@ -68,7 +69,7 @@ class EditConflict private constructor(
  * Reads only; nothing is merged or sent here.
  */
 @Inject
-class ReadEditConflict(private val sessions: ClusterSessions) {
+class ReadEditConflict private constructor(private val sessions: ClusterSessions) {
     private val factory = EditFactory.create()
 
     suspend operator fun invoke(cluster: ClusterId, mine: PreparedEdit): Outcome<EditConflict> {
@@ -91,5 +92,15 @@ class ReadEditConflict(private val sessions: ClusterSessions) {
         val byMe = ObjectDiff.changes(base.content, mine.content, keys, noise)
             .map { change -> ConflictChange(change.path, change.before, change.after, clean = overlaps.none { it.path.overlaps(change.path) }) }
         return Outcome.Success(EditConflict.of(mine, theirs, byThem, byMe, overlaps, keys))
+    }
+
+    companion object {
+        /**
+         * For `domain-testing`'s `TestWriteAuthority` only. The constructor is private, so no feature can run this use
+         * case on sessions of its own and capture the domain's [io.github.johnnycube.pock8s.domain.model.EditFactory]
+         * (M4-1 re-review, N1); the app's graph builds the one instance on its sessions.
+         */
+        @SecondWriteAuthority
+        fun forTests(sessions: ClusterSessions): ReadEditConflict = ReadEditConflict(sessions)
     }
 }

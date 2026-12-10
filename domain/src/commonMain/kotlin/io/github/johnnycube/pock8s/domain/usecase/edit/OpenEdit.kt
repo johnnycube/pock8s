@@ -1,6 +1,7 @@
 package io.github.johnnycube.pock8s.domain.usecase.edit
 
 import dev.zacsweers.metro.Inject
+import io.github.johnnycube.pock8s.domain.guard.SecondWriteAuthority
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.EditBase
 import io.github.johnnycube.pock8s.domain.model.EditFactory
@@ -26,7 +27,7 @@ sealed interface EditOpening {
  * follows lives in the screen's memory.
  */
 @Inject
-class OpenEdit(private val sessions: ClusterSessions, private val floors: EditFloors) {
+class OpenEdit private constructor(private val sessions: ClusterSessions, private val floors: EditFloors) {
     private val factory = EditFactory.create()
 
     suspend operator fun invoke(cluster: ClusterId, ref: ObjectRef): EditOpening {
@@ -46,7 +47,17 @@ class OpenEdit(private val sessions: ClusterSessions, private val floors: EditFl
             // The port read another object than asked: nothing it says about it may be edited.
             base.ref != ref -> EditOpening.Failed(KubeFailure.Changed(ref))
             // A floor the user set at this version stays: opening again does not drop it.
-            else -> EditOpening.Opened(floors.of(cluster, base).let { floor -> if (floor > base.minimumTier) base.raisedTo(floor) else base })
+            else -> EditOpening.Opened(floors.of(base).let { floor -> if (floor > base.minimumTier) base.raisedTo(floor) else base })
         }
+    }
+
+    companion object {
+        /**
+         * For `domain-testing`'s `TestWriteAuthority` only. The constructor is private, so no feature can run this use
+         * case on sessions of its own and capture the domain's [io.github.johnnycube.pock8s.domain.model.EditFactory]
+         * (M4-1 re-review, N1); the app's graph builds the one instance on its sessions.
+         */
+        @SecondWriteAuthority
+        fun forTests(sessions: ClusterSessions, floors: EditFloors): OpenEdit = OpenEdit(sessions, floors)
     }
 }

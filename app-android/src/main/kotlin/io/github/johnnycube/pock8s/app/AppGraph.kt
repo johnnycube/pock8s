@@ -34,6 +34,7 @@ import io.github.johnnycube.pock8s.data.db.SqlSecurityLog
 import io.github.johnnycube.pock8s.data.kube.ApiDocument
 import io.github.johnnycube.pock8s.data.kube.ApiDocumentCache
 import io.github.johnnycube.pock8s.data.kube.ClientKeyManager
+import io.github.johnnycube.pock8s.data.kube.EditMasking
 import io.github.johnnycube.pock8s.data.kube.GatewayPorts
 import io.github.johnnycube.pock8s.data.kube.KubeGateway
 import io.github.johnnycube.pock8s.data.kube.writes.KubeWriteChannels
@@ -49,6 +50,7 @@ import io.github.johnnycube.pock8s.data.vault.SoftwareKeyPolicy
 import io.github.johnnycube.pock8s.data.vault.UserAuthenticator
 import io.github.johnnycube.pock8s.data.vault.WrappingKey
 import io.github.johnnycube.pock8s.domain.di.ClusterScope
+import io.github.johnnycube.pock8s.domain.edit.MaskFingerprints
 import io.github.johnnycube.pock8s.domain.forward.PortForwards
 import io.github.johnnycube.pock8s.domain.guard.ActionGuard
 import io.github.johnnycube.pock8s.domain.guard.ReauthPrompt
@@ -69,6 +71,7 @@ import io.github.johnnycube.pock8s.domain.port.ConnectionPool
 import io.github.johnnycube.pock8s.domain.port.ConnectionProbe
 import io.github.johnnycube.pock8s.domain.port.CredentialVault
 import io.github.johnnycube.pock8s.domain.port.IdGenerator
+import io.github.johnnycube.pock8s.domain.port.SecureRandomBytes
 import io.github.johnnycube.pock8s.domain.port.IdentityConsentStore
 import io.github.johnnycube.pock8s.domain.port.IdentityRepository
 import io.github.johnnycube.pock8s.domain.port.KubeconfigReader
@@ -170,6 +173,7 @@ import io.github.johnnycube.pock8s.feature.shell.home.HomeUseCases
 import io.github.johnnycube.pock8s.feature.terminal.TerminalUseCases
 import io.github.johnnycube.pock8s.ui.action.StandardActionUseCases
 import java.security.MessageDigest
+import java.security.SecureRandom
 import java.util.UUID
 import kotlin.time.Clock
 import kotlin.time.TimeSource
@@ -218,6 +222,9 @@ interface AppGraph {
 
     /** The one write channel; the graph test checks that it and the gateway hold [actionGuard]. */
     val kubeWriteChannels: KubeWriteChannels
+
+    /** The process's fingerprint key of masked values; the graph test checks that the gateway's edit port masks with it. */
+    val maskFingerprints: MaskFingerprints
 
     /**
      * The one way a write reaches a cluster, with its plan and its dry run. The terminal takes its pieces through
@@ -484,6 +491,17 @@ interface AppGraph {
     @Provides
     fun provideIdGenerator(): IdGenerator = IdGenerator { UUID.randomUUID().toString() }
 
+    /**
+     * The platform's secure generator, for keys and nonces that live in memory only: the key of [MaskFingerprints] (a
+     * singleton of the domain, built by Metro) and the nonce of every opened edit.
+     */
+    @Provides
+    @SingleIn(AppScope::class)
+    fun provideSecureRandomBytes(): SecureRandomBytes {
+        val random = SecureRandom()
+        return SecureRandomBytes { count -> ByteArray(count).also(random::nextBytes) }
+    }
+
     // Persistence (data-db). Statements run on the IO dispatcher; the database opens on the first one.
 
     @Provides
@@ -636,6 +654,8 @@ interface AppGraph {
         clock: Clock,
         timeSource: TimeSource.WithComparableMarks,
         channels: KubeWriteChannels,
+        fingerprints: MaskFingerprints,
+        random: SecureRandomBytes,
     ): KubeGateway {
         val cache = object : ApiDocumentCache {
             override suspend fun get(cluster: ClusterId, path: String): ApiDocument? =
@@ -651,6 +671,8 @@ interface AppGraph {
             clientKeys = { ref -> vault.clientIdentity(ref).map { ClientKeyManager(it.id, it.keyManager()) } },
             // The graph's one write channel: the sessions' write, exec and port-forward ports, bound to the graph's guard.
             channels = channels,
+            // The graph's one fingerprint key, which the write channel will mask its answers with too (M4-1).
+            masking = EditMasking(fingerprints, random),
             clock = clock,
             // Cached permissions age with the time that keeps counting in deep sleep.
             timeSource = timeSource,

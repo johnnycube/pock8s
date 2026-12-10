@@ -19,6 +19,7 @@ import io.github.johnnycube.pock8s.domain.model.VaultSecret
 import io.github.johnnycube.pock8s.domain.port.ClusterSessionFactory
 import io.github.johnnycube.pock8s.domain.port.CredentialVault
 import io.github.johnnycube.pock8s.domain.port.DiscoveryPort
+import io.github.johnnycube.pock8s.domain.port.EditPort
 import io.github.johnnycube.pock8s.domain.port.EventPort
 import io.github.johnnycube.pock8s.domain.port.LogPort
 import io.github.johnnycube.pock8s.domain.port.ManagedClusterSession
@@ -85,6 +86,8 @@ internal class KubeClusterSessionFactory(
     private val context: CoroutineContext,
     /** The app's one write channel, which every session's write, exec and port-forward ports come from. */
     private val channels: KubeWriteChannels,
+    /** The process's fingerprint key and nonce source, which every session's edit port masks with. */
+    private val masking: EditMasking,
     private val timeSource: TimeSource.WithComparableMarks = TimeSource.Monotonic,
 ) : ClusterSessionFactory {
     override suspend fun create(config: ClusterConfig): ManagedClusterSession {
@@ -92,7 +95,7 @@ internal class KubeClusterSessionFactory(
         val auth = AuthContext(identity = (config.auth as? AuthRef.Oidc)?.identity, pin = config.endpoint.pin) { failures.last }
         val holder = ClientHolder { open(config, failures) }
         val scope = CoroutineScope(SupervisorJob() + context)
-        return KubeClusterSession(config.id, holder, cache, clock, auth, scope, channels, timeSource)
+        return KubeClusterSession(config.id, holder, cache, clock, auth, scope, channels, timeSource, masking = masking)
     }
 
     private suspend fun open(config: ClusterConfig, failures: CredentialFailures): KubeClient {
@@ -138,17 +141,21 @@ internal class KubeClusterSession(
     channels: KubeWriteChannels,
     /** Monotonic time for the lifetime of cached permissions; it must keep counting while the device sleeps. */
     timeSource: TimeSource.WithComparableMarks = TimeSource.Monotonic,
-    /** Where OpenAPI documents are parsed, off the thread that asked. */
+    /** Where OpenAPI documents are parsed and edits read and written, off the thread that asked. */
     parsing: CoroutineContext = Dispatchers.Default,
+    /** The process's fingerprint key and nonce source for the edit port. */
+    masking: EditMasking,
 ) : ManagedClusterSession {
     override val discovery: DiscoveryPort = KubeDiscoveryPort(holder, cache, clusterId, auth, scope)
     override val resources: ResourcePort = KubeResourcePort(holder, discovery, clock, auth, scope)
     override val events: EventPort = KubeEventPort(holder, clock, auth, scope)
     override val access: AccessReviewPort = KubeAccessReviewPort(holder, auth, AccessIdentity("session:${clusterId.value}"))
     override val accessCache: AccessCache = AccessCache(access, timeSource)
-    override val schema: SchemaPort = KubeSchemaPort(holder, discovery, cache, clusterId, auth, timeSource, parsing)
+    private val schemas = KubeSchemaPort(holder, discovery, cache, clusterId, auth, timeSource, parsing)
+    override val schema: SchemaPort = schemas
     override val logs: LogPort = KubeLogPort(holder, auth)
     override val summary: SummaryPort = KubeSummaryPort(holder, auth)
+    override val edits: EditPort = KubeEditPort(holder, discovery, schemas, masking, auth, parsing)
     private val channel: KubeWriteChannel = channels.forCluster(clusterId, KubeWriteConnection(holder, auth), discovery)
     override val writes: WritePort = channel.writes
     override val exec: ExecPort = channel.exec
