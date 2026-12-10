@@ -18,6 +18,7 @@ import io.github.johnnycube.pock8s.domain.model.VaultState
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterSessions
 import io.github.johnnycube.pock8s.domain.testing.FakeConnectionPool
 import io.github.johnnycube.pock8s.domain.testing.FakeCredentialVault
+import io.github.johnnycube.pock8s.domain.testing.FakeTokenRefreshes
 import io.github.johnnycube.pock8s.domain.testing.TestTime
 import io.github.johnnycube.pock8s.domain.testing.TestWriteAuthority
 import io.github.johnnycube.pock8s.domain.testing.idlePortForwards
@@ -64,8 +65,8 @@ class AppLockTimeoutTest {
         val pendingLogins = MutableStateFlow(0)
         val timeout = MutableStateFlow(choice)
         val lock = AppLock(
-            unlockApp = UnlockApp(vault, sessions),
-            lockApp = LockApp(sessions, FakeConnectionPool(), vault, forwards, TestWriteAuthority().window),
+            unlockApp = UnlockApp(vault, sessions, FakeTokenRefreshes()),
+            lockApp = LockApp(sessions, FakeConnectionPool(), vault, forwards, TestWriteAuthority().window, FakeTokenRefreshes()),
             vaultState = vault.state,
             writeWindow = TestWriteAuthority(time).window,
             timeSource = time,
@@ -100,7 +101,15 @@ class AppLockTimeoutTest {
         val time = TestTime()
         val vault = FakeCredentialVault(unlocked = false)
         val sessions = FakeClusterSessions()
-        val lock = AppLock(UnlockApp(vault, sessions), LockApp(sessions, FakeConnectionPool(), vault, idlePortForwards(), TestWriteAuthority().window), vault.state, TestWriteAuthority(time).window, time, backgroundScope, {})
+        val lock = AppLock(
+            UnlockApp(vault, sessions, FakeTokenRefreshes()),
+            LockApp(sessions, FakeConnectionPool(), vault, idlePortForwards(), TestWriteAuthority().window, FakeTokenRefreshes()),
+            vault.state,
+            TestWriteAuthority(time).window,
+            time,
+            backgroundScope,
+            {},
+        )
         assertEquals(60.seconds, lock.backgroundTimeout)
     }
 

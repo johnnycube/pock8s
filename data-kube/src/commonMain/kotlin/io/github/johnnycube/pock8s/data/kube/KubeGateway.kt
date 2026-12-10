@@ -15,6 +15,7 @@ import io.github.johnnycube.pock8s.domain.port.IdentityRepository
 import io.github.johnnycube.pock8s.domain.port.KubeconfigReader
 import io.github.johnnycube.pock8s.domain.port.LoginBrowser
 import io.github.johnnycube.pock8s.domain.port.OidcLogin
+import io.github.johnnycube.pock8s.domain.port.TokenRefreshes
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -78,6 +79,12 @@ class KubeGateway internal constructor(
     val kubeconfigReader: KubeconfigReader = KubeKubeconfigReader(context)
 
     val oidcLogin: OidcLogin = oidc.login
+
+    /**
+     * The OIDC refreshes of the process, which the app lock (`LockApp`) stops at its start and waits for, bounded, before
+     * it locks the vault, so a refresh token the provider rotated meanwhile is stored (backlog M2-8).
+     */
+    val tokenRefreshes: TokenRefreshes = oidc.refreshes
 
     /**
      * Hands a URL that opened the app's login link activity to the logins waiting for the app link redirect

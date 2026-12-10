@@ -35,8 +35,8 @@ class LockPlatformTest {
             events += "foreground"
         }
 
-        override fun lockNow() {
-            events += "lock"
+        override fun lockNow(waitForRefreshes: Boolean) {
+            events += if (waitForRefreshes) "lock after refreshes" else "lock"
         }
     }
 

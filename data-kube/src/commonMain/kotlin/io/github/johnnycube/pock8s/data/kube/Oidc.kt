@@ -48,6 +48,7 @@ import io.github.johnnycube.pock8s.domain.port.IdentityConsentStore
 import io.github.johnnycube.pock8s.domain.port.IdentityRepository
 import io.github.johnnycube.pock8s.domain.port.LoginBrowser
 import io.github.johnnycube.pock8s.domain.port.OidcLogin
+import io.github.johnnycube.pock8s.domain.port.TokenRefreshes
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -129,13 +130,18 @@ internal class SessionStates {
  *
  * The entry also keeps the account a login named ([rememberAccount]); the library knows nothing of it, so a refresh
  * carries it over from the stored entry.
+ *
+ * From the start of a lock nothing is read ([RefreshGate.checkReadable]), while a refresh already sent still stores its
+ * tokens; every save and clear tells [gate] that the refresh of its key, if one was in flight, has landed.
  */
 internal class VaultTokenStore(
     private val vault: CredentialVault,
     private val keys: IdentityKeys,
     private val states: SessionStates,
+    private val gate: RefreshGate,
 ) : TokenStore {
     override suspend fun load(identityKey: String): TokenSet? {
+        gate.checkReadable()
         val id = keys.idOf(identityKey) ?: return null
         return when (val stored = vault.get(ref(id))) {
             is Outcome.Success -> (stored.value as? VaultSecret.OidcTokens)?.let(::tokenSet)
@@ -144,6 +150,14 @@ internal class VaultTokenStore(
     }
 
     override suspend fun save(identityKey: String, tokens: TokenSet) {
+        try {
+            store(identityKey, tokens)
+        } finally {
+            gate.settled(identityKey)
+        }
+    }
+
+    private suspend fun store(identityKey: String, tokens: TokenSet) {
         val id = keys.idOf(identityKey) ?: throw KubeFailureException(KubeFailure.Unexpected("unknown identity"))
         val account = (vault.get(ref(id)) as? Outcome.Success)?.let { (it.value as? VaultSecret.OidcTokens)?.account }
         val secret = VaultSecret.OidcTokens(
@@ -172,9 +186,13 @@ internal class VaultTokenStore(
     }
 
     override suspend fun clear(identityKey: String) {
-        val id = keys.idOf(identityKey) ?: return
-        vault.delete(ref(id))
-        states.changed()
+        try {
+            val id = keys.idOf(identityKey) ?: return
+            vault.delete(ref(id))
+            states.changed()
+        } finally {
+            gate.settled(identityKey)
+        }
     }
 
     companion object {
@@ -308,8 +326,9 @@ internal class OidcRuntime(
     private val states = SessionStates()
     private val epoch = EpochClock { clock.now().epochSeconds }
     private val http = KtorOidcClient(engines.tls, settings = { identity -> settingsFor(identity) })
-    private val tokens = VaultTokenStore(vault, keys, states)
-    private val registry = OidcSessionRegistry(tokens, http, epoch, scope, revocation = http)
+    private val gate = RefreshGate()
+    private val tokens = VaultTokenStore(vault, keys, states, gate)
+    private val registry = OidcSessionRegistry(tokens, gate.endpoint(http), epoch, scope, revocation = http)
     private val flow = OidcLoginFlow(http, registry, PlatformCrypto.secureRandom, PlatformCrypto.sha256, epoch)
     private val allowLists = ConsentAllowLists(consent, keys)
 
@@ -322,6 +341,9 @@ internal class OidcRuntime(
 
         override suspend fun logout(identity: IdentityId): Outcome<Unit> = this@OidcRuntime.logout(identity)
     }
+
+    /** For the app lock: stops the refreshes and waits for those in flight (backlog M2-8). */
+    val refreshes: TokenRefreshes get() = gate
 
     /** For the session factory: the credential source of a cluster that authenticates as [identity]. */
     val credentials: OidcCredentials = OidcCredentials { identity, config, failures -> source(identity, config, failures) }
@@ -394,16 +416,16 @@ internal class OidcRuntime(
      * provider's session, did not), and the vault is unlocked, because the tokens go
      * straight into it and a lock while the user was away must keep them out until the unlock. Both within the login's
      * five minutes, which also bound the app lock's exception for a pending login; after that nothing is exchanged.
+     * A lock that has begun counts as locked, though the vault may still wait for a refresh in flight ([RefreshGate]).
      */
     private suspend fun readyToExchange(left: Duration) {
         val ready = withTimeoutOrNull(left) {
             browser.awaitReturn()
-            vault.state.first { it != VaultState.Locked }
+            combine(vault.state, gate.open) { state, open -> state != VaultState.Locked && open }.first { it }
         }
         if (ready == null) {
-            throw KubeFailureException(
-                if (vault.state.value == VaultState.Locked) KubeFailure.VaultLocked else KubeFailure.LoginFailed(LoginStage.NOT_RETURNED),
-            )
+            val locked = vault.state.value == VaultState.Locked || gate.isStopped
+            throw KubeFailureException(if (locked) KubeFailure.VaultLocked else KubeFailure.LoginFailed(LoginStage.NOT_RETURNED))
         }
     }
 

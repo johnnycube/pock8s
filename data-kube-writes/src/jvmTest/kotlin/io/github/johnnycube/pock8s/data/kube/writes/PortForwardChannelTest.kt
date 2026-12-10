@@ -23,6 +23,7 @@ import io.github.johnnycube.pock8s.domain.testing.FakeClusterSessions
 import io.github.johnnycube.pock8s.domain.testing.FakeConnectionPool
 import io.github.johnnycube.pock8s.domain.testing.FakeCredentialVault
 import io.github.johnnycube.pock8s.domain.testing.FakeDiscoveryPort
+import io.github.johnnycube.pock8s.domain.testing.FakeTokenRefreshes
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.TestWriteAuthority
 import io.github.johnnycube.pock8s.domain.usecase.lock.LockApp
@@ -73,7 +74,14 @@ class PortForwardChannelTest {
             .portForward
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         private val sessions = FakeClusterSessions(time)
-        val lock = LockApp(sessions, FakeConnectionPool(), FakeCredentialVault(), PortForwards(time, scope.coroutineContext), authority.window)
+        val lock = LockApp(
+            sessions,
+            FakeConnectionPool(),
+            FakeCredentialVault(),
+            PortForwards(time, scope.coroutineContext),
+            authority.window,
+            FakeTokenRefreshes(),
+        )
 
         override fun close() {
             scope.cancel()

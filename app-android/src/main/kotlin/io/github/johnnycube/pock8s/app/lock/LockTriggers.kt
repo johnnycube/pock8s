@@ -19,7 +19,8 @@ import androidx.lifecycle.ProcessLifecycleOwner
 class LockTriggers(private val context: Context, private val signals: LockSignals) : DefaultLifecycleObserver {
     private val screenOff = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            if (intent.action == Intent.ACTION_SCREEN_OFF) signals.lockNow()
+            // No wait for a refresh in flight: the device may suspend right after the screen went off (M2-8).
+            if (intent.action == Intent.ACTION_SCREEN_OFF) signals.lockNow(waitForRefreshes = false)
         }
     }
 
@@ -31,7 +32,7 @@ class LockTriggers(private val context: Context, private val signals: LockSignal
 
     override fun onStart(owner: LifecycleOwner) {
         val keyguard = context.getSystemService(KeyguardManager::class.java)
-        if (keyguard?.isDeviceLocked == true) signals.lockNow() else signals.onForeground()
+        if (keyguard?.isDeviceLocked == true) signals.lockNow(waitForRefreshes = false) else signals.onForeground()
     }
 
     override fun onStop(owner: LifecycleOwner) {

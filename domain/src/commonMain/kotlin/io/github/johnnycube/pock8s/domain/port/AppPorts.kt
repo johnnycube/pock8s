@@ -211,6 +211,32 @@ interface OidcLogin {
 }
 
 /**
+ * The OIDC refreshes of the process, as the app lock sees them (backlog M2-8). A provider that rotates refresh tokens
+ * spends the old one when it answers a refresh, so a refresh that cannot store the new one into the vault loses the
+ * login. The lock therefore stops new refreshes at once and lets those already sent store their tokens, for a bounded
+ * time (`LockApp.REFRESH_WAIT`), before it locks the vault. Implemented by the gateway in `data-kube`.
+ */
+interface TokenRefreshes {
+    /**
+     * From now until [resume]: no refresh goes to a provider, no stored token is read, and an interactive login holds its
+     * code. Refreshes already sent go on and store what they get. Returns at once.
+     */
+    fun stop()
+
+    /**
+     * Returns when every refresh sent before [stop] has stored its tokens or ended without any; at once when none is in
+     * flight. Cancelling it abandons them: they may still finish, but no later call waits for them.
+     */
+    suspend fun awaitInFlight()
+
+    /** Stops waiting for the refreshes in flight: a running [awaitInFlight] returns now, and no later call waits for them. */
+    fun abandon()
+
+    /** After the unlock: refreshes may start again. */
+    fun resume()
+}
+
+/**
  * Local append-only log of security-relevant lifecycle events. Exportable by the user, never uploaded. Settings
  * changes go to the guard's `SecurityAuditLog`; re-authentication is the guard's `ReauthProofVerifier`.
  */

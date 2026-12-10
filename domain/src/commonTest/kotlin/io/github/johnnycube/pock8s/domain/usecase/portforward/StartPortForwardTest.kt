@@ -39,6 +39,7 @@ import io.github.johnnycube.pock8s.domain.testing.FakeCredentialVault
 import io.github.johnnycube.pock8s.domain.testing.FakePortForwardPort
 import io.github.johnnycube.pock8s.domain.testing.FakeReauthProofVerifier
 import io.github.johnnycube.pock8s.domain.testing.FakeSha256
+import io.github.johnnycube.pock8s.domain.testing.FakeTokenRefreshes
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.SequentialIds
 import io.github.johnnycube.pock8s.domain.testing.TestTime
@@ -102,7 +103,7 @@ class StartPortForwardTest {
         val start = StartPortForward(gate, forwards)
         val plan = PlanWrite(clusters, guard)
         val vault = FakeCredentialVault()
-        val lock = LockApp(sessions, FakeConnectionPool(), vault, forwards, TestWriteAuthority().window)
+        val lock = LockApp(sessions, FakeConnectionPool(), vault, forwards, TestWriteAuthority().window, FakeTokenRefreshes())
 
         fun port(cluster: ClusterId = prod.id) = sessions.session(cluster).portForward
 

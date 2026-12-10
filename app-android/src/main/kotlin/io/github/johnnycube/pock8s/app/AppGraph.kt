@@ -78,6 +78,7 @@ import io.github.johnnycube.pock8s.domain.port.NavigationStateStore
 import io.github.johnnycube.pock8s.domain.port.NotificationAccess
 import io.github.johnnycube.pock8s.domain.port.OidcLogin
 import io.github.johnnycube.pock8s.domain.port.SecurityLog
+import io.github.johnnycube.pock8s.domain.port.TokenRefreshes
 import io.github.johnnycube.pock8s.domain.session.DefaultClusterSessions
 import io.github.johnnycube.pock8s.domain.session.PendingLogins
 import io.github.johnnycube.pock8s.domain.usecase.access.CheckAccess
@@ -671,6 +672,9 @@ interface AppGraph {
 
     @Provides
     fun provideConnectionPool(gateway: KubeGateway): ConnectionPool = gateway.connectionPool
+
+    @Provides
+    fun provideTokenRefreshes(gateway: KubeGateway): TokenRefreshes = gateway.tokenRefreshes
 
     @Provides
     @SingleIn(AppScope::class)

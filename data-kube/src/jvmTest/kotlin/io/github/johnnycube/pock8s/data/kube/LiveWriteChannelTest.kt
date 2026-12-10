@@ -81,6 +81,7 @@ import io.github.johnnycube.pock8s.domain.testing.FakeIdentityConsentStore
 import io.github.johnnycube.pock8s.domain.testing.FakeIdentityRepository
 import io.github.johnnycube.pock8s.domain.testing.FakeLoginBrowser
 import io.github.johnnycube.pock8s.domain.testing.FakeReauthProofVerifier
+import io.github.johnnycube.pock8s.domain.testing.FakeTokenRefreshes
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.SequentialIds
 import io.github.johnnycube.pock8s.domain.testing.StandardFixtures
@@ -569,7 +570,14 @@ class LiveWriteChannelTest {
         val session = session(gatewayFor(authority), prod)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default).also { scope -> closing += { scope.cancel() } }
         val forwards = PortForwards(time, scope.coroutineContext)
-        val lock = LockApp(FakeClusterSessions(time), FakeConnectionPool(), FakeCredentialVault(), forwards, authority.window)
+        val lock = LockApp(
+            FakeClusterSessions(time),
+            FakeConnectionPool(),
+            FakeCredentialVault(),
+            forwards,
+            authority.window,
+            FakeTokenRefreshes(),
+        )
         val target = PortForwardTarget(ObjectRef(GroupKind.POD, namespace, "web"), 8080)
 
         suspend fun open(): PortForwardHandle = assertIs<PortForwardOpening.Opened>(

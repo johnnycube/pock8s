@@ -169,6 +169,26 @@ class OidcLoginTest {
         assertEquals(listOf(true), exchanges)
     }
 
+    /**
+     * Backlog M2-8: while a lock waits for a refresh in flight the vault is still unlocked, but the lock has begun, and a
+     * code exchanged then would land in a vault about to lock. It waits for the unlock as it would behind a locked vault.
+     */
+    @Test
+    fun aLockThatHasBegunHoldsTheCodeUntilTheUnlock() = runTest {
+        val gateway = gateway(RedirectReceiverFactory { BrowserRedirect() })
+        val login = login(gateway = gateway)
+        runCurrent()
+        gateway.tokenRefreshes.stop()
+        browser.comeBack()
+        runCurrent()
+        assertTrue(login.isActive)
+        assertEquals(emptyList(), exchanges)
+
+        gateway.tokenRefreshes.resume()
+        assertEquals(Outcome.Success(Unit), login.await())
+        assertEquals(listOf(true), exchanges)
+    }
+
     @Test
     fun aUserWhoIsNotBackInTimeEndsTheLoginWithoutAnExchange() = runTest {
         val login = login()

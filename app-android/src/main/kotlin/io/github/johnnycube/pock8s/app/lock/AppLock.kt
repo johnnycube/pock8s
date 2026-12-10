@@ -41,8 +41,12 @@ interface LockSignals {
     /** An activity of the app started again. */
     fun onForeground()
 
-    /** Screen off, device locked: lock at once. */
-    fun lockNow()
+    /**
+     * Lock at once. [waitForRefreshes] false, the default, for the screen turning off and a locked device: the vault locks
+     * without waiting for an OIDC refresh in flight, and a lock still waiting for one stops waiting, because the device
+     * may suspend right away and the wait's timer does not count deep sleep (M2-8). True for a lock with the screen on.
+     */
+    fun lockNow(waitForRefreshes: Boolean = false)
 }
 
 /**
@@ -67,11 +71,13 @@ interface LockSignals {
  *   never waits for whoever picks the phone up next. A port-forward started in a window runs on
  *   until the lock, and stops at the lock's deadline by its own check even when the timer here runs late in deep sleep
  *   (`LockApp.dueAt`).
- * - On lock: the state flips synchronously, before the next frame; then write windows close, `LockApp` disposes every
- *   cluster session, closes the pooled connections and wipes the vault's key material, and [onLock] takes a sensitive
- *   copy off the clipboard if it is still there (`SensitiveClipboard`) and revokes pending re-auth proofs. [onLock]
- *   runs even when `LockApp` throws or the cleanup is cancelled. The write windows close once more after it, so a
- *   proof redeemed before the revoke cannot leave a window open.
+ * - On lock: the state flips synchronously, before the next frame, and OIDC refreshes stop; then write windows close,
+ *   `LockApp` disposes every cluster session, closes the pooled connections, gives a refresh already sent up to
+ *   `LockApp.REFRESH_WAIT` to store a rotated token (M2-8; not for screen off and device lock, which also cut a wait
+ *   that runs, see [lockNow]) and wipes the vault's key material, and [onLock] takes a sensitive copy off the clipboard
+ *   if it is still there (`SensitiveClipboard`) and revokes pending re-auth proofs. [onLock] runs even when `LockApp`
+ *   throws or the cleanup is cancelled. The write windows close once more after it, so a proof redeemed before the
+ *   revoke cannot leave a window open.
  *   An unlock waits until that cleanup is done, so a lock never takes effect after the unlock that followed it.
  *
  * - A lock closes a prompt that is still open, and the lock screen prompts by itself only when [canPrompt] says the
@@ -107,6 +113,9 @@ class AppLock(
     /** The cleanup of the last lock. An unlock waits for it: the vault's lock must never land after the unlock. */
     private var lockCleanup: Job? = null
 
+    /** Whether the last lock waits for OIDC refreshes in flight; an unlock that a lock overtook locks the same way. */
+    private var lastLockWaits = true
+
     /** The open prompt, if any. A lock closes it: a prompt from before the lock must not hold the vault. */
     private var unlockJob: Job? = null
 
@@ -131,7 +140,7 @@ class AppLock(
             cleanup?.join()
             val result = unlockApp()
             when {
-                started != epoch -> lockApp()
+                started != epoch -> lockApp(lastLockWaits)
                 result is Outcome.Failure -> mutableState.value = LockState.Locked(result.failure)
                 else -> mutableState.value = LockState.Unlocked
             }
@@ -167,7 +176,7 @@ class AppLock(
         lockApp.dueAt(null)
         val since = backgroundSince ?: return
         backgroundSince = null
-        if (!loginPending && since.elapsedNow() >= backgroundTimeout) lockNow()
+        if (!loginPending && since.elapsedNow() >= backgroundTimeout) lockNow(waitForRefreshes = true)
     }
 
     private val loginPending: Boolean get() = pendingLogins.value > 0
@@ -181,14 +190,14 @@ class AppLock(
         }
         val timeout = backgroundTimeout
         if (timeout <= Duration.ZERO) {
-            lockNow()
+            lockNow(waitForRefreshes = true)
             return
         }
         // The forwards check the deadline themselves on the clock that counts deep sleep; the timer below may run late.
         lockApp.dueAt((backgroundSince ?: timeSource.markNow()) + timeout)
         backgroundTimer = scope.launch {
             delay(timeout)
-            lockNow()
+            lockNow(waitForRefreshes = true)
         }
     }
 
@@ -199,7 +208,12 @@ class AppLock(
         startTimer()
     }
 
-    override fun lockNow() {
+    override fun lockNow(waitForRefreshes: Boolean) {
+        // In the same frame as the lock screen: no OIDC refresh starts from now on (M2-8). Then a lock still waiting for a
+        // refresh, say a background timeout when the power button is pressed, locks the vault now.
+        lockApp.begin()
+        if (!waitForRefreshes) lockApp.stopWaiting()
+        lastLockWaits = waitForRefreshes
         epoch++
         unlockJob?.cancel()
         unlockJob = null
@@ -214,7 +228,7 @@ class AppLock(
         lockCleanup = scope.launch {
             previous?.join()
             try {
-                lockApp()
+                lockApp(waitForRefreshes)
             } finally {
                 withContext(NonCancellable) {
                     onLock()

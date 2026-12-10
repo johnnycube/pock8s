@@ -62,7 +62,7 @@ class OidcAdaptersTest {
         val vault = FakeCredentialVault()
         val keys = IdentityKeys()
         val key = keys.register(login).key
-        val store = VaultTokenStore(vault, keys, SessionStates())
+        val store = VaultTokenStore(vault, keys, SessionStates(), RefreshGate())
         val tokens = TokenSet(
             idToken = Secret("id"),
             refreshToken = Secret("refresh"),
@@ -90,7 +90,7 @@ class OidcAdaptersTest {
         val vault = FakeCredentialVault()
         val keys = IdentityKeys()
         val key = keys.register(login).key
-        val store = VaultTokenStore(vault, keys, SessionStates())
+        val store = VaultTokenStore(vault, keys, SessionStates(), RefreshGate())
         val tokens = TokenSet(
             Secret("id"),
             Secret("refresh"),
@@ -111,7 +111,7 @@ class OidcAdaptersTest {
         val vault = FakeCredentialVault()
         val keys = IdentityKeys()
         keys.register(login)
-        VaultTokenStore(vault, keys, SessionStates()).rememberAccount(login.id, "ada@example.com")
+        VaultTokenStore(vault, keys, SessionStates(), RefreshGate()).rememberAccount(login.id, "ada@example.com")
         assertTrue(vault.entries.isEmpty())
     }
 
@@ -138,7 +138,7 @@ class OidcAdaptersTest {
         val vault = FakeCredentialVault(unlocked = false)
         val keys = IdentityKeys()
         val key = keys.register(login).key
-        val failure = assertFailsWith<KubeFailureException> { VaultTokenStore(vault, keys, SessionStates()).load(key) }
+        val failure = assertFailsWith<KubeFailureException> { VaultTokenStore(vault, keys, SessionStates(), RefreshGate()).load(key) }
         assertEquals(KubeFailure.VaultLocked, failure.failure)
     }
 

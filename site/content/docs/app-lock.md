@@ -49,8 +49,14 @@ requests, to your clusters and to your identity providers: each connection is cl
 which for your screens' requests is at once. After you unlock, pock8s connects anew, and the screens you had open come
 back by themselves; you do not need to retry.
 
-If the lock comes while pock8s renews an OIDC login in the background, the renewal cannot be stored. With an identity
-provider that issues a new refresh token on every renewal, you then log in again after the unlock.
+If the lock comes while pock8s renews an OIDC login in the background, no other renewal starts from that moment. When
+pock8s locks with the screen on, after the time you chose in the background or immediately, the vault waits up to 3
+seconds for the renewal already sent, so a new refresh token from your identity provider is stored. The lock screen is
+there at once; the wait happens behind it, and if you unlock right away, the prompt comes when the wait is over. When
+the screen turns off or the phone locks, the vault locks at once without waiting, because the phone may go to sleep
+right away. A renewal that answers too late, or after the screen turned off, is kept in memory and stored after the
+unlock. Only if Android closed pock8s in the meantime, and your identity provider issues a new refresh token on every
+renewal, do you log in again after the unlock.
 
 ## The clipboard
 

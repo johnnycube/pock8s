@@ -34,6 +34,7 @@ import io.github.johnnycube.pock8s.domain.port.LoginBrowser
 import io.github.johnnycube.pock8s.domain.port.NavigationStateStore
 import io.github.johnnycube.pock8s.domain.port.OidcLogin
 import io.github.johnnycube.pock8s.domain.port.SecurityLog
+import io.github.johnnycube.pock8s.domain.port.TokenRefreshes
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -41,6 +42,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
+import kotlin.coroutines.cancellation.CancellationException
 
 class FakeClusterRepository(initial: List<ClusterConfig> = emptyList()) : ClusterRepository {
     val clusters: MutableStateFlow<Map<ClusterId, ClusterConfig>> = MutableStateFlow(initial.associateBy { it.id })
@@ -236,6 +238,63 @@ class FakeOidcLogin : OidcLogin {
         logouts += identity
         sessionOf(identity).value = IdentitySession.LoggedOut
         return Outcome.Success(Unit)
+    }
+}
+
+/**
+ * OIDC refreshes the test sends and lands by hand: [send] is a refresh that went to the provider, [land] its tokens
+ * stored. While stopped nothing is sent, as in the gateway.
+ */
+class FakeTokenRefreshes : TokenRefreshes {
+    private val inFlight = MutableStateFlow(0)
+    var stopped: Boolean = false
+        private set
+    var stopCount: Int = 0
+        private set
+    var resumeCount: Int = 0
+        private set
+
+    /** Refreshes a cancelled [awaitInFlight] or [abandon] gave up on. */
+    var abandoned: Int = 0
+        private set
+
+    /** Runs as the lock stops the refreshes, to see what it did before. */
+    var onStop: () -> Unit = {}
+
+    val inFlightCount: Int get() = inFlight.value
+
+    /** A refresh goes to the provider. False while stopped, and then nothing went. */
+    fun send(): Boolean {
+        if (stopped) return false
+        inFlight.update { it + 1 }
+        return true
+    }
+
+    fun land() = inFlight.update { it - 1 }
+
+    override fun stop() {
+        onStop()
+        stopped = true
+        stopCount++
+    }
+
+    override suspend fun awaitInFlight() {
+        try {
+            inFlight.first { it == 0 }
+        } catch (cancellation: CancellationException) {
+            abandon()
+            throw cancellation
+        }
+    }
+
+    override fun abandon() {
+        abandoned += inFlight.value
+        inFlight.value = 0
+    }
+
+    override fun resume() {
+        stopped = false
+        resumeCount++
     }
 }
 
