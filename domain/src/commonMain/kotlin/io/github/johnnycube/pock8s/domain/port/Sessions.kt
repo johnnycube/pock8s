@@ -30,6 +30,12 @@ interface ClusterSession {
     val logs: LogPort
     val summary: SummaryPort
 
+    /**
+     * The read side of the YAML edit: opens an object for editing, checks an edited text and renders a merged one. Sends
+     * no write. Until the gateway implements it (M4-1 step A2) a session answers that editing is not available.
+     */
+    val edits: EditPort get() = EditPort.Unavailable
+
     /** Changes objects. Takes only tickets of the guard; features reach it through `WriteGate`. */
     val writes: WritePort
 

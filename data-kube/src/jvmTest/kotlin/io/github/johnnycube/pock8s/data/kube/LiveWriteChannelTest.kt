@@ -274,7 +274,7 @@ class LiveWriteChannelTest {
                 is GuardDecision.Proceed -> when (val friction = decision.friction) {
                     Friction.None, Friction.UndoSnackbar -> Confirmation.Implicit()
                     is Friction.ConfirmSheet -> Confirmation.Sheet(held = friction.holdToConfirm)
-                    Friction.DiffConfirm -> Confirmation.DiffAccepted()
+                    is Friction.DiffConfirm -> Confirmation.DiffAccepted(held = friction.holdToConfirm)
                     is Friction.TypedConfirmation -> Confirmation.Typed(friction.text)
                 }
                 else -> Confirmation.Sheet(held = true)

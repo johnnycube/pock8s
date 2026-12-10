@@ -287,7 +287,7 @@ class WriteConfirmationTest {
         assertEquals(Confirmation.Implicit(), confirmationWithoutSheet(Friction.None))
         assertEquals(Confirmation.Implicit(), confirmationWithoutSheet(Friction.UndoSnackbar))
         val typed = Friction.TypedConfirmation(Friction.TypedConfirmation.Expected.OBJECT_NAME, "web-1", false)
-        listOf(Friction.ConfirmSheet(holdToConfirm = false), Friction.ConfirmSheet(holdToConfirm = true), Friction.DiffConfirm, typed)
+        listOf(Friction.ConfirmSheet(holdToConfirm = false), Friction.ConfirmSheet(holdToConfirm = true), Friction.DiffConfirm(holdToConfirm = false), typed)
             .forEach { assertEquals(null, confirmationWithoutSheet(it), it.toString()) }
     }
 

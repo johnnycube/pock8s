@@ -136,4 +136,22 @@ class BrowseModelTest {
         assertEquals(setOf(SecretMasking.LAST_APPLIED), policy.maskedAnnotations)
         assertEquals(setOf("data", "stringData"), SecretMasking.policyFor(GroupKind.SECRET).maskedFields)
     }
+
+    /**
+     * Masking twice keeps what the first masking found: an edit's preview masks the dry run's answer again, and a lost
+     * fingerprint of `last-applied-configuration` would show every object applied with `kubectl apply` as changed by the
+     * server (review M2).
+     */
+    @Test
+    fun maskingAgainKeepsTheFingerprints() {
+        val once = FieldNode.Fields(
+            listOf(
+                Field("metadata", FieldNode.Fields(listOf(Field("annotations", FieldNode.Fields(listOf(Field(SecretMasking.LAST_APPLIED, FieldNode.Masked(40, "f1")))))))),
+                Field("data", FieldNode.Fields(listOf(Field("password", FieldNode.Masked(8, "f2"))))),
+            ),
+        )
+        assertEquals(once, SecretMasking.mask(once, SecretMasking.policyFor(GroupKind.SECRET)))
+        val configMap = FieldNode.Fields(once.entries.take(1))
+        assertEquals(configMap, SecretMasking.mask(configMap, SecretMasking.policyFor(GroupKind.CONFIG_MAP)))
+    }
 }

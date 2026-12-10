@@ -60,6 +60,7 @@ object ActionPermissions {
             ActionVerb.APPLY,
             ActionVerb.PATCH,
             -> onObject(AccessQuery("patch", type.group, type.plural))
+            ActionVerb.UPDATE -> onObject(AccessQuery("update", type.group, type.plural))
             ActionVerb.CREATE -> AccessQuery("create", type.group, type.plural)
             // The Job lands in the CronJob's namespace under a name made up at send time: create on the kind, not a name.
             ActionVerb.RUN_NOW -> AccessQuery("create", GroupKind.JOB.group, "jobs")

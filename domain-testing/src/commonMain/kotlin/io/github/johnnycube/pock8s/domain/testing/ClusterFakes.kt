@@ -211,6 +211,7 @@ class FakeClusterSession(
     override val schema: FakeSchemaPort = FakeSchemaPort()
     override val logs: FakeLogPort = FakeLogPort()
     override val summary: FakeSummaryPort = FakeSummaryPort()
+    override val edits: FakeEditPort = FakeEditPort()
     override val writes: FakeWritePort = FakeWritePort()
     override val exec: FakeExecPort = FakeExecPort()
     override val portForward: FakePortForwardPort = FakePortForwardPort()

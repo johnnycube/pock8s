@@ -7,10 +7,12 @@ import io.github.johnnycube.pock8s.domain.guard.ActionRequest
 import io.github.johnnycube.pock8s.domain.guard.ActionVerb
 import io.github.johnnycube.pock8s.domain.guard.ConfirmedServer
 import io.github.johnnycube.pock8s.domain.guard.Confirmation
+import io.github.johnnycube.pock8s.domain.guard.DryRunReceipt
 import io.github.johnnycube.pock8s.domain.guard.GuardPermit
 import io.github.johnnycube.pock8s.domain.guard.OpenWindow
 import io.github.johnnycube.pock8s.domain.guard.OpenWriteWindow
 import io.github.johnnycube.pock8s.domain.guard.ReauthProofVerifier
+import io.github.johnnycube.pock8s.domain.guard.RiskTier
 import io.github.johnnycube.pock8s.domain.guard.Redemption
 import io.github.johnnycube.pock8s.domain.guard.Sha256
 import io.github.johnnycube.pock8s.domain.guard.StandardChange
@@ -18,6 +20,11 @@ import io.github.johnnycube.pock8s.domain.guard.WriteTicket
 import io.github.johnnycube.pock8s.domain.guard.WriteTicket as Pass
 import io.github.johnnycube.pock8s.domain.guard.WriteWindow
 import io.github.johnnycube.pock8s.domain.model.ClusterId
+import io.github.johnnycube.pock8s.domain.model.EditBase
+import io.github.johnnycube.pock8s.domain.model.EditFactory
+import io.github.johnnycube.pock8s.domain.model.FieldNode
+import io.github.johnnycube.pock8s.domain.model.ObjectRef
+import io.github.johnnycube.pock8s.domain.model.PreparedEdit
 import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.PortForwardRequests
 import io.github.johnnycube.pock8s.domain.model.PortForwardTarget
@@ -26,6 +33,9 @@ import io.github.johnnycube.pock8s.domain.port.ClusterRepository
 import io.github.johnnycube.pock8s.domain.port.ClusterSessions
 import io.github.johnnycube.pock8s.domain.port.IdGenerator
 import io.github.johnnycube.pock8s.domain.port.PortForwardPort
+import io.github.johnnycube.pock8s.domain.usecase.edit.EditConflict
+import io.github.johnnycube.pock8s.domain.usecase.edit.EditFloors
+import io.github.johnnycube.pock8s.domain.usecase.edit.EditPreview
 import io.github.johnnycube.pock8s.domain.usecase.write.PreviewWrite
 import io.github.johnnycube.pock8s.domain.usecase.write.WriteGate
 import kotlinx.coroutines.CoroutineScope
@@ -119,3 +129,49 @@ fun confirmationCopy(s: Confirmation.Sheet) = s.copy(held = true)  // expect: UN
 class OwnConfirmation : Confirmation  // expect: SEALED_INHERITOR_IN_DIFFERENT_MODULE, SEALED_INHERITOR_IN_DIFFERENT_PACKAGE
 @OptIn(io.github.johnnycube.pock8s.domain.guard.ConfirmationMaker::class)  // expect: INVISIBLE_REFERENCE
 fun confirmationOptedIn() = Confirmation.Sheet(held = true)
+
+// The receipt of an accepted dry run confirms an edit (backlog M4-1): only the guard gives one, for a dry run of its own,
+// and only the domain builds an edit's request, a forced apply or a preview that carries a receipt.
+typealias Receipt = DryRunReceipt
+fun receiptDirect(c: ClusterId, s: ConfirmedServer, m: ComparableTimeMark, g: ActionGuard) = DryRunReceipt(c, ActionVerb.UPDATE, GroupKind.CONFIG_MAP, "a", "b", false, RiskTier.T0_READ, "d", s, 0L, m, g)  // expect: INVISIBLE_REFERENCE
+fun receiptAlias(c: ClusterId, s: ConfirmedServer, m: ComparableTimeMark, g: ActionGuard) = Receipt(c, ActionVerb.UPDATE, GroupKind.CONFIG_MAP, "a", "b", false, RiskTier.T0_READ, "d", s, 0L, m, g)  // expect: INVISIBLE_REFERENCE
+fun receiptReference() = ::DryRunReceipt  // expect: INVISIBLE_REFERENCE
+fun receiptIssued(g: ActionGuard, c: ClusterId, r: ActionRequest, s: ConfirmedServer, m: ComparableTimeMark) = with(DryRunReceipt) { g.issueReceipt(c, r, "d", s, 0L, m) }  // expect: INVISIBLE_REFERENCE, INVISIBLE_REFERENCE
+fun receiptOfTicket(g: ActionGuard, t: WriteTicket) = g.dryRunReceipt(t)  // expect: INVISIBLE_REFERENCE
+fun receiptBinds(k: DryRunReceipt, r: ActionRequest, c: ClusterId, s: ConfirmedServer) = k.binds(r, c, s, "d")  // expect: INVISIBLE_REFERENCE
+fun editRequest(r: ActionRequest) = ActionRequest.edit(ActionVerb.UPDATE, GroupKind.CONFIG_MAP, "a", "b", "{}", r.minimumTier)  // expect: INVISIBLE_REFERENCE
+fun forcedApply(r: ActionRequest) = r.revised(force = true)  // expect: INVISIBLE_REFERENCE
+fun forcedTestRequest() = ActionRequest.forTests(ActionVerb.APPLY, GroupKind.CONFIG_MAP, "a", force = true)  // expect: OPT_IN_USAGE_ERROR
+fun previewReady() = EditPreview::Ready  // expect: INVISIBLE_REFERENCE
+fun conflictOfMine() = ::EditConflict  // expect: INVISIBLE_REFERENCE
+
+// An edit's base and body come from the read gateway through the domain's factory (M4-1 review L1, L2): no screen makes
+// a base without its floor or an edit whose body differs from its tree, reads the body or the request that carries it,
+// or keeps floors of its own.
+typealias Base = EditBase
+fun baseDirect(r: ObjectRef, c: FieldNode.Fields) = EditBase(r, "v1", "u", "1", "", c)  // expect: INVISIBLE_REFERENCE
+fun baseAlias(r: ObjectRef, c: FieldNode.Fields) = Base(r, "v1", "u", "1", "", c)  // expect: INVISIBLE_REFERENCE
+fun baseReference() = ::EditBase  // expect: INVISIBLE_REFERENCE
+fun baseRaised(b: EditBase) = b.raisedTo(RiskTier.T0_READ)  // expect: INVISIBLE_REFERENCE
+fun baseFactory(r: ObjectRef, c: FieldNode.Fields) = EditBase.of(r, "v1", "u", "1", "", c)  // expect: INVISIBLE_REFERENCE
+fun preparedFactory(b: EditBase, c: FieldNode.Fields) = PreparedEdit.of(b, "{}", c)  // expect: INVISIBLE_REFERENCE
+typealias Prepared = PreparedEdit
+fun preparedAlias(b: EditBase, c: FieldNode.Fields) = Prepared(b, "{}", c)  // expect: INVISIBLE_REFERENCE
+typealias Factory2 = EditFactory
+fun editFactoryAlias() = Factory2()  // expect: INVISIBLE_REFERENCE
+fun editFactoryCreate() = EditFactory.create()  // expect: INVISIBLE_REFERENCE
+typealias Previewed = EditPreview.Ready
+fun previewAlias() = ::Previewed  // expect: INVISIBLE_REFERENCE
+typealias Conflict = EditConflict
+fun conflictAlias() = ::Conflict  // expect: INVISIBLE_REFERENCE
+fun preparedDirect(b: EditBase, c: FieldNode.Fields) = PreparedEdit(b, "{}", c)  // expect: INVISIBLE_REFERENCE
+fun preparedReference() = ::PreparedEdit  // expect: INVISIBLE_REFERENCE
+fun preparedBody(p: PreparedEdit) = p.body  // expect: INVISIBLE_REFERENCE
+fun editFactory() = EditFactory()  // expect: INVISIBLE_REFERENCE
+fun editFactoryReference() = ::EditFactory  // expect: INVISIBLE_REFERENCE
+fun editFactoryForTests() = EditFactory.forTests()  // expect: OPT_IN_USAGE_ERROR
+fun previewRequest(p: EditPreview.Ready) = p.request  // expect: INVISIBLE_REFERENCE
+fun receiptDigest(k: DryRunReceipt) = k.bodyDigest  // expect: INVISIBLE_REFERENCE
+fun ownFloors() = ::EditFloors  // expect: INVISIBLE_REFERENCE
+fun ownFloorsForTests() = EditFloors.forTests()  // expect: OPT_IN_USAGE_ERROR
+fun floorRaised(f: EditFloors, c: ClusterId, b: EditBase) = f.raise(c, b, RiskTier.T0_READ)  // expect: INVISIBLE_REFERENCE

@@ -70,8 +70,8 @@ class ActionGuardDecisionTest {
             guard.decide(request(ActionVerb.DELETE, GroupKind.POD, owned = true), labCluster),
         )
         assertEquals(
-            proceed(RiskTier.T2_DESTRUCTIVE_SMALL, Friction.DiffConfirm),
-            guard.decide(request(ActionVerb.APPLY, GroupKind("", "ConfigMap")), labCluster),
+            proceed(RiskTier.T2_DESTRUCTIVE_SMALL, Friction.DiffConfirm(holdToConfirm = false)),
+            guard.decide(request(ActionVerb.APPLY, GroupKind("", "ConfigMap")).revised(body = """{"kind":"ConfigMap"}"""), labCluster),
         )
         assertEquals(
             proceed(
@@ -204,7 +204,7 @@ class GuardPermitTest {
     private val scale = ActionRequest(ActionVerb.SCALE, GroupKind("apps", "Deployment"), "shop", listOf("api"), replicas = 3)
     private val deleteDeployment = ActionRequest(ActionVerb.DELETE, GroupKind("apps", "Deployment"), "shop", listOf("api"))
     private val deletePod = readDelete(GroupKind.POD, "shop", "api-1", controller = GroupKind.REPLICA_SET)
-    private val apply = ActionRequest(ActionVerb.APPLY, GroupKind("", "ConfigMap"), "shop", listOf("cfg"), body = """{"data":{"a":"1"}}""")
+    private val create = ActionRequest(ActionVerb.CREATE, GroupKind("", "ConfigMap"), "shop", listOf("cfg"), body = """{"data":{"a":"1"}}""")
 
     private suspend fun permit(request: ActionRequest, cluster: ClusterProfile, confirmation: Confirmation): GuardPermit =
         assertIs<ConfirmOutcome.Permitted>(guard.confirm(request, cluster, confirmation)).permit
@@ -222,9 +222,9 @@ class GuardPermitTest {
         assertIs<ConfirmOutcome.Rejected>(guard.confirm(scale, prodCluster, Confirmation.Sheet(held = false)))
         permit(scale, prodCluster, Confirmation.Sheet(held = true))
 
-        // Apply is confirmed by the diff.
-        assertIs<ConfirmOutcome.Rejected>(guard.confirm(apply, labCluster, Confirmation.Sheet(held = true)))
-        permit(apply, labCluster, Confirmation.DiffAccepted())
+        // A create is confirmed by the diff; an edit or an apply needs its dry run's receipt too (DryRunReceiptTest).
+        assertIs<ConfirmOutcome.Rejected>(guard.confirm(create, labCluster, Confirmation.Sheet(held = true)))
+        permit(create, labCluster, Confirmation.DiffAccepted())
     }
 
     @Test
@@ -243,11 +243,11 @@ class GuardPermitTest {
 
     @Test
     fun aPermitIsBoundToWhatWasConfirmed() = runTest {
-        val permit = permit(apply, labCluster, Confirmation.DiffAccepted())
-        val otherBody = apply.revised(body = """{"data":{"a":"2"}}""")
+        val permit = permit(create, labCluster, Confirmation.DiffAccepted())
+        val otherBody = create.revised(body = """{"data":{"a":"2"}}""")
         assertEquals(Redemption.Refused(Redemption.Reason.MISMATCH), guard.redeem(permit, otherBody, labCluster))
         // A failed redemption burns the permit, so a retry needs a new confirmation.
-        assertEquals(Redemption.Refused(Redemption.Reason.UNKNOWN_OR_USED), guard.redeem(permit, apply, labCluster))
+        assertEquals(Redemption.Refused(Redemption.Reason.UNKNOWN_OR_USED), guard.redeem(permit, create, labCluster))
 
         val forLab = permit(scale, labCluster, Confirmation.Implicit())
         val otherLab = labCluster.copy(id = ClusterId("lab-2"))

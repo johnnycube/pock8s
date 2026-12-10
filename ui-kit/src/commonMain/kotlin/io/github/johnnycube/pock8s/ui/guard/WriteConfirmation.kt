@@ -80,7 +80,7 @@ sealed interface DryRunState {
  */
 fun confirmationWithoutSheet(friction: Friction): Confirmation? = when (friction) {
     Friction.None, Friction.UndoSnackbar -> Confirmation.Implicit()
-    is Friction.ConfirmSheet, Friction.DiffConfirm, is Friction.TypedConfirmation -> null
+    is Friction.ConfirmSheet, is Friction.DiffConfirm, is Friction.TypedConfirmation -> null
 }
 
 /**
@@ -135,7 +135,11 @@ fun WriteConfirmation(
                 } else {
                     ActionButton(action, destructive) { onConfirm(Confirmation.Sheet(held = false)) }
                 }
-                Friction.DiffConfirm -> ActionButton(action, destructive) { onConfirm(Confirmation.DiffAccepted()) }
+                is Friction.DiffConfirm -> if (friction.holdToConfirm) {
+                    HoldToConfirmButton(action, onConfirmed = { onConfirm(Confirmation.DiffAccepted(held = true)) }, destructive = destructive)
+                } else {
+                    ActionButton(action, destructive) { onConfirm(Confirmation.DiffAccepted()) }
+                }
                 Friction.UndoSnackbar, Friction.None -> ActionButton(action, destructive) { onConfirm(Confirmation.Implicit()) }
                 is Friction.TypedConfirmation -> Unit
             }

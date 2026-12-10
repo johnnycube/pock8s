@@ -248,3 +248,8 @@ fun interface SecurityLog {
 fun interface IdGenerator {
     fun newId(): String
 }
+
+/** Bytes from the platform's cryptographically secure generator, for keys that live in memory only. */
+fun interface SecureRandomBytes {
+    fun next(count: Int): ByteArray
+}

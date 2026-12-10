@@ -18,6 +18,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlin.time.ComparableTimeMark
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
@@ -37,8 +38,11 @@ sealed interface Friction {
     /** A sheet that names cluster, namespace, object and consequence, with outcome labels. */
     data class ConfirmSheet(val holdToConfirm: Boolean) : Friction
 
-    /** The diff against the live object is the confirmation. */
-    data object DiffConfirm : Friction
+    /**
+     * The diff against the live object is the confirmation, held for a second on production or behind a write window as
+     * a T2 sheet is. For an edit or an apply the diff is that of an accepted dry run ([DryRunReceipt]).
+     */
+    data class DiffConfirm(val holdToConfirm: Boolean) : Friction
 
     /**
      * The user types [text]: the object name, the object count for a bulk action, the container of a shell, or the pod's
@@ -121,22 +125,32 @@ sealed interface Confirmation {
         override fun toString(): String = "Sheet(held=$held)"
     }
 
-    /** The user accepted the diff of exactly the body in the request. */
-    class DiffAccepted @ConfirmationMaker constructor() : Confirmation {
-        override fun equals(other: Any?): Boolean = other is DiffAccepted
+    /**
+     * The user accepted the diff of exactly the body in the request, by holding the button when [held]. An edit or an
+     * apply needs the [receipt] of the dry run whose diff was shown; the guard checks it is its own and binds the request.
+     */
+    class DiffAccepted @ConfirmationMaker constructor(
+        override val receipt: DryRunReceipt? = null,
+        val held: Boolean = false,
+    ) : Confirmation {
+        override fun equals(other: Any?): Boolean = other is DiffAccepted && other.receipt === receipt && other.held == held
 
-        override fun hashCode(): Int = DIFF_ACCEPTED_HASH
+        override fun hashCode(): Int = DIFF_ACCEPTED_HASH + 31 * held.hashCode() + 961 * (receipt?.hashCode() ?: 0)
 
-        override fun toString(): String = "DiffAccepted"
+        override fun toString(): String = "DiffAccepted(held=$held${if (receipt == null) "" else ", $receipt"})"
     }
 
-    class Typed @ConfirmationMaker constructor(val text: String) : Confirmation {
-        override fun equals(other: Any?): Boolean = other is Typed && other.text == text
+    /** The text the user typed; at T3 an edit or an apply also carries the [receipt] of the dry run the user saw. */
+    class Typed @ConfirmationMaker constructor(val text: String, override val receipt: DryRunReceipt? = null) : Confirmation {
+        override fun equals(other: Any?): Boolean = other is Typed && other.text == text && other.receipt === receipt
 
-        override fun hashCode(): Int = text.hashCode()
+        override fun hashCode(): Int = text.hashCode() + 31 * (receipt?.hashCode() ?: 0)
 
-        override fun toString(): String = "Typed(text=$text)"
+        override fun toString(): String = "Typed(text=$text${if (receipt == null) "" else ", $receipt"})"
     }
+
+    /** The dry run this confirmation answers for; only an edit or an apply needs one. */
+    val receipt: DryRunReceipt? get() = null
 
     private companion object {
         const val IMPLICIT_HASH = 1
@@ -150,7 +164,7 @@ sealed interface Confirmation {
  * Only [ActionGuard.confirm] creates permits, and only after the confirmation matched the friction. The
  * constructor is private and the factory internal, so no feature or adapter can make one, also not through a type
  * alias. A permit is bound to the cluster, the
- * verb, the kind, the namespace, the names, the subresource, the hash of the body and the standard change; `WriteGate` redeems it
+ * verb, the kind, the namespace, the names, the subresource, the hash of the body, the standard change and `force`; `WriteGate` redeems it
  * with [ActionGuard.redeem] right before it hands the port a [WriteTicket] for the request. A permit has no
  * `equals` beyond identity, so a copy is not a permit.
  */
@@ -164,6 +178,7 @@ class GuardPermit private constructor(
     internal val patchType: PatchType?,
     internal val bodyDigest: String?,
     internal val change: StandardChange?,
+    internal val force: Boolean,
     val tier: RiskTier,
     internal val friction: Friction,
     internal val sendableFrom: ComparableTimeMark,
@@ -188,6 +203,7 @@ class GuardPermit private constructor(
             patchType: PatchType?,
             bodyDigest: String?,
             change: StandardChange?,
+            force: Boolean,
             tier: RiskTier,
             friction: Friction,
             sendableFrom: ComparableTimeMark,
@@ -197,7 +213,7 @@ class GuardPermit private constructor(
             server: ConfirmedServer,
             confirmedAt: ComparableTimeMark,
         ): GuardPermit = GuardPermit(
-            cluster, verb, target, namespace, names, subresource, patchType, bodyDigest, change, tier, friction, sendableFrom,
+            cluster, verb, target, namespace, names, subresource, patchType, bodyDigest, change, force, tier, friction, sendableFrom,
             expiresAt, lockEpoch, windowSession, server, confirmedAt,
         )
     }
@@ -301,7 +317,7 @@ class ActionGuard private constructor(
             RiskTier.T0_READ -> Friction.None
             RiskTier.T1_REVERSIBLE -> if (production) Friction.ConfirmSheet(holdToConfirm = true) else Friction.UndoSnackbar
             RiskTier.T2_DESTRUCTIVE_SMALL -> when (request.verb) {
-                ActionVerb.APPLY, ActionVerb.CREATE -> Friction.DiffConfirm
+                ActionVerb.APPLY, ActionVerb.CREATE, ActionVerb.UPDATE -> Friction.DiffConfirm(holdToConfirm = production)
                 else -> Friction.ConfirmSheet(holdToConfirm = production)
             }
             RiskTier.T3_DESTRUCTIVE_WIDE -> when {
@@ -348,6 +364,16 @@ class ActionGuard private constructor(
         if (!confirmation.answers(decision.friction)) {
             return ConfirmOutcome.Rejected("The confirmation does not match ${decision.friction}")
         }
+        // An edit or an apply is confirmed on the diff of an accepted dry run of exactly these bytes, on this cluster and
+        // server, at most ten minutes ago, with no lock or trip to the background since.
+        if (request.verb in RECEIPT_VERBS) {
+            val receipt = confirmation.receipt
+            val holds = receipt != null &&
+                receipt.issuedBy(this) &&
+                receipt.binds(request, cluster.id, ConfirmedServer.of(config.endpoint), digest(request.body)) &&
+                receipt.holds(writeWindow.lockEpoch, RECEIPT_LIFETIME)
+            if (!holds) return ConfirmOutcome.Rejected(DRY_RUN_AGAIN)
+        }
         val now = timeSource.markNow()
         val permit = GuardPermit.issue(
             cluster = cluster.id,
@@ -359,6 +385,7 @@ class ActionGuard private constructor(
             patchType = request.patchType,
             bodyDigest = digest(request.body),
             change = request.change,
+            force = request.force,
             tier = decision.tier,
             friction = decision.friction,
             sendableFrom = now + decision.cancelDelay,
@@ -434,6 +461,28 @@ class ActionGuard private constructor(
         return mint(cluster.id, request, dryRun = true, writeWindow.lockEpoch, session, ConfirmedServer.of(config.endpoint), timeSource.markNow())
     }
 
+    /**
+     * A receipt for the accepted dry run of [ticket] ([DryRunReceipt]): only for a dry-run ticket this guard minted for an
+     * [ActionVerb.UPDATE] or [ActionVerb.APPLY], whose request the port took, while the lock epoch it was minted in still
+     * holds. Null otherwise. Internal: only `PreviewWrite` asks, after the server accepted the dry run.
+     */
+    internal fun dryRunReceipt(ticket: WriteTicket): DryRunReceipt? {
+        if (!ticket.issuedBy(this) || !ticket.dryRun) return null
+        val request = ticket.handedOutRequest ?: return null
+        if (request.verb !in RECEIPT_VERBS || request.names.size != 1) return null
+        if (ticket.confirmedEpoch != writeWindow.lockEpoch) return null
+        val digest = digest(request.body) ?: return null
+        return with(DryRunReceipt) {
+            issueReceipt(ticket.cluster, request, digest, ticket.server, ticket.confirmedEpoch, timeSource.markNow())
+        }
+    }
+
+    /**
+     * The SHA-256 of an edit's or an apply's body in hex, as the permit and the receipt bind it: what the action log keeps
+     * of it. Null for every other verb.
+     */
+    internal fun bodyDigest(request: ActionRequest): String? = if (request.verb in RECEIPT_VERBS) digest(request.body) else null
+
     /** Whether this guard reads its profiles from [repository]; for the app's graph test. */
     fun readsProfilesFrom(repository: ClusterRepository): Boolean = clusters === repository
 
@@ -496,7 +545,7 @@ class ActionGuard private constructor(
     private fun forwardedPort(request: ActionRequest): Int? = PortForwardRequests.target(request)?.podPort
 
     /** A request whose parts contradict each other, so its tier would not say what it does. */
-    private fun malformed(request: ActionRequest): String? = StandardActions.violation(request) ?: when {
+    private fun malformed(request: ActionRequest): String? = StandardActions.violation(request) ?: editViolation(request) ?: when {
         // The container is what a shell's typed confirmation asks for, so it must be one the server could name: never
         // blank, never with spaces, an RFC 1123 label like every container name.
         request.verb == ActionVerb.EXEC && execContainer(request) == null -> "An exec must name its container"
@@ -504,6 +553,19 @@ class ActionGuard private constructor(
             "A ${request.verb.name.lowercase()} names no subresource"
         request.subresource == SCALE_SUBRESOURCE && request.verb != ActionVerb.SCALE -> "Only a scale writes the scale subresource"
         request.verb == ActionVerb.SCALE && !scaleBodyMatches(request) -> "The scale must set exactly the replica count it names"
+        else -> null
+    }
+
+    /**
+     * An edit or an apply writes one whole object from its body, nothing else; `force` belongs to an apply alone. A
+     * request that carries more would be tiered and confirmed for something other than what it sends.
+     */
+    private fun editViolation(request: ActionRequest): String? = when {
+        request.force && request.verb != ActionVerb.APPLY -> "Only a server-side apply takes over fields"
+        request.verb !in RECEIPT_VERBS -> null
+        request.names.size != 1 -> "An ${request.verb.name.lowercase()} names one object"
+        request.body.isNullOrEmpty() -> "An ${request.verb.name.lowercase()} carries the object it writes"
+        request.subresource != null || request.patchType != null -> "An ${request.verb.name.lowercase()} writes the object, not a patch"
         else -> null
     }
 
@@ -531,12 +593,13 @@ class ActionGuard private constructor(
             subresource == request.subresource &&
             patchType == request.patchType &&
             bodyDigest == digest(request.body) &&
-            change == request.change
+            change == request.change &&
+            force == request.force
 
     private fun Confirmation.answers(friction: Friction): Boolean = when (friction) {
         Friction.None, Friction.UndoSnackbar -> this is Confirmation.Implicit
         is Friction.ConfirmSheet -> this is Confirmation.Sheet && (held || !friction.holdToConfirm)
-        Friction.DiffConfirm -> this is Confirmation.DiffAccepted
+        is Friction.DiffConfirm -> this is Confirmation.DiffAccepted && (held || !friction.holdToConfirm)
         is Friction.TypedConfirmation -> this is Confirmation.Typed && friction.text.isNotBlank() && text.trim() == friction.text
     }
 
@@ -558,6 +621,15 @@ class ActionGuard private constructor(
         val TICKET_LIFETIME: Duration = 15.seconds
 
         private val NO_DRY_RUN = setOf(ActionVerb.EXEC, ActionVerb.PORT_FORWARD, ActionVerb.DRAIN)
+
+        /** The verbs confirmed on the diff of an accepted dry run ([DryRunReceipt]). */
+        private val RECEIPT_VERBS = setOf(ActionVerb.UPDATE, ActionVerb.APPLY)
+
+        /** How long a dry run confirms its diff: long enough to read it, too short to confirm a stale preview. */
+        val RECEIPT_LIFETIME: Duration = 10.minutes
+
+        /** Why an edit or an apply was not confirmed: no receipt, or one that does not hold for it. */
+        const val DRY_RUN_AGAIN: String = "Dry run again: the preview is missing, for other bytes, too old, or from before a lock"
         private const val SCALE_SUBRESOURCE = "scale"
 
         /** A `"replicas"` key with a number. Any key of that name counts, so a second one in a nested object refuses. */

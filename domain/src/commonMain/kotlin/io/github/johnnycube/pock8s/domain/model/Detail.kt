@@ -37,8 +37,12 @@ sealed interface FieldNode {
 
     data object Null : FieldNode
 
-    /** A secret value that was removed. [length] is the original length in characters when known. */
-    data class Masked(val length: Int? = null) : FieldNode
+    /**
+     * A secret value that was removed. [length] is the original length in characters when known. [fingerprint] tells two
+     * masked values apart without holding either: a keyed hash under a key of this process (`MaskFingerprints`), so
+     * a diff can say "unchanged" or "changed by the server" about a value it never saw. Null when it was not taken.
+     */
+    data class Masked(val length: Int? = null, val fingerprint: String? = null) : FieldNode
 }
 
 data class Field(val name: String, val value: FieldNode)
@@ -142,13 +146,15 @@ object SecretMasking {
     private fun maskAnnotations(annotations: FieldNode, policy: MaskingPolicy): FieldNode {
         val fields = annotations as? FieldNode.Fields ?: return annotations
         return FieldNode.Fields(
-            fields.entries.map { if (it.name in policy.maskedAnnotations) Field(it.name, FieldNode.Masked()) else it },
+            // A value masked already keeps its fingerprint, as in [maskValues]: masking twice (the gateway, then the edit's
+            // preview) must not make an unchanged `last-applied-configuration` look changed.
+            fields.entries.map { if (it.name in policy.maskedAnnotations && it.value !is FieldNode.Masked) Field(it.name, FieldNode.Masked()) else it },
         )
     }
 
     /** Keeps the keys of a Secret visible, as `kubectl describe` does, and hides every value. */
     private fun maskValues(node: FieldNode): FieldNode = when (node) {
-        is FieldNode.Fields -> FieldNode.Fields(node.entries.map { Field(it.name, FieldNode.Masked(lengthOf(it.value))) })
+        is FieldNode.Fields -> FieldNode.Fields(node.entries.map { if (it.value is FieldNode.Masked) it else Field(it.name, FieldNode.Masked(lengthOf(it.value))) })
         is FieldNode.Masked -> node
         else -> FieldNode.Masked()
     }

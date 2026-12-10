@@ -78,7 +78,7 @@ class WriteGateTest {
     }.map { verb ->
         val request = StandardFixtures.reviewed(verb) ?: when (verb) {
             ActionVerb.DELETE -> deleteDeployment
-            ActionVerb.APPLY, ActionVerb.CREATE -> ActionRequest(verb, GroupKind.CONFIG_MAP, "shop", listOf("cfg"), body = "{}")
+            ActionVerb.APPLY, ActionVerb.CREATE, ActionVerb.UPDATE -> ActionRequest(verb, GroupKind.CONFIG_MAP, "shop", listOf("cfg"), body = "{}")
             ActionVerb.PATCH -> ActionRequest(verb, GroupKind.DEPLOYMENT, "shop", listOf("api"), patchType = PatchType.MERGE, body = "{}")
             ActionVerb.EXEC -> ExecRequests.request(ExecTarget(ObjectRef(GroupKind.POD, "shop", "api-1"), "api"))
             ActionVerb.PORT_FORWARD -> ActionRequest(verb, GroupKind.POD, "shop", listOf("api-1"))
@@ -89,7 +89,7 @@ class WriteGateTest {
     }
 
     private fun strongest(request: ActionRequest): Confirmation = when (request.verb) {
-        ActionVerb.APPLY, ActionVerb.CREATE -> Confirmation.DiffAccepted()
+        ActionVerb.APPLY, ActionVerb.CREATE, ActionVerb.UPDATE -> Confirmation.DiffAccepted(held = true)
         ActionVerb.DELETE, ActionVerb.DRAIN, ActionVerb.PORT_FORWARD -> Confirmation.Typed(request.names.single())
         ActionVerb.EXEC -> Confirmation.Typed(checkNotNull(ExecRequests.spec(request)).container)
         else -> Confirmation.Sheet(held = true)
@@ -106,6 +106,18 @@ class WriteGateTest {
         val sessions = FakeClusterSessions(time)
         val log = FakeActionLogStore()
         val gate = authority.writeGate(clusters, sessions, log, clock, SequentialIds())
+        val preview = authority.previewWrite(clusters, sessions, log, clock, SequentialIds())
+
+        /**
+         * [confirmation], with the receipt of an accepted dry run of [request] for an edit or an apply, which the guard
+         * confirms on nothing else.
+         */
+        suspend fun withReceipt(cluster: ClusterId, request: ActionRequest, confirmation: Confirmation): Confirmation =
+            if (request.verb == ActionVerb.UPDATE || request.verb == ActionVerb.APPLY) {
+                Confirmation.DiffAccepted(checkNotNull(preview.dryRun(cluster, request).receipt), held = true)
+            } else {
+                confirmation
+            }
 
         fun sent(cluster: ClusterId = prod.id) = sessions.session(cluster).writes.sent
 
@@ -127,7 +139,7 @@ class WriteGateTest {
         // The same writes inside the window reach the cluster.
         h.openWindow()
         for ((request, confirmation) in everyWrite) {
-            assertIs<WriteProgress.Finished>(h.gate(prod.id, request, confirmation).last(), request.verb.name)
+            assertIs<WriteProgress.Finished>(h.gate(prod.id, request, h.withReceipt(prod.id, request, confirmation)).last(), request.verb.name)
         }
         val sendable = everyWrite.map { it.first }
         assertEquals(sendable, h.sent())

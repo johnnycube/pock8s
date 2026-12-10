@@ -4,6 +4,7 @@ import dev.zacsweers.metro.Inject
 import io.github.johnnycube.pock8s.domain.guard.SecondWriteAuthority
 import io.github.johnnycube.pock8s.domain.guard.ActionGuard
 import io.github.johnnycube.pock8s.domain.guard.ActionRequest
+import io.github.johnnycube.pock8s.domain.guard.DryRunReceipt
 import io.github.johnnycube.pock8s.domain.guard.GuardDecision
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
@@ -37,29 +38,39 @@ class PreviewWrite private constructor(
     private val clock: Clock,
     private val ids: IdGenerator,
 ) {
-    suspend operator fun invoke(cluster: ClusterId, request: ActionRequest): WriteProgress {
-        val config = clusters.find(cluster) ?: return WriteProgress.Finished(WriteResult.Failed(KubeFailure.UnknownCluster(cluster)))
-        val decision = guard.decide(request, cluster) ?: return WriteProgress.Finished(WriteResult.Failed(KubeFailure.UnknownCluster(cluster)))
+    suspend operator fun invoke(cluster: ClusterId, request: ActionRequest): WriteProgress = dryRun(cluster, request).progress
+
+    /** A dry run's outcome, and for an accepted one of an edit or an apply the guard's receipt of it. */
+    internal class DryRun(val progress: WriteProgress, val receipt: DryRunReceipt? = null)
+
+    /**
+     * The dry run, and the guard's [DryRunReceipt] when the server accepted one of an edit or an apply: what the edit's
+     * confirmation needs (M4-1). Internal: only the domain's edit use cases ask for it.
+     */
+    internal suspend fun dryRun(cluster: ClusterId, request: ActionRequest): DryRun {
+        val config = clusters.find(cluster) ?: return DryRun(WriteProgress.Finished(WriteResult.Failed(KubeFailure.UnknownCluster(cluster))))
+        val decision = guard.decide(request, cluster) ?: return DryRun(WriteProgress.Finished(WriteResult.Failed(KubeFailure.UnknownCluster(cluster))))
         val tier = when (decision) {
-            GuardDecision.RequiresWriteWindow -> return WriteProgress.RequiresWriteWindow
-            is GuardDecision.Refused -> return WriteProgress.Rejected(decision.reason)
+            GuardDecision.RequiresWriteWindow -> return DryRun(WriteProgress.RequiresWriteWindow)
+            is GuardDecision.Refused -> return DryRun(WriteProgress.Rejected(decision.reason))
             is GuardDecision.Proceed -> decision.tier
         }
-        val ticket = guard.dryRunTicket(request, cluster) ?: return WriteProgress.Rejected("${request.verb} has no dry run")
-        val record = ActionRecord(config, request, tier, dryRun = true, attempt = ids.newId())
+        val ticket = guard.dryRunTicket(request, cluster) ?: return DryRun(WriteProgress.Rejected("${request.verb} has no dry run"))
+        val record = ActionRecord(config, request, tier, dryRun = true, attempt = ids.newId(), bodyDigest = guard.bodyDigest(request))
         val session = when (val opened = sessions.open(cluster)) {
             is Outcome.Success -> opened.value
             is Outcome.Failure -> {
                 val failed = WriteResult.Failed(opened.failure)
                 withContext(NonCancellable) { log.append(record.entry(clock, failed)) }
-                return WriteProgress.Finished(failed)
+                return DryRun(WriteProgress.Finished(failed))
             }
         }
         record.identify(session)
         val result = withContext(NonCancellable) {
             boundedSend { session.writes.send(ticket) }.also { log.append(record.entry(clock, it)) }
         }
-        return WriteProgress.Finished(result)
+        val receipt = if (result is WriteResult.Accepted) guard.dryRunReceipt(ticket) else null
+        return DryRun(WriteProgress.Finished(result), receipt)
     }
 
     companion object {

@@ -61,7 +61,15 @@ enum class ActionVerb(val isRead: Boolean = false) {
     RECONCILE,
     EXEC,
     PORT_FORWARD,
+
+    /** Server-side apply of a configuration with the field manager `pock8s` (manifests, M4-8). */
     APPLY,
+
+    /**
+     * An edited object written back whole (PUT) with the `resourceVersion` it was read at, so a concurrent change is a
+     * conflict instead of being overwritten (YAML edit, M4-1).
+     */
+    UPDATE,
 
     /** One declared patch, as a descriptor action issues it. */
     PATCH,
@@ -85,6 +93,9 @@ enum class PatchType { MERGE, JSON, STRATEGIC }
  * ([invoke], called as `ActionRequest(…)`) has no change, and only `PrepareAction` builds a request with one
  * ([standard]). So a screen or an adapter cannot attach, swap or drop the change the domain read, by name, by position, by
  * `copy` or through a type alias: the compiler refuses each (`CapabilityFenceTest`). Reading a change is harmless.
+ *
+ * [force] takes over the fields other managers own on a server-side apply. Only `domain` sets it too ([edit]), after a
+ * field-manager conflict, and the guard makes it T3 and refuses it on every other verb (M4-1).
  */
 @ConsistentCopyVisibility
 data class ActionRequest private constructor(
@@ -111,6 +122,8 @@ data class ActionRequest private constructor(
      * subresource), so what the tier was decided for is exactly what goes out.
      */
     val change: StandardChange? = null,
+    /** `force=true` on a server-side apply: take over the conflicting fields. Bound by the permit, T3. */
+    val force: Boolean = false,
 ) {
     val namespaced: Boolean get() = namespace != null
 
@@ -128,12 +141,13 @@ data class ActionRequest private constructor(
         replicas: Int? = this.replicas,
         minimumTier: RiskTier = this.minimumTier,
         change: StandardChange? = this.change,
-    ): ActionRequest = ActionRequest(verb, target, namespace, names, subresource, patchType, body, replicas, minimumTier, change)
+        force: Boolean = this.force,
+    ): ActionRequest = ActionRequest(verb, target, namespace, names, subresource, patchType, body, replicas, minimumTier, change, force)
 
     override fun toString(): String =
         "ActionRequest(verb=$verb, target=$target, namespace=$namespace, names=$names, subresource=$subresource, " +
             "patchType=$patchType, body=${if (body == null) "none" else "${body.length} chars"}, " +
-            "replicas=$replicas, minimumTier=$minimumTier, change=${change?.kindName()})"
+            "replicas=$replicas, minimumTier=$minimumTier, change=${change?.kindName()}, force=$force)"
 
     companion object {
         /** A request without a standard change: what every caller outside `domain` builds, as `ActionRequest(…)`. */
@@ -154,6 +168,21 @@ data class ActionRequest private constructor(
             ActionRequest(verb, target, namespace, listOf(name), change = change)
 
         /**
+         * The write of an edited object ([ActionVerb.UPDATE]) or of a configuration ([ActionVerb.APPLY]): one object,
+         * the exact [body] the dry run sent and the permit binds, and the floor the domain set ([minimumTier]: T3 after
+         * an overwrite of a concurrent change). Only the edit use cases build one, so a screen cannot set [force].
+         */
+        internal fun edit(
+            verb: ActionVerb,
+            target: GroupKind,
+            namespace: String?,
+            name: String,
+            body: String,
+            minimumTier: RiskTier,
+            force: Boolean = false,
+        ): ActionRequest = ActionRequest(verb, target, namespace, listOf(name), body = body, minimumTier = minimumTier, force = force)
+
+        /**
          * A request with any [change], or none, for `domain-testing`'s fixtures: the tests that walk every row, and those
          * that show the guard and the gateway refuse a change that does not fit its row.
          */
@@ -167,7 +196,11 @@ data class ActionRequest private constructor(
             patchType: PatchType? = null,
             body: String? = null,
             change: StandardChange? = null,
-        ): ActionRequest = ActionRequest(verb, target, namespace, names, subresource, patchType, body, change = change)
+            minimumTier: RiskTier = RiskTier.T0_READ,
+            force: Boolean = false,
+        ): ActionRequest = ActionRequest(
+            verb, target, namespace, names, subresource, patchType, body, minimumTier = minimumTier, change = change, force = force,
+        )
     }
 }
 
@@ -198,6 +231,24 @@ object RiskClassifier {
         GroupKind.CONFIG_MAP,
         GroupKind.NODE,
     )
+
+    /**
+     * Kinds whose edit hands out credentials or rights: a Secret's values, a ServiceAccount's tokens, a Role's or a
+     * RoleBinding's grants. Never a common kind for an edit, whatever [knownPatchKinds] holds.
+     */
+    internal val privilegeKinds: Set<GroupKind> = setOf(
+        GroupKind.SECRET,
+        GroupKind(GroupKind.CORE_GROUP, "ServiceAccount"),
+        GroupKind("rbac.authorization.k8s.io", "Role"),
+        GroupKind("rbac.authorization.k8s.io", "RoleBinding"),
+    )
+
+    /**
+     * The tier of an edit of one namespaced object of [kind]: T2 for a common kind ([known]), T3 for any other and for the
+     * [privilegeKinds], which stay T3 even if a later change made one of them a common kind for patches.
+     */
+    internal fun editKindTier(kind: GroupKind, known: Set<GroupKind> = knownPatchKinds): RiskTier =
+        if (kind in privilegeKinds || kind !in known) RiskTier.T3_DESTRUCTIVE_WIDE else RiskTier.T2_DESTRUCTIVE_SMALL
 
     /**
      * The controllers that recreate a pod they own as it was: the delete of such a pod is a restart of one replica. A pod
@@ -269,8 +320,16 @@ object RiskClassifier {
         ActionVerb.PATCH, ActionVerb.LABEL, ActionVerb.ANNOTATE ->
             if (request.target in knownPatchKinds) RiskTier.T2_DESTRUCTIVE_SMALL else RiskTier.T3_DESTRUCTIVE_WIDE
 
-        ActionVerb.CREATE, ActionVerb.APPLY ->
+        ActionVerb.CREATE ->
             if (!request.namespaced || request.isBulk) RiskTier.T3_DESTRUCTIVE_WIDE else RiskTier.T2_DESTRUCTIVE_SMALL
+
+        // An edit or an apply is tiered like a patch of the same kind: it can change any field of
+        // the object. T2 only for one namespaced object of a common kind; T3 for a custom kind, a cluster-scoped object,
+        // several objects, the kinds that hold credentials or grant rights, and a takeover of other managers' fields.
+        ActionVerb.UPDATE, ActionVerb.APPLY -> when {
+            request.force || !request.namespaced || request.isBulk -> RiskTier.T3_DESTRUCTIVE_WIDE
+            else -> editKindTier(request.target)
+        }
 
         ActionVerb.DRAIN -> RiskTier.T3_DESTRUCTIVE_WIDE
 

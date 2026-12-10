@@ -7,6 +7,8 @@ import io.github.johnnycube.pock8s.domain.model.ActionLogEntry
 import io.github.johnnycube.pock8s.domain.model.ActionOutcome
 import io.github.johnnycube.pock8s.domain.model.AuthRef
 import io.github.johnnycube.pock8s.domain.model.ClusterConfig
+import io.github.johnnycube.pock8s.domain.model.ConflictReason
+import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.UnknownReason
 import io.github.johnnycube.pock8s.domain.model.WriteResult
@@ -51,9 +53,17 @@ internal suspend fun boundedSend(send: suspend () -> WriteResult): WriteResult =
         }
     } ?: WriteResult.Unknown(UnknownReason.NO_ANSWER)
 
+/** What the action log keeps of an edit besides its hash: how many values it changes and the version it was based on. */
+internal class EditFacts(val changedValues: Int, val baseResourceVersion: String)
+
 /**
  * One action on its way to the log: everything but the time and the outcome, fixed when it was confirmed. Every line it
  * writes carries [attempt], so the STARTED line and the outcome line of one send read as one action.
+ *
+ * An edit or an apply adds what an admin needs to find the request in the server's audit log:
+ * [bodyDigest], the SHA-256 of the exact body (not for a Secret), the number of changed values and the `resourceVersion` before and after
+ * ([edit]), and `force`. Never the body, the diff or the paths: they can hold confidential values, and the export leaves
+ * the device.
  */
 internal class ActionRecord(
     private val config: ClusterConfig,
@@ -61,11 +71,13 @@ internal class ActionRecord(
     private val tier: RiskTier,
     private val dryRun: Boolean,
     private val attempt: String,
+    private val bodyDigest: String? = null,
+    private val edit: EditFacts? = null,
 ) {
     /** Filled in once the session is open; the credential's kind until then. */
     var identity: String? = credentialKind(config.auth)
 
-    fun entry(clock: Clock, outcome: ActionOutcome, detail: String? = null): ActionLogEntry = ActionLogEntry(
+    fun entry(clock: Clock, outcome: ActionOutcome, detail: String? = null, resultVersion: String? = null): ActionLogEntry = ActionLogEntry(
         at = clock.now(),
         attempt = attempt,
         cluster = config.id,
@@ -81,7 +93,15 @@ internal class ActionRecord(
         tier = tier,
         dryRun = dryRun,
         outcome = outcome,
-        detail = detail,
+        detail = (listOfNotNull(detail) + editDetail(resultVersion)).joinToString(" ").ifEmpty { null },
+    )
+
+    private fun editDetail(resultVersion: String?): List<String> = listOfNotNull(
+        // Never of a Secret: a plain hash of a short value is an offline guessing oracle (review L3, stricter than decided).
+        bodyDigest?.takeIf { request.target != GroupKind.SECRET }?.let { "sha256=$it" },
+        edit?.let { "fields=${it.changedValues}" },
+        edit?.let { facts -> "rv=${version(facts.baseResourceVersion)}" + (resultVersion?.let { "→${version(it)}" } ?: "") },
+        "force".takeIf { request.force },
     )
 
     /** Who the server says the user is. The session caches the answer, so this costs one review per session at most. */
@@ -90,7 +110,8 @@ internal class ActionRecord(
     }
 
     fun entry(clock: Clock, result: WriteResult): ActionLogEntry = when (result) {
-        is WriteResult.Accepted -> entry(clock, if (result.pending) ActionOutcome.PENDING else ActionOutcome.SUCCEEDED)
+        is WriteResult.Accepted ->
+            entry(clock, if (result.pending) ActionOutcome.PENDING else ActionOutcome.SUCCEEDED, resultVersion = result.answer?.resourceVersion)
         is WriteResult.Failed -> entry(clock, ActionOutcome.FAILED, result.detail ?: detailOf(result.failure))
         is WriteResult.Unknown -> entry(clock, ActionOutcome.UNKNOWN, result.reason.name)
         WriteResult.TicketRefused -> entry(clock, ActionOutcome.REFUSED, "TICKET_REFUSED")
@@ -118,11 +139,23 @@ internal class ActionRecord(
          */
         fun detailOf(failure: KubeFailure): String = when (failure) {
             is KubeFailure.Server -> "SERVER_${failure.code}"
+            is KubeFailure.Conflict -> when (failure.reason) {
+                ConflictReason.Stale -> "CONFLICT_STALE"
+                is ConflictReason.FieldManagers -> "CONFLICT_FIELD_MANAGERS"
+            }
             is KubeFailure.Forbidden -> "FORBIDDEN"
             is KubeFailure.NotFound -> "NOT_FOUND"
             is KubeFailure.Unreachable -> "UNREACHABLE"
             else -> failure::class.simpleName?.let(::screaming) ?: "FAILED"
         }
+
+        /**
+         * A `resourceVersion` as the log keeps it: the server's is an opaque string, so only its letters and digits, and
+         * not more than [VERSION_LENGTH] of them, reach the log and its export.
+         */
+        private fun version(text: String): String = text.filter { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' }.take(VERSION_LENGTH)
+
+        private const val VERSION_LENGTH = 32
 
         /** `VaultLocked` gives `VAULT_LOCKED`. */
         private fun screaming(name: String): String = name.replace(Regex("(?<=[a-z0-9])(?=[A-Z])"), "_").uppercase()

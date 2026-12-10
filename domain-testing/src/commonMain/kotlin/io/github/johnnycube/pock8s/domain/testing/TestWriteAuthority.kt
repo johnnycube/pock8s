@@ -8,10 +8,12 @@ import io.github.johnnycube.pock8s.domain.guard.Sha256
 import io.github.johnnycube.pock8s.domain.guard.WriteTicket
 import io.github.johnnycube.pock8s.domain.guard.WriteWindow
 import io.github.johnnycube.pock8s.domain.model.ClusterId
+import io.github.johnnycube.pock8s.domain.model.EditFactory
 import io.github.johnnycube.pock8s.domain.port.ActionLogStore
 import io.github.johnnycube.pock8s.domain.port.ClusterRepository
 import io.github.johnnycube.pock8s.domain.port.ClusterSessions
 import io.github.johnnycube.pock8s.domain.port.IdGenerator
+import io.github.johnnycube.pock8s.domain.usecase.edit.EditFloors
 import io.github.johnnycube.pock8s.domain.usecase.write.PreviewWrite
 import io.github.johnnycube.pock8s.domain.usecase.write.WriteGate
 import kotlin.time.Clock
@@ -57,6 +59,12 @@ class TestWriteAuthority(
     val window: WriteWindow = WriteWindow.forTests(verifier, time, windowDuration)
     val guard: ActionGuard = ActionGuard.forTests(window, clusters, sha256, time, permitLifetime)
     val openWriteWindow: OpenWriteWindow = OpenWriteWindow.forTests(window)
+
+    /** What the read gateway makes edits with, for a fake gateway and a test's own bases and edits (M4-1). */
+    val edits: EditFactory = EditFactory.forTests()
+
+    /** The floors of the edit use cases of this authority (M4-1 review L1). */
+    val editFloors: EditFloors = EditFloors.forTests()
 
     fun writeGate(
         clusters: ClusterRepository,

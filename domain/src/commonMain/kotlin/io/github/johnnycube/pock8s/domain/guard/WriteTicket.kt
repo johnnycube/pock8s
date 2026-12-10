@@ -102,6 +102,12 @@ class WriteTicket private constructor(
      */
     fun sessionHolds(): Boolean = handedOut.value && window.forwardHolds(lockGeneration) && !sessionEndsBy.hasPassedNow()
 
+    /** The request [takeSend] handed out, or null before: the guard's receipt of a dry run binds what the port took. */
+    internal val handedOutRequest: ActionRequest? get() = request.takeIf { handedOut.value }
+
+    /** The lock epoch the ticket was minted in. */
+    internal val confirmedEpoch: Long get() = lockEpoch
+
     /** Whether [guard] minted this ticket, by identity: a port asks it of the guard the app's graph gave it. */
     fun issuedBy(guard: ActionGuard): Boolean = authority === guard
 

@@ -103,17 +103,25 @@ class WriteGate private constructor(
     operator fun invoke(cluster: ClusterId, request: ActionRequest, confirmation: Confirmation): Flow<WriteProgress> =
         send(cluster, request, confirmation, WriteSender.Request)
 
+    /** An edit's save (`ApplyEdit`): the request as previewed, logged with the edit's facts. */
+    internal fun sendEdit(cluster: ClusterId, request: ActionRequest, confirmation: Confirmation, edit: EditFacts): Flow<WriteProgress> =
+        send(cluster, request, confirmation, WriteSender.Request, edit)
+
     /**
      * Whether this gate confirms with [guard], by identity: for the app's graph test, which asks it of the graph's one
      * guard, the guard the write channel sends for (M4-5, spec 8.2).
      */
     fun confirmsWith(guard: ActionGuard): Boolean = this.guard === guard
 
-    internal fun send(
+    internal fun send(cluster: ClusterId, request: ActionRequest, confirmation: Confirmation, sender: WriteSender): Flow<WriteProgress> =
+        send(cluster, request, confirmation, sender, edit = null)
+
+    private fun send(
         cluster: ClusterId,
         request: ActionRequest,
         confirmation: Confirmation,
         sender: WriteSender,
+        edit: EditFacts?,
     ): Flow<WriteProgress> = flow {
         val config = clusters.find(cluster)
         if (config == null) {
@@ -125,7 +133,9 @@ class WriteGate private constructor(
             ConfirmOutcome.RequiresWriteWindow -> return@flow emit(WriteProgress.RequiresWriteWindow)
             is ConfirmOutcome.Rejected -> return@flow emit(WriteProgress.Rejected(confirmed.reason))
         }
-        val record = ActionRecord(config, request, permit.tier, dryRun = false, attempt = ids.newId())
+        val record = ActionRecord(
+            config, request, permit.tier, dryRun = false, attempt = ids.newId(), bodyDigest = guard.bodyDigest(request), edit = edit,
+        )
         // Set once the outcome is settled or the request is on its way: from then on a cancel changes nothing.
         var settled = false
         try {

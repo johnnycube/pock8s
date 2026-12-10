@@ -410,8 +410,13 @@ internal class KubeWritePort(
             ResourceRef(GroupVersionResource(type.group, type.gvk.version, type.plural), type.namespaced)
         val PATCHABLE_SUBRESOURCES = setOf("scale", "status")
 
-        /** Sessions or bulk work, not one request; a reconcile has no row in the reviewed table and never gets here. */
-        val NOT_SENT_HERE = setOf(ActionVerb.APPLY, ActionVerb.DRAIN, ActionVerb.EXEC, ActionVerb.PORT_FORWARD, ActionVerb.RECONCILE)
+        /**
+         * Sessions or bulk work, not one request; a reconcile has no row in the reviewed table and never gets here. An
+         * update and an apply are sent here once their checks are built (M4-1 step A3).
+         */
+        val NOT_SENT_HERE = setOf(
+            ActionVerb.APPLY, ActionVerb.UPDATE, ActionVerb.DRAIN, ActionVerb.EXEC, ActionVerb.PORT_FORWARD, ActionVerb.RECONCILE,
+        )
 
         /** A slow discovery ends as a named failure, well before the gate's own bound on a send. */
         val DISCOVERY_WAIT = 30.seconds

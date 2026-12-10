@@ -8,9 +8,10 @@ import kotlin.time.Instant
 sealed interface WriteResult {
     /**
      * The server accepted the request. [pending] when it is still being carried out, for example a delete that waits
-     * for finalizers: the object is marked for deletion, not gone.
+     * for finalizers: the object is marked for deletion, not gone. [answer] is the object the server answered with, for
+     * an edit or an apply and their dry runs (M4-1); null for every other write.
      */
-    data class Accepted(val pending: Boolean = false) : WriteResult
+    data class Accepted(val pending: Boolean = false, val answer: WriteAnswer? = null) : WriteResult
 
     /**
      * Not applied: the request did not go out, or the server refused it. [detail] names the failure for the action log
@@ -49,6 +50,26 @@ sealed interface WriteResult {
 
     /** The port cannot send this verb, for example exec on the write port: it is a session and has its own. Nothing was sent. */
     data class Unsupported(val verb: ActionVerb) : WriteResult
+}
+
+/**
+ * The object the server answered an edit or an apply with, also for a dry run: after defaulting, the mutating webhooks and
+ * the server's own fields. [content] is masked like every object (`SecretMasking`, in the write channel and again in the
+ * domain), so a Secret's values never reach it. [warnings] are the server's `Warning` headers, text from the cluster:
+ * admission webhooks, policies with the Warn action, deprecated API versions. At most so many are kept;
+ * [warningsTruncated] says some were dropped.
+ *
+ * Kept out of [toString]: the content can hold confidential values, and the warnings quote what they warn about.
+ */
+data class WriteAnswer(
+    val content: FieldNode.Fields,
+    val resourceVersion: String?,
+    val warnings: List<String> = emptyList(),
+    val warningsTruncated: Boolean = false,
+) {
+    override fun toString(): String =
+        "WriteAnswer(resourceVersion=$resourceVersion, ${content.entries.size} fields, ${warnings.size} warnings" +
+            "${if (warningsTruncated) ", truncated" else ""})"
 }
 
 /** Why a write's outcome is [WriteResult.Unknown]. The action log keeps the name as the reason. */
@@ -138,7 +159,12 @@ data class ActionLogEntry(
     val tier: RiskTier,
     val dryRun: Boolean,
     val outcome: ActionOutcome,
-    /** Why it failed or was refused: a fixed word and an HTTP status, never a body, a header or a token. */
+    /**
+     * Why it failed or was refused: a fixed word and an HTTP status, never a body, a header or a token. An edit or an
+     * apply adds the SHA-256 of the exact body (`sha256=…`), the number of fields it changes, the `resourceVersion` it
+     * was based on and the one it produced, and `force` when set: enough to find the request in
+     * the server's audit log, nothing of what it carried.
+     */
     val detail: String? = null,
 )
 

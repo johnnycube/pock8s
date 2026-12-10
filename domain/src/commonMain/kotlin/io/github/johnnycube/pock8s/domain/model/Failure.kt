@@ -99,6 +99,19 @@ sealed interface KubeFailure {
      */
     data class Changed(val ref: ObjectRef) : KubeFailure
 
+    /**
+     * The server refused a write with 409 Conflict (M4-1): the object changed since it was read ([ConflictReason.Stale]),
+     * or a server-side apply would change fields that other managers own ([ConflictReason.FieldManagers]). Nothing was
+     * changed. Never retried by itself: the conflict view shows what differs and the user decides.
+     */
+    data class Conflict(val reason: ConflictReason) : KubeFailure
+
+    /**
+     * The server refused the object as invalid (422), with [causes] per field when it named them. Text from the cluster:
+     * drawn as untrusted text, and never in the action log.
+     */
+    data class Invalid(val causes: List<InvalidCause>) : KubeFailure
+
     /** Anything not covered above. [message] must not contain secrets. */
     data class Unexpected(val message: String) : KubeFailure
 
@@ -118,6 +131,31 @@ sealed interface KubeFailure {
             else -> null
         }
 }
+
+/** Why the server answered a write with 409 Conflict. */
+sealed interface ConflictReason {
+    /** The `resourceVersion` the write was based on is no longer the object's: someone changed it since. */
+    data object Stale : ConflictReason
+
+    /** A server-side apply would change [fields] that other managers own. */
+    data class FieldManagers(val fields: List<FieldManagerConflict>) : ConflictReason
+}
+
+/**
+ * One field of a field-manager conflict, as the server names it: [field] in its own notation (`.spec.replicas`), the
+ * [manager] that owns it, how it wrote it ([operation] `Apply` or `Update`, with its [apiVersion]) and through which
+ * [subresource]. Text from the cluster.
+ */
+data class FieldManagerConflict(
+    val field: String,
+    val manager: String,
+    val operation: String? = null,
+    val subresource: String? = null,
+    val apiVersion: String? = null,
+)
+
+/** One reason the server gave for refusing an object as invalid: the [field] when it named one, a [reason] and a [message]. */
+data class InvalidCause(val field: String?, val reason: String?, val message: String?)
 
 /**
  * A [KubeFailure] travelling as an exception, for the few port calls whose contract is to throw (the access reviews)

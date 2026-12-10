@@ -1,6 +1,7 @@
 package io.github.johnnycube.pock8s.ui.failure
 
 import androidx.compose.runtime.Composable
+import io.github.johnnycube.pock8s.domain.model.ConflictReason
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.LocalNetworkPermission
 import io.github.johnnycube.pock8s.ui.access.permissionText
@@ -8,9 +9,12 @@ import io.github.johnnycube.pock8s.ui.resources.Res
 import io.github.johnnycube.pock8s.ui.resources.failure_auth_cancelled
 import io.github.johnnycube.pock8s.ui.resources.failure_ca_changed
 import io.github.johnnycube.pock8s.ui.resources.failure_changed
+import io.github.johnnycube.pock8s.ui.resources.failure_conflict_managers
+import io.github.johnnycube.pock8s.ui.resources.failure_conflict_stale
 import io.github.johnnycube.pock8s.ui.resources.failure_consent
 import io.github.johnnycube.pock8s.ui.resources.failure_credential_unsupported
 import io.github.johnnycube.pock8s.ui.resources.failure_forbidden
+import io.github.johnnycube.pock8s.ui.resources.failure_invalid
 import io.github.johnnycube.pock8s.ui.resources.failure_local_network
 import io.github.johnnycube.pock8s.ui.resources.failure_local_network_blocked
 import io.github.johnnycube.pock8s.ui.resources.failure_local_network_denied
@@ -54,6 +58,11 @@ fun failureText(failure: KubeFailure): String = when (failure) {
     is KubeFailure.UnknownKind -> stringResource(Res.string.failure_unknown_kind, failure.input)
     KubeFailure.SessionClosed -> stringResource(Res.string.failure_session_closed)
     is KubeFailure.Changed -> stringResource(Res.string.failure_changed, failure.ref.label)
+    is KubeFailure.Conflict -> when (failure.reason) {
+        ConflictReason.Stale -> stringResource(Res.string.failure_conflict_stale)
+        is ConflictReason.FieldManagers -> stringResource(Res.string.failure_conflict_managers)
+    }
+    is KubeFailure.Invalid -> stringResource(Res.string.failure_invalid)
     is KubeFailure.AmbiguousKind, is KubeFailure.PolicyViolation, is KubeFailure.InvalidName, is KubeFailure.InvalidKubeconfig,
     is KubeFailure.Unexpected,
     -> stringResource(Res.string.failure_unexpected, failure.toString())

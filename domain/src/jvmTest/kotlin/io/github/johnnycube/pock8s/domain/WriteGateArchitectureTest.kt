@@ -55,11 +55,26 @@ class WriteGateArchitectureTest {
     fun onlyTheGuardMintsTicketsAndPermits() {
         // A call or a constructor reference; the type in a signature or an import does not count. The constructors are
         // private, so only the type's own factory calls one, and only the guard calls the factories.
-        val home = mapOf("WriteTicket" to "guard/WriteTicket.kt", "GuardPermit" to "guard/ActionGuard.kt", "Granted" to "guard/ActionGuard.kt")
+        val home = mapOf(
+            "WriteTicket" to "guard/WriteTicket.kt",
+            "GuardPermit" to "guard/ActionGuard.kt",
+            "Granted" to "guard/ActionGuard.kt",
+            "DryRunReceipt" to "guard/DryRunReceipt.kt",
+        )
         for ((type, file) in home) {
             assertEquals(setOf(file), filesMatching(mints(type)), type)
             assertEquals(setOf("guard/ActionGuard.kt"), filesMatching(issues(type)), type)
         }
+    }
+
+    /**
+     * The receipt of a dry run is what confirms an edit (M4-1): the guard gives it only for an accepted dry-run
+     * ticket of its own, so only the dry run's use case asks for one, and only the edit's use case sends an edit.
+     */
+    @Test
+    fun onlyTheDryRunAsksTheGuardForAReceipt() {
+        assertEquals(setOf("guard/ActionGuard.kt", "usecase/write/PreviewWrite.kt"), filesMatching(Regex("""\bdryRunReceipt\b""")))
+        assertEquals(setOf("usecase/write/WriteGate.kt", "usecase/edit/ApplyEdit.kt"), filesMatching(Regex("""\bsendEdit\b""")))
     }
 
     @Test
@@ -306,7 +321,17 @@ class WriteGateArchitectureTest {
             "import io.github.johnnycube.$APP.domain.guard.WriteTicket.Companion.issueTicket",
             "fun a(g: ActionGuard) = with(WriteTicket) { g.issueTicket(cluster, request, false, mark, 0L, null) }",
             "val a = WriteTicket::issueTicket",
+            "fun a(g: ActionGuard) = with(io.github.johnnycube.$APP.domain.guard.WriteTicket) { g.issueTicket(c, r, false, m, 0L, null) }",
+            "fun a(g: ActionGuard) = with(io . github.`johnnycube`.$APP.domain.guard . WriteTicket) { g.issueTicket(c, r) }",
+            "fun a(g: ActionGuard) = with(receiver = WriteTicket) { g.issueTicket(c, r, false, m, 0L, null) }",
         ).forEach { assertTrue(issues("WriteTicket").containsMatchIn(code(it)), it) }
+        // Each type of the guard's, also fully qualified (review of M4-1, L4).
+        for (type in listOf("WriteTicket", "GuardPermit", "Granted", "DryRunReceipt")) {
+            val qualified = "io.github.johnnycube.$APP.domain.guard.$type"
+            assertTrue(issues(type).containsMatchIn(code("fun a(g: ActionGuard) = with($qualified) { g.issueAny(c) }")), type)
+            assertTrue(mints(type).containsMatchIn(code("val a = ::$qualified")), type)
+            assertTrue(mints(type).containsMatchIn(code("fun a() = $qualified(c)")), type)
+        }
         listOf("fun issue(a: Int) = a", "fun a(t: WriteTicket) = t.claim(guard)", "val p = verifier.issue(purpose)")
             .forEach { assertFalse(issues("WriteTicket").containsMatchIn(code(it)), it) }
     }
@@ -1593,11 +1618,15 @@ class WriteGateArchitectureTest {
         fun code(source: String): String = KotlinSource.code(source)
 
         /** A call or a constructor reference; the type in a signature or an import does not count. */
-        fun mints(type: String) = Regex("""::\s*$type\b|\b$type\s*\(""")
+        fun mints(type: String) = Regex("""::\s*$QUALIFIER$type\b|\b$type\s*\(""")
+
+        /** A package or an outer class before a name, as in a fully qualified reference (review of M4-1, L4). */
+        const val QUALIFIER = """(\w+\s*\.\s*)*"""
 
         /** A call or a reference of a type's internal factory, also through its companion or a scope function. */
         fun issues(type: String) = Regex(
-            """\b$type\s*(\.\s*Companion\s*)?(\.|::)\s*issue\w*|\b$type\s*\.\s*Companion\b|\bwith\s*\(\s*$type\b|""" +
+            """\b$type\s*(\.\s*Companion\s*)?(\.|::)\s*issue\w*|\b$type\s*\.\s*Companion\b|""" +
+                """\bwith\s*\(\s*(receiver\s*=\s*)?$QUALIFIER$type\b|""" +
                 """\b$type\s*\.\s*(run|let|apply|also)\b""",
         )
 

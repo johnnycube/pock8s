@@ -61,7 +61,7 @@ class RiskClassifierTest {
         assertEquals(RiskTier.T1_REVERSIBLE, tier(request(ActionVerb.SCALE, replicas = 3)))
         assertEquals(RiskTier.T1_REVERSIBLE, tier(request(ActionVerb.EXEC, GroupKind.POD)))
         assertEquals(RiskTier.T2_DESTRUCTIVE_SMALL, tier(request(ActionVerb.RESTART, names = listOf("a", "b"))))
-        assertEquals(RiskTier.T2_DESTRUCTIVE_SMALL, tier(request(ActionVerb.APPLY, GroupKind("", "ConfigMap"))))
+        assertEquals(RiskTier.T2_DESTRUCTIVE_SMALL, tier(request(ActionVerb.APPLY, GroupKind.CONFIG_MAP)))
         val clusterRole = GroupKind("rbac.authorization.k8s.io", "ClusterRole")
         assertEquals(RiskTier.T3_DESTRUCTIVE_WIDE, tier(request(ActionVerb.APPLY, clusterRole, null)))
         assertEquals(RiskTier.T3_DESTRUCTIVE_WIDE, tier(request(ActionVerb.DRAIN, GroupKind("", "Node"), null)))
@@ -197,5 +197,57 @@ class RiskClassifierTest {
     fun theBodyNeverShowsUpInLogs() {
         val apply = request(ActionVerb.APPLY).revised(body = """{"data":{"password":"hunter2"}}""")
         assertTrue("hunter2" !in apply.toString())
+    }
+
+    /** An edit or an apply is tiered like a patch of its kind, and credentials and rights are T3. */
+    @Test
+    fun anEditIsTieredLikeAPatchOfItsKind() {
+        for (verb in listOf(ActionVerb.UPDATE, ActionVerb.APPLY)) {
+            assertEquals(RiskTier.T2_DESTRUCTIVE_SMALL, tier(request(verb, GroupKind.CONFIG_MAP)), "$verb ConfigMap")
+            assertEquals(RiskTier.T2_DESTRUCTIVE_SMALL, tier(request(verb, deployment)), "$verb Deployment")
+            val wide = listOf(
+                request(verb, GroupKind("example.com", "Widget")),
+                request(verb, GroupKind.NODE, null),
+                request(verb, GroupKind.NAMESPACE, null),
+                request(verb, GroupKind.SECRET),
+                request(verb, GroupKind("", "ServiceAccount")),
+                request(verb, GroupKind("rbac.authorization.k8s.io", "Role")),
+                request(verb, GroupKind("rbac.authorization.k8s.io", "RoleBinding")),
+                request(verb, GroupKind.PERSISTENT_VOLUME_CLAIM),
+                request(verb, GroupKind.CONFIG_MAP, names = listOf("a", "b")),
+                request(verb, GroupKind.CONFIG_MAP).revised(minimumTier = RiskTier.T3_DESTRUCTIVE_WIDE),
+            )
+            wide.forEach { assertEquals(RiskTier.T3_DESTRUCTIVE_WIDE, tier(it), "$verb $it") }
+        }
+        assertEquals(RiskTier.T3_DESTRUCTIVE_WIDE, tier(request(ActionVerb.APPLY, GroupKind.CONFIG_MAP).revised(force = true)))
+        // A create from a template keeps its tier: one namespaced object of any kind is T2.
+        assertEquals(RiskTier.T2_DESTRUCTIVE_SMALL, tier(request(ActionVerb.CREATE, GroupKind("example.com", "Widget"))))
+    }
+
+    /**
+     * The kinds that hold credentials or grant rights stay T3 for an edit even if one of them became a common kind for
+     * patches one day: the check does not rest on their absence from that list (review L5).
+     */
+    @Test
+    fun privilegeKindsAreT3WhateverTheCommonKinds() {
+        assertEquals(
+            setOf(
+                GroupKind.SECRET,
+                GroupKind("", "ServiceAccount"),
+                GroupKind("rbac.authorization.k8s.io", "Role"),
+                GroupKind("rbac.authorization.k8s.io", "RoleBinding"),
+            ),
+            RiskClassifier.privilegeKinds,
+        )
+        for (kind in RiskClassifier.privilegeKinds) {
+            assertEquals(RiskTier.T3_DESTRUCTIVE_WIDE, RiskClassifier.editKindTier(kind, known = setOf(kind, GroupKind.CONFIG_MAP)), "$kind")
+        }
+        assertEquals(RiskTier.T2_DESTRUCTIVE_SMALL, RiskClassifier.editKindTier(GroupKind.CONFIG_MAP, known = setOf(GroupKind.CONFIG_MAP)))
+        assertEquals(RiskTier.T3_DESTRUCTIVE_WIDE, RiskClassifier.editKindTier(GroupKind.CONFIG_MAP, known = emptySet()))
+    }
+
+    @Test
+    fun theForceFlagShowsInLogs() {
+        assertTrue("force=true" in request(ActionVerb.APPLY).revised(force = true).toString())
     }
 }
