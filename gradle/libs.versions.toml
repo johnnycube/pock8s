@@ -11,7 +11,7 @@ compose-material3 = "1.13.0"
 metro = "1.6.1"                  # supports Kotlin 2.5.0
 sqldelight = "2.4.1"
 turbine = "1.2.1"                # latest stable on Maven Central, 5 December 2026
-kube-kmp = "0.3.1"
+kube-kmp = "0.4.0"
 # JetBrains multiplatform builds of androidx lifecycle (ViewModel, SavedStateHandle); on Android they resolve to androidx.
 jetbrains-lifecycle = "2.11.0"
 roborazzi = "1.81.0"             # screenshot tests on the JVM desktop target, decision 0001
