@@ -20,6 +20,7 @@ import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.navigation.DrillStack
 import io.github.johnnycube.pock8s.navigation.Route
+import io.github.johnnycube.pock8s.ui.testing.RecreationTester
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotMatrix
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotSize
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotTheme
@@ -59,6 +60,36 @@ class ShellRouteStateTest {
             stack = DrillStack(Route.Home)
             waitForIdle()
             stack = DrillStack(Route.Home, listOf(first))
+            waitForIdle()
+            onNodeWithTag(COUNTER).assertTextEquals("0")
+        }
+
+    @Test
+    fun `routes that left together after a recreation start afresh when opened again`() =
+        runDesktopComposeUiTest(400, 860, testTimeout = ScreenshotMatrix.TEST_TIMEOUT) {
+            val recreation = RecreationTester(this)
+            var stack by mutableStateOf(DrillStack(Route.Home, listOf(first)))
+            recreation.setContent {
+                Themed(ScreenshotVariant(ScreenshotSize.COMPACT, ScreenshotTheme.DARK)) {
+                    ShellScreen(ShellSamples.home.copy(stack = stack), onIntent = {}, routeContent = { Counter() })
+                }
+            }
+            onNodeWithTag(COUNTER).performClick().performClick()
+            stack = DrillStack(Route.Home, listOf(first, second))
+            waitForIdle()
+            onNodeWithTag(COUNTER).performClick().performClick().performClick()
+            onNodeWithTag(COUNTER).assertTextEquals("3")
+
+            recreation.recreate()
+            onNodeWithTag(COUNTER).assertTextEquals("3")
+
+            // Breadcrumb: both routes below and at the top leave at once, and none is composed in between.
+            stack = DrillStack(Route.Home)
+            waitForIdle()
+            stack = DrillStack(Route.Home, listOf(first))
+            waitForIdle()
+            onNodeWithTag(COUNTER).assertTextEquals("0")
+            stack = DrillStack(Route.Home, listOf(first, second))
             waitForIdle()
             onNodeWithTag(COUNTER).assertTextEquals("0")
         }

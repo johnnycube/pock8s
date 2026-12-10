@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.remember
 import androidx.lifecycle.HasDefaultViewModelProviderFactory
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleRegistry
@@ -58,6 +59,12 @@ class RouteViewModels(private var restored: Bundle? = null) : ViewModel() {
     fun keepOnlyChild(key: String, child: String) {
         val prefix = key + CHILD
         owners.keys.filter { it.startsWith(prefix) && it != prefix + child }.forEach { owners.remove(it)?.clear() }
+    }
+
+    /** Clears every pane inside the route with [key]: its list's selection was cleared, nothing shows an object. */
+    fun clearPanes(key: String) {
+        val prefix = key + CHILD
+        owners.keys.filter { it.startsWith(prefix) }.forEach { owners.remove(it)?.clear() }
     }
 
     /** The routes' saved states, for the activity's. */
@@ -134,6 +141,25 @@ fun rememberRouteViewModels(): RouteViewModels {
 @Composable
 fun KeepRoutes(routes: RouteViewModels, keys: Set<String>) {
     SideEffect { routes.keepOnly(keys) }
+}
+
+/**
+ * [content] in the pane of the list with key [list] that shows the object [pane]: the pane's ViewModels are the list's
+ * and live inside its store, one object at a time. Selecting another object clears the one before, and closing the pane
+ * through the `close` given to [content] (which calls [onClose], the list's selection cleared) clears them when the pane
+ * left the composition. Rotation and resizing also leave it, and keep the ViewModels.
+ */
+@Composable
+fun PaneScope(routes: RouteViewModels, list: String, pane: String, onClose: () -> Unit, content: @Composable (close: () -> Unit) -> Unit) {
+    SideEffect { routes.keepOnlyChild(list, pane) }
+    val closed = remember { BooleanArray(1) }
+    DisposableEffect(routes, list) { onDispose { if (closed[0]) routes.clearPanes(list) } }
+    RouteScope(routes, list, child = pane) {
+        content {
+            closed[0] = true
+            onClose()
+        }
+    }
 }
 
 /** [content] with the ViewModels of the route with [key]: `viewModel()` inside it creates and finds them there. */

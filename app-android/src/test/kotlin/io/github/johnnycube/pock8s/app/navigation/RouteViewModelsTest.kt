@@ -131,6 +131,55 @@ class RouteViewModelsTest {
         assertTrue(two.cleared, "the pane goes with its list")
     }
 
+    private var selected by mutableStateOf<String?>(null)
+    private var closePane: (() -> Unit)? = null
+
+    @Composable
+    private fun ListHost() {
+        val routes = rememberRouteViewModels()
+        SideEffect { holder = routes }
+        RouteScope(routes, ROUTE) {
+            val pane = selected
+            if (pane != null) {
+                PaneScope(routes, ROUTE, "pane:$pane", onClose = { selected = null }) { close ->
+                    val probe = viewModel(key = "probe:$pane") { Probe(createSavedStateHandle()) }
+                    SideEffect {
+                        shown[pane] = probe
+                        closePane = close
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `closing a list's pane clears its ViewModels, selecting another one clears the one before, rotation clears nothing`() {
+        compose.setContent { ListHost() }
+        selected = "one"
+        compose.waitForIdle()
+        val one = shown.getValue("one")
+        selected = "two"
+        compose.waitForIdle()
+        val two = shown.getValue("two")
+        assertTrue(one.cleared, "another object selected")
+        assertFalse(two.cleared)
+
+        compose.activityRule.scenario.recreate()
+        compose.activityRule.scenario.onActivity { it.setContent { ListHost() } }
+        compose.waitForIdle()
+        assertFalse(two.cleared, "rotation keeps the pane's ViewModels")
+        assertSame(two, shown.getValue("two"))
+
+        compose.runOnIdle { closePane!!.invoke() }
+        compose.waitForIdle()
+        assertNull(selected)
+        assertTrue(two.cleared, "the selection was cleared, so nobody shows the object any more")
+        assertTrue(holder!!.keys.none { it.startsWith("$ROUTE\u0000") }, "and no pane is left in the list's store")
+        selected = "two"
+        compose.waitForIdle()
+        assertNotSame(two, shown.getValue("two"), "selected again it starts afresh")
+    }
+
     /** The probe of [route] in [owner], under the key [Host] gives it: a saved state comes back under its ViewModel's key. */
     private fun probe(owner: ViewModelStoreOwner, route: String): Probe {
         val factory = viewModelFactory { initializer { Probe(createSavedStateHandle()) } }

@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
@@ -20,6 +19,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.johnnycube.pock8s.app.clipboard.ProvideClipboard
 import io.github.johnnycube.pock8s.app.lock.LockGate
 import io.github.johnnycube.pock8s.app.navigation.KeepRoutes
+import io.github.johnnycube.pock8s.app.navigation.PaneScope
 import io.github.johnnycube.pock8s.app.navigation.RouteScope
 import io.github.johnnycube.pock8s.app.navigation.RouteViewModels
 import io.github.johnnycube.pock8s.app.navigation.rememberRouteViewModels
@@ -143,12 +143,34 @@ private fun Unlocked(graph: AppGraph, routes: RouteViewModels) {
     val palette = viewModel { PaletteViewModel(createSavedStateHandle(), graph.paletteUseCases, shell.navigator) }
     val state by shell.state.collectAsStateWithLifecycle()
     BackHandler(enabled = state.consumesBack) { shell.back() }
+    ShellHost(
+        state = state,
+        onIntent = shell::onIntent,
+        routes = routes,
+        palette = { state.palette?.let { PaletteHost(palette, it, shell::onIntent) } },
+        routeContent = { route -> RouteScreen(route, graph, shell, state, routes) },
+    )
+}
+
+/**
+ * The shell with the route ViewModels wired in: the stack's kept routes decide which ViewModels live ([KeepRoutes]), and
+ * every route in [ownsViewModels] draws in a store of its own ([RouteStore]). Separate from [Unlocked] so a test can
+ * compose it without the app graph.
+ */
+@Composable
+internal fun ShellHost(
+    state: ShellState,
+    onIntent: (ShellIntent) -> Unit,
+    routes: RouteViewModels,
+    palette: @Composable () -> Unit,
+    routeContent: @Composable (Route) -> Unit,
+) {
     KeepRoutes(routes, state.stack.kept.mapTo(HashSet()) { it.toString() })
     ShellScreen(
         state = state,
-        onIntent = shell::onIntent,
-        palette = { state.palette?.let { PaletteHost(palette, it, shell::onIntent) } },
-        routeContent = { route -> RouteContent(route, graph, shell, state, routes) },
+        onIntent = onIntent,
+        palette = palette,
+        routeContent = { route -> RouteStore(route, routes) { routeContent(route) } },
     )
 }
 
@@ -167,19 +189,15 @@ private fun Unlocked(graph: AppGraph, routes: RouteViewModels) {
  * route, one ViewModel per cluster.
  */
 @Composable
-private fun RouteContent(route: Route, graph: AppGraph, shell: ShellViewModel, state: ShellState, routes: RouteViewModels) {
-    if (route.ownsViewModels) {
-        RouteScope(routes, route.toString()) { RouteScreen(route, graph, shell, state, routes) }
-    } else {
-        RouteScreen(route, graph, shell, state, routes)
-    }
+internal fun RouteStore(route: Route, routes: RouteViewModels, content: @Composable () -> Unit) {
+    if (route.ownsViewModels) RouteScope(routes, route.toString(), content = content) else content()
 }
 
 /**
  * Whether a route's ViewModels live and go with it. Home, the app's settings, its licences, the cluster list and the
  * forwards' tray are one of a kind; the add flow's survives a step out to the trust or login screen and back.
  */
-private val Route.ownsViewModels: Boolean
+internal val Route.ownsViewModels: Boolean
     get() = when (this) {
         Route.Home, Route.Settings, Route.Licences, Route.Clusters, Route.Activity, Route.ImportCluster -> false
         else -> true
@@ -316,13 +334,12 @@ private fun PaneDetail(
 ) {
     val route = Route.Detail(list.cluster, ref)
     val pane = "pane:$route"
-    SideEffect { routes.keepOnlyChild(list.toString(), pane) }
-    RouteScope(routes, list.toString(), child = pane) {
+    PaneScope(routes, list.toString(), pane, onClose) { close ->
         val detail = viewModel(key = pane) {
             graph.detailUseCases.viewModel(DetailArgs.of(route, label ?: list.cluster.value), shell.navigator, createSavedStateHandle())
         }
         FieldDescriptionBack(detail, overlay)
-        DetailRoute(viewModel = detail, onClose = onClose)
+        DetailRoute(viewModel = detail, onClose = close)
     }
 }
 

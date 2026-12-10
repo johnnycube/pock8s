@@ -26,6 +26,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -149,7 +151,9 @@ private fun actionsOf(onIntent: (ShellIntent) -> Unit) = ContextBarActions(
 private fun PaneArea(state: ShellState, layoutClass: LayoutClass, routeContent: @Composable (Route) -> Unit, modifier: Modifier) {
     val panes = PaneLayout.panesFor(state.stack, layoutClass)
     val holder = rememberSaveableStateHolder()
-    val shown = remember { mutableSetOf<String>() }
+    // Saved with the activity: after rotation or process death the holder still has the state of every route shown
+    // before, and a route that left the stack meanwhile must lose it too.
+    val shown = rememberSaveable(saver = ShownKeysSaver) { mutableSetOf<String>() }
     val kept = state.stack.kept
     // After the frame that stopped composing them; the holder drops a key that is still composed only when it leaves.
     SideEffect {
@@ -180,6 +184,11 @@ private fun PaneArea(state: ShellState, layoutClass: LayoutClass, routeContent: 
         }
     }
 }
+
+private val ShownKeysSaver: Saver<MutableSet<String>, ArrayList<String>> = Saver(
+    save = { ArrayList(it) },
+    restore = { it.toMutableSet() },
+)
 
 @Composable
 private fun NoticeBar(notice: ShellNotice?, onIntent: (ShellIntent) -> Unit) {

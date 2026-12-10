@@ -414,6 +414,7 @@ class LiveEditTest {
         adminWrites.patchMerge(target, """{"data":{"theirs":"two"}}""")
         val mine = rig.ready(lab, base, base.text.replace("mine: one", "mine: two"))
         assertEquals(EditPreview.Stale, rig.preview(lab, mine))
+        assertEquals(409, rig.proxy.writes().last().answered, "the dry run was answered 409")
         val conflict = rig.conflict(lab, mine)
         val theirs = conflict.theirChanges.single()
         assertEquals("data.theirs", theirs.path.text)
@@ -433,6 +434,9 @@ class LiveEditTest {
         val previewed = rig.previewed(lab, edited)
         adminWrites.patchMerge(target, """{"data":{"mine":"nine"}}""")
         val refused = rig.saved(lab, previewed)
+        val stalePut = rig.proxy.writes().last()
+        assertEquals("PUT", stalePut.method)
+        assertEquals(409, stalePut.answered, "the proxy saw the save answered 409")
         assertEquals(WriteResult.Failed(KubeFailure.Conflict(ConflictReason.Stale)), refused.withoutAnswer())
         assertEquals("nine", rig.data("shared")["mine"], "the stale save changed nothing")
         val overlap = rig.conflict(lab, edited)
@@ -596,13 +600,14 @@ class LiveEditTest {
         adminWrites.create(SECRETS.inNamespace(rig.namespace), parse(secret(rig.namespace)))
 
         val cmBase = rig.opened(lab, ObjectRef(GroupKind.CONFIG_MAP, rig.namespace, "settings"))
-        val control = rig.previewed(lab, rig.ready(lab, cmBase, cmBase.text.replace("plain: kept", "plain: changed")))
-        assertTrue(control.warnings.none { "pock8s-it" in it }, "${control.warnings}")
         val withKey = rig.ready(lab, cmBase, sibling(cmBase.text, "plain: kept", "warnme: \"1\""))
         // A policy takes effect once the API server has loaded it: the first dry run that warns.
         val warned = eventually("the policy's warning") { rig.previewed(lab, withKey).takeIf { ready -> ready.warnings.isNotEmpty() } }
         assertTrue(warned.warnings.single { "pock8s-it" in it }.endsWith("pock8s-it: warnme is set"), "${warned.warnings}")
         println("A5 evidence: configmap warning ${warned.warnings}")
+        // The control runs once the policy is proven loaded: before, it would pass for no warning at all.
+        val control = rig.previewed(lab, rig.ready(lab, cmBase, cmBase.text.replace("plain: kept", "plain: changed")))
+        assertTrue(control.warnings.none { "pock8s-it" in it }, "${control.warnings}")
 
         val secretBase = rig.opened(lab, ObjectRef(GroupKind.SECRET, rig.namespace, "db"))
         val quoted = rig.ready(lab, secretBase, sibling(secretBase.text, "team: payments", "quote: \"yes\""))
@@ -803,7 +808,16 @@ class LiveEditTest {
         assertEquals(Friction.DiffConfirm(holdToConfirm = true), ready.friction)
         assertIs<WriteProgress.Rejected>(rig.save(production, ready, Confirmation.DiffAccepted(ready.receipt, held = false)))
         assertEquals("start", rig.data("target")["value"])
-        assertIs<WriteResult.Accepted>(rig.saved(production, ready, Confirmation.DiffAccepted(ready.receipt, held = true)))
+        // The window closes between the dry run and the save: the held diff is refused and nothing is sent.
+        val sent = rig.proxy.writes().size
+        rig.authority.window.closeAll()
+        assertIs<WriteProgress.RequiresWriteWindow>(rig.save(production, ready, Confirmation.DiffAccepted(ready.receipt, held = true)))
+        assertEquals(sent, rig.proxy.writes().size, "nothing was sent after the window closed")
+        assertEquals("start", rig.data("target")["value"])
+        // Control: the window opened again and a new dry run, and the same hold is sent.
+        rig.authority.openWriteWindow(production.id, verifier.issue(ReauthPurpose.OpenWriteWindow(production.id)))
+        val reopened = rig.previewed(production, edit)
+        assertIs<WriteResult.Accepted>(rig.saved(production, reopened, Confirmation.DiffAccepted(reopened.receipt, held = true)))
         assertEquals("windowed", rig.data("target")["value"])
     }
 
