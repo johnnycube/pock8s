@@ -148,18 +148,36 @@ fun KeepRoutes(routes: RouteViewModels, keys: Set<String>) {
  * and live inside its store, one object at a time. Selecting another object clears the one before, and closing the pane
  * through the `close` given to [content] (which calls [onClose], the list's selection cleared) clears them when the pane
  * left the composition. Rotation and resizing also leave it, and keep the ViewModels.
+ *
+ * A close counts only for the object it closed, and only until another object shows: another object selected before
+ * the pane left (a close and a new selection in one frame) keeps its ViewModels through a later rotation, and so does
+ * the closed object when it is selected again after that. The selection of the same object again in the frame of its
+ * close cannot be told from a list that has not cleared its selection yet, so that one still counts as closed.
  */
 @Composable
 fun PaneScope(routes: RouteViewModels, list: String, pane: String, onClose: () -> Unit, content: @Composable (close: () -> Unit) -> Unit) {
-    SideEffect { routes.keepOnlyChild(list, pane) }
-    val closed = remember { BooleanArray(1) }
-    DisposableEffect(routes, list) { onDispose { if (closed[0]) routes.clearPanes(list) } }
+    val panes = remember { PaneClose() }
+    SideEffect {
+        routes.keepOnlyChild(list, pane)
+        panes.shown = pane
+        if (panes.closed != pane) panes.closed = null
+    }
+    DisposableEffect(routes, list) {
+        panes.closed = null
+        onDispose { if (panes.closed != null && panes.closed == panes.shown) routes.clearPanes(list) }
+    }
     RouteScope(routes, list, child = pane) {
         content {
-            closed[0] = true
+            panes.closed = pane
             onClose()
         }
     }
+}
+
+/** The object a [PaneScope] last showed and the one its `close` closed, read when the pane leaves the composition. */
+private class PaneClose {
+    var shown: String? = null
+    var closed: String? = null
 }
 
 /** [content] with the ViewModels of the route with [key]: `viewModel()` inside it creates and finds them there. */

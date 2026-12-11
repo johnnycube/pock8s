@@ -44,6 +44,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
@@ -248,7 +256,7 @@ private fun EditColumn(state: EditState, editor: YamlEditor?, typing: Boolean, o
                         Modifier.padding(16.dp, 8.dp),
                         style = MaterialTheme.typography.bodyMedium,
                     )
-                    editor?.Content(Modifier.weight(1f))
+                    editor?.Content(Modifier.weight(1f).reviewShortcut(onReview = null))
                 }
                 EditStep.NeedsWindow -> Column(Modifier.verticalScroll(rememberScrollState())) {
                     state.target?.let { target ->
@@ -366,13 +374,26 @@ private fun Editing(state: EditState, step: EditStep.Editing, editor: YamlEditor
             }
         }
         Problems(step, collapsed = typing, onLine = { line -> editor?.edit(line - 1) })
-        editor?.Content(Modifier.weight(1f))
+        val review = { onIntent(EditIntent.Review) }
+        editor?.Content(Modifier.weight(1f).reviewShortcut(onReview = review))
         HorizontalDivider()
         Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.End) {
-            Button(onClick = { onIntent(EditIntent.Review) }) { Text(stringResource(Res.string.edit_review)) }
+            Button(onClick = review) { Text(stringResource(Res.string.edit_review)) }
         }
     }
 }
+
+/**
+ * Ctrl+Enter, the Review button's shortcut, or Cmd+Enter as the editor's keys take Cmd for Ctrl. It runs [onReview] only
+ * where the button is, on the editing step; while the draft is checked ([onReview] null) it does nothing, and in both it
+ * takes the press and the release before the editor's keys, so the text field types no line break that would end the
+ * check with a stray line.
+ */
+private fun Modifier.reviewShortcut(onReview: (() -> Unit)?): Modifier = onPreviewKeyEvent { event ->
+    event.isReviewKey().also { if (it && event.type == KeyEventType.KeyDown) onReview?.invoke() }
+}
+
+private fun KeyEvent.isReviewKey(): Boolean = (isCtrlPressed || isMetaPressed) && (key == Key.Enter || key == Key.NumPadEnter)
 
 /**
  * The problems of the last check: local ones by line, the server's causes as untrusted text, owners never forced. A

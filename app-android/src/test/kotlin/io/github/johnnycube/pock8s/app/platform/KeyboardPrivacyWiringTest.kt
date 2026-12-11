@@ -68,17 +68,14 @@ class KeyboardPrivacyWiringTest {
     }
 
     /**
-     * The root of the app provides it, around the lock screen and the shell, and nothing below provides another. A
-     * Compose test of the whole app needs its graph; the source says it as plainly.
+     * The root of the app provides it, around the lock screen and the shell; [KeyboardPrivacyProvidersTest] finds no
+     * other provider in any module. A Compose test of the whole app needs its graph; the source says it as plainly.
      */
     @Test
     fun theAppsRootProvidesTheAndroidKeyboardPrivacy() {
         val app = File("src/main/kotlin/io/github/johnnycube/pock8s/app/Pock8sApp.kt").readText()
         val root = app.substringAfter("fun Pock8sApp(").substringBefore("fun Unlocked(")
         assertTrue(Regex("""ProvideClipboard\([^)]*\)\s*\{\s*ProvideKeyboardPrivacy\s*\{\s*AdaptiveLayout""").containsMatchIn(root), root)
-        val main = File("src/main/kotlin").walk().filter { it.extension == "kt" }
-        val providers = main.filter { "LocalKeyboardPrivacy provides" in it.readText() }.map { it.name }.toList()
-        assertEquals(listOf("AndroidKeyboardPrivacy.kt"), providers)
     }
 
     private companion object {

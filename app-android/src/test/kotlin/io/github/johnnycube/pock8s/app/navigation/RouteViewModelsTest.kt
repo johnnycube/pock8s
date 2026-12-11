@@ -180,6 +180,54 @@ class RouteViewModelsTest {
         assertNotSame(two, shown.getValue("two"), "selected again it starts afresh")
     }
 
+    @Test
+    fun `a pane closed and another object selected in the same frame keeps the new pane's ViewModels through rotation`() {
+        compose.setContent { ListHost() }
+        selected = "one"
+        compose.waitForIdle()
+        val one = shown.getValue("one")
+
+        compose.runOnIdle {
+            closePane!!.invoke()
+            selected = "two"
+        }
+        compose.waitForIdle()
+        val two = shown.getValue("two")
+        assertTrue(one.cleared, "another object selected")
+        assertFalse(two.cleared)
+
+        compose.activityRule.scenario.recreate()
+        compose.activityRule.scenario.onActivity { it.setContent { ListHost() } }
+        compose.waitForIdle()
+        assertFalse(two.cleared, "the pane was shown again after the close, so rotation keeps its ViewModels")
+        assertSame(two, shown.getValue("two"))
+
+        compose.runOnIdle { closePane!!.invoke() }
+        compose.waitForIdle()
+        assertTrue(two.cleared, "a close after that still clears them")
+    }
+
+    @Test
+    fun `an object closed while another was selected and selected again later keeps its ViewModels through rotation`() {
+        compose.setContent { ListHost() }
+        selected = "one"
+        compose.waitForIdle()
+        compose.runOnIdle {
+            closePane!!.invoke()
+            selected = "two"
+        }
+        compose.waitForIdle()
+        selected = "one"
+        compose.waitForIdle()
+        val again = shown.getValue("one")
+
+        compose.activityRule.scenario.recreate()
+        compose.activityRule.scenario.onActivity { it.setContent { ListHost() } }
+        compose.waitForIdle()
+        assertFalse(again.cleared, "the old close of the same object does not count for its new selection")
+        assertSame(again, shown.getValue("one"))
+    }
+
     /** The probe of [route] in [owner], under the key [Host] gives it: a saved state comes back under its ViewModel's key. */
     private fun probe(owner: ViewModelStoreOwner, route: String): Probe {
         val factory = viewModelFactory { initializer { Probe(createSavedStateHandle()) } }

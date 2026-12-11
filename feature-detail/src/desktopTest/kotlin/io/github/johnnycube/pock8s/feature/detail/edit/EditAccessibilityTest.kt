@@ -1,6 +1,10 @@
 package io.github.johnnycube.pock8s.feature.detail.edit
 
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.Role
@@ -123,6 +127,64 @@ class EditAccessibilityTest {
         onNodeWithTag(EDITOR_SEARCH_TAG).assertIsFocused()
         onNodeWithTag(EDITOR_SEARCH_TAG).performKeyInput { pressKey(Key.Escape) }
         assertNull(editor.openText(), "Esc closes the block")
+    }
+
+    /**
+     * Ctrl+Enter or Cmd+Enter in the editor runs Review, as the button does, and types nothing; Enter alone stays a new
+     * line. While the draft is checked the editor shows without the button, and the key neither sends nor types.
+     */
+    @Test
+    fun ctrlEnterFromTheEditorOpensReview() = uiTest(expandedDark) {
+        val live = EditFixtures.Live()
+        val intents = mutableListOf<EditIntent>()
+        var checking by mutableStateOf(false)
+        setContent {
+            Themed(expandedDark) {
+                val state by live.viewModel.state.collectAsState()
+                val shown = if (checking) state.copy(step = EditStep.Checking) else state
+                EditScreen(
+                    shown,
+                    live.viewModel.editor,
+                    onIntent = { intent ->
+                        intents += intent
+                        live.viewModel.onIntent(intent)
+                    },
+                )
+            }
+        }
+        live.type("replicas: 2", "replicas: 3")
+        val field = onNodeWithTag(EDITOR_SECTION_TAG)
+
+        checking = true
+        waitForIdle()
+        field.performClick()
+        field.assertIsFocused()
+        val checked = live.editor.text
+        field.performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.Enter) } }
+        assertEquals(emptyList(), intents, "no Review while the draft is checked")
+        assertEquals(checked, live.editor.text, "and no line break in the draft that is checked")
+        checking = false
+        waitForIdle()
+
+        field.performClick()
+        field.assertIsFocused()
+        val before = live.editor.text
+        field.performKeyInput { pressKey(Key.Enter) }
+        assertEquals(emptyList(), intents, "Enter alone is a new line")
+        val typed = live.editor.text
+        assertEquals(before.count { it == '\n' } + 1, typed.count { it == '\n' }, "the control: Enter reaches the field")
+        field.performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.Enter) } }
+        assertEquals(listOf<EditIntent>(EditIntent.Review), intents)
+        assertTrue(live.viewModel.state.value.step is EditStep.Review)
+        assertEquals(typed, live.editor.text, "the key typed nothing into the draft")
+
+        live.viewModel.onIntent(EditIntent.BackToEditor)
+        waitForIdle()
+        field.performClick()
+        field.assertIsFocused()
+        field.performKeyInput { withKeyDown(Key.MetaLeft) { pressKey(Key.Enter) } }
+        assertEquals(listOf<EditIntent>(EditIntent.Review, EditIntent.Review), intents, "Cmd works for Ctrl")
+        assertEquals(typed, live.editor.text)
     }
 
     /** A line too long for a block says so at itself, with the limit and what to do. */
