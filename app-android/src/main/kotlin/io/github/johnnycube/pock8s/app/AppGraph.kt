@@ -144,6 +144,11 @@ import io.github.johnnycube.pock8s.domain.usecase.home.RefreshClusterSummaries
 import io.github.johnnycube.pock8s.domain.usecase.lock.LockApp
 import io.github.johnnycube.pock8s.domain.usecase.lock.UnlockApp
 import io.github.johnnycube.pock8s.domain.usecase.logs.FollowLogs
+import io.github.johnnycube.pock8s.domain.usecase.manifest.ApplyManifest
+import io.github.johnnycube.pock8s.domain.usecase.manifest.ForceManifest
+import io.github.johnnycube.pock8s.domain.usecase.manifest.LeaveFieldsToOwners
+import io.github.johnnycube.pock8s.domain.usecase.manifest.PrepareManifest
+import io.github.johnnycube.pock8s.domain.usecase.manifest.PreviewManifest
 import io.github.johnnycube.pock8s.domain.usecase.manifest.ReadManifest
 import io.github.johnnycube.pock8s.domain.usecase.manifest.RemoveServerFields
 import io.github.johnnycube.pock8s.domain.usecase.portforward.CheckForwardNotifications
@@ -461,7 +466,10 @@ interface AppGraph {
     ): EditUseCases =
         EditUseCases(openEdit, prepareEdit, previewEdit, applyEdit, readEditConflict, rebaseEdit, requestWriteWindow, observeClusters)
 
-    /** The apply screen up to "ready for review" (M4-8 A4a): it reads and checks a manifest and sends no write. */
+    /**
+     * The apply screen (M4-8): it reads and checks a manifest, and applies one object at a time through the dry run, its
+     * diff, the confirmation of exactly it and the guard, as the edit screen saves.
+     */
     @Provides
     fun provideApplyUseCases(
         readManifest: ReadManifest,
@@ -469,7 +477,16 @@ interface AppGraph {
         observeClusters: ObserveClusters,
         observeNamespaces: ObserveNamespaces,
         observeVaultState: ObserveVaultState,
-    ): ApplyUseCases = ApplyUseCases(readManifest, removeServerFields, observeClusters, observeNamespaces, observeVaultState)
+        prepareManifest: PrepareManifest,
+        previewManifest: PreviewManifest,
+        forceManifest: ForceManifest,
+        leaveFieldsToOwners: LeaveFieldsToOwners,
+        applyManifest: ApplyManifest,
+        requestWriteWindow: RequestWriteWindow,
+    ): ApplyUseCases = ApplyUseCases(
+        readManifest, removeServerFields, observeClusters, observeNamespaces, observeVaultState,
+        prepareManifest, previewManifest, forceManifest, leaveFieldsToOwners, applyManifest, requestWriteWindow,
+    )
 
     @Provides
     fun provideAccessUseCases(

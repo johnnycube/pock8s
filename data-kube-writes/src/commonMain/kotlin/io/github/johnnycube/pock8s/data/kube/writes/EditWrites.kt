@@ -4,6 +4,7 @@ import io.github.johnnycube.kubekmp.core.KubeException
 import io.github.johnnycube.kubekmp.core.KubeObject
 import io.github.johnnycube.kubekmp.core.KubeWarning
 import io.github.johnnycube.kubekmp.core.StatusCauseReasons
+import io.github.johnnycube.kubekmp.core.UnauthenticatedReason
 import io.github.johnnycube.pock8s.domain.edit.MaskFingerprints
 import io.github.johnnycube.pock8s.domain.guard.ActionRequest
 import io.github.johnnycube.pock8s.domain.guard.ActionVerb
@@ -256,6 +257,69 @@ internal object EditAnswers {
 }
 
 /**
+ * A refusal by a webhook or an admission policy, for every write and every kind (M4-8 A4b; decided 12 December 2026):
+ * one refusal with the server's words, whatever its status. The API server starts the message of each with fixed words
+ * ([SecretValues.byAdmission]): `admission webhook "<name>" denied the request:` or `ValidatingAdmissionPolicy '<name>'
+ * with binding '<binding>' denied request:`, maybe after `<resource> "<name>" is forbidden: `. Read by its code alone
+ * such a refusal says something else: a 403 "no permission" (as if RBAC were missing), a 409 "the object changed" or a
+ * field-manager conflict (which would offer `force`), a 422 the causes without the webhook's name, or nothing at all.
+ *
+ * Only a 4xx is a refusal here: a 5xx with these words leaves open whether the write was stored, as every 5xx of a write
+ * does, so it stays unknown. The words are read from the server's own answer, before the scrub of a Secret's values;
+ * what the domain gets is the scrubbed one ([shown]), so a Secret that exists shows the prefix and no more.
+ */
+internal object Admission {
+    /**
+     * [raw] as the domain's refusal, with the text of [shown], when admission refused it ([SecretValues.byAdmission]: a
+     * webhook, a policy, or a 403 that is not RBAC's); null otherwise. Only a webhook's or a policy's is told as
+     * admission control's ([KubeFailure.AdmissionDenied.byWebhookOrPolicy]); it is judged on [raw] alone, never on a text
+     * the scrub left.
+     */
+    fun denial(raw: KubeException.Api, shown: KubeException.Api = raw): KubeFailure.AdmissionDenied? {
+        if (raw.code !in REFUSALS || !SecretValues.byAdmission(raw)) return null
+        val causes = shown.causes.map { InvalidCause(it.field, it.reason, it.message) }
+        return KubeFailure.AdmissionDenied(raw.code, shown.status.message.orEmpty(), causes, SecretValues.byWebhookOrPolicy(raw))
+    }
+
+    /**
+     * The server's own answer inside kube-kmp's [KubeException.Unauthenticated], when that 401 came from a webhook (M4-8
+     * A5): a webhook may deny with any code, 401 included (k3s 1.37 passes a webhook's `status.code` 401 through as it is;
+     * a ValidatingAdmissionPolicy cannot, the API server refuses the reason `Unauthorized` in its spec). kube-kmp reads
+     * every 401 as a credential the server rejected, asks the credential source once and gives up with the answer as the
+     * cause, so the gateway's mapping would say "the cluster rejected the credentials". Null for every other 401, which
+     * stays that.
+     */
+    fun unauthenticated(error: KubeException.Unauthenticated): KubeException.Api? = (error.cause as? KubeException.Api)?.takeIf {
+        error.reason == UnauthenticatedReason.REJECTED && it.isUnauthorized && SecretValues.byWebhookOrPolicy(it)
+    }
+
+    /** Thrown out of a writer's call when admission refused it, so [KubeWritePort]'s one catch tells it as such. */
+    class Refused(val failure: KubeFailure.AdmissionDenied) : Exception() {
+        override val message: String get() = failure.toString()
+    }
+
+    /**
+     * Thrown out of a writer's call with the server's refusal as the domain may see it ([error], scrubbed for a Secret)
+     * once [denial] found no admission refusal in the server's own answer. The scrubbed text of a Secret that exists is a
+     * note in place of the server's words, which [denial] must never judge again (M4-8 A4b re-review): RBAC's 403 would
+     * read as a refusal by admission.
+     *
+     * [named] corrects what the request's own words would say of it, from the server's own answer (M4-8 A5): RBAC's 403 of
+     * a server-side apply that would create the object lacks `create`, which the API server checks after `patch`; RBAC's
+     * escalation check lacks `escalate` on the role or `bind` on the role a binding names; a 404 of an apply is the
+     * namespace's, not the object's.
+     */
+    class Judged(
+        val error: KubeException.Api,
+        val named: (RequestSubject) -> RequestSubject = { it },
+    ) : Exception() {
+        override val message: String get() = "Judged(${error.code})"
+    }
+
+    private val REFUSALS = 400..499
+}
+
+/**
  * The values of a Secret an update or an apply carried or got back, in every form an admission policy may quote them
  * (M4-1 review M1): a Kyverno or ValidatingAdmissionPolicy `messageExpression` can put `object.data.password` into a
  * warning, a 422 cause or the status message, and that text reaches the screen. Each `data` value as sent (base64) and
@@ -337,12 +401,6 @@ internal class SecretValues private constructor(private val forms: List<String>,
         KubeException.Api(status.copy(message = message(status.message), details = details), error.retryAfterSeconds)
     }
 
-    /**
-     * Whether [error] is a webhook's or a policy's 409 on a Secret that exists: no conflict, whatever causes it carries.
-     * Told as a stale version it would send the user to rebase on an object nobody changed.
-     */
-    fun isDeniedConflict(error: KubeException.Api): Boolean = stored && error.code == CONFLICT && byAdmission(error)
-
     companion object {
         /** What stands in a cluster's text where a Secret's value stood. */
         const val HIDDEN = "⟪secret value hidden⟫"
@@ -380,8 +438,13 @@ internal class SecretValues private constructor(private val forms: List<String>,
         /** How the API server's message of a field-manager conflict starts; a webhook's refusal starts with its own prefix. */
         private const val APPLY_CONFLICT = "Apply failed with "
 
-        /** The words the API server may put before a policy's, `secrets "db" is forbidden: `, as an optional pattern. */
-        private const val FORBIDDEN = "(?:[a-z0-9.]+ \"[^\"]*\" is forbidden: )?"
+        /**
+         * The words the API server may put before a refusal's own, as an optional pattern: `secrets "db" is forbidden: `,
+         * `certificates.cert-manager.io "web" is forbidden: ` (a group may hold hyphens, review M2), `configmaps is
+         * forbidden: ` for a create without a name, or a bare `forbidden: `. The name is quoted as Go's `%q` quotes it, so it
+         * may hold an escaped quote (re-review L-a).
+         */
+        private const val FORBIDDEN = "(?:[a-z0-9.-]+(?: \"(?:[^\"\\\\]|\\\\.)*\")? is forbidden: |forbidden: )?"
 
         private const val DNS_NAME = "[a-z0-9](?:[-a-z0-9.]{0,251}[a-z0-9])?"
 
@@ -393,7 +456,7 @@ internal class SecretValues private constructor(private val forms: List<String>,
          */
         private val FIXED_PREFIX = Regex(
             "^$FORBIDDEN" +
-                "(ValidatingAdmissionPolicy '$DNS_NAME' with binding '$DNS_NAME' denied request:" +
+                "(ValidatingAdmissionPolicy '$DNS_NAME'(?: with binding '$DNS_NAME')? denied request:" +
                 "|admission webhook \"$DNS_NAME\" denied the request:" +
                 "|failed to create typed patch object)",
         )
@@ -411,8 +474,59 @@ internal class SecretValues private constructor(private val forms: List<String>,
         /** The bare words, whatever name follows them: taking more than admission's own for a denial only hides more. */
         private val ADMISSION = Regex("^$FORBIDDEN(?:admission webhook|ValidatingAdmissionPolicy)")
 
-        /** Whether a webhook or a policy refused the write: the API server starts the message of each with fixed words. */
-        private fun byAdmission(error: KubeException.Api): Boolean = error.status.message?.let { ADMISSION.find(it) } != null
+        /**
+         * RBAC's own words for a missing permission, after the [FORBIDDEN] lead: `User "ada" cannot patch resource …`; the
+         * same after the owner-reference check's sentence, which asks RBAC whether the user may set finalizers on the owner;
+         * and RBAC's escalation check, `user "ada" (groups=[…]) is attempting to grant RBAC permissions not currently held`
+         * (re-review L-a).
+         */
+        private val RBAC = Regex(
+            "^$FORBIDDEN(?:(?:${Regex.escape(OWNER_REFERENCE)})?User \"|user \"[^\n]*$ESCALATION)",
+        )
+
+        private const val OWNER_REFERENCE =
+            "cannot set blockOwnerDeletion if an ownerReference refers to a resource you can't set finalizers on: "
+
+        private const val ESCALATION = "is attempting to grant RBAC permissions not currently held"
+
+        private const val FORBIDDEN_CODE = 403
+
+        /**
+         * Whether admission refused the write: a webhook or a policy, whose message the API server starts with fixed
+         * words, whatever the code; or any other 403 than RBAC's own (review M2):
+         * PodSecurity, ResourceQuota, LimitRanger and a namespace being terminated are admission plugins that answer
+         * 403 too, and none of them is a permission the user lacks. A 403 without a message says nothing more and stays
+         * one of RBAC.
+         */
+        fun byAdmission(error: KubeException.Api): Boolean {
+            val message = error.status.message ?: return false
+            if (ADMISSION.find(message) != null) return true
+            return error.code == FORBIDDEN_CODE && message.isNotBlank() && RBAC.find(message) == null
+        }
+
+        /**
+         * Whether the message names a webhook or a policy as who refused it: only then is a refusal told as admission
+         * control's (re-review L-a). Any other 403 of [byAdmission] is told as the
+         * cluster's, in neutral words: Pod Security, a quota, a limit range, or a proxy in front of the API server.
+         */
+        fun byWebhookOrPolicy(error: KubeException.Api): Boolean = error.status.message?.let { ADMISSION.find(it) } != null
+
+        /**
+         * The verb RBAC's own 403 says the user lacks, `User "<name>" cannot <verb> resource …` after the [FORBIDDEN] lead;
+         * null for any other answer, the escalation check's and the owner-reference check's included.
+         */
+        fun rbacVerb(error: KubeException.Api): String? {
+            if (error.code != FORBIDDEN_CODE) return null
+            return RBAC_VERB.find(error.status.message ?: return null)?.groupValues?.get(1)
+        }
+
+        /** Whether RBAC's escalation check refused the write: the user would grant what the user does not hold. */
+        fun escalation(error: KubeException.Api): Boolean =
+            error.code == FORBIDDEN_CODE && error.status.message?.let { ESCALATION_CHECK.find(it) } != null
+
+        private val ESCALATION_CHECK = Regex("^${FORBIDDEN}user \"[^\n]*${Regex.escape(ESCALATION)}")
+
+        private val RBAC_VERB = Regex("^${FORBIDDEN}User \"(?:[^\"\\\\]|\\\\.)*\" cannot ([a-z]+) resource ")
 
         private fun pattern(forms: List<String>): Regex? = forms.takeIf { it.isNotEmpty() }?.joinToString("|") { Regex.escape(it) }?.toRegex()
 

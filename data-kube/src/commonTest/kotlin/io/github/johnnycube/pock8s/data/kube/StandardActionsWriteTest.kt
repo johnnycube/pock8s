@@ -3,6 +3,7 @@ package io.github.johnnycube.pock8s.data.kube
 import io.github.johnnycube.kubekmp.core.GroupVersionResource
 import io.github.johnnycube.kubekmp.core.KubeException
 import io.github.johnnycube.kubekmp.core.KubeObject
+import io.github.johnnycube.kubekmp.core.KubeStatus
 import io.github.johnnycube.kubekmp.core.ResourceRef
 import io.github.johnnycube.kubekmp.core.TransportFailure
 import io.github.johnnycube.kubekmp.testing.FakeCall
@@ -403,6 +404,30 @@ class StandardActionsWriteTest {
             rig.send(undo, Confirmation.Sheet(held = false)),
         )
         assertTrue(rig.writes.isEmpty())
+    }
+
+    /**
+     * A run now's create is not wrapped by a Secret's scrub, so the channel's last catch tells an admission refusal as one
+     * (M4-8 A4b review L5): a webhook's 403 is no missing permission, a quota's 403 neither, RBAC's own 403 still is.
+     */
+    @Test
+    fun anAdmissionRefusalOfARunNowIsOneRefusal() = runTest(timeout = 10.seconds) {
+        val rig = Rig(this)
+        rig.client.put(cronJobs, cronJob())
+        val webhook = "jobs.batch \"nightly-manual-a1b2c\" is forbidden: admission webhook \"jobs.example.com\" denied the request: no"
+        val quota = "jobs.batch \"nightly-manual-a1b2c\" is forbidden: exceeded quota: jobs, requested: count/jobs.batch=1"
+        for ((message, byWebhook) in listOf(webhook to true, quota to false)) {
+            rig.client.failNext(Verb.CREATE, KubeException.Api(KubeStatus(code = 403, status = "Failure", reason = "Forbidden", message = message)))
+            assertEquals(
+                WriteResult.Failed(KubeFailure.AdmissionDenied(403, message, byWebhookOrPolicy = byWebhook)),
+                rig.send(runNow, Confirmation.Sheet(held = false)),
+                message,
+            )
+        }
+        val rbac = "jobs.batch is forbidden: User \"ada\" cannot create resource \"jobs\" in API group \"batch\" in the namespace \"shop\""
+        rig.client.failNext(Verb.CREATE, KubeException.Api(KubeStatus(code = 403, status = "Failure", reason = "Forbidden", message = rbac)))
+        val failed = rig.send(runNow, Confirmation.Sheet(held = false))
+        assertTrue(failed is WriteResult.Failed && failed.failure is KubeFailure.Forbidden, "$failed")
     }
 
     @Test

@@ -2,6 +2,7 @@ package io.github.johnnycube.pock8s.feature.detail.manifest
 
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import io.github.johnnycube.pock8s.feature.detail.compactLight
 import io.github.johnnycube.pock8s.feature.detail.uiTest
@@ -29,6 +30,40 @@ class ApplyClipboardTest {
 
         assertEquals(1, live.clipboardReads)
         assertEquals(ApplyCluster.TWO, live.editor.text)
+    }
+
+    /**
+     * Replace from clipboard with a manifest in the editor (A4a re-review): the screen asks first and reads nothing until
+     * the confirmation's Replace is tapped, then reads once; Back to editing reads nothing and keeps the text.
+     */
+    @Test
+    fun replaceFromTheClipboardReadsOnlyOnTheConfirmingTap() = uiTest(compactLight) {
+        val live = ApplyFixtures.start()
+        setContent { Themed(compactLight) { live.Screen() } }
+        live.paste(ApplyCluster.TWO)
+        waitForIdle()
+        live.clipboard = ApplyCluster.THREE
+
+        fun ask() {
+            onNodeWithTag(APPLY_MORE_TAG).performClick()
+            onNodeWithText("Replace from clipboard").performClick()
+            waitForIdle()
+        }
+        ask()
+        onNodeWithText("Replace the manifest?").assertExists()
+        assertEquals(0, live.clipboardReads, "the menu and the dialog read nothing")
+        onNodeWithText("Back to editing").performClick()
+        waitForIdle()
+        onNodeWithText("Replace the manifest?").assertDoesNotExist()
+        assertEquals(0, live.clipboardReads, "Back to editing reads nothing")
+        assertEquals(ApplyCluster.TWO, live.editor.text)
+
+        ask()
+        onNodeWithText("Replace").performClick()
+        waitForIdle()
+        assertEquals(1, live.clipboardReads, "exactly one read, on the confirming tap")
+        assertEquals(ApplyCluster.THREE, live.editor.text)
+        onNodeWithText("Replace the manifest?").assertDoesNotExist()
     }
 
     /** The one read is in the route's Paste callback; no effect, lifecycle hook or ViewModel of the package reads it. */

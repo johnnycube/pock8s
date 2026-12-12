@@ -48,9 +48,6 @@ import io.github.johnnycube.pock8s.feature.detail.edit.EditArgs
 import io.github.johnnycube.pock8s.feature.detail.edit.EditIntent
 import io.github.johnnycube.pock8s.feature.detail.edit.EditRoute
 import io.github.johnnycube.pock8s.feature.detail.manifest.ApplyArgs
-import io.github.johnnycube.pock8s.feature.detail.manifest.ApplyIntent
-import io.github.johnnycube.pock8s.feature.detail.manifest.ApplyRoute
-import io.github.johnnycube.pock8s.feature.detail.manifest.ApplyStep
 import io.github.johnnycube.pock8s.feature.events.EventsArgs
 import io.github.johnnycube.pock8s.feature.events.EventsRoute
 import io.github.johnnycube.pock8s.feature.logs.LogsArgs
@@ -280,11 +277,7 @@ private fun RouteScreen(route: Route, graph: AppGraph, shell: ShellViewModel, st
             val apply = viewModel(key = "apply:$route") {
                 graph.applyUseCases.viewModel(ApplyArgs(route.cluster, route.namespace), shell.navigator, createSavedStateHandle())
             }
-            val applyState by apply.state.collectAsStateWithLifecycle()
-            // A manifest in the editor is asked about before Back drops it; an open palette, picker or request closes first.
-            val overlay = state.hasOverlay
-            BackHandler(enabled = applyState.step == ApplyStep.Objects && !overlay) { apply.onIntent(ApplyIntent.Leave) }
-            ApplyRoute(apply)
+            ApplyBranch(apply, overlay = state.hasOverlay)
         }
         is Route.PortForward -> PortForwardRoute(
             viewModel(key = "portforward:$route") { graph.portForwardUseCases.viewModel(route, shell.navigator, createSavedStateHandle()) },

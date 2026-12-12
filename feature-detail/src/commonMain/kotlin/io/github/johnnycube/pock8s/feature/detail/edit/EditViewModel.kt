@@ -296,11 +296,7 @@ class EditViewModel(
             }
             EditPreview.RequiresWriteWindow -> mutable.update { it.copy(step = EditStep.NeedsWindow) }
             EditPreview.Stale -> conflict(edit)
-            is EditPreview.Invalid -> {
-                val causes = located(preview.causes)
-                editor?.diagnostics = causes.mapNotNull { cause -> cause.line?.let { YamlDiagnostic(it) } }
-                editing(EditStep.Editing(causes = causes))
-            }
+            is EditPreview.Invalid -> refused(KubeFailure.Invalid(preview.causes))
             is EditPreview.Refused -> refused(preview.failure)
             is EditPreview.Rejected -> editing(EditStep.Editing(rejected = preview.reason))
             is EditPreview.NotFinished -> editing(message = EditMessage.NOT_FINISHED)
@@ -322,19 +318,25 @@ class EditViewModel(
         return withContext(computation) { causes.map { LocatedCause(it, YamlLocator.lineOf(text, it.field)) } }
     }
 
-    /** A refusal of the dry run or the save. Field managers are listed and never forced (A3 review): no force offered. */
-    private suspend fun refused(failure: KubeFailure) {
+    /**
+     * A refusal of the dry run or, [atSave], of the save. Field managers are listed and never forced (A3 review): no force
+     * offered. A webhook's or a policy's refusal is one refusal with its words and its causes below them, whatever its
+     * code (M4-8 A4b), and a 422 that names no field says so: never back in the editor without a word.
+     */
+    private suspend fun refused(failure: KubeFailure, atSave: Boolean = false) {
         val reason = (failure as? KubeFailure.Conflict)?.reason
         val step = when {
             reason is ConflictReason.FieldManagers -> {
                 // Destructured: the architecture scan reads a `.fields` access as reflection.
                 val (owners) = reason
-                EditStep.Editing(owners = owners)
+                EditStep.Editing(owners = owners, atSave = atSave)
             }
-            reason == ConflictReason.Unlisted -> EditStep.Editing(ownersUnlisted = true)
-            failure is KubeFailure.Invalid -> EditStep.Editing(causes = located(failure.causes))
-            else -> EditStep.Editing(refusal = failure)
+            reason == ConflictReason.Unlisted -> EditStep.Editing(ownersUnlisted = true, atSave = atSave)
+            failure is KubeFailure.Invalid && failure.causes.isNotEmpty() -> EditStep.Editing(causes = located(failure.causes), atSave = atSave)
+            failure is KubeFailure.AdmissionDenied -> EditStep.Editing(causes = located(failure.causes), refusal = failure, atSave = atSave)
+            else -> EditStep.Editing(refusal = failure, atSave = atSave)
         }
+        if (step.causes.isNotEmpty()) editor?.diagnostics = step.causes.mapNotNull { cause -> cause.line?.let { YamlDiagnostic(it) } }
         editing(step)
     }
 
@@ -408,9 +410,9 @@ class EditViewModel(
                     val edit = prepared
                     if (edit == null) editing(message = EditMessage.NOT_SENT_STALE) else conflict(edit)
                 } else {
-                    refused(failure)
+                    refused(failure, atSave = true)
                 }
-                else -> refused(failure)
+                else -> refused(failure, atSave = true)
             }
             is WriteResult.Unknown -> mutable.update { it.copy(step = EditStep.Unknown) }
             WriteResult.Lapsed -> mutable.update { it.copy(step = review, message = EditMessage.LAPSED) }

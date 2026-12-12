@@ -39,15 +39,12 @@ import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.model.PreparedEdit
 import io.github.johnnycube.pock8s.domain.model.SecretValue
 import io.github.johnnycube.pock8s.domain.model.ServerAddress
-import io.github.johnnycube.pock8s.domain.model.SessionRevisions
 import io.github.johnnycube.pock8s.domain.model.TlsMode
 import io.github.johnnycube.pock8s.domain.model.TrustRoots
 import io.github.johnnycube.pock8s.domain.model.VaultRef
 import io.github.johnnycube.pock8s.domain.model.VaultSecret
 import io.github.johnnycube.pock8s.domain.model.WritePolicy
 import io.github.johnnycube.pock8s.domain.model.WriteResult
-import io.github.johnnycube.pock8s.domain.port.ClusterSession
-import io.github.johnnycube.pock8s.domain.port.ClusterSessions
 import io.github.johnnycube.pock8s.domain.port.ManagedClusterSession
 import io.github.johnnycube.pock8s.domain.testing.EditRequests
 import io.github.johnnycube.pock8s.domain.testing.FakeActionLogStore
@@ -70,33 +67,21 @@ import io.github.johnnycube.pock8s.domain.usecase.write.PlanWrite
 import io.github.johnnycube.pock8s.domain.usecase.write.WriteProgress
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.last
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
-import mockwebserver3.Dispatcher
-import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
-import mockwebserver3.RecordedRequest
-import okhttp3.MediaType.Companion.toMediaTypeOrNull
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.tls.HandshakeCertificates
 import okhttp3.tls.HeldCertificate
-import okhttp3.tls.decodeCertificatePem
 import org.junit.Assume.assumeTrue
 import java.io.File
 import java.net.InetAddress
-import java.net.URLDecoder
 import java.security.KeyStore
 import java.security.MessageDigest
 import java.util.Collections
-import java.util.concurrent.atomic.AtomicReference
 import javax.net.ssl.KeyManagerFactory
 import javax.net.ssl.X509KeyManager
 import kotlin.io.encoding.Base64
@@ -924,115 +909,3 @@ class LiveEditTest {
 
 /** An update's or an apply's result without the server's answer, to compare refusals. */
 private fun WriteResult.withoutAnswer(): WriteResult = if (this is WriteResult.Accepted) WriteResult.Accepted(pending) else this
-
-/** The gateway's real sessions of the test's registrations, for the domain's use cases. Never closes, renews or locks. */
-private class LiveSessions : ClusterSessions {
-    private val sessions = mutableMapOf<ClusterId, ManagedClusterSession>()
-    private val mutableLive = MutableStateFlow<List<ClusterSession>>(emptyList())
-    override val live: StateFlow<List<ClusterSession>> = mutableLive
-    override val current: StateFlow<ClusterSession?> = MutableStateFlow(null)
-    override val revisions: StateFlow<SessionRevisions> = MutableStateFlow(SessionRevisions())
-
-    fun put(id: ClusterId, session: ManagedClusterSession) {
-        sessions[id] = session
-        mutableLive.value = sessions.values.toList()
-    }
-
-    fun managed(id: ClusterId): ManagedClusterSession = sessions.getValue(id)
-
-    override suspend fun open(id: ClusterId): Outcome<ClusterSession> =
-        sessions[id]?.let { Outcome.Success(it) } ?: Outcome.Failure(KubeFailure.UnknownCluster(id))
-
-    override suspend fun <T> glance(id: ClusterId, block: suspend (ClusterSession) -> T): Outcome<T> = when (val opened = open(id)) {
-        is Outcome.Success -> Outcome.Success(block(opened.value))
-        is Outcome.Failure -> opened
-    }
-
-    override suspend fun dispose(id: ClusterId) = Unit
-
-    override suspend fun renew(ids: Collection<ClusterId>) = Unit
-
-    override suspend fun disposeAll() = Unit
-
-    override suspend fun resume() = Unit
-}
-
-/**
- * A local HTTPS proxy in front of the cluster: forwards every request with the client's token and `Accept`, trusting the
- * cluster's CA, and passes back the code, the body, the content type and every `Warning` header. Records every write as
- * it arrived ([writes]); answers the next write itself when told ([answerNextWrite]).
- */
-private class CapturingProxy(private val upstream: String, caPem: String) : Dispatcher() {
-    class Write(
-        val method: String,
-        val path: String,
-        val query: List<Pair<String, String>>,
-        val contentType: String?,
-        val body: ByteArray,
-        val answered: Int,
-        val answer: String,
-    )
-
-    private val arrived = Collections.synchronizedList(ArrayList<Write>())
-    private val REVIEWS = listOf("/apis/authorization.k8s.io/", "/apis/authentication.k8s.io/")
-    private val warnings = Collections.synchronizedList(ArrayList<String>())
-    private val canned = AtomicReference<Pair<Int, String>?>(null)
-
-    private val client: OkHttpClient = run {
-        val trust = HandshakeCertificates.Builder().addTrustedCertificate(caPem.decodeCertificatePem()).build()
-        OkHttpClient.Builder()
-            .sslSocketFactory(trust.sslSocketFactory(), trust.trustManager)
-            .retryOnConnectionFailure(false)
-            .followRedirects(false)
-            .build()
-    }
-
-    /**
-     * The writes that reached the proxy, without the reviews the session asks (who am I, what may I do): a `POST` of a
-     * review stores nothing.
-     */
-    fun writes(): List<Write> = synchronized(arrived) { arrived.filter { REVIEWS.none(it.path::startsWith) } }
-
-    /** Every `Warning` header the cluster sent, as it sent it: the test's view of what the channel must scrub. */
-    fun warningsSeen(): List<String> = synchronized(warnings) { warnings.toList() }
-
-    fun answerNextWrite(code: Int, status: String) = canned.set(code to status)
-
-    override fun close() {
-        client.dispatcher.executorService.shutdown()
-        client.connectionPool.evictAll()
-    }
-
-    override fun dispatch(request: RecordedRequest): MockResponse {
-        val body = request.body?.toByteArray() ?: ByteArray(0)
-        val target = request.target
-        val path = target.substringBefore('?')
-        val query = target.substringAfter('?', "").split('&').filter { it.isNotEmpty() }.map {
-            URLDecoder.decode(it.substringBefore('='), Charsets.UTF_8) to URLDecoder.decode(it.substringAfter('=', ""), Charsets.UTF_8)
-        }
-        val write = request.method != "GET"
-        if (write) {
-            canned.getAndSet(null)?.let { (code, status) ->
-                arrived += Write(request.method, path, query, request.headers["Content-Type"], body, code, status)
-                return MockResponse.Builder().code(code).addHeader("Content-Type", "application/json").body(status).build()
-            }
-        }
-        val type = request.headers["Content-Type"]?.toMediaTypeOrNull()
-        val outgoing = Request.Builder().url(upstream + target)
-            .method(request.method, if (request.method == "GET") null else body.toRequestBody(type))
-        request.headers["Authorization"]?.let { outgoing.header("Authorization", it) }
-        request.headers["Accept"]?.let { outgoing.header("Accept", it) }
-        client.newCall(outgoing.build()).execute().use { answer ->
-            val text = answer.body.string()
-            val response = MockResponse.Builder().code(answer.code)
-                .addHeader("Content-Type", answer.header("Content-Type") ?: "application/json")
-                .body(text)
-            for (warning in answer.headers("Warning")) {
-                warnings += warning
-                response.addHeader("Warning", warning)
-            }
-            if (write) arrived += Write(request.method, path, query, request.headers["Content-Type"], body, answer.code, text)
-            return response.build()
-        }
-    }
-}

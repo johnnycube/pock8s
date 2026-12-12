@@ -50,7 +50,7 @@ class ApplyViewModelTest {
     fun stop() = scope.cancel()
 
     private fun viewModel(savedState: SavedStateHandle = SavedStateHandle(), namespace: String? = "shop"): ApplyViewModel =
-        server.useCases.viewModel(ApplyArgs(server.cluster, namespace), navigator, savedState, editors, DEBOUNCE, scope)
+        server.useCases.viewModel(ApplyArgs(server.cluster, namespace), navigator, savedState, editors, DEBOUNCE, scope, dispatcher)
 
     private val draft: TextEditor get() = editors.last!!
     private val ApplyViewModel.now: ApplyState get() = state.value
@@ -477,6 +477,15 @@ class ApplyViewModelTest {
 
         vm.onIntent(ApplyIntent.Paste("kind: ConfigMap\u0007\n"))
         assertEquals(ApplyCluster.THREE, draft.text, "a refused text replaces nothing")
+
+        // An accepted paste over the text: through the intake (a BOM dropped), read anew, no undo into the old text.
+        vm.onIntent(ApplyIntent.AskReplace(ReplaceSource.CLIPBOARD))
+        vm.onIntent(ApplyIntent.Paste("\uFEFF" + ApplyCluster.TWO))
+        assertNull(vm.now.confirmingReplace)
+        assertEquals(ApplyCluster.TWO, draft.text)
+        assertFalse(draft.canUndo, "the replaced text is gone")
+        assertEquals(ApplyCluster.TWO to "shop", server.reads.last())
+        assertEquals(listOf("web", "settings"), vm.now.objects.map { it.name })
     }
 
     @Test

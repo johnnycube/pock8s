@@ -40,6 +40,16 @@ The window closes:
 
 A window belongs to one cluster. Opening it for one cluster leaves every other one read-only.
 
+## Applying a manifest
+
+[Apply a manifest](../apply/) applies one object at a time, each with its own dry run and confirmation, tiered like an
+edit of the same kind: the diff with a button for a Deployment, StatefulSet, DaemonSet, ReplicaSet, Job, CronJob, Pod,
+Service or ConfigMap (held for a second on production and behind a window); the name typed below the diff for every
+other kind, every cluster-wide kind, Secrets, ServiceAccounts, Roles and RoleBindings. Kinds that control the cluster
+(admission webhooks and policies, APIServices, a change of a CRD, ClusterRoles and their bindings) need the typed name
+too, and their review says what they control. Taking fields over from other field managers (`force`) is only offered
+after the server named those fields in a conflict, as its own dry run, and always asks for the typed name.
+
 ## Exec and port-forward
 
 A shell in a container and a port-forward can change a cluster as much as an edit can, so pock8s counts them as

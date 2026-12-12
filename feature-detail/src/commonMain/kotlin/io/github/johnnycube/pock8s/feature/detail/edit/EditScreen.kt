@@ -133,6 +133,7 @@ import io.github.johnnycube.pock8s.feature.detail.generated.edit_rebase_hint
 import io.github.johnnycube.pock8s.feature.detail.generated.edit_rebased
 import io.github.johnnycube.pock8s.feature.detail.generated.edit_rebased_mine
 import io.github.johnnycube.pock8s.feature.detail.generated.edit_refused
+import io.github.johnnycube.pock8s.feature.detail.generated.edit_refused_save
 import io.github.johnnycube.pock8s.feature.detail.generated.edit_rejected
 import io.github.johnnycube.pock8s.feature.detail.generated.edit_review
 import io.github.johnnycube.pock8s.feature.detail.generated.edit_rollout
@@ -144,6 +145,7 @@ import io.github.johnnycube.pock8s.feature.detail.generated.edit_saved_title
 import io.github.johnnycube.pock8s.feature.detail.generated.edit_saving
 import io.github.johnnycube.pock8s.feature.detail.generated.edit_server_changed
 import io.github.johnnycube.pock8s.feature.detail.generated.edit_server_refused
+import io.github.johnnycube.pock8s.feature.detail.generated.edit_server_refused_save
 import io.github.johnnycube.pock8s.feature.detail.generated.edit_stale_at_prepare
 import io.github.johnnycube.pock8s.feature.detail.generated.edit_title
 import io.github.johnnycube.pock8s.feature.detail.generated.edit_truncated
@@ -173,6 +175,7 @@ import org.jetbrains.compose.resources.stringResource
 internal const val EDIT_REVIEW_TAG = "edit-review"
 internal const val EDIT_CONFLICT_TAG = "edit-conflict"
 internal const val EDIT_PROBLEMS_FOLDED_TAG = "edit-problems-folded"
+internal const val EDIT_REFUSAL_TAG = "edit-refusal"
 
 /** Wide enough for two columns of YAML side by side (medium and expanded windows). */
 private val SIDE_BY_SIDE_WIDTH = 600.dp
@@ -319,12 +322,13 @@ private fun TopBar(state: EditState, typing: Boolean, onIntent: (EditIntent) -> 
         // The confirmation and the window's notice name the target themselves; twice would push the diff down.
         val named = state.step is EditStep.Review || state.step == EditStep.NeedsWindow
         if (!named && !typing) state.target?.let { WriteTargetHeader(it, Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
-        if (!typing) state.notices.forEach { Notice(it) }
+        if (!typing) state.notices.forEach { EditNoticeRow(it) }
     }
 }
 
+/** One notice of the live object (a controller, GitOps, kubectl apply): also above the apply screen's review. */
 @Composable
-private fun Notice(notice: EditNotice) {
+internal fun EditNoticeRow(notice: EditNotice) {
     val text = when (notice) {
         is EditNotice.ControlledBy -> stringResource(Res.string.edit_notice_controlled, notice.owner.kind.kind, notice.owner.name)
         is EditNotice.GitOps -> when (notice.tool) {
@@ -341,7 +345,15 @@ private fun Notice(notice: EditNotice) {
 
 @Composable
 private fun Message(message: EditMessage) {
-    val text = when (message) {
+    Surface(color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.fillMaxWidth()) {
+        Text(editMessageText(message), Modifier.padding(16.dp, 8.dp), style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+/** The words of a message, shared with the apply screen so a lapse or a confirmation not sent reads the same there. */
+@Composable
+internal fun editMessageText(message: EditMessage): String {
+    return when (message) {
         EditMessage.UNCHANGED -> stringResource(Res.string.edit_unchanged)
         EditMessage.NOT_FINISHED -> stringResource(Res.string.edit_not_finished)
         EditMessage.SERVER_CHANGED -> stringResource(Res.string.edit_server_changed)
@@ -359,9 +371,6 @@ private fun Message(message: EditMessage) {
         EditMessage.REBASED -> stringResource(Res.string.edit_rebased)
         EditMessage.REBASED_MINE -> stringResource(Res.string.edit_rebased_mine)
         EditMessage.REBASE_FAILED -> stringResource(Res.string.edit_rebase_failed)
-    }
-    Surface(color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.fillMaxWidth()) {
-        Text(text, Modifier.padding(16.dp, 8.dp), style = MaterialTheme.typography.bodyMedium)
     }
 }
 
@@ -389,7 +398,7 @@ private fun Editing(state: EditState, step: EditStep.Editing, editor: YamlEditor
  * takes the press and the release before the editor's keys, so the text field types no line break that would end the
  * check with a stray line.
  */
-private fun Modifier.reviewShortcut(onReview: (() -> Unit)?): Modifier = onPreviewKeyEvent { event ->
+internal fun Modifier.reviewShortcut(onReview: (() -> Unit)?): Modifier = onPreviewKeyEvent { event ->
     event.isReviewKey().also { if (it && event.type == KeyEventType.KeyDown) onReview?.invoke() }
 }
 
@@ -423,8 +432,12 @@ private fun Problems(step: EditStep.Editing, collapsed: Boolean, onLine: (Int) -
             Text(stringResource(Res.string.edit_problems), style = MaterialTheme.typography.titleSmall)
             step.problems.take(MAX_PROBLEMS).forEach { problem -> ProblemRow(problem, onLine) }
         }
-        if (step.causes.isNotEmpty()) {
-            Text(stringResource(Res.string.edit_server_refused), style = MaterialTheme.typography.titleSmall)
+        // A refusal with causes (a webhook's) says who refused first, and lists its causes under it.
+        if (step.causes.isNotEmpty() && step.refusal == null) {
+            Text(
+                stringResource(if (step.atSave) Res.string.edit_server_refused_save else Res.string.edit_server_refused),
+                style = MaterialTheme.typography.titleSmall,
+            )
             step.causes.take(MAX_PROBLEMS).forEach { located -> CauseRow(located, onLine) }
         }
         if (step.owners.isNotEmpty()) {
@@ -438,8 +451,13 @@ private fun Problems(step: EditStep.Editing, collapsed: Boolean, onLine: (Int) -
         }
         if (step.ownersUnlisted) Text(stringResource(Res.string.edit_owners_unlisted), style = MaterialTheme.typography.bodySmall)
         step.refusal?.let {
-            Text(stringResource(Res.string.edit_refused), style = MaterialTheme.typography.titleSmall)
+            Text(
+                stringResource(if (step.atSave) Res.string.edit_refused_save else Res.string.edit_refused),
+                style = MaterialTheme.typography.titleSmall,
+                modifier = Modifier.testTag(EDIT_REFUSAL_TAG),
+            )
             WholeUntrustedText(failureText(it), style = MaterialTheme.typography.bodySmall)
+            step.causes.take(MAX_PROBLEMS).forEach { located -> CauseRow(located, onLine) }
         }
         step.rejected?.let {
             Text(stringResource(Res.string.edit_rejected), style = MaterialTheme.typography.titleSmall)

@@ -1,9 +1,18 @@
 package io.github.johnnycube.pock8s.ui.guard
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -23,6 +32,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import io.github.johnnycube.pock8s.domain.guard.Confirmation
 import io.github.johnnycube.pock8s.domain.guard.DryRunReceipt
@@ -93,6 +103,87 @@ class DiffConfirmationTest {
             onNodeWithText("data.line198: same").assertIsDisplayed()
             onNode(hasText("Save config map") and hasClickAction()).assertIsDisplayed()
         }
+
+    /**
+     * On a phone held sideways at 1.5 times the font (640 by 360), the typed name and the buttons would leave the diff a
+     * sliver: the whole confirmation scrolls as one, the diff first, and the name typed there confirms (re-review L-c).
+     */
+    @Test
+    fun whereTheFooterWouldTakeMostOfTheHeightEverythingScrollsAsOne() = runDesktopComposeUiTest(width = 640, height = 360) {
+        setContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale = 1.5f)) {
+                Pock8sTheme(ThemeVariant.DARK) {
+                    DiffConfirmation(
+                        TARGET,
+                        "Save config map",
+                        Friction.TypedConfirmation(Friction.TypedConfirmation.Expected.OBJECT_NAME, "settings", false),
+                        receipt,
+                        onConfirm = { confirmed += it },
+                        onCancel = {},
+                    ) {
+                        repeat(30) { Text("data.line$it: same") }
+                    }
+                }
+            }
+        }
+        val body = onNodeWithTag(DIFF_CONFIRMATION_BODY_TAG)
+        assertTrue(body.fetchSemanticsNode().boundsInRoot.height >= 0.9f * 360 * density.density, "the diff scrolls in the whole height")
+        val diff = onNodeWithText("data.line0: same").fetchSemanticsNode().boundsInRoot
+        val field = onNode(hasSetTextAction())
+        assertTrue(diff.top < field.fetchSemanticsNode().positionInRoot.y, "the diff first")
+        body.performScrollToNode(hasText("Save config map") and hasClickAction())
+        field.performTextInput("settings")
+        onNode(hasText("Save config map") and hasClickAction()).assertIsEnabled().performClick()
+        assertEquals("settings", (confirmed.single() as Confirmation.Typed).text)
+    }
+
+    /** The keyboard coming up shrinks the height until the review scrolls as one: the name typed so far stays, focused. */
+    @Test
+    fun theTypedNameSurvivesTheSwitchToOneScroll() = runDesktopComposeUiTest(width = 640, height = 800) {
+        var height by mutableStateOf(800.dp)
+        setContent {
+            Pock8sTheme(ThemeVariant.DARK) {
+                Box(Modifier.height(height)) {
+                    DiffConfirmation(
+                        TARGET,
+                        "Save config map",
+                        Friction.TypedConfirmation(Friction.TypedConfirmation.Expected.OBJECT_NAME, "settings", false),
+                        receipt,
+                        onConfirm = { confirmed += it },
+                        onCancel = {},
+                    ) {
+                        repeat(30) { Text("data.line$it: same") }
+                    }
+                }
+            }
+        }
+        val pinnedBody = onNodeWithTag(DIFF_CONFIRMATION_BODY_TAG).fetchSemanticsNode().boundsInRoot.height
+        onNode(hasSetTextAction()).performTextInput("sett")
+        height = 260.dp
+        waitForIdle()
+        assertTrue(onNodeWithTag(DIFF_CONFIRMATION_BODY_TAG).fetchSemanticsNode().boundsInRoot.height < pinnedBody, "one scroll now")
+        onNode(hasSetTextAction()).assertTextEquals("Confirmation", "sett", includeEditableText = true).assertIsFocused()
+        onNode(hasSetTextAction()).performTextInput("ings")
+        onNodeWithTag(DIFF_CONFIRMATION_BODY_TAG).performScrollToNode(hasText("Save config map") and hasClickAction())
+        onNode(hasText("Save config map") and hasClickAction()).assertIsEnabled().performClick()
+        assertEquals("settings", (confirmed.single() as Confirmation.Typed).text)
+    }
+
+    /** At the usual font on the same phone the buttons stay pinned below the diff. */
+    @Test
+    fun whereTheFooterLeavesTheDiffRoomItStaysPinned() = runDesktopComposeUiTest(width = 640, height = 360) {
+        setContent {
+            Pock8sTheme(ThemeVariant.DARK) {
+                DiffConfirmation(TARGET, "Save config map", Friction.DiffConfirm(holdToConfirm = false), receipt, { confirmed += it }, {}) {
+                    repeat(30) { Text("data.line$it: same") }
+                }
+            }
+        }
+        onNode(hasText("Save config map") and hasClickAction()).assertIsDisplayed()
+        onNodeWithTag(DIFF_CONFIRMATION_BODY_TAG).performScrollToNode(hasText("data.line29: same"))
+        onNode(hasText("Save config map") and hasClickAction()).assertIsDisplayed()
+    }
 
     /** The edit screen names what cancelling does: it goes back to the draft. */
     @Test

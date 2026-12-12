@@ -1,10 +1,12 @@
 package io.github.johnnycube.pock8s.ui.guard
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -26,11 +28,14 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -174,7 +179,9 @@ fun WriteConfirmation(
  * untrusted text, as in [WriteConfirmation].
  *
  * The diff can be long, so the confirmation takes the height it is given: [lead], the target and the diff scroll, and
- * the buttons, with the typed name where one is asked, stay at the bottom (A4 UX review: Save stays in reach).
+ * the buttons, with the typed name where one is asked, stay at the bottom (A4 UX review: Save stays in reach). Where
+ * they would take more than half the height (a large font, a phone held sideways, the keyboard up), everything scrolls
+ * as one, the diff first.
  * [cancelLabel] names what cancelling does where "Cancel" would say too little: on the edit screen it keeps the draft.
  */
 @Composable
@@ -193,18 +200,16 @@ fun DiffConfirmation(
     diff: @Composable ColumnScope.() -> Unit,
 ) {
     val cancel = cancelLabel ?: stringResource(Res.string.guard_cancel)
-    Column(modifier.fillMaxWidth()) {
-        Column(
-            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).testTag(DIFF_CONFIRMATION_BODY_TAG),
-        ) {
-            lead()
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                WholeUntrustedText(action, style = MaterialTheme.typography.titleLarge)
-                WriteTargetHeader(target)
-                if (consequence != null) WholeUntrustedText(consequence, style = MaterialTheme.typography.bodyMedium)
-                diff()
-            }
+    val body: @Composable ColumnScope.() -> Unit = {
+        lead()
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            WholeUntrustedText(action, style = MaterialTheme.typography.titleLarge)
+            WriteTargetHeader(target)
+            if (consequence != null) WholeUntrustedText(consequence, style = MaterialTheme.typography.bodyMedium)
+            diff()
         }
+    }
+    val footer: @Composable () -> Unit = {
         HorizontalDivider(color = Pock8sTheme.colors.line)
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
             if (friction is Friction.TypedConfirmation) {
@@ -232,7 +237,34 @@ fun DiffConfirmation(
             }
         }
     }
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        // The footer (a typed name above all) can take nearly the whole height and leave the diff a sliver: at a large
+        // font, on a phone held sideways, with the keyboard up (M4-8 A4b review L7, re-review L-c). Then the diff and the
+        // footer scroll as one, the diff first, so what is confirmed is always reachable above the confirmation. Both
+        // ways are one tree, only their modifiers differ: the name being typed keeps its text and focus when the height
+        // changes.
+        var footerHeight by remember { mutableIntStateOf(0) }
+        val height = constraints.maxHeight
+        val oneScroll = constraints.hasBoundedHeight && footerHeight > height * ONE_SCROLL_FOOTER_SHARE
+        val whole = rememberScrollState()
+        val part = rememberScrollState()
+        Column(
+            Modifier.fillMaxSize()
+                .then(if (oneScroll) Modifier.verticalScroll(whole).testTag(DIFF_CONFIRMATION_BODY_TAG) else Modifier),
+        ) {
+            Column(
+                Modifier.fillMaxWidth()
+                    .then(if (oneScroll) Modifier else Modifier.weight(1f).verticalScroll(part).testTag(DIFF_CONFIRMATION_BODY_TAG)),
+            ) {
+                body()
+            }
+            Column(Modifier.fillMaxWidth().onSizeChanged { footerHeight = it.height }) { footer() }
+        }
+    }
 }
+
+/** The share of the height above which the pinned footer of [DiffConfirmation] would leave its diff too little. */
+private const val ONE_SCROLL_FOOTER_SHARE = 0.5f
 
 @Composable
 private fun TypedConfirmation(

@@ -6,6 +6,8 @@ import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.LocalNetworkPermission
 import io.github.johnnycube.pock8s.ui.access.permissionText
 import io.github.johnnycube.pock8s.ui.resources.Res
+import io.github.johnnycube.pock8s.ui.resources.failure_admission_denied
+import io.github.johnnycube.pock8s.ui.resources.failure_cluster_refused
 import io.github.johnnycube.pock8s.ui.resources.failure_auth_cancelled
 import io.github.johnnycube.pock8s.ui.resources.failure_ca_changed
 import io.github.johnnycube.pock8s.ui.resources.failure_changed
@@ -65,6 +67,12 @@ fun failureText(failure: KubeFailure): String = when (failure) {
         ConflictReason.Unlisted -> stringResource(Res.string.failure_conflict_unlisted)
     }
     is KubeFailure.Invalid -> stringResource(Res.string.failure_invalid)
+    // The server's words name the webhook or the policy that refused; a screen lists the causes below it.
+    is KubeFailure.AdmissionDenied -> if (failure.byWebhookOrPolicy) {
+        stringResource(Res.string.failure_admission_denied, failure.code, failure.message)
+    } else {
+        stringResource(Res.string.failure_cluster_refused, failure.code, failure.message)
+    }
     is KubeFailure.AmbiguousKind, is KubeFailure.PolicyViolation, is KubeFailure.InvalidName, is KubeFailure.InvalidKubeconfig,
     is KubeFailure.Unexpected,
     -> stringResource(Res.string.failure_unexpected, failure.toString())

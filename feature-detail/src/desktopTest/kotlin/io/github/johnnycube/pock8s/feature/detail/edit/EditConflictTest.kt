@@ -15,6 +15,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import io.github.johnnycube.pock8s.domain.model.InvalidCause
+import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.ui.testing.Themed
 import io.github.johnnycube.pock8s.feature.detail.compactLight
 import io.github.johnnycube.pock8s.feature.detail.uiTest
@@ -84,6 +86,35 @@ class EditConflictTest {
         save().assertIsEnabled().performClick()
         onNodeWithText("Saved").assertExists()
         assertEquals(EditCluster.Server(9, 2, "nginx:1.27"), live.server.server)
+    }
+
+    /**
+     * A webhook's 409 as the write channel tells it for a Secret that exists (M4-8 A4b): one plain refusal with the
+     * webhook's name, never the conflict view, never owners, nothing to rebase or force over.
+     */
+    @Test
+    fun aWebhooksConflictIsAPlainRefusal() = uiTest(compactLight) {
+        val live = EditFixtures.Live()
+        val hidden = "(message hidden: it may quote the Secret's stored values)"
+        live.server.dryRunFailure = KubeFailure.AdmissionDenied(
+            409,
+            "admission webhook \"guard.example.com\" denied the request: $hidden",
+            listOf(InvalidCause(null, "FieldManagerConflict", hidden)),
+        )
+        setContent { Themed(compactLight) { live.Screen() } }
+        edit("image: nginx:1.25", "image: nginx:1.27")
+        onNodeWithText("Review changes").performClick()
+
+        onNodeWithTag(EDIT_REFUSAL_TAG).assertExists()
+        onNodeWithText("The server refused the dry run.").assertExists()
+        onNodeWithText("admission control refused it (409)", substring = true).assertExists()
+        onNodeWithText("admission webhook \"guard.example.com\" denied the request", substring = true).assertExists()
+        onNodeWithTag(EDIT_CONFLICT_TAG).assertDoesNotExist()
+        onNodeWithText("The object changed since you opened it").assertDoesNotExist()
+        onNodeWithText("Other field managers own", substring = true).assertDoesNotExist()
+        onNodeWithText("Overwrite their changes").assertDoesNotExist()
+        assertIs<EditStep.Editing>(live.viewModel.state.value.step)
+        assertTrue(live.server.writes.sent.isEmpty(), "a refused dry run sends nothing more")
     }
 
     private fun DesktopComposeUiTest.edit(old: String, new: String) {

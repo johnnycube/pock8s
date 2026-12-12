@@ -42,6 +42,19 @@ the kind picker.
 
 Reading logs needs `get pods/log` in the namespace.
 
+## An apply says "No permission: create …", "escalate …" or "bind …"
+
+The server checked a permission other than the one the screen's verb suggests. A server-side apply of an object that
+does not exist yet needs `create` on its kind, beside `patch`. A Role or ClusterRole that grants rights you do not hold
+needs `escalate` on it; a RoleBinding or ClusterRoleBinding to a role whose rights you do not all hold needs `bind` on
+that role. Ask your cluster admin for that line, or apply a role within your own rights.
+
+## "The cluster's admission control refused it (401)"
+
+An admission webhook refused the object and answered with 401. That is its refusal, not your sign-in: your
+credentials work. Its words say why. With an OIDC sign-in, the client library renews the sign-in on any 401 and may
+send the object once more before pock8s sees the answer; the webhook refuses it again.
+
 ## "Previous log not available yet"
 
 You asked for the previous log of a container that crashed moments ago. Right after a crash, for about as long as
@@ -84,9 +97,8 @@ The OIDC login needs one of these ports on the phone for the redirect. Close the
 ## Can I change anything on a cluster?
 
 Yes, inside a [write window](../write-safety/): the [standard actions](../actions/) from a row's actions or an
-object's detail, [Edit YAML](../edit/), and a [shell in a container](../terminal/). The command palette does not run
-write actions yet, and creating or applying an object from a manifest comes later, see the
-[roadmap](../roadmap/).
+object's detail, [Edit YAML](../edit/), [Apply a manifest](../apply/), and a [shell in a container](../terminal/). The
+command palette does not run write actions yet; its `apply` opens the apply screen.
 
 ## Does pock8s send data anywhere?
 

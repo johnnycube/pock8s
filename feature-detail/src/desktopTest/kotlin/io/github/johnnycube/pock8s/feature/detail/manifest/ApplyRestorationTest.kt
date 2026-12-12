@@ -65,7 +65,7 @@ class ApplyRestorationTest {
         val restored = ApplyFixtures.Live(first.server, saved)
         setContent { Themed(compactLight) { restored.Screen() } }
 
-        onNodeWithText("The manifest was not stored. Paste or open it again.").assertExists()
+        onNodeWithText("The manifest was not stored. Paste or open it again.", substring = true).assertExists()
         assertNull(restored.viewModel.editor)
         assertEquals("payments", restored.viewModel.state.value.defaultNamespace, "the user's choice is no manifest")
         restored.clipboard = ApplyCluster.TWO

@@ -54,10 +54,11 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import io.github.johnnycube.pock8s.domain.model.NamespaceChoices
 import io.github.johnnycube.pock8s.domain.model.ManifestProblem
+import io.github.johnnycube.pock8s.domain.model.NamespaceChoices
 import io.github.johnnycube.pock8s.domain.status.HealthState
 import io.github.johnnycube.pock8s.feature.detail.generated.Res
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_back
@@ -80,6 +81,7 @@ import io.github.johnnycube.pock8s.feature.detail.generated.apply_line_column
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_more
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_namespace_body
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_namespace_filter
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_namespace_invalid
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_namespace_loading
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_namespace_none
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_namespace_title
@@ -92,6 +94,7 @@ import io.github.johnnycube.pock8s.feature.detail.generated.apply_not_stored_bod
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_not_stored_title
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_objects
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_open_file
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_open_settings
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_other_namespace
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_paste
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_position
@@ -148,7 +151,7 @@ import io.github.johnnycube.pock8s.feature.detail.generated.apply_status_new
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_status_no_change
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_status_not_previewed
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_status_problems
-import io.github.johnnycube.pock8s.feature.detail.generated.apply_status_skipped
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_status_unknown
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_text_problems
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_title
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_try_again
@@ -176,6 +179,7 @@ import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import org.jetbrains.compose.resources.stringResource
 
 internal const val APPLY_TARGET_TAG = "apply-target"
+internal const val APPLY_NAMESPACE_TAG = "apply-namespace"
 internal const val APPLY_OBJECT_TAG = "apply-object"
 internal const val APPLY_CURRENT_TAG = "apply-current"
 internal const val APPLY_SHEET_TAG = "apply-sheet"
@@ -217,15 +221,15 @@ fun ApplyScreen(
             maxWidth >= MEDIUM_WIDTH -> Layout.MEDIUM
             else -> Layout.COMPACT
         }
-        Column(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().applyEscape(state, sheet = layout == Layout.COMPACT, onIntent)) {
             TopBar(state, editor, onIntent, onPaste, onOpenFile)
-            TargetStrip(state, showNamespace = layout != Layout.EXPANDED || state.step != ApplyStep.Objects, onIntent)
+            TargetStrip(state, showNamespace = layout != Layout.EXPANDED || !state.inObjects, onIntent)
             HorizontalDivider()
             state.notice?.let { Notice(it, onIntent) }
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 when (state.step) {
                     ApplyStep.Start, ApplyStep.NotStored -> Start(state.step == ApplyStep.NotStored, onPaste, onOpenFile, onIntent)
-                    ApplyStep.Objects -> when (layout) {
+                    else -> when (layout) {
                         Layout.COMPACT -> Compact(state, editor, onIntent)
                         Layout.MEDIUM -> Medium(state, editor, onIntent)
                         Layout.EXPANDED -> Expanded(state, editor, onIntent)
@@ -234,7 +238,7 @@ fun ApplyScreen(
             }
         }
     }
-    if (state.choosingNamespace) NamespacePicker(state, onIntent)
+    if (state.choosingNamespace && state.step.index == null) NamespacePicker(state, onIntent)
     if (state.confirmingLeave) {
         AlertDialog(
             onDismissRequest = { onIntent(ApplyIntent.KeepEditing) },
@@ -341,28 +345,39 @@ private fun TargetStrip(state: ApplyState, showNamespace: Boolean, onIntent: (Ap
     }
 }
 
+/**
+ * The default namespace, and the way to change it while the screen is in the text. Not during a review, its window's
+ * question, its conflict, its apply or an unknown outcome (review M1): those are of the object in this namespace.
+ */
 @Composable
 private fun NamespaceButton(state: ApplyState, onIntent: (ApplyIntent) -> Unit, modifier: Modifier = Modifier) {
     val colors = Pock8sTheme.colors
     val shown = state.defaultNamespace ?: stringResource(Res.string.apply_no_default_namespace)
     val label = stringResource(Res.string.apply_change_namespace, spoken(shown))
+    val enabled = state.step.index == null
+    val action = if (enabled) {
+        Modifier.clickable(role = Role.Button, onClickLabel = label) { onIntent(ApplyIntent.ChooseNamespace(true)) }
+            .semantics(mergeDescendants = true) { contentDescription = label }
+    } else {
+        Modifier.semantics(mergeDescendants = true) {}
+    }
     Row(
         modifier
             .heightIn(min = 48.dp)
-            .clickable(role = Role.Button, onClickLabel = label) { onIntent(ApplyIntent.ChooseNamespace(true)) }
-            .semantics(mergeDescendants = true) { contentDescription = label }
+            .then(action)
+            .testTag(APPLY_NAMESPACE_TAG)
             .padding(horizontal = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // The label above the name, so a long name or large text keeps the name in view.
         Column(Modifier.weight(1f, fill = false), horizontalAlignment = Alignment.End) {
+            // Wraps rather than cuts at a large font (review L7).
             Text(
                 stringResource(Res.string.apply_default_namespace),
                 style = MaterialTheme.typography.labelSmall,
                 color = colors.textMuted,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.End,
             )
             val namespace = state.defaultNamespace
             if (namespace != null) {
@@ -371,7 +386,7 @@ private fun NamespaceButton(state: ApplyState, onIntent: (ApplyIntent) -> Unit, 
                 Text(shown, style = MaterialTheme.typography.bodyMedium)
             }
         }
-        Icon(Pock8sIcons.ChevronDown, contentDescription = null, modifier = Modifier.size(18.dp))
+        if (enabled) Icon(Pock8sIcons.ChevronDown, contentDescription = null, modifier = Modifier.size(18.dp))
     }
 }
 
@@ -419,6 +434,12 @@ private fun Start(notStored: Boolean, onPaste: () -> Unit, onOpenFile: () -> Uni
                     ) {
                         Text(stringResource(Res.string.apply_start_empty))
                     }
+                    // The action log, not a reconstruction, says which objects were applied before (design 8).
+                    if (notStored) {
+                        TextButton(onClick = { onIntent(ApplyIntent.OpenSettings) }, modifier = Modifier.heightIn(min = 48.dp)) {
+                            Text(stringResource(Res.string.apply_open_settings))
+                        }
+                    }
                 }
             },
         )
@@ -432,10 +453,13 @@ private fun Compact(state: ApplyState, editor: YamlEditor?, onIntent: (ApplyInte
             ReadingBar(state, onIntent)
             val current = state.selected?.let { state.objects.getOrNull(it) }
             if (current != null) CurrentObject(state, current, onIntent)
-            Problems(state, current, editor, onIntent, Modifier.heightIn(max = 180.dp))
-            editor?.Content(Modifier.weight(1f))
+            // The review replaces the editor and its problems; the line above still names the object.
+            if (state.step == ApplyStep.Objects) Problems(state, current, editor, onIntent, Modifier.heightIn(max = 180.dp))
+            Work(state, editor, onIntent, Modifier.weight(1f))
         }
-        if (state.listOpen && state.objects.isNotEmpty()) ObjectSheet(state, onIntent, Modifier.align(Alignment.BottomCenter))
+        if (state.listOpen && state.objects.isNotEmpty() && state.step == ApplyStep.Objects) {
+            ObjectSheet(state, onIntent, Modifier.align(Alignment.BottomCenter))
+        }
     }
 }
 
@@ -449,8 +473,8 @@ private fun Medium(state: ApplyState, editor: YamlEditor?, onIntent: (ApplyInten
             HorizontalDivider()
         }
         val current = state.selected?.let { state.objects.getOrNull(it) }
-        Problems(state, current, editor, onIntent, Modifier.heightIn(max = 200.dp), named = true)
-        editor?.Content(Modifier.weight(1f))
+        if (state.step == ApplyStep.Objects) Problems(state, current, editor, onIntent, Modifier.heightIn(max = 200.dp), named = true)
+        Work(state, editor, onIntent, Modifier.weight(1f))
     }
 }
 
@@ -475,8 +499,9 @@ private fun Expanded(state: ApplyState, editor: YamlEditor?, onIntent: (ApplyInt
         Box(Modifier.fillMaxHeight().width(1.dp).background(Pock8sTheme.colors.line))
         Column(Modifier.weight(1f).fillMaxHeight()) {
             ReadingBar(state, onIntent)
+            // The list stays in view during the review, so the user sees what comes next (design 2.3).
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-                editor?.Content(Modifier.widthIn(max = EDITOR_MAX_WIDTH).fillMaxSize())
+                Work(state, editor, onIntent, Modifier.widthIn(max = EDITOR_MAX_WIDTH).fillMaxSize())
             }
         }
     }
@@ -670,6 +695,8 @@ private fun ObjectStatusGlyph(status: ObjectStatus) {
         ObjectStatus.New -> Icon(Pock8sIcons.Add, contentDescription = null, tint = Pock8sTheme.colors.text, modifier = Modifier.size(14.dp))
         is ObjectStatus.Changes ->
             Icon(Pock8sIcons.Delta, contentDescription = null, tint = Pock8sTheme.colors.text, modifier = Modifier.size(14.dp))
+        // Neither applied nor failed (review L1): its own sign, which none of the health shapes has.
+        ObjectStatus.Unknown -> Icon(Pock8sIcons.Info, contentDescription = null, tint = Pock8sTheme.colors.text, modifier = Modifier.size(14.dp))
         else -> StatusGlyph(statusHealth(status), size = 14.dp)
     }
 }
@@ -684,7 +711,7 @@ internal fun statusHealth(status: ObjectStatus): HealthState = when (status) {
     ObjectStatus.Applied -> HealthState.HEALTHY
     ObjectStatus.Conflict -> HealthState.WARNING
     ObjectStatus.Failed -> HealthState.FAILED
-    ObjectStatus.Skipped -> HealthState.SUSPENDED
+    ObjectStatus.Unknown -> HealthState.UNKNOWN
 }
 
 @Composable
@@ -697,7 +724,7 @@ internal fun statusText(status: ObjectStatus): String = when (status) {
     ObjectStatus.Applied -> stringResource(Res.string.apply_status_applied)
     ObjectStatus.Conflict -> stringResource(Res.string.apply_status_conflict)
     ObjectStatus.Failed -> stringResource(Res.string.apply_status_failed)
-    ObjectStatus.Skipped -> stringResource(Res.string.apply_status_skipped)
+    ObjectStatus.Unknown -> stringResource(Res.string.apply_status_unknown)
 }
 
 /** The namespace the apply uses, and where it comes from: "shop (default)", or "in shop, not in default". */
@@ -840,7 +867,7 @@ private fun ProblemRow(state: ApplyState, problem: ManifestProblem, onIntent: (A
 }
 
 @Composable
-private fun problemText(problem: ManifestProblem): String = when (problem.kind) {
+internal fun problemText(problem: ManifestProblem): String = when (problem.kind) {
     ManifestProblem.Kind.TOO_LARGE -> stringResource(Res.string.apply_problem_too_large)
     ManifestProblem.Kind.TOO_MANY_DOCUMENTS -> stringResource(Res.string.apply_problem_too_many)
     ManifestProblem.Kind.TOO_COMPLEX -> stringResource(Res.string.apply_problem_too_complex)
@@ -877,49 +904,61 @@ private fun problemText(problem: ManifestProblem): String = when (problem.kind) 
  */
 @Composable
 private fun NamespacePicker(state: ApplyState, onIntent: (ApplyIntent) -> Unit) {
-    var filter by remember { mutableStateOf("") }
-    val choices = state.namespaces
     AlertDialog(
         onDismissRequest = { onIntent(ApplyIntent.ChooseNamespace(false)) },
         title = { Text(stringResource(Res.string.apply_namespace_title)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(stringResource(Res.string.apply_namespace_body), style = MaterialTheme.typography.bodySmall)
-                PrivateKeyboard {
-                    OutlinedTextField(
-                        value = filter,
-                        onValueChange = { filter = it },
-                        singleLine = true,
-                        label = { Text(stringResource(Res.string.apply_namespace_filter)) },
-                        keyboardOptions = KeyboardOptions(
-                            capitalization = KeyboardCapitalization.None,
-                            autoCorrectEnabled = false,
-                            imeAction = ImeAction.Done,
-                        ),
-                        modifier = Modifier.fillMaxWidth().testTag(APPLY_NAMESPACE_FILTER_TAG),
-                    )
-                }
-                when {
-                    choices == null -> Text(stringResource(Res.string.apply_namespace_loading), style = MaterialTheme.typography.bodySmall)
-                    choices.failure != null && choices.names.isEmpty() ->
-                        Text(stringResource(Res.string.apply_namespace_unlisted), style = MaterialTheme.typography.bodySmall)
-                }
-                val typed = filter.trim()
-                val names = pickerNames(choices, typed)
-                LazyColumn(Modifier.heightIn(max = 320.dp)) {
-                    item { PickerRow(stringResource(Res.string.apply_namespace_none), null, state.defaultNamespace == null, onIntent) }
-                    if (typed.isNotEmpty() && typed !in names && (choices?.manualEntry != false)) {
-                        item { PickerRow(stringResource(Res.string.apply_namespace_use, typed), typed, false, onIntent) }
-                    }
-                    items(names, key = { it }) { name -> PickerRow(name, name, state.defaultNamespace == name, onIntent) }
-                }
-            }
-        },
+        text = { NamespacePickerContent(state, onIntent) },
         confirmButton = {},
         dismissButton = {
             TextButton(onClick = { onIntent(ApplyIntent.ChooseNamespace(false)) }) { Text(stringResource(Res.string.apply_cancel)) }
         },
     )
+}
+
+/**
+ * What [NamespacePicker]'s dialog holds: its sentence, the filter, and the list. Its own composable so the screenshot
+ * matrix, which captures one root, draws it too (a dialog is a second root). [initialFilter] starts the filter, for its
+ * goldens.
+ */
+@Composable
+internal fun NamespacePickerContent(state: ApplyState, onIntent: (ApplyIntent) -> Unit, initialFilter: String = "") {
+    var filter by remember { mutableStateOf(initialFilter) }
+    val choices = state.namespaces
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(stringResource(Res.string.apply_namespace_body), style = MaterialTheme.typography.bodySmall)
+        PrivateKeyboard {
+            OutlinedTextField(
+                value = filter,
+                onValueChange = { filter = it },
+                singleLine = true,
+                label = { Text(stringResource(Res.string.apply_namespace_filter)) },
+                keyboardOptions = KeyboardOptions(
+                    capitalization = KeyboardCapitalization.None,
+                    autoCorrectEnabled = false,
+                    imeAction = ImeAction.Done,
+                ),
+                modifier = Modifier.fillMaxWidth().testTag(APPLY_NAMESPACE_FILTER_TAG),
+            )
+        }
+        when {
+            choices == null -> Text(stringResource(Res.string.apply_namespace_loading), style = MaterialTheme.typography.bodySmall)
+            choices.failure != null && choices.names.isEmpty() ->
+                Text(stringResource(Res.string.apply_namespace_unlisted), style = MaterialTheme.typography.bodySmall)
+        }
+        val typed = filter.trim()
+        val names = pickerNames(choices, typed)
+        val valid = ApplyViewModel.isNamespaceName(typed)
+        if (typed.isNotEmpty() && !valid && names.isEmpty()) {
+            Text(stringResource(Res.string.apply_namespace_invalid), style = MaterialTheme.typography.bodySmall)
+        }
+        LazyColumn(Modifier.heightIn(max = 320.dp)) {
+            item { PickerRow(stringResource(Res.string.apply_namespace_none), null, state.defaultNamespace == null, onIntent) }
+            if (valid && typed !in names && (choices?.manualEntry != false)) {
+                item { PickerRow(stringResource(Res.string.apply_namespace_use, typed), typed, false, onIntent) }
+            }
+            items(names, key = { it }) { name -> PickerRow(name, name, state.defaultNamespace == name, onIntent) }
+        }
+    }
 }
 
 @Composable

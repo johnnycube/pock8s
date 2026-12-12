@@ -46,6 +46,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 
 /**
  * The only place in the app that changes a cluster (`WritesArchitectureTest`). It sends what a [WriteTicket] carries
@@ -291,7 +293,15 @@ internal class KubeWritePort(
     private suspend fun <T> scrubbed(values: SecretValues, call: suspend () -> T): T = try {
         call()
     } catch (refused: KubeException.Api) {
-        throw values.scrubbed(refused)
+        val shown = values.scrubbed(refused)
+        // A webhook's or a policy's refusal is one, whatever its code (M4-8 A4b): never "no permission". Judged here, on
+        // the server's own answer: the scrubbed one of a Secret that exists holds a note in place of RBAC's words.
+        Admission.denial(refused, shown)?.let { throw Admission.Refused(it) }
+        throw Admission.Judged(shown)
+    } catch (rejected: KubeException.Unauthenticated) {
+        // A webhook's 401 reaches here as a rejected credential (M4-8 A5); any other stays one.
+        val refused = Admission.unauthenticated(rejected) ?: throw rejected
+        throw Admission.Refused(checkNotNull(Admission.denial(refused, values.scrubbed(refused))))
     }
 
     private fun writeOptions(ticket: WriteTicket) = WriteOptions(dryRun = ticket.dryRun, fieldManager = FIELD_MANAGER)
@@ -403,10 +413,55 @@ internal class KubeWritePort(
             WriteResult.Accepted(answer = answer)
         } catch (refused: KubeException.Api) {
             val scrubbed = values.scrubbed(refused)
-            if (values.isDeniedConflict(refused)) throw scrubbed
+            // Before the conflict mapping: a webhook's 409 is its refusal, never a stale version or owners to force over,
+            // for every kind (M4-8 A4b), and its 403 or 422 names the webhook.
+            Admission.denial(refused, scrubbed)?.let { return WriteResult.Failed(it) }
             EditAnswers.failure(scrubbed, request.verb, versioned = sent.resourceVersion != null)?.let { WriteResult.Failed(it) }
-                ?: throw scrubbed
+                ?: throw Admission.Judged(scrubbed) { subject -> named(subject, request, sent, refused) }
+        } catch (rejected: KubeException.Unauthenticated) {
+            // A webhook's 401 reaches here as a rejected credential (M4-8 A5); any other stays one.
+            val refused = Admission.unauthenticated(rejected) ?: throw rejected
+            WriteResult.Failed(checkNotNull(Admission.denial(refused, values.scrubbed(refused))))
         }
+    }
+
+    /**
+     * What an update's or an apply's refusal was about, when the server's own answer says more than the request (M4-8 A5,
+     * each seen on k3s 1.37), else [subject] as it is:
+     *
+     * - RBAC's 403 of a server-side apply names `create`: the API server checks `patch` first and `create` once the object
+     *   turns out to be new, so a user who may patch and not create lacks `create` (no name: RBAC grants a create by none).
+     *   Only this word is taken from the answer: an apply needs no other.
+     * - RBAC's escalation check (`user "…" is attempting to grant RBAC permissions not currently held`): a Role or a
+     *   ClusterRole that grants more than the user holds needs `escalate` on it; a binding to a role the user does not hold
+     *   in full needs `bind` on that role, named in the binding's `roleRef` the user sent.
+     * - A 404 of an apply says the namespace does not exist (`namespaces "<name>" not found`): an apply creates a missing
+     *   object, so its 404 is never the object's. Only the request's own namespace.
+     */
+    private fun named(subject: RequestSubject, request: ActionRequest, sent: KubeObject, refused: KubeException.Api): RequestSubject {
+        val namespace = request.namespace
+        val details = refused.status.details
+        val missingNamespace = refused.isNotFound && namespace != null && details != null && details.name == namespace &&
+            details.kind in NAMESPACE_KINDS && details.group.isNullOrEmpty()
+        return when {
+            request.verb == ActionVerb.APPLY && SecretValues.rbacVerb(refused) == CREATE -> subject.copy(verb = CREATE, name = null)
+            SecretValues.escalation(refused) && subject.group == RBAC_GROUP && subject.resource in ROLES -> subject.copy(verb = ESCALATE)
+            SecretValues.escalation(refused) && subject.group == RBAC_GROUP && subject.resource in BINDINGS -> boundRole(subject, sent)
+            missingNamespace -> subject.copy(ref = ObjectRef(GroupKind.NAMESPACE, null, checkNotNull(namespace)))
+            else -> subject
+        }
+    }
+
+    /** `bind` on the role [sent]'s `roleRef` names, or [subject] when the binding names none the API server knows. */
+    private fun boundRole(subject: RequestSubject, sent: KubeObject): RequestSubject {
+        val roleRef = sent.raw["roleRef"] as? JsonObject ?: return subject
+        val name = (roleRef["name"] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return subject
+        val resource = when ((roleRef["kind"] as? JsonPrimitive)?.takeIf { it.isString }?.content) {
+            "Role" -> "roles"
+            "ClusterRole" -> "clusterroles"
+            else -> return subject
+        }
+        return RequestSubject(BIND, RBAC_GROUP, resource, subject.namespace, name, ref = subject.ref)
     }
 
     /**
@@ -469,7 +524,17 @@ internal class KubeWritePort(
         } catch (fault: IllegalStateException) {
             // Neither of kube-kmp's typed faults: nothing says whether the request left, so it may have (as poctos).
             WriteResult.Unknown(UnknownReason.SENDER_ERROR)
+        } catch (denied: Admission.Refused) {
+            WriteResult.Failed(denied.failure)
+        } catch (judged: Admission.Judged) {
+            // No admission refusal, judged on the server's own answer: never judged again on the scrubbed text.
+            unknownReason(judged.error)?.let { WriteResult.Unknown(it) }
+                ?: WriteResult.Failed(connection.failure(judged.error, judged.named(subject)))
         } catch (error: Exception) {
+            // A write that no Secret's scrub wraps (a Job of a CronJob, an undo) is refused by admission all the same.
+            (error as? KubeException.Api)?.let(Admission::denial)?.let { return WriteResult.Failed(it) }
+            (error as? KubeException.Unauthenticated)?.let(Admission::unauthenticated)?.let(Admission::denial)
+                ?.let { return WriteResult.Failed(it) }
             unknownReason(error)?.let { WriteResult.Unknown(it) } ?: WriteResult.Failed(connection.failure(error, subject))
         }
     }
@@ -542,6 +607,16 @@ internal class KubeWritePort(
 
         /** The content type of a server-side apply, whose body is the configuration's JSON (JSON is YAML). */
         const val APPLY_PATCH = "application/apply-patch+yaml"
+
+        private const val CREATE = "create"
+        private const val ESCALATE = "escalate"
+        private const val BIND = "bind"
+        private const val RBAC_GROUP = "rbac.authorization.k8s.io"
+        private val ROLES = setOf("roles", "clusterroles")
+        private val BINDINGS = setOf("rolebindings", "clusterrolebindings")
+
+        /** How a 404's details name a namespace: k3s 1.37 sends the resource, `namespaces`; a server may send the kind. */
+        private val NAMESPACE_KINDS = setOf("namespaces", "Namespace")
 
         /** The verbs that write one whole object from the request's body (M4-1). */
         val EDIT_VERBS = setOf(ActionVerb.UPDATE, ActionVerb.APPLY)

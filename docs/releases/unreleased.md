@@ -18,3 +18,38 @@
   app is built in pock8s. It can do no more than the launcher: bring pock8s to the front behind its lock. The release
   manifest check now also refuses links (`BROWSABLE`) on any component but the sign-in link.
 - Not yet tried on a device or together with poctos.
+
+## Apply a manifest
+
+- **Apply a manifest** takes the YAML you would hand to `kubectl apply -f`, pasted, opened from a file or typed, and
+  lists its objects with their problems at their lines. Open it from a list's **+**, a namespace's **Apply YAML here**
+  or `apply` in the command palette.
+- **One object at a time.** **Review** (or Ctrl+Enter) asks the server for a dry run of a server-side apply of the
+  object on screen and shows what it would store: a new object line by line, an existing one as its changes with their
+  owners, the server's warnings, and for kinds that control the cluster (webhooks, admission policies, APIServices,
+  CRDs, cluster-wide grants) what they control. You confirm exactly that diff: a tap for the common namespaced kinds,
+  held on production, and the object's name typed for every other kind.
+- **Fields other managers own** are never taken by surprise. A conflict lists each field and its manager, and offers to
+  leave them to their owners (they go out of the text, undo brings them back) or to take them over, as its own dry run
+  that asks for the object's name.
+- **The object changed, or appeared, since your preview**: nothing is sent, and **Preview again** shows the new diff.
+- Every object's status stays in the list (new, changes, no change, applied, conflict, failed, unknown), each with a
+  sign and a word. The manifest is never stored: after Android ended pock8s, the screen says so and points at the action log.
+- Checked against a real cluster (k3s 1.37): the dry run and the apply send the same bytes, conflicts, stale and new
+  objects, a namespace and a CRD before what they hold, production's window, and every kind of refusal below.
+- A missing permission names the one the server checked: `create` for an object that does not exist yet, `escalate`
+  for a role that grants more than you hold, `bind` on the role a binding names. A namespace that does not exist, and
+  that no object of the manifest makes, is named as such instead of "The object does not exist".
+- Not yet: a Secret's values cannot be applied from a manifest. The screen has not been seen on a device yet.
+
+## Refusals by admission
+
+- When an admission webhook or a policy refuses a write, every screen says so as one refusal with its name and its
+  words, whatever status it answered with: a webhook's 403 is no longer shown as a missing permission, and its 409 no
+  longer as a change by someone else, so nothing offers to rebase or to take fields over. Edit YAML now says whether
+  the dry run or the save was refused, and a refusal that names no field no longer leaves the editor without a word.
+- A 403 is a missing permission only in RBAC's own words, or without any. Pod Security, a resource quota, a limit
+  range, a namespace being deleted or a proxy are shown as "The cluster refused it" with their words, on every write;
+  only a webhook or a policy is called admission control.
+- A webhook that refuses with 401 is shown as its refusal, no longer as "The cluster rejected the credentials". With an
+  OIDC sign-in the client library still renews the sign-in on that 401 and may send the write once more.

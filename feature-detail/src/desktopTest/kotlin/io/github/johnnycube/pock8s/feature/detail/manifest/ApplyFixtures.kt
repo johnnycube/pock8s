@@ -4,8 +4,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.SavedStateHandle
+import io.github.johnnycube.pock8s.domain.guard.Confirmation
 import io.github.johnnycube.pock8s.domain.model.Environment
+import io.github.johnnycube.pock8s.domain.model.FieldManagerConflict
+import io.github.johnnycube.pock8s.domain.model.GroupKind
+import io.github.johnnycube.pock8s.domain.model.InvalidCause
+import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.ManifestProblem
+import io.github.johnnycube.pock8s.domain.model.ObjectRef
+import io.github.johnnycube.pock8s.domain.model.Outcome
+import io.github.johnnycube.pock8s.domain.model.UnknownReason
+import io.github.johnnycube.pock8s.domain.model.WriteResult
 import io.github.johnnycube.pock8s.feature.detail.RecordingNavigator
 import io.github.johnnycube.pock8s.feature.detail.yaml.SectionYamlEditor
 import io.github.johnnycube.pock8s.feature.detail.yaml.YamlEditor
@@ -28,7 +37,7 @@ object ApplyFixtures {
         val navigator = RecordingNavigator(Route.Home)
         val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val viewModel: ApplyViewModel = server.useCases
-            .viewModel(ApplyArgs(server.cluster, namespace), navigator, savedState, YamlEditorFactory.Sections, Duration.ZERO, scope)
+            .viewModel(ApplyArgs(server.cluster, namespace), navigator, savedState, YamlEditorFactory.Sections, Duration.ZERO, scope, Dispatchers.Unconfined)
             .also { viewModel -> scope.launch { viewModel.state.collect {} } }
 
         /** What the clipboard holds when Paste is tapped; null for no text. */
@@ -108,6 +117,109 @@ object ApplyFixtures {
         viewModel.onIntent(ApplyIntent.Select(2))
     }
 
+    // The review (A4b) -----------------------------------------------------------------------------------------------
+
+    private val WEB = ObjectRef(GroupKind.DEPLOYMENT, "shop", "web")
+
+    /** The review of a new Deployment: its stored YAML, every line added. */
+    fun reviewNew(): Live = Live().apply {
+        paste(ApplyCluster.TWO)
+        viewModel.onIntent(ApplyIntent.Review)
+    }
+
+    /** The review of a change of an existing Deployment, with a warning from the server. */
+    fun reviewChange(): Live = Live(
+        ApplyCluster().apply {
+            store(WEB, ApplyCluster.TWO.substringBefore("---").replace("replicas: 2", "replicas: 1"))
+            warnings = listOf("spec.template: the pod template sets no resource limits")
+        },
+    ).apply {
+        paste(ApplyCluster.TWO)
+        viewModel.onIntent(ApplyIntent.Review)
+    }
+
+    /** A cluster-wide grant: T3, the notice of what it controls, and the name typed below the diff. */
+    fun reviewGrant(): Live = Live().apply {
+        paste(GRANT)
+        viewModel.onIntent(ApplyIntent.Review)
+    }
+
+    /** Another manager owns a field the manifest sets: Leave, Force, Back to editing. */
+    fun conflict(): Live = Live(
+        ApplyCluster().apply {
+            store(WEB, ApplyCluster.TWO.substringBefore("---").replace("replicas: 2", "replicas: 1"))
+            owners[WEB] = listOf(
+                FieldManagerConflict(".spec.replicas", "horizontal-pod-autoscaler", "Update", apiVersion = "autoscaling/v2", subresource = "scale"),
+                FieldManagerConflict(".metadata.labels.team", "argocd-controller", "Apply"),
+            )
+        },
+    ).apply {
+        paste(ApplyCluster.TWO)
+        viewModel.onIntent(ApplyIntent.Review)
+    }
+
+    /** [conflict] after Take them over: the forced review names the fields it takes and asks for the name. */
+    fun forced(): Live = conflict().apply { viewModel.onIntent(ApplyIntent.Force) }
+
+    /** A policy refused the dry run: one refusal with its name and its reason at its line. */
+    fun refused(): Live = Live(
+        ApplyCluster().apply {
+            dryRunFailure = KubeFailure.AdmissionDenied(
+                403,
+                "admission webhook \"policy.example.com\" denied the request: replicas above 1 need an approval label",
+                listOf(InvalidCause("spec.replicas", "FieldValueForbidden", "needs the label approved=true")),
+            )
+        },
+    ).apply {
+        paste(ApplyCluster.TWO)
+        viewModel.onIntent(ApplyIntent.Review)
+    }
+
+    /** Three objects: the Namespace applied, the next one offered; the list shows the statuses. */
+    fun applied(): Live = Live().apply {
+        paste(ApplyCluster.THREE)
+        viewModel.onIntent(ApplyIntent.Review)
+        val review = viewModel.state.value.step as ApplyStep.Review
+        viewModel.onIntent(ApplyIntent.Confirm(Confirmation.Typed("shop", review.preview.receipt)))
+        viewModel.onIntent(ApplyIntent.ShowList(true))
+    }
+
+    /** The apply went out and no answer came back. */
+    fun unknown(): Live = Live(ApplyCluster().apply { applyResult = WriteResult.Unknown(UnknownReason.READ_TIMEOUT) }).apply {
+        paste(ApplyCluster.TWO)
+        viewModel.onIntent(ApplyIntent.Review)
+        val review = viewModel.state.value.step as ApplyStep.Review
+        viewModel.onIntent(ApplyIntent.Confirm(Confirmation.DiffAccepted(review.preview.receipt)))
+    }
+
+    /** The default namespace's picker open. (A dialog is a second root, which the screenshot matrix does not capture.) */
+    fun picker(): Live = Live().apply {
+        paste(ApplyCluster.TWO)
+        viewModel.onIntent(ApplyIntent.ChooseNamespace(true))
+    }
+
+    /** The cluster could not be asked: the text stays, with Try again. */
+    fun failedRead(): Live = Live(
+        ApplyCluster().apply { port.reading = { _, _ -> Outcome.Failure(KubeFailure.Unreachable()) } },
+    ).apply { paste(ApplyCluster.TWO) }
+
+    /** On production the dry run needs the write window first. */
+    fun needsWindow(): Live = Live(ApplyCluster { it.prod.id }).apply {
+        paste(ApplyCluster.TWO)
+        viewModel.onIntent(ApplyIntent.Review)
+    }
+
+    val GRANT = """
+        apiVersion: rbac.authorization.k8s.io/v1
+        kind: ClusterRole
+        metadata:
+          name: pod-reader
+        rules:
+          - apiGroups: ""
+            resources: pods
+            verbs: get
+    """.trimIndent() + "\n"
+
     /** Every status of the vocabulary, drawn from state: the ones A4b sets as well as this step's. */
     val STATUSES: List<ObjectStatus> = listOf(
         ObjectStatus.Problems(2),
@@ -118,7 +230,7 @@ object ApplyFixtures {
         ObjectStatus.Applied,
         ObjectStatus.Conflict,
         ObjectStatus.Failed,
-        ObjectStatus.Skipped,
+        ObjectStatus.Unknown,
     )
 
     fun statusesState(): ApplyState = ApplyState(

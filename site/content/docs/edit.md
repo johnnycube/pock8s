@@ -8,6 +8,10 @@ reaches the cluster until the server has answered a dry run of exactly your chan
 confirm it. The editor needs `update` on the object; without it, Edit YAML stays visible and greyed with the
 permission it needs. A kind whose API offers no `update` at all, as the server's discovery lists it, has no Edit YAML.
 
+Edit YAML changes one object as it is on the cluster. To create objects, or to apply YAML you keep elsewhere, such as a
+file from a repository, use [Apply a manifest](../apply/): it sets the fields the manifest names and leaves the
+fields of other managers as they are.
+
 ## The editor
 
 A small object opens whole for editing. A larger one opens as a list of lines, with line numbers, folding and search,
@@ -47,7 +51,7 @@ labels, annotations, type and keys. Setting a new value, or `stringData`, comes 
 when you try.
 
 When the cluster refuses a change to a Secret, its message could quote the stored values, so pock8s hides the message. It
-still shows the kind of reason and, where the answer carries it, the policy or webhook that refused. A field that a
+still shows the kind of reason and the policy or webhook that refused, by the name the cluster gives it. A field that a
 policy or webhook names is hidden as well, since it could quote a value too; a field that the API server itself names is
 shown.
 
@@ -61,8 +65,19 @@ is sent. Fields the schema does not know are only a hint: the server decides.
 
 Then the server gets a dry run, which checks the change without saving it, of exactly the bytes a save would send, with strict field validation. On a cluster
 behind a [write window](../write-safety/), the dry run needs the window too; pock8s asks for it, and your draft stays as
-it is. If the server refuses, its reasons stand next to the fields they name. If it does not answer, nothing was
-changed and you try again.
+it is. If the server refuses, its reasons stand next to the fields they name, and a refusal without a field still says
+that the server refused the object. If it does not answer, nothing was changed and you try again.
+
+When an admission webhook or a policy refuses the change, pock8s shows it as one refusal by the cluster's admission
+control, with the webhook's or the policy's own words and the status it answered with, and its reasons below. That holds
+whatever status it chose: a webhook's 403 is not shown as a missing permission, and its 409 is not shown as a change by
+someone else or as fields another manager owns, so nothing offers to rebase or to take fields over. pock8s says whether
+the dry run or the save was refused.
+
+A 403 is a missing permission only when the cluster says so in RBAC's own words ("User … cannot patch …", or that you
+may not grant permissions you do not hold), or says nothing at all. Every other 403 is shown as "The cluster refused it
+(403)" with the cluster's words: Pod Security, a resource quota, a limit range, a namespace that is being deleted, or a
+proxy in front of the cluster. Only a webhook's or a policy's refusal is called admission control's.
 
 The diff shows what the server would store, in three views:
 
@@ -72,7 +87,9 @@ The diff shows what the server would store, in three views:
 - **Lines**: the YAML before and after, `-` for removed and `+` for added lines.
 - **Side by side**: the same in two columns, on tablets and wide windows.
 
-The diff scrolls, and **Save** stays below it, with the field for the name where one is asked. **Back to editing**,
+The diff scrolls, and **Save** stays below it, with the field for the name where one is asked. Where that would leave
+the diff less than half the screen, with a large font, a phone held sideways or the keyboard up, the whole review
+scrolls instead, the diff first and **Save** below it. **Back to editing**,
 or Back, returns to your draft as it is. The server's warnings, such as a deprecated API or a Pod Security warning,
 stand above the diff. Every text from the
 cluster is shown as it is, with hidden and direction-changing characters marked.
@@ -122,7 +139,8 @@ your change again: opening the current version drops your draft.
 ## Your draft is not stored
 
 The draft lives in the app's memory only, never on disk, because it may hold a Secret's keys. Turning the phone or
-resizing the window keeps it, with the diff and your choices; leaving the editor asks first. A draft you discard, or
+resizing the window keeps it, with the diff and your choices; Back from the editor asks first. The command palette,
+the rail and the dock leave without asking, and the draft is gone. A draft you discard, or
 leave after saving, is gone: Edit YAML on the same object starts again from the object as the cluster holds it, with
 nothing to undo. If Android closes pock8s while you edit, the draft is gone, and the editor says so and opens the
 current version.

@@ -54,11 +54,11 @@ class ApplyAccessibilityTest {
                 ApplyScreen(ApplyFixtures.statusesState(), ApplyFixtures.statusesEditor(), onIntent = {}, onPaste = {}, onOpenFile = {})
             }
         }
-        val words = descriptions(onAllNodesWithTag(APPLY_OBJECT_TAG).fetchSemanticsNodes()).map { it.substringAfterLast(", ") }
-        assertEquals(
-            listOf("problems (2)", "not previewed", "new", "changes (3)", "no change", "applied", "conflict", "failed", "skipped"),
-            words,
-        )
+        val spoken = descriptions(onAllNodesWithTag(APPLY_OBJECT_TAG).fetchSemanticsNodes())
+        val words = listOf("problems (2)", "not previewed", "new", "changes (3)", "no change", "applied", "conflict", "failed", "unknown, check it")
+        assertEquals(words.size, spoken.size)
+        // Each row's description ends with its status in words; "unknown, check it" holds a comma itself.
+        spoken.zip(words).forEach { (description, word) -> assertTrue(description.endsWith(", $word"), description) }
     }
 
     /** The editor's open block and the namespace filter: every field of the screen sits inside the keyboard privacy. */

@@ -79,12 +79,24 @@ internal class KubectlAdmin(private val kubeconfig: String, private val context:
         return ran.output.trim()
     }
 
+    /**
+     * `kubectl` with [arguments] as they are, for a step no other function here takes, or for a text the test records
+     * (a refusal kubectl prints). Never fails by itself: the caller reads [Ran.exit].
+     */
+    suspend fun run(vararg arguments: String, input: String? = null): Ran = kubectl(arguments.toList(), input)
+
+    /** A client-side `kubectl apply` of [json], cluster-scoped or naming its own namespace; fails on a refusal. */
+    suspend fun applyAny(json: String) {
+        val ran = kubectl(listOf("apply", "-f", "-"), input = json)
+        check(ran.exit == 0) { "kubectl apply failed: ${ran.error}" }
+    }
+
     private fun namespaceOf(target: ObjectRef) = target.namespace?.let { listOf("--namespace", it) }.orEmpty()
 
     /** `configmaps`, `deployments.apps`: the resource kubectl resolves to the server's preferred version. */
     private fun typeOf(resource: GroupVersionResource) = if (resource.group.isEmpty()) resource.resource else "${resource.resource}.${resource.group}"
 
-    private class Ran(val exit: Int, val error: String, val output: String = "")
+    class Ran(val exit: Int, val error: String, val output: String = "")
 
     private suspend fun kubectl(arguments: List<String>, input: String? = null): Ran = withContext(Dispatchers.IO) {
         try {

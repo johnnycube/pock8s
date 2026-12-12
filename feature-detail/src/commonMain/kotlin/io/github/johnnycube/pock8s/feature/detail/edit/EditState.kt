@@ -76,9 +76,11 @@ sealed interface EditStep {
     data object DraftGone : EditStep
 
     /**
-     * The editor. [problems] are those of the last check, with their lines; [causes] the server's per field (422);
-     * [owners] the field managers of a conflict pock8s does not force (none listed: [ownersUnlisted]); [refusal]
-     * another refusal of the dry run; [rejected] the guard's reason.
+     * The editor. [problems] are those of the last check, with their lines; [causes] the server's per field (422, or
+     * those of a webhook's refusal, under it); [owners] the field managers of a conflict pock8s does not force (none
+     * listed: [ownersUnlisted]); [refusal] another refusal, of the dry run or, [atSave], of the save itself: a webhook's
+     * or a policy's whole, and a 422 that named no field, so a refusal never leaves the user without a word (M4-8 A4b);
+     * [rejected] the guard's reason.
      */
     data class Editing(
         val problems: List<EditProblem> = emptyList(),
@@ -87,6 +89,7 @@ sealed interface EditStep {
         val ownersUnlisted: Boolean = false,
         val refusal: KubeFailure? = null,
         val rejected: String? = null,
+        val atSave: Boolean = false,
     ) : EditStep
 
     /** Checking the text and asking for the dry run. */

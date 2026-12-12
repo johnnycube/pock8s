@@ -15,6 +15,7 @@ import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.model.UnknownReason
 import io.github.johnnycube.pock8s.domain.model.WriteResult
+import io.github.johnnycube.pock8s.domain.rbac.AccessQuery
 import io.github.johnnycube.pock8s.domain.testing.EditRig
 import io.github.johnnycube.pock8s.feature.detail.RecordingNavigator
 import io.github.johnnycube.pock8s.feature.detail.yaml.YamlDiagnostic
@@ -188,6 +189,55 @@ class EditViewModelTest {
         assertTrue(server.writes.sent.isEmpty())
     }
 
+    /**
+     * A 422 that names no field is refused in words, never a silent return to the editor (M4-8 A4b): the screen showed
+     * nothing for it before, so a tap on Review seemed to do nothing.
+     */
+    @Test
+    fun anInvalidAnswerWithoutCausesIsARefusalInWords() = runTest(dispatcher) {
+        val server = EditCluster()
+        server.dryRunFailure = KubeFailure.Invalid(emptyList())
+        val vm = viewModel(server)
+        draft.replace("replicas: 2", "replicas: 3")
+        vm.onIntent(EditIntent.Review)
+        assertEquals(EditStep.Editing(refusal = KubeFailure.Invalid(emptyList())), vm.step)
+
+        server.dryRunFailure = null
+        server.saveResult = WriteResult.Failed(KubeFailure.Invalid(emptyList()))
+        vm.onIntent(EditIntent.Confirm(Confirmation.DiffAccepted(vm.review().preview.receipt)))
+        assertEquals(EditStep.Editing(refusal = KubeFailure.Invalid(emptyList()), atSave = true), vm.step)
+    }
+
+    /**
+     * A webhook's or a policy's refusal is one refusal with its words and its causes, whatever its code (M4-8 A4b): a 409
+     * opens no conflict view and lists no owners, a 403 is no missing permission, a 422 keeps the webhook's name.
+     */
+    @Test
+    fun anAdmissionRefusalIsOneRefusalWhateverItsCode() = runTest(dispatcher) {
+        val message = "admission webhook \"guard.example.com\" denied the request: replicas above 2"
+        val causes = listOf(InvalidCause("spec.replicas", "FieldManagerConflict", "owned by \"guard\""))
+        for (code in listOf(403, 409, 422)) {
+            val server = EditCluster()
+            val denied = KubeFailure.AdmissionDenied(code, message, causes)
+            server.dryRunFailure = denied
+            val vm = viewModel(server)
+            draft.replace("replicas: 2", "replicas: 3")
+            vm.onIntent(EditIntent.Review)
+            val editing = assertIs<EditStep.Editing>(vm.step, "$code")
+            assertEquals(denied, editing.refusal)
+            assertEquals(listOf(9), editing.causes.map { it.line }, "$code: its cause at its line")
+            assertEquals(emptyList(), editing.owners)
+            assertFalse(editing.ownersUnlisted)
+
+            server.dryRunFailure = null
+            server.saveResult = WriteResult.Failed(denied)
+            vm.onIntent(EditIntent.Confirm(Confirmation.DiffAccepted(vm.review().preview.receipt)))
+            val atSave = assertIs<EditStep.Editing>(vm.step, "$code at the save")
+            assertEquals(denied to true, atSave.refusal to atSave.atSave)
+            assertEquals(1, server.writes.sent.size, "$code: no conflict read, no rebase, nothing sent again")
+        }
+    }
+
     @Test
     fun anUnansweredDryRunCannotBeConfirmed() = runTest(dispatcher) {
         val server = EditCluster()
@@ -275,8 +325,11 @@ class EditViewModelTest {
             },
             WriteResult.Unknown(UnknownReason.NO_ANSWER) to { vm -> assertEquals(EditStep.Unknown, vm.step) },
             WriteResult.Failed(KubeFailure.Conflict(ConflictReason.Unlisted)) to { vm ->
-                assertEquals(EditStep.Editing(ownersUnlisted = true), vm.step)
+                assertEquals(EditStep.Editing(ownersUnlisted = true, atSave = true), vm.step)
             },
+            // A refused save is worded apart from a refused dry run (M4-8 A4b).
+            WriteResult.Failed(KubeFailure.Forbidden(AccessQuery("update", "apps", "deployments"), "shop")) to
+                { vm -> assertTrue(assertIs<EditStep.Editing>(vm.step).atSave) },
         )
         for ((result, check) in cases) {
             val server = EditCluster()

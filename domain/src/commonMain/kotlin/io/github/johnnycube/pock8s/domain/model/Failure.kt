@@ -115,6 +115,28 @@ sealed interface KubeFailure {
         override fun toString(): String = "Invalid(${causes.size} causes)"
     }
 
+    /**
+     * The cluster's admission checks refused a write (M4-8 A4b). [byWebhookOrPolicy]: a webhook or an admission policy,
+     * whose message the API server starts with the words that name who refused, `admission webhook "<name>" denied the
+     * request:` or `ValidatingAdmissionPolicy '<name>' with binding '<binding>' denied request:`, maybe after
+     * `<resource> "<name>" is forbidden: `, with any 4xx; otherwise a 403 in other words than RBAC's own (Pod Security, a
+     * quota, a limit range, a namespace being deleted, a proxy in front of the API server), told as the cluster's refusal
+     * in neutral words. [code] is the status the refusal came with: never a missing permission, never an object that
+     * changed, never a field-manager conflict, whatever the code and the causes say, so nothing offers to rebase or to
+     * force over it. Told as one refusal with [message] whole, the prefix included: for a Secret that exists the write
+     * channel has left only the prefix and a note that the rest is hidden. [causes] as the server listed them (no field
+     * for such a Secret). Text from the cluster: drawn as untrusted text, never in the action log; [toString] prints none
+     * of it.
+     */
+    data class AdmissionDenied(
+        val code: Int,
+        val message: String,
+        val causes: List<InvalidCause> = emptyList(),
+        val byWebhookOrPolicy: Boolean = true,
+    ) : KubeFailure {
+        override fun toString(): String = "AdmissionDenied($code, ${causes.size} causes${if (byWebhookOrPolicy) "" else ", by the cluster"})"
+    }
+
     /** Anything not covered above. [message] must not contain secrets. */
     data class Unexpected(val message: String) : KubeFailure
 

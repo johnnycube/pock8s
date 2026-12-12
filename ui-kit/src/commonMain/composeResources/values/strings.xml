@@ -82,6 +82,8 @@
     <string name="failure_conflict_managers">Other field managers own fields this change sets, so nothing was changed.</string>
     <string name="failure_conflict_unlisted">The server refused this change as a conflict but did not say which fields or owners, so nothing was changed.</string>
     <string name="failure_invalid">The server refused the object as invalid, so nothing was changed.</string>
+    <string name="failure_admission_denied">The cluster's admission control refused it (%1$d), so nothing was changed: %2$s</string>
+    <string name="failure_cluster_refused">The cluster refused it (%1$d), so nothing was changed: %2$s</string>
     <string name="failure_unexpected">Unexpected failure: %1$s</string>
 
     <!-- Failure actions: the button under a failure, the screen that resolves it or a retry. -->

@@ -88,11 +88,13 @@ rows:
       made meanwhile in a conflict view, before anything is saved. A Secret's values stay masked.
     link: docs/edit/
     linkText: Edit YAML
-  - state: notyet
+  - state: works
     name: Apply a manifest
-    text: No create or apply from a manifest yet. It is planned for 0.4.
-    link: docs/roadmap/
-    linkText: Roadmap
+    text: >-
+      Paste or open a manifest, see its objects and their problems, and apply one object at a time through the server's
+      dry run, its diff and your confirmation. Not yet seen on a device.
+    link: docs/apply/
+    linkText: Apply a manifest
   - state: works
     name: Terminal and port-forward
     text: >-

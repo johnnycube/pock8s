@@ -152,6 +152,7 @@ internal class ActionRecord(
                 ConflictReason.Unlisted -> "CONFLICT_UNLISTED"
             }
             is KubeFailure.Forbidden -> "FORBIDDEN"
+            is KubeFailure.AdmissionDenied -> if (failure.byWebhookOrPolicy) "ADMISSION_DENIED_${failure.code}" else "REFUSED_${failure.code}"
             is KubeFailure.NotFound -> "NOT_FOUND"
             is KubeFailure.Unreachable -> "UNREACHABLE"
             else -> failure::class.simpleName?.let(::screaming) ?: "FAILED"

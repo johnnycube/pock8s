@@ -17,6 +17,7 @@ import io.github.johnnycube.pock8s.domain.model.Environment
 import io.github.johnnycube.pock8s.domain.model.ExecRequests
 import io.github.johnnycube.pock8s.domain.model.ExecTarget
 import io.github.johnnycube.pock8s.domain.model.GroupKind
+import io.github.johnnycube.pock8s.domain.model.InvalidCause
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.UnknownReason
@@ -48,6 +49,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration
@@ -328,6 +330,31 @@ class WriteGateTest {
         assertEquals(ActionOutcome.FAILED, entry.outcome)
         // The server's message can quote what was sent; only the status goes to the log.
         assertEquals("SERVER_409", entry.detail)
+    }
+
+    /** A webhook's refusal is logged by its code only: its message names the webhook and may quote what was sent. */
+    @Test
+    fun anAdmissionRefusalIsLoggedWithoutItsText() = runTest {
+        val h = Harness(this)
+        val message = "admission webhook \"guard.example.com\" denied the request: replicas 7 is more than 5"
+        val denied = KubeFailure.AdmissionDenied(403, message, listOf(InvalidCause("spec.replicas", null, "more than 5")))
+        h.sessions.session(lab.id).writes.result = { WriteResult.Failed(denied) }
+        assertEquals(WriteProgress.Finished(WriteResult.Failed(denied)), h.gate(lab.id, scale, Confirmation.Implicit()).last())
+        val entry = h.log.entries.last()
+        assertEquals(ActionOutcome.FAILED to "ADMISSION_DENIED_403", entry.outcome to entry.detail)
+        assertFalse("guard.example.com" in entry.toString() || "replicas" in "$denied")
+    }
+
+    /** A 403 in other words than RBAC's or a webhook's is the cluster's refusal, logged by its code only (re-review L-a). */
+    @Test
+    fun theClustersOwnRefusalIsLoggedAsSuchWithoutItsText() = runTest {
+        val h = Harness(this)
+        val refused = KubeFailure.AdmissionDenied(403, "exceeded quota: pods, requested: pods=1", byWebhookOrPolicy = false)
+        h.sessions.session(lab.id).writes.result = { WriteResult.Failed(refused) }
+        h.gate(lab.id, scale, Confirmation.Implicit()).last()
+        val entry = h.log.entries.last()
+        assertEquals(ActionOutcome.FAILED to "REFUSED_403", entry.outcome to entry.detail)
+        assertFalse("quota" in entry.toString() || "quota" in "$refused")
     }
 
     @Test

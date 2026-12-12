@@ -9,6 +9,7 @@ import io.github.johnnycube.kubekmp.core.KubeObject
 import io.github.johnnycube.kubekmp.core.KubeStatus
 import io.github.johnnycube.kubekmp.core.StatusCause
 import io.github.johnnycube.kubekmp.core.StatusDetails
+import io.github.johnnycube.kubekmp.core.UnauthenticatedReason
 import io.github.johnnycube.kubekmp.core.TimeoutPhase
 import io.github.johnnycube.kubekmp.core.TransportFailure
 import io.github.johnnycube.kubekmp.crypto.PlatformCrypto
@@ -1632,9 +1633,13 @@ class KubeWriteChannelsTest {
                     rig.fake.failNext(verb, refusal)
                     val failed = assertIs<WriteResult.Failed>(channel.sent(rig, request, dryRun), what)
                     val own = listOf("Secret ", "apikey ").any(sent::startsWith)
-                    val field = if (own) "data.apikey | " else ""
-                    val server = KubeFailure.Server(400, "$shown | $shown | ${field}FieldValueForbidden | $hidden")
-                    assertEquals(server, failed.failure, "$what, dry run $dryRun: $sent")
+                    // A webhook's or a policy's refusal is one refusal by admission (M4-8 A4b), with no field of its own.
+                    val expected = if (own) {
+                        KubeFailure.Server(400, "$shown | $shown | data.apikey | FieldValueForbidden | $hidden")
+                    } else {
+                        KubeFailure.AdmissionDenied(400, shown, listOf(InvalidCause(null, "FieldValueForbidden", shown), InvalidCause(null, null, hidden)))
+                    }
+                    assertEquals(expected, failed.failure, "$what, dry run $dryRun: $sent")
                 }
             }
         }
@@ -1657,10 +1662,10 @@ class KubeWriteChannelsTest {
             assertIs<WriteResult.Failed>(channel.sent(rig, apply)).failure,
         )
 
-        // The controls: another kind's refusal keeps the server's words.
+        // The controls: another kind's refusal by admission keeps all of the server's words.
         for ((verb, request) in listOf(Verb.DELETE to delete, Verb.PATCH to label)) {
             rig.fake.failNext(verb, KubeException.Api(KubeStatus(code = 400, status = "Failure", message = "$policy $echo")))
-            assertEquals(KubeFailure.Server(400, "$policy $echo"), assertIs<WriteResult.Failed>(channel.sent(rig, request)).failure)
+            assertEquals(KubeFailure.AdmissionDenied(400, "$policy $echo"), assertIs<WriteResult.Failed>(channel.sent(rig, request)).failure)
         }
     }
 
@@ -1698,9 +1703,14 @@ class KubeWriteChannelsTest {
                 for (denial in denials) {
                     rig.fake.failNext(verb, invalid(denial, "data.p=$stored"))
                     val failed = assertIs<WriteResult.Failed>(channel.sent(rig, request, dryRun))
-                    val cause = assertIs<KubeFailure.Invalid>(failed.failure).causes.single()
+                    // One refusal by admission (M4-8 A4b), with no more of the server's text than its fixed prefix.
+                    val denied = assertIs<KubeFailure.AdmissionDenied>(failed.failure, denial)
+                    assertEquals(422, denied.code)
+                    val unexplained = denial.endsWith("without explanation")
+                    assertTrue(if (unexplained) denied.message == denial else denied.message.endsWith(SecretValues.HIDDEN_MESSAGE), denied.message)
+                    val cause = denied.causes.single()
                     assertEquals(InvalidCause(null, "FieldValueInvalid", SecretValues.HIDDEN_MESSAGE), cause, denial)
-                    assertFalse(stored in "$failed ${failed.failure} $cause", denial)
+                    assertFalse(stored in "$failed ${failed.failure} $cause ${denied.message}", denial)
                 }
                 rig.fake.failNext(verb, invalid("Secret \"db\" is invalid: data[p]: no", "data[p]"))
                 val own = assertIs<KubeFailure.Invalid>(assertIs<WriteResult.Failed>(channel.sent(rig, request, dryRun)).failure)
@@ -1709,12 +1719,16 @@ class KubeWriteChannelsTest {
         }
 
         rig.fake.failNext(Verb.PATCH, invalid(denials.first(), "data.p=$sent"))
-        val fresh = assertIs<KubeFailure.Invalid>(assertIs<WriteResult.Failed>(channel.sent(rig, apply(null))).failure)
+        val fresh = assertIs<KubeFailure.AdmissionDenied>(assertIs<WriteResult.Failed>(channel.sent(rig, apply(null))).failure)
+        assertEquals(denials.first(), fresh.message)
         assertEquals(listOf(InvalidCause("data.p=${SecretValues.HIDDEN}", "FieldValueInvalid", "no")), fresh.causes)
         rig.fake.failNext(Verb.CREATE, invalid(denials.first(), "data.p=$sent"))
         val create = ActionRequest(ActionVerb.CREATE, GroupKind.SECRET, "team-a", listOf("db"), body = body(null))
         val created = assertIs<WriteResult.Failed>(channel.sent(rig, create)).failure
-        assertEquals(KubeFailure.Server(422, "${denials.first()} | no | data.p=${SecretValues.HIDDEN} | FieldValueInvalid"), created)
+        assertEquals(
+            KubeFailure.AdmissionDenied(422, denials.first(), listOf(InvalidCause("data.p=${SecretValues.HIDDEN}", "FieldValueInvalid", "no"))),
+            created,
+        )
     }
 
     /**
@@ -1752,13 +1766,163 @@ class KubeWriteChannelsTest {
             for (dryRun in listOf(true, false)) {
                 rig.fake.failNext(verb, forged)
                 val failure = assertIs<WriteResult.Failed>(channel.sent(rig, request, dryRun)).failure
-                assertEquals(KubeFailure.Server(409, "$denied $hidden | $hidden | FieldManagerConflict"), failure)
+                assertEquals(KubeFailure.AdmissionDenied(409, "$denied $hidden", listOf(InvalidCause(null, "FieldManagerConflict", hidden))), failure)
             }
         }
         // The server's own stale version stays one.
         rig.fake.failNext(Verb.UPDATE, FakeWriteErrors.modified("secrets", "db"))
         val stale = assertIs<WriteResult.Failed>(channel.sent(rig, update(body, GroupKind.SECRET, "db"))).failure
         assertEquals(KubeFailure.Conflict(ConflictReason.Stale), stale)
+    }
+
+    /**
+     * Every refusal by a webhook or an admission policy is one refusal with the server's words, for every kind and every
+     * write, whatever its code (M4-8 A4b; decided 12 December 2026): a 403 is no missing permission, a 409 no stale version
+     * and no field-manager conflict (so nothing can offer `force` over it), a 422 names the webhook, also without causes.
+     * The API server's own answers keep their meaning (the controls), and a 5xx with the same words stays unknown.
+     */
+    @Test
+    fun anAdmissionRefusalIsOneRefusalForEveryKindAndWrite() = runTest {
+        val rig = Rig(listOf(lab))
+        rig.seedSettings()
+        val (_, channel) = rig.channel(lab, words = ::serverWords)
+        val current = checkNotNull(rig.fake.objects(configMaps).single().resourceVersion)
+        val webhook = "admission webhook \"guard.example.com\" denied the request: mode must be on"
+        val policy = "configmaps \"settings\" is forbidden: ValidatingAdmissionPolicy 'mode.example.com' with binding 'b' denied request: no"
+        val owners = listOf(StatusCause("FieldManagerConflict", "conflict with \"argocd\"", ".data.mode"))
+        val field = listOf(StatusCause("FieldValueInvalid", "must be on", "data.mode"))
+        fun refusal(code: Int, message: String, causes: List<StatusCause> = emptyList()) = KubeException.Api(
+            KubeStatus(
+                code = code, status = "Failure", reason = if (code == 409) "Conflict" else null, message = message,
+                details = causes.takeIf { it.isNotEmpty() }?.let { StatusDetails(causes = it) },
+            ),
+        )
+        val writes = listOf(
+            Verb.UPDATE to update(settings(current, """{"mode":"off"}""")),
+            Verb.PATCH to apply(settings(current, """{"mode":"off"}""")),
+            Verb.PATCH to applyFresh(),
+            Verb.CREATE to ActionRequest(ActionVerb.CREATE, GroupKind.CONFIG_MAP, "team-a", listOf("made"), body = fresh().replace("fresh", "made")),
+            Verb.PATCH to ActionRequest(
+                ActionVerb.PATCH, GroupKind.CONFIG_MAP, "team-a", listOf("settings"), patchType = PatchType.MERGE, body = """{"data":{"a":"b"}}""",
+            ),
+            Verb.DELETE to ActionRequest(ActionVerb.DELETE, GroupKind.CONFIG_MAP, "team-a", listOf("settings")),
+        )
+        for ((verb, request) in writes) {
+            for (message in listOf(webhook, policy)) {
+                for ((code, causes) in listOf(403 to emptyList(), 409 to owners, 422 to field, 422 to emptyList(), 400 to emptyList())) {
+                    for (dryRun in listOf(true, false)) {
+                        val what = "${request.verb} $code ${causes.size} causes, dry run $dryRun: $message"
+                        rig.fake.failNext(verb, refusal(code, message, causes))
+                        val failed = assertIs<WriteResult.Failed>(channel.sent(rig, request, dryRun), what)
+                        val expected = KubeFailure.AdmissionDenied(code, message, causes.map { InvalidCause(it.field, it.reason, it.message) })
+                        assertEquals(expected, failed.failure, what)
+                    }
+                }
+            }
+        }
+        // A new Secret's apply: the same refusal, its values scrubbed from the server's words.
+        val password = "hunter2-long"
+        val secret = """{"apiVersion":"v1","kind":"Secret","metadata":{"name":"db","namespace":"team-a"},"stringData":{"p":"$password"}}"""
+        rig.fake.failNext(Verb.PATCH, refusal(409, "admission webhook \"w.example.com\" denied the request: $password is weak", owners))
+        val secretApply = EditRequests.request(ActionVerb.APPLY, GroupKind.SECRET, "team-a", "db", secret)
+        val denied = assertIs<KubeFailure.AdmissionDenied>(assertIs<WriteResult.Failed>(channel.sent(rig, secretApply, dryRun = true)).failure)
+        assertEquals("admission webhook \"w.example.com\" denied the request: ${SecretValues.HIDDEN} is weak", denied.message)
+        assertFalse(password in "$denied ${denied.message} ${denied.causes}")
+
+        // The controls: RBAC's own 403, the server's own conflict and 422 keep their meaning.
+        val rbac = "configmaps \"settings\" is forbidden: User \"ada\" cannot patch resource \"configmaps\" in the namespace \"team-a\""
+        rig.fake.failNext(Verb.PATCH, KubeException.Api(KubeStatus(code = 403, status = "Failure", reason = "Forbidden", message = rbac)))
+        assertEquals(KubeFailure.Server(403, rbac), assertIs<WriteResult.Failed>(channel.sent(rig, writes[1].second)).failure)
+        rig.fake.failNext(Verb.PATCH, FakeWriteErrors.fieldManagerConflict(listOf(LibraryConflict(".data.mode", "argocd-controller"))))
+        assertIs<ConflictReason.FieldManagers>(
+            assertIs<KubeFailure.Conflict>(assertIs<WriteResult.Failed>(channel.sent(rig, applyFresh())).failure).reason,
+        )
+        rig.fake.failNext(Verb.UPDATE, FakeWriteErrors.invalid("ConfigMap", "settings", field))
+        assertIs<KubeFailure.Invalid>(assertIs<WriteResult.Failed>(channel.sent(rig, writes[0].second)).failure)
+        // A 5xx may come after the change was stored, whatever words it carries.
+        rig.fake.failNext(Verb.UPDATE, refusal(500, webhook))
+        assertEquals(WriteResult.Unknown(UnknownReason.SERVER_ERROR), channel.sent(rig, writes[0].second))
+        assertEquals("on", rig.storedMode(), "no refusal changed the object")
+    }
+
+    /**
+     * Three answers of k3s 1.37 that the request's own words told wrongly (M4-8 A5, `LiveManifestTest`), each next to its
+     * control. A webhook that denies with 401 reached the domain as rejected credentials, because kube-kmp reads every 401
+     * as one: it is the webhook's refusal; a real 401 stays the credential's. RBAC's 403 of an apply of a new object names
+     * `create` (the server checks it once the object turns out to be new): the missing permission is `create`, not the
+     * request's `patch`; RBAC's `patch` stays `patch`. A 404 of an apply says the namespace does not exist: the failure
+     * names the namespace, not the object.
+     */
+    @Test
+    fun aWebhooks401ACreateRbacLacksAndAMissingNamespaceAreToldAsTheServerSaidThem() = runTest {
+        val rig = Rig(listOf(lab))
+        val (connection, channel) = rig.channel(lab, words = ::serverWords)
+        fun status(code: Int, message: String, reason: String? = null, details: StatusDetails? = null) =
+            KubeException.Api(KubeStatus(code = code, status = "Failure", reason = reason, message = message, details = details))
+
+        val webhook = "admission webhook \"probe.pock8s-it.example\" denied the request: pock8s-it webhook says no with code401"
+        val made = fresh().replace("fresh", "made")
+        val create = ActionRequest(ActionVerb.CREATE, GroupKind.CONFIG_MAP, "team-a", listOf("made"), body = made)
+        for (dryRun in listOf(true, false)) {
+            for (request in listOf(applyFresh(), create)) {
+                val verb = if (request.verb == ActionVerb.CREATE) Verb.CREATE else Verb.PATCH
+                rig.fake.failNext(verb, KubeException.Unauthenticated(UnauthenticatedReason.REJECTED, webhook, status(401, webhook)))
+                val failed = assertIs<WriteResult.Failed>(channel.sent(rig, request, dryRun))
+                assertEquals(KubeFailure.AdmissionDenied(401, webhook), failed.failure)
+            }
+        }
+        val credential =
+            KubeException.Unauthenticated(UnauthenticatedReason.REJECTED, "Unauthorized", status(401, "Unauthorized", "Unauthorized"))
+        rig.fake.failNext(Verb.PATCH, credential)
+        val rejected = assertIs<WriteResult.Failed>(channel.sent(rig, applyFresh(), dryRun = true)).failure
+        assertFalse(rejected is KubeFailure.AdmissionDenied, "$rejected")
+
+        fun rbac(verb: String) = status(
+            403,
+            "configmaps \"fresh\" is forbidden: User \"system:serviceaccount:team-a:patcher\" cannot $verb resource \"configmaps\" " +
+                "in API group \"\" in the namespace \"team-a\"",
+            "Forbidden",
+        )
+        rig.fake.failNext(Verb.PATCH, rbac("create"))
+        assertIs<WriteResult.Failed>(channel.sent(rig, applyFresh(), dryRun = true))
+        assertEquals("create", connection.subjects.last()?.verb)
+        assertEquals(null, connection.subjects.last()?.name, "RBAC names no object for a create")
+        rig.fake.failNext(Verb.PATCH, rbac("patch"))
+        assertIs<WriteResult.Failed>(channel.sent(rig, applyFresh(), dryRun = true))
+        assertEquals("patch", connection.subjects.last()?.verb)
+        assertEquals("fresh", connection.subjects.last()?.name)
+
+        val missing = status(404, "namespaces \"team-a\" not found", "NotFound", StatusDetails(name = "team-a", kind = "namespaces"))
+        rig.fake.failNext(Verb.PATCH, missing)
+        assertIs<WriteResult.Failed>(channel.sent(rig, applyFresh(), dryRun = true))
+        assertEquals(ObjectRef(GroupKind.NAMESPACE, null, "team-a"), connection.subjects.last()?.ref)
+        val other = status(404, "namespaces \"elsewhere\" not found", "NotFound", StatusDetails(name = "elsewhere", kind = "namespaces"))
+        rig.fake.failNext(Verb.PATCH, other)
+        assertIs<WriteResult.Failed>(channel.sent(rig, applyFresh(), dryRun = true))
+        val own = connection.subjects.last()?.ref
+        assertEquals(ObjectRef(GroupKind.CONFIG_MAP, "team-a", "fresh"), own, "only the request's own namespace")
+        assertEquals(emptyList(), rig.fake.objects(configMaps).map { it.name }, "nothing was stored")
+
+        // RBAC's escalation check, as k3s 1.37 words it: `escalate` on the role, `bind` on the role a binding names.
+        val escalation = "user \"system:serviceaccount:team-a:limited\" (groups=[\"system:serviceaccounts\" \"system:authenticated\"]) " +
+            "is attempting to grant RBAC permissions not currently held:\n{APIGroups:[\"\"], Resources:[\"secrets\"], Verbs:[\"delete\"]}"
+        val role = """{"apiVersion":"$RBAC/v1","kind":"Role","metadata":{"name":"more","namespace":"team-a"},""" +
+            """"rules":[{"apiGroups":[""],"resources":["secrets"],"verbs":["delete"]}]}"""
+        val binding = """{"apiVersion":"$RBAC/v1","kind":"RoleBinding","metadata":{"name":"rb","namespace":"team-a"},""" +
+            """"roleRef":{"apiGroup":"$RBAC","kind":"ClusterRole","name":"admin"},""" +
+            """"subjects":[{"kind":"ServiceAccount","name":"limited","namespace":"team-a"}]}"""
+        val grants = listOf(
+            Triple(EditRequests.request(ActionVerb.APPLY, GroupKind(RBAC, "Role"), "team-a", "more", role), "roles", "more"),
+            Triple(EditRequests.request(ActionVerb.APPLY, GroupKind(RBAC, "RoleBinding"), "team-a", "rb", binding), "rolebindings", "rb"),
+        )
+        for ((request, resource, name) in grants) {
+            rig.fake.failNext(Verb.PATCH, status(403, "$resource.$RBAC \"$name\" is forbidden: $escalation", "Forbidden"))
+            assertIs<WriteResult.Failed>(channel.sent(rig, request, dryRun = true))
+        }
+        val (escalate, bind) = connection.subjects.takeLast(2)
+        assertEquals(listOf("escalate", RBAC, "roles", "more"), listOf(escalate?.verb, escalate?.group, escalate?.resource, escalate?.name))
+        assertEquals(listOf("bind", RBAC, "clusterroles", "admin"), listOf(bind?.verb, bind?.group, bind?.resource, bind?.name))
+        assertEquals("team-a", bind?.namespace)
     }
 
     private fun currentVersion(rig: Rig): String = checkNotNull(rig.fake.objects(secrets).single().resourceVersion)
@@ -1786,6 +1950,8 @@ class KubeWriteChannelsTest {
 
         private val EDIT_VERBS = setOf("get", "list", "create", "update", "patch", "delete")
 
+        private const val RBAC = "rbac.authorization.k8s.io"
+
         /** Two certificates' DER; kube-kmp's PEM parser does not read inside a certificate, so any bytes stand in. */
         val CA_ONE = byteArrayOf(0x30, 0x03, 0x02, 0x01, 0x01)
         val CA_TWO = byteArrayOf(0x30, 0x03, 0x02, 0x01, 0x02)
@@ -1809,7 +1975,37 @@ class KubeWriteChannelsTest {
                 ResourceType(GroupVersionKind(GroupKind.CONFIG_MAP, "v1"), "configmaps", namespaced = true, verbs = EDIT_VERBS),
                 ResourceType(GroupVersionKind(GroupKind.SECRET, "v1"), "secrets", namespaced = true, verbs = EDIT_VERBS),
                 ResourceType(GroupVersionKind(GroupKind.NAMESPACE, "v1"), "namespaces", namespaced = false, verbs = EDIT_VERBS),
+                ResourceType(GroupVersionKind(GroupKind(RBAC, "Role"), "v1"), "roles", namespaced = true, verbs = EDIT_VERBS),
+                ResourceType(GroupVersionKind(GroupKind(RBAC, "RoleBinding"), "v1"), "rolebindings", namespaced = true, verbs = EDIT_VERBS),
             ),
         )
+    }
+
+    /**
+     * A refused apply of a Secret that exists is judged on the server's own answer, before its text is hidden (M4-8 A4b
+     * re-review, the reviewer's probe C5): RBAC's 403 and a blank one are left to the gateway's mapping (here the rig's
+     * [serverWords]), never a refusal by admission; a quota's 403 is the cluster's refusal with its text hidden.
+     */
+    @Test
+    fun aRefusalOfAnExistingSecretIsJudgedBeforeItsTextIsHidden() = runTest {
+        val rig = Rig(listOf(lab))
+        val (_, channel) = rig.channel(lab, words = ::serverWords)
+        val body = """{"apiVersion":"v1","kind":"Secret","metadata":{"name":"db","namespace":"team-a","uid":"uid-db","resourceVersion":"7"},""" +
+            """"data":{"password":"bmV3LXBhc3N3b3Jk"}}"""
+        val apply = EditRequests.request(ActionVerb.APPLY, GroupKind.SECRET, "team-a", "db", body)
+        fun forbidden(message: String) = KubeException.Api(KubeStatus(code = 403, status = "Failure", reason = "Forbidden", message = message))
+        val rbac = "secrets \"db\" is forbidden: User \"ada\" cannot patch resource \"secrets\" in API group \"\" in the namespace \"team-a\""
+        for (dryRun in listOf(true, false)) {
+            for (message in listOf(rbac, "")) {
+                rig.fake.failNext(Verb.PATCH, forbidden(message))
+                val failed = assertIs<WriteResult.Failed>(channel.sent(rig, apply, dryRun))
+                assertIs<KubeFailure.Server>(failed.failure, "[$message] ${failed.failure}")
+            }
+            rig.fake.failNext(Verb.PATCH, forbidden("secrets \"db\" is forbidden: exceeded quota: q, old value hunter2"))
+            assertEquals(
+                KubeFailure.AdmissionDenied(403, SecretValues.HIDDEN_MESSAGE, byWebhookOrPolicy = false),
+                assertIs<WriteResult.Failed>(channel.sent(rig, apply, dryRun)).failure,
+            )
+        }
     }
 }
