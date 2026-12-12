@@ -9,6 +9,7 @@ import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.WritePolicy
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
+import kotlin.time.Duration
 
 /** Not a hash, but injective, which is all the permit binding needs in a test. */
 internal val fakeSha256 = Sha256 { input -> input.copyOf() }
@@ -60,6 +61,12 @@ internal class FakeVerifier : ReauthProofVerifier {
         issued.removeAll { it === proof }
         redeemed += purpose
         return true
+    }
+
+    override fun ageOf(proof: ReauthProof): Duration? = if (issued.any { it === proof }) Duration.ZERO else null
+
+    override fun revokeAll() {
+        issued.clear()
     }
 }
 

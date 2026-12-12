@@ -144,6 +144,7 @@ class LiveClusterTest {
         clientKeys = { _ -> keyManager?.let { Outcome.Success(ClientKeyManager("pock8s-it", it)) } ?: Outcome.Failure(MISSING) },
         channels = KubeWriteChannels.forTests(authority.guard),
         masking = KubeFixtures.editMasking(),
+        reveals = authority.secretReveals,
     )
 
     @AfterTest

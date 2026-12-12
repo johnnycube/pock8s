@@ -43,6 +43,12 @@ interface ClusterSession {
      */
     val manifests: ManifestPort get() = ManifestPort.Unavailable
 
+    /**
+     * The one unmasked read (M4-12): a Secret's value, on a live grant of the app's reveal authority. Features reach it
+     * through `RevealSecretValue` only. A session without it answers that showing values is not available.
+     */
+    val secretValues: SecretValuePort get() = SecretValuePort.Unavailable
+
     /** Changes objects. Takes only tickets of the guard; features reach it through `WriteGate`. */
     val writes: WritePort
 

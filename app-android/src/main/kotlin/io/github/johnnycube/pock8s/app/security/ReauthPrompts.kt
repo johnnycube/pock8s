@@ -1,0 +1,74 @@
+package io.github.johnnycube.pock8s.app.security
+
+import android.content.Context
+import io.github.johnnycube.pock8s.R
+import io.github.johnnycube.pock8s.data.vault.AuthPrompt
+import io.github.johnnycube.pock8s.domain.guard.ReauthPurpose
+import io.github.johnnycube.pock8s.domain.model.ClusterId
+import io.github.johnnycube.pock8s.domain.port.ClusterRepository
+import kotlinx.coroutines.CancellationException
+
+/**
+ * The text of the system's re-authentication prompt for each purpose. The prompt names what the user confirms: a reveal
+ * of a Secret's values names the Secret, its namespace and the cluster (its name with its code when both fit, else the
+ * code; M4-12, M4-8 design 6.3), so a prompt asked for one Secret cannot pass for another.
+ *
+ * The system draws the prompt, not the app's `UntrustedText`, so text from the cluster and the user's own names go
+ * through [plain]: no control, format (bidi, zero-width), separator, private-use, unassigned or combining character (a
+ * mark stacked on the text could hide what it says), and at most [MAX_NAME] characters, cut in the middle so the start
+ * and the end show.
+ *
+ * Looking the cluster up must not keep the prompt from showing: when the repository fails, the prompt names the
+ * cluster's id, and nothing but cancellation leaves [promptFor] (review of R1, L6).
+ */
+internal class ReauthPrompts(private val context: Context, private val clusters: ClusterRepository) {
+    suspend fun promptFor(purpose: ReauthPurpose): AuthPrompt = when (purpose) {
+        is ReauthPurpose.OpenWriteWindow -> AuthPrompt(context.getString(R.string.prompt_write_window_title))
+        is ReauthPurpose.ChangeSecuritySettings -> AuthPrompt(context.getString(R.string.prompt_security_settings_title))
+        is ReauthPurpose.LengthenLockTimeout -> AuthPrompt(context.getString(R.string.prompt_lock_timeout_title))
+        is ReauthPurpose.RevealSecretValues -> AuthPrompt(
+            title = context.getString(R.string.prompt_reveal_title, plain(purpose.ref.name)),
+            subtitle = context.getString(R.string.prompt_reveal_subtitle, plain(purpose.ref.namespace.orEmpty()), clusterNamed(purpose.cluster)),
+        )
+    }
+
+    private suspend fun clusterNamed(id: ClusterId): String {
+        val profile = try {
+            clusters.find(id)?.profile
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            null
+        }
+        profile ?: return plain(id.value)
+        val code = plain(profile.code)
+        val name = plain(profile.name)
+        val both = context.getString(R.string.prompt_reveal_cluster, name, code)
+        val fits = name.isNotEmpty() && name != code && both.codePointCount(0, both.length) <= MAX_NAME
+        return if (fits) both else code
+    }
+
+    companion object {
+        /** Kubernetes names are at most 253 characters; a prompt shows a line or two. */
+        const val MAX_NAME = 63
+
+        /**
+         * [text] without what a system dialog could draw misleadingly, cut to [MAX_NAME] characters: the start and the end
+         * with an ellipsis between them, since names often differ only at their end (`db-credentials-prod`).
+         */
+        fun plain(text: String): String {
+            val kept = text.codePoints().filter(::shown).toArray()
+            if (kept.size <= MAX_NAME) return String(kept, 0, kept.size)
+            val head = (MAX_NAME - 1) / 2
+            val tail = MAX_NAME - 1 - head
+            return String(kept, 0, head) + "\u2026" + String(kept, kept.size - tail, tail)
+        }
+
+        private fun shown(code: Int): Boolean = when (Character.getType(code).toByte()) {
+            Character.CONTROL, Character.FORMAT, Character.LINE_SEPARATOR, Character.PARAGRAPH_SEPARATOR, Character.PRIVATE_USE,
+            Character.SURROGATE, Character.UNASSIGNED, Character.NON_SPACING_MARK, Character.ENCLOSING_MARK,
+            -> false
+            else -> true
+        }
+    }
+}

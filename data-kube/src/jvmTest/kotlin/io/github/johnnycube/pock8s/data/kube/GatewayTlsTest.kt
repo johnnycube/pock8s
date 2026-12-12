@@ -94,6 +94,7 @@ class GatewayTlsTest {
         },
         channels = KubeWriteChannels.forTests(TestWriteAuthority().guard),
         masking = KubeFixtures.editMasking(),
+        reveals = TestWriteAuthority().secretReveals,
     )
 
     @AfterTest
@@ -327,6 +328,7 @@ class GatewayTlsTest {
             context = Dispatchers.Default,
             channels = KubeWriteChannels.forTests(TestWriteAuthority().guard),
             masking = KubeFixtures.editMasking(),
+            reveals = TestWriteAuthority().secretReveals,
         )
         try {
             val server = server()

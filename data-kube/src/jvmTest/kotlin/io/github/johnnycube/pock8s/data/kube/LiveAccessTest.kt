@@ -97,6 +97,7 @@ class LiveAccessTest {
         clientKeys = { _ -> keyManager?.let { Outcome.Success(ClientKeyManager("pock8s-it", it)) } ?: Outcome.Failure(MISSING) },
         channels = KubeWriteChannels.forTests(TestWriteAuthority().guard),
         masking = KubeFixtures.editMasking(),
+        reveals = TestWriteAuthority().secretReveals,
     )
 
     @AfterTest

@@ -81,8 +81,14 @@ class WriteWindow private constructor(
      */
     internal val lockEpoch: Long get() = epoch.value
 
+    /** [lockEpoch] to wait on: a reveal of a Secret's values ends the moment it moves (`RevealGrant.awaitEnd`). */
+    internal val lockEpochs: StateFlow<Long> get() = epoch
+
     /** Whether [proof] is a fresh proof of the platform's prompt for [purpose]; true once per proof. */
     internal suspend fun redeems(proof: ReauthProof, purpose: ReauthPurpose): Boolean = verifier.redeem(proof, purpose)
+
+    /** How long ago [proof]'s prompt passed, for a proof the verifier still holds ([ReauthProofVerifier.ageOf]). */
+    internal fun proofAge(proof: ReauthProof): Duration? = verifier.ageOf(proof)
 
     /**
      * Opens a window on [cluster], unless the app locked or went to the background since [epoch] was read: a proof the
@@ -157,9 +163,13 @@ class WriteWindow private constructor(
         open.update { it - cluster }
     }
 
-    /** Called when the app goes to the background or locks. Cancels every pending permit as well. */
+    /**
+     * Called when the app goes to the background or locks. Cancels every pending permit as well, and every proof the
+     * verifier issued and nobody redeemed yet ([ReauthProofVerifier.revokeAll]): a proof never outlives the trip.
+     */
     fun closeAll() {
         epoch.update { it + 1 }
+        verifier.revokeAll()
         open.value = emptyMap()
     }
 

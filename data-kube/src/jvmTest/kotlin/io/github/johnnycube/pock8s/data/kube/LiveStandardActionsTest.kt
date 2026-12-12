@@ -108,6 +108,7 @@ class LiveStandardActionsTest {
         clientKeys = { _ -> keyManager?.let { Outcome.Success(ClientKeyManager("pock8s-it", it)) } ?: Outcome.Failure(MISSING) },
         channels = KubeWriteChannels.forTests(authority.guard),
         masking = KubeFixtures.editMasking(),
+        reveals = authority.secretReveals,
     )
     private val namespace = System.getenv("POCK8S_IT_NAMESPACE_PREFIX").orEmpty().ifBlank { "pock8s-it-" } + "actions"
 

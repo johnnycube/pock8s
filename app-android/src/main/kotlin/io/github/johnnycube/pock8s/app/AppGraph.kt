@@ -22,6 +22,7 @@ import io.github.johnnycube.pock8s.app.platform.AndroidTextFilePicker
 import io.github.johnnycube.pock8s.app.platform.AssetLicenceTexts
 import io.github.johnnycube.pock8s.app.platform.DocumentReader
 import io.github.johnnycube.pock8s.app.platform.ElapsedRealtimeTimeSource
+import io.github.johnnycube.pock8s.app.security.ReauthPrompts
 import io.github.johnnycube.pock8s.app.platform.FileAppSettingsStore
 import io.github.johnnycube.pock8s.app.platform.Storage
 import io.github.johnnycube.pock8s.app.settings.AndroidActionLogFiles
@@ -58,7 +59,7 @@ import io.github.johnnycube.pock8s.domain.forward.PortForwards
 import io.github.johnnycube.pock8s.domain.guard.ActionGuard
 import io.github.johnnycube.pock8s.domain.guard.ReauthPrompt
 import io.github.johnnycube.pock8s.domain.guard.ReauthProofVerifier
-import io.github.johnnycube.pock8s.domain.guard.ReauthPurpose
+import io.github.johnnycube.pock8s.domain.guard.SecretReveals
 import io.github.johnnycube.pock8s.domain.guard.SecurityAuditLog
 import io.github.johnnycube.pock8s.domain.guard.Sha256
 import io.github.johnnycube.pock8s.domain.guard.WriteWindow
@@ -159,6 +160,8 @@ import io.github.johnnycube.pock8s.domain.usecase.settings.ChangeLockTimeout
 import io.github.johnnycube.pock8s.domain.usecase.settings.ChangeTheme
 import io.github.johnnycube.pock8s.domain.usecase.settings.ObserveAppSettings
 import io.github.johnnycube.pock8s.domain.usecase.settings.ReadLicenceFile
+import io.github.johnnycube.pock8s.domain.usecase.reveal.OpenSecretReveal
+import io.github.johnnycube.pock8s.domain.usecase.reveal.RevealSecretValue
 import io.github.johnnycube.pock8s.domain.usecase.write.CloseWriteWindow
 import io.github.johnnycube.pock8s.domain.usecase.write.ExportActionLog
 import io.github.johnnycube.pock8s.domain.usecase.write.ObserveActionLogSize
@@ -204,6 +207,16 @@ import kotlinx.coroutines.flow.map
 interface AppGraph {
     val actionGuard: ActionGuard
     val writeWindow: WriteWindow
+
+    /**
+     * The one reveal authority (M4-12): built by Metro from its private `@Inject` constructor on [writeWindow]; the
+     * gateway's sessions read a Secret's values only on its grants, which the graph test checks.
+     */
+    val secretReveals: SecretReveals
+
+    /** The reveal's use cases, for its screens (step R2 of M4-12). */
+    val openSecretReveal: OpenSecretReveal
+    val revealSecretValue: RevealSecretValue
     val appLock: AppLock
     val clipboard: SensitiveClipboard
     val credentialVault: KeystoreCredentialVault
@@ -665,13 +678,12 @@ interface AppGraph {
         vaultKey: WrappingKey,
         authenticator: UserAuthenticator,
         timeSource: TimeSource.WithComparableMarks,
-    ): KeystoreReauthVerifier = KeystoreReauthVerifier(vaultKey, authenticator, timeSource, Dispatchers.IO, { purpose ->
-        when (purpose) {
-            is ReauthPurpose.OpenWriteWindow -> AuthPrompt(application.getString(R.string.prompt_write_window_title))
-            is ReauthPurpose.ChangeSecuritySettings -> AuthPrompt(application.getString(R.string.prompt_security_settings_title))
-            is ReauthPurpose.LengthenLockTimeout -> AuthPrompt(application.getString(R.string.prompt_lock_timeout_title))
-        }
-    })
+        clusters: ClusterRepository,
+    ): KeystoreReauthVerifier {
+        // Each purpose's prompt names what it confirms; a reveal names the Secret, its namespace and the cluster (M4-12).
+        val prompts = ReauthPrompts(application, clusters)
+        return KeystoreReauthVerifier(vaultKey, authenticator, timeSource, Dispatchers.IO, prompts::promptFor)
+    }
 
     @Binds
     val KeystoreReauthVerifier.bindReauthProofVerifier: ReauthProofVerifier
@@ -706,6 +718,7 @@ interface AppGraph {
         channels: KubeWriteChannels,
         fingerprints: MaskFingerprints,
         random: SecureRandomBytes,
+        reveals: SecretReveals,
     ): KubeGateway {
         val cache = object : ApiDocumentCache {
             override suspend fun get(cluster: ClusterId, path: String): ApiDocument? =
@@ -723,6 +736,8 @@ interface AppGraph {
             channels = channels,
             // The graph's one fingerprint key: every session's edit port and its write channel's answers mask with it (M4-1).
             masking = EditMasking(fingerprints, random),
+            // The graph's one reveal authority: every session reads a Secret's values only on its grants (M4-12).
+            reveals = reveals,
             clock = clock,
             // Cached permissions age with the time that keeps counting in deep sleep.
             timeSource = timeSource,

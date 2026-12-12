@@ -9,6 +9,11 @@
     <string name="qr_scan_hint">Point the camera at a QR code that holds a kubeconfig</string>
     <string name="prompt_security_settings_title">Confirm security settings change</string>
     <string name="prompt_lock_timeout_title">Confirm a longer app lock time</string>
+    <!-- The reveal of a Secret's values (M4-12): the Secret's name, then its namespace and the cluster's code. -->
+    <string name="prompt_reveal_title">Show values of Secret %1$s</string>
+    <string name="prompt_reveal_subtitle">In %1$s on %2$s, for two minutes</string>
+    <!-- The cluster in the reveal's prompt when its name and code both fit: the name, then the code. -->
+    <string name="prompt_reveal_cluster">%1$s (%2$s)</string>
     <!-- The notification of running port-forwards (PortForwardService) -->
     <string name="forward_channel">Port-forwards</string>
     <string name="forward_channel_description">Shows while a port-forward runs, with Stop. Without it a forward stops when pock8s leaves the screen.</string>

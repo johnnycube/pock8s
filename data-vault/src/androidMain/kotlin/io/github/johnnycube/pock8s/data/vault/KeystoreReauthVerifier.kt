@@ -5,8 +5,8 @@ import io.github.johnnycube.pock8s.domain.guard.ReauthProofVerifier
 import io.github.johnnycube.pock8s.domain.guard.ReauthPurpose
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.Outcome
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import java.security.GeneralSecurityException
 import java.security.ProviderException
@@ -23,22 +23,23 @@ import kotlin.time.TimeSource
  * [authenticate] shows the strong biometric or device credential prompt for one purpose with the vault key's cipher as
  * `CryptoObject` and issues a proof only if the Keystore then performs one encryption with it: a prompt callback alone
  * proves nothing, the hardware-enforced per-use key does. A proof is bound to its purpose, valid for [validity] on the
- * monotonic clock, redeemable once, and dropped on lock ([revokeAll]).
+ * monotonic clock, redeemable once, and dropped on lock and on every trip to the background ([revokeAll], which the
+ * write window calls). The proofs live in one atomic list, so [revokeAll] and [ageOf] answer at once, from any thread.
  */
 class KeystoreReauthVerifier(
     private val vaultKey: WrappingKey,
     private val authenticator: UserAuthenticator,
     private val timeSource: TimeSource.WithComparableMarks,
     private val ioContext: CoroutineContext,
-    private val promptFor: (ReauthPurpose) -> AuthPrompt,
+    /** The prompt's text for a purpose; it may read what the purpose names (a Secret's cluster code), so it suspends. */
+    private val promptFor: suspend (ReauthPurpose) -> AuthPrompt,
     private val validity: Duration = VALIDITY,
 ) : ReauthProofVerifier {
     private class IssuedProof(override val purpose: ReauthPurpose, val issuedAt: ComparableTimeMark) : ReauthProof {
         override fun toString(): String = "ReauthProof(${purpose::class.simpleName})"
     }
 
-    private val mutex = Mutex()
-    private val outstanding = mutableListOf<IssuedProof>()
+    private val outstanding = MutableStateFlow<List<IssuedProof>>(emptyList())
     private val random = SecureRandom()
 
     /** Prompts for [purpose]. Fails with `AuthenticationCancelled`, `VaultKeyInvalidated` or `Unexpected`. */
@@ -64,18 +65,26 @@ class KeystoreReauthVerifier(
             return Outcome.Failure(KubeFailure.Unexpected("the keystore did not accept the authentication"))
         }
         val proof = IssuedProof(purpose, timeSource.markNow())
-        mutex.withLock { outstanding += proof }
+        outstanding.update { it + proof }
         return Outcome.Success(proof)
     }
 
-    override suspend fun redeem(proof: ReauthProof, purpose: ReauthPurpose): Boolean = mutex.withLock {
-        val issued = outstanding.firstOrNull { it === proof } ?: return@withLock false
-        outstanding.remove(issued)
-        issued.purpose == purpose && issued.issuedAt.elapsedNow() <= validity
+    override suspend fun redeem(proof: ReauthProof, purpose: ReauthPurpose): Boolean {
+        while (true) {
+            val before = outstanding.value
+            val issued = before.firstOrNull { it === proof } ?: return false
+            if (outstanding.compareAndSet(before, before.filterNot { it === issued })) {
+                return issued.purpose == purpose && issued.issuedAt.elapsedNow() <= validity
+            }
+        }
     }
 
-    /** On lock: a proof must not outlive the session it was given in. */
-    suspend fun revokeAll(): Unit = mutex.withLock { outstanding.clear() }
+    override fun ageOf(proof: ReauthProof): Duration? = outstanding.value.firstOrNull { it === proof }?.issuedAt?.elapsedNow()
+
+    /** On lock and on every trip to the background: a proof must not outlive the session it was given in. */
+    override fun revokeAll() {
+        outstanding.value = emptyList()
+    }
 
     companion object {
         val VALIDITY: Duration = 30.seconds

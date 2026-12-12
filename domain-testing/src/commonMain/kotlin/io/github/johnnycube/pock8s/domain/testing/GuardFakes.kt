@@ -10,24 +10,40 @@ import io.github.johnnycube.pock8s.domain.guard.Sha256
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.Outcome
+import kotlin.time.ComparableTimeMark
+import kotlin.time.Duration
+import kotlin.time.TimeSource
 
 /**
- * Stands in for the biometric adapter: redeems only proofs it issued, once, for the purpose they were issued for, which
- * is the contract of [ReauthProofVerifier]. Tests get a proof with [issue] after seeing `RequiresReauth`.
+ * Stands in for the biometric adapter: redeems only proofs it issued, once, for the purpose they were issued for, and
+ * not after [revokeAll], which is the contract of [ReauthProofVerifier]. Tests get a proof with [issue] after seeing
+ * `RequiresReauth`; its age counts on [time].
  */
-class FakeReauthProofVerifier : ReauthProofVerifier {
-    private class IssuedProof(override val purpose: ReauthPurpose) : ReauthProof
+class FakeReauthProofVerifier(private val time: TimeSource.WithComparableMarks = TimeSource.Monotonic) : ReauthProofVerifier {
+    private class IssuedProof(override val purpose: ReauthPurpose, val issuedAt: ComparableTimeMark) : ReauthProof
 
-    private val issued = mutableListOf<ReauthProof>()
+    private val issued = mutableListOf<IssuedProof>()
     val redeemed: MutableList<ReauthPurpose> = mutableListOf()
 
-    fun issue(purpose: ReauthPurpose): ReauthProof = IssuedProof(purpose).also { issued += it }
+    /** How often [revokeAll] ran: each lock and trip to the background of a window on this verifier. */
+    var revocations: Int = 0
+        private set
+
+    fun issue(purpose: ReauthPurpose): ReauthProof = IssuedProof(purpose, time.markNow()).also { issued += it }
 
     override suspend fun redeem(proof: ReauthProof, purpose: ReauthPurpose): Boolean {
-        if (issued.none { it === proof } || proof.purpose != purpose) return false
-        issued.remove(proof)
+        val held = issued.firstOrNull { it === proof } ?: return false
+        if (held.purpose != purpose) return false
+        issued.remove(held)
         redeemed += purpose
         return true
+    }
+
+    override fun ageOf(proof: ReauthProof): Duration? = issued.firstOrNull { it === proof }?.issuedAt?.elapsedNow()
+
+    override fun revokeAll() {
+        revocations++
+        issued.clear()
     }
 }
 

@@ -6,6 +6,7 @@ import io.github.johnnycube.kubekmp.transport.JvmClientIdentity
 import io.github.johnnycube.kubekmp.transport.OkHttpEngineFactory
 import io.github.johnnycube.kubekmp.transport.PlainHttpEngineFactory
 import io.github.johnnycube.pock8s.data.kube.writes.KubeWriteChannels
+import io.github.johnnycube.pock8s.domain.guard.SecretReveals
 import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.model.VaultRef
 import io.github.johnnycube.pock8s.domain.model.map
@@ -52,6 +53,8 @@ fun KubeGateway.Companion.create(
     channels: KubeWriteChannels,
     /** The graph's fingerprint key and nonce source for every session's edit port; see [EditMasking]. */
     masking: EditMasking,
+    /** The app's one reveal authority, from its graph: the sessions read a Secret's values only on its grants (M4-12). */
+    reveals: SecretReveals,
     clock: Clock = Clock.System,
     context: CoroutineContext = Dispatchers.Default,
     timeSource: TimeSource.WithComparableMarks = TimeSource.Monotonic,
@@ -66,4 +69,5 @@ fun KubeGateway.Companion.create(
     channels = channels,
     masking = masking,
     timeSource = timeSource,
+    reveals = reveals,
 )

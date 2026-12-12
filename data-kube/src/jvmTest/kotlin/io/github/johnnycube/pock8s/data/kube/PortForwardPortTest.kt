@@ -306,6 +306,7 @@ class PortForwardPortTest {
             clientKeys = { _ -> Outcome.Failure(KubeFailure.NotFound(null)) },
             channels = KubeWriteChannels.forTests(authority.guard),
             masking = KubeFixtures.editMasking(),
+            reveals = authority.secretReveals,
         )
         val session = gateway.sessionFactory.create(lab)
         try {

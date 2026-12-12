@@ -3,7 +3,9 @@ package io.github.johnnycube.pock8s.domain.guard
 import dev.zacsweers.metro.Inject
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.LockTimeout
+import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.Outcome
+import kotlin.time.Duration
 
 /** What the user re-authenticated for. A proof is good for exactly one purpose, so it cannot be replayed elsewhere. */
 sealed interface ReauthPurpose {
@@ -14,6 +16,13 @@ sealed interface ReauthPurpose {
 
     /** A longer app lock timeout leaves the app open longer for whoever holds the phone. */
     data class LengthenLockTimeout(val from: LockTimeout, val to: LockTimeout) : ReauthPurpose
+
+    /**
+     * Shows the values of one Secret for a while (backlog M4-12): [ref] and [uid] name
+     * the object the screen read, so a proof for one Secret opens no reveal of another, nor of a Secret made again under
+     * the same name. The prompt names the Secret, its namespace and the cluster; the uid is no text for people.
+     */
+    data class RevealSecretValues(val cluster: ClusterId, val ref: ObjectRef, val uid: String) : ReauthPurpose
 }
 
 /**
@@ -31,11 +40,26 @@ interface ReauthProof {
  * Implemented by the platform biometric adapter, which is also the only place that issues proofs.
  *
  * Contract for [redeem]: true only for a proof this adapter issued after a successful `BIOMETRIC_STRONG` or
- * device credential prompt, for exactly [purpose], within the last 30 seconds on a monotonic clock, and only
- * the first time. Any other call returns false.
+ * device credential prompt, for exactly [purpose], within the last 30 seconds on a monotonic clock, not revoked since
+ * ([revokeAll]), and only the first time. Any other call returns false.
  */
-fun interface ReauthProofVerifier {
+interface ReauthProofVerifier {
     suspend fun redeem(proof: ReauthProof, purpose: ReauthPurpose): Boolean
+
+    /**
+     * How long ago the prompt behind [proof] passed, on the verifier's monotonic clock that counts deep sleep, for a proof
+     * this verifier issued and has neither redeemed nor revoked; null for any other. A reveal's two minutes count from the
+     * prompt, not from the moment the proof is handed in (M4-12).
+     */
+    fun ageOf(proof: ReauthProof): Duration?
+
+    /**
+     * Drops every proof issued and not yet redeemed. [WriteWindow.closeAll] calls it when the app locks or goes to the
+     * background, so a proof made before the trip opens nothing after it: no write window, no reveal, no settings change.
+     * A prompt still showing when the trip began (the device credential's screen covers the app) issues its proof after
+     * it, so that proof stays good.
+     */
+    fun revokeAll()
 }
 
 /**

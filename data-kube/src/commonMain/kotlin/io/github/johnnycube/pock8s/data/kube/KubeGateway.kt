@@ -5,6 +5,7 @@ import io.github.johnnycube.kubekmp.auth.http.RedirectReceiverFactory
 import io.github.johnnycube.pock8s.data.kube.writes.KubeWriteChannels
 import io.github.johnnycube.pock8s.domain.edit.MaskFingerprints
 import io.github.johnnycube.pock8s.domain.guard.ActionGuard
+import io.github.johnnycube.pock8s.domain.guard.SecretReveals
 import io.github.johnnycube.pock8s.domain.model.RedirectStyle
 import io.github.johnnycube.pock8s.domain.port.ClusterRepository
 import io.github.johnnycube.pock8s.domain.port.ClusterSessionFactory
@@ -54,6 +55,11 @@ class KubeGateway internal constructor(
     appLinks: AppLinkRedirects = AppLinkRedirects(RedirectStyle.APP_LINK_URI, OidcRuntime.LOGIN_TIMEOUT),
     /** Monotonic time for the permission cache of every session. */
     timeSource: TimeSource.WithComparableMarks = TimeSource.Monotonic,
+    /**
+     * The app's one reveal authority, from its graph (M4-12): every session's Secret value port reads only on its grants,
+     * so a grant of any other authority reads nothing. Null, in a test, refuses every grant.
+     */
+    private val reveals: SecretReveals? = null,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + context)
     private val connections = Connections(engines.engines)
@@ -72,7 +78,7 @@ class KubeGateway internal constructor(
     )
 
     val sessionFactory: ClusterSessionFactory = KubeClusterSessionFactory(
-        connections, ports.vault, identities, oidc.credentials, ports.cache, clock, context, channels, masking, timeSource,
+        connections, ports.vault, identities, oidc.credentials, ports.cache, clock, context, channels, masking, timeSource, reveals,
     )
 
     val connectionProbe: ConnectionProbe = KubeConnectionProbe(connections)
@@ -82,6 +88,9 @@ class KubeGateway internal constructor(
 
     /** Whether every session's edit port, and its write channel's answers, mask with [fingerprints]; for the app's graph test. */
     fun masksWith(fingerprints: MaskFingerprints): Boolean = masking.fingerprints === fingerprints
+
+    /** Whether every session's Secret value port reads only on grants of [reveals]; for the app's graph test. */
+    fun revealsOnlyGrantsOf(reveals: SecretReveals): Boolean = this.reveals === reveals
 
     /** Whether every session's write, exec and port-forward ports are [channels]'; for the app's graph test. */
     fun sendsThrough(channels: KubeWriteChannels): Boolean = this.channels === channels

@@ -4,16 +4,23 @@ import android.app.Application
 import android.os.Build
 import androidx.test.core.app.ApplicationProvider
 import dev.zacsweers.metro.createGraphFactory
+import io.github.johnnycube.pock8s.app.platform.ElapsedRealtimeTimeSource
 import io.github.johnnycube.pock8s.domain.edit.MaskFingerprints
 import io.github.johnnycube.pock8s.domain.guard.ActionRequest
+import io.github.johnnycube.pock8s.domain.guard.ReauthPurpose
+import io.github.johnnycube.pock8s.domain.guard.RevealOpening
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.Environment
 import io.github.johnnycube.pock8s.domain.model.GroupKind
+import io.github.johnnycube.pock8s.domain.model.ObjectPath
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.PortForwardOpening
 import io.github.johnnycube.pock8s.domain.model.PortForwardRequests
 import io.github.johnnycube.pock8s.domain.model.PortForwardTarget
+import io.github.johnnycube.pock8s.domain.model.SecretValueRead
 import io.github.johnnycube.pock8s.domain.model.WritePolicy
+import io.github.johnnycube.pock8s.domain.testing.FakeClusterRepository
+import io.github.johnnycube.pock8s.domain.testing.FakeReauthProofVerifier
 import io.github.johnnycube.pock8s.domain.testing.FakeSha256
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.TestWriteAuthority
@@ -26,6 +33,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.minutes
 
 /**
  * The app has one write authority, and the real graph wires it so (review of 9 December 2026): one guard, which reads
@@ -89,5 +97,40 @@ class WriteAuthorityWiringTest {
         } finally {
             session.close()
         }
+    }
+
+    /**
+     * The reveal of a Secret's values (M4-12): the graph has one reveal authority, on its one window, and the gateway's
+     * sessions read values only on its grants. A grant of a second authority reads nothing on a session of the graph's
+     * gateway; it is refused before any request, so nothing reaches a network.
+     */
+    @Test
+    fun `the graph has one reveal authority, on its window, and the gateway reads values only on its grants`(): Unit = runBlocking {
+        val reveals = graph.secretReveals
+        assertSame(reveals, graph.secretReveals, "one reveal authority")
+        assertTrue(reveals.checksWindow(graph.writeWindow), "it ends with the graph's lock epoch and redeems with its verifier")
+        assertTrue(graph.kubeGateway.revealsOnlyGrantsOf(reveals))
+        // Review of R1, L9: the two minutes count on the clock that counts deep sleep, and they are two minutes.
+        assertTrue(reveals.countsOn(ElapsedRealtimeTimeSource), "elapsed realtime, not uptime")
+        assertEquals(2.minutes, reveals.duration)
+        val verifier = FakeReauthProofVerifier()
+        val second = TestWriteAuthority(verifier = verifier, clusters = FakeClusterRepository(listOf(LAB)))
+        assertFalse(graph.kubeGateway.revealsOnlyGrantsOf(second.secretReveals))
+        val proof = verifier.issue(ReauthPurpose.RevealSecretValues(LAB.id, SECRET, "uid-db"))
+        val grant = (second.openSecretReveal(LAB.id, SECRET, "uid-db", proof) as RevealOpening.Opened).grant
+        val session = graph.kubeGateway.sessionFactory.create(LAB)
+        try {
+            val path = ObjectPath(listOf(ObjectPath.Step.Key("data"), ObjectPath.Step.Key("password")))
+            assertEquals(SecretValueRead.Refused, session.secretValues.read(grant, path, second.reveals))
+        } finally {
+            session.close()
+        }
+        // The use cases the screens will take come from the graph.
+        assertTrue(graph.openSecretReveal.toString().isNotEmpty() && graph.revealSecretValue.toString().isNotEmpty())
+    }
+
+    private companion object {
+        val LAB = Fixtures.cluster("lab", "homelab", "LAB", Environment.LAB, WritePolicy.OPEN)
+        val SECRET = ObjectRef(GroupKind.SECRET, "team-a", "db")
     }
 }

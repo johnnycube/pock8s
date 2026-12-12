@@ -200,6 +200,7 @@ class LiveWriteChannelTest {
         clientKeys = { _ -> keyManager?.let { Outcome.Success(ClientKeyManager("pock8s-it", it)) } ?: Outcome.Failure(MISSING) },
         channels = KubeWriteChannels.forTests(authority.guard),
         masking = KubeFixtures.editMasking(),
+        reveals = authority.secretReveals,
     ).also { gateway -> closing += { gateway.close() } }
 
     /** Reads the kubeconfig, pins the cluster's CA as the app does on import, and makes [namespace]. */

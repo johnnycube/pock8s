@@ -6,6 +6,11 @@ import io.github.johnnycube.pock8s.domain.guard.ActionRequest
 import io.github.johnnycube.pock8s.domain.guard.ActionVerb
 import io.github.johnnycube.pock8s.domain.guard.Confirmation
 import io.github.johnnycube.pock8s.domain.guard.PatchType
+import io.github.johnnycube.pock8s.domain.guard.ReauthProof
+import io.github.johnnycube.pock8s.domain.guard.ReauthPurpose
+import io.github.johnnycube.pock8s.domain.guard.RevealGrant
+import io.github.johnnycube.pock8s.domain.guard.RevealOpening
+import io.github.johnnycube.pock8s.domain.guard.SecretReveals
 import io.github.johnnycube.pock8s.domain.guard.WriteTicket
 import io.github.johnnycube.pock8s.domain.guard.WriteWindow
 import io.github.johnnycube.pock8s.domain.model.ClusterId
@@ -18,17 +23,25 @@ import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.ManifestDocument
 import io.github.johnnycube.pock8s.domain.model.ManifestPreparation
 import io.github.johnnycube.pock8s.domain.model.ManifestReading
+import io.github.johnnycube.pock8s.domain.model.ObjectPath
+import io.github.johnnycube.pock8s.domain.model.ObjectRef
+import io.github.johnnycube.pock8s.domain.model.RevealFactory
+import io.github.johnnycube.pock8s.domain.model.RevealedValue
+import io.github.johnnycube.pock8s.domain.model.SecretValueRead
 import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.model.ServerFieldsRemoved
 import io.github.johnnycube.pock8s.domain.port.ClusterRepository
 import io.github.johnnycube.pock8s.domain.port.ClusterSessions
 import io.github.johnnycube.pock8s.domain.port.ManifestPort
+import io.github.johnnycube.pock8s.domain.port.SecretValuePort
 import io.github.johnnycube.pock8s.domain.usecase.manifest.ApplyManifest
 import io.github.johnnycube.pock8s.domain.usecase.manifest.LeaveFieldsToOwners
 import io.github.johnnycube.pock8s.domain.usecase.manifest.ManifestConflict
 import io.github.johnnycube.pock8s.domain.usecase.manifest.ManifestPreview
 import io.github.johnnycube.pock8s.domain.usecase.manifest.PreviewManifest
 import io.github.johnnycube.pock8s.domain.usecase.manifest.RemoveServerFields
+import io.github.johnnycube.pock8s.domain.usecase.reveal.OpenSecretReveal
+import io.github.johnnycube.pock8s.domain.usecase.reveal.RevealSecretValue
 import io.github.johnnycube.pock8s.domain.usecase.write.PlanWrite
 import io.github.johnnycube.pock8s.domain.usecase.write.PreviewWrite
 import io.github.johnnycube.pock8s.domain.usecase.write.WriteGate
@@ -70,4 +83,24 @@ class GatewayManifests : ManifestPort {
     override suspend fun withoutServerFields(text: String): Outcome<ServerFieldsRemoved> =
         Outcome.Success(ServerFieldsRemoved(text, emptyList(), emptyList()))
     override suspend fun definitionApplied(name: String) = Unit
+}
+
+// What a reveal's screen and the read gateway do (M4-12): ask for the prompt's purpose, run the public use cases, read a
+// grant and end it, show a value, and implement the port, which makes a value only with the domain's factory.
+fun purpose(c: ClusterId, r: ObjectRef) = ReauthPurpose.RevealSecretValues(c, r, "uid")
+suspend fun revealUseCases(o: OpenSecretReveal, v: RevealSecretValue, c: ClusterId, r: ObjectRef, p: ReauthProof, path: ObjectPath) =
+    when (val opened = o(c, r, "uid", p)) {
+        is RevealOpening.Opened -> v(opened.grant, path)
+        else -> null
+    }
+fun grant(g: RevealGrant) = "${g.cluster} ${g.ref} ${g.uid} ${g.holds()} ${g.remaining()} ${g.endReason()}".also { g.end() }
+suspend fun ending(g: RevealGrant) = g.awaitEnd()
+fun shown(v: RevealedValue) = listOf(v.text(), v.utf8(), v.bytes(), v.path, v.encoding, v.length)
+fun revealWiring(r: SecretReveals, w: WriteWindow) = r.checksWindow(w) && r.countsOn(kotlin.time.TimeSource.Monotonic) && r.duration.isPositive()
+class GatewaySecretValues(private val reveals: SecretReveals, private val endpoint: io.github.johnnycube.pock8s.domain.model.Endpoint) : SecretValuePort {
+    override suspend fun read(grant: RevealGrant, path: ObjectPath, factory: RevealFactory): SecretValueRead {
+        if (!grant.grantedBy(reveals) || !reveals.owns(factory)) return SecretValueRead.Refused
+        if (!grant.reaches(endpoint) || !grant.holds() || !grant.binds(grant.cluster, grant.ref)) return SecretValueRead.Refused
+        return factory.value(grant, path, "c2VjcmV0", "fingerprint")?.let { SecretValueRead.Shown(it) } ?: SecretValueRead.NotCovered
+    }
 }

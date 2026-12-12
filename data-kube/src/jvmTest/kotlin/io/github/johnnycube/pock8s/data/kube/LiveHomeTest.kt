@@ -121,6 +121,7 @@ class LiveHomeTest {
         clientKeys = { _ -> keyManager?.let { Outcome.Success(ClientKeyManager("pock8s-it", it)) } ?: Outcome.Failure(MISSING) },
         channels = KubeWriteChannels.forTests(TestWriteAuthority().guard),
         masking = KubeFixtures.editMasking(),
+        reveals = TestWriteAuthority().secretReveals,
     )
     private val clusters = FakeClusterRepository()
     private val navigation = FakeNavigationStateStore()

@@ -124,6 +124,61 @@ class WriteGateArchitectureTest {
         assertTrue(Regex("""\bdata\s+class\s+Ready\b""").containsMatchIn(code("data class Ready(val a: Int)")))
     }
 
+    /**
+     * The reveal of a Secret's values (M4-12, M4-8 design 6.3): only the reveal authority makes grants and its one factory,
+     * only the factory makes revealed values, only the reveal's use case takes that factory from the authority and reaches
+     * the session's one unmasked read, and only the opener asks the authority for a grant. `CapabilityFenceTest` keeps every way in closed outside
+     * `domain`; the gateway reads only on grants of the graph's authority, by identity.
+     */
+    @Test
+    fun onlyTheRevealAuthorityMakesGrantsAndOnlyTheRevealReadsValues() {
+        assertEquals(setOf(REVEALS), filesMatching(mints("RevealGrant")))
+        assertEquals(setOf(REVEALS), filesMatching(issues("RevealGrant")))
+        assertEquals(setOf(REVEAL_MODEL), filesMatching(mints("RevealedValue")))
+        assertEquals(setOf(REVEAL_MODEL), filesMatching(Regex("""\bRevealedValue\s*\.\s*(Companion\s*\.\s*)?of\b|\bwith\s*\(\s*RevealedValue\b""")))
+        // The authority makes its one factory; the use case only hands it on (review of R1, L5).
+        assertEquals(setOf(REVEAL_MODEL, REVEALS), filesMatching(REVEAL_FACTORY_MADE))
+        assertEquals(setOf(REVEALS, REVEAL_USE_CASE), filesMatching(Regex("""\bvalueFactory\b""")))
+        assertEquals(setOf(REVEAL_USE_CASE), filesMatching(SECRET_VALUES))
+        assertEquals(setOf("port/SecretValuePort.kt", "port/Sessions.kt"), filesMatching(Regex("""\bSecretValuePort\b""")))
+        // The use case opens sessions (`sessions.open`), which is no grant: OPENS leaves that out.
+        val askers = (filesMatching(Regex("""\bSecretReveals\b""")) - REVEALS).filter { OPENS.containsMatchIn(code(sources.getValue(it))) }
+        assertEquals(setOf("usecase/reveal/OpenSecretReveal.kt"), askers.toSet())
+        assertTrue(OPENS.containsMatchIn(code("reveals.open(cluster, ref, uid, proof)")))
+        assertFalse(OPENS.containsMatchIn(code("sessions.open(grant.cluster)")))
+        // The scans see the shapes they are for.
+        listOf("val f = RevealFactory.create()", "val f = RevealFactory . Companion . create()", "val f = ::RevealFactory", "val f = RevealFactory()")
+            .forEach { assertTrue(REVEAL_FACTORY_MADE.containsMatchIn(code(it)), it) }
+        listOf("fun a(f: RevealFactory) = f", "val c = \"RevealFactory.create()\"").forEach { assertFalse(REVEAL_FACTORY_MADE.containsMatchIn(code(it)), it) }
+        listOf("session.secretValues.read(g, p, f)", "with(session) { secretValues }", "session::secretValues")
+            .forEach { assertTrue(SECRET_VALUES.containsMatchIn(code(it)), it) }
+        assertFalse(SECRET_VALUES.containsMatchIn(code("val secretValues: SecretValuePort get() = SecretValuePort.Unavailable")))
+    }
+
+    /**
+     * Outside `domain`, only the read gateway receives the domain's factory of revealed values and implements the unmasked
+     * read (M4-8 design 6.3), and `domain-testing` stands in for it in tests. A feature names neither.
+     */
+    @Test
+    fun onlyTheGatewayReceivesARevealFactory() {
+        val repository = module.canonicalFile.parentFile
+        val naming = mainSources(repository, except = setOf("domain"))
+            .filter { Regex("""\b(RevealFactory|SecretValuePort)\b""").containsMatchIn(code(it.readText())) }
+            .map { it.relativeTo(repository).invariantSeparatorsPath }
+            .toSet()
+        assertEquals(REVEAL_FACTORY_HOLDERS, naming)
+    }
+
+    /** The reveal's capabilities are no data classes, whose `copy` would make one for another object, and keep their constructors. */
+    @Test
+    fun theRevealCapabilitiesAreNoDataClasses() {
+        val homes = mapOf("RevealGrant" to REVEALS, "SecretReveals" to REVEALS, "RevealedValue" to REVEAL_MODEL, "RevealFactory" to REVEAL_MODEL)
+        for ((type, file) in homes) {
+            assertEquals(emptySet(), filesMatching(Regex("""\bdata\s+class\s+$type\b""")), type)
+            assertTrue(Regex("""\bclass\s+$type\s+private\s+constructor\b""").containsMatchIn(sources.getValue(file)), type)
+        }
+    }
+
     @Test
     fun theEditRequestScanSeesEveryShape() {
         listOf(
@@ -1466,6 +1521,25 @@ class WriteGateArchitectureTest {
         val WINDOW_OPENERS = setOf("guard/Reauthentication.kt")
         val WRITE_PORT_USERS = setOf("usecase/write/WriteGate.kt", "usecase/write/PreviewWrite.kt")
         const val WRITE_PORT_TYPE = "WritePort"
+
+        /** The reveal of a Secret's values (M4-12): the authority and its grant, and the value and its factory. */
+        const val REVEALS = "guard/SecretReveals.kt"
+        const val REVEAL_MODEL = "model/Reveal.kt"
+        const val REVEAL_USE_CASE = "usecase/reveal/RevealSecretValue.kt"
+
+        /** The domain's factory of revealed values made: its constructor, a reference, or its internal `create`. */
+        val REVEAL_FACTORY_MADE = Regex("""\bRevealFactory\s*(\.\s*(Companion\s*\.\s*)?create\b|\()|::\s*RevealFactory\b|\bwith\s*\(\s*RevealFactory\b""")
+
+        /** The session's unmasked read by name; its declaration (`val secretValues`) does not count. */
+        val SECRET_VALUES = Regex("""(?<!val )\bsecretValues\b""")
+
+        /** The files outside `domain` that name the factory of revealed values or the unmasked read: the gateway, its sessions and the fake. */
+        val REVEAL_FACTORY_HOLDERS = setOf(
+            "data-kube/src/commonMain/kotlin/io/github/johnnycube/pock8s/data/kube/SecretValues.kt",
+            "data-kube/src/commonMain/kotlin/io/github/johnnycube/pock8s/data/kube/Sessions.kt",
+            "domain-testing/src/commonMain/kotlin/io/github/johnnycube/pock8s/domain/testing/RevealFakes.kt",
+            "domain-testing/src/commonMain/kotlin/io/github/johnnycube/pock8s/domain/testing/TestWriteAuthority.kt",
+        )
         val WRITE_PORT_TYPE_NAMERS = setOf("port/WritePort.kt", "port/Sessions.kt")
 
         /** A standard change made: a constructor call or reference, or an import that could rename one. */

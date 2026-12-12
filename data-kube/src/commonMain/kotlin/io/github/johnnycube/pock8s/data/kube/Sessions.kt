@@ -8,9 +8,11 @@ import io.github.johnnycube.kubekmp.transport.NoCredentialSource
 import io.github.johnnycube.kubekmp.transport.StaticTokenCredentialSource
 import io.github.johnnycube.pock8s.data.kube.writes.KubeWriteChannel
 import io.github.johnnycube.pock8s.data.kube.writes.KubeWriteChannels
+import io.github.johnnycube.pock8s.domain.guard.SecretReveals
 import io.github.johnnycube.pock8s.domain.model.AuthRef
 import io.github.johnnycube.pock8s.domain.model.ClusterConfig
 import io.github.johnnycube.pock8s.domain.model.ClusterId
+import io.github.johnnycube.pock8s.domain.model.Endpoint
 import io.github.johnnycube.pock8s.domain.model.IdentityId
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.Outcome
@@ -27,6 +29,7 @@ import io.github.johnnycube.pock8s.domain.port.ManifestPort
 import io.github.johnnycube.pock8s.domain.port.PortForwardPort
 import io.github.johnnycube.pock8s.domain.port.ResourcePort
 import io.github.johnnycube.pock8s.domain.port.SchemaPort
+import io.github.johnnycube.pock8s.domain.port.SecretValuePort
 import io.github.johnnycube.pock8s.domain.port.SummaryPort
 import io.github.johnnycube.pock8s.domain.port.ExecPort
 import io.github.johnnycube.pock8s.domain.port.WritePort
@@ -90,13 +93,17 @@ internal class KubeClusterSessionFactory(
     /** The process's fingerprint key and nonce source, which every session's edit port masks with. */
     private val masking: EditMasking,
     private val timeSource: TimeSource.WithComparableMarks = TimeSource.Monotonic,
+    /** The app's one reveal authority: every session's [SecretValuePort] reads values only on its grants (M4-12). */
+    private val reveals: SecretReveals? = null,
 ) : ClusterSessionFactory {
     override suspend fun create(config: ClusterConfig): ManagedClusterSession {
         val failures = CredentialFailures()
         val auth = AuthContext(identity = (config.auth as? AuthRef.Oidc)?.identity, pin = config.endpoint.pin) { failures.last }
         val holder = ClientHolder { open(config, failures) }
         val scope = CoroutineScope(SupervisorJob() + context)
-        return KubeClusterSession(config.id, holder, cache, clock, auth, scope, channels, timeSource, masking = masking)
+        return KubeClusterSession(
+            config.id, holder, cache, clock, auth, scope, channels, timeSource, masking = masking, reveals = reveals, endpoint = config.endpoint,
+        )
     }
 
     private suspend fun open(config: ClusterConfig, failures: CredentialFailures): KubeClient {
@@ -149,6 +156,12 @@ internal class KubeClusterSession(
      * or an apply with the same key.
      */
     masking: EditMasking,
+    /**
+     * The app's one reveal authority and the server this session's client was built for: [secretValues] reads a value only
+     * on a grant of that authority for this cluster and server. Null refuses every grant.
+     */
+    reveals: SecretReveals? = null,
+    endpoint: Endpoint? = null,
 ) : ManagedClusterSession {
     override val discovery: DiscoveryPort = KubeDiscoveryPort(holder, cache, clusterId, auth, scope)
     override val resources: ResourcePort = KubeResourcePort(holder, discovery, clock, auth, scope)
@@ -162,6 +175,7 @@ internal class KubeClusterSession(
     private val editPort = KubeEditPort(holder, discovery, schemas, masking, auth, parsing)
     override val edits: EditPort = editPort
     override val manifests: ManifestPort = KubeManifestPort(discovery, editPort, masking, parsing, timeSource)
+    override val secretValues: SecretValuePort = KubeSecretValuePort(clusterId, holder, discovery, masking.fingerprints, auth, reveals, endpoint)
     private val channel: KubeWriteChannel = channels.forCluster(clusterId, KubeWriteConnection(holder, auth), discovery, masking.fingerprints)
     override val writes: WritePort = channel.writes
     override val exec: ExecPort = channel.exec

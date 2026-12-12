@@ -11,6 +11,7 @@ import org.junit.Test
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
@@ -64,6 +65,19 @@ class KeystoreReauthVerifierTest {
         val issued = proof(openProd)
         verifier.revokeAll()
         assertFalse(verifier.redeem(issued, openProd))
+    }
+
+    @Test
+    fun `a proof says how old it is until it is redeemed or revoked`() = runTest {
+        val proof = proof(openProd)
+        time.advanceBy(12.seconds)
+        assertEquals(12.seconds, verifier.ageOf(proof), "a reveal's two minutes count from the prompt")
+        assertTrue(verifier.redeem(proof, openProd))
+        assertNull(verifier.ageOf(proof))
+        val revoked = proof(openProd)
+        verifier.revokeAll()
+        assertNull(verifier.ageOf(revoked))
+        assertNull(verifier.ageOf(object : ReauthProof { override val purpose: ReauthPurpose = openProd }))
     }
 
     @Test

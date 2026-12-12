@@ -196,7 +196,7 @@ class AppLockTest {
     }
 
     @Test
-    fun `a window opened with a proof before the lock revoked it closes when the lock is done`() = runTest {
+    fun `a proof from before the lock opens no window during the lock's cleanup`() = runTest {
         val prod = ClusterId("prod")
         val proof = verifier.issue(ReauthPurpose.OpenWriteWindow(prod))
         var openedDuringCleanup = false
@@ -208,7 +208,8 @@ class AppLockTest {
             time,
             backgroundScope,
             onLock = {
-                // The proof is redeemed while the cleanup runs, before onLock would revoke it.
+                // The proof is offered while the cleanup runs. The lock's closeAll revoked it already (review of R1, L4),
+                // before onLock revokes the verifier's proofs once more.
                 openedDuringCleanup = authority.openWriteWindow(prod, proof) is OpenWriteWindow.Result.Opened
             },
         )
@@ -218,7 +219,7 @@ class AppLockTest {
         lock.lockNow()
         runCurrent()
 
-        assertTrue(openedDuringCleanup)
+        assertFalse(openedDuringCleanup)
         assertEquals(false, writeWindow.isOpen(prod))
     }
 

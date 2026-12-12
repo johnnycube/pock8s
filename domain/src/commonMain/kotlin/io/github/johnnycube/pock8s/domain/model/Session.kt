@@ -93,6 +93,13 @@ enum class SecurityEventKind {
 
     /** Where a cluster's OIDC login returns changed (loopback or app link); the detail holds before and after. */
     LOGIN_REDIRECT_CHANGED,
+
+    /**
+     * A Secret's values were shown after a fresh verification (M4-12): one line per reveal, written before its
+     * first value is shown. The detail names the Secret (`<namespace>/<name>`): no key, which can say what a value is,
+     * no value and no hash of one.
+     */
+    SECRET_VALUES_SHOWN,
 }
 
 /** One line of the local append-only security log. [detail] never contains secrets. */

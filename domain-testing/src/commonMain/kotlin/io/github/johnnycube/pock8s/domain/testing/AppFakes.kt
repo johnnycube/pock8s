@@ -328,9 +328,13 @@ class FakeSecurityLog : SecurityLog {
     val events: MutableList<SecurityEvent> = mutableListOf()
     var failure: Throwable? = null
 
+    /** Runs while a line is written, after it is kept: a test locks the app there (M4-12). */
+    var duringRecord: (suspend () -> Unit)? = null
+
     override suspend fun record(event: SecurityEvent) {
         failure?.let { throw it }
         events += event
+        duringRecord?.invoke()
     }
 }
 

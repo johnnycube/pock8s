@@ -209,6 +209,7 @@ class LiveEditTest {
         clientKeys = { _ -> Outcome.Failure(KubeFailure.Unexpected("no client key")) },
         channels = KubeWriteChannels.forTests(authority.guard),
         masking = KubeFixtures.editMasking(),
+        reveals = authority.secretReveals,
     ).also { gateway -> closing += { gateway.close() } }
 
     /**

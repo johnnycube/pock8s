@@ -119,11 +119,25 @@ class OpenWriteWindowTest {
         val proof = verifier.issue(ReauthPurpose.OpenWriteWindow(prod))
         // The app goes to the background between the prompt's answer and the open (review M5).
         lateinit var locked: WriteWindow
-        val locking = ReauthProofVerifier { given, purpose -> verifier.redeem(given, purpose).also { locked.closeAll() } }
+        val locking = object : ReauthProofVerifier by verifier {
+            override suspend fun redeem(proof: ReauthProof, purpose: ReauthPurpose): Boolean =
+                verifier.redeem(proof, purpose).also { locked.closeAll() }
+        }
         val authority = TestWriteAuthority(TestTimeSource(), locking)
         locked = authority.window
         assertEquals(OpenWriteWindow.Result.Interrupted, authority.openWriteWindow(prod, proof))
         assertFalse(locked.isOpen(prod))
+    }
+
+    @Test
+    fun aProofMadeBeforeATripToTheBackgroundOpensNoWindowAfterIt() = runTest {
+        // Review of R1, L4: the prompt passed, the app went to the background before the window was asked for, and came
+        // back unlocked. The trip revoked the proof, so it opens nothing; a prompt after the return does.
+        val proof = verifier.issue(ReauthPurpose.OpenWriteWindow(prod))
+        window.closeAll()
+        assertEquals(OpenWriteWindow.Result.ProofRejected, openWriteWindow(prod, proof))
+        assertFalse(window.isOpen(prod))
+        assertIs<OpenWriteWindow.Result.Opened>(openWriteWindow(prod, verifier.issue(ReauthPurpose.OpenWriteWindow(prod))))
     }
 
     @Test
