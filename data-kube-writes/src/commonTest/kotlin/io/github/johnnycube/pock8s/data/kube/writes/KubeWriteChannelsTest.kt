@@ -379,40 +379,50 @@ class KubeWriteChannelsTest {
     }
 
     /**
-     * kube-kmp asks again before every attempt: a ticket that runs out while the client waits (a 429 and its
-     * `Retry-After`, a credential refresh) sends nothing more, and says so as a lapse, not as a failure of the server.
+     * kube-kmp asks the check before every attempt, and since 0.5.0 tries a write again only after an attempt whose
+     * connect failed, so that nothing of it left (`OutgoingWrite.earlierFailures` says so). A ticket that runs out while
+     * the client waits to try again sends nothing more, and says so as a lapse, not as a failure of the server: the fake
+     * fails the first connect ([FakeKubeClient.unreachableNext]), the check sees attempt 2 with that failure and refuses
+     * it, and nothing reaches the server.
      */
     @Test
-    fun aTicketThatRunsOutWhileTheClientWaitsSendsNothingMore() = runTest {
+    fun aTicketThatRunsOutWhileTheClientRetriesAFailedConnectSendsNothingMore() = runTest {
         val time = TestTimeSource()
         val rig = Rig(listOf(lab), time)
         rig.fake.put(pods, pod("web-1"))
         val (_, channel) = rig.channel(lab)
-        rig.fake.throttleNext(Verb.DELETE)
+        rig.fake.unreachableNext(Verb.DELETE)
         rig.client.alter = { write ->
-            // The fake retries at once; the client would wait for the server's Retry-After, past the ticket's 15 seconds.
+            // The fake tries again at once; the client would wait its backoff first, here past the ticket's 15 seconds.
             if (write.attempt == 2) time += 16.seconds
             write
         }
         assertEquals(WriteResult.Lapsed, channel.writes.send(rig.authority.ticket(lab.id, delete)))
         assertEquals(listOf(1, 2), rig.client.asked.map { it.attempt })
-        assertEquals(1, rig.fake.objects(pods).size, "the 429 applied nothing and the retry was not sent")
+        val earlier = assertIs<KubeException.Transport>(rig.client.asked.last().earlierFailures.single())
+        assertEquals(TransportFailure.Unreachable, earlier.failure)
+        assertTrue(rig.writes.isEmpty(), "neither attempt reached the server: ${rig.fake.calls}")
+        assertEquals(1, rig.fake.objects(pods).size)
     }
 
-    /** The app goes to the background while the client waits for the server: the next attempt is refused at the check. */
+    /**
+     * The app goes to the background while the client waits to try a failed connect again: the next attempt is refused
+     * at the check, as a lapse, and nothing reaches the server.
+     */
     @Test
-    fun aTripToTheBackgroundWhileTheClientWaitsSendsNothingMore() = runTest {
+    fun aTripToTheBackgroundWhileTheClientRetriesAFailedConnectSendsNothingMore() = runTest {
         val rig = Rig(listOf(lab))
         rig.fake.put(pods, pod("web-1"))
         val (_, channel) = rig.channel(lab)
-        rig.fake.throttleNext(Verb.DELETE)
+        rig.fake.unreachableNext(Verb.DELETE)
         rig.client.alter = { write ->
             if (write.attempt == 2) rig.authority.window.closeAll()
             write
         }
         assertEquals(WriteResult.Lapsed, channel.writes.send(rig.authority.ticket(lab.id, delete)))
         assertEquals(listOf(1, 2), rig.client.asked.map { it.attempt })
-        assertEquals(1, rig.fake.objects(pods).size, "the 429 applied nothing and the retry was not sent")
+        assertTrue(rig.writes.isEmpty(), "neither attempt reached the server: ${rig.fake.calls}")
+        assertEquals(1, rig.fake.objects(pods).size)
     }
 
     /**
@@ -595,6 +605,67 @@ class KubeWriteChannelsTest {
         val late = taken()
         time += 16.seconds
         assertEquals(TicketCheck.Refusal.LAPSED, refusal(late))
+    }
+
+    /**
+     * Only the first attempt goes out (defence in depth). kube-kmp 0.5.0 tries a write again only after a failed connect,
+     * with that failure in `earlierFailures`; the check refuses that attempt and any later one as RETRY, with or without
+     * the failures named. It is checked after the server, the request and the ticket: another server and a mismatch are
+     * said first, and a ticket that lapsed meanwhile stays a lapse.
+     */
+    @Test
+    fun theCheckRefusesEveryAttemptAfterTheFirst() = runTest {
+        val rig = Rig(listOf(lab))
+        val expected = ExpectedWrite(WriteKind.DELETE, "", "v1", "pods", null, "team-a", "web-1", emptyList())
+        val first = OutgoingWrite(
+            WriteKind.DELETE, "DELETE", "https://lab.example.com:6443", null, ConnectionTrust(TrustKind.SYSTEM_ROOTS), "", "v1",
+            "pods", null, "team-a", "web-1",
+            emptyList(), null, null, 1,
+        )
+        val unreachable = KubeException.Transport(TransportFailure.Unreachable)
+        val connectTimeout = KubeException.Transport(TransportFailure.Timeout(TimeoutPhase.CONNECT))
+        val second = first.altered(attempt = 2, earlierFailures = listOf(unreachable))
+        val third = first.altered(attempt = 3, earlierFailures = listOf(unreachable, connectTimeout))
+        suspend fun taken(): WriteTicket = rig.authority.ticket(lab.id, delete).also { assertEquals(delete, it.takeSend()) }
+        fun refusal(ticket: WriteTicket, attempt: OutgoingWrite): TicketCheck.Refusal? =
+            TicketCheck(ticket, expected).let { check -> if (check.allows(attempt)) null else check.refusal }
+
+        assertEquals(null, refusal(taken(), first))
+        assertEquals(TicketCheck.Refusal.RETRY, refusal(taken(), second))
+        assertEquals(TicketCheck.Refusal.RETRY, refusal(taken(), third))
+        assertEquals(TicketCheck.Refusal.RETRY, refusal(taken(), first.altered(attempt = 2, earlierFailures = emptyList())))
+        assertEquals(TicketCheck.Refusal.MISMATCH, refusal(taken(), second.altered(name = "web-2")))
+        assertEquals(TicketCheck.Refusal.SERVER, refusal(taken(), second.altered(server = "https://prod.example.com:6443")))
+        val locked = taken()
+        rig.authority.window.closeAll()
+        assertEquals(TicketCheck.Refusal.LAPSED, refusal(locked, second), "a lapse wins over the retry")
+    }
+
+    /**
+     * The channel tells a refused second attempt as a write that was not sent because the cluster could not be reached
+     * (the first attempt's connect failed), never as a refused ticket, a lapse or a failure of the server; and nothing
+     * reached the server.
+     */
+    @Test
+    fun aRefusedSecondAttemptIsAWriteNotSentToAnUnreachableCluster() = runTest {
+        val rig = Rig(listOf(lab))
+        rig.fake.put(pods, pod("web-1"))
+        val (_, channel) = rig.channel(lab)
+        rig.client.alter = { it.altered(attempt = 2, earlierFailures = listOf(KubeException.Transport(TransportFailure.Unreachable))) }
+        assertEquals(
+            WriteResult.Failed(KubeFailure.Unreachable(nothingSent = true)),
+            channel.writes.send(rig.authority.ticket(lab.id, delete)),
+        )
+        assertTrue(rig.writes.isEmpty(), "${rig.fake.calls}")
+        rig.client.alter = { it }
+        rig.fake.unreachableNext(Verb.DELETE)
+        assertEquals(
+            WriteResult.Failed(KubeFailure.Unreachable(nothingSent = true)),
+            channel.writes.send(rig.authority.ticket(lab.id, delete)),
+            "the client's own second attempt after a failed connect",
+        )
+        assertTrue(rig.writes.isEmpty(), "${rig.fake.calls}")
+        assertEquals(1, rig.fake.objects(pods).size)
     }
 
     /** A request that is not the rendered one stays a refused ticket, apart from a lapse: a fault, not the user's lock. */
@@ -982,10 +1053,32 @@ class KubeWriteChannelsTest {
         assertEquals(ConflictReason.Unlisted, unknown.reason, "owners that name no field leave nothing to take over")
         rig.fake.failNext(Verb.PATCH, KubeException.Api(KubeStatus(code = 409, status = "Failure", reason = "Conflict", details = unnamed)))
         assertEquals(stale, channel.sent(rig, apply(settings(current))), "the same of a versioned apply is stale")
+        // Fails closed (B1): one cause that names no field, and `force` could take over a field nobody was shown.
         val someNamed = listOf(LibraryConflict(null, "kubectl-edit"), LibraryConflict(".data.mode", "argocd-controller"))
         rig.fake.failNext(Verb.PATCH, FakeWriteErrors.fieldManagerConflict(someNamed))
+        assertEquals(
+            WriteResult.Failed(KubeFailure.Conflict(ConflictReason.Unlisted)),
+            channel.sent(rig, applyFresh()),
+            "a list with an unnamed field offers no force",
+        )
+        rig.fake.failNext(Verb.PATCH, FakeWriteErrors.fieldManagerConflict(someNamed))
+        assertEquals(stale, channel.sent(rig, apply(settings(current))), "the same of a versioned apply is stale")
+        // Fails closed too when a cause is not a field manager's at all: every cause must be one that names its field.
+        val details = requireNotNull(owners.status.details)
+        val other = StatusCause("FieldValueInvalid", "not a field manager's", "data.x")
+        val mixed = owners.status.copy(details = details.copy(causes = details.causes + other))
+        rig.fake.failNext(Verb.PATCH, KubeException.Api(mixed))
+        assertEquals(
+            WriteResult.Failed(KubeFailure.Conflict(ConflictReason.Unlisted)),
+            channel.sent(rig, applyFresh()),
+            "a cause of another kind next to a named field offers no force",
+        )
+        rig.fake.failNext(Verb.PATCH, KubeException.Api(mixed))
+        assertEquals(stale, channel.sent(rig, apply(settings(current))), "the same of a versioned apply is stale")
+        val allNamed = listOf(LibraryConflict(".data.a", "kubectl-edit"), LibraryConflict(".data.mode", "argocd-controller"))
+        rig.fake.failNext(Verb.PATCH, FakeWriteErrors.fieldManagerConflict(allNamed))
         val listed = assertIs<KubeFailure.Conflict>(assertIs<WriteResult.Failed>(channel.sent(rig, applyFresh())).failure)
-        assertEquals(2, assertIs<ConflictReason.FieldManagers>(listed.reason).fields.size, "one named field lists them all")
+        assertEquals(2, assertIs<ConflictReason.FieldManagers>(listed.reason).fields.size, "every field named: they are listed")
         // An empty `resourceVersion` is no version: the server reads the apply as unversioned (A3 re-check).
         rig.fake.failNext(Verb.PATCH, bare)
         assertEquals(
@@ -1277,10 +1370,10 @@ class KubeWriteChannelsTest {
     }
 
     /**
-     * An object made between the channel's read and the attempt that applies (tens of seconds, when the server throttles
-     * or the credential is refreshed) is not stopped by the channel: the answer names the manager that made it, by which
-     * the domain says the apply went over an object that appeared since the preview (design 4.3, guard 3). One made by
-     * another pock8s, or without `managedFields`, is not told apart.
+     * An object made between the channel's read and the attempt that applies (a short time: kube-kmp 0.5.0 sends the
+     * apply once, right after the read, never after a wait of its own) is not stopped by the channel: the answer names
+     * the manager that made it, by which the domain says the apply went over an object that appeared since the preview
+     * (design 4.3, guard 3). One made by another pock8s, or without `managedFields`, is not told apart.
      */
     @Test
     fun anObjectMadeBetweenTheReadAndTheSendIsNamedByItsManagers() = runTest {
@@ -1846,6 +1939,58 @@ class KubeWriteChannelsTest {
     }
 
     /**
+     * A webhook's 401 of an EXISTING Secret (B1): kube-kmp reports it as a rejected credential with the answer as its cause,
+     * and the channel tells it as the webhook's refusal with no more of its words than the fixed prefix, since a webhook
+     * sees the stored Secret and may quote it, at the dry run and at the send of an update and an apply. Only the API
+     * server's exact words for a webhook's refusal count (L1): a 401 whose message has a lead, is a policy's, names no DNS
+     * name, or only starts like a webhook's is not admission's and stays the credential's.
+     */
+    @Test
+    fun aWebhooks401OfAnExistingSecretIsItsRefusalWithItsWordsHidden() = runTest {
+        val rig = Rig(listOf(lab))
+        val (_, channel) = rig.channel(lab, words = ::serverWords)
+        val stored = "hunter2-long"
+        val sent = Base64.encode("new-password".encodeToByteArray())
+        val body = """{"apiVersion":"v1","kind":"Secret","metadata":{"name":"db","namespace":"team-a","uid":"uid-db",""" +
+            """"resourceVersion":"7"},"data":{"password":"$sent"}}"""
+        val apply = EditRequests.request(ActionVerb.APPLY, GroupKind.SECRET, "team-a", "db", body)
+        fun unauthenticated(message: String) = KubeException.Unauthenticated(
+            UnauthenticatedReason.REJECTED,
+            "Unauthorized",
+            KubeException.Api(KubeStatus(code = 401, status = "Failure", reason = "Unauthorized", message = message)),
+        )
+        val prefix = "admission webhook \"probe.example.com\" denied the request:"
+        val silent = "admission webhook \"probe.example.com\" denied the request without explanation"
+        for ((verb, request) in listOf(Verb.UPDATE to update(body, GroupKind.SECRET, "db"), Verb.PATCH to apply)) {
+            for (dryRun in listOf(true, false)) {
+                rig.fake.failNext(verb, unauthenticated("$prefix the old value was $stored"))
+                val failed = assertIs<WriteResult.Failed>(channel.sent(rig, request, dryRun))
+                assertEquals(KubeFailure.AdmissionDenied(401, "$prefix ${SecretValues.HIDDEN_MESSAGE}"), failed.failure, "$verb $dryRun")
+                // The texts themselves: toString hides the server's words, so a check against it would prove nothing.
+                val texts = textsOf(failed.failure) + listOfNotNull(failed.detail)
+                assertTrue(texts.none { stored in it || "old value" in it }, "$verb $dryRun: the server's words got through")
+                rig.fake.failNext(verb, unauthenticated(silent))
+                assertEquals(KubeFailure.AdmissionDenied(401, silent), assertIs<WriteResult.Failed>(channel.sent(rig, request, dryRun)).failure)
+            }
+        }
+        val notAWebhooks = listOf(
+            "secrets \"db\" is forbidden: $prefix no",
+            "ValidatingAdmissionPolicy 'p.example.com' with binding 'b' denied request: no",
+            "admission webhook \"Not A DNS name\" denied the request: no",
+            "admission webhook \"probe.example.com\" denied the requests: no",
+            "$silent, $stored",
+            "Unauthorized",
+        )
+        for (message in notAWebhooks) {
+            rig.fake.failNext(Verb.PATCH, unauthenticated(message))
+            val failure = assertIs<WriteResult.Failed>(channel.sent(rig, apply, dryRun = true)).failure
+            assertFalse(failure is KubeFailure.AdmissionDenied, "$message: $failure")
+            assertTrue(textsOf(failure).none { stored in it }, "$message: the stored value got through")
+        }
+        assertEquals(emptyList(), rig.fake.objects(secrets).map { it.name }, "nothing was stored")
+    }
+
+    /**
      * Three answers of k3s 1.37 that the request's own words told wrongly (M4-8 A5, `LiveManifestTest`), each next to its
      * control. A webhook that denies with 401 reached the domain as rejected credentials, because kube-kmp reads every 401
      * as one: it is the webhook's refusal; a real 401 stays the credential's. RBAC's 403 of an apply of a new object names
@@ -2008,4 +2153,16 @@ class KubeWriteChannelsTest {
             )
         }
     }
+}
+
+/**
+ * Every text of [failure] that may hold the server's words: the message and each cause's field, reason and message of a
+ * refusal, whose toString hides them on purpose. A leak check reads these, never toString.
+ */
+internal fun textsOf(failure: KubeFailure): List<String> = when (failure) {
+    is KubeFailure.AdmissionDenied -> listOf(failure.message) + failure.causes.flatMap { listOfNotNull(it.field, it.reason, it.message) }
+    is KubeFailure.Invalid -> failure.causes.flatMap { listOfNotNull(it.field, it.reason, it.message) }
+    is KubeFailure.Server -> listOfNotNull(failure.message)
+    is KubeFailure.Unexpected -> listOf(failure.message)
+    else -> listOf("$failure")
 }

@@ -74,6 +74,12 @@ internal object KubeFailures {
         error.isForbidden && subject != null -> KubeFailure.Forbidden(subject.query, subject.namespace)
         error.isNotFound -> KubeFailure.NotFound(subject?.ref)
         error.isServerTimeout -> KubeFailure.Timeout
+        // Priority and fairness turns a request away before it runs. A write meets it once: kube-kmp no longer waits and
+        // sends it again (0.5.0). A webhook's 429 never gets here: the write channel tells it as admission's refusal.
+        // The wait is named only when it is a number from 1 to an hour; else the screen says "later" (B1 review).
+        error.isTooManyRequests -> KubeFailure.TooManyRequests(
+            error.retryAfterSeconds?.takeIf { it in 1..KubeFailure.TooManyRequests.MAX_RETRY_AFTER_SECONDS },
+        )
         else -> KubeFailure.Server(error.code, error.status.message)
     }
 
@@ -82,7 +88,10 @@ internal object KubeFailures {
         UnauthenticatedReason.LOGIN_REQUIRED ->
             auth.credentialFailure() ?: auth.identity?.let { KubeFailure.LoginRequired(it) } ?: KubeFailure.Unauthorized
         UnauthenticatedReason.CREDENTIALS_UNAVAILABLE -> auth.credentialFailure() ?: KubeFailure.VaultLocked
-        UnauthenticatedReason.REJECTED -> KubeFailure.Unauthorized
+        // The API server's own 401 of a write, an exec or a port-forward, after which the source renewed the credentials:
+        // kube-kmp did not send the request again with them (0.5.0), so nothing changed and confirming again sends it.
+        // Never true for a read, which sends the renewed credentials itself.
+        UnauthenticatedReason.REJECTED -> if (error.credentialsRenewed) KubeFailure.SignInRenewed else KubeFailure.Unauthorized
     }
 
     private fun transport(failure: TransportFailure, auth: AuthContext): KubeFailure = when (failure) {

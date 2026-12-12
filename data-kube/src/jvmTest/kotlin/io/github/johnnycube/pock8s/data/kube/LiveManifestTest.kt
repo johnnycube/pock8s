@@ -83,6 +83,7 @@ import java.io.File
 import java.net.InetAddress
 import java.security.MessageDigest
 import java.util.Collections
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.io.encoding.Base64
 import kotlin.test.AfterTest
@@ -118,7 +119,7 @@ import kotlin.time.Duration.Companion.minutes
  */
 class LiveManifestTest {
     private val path = System.getenv("POCK8S_IT_KUBECONFIG").orEmpty()
-    private val prefix = System.getenv("POCK8S_IT_NAMESPACE_PREFIX").orEmpty().ifBlank { "pock8s-it-" } + "mf-"
+    private val prefix = "$SUITE-"
     private val webhookHost = System.getenv("POCK8S_IT_WEBHOOK_HOST").orEmpty()
 
     private val admin = KubectlAdmin(path, CONTEXT)
@@ -186,6 +187,7 @@ class LiveManifestTest {
 
         suspend fun start(): Rig {
             val (origin, caPem) = cluster()
+            if (swept.compareAndSet(false, true)) admin.sweep(SUITE)
             namespace(namespace)
             proxy = CapturingProxy(origin, caPem)
             val root = HeldCertificate.Builder().certificateAuthority(0).commonName("pock8s-a5-proxy-ca").ecdsa256().build()
@@ -207,7 +209,10 @@ class LiveManifestTest {
 
         /** A namespace of this rig's, deleted at the end. */
         suspend fun namespace(name: String, labels: Map<String, String> = emptyMap()) {
-            admin.applyAny("""{"apiVersion":"v1","kind":"Namespace","metadata":{"name":"$name","labels":${json(labels)}}}""")
+            admin.applyAny(
+                """{"apiVersion":"v1","kind":"Namespace",""" +
+                    """"metadata":{"name":"$name","labels":${json(labels + (KubectlAdmin.IT_LABEL to SUITE))}}}""",
+            )
             closing += { admin.run("delete", "namespace", name, "--ignore-not-found", "--wait=false") }
         }
 
@@ -231,7 +236,8 @@ class LiveManifestTest {
             if (clusterRole == CLUSTER_ADMIN) {
                 val binding = "$namespace-$name"
                 admin.applyAny(
-                    """{"apiVersion":"$RBAC/v1","kind":"ClusterRoleBinding","metadata":{"name":"$binding"},""" +
+                    """{"apiVersion":"$RBAC/v1","kind":"ClusterRoleBinding",""" +
+                        """"metadata":{"name":"$binding","labels":{${KubectlAdmin.itLabel(SUITE)}}},""" +
                         """"roleRef":{"apiGroup":"$RBAC","kind":"ClusterRole","name":"$clusterRole"},"subjects":$subject}""",
                 )
                 closing += { admin.run("delete", "clusterrolebinding", binding, "--ignore-not-found") }
@@ -320,6 +326,12 @@ class LiveManifestTest {
     ): Rig = Rig(prefix + subject, authority, http1).start()
 
     /** The confirmation the friction of [ready] asks for, made as `ui-kit`'s `DiffConfirmation` makes it, with its receipt. */
+    private fun confirmed(ready: EditPreview.Ready): Confirmation = when (val friction = ready.friction) {
+        is Friction.DiffConfirm -> Confirmation.DiffAccepted(ready.receipt, held = friction.holdToConfirm)
+        is Friction.TypedConfirmation -> Confirmation.Typed(friction.text, ready.receipt)
+        else -> fail("an edit asks for the diff or the name, not $friction")
+    }
+
     private fun confirmed(ready: ManifestPreview.Ready): Confirmation = when (val friction = ready.friction) {
         is Friction.DiffConfirm -> Confirmation.DiffAccepted(ready.receipt, held = friction.holdToConfirm)
         is Friction.TypedConfirmation -> Confirmation.Typed(friction.text, ready.receipt)
@@ -492,6 +504,8 @@ class LiveManifestTest {
             |kind: Namespace
             |metadata:
             |  name: $made
+            |  labels:
+            |    ${KubectlAdmin.IT_LABEL}: $SUITE
             |---
             |${configMap("inside", made, mapOf("a" to "1"))}
         """.trimMargin()
@@ -530,10 +544,10 @@ class LiveManifestTest {
 
     /**
      * Design 11.2 live case 7 and A5's table of real texts, the policies. ValidatingAdmissionPolicies with the reasons
-     * Forbidden (403) and Invalid (422) on ConfigMaps and on a custom resource of a group with hyphens are refusals by
-     * admission control, with the policy and binding named; a policy without a binding refuses nothing; the reason
-     * Unauthorized is refused by the API server when the policy is created, so no policy can answer 401. The controls
-     * pass. A ValidatingAdmissionPolicy applied from a manifest is a cluster-scoped control kind at T3 with its notice.
+     * Forbidden (403) and Invalid (422) on ConfigMaps, and Forbidden on a custom resource of a group with hyphens, are
+     * refusals by admission control, with the policy and binding named; a policy without a binding refuses nothing; the
+     * reason Unauthorized is refused by the API server when the policy is created, so no policy can answer 401. The
+     * controls pass. A ValidatingAdmissionPolicy applied from a manifest is a cluster-scoped control kind at T3 with its notice.
      */
     @Test
     fun admissionPoliciesRefuseAsAdmissionControlOnCoreKindsAndCustomResources() = live {
@@ -783,14 +797,117 @@ class LiveManifestTest {
         val apply = EditRequests.request(ActionVerb.APPLY, GroupKind.SECRET, rig.namespace, "db", applyBody)
         assertEquals("patch", verbOf(rig.sessions.managed(reader.id).writes.send(rig.authority.ticket(reader.id, apply)), "apply"))
 
-        val results = seen.joinToString("\n") { "$it" }
-        val rows = rig.log.entries.joinToString("\n") { "$it" }
-        for (value in listOf(PASSWORD, PASSWORD_B64, "cannot", "is forbidden", "system:serviceaccount")) {
-            assertFalse(value in results, "$value in a result")
+        // The texts themselves, not toString, which hides the server's words (B1 review).
+        val results = seen.flatMap(::textsOf)
+        val rows = rig.log.entries.flatMap(::textsOf)
+        // A failure names what got through by a label, never the stored value itself.
+        val server = listOf("cannot", "is forbidden").map { "'$it'" to it }
+        for ((label, value) in STORED + server + ("'system:serviceaccount'" to "system:serviceaccount")) {
+            assertTrue(results.none { value in it }, "$label in a result")
         }
-        for (value in listOf(PASSWORD, PASSWORD_B64, "cannot", "is forbidden")) assertFalse(value in rows, "$value in the action log")
+        for ((label, value) in STORED + server) assertTrue(rows.none { value in it }, "$label in the action log")
         assertTrue(rig.log.entries.any { it.detail == "FORBIDDEN" }, "${rig.log.entries.map { it.detail }}")
         assertEquals("payments", admin.json(SECRETS.obj("db", rig.namespace)).labels["team"], "nothing changed")
+    }
+
+    /**
+     * B1, a follow-up of A5's live run: a ValidatingAdmissionPolicy on the UPDATE of Secrets whose `messageExpression`
+     * quotes `oldObject.data.password`, the value the cluster stores. Its label `quote` refuses at the dry run, its label
+     * `quote-at-send` only at the send (`request.dryRun`), so both are seen. The edit and the apply of a manifest of the
+     * EXISTING Secret are refused by admission control with the policy's fixed prefix and nothing more: neither the value
+     * nor the policy's words are in a result, a preview or an action log row, whose detail is `ADMISSION_DENIED_403`. The
+     * API server did quote the value in its answer (printed as evidence by its form, never the value), and the Secret
+     * stays as it was.
+     */
+    @Test
+    fun aPolicyThatQuotesTheStoredSecretIsShownByItsPrefixAlone() = live {
+        val rig = rig("quote")
+        val editor = rig.register("mfquote", rig.account("editor", clusterRole = "edit"))
+        admin.create(SECRETS.inNamespace(rig.namespace), parse(secretJson(rig.namespace)))
+        val name = "${rig.namespace}-quote"
+        val words = "pock8s-it old was"
+        val refuses = "!has(object.metadata.labels) || (!('quote' in object.metadata.labels) && " +
+            "((has(request.dryRun) && request.dryRun) || !('quote-at-send' in object.metadata.labels)))"
+        policy(
+            rig.namespace, "quote", "Forbidden", bound = true,
+            body = """{"apiVersion":"admissionregistration.k8s.io/v1","kind":"ValidatingAdmissionPolicy",""" +
+                """"metadata":{"name":"$name","labels":{${KubectlAdmin.itLabel(SUITE)}}},""" +
+                """"spec":{"failurePolicy":"Fail","matchConstraints":{"resourceRules":[{"apiGroups":[""],"apiVersions":["v1"],""" +
+                """"operations":["UPDATE"],"resources":["secrets"]}]},""" +
+                """"validations":[{"expression":${JsonPrimitive(refuses)},""" +
+                """"messageExpression":${JsonPrimitive("'$words ' + string(oldObject.data.password) + ' end'")},""" +
+                """"reason":"Forbidden"}]}}""",
+        )
+        val prefix = "ValidatingAdmissionPolicy '$name' with binding '$name' denied request:"
+        val seen = mutableListOf<Any?>()
+        fun hidden(failure: KubeFailure?, what: String) {
+            seen += failure
+            val denied = assertIs<KubeFailure.AdmissionDenied>(failure, "$what: $failure")
+            // Evidence by length and digest: the message is checked below, and printed it could hold the value.
+            val digest = hex(SHA256(denied.message.encodeToByteArray())).take(16)
+            val length = denied.message.length
+            println("B1 evidence: $what: ${denied.code}, a message of $length chars (sha256 $digest), ${denied.causes.size} causes")
+            assertEquals(403, denied.code, what)
+            assertTrue(denied.byWebhookOrPolicy, what)
+            // Exactly the fixed prefix and the note that the rest is hidden: none of the policy's words, no value.
+            // Compared, never printed: a failure would print the leak (its length and digest are above).
+            assertTrue(denied.message == "$prefix $HIDDEN_MESSAGE", "$what: the message is not exactly the fixed prefix and the note")
+            for (cause in denied.causes) {
+                for (text in listOfNotNull(cause.field, cause.message)) {
+                    assertTrue(PASSWORD !in text && PASSWORD_B64 !in text && words !in text, "$what: a cause holds the server's words")
+                }
+            }
+        }
+        fun labelled(text: String, label: String) = text.replace("team: payments", "team: payments\n    $label: \"yes\"")
+        val ref = ObjectRef(GroupKind.SECRET, rig.namespace, "db")
+
+        // The edit: refused at the dry run once the API server has loaded the policy; then refused at the send.
+        val base = assertIs<EditOpening.Opened>(rig.openEdit(editor.id, ref)).base
+        val atDryRun = assertIs<EditPreparation.Ready>(rig.prepareEdit(editor.id, base, labelled(base.text, "quote"))).edit
+        val refused = eventually("the policy") { rig.previewEdit(editor.id, atDryRun) as? EditPreview.Refused }
+        seen += refused
+        hidden(refused.failure, "edit, dry run")
+        val atSend = assertIs<EditPreparation.Ready>(rig.prepareEdit(editor.id, base, labelled(base.text, "quote-at-send"))).edit
+        val ready = assertIs<EditPreview.Ready>(rig.previewEdit(editor.id, atSend), "the dry run passes")
+        seen += ready
+        val saved = assertIs<WriteProgress.Finished>(rig.applyEdit(editor.id, ready, confirmed(ready)).last()).result
+        seen += saved
+        hidden(assertIs<WriteResult.Failed>(saved, "edit: $saved").failure, "edit")
+
+        // The apply of a manifest: the same, at the dry run and at the send.
+        val manifest = { label: String ->
+            """{"apiVersion":"v1","kind":"Secret","metadata":{"name":"db","labels":{"team":"payments","$label":"yes"}}}"""
+        }
+        val applyPreview = rig.preview(editor, rig.single(editor, manifest("quote")))
+        seen += applyPreview
+        hidden(assertIs<ManifestPreview.Refused>(applyPreview, "$applyPreview").failure, "apply, dry run")
+        val applyReady = rig.ready(editor, rig.single(editor, manifest("quote-at-send")))
+        seen += applyReady
+        val applied = assertIs<ManifestApplying.Ended>(rig.apply(editor, applyReady))
+        seen += applied
+        hidden(assertIs<WriteResult.Failed>(assertIs<WriteProgress.Finished>(applied.progress).result).failure, "apply")
+
+        val quoting = rig.proxy.writes().filter { it.answered == 403 && words in it.answer }
+        val form = when {
+            quoting.any { PASSWORD in it.answer } -> "decoded"
+            quoting.any { PASSWORD_B64 in it.answer } -> "as base64"
+            else -> "not at all"
+        }
+        println("B1 evidence: ${quoting.size} answers of the policy; they quoted the stored value $form")
+        assertEquals(4, quoting.size, "the policy answered the edit's and the apply's dry run and send")
+        assertTrue(quoting.all { PASSWORD in it.answer || PASSWORD_B64 in it.answer }, "the cluster did quote the value")
+        // The texts themselves, not toString, which hides the server's words (B1 review).
+        val results = seen.flatMap(::textsOf)
+        val rows = rig.log.entries.flatMap(::textsOf)
+        // A failure names what got through by a label, never the stored value itself.
+        for ((label, value) in STORED + listOf("the policy's words" to words, "' end'" to " end")) {
+            assertTrue(results.none { value in it }, "$label in a result, a preview or a failure")
+            assertTrue(rows.none { value in it }, "$label in the action log")
+        }
+        val details = rig.log.entries.filter { it.names == listOf("db") }.mapNotNull { it.detail }
+        assertEquals(4, details.count { it.startsWith("ADMISSION_DENIED_403") }, "$details")
+        val stored = admin.json(SECRETS.obj("db", rig.namespace))
+        assertEquals(mapOf("team" to "payments"), stored.labels, "nothing changed")
     }
 
     /**
@@ -1037,13 +1154,21 @@ class LiveManifestTest {
         }
     }
 
-    private suspend fun policy(namespace: String, label: String, reason: String, bound: Boolean, action: String = "Deny") {
+    private suspend fun policy(
+        namespace: String,
+        label: String,
+        reason: String,
+        bound: Boolean,
+        action: String = "Deny",
+        body: String = policyJson("$namespace-$label", label, reason),
+    ) {
         val name = "$namespace-$label"
-        admin.applyAny(policyJson(name, label, reason))
+        admin.applyAny(body)
         closing += { admin.run("delete", "validatingadmissionpolicy", name, "--ignore-not-found") }
         if (!bound) return
         admin.applyAny(
-            """{"apiVersion":"admissionregistration.k8s.io/v1","kind":"ValidatingAdmissionPolicyBinding","metadata":{"name":"$name"},""" +
+            """{"apiVersion":"admissionregistration.k8s.io/v1","kind":"ValidatingAdmissionPolicyBinding",""" +
+                """"metadata":{"name":"$name","labels":{${KubectlAdmin.itLabel(SUITE)}}},""" +
                 """"spec":{"policyName":"$name","validationActions":["$action"],""" +
                 """"matchResources":{"namespaceSelector":{"matchLabels":{"kubernetes.io/metadata.name":"$namespace"}}}}}""",
         )
@@ -1060,6 +1185,12 @@ class LiveManifestTest {
 
     private companion object {
         const val CONTEXT = "k3d-pock8s-test"
+
+        /** The suite's label value and namespace prefix (`pock8s-it-mf`), which everything it makes carries. */
+        val SUITE = KubectlAdmin.suiteOf(System.getenv("POCK8S_IT_NAMESPACE_PREFIX").orEmpty().ifBlank { "pock8s-it-" } + "mf-")
+
+        /** Whether this run swept what an earlier one left ([KubectlAdmin.sweep]), once, before its first rig. */
+        val swept = AtomicBoolean()
         const val POLL_MILLIS = 500L
         const val ATTEMPTS = 60
         const val RBAC = "rbac.authorization.k8s.io"
@@ -1068,7 +1199,14 @@ class LiveManifestTest {
         const val LABEL = "pock8s-it-webhook"
         const val DOWN = "pock8s-it-down"
         const val PASSWORD = "pock8s-it-secret-value-0123456789"
+
+        /** The write channel's note for the rest of a refusal of a Secret that exists (`SecretValues.HIDDEN_MESSAGE`). */
+        const val HIDDEN_MESSAGE = "(message hidden: it may quote the Secret's stored values)"
         val PASSWORD_B64 = Base64.encode(PASSWORD.encodeToByteArray())
+
+        /** The stored value, plain and in base64, as a leak check names them (after [PASSWORD_B64], which it reads). */
+        val STORED = listOf("the stored value" to PASSWORD, "the stored value in base64" to PASSWORD_B64)
+
         val SHA256: (ByteArray) -> ByteArray = { MessageDigest.getInstance("SHA-256").digest(it) }
         val CONFIG_MAPS = ResourceRef(GroupVersionResource("", "v1", "configmaps"), namespaced = true)
         val SECRETS = ResourceRef(GroupVersionResource("", "v1", "secrets"), namespaced = true)
@@ -1114,7 +1252,8 @@ class LiveManifestTest {
                 """"resources":{"limits":{"cpu":"$cpu"}}}]}}"""
 
         fun crdJson(plural: String, kind: String) =
-            """{"apiVersion":"apiextensions.k8s.io/v1","kind":"CustomResourceDefinition","metadata":{"name":"$plural.$GROUP"},""" +
+            """{"apiVersion":"apiextensions.k8s.io/v1","kind":"CustomResourceDefinition",""" +
+                """"metadata":{"name":"$plural.$GROUP","labels":{${KubectlAdmin.itLabel(SUITE)}}},""" +
                 """"spec":{"group":"$GROUP","scope":"Namespaced",""" +
                 """"names":{"plural":"$plural","singular":"${kind.lowercase()}","kind":"$kind"},""" +
                 """"versions":[{"name":"v1","served":true,"storage":true,"schema":{"openAPIV3Schema":{"type":"object",""" +
@@ -1130,7 +1269,8 @@ class LiveManifestTest {
 
         /** A policy that refuses ConfigMaps and Gadgets labelled [label] with [reason]. */
         fun policyJson(name: String, label: String, reason: String) =
-            """{"apiVersion":"admissionregistration.k8s.io/v1","kind":"ValidatingAdmissionPolicy","metadata":{"name":"$name"},""" +
+            """{"apiVersion":"admissionregistration.k8s.io/v1","kind":"ValidatingAdmissionPolicy",""" +
+                """"metadata":{"name":"$name","labels":{${KubectlAdmin.itLabel(SUITE)}}},""" +
                 """"spec":{"failurePolicy":"Fail","matchConstraints":{"resourceRules":[{"apiGroups":["","$GROUP"],"apiVersions":["*"],""" +
                 """"operations":["CREATE","UPDATE"],"resources":["configmaps","gadgets"]}]},""" +
                 """"validations":[{"expression":${JsonPrimitive(unlabelled(label))},""" +
@@ -1155,7 +1295,7 @@ class LiveManifestTest {
                 },
             )
             return """{"apiVersion":"admissionregistration.k8s.io/v1","kind":"ValidatingWebhookConfiguration",""" +
-                """"metadata":{"name":"$name"},""" +
+                """"metadata":{"name":"$name","labels":{${KubectlAdmin.itLabel(SUITE)}}},""" +
                 """"webhooks":[${hooks.joinToString(",")}]}"""
         }
 

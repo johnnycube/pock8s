@@ -138,10 +138,12 @@ class AdmissionTest {
     }
 
     /**
-     * The refusals k3s 1.37.3 sent, word for word (M4-8 A5, recorded by `LiveManifestTest` against `pock8s-test` and by
-     * hand in the probes before it, whose names the last lines keep; Pod Security's list of fields shortened). A webhook's
-     * message has no `is forbidden:` lead and its code is the webhook's own (400 for one without explanation, 401 too); a
-     * policy's has the lead, with reason Forbidden (403) or Invalid (422). Pod
+     * The refusals k3s 1.37.3 sent (M4-8 A5, recorded by `LiveManifestTest` against `pock8s-test` and by hand in the
+     * probes before it, whose names the last lines keep), word for word but where a line says otherwise: Pod Security's
+     * list of fields is shortened, and a policy's 422 on a custom resource was not recorded (only its 403 was), so that
+     * line is the recorded 403's text with the other code. The webhook's were recorded on ConfigMaps. A webhook's message
+     * has no `is forbidden:` lead and its code is the webhook's own (400 for one without explanation, 401 too); a policy's
+     * has the lead, with reason Forbidden (403) or Invalid (422). Pod
      * Security, a quota, a limit range and a terminating namespace are the cluster's refusal; RBAC's words, a service
      * account's, the escalation check's with its groups, and 1.37's constrained impersonation's, a missing permission.
      */
@@ -159,12 +161,18 @@ class AdmissionTest {
             "\"https://172.26.0.1:1/validate?timeout=5s\": dial tcp 172.26.0.1:1: connect: connection refused"
         assertNull(Admission.denial(api(500, unreachable)))
 
-        val policy = "ValidatingAdmissionPolicy 'pock8s-it-mf-policy-forbidden' with binding 'pock8s-it-mf-policy-forbidden' denied " +
-            "request: pock8s-it forbidden says no"
-        for (lead in listOf("configmaps \"c-forbidden\" is forbidden: ", "gadgets.pock8s-it-mf.example \"g1\" is forbidden: ")) {
-            for (code in listOf(403, 422)) {
-                assertEquals(KubeFailure.AdmissionDenied(code, lead + policy), Admission.denial(api(code, lead + policy)))
-            }
+        fun policy(label: String) =
+            "ValidatingAdmissionPolicy 'pock8s-it-mf-policy-$label' with binding 'pock8s-it-mf-policy-$label' denied request: " +
+                "pock8s-it $label says no"
+        val policies = listOf(
+            403 to "configmaps \"c-forbidden\" is forbidden: " + policy("forbidden"),
+            422 to "configmaps \"c-invalid\" is forbidden: " + policy("invalid"),
+            403 to "gadgets.pock8s-it-mf.example \"g1\" is forbidden: " + policy("forbidden"),
+            // Not recorded: the custom resource's text with the code of reason Invalid.
+            422 to "gadgets.pock8s-it-mf.example \"g1\" is forbidden: " + policy("forbidden"),
+        )
+        for ((code, message) in policies) {
+            assertEquals(KubeFailure.AdmissionDenied(code, message), Admission.denial(api(code, message)), message)
         }
 
         val cluster = listOf(

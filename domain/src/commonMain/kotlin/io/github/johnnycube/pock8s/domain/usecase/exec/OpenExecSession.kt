@@ -120,6 +120,12 @@ class OpenExecSession(private val gate: WriteGate) {
         is ExecOpening.Opened -> WriteResult.Accepted()
         is ExecOpening.Failed -> when (val failure = failure) {
             is ExecFailure.Kube -> WriteResult.Failed(failure.failure)
+            // Logged as the server's answer, `SERVER_<code>`: refused, so not applied.
+            is ExecFailure.Refused -> WriteResult.Failed(KubeFailure.Server(failure.code, null))
+            // A gateway's 5xx: the upgrade may have reached the container, so it is not known whether a shell started.
+            is ExecFailure.DidNotOpen -> WriteResult.Unknown(UnknownReason.SERVER_ERROR)
+            // Nothing left the device: logged FAILED with UNREACHABLE.
+            ExecFailure.NotOpened -> WriteResult.Failed(KubeFailure.Unreachable(nothingSent = true))
             ExecFailure.ServerChanged -> WriteResult.ServerChanged
             else -> WriteResult.Failed(KubeFailure.Unexpected(detailOf(failure)), detail = detailOf(failure))
         }

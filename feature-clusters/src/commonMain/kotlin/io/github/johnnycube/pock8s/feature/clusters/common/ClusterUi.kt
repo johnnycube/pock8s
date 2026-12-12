@@ -113,6 +113,7 @@ import io.github.johnnycube.pock8s.feature.clusters.resources.violation_scheme_m
 import io.github.johnnycube.pock8s.ui.environment.EnvironmentSwatch
 import io.github.johnnycube.pock8s.ui.environment.environmentName
 import io.github.johnnycube.pock8s.ui.failure.localNetworkText
+import io.github.johnnycube.pock8s.ui.failure.tooManyRequestsText
 import io.github.johnnycube.pock8s.ui.activity.ActivityBar
 import io.github.johnnycube.pock8s.ui.activity.ButtonProgress
 import io.github.johnnycube.pock8s.ui.activity.keptWhileBusy
@@ -379,6 +380,8 @@ fun failureText(failure: KubeFailure): String = when (failure) {
     KubeFailure.Unauthorized -> stringResource(Res.string.failure_unauthorized)
     KubeFailure.AuthenticationCancelled -> stringResource(Res.string.failure_cancelled)
     is KubeFailure.Server -> stringResource(Res.string.failure_server, failure.code)
+    // The shared words: busy, with the server's wait when it named one (B1 review).
+    is KubeFailure.TooManyRequests -> tooManyRequestsText(failure)
     is KubeFailure.LoginRequired -> stringResource(Res.string.failure_login_required)
     is KubeFailure.LoginFailed -> loginStageText(failure)
     is KubeFailure.ConsentRequired -> stringResource(Res.string.failure_consent_required)

@@ -119,6 +119,14 @@ sealed interface PortForwardFailure {
 
     /** The forward would have gone to another server than the one the user confirmed ([WriteResult.ServerChanged]). */
     data object ServerChanged : PortForwardFailure
+
+    /**
+     * A connection of a running forward was refused by the ticket's check as a second attempt after its connect failed.
+     * kube-kmp 0.5.0 never makes one (it opens each connection once and counts a failed connect as a failed connection
+     * while the forward runs on), so this is defence in depth; kube-kmp ends the whole forward on any refusal. Neutral
+     * words: the forward may have carried traffic before.
+     */
+    data object ConnectionNotOpened : PortForwardFailure
 }
 
 /** Why a forward was stopped. Nothing restarts by itself after any of them. */

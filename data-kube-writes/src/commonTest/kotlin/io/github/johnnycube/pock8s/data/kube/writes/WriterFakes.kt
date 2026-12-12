@@ -131,7 +131,7 @@ internal fun serverWords(error: Throwable): KubeFailure? = (error as? KubeExcept
     KubeFailure.Server(api.code, texts.joinToString(" | "))
 }
 
-/** [this] attempt with one field or more changed; what is not named stays. */
+/** [this] attempt with one field or more changed; what is not named stays, the earlier failures included. */
 internal fun OutgoingWrite.altered(
     kind: WriteKind = this.kind,
     method: String = this.method,
@@ -148,8 +148,10 @@ internal fun OutgoingWrite.altered(
     contentType: String? = this.contentType,
     body: ByteArray? = this.body(),
     attempt: Int = this.attempt,
+    earlierFailures: List<KubeException> = this.earlierFailures,
 ) = OutgoingWrite(
     kind, method, server, tlsServerName, trust, group, version, resource, subresource, namespace, name, query, contentType, body, attempt,
+    earlierFailures,
 )
 
 /**

@@ -17,6 +17,7 @@ import io.github.johnnycube.pock8s.domain.guard.OpenWriteWindow
 import io.github.johnnycube.pock8s.domain.guard.PatchType
 import io.github.johnnycube.pock8s.domain.guard.ReauthPurpose
 import io.github.johnnycube.pock8s.domain.guard.WriteTicket
+import io.github.johnnycube.pock8s.domain.model.ActionOutcome
 import io.github.johnnycube.pock8s.domain.model.ClusterConfig
 import io.github.johnnycube.pock8s.domain.model.DiscoveryState
 import io.github.johnnycube.pock8s.domain.model.Environment
@@ -149,6 +150,31 @@ class WritePortTest {
         assertEquals(listOf(Verb.DELETE), rig.writes)
     }
 
+    /**
+     * kube-kmp 0.5.0 sends a write once. A 429 is the write's failure, sent once and told as the server's throttling, not
+     * as a generic answer; a connect that fails sends nothing, the ticket's check refuses the client's second attempt, and
+     * the write is told as not sent. The action log keeps `TOO_MANY_REQUESTS` and `UNREACHABLE`; nothing was changed.
+     */
+    @Test
+    fun aThrottledWriteIsSentOnceAndAFailedConnectIsNotTriedAgain() = runTest {
+        val rig = Rig(this, lab, prod)
+        rig.client.put(pods, pod("web-1"))
+        rig.client.throttleNext(Verb.DELETE)
+        val throttled = assertIs<WriteProgress.Finished>(rig.gate(lab.id, deletePod, Confirmation.Typed("web-1")).last()).result
+        // A write's 429 is told as one that changed nothing (`write`), unlike a read's.
+        assertEquals(true, assertIs<KubeFailure.TooManyRequests>(assertIs<WriteResult.Failed>(throttled).failure).write)
+        assertEquals(listOf(Verb.DELETE), rig.writes, "sent once")
+        rig.client.unreachableNext(Verb.DELETE)
+        val unreached = assertIs<WriteProgress.Finished>(rig.gate(lab.id, deletePod, Confirmation.Typed("web-1")).last()).result
+        assertEquals(WriteResult.Failed(KubeFailure.Unreachable(nothingSent = true)), unreached)
+        assertEquals(listOf(Verb.DELETE), rig.writes, "the failed connect sent nothing, and nothing was tried again")
+        assertEquals(1, rig.client.objects(pods).size, "nothing was changed")
+        assertEquals(
+            listOf("TOO_MANY_REQUESTS", "UNREACHABLE"),
+            rig.log.entries.filter { it.outcome == ActionOutcome.FAILED }.map { it.detail },
+        )
+    }
+
     @Test
     fun aTicketForAnotherClusterSendsNothing() = runTest {
         val rig = Rig(this, lab, prod)
@@ -208,8 +234,10 @@ class WritePortTest {
             // A cancellation from inside the call while the gate itself runs on. kube-kmp's client reports its own close
             // under the call otherwise: aSessionThatClosesWhileTheWriteIsOutLeavesItsOutcomeUnknown.
             CancellationException("cancelled inside the call") to WriteResult.Unknown(UnknownReason.SESSION_CLOSED),
-            KubeException.Transport(TransportFailure.Timeout(TimeoutPhase.CONNECT)) to WriteResult.Failed(KubeFailure.Timeout),
-            KubeException.Transport(TransportFailure.Unreachable) to WriteResult.Failed(KubeFailure.Unreachable()),
+            // A connect that failed or timed out sent nothing: told as not sent, to confirm again (kube-kmp 0.5.0).
+            KubeException.Transport(TransportFailure.Timeout(TimeoutPhase.CONNECT)) to
+                WriteResult.Failed(KubeFailure.Unreachable(nothingSent = true)),
+            KubeException.Transport(TransportFailure.Unreachable) to WriteResult.Failed(KubeFailure.Unreachable(nothingSent = true)),
         )
         for ((error, expected) in cases) {
             val rig = Rig(this, lab, prod)

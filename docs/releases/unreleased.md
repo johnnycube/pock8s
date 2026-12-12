@@ -3,6 +3,22 @@
   only v*.md.
 -->
 
+## Writes are sent once
+
+- **Security:** a confirmed write, shell or port-forward connection could be sent to the cluster a second time after
+  certain answers: after a 401 with an OIDC sign-in (the client library renewed the sign-in and sent it again), after a
+  429 (it waited and sent it again), and after a 503 that asked for no wait (`Retry-After: 0`). pock8s 0.2.0 and 0.3.0
+  have this. Now each confirmation sends it once. pock8s is built with kube-kmp 0.5.0, which never sends a write again
+  after an answer, and pock8s itself refuses any second attempt before it leaves the phone.
+- What you see: a cluster that could not be reached says **Not sent: the cluster could not be reached. Nothing was
+  changed; confirm again to send.** A cluster that refuses an OIDC sign-in says that nothing was changed or sent twice
+  and that the sign-in is renewed, so you confirm again. A busy API server (429) says that it changed nothing, with
+  the wait it asked for when that is at most an hour; a busy server on a read screen says only that it is busy. A
+  shell the cluster refuses to open as such says that nothing started; one answered with a server error such as 502,
+  503 or 504 says only that the shell did not open, and one that cannot reach the cluster says **Not opened: the cluster could not be
+  reached. Nothing started; open it again.** A port-forward keeps running when one of its connections cannot reach the
+  cluster. A failed action says "Nothing was changed" once, not twice.
+
 ## Open a cluster from another app
 
 - Another app can now ask pock8s to open one of your clusters by the address of its Kubernetes API server. poctos 0.5
@@ -32,6 +48,8 @@
 - **Fields other managers own** are never taken by surprise. A conflict lists each field and its manager, and offers to
   leave them to their owners (they go out of the text, undo brings them back) or to take them over, as its own dry run
   that asks for the object's name.
+- A conflict in which the server names a manager but not its field offers no take-over, since it would take a field
+  you were not shown.
 - **The object changed, or appeared, since your preview**: nothing is sent, and **Preview again** shows the new diff.
 - Every object's status stays in the list (new, changes, no change, applied, conflict, failed, unknown), each with a
   sign and a word. The manifest is never stored: after Android ended pock8s, the screen says so and points at the action log.
@@ -51,8 +69,8 @@
 - A 403 is a missing permission only in RBAC's own words, or without any. Pod Security, a resource quota, a limit
   range, a namespace being deleted or a proxy are shown as "The cluster refused it" with their words, on every write;
   only a webhook or a policy is called admission control.
-- A webhook that refuses with 401 is shown as its refusal, no longer as "The cluster rejected the credentials". With an
-  OIDC sign-in the client library still renews the sign-in on that 401 and may send the write once more.
+- A webhook that refuses with 401 is shown as its refusal, no longer as "The cluster rejected the credentials". The
+  write went out once, also with an OIDC sign-in: a webhook's 401 does not renew the sign-in.
 
 ## Scanning a kubeconfig and picking a file
 

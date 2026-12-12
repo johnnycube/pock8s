@@ -210,9 +210,10 @@ internal object EditAnswers {
      *
      * - An update's 409 (other than `AlreadyExists`) is stale: its version or uid is no longer the object's. Causes that
      *   name field managers change nothing, since an update has no `force` to take them over (review L1).
-     * - An apply's 409 whose causes name a field is a field-manager conflict, which `force` may take over; one that names
-     *   none is stale only when the configuration carried a non-empty `resourceVersion`, else nobody can say what `force`
-     *   would take, and it is [ConflictReason.Unlisted] (review L2, A3 re-check).
+     * - An apply's 409 whose causes are all field managers' and all name a field is a field-manager conflict, which
+     *   `force` may take over. One with a cause of another kind or one that names no field fails closed: `force` would
+     *   take over a field nobody was shown (B1), so it is stale when the configuration carried a non-empty
+     *   `resourceVersion`, else [ConflictReason.Unlisted], and offers no `force` (review L2, A3 re-check).
      * - A 422, and an apply whose configuration does not fit the kind's schema (a 500 "failed to create typed patch
      *   object" from a 1.37 server, kube-kmp's `isApplySchemaError`), are invalid (review L3).
      *
@@ -221,8 +222,11 @@ internal object EditAnswers {
     fun failure(error: KubeException.Api, verb: ActionVerb, versioned: Boolean): KubeFailure? = when {
         !error.isConflict && error.code == CONFLICT -> null
         error.isConflict && verb == ActionVerb.UPDATE -> KubeFailure.Conflict(ConflictReason.Stale)
-        // A list in which no cause names a field says nothing `force` could be shown to take over (A3 re-check).
-        error.isConflict && error.fieldManagerConflicts.any { it.field != null } -> KubeFailure.Conflict(
+        // Only a list in which every cause is a field manager's and names its field says all that `force` would take
+        // over (A3 re-check, B1 review): a cause of another kind, or one without a field, fails closed.
+        error.isConflict && error.fieldManagerConflicts.isNotEmpty() &&
+            error.causes.size == error.fieldManagerConflicts.size && error.fieldManagerConflicts.all { it.field != null } ->
+            KubeFailure.Conflict(
             ConflictReason.FieldManagers(
                 error.fieldManagerConflicts.map {
                     FieldManagerConflict(
@@ -284,13 +288,15 @@ internal object Admission {
     /**
      * The server's own answer inside kube-kmp's [KubeException.Unauthenticated], when that 401 came from a webhook (M4-8
      * A5): a webhook may deny with any code, 401 included (k3s 1.37 passes a webhook's `status.code` 401 through as it is;
-     * a ValidatingAdmissionPolicy cannot, the API server refuses the reason `Unauthorized` in its spec). kube-kmp reads
-     * every 401 as a credential the server rejected, asks the credential source once and gives up with the answer as the
-     * cause, so the gateway's mapping would say "the cluster rejected the credentials". Null for every other 401, which
-     * stays that.
+     * a ValidatingAdmissionPolicy cannot, the API server refuses the reason `Unauthorized` in its spec). kube-kmp reports
+     * every 401 of a write as [KubeException.Unauthenticated] with the server's answer as the cause, sent once (0.5.0); it
+     * asks the credential source to renew only after the API server's own refusal of the credentials, never after a
+     * webhook's, so an OIDC sign-in keeps its token. The gateway's mapping would say "the cluster rejected the
+     * credentials". Null for every other 401, which stays that: only the whole of a webhook's words is taken, exactly as
+     * the API server writes them for a webhook's 401 ([SecretValues.byWebhook401]), with no lead and no policy's.
      */
     fun unauthenticated(error: KubeException.Unauthenticated): KubeException.Api? = (error.cause as? KubeException.Api)?.takeIf {
-        error.reason == UnauthenticatedReason.REJECTED && it.isUnauthorized && SecretValues.byWebhookOrPolicy(it)
+        error.reason == UnauthenticatedReason.REJECTED && it.isUnauthorized && SecretValues.byWebhook401(it)
     }
 
     /** Thrown out of a writer's call when admission refused it, so [KubeWritePort]'s one catch tells it as such. */
@@ -510,6 +516,16 @@ internal class SecretValues private constructor(private val forms: List<String>,
          * cluster's, in neutral words: Pod Security, a quota, a limit range, or a proxy in front of the API server.
          */
         fun byWebhookOrPolicy(error: KubeException.Api): Boolean = error.status.message?.let { ADMISSION.find(it) } != null
+
+        /**
+         * Whether a 401's message is a webhook's refusal, as the API server writes it and nothing else (B1, L1):
+         * `admission webhook "<name>" denied the request: ` and the webhook's words, or `… denied the request without
+         * explanation`, with no `is forbidden:` lead (a webhook's refusal has none) and a name written like a DNS name. A
+         * policy cannot answer 401, and any other 401 is the API server's refusal of the credentials.
+         */
+        fun byWebhook401(error: KubeException.Api): Boolean = error.status.message?.let { WEBHOOK_401.find(it) } != null
+
+        private val WEBHOOK_401 = Regex("^admission webhook \"$DNS_NAME\" denied the request(?:: | without explanation$)")
 
         /**
          * The verb RBAC's own 403 says the user lacks, `User "<name>" cannot <verb> resource …` after the [FORBIDDEN] lead;

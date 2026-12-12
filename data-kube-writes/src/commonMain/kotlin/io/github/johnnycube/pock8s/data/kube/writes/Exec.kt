@@ -173,6 +173,9 @@ internal class KubeExecPort(
                     when (armed?.check?.refusal) {
                         TicketCheck.Refusal.SERVER -> ExecOpening.Failed(ExecFailure.ServerChanged)
                         TicketCheck.Refusal.LAPSED -> ExecOpening.Lapsed
+                        // Defence only: kube-kmp 0.5.0 asks the check for an upgrade with attempt 1 alone and never
+                        // tries an upgrade again, so this cannot occur today. Were it to, nothing of it left.
+                        TicketCheck.Refusal.RETRY -> ExecOpening.Failed(ExecFailure.NotOpened)
                         TicketCheck.Refusal.MISMATCH, null -> ExecOpening.TicketRefused
                     },
                 )
@@ -245,13 +248,27 @@ internal class KubeExecPort(
             }
         }
 
+        /**
+         * The failure of [error]. Only before the shell opened ([session] null): an answer of the server that says no
+         * more is the upgrade's refusal, nothing started ([ExecFailure.Refused]), except a 5xx other than 501 and 505,
+         * after which the upgrade may have been passed on ([ExecFailure.DidNotOpen], unknown); a failed connect sent nothing
+         * ([ExecFailure.NotOpened]). Once the shell opened, a status on its error channel is the session's failure,
+         * never a refusal.
+         */
         private fun failureOf(error: Exception): ExecFailure = when ((error as? KubeException)?.execFailureReason) {
             ExecFailureReason.CONTAINER_NOT_RUNNING -> ExecFailure.ContainerNotRunning
             ExecFailureReason.UNKNOWN_CONTAINER, ExecFailureReason.CONTAINER_NAME_REQUIRED -> ExecFailure.UnknownContainer
             ExecFailureReason.COMMAND_NOT_FOUND -> ExecFailure.NoShell
             ExecFailureReason.PROTOCOL_NOT_SUPPORTED -> ExecFailure.ProtocolNotSupported
             ExecFailureReason.CONNECTION_LOST -> ExecFailure.ConnectionLost
-            ExecFailureReason.FORBIDDEN, ExecFailureReason.POD_NOT_FOUND, null -> ExecFailure.Kube(connection.failure(error, subject))
+            ExecFailureReason.FORBIDDEN, ExecFailureReason.POD_NOT_FOUND -> ExecFailure.Kube(connection.failure(error, subject))
+            null -> when {
+                session != null -> ExecFailure.Kube(connection.failure(error, subject))
+                error is KubeException.Api && !error.isTooManyRequests && !error.isUnauthorized ->
+                    if (error.code in MAYBE_PASSED_ON) ExecFailure.DidNotOpen(error.code) else ExecFailure.Refused(error.code)
+                neverLeft(error) != null -> ExecFailure.NotOpened
+                else -> ExecFailure.Kube(connection.failure(error, subject).ofWrite())
+            }
         }
     }
 
@@ -260,6 +277,13 @@ internal class KubeExecPort(
 
         /** Opening the client; the upgrade itself is bounded by the client's own timeouts. */
         val PREPARE_WAIT = 40.seconds
+
+        /**
+         * Answers to an upgrade after which it is not known whether the container started the shell: a server error
+         * other than 501 and 505, as the write channel takes them ([unknownReason]). A 502, 503 or 504 may come from a
+         * proxy that passed the upgrade on; only 501 and 505 refuse the request as such.
+         */
+        val MAYBE_PASSED_ON = (500..599).toSet() - setOf(501, 505)
 
         /**
          * Pieces of output waiting for the screen. Few: the library buffers what the screen has not read (16 MiB at most,

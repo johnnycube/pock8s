@@ -23,6 +23,9 @@
     <string name="failed_no_shell">No shell in this container: it has no /bin/sh.</string>
     <string name="failed_protocol">The server does not speak the exec protocol this app needs.</string>
     <string name="failed_connection_lost">The connection was lost.</string>
+    <string name="failed_refused">The server refused to open the shell (%1$d), so nothing started. Try again.</string>
+    <string name="failed_did_not_open">The shell did not open (%1$d).</string>
+    <string name="failed_not_opened">Not opened: the cluster could not be reached. Nothing started; open it again.</string>
     <string name="failed_unsupported">This cluster cannot open a shell.</string>
     <string name="failed_rejected">The confirmation no longer matches what this shell needs. Try again.</string>
     <string name="failed_ticket">The confirmation ran out before the shell opened: the app locked, the window closed or it took too long. Try again.</string>

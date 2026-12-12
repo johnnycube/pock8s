@@ -1,14 +1,19 @@
 package io.github.johnnycube.pock8s.data.kube
 
 import io.github.johnnycube.kubekmp.client.Patch
+import io.github.johnnycube.kubekmp.config.Kubeconfig
 import io.github.johnnycube.kubekmp.core.CollectionRef
 import io.github.johnnycube.kubekmp.core.GroupVersionResource
 import io.github.johnnycube.kubekmp.core.KubeObject
 import io.github.johnnycube.kubekmp.core.ObjectRef
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.jsonObject
 import org.junit.Assume.assumeTrue
+import java.io.File
 import java.io.IOException
+import java.net.URI
 import java.util.concurrent.TimeUnit
 
 /**
@@ -91,6 +96,36 @@ internal class KubectlAdmin(private val kubeconfig: String, private val context:
         check(ran.exit == 0) { "kubectl apply failed: ${ran.error}" }
     }
 
+    /**
+     * Removes what an earlier run of the suite labelled [IT_LABEL]=[suite] left on the cluster, as a run killed before its
+     * cleanup does: first the cluster-scoped kinds the live tests make (webhook configurations and admission policies,
+     * which refuse writes; cluster role bindings, which grant cluster-admin; CRDs), then each labelled namespace, after
+     * the finalizers of its ConfigMaps and Secrets (a test's finalizer holds a namespace in Terminating for good). Only
+     * objects with the label are touched, and only on the test's cluster.
+     */
+    suspend fun sweep(suite: String) {
+        val selector = "$IT_LABEL=$suite"
+        val kinds = "validatingwebhookconfigurations,validatingadmissionpolicybindings,validatingadmissionpolicies," +
+            "clusterrolebindings,customresourcedefinitions"
+        val swept = kubectl(listOf("delete", kinds, "-l", selector, "--ignore-not-found", "--wait=false"))
+        check(swept.exit == 0) { "kubectl delete -l $selector failed: ${swept.error}" }
+        val namespaces = kubectl(listOf("get", "namespaces", "-l", selector, "-o", "name"))
+        check(namespaces.exit == 0) { "kubectl get namespaces -l $selector failed: ${namespaces.error}" }
+        for (namespace in namespaces.output.lines().map { it.removePrefix("namespace/").trim() }.filter { it.isNotEmpty() }) {
+            val held = kubectl(listOf("get", "configmaps,secrets", "--namespace", namespace, "-o", "json"))
+            val items = if (held.exit == 0) KubeObject.parse(held.output).raw["items"] as? JsonArray else null
+            for (item in items.orEmpty().map { KubeObject(it.jsonObject) }.filter { it.finalizers.isNotEmpty() }) {
+                kubectl(
+                    listOf("patch", "${item.kind.orEmpty().lowercase()}/${item.name}", "--namespace", namespace, "--type", "merge", "-p") +
+                        """{"metadata":{"finalizers":null}}""",
+                )
+            }
+            kubectl(listOf("delete", "namespace", namespace, "--ignore-not-found", "--wait=false"))
+        }
+        val left = (swept.output.lines() + namespaces.output.lines()).filter { it.isNotBlank() && !it.startsWith("No resources found") }
+        if (left.isNotEmpty()) println("Swept what a run left ($selector): ${left.joinToString()}")
+    }
+
     private fun namespaceOf(target: ObjectRef) = target.namespace?.let { listOf("--namespace", it) }.orEmpty()
 
     /** `configmaps`, `deployments.apps`: the resource kubectl resolves to the server's preferred version. */
@@ -98,7 +133,11 @@ internal class KubectlAdmin(private val kubeconfig: String, private val context:
 
     class Ran(val exit: Int, val error: String, val output: String = "")
 
+    /** Checked once, before the first kubectl call: the context must name a cluster on this computer ([requireLoopback]). */
+    private val onThisComputer: Unit by lazy { requireLoopback(File(kubeconfig).readText(), context) }
+
     private suspend fun kubectl(arguments: List<String>, input: String? = null): Ran = withContext(Dispatchers.IO) {
+        onThisComputer
         try {
             val process = ProcessBuilder(listOf("kubectl", "--kubeconfig", kubeconfig, "--context", context) + arguments).start()
             process.outputStream.use { out -> input?.let { out.write(it.encodeToByteArray()) } }
@@ -112,7 +151,39 @@ internal class KubectlAdmin(private val kubeconfig: String, private val context:
         }
     }
 
-    private companion object {
-        const val TIMEOUT_SECONDS = 60L
+    companion object {
+        private const val TIMEOUT_SECONDS = 60L
+
+        /** The label of everything a live suite makes on the cluster, with the suite's namespace prefix as its value. */
+        const val IT_LABEL = "pock8s-it"
+
+        /** [IT_LABEL] as a JSON member, `"pock8s-it":"<suite>"`, for the tests' JSON objects. */
+        fun itLabel(suite: String): String = "\"$IT_LABEL\":\"$suite\""
+
+        /** The hosts k3d writes for a cluster on this computer: k3d publishes the API on 0.0.0.0 by default. */
+        private val LOOPBACK = setOf("127.0.0.1", "::1", "localhost", "0.0.0.0")
+
+        /**
+         * Fails unless [context] of the kubeconfig [text] names a cluster whose server is on this computer (a loopback
+         * address, or 0.0.0.0 as k3d writes it): the live tests write cluster-wide objects and sweep by label, which must
+         * never reach another cluster, even through a kubeconfig that was edited or swapped. A cluster entry with a
+         * `proxy-url` fails, since kubectl would send through that proxy whatever the server; a missing context, cluster
+         * or server fails too. (An `HTTPS_PROXY` of the environment does not apply: kubectl never proxies a loopback
+         * address.)
+         */
+        fun requireLoopback(text: String, context: String) {
+            val config = Kubeconfig.fromYaml(text)
+            val entry = checkNotNull(config.contexts.singleOrNull { it.name == context }) { "the kubeconfig has no context $context" }
+            val cluster = checkNotNull(config.cluster(entry.cluster)) { "the context $context names no cluster" }
+            check(!cluster.hasProxyUrl) { "the context $context names a cluster reached through a proxy-url" }
+            val server = cluster.server
+            val host = URI(server).host?.removePrefix("[")?.removeSuffix("]")
+            check(host in LOOPBACK) { "the context $context names a server that is not on this computer: $host" }
+        }
+
+        /** The suite's label value for a namespace prefix such as `pock8s-it-mf-`: the prefix without its last hyphen. */
+        fun suiteOf(prefix: String): String = prefix.trimEnd('-').also {
+            require(it.length <= 63 && Regex("[a-z0-9]([-a-z0-9.]*[a-z0-9])?").matches(it)) { "not a label value: $it" }
+        }
     }
 }

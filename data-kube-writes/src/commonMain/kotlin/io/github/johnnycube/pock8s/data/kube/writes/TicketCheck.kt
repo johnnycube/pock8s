@@ -31,10 +31,10 @@ internal class Armed(val writer: KubeWriter, val check: TicketCheck)
 
 /**
  * The write channel's last word on a write (M4-5, design 4.2), asked by kube-kmp right before each attempt of it leaves:
- * after the credentials are resolved, after every wait of the client (a `Retry-After`, a refresh after a 401), before
- * every WebSocket upgrade of an exec or of each connection of a port-forward, and again where the request leaves the
- * engine's queue. It says yes only while the ticket holds and the attempt is exactly the request the channel rendered
- * from the ticket's request ([ExpectedWrite]), field by field:
+ * after the credentials are resolved, before every WebSocket upgrade of an exec or of each connection of a port-forward,
+ * and again where the request leaves the engine's queue. It says yes only for the first attempt, while the ticket holds
+ * and the attempt is exactly the request the channel rendered from the ticket's request ([ExpectedWrite]), field by
+ * field:
  *
  * - the server and the configured TLS server name, as kube-kmp reports them for the client the attempt goes out on, are
  *   the ones the guard read into the ticket when the user confirmed ([WriteTicket.server]): a client the gateway built for
@@ -53,6 +53,14 @@ internal class Armed(val writer: KubeWriter, val check: TicketCheck)
  *   after a stable sort by key, so the command's words keep their order;
  * - content type and body, byte for byte: a patch's text, and for a create, a run now or a delete the JSON the channel
  *   rendered (the confirmed object, the Job, the delete's uid precondition and propagation).
+ *
+ * Only attempt 1 ([Refusal.RETRY]): since 0.5.0 kube-kmp sends a write once and tries it again only after an attempt
+ * whose connect failed, so that nothing of it left (`OutgoingWrite.earlierFailures` names those failures), never after an
+ * answer of the server. The check refuses that second attempt as well, as defence in depth: one confirmation is at most
+ * one request that can reach the cluster, whatever the library's rule, and the user confirms again ("Not sent: the
+ * cluster could not be reached"). An exec's upgrade and a forward's connection are never tried again by 0.5.0 (the check
+ * is asked with attempt 1 only; a forward's connection whose connect fails counts as a failed connection while the
+ * forward runs on), so for them [Refusal.RETRY] cannot occur today and is kept only as defence.
  *
  * The ticket holds while [WriteTicket.stillAllowed]: the ticket was taken, has not run out, and neither the lock nor the
  * window changed. A port-forward's connections, which the user confirmed once and which outlive the ticket's seconds and
@@ -78,6 +86,13 @@ internal class TicketCheck(private val ticket: WriteTicket, private val expected
 
         /** The ticket no longer holds: run out, the app locked or went to the background, the window closed. */
         LAPSED,
+
+        /**
+         * A second or later attempt (`OutgoingWrite.attempt` above 1): kube-kmp makes one only after the attempts before
+         * it failed to connect, so nothing of them left, and the check refuses it all the same. Checked after [SERVER],
+         * [MISMATCH] and [LAPSED], which say more: a lapsed ticket stays a lapse.
+         */
+        RETRY,
     }
 
     private val noted = MutableStateFlow<Refusal?>(null)
@@ -99,6 +114,7 @@ internal class TicketCheck(private val ticket: WriteTicket, private val expected
         trust == null || !trust.admits(write.trust) -> Refusal.SERVER
         !expected.matches(write) -> Refusal.MISMATCH
         !holds() -> Refusal.LAPSED
+        write.attempt > 1 -> Refusal.RETRY
         else -> null
     }
 

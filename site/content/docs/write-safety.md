@@ -86,8 +86,7 @@ it: a bundle whose blocks the two read differently, such as `X509 CERTIFICATE`, 
 next to the plain `CERTIFICATE` ones, refuses every write this way. Reads still work.
 
 pock8s also checks, right before a write goes out, that your confirmation still holds. If pock8s locked or went to
-the background, the write window closed, or the confirmation ran out while pock8s prepared the write or the cluster
-asked it to wait, nothing is sent: pock8s says **Not sent: the app locked or went to the background, the write window
+the background, the write window closed, or the confirmation ran out while pock8s prepared the write, nothing is sent: pock8s says **Not sent: the app locked or went to the background, the write window
 closed, or the confirmation ran out before it went out. Nothing was sent.**, and the log records it as **refused**
 with `LAPSED`. A shell or a port-forward that does not start for that reason says that the confirmation ran out before
 it opened, and the log records `LAPSED` too. Confirm again to send it.
@@ -105,7 +104,19 @@ or create could do the same thing twice. The log records it as **unknown** with 
 back within three minutes.
 
 A write that never left the phone is a plain failure: no connection, a connect timeout, or a cluster session that
-closed before the request was sent.
+closed before the request was sent. When the cluster could not be reached, pock8s says **Not sent: the cluster could
+not be reached. Nothing was changed; confirm again to send.**
+
+Each confirmation sends a write, a shell or a port-forward connection once, never twice. If the first try could not
+connect, nothing left the phone, and pock8s does not try again on its own: you confirm again. When the cluster answers
+that it is busy (429), nothing was changed: pock8s says so, with the wait the cluster asked for when it gave one, and
+you try again later. When the cluster refuses an OIDC sign-in, pock8s renews the sign-in but does not send the write
+again: it says **The cluster refused the sign-in, so nothing was changed and nothing was sent twice. The sign-in is
+renewed now: confirm again to send.** A shell that the cluster refuses to open as such (for example with 501) says
+that nothing started. One answered with a server error such as 502, 503 or 504 says only **The shell did not open**,
+since a proxy may have passed it on, and the log records it as **unknown**. A shell that cannot reach the cluster
+says **Not opened: the cluster could not be reached. Nothing started; open it again.** A port-forward keeps running
+when one of its connections cannot reach the cluster.
 
 Entries are never changed. pock8s keeps the newest 5,000 entries and drops older ones; none of the newest 5,000 can
 be deleted.

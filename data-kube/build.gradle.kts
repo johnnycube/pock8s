@@ -55,7 +55,18 @@ kotlin {
 }
 
 tasks.withType<Test>().configureEach {
-    // Live tests against a throwaway cluster run only when this names its kubeconfig (see LiveClusterTest).
-    environment("POCK8S_IT_KUBECONFIG", System.getenv("POCK8S_IT_KUBECONFIG") ?: "")
-    environment("POCK8S_IT_NAMESPACE_PREFIX", System.getenv("POCK8S_IT_NAMESPACE_PREFIX") ?: "")
+    // Live tests against a throwaway cluster run only when POCK8S_IT_KUBECONFIG names its kubeconfig (see LiveClusterTest);
+    // POCK8S_IT_WEBHOOK_HOST is the address the cluster reaches this computer on (LiveManifestTest's webhook). The live
+    // environment is the task's input, so a run with it never counts as the same as one without. A cluster's state is
+    // not an input Gradle can see, so a live run is never up to date and never taken from the build cache either.
+    val live = listOf("POCK8S_IT_KUBECONFIG", "POCK8S_IT_NAMESPACE_PREFIX", "POCK8S_IT_WEBHOOK_HOST")
+        .associateWith { System.getenv(it) ?: "" }
+    for ((name, value) in live) {
+        environment(name, value)
+        inputs.property(name, value)
+    }
+    if (live.getValue("POCK8S_IT_KUBECONFIG").isNotBlank()) {
+        outputs.upToDateWhen { false }
+        outputs.cacheIf { false }
+    }
 }

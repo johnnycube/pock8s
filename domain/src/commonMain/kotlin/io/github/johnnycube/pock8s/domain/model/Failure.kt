@@ -12,8 +12,35 @@ import io.github.johnnycube.pock8s.domain.rbac.AccessSubject
  * Members carry no response bodies, headers or tokens, so a failure can be shown and logged safely.
  */
 sealed interface KubeFailure {
-    /** The server rejected the credentials after the one permitted refresh and retry. */
+    /**
+     * The server rejected the credentials: a read after the one permitted refresh and retry; a write, an exec or a
+     * port-forward, which are never sent twice, at once, when the credential source had nothing newer to offer.
+     */
     data object Unauthorized : KubeFailure
+
+    /**
+     * The API server refused the credentials of a write, an exec or a port-forward with its own 401, and the credential
+     * source renewed them (kube-kmp's `credentialsRenewed`, an OIDC sign-in for one). The request was sent once and not
+     * again with the new credentials: nothing was changed, and confirming again sends it with them. Never for a read,
+     * which sends the renewed credentials itself.
+     */
+    data object SignInRenewed : KubeFailure
+
+    /**
+     * The API server, or a proxy in front of it, turned the request away with 429 Too Many Requests: priority and
+     * fairness rejects before the request runs, so the API server changed nothing. [retryAfterSeconds] is the server's
+     * `Retry-After` from 1 to [MAX_RETRY_AFTER_SECONDS], when it sent one; null for none, for one that could not be read
+     * and for a longer one, which says no more than "later". [write] is true for a write, an exec or a port-forward,
+     * which is never sent again by itself after it (kube-kmp 0.5.0) and is told so ("changed nothing"); a read was tried
+     * again by the client and failed every time, and changes nothing anyway. Admission that refuses with 429 is
+     * [AdmissionDenied], not this.
+     */
+    data class TooManyRequests(val retryAfterSeconds: Long? = null, val write: Boolean = false) : KubeFailure {
+        companion object {
+            /** The longest wait a screen names: an hour. A longer `Retry-After` is told as "try again later". */
+            const val MAX_RETRY_AFTER_SECONDS: Long = 3600
+        }
+    }
 
     /** The identity's session ended, for example `invalid_grant`. One re-login prompt, never a retry loop. */
     data class LoginRequired(val identity: IdentityId) : KubeFailure
@@ -42,8 +69,13 @@ sealed interface KubeFailure {
 
     data class NotFound(val ref: ObjectRef?) : KubeFailure
 
-    /** No connection: no network, DNS, refused, reset. Normal on mobile and shown calmly with last known data. */
-    data class Unreachable(val detail: String? = null) : KubeFailure
+    /**
+     * No connection: no network, DNS, refused, reset. Normal on mobile and shown calmly with last known data.
+     * [nothingSent] for a write, an exec or a port-forward whose connect failed, so that nothing of it left the device
+     * (kube-kmp 0.5.0 reports only that as unreachable for them; a connection lost after the request may have left is an
+     * unknown outcome instead): nothing was changed, and confirming again sends it.
+     */
+    data class Unreachable(val detail: String? = null, val nothingSent: Boolean = false) : KubeFailure
 
     data object Timeout : KubeFailure
 

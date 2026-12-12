@@ -169,8 +169,8 @@ the fields from them. pock8s shows each field, its manager and how it wrote it, 
   from whom, and the apply asks for the object's name, whatever the kind.
 - **Back to editing**.
 
-A conflict whose fields the server does not name is not taken over: "Someone else's change conflicts", and
-**Preview again**.
+A conflict whose fields the server does not name, even one of them, is not taken over: "Someone else's change
+conflicts", and **Preview again**. Taking over would take a field you were never shown.
 
 {{< screenshot src="feature-detail/apply-conflict/compact-dark.png" alt="A field-manager conflict on a phone: spec.replicas owned by the horizontal pod autoscaler and a label owned by Argo CD, with Leave those fields to their owners, Take them over and Back to editing" caption="Fields other managers own" >}}
 
@@ -179,9 +179,7 @@ A conflict whose fields the server does not name is not taken over: "Someone els
 The refusal stands above the editor with the server's reasons at their lines; tap one to open its line. pock8s says
 whether the dry run or the apply was refused. When an admission webhook or a policy refuses, the refusal names it with
 its own words, whatever status it answered with: a webhook's 403 is not a missing permission, and its 409 is not a
-conflict, so nothing offers to take fields over. A webhook's 401 is its refusal too, not a failed sign-in. With a
-token or a client certificate the object went out once; with an OIDC sign-in the client library renews the sign-in on
-any 401 and may send the object once more, which the webhook refuses again. Every other 403 that is not RBAC's own
+conflict, so nothing offers to take fields over. A webhook's 401 is its refusal too, not a failed sign-in: the object went out once, with any sign-in. Every other 403 that is not RBAC's own
 "User … cannot …" reads "The cluster refused it (403)" with the cluster's words: Pod Security, a resource quota, a
 limit range, a namespace being deleted or a proxy in front of the cluster refused it.
 

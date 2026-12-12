@@ -128,6 +128,27 @@ sealed interface ExecFailure {
     /** The connection broke, or the server stopped answering its pings. */
     data object ConnectionLost : ExecFailure
 
+    /**
+     * The server answered the upgrade with [code] and opened no shell, so nothing started: a 4xx that says no more, or a
+     * 501 or 505, which refuse the request as such. kube-kmp sends the upgrade once (0.5.0), so no second upgrade follows
+     * the answer. Answers that say more have their own failure (forbidden, not found, a container that does not run, 429,
+     * 401); any other 5xx is [DidNotOpen].
+     */
+    data class Refused(val code: Int) : ExecFailure
+
+    /**
+     * The server, or a proxy in front of it, answered the upgrade with [code] (a 5xx other than 501 and 505: a 502, 503
+     * or 504 of a gateway, for one) and opened no shell for the user. The upgrade may have been passed on before the answer, so
+     * whether the container started the shell is not known: the action log says unknown. pock8s only ever starts a shell.
+     */
+    data class DidNotOpen(val code: Int) : ExecFailure
+
+    /**
+     * The upgrade's connect failed, so nothing of it left the device and nothing started (kube-kmp's `Unreachable` or
+     * connect timeout before the upgrade); opening it again sends it.
+     */
+    data object NotOpened : ExecFailure
+
     /** The port could not open this request: the ticket does not hold an exec. A defect, never a server answer. */
     data object Unsupported : ExecFailure
 

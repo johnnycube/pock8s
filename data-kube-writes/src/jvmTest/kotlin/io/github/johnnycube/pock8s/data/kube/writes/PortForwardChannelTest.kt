@@ -1,7 +1,9 @@
 package io.github.johnnycube.pock8s.data.kube.writes
 
 import io.github.johnnycube.kubekmp.core.GroupVersionResource
+import io.github.johnnycube.kubekmp.core.KubeException
 import io.github.johnnycube.kubekmp.core.KubeObject
+import io.github.johnnycube.kubekmp.core.TransportFailure
 import io.github.johnnycube.kubekmp.writes.WriteKind
 import io.github.johnnycube.pock8s.domain.forward.PortForwards
 import io.github.johnnycube.pock8s.domain.model.ClusterConfig
@@ -195,6 +197,21 @@ class PortForwardChannelTest {
         Rig(lab, server = prod.endpoint.server.url).use { rig ->
             val handle = rig.open(lab)
             assertEquals(PortForwardEnd.Failed(PortForwardFailure.ServerChanged), refused(handle))
+            assertTrue(rig.client.fake.openedPortForwards.isEmpty())
+        }
+    }
+
+    /**
+     * Defence only (B1 review): kube-kmp 0.5.0 opens each connection once, so the check never sees a connection's second
+     * attempt. Made to see one here, it refuses it, opens nothing, and names that connection in neutral words, never
+     * "Nothing was changed; confirm again", as the forward may have carried traffic before.
+     */
+    @Test
+    fun aConnectionsSecondAttemptIsRefusedAsThatConnection(): Unit = runBlocking {
+        Rig(lab).use { rig ->
+            val handle = rig.open(lab)
+            rig.client.alter = { it.altered(attempt = 2, earlierFailures = listOf(KubeException.Transport(TransportFailure.Unreachable))) }
+            assertEquals(PortForwardEnd.Failed(PortForwardFailure.ConnectionNotOpened), refused(handle))
             assertTrue(rig.client.fake.openedPortForwards.isEmpty())
         }
     }

@@ -1,6 +1,9 @@
 package io.github.johnnycube.pock8s.data.kube.writes
 
 import io.github.johnnycube.kubekmp.client.KubeClient
+import io.github.johnnycube.kubekmp.core.KubeException
+import io.github.johnnycube.kubekmp.core.TimeoutPhase
+import io.github.johnnycube.kubekmp.core.TransportFailure
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.Outcome
@@ -61,3 +64,24 @@ internal val LIBRARY_REFUSED: KubeFailure = KubeFailure.Unexpected("kube-kmp ref
 
 /** The action log's word for [LIBRARY_REFUSED]. */
 internal const val LIBRARY_REFUSED_DETAIL = "LIBRARY_REFUSED"
+
+/**
+ * What the user is told about a write, an exec or a port-forward whose connect failed, so that nothing of it left the
+ * device: since kube-kmp 0.5.0 its `Unreachable` and its connect timeout mean exactly that for them (a connection lost
+ * after the request may have left is `ConnectionLost`, an unknown outcome), and the ticket's check refuses the client's
+ * next attempt ([TicketCheck.Refusal.RETRY]). Nothing was changed; confirming again sends it.
+ */
+internal val NOT_SENT_UNREACHABLE: KubeFailure = KubeFailure.Unreachable(nothingSent = true)
+
+/**
+ * This failure as one of a write, an exec or a port-forward: a 429 is told as the API server having changed nothing
+ * ([KubeFailure.TooManyRequests.write]); every other failure stays as it is.
+ */
+internal fun KubeFailure.ofWrite(): KubeFailure = if (this is KubeFailure.TooManyRequests) copy(write = true) else this
+
+/** [NOT_SENT_UNREACHABLE] when [error] is the failed connect of a write, an upgrade or a connection; null otherwise. */
+internal fun neverLeft(error: Throwable): KubeFailure? {
+    val failure = (error as? KubeException.Transport)?.failure ?: return null
+    val connect = failure == TransportFailure.Unreachable || (failure as? TransportFailure.Timeout)?.phase == TimeoutPhase.CONNECT
+    return NOT_SENT_UNREACHABLE.takeIf { connect }
+}

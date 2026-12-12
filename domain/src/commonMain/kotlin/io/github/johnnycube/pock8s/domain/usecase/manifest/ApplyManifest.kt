@@ -24,8 +24,8 @@ sealed interface ManifestApplying {
      * Terminal: applied. [appearedSincePreview] when the preview found no object and the server's answer names other
      * managers: someone created it between the preview and the apply, and the manifest's fields were added to theirs
      * ("Applied over an object that appeared since your preview", design 4.3). Informative: the channel reads right before
-     * it sends, but the attempt that applies can follow that read by tens of seconds (up to 30 s of a 429's `Retry-After`,
-     * a credential refresh after a 401).
+     * it sends, and the attempt that applies follows that read at once (kube-kmp 0.5.0 neither waits for a 429 nor sends
+     * again after a 401), but an object can still be made in between.
      *
      * False is no proof that the object was new: one that another pock8s user or device created names only `pock8s` too,
      * and one without `managedFields` names nobody. Only the server's 201 or 200 tells, which kube-kmp does not report yet.

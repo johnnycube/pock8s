@@ -56,7 +56,9 @@ import kotlinx.serialization.json.JsonPrimitive
  * either, and a dry-run ticket is sent with `dryRun=All`. Every write goes through the client's writer with a
  * [TicketCheck] ([writerFor]): kube-kmp asks it right before each attempt leaves, so a request that is not exactly the one
  * rendered here, that would go to another server than the confirmed one ([WriteTicket.server]), or whose ticket lapsed in
- * any wait (a read here, a `Retry-After`, a credential refresh) sends nothing.
+ * any wait (a read here, opening the client, the engine's queue) sends nothing. kube-kmp sends a write once (0.5.0): a 401
+ * or a 429 is its failure, never sent again, and the check refuses the one further attempt the client would make after a
+ * failed connect, so one confirmation is at most one request that can reach the cluster.
  *
  * One object per ticket: a delete, a patch of the object or of its `scale` or `status` subresource, a create from a
  * JSON body whose kind and name must be the ones the guard confirmed, an update or a server-side apply of an edited
@@ -355,9 +357,9 @@ internal class KubeWritePort(
      * the dry run and the send agree. The ticket is asked before the read, so one that lapsed does not even read, and
      * right after it, so a lock during the read is [WriteResult.Lapsed] also when it closed the client under it.
      *
-     * The object can still appear between the read and the attempt that applies: usually at once after it, but tens of
-     * seconds later when the server throttles (kube-kmp waits up to 30 s for a 429's `Retry-After`) or the credential is
-     * refreshed after a 401. The channel does not see that; the answer's managers may tell.
+     * The object can still appear between the read and the attempt that applies, which follows the read at once: kube-kmp
+     * neither waits for a 429's `Retry-After` nor sends the apply again after a 401 (0.5.0), and the check refuses the
+     * attempt after a failed connect. The channel does not see such an object; the answer's managers may tell.
      */
     private suspend fun editObject(ticket: WriteTicket, type: ResourceType, request: ActionRequest): WriteResult {
         val (obj, refusal) = EditBodies.check(request, type)
@@ -475,7 +477,9 @@ internal class KubeWritePort(
      * A check that said no is [KubeException.NotSent], certain and never retried: [WriteResult.ServerChanged] when the
      * attempt would have gone to another server than the confirmed one, [WriteResult.Lapsed] when the ticket stopped
      * holding (a lock, a closed window, its time ran out; the same when this function finds so itself, before the client
-     * or the writer), else [WriteResult.TicketRefused] (a mismatch). A write kube-kmp's
+     * or the writer), a failure with nothing sent ([NOT_SENT_UNREACHABLE]) when it was the client's second attempt after a
+     * failed connect, else [WriteResult.TicketRefused] (a mismatch). A failed connect the client did not try again is told
+     * the same way. A write kube-kmp's
      * run-time fence refused ([KubeFenceRefusedException]) is a fault of the library, with nothing sent, and says so in
      * the action log ([LIBRARY_REFUSED_DETAIL]). A client the session closed ([KubeClientClosedException]: a lock, an
      * eviction, a removal) sent nothing if it was closed before the request reached its engine, else the write may have
@@ -505,6 +509,8 @@ internal class KubeWritePort(
             when (armed.check.refusal) {
                 TicketCheck.Refusal.SERVER -> WriteResult.ServerChanged
                 TicketCheck.Refusal.LAPSED -> WriteResult.Lapsed
+                // The first attempt's connect failed and nothing of it left; the client's next attempt was refused.
+                TicketCheck.Refusal.RETRY -> WriteResult.Failed(NOT_SENT_UNREACHABLE)
                 // A mismatch, or a check that threw (kube-kmp ends the call as NotSent then, with nothing noted).
                 TicketCheck.Refusal.MISMATCH, null -> WriteResult.TicketRefused
             }
@@ -529,13 +535,14 @@ internal class KubeWritePort(
         } catch (judged: Admission.Judged) {
             // No admission refusal, judged on the server's own answer: never judged again on the scrubbed text.
             unknownReason(judged.error)?.let { WriteResult.Unknown(it) }
-                ?: WriteResult.Failed(connection.failure(judged.error, judged.named(subject)))
+                ?: WriteResult.Failed(connection.failure(judged.error, judged.named(subject)).ofWrite())
         } catch (error: Exception) {
             // A write that no Secret's scrub wraps (a Job of a CronJob, an undo) is refused by admission all the same.
             (error as? KubeException.Api)?.let(Admission::denial)?.let { return WriteResult.Failed(it) }
             (error as? KubeException.Unauthenticated)?.let(Admission::unauthenticated)?.let(Admission::denial)
                 ?.let { return WriteResult.Failed(it) }
-            unknownReason(error)?.let { WriteResult.Unknown(it) } ?: WriteResult.Failed(connection.failure(error, subject))
+            neverLeft(error)?.let { return WriteResult.Failed(it) }
+            unknownReason(error)?.let { WriteResult.Unknown(it) } ?: WriteResult.Failed(connection.failure(error, subject).ofWrite())
         }
     }
 

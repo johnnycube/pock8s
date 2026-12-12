@@ -82,6 +82,7 @@ import java.net.InetAddress
 import java.security.KeyStore
 import java.security.MessageDigest
 import java.util.Collections
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.net.ssl.KeyManagerFactory
 import javax.net.ssl.X509KeyManager
 import kotlin.io.encoding.Base64
@@ -119,7 +120,7 @@ import kotlin.time.Duration.Companion.minutes
  */
 class LiveEditTest {
     private val path = System.getenv("POCK8S_IT_KUBECONFIG").orEmpty()
-    private val prefix = System.getenv("POCK8S_IT_NAMESPACE_PREFIX").orEmpty().ifBlank { "pock8s-it-" } + "edit-"
+    private val prefix = "$SUITE-"
 
     private val adminWrites = KubectlAdmin(path, CONTEXT)
     private val vault = FakeCredentialVault()
@@ -172,7 +173,11 @@ class LiveEditTest {
             admin.close()
             engines.close()
         }
-        adminWrites.create(NAMESPACES.clusterWide(), parse("""{"apiVersion":"v1","kind":"Namespace","metadata":{"name":"$namespace"}}"""))
+        if (swept.compareAndSet(false, true)) adminWrites.sweep(SUITE)
+        adminWrites.create(
+            NAMESPACES.clusterWide(),
+            parse("""{"apiVersion":"v1","kind":"Namespace","metadata":{"name":"$namespace","labels":{${KubectlAdmin.itLabel(SUITE)}}}}"""),
+        )
         closing += { adminWrites.delete(NAMESPACES.obj(namespace)) }
         adminWrites.create(
             SERVICE_ACCOUNTS.inNamespace(namespace),
@@ -838,6 +843,12 @@ class LiveEditTest {
 
     private companion object {
         const val CONTEXT = "k3d-pock8s-test"
+
+        /** The suite's label value and namespace prefix (`pock8s-it-edit`), which everything it makes carries. */
+        val SUITE = KubectlAdmin.suiteOf(System.getenv("POCK8S_IT_NAMESPACE_PREFIX").orEmpty().ifBlank { "pock8s-it-" } + "edit-")
+
+        /** Whether this run swept what an earlier one left ([KubectlAdmin.sweep]), once, before its first namespace. */
+        val swept = AtomicBoolean()
         const val POLL_MILLIS = 500L
         const val ATTEMPTS = 60
         const val MARKER = "⟪masked:"
@@ -895,13 +906,15 @@ class LiveEditTest {
 
         /** A policy named [name] on [resource], failing [expression] with the [message] expression. */
         fun policy(name: String, resource: String, expression: String, message: String): Pair<String, String> = name to
-            """{"apiVersion":"admissionregistration.k8s.io/v1","kind":"ValidatingAdmissionPolicy","metadata":{"name":"$name"},
+            """{"apiVersion":"admissionregistration.k8s.io/v1","kind":"ValidatingAdmissionPolicy",
+            "metadata":{"name":"$name","labels":{${KubectlAdmin.itLabel(SUITE)}}},
             "spec":{"failurePolicy":"Fail","matchConstraints":{"resourceRules":[{"apiGroups":[""],"apiVersions":["v1"],
             "operations":["CREATE","UPDATE"],"resources":["$resource"]}]},
             "validations":[{"expression":${quoted(expression)},"messageExpression":${quoted(message)}}]}}"""
 
         fun binding(policy: String, action: String, namespace: String) =
-            """{"apiVersion":"admissionregistration.k8s.io/v1","kind":"ValidatingAdmissionPolicyBinding","metadata":{"name":"$policy"},
+            """{"apiVersion":"admissionregistration.k8s.io/v1","kind":"ValidatingAdmissionPolicyBinding",
+            "metadata":{"name":"$policy","labels":{${KubectlAdmin.itLabel(SUITE)}}},
             "spec":{"policyName":"$policy","validationActions":["$action"],
             "matchResources":{"namespaceSelector":{"matchLabels":{"kubernetes.io/metadata.name":"$namespace"}}}}}"""
     }

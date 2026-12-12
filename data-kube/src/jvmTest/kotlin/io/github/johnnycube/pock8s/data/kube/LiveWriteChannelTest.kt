@@ -127,6 +127,7 @@ import java.security.KeyStore
 import java.security.MessageDigest
 import java.util.Collections
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import javax.net.ssl.KeyManagerFactory
@@ -152,11 +153,11 @@ import kotlin.time.TestTimeSource
  *
  * What the channel's unit tests show with kube-kmp's fake, here with kube-kmp's real client, its OkHttp engine and the
  * real API server: the bodies the library serialises are the ones the channel rendered (a create, each patch type, the
- * deletes and their dry runs); a lock while a write waits in the engine's queue, in a `Retry-After` wait or while the
- * client refreshes its credentials after a real 401 sends nothing more; an exec carries its command in order to the
- * named container with a terminal; a forward's connections end with the lock, its deadline and the maximum duration and
- * outlive the window; an edited server, TLS server name or CA is `SERVER_CHANGED`; and a lab registration of the
- * production server gets production's friction.
+ * deletes and their dry runs); a lock while a write waits in the engine's queue sends nothing; a write answered with 429
+ * or with the API server's own 401 is sent once and fails (kube-kmp 0.5.0), and after the 401 the next write carries the
+ * renewed credentials; an exec carries its command in order to the named container with a terminal; a forward's
+ * connections end with the lock, its deadline and the maximum duration and outlive the window; an edited server,
+ * TLS server name or CA is `SERVER_CHANGED`; and a lab registration of the production server gets production's friction.
  *
  * Two of these cannot be made to happen by the API server on demand, so a local proxy in front of the cluster stands in
  * for that part: it holds the reads that fill the engine's dispatcher, and it answers one write with 429 and a
@@ -165,7 +166,7 @@ import kotlin.time.TestTimeSource
  */
 class LiveWriteChannelTest {
     private val path = System.getenv("POCK8S_IT_KUBECONFIG").orEmpty()
-    private val prefix = System.getenv("POCK8S_IT_NAMESPACE_PREFIX").orEmpty().ifBlank { "pock8s-it-" } + "wc-"
+    private val prefix = "$SUITE-"
 
     /** The admin's writes for setup and cleanup: only the write channel compiles against kube-kmp's writes (M4-5). */
     private val adminWrites = KubectlAdmin(path, CONTEXT)
@@ -238,7 +239,11 @@ class LiveWriteChannelTest {
             admin.close()
             engines.close()
         }
-        adminWrites.create(NAMESPACES.clusterWide(), parse("""{"apiVersion":"v1","kind":"Namespace","metadata":{"name":"$namespace"}}"""))
+        if (swept.compareAndSet(false, true)) adminWrites.sweep(SUITE)
+        adminWrites.create(
+            NAMESPACES.clusterWide(),
+            parse("""{"apiVersion":"v1","kind":"Namespace","metadata":{"name":"$namespace","labels":{${KubectlAdmin.itLabel(SUITE)}}}}"""),
+        )
         closing += { adminWrites.delete(NAMESPACES.obj(namespace)) }
         return Cluster(endpoint, caPem, admin)
     }
@@ -462,12 +467,12 @@ class LiveWriteChannelTest {
     }
 
     /**
-     * Item 3 of A4, the 429 half: the proxy answers the write's first attempt with 429 and `Retry-After: 2`; the app
-     * locks while the client waits; the retry asks the check, which refuses, so nothing more reaches the proxy or the
-     * cluster. The control, without the lock, is sent again after the wait and applied.
+     * Item 3 of A4, the 429 half, since kube-kmp 0.5.0: the proxy answers the write with 429 and `Retry-After: 2`. The
+     * client does not send it again after the wait: the write fails with the 429 and its wait, sent once, and the cluster has nothing.
+     * The same with a lock while the client would have waited: there is no further attempt to stop.
      */
     @Test
-    fun aLockDuringARetryAfterWaitSendsNothingMore() = live {
+    fun aThrottledWriteIsSentOnceAndNotAgainAfterTheWait() = live {
         val rig = proxied("retry")
 
         suspend fun throttled(lock: Boolean, value: String): WriteResult = coroutineScope {
@@ -478,24 +483,26 @@ class LiveWriteChannelTest {
             write.await()
         }
 
-        assertEquals(WriteResult.Accepted(), throttled(lock = false, "retry-control"))
-        assertEquals(2, rig.sent("retry-control"), "the 429 and the retry")
-        assertEquals("retry-control", phaseOf(rig.cluster, rig.namespace))
-        assertEquals(WriteResult.Lapsed, throttled(lock = true, "retry-locked"))
-        delay(3.seconds)
-        assertEquals(1, rig.sent("retry-locked"), "only the attempt the proxy answered with 429")
-        assertEquals("retry-control", phaseOf(rig.cluster, rig.namespace))
+        for ((lock, value) in listOf(false to "retry-control", true to "retry-locked")) {
+            val result = throttled(lock, value)
+            assertEquals(WriteResult.Failed(KubeFailure.TooManyRequests(2, write = true)), result, "$value: the 429 with the server's wait")
+            delay(3.seconds)
+            assertEquals(1, rig.sent(value), "only the attempt the proxy answered with 429: ${rig.proxy.writes()}")
+        }
+        assertEquals("start", phaseOf(rig.cluster, rig.namespace), "nothing reached the cluster: the phase it was made with")
     }
 
     /**
-     * Item 3 of A4, the 401 half, against the API server itself: the client's first attempt carries a token the server
-     * does not know and gets a real 401; the credential source refreshes, as an OIDC source would, and the app locks
-     * meanwhile. The retry asks the check, which refuses: nothing more is sent. The control refreshes without a lock and is
-     * applied, so the retry was there to be stopped. Only an OIDC session refreshes in the app; the source here stands in
-     * for it, the client, its engine, the channel and the server are real.
+     * Item 3 of A4, the 401 half, against the API server itself, since kube-kmp 0.5.0: the client's attempt carries a
+     * token the server does not know and gets the API server's own 401. The client asks the credential source to renew,
+     * as an OIDC source would, and does not send the write again: it fails once, told as a renewed sign-in, with the renewed credentials
+     * kept for the next request, and nothing changed. Confirmed again, the write goes out with them and is applied, without a
+     * further renewal. A lock while the source renews changes nothing: there is no further attempt to stop. Only an OIDC
+     * session renews in the app; the source here stands in for it, the client, its engine, the channel and the server are
+     * real.
      */
     @Test
-    fun aLockWhileTheClientRefreshesAfterA401SendsNothingMore() = live {
+    fun aWriteRefusedWithA401IsSentOnceAndTheNextOneCarriesTheRenewedSignIn() = live {
         val namespace = prefix + "unauthorized"
         val cluster = cluster(namespace)
         val token = serviceAccount(namespace, "writer", "edit")
@@ -506,21 +513,25 @@ class LiveWriteChannelTest {
         closing += { engines.close() }
         val connections = Connections(engines)
 
-        suspend fun send(lock: Boolean, value: String): Pair<WriteResult, Int> {
+        var stored = "start"
+        for ((lock, value) in listOf(false to "refresh-control", true to "refresh-locked")) {
             val source = Refreshing(good = token) { if (lock) authority.window.closeAll() }
             val holder = ClientHolder { connections.client(cluster.endpoint, source) }
             try {
                 val port = writeChannel(config.id, holder, authority.guard, FakeDiscoveryPort(DiscoveryState.Ready(CATALOG))).writes
-                return port.send(authority.ticket(config.id, phase(namespace, value))) to source.refreshes.get()
+                val first = port.send(authority.ticket(config.id, phase(namespace, value)))
+                assertEquals(WriteResult.Failed(KubeFailure.SignInRenewed), first, "$value: told as a renewed sign-in")
+                assertEquals(1, source.refreshes.get(), value)
+                assertEquals(stored, phaseOf(cluster, namespace), "$value: nothing changed")
+                val again = "$value-again"
+                assertEquals(WriteResult.Accepted(), port.send(authority.ticket(config.id, phase(namespace, again))), again)
+                assertEquals(1, source.refreshes.get(), "$again: the renewed sign-in was used, not renewed again")
+                assertEquals(again, phaseOf(cluster, namespace))
+                stored = again
             } finally {
                 holder.close()
             }
         }
-
-        assertEquals(WriteResult.Accepted() to 1, send(lock = false, "refresh-control"))
-        assertEquals("refresh-control", phaseOf(cluster, namespace))
-        assertEquals(WriteResult.Lapsed to 1, send(lock = true, "refresh-locked"))
-        assertEquals("refresh-control", phaseOf(cluster, namespace))
     }
 
     /**
@@ -795,6 +806,12 @@ class LiveWriteChannelTest {
 
     private companion object {
         const val CONTEXT = "k3d-pock8s-test"
+
+        /** The suite's label value and namespace prefix (`pock8s-it-wc`), which everything it makes carries. */
+        val SUITE = KubectlAdmin.suiteOf(System.getenv("POCK8S_IT_NAMESPACE_PREFIX").orEmpty().ifBlank { "pock8s-it-" } + "wc-")
+
+        /** Whether this run swept what an earlier one left ([KubectlAdmin.sweep]), once, before its first namespace. */
+        val swept = AtomicBoolean()
         const val POLL_MILLIS = 500L
         const val ATTEMPTS = 120
 
@@ -912,11 +929,16 @@ class LiveWriteChannelTest {
 private class Refreshing(private val good: String, private val onRefresh: suspend () -> Unit) : CredentialSource {
     val refreshes = AtomicInteger()
 
-    override suspend fun credentials(): Credentials = Credentials.Bearer(Secret("pock8s-a4-unknown-token"))
+    /** The token the server does not know, until a renewal hands out [good], which the source keeps, as OIDC does. */
+    @Volatile
+    private var current: String = "pock8s-a4-unknown-token"
+
+    override suspend fun credentials(): Credentials = Credentials.Bearer(Secret(current))
 
     override suspend fun onUnauthorized(rejected: Credentials): Credentials {
         refreshes.incrementAndGet()
         onRefresh()
+        current = good
         return Credentials.Bearer(Secret(good))
     }
 }

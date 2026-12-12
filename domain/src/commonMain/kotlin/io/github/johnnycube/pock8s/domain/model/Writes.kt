@@ -35,9 +35,9 @@ sealed interface WriteResult {
 
     /**
      * The port took the ticket, and it lapsed before the request went out: the app locked or went to the background,
-     * the write window closed, or the confirmation ran out while the port read what it needs or the client waited (a
-     * `Retry-After`, a credential refresh). The channel or kube-kmp's last check asked it right before the request and
-     * stopped it. Nothing was sent; confirming again starts over.
+     * the write window closed, or the confirmation ran out while the port read what it needs, opened the client or waited
+     * in the engine's queue. The channel or kube-kmp's last check asked it right before the request and stopped it.
+     * Nothing was sent; confirming again starts over.
      */
     data object Lapsed : WriteResult
 

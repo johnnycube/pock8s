@@ -56,8 +56,11 @@ import io.github.johnnycube.pock8s.feature.terminal.generated.disconnect
 import io.github.johnnycube.pock8s.feature.terminal.generated.dismiss
 import io.github.johnnycube.pock8s.feature.terminal.generated.failed_connection_lost
 import io.github.johnnycube.pock8s.feature.terminal.generated.failed_container_not_running
+import io.github.johnnycube.pock8s.feature.terminal.generated.failed_did_not_open
 import io.github.johnnycube.pock8s.feature.terminal.generated.failed_no_shell
+import io.github.johnnycube.pock8s.feature.terminal.generated.failed_not_opened
 import io.github.johnnycube.pock8s.feature.terminal.generated.failed_protocol
+import io.github.johnnycube.pock8s.feature.terminal.generated.failed_refused
 import io.github.johnnycube.pock8s.feature.terminal.generated.failed_rejected
 import io.github.johnnycube.pock8s.feature.terminal.generated.failed_server_changed
 import io.github.johnnycube.pock8s.feature.terminal.generated.failed_ticket
@@ -409,6 +412,10 @@ private fun execFailureText(failure: ExecFailure): String = when (failure) {
     ExecFailure.NoShell -> stringResource(Res.string.failed_no_shell)
     ExecFailure.ProtocolNotSupported -> stringResource(Res.string.failed_protocol)
     ExecFailure.ConnectionLost -> stringResource(Res.string.failed_connection_lost)
+    is ExecFailure.Refused -> stringResource(Res.string.failed_refused, failure.code)
+    // A gateway's 5xx: the upgrade may have been passed on, so nothing is said about what started.
+    is ExecFailure.DidNotOpen -> stringResource(Res.string.failed_did_not_open, failure.code)
+    ExecFailure.NotOpened -> stringResource(Res.string.failed_not_opened)
     ExecFailure.Unsupported -> stringResource(Res.string.failed_unsupported)
     ExecFailure.ServerChanged -> stringResource(Res.string.failed_server_changed)
     // The same words as a confirmation that lapsed before the gate let the shell go (TerminalFailure.TicketRefused).

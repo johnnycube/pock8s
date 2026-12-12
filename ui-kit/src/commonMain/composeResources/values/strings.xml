@@ -52,6 +52,11 @@
 
     <!-- Failures: one sentence per KubeFailure, shared by every screen. -->
     <string name="failure_unauthorized">The cluster rejected the credentials.</string>
+    <string name="failure_sign_in_renewed">The cluster refused the sign-in, so nothing was changed and nothing was sent twice. The sign-in is renewed now: confirm again to send.</string>
+    <string name="failure_too_many_requests">The API server is busy (429). Try again later.</string>
+    <string name="failure_too_many_requests_wait">The API server is busy (429). Wait %1$d s, then try again.</string>
+    <string name="failure_too_many_requests_write">The API server is busy (429) and changed nothing. Try again later.</string>
+    <string name="failure_too_many_requests_write_wait">The API server is busy (429) and changed nothing. Wait %1$d s, then try again.</string>
     <string name="failure_login_required">The login expired. Sign in again.</string>
     <string name="failure_login_failed">The login did not finish. Open the cluster’s login to see why and try again.</string>
     <string name="failure_vault_locked">The vault is locked. Unlock the app to continue.</string>
@@ -65,6 +70,7 @@
     <string name="permission_needs">needs %1$s</string>
     <string name="failure_not_found">The object does not exist (any more).</string>
     <string name="failure_unreachable">The cluster cannot be reached.</string>
+    <string name="failure_not_sent_unreachable">Not sent: the cluster could not be reached. Nothing was changed; confirm again to send.</string>
     <string name="failure_timeout">The cluster did not answer in time.</string>
     <string name="failure_local_network">pock8s needs local network access to reach clusters on your LAN. %1$s is on your local network.</string>
     <string name="failure_local_network_denied">Local network access is denied, so pock8s cannot reach %1$s on your LAN.</string>
@@ -234,6 +240,7 @@
     <string name="std_done_delete">%1$s deleted.</string>
     <string name="std_done_delete_pending">%1$s is being deleted and waits for its finalizers.</string>
     <string name="std_failed">Nothing was changed. %1$s failed: %2$s</string>
+    <string name="std_failed_said">%1$s failed: %2$s</string>
     <string name="std_not_sent_gone">%1$s is not there any more. Nothing was sent.</string>
     <string name="std_not_sent_already">%1$s is already in that state. Nothing was sent.</string>
     <string name="std_not_sent_paused">The rollout of %1$s is paused: resume it first. Nothing was sent.</string>

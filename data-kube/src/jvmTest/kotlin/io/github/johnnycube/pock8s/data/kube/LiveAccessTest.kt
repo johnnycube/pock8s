@@ -230,8 +230,12 @@ class LiveAccessTest {
 
     private class Ran(val exit: Int, val output: String, val error: String)
 
+    /** The admin's guard, once, before the first kubectl call: the context must name a cluster on this computer. */
+    private val onThisComputer: Unit by lazy { KubectlAdmin.requireLoopback(File(path).readText(), CONTEXT) }
+
     /** Always with the test's kubeconfig and context, so no other cluster can be asked by mistake. */
     private fun kubectl(vararg arguments: String): Ran = try {
+        onThisComputer
         val process = ProcessBuilder(listOf("kubectl", "--kubeconfig", path, "--context", CONTEXT) + arguments).start()
         val output = process.inputStream.bufferedReader().readText()
         val error = process.errorStream.bufferedReader().readText()

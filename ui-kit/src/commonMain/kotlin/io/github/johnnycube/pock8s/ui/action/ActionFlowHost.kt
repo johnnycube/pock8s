@@ -46,6 +46,7 @@ import io.github.johnnycube.pock8s.domain.guard.Propagation
 import io.github.johnnycube.pock8s.domain.usecase.write.ActionFacts
 import io.github.johnnycube.pock8s.domain.usecase.write.PrepareAction
 import io.github.johnnycube.pock8s.ui.failure.failureText
+import io.github.johnnycube.pock8s.ui.failure.saysNothingChanged
 import io.github.johnnycube.pock8s.ui.guard.DelayedWriteSnackbar
 import io.github.johnnycube.pock8s.ui.guard.DryRunState
 import io.github.johnnycube.pock8s.ui.guard.ReadOnlyNotice
@@ -112,6 +113,7 @@ import io.github.johnnycube.pock8s.ui.resources.std_done_uncordon
 import io.github.johnnycube.pock8s.ui.resources.std_done_undo
 import io.github.johnnycube.pock8s.ui.resources.std_dry_run_stopped
 import io.github.johnnycube.pock8s.ui.resources.std_failed
+import io.github.johnnycube.pock8s.ui.resources.std_failed_said
 import io.github.johnnycube.pock8s.ui.resources.std_metadata_current
 import io.github.johnnycube.pock8s.ui.resources.std_metadata_duplicate
 import io.github.johnnycube.pock8s.ui.resources.std_metadata_empty
@@ -426,7 +428,12 @@ private fun NoticeContent(notice: ActionNotice, onEvent: (ActionEvent) -> Unit, 
             }
         }
         is ActionNotice.Failed -> MessageSnackbar(
-            stringResource(Res.string.std_failed, standardActionTitle(notice.action), failureText(notice.failure)),
+            // Said once: a failure whose own words say that nothing was changed gets no prefix that says it again.
+            stringResource(
+                if (notice.failure.saysNothingChanged()) Res.string.std_failed_said else Res.string.std_failed,
+                standardActionTitle(notice.action),
+                failureText(notice.failure),
+            ),
             onDismiss = { onEvent(ActionEvent.DismissNotice) },
             modifier = modifier,
         )

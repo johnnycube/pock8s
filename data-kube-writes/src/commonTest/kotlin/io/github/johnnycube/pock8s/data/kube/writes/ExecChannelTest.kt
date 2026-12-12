@@ -1,5 +1,10 @@
 package io.github.johnnycube.pock8s.data.kube.writes
 
+import io.github.johnnycube.kubekmp.core.GroupVersionResource
+import io.github.johnnycube.kubekmp.core.KubeException
+import io.github.johnnycube.kubekmp.core.KubeStatus
+import io.github.johnnycube.kubekmp.core.ResourceRef
+import io.github.johnnycube.kubekmp.core.TransportFailure
 import io.github.johnnycube.pock8s.domain.guard.Confirmation
 import io.github.johnnycube.pock8s.domain.model.ActionOutcome
 import io.github.johnnycube.pock8s.domain.model.DiscoveryState
@@ -25,6 +30,12 @@ import io.github.johnnycube.pock8s.domain.testing.TestTime
 import io.github.johnnycube.pock8s.domain.testing.TestWriteAuthority
 import io.github.johnnycube.pock8s.domain.usecase.exec.ExecProgress
 import io.github.johnnycube.pock8s.domain.usecase.exec.OpenExecSession
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -37,11 +48,6 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertFalse
-import kotlin.test.assertIs
-import kotlin.time.Duration.Companion.seconds
 
 /**
  * The exec adapter behind the domain's gate, at the moments around the upgrade that need the writer's hooks
@@ -158,5 +164,79 @@ class ExecChannelTest {
         assertEquals(ExecProgress.Failed(ExecFailure.Lapsed), result)
         assertEquals(true, rig.client.fake.openedExecs.isEmpty())
         assertEquals(listOf(ActionOutcome.STARTED to null, ActionOutcome.REFUSED to "LAPSED"), rig.log.entries.map { it.outcome to it.detail })
+    }
+
+    /**
+     * kube-kmp 0.5.0 sends an upgrade once and tries it again only after its connect failed. The check refuses that second
+     * attempt (shown to it here as attempt 2 after a failed connect): no shell, told as not sent because the cluster could
+     * not be reached, logged FAILED with `UNREACHABLE`. An upgrade the server answers with 501 opens no shell and is not
+     * sent again: told as refused, nothing started, logged `SERVER_501`.
+     */
+    @Test
+    fun aSecondUpgradeAttemptIsRefusedAndA501StartsNothing() = runTest(timeout = 20.seconds) {
+        val rig = Rig(this, lab)
+        rig.client.alter = { it.altered(attempt = 2, earlierFailures = listOf(KubeException.Transport(TransportFailure.Unreachable))) }
+        val notSent = withTimeout(5.seconds) {
+            rig.open(lab.id, target, TerminalSize(80, 24), Confirmation.Implicit(), rig.shellScope).last()
+        }
+        assertEquals(ExecProgress.Failed(ExecFailure.NotOpened), notSent)
+        assertTrue(rig.client.fake.openedExecs.isEmpty())
+
+        rig.client.alter = { it }
+        val pod = ResourceRef(GroupVersionResource("", "v1", "pods"), namespaced = true).obj("web-1", "team-a")
+        rig.client.fake.failExec(pod, KubeException.Api(KubeStatus(code = 501, status = "Failure")))
+        val asked = rig.client.asked.size
+        val refused = withTimeout(5.seconds) {
+            rig.open(lab.id, target, TerminalSize(80, 24), Confirmation.Implicit(), rig.shellScope).last()
+        }
+        assertEquals(ExecProgress.Failed(ExecFailure.Refused(501)), refused)
+        assertEquals(listOf(1), rig.client.asked.drop(asked).map { it.attempt }, "the upgrade went out once")
+        assertTrue(rig.client.fake.openedExecs.isEmpty())
+        assertEquals(
+            listOf(
+                ActionOutcome.STARTED to null, ActionOutcome.FAILED to "UNREACHABLE",
+                ActionOutcome.STARTED to null, ActionOutcome.FAILED to "SERVER_501",
+            ),
+            rig.log.entries.map { it.outcome to it.detail },
+        )
+    }
+
+    /**
+     * A proxy's 502, 503 or 504 to the upgrade may come after it passed the upgrade on, so it is not told as a refusal
+     * that started nothing: the shell did not open, and the log says unknown (B1 review). Only 501 and 505 are refusals.
+     */
+    @Test
+    fun aGatewaysAnswerToTheUpgradeIsNotARefusal() = runTest(timeout = 20.seconds) {
+        val rig = Rig(this, lab)
+        val pod = ResourceRef(GroupVersionResource("", "v1", "pods"), namespaced = true).obj("web-1", "team-a")
+        for (code in listOf(502, 503, 504, 500)) {
+            rig.client.fake.failExec(pod, KubeException.Api(KubeStatus(code = code, status = "Failure")))
+            val failed = withTimeout(5.seconds) {
+                rig.open(lab.id, target, TerminalSize(80, 24), Confirmation.Implicit(), rig.shellScope).last()
+            }
+            assertEquals(ExecProgress.Failed(ExecFailure.DidNotOpen(code)), failed, "$code")
+        }
+        assertEquals(
+            List(4) { listOf(ActionOutcome.STARTED to null, ActionOutcome.UNKNOWN to "SERVER_ERROR") }.flatten(),
+            rig.log.entries.map { it.outcome to it.detail },
+        )
+    }
+
+    /**
+     * A status on the error channel after the shell opened ends the session: it is the session's failure, never the
+     * upgrade's refusal, and never says that nothing started (B1 review: `Refused` only while no session is open).
+     */
+    @Test
+    fun aFailureAfterTheShellOpenedIsNoRefusal() = runTest(timeout = 20.seconds) {
+        val rig = Rig(this, lab)
+        val shell = assertIs<ExecProgress.Running>(
+            withTimeout(5.seconds) { rig.open(lab.id, target, TerminalSize(80, 24), Confirmation.Implicit(), rig.shellScope).last() },
+        ).connection
+        runCurrent()
+        rig.client.fake.openedExecs.single().fail(KubeException.Api(KubeStatus(code = 503, status = "Failure", message = "gone")))
+        val end = assertIs<ExecEnd.Failed>(withTimeout(5.seconds) { shell.awaitEnd() })
+        val failure = assertIs<ExecFailure.Kube>(end.failure, "$end")
+        assertFalse(failure.failure is KubeFailure.Unreachable, "$end")
+        assertEquals(ActionOutcome.STARTED, rig.log.entries.first().outcome)
     }
 }

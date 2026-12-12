@@ -355,6 +355,22 @@ class ClusterPortsTest {
         assertEquals(KubeFailure.SessionClosed, KubeFailures.of(KubeClientClosedException(maybeSent = true)))
         assertEquals(KubeFailures.FENCE_REFUSED, KubeFailures.of(KubeFenceRefusedException()))
         assertNull(KubeFailures.presentedCa(emptyList()))
+
+        // kube-kmp 0.5.0 sends a write once: the API server's own 401, after which the source renewed the credentials, is
+        // a renewed sign-in to confirm again; without a renewal it stays a rejected credential. A 429 keeps its wait.
+        val credential = KubeFixtures.apiError(401, "Unauthorized", "Unauthorized")
+        val renewed = KubeException.Unauthenticated(UnauthenticatedReason.REJECTED, "Unauthorized", credential, credentialsRenewed = true)
+        assertEquals(KubeFailure.SignInRenewed, KubeFailures.of(renewed))
+        val kept = KubeException.Unauthenticated(UnauthenticatedReason.REJECTED, "Unauthorized", credential, credentialsRenewed = false)
+        assertEquals(KubeFailure.Unauthorized, KubeFailures.of(kept))
+        val throttled = KubeFixtures.apiError(429, "TooManyRequests", "Too many requests, please try again later.")
+        assertEquals(KubeFailure.TooManyRequests(null), KubeFailures.of(throttled))
+        assertEquals(KubeFailure.TooManyRequests(7), KubeFailures.of(KubeException.Api(throttled.status, 7)))
+        // A wait is named only from 1 s to an hour (B1 review): a longer one, or none that could be read, is "later".
+        assertEquals(KubeFailure.TooManyRequests(3600), KubeFailures.of(KubeException.Api(throttled.status, 3600)))
+        for (wait in listOf(3601L, 86_400L * 365, 0L, -5L)) {
+            assertEquals(KubeFailure.TooManyRequests(null), KubeFailures.of(KubeException.Api(throttled.status, wait)), "$wait")
+        }
     }
 
     private fun event(uid: String, pod: String, reason: String, type: String, last: String, count: Int = 1): KubeObject = KubeObject(

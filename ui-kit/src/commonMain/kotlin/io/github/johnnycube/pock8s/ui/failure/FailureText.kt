@@ -24,10 +24,16 @@ import io.github.johnnycube.pock8s.ui.resources.failure_local_network_denied
 import io.github.johnnycube.pock8s.ui.resources.failure_login_failed
 import io.github.johnnycube.pock8s.ui.resources.failure_login_required
 import io.github.johnnycube.pock8s.ui.resources.failure_not_found
+import io.github.johnnycube.pock8s.ui.resources.failure_not_sent_unreachable
 import io.github.johnnycube.pock8s.ui.resources.failure_server
 import io.github.johnnycube.pock8s.ui.resources.failure_session_closed
+import io.github.johnnycube.pock8s.ui.resources.failure_sign_in_renewed
 import io.github.johnnycube.pock8s.ui.resources.failure_timeout
 import io.github.johnnycube.pock8s.ui.resources.failure_tls
+import io.github.johnnycube.pock8s.ui.resources.failure_too_many_requests
+import io.github.johnnycube.pock8s.ui.resources.failure_too_many_requests_wait
+import io.github.johnnycube.pock8s.ui.resources.failure_too_many_requests_write
+import io.github.johnnycube.pock8s.ui.resources.failure_too_many_requests_write_wait
 import io.github.johnnycube.pock8s.ui.resources.failure_unauthorized
 import io.github.johnnycube.pock8s.ui.resources.failure_unexpected
 import io.github.johnnycube.pock8s.ui.resources.failure_unknown_cluster
@@ -43,13 +49,16 @@ import org.jetbrains.compose.resources.stringResource
 @Composable
 fun failureText(failure: KubeFailure): String = when (failure) {
     KubeFailure.Unauthorized -> stringResource(Res.string.failure_unauthorized)
+    KubeFailure.SignInRenewed -> stringResource(Res.string.failure_sign_in_renewed)
+    is KubeFailure.TooManyRequests -> tooManyRequestsText(failure)
     is KubeFailure.LoginRequired -> stringResource(Res.string.failure_login_required)
     is KubeFailure.LoginFailed -> stringResource(Res.string.failure_login_failed)
     KubeFailure.VaultLocked, KubeFailure.VaultKeyInvalidated -> stringResource(Res.string.failure_vault_locked)
     KubeFailure.AuthenticationCancelled -> stringResource(Res.string.failure_auth_cancelled)
     is KubeFailure.Forbidden -> stringResource(Res.string.failure_forbidden, failure.missingPermission())
     is KubeFailure.NotFound -> stringResource(Res.string.failure_not_found)
-    is KubeFailure.Unreachable -> stringResource(Res.string.failure_unreachable)
+    is KubeFailure.Unreachable ->
+        stringResource(if (failure.nothingSent) Res.string.failure_not_sent_unreachable else Res.string.failure_unreachable)
     KubeFailure.Timeout -> stringResource(Res.string.failure_timeout)
     is KubeFailure.LocalNetworkDenied -> localNetworkText(failure)
     is KubeFailure.TlsUntrusted -> stringResource(Res.string.failure_tls)
@@ -76,6 +85,33 @@ fun failureText(failure: KubeFailure): String = when (failure) {
     is KubeFailure.AmbiguousKind, is KubeFailure.PolicyViolation, is KubeFailure.InvalidName, is KubeFailure.InvalidKubeconfig,
     is KubeFailure.Unexpected,
     -> stringResource(Res.string.failure_unexpected, failure.toString())
+}
+
+/**
+ * A 429 with the server's wait when it named one up to an hour (the gateway keeps no other), else "later". A write's
+ * says the API server changed nothing; a read's does not, as a read changes nothing anyway.
+ */
+@Composable
+fun tooManyRequestsText(failure: KubeFailure.TooManyRequests): String {
+    val wait = failure.retryAfterSeconds?.takeIf { it in 1..KubeFailure.TooManyRequests.MAX_RETRY_AFTER_SECONDS }
+    return when {
+        wait != null && failure.write -> stringResource(Res.string.failure_too_many_requests_write_wait, wait)
+        wait != null -> stringResource(Res.string.failure_too_many_requests_wait, wait)
+        failure.write -> stringResource(Res.string.failure_too_many_requests_write)
+        else -> stringResource(Res.string.failure_too_many_requests)
+    }
+}
+
+/**
+ * Whether [failureText] of this failure says by itself that nothing was changed, so a notice that would say it before
+ * does not say it twice.
+ */
+fun KubeFailure.saysNothingChanged(): Boolean = when (this) {
+    is KubeFailure.Unreachable -> nothingSent
+    KubeFailure.SignInRenewed -> true
+    is KubeFailure.TooManyRequests -> write
+    is KubeFailure.AdmissionDenied -> true
+    else -> false
 }
 
 /**

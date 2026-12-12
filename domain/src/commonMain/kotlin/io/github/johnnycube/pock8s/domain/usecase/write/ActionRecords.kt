@@ -32,9 +32,11 @@ import kotlin.time.Duration.Companion.seconds
  * existence read is one such GET (M4-8). Only a cluster that uses up nearly every one of these limits gets there, and
  * the send then ends as [UnknownReason.NO_ANSWER] like a hang, at worst where only the read was out and nothing was sent.
  *
- * Not above the client's retries: its retry policy makes up to three attempts and waits up to 30 s for a 429's
- * Retry-After or after a failed connect. A slow run of those ends here as [UnknownReason.NO_ANSWER], which is honest:
- * an earlier attempt may have been applied.
+ * Since kube-kmp 0.5.0 a write has no retries left to cover: the client sends it once, never again after a 429 or a 401,
+ * and tries it again only after a failed connect (within the 10 s connect of the first attempt and a backoff of at most
+ * 5 s), which the ticket's check refuses at once. So the bound covers the whole send of every write but the apply of a
+ * new object, and stays 180 s: a shorter one would call a slow answer "unknown" that the one request still gets in time,
+ * and nothing is left that a longer one would wait for.
  */
 internal val SEND_TIMEOUT: Duration = 180.seconds
 

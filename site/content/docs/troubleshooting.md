@@ -52,8 +52,31 @@ that role. Ask your cluster admin for that line, or apply a role within your own
 ## "The cluster's admission control refused it (401)"
 
 An admission webhook refused the object and answered with 401. That is its refusal, not your sign-in: your
-credentials work. Its words say why. With an OIDC sign-in, the client library renews the sign-in on any 401 and may
-send the object once more before pock8s sees the answer; the webhook refuses it again.
+credentials work. Its words say why. The object went out once, also with an OIDC sign-in: a webhook's 401 never renews
+your sign-in and nothing is sent again.
+
+## "The cluster refused the sign-in, so nothing was changed and nothing was sent twice"
+
+The cluster itself refused your OIDC sign-in, for example because the token was revoked. pock8s renewed the sign-in
+but did not send the write again. Confirm again to send it with the new sign-in.
+
+## "Not sent: the cluster could not be reached"
+
+pock8s could not connect to the cluster, so the write never left the phone and nothing was changed. pock8s does not
+try again on its own. Check the network or VPN, then confirm again. A shell says **Not opened: the cluster could not
+be reached. Nothing started; open it again.** A port-forward keeps running when one of its connections cannot reach
+the cluster; that connection fails and the next one is tried when your app connects again.
+
+## "The API server is busy (429)"
+
+The cluster's API server is throttling requests. A write it turned away changed nothing. Wait the time it names (up to
+an hour), or a moment when it names none, and try again.
+
+## "The shell did not open"
+
+The cluster, or a proxy in front of it, answered the shell with a server error such as 502, 503 or 504. It may have
+passed the request on, so pock8s does not claim that nothing started; it logs the outcome as unknown. pock8s only ever starts a shell,
+never a command of yours. Open the shell again.
 
 ## "Previous log not available yet"
 
