@@ -190,6 +190,9 @@ sealed interface NavTarget {
 
     /** My Access: what the credential may do in [namespace], as `kubectl auth can-i --list` prints it. */
     data class Access(val cluster: ClusterId, val namespace: String) : NavTarget
+
+    /** Applying a manifest on [cluster] (M4-8), with [namespace] for objects that name none; null for none. */
+    data class Apply(val cluster: ClusterId, val namespace: String?) : NavTarget
 }
 
 /** Values to set on the context dock. Null fields stay as they are. A change replaces the list in place. */

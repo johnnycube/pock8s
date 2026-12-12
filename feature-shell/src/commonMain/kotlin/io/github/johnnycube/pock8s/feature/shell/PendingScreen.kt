@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.dp
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.feature.shell.resources.Res
 import io.github.johnnycube.pock8s.feature.shell.resources.pending_access
+import io.github.johnnycube.pock8s.feature.shell.resources.pending_apply
 import io.github.johnnycube.pock8s.feature.shell.resources.pending_activity
 import io.github.johnnycube.pock8s.feature.shell.resources.pending_body
 import io.github.johnnycube.pock8s.feature.shell.resources.pending_clusters
@@ -52,6 +53,7 @@ fun PendingScreen(route: Route, bar: ContextBarState, modifier: Modifier = Modif
         is Route.Edit -> route.ref.label
         is Route.Events -> stringResource(Res.string.pending_events)
         is Route.Access -> stringResource(Res.string.pending_access)
+        is Route.Apply -> stringResource(Res.string.pending_apply)
         Route.ImportCluster -> stringResource(Res.string.pending_import)
         Route.Clusters, is Route.ClusterSettings, is Route.ServerTrust, is Route.ClusterLogin -> stringResource(Res.string.pending_clusters)
         Route.Activity -> stringResource(Res.string.pending_activity)

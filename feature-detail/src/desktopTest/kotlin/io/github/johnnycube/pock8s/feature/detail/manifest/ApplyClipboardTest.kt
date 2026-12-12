@@ -1,0 +1,67 @@
+package io.github.johnnycube.pock8s.feature.detail.manifest
+
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import io.github.johnnycube.pock8s.feature.detail.compactLight
+import io.github.johnnycube.pock8s.feature.detail.uiTest
+import io.github.johnnycube.pock8s.ui.testing.Themed
+import java.io.File
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/**
+ * The clipboard is read once, on the Paste button's tap, as the terminal reads it: never when the screen opens, comes
+ * back or recomposes. A manifest may hold a Secret's values; another app's clipboard is not the screen's to look at.
+ */
+@OptIn(ExperimentalTestApi::class)
+class ApplyClipboardTest {
+    @Test
+    fun theScreenReadsTheClipboardOnlyOnTheTap() = uiTest(compactLight) {
+        val live = ApplyFixtures.start()
+        live.clipboard = ApplyCluster.TWO
+        setContent { Themed(compactLight) { live.Screen() } }
+        waitForIdle()
+        assertEquals(0, live.clipboardReads)
+
+        onNodeWithTag(APPLY_PASTE_TAG).performClick()
+
+        assertEquals(1, live.clipboardReads)
+        assertEquals(ApplyCluster.TWO, live.editor.text)
+    }
+
+    /** The one read is in the route's Paste callback; no effect, lifecycle hook or ViewModel of the package reads it. */
+    @Test
+    fun noCodeOfTheScreenReadsTheClipboardInAnEffect() {
+        val sources = File("src/commonMain/kotlin/io/github/johnnycube/pock8s/feature/detail/manifest").listFiles()!!
+            .filter { it.name.endsWith(".kt") }
+        assertTrue(sources.size >= 4, sources.toString())
+        val reads = sources.flatMap { file ->
+            file.readLines().filter { "getText(" in it || "getClipEntry(" in it }.map { file.name to it.trim() }
+        }
+        assertEquals(listOf("ApplyRoute.kt" to "onPaste = { viewModel.onIntent(ApplyIntent.Paste(clipboard.getText()?.text)) },"), reads)
+        val route = sources.single { it.name == "ApplyRoute.kt" }.readText()
+        val effects = listOf(
+            "LaunchedEffect",
+            "DisposableEffect",
+            "SideEffect",
+            "LifecycleResumeEffect",
+            "LifecycleStartEffect",
+            "ON_RESUME",
+        )
+        for (effect in effects) {
+            assertTrue(effect !in route, "$effect in ApplyRoute.kt")
+        }
+    }
+
+    /** The manifest may hold a Secret's values: no code of the screen logs or prints anything, so none of it can. */
+    @Test
+    fun noCodeOfTheScreenLogsOrPrints() {
+        val sources = File("src/commonMain/kotlin/io/github/johnnycube/pock8s/feature/detail/manifest").listFiles()!!
+            .filter { it.name.endsWith(".kt") }
+        val calls = Regex("""\b(println|print|Log\.[a-z]+|logger|Logger|Napier|System\.out|System\.err|printStackTrace|console)\b""")
+        val found = sources.flatMap { file -> file.readLines().filter { calls.containsMatchIn(it) }.map { "${file.name}: ${it.trim()}" } }
+        assertEquals(emptyList(), found)
+    }
+}

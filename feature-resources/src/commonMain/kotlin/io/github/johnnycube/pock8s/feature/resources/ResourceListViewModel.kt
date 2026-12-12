@@ -247,6 +247,12 @@ class ResourceListViewModel(
             ListIntent.Retry -> retries.update { it + 1 }
             ListIntent.Resolve -> (state.value.phase as? ListPhase.Failed)?.let { resolve(it.failure) }
             ListIntent.DismissMessage -> ui.update { it.copy(message = null) }
+            ListIntent.ApplyYaml -> navigator.drill(Route.Apply(args.cluster, (args.scope as? NamespaceScope.Named)?.name))
+            is ListIntent.ApplyHere -> {
+                val sheet = ui.value.sheet
+                ui.update { it.copy(sheet = null) }
+                if (sheet != null && sheet.row.key == intent.key && sheet.applyHere) navigator.drill(Route.Apply(args.cluster, sheet.row.ref.name))
+            }
         }
     }
 

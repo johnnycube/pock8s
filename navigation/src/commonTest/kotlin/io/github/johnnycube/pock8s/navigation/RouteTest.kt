@@ -56,6 +56,8 @@ class RouteTest {
         Route.PortForward(lab, ObjectRef(GroupKind.POD, "shop", "api-1")),
         Route.PortForward(lab, ObjectRef(GroupKind.SERVICE, "shop", "api")),
         Route.Edit(lab, ObjectRef(GroupKind.DEPLOYMENT, "shop", "api")),
+        Route.Apply(lab, "shop"),
+        Route.Apply(lab, null),
         Route.ClusterSettings(lab),
         Route.ServerTrust(lab),
         Route.ClusterLogin(lab),
@@ -134,10 +136,27 @@ class RouteTest {
         assertEquals(route, json.decodeFromString(Route.serializer(), json.encodeToString(Route.serializer(), route)))
     }
 
+    /**
+     * An apply route names the cluster and the default namespace and nothing else: the manifest's text, its objects and
+     * their problems stay in the screen's memory. A route of all namespaces saves no namespace.
+     */
+    @Test
+    fun anApplyRouteSavesTheClusterAndNamespaceOnly() {
+        val route = Route.Apply(lab, "shop")
+        val saved = json.parseToJsonElement(json.encodeToString(Route.serializer(), route)).jsonObject
+        assertEquals(setOf("type", "cluster", "namespace"), saved.keys)
+        assertEquals(JsonPrimitive("apply"), saved["type"])
+        assertEquals(route, roundTrip(route))
+        val everywhere = Route.Apply(lab, null)
+        val savedEverywhere = json.parseToJsonElement(json.encodeToString(Route.serializer(), everywhere)).jsonObject
+        assertEquals(setOf("type", "cluster"), savedEverywhere.keys)
+        assertEquals(everywhere, roundTrip(everywhere))
+    }
+
     @Test
     fun clusterRoutesCarryTheirCluster() {
         everyRoute.filterIsInstance<ClusterRoute>().forEach { assertEquals(lab, it.cluster) }
-        assertEquals(19, everyRoute.filterIsInstance<ClusterRoute>().size)
+        assertEquals(21, everyRoute.filterIsInstance<ClusterRoute>().size)
     }
 
     @Test
@@ -155,6 +174,8 @@ class RouteTest {
             NavTarget.Events(lab, NamespaceScope.Named("shop")) to Route.Events(lab, NamespaceScope.Named("shop")),
             NavTarget.Logs(lab, LogTarget.Workload(ref), LogOptions(previous = true)) to
                 Route.Logs(lab, LogTarget.Workload(ref), LogOptions(previous = true)),
+            NavTarget.Apply(lab, "shop") to Route.Apply(lab, "shop"),
+            NavTarget.Apply(lab, null) to Route.Apply(lab, null),
         )
         cases.forEach { (target, route) -> assertEquals(route, Route.from(target)) }
         assertIs<Route.Detail>(Route.from(NavTarget.Detail(lab, ref)))

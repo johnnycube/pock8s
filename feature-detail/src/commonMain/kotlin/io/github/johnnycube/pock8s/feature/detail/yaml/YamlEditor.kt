@@ -37,7 +37,7 @@ data class YamlDiagnostic(
  * - A keystroke stays within the frame budget whatever the document's size (A0: one text field over the whole of a
  *   large document cannot).
  * - The change callback the factory got runs on every change the user makes, undo and redo included, never on
- *   [replaceText].
+ *   [replaceText]. [removeLines] is a change the user asked for: it runs then too.
  */
 @Stable
 interface YamlEditor {
@@ -45,6 +45,15 @@ interface YamlEditor {
 
     /** Replaces the whole text, after opening the object or a rebase, and forgets the undo history and the marks. */
     fun replaceText(text: String)
+
+    /**
+     * Replaces the whole text with [text], the current text without its [removed] lines (1-based, of the current text),
+     * as one change the user made: undo brings the lines back in one step, redo takes them out again, and the change
+     * callback runs. Where lines went, the editor marks the line that now stands there, until the next change. For a
+     * button that takes lines out of the text for the user, visibly ("Remove the server's fields", and "Leave those
+     * fields to their owners" after a conflict, M4-8): the gateway knows which lines go, the editor only how to show it.
+     */
+    fun removeLines(text: String, removed: List<IntRange>)
 
     /** Where the last check found problems, in [text]'s lines and columns; cleared by [replaceText]. */
     var diagnostics: List<YamlDiagnostic>

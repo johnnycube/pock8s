@@ -197,7 +197,8 @@ class ReservedWordsTest {
         assertEquals(PaletteCommand.Navigate(Destination.SETTINGS), parser.parse("settings"))
         assertEquals(PaletteCommand.Navigate(Destination.ADD_CLUSTER), parser.parse("import"))
         assertEquals(PaletteCommand.Navigate(Destination.ACCESS), parser.parse("access"))
-        val words = listOf("ctx", "context", "ns", "namespace", "home", "activity", "settings", "access", "pf", "delete", "logs", "scale")
+        assertEquals(PaletteCommand.Navigate(Destination.APPLY), parser.parse("apply"))
+        val words = listOf("ctx", "context", "ns", "namespace", "home", "activity", "settings", "access", "apply", "pf", "delete", "logs", "scale")
         for (word in words) {
             assertTrue(word in PaletteParser.RESERVED_WORDS, word)
         }

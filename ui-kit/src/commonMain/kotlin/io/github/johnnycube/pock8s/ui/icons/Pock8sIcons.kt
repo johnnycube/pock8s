@@ -53,6 +53,12 @@ object Pock8sIcons {
         outline("kind", "M4 4 H10 V10 H4 Z", "M17 4 A3 3 0 1 0 17 10 A3 3 0 1 0 17 4 Z", "M7 13.5 L10.5 20 H3.5 Z", "M14 14 H20 V20 H14 Z")
     }
     val Add: ImageVector by lazy { outline("add", "M12 5 V19", "M5 12 H19") }
+
+    /** A change, as a delta: a status of an object whose dry run changes it (M4-8), beside the plus of a new one. */
+    val Delta: ImageVector by lazy { outline("delta", "M12 5 L19.5 18.5 H4.5 Z") }
+
+    /** More actions of a screen, in a menu. */
+    val More: ImageVector by lazy { outline("more", "M12 5.4 V5.6", "M12 11.9 V12.1", "M12 18.4 V18.6") }
     /** The info zone of a list row: opens the detail. */
     val Info: ImageVector by lazy {
         outline("info", "M12 3.8 A8.2 8.2 0 1 0 12 20.2 A8.2 8.2 0 1 0 12 3.8 Z", "M12 11 V16.5", "M12 7.6 V7.7")

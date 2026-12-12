@@ -135,6 +135,16 @@ sealed interface Route {
     @SerialName("edit")
     data class Edit(override val cluster: ClusterId, val ref: ObjectRef) : ClusterRoute
 
+    /**
+     * Applying a manifest on [cluster] (M4-8). Holds the cluster and the default [namespace] for objects that name none,
+     * and nothing else: the manifest's text, its objects and their problems live in the screen's memory and never in
+     * saved state, because the text may hold a Secret. [namespace] is null when the screen was
+     * opened from a list of all namespaces. A route restored after the process died says the manifest was not stored.
+     */
+    @Serializable
+    @SerialName("apply")
+    data class Apply(override val cluster: ClusterId, val namespace: String? = null) : ClusterRoute
+
     /** Name, environment, server and TLS of one cluster, and its removal. */
     @Serializable
     @SerialName("cluster-settings")
@@ -177,6 +187,7 @@ sealed interface Route {
             is NavTarget.Events -> Events(target.cluster, target.scope)
             is NavTarget.Logs -> Logs(target.cluster, target.target, target.options)
             is NavTarget.Access -> Access(target.cluster, target.namespace)
+            is NavTarget.Apply -> Apply(target.cluster, target.namespace)
         }
 
         /**

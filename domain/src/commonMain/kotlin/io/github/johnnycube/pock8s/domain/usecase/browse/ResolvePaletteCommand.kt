@@ -185,6 +185,10 @@ class ResolvePaletteCommand(private val guard: ActionGuard) {
         Destination.PORT_FORWARDS -> PaletteResolution.Navigate(NavTarget.Activity)
         Destination.ACCESS -> context.browse?.let { PaletteResolution.Navigate(NavTarget.Access(it.cluster.id, it.accessNamespace)) }
             ?: PaletteResolution.Invalid(input, "No cluster to show access for")
+        // Only navigates: the screen reads and checks the manifest, and nothing writes from the palette line (M4-8 2.1).
+        Destination.APPLY -> context.browse?.let { browse ->
+            PaletteResolution.Navigate(NavTarget.Apply(browse.cluster.id, (browse.namespace as? NamespaceScope.Named)?.name))
+        } ?: PaletteResolution.Invalid(input, "No cluster to apply a manifest to")
     }
 
     private fun verb(verb: PaletteVerb, context: PaletteContext): PaletteResolution {

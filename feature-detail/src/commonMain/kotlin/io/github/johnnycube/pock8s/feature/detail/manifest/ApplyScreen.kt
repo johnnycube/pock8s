@@ -1,0 +1,943 @@
+package io.github.johnnycube.pock8s.feature.detail.manifest
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import io.github.johnnycube.pock8s.domain.model.NamespaceChoices
+import io.github.johnnycube.pock8s.domain.model.ManifestProblem
+import io.github.johnnycube.pock8s.domain.status.HealthState
+import io.github.johnnycube.pock8s.feature.detail.generated.Res
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_back
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_cancel
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_change_namespace
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_checking
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_clipboard_empty
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_close_list
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_cluster_scoped
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_default_namespace
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_dismiss
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_file_unavailable
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_file_unreadable
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_from_default
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_go_to_line
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_go_to_object
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_hide_objects
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_line
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_line_column
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_more
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_namespace_body
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_namespace_filter
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_namespace_loading
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_namespace_none
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_namespace_title
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_namespace_unlisted
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_namespace_use
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_next
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_no_default_namespace
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_no_kind
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_not_stored_body
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_not_stored_title
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_objects
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_open_file
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_other_namespace
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_paste
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_position
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_previous
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_problem_body_too_large
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_problem_duplicate_key
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_problem_duplicate_object
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_problem_generate_name
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_problem_identity_changed
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_problem_identity_missing
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_problem_in_object
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_problem_list_kind
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_problem_live_cut
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_problem_masked_token
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_problem_namespace_missing
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_problem_namespace_not_allowed
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_problem_nested_list
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_problem_not_an_object
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_problem_not_applicable
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_problem_secret_values
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_problem_server_field
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_problem_syntax
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_problem_too_complex
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_problem_too_large
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_problem_too_many
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_problem_type_mismatch
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_problem_unknown_field
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_problem_unknown_kind
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_problem_unknown_kind_defined
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_problem_version_changed
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_problems
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_problems_of
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_read_failed
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_refused_control
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_refused_not_utf8
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_refused_too_large
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_remove_failed
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_remove_server_fields
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_removed
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_replace
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_replace_body
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_replace_clipboard
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_replace_file
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_replace_title
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_show_objects
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_start_body
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_start_empty
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_start_title
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_status_applied
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_status_changes
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_status_conflict
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_status_failed
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_status_new
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_status_no_change
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_status_not_previewed
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_status_problems
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_status_skipped
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_text_problems
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_title
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_try_again
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_unnamed
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_unplaced
+import io.github.johnnycube.pock8s.feature.detail.generated.edit_discard
+import io.github.johnnycube.pock8s.feature.detail.generated.edit_discard_body
+import io.github.johnnycube.pock8s.feature.detail.generated.edit_discard_title
+import io.github.johnnycube.pock8s.feature.detail.generated.edit_keep_editing
+import io.github.johnnycube.pock8s.feature.detail.yaml.YamlEditor
+import io.github.johnnycube.pock8s.ui.chips.IconAction
+import io.github.johnnycube.pock8s.ui.empty.EmptyState
+import io.github.johnnycube.pock8s.ui.environment.EnvironmentBand
+import io.github.johnnycube.pock8s.ui.environment.EnvironmentSwatch
+import io.github.johnnycube.pock8s.ui.environment.environmentName
+import io.github.johnnycube.pock8s.ui.failure.failureText
+import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
+import io.github.johnnycube.pock8s.ui.input.PrivateKeyboard
+import io.github.johnnycube.pock8s.ui.input.TextRefusal
+import io.github.johnnycube.pock8s.ui.status.StatusGlyph
+import io.github.johnnycube.pock8s.ui.text.UntrustedString
+import io.github.johnnycube.pock8s.ui.text.UntrustedText
+import io.github.johnnycube.pock8s.ui.text.WholeUntrustedText
+import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
+import org.jetbrains.compose.resources.stringResource
+
+internal const val APPLY_TARGET_TAG = "apply-target"
+internal const val APPLY_OBJECT_TAG = "apply-object"
+internal const val APPLY_CURRENT_TAG = "apply-current"
+internal const val APPLY_SHEET_TAG = "apply-sheet"
+internal const val APPLY_REMOVE_TAG = "apply-remove-server-fields"
+internal const val APPLY_PROBLEM_TAG = "apply-problem"
+internal const val APPLY_NAMESPACE_FILTER_TAG = "apply-namespace-filter"
+internal const val APPLY_PASTE_TAG = "apply-paste"
+internal const val APPLY_OPEN_FILE_TAG = "apply-open-file"
+internal const val APPLY_START_EMPTY_TAG = "apply-start-empty"
+internal const val APPLY_MORE_TAG = "apply-more"
+internal const val APPLY_PROBLEMS_TITLE_TAG = "apply-problems-title"
+
+private val MEDIUM_WIDTH = 600.dp
+private val EXPANDED_WIDTH = 840.dp
+private val LIST_PANE_WIDTH = 320.dp
+private val EDITOR_MAX_WIDTH = 900.dp
+private const val MAX_PROBLEMS = 50
+
+/**
+ * The apply screen up to "ready for review" (M4-8 A4a; design 2.3): the target strip on top, then the start's three
+ * buttons, or the editor with the manifest's objects and problems. Compact shows one object as a line that opens the
+ * list as a sheet; medium a collapsible strip of the list above the editor; expanded the list in a pane at the left.
+ *
+ * [onPaste] reads the clipboard: only on the button's tap, never in an effect (the route does it, as the terminal does).
+ * [onOpenFile] opens the platform's picker.
+ */
+@Composable
+fun ApplyScreen(
+    state: ApplyState,
+    editor: YamlEditor?,
+    onIntent: (ApplyIntent) -> Unit,
+    onPaste: () -> Unit,
+    onOpenFile: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    BoxWithConstraints(modifier.fillMaxSize().imePadding()) {
+        val layout = when {
+            maxWidth >= EXPANDED_WIDTH -> Layout.EXPANDED
+            maxWidth >= MEDIUM_WIDTH -> Layout.MEDIUM
+            else -> Layout.COMPACT
+        }
+        Column(Modifier.fillMaxSize()) {
+            TopBar(state, editor, onIntent, onPaste, onOpenFile)
+            TargetStrip(state, showNamespace = layout != Layout.EXPANDED || state.step != ApplyStep.Objects, onIntent)
+            HorizontalDivider()
+            state.notice?.let { Notice(it, onIntent) }
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                when (state.step) {
+                    ApplyStep.Start, ApplyStep.NotStored -> Start(state.step == ApplyStep.NotStored, onPaste, onOpenFile, onIntent)
+                    ApplyStep.Objects -> when (layout) {
+                        Layout.COMPACT -> Compact(state, editor, onIntent)
+                        Layout.MEDIUM -> Medium(state, editor, onIntent)
+                        Layout.EXPANDED -> Expanded(state, editor, onIntent)
+                    }
+                }
+            }
+        }
+    }
+    if (state.choosingNamespace) NamespacePicker(state, onIntent)
+    if (state.confirmingLeave) {
+        AlertDialog(
+            onDismissRequest = { onIntent(ApplyIntent.KeepEditing) },
+            title = { Text(stringResource(Res.string.edit_discard_title)) },
+            text = { Text(stringResource(Res.string.edit_discard_body)) },
+            confirmButton = { TextButton(onClick = { onIntent(ApplyIntent.Discard) }) { Text(stringResource(Res.string.edit_discard)) } },
+            dismissButton = {
+                TextButton(onClick = { onIntent(ApplyIntent.KeepEditing) }) { Text(stringResource(Res.string.edit_keep_editing)) }
+            },
+        )
+    }
+    state.confirmingReplace?.let { source ->
+        // The confirmation's tap is the one that reads the clipboard or opens the picker.
+        AlertDialog(
+            onDismissRequest = { onIntent(ApplyIntent.KeepEditing) },
+            title = { Text(stringResource(Res.string.apply_replace_title)) },
+            text = { Text(stringResource(Res.string.apply_replace_body)) },
+            confirmButton = {
+                TextButton(onClick = if (source == ReplaceSource.CLIPBOARD) onPaste else onOpenFile) {
+                    Text(stringResource(Res.string.apply_replace))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { onIntent(ApplyIntent.KeepEditing) }) { Text(stringResource(Res.string.edit_keep_editing)) }
+            },
+        )
+    }
+}
+
+private enum class Layout { COMPACT, MEDIUM, EXPANDED }
+
+@Composable
+private fun TopBar(
+    state: ApplyState,
+    editor: YamlEditor?,
+    onIntent: (ApplyIntent) -> Unit,
+    onPaste: () -> Unit,
+    onOpenFile: () -> Unit,
+) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconAction(Pock8sIcons.Back, stringResource(Res.string.apply_back), onClick = { onIntent(ApplyIntent.Leave) })
+        Text(
+            stringResource(Res.string.apply_title),
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.weight(1f).semantics { heading() },
+        )
+        if (state.step == ApplyStep.Objects) ReplaceMenu(editor, onIntent, onPaste, onOpenFile)
+    }
+}
+
+/** Replace from clipboard and Replace from file: through the intake, as at the start; with text in the editor, after asking. */
+@Composable
+private fun ReplaceMenu(editor: YamlEditor?, onIntent: (ApplyIntent) -> Unit, onPaste: () -> Unit, onOpenFile: () -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconAction(
+            Pock8sIcons.More,
+            stringResource(Res.string.apply_more),
+            onClick = { open = true },
+            modifier = Modifier.testTag(APPLY_MORE_TAG),
+        )
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            fun choose(source: ReplaceSource) {
+                open = false
+                when {
+                    editor?.text?.isNotEmpty() == true -> onIntent(ApplyIntent.AskReplace(source))
+                    source == ReplaceSource.CLIPBOARD -> onPaste()
+                    else -> onOpenFile()
+                }
+            }
+            DropdownMenuItem(
+                text = { Text(stringResource(Res.string.apply_replace_clipboard)) },
+                onClick = { choose(ReplaceSource.CLIPBOARD) },
+            )
+            DropdownMenuItem(text = { Text(stringResource(Res.string.apply_replace_file)) }, onClick = { choose(ReplaceSource.FILE) })
+        }
+    }
+}
+
+/** Where the manifest goes, always in view: the environment's band and code first, then the default namespace. */
+@Composable
+private fun TargetStrip(state: ApplyState, showNamespace: Boolean, onIntent: (ApplyIntent) -> Unit) {
+    val target = state.target
+    val colors = Pock8sTheme.colors
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag(APPLY_TARGET_TAG),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (target != null) {
+            EnvironmentBand(target.environment, Modifier.width(8.dp).height(48.dp))
+            Row(
+                Modifier.padding(horizontal = 12.dp).semantics(mergeDescendants = true) {},
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                EnvironmentSwatch(target.environment)
+                Text(target.code, style = Pock8sTheme.type.code)
+                Text(environmentName(target.environment), style = MaterialTheme.typography.labelMedium, color = colors.textMuted)
+            }
+        }
+        if (showNamespace) {
+            NamespaceButton(state, onIntent, Modifier.weight(1f))
+        }
+    }
+}
+
+@Composable
+private fun NamespaceButton(state: ApplyState, onIntent: (ApplyIntent) -> Unit, modifier: Modifier = Modifier) {
+    val colors = Pock8sTheme.colors
+    val shown = state.defaultNamespace ?: stringResource(Res.string.apply_no_default_namespace)
+    val label = stringResource(Res.string.apply_change_namespace, spoken(shown))
+    Row(
+        modifier
+            .heightIn(min = 48.dp)
+            .clickable(role = Role.Button, onClickLabel = label) { onIntent(ApplyIntent.ChooseNamespace(true)) }
+            .semantics(mergeDescendants = true) { contentDescription = label }
+            .padding(horizontal = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        // The label above the name, so a long name or large text keeps the name in view.
+        Column(Modifier.weight(1f, fill = false), horizontalAlignment = Alignment.End) {
+            Text(
+                stringResource(Res.string.apply_default_namespace),
+                style = MaterialTheme.typography.labelSmall,
+                color = colors.textMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            val namespace = state.defaultNamespace
+            if (namespace != null) {
+                UntrustedText(namespace, style = Pock8sTheme.type.mono, maxLength = 63)
+            } else {
+                Text(shown, style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+        Icon(Pock8sIcons.ChevronDown, contentDescription = null, modifier = Modifier.size(18.dp))
+    }
+}
+
+@Composable
+private fun Notice(notice: ApplyNotice, onIntent: (ApplyIntent) -> Unit) {
+    val text = when (notice) {
+        ApplyNotice.ClipboardEmpty -> stringResource(Res.string.apply_clipboard_empty)
+        is ApplyNotice.Refused -> when (notice.reason) {
+            TextRefusal.TOO_LARGE -> stringResource(Res.string.apply_refused_too_large)
+            TextRefusal.NOT_UTF8 -> stringResource(Res.string.apply_refused_not_utf8)
+            TextRefusal.CONTROL_CHARACTER -> stringResource(Res.string.apply_refused_control)
+        }
+        ApplyNotice.FileUnreadable -> stringResource(Res.string.apply_file_unreadable)
+        ApplyNotice.FileUnavailable -> stringResource(Res.string.apply_file_unavailable)
+        is ApplyNotice.ServerFieldsRemoved -> stringResource(Res.string.apply_removed, notice.runs)
+        is ApplyNotice.RemoveFailed -> stringResource(Res.string.apply_remove_failed)
+    }
+    Surface(color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(text, Modifier.weight(1f).padding(16.dp, 8.dp), style = MaterialTheme.typography.bodyMedium)
+            IconAction(Pock8sIcons.Close, stringResource(Res.string.apply_dismiss), onClick = { onIntent(ApplyIntent.DismissNotice) })
+        }
+    }
+}
+
+/** Three buttons and no text field: the manifest never passes through a field the keyboard could learn from. */
+@Composable
+private fun Start(notStored: Boolean, onPaste: () -> Unit, onOpenFile: () -> Unit, onIntent: (ApplyIntent) -> Unit) {
+    Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), contentAlignment = Alignment.TopCenter) {
+        EmptyState(
+            if (notStored) Pock8sIcons.History else Pock8sIcons.Add,
+            stringResource(if (notStored) Res.string.apply_not_stored_title else Res.string.apply_start_title),
+            stringResource(if (notStored) Res.string.apply_not_stored_body else Res.string.apply_start_body),
+            action = {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
+                    Button(onClick = onPaste, modifier = Modifier.heightIn(min = 48.dp).testTag(APPLY_PASTE_TAG)) {
+                        Text(stringResource(Res.string.apply_paste))
+                    }
+                    OutlinedButton(onClick = onOpenFile, modifier = Modifier.heightIn(min = 48.dp).testTag(APPLY_OPEN_FILE_TAG)) {
+                        Text(stringResource(Res.string.apply_open_file))
+                    }
+                    OutlinedButton(
+                        onClick = { onIntent(ApplyIntent.StartEmpty) },
+                        modifier = Modifier.heightIn(min = 48.dp).testTag(APPLY_START_EMPTY_TAG),
+                    ) {
+                        Text(stringResource(Res.string.apply_start_empty))
+                    }
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun Compact(state: ApplyState, editor: YamlEditor?, onIntent: (ApplyIntent) -> Unit) {
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize()) {
+            ReadingBar(state, onIntent)
+            val current = state.selected?.let { state.objects.getOrNull(it) }
+            if (current != null) CurrentObject(state, current, onIntent)
+            Problems(state, current, editor, onIntent, Modifier.heightIn(max = 180.dp))
+            editor?.Content(Modifier.weight(1f))
+        }
+        if (state.listOpen && state.objects.isNotEmpty()) ObjectSheet(state, onIntent, Modifier.align(Alignment.BottomCenter))
+    }
+}
+
+@Composable
+private fun Medium(state: ApplyState, editor: YamlEditor?, onIntent: (ApplyIntent) -> Unit) {
+    Column(Modifier.fillMaxSize()) {
+        ReadingBar(state, onIntent)
+        if (state.objects.isNotEmpty()) {
+            ListHeader(state, onIntent)
+            if (state.listOpen) ObjectList(state, onIntent, Modifier.heightIn(max = 240.dp))
+            HorizontalDivider()
+        }
+        val current = state.selected?.let { state.objects.getOrNull(it) }
+        Problems(state, current, editor, onIntent, Modifier.heightIn(max = 200.dp), named = true)
+        editor?.Content(Modifier.weight(1f))
+    }
+}
+
+@Composable
+private fun Expanded(state: ApplyState, editor: YamlEditor?, onIntent: (ApplyIntent) -> Unit) {
+    Row(Modifier.fillMaxSize()) {
+        Column(Modifier.width(LIST_PANE_WIDTH).fillMaxHeight()) {
+            NamespaceButton(state, onIntent, Modifier.fillMaxWidth())
+            HorizontalDivider()
+            if (state.objects.isNotEmpty()) {
+                Text(
+                    stringResource(Res.string.apply_objects, state.objects.size),
+                    style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.padding(16.dp, 8.dp).semantics { heading() },
+                )
+                ObjectList(state, onIntent, Modifier.weight(1f, fill = false))
+                HorizontalDivider()
+            }
+            val current = state.selected?.let { state.objects.getOrNull(it) }
+            Problems(state, current, editor, onIntent, Modifier.weight(1f, fill = false), named = true)
+        }
+        Box(Modifier.fillMaxHeight().width(1.dp).background(Pock8sTheme.colors.line))
+        Column(Modifier.weight(1f).fillMaxHeight()) {
+            ReadingBar(state, onIntent)
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                editor?.Content(Modifier.widthIn(max = EDITOR_MAX_WIDTH).fillMaxSize())
+            }
+        }
+    }
+}
+
+/** A read on its way, or a read that failed with the offer to try again; nothing once the reading is in. */
+@Composable
+private fun ReadingBar(state: ApplyState, onIntent: (ApplyIntent) -> Unit) {
+    when (state.reading) {
+        Reading.PENDING -> Column(Modifier.fillMaxWidth()) {
+            LinearProgressIndicator(Modifier.fillMaxWidth())
+            Text(stringResource(Res.string.apply_checking), Modifier.padding(16.dp, 4.dp), style = MaterialTheme.typography.bodySmall)
+        }
+        Reading.FAILED -> Surface(color = MaterialTheme.colorScheme.errorContainer, modifier = Modifier.fillMaxWidth()) {
+            Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(stringResource(Res.string.apply_read_failed), style = MaterialTheme.typography.bodyMedium)
+                    state.readFailure?.let { WholeUntrustedText(failureText(it), style = MaterialTheme.typography.bodySmall) }
+                }
+                TextButton(onClick = { onIntent(ApplyIntent.Retry) }, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text(stringResource(Res.string.apply_try_again))
+                }
+            }
+        }
+        Reading.NONE, Reading.CURRENT -> Unit
+    }
+}
+
+@Composable
+private fun ListHeader(state: ApplyState, onIntent: (ApplyIntent) -> Unit) {
+    val label = stringResource(if (state.listOpen) Res.string.apply_hide_objects else Res.string.apply_show_objects)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clickable(role = Role.Button, onClickLabel = label) { onIntent(ApplyIntent.ShowList(!state.listOpen)) }
+            .padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            stringResource(Res.string.apply_objects, state.objects.size),
+            style = MaterialTheme.typography.titleSmall,
+            modifier = Modifier.weight(1f),
+        )
+        Icon(if (state.listOpen) Pock8sIcons.ChevronUp else Pock8sIcons.ChevronDown, contentDescription = null)
+    }
+}
+
+/** "2 of 3 · Deployment web · shop · not previewed", and a chevron to the list. */
+@Composable
+private fun CurrentObject(state: ApplyState, current: ManifestObject, onIntent: (ApplyIntent) -> Unit) {
+    val position = stringResource(Res.string.apply_position, (state.selected ?: 0) + 1, state.objects.size)
+    val label = stringResource(Res.string.apply_show_objects)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clickable(role = Role.Button, onClickLabel = label) { onIntent(ApplyIntent.ShowList(true)) }
+            .padding(start = 16.dp, end = 8.dp)
+            .testTag(APPLY_CURRENT_TAG),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(position, style = MaterialTheme.typography.labelMedium, color = Pock8sTheme.colors.textMuted)
+        ObjectSummary(state, current, Modifier.weight(1f))
+        Icon(Pock8sIcons.ChevronUp, contentDescription = null)
+    }
+    HorizontalDivider()
+}
+
+/** The list as a sheet over the editor, on a phone: the rows, Previous and Next, and Close. */
+@Composable
+private fun ObjectSheet(state: ApplyState, onIntent: (ApplyIntent) -> Unit, modifier: Modifier) {
+    Surface(
+        color = Pock8sTheme.colors.raised,
+        shadowElevation = 8.dp,
+        shape = MaterialTheme.shapes.large,
+        modifier = modifier.fillMaxWidth().heightIn(max = 420.dp).testTag(APPLY_SHEET_TAG),
+    ) {
+        Column {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    stringResource(Res.string.apply_objects, state.objects.size),
+                    style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.weight(1f).padding(start = 8.dp).semantics { heading() },
+                )
+                IconAction(
+                    Pock8sIcons.Close,
+                    stringResource(Res.string.apply_close_list),
+                    onClick = { onIntent(ApplyIntent.ShowList(false)) },
+                )
+            }
+            ObjectList(state, onIntent, Modifier.weight(1f, fill = false))
+            Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val selected = state.selected ?: 0
+                OutlinedButton(
+                    onClick = { onIntent(ApplyIntent.Previous) },
+                    enabled = selected > 0,
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                ) { Text(stringResource(Res.string.apply_previous)) }
+                OutlinedButton(
+                    onClick = { onIntent(ApplyIntent.Next) },
+                    enabled = selected < state.objects.lastIndex,
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                ) { Text(stringResource(Res.string.apply_next)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ObjectList(state: ApplyState, onIntent: (ApplyIntent) -> Unit, modifier: Modifier = Modifier) {
+    LazyColumn(modifier.fillMaxWidth()) {
+        items(state.objects.size, key = { state.objects[it].index }) { position ->
+            ObjectRow(state, position, onIntent)
+        }
+    }
+}
+
+/** One row per object, one node for a screen reader: kind, name, namespace and status, the status as a word. */
+@Composable
+private fun ObjectRow(state: ApplyState, position: Int, onIntent: (ApplyIntent) -> Unit) {
+    val item = state.objects[position]
+    val selected = state.selected == position
+    val description = objectDescription(state, item)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .background(if (selected) Pock8sTheme.colors.accent.copy(alpha = 0.12f) else Pock8sTheme.colors.surface)
+            .testTag(APPLY_OBJECT_TAG)
+            .clickable(role = Role.Button) { onIntent(ApplyIntent.Select(position)) }
+            .clearAndSetSemantics {
+                contentDescription = description
+                role = Role.Button
+                this.selected = selected
+                onClick { onIntent(ApplyIntent.Select(position)); true }
+            }
+            .padding(horizontal = 16.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ObjectSummary(state, item, Modifier.weight(1f))
+    }
+}
+
+/** Kind and name, then namespace and status; each line wraps rather than squeezing a word letter by letter (large text). */
+@Composable
+private fun ObjectSummary(state: ApplyState, item: ManifestObject, modifier: Modifier) {
+    val colors = Pock8sTheme.colors
+    Column(modifier) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            val kind = item.kind ?: stringResource(Res.string.apply_no_kind)
+            UntrustedText(kind, style = MaterialTheme.typography.labelLarge, maxLength = 63, maxLines = Int.MAX_VALUE, overflow = TextOverflow.Clip)
+            UntrustedText(
+                item.name ?: stringResource(Res.string.apply_unnamed),
+                style = Pock8sTheme.type.mono,
+                maxLength = 253,
+                maxLines = Int.MAX_VALUE,
+                overflow = TextOverflow.Clip,
+            )
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            UntrustedText(
+                namespaceText(state, item),
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.textMuted,
+                maxLength = 160,
+                maxLines = Int.MAX_VALUE,
+                overflow = TextOverflow.Clip,
+            )
+            StatusWord(item.status)
+        }
+    }
+}
+
+@Composable
+private fun StatusWord(status: ObjectStatus) {
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+        ObjectStatusGlyph(status)
+        Text(statusText(status), style = MaterialTheme.typography.labelMedium)
+    }
+}
+
+/**
+ * The sign of a status. New and Changes have their own, a plus and a delta: the six health shapes
+ * keep their meanings, and the half-filled circle stays free for an apply that runs (A4b).
+ */
+@Composable
+private fun ObjectStatusGlyph(status: ObjectStatus) {
+    when (status) {
+        ObjectStatus.New -> Icon(Pock8sIcons.Add, contentDescription = null, tint = Pock8sTheme.colors.text, modifier = Modifier.size(14.dp))
+        is ObjectStatus.Changes ->
+            Icon(Pock8sIcons.Delta, contentDescription = null, tint = Pock8sTheme.colors.text, modifier = Modifier.size(14.dp))
+        else -> StatusGlyph(statusHealth(status), size = 14.dp)
+    }
+}
+
+internal fun statusHealth(status: ObjectStatus): HealthState = when (status) {
+    is ObjectStatus.Problems -> HealthState.FAILED
+    ObjectStatus.NotPreviewed -> HealthState.UNKNOWN
+    // Drawn with their own signs (ObjectStatusGlyph); the health state is their colour's family only.
+    ObjectStatus.New -> HealthState.HEALTHY
+    is ObjectStatus.Changes -> HealthState.WARNING
+    ObjectStatus.NoChange -> HealthState.HEALTHY
+    ObjectStatus.Applied -> HealthState.HEALTHY
+    ObjectStatus.Conflict -> HealthState.WARNING
+    ObjectStatus.Failed -> HealthState.FAILED
+    ObjectStatus.Skipped -> HealthState.SUSPENDED
+}
+
+@Composable
+internal fun statusText(status: ObjectStatus): String = when (status) {
+    is ObjectStatus.Problems -> stringResource(Res.string.apply_status_problems, status.count)
+    ObjectStatus.NotPreviewed -> stringResource(Res.string.apply_status_not_previewed)
+    ObjectStatus.New -> stringResource(Res.string.apply_status_new)
+    is ObjectStatus.Changes -> stringResource(Res.string.apply_status_changes, status.count)
+    ObjectStatus.NoChange -> stringResource(Res.string.apply_status_no_change)
+    ObjectStatus.Applied -> stringResource(Res.string.apply_status_applied)
+    ObjectStatus.Conflict -> stringResource(Res.string.apply_status_conflict)
+    ObjectStatus.Failed -> stringResource(Res.string.apply_status_failed)
+    ObjectStatus.Skipped -> stringResource(Res.string.apply_status_skipped)
+}
+
+/** The namespace the apply uses, and where it comes from: "shop (default)", or "in shop, not in default". */
+@Composable
+private fun namespaceText(state: ApplyState, item: ManifestObject): String {
+    val namespace = item.namespace ?: return stringResource(Res.string.apply_cluster_scoped)
+    val default = state.defaultNamespace
+    return when {
+        item.fromDefault -> stringResource(Res.string.apply_from_default, namespace)
+        item.otherThanDefault && default != null -> stringResource(Res.string.apply_other_namespace, namespace, default)
+        else -> namespace
+    }
+}
+
+@Composable
+private fun objectDescription(state: ApplyState, item: ManifestObject): String = listOf(
+    item.kind?.let(::spoken) ?: stringResource(Res.string.apply_no_kind),
+    item.name?.let(::spoken) ?: stringResource(Res.string.apply_unnamed),
+    spoken(namespaceText(state, item)),
+    statusText(item.status),
+).joinToString(", ")
+
+/**
+ * The manifest's own text as a screen reader gets it: escaped as it is drawn ([UntrustedString]), so a bidi override or
+ * a zero-width character in a name is read out as its code point, never acted on, as the diff's lines are.
+ */
+internal fun spoken(raw: String): String = UntrustedString.of(raw, SPOKEN_MAX).visibleText
+
+private const val SPOKEN_MAX = 300
+
+/** The picker's names: favourites, then recents, then the rest, as the dock's picker lists them; each once. */
+internal fun pickerNames(choices: NamespaceChoices?, typed: String): List<String> =
+    choices?.let { (it.favourites + it.recents + it.names).distinct() }.orEmpty().filter { typed.isEmpty() || typed in it }
+
+/**
+ * The problems of the text as a whole, or of the object on screen, worded per kind and never quoting the text: a
+ * problem with a line opens it, one that names another object selects that one. The server's fields come with the
+ * button that removes them all, and the ones it could not take out are listed for removal by hand.
+ */
+@Composable
+private fun Problems(
+    state: ApplyState,
+    current: ManifestObject?,
+    editor: YamlEditor?,
+    onIntent: (ApplyIntent) -> Unit,
+    modifier: Modifier = Modifier,
+    /** Say whose problems these are: where the object is not named right above them (medium and expanded). */
+    named: Boolean = false,
+) {
+    if (state.reading != Reading.CURRENT && state.unplaced.isEmpty()) return
+    val problems = if (state.reading == Reading.CURRENT) state.textProblems.ifEmpty { current?.problems.orEmpty() } else emptyList()
+    if (problems.isEmpty() && state.unplaced.isEmpty() && !state.serverFieldsFound) return
+    Column(
+        modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        // First, so the one button stays in view however many fields it removes.
+        if (state.serverFieldsFound) {
+            Button(
+                onClick = { onIntent(ApplyIntent.RemoveServerFields) },
+                modifier = Modifier.heightIn(min = 48.dp).testTag(APPLY_REMOVE_TAG),
+            ) { Text(stringResource(Res.string.apply_remove_server_fields)) }
+        }
+        if (problems.isNotEmpty()) {
+            val title = when {
+                state.textProblems.isNotEmpty() -> stringResource(Res.string.apply_text_problems)
+                named && current != null -> stringResource(
+                    Res.string.apply_problems_of,
+                    current.kind ?: stringResource(Res.string.apply_no_kind),
+                    current.name ?: stringResource(Res.string.apply_unnamed),
+                )
+                else -> stringResource(Res.string.apply_problems)
+            }
+            // Names the object in the manifest's words: drawn as untrusted text.
+            UntrustedText(
+                title,
+                style = MaterialTheme.typography.titleSmall,
+                maxLength = 400,
+                maxLines = Int.MAX_VALUE,
+                overflow = TextOverflow.Clip,
+                modifier = Modifier.semantics { heading() }.testTag(APPLY_PROBLEMS_TITLE_TAG),
+            )
+            problems.take(MAX_PROBLEMS).forEach { ProblemRow(state, it, onIntent) }
+        }
+        if (state.unplaced.isNotEmpty()) {
+            Text(stringResource(Res.string.apply_unplaced), style = MaterialTheme.typography.titleSmall)
+            state.unplaced.take(MAX_PROBLEMS).forEach { ProblemRow(state, it, onIntent) }
+        }
+    }
+}
+
+@Composable
+private fun ProblemRow(state: ApplyState, problem: ManifestProblem, onIntent: (ApplyIntent) -> Unit) {
+    val colors = Pock8sTheme.colors
+    val line = problem.line
+    val target = problem.document?.let { document -> state.objects.indexOfFirst { it.index == document }.takeIf { it >= 0 } }
+    // A problem that names another object is about that one ("apply that one first"): the tap goes there.
+    val label = when {
+        target != null -> stringResource(Res.string.apply_go_to_object, target + 1)
+        line != null -> stringResource(Res.string.apply_go_to_line, line)
+        else -> null
+    }
+    val place = when {
+        line != null && problem.column != null -> stringResource(Res.string.apply_line_column, line, problem.column!!)
+        line != null -> stringResource(Res.string.apply_line, line)
+        else -> null
+    }
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .then(
+                if (label != null) {
+                    Modifier.clickable(role = Role.Button, onClickLabel = label) {
+                        if (target != null) onIntent(ApplyIntent.Select(target)) else if (line != null) onIntent(ApplyIntent.OpenLine(line))
+                    }
+                } else {
+                    Modifier
+                },
+            )
+            .semantics(mergeDescendants = true) {}
+            .padding(vertical = 4.dp)
+            .testTag(APPLY_PROBLEM_TAG),
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Text(
+            listOfNotNull(place, problemText(problem)).joinToString(": "),
+            style = MaterialTheme.typography.bodySmall,
+            color = if (problem.kind.blocking) colors.status(HealthState.FAILED) else colors.text,
+        )
+        val details = listOfNotNull(
+            problem.path,
+            target?.let { stringResource(Res.string.apply_problem_in_object, it + 1) },
+        )
+        // The path is the manifest's own text: untrusted, cut and escaped like any name.
+        if (details.isNotEmpty()) {
+            UntrustedText(details.joinToString(" · "), style = Pock8sTheme.type.monoSmall, color = colors.textMuted, maxLength = 300)
+        }
+    }
+}
+
+@Composable
+private fun problemText(problem: ManifestProblem): String = when (problem.kind) {
+    ManifestProblem.Kind.TOO_LARGE -> stringResource(Res.string.apply_problem_too_large)
+    ManifestProblem.Kind.TOO_MANY_DOCUMENTS -> stringResource(Res.string.apply_problem_too_many)
+    ManifestProblem.Kind.TOO_COMPLEX -> stringResource(Res.string.apply_problem_too_complex)
+    ManifestProblem.Kind.SYNTAX -> stringResource(Res.string.apply_problem_syntax)
+    ManifestProblem.Kind.DUPLICATE_KEY -> stringResource(Res.string.apply_problem_duplicate_key)
+    ManifestProblem.Kind.NOT_AN_OBJECT -> stringResource(Res.string.apply_problem_not_an_object)
+    ManifestProblem.Kind.IDENTITY_MISSING -> stringResource(Res.string.apply_problem_identity_missing)
+    ManifestProblem.Kind.GENERATE_NAME -> stringResource(Res.string.apply_problem_generate_name)
+    ManifestProblem.Kind.NESTED_LIST -> stringResource(Res.string.apply_problem_nested_list)
+    ManifestProblem.Kind.LIST_KIND -> stringResource(Res.string.apply_problem_list_kind)
+    ManifestProblem.Kind.DUPLICATE_OBJECT -> stringResource(Res.string.apply_problem_duplicate_object)
+    ManifestProblem.Kind.UNKNOWN_KIND -> if (problem.document != null) {
+        stringResource(Res.string.apply_problem_unknown_kind_defined)
+    } else {
+        stringResource(Res.string.apply_problem_unknown_kind)
+    }
+    ManifestProblem.Kind.NOT_APPLICABLE -> stringResource(Res.string.apply_problem_not_applicable)
+    ManifestProblem.Kind.NAMESPACE_NOT_ALLOWED -> stringResource(Res.string.apply_problem_namespace_not_allowed)
+    ManifestProblem.Kind.NAMESPACE_MISSING -> stringResource(Res.string.apply_problem_namespace_missing)
+    ManifestProblem.Kind.SERVER_FIELD -> stringResource(Res.string.apply_problem_server_field)
+    ManifestProblem.Kind.MASKED_TOKEN -> stringResource(Res.string.apply_problem_masked_token)
+    ManifestProblem.Kind.SECRET_VALUES -> stringResource(Res.string.apply_problem_secret_values)
+    ManifestProblem.Kind.BODY_TOO_LARGE -> stringResource(Res.string.apply_problem_body_too_large)
+    ManifestProblem.Kind.IDENTITY_CHANGED -> stringResource(Res.string.apply_problem_identity_changed)
+    ManifestProblem.Kind.VERSION_CHANGED -> stringResource(Res.string.apply_problem_version_changed)
+    ManifestProblem.Kind.LIVE_OBJECT_CUT -> stringResource(Res.string.apply_problem_live_cut)
+    ManifestProblem.Kind.UNKNOWN_FIELD -> stringResource(Res.string.apply_problem_unknown_field)
+    ManifestProblem.Kind.TYPE_MISMATCH -> stringResource(Res.string.apply_problem_type_mismatch)
+}
+
+/**
+ * The default namespace, chosen from a list as in the dock's picker. The filter, which also takes a name the list does
+ * not hold when listing is incomplete, sits inside [PrivateKeyboard].
+ */
+@Composable
+private fun NamespacePicker(state: ApplyState, onIntent: (ApplyIntent) -> Unit) {
+    var filter by remember { mutableStateOf("") }
+    val choices = state.namespaces
+    AlertDialog(
+        onDismissRequest = { onIntent(ApplyIntent.ChooseNamespace(false)) },
+        title = { Text(stringResource(Res.string.apply_namespace_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(Res.string.apply_namespace_body), style = MaterialTheme.typography.bodySmall)
+                PrivateKeyboard {
+                    OutlinedTextField(
+                        value = filter,
+                        onValueChange = { filter = it },
+                        singleLine = true,
+                        label = { Text(stringResource(Res.string.apply_namespace_filter)) },
+                        keyboardOptions = KeyboardOptions(
+                            capitalization = KeyboardCapitalization.None,
+                            autoCorrectEnabled = false,
+                            imeAction = ImeAction.Done,
+                        ),
+                        modifier = Modifier.fillMaxWidth().testTag(APPLY_NAMESPACE_FILTER_TAG),
+                    )
+                }
+                when {
+                    choices == null -> Text(stringResource(Res.string.apply_namespace_loading), style = MaterialTheme.typography.bodySmall)
+                    choices.failure != null && choices.names.isEmpty() ->
+                        Text(stringResource(Res.string.apply_namespace_unlisted), style = MaterialTheme.typography.bodySmall)
+                }
+                val typed = filter.trim()
+                val names = pickerNames(choices, typed)
+                LazyColumn(Modifier.heightIn(max = 320.dp)) {
+                    item { PickerRow(stringResource(Res.string.apply_namespace_none), null, state.defaultNamespace == null, onIntent) }
+                    if (typed.isNotEmpty() && typed !in names && (choices?.manualEntry != false)) {
+                        item { PickerRow(stringResource(Res.string.apply_namespace_use, typed), typed, false, onIntent) }
+                    }
+                    items(names, key = { it }) { name -> PickerRow(name, name, state.defaultNamespace == name, onIntent) }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = {
+            TextButton(onClick = { onIntent(ApplyIntent.ChooseNamespace(false)) }) { Text(stringResource(Res.string.apply_cancel)) }
+        },
+    )
+}
+
+@Composable
+private fun PickerRow(label: String, namespace: String?, selected: Boolean, onIntent: (ApplyIntent) -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clickable(role = Role.Button) { onIntent(ApplyIntent.SetNamespace(namespace)) }
+            .semantics { this.selected = selected }
+            .padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        UntrustedText(
+            label,
+            style = if (selected) MaterialTheme.typography.labelLarge else MaterialTheme.typography.bodyMedium,
+            maxLength = 80,
+        )
+    }
+}
+

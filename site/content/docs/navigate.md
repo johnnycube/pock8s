@@ -77,6 +77,7 @@ so `po` and `svc` cannot be taken over. The qualified name `plural.group` always
 | `home` | open Home |
 | `access` | open [My access](../browse/#my-access) for the namespace in view |
 | `import` | add a cluster |
+| `apply` | open [Apply a manifest](../apply/) on the cluster in view, with the dock's namespace as the default |
 | `api` | plain text: find objects named `api` |
 
 A selector after `-l` is the same filter as a label you tap: the list shows it as a chip, and the first Back removes it

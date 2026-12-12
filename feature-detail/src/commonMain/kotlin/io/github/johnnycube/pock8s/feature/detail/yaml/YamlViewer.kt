@@ -240,6 +240,8 @@ internal fun YamlLineRow(
     modifier: Modifier,
     onToggleLabel: String? = null,
     inlineContent: Map<String, InlineTextContent> = emptyMap(),
+    /** The editor took lines out just above this one ([YamlEditor.removeLines]): a sign before the number says so. */
+    removedHere: Boolean = false,
 ) {
     val gutter = Pock8sTheme.colors.textMuted
     Row(
@@ -253,7 +255,7 @@ internal fun YamlLineRow(
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Text(
-            number.toString().padStart(digits),
+            ((if (removedHere) "−" else "") + number).padStart(digits),
             modifier = Modifier.width((digits * 8 + 12).dp),
             style = style,
             color = gutter,

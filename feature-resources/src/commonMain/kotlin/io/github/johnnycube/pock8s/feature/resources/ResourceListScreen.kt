@@ -62,6 +62,7 @@ import io.github.johnnycube.pock8s.feature.resources.generated.filtered_empty_bo
 import io.github.johnnycube.pock8s.feature.resources.generated.forbidden_counter
 import io.github.johnnycube.pock8s.feature.resources.generated.forbidden_title
 import io.github.johnnycube.pock8s.feature.resources.generated.hidden_by_filter
+import io.github.johnnycube.pock8s.feature.resources.generated.list_apply_yaml
 import io.github.johnnycube.pock8s.feature.resources.generated.name_copied
 import io.github.johnnycube.pock8s.feature.resources.generated.row_count
 import io.github.johnnycube.pock8s.feature.resources.generated.row_count_of
@@ -80,6 +81,7 @@ import io.github.johnnycube.pock8s.ui.activity.ActivityBar
 import io.github.johnnycube.pock8s.ui.activity.SkeletonLine
 import io.github.johnnycube.pock8s.ui.activity.rememberActivityShown
 import io.github.johnnycube.pock8s.ui.activity.rememberRetryHold
+import io.github.johnnycube.pock8s.ui.chips.IconAction
 import io.github.johnnycube.pock8s.ui.clipboard.rememberCopyText
 import io.github.johnnycube.pock8s.ui.empty.EmptyPane
 import io.github.johnnycube.pock8s.ui.failure.FailureAction
@@ -101,6 +103,7 @@ internal const val LIST_TAG = "resource-list"
 internal const val DETAIL_PANE_TAG = "detail-pane"
 internal const val LIST_PANE_TAG = "list-pane"
 internal const val RETRY_TAG = "list-retry"
+internal const val APPLY_YAML_TAG = "list-apply-yaml"
 
 /** The pane beside the list while no object is open. */
 internal const val DETAIL_PLACEHOLDER_TAG = "detail-placeholder"
@@ -330,6 +333,13 @@ private fun ListHeader(
             }
         }
         if (showSortMenu) SortMenu(state, onIntent)
+        // The list has no menu of its own: one action at the header's end, as small as the sort's (M4-8 design 2.1).
+        IconAction(
+            Pock8sIcons.Add,
+            stringResource(Res.string.list_apply_yaml),
+            onClick = { onIntent(ListIntent.ApplyYaml) },
+            modifier = Modifier.testTag(APPLY_YAML_TAG),
+        )
     }
 }
 

@@ -233,6 +233,8 @@ class EditRouteTest {
             this.text = text
         }
 
+        override fun removeLines(text: String, removed: List<IntRange>) = type(text)
+
         override val canUndo: Boolean get() = history.isNotEmpty()
         override val canRedo: Boolean get() = false
 

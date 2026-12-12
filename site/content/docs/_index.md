@@ -19,11 +19,12 @@ container; every cluster stays read-only until you open its window.
 8. [App lock and vault](app-lock/): when the app locks and what that does.
 9. [Write window](write-safety/): why every cluster is read-only until you open one, and the action log.
 10. [Edit YAML](edit/): change an object with a dry run, a diff and a conflict view before anything is saved.
-11. [Read-only and admin registrations](registrations/): one cluster twice, a reader to browse and an admin to change.
-12. [Settings](settings/): the theme and the lock time.
-13. [Licences in the app](app-licences/): the fonts and libraries inside pock8s, and their licence texts.
-14. [Android 17 local network access](local-network/): clusters on your LAN.
-15. [Troubleshooting and FAQ](troubleshooting/).
-16. [Roadmap](roadmap/): what comes next and what is not planned.
+11. [Apply a manifest](apply/): paste or open a manifest and check its objects against a cluster.
+12. [Read-only and admin registrations](registrations/): one cluster twice, a reader to browse and an admin to change.
+13. [Settings](settings/): the theme and the lock time.
+14. [Licences in the app](app-licences/): the fonts and libraries inside pock8s, and their licence texts.
+15. [Android 17 local network access](local-network/): clusters on your LAN.
+16. [Troubleshooting and FAQ](troubleshooting/).
+17. [Roadmap](roadmap/): what comes next and what is not planned.
 
 The security model is on its own page: [Security](/security/).

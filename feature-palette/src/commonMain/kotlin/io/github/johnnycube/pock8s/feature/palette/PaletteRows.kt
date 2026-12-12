@@ -158,6 +158,7 @@ internal object PaletteRows {
                 is NavTarget.Detail -> Preview.OpenDetail(target.ref)
                 is NavTarget.Logs -> Preview.OpenLogs(target.target.ref)
                 is NavTarget.Access -> Preview.Open(Destination.ACCESS)
+                is NavTarget.Apply -> Preview.Open(Destination.APPLY)
                 else -> Preview.Invalid(line)
             }
             is PaletteResolution.Search -> Preview.Search(resolution.text)

@@ -402,6 +402,7 @@ class ShellViewModel(
             is Route.Terminal -> Crumb("shell")
             is Route.PortForward -> Crumb("port-forward")
             is Route.Edit -> Crumb("edit")
+            is Route.Apply -> Crumb("apply")
             is Route.Access -> Crumb("access")
             is Route.ClusterSettings -> Crumb("settings")
             is Route.ServerTrust -> Crumb("server trust")

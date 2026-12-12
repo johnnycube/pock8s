@@ -245,6 +245,19 @@ class TextEditor(initial: String, private val onChange: () -> Unit) : YamlEditor
         diagnostics = emptyList()
     }
 
+    /** What the last [removeLines] took out, for the test to compare with the gateway's answer. */
+    var removed: List<IntRange> = emptyList()
+        private set
+
+    override fun removeLines(text: String, removed: List<IntRange>) {
+        this.removed = removed
+        diagnostics = emptyList()
+        type(text)
+    }
+
+    /** The lines [reveal] was asked to bring into view (0-based), in order. */
+    val revealed = ArrayList<Int>()
+
     override val canUndo: Boolean get() = history.isNotEmpty()
     override val canRedo: Boolean get() = false
 
@@ -257,7 +270,9 @@ class TextEditor(initial: String, private val onChange: () -> Unit) : YamlEditor
 
     override fun search(query: String): List<YamlMatch> = emptyList()
 
-    override fun reveal(match: YamlMatch) = Unit
+    override fun reveal(match: YamlMatch) {
+        revealed += match.line
+    }
 
     override val wholeEditable: Boolean get() = true
 

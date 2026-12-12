@@ -97,7 +97,7 @@ class CheckPaletteVerbTest {
     fun whatIsNotAVerbOnAnObjectAsksNothing() = runTest {
         actAs(AccessRoles.narrow)
         val session = sessions.session(lab.id)
-        for (line in listOf("po", "yaml", "", "ns shop", "access")) {
+        for (line in listOf("po", "yaml", "", "ns shop", "access", "apply")) {
             val context = context()
             assertSame(context, check(line, context), line)
         }

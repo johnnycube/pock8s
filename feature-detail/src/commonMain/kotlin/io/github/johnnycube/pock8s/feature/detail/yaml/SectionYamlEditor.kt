@@ -6,6 +6,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -164,9 +165,17 @@ class SectionYamlEditor(
 
     /** The line the list should bring into view next, in the document's lines. */
     private var revealing by mutableStateOf<Int?>(null)
+
+    /** For a line inside the open block: how far below the block's first line it stands, so the list scrolls to it. */
+    private var revealingWithin = 0
     internal val listState: LazyListState = LazyListState()
 
     override var diagnostics: List<YamlDiagnostic> by mutableStateOf(emptyList())
+
+    /** Lines (0-based) where [removeLines] took lines out, marked until the next change; [markedText] is the text they mark. */
+    internal var removedMarks: Set<Int> by mutableStateOf(emptySet())
+        private set
+    private var markedText: String? = null
 
     override val editing: Boolean get() = fieldFocused && section != null
 
@@ -197,8 +206,30 @@ class SectionYamlEditor(
         collapsed = emptySet()
         diagnostics = emptyList()
         tooLong = null
+        removedMarks = emptySet()
+        markedText = null
         if (fits(text)) openSection(0, document.lineCount - 1)
         reported = text
+    }
+
+    override fun removeLines(text: String, removed: List<IntRange>) {
+        commit()
+        if (text == committed) return
+        undone = (undone + committed).takeLast(MAX_UNDO)
+        redone = emptyList()
+        tooLong = null
+        // The problems were found in the old lines; the next check marks the new ones.
+        diagnostics = emptyList()
+        restore(text)
+        // The empty line after a final newline is never drawn: a run removed at the end marks the last line drawn.
+        val drawn = lineCount(text) - if (text.endsWith('\n') && text.length > 1) 1 else 0
+        var gone = 0
+        // Each run of lines that went marks the line that stands in its place now, counted after the runs above it went.
+        removedMarks = removed.sortedBy { it.first }.mapTo(HashSet()) { range ->
+            (range.first - 1 - gone).coerceIn(0, maxOf(drawn - 1, 0)).also { gone += range.last - range.first + 1 }
+        }
+        markedText = text
+        changed()
     }
 
     override fun undo() {
@@ -234,6 +265,10 @@ class SectionYamlEditor(
         val now = text
         if (now == reported) return
         reported = now
+        if (now != markedText) {
+            removedMarks = emptySet()
+            markedText = null
+        }
         onChange()
     }
 
@@ -258,6 +293,7 @@ class SectionYamlEditor(
             var offset = 0
             repeat(match.line - open.first) { offset = text.indexOf('\n', offset) + 1 }
             open.field.edit { selection = TextRange(offset + match.start, offset + match.end) }
+            revealingWithin = match.line - open.first
             revealing = open.first
             return
         }
@@ -428,13 +464,18 @@ class SectionYamlEditor(
             val after = if (open == null) IntArray(0) else visible.filter { it > open.last }.toIntArray()
             val sectionLines = open?.let { lineCount(it.field.text) } ?: 0
             val shift = if (open == null) 0 else sectionLines - (open.last - open.first + 1)
-            val digits = (doc.lineCount + maxOf(shift, 0)).toString().length
+            val removals = removedMarks
+            // A line where lines were removed carries a sign before its number: the gutter grows by one cell for it.
+            val digits = (doc.lineCount + maxOf(shift, 0)).toString().length + if (removals.isEmpty()) 0 else 1
             val marked = remember(diagnostics) { diagnostics.associate { it.line - 1 to it.blocking } }
             val highlight = MaterialTheme.colorScheme.primaryContainer
 
             val opened = if (open == null) 0 else 1
+            val lineHeight = with(LocalDensity.current) { lineStyle.lineHeight.toPx().coerceAtLeast(1f) }
             LaunchedEffect(revealing) {
                 val line = revealing ?: return@LaunchedEffect
+                val within = revealingWithin
+                revealingWithin = 0
                 // The notice of a line that is too long is one more item before the lines below it, and the item revealed for it.
                 val notice = tooLong?.let { if (it < line) 1 else 0 } ?: 0
                 val index = when {
@@ -442,7 +483,13 @@ class SectionYamlEditor(
                     else -> before.indexOf(line).takeIf { it >= 0 }?.plus(notice)
                         ?: after.indexOf(line).takeIf { it >= 0 }?.plus(before.size + opened + notice)
                 }
-                if (index != null && listState.layoutInfo.visibleItemsInfo.none { it.index == index }) listState.animateScrollToItem(index)
+                if (index != null && open != null && line == open.first && within > 0) {
+                    // A line deep in a tall open block: to the line itself, a few lines of context above it.
+                    val offset = ((within - REVEAL_CONTEXT).coerceAtLeast(0) * lineHeight).toInt()
+                    listState.animateScrollToItem(index, offset)
+                } else if (index != null && listState.layoutInfo.visibleItemsInfo.none { it.index == index }) {
+                    listState.animateScrollToItem(index)
+                }
                 revealing = null
             }
 
@@ -479,6 +526,7 @@ class SectionYamlEditor(
                             background = when {
                                 marked[shown] == true -> colors.status(HealthState.FAILED).copy(alpha = MARK_ALPHA)
                                 marked[shown] == false -> colors.status(HealthState.WARNING).copy(alpha = MARK_ALPHA)
+                                shown in removals -> colors.accent.copy(alpha = MARK_ALPHA)
                                 currentMatch?.line == shown -> highlight
                                 else -> Color.Transparent
                             },
@@ -489,13 +537,14 @@ class SectionYamlEditor(
                             modifier = Modifier.testTag(editorLineTag(line)),
                             inlineContent = lock,
                             onToggleLabel = label,
+                            removedHere = shown in removals,
                         )
                     }
                 }
                 before.forEach { row(it, it) }
                 if (open != null) {
                     item(key = "section", contentType = "section") {
-                        SectionField(open, digits, sectionLines, marked, styles, chipStyle, lineStyle)
+                        SectionField(open, digits, sectionLines, marked, removals, styles, chipStyle, lineStyle)
                     }
                 }
                 after.forEach { row(it, it + shift) }
@@ -536,7 +585,8 @@ class SectionYamlEditor(
                 IconAction(Pock8sIcons.ChevronDown, stringResource(Res.string.yaml_next), onClick = { step(1, matches) })
             }
         }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.End) {
+        // Wraps rather than pushing Undo and Redo out of the window with large text on a phone.
+        FlowRow(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.End) {
             TextButton(onClick = { collapsed = document.foldStarts() }) { Text(stringResource(Res.string.yaml_collapse_all)) }
             TextButton(onClick = { collapsed = emptySet() }) { Text(stringResource(Res.string.yaml_expand_all)) }
             TextButton(onClick = ::undo, enabled = canUndo) { Text(stringResource(Res.string.editor_undo)) }
@@ -572,6 +622,7 @@ class SectionYamlEditor(
         digits: Int,
         count: Int,
         marked: Map<Int, Boolean>,
+        removals: Set<Int>,
         styles: Map<YamlTokenKind, SpanStyle>,
         chipStyle: SpanStyle,
         style: TextStyle,
@@ -609,7 +660,7 @@ class SectionYamlEditor(
                 style = MaterialTheme.typography.labelMedium,
                 color = colors.text,
             )
-            SectionRows(open, digits, count, marked, style, transformation, guard, description)
+            SectionRows(open, digits, count, marked, removals, style, transformation, guard, description)
         }
     }
 
@@ -619,6 +670,7 @@ class SectionYamlEditor(
         digits: Int,
         count: Int,
         marked: Map<Int, Boolean>,
+        removals: Set<Int>,
         style: TextStyle,
         transformation: OutputTransformation,
         guard: InputTransformation,
@@ -634,12 +686,14 @@ class SectionYamlEditor(
                 for (index in 0 until count) {
                     val line = open.first + index
                     if (index > 0) append('\n')
-                    val color = when (marked[line]) {
-                        true -> colors.status(HealthState.FAILED)
-                        false -> colors.status(HealthState.WARNING)
-                        null -> colors.textMuted
+                    val color = when {
+                        marked[line] == true -> colors.status(HealthState.FAILED)
+                        marked[line] == false -> colors.status(HealthState.WARNING)
+                        line in removals -> colors.accent
+                        else -> colors.textMuted
                     }
-                    withStyle(SpanStyle(color = color)) { append((line + 1).toString().padStart(digits)) }
+                    val number = (if (line in removals) REMOVED_SIGN.toString() else "") + (line + 1)
+                    withStyle(SpanStyle(color = color)) { append(number.padStart(digits)) }
                 }
             }
             Text(
@@ -707,6 +761,12 @@ class SectionYamlEditor(
         const val WINDOW = 100
 
         const val MARK_ALPHA = 0.18f
+
+        /** Lines shown above a line revealed inside the open block. */
+        const val REVEAL_CONTEXT = 2
+
+        /** Before the number of a line where [removeLines] took lines out: a sign, so the mark is not its tint alone. */
+        const val REMOVED_SIGN: Char = '−'
 
         /**
          * The lock's body is 13 of the icon's 24 units wide: drawn this much larger than the cell, the body fills the cell

@@ -60,6 +60,8 @@
     <string name="drill_hint_namespace">switch to namespace</string>
     <string name="action_yaml">YAML</string>
     <string name="action_events">Events</string>
+    <string name="action_apply_here">Apply YAML here</string>
+    <string name="list_apply_yaml">Apply YAML</string>
     <string name="action_logs">Logs</string>
     <string name="logs_missing_permission">No permission: %1$s</string>
     <string name="action_copy_name">Copy name</string>

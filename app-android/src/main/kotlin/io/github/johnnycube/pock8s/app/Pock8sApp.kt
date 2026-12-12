@@ -24,6 +24,7 @@ import io.github.johnnycube.pock8s.app.navigation.RouteScope
 import io.github.johnnycube.pock8s.app.navigation.RouteViewModels
 import io.github.johnnycube.pock8s.app.navigation.rememberRouteViewModels
 import io.github.johnnycube.pock8s.app.platform.ProvideKeyboardPrivacy
+import io.github.johnnycube.pock8s.app.platform.ProvideTextFilePicker
 import io.github.johnnycube.pock8s.data.vault.KeySecurityLevel
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.feature.access.AccessArgs
@@ -46,6 +47,10 @@ import io.github.johnnycube.pock8s.feature.detail.DetailViewModel
 import io.github.johnnycube.pock8s.feature.detail.edit.EditArgs
 import io.github.johnnycube.pock8s.feature.detail.edit.EditIntent
 import io.github.johnnycube.pock8s.feature.detail.edit.EditRoute
+import io.github.johnnycube.pock8s.feature.detail.manifest.ApplyArgs
+import io.github.johnnycube.pock8s.feature.detail.manifest.ApplyIntent
+import io.github.johnnycube.pock8s.feature.detail.manifest.ApplyRoute
+import io.github.johnnycube.pock8s.feature.detail.manifest.ApplyStep
 import io.github.johnnycube.pock8s.feature.events.EventsArgs
 import io.github.johnnycube.pock8s.feature.events.EventsRoute
 import io.github.johnnycube.pock8s.feature.logs.LogsArgs
@@ -100,35 +105,37 @@ fun Pock8sApp(graph: AppGraph, onWindowColors: (Pock8sColors) -> Unit = {}) {
     val variant = themeVariantOf(settings.theme, isSystemInDarkTheme())
     LaunchedEffect(variant) { onWindowColors(Pock8sColors.of(variant)) }
     Pock8sTheme(variant) {
-        ProvideClipboard(graph.clipboard) {
-            ProvideKeyboardPrivacy {
-                AdaptiveLayout {
-                    val lock = graph.appLock
-                    val state by lock.state.collectAsStateWithLifecycle()
-                    val keyLevel by graph.credentialVault.securityLevel.collectAsStateWithLifecycle()
-                    val scope = rememberCoroutineScope()
-                    // Outside the lock, so a state saved while the app is locked still holds every route's.
-                    val routes = rememberRouteViewModels()
-                    // The canvas and the content colour every screen expects at the root (`Themed` in ui-testing does the same).
-                    // Test tags double as resource ids so the instrumented tests can tell the lock screen from the shell.
-                    Surface(
-                        modifier = Modifier.fillMaxSize().semantics { testTagsAsResourceId = true },
-                        color = Pock8sTheme.colors.canvas,
-                        contentColor = Pock8sTheme.colors.text,
-                    ) {
-                        LockGate(
-                            state = state,
-                            softwareKeys = keyLevel == KeySecurityLevel.SOFTWARE,
-                            onUnlock = lock::unlock,
-                            onResume = lock::unlockOnResume,
-                            onResetVault = {
-                                scope.launch {
-                                    graph.credentialVault.reset()
-                                    lock.unlock()
-                                }
-                            },
+        ProvideTextFilePicker(graph.textFilePicker) {
+            ProvideClipboard(graph.clipboard) {
+                ProvideKeyboardPrivacy {
+                    AdaptiveLayout {
+                        val lock = graph.appLock
+                        val state by lock.state.collectAsStateWithLifecycle()
+                        val keyLevel by graph.credentialVault.securityLevel.collectAsStateWithLifecycle()
+                        val scope = rememberCoroutineScope()
+                        // Outside the lock, so a state saved while the app is locked still holds every route's.
+                        val routes = rememberRouteViewModels()
+                        // The canvas and the content colour every screen expects at the root (`Themed` in ui-testing does the same).
+                        // Test tags double as resource ids so the instrumented tests can tell the lock screen from the shell.
+                        Surface(
+                            modifier = Modifier.fillMaxSize().semantics { testTagsAsResourceId = true },
+                            color = Pock8sTheme.colors.canvas,
+                            contentColor = Pock8sTheme.colors.text,
                         ) {
-                            Box(Modifier.fillMaxSize().testTag(APP_CONTENT_TAG)) { Unlocked(graph, routes) }
+                            LockGate(
+                                state = state,
+                                softwareKeys = keyLevel == KeySecurityLevel.SOFTWARE,
+                                onUnlock = lock::unlock,
+                                onResume = lock::unlockOnResume,
+                                onResetVault = {
+                                    scope.launch {
+                                        graph.credentialVault.reset()
+                                        lock.unlock()
+                                    }
+                                },
+                            ) {
+                                Box(Modifier.fillMaxSize().testTag(APP_CONTENT_TAG)) { Unlocked(graph, routes) }
+                            }
                         }
                     }
                 }
@@ -268,6 +275,16 @@ private fun RouteScreen(route: Route, graph: AppGraph, shell: ShellViewModel, st
             val overlay = state.palette != null || state.picker != null
             BackHandler(enabled = editState.dirty && !overlay) { edit.onIntent(EditIntent.Leave) }
             EditRoute(edit)
+        }
+        is Route.Apply -> {
+            val apply = viewModel(key = "apply:$route") {
+                graph.applyUseCases.viewModel(ApplyArgs(route.cluster, route.namespace), shell.navigator, createSavedStateHandle())
+            }
+            val applyState by apply.state.collectAsStateWithLifecycle()
+            // A manifest in the editor is asked about before Back drops it; an open palette or picker closes first.
+            val overlay = state.palette != null || state.picker != null
+            BackHandler(enabled = applyState.step == ApplyStep.Objects && !overlay) { apply.onIntent(ApplyIntent.Leave) }
+            ApplyRoute(apply)
         }
         is Route.PortForward -> PortForwardRoute(
             viewModel(key = "portforward:$route") { graph.portForwardUseCases.viewModel(route, shell.navigator, createSavedStateHandle()) },

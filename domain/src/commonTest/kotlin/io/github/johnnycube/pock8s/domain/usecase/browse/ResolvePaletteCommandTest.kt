@@ -109,6 +109,16 @@ class ResolvePaletteCommandTest {
         )
     }
 
+    /** `apply` opens the apply screen on the dock's cluster and namespace; all namespaces give it no default. */
+    @Test
+    fun applyOpensTheApplyScreenForTheActiveClusterAndNamespace() {
+        assertEquals(PaletteResolution.Navigate(NavTarget.Apply(lab.id, "shop")), resolve("apply", context))
+        val everywhere = context.copy(browse = context.browse!!.copy(namespace = NamespaceScope.All))
+        assertEquals(PaletteResolution.Navigate(NavTarget.Apply(lab.id, null)), resolve(":apply", everywhere))
+        assertIs<PaletteResolution.Invalid>(resolve("apply", context.copy(browse = null)))
+        assertEquals(PaletteResolution.Search("apply shop"), resolve("apply shop", context))
+    }
+
     @Test
     fun accessOpensMyAccessForTheActiveClusterAndNamespace() {
         assertEquals(PaletteResolution.Navigate(NavTarget.Access(lab.id, "shop")), resolve("access", context))

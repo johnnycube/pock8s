@@ -14,10 +14,13 @@ import io.github.johnnycube.pock8s.app.clipboard.SensitiveClipboard
 import io.github.johnnycube.pock8s.app.clusters.AndroidKubeconfigPickers
 import io.github.johnnycube.pock8s.app.clusters.CustomTabsLoginBrowser
 import io.github.johnnycube.pock8s.app.lock.AppLock
+import io.github.johnnycube.pock8s.app.lock.LockState
 import io.github.johnnycube.pock8s.app.lock.screenOnAndDeviceUnlocked
 import io.github.johnnycube.pock8s.app.platform.AndroidLocalNetworkAccess
 import io.github.johnnycube.pock8s.app.platform.AndroidNotificationAccess
+import io.github.johnnycube.pock8s.app.platform.AndroidTextFilePicker
 import io.github.johnnycube.pock8s.app.platform.AssetLicenceTexts
+import io.github.johnnycube.pock8s.app.platform.DocumentReader
 import io.github.johnnycube.pock8s.app.platform.ElapsedRealtimeTimeSource
 import io.github.johnnycube.pock8s.app.platform.FileAppSettingsStore
 import io.github.johnnycube.pock8s.app.platform.Storage
@@ -137,6 +140,8 @@ import io.github.johnnycube.pock8s.domain.usecase.home.RefreshClusterSummaries
 import io.github.johnnycube.pock8s.domain.usecase.lock.LockApp
 import io.github.johnnycube.pock8s.domain.usecase.lock.UnlockApp
 import io.github.johnnycube.pock8s.domain.usecase.logs.FollowLogs
+import io.github.johnnycube.pock8s.domain.usecase.manifest.ReadManifest
+import io.github.johnnycube.pock8s.domain.usecase.manifest.RemoveServerFields
 import io.github.johnnycube.pock8s.domain.usecase.portforward.CheckForwardNotifications
 import io.github.johnnycube.pock8s.domain.usecase.portforward.DismissPortForward
 import io.github.johnnycube.pock8s.domain.usecase.portforward.ObservePortForwards
@@ -168,6 +173,7 @@ import io.github.johnnycube.pock8s.feature.access.AccessUseCases
 import io.github.johnnycube.pock8s.feature.clusters.ClustersUseCases
 import io.github.johnnycube.pock8s.feature.detail.DetailUseCases
 import io.github.johnnycube.pock8s.feature.detail.edit.EditUseCases
+import io.github.johnnycube.pock8s.feature.detail.manifest.ApplyUseCases
 import io.github.johnnycube.pock8s.feature.events.EventsUseCases
 import io.github.johnnycube.pock8s.feature.logs.LogsUseCases
 import io.github.johnnycube.pock8s.feature.palette.PaletteUseCases
@@ -187,6 +193,7 @@ import kotlin.time.TimeSource
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.map
 
 /**
  * Singletons of the app: clocks, guard, the persistence, vault and gateway adapters behind the domain's ports, the app
@@ -206,11 +213,13 @@ interface AppGraph {
     val paletteUseCases: PaletteUseCases
     val clustersUseCases: ClustersUseCases
     val kubeconfigPickers: AndroidKubeconfigPickers
+    val textFilePicker: AndroidTextFilePicker
     val actionLogFiles: AndroidActionLogFiles
     val localNetworkAccess: AndroidLocalNetworkAccess
     val resourceListUseCases: ResourceListUseCases
     val detailUseCases: DetailUseCases
     val editUseCases: EditUseCases
+    val applyUseCases: ApplyUseCases
     val eventsUseCases: EventsUseCases
     val accessUseCases: AccessUseCases
     val logsUseCases: LogsUseCases
@@ -349,6 +358,15 @@ interface AppGraph {
     @SingleIn(AppScope::class)
     fun provideKubeconfigPickers(application: Application): AndroidKubeconfigPickers = AndroidKubeconfigPickers(application)
 
+    /**
+     * The manifest's Open file (M4-8); app-scoped so a result survives a rotation. A document picked while the app is
+     * locked is read after the unlock, never before.
+     */
+    @Provides
+    @SingleIn(AppScope::class)
+    fun provideTextFilePicker(application: Application, appLock: AppLock): AndroidTextFilePicker =
+        AndroidTextFilePicker(DocumentReader(application.contentResolver), appLock.state.map { it == LockState.Unlocked })
+
     /** The save dialog of the action log export; app-scoped so a result survives a rotation. */
     @Provides
     @SingleIn(AppScope::class)
@@ -420,6 +438,16 @@ interface AppGraph {
         observeClusters: ObserveClusters,
     ): EditUseCases =
         EditUseCases(openEdit, prepareEdit, previewEdit, applyEdit, readEditConflict, rebaseEdit, requestWriteWindow, observeClusters)
+
+    /** The apply screen up to "ready for review" (M4-8 A4a): it reads and checks a manifest and sends no write. */
+    @Provides
+    fun provideApplyUseCases(
+        readManifest: ReadManifest,
+        removeServerFields: RemoveServerFields,
+        observeClusters: ObserveClusters,
+        observeNamespaces: ObserveNamespaces,
+        observeVaultState: ObserveVaultState,
+    ): ApplyUseCases = ApplyUseCases(readManifest, removeServerFields, observeClusters, observeNamespaces, observeVaultState)
 
     @Provides
     fun provideAccessUseCases(

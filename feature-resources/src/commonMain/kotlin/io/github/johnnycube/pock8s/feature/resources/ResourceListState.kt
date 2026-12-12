@@ -3,6 +3,7 @@ package io.github.johnnycube.pock8s.feature.resources
 import androidx.compose.runtime.Immutable
 import io.github.johnnycube.pock8s.domain.action.StandardAction
 import io.github.johnnycube.pock8s.domain.model.FilterLine
+import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.LabelSelector
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
@@ -168,6 +169,9 @@ data class ActionSheetModel(
     /** True while the access review of the write actions runs. */
     val checking: Boolean = false,
 ) {
+    /** A Namespace row offers "Apply YAML here", which opens the apply screen in it (M4-8 design 2.1). */
+    val applyHere: Boolean get() = row.ref.kind == GroupKind.NAMESPACE
+
     /**
      * `kubectl get pod api-1 -n shop`, for people who continue in a terminal. Null when the name or the namespace is not
      * a plain word (`KubectlCommand`): they are the cluster's text, and the command is pasted into a shell. The sheet
@@ -250,4 +254,10 @@ sealed interface ListIntent {
     data object Resolve : ListIntent
 
     data object DismissMessage : ListIntent
+
+    /** "Apply YAML": the apply screen on this cluster, with the list's namespace as its default (M4-8). Only navigates. */
+    data object ApplyYaml : ListIntent
+
+    /** "Apply YAML here" on a Namespace row: the apply screen with that namespace as its default. Only navigates. */
+    data class ApplyHere(val key: String) : ListIntent
 }

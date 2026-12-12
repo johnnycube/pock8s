@@ -137,6 +137,7 @@
     <string name="pending_clusters">Clusters</string>
     <string name="pending_activity">Activity</string>
     <string name="pending_access">My access</string>
+    <string name="pending_apply">Apply a manifest</string>
     <string name="pending_body">This view is not built yet. The context above is live: switch cluster, namespace or kind and this pane follows.</string>
 
     <!-- Lock screen. Shows nothing about clusters. -->

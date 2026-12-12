@@ -32,6 +32,7 @@ import io.github.johnnycube.pock8s.feature.palette.resources.palette_no_logs_bod
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_not_available
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_not_available_body
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_open_access
+import io.github.johnnycube.pock8s.feature.palette.resources.palette_open_apply
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_open_activity
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_open_add_cluster
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_open_detail
@@ -70,6 +71,7 @@ internal object PreviewText {
             Destination.SETTINGS -> Pock8sIcons.Settings
             Destination.ADD_CLUSTER -> Pock8sIcons.Add
             Destination.ACCESS -> Pock8sIcons.Key
+            Destination.APPLY -> Pock8sIcons.Add
             Destination.ACTIVITY, Destination.PORT_FORWARDS -> Pock8sIcons.Activity
         }
         is Preview.Filter, is Preview.Search -> Pock8sIcons.Search
@@ -115,6 +117,7 @@ internal object PreviewText {
                 Destination.PORT_FORWARDS -> Res.string.palette_open_port_forwards
                 Destination.ADD_CLUSTER -> Res.string.palette_open_add_cluster
                 Destination.ACCESS -> Res.string.palette_open_access
+                Destination.APPLY -> Res.string.palette_open_apply
             },
         )
         is Preview.Filter -> {
