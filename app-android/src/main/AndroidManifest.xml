@@ -39,8 +39,9 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Pock8s">
 
-        <!-- The launcher activity and the login link activity are the only exported components; verifyReleaseManifest
-             enforces the allow-list. An empty task affinity keeps other apps from placing them in their task. -->
+        <!-- The launcher activity, the login link activity and the entry to open a cluster are the only exported
+             components; verifyReleaseManifest enforces the allow-list and that only the login link takes BROWSABLE. An
+             empty task affinity keeps other apps from placing them in their task. -->
         <activity
             android:name=".app.MainActivity"
             android:exported="true"
@@ -72,6 +73,23 @@
                     android:scheme="https"
                     android:host="pock8s.johanneskueber.com"
                     android:path="/oidc/callback" />
+            </intent-filter>
+        </activity>
+
+        <!-- Open a cluster by its API server's address, for any app on the device (spec, "Open from another app"; poctos
+             sends it). An explicit action and DEFAULT, no data and no BROWSABLE, so no web page can send it; no permission,
+             so it can do no more than the launcher: bring pock8s to the front behind its lock. It reads one string array,
+             keeps it in memory for the shell, starts MainActivity as the launcher does, sets no result and finishes. -->
+        <activity
+            android:name=".app.clusters.OpenClusterActivity"
+            android:exported="true"
+            android:taskAffinity=""
+            android:noHistory="true"
+            android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="io.github.johnnycube.pock8s.action.OPEN_CLUSTER" />
+                <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
 

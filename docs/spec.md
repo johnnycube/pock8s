@@ -253,6 +253,92 @@ Decided with M7-1 (0.2):
 - **Persistence.** Per cluster the last answer's time, version (at most 64 code points, cut where the port reads it), node counts, failed and warning counts and whether it was partial (`cluster_summary`, schema v2). Object names and reasons stay in memory, so the feed is empty after a restart until a cluster answers; a remembered count says so.
 - **Pinned objects** are not built in 0.2; see the open questions, where the decision for a later step is recorded.
 
+### Open from another app
+
+Decided on 11 December 2026, backlog M7-6. Another app can ask pock8s to open one of the user's clusters by
+the address of its Kubernetes API server. poctos, the Talos app, sends it ("Open in pock8s"); the entry is generic and
+names no sender. Nothing crosses but addresses: no credential, no kubeconfig, and pock8s answers nothing.
+
+- **The entry.** `OpenClusterActivity`, exported with an empty task affinity, `noHistory`, `excludeFromRecents` and a
+  translucent theme, like `LoginLinkActivity`. Its one intent filter has the action
+  `io.github.johnnycube.pock8s.action.OPEN_CLUSTER` and the category `DEFAULT`: no data and no `BROWSABLE`, so no web
+  page can send it, and no `android:permission`, so it can do no more than the launcher. `verifyReleaseManifest` allows
+  it by name and allows `BROWSABLE` only on the login link.
+- **What it reads.** Only the string array `io.github.johnnycube.pock8s.extra.SERVERS` of an intent with that action,
+  read with `Bundle.get` inside a catch, so a Parcel another app made not to unparcel, an unknown class in it, or another
+  type under the key is no request and no crash (the typed getters would log the key and the class). The copy of the
+  extras it reads has a class loader that loads no class (`refusingEveryClass`, review L1), so no Serializable or
+  Parcelable of another app is built in pock8s: on Android 12 and older, where a bundle reads every value on the first
+  access, any such value under any key makes the request unreadable, which is no request; from Android 13 on only the
+  key read is built, so such a value under another key leaves the servers readable, and one under the key is no request.
+  Strings and string arrays need no class. What this does not cover: extras Android itself reads before `onCreate` with
+  the app's own loader (none, by the Robolectric tests on SDK 30 and 36; to be confirmed on a device), and the caller's
+  intent is dropped before the entry starts the app, so `startActivity` reads none of it. The first eight
+  entries are read, the rest dropped unread; a null entry is skipped. Then it hands them to the application, starts
+  `MainActivity` with the launcher's own intent (`MAIN`, `LAUNCHER`, `NEW_TASK`; Android brings the task to the front
+  as it was, and a login's browser tab or the QR scanner on top stays open) and finishes. It never sets a result, reads
+  nothing else of the intent, never reads or shows the caller (`getReferrer`), shows nothing and logs nothing, and every
+  intent takes this same path, so the caller cannot tell whether a cluster matched or the app is locked.
+- **What counts as an address.** `RequestedServer.parse`, an allow-list as strict as poctos's `KubernetesServer.of`:
+  at most 255 characters, checked before anything else; `https://` (the scheme in any case), a host and an optional
+  port, and at most one trailing `/`. Refused: http and every other scheme, user info, a path, a query, a fragment, a
+  zone id, `%`, spaces, controls, direction marks and every character outside ASCII (so look-alikes and non-ASCII names;
+  punycode is ASCII and reads as written), a port that is not 1 to 65535 in plain digits without a sign or a leading
+  zero, an IPv6 address without brackets, a name whose last label is a number, and IPv4 written other than as four
+  decimal numbers. A host is lowered, one trailing dot removed, an IPv6 address written in its canonical form. The phone
+  itself and no address are refused, as poctos's sender refuses them (owner decision in the review of S5): a `localhost`
+  name (the last label), 127/8, 0.0.0.0, `::`, `::1`, and an IPv4 address within an IPv6 one judged as that address.
+- **Matching** (`FindClustersByServer`). Origins only, as kubectl reads a `server`: https on both sides (a registered
+  `http://` cluster never matches), the host by the same rules on both sides (a registered host the check refuses, a zone
+  id for one, matches nothing), a missing port 443, never 6443. A registered cluster with a base path matches by its
+  origin but is never opened without a choice. Exactly one match without a base path opens as a tap on Home does
+  (`SelectCluster`); several, or one with a base path, give a chooser with each cluster's environment, code, name, server
+  and credential type (a read-only and an admin registration of one server differ by it), never a silent pick.
+  The request's line and the cards write an address the same way, as the sender does: 443 left out, the host as the
+  check reads it, a card's base path kept (`RequestedServer.display`);
+  none gives a notice that names the address and nothing else: no cluster is added and no import starts from a request.
+  No valid entry means pock8s only opens.
+- **Waiting** (`ClusterOpenRequests`, in memory only). One request; a newer one replaces it, one without a valid entry
+  clears it. It is handed out only while the app is unlocked and for 60 seconds after it arrived, on `elapsedRealtime`.
+  A lock that begins after it arrived drops it. A lock that fell due before it arrived does not: the request brings the
+  app back, and the return finds the background timeout overdue (it fell due at the time away plus the timeout) or the
+  device slept while the app was away (`lockOnReturn`, due when the app went away); the request then waits for the
+  unlock the user gives for it. When the app is locked already, because the timer or the lock time Immediately locked it
+  while it was away, the return's lock and the timer's are no new lock: they report when the lock that holds fell due
+  (`AppLock.lockedSince`, until the next unlock), so the request waits too (review M1). Screen off and device lock are
+  new locks whenever they come, also during a lock. The app lock reports both to the holder (`onLockBegins`,
+  `onUnlocked`). Process death ends it: nothing of it is in saved state.
+  Two residues of the lock's timing remain. A device that slept after the request arrived, while the app was still
+  away, is found on the return and dated to when the app went away, before the request, so the request waits for the
+  unlock although the device slept in between (it keeps what a strict reading would drop; the unlock still comes first).
+  And on Android 14 and newer a frozen app gets a
+  screen-off broadcast held from its time in the background only when it returns, a frame or so after the request
+  arrived: that lock begins after the request and drops it, so a request that brings back an app whose screen went off
+  while the device stayed awake (music playing) opens nothing, and the user sends it again.
+- **Asking first.** The shell takes the request after every unlock and arrival, and only while it is on the screen
+  (`ObserveClusterOpens`, `OpenRequestedCluster`, which claims exactly the request it matched, so a newer one or a lock
+  in between wins). "On the screen" is the shell's lifecycle: `ShellScreen` reports its start and stop
+  (`ShellIntent.ShellOnScreen`), so nothing opens behind the QR scanner, a login's browser tab or another app; the
+  request is taken when the shell comes back, within its minute. A single match opens without a question only when the
+  request brought a locked pock8s to the front and the user unlocked for it (owner decision in the review of S5, M2):
+  it came while pock8s was locked and in the background, or a lock that fell due before it locked pock8s on its return.
+  Then the notice bar says that it opened because another app asked, with the cluster's code and name as untrusted
+  text, until Dismiss, a lock or the next request. Every other request asks first: one that came while pock8s was
+  unlocked, in front or in the background (no unlock was given for it), or locked with pock8s on the screen. So does
+  every request while a screen that holds input is on the stack: an edit, a manifest, a shell, a port-forward, the
+  cluster's settings, its sign-in, its server trust, and the add flow (with the QR scanner over it). The question names
+  the cluster, its environment and server, and says that such a screen closes and what was typed and not saved is lost.
+  Open opens it; Stay here, Back, Esc and a tap outside open nothing. A tap on the overlay's buttons and rows counts only
+  once the overlay has shown its content for 500 ms (`TAP_GUARD`, review L2): a newer request replaces what is shown,
+  and a tap meant for the old one must not answer the new one. While the question, the chooser or the notice shows, no
+  shell key but Back and Esc acts. A lock drops what is shown, and the unlock does not bring it back. The question, the
+  chooser and the notice are one overlay (`OpenClusterOverlay`): a sheet on compact and medium windows, a dialog on
+  expanded ones; names, codes and addresses are drawn whole through `UntrustedText`.
+- **Not seen yet.** Built and tested on the JVM and with Robolectric; no device has run it with the sender (step S7).
+  Whether Android lets the sender start the entry, and the task the launcher's intent brings forward, are seen there:
+  a task whose root intent is not the launcher's (one a login link or another entry started) may get a second
+  `MainActivity` on top instead of coming to the front as it is.
+
 ### Logs, terminal and editing
 
 - **Logs.** Source chips per pod and container, each with a colour and a two-character tag. Wrap is on in compact windows and off in medium and expanded ones, with a one-tap toggle. Scrolling up pauses follow and shows a pill with the count of new lines.
@@ -621,7 +707,7 @@ A lost or borrowed phone must not give access to any cluster, and nothing about 
 | Cloud and device backups | Android backup and device transfer excluded for all app data |
 | Export file | Passphrase stretched with Argon2id, content sealed with an AEAD cipher, versioned format |
 | Man in the middle | TLS verification always on by default. CA pinned on first use, a changed CA blocks the connection until confirmed |
-| Malicious app on the device | No exported components except the launcher and the OAuth redirect (`LoginLinkActivity`, a verified app link for one exact address; only a URL with a waiting login's one `state` ends or completes that login, and only such a URL brings the app to the front), both with an empty task affinity. Overlays of other apps hidden on API 31+, obscured taps rejected on sensitive controls. Cleartext and user-installed CAs refused by the network security config. `state` and PKCE verified. The port-forward service and its receiver are not exported |
+| Malicious app on the device | No exported components except the launcher, the OAuth redirect (`LoginLinkActivity`, a verified app link for one exact address; only a URL with a waiting login's one `state` ends or completes that login, and only such a URL brings the app to the front) and the entry that opens a cluster by its server's address (`OpenClusterActivity`, "Open from another app": no permission and no `BROWSABLE`, it reads one string array, answers nothing, and can do no more than the launcher: bring the app to the front behind its lock, and after the unlock open a cluster the user registered, without a question only when it brought the locked app to the front, never while the app is off the screen; it builds no object of the caller's), all with an empty task affinity. Overlays of other apps hidden on API 31+, obscured taps rejected on sensitive controls. Cleartext and user-installed CAs refused by the network security config. `state` and PKCE verified. The port-forward service and its receiver are not exported |
 | Another app using a port-forward | While a forward runs, every app on the device can connect to its local port and reach the pod with the user's credentials: Android has no per-app control for loopback, so a forward cannot be limited to the browser the user meant. So a forward is a write (the guard, the gate, the action log; on production the window and the typed port), binds `127.0.0.1` only (no other device reaches it), is always visible (an ongoing notification with Stop, on the lock screen only as a count without names; it stops when the notification cannot show and the app is off the screen: notifications off, the app or channel blocked, the notification swiped away), stops when the app locks or its lock deadline passes, after 30 minutes at the latest, and at most five run at once; the write window guards only its start, so on production a running forward serves other apps until the lock |
 | Hostile content from a cluster | Terminal ignores clipboard and title escape sequences. Logs and annotations are rendered as text, never as markup. Links open only after confirmation |
 | Hostile text pasted into a shell | Paste only from the button. Text the keyboard inserts at once with a line break or a control character counts as a paste: control characters removed, bracketed when the program asks, several lines shown first and sent only on confirmation. A keyboard that commits a paste piece by piece (`ESC`, `[201~`, `echo pwned`, a line break, each as a commit of its own) cannot be told apart from typing, so those pieces go out as typed keys; mainstream keyboards commit a paste in one piece, which the rule above catches. A platform input connection that sees the paste itself is a follow-up (backlog M5-3) |

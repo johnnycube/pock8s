@@ -1,7 +1,7 @@
 ---
 title: Android 17 local network access
 linkTitle: Local network (Android 17)
-weight: 11
+weight: 12
 ---
 
 Android 17 asks apps for **local network access** before they may reach addresses on your LAN. Homelab clusters

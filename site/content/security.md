@@ -25,6 +25,16 @@ when the device locks. On Android 14 and newer Android may pause pock8s in the b
 takes effect when you return, before anything is shown if the phone slept or the time passed. Locking ends every cluster session, cancels its running requests, closes the connections pock8s
 keeps open between requests and closes the vault. Details: [App lock and vault](/docs/app-lock/).
 
+## Other apps
+
+pock8s has three entry points that other apps can start: its icon, the [sign-in link](/docs/sign-in/), and
+[Open from another app](/docs/open-from-another-app/), which asks pock8s to open a cluster by its server's address.
+That last one needs no permission, so any app on your phone can use it, and it can do no more than the icon: bring
+pock8s to the front behind its lock. After you unlock, it opens one of your own clusters only when it brought the
+locked pock8s to the front, and says so; otherwise it asks first. It opens nothing while pock8s is not on the screen and
+never adds a cluster. It reads one list of addresses and nothing else, answers nothing, so the
+app cannot learn which clusters you have, and no web page can start it.
+
 ## Server trust
 
 - TLS is always verified by default. A CA from your kubeconfig is trusted for its own cluster only.
@@ -87,8 +97,10 @@ providers you configure. Release builds strip the app's log calls. See [Privacy]
   APK. Every release is signed with the same key; [check its fingerprint](/docs/install/#verify-the-apk) before you
   install.
 - Every dependency of the build is checked against pinned SHA-256 sums, and the CI actions are pinned by commit.
-- The app exports two components: its launcher activity, and the activity behind the pock8s link, which takes only
-  the address `https://pock8s.johanneskueber.com/oidc/callback` and shows nothing.
+- The app exports three components: its launcher activity; the activity behind the pock8s link, which takes only the
+  address `https://pock8s.johanneskueber.com/oidc/callback` and shows nothing; and the entry through which
+  [another app opens a cluster](/docs/open-from-another-app/), which reads one list of addresses, takes no links and
+  answers nothing. The release build fails if any other component is exported or takes links.
 
 ## Report a vulnerability
 

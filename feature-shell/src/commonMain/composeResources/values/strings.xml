@@ -43,6 +43,26 @@
     <string name="shell_activity_none">Nothing is running. Logs, terminals and port-forwards will show here.</string>
     <string name="shell_activity">Activity</string>
 
+    <!-- Another app's request to open a cluster (spec, "Open from another app"). The app is never named: pock8s does not
+         know for sure which app sent it. -->
+    <string name="open_cluster_question_title">Open this cluster?</string>
+    <string name="open_cluster_question_body">Another app asked pock8s to open this cluster.</string>
+    <string name="open_cluster_chooser_title">Choose a cluster</string>
+    <string name="open_cluster_chooser_body">Another app asked pock8s to open the cluster at this address. Choose which of your clusters to open, or stay here.</string>
+    <string name="open_cluster_none_title">No cluster with this address</string>
+    <string name="open_cluster_none_body">Another app asked pock8s to open the cluster at this address. None of your clusters uses it, so nothing was opened or added.</string>
+    <string name="open_cluster_closes_work">Opening a cluster closes what you have open here, such as an edit, a manifest, a shell, a port-forward, a sign-in or adding a cluster. What you typed and did not save is lost.</string>
+    <string name="open_cluster_opened">Opened because another app asked:</string>
+    <string name="open_cluster_open">Open</string>
+    <string name="open_cluster_stay">Stay here</string>
+    <string name="open_cluster_ok">OK</string>
+    <string name="open_cluster_open_named">Open %1$s</string>
+    <string name="open_cluster_credential_token">Token</string>
+    <string name="open_cluster_credential_certificate">Client certificate</string>
+    <string name="open_cluster_credential_oidc">OIDC login</string>
+    <string name="open_cluster_credential_none">No credential</string>
+    <string name="open_cluster_credential_unsupported">Sign-in not supported</string>
+
     <!-- Home. -->
     <string name="home_title">Clusters</string>
     <string name="home_empty_title">No clusters yet</string>

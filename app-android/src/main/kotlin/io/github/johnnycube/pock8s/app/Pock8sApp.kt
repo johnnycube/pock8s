@@ -219,7 +219,7 @@ private fun RouteScreen(route: Route, graph: AppGraph, shell: ShellViewModel, st
                 graph.resourceListUseCases.viewModel(ResourceListArgs.of(route, label ?: route.cluster.value), shell.navigator)
             }
             val ownsPane = state.stack.top == route
-            val overlay = state.palette != null || state.picker != null
+            val overlay = state.hasOverlay
             ResourceListRoute(
                 viewModel = list,
                 detailPane = if (ownsPane) { ref, close -> PaneDetail(route, ref, label, graph, shell, routes, overlay, close) } else null,
@@ -232,7 +232,7 @@ private fun RouteScreen(route: Route, graph: AppGraph, shell: ShellViewModel, st
             }
             val routes = state.stack.routes
             val besideList = LocalLayoutClass.current.showsListAndDetail && routes.getOrNull(routes.lastIndex - 1) is Route.ResourceList
-            FieldDescriptionBack(detail, overlay = state.palette != null || state.picker != null)
+            FieldDescriptionBack(detail, overlay = state.hasOverlay)
             DetailRoute(
                 viewModel = detail,
                 onBack = if (besideList) null else ({ shell.back() }),
@@ -271,8 +271,8 @@ private fun RouteScreen(route: Route, graph: AppGraph, shell: ShellViewModel, st
                 graph.editUseCases.viewModel(EditArgs(route.cluster, route.ref), shell.navigator, createSavedStateHandle())
             }
             val editState by edit.state.collectAsStateWithLifecycle()
-            // A changed draft is asked about before Back drops it; an open palette or picker closes first.
-            val overlay = state.palette != null || state.picker != null
+            // A changed draft is asked about before Back drops it; an open palette, picker or request closes first.
+            val overlay = state.hasOverlay
             BackHandler(enabled = editState.dirty && !overlay) { edit.onIntent(EditIntent.Leave) }
             EditRoute(edit)
         }
@@ -281,8 +281,8 @@ private fun RouteScreen(route: Route, graph: AppGraph, shell: ShellViewModel, st
                 graph.applyUseCases.viewModel(ApplyArgs(route.cluster, route.namespace), shell.navigator, createSavedStateHandle())
             }
             val applyState by apply.state.collectAsStateWithLifecycle()
-            // A manifest in the editor is asked about before Back drops it; an open palette or picker closes first.
-            val overlay = state.palette != null || state.picker != null
+            // A manifest in the editor is asked about before Back drops it; an open palette, picker or request closes first.
+            val overlay = state.hasOverlay
             BackHandler(enabled = applyState.step == ApplyStep.Objects && !overlay) { apply.onIntent(ApplyIntent.Leave) }
             ApplyRoute(apply)
         }
@@ -298,7 +298,7 @@ private fun RouteScreen(route: Route, graph: AppGraph, shell: ShellViewModel, st
             val addState by add.state.collectAsStateWithLifecycle()
             // Composed after the shell's handler, so it wins while enabled: Back steps through the flow, and on the
             // first step and the result the shell's handler leaves it. An open palette or picker closes first.
-            val overlay = state.palette != null || state.picker != null
+            val overlay = state.hasOverlay
             BackHandler(enabled = addState.backStaysInFlow && !overlay) { add.onIntent(AddClusterIntent.Back) }
             AddClusterRoute(add)
         }

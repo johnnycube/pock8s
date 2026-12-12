@@ -55,4 +55,67 @@ class ReleaseManifestRulesTest {
         )
         assertEquals(2, violations(xml).size)
     }
+
+    @Test
+    fun `the open-cluster entry as shipped passes`() {
+        val xml = manifest(
+            "",
+            """
+            <activity android:name=".app.MainActivity" android:exported="true" android:taskAffinity="" />
+            <activity android:name=".app.clusters.OpenClusterActivity" android:exported="true" android:taskAffinity=""
+                android:noHistory="true" android:excludeFromRecents="true">
+                <intent-filter>
+                    <action android:name="io.github.johnnycube.pock8s.action.OPEN_CLUSTER" />
+                    <category android:name="android.intent.category.DEFAULT" />
+                </intent-filter>
+            </activity>
+            """,
+        )
+        val allowed = setOf(launcher, "io.github.johnnycube.pock8s.app.clusters.OpenClusterActivity")
+        assertEquals(emptyList(), ReleaseManifestRules.violations(xml, allowed, emptySet(), allowedBrowsable = setOf("x.LoginLink")))
+    }
+
+    @Test
+    fun `a browsable filter off its allow-list fails, exported or not`() {
+        val xml = manifest(
+            "",
+            """
+            <activity android:name=".app.clusters.OpenClusterActivity" android:exported="true" android:taskAffinity="">
+                <intent-filter>
+                    <action android:name="io.github.johnnycube.pock8s.action.OPEN_CLUSTER" />
+                    <category android:name="android.intent.category.DEFAULT" />
+                    <category android:name="android.intent.category.BROWSABLE" />
+                </intent-filter>
+            </activity>
+            <activity android:name="com.example.Hidden" android:exported="false">
+                <intent-filter><category android:name="android.intent.category.BROWSABLE" /></intent-filter>
+            </activity>
+            <activity android:name=".app.clusters.LoginLinkActivity" android:exported="true" android:taskAffinity="">
+                <intent-filter><category android:name="android.intent.category.BROWSABLE" /></intent-filter>
+            </activity>
+            """,
+        )
+        val allowed = setOf(
+            "io.github.johnnycube.pock8s.app.clusters.OpenClusterActivity",
+            "io.github.johnnycube.pock8s.app.clusters.LoginLinkActivity",
+        )
+        val found = ReleaseManifestRules.violations(
+            xml,
+            allowed,
+            emptySet(),
+            allowedBrowsable = setOf("io.github.johnnycube.pock8s.app.clusters.LoginLinkActivity"),
+        )
+        assertEquals(2, found.size, found.toString())
+        assertTrue(found.all { "BROWSABLE" in it })
+        assertTrue(found.any { "OpenClusterActivity" in it } && found.any { "com.example.Hidden" in it })
+    }
+
+    @Test
+    fun `an entry dropped from the allow-list fails`() {
+        val xml = manifest(
+            "",
+            """<activity android:name=".app.clusters.OpenClusterActivity" android:exported="true" android:taskAffinity="" />""",
+        )
+        assertEquals(1, violations(xml).size)
+    }
 }

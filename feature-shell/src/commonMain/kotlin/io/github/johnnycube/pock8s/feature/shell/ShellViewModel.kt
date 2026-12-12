@@ -3,9 +3,11 @@ package io.github.johnnycube.pock8s.feature.shell
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import io.github.johnnycube.pock8s.domain.model.AuthRef
 import io.github.johnnycube.pock8s.domain.model.BrowseContext
 import io.github.johnnycube.pock8s.domain.model.ClusterConfig
 import io.github.johnnycube.pock8s.domain.model.ClusterId
+import io.github.johnnycube.pock8s.domain.model.ClusterOpenMatch
 import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.HistoryType
 import io.github.johnnycube.pock8s.domain.model.KindCatalog
@@ -16,6 +18,7 @@ import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.model.PickerHistory
+import io.github.johnnycube.pock8s.domain.model.RequestedServer
 import io.github.johnnycube.pock8s.domain.usecase.browse.ClusterTarget
 import io.github.johnnycube.pock8s.domain.usecase.browse.KindTarget
 import io.github.johnnycube.pock8s.domain.usecase.browse.NamespaceTarget
@@ -25,6 +28,7 @@ import io.github.johnnycube.pock8s.navigation.ClusterRoute
 import io.github.johnnycube.pock8s.navigation.DrillStack
 import io.github.johnnycube.pock8s.navigation.Navigator
 import io.github.johnnycube.pock8s.navigation.Route
+import io.github.johnnycube.pock8s.ui.context.ClusterBadge
 import io.github.johnnycube.pock8s.ui.context.ContextBarState
 import io.github.johnnycube.pock8s.ui.context.ContextSlot
 import io.github.johnnycube.pock8s.ui.context.Crumb
@@ -80,6 +84,15 @@ class ShellViewModel(
         savedState.get<Long>(KEY_PALETTE)?.let { PaletteRequest(it, savedState.get<String>(KEY_PREFILL).orEmpty()) },
     )
     private val notice = MutableStateFlow<ShellNotice?>(null)
+
+    /** Never in the saved state: a request is gone with the process, and so is what the shell asked about it. */
+    private val openCluster = MutableStateFlow<OpenClusterPrompt?>(null)
+
+    /** The cluster a request opened without a question, for the notice bar; in memory only, as [openCluster]. */
+    private val openedByRequest = MutableStateFlow<ClusterBadge?>(null)
+
+    /** Whether the shell is on the screen ([ShellIntent.ShellOnScreen]); a request waits until it is. */
+    private val onScreen = MutableStateFlow(false)
 
     /** The list of the context as the observer in `init` last saw it, to tell whether a change is still on its way. */
     private var contextList: Route.ResourceList? = null
@@ -146,7 +159,15 @@ class ShellViewModel(
         chromeOf(context, all, open, (kindsState as? KindsState.Ready)?.catalog, history, stack, running)
     }
 
-    val state: StateFlow<ShellState> = combine(chrome, loaded, pickerContent, palette, notice) { chrome, ready, picker, palette, notice ->
+    private val messages: Flow<Messages> = combine(notice, openCluster, openedByRequest, ::Messages)
+
+    val state: StateFlow<ShellState> = combine(
+        chrome,
+        loaded,
+        pickerContent,
+        palette,
+        messages,
+    ) { chrome, ready, picker, palette, messages ->
         ShellState(
             ready = ready,
             bar = chrome.bar,
@@ -155,7 +176,9 @@ class ShellViewModel(
             stack = chrome.stack,
             picker = picker,
             palette = palette,
-            notice = notice,
+            notice = messages.notice,
+            openCluster = messages.openCluster,
+            openedByRequest = messages.openedByRequest,
         )
     }.stateIn(scope, sharing, ShellState(stack = navigatorImpl.stack.value))
 
@@ -173,6 +196,19 @@ class ShellViewModel(
                     restored -> restored = false
                     route == null -> navigatorImpl.reset(Route.Home)
                     route != opened -> navigatorImpl.navigate(route)
+                }
+            }
+        }
+        // Another app's request to open a cluster: looked for after every unlock and arrival while the shell is on the
+        // screen; a lock drops what was asked and what was said.
+        scope.launch {
+            combine(useCases.observeClusterOpens(), onScreen, ::Pair).collect { (signal, shown) ->
+                when {
+                    signal.locked -> {
+                        openCluster.value = null
+                        openedByRequest.value = null
+                    }
+                    shown -> takeClusterOpen()
                 }
             }
         }
@@ -234,7 +270,10 @@ class ShellViewModel(
                 closeOverlays()
                 navigatorImpl.navigate(intent.route)
             }
-            ShellIntent.DismissNotice -> notice.value = null
+            ShellIntent.DismissNotice -> {
+                notice.value = null
+                openedByRequest.value = null
+            }
             is ShellIntent.OpenWriteWindow -> viewModelScope.launch {
                 when (useCases.requestWriteWindow(intent.cluster)) {
                     is WindowRequest.Opened -> setPicker(null)
@@ -244,8 +283,71 @@ class ShellViewModel(
                 }
             }
             is ShellIntent.CloseWriteWindow -> useCases.closeWriteWindow(intent.cluster)
+            is ShellIntent.OpenRequestedCluster -> {
+                val offered = when (val prompt = openCluster.value) {
+                    is OpenClusterPrompt.Question -> listOf(prompt.cluster)
+                    is OpenClusterPrompt.Chooser -> prompt.clusters
+                    is OpenClusterPrompt.NotFound, null -> emptyList()
+                }
+                if (offered.any { it.badge.id == intent.cluster }) openRequested(intent.cluster)
+            }
+            ShellIntent.DismissOpenCluster -> openCluster.value = null
+            is ShellIntent.ShellOnScreen -> onScreen.value = intent.onScreen
         }
     }
+
+    /**
+     * Takes another app's request, if one waits, and answers it (spec, "Open from another app"): one match opens as a
+     * tap on Home does, and the notice bar says so, only when the request brought a locked pock8s to the front and no
+     * screen that holds input would close; otherwise it asks first. Several give the chooser; none says so and does
+     * nothing else. A newer request replaces what was shown.
+     */
+    private suspend fun takeClusterOpen() {
+        val answer = useCases.openRequestedCluster() ?: return
+        val work = navigatorImpl.stack.value.routes.any(::holdsInput)
+        openedByRequest.value = null
+        openCluster.value = when (val match = answer.match) {
+            ClusterOpenMatch.NothingAsked -> return
+            is ClusterOpenMatch.None -> OpenClusterPrompt.NotFound(match.servers.map { it.url })
+            is ClusterOpenMatch.Several ->
+                OpenClusterPrompt.Chooser(match.servers.map { it.url }, match.clusters.map(::choiceOf), work)
+            is ClusterOpenMatch.One -> if (answer.askFirst || work) {
+                OpenClusterPrompt.Question(choiceOf(match.cluster), work)
+            } else {
+                openRequested(match.cluster.id)
+                openedByRequest.value = ShellBadges.cluster(match.cluster)
+                return
+            }
+        }
+    }
+
+    /** A screen whose typed or picked input a switch of the cluster would lose: what a request never closes unasked. */
+    private fun holdsInput(route: Route): Boolean = when (route) {
+        is Route.Edit, is Route.Apply, is Route.Terminal, is Route.PortForward, is Route.ClusterSettings, is Route.ClusterLogin,
+        is Route.ServerTrust, Route.ImportCluster,
+        -> true
+        else -> false
+    }
+
+    private data class Messages(val notice: ShellNotice?, val openCluster: OpenClusterPrompt?, val openedByRequest: ClusterBadge?)
+
+    private fun openRequested(cluster: ClusterId) {
+        openCluster.value = null
+        closeOverlays()
+        onIntent(ShellIntent.SelectCluster(cluster))
+    }
+
+    private fun choiceOf(config: ClusterConfig) = OpenClusterChoice(
+        badge = ShellBadges.cluster(config),
+        server = RequestedServer.display(config.endpoint.server),
+        credential = when (config.auth) {
+            is AuthRef.Token -> CredentialKind.TOKEN
+            is AuthRef.ClientCertificate -> CredentialKind.CERTIFICATE
+            is AuthRef.Oidc -> CredentialKind.OIDC
+            AuthRef.Anonymous -> CredentialKind.NONE
+            is AuthRef.Unsupported -> CredentialKind.UNSUPPORTED
+        },
+    )
 
     private fun openLogs() {
         when (val top = navigatorImpl.stack.value.top) {
@@ -291,6 +393,7 @@ class ShellViewModel(
 
     /** True when the intent did something; false on Home with nothing open, where Back belongs to the platform. */
     fun back(): Boolean = when {
+        openCluster.value != null -> true.also { openCluster.value = null }
         palette.value != null -> true.also { setPalette(null) }
         openPicker.value != null -> true.also { setPicker(null) }
         navigatorImpl.back() -> true

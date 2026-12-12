@@ -9,6 +9,7 @@ import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.model.WritePolicy
 import io.github.johnnycube.pock8s.domain.rbac.AccessRules
 import io.github.johnnycube.pock8s.domain.rbac.ResourceRule
+import io.github.johnnycube.pock8s.domain.session.ClusterOpenRequests
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterRepository
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterSessions
 import io.github.johnnycube.pock8s.domain.testing.FakeNavigationStateStore
@@ -25,7 +26,10 @@ import io.github.johnnycube.pock8s.domain.usecase.browse.SwitchCluster
 import io.github.johnnycube.pock8s.domain.usecase.browse.SwitchKind
 import io.github.johnnycube.pock8s.domain.usecase.browse.SwitchNamespace
 import io.github.johnnycube.pock8s.domain.usecase.browse.SwitchToObject
+import io.github.johnnycube.pock8s.domain.usecase.cluster.FindClustersByServer
+import io.github.johnnycube.pock8s.domain.usecase.cluster.ObserveClusterOpens
 import io.github.johnnycube.pock8s.domain.usecase.cluster.ObserveClusters
+import io.github.johnnycube.pock8s.domain.usecase.cluster.OpenRequestedCluster
 import io.github.johnnycube.pock8s.domain.usecase.cluster.PinCluster
 import io.github.johnnycube.pock8s.domain.usecase.portforward.ObservePortForwards
 import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveKinds
@@ -53,6 +57,9 @@ class ShellHarness(
     val prompt = FakeReauthPrompt(verifier)
     val forwards = idlePortForwards()
 
+    /** Another app's requests; locked until a test calls `unlocked()`, as the app lock reports it. */
+    val clusterOpens = ClusterOpenRequests(time)
+
     val useCases = ShellUseCases(
         observeBrowseContext = ObserveBrowseContext(repository, navigation),
         observeClusters = ObserveClusters(repository),
@@ -69,6 +76,8 @@ class ShellHarness(
         requestWriteWindow = RequestWriteWindow(repository, prompt, authority.openWriteWindow),
         closeWriteWindow = CloseWriteWindow(writeWindow),
         observePortForwards = ObservePortForwards(forwards),
+        observeClusterOpens = ObserveClusterOpens(clusterOpens),
+        openRequestedCluster = OpenRequestedCluster(clusterOpens, FindClustersByServer(repository)),
     )
 
     init {

@@ -158,8 +158,8 @@ the same nine domains. `PlatformConfigTest` checks both files.
   invocation (checked with `dexdump`). Ktor logging is never installed in release builds.
 - A release build type with `isDebuggable` or `isJniDebuggable` fails configuration (`androidComponents.finalizeDsl`).
 - `verifyReleaseManifest` (task class in `build-logic`, run by `check` and `assembleRelease`) reads the merged release
-  manifest and fails if it is debuggable, if a component is exported that is not on the allow-list (`MainActivity`
-  and `LoginLinkActivity`; components guarded by `android.permission.DUMP`, such as the androidx profile installer receiver,
+  manifest and fails if it is debuggable, if a component is exported that is not on the allow-list (`MainActivity`,
+  `LoginLinkActivity` and `OpenClusterActivity`; components guarded by `android.permission.DUMP`, such as the androidx profile installer receiver,
   are accepted because only the system holds it), or if an exported activity lacks `android:taskAffinity=""`.
 - The OAuth redirect activity of task M2-4, `LoginLinkActivity`, is the second exported component. It is on
   `allowedExported` in `app-android/build.gradle.kts`, has `android:taskAffinity=""`,
@@ -168,6 +168,12 @@ the same nine domains. `PlatformConfigTest` checks both files.
   review: it reads only the data of a `VIEW` intent, logs nothing, and the library ends or completes only a waiting
   login whose one `state` matches, then checks `iss`. It brings the app to the front only when a login took the URL
   as its answer, so a forged intent cannot close the Custom Tab. `LoginLinkTest` pins the filter and that behaviour.
+- The entry that opens a cluster for another app (backlog M7-6), `OpenClusterActivity`, is the
+  third. It has no `android:permission`, `android:taskAffinity=""`, `noHistory`, `excludeFromRecents`, and one filter
+  with the action `io.github.johnnycube.pock8s.action.OPEN_CLUSTER` and `DEFAULT`, no data and no `BROWSABLE`. It reads
+  one string array, sets no result, starts `MainActivity` with the launcher's intent and finishes (spec, "Open from
+  another app"). `verifyReleaseManifest` also fails when any component but `LoginLinkActivity` has a filter with
+  `BROWSABLE` (`allowedBrowsable`), so no web page reaches the new entry. `OpenClusterTest` pins its shape and behaviour.
 
 ## Module dependency rule (architecture review, finding 14)
 

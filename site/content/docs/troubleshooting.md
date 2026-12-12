@@ -1,7 +1,7 @@
 ---
 title: Troubleshooting and FAQ
 linkTitle: Troubleshooting
-weight: 12
+weight: 13
 ---
 
 ## "The server's CA changed"

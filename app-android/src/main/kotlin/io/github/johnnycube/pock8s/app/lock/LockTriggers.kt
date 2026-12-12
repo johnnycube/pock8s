@@ -59,7 +59,7 @@ class LockTriggers(
     override fun onStart(owner: LifecycleOwner) {
         val keyguard = context.getSystemService(KeyguardManager::class.java)
         val slept = sleep.sleptSinceAway()
-        if (keyguard?.isDeviceLocked == true || slept) signals.lockNow(waitForRefreshes = false) else signals.onForeground()
+        if (keyguard?.isDeviceLocked == true || slept) signals.lockOnReturn() else signals.onForeground()
     }
 
     override fun onStop(owner: LifecycleOwner) {

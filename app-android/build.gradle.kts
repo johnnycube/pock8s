@@ -110,7 +110,7 @@ androidComponents {
         val taskName = "verify${variant.name.replaceFirstChar { it.uppercase() }}Manifest"
         val verify = tasks.register<VerifyReleaseManifest>(taskName) {
             group = "verification"
-            description = "Fails if the merged ${variant.name} manifest is debuggable or exports more than the launcher and the login link."
+            description = "Fails if the merged ${variant.name} manifest is debuggable or exports a component off the allow-list."
             mergedManifest.set(variant.artifacts.get(SingleArtifact.MERGED_MANIFEST))
             // See docs/decisions/0003.
             allowedExported.set(
@@ -118,8 +118,13 @@ androidComponents {
                     "io.github.johnnycube.pock8s.app.MainActivity",
                     // The OIDC app link (M2-4): takes only https://pock8s.johanneskueber.com/oidc/callback, checked by the gateway.
                     "io.github.johnnycube.pock8s.app.clusters.LoginLinkActivity",
+                    // Open a cluster by its server's address, for any app (spec, "Open from another app"): no permission, no
+                    // BROWSABLE; it reads one string array and answers nothing.
+                    "io.github.johnnycube.pock8s.app.clusters.OpenClusterActivity",
                 ),
             )
+            // No web page may start anything but the login link.
+            allowedBrowsable.set(setOf("io.github.johnnycube.pock8s.app.clusters.LoginLinkActivity"))
             // Only the system and the shell hold DUMP; the profile installer receiver of androidx uses it.
             allowedGuardPermissions.set(setOf("android.permission.DUMP"))
             report.set(layout.buildDirectory.file("reports/release-manifest/${variant.name}.txt"))

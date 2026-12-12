@@ -1,6 +1,6 @@
 ---
 title: Licences in the app
-weight: 10
+weight: 11
 ---
 
 pock8s is licensed under the Apache License 2.0, and its source will be published once the main features are stable. It carries fonts and libraries of other authors. The app lists

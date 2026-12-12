@@ -29,9 +29,16 @@ object ReleaseManifestRules {
      * - the application is not debuggable;
      * - every exported component is on [allowedExported], or guarded by a permission in [allowedGuardPermissions]
      *   that only the system holds (for example `android.permission.DUMP` on the profile installer receiver);
-     * - every exported activity sets `android:taskAffinity=""`, so another app cannot place it in its task.
+     * - every exported activity sets `android:taskAffinity=""`, so another app cannot place it in its task;
+     * - only the components in [allowedBrowsable] have an intent filter with the `BROWSABLE` category, so no web page can
+     *   start any other (the entry that opens a cluster for another app must never become a link).
      */
-    fun violations(manifestXml: String, allowedExported: Set<String>, allowedGuardPermissions: Set<String>): List<String> {
+    fun violations(
+        manifestXml: String,
+        allowedExported: Set<String>,
+        allowedGuardPermissions: Set<String>,
+        allowedBrowsable: Set<String> = emptySet(),
+    ): List<String> {
         val document = DocumentBuilderFactory.newInstance().apply {
             isNamespaceAware = true
             setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true)
@@ -50,8 +57,11 @@ object ReleaseManifestRules {
             val nodes = manifest.getElementsByTagName(tag)
             for (index in 0 until nodes.length) {
                 val component = nodes.item(index) as Element
-                if (component.getAttributeNS(ANDROID_NS, "exported") != "true") continue
                 val name = component.getAttributeNS(ANDROID_NS, "name").let { if (it.startsWith(".")) packageName + it else it }
+                if (name !in allowedBrowsable && component.hasCategory(BROWSABLE)) {
+                    result += "$tag $name takes BROWSABLE intents but is not on the allow-list for them."
+                }
+                if (component.getAttributeNS(ANDROID_NS, "exported") != "true") continue
                 val permission = component.getAttributeNS(ANDROID_NS, "permission")
                 if (name !in allowedExported && permission !in allowedGuardPermissions) {
                     result += "$tag $name is exported but not on the allow-list."
@@ -62,6 +72,13 @@ object ReleaseManifestRules {
             }
         }
         return result
+    }
+
+    private const val BROWSABLE = "android.intent.category.BROWSABLE"
+
+    private fun Element.hasCategory(category: String): Boolean {
+        val categories = getElementsByTagName("category")
+        return (0 until categories.length).any { (categories.item(it) as Element).getAttributeNS(ANDROID_NS, "name") == category }
     }
 }
 
@@ -79,6 +96,10 @@ abstract class VerifyReleaseManifest : DefaultTask() {
     @get:Input
     abstract val allowedGuardPermissions: SetProperty<String>
 
+    /** Fully qualified class names of the components that may take `BROWSABLE` intents, which web pages can send. */
+    @get:Input
+    abstract val allowedBrowsable: SetProperty<String>
+
     @get:OutputFile
     abstract val report: RegularFileProperty
 
@@ -88,6 +109,7 @@ abstract class VerifyReleaseManifest : DefaultTask() {
             mergedManifest.get().asFile.readText(),
             allowedExported.get(),
             allowedGuardPermissions.get(),
+            allowedBrowsable.get(),
         )
         val reportFile: File = report.get().asFile
         reportFile.parentFile.mkdirs()

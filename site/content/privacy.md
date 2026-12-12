@@ -12,6 +12,10 @@ pock8s collects nothing about you and sends nothing to the project.
 - The app connects only to the Kubernetes API servers and the OIDC identity providers that you configure.
 - An OIDC login opens your browser in a Custom Tab. Your browser handles that page under its own privacy policy.
 
+- Another app can ask pock8s to open a cluster by its server's address ([Open from another app](/docs/open-from-another-app/)).
+  pock8s answers nothing, so that app does not learn which clusters you have. The request stays in memory for at most
+  a minute.
+
 ### What stays on your phone
 
 - **Credentials** (tokens, client certificate keys, OIDC tokens) live in the encrypted vault on the device. They

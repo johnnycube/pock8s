@@ -87,6 +87,7 @@ import io.github.johnnycube.pock8s.domain.port.SecureRandomBytes
 import io.github.johnnycube.pock8s.domain.port.SecurityLog
 import io.github.johnnycube.pock8s.domain.port.TokenRefreshes
 import io.github.johnnycube.pock8s.domain.session.DefaultClusterSessions
+import io.github.johnnycube.pock8s.domain.session.ClusterOpenRequests
 import io.github.johnnycube.pock8s.domain.session.PendingLogins
 import io.github.johnnycube.pock8s.domain.usecase.access.CheckAccess
 import io.github.johnnycube.pock8s.domain.usecase.access.InvalidateAccess
@@ -118,8 +119,10 @@ import io.github.johnnycube.pock8s.domain.usecase.cluster.GrantServerConsent
 import io.github.johnnycube.pock8s.domain.usecase.cluster.ImportKubeconfig
 import io.github.johnnycube.pock8s.domain.usecase.cluster.LoginIdentity
 import io.github.johnnycube.pock8s.domain.usecase.cluster.ObserveClusterIdentity
+import io.github.johnnycube.pock8s.domain.usecase.cluster.ObserveClusterOpens
 import io.github.johnnycube.pock8s.domain.usecase.cluster.ObserveClusters
 import io.github.johnnycube.pock8s.domain.usecase.cluster.ObserveVaultState
+import io.github.johnnycube.pock8s.domain.usecase.cluster.OpenRequestedCluster
 import io.github.johnnycube.pock8s.domain.usecase.cluster.PinCluster
 import io.github.johnnycube.pock8s.domain.usecase.cluster.PinServerCa
 import io.github.johnnycube.pock8s.domain.usecase.cluster.PreviewKubeconfig
@@ -218,6 +221,9 @@ interface AppGraph {
     val openSecretReveal: OpenSecretReveal
     val revealSecretValue: RevealSecretValue
     val appLock: AppLock
+
+    /** Another app's request to open a cluster, waiting for the shell after the unlock (`OpenClusterActivity`). */
+    val clusterOpenRequests: ClusterOpenRequests
     val clipboard: SensitiveClipboard
     val credentialVault: KeystoreCredentialVault
     val reauthVerifier: KeystoreReauthVerifier
@@ -287,10 +293,13 @@ interface AppGraph {
         requestWriteWindow: RequestWriteWindow,
         closeWriteWindow: CloseWriteWindow,
         observePortForwards: ObservePortForwards,
+        observeClusterOpens: ObserveClusterOpens,
+        openRequestedCluster: OpenRequestedCluster,
     ): ShellUseCases = ShellUseCases(
         observeBrowseContext, observeClusters, observeNamespaces, observeKinds, observeHistory,
         switchCluster, switchNamespace, switchKind, setFavourite, switchToObject, pinCluster,
         observeWriteWindows, requestWriteWindow, closeWriteWindow, observePortForwards,
+        observeClusterOpens, openRequestedCluster,
     )
 
     /** One instance for the app: its refresh bounds how many clusters read their lists at the same time. */
@@ -782,6 +791,7 @@ interface AppGraph {
         pendingLogins: PendingLogins,
         settings: AppSettingsStore,
         application: Application,
+        clusterOpens: ClusterOpenRequests,
     ): AppLock = AppLock(
         unlockApp,
         lockApp,
@@ -796,6 +806,8 @@ interface AppGraph {
         pendingLogins = pendingLogins.count,
         lockTimeout = { settings.settings.value.lockTimeout },
         canPrompt = { screenOnAndDeviceUnlocked(application) },
+        onLockBegins = clusterOpens::lockBegan,
+        onUnlocked = clusterOpens::unlocked,
     )
 }
 

@@ -52,6 +52,14 @@ interface LockSignals {
      * screen on: the background timeout and immediately.
      */
     fun lockNow(waitForRefreshes: Boolean = false)
+
+    /**
+     * Lock at once on the app's return, for what happened while it was away: the device locked or slept. Like
+     * [lockNow] without waiting for refreshes; the lock counts as one that fell due when the app went away, so a request
+     * of another app that brought it back waits for the unlock instead of being dropped by it (spec, "Open from another
+     * app").
+     */
+    fun lockOnReturn() = lockNow(waitForRefreshes = false)
 }
 
 /**
@@ -108,6 +116,13 @@ class AppLock(
     private val pendingLogins: StateFlow<Int> = MutableStateFlow(0),
     private val lockTimeout: () -> LockTimeout = { LockTimeout.DEFAULT },
     private val canPrompt: () -> Boolean = { true },
+    /**
+     * Told synchronously when a lock begins, with the moment it fell due: now, or earlier for a lock the app's return
+     * found overdue. The waiting request of another app drops itself by it (`ClusterOpenRequests`).
+     */
+    private val onLockBegins: (dueAt: ComparableTimeMark) -> Unit = {},
+    /** Told when an unlock succeeded and the app shows its content. */
+    private val onUnlocked: () -> Unit = {},
 ) : LockSignals {
     private val mutableState = MutableStateFlow<LockState>(LockState.Locked())
     val state: StateFlow<LockState> = mutableState.asStateFlow()
@@ -122,6 +137,13 @@ class AppLock(
     private var autoPromptedEpoch = -1L
     private var backgroundSince: ComparableTimeMark? = null
     private var backgroundTimer: Job? = null
+
+    /**
+     * When the lock that holds fell due, until the next unlock. A lock found on the app's return while it is locked
+     * already is no new lock: it reports this time, so a request that brought the app back is not dropped by a lock
+     * older than it (review M1 of S5: the timer or Immediately locked the app while it was away, then the device slept).
+     */
+    private var lockedSince: ComparableTimeMark? = null
 
     /** The cleanup of the last lock. An unlock waits for it: the vault's lock must never land after the unlock. */
     private var lockCleanup: Job? = null
@@ -155,7 +177,11 @@ class AppLock(
             when {
                 started != epoch -> lockApp(lastLockWaits)
                 result is Outcome.Failure -> mutableState.value = LockState.Locked(result.failure)
-                else -> mutableState.value = LockState.Unlocked
+                else -> {
+                    mutableState.value = LockState.Unlocked
+                    lockedSince = null
+                    onUnlocked()
+                }
             }
         }
     }
@@ -189,7 +215,9 @@ class AppLock(
         lockApp.dueAt(null)
         val since = backgroundSince ?: return
         backgroundSince = null
-        if (!loginPending && since.elapsedNow() >= backgroundTimeout) lockNow(waitForRefreshes = true)
+        if (!loginPending && since.elapsedNow() >= backgroundTimeout) {
+            lock(waitForRefreshes = true, dueAt = since + backgroundTimeout, onReturn = true)
+        }
     }
 
     private val loginPending: Boolean get() = pendingLogins.value > 0
@@ -203,14 +231,15 @@ class AppLock(
         }
         val timeout = backgroundTimeout
         if (timeout <= Duration.ZERO) {
-            lockNow(waitForRefreshes = true)
+            lock(waitForRefreshes = true, dueAt = timeSource.markNow(), onReturn = true)
             return
         }
         // The forwards check the deadline themselves on the clock that counts deep sleep; the timer below may run late.
-        lockApp.dueAt((backgroundSince ?: timeSource.markNow()) + timeout)
+        val due = (backgroundSince ?: timeSource.markNow()) + timeout
+        lockApp.dueAt(due)
         backgroundTimer = scope.launch {
             delay(timeout)
-            lockNow(waitForRefreshes = true)
+            lock(waitForRefreshes = true, dueAt = due, onReturn = true)
         }
     }
 
@@ -221,7 +250,19 @@ class AppLock(
         startTimer()
     }
 
-    override fun lockNow(waitForRefreshes: Boolean) {
+    override fun lockNow(waitForRefreshes: Boolean) = lock(waitForRefreshes, dueAt = timeSource.markNow())
+
+    // In place of onForeground, so backgroundSince still says when the app went away; the lock fell due after that. Locked
+    // already, the lock that holds says it (backgroundSince is null then).
+    override fun lockOnReturn() = lock(waitForRefreshes = false, dueAt = backgroundSince ?: timeSource.markNow(), onReturn = true)
+
+    /**
+     * [onReturn]: a lock of the background timeout, its timer included, or of the app's return; while the app is locked
+     * already it reports when the lock that holds fell due. Screen off and device lock are new locks whenever they come.
+     */
+    private fun lock(waitForRefreshes: Boolean, dueAt: ComparableTimeMark, onReturn: Boolean = false) {
+        val holding = lockedSince?.takeIf { onReturn && mutableState.value != LockState.Unlocked }
+        val due = holding?.let { minOf(it, dueAt) } ?: dueAt
         // In the same frame as the lock screen: no OIDC refresh starts from now on (M2-8). Then a lock still waiting for a
         // refresh, say a background timeout when the power button is pressed, locks the vault now.
         lockApp.begin()
@@ -236,6 +277,8 @@ class AppLock(
         // Locked already: coming back must not lock a second time, which would bump the epoch and undo an unlock.
         backgroundSince = null
         mutableState.value = LockState.Locked()
+        lockedSince = due
+        onLockBegins(due)
         writeWindow.closeAll()
         val previous = lockCleanup
         lockCleanup = scope.launch {

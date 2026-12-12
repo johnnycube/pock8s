@@ -1,17 +1,22 @@
 package io.github.johnnycube.pock8s.app
 
 import android.app.Application
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ProcessLifecycleOwner
 import dev.zacsweers.metro.createGraphFactory
 import io.github.johnnycube.pock8s.app.clipboard.keepSelectionsInTheApp
 import io.github.johnnycube.pock8s.app.clusters.LoginLinkReceiver
+import io.github.johnnycube.pock8s.app.clusters.OpenClusterReceiver
 import io.github.johnnycube.pock8s.app.lock.LockTriggers
 import io.github.johnnycube.pock8s.app.platform.PortForwardHost
 import io.github.johnnycube.pock8s.app.platform.clusterCodes
 import io.github.johnnycube.pock8s.app.security.SecureWindowPolicy
+import io.github.johnnycube.pock8s.domain.model.OpenClusterRequest
 
 class Pock8sApplication :
     Application(),
-    LoginLinkReceiver {
+    LoginLinkReceiver,
+    OpenClusterReceiver {
     /** The compile-time checked dependency graph of the app. */
     val graph: AppGraph by lazy { createGraphFactory<AppGraph.Factory>().create(this) }
 
@@ -35,4 +40,11 @@ class Pock8sApplication :
     }
 
     override fun receiveLoginLink(url: String): Boolean = graph.kubeGateway.receiveLoginRedirect(url)
+
+    // Checked here, kept in memory; the shell matches it after the unlock (spec, "Open from another app"). The process is
+    // started only while an activity of the app is on the screen: the entry itself finishes in onCreate, before its start.
+    override fun receiveOpenCluster(servers: List<String?>) = graph.clusterOpenRequests.offer(
+        OpenClusterRequest.of(servers),
+        inFront = ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED),
+    )
 }

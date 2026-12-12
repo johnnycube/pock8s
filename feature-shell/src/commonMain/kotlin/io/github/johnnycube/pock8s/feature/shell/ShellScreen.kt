@@ -25,7 +25,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
@@ -40,9 +42,11 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleStartEffect
 import io.github.johnnycube.pock8s.feature.shell.home.HomeScreen
 import io.github.johnnycube.pock8s.feature.shell.picker.PickerOverlay
 import io.github.johnnycube.pock8s.feature.shell.resources.Res
+import io.github.johnnycube.pock8s.feature.shell.resources.open_cluster_opened
 import io.github.johnnycube.pock8s.feature.shell.resources.shell_activity
 import io.github.johnnycube.pock8s.feature.shell.resources.shell_activity_none
 import io.github.johnnycube.pock8s.feature.shell.resources.shell_dismiss
@@ -52,6 +56,7 @@ import io.github.johnnycube.pock8s.feature.shell.resources.shell_notice_write_wi
 import io.github.johnnycube.pock8s.navigation.Route
 import io.github.johnnycube.pock8s.ui.activity.LocalPaneHandoff
 import io.github.johnnycube.pock8s.ui.activity.PaneHandoff
+import io.github.johnnycube.pock8s.ui.context.ClusterBadge
 import io.github.johnnycube.pock8s.ui.context.ContextBarActions
 import io.github.johnnycube.pock8s.ui.context.ContextBreadcrumb
 import io.github.johnnycube.pock8s.ui.context.ContextDock
@@ -59,6 +64,7 @@ import io.github.johnnycube.pock8s.ui.context.ContextRail
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
+import io.github.johnnycube.pock8s.ui.text.UntrustedText
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import org.jetbrains.compose.resources.stringResource
 
@@ -93,6 +99,13 @@ fun ShellScreen(
     val layoutClass = LocalLayoutClass.current
     val focus = remember { FocusRequester() }
     val actions = remember(onIntent) { actionsOf(onIntent) }
+    // Another app's request is taken only while the shell is on the screen: not behind the QR scanner, a login's browser
+    // tab or another app (S5 review M2).
+    val currentOnIntent by rememberUpdatedState(onIntent)
+    LifecycleStartEffect(Unit) {
+        currentOnIntent(ShellIntent.ShellOnScreen(true))
+        onStopOrDispose { currentOnIntent(ShellIntent.ShellOnScreen(false)) }
+    }
     Box(
         modifier
             .fillMaxSize()
@@ -100,7 +113,13 @@ fun ShellScreen(
             .testTag(ShellTags.ROOT)
             .focusRequester(focus)
             .focusable()
-            .onKeyEvent { event -> KeyPress.of(event)?.let(ShellKeys::intentFor)?.also(onIntent) != null },
+            // While another app's request asks, only Back and Esc act, so no key opens anything behind the question.
+            .onKeyEvent { event ->
+                val intent = KeyPress.of(event)?.let(ShellKeys::intentFor)
+                val acts = intent != null && (state.openCluster == null || intent == ShellIntent.Back)
+                if (acts && intent != null) onIntent(intent)
+                acts
+            },
     ) {
         if (layoutClass == LayoutClass.EXPANDED) {
             Row(Modifier.fillMaxSize()) {
@@ -108,6 +127,7 @@ fun ShellScreen(
                 Column(Modifier.weight(1f).fillMaxHeight()) {
                     ContextBreadcrumb(state.bar, actions, Modifier.statusBarsPadding())
                     NoticeBar(state.notice, onIntent)
+                    OpenedByRequestBar(state.openedByRequest, onIntent)
                     PaneArea(state, layoutClass, routeContent, Modifier.weight(1f))
                     ActivityPanel(state.bar.activityCount, onIntent)
                 }
@@ -116,14 +136,16 @@ fun ShellScreen(
             Column(Modifier.fillMaxSize()) {
                 PaneArea(state, layoutClass, routeContent, Modifier.weight(1f).statusBarsPadding())
                 NoticeBar(state.notice, onIntent)
+                OpenedByRequestBar(state.openedByRequest, onIntent)
                 ContextDock(state.bar, actions)
             }
         }
         state.picker?.let { PickerOverlay(it, layoutClass, onIntent) }
         if (state.palette != null) palette()
+        state.openCluster?.let { OpenClusterOverlay(it, layoutClass, onIntent) }
     }
     // Keys reach the shell only through a focused node. Take focus back whenever no overlay holds it.
-    val overlayOpen = state.picker != null || state.palette != null
+    val overlayOpen = state.hasOverlay
     LaunchedEffect(overlayOpen) { if (!overlayOpen) focus.requestFocus() }
 }
 
@@ -201,6 +223,39 @@ private fun NoticeBar(notice: ShellNotice?, onIntent: (ShellIntent) -> Unit) {
     Surface(color = Pock8sTheme.colors.raised, modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }) {
         Row(Modifier.padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(text), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f).padding(vertical = 8.dp))
+            TextButton(onClick = { onIntent(ShellIntent.DismissNotice) }, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text(stringResource(Res.string.shell_dismiss))
+            }
+        }
+    }
+}
+
+/**
+ * Says that another app's request opened a cluster without a question (S5 review M2): it brought a locked pock8s to the
+ * front, the user unlocked, and the cluster opened. The code and name are the user's registration, drawn as untrusted
+ * text. Dismiss ends it, as a lock or the next request does.
+ */
+@Composable
+private fun OpenedByRequestBar(cluster: ClusterBadge?, onIntent: (ShellIntent) -> Unit) {
+    cluster ?: return
+    Surface(
+        color = Pock8sTheme.colors.raised,
+        modifier = Modifier.fillMaxWidth().testTag(OpenClusterTags.OPENED).semantics { liveRegion = LiveRegionMode.Polite },
+    ) {
+        Row(Modifier.padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
+                Text(stringResource(Res.string.open_cluster_opened), style = MaterialTheme.typography.bodyMedium)
+                // Whole, wrapped: the name is how the user tells which registration opened.
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    UntrustedText(cluster.code, style = Pock8sTheme.type.code)
+                    UntrustedText(
+                        cluster.name,
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.labelLarge,
+                        maxLines = Int.MAX_VALUE,
+                    )
+                }
+            }
             TextButton(onClick = { onIntent(ShellIntent.DismissNotice) }, modifier = Modifier.heightIn(min = 48.dp)) {
                 Text(stringResource(Res.string.shell_dismiss))
             }

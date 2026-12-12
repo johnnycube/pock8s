@@ -1061,7 +1061,8 @@ class WriteGateArchitectureTest {
      * builds a held confirmation, from strings no scan reads. So does a getter taken as a function reference
      * (`Class<*>::getMethods`), a `ServiceLoader` with a provider file naming a nested class, a JavaBeans `Expression`
      * or the `Introspector`'s method descriptors, a script engine, deserialisation, and a class loader. No shipped
-     * source reflects today, the build logic's included, and none may; nor may Java sources, as Java does not see
+     * source reflects today, the build logic's included, and none may, but the exact lines of [ALLOWED_REFLECTION]: a
+     * class loader that loads nothing, so another app's extras build no object (S5 review L1); nor may Java sources, as Java does not see
      * `internal` at all. [mainCodeUsesOnlyTheAllowedJavaClasses] ends the list: a Java class main code does not use
      * today needs a change of this test first.
      */
@@ -1070,13 +1071,37 @@ class WriteGateArchitectureTest {
         val repository = module.canonicalFile.parentFile
         val scanned = mainSources(repository, except = emptySet(), extensions = setOf("kt", "java")).toList()
         val reflecting = scanned
-            .filter { it.extension == "java" || REFLECTION.containsMatchIn(code(it.readText())) }
+            .filter { file ->
+                val path = file.relativeTo(repository).invariantSeparatorsPath
+                file.extension == "java" || REFLECTION.containsMatchIn(withoutAllowedReflection(path, code(file.readText())))
+            }
             .map { it.relativeTo(repository).invariantSeparatorsPath }
         val paths = scanned.map { it.relativeTo(repository).invariantSeparatorsPath }
+        ALLOWED_REFLECTION.keys.forEach { assertTrue(it in paths, "$it is scanned") }
         assertTrue(paths.any { it.startsWith("app-android/src/main/") }, "the app is scanned")
         assertTrue(paths.any { it.startsWith("build-logic/src/main/") }, "the build logic is scanned")
         assertTrue(paths.none { "/src/commonTest/" in it || it.startsWith("build-logic/src/test/") }, "tests are not")
         assertEquals(emptyList(), reflecting)
+    }
+
+    /** [code] without the exact lines [ALLOWED_REFLECTION] allows for [path], each of which must stand there exactly once. */
+    private fun withoutAllowedReflection(path: String, code: String): String {
+        val allowed = ALLOWED_REFLECTION[path] ?: return code
+        return allowed.fold(code) { rest, line ->
+            assertEquals(1, rest.lines().count { it == line }, "$path holds the allowed line once: $line")
+            rest.lines().filterNot { it == line }.joinToString("\n")
+        }
+    }
+
+    @Test
+    fun theAllowedReflectionIsExactlyItsLines() {
+        val loader = ALLOWED_REFLECTION.values.single()
+        assertTrue(loader.all { REFLECTION.containsMatchIn(it) }, "each allowed line is one the scan would refuse")
+        // Another line in the same file is still read: a second loader or a class by name there fails.
+        val path = ALLOWED_REFLECTION.keys.single()
+        listOf("val c = Class.forName(\"x\")", "val l = ClassLoader.getSystemClassLoader()").forEach { extra ->
+            assertTrue(REFLECTION.containsMatchIn(withoutAllowedReflection(path, (loader + extra).joinToString("\n"))), extra)
+        }
     }
 
     @Test
@@ -1922,6 +1947,18 @@ class WriteGateArchitectureTest {
          * Allowed by name, for pock8s: its JSON helpers `Objects.fields` and `Fixtures.fields` and a selector's `fields`;
          * and an `Intent(…, X::class.java)` whose flags are added after the call (`LoginLinkActivity`).
          */
+        /**
+         * The one class loader of main code (S5 review L1): it loads no class, so another app's extras build no object in
+         * pock8s; Serializable and Parcelable values fail to read instead. Only these lines of that file are allowed.
+         */
+        val ALLOWED_REFLECTION: Map<String, List<String>> = mapOf(
+            "app-android/src/main/kotlin/io/github/johnnycube/pock8s/app/clusters/RefuseEveryClass.kt" to listOf(
+                "internal fun Bundle.refusingEveryClass(): Bundle = apply { classLoader = NoClasses }",
+                "private object NoClasses : ClassLoader(null) {",
+                "    override fun loadClass(name: String?, resolve: Boolean): Class<*> = throw ClassNotFoundException()",
+            ),
+        )
+
         val REFLECTION = Regex(
             listOf(
                 """\bClass\s*(\.|::)\s*forName\b|::\s*forName\b|\b(loadClass|defineClass)\b""",

@@ -8,7 +8,9 @@ import io.github.johnnycube.pock8s.domain.usecase.browse.SwitchCluster
 import io.github.johnnycube.pock8s.domain.usecase.browse.SwitchKind
 import io.github.johnnycube.pock8s.domain.usecase.browse.SwitchNamespace
 import io.github.johnnycube.pock8s.domain.usecase.browse.SwitchToObject
+import io.github.johnnycube.pock8s.domain.usecase.cluster.ObserveClusterOpens
 import io.github.johnnycube.pock8s.domain.usecase.cluster.ObserveClusters
+import io.github.johnnycube.pock8s.domain.usecase.cluster.OpenRequestedCluster
 import io.github.johnnycube.pock8s.domain.usecase.cluster.PinCluster
 import io.github.johnnycube.pock8s.domain.usecase.portforward.ObservePortForwards
 import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveKinds
@@ -37,4 +39,7 @@ class ShellUseCases(
     val closeWriteWindow: CloseWriteWindow,
     /** The running forwards are the dock's activity count. */
     val observePortForwards: ObservePortForwards,
+    /** Another app's request to open a cluster: when to look for it, and the taking and matching of it. */
+    val observeClusterOpens: ObserveClusterOpens,
+    val openRequestedCluster: OpenRequestedCluster,
 )

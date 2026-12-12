@@ -27,10 +27,44 @@ data class ShellState(
     /** Set while the palette is open; [PaletteRequest.id] tells a new opening from a recomposition. */
     val palette: PaletteRequest? = null,
     val notice: ShellNotice? = null,
+    /** What another app's request to open a cluster asks or says; drawn over everything else. */
+    val openCluster: OpenClusterPrompt? = null,
+    /** The cluster a request opened without a question: said in the notice bar until dismissed, a lock or a new request. */
+    val openedByRequest: ClusterBadge? = null,
 ) {
     /** True while Back has something to do here: close an overlay, pop a level or go Home. False lets the app close. */
-    val consumesBack: Boolean get() = palette != null || picker != null || stack.canPop || stack.top != Route.Home
+    val consumesBack: Boolean
+        get() = hasOverlay || stack.canPop || stack.top != Route.Home
+
+    /** The palette, a picker or another app's request is open: Back and Esc close it before a screen's own handler. */
+    val hasOverlay: Boolean get() = openCluster != null || palette != null || picker != null
 }
+
+/**
+ * What the shell shows for another app's request to open a cluster (spec, "Open from another app"). The addresses come
+ * from that app and the names from the user's clusters: both are drawn as untrusted text. Held in memory only.
+ */
+@Immutable
+sealed interface OpenClusterPrompt {
+    /**
+     * One cluster matched, and the request did not bring a locked pock8s to the front, or a screen that holds input is open:
+     * open it only on a yes. [closesWork]: such a screen on the stack would close.
+     */
+    data class Question(val cluster: OpenClusterChoice, val closesWork: Boolean) : OpenClusterPrompt
+
+    /** Several clusters use the server, or the one that does has a base path: the user picks one or none. */
+    data class Chooser(val servers: List<String>, val clusters: List<OpenClusterChoice>, val closesWork: Boolean) : OpenClusterPrompt
+
+    /** No cluster uses [servers]. Nothing else happens; pock8s adds no cluster from a request. */
+    data class NotFound(val servers: List<String>) : OpenClusterPrompt
+}
+
+/** A cluster the request matched: its badge, its server with any base path, and how it signs in. */
+@Immutable
+data class OpenClusterChoice(val badge: ClusterBadge, val server: String, val credential: CredentialKind)
+
+/** How a cluster signs in, as the chooser names it: two registrations of one server often differ only by it. */
+enum class CredentialKind { TOKEN, CERTIFICATE, OIDC, NONE, UNSUPPORTED }
 
 /** A cluster on Home: its badge and the server it talks to, so two clusters with similar names can be told apart. */
 @Immutable
@@ -111,4 +145,16 @@ sealed interface ShellIntent {
 
     /** Closes the write window before its time; the cluster is read-only again at once. */
     data class CloseWriteWindow(val cluster: ClusterId) : ShellIntent
+
+    /** The user's yes to another app's request, or the cluster picked in its chooser. Only a cluster the prompt names opens. */
+    data class OpenRequestedCluster(val cluster: ClusterId) : ShellIntent
+
+    /** Stay here, OK, Back, Esc or a tap outside: the request ends and nothing opens. */
+    data object DismissOpenCluster : ShellIntent
+
+    /**
+     * The shell came on the screen or left it (its lifecycle started or stopped). Another app's request is taken only
+     * while the shell is on the screen, so nothing opens behind the QR scanner, a login's browser tab or another app.
+     */
+    data class ShellOnScreen(val onScreen: Boolean) : ShellIntent
 }

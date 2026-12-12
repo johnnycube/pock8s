@@ -1,7 +1,7 @@
 ---
 title: Settings and appearance
 linkTitle: Settings
-weight: 10
+weight: 11
 ---
 
 The app's settings hold two choices: the theme and how soon pock8s locks in the background. Both apply at once and
