@@ -128,6 +128,7 @@ import io.github.johnnycube.pock8s.domain.usecase.cluster.PinServerCa
 import io.github.johnnycube.pock8s.domain.usecase.cluster.PreviewKubeconfig
 import io.github.johnnycube.pock8s.domain.usecase.cluster.ProbeServer
 import io.github.johnnycube.pock8s.domain.usecase.cluster.Reauthenticate
+import io.github.johnnycube.pock8s.domain.usecase.reveal.RequestSecretReveal
 import io.github.johnnycube.pock8s.domain.usecase.cluster.RemoveCluster
 import io.github.johnnycube.pock8s.domain.usecase.cluster.RenameCluster
 import io.github.johnnycube.pock8s.domain.usecase.cluster.RequestLocalNetworkAccess
@@ -221,6 +222,9 @@ interface AppGraph {
      * gateway's sessions read a Secret's values only on its grants, which the graph test checks.
      */
     val secretReveals: SecretReveals
+
+    /** The app's main-thread scope, which outlives every screen; the reveal's watchers run there (graph test). */
+    val appScope: CoroutineScope
 
     /** The reveal's use cases, for its screens (step R2 of M4-12). */
     val openSecretReveal: OpenSecretReveal
@@ -451,9 +455,11 @@ interface AppGraph {
         observeAccessChanges: ObserveAccessChanges,
         describeField: DescribeField,
         standardActions: StandardActionUseCases,
+        requestSecretReveal: RequestSecretReveal,
+        revealSecretValue: RevealSecretValue,
     ): DetailUseCases = DetailUseCases(
         observeObject, observeEvents, getObjectYaml, observeKinds, resolveDrill, switchNamespace, requestLocalNetworkAccess, checkAccess,
-        observeAccessChanges, describeField, standardActions,
+        observeAccessChanges, describeField, standardActions, requestSecretReveal, revealSecretValue,
     )
 
     /** The YAML editor's steps (M4-1): every save through the guard's dry-run receipt and the write gate. */

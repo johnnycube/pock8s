@@ -25,6 +25,7 @@ import io.github.johnnycube.pock8s.domain.model.LogTarget
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.model.NavTarget
 import io.github.johnnycube.pock8s.domain.model.ObjectDetail
+import io.github.johnnycube.pock8s.domain.model.ObjectPath
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.ObjectState
 import io.github.johnnycube.pock8s.domain.model.Outcome
@@ -47,6 +48,10 @@ import io.github.johnnycube.pock8s.domain.usecase.resource.GetObjectYaml
 import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveEvents
 import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveKinds
 import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveObject
+import io.github.johnnycube.pock8s.domain.usecase.reveal.RequestSecretReveal
+import io.github.johnnycube.pock8s.domain.usecase.reveal.RevealSecretValue
+import io.github.johnnycube.pock8s.feature.detail.reveal.SecretRevealSession
+import io.github.johnnycube.pock8s.feature.detail.reveal.RevealModel
 import io.github.johnnycube.pock8s.feature.detail.yaml.YamlDocument
 import io.github.johnnycube.pock8s.navigation.FailurePrompt
 import io.github.johnnycube.pock8s.navigation.Navigator
@@ -146,6 +151,11 @@ class DetailViewModel(
     ages: Flow<Instant> = ageTicker(clock),
     private val computation: CoroutineDispatcher = Dispatchers.Default,
     scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+    /** The reveal of a Secret's values (M4-12); null where the app wires none, and then no value is ever shown. */
+    requestSecretReveal: RequestSecretReveal? = null,
+    revealSecretValue: RevealSecretValue? = null,
+    /** The reveal's countdown: once a second in the app. */
+    revealTicks: Flow<Unit> = SecretRevealSession.everySecond(),
 ) : ViewModel(scope) {
     private val ref = args.ref
     private val tab = MutableStateFlow(
@@ -162,6 +172,27 @@ class DetailViewModel(
     private val latest = MutableStateFlow<ObjectDetail?>(null)
     private val field = MutableStateFlow<FieldSheet?>(null)
     private var type: ResourceType? = null
+
+    /**
+     * The reveal of this Secret's values (M4-12): in memory only, never in [savedState]. It ends at Hide, on another tab,
+     * when the screen is left ([revealedAt]) or the ViewModel is cleared, and by itself at the lock, the background and
+     * after two minutes.
+     */
+    private val reveal: SecretRevealSession? = if (ref.kind == GroupKind.SECRET && requestSecretReveal != null && revealSecretValue != null) {
+        SecretRevealSession(
+            args.cluster,
+            ref,
+            request = { cluster, secret, uid -> requestSecretReveal(cluster, secret, uid) },
+            reveal = { grant, path -> revealSecretValue(grant, path) },
+            scope = viewModelScope,
+            ticks = revealTicks,
+        )
+    } else {
+        null
+    }
+
+    /** What the navigator showed on top when a value was asked for: once another route is on top, the screen was left. */
+    private var revealedAt: Route? = null
     private var yamlJob: Job? = null
     private var fieldJob: Job? = null
 
@@ -246,9 +277,12 @@ class DetailViewModel(
 
     private val extras: Flow<Extras> = combine(events, yaml, shownActions, message, field, ::Extras)
 
+    private val revealState: Flow<RevealModel> = reveal?.state ?: flowOf(RevealModel())
+
     private val timed: Flow<Pair<Instant, ActionFlowState>> = combine(ages, actionFlow.state, ::Pair)
 
-    val state: StateFlow<DetailState> = combine(core, owners, tab, extras, timed) { core, owners, tab, extras, (now, action) ->
+    val state: StateFlow<DetailState> = combine(core, owners, combine(tab, revealState, ::Pair), extras, timed) {
+            core, owners, (tab, reveal), extras, (now, action) ->
         DetailState(
             ref = ref,
             cluster = args.clusterLabel,
@@ -263,6 +297,7 @@ class DetailViewModel(
             now = now,
             message = extras.message,
             field = extras.field,
+            reveal = reveal,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), DetailState(ref, args.clusterLabel, tab = tab.value))
 
@@ -274,11 +309,41 @@ class DetailViewModel(
         viewModelScope.launch {
             accessChanges.onStart { emit(BEFORE_ANY_CHANGE) }.collectLatest { loadActions() }
         }
+        reveal?.let { session ->
+            // A value read after a change the page does not show yet says so; a newer version of the Secret drops every
+            // value read before it; another uid under the name ends the reveal.
+            viewModelScope.launch {
+                latest.collect { detail ->
+                    val masked = detail?.let { SecretMasking.mask(it).content }
+                    session.objectChanged(detail?.uid, detail?.resourceVersion) { value ->
+                        val mask = masked?.let { maskAt(it, value.path) }
+                        mask == null || value.differsFrom(mask)
+                    }
+                }
+            }
+            // Another route on top: the screen was left, as by Back or a drill; rotation keeps the stack and the reveal.
+            viewModelScope.launch {
+                navigator.stack.collect { stack ->
+                    val at = revealedAt ?: return@collect
+                    if (stack.top != at) endReveal()
+                }
+            }
+        }
+    }
+
+    override fun onCleared() {
+        endReveal()
+    }
+
+    private fun endReveal() {
+        revealedAt = null
+        reveal?.end()
     }
 
     fun onIntent(intent: DetailIntent) {
         when (intent) {
             is DetailIntent.SelectTab -> {
+                if (intent.tab != tab.value) endReveal()
                 closeField()
                 tab.value = intent.tab
                 savedState[TAB_KEY] = intent.tab.name
@@ -306,6 +371,11 @@ class DetailViewModel(
             }
             is DetailIntent.Action -> actionFlow.onEvent(intent.event)
             DetailIntent.Edit -> navigator.drill(Route.Edit(args.cluster, ref))
+            is DetailIntent.ShowValue -> showValue(intent.path)
+            DetailIntent.HideValues -> endReveal()
+            is DetailIntent.ToggleBase64 -> reveal?.toggleBase64(intent.path)
+            DetailIntent.ValueCopied -> message.value = DetailMessage.CopiedValue
+            DetailIntent.ValueNotCopied -> message.value = DetailMessage.ValueNotCopied
             is DetailIntent.FilterByLabel -> {
                 val scope = ref.namespace?.let { NamespaceScope.Named(it) } ?: NamespaceScope.ClusterWide
                 // A filter on the list, not the list itself: Back drops it first and stays on the list. The server checked
@@ -315,6 +385,18 @@ class DetailViewModel(
                 }
             }
         }
+    }
+
+    /**
+     * One value of the Secret, on the Overview, for the uid the page shows: the prompt names exactly that object, and a
+     * Secret made again under the name is another reveal.
+     */
+    private fun showValue(path: ObjectPath) {
+        val session = reveal ?: return
+        if (tab.value != DetailTab.OVERVIEW) return
+        val uid = latest.value?.uid?.takeIf { it.isNotEmpty() } ?: return
+        if (revealedAt == null) revealedAt = navigator.stack.value.top
+        session.show(path, uid)
     }
 
     /** Only the path is saved: the schema is the cluster's, and is asked again when the screen comes back. */
@@ -411,6 +493,7 @@ class DetailViewModel(
             FieldNode.Fields(
                 detail.content.entries.filter { it.name !in setOf("metadata", "spec", "status", "apiVersion", "kind") },
             ),
+            revealsFor = detail.ref.kind,
         ),
     )
 
@@ -557,6 +640,16 @@ class DetailViewModel(
         const val MAX_OWNER_DEPTH = 4
         val OWNER_TIMEOUT = 3.seconds
     }
+}
+
+/** The mask at [path] (keys only) of a masked object's [content], or null when nothing masked stands there. */
+internal fun maskAt(content: FieldNode.Fields, path: ObjectPath): FieldNode.Masked? {
+    var node: FieldNode = content
+    path.steps.forEach { step ->
+        val key = (step as? ObjectPath.Step.Key)?.name ?: return null
+        node = (node as? FieldNode.Fields)?.get(key) ?: return null
+    }
+    return node as? FieldNode.Masked
 }
 
 /**

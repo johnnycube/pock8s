@@ -224,6 +224,34 @@ class AppLockTest {
     }
 
     @Test
+    fun `a proof issued after the lock began and redeemed during its cleanup leaves no window open`() = runTest {
+        // Review of R1, N1: a prompt still showing when the lock began issues its proof after the first closeAll, so
+        // the revocation did not reach it, and the open reads the new epoch. The lock's final closeAll ends it.
+        val prod = ClusterId("prod")
+        var openedDuringCleanup = false
+        val lock = AppLock(
+            UnlockApp(vault, sessions, FakeTokenRefreshes()),
+            LockApp(sessions, FakeConnectionPool(), vault, idlePortForwards(), writeWindow, FakeTokenRefreshes()),
+            vault.state,
+            writeWindow,
+            time,
+            backgroundScope,
+            onLock = {
+                val late = verifier.issue(ReauthPurpose.OpenWriteWindow(prod))
+                openedDuringCleanup = authority.openWriteWindow(prod, late) is OpenWriteWindow.Result.Opened
+            },
+        )
+        lock.unlock()
+        runCurrent()
+
+        lock.lockNow()
+        runCurrent()
+
+        assertTrue(openedDuringCleanup, "the window opened while the cleanup ran")
+        assertEquals(false, writeWindow.isOpen(prod), "the lock ended with it closed")
+    }
+
+    @Test
     fun `going to the background closes write windows at once, also during a login`() = runTest {
         val lock = unlocked()
         val prod = ClusterId("prod")

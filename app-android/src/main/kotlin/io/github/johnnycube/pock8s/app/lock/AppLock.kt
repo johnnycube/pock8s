@@ -288,8 +288,9 @@ class AppLock(
             } finally {
                 withContext(NonCancellable) {
                     onLock()
-                    // A proof redeemed before onLock revoked it could have opened a window after the first closeAll
-                    // (review M5); OpenWriteWindow also refuses when the lock came between the prompt and the open.
+                    // The first closeAll revoked every proof issued before the lock. A proof issued after it (a prompt
+                    // that was still showing when the lock began) reads the new epoch and can open a window while the
+                    // cleanup runs; this one closes it, so the lock ends with every window closed (review M5, R1 N1).
                     writeWindow.closeAll()
                 }
             }

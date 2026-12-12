@@ -35,6 +35,25 @@
   manifest check now also refuses links (`BROWSABLE`) on any component but the sign-in link.
 - Not yet tried on a device or together with poctos.
 
+## Show a Secret's value
+
+- On a Secret's overview, **Show** beside a value shows it after you verify again with your fingerprint, face or device
+  credential. One verification opens that one Secret for two minutes; each value is shown by its own tap, inline below
+  its key. **Hide**, Esc, the lock, the background, leaving the Secret and the end of the two minutes hide every value,
+  and a countdown shows how long is left. The same on production and lab clusters.
+- **Copy** copies the whole value exactly, control characters included (the row says so first), only when you tap it,
+  marked sensitive and cleared after 60 seconds and on lock. A value over 256 Ki characters says "Too large to copy". The
+  page draws at most 16,384 characters of a value and says so. When the page shows a newer version of the Secret, the
+  values shown before it are hidden and their rows say to show them again.
+- **Security:** the security log records one line per reveal with the Secret's namespace and name, never a key or a
+  value. A value is never written to disk, saved state or a log. A shown value is marked as a password and as sensitive
+  data: on Android 14 and later only accessibility tools such as TalkBack get its text while it is shown, below that
+  every accessibility service you allowed does; announcements never say it. It is
+  not selectable. The YAML viewer, the editor, the diff and the apply keep every value masked. No new permission,
+  network destination or exported component. A copy the system refuses (too large) no longer ends the app.
+- Not yet tried on a device: the system's prompt, the blocked screenshots while a value is shown, the clipboard's
+  sensitive flag and TalkBack.
+
 ## Apply a manifest
 
 - **Apply a manifest** takes the YAML you would hand to `kubectl apply -f`, pasted, opened from a file or typed, and

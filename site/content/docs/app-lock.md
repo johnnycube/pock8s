@@ -87,7 +87,9 @@ pock8s copies in two ways:
   plain text and stay on the clipboard.
 - **Text that may hold a secret** is copied as sensitive: the YAML of an object (Secret values are masked there, but a
   ConfigMap or the environment of a pod may hold a password), log lines (**Copy**, **Copy line**, **Copy JSON**), and
-  any text you select and copy yourself, for example in the line sheet or in a text field. On Android 13 and newer the
+  any text you select and copy yourself, for example in the line sheet or in a text field, and a Secret's value you
+  show and copy with its own **Copy** ([Show a Secret's value](../secret-values/)). Every copy but a Secret's value
+  leaves out control characters; a value is copied exactly. On Android 13 and newer the
   clipboard preview hides it, and keyboards that honour the flag keep it out of their clipboard history.
 
 pock8s clears a sensitive copy from the clipboard after 60 seconds and when it locks, but only if the clipboard still

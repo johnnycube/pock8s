@@ -189,7 +189,8 @@ The detail of an object has these tabs:
 Long texts from the cluster, such as a condition message, an event or an annotation, show their first lines. When a
 text is cut off, **Show all** below it opens the whole text in place, and **Show less** folds it again.
 
-Secret values are never shown in the overview: they read "hidden" with their length.
+Secret values read "hidden" with their length. On a Secret's overview, **Show** beside a value shows it after you
+verify again with your fingerprint or device credential, see [Show a Secret's value](../secret-values/).
 
 If the object is deleted while you look at it, the detail says so and keeps the last known state.
 
@@ -261,7 +262,8 @@ The YAML tab shows the object with syntax highlighting, line numbers and folding
 previous match, collapse or expand everything, and copy the YAML. The YAML is copied as sensitive and taken off the
 clipboard after 60 seconds, see [The clipboard](../app-lock/#the-clipboard).
 
-`managedFields` are left out. Secret values and the `last-applied-configuration` annotation are masked as `'***'`.
+`managedFields` are left out. Secret values and the `last-applied-configuration` annotation are masked as `'***'`. They stay
+masked here also while values are shown on the overview.
 
 ## Events
 

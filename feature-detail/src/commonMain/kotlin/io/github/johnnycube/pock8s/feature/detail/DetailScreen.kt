@@ -81,6 +81,13 @@ import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.SecretMasking
 import io.github.johnnycube.pock8s.domain.status.HealthState
+import io.github.johnnycube.pock8s.feature.detail.reveal.RevealBar
+import io.github.johnnycube.pock8s.feature.detail.reveal.RevealModel
+import io.github.johnnycube.pock8s.feature.detail.reveal.RevealPhase
+import io.github.johnnycube.pock8s.feature.detail.reveal.RevealToggle
+import io.github.johnnycube.pock8s.feature.detail.reveal.ShownValueBlock
+import io.github.johnnycube.pock8s.feature.detail.reveal.ValueProblemText
+import io.github.johnnycube.pock8s.feature.detail.reveal.hiddenSpoken
 import io.github.johnnycube.pock8s.feature.detail.generated.Res
 import io.github.johnnycube.pock8s.feature.detail.generated.action_checking
 import io.github.johnnycube.pock8s.feature.detail.generated.action_containers
@@ -106,6 +113,8 @@ import io.github.johnnycube.pock8s.feature.detail.generated.container_not_ready
 import io.github.johnnycube.pock8s.feature.detail.generated.container_ready
 import io.github.johnnycube.pock8s.feature.detail.generated.container_restarts
 import io.github.johnnycube.pock8s.feature.detail.generated.copied
+import io.github.johnnycube.pock8s.feature.detail.generated.copied_value
+import io.github.johnnycube.pock8s.feature.detail.generated.value_not_copied
 import io.github.johnnycube.pock8s.feature.detail.generated.copied_sensitive
 import io.github.johnnycube.pock8s.feature.detail.generated.deleted_banner
 import io.github.johnnycube.pock8s.feature.detail.generated.deleted_gone
@@ -241,12 +250,19 @@ fun DetailScreen(
     onClose: (() -> Unit)? = null,
     view: DetailViewState = rememberDetailViewState(),
     onCopySensitive: (String) -> Unit = {},
+    /** A Secret's value, copied exactly or not at all (M4-12); false when nothing was copied. */
+    onCopySecret: (String) -> Boolean = { false },
 ) {
     // Esc closes an open description before the shell takes it for Back. Keys arrive here while the focus is inside the
-    // detail, which it is after a row was described; the platform's back gesture is the app's to route.
+    // detail, which it is after a row was described; the platform's back gesture is the app's to route. Esc also hides
+    // a Secret's values (M4-12), and no key shows one: Show always asks for the verification first.
+    val revealing = state.reveal.phase != RevealPhase.Closed
     val closesField = Modifier.onPreviewKeyEvent { event ->
-        (state.field != null && event.key == Key.Escape).also { closes ->
-            if (closes && event.type == KeyEventType.KeyDown) onIntent(DetailIntent.CloseField)
+        ((state.field != null || revealing) && event.key == Key.Escape).also { closes ->
+            if (closes && event.type == KeyEventType.KeyDown) {
+                if (revealing) onIntent(DetailIntent.HideValues)
+                if (state.field != null) onIntent(DetailIntent.CloseField)
+            }
         }
     }
     val open = state.field != null
@@ -262,7 +278,7 @@ fun DetailScreen(
                 .focusGroup(),
         ) {
             CompositionLocalProvider(LocalFieldOrigin provides origin) {
-                DetailContent(state, onIntent, onCopy, onCopySensitive, onBack, onClose, view)
+                DetailContent(state, onIntent, onCopy, onCopySensitive, onCopySecret, onBack, onClose, view)
             }
         }
         state.field?.let { FieldDescriptionSheet(it, state.ref, onIntent) }
@@ -297,6 +313,7 @@ private fun DetailContent(
     onIntent: (DetailIntent) -> Unit,
     onCopy: (String) -> Unit,
     onCopySensitive: (String) -> Unit,
+    onCopySecret: (String) -> Boolean,
     onBack: (() -> Unit)?,
     onClose: (() -> Unit)?,
     view: DetailViewState,
@@ -342,7 +359,7 @@ private fun DetailContent(
                 overview == null && (held != null || state.phase != DetailPhase.Loading) ->
                     Unavailable(state, held ?: state.phase, onCopy, retry, resolve, retrying = held != null)
                 overview == null -> if (shown) OverviewSkeleton(layout, description.orEmpty())
-                state.tab == DetailTab.OVERVIEW -> Overview(state, overview, layout, onIntent, onCopy, view)
+                state.tab == DetailTab.OVERVIEW -> Overview(state, overview, layout, onIntent, onCopy, onCopySensitive, onCopySecret, view)
                 state.tab == DetailTab.CONTAINERS -> ContainersTab(state.containers, state.actions.logs, state.actions.shell, onIntent)
                 state.tab == DetailTab.EVENTS -> EventsTab(state.events, state.now, shown, description.orEmpty())
                 state.tab == DetailTab.YAML -> YamlTab(state.yaml, onIntent, onCopySensitive, view.yaml, shown, description.orEmpty())
@@ -469,6 +486,8 @@ private fun Overview(
     layout: LayoutClass,
     onIntent: (DetailIntent) -> Unit,
     onCopy: (String) -> Unit,
+    onCopySensitive: (String) -> Unit,
+    onCopySecret: (String) -> Boolean,
     view: DetailViewState,
 ) {
     var labelsOpen by rememberSaveable { mutableStateOf(true) }
@@ -529,7 +548,10 @@ private fun Overview(
     val trees: LazyListScope.() -> Unit = {
         tree("spec", Res.string.section_spec, overview.spec, collapsed(overview.spec), toggle, FieldPath("spec"), describe)
         tree("status", Res.string.section_status, overview.status, collapsed(overview.status), toggle, FieldPath("status"), describe)
-        tree("other", Res.string.section_data, overview.other, collapsed(overview.other), toggle, FieldPath(), describe)
+        val reveals = RevealRows(state.reveal, state.ref.name, onIntent) { copied ->
+            onIntent(if (onCopySecret(copied)) DetailIntent.ValueCopied else DetailIntent.ValueNotCopied)
+        }
+        tree("other", Res.string.section_data, overview.other, collapsed(overview.other), toggle, FieldPath(), describe, reveals)
     }
     val padding = PaddingValues(horizontal = horizontal, vertical = 12.dp)
 
@@ -627,16 +649,31 @@ private fun LazyListScope.tree(
     /** Where [lines] hang in the object: `spec`, `status`, or the object itself. */
     root: FieldPath,
     describe: (FieldPath) -> Unit,
+    /** A Secret's values that can be shown after a verification (M4-12); only in the object's own section. */
+    reveals: RevealRows? = null,
 ) {
     if (lines.isEmpty()) return
     section(key, title)
+    val revealSaysSomething = reveals != null && (reveals.model.phase != RevealPhase.Closed || reveals.model.notice != null)
+    if (reveals != null && revealSaysSomething && lines.any { (it.value as? TreeValue.Hidden)?.reveal != null }) {
+        item(key = "$key:reveal") { RevealBar(reveals.model, reveals.secretName, onHide = { reveals.onIntent(DetailIntent.HideValues) }) }
+    }
     items(FieldTree.visible(lines, collapsed), key = { "$key:" + it.id }, contentType = { "tree" }) { line ->
-        TreeRow(line, line.id in collapsed, toggle, Modifier.testTag(treeLineTag("$key.${line.id}"))) {
+        TreeRow(line, line.id in collapsed, toggle, Modifier.testTag(treeLineTag("$key.${line.id}")), reveals) {
             // The path is read off the lines when it is asked for; no row computes one to be drawn.
             describe(root + FieldTree.path(lines, line))
         }
     }
 }
+
+/** What the rows of a Secret's values need to show and hide them (M4-12). */
+private class RevealRows(
+    val model: RevealModel,
+    val secretName: String,
+    val onIntent: (DetailIntent) -> Unit,
+    /** The exact, sensitive copy of a whole value. */
+    val onCopy: (String) -> Unit,
+)
 
 @Composable
 private fun SectionTitle(text: String) {
@@ -705,9 +742,10 @@ private fun KeyValue(key: String, value: String, onDescribe: () -> Unit, tap: Pa
 
 @Composable
 private fun HiddenValue(length: Int?, modifier: Modifier = Modifier) {
+    val spoken = hiddenSpoken(length)
     Text(
         "•••• " + if (length == null) stringResource(Res.string.hidden_value) else stringResource(Res.string.hidden_value_length, length),
-        modifier = modifier,
+        modifier = modifier.semantics { contentDescription = spoken },
         style = MaterialTheme.typography.bodySmall,
         color = Pock8sTheme.colors.textMuted,
     )
@@ -778,7 +816,59 @@ private fun ConditionRow(condition: ConditionModel, onDescribe: () -> Unit) {
  * branch (`resources: {}`): there is nothing to fold and no field below it to step up from.
  */
 @Composable
-private fun TreeRow(line: TreeLine, collapsed: Boolean, toggle: (String) -> Unit, modifier: Modifier, onDescribe: () -> Unit) {
+private fun TreeRow(
+    line: TreeLine,
+    collapsed: Boolean,
+    toggle: (String) -> Unit,
+    modifier: Modifier,
+    reveals: RevealRows? = null,
+    onDescribe: () -> Unit,
+) {
+    val path = (line.value as? TreeValue.Hidden)?.reveal
+    if (reveals == null || path == null) {
+        TreeLineRow(line, collapsed, toggle, modifier, onDescribe)
+        return
+    }
+    // A value that can be shown: Show at the end of its line, and the value itself inline below it, in this window.
+    val model = reveals.model
+    val mono = Pock8sTheme.type.monoSmall
+    Column(Modifier.fillMaxWidth()) {
+        // Wraps instead of squeezing: at twice the font size on a phone the mask and Show go to the next line, whole.
+        FlowRow(
+            modifier
+                .fillMaxWidth()
+                .describes(line.key, describe = onDescribe)
+                .padding(start = (line.depth * 16).dp, top = DENSE_ROW_PADDING, bottom = DENSE_ROW_PADDING),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            FoldMarker(null, mono, Pock8sTheme.colors.textMuted)
+            UntrustedText(line.key, style = mono, color = Pock8sTheme.colors.accent)
+            HiddenValue((line.value as TreeValue.Hidden).length)
+            RevealToggle(
+                path,
+                line.key,
+                model,
+                onShow = { reveals.onIntent(DetailIntent.ShowValue(path)) },
+                onHide = { reveals.onIntent(DetailIntent.HideValues) },
+            )
+        }
+        val indent = Modifier.padding(start = (line.depth * 16 + 20).dp, bottom = 4.dp)
+        model.shown[path]?.let { shown ->
+            ShownValueBlock(path, line.key, shown, reveals.onCopy, onToggleBase64 = { reveals.onIntent(DetailIntent.ToggleBase64(path)) }, indent)
+        }
+        model.problems[path]?.let { problem -> Box(indent) { ValueProblemText(path, problem) } }
+    }
+}
+
+@Composable
+private fun TreeLineRow(
+    line: TreeLine,
+    collapsed: Boolean,
+    toggle: (String) -> Unit,
+    modifier: Modifier,
+    onDescribe: () -> Unit,
+) {
     val mono = Pock8sTheme.type.monoSmall
     val branch = line.value as? TreeValue.Branch
     val fold = branch?.takeIf { it.size > 0 }?.let {
@@ -1146,6 +1236,8 @@ private fun MessageBar(message: DetailMessage, onIntent: (DetailIntent) -> Unit)
     val text = when (message) {
         DetailMessage.Copied -> stringResource(Res.string.copied)
         DetailMessage.CopiedSensitive -> stringResource(Res.string.copied_sensitive)
+        DetailMessage.CopiedValue -> stringResource(Res.string.copied_value)
+        DetailMessage.ValueNotCopied -> stringResource(Res.string.value_not_copied)
         is DetailMessage.DrillFailed -> stringResource(Res.string.drill_failed, failureText(message.failure))
     }
     Surface(color = Pock8sTheme.colors.raised, modifier = Modifier.fillMaxWidth().widthIn(max = 600.dp)) {

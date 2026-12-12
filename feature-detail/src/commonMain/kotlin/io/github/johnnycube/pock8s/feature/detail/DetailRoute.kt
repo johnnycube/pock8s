@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.johnnycube.pock8s.ui.clipboard.rememberCopySecret
 import io.github.johnnycube.pock8s.ui.clipboard.rememberCopySensitiveText
 import io.github.johnnycube.pock8s.ui.clipboard.rememberCopyText
 
@@ -24,5 +25,7 @@ fun DetailRoute(viewModel: DetailViewModel, modifier: Modifier = Modifier, onBac
         onBack = onBack,
         onClose = onClose,
         onCopySensitive = rememberCopySensitiveText(),
+        // A Secret's value: exactly, or not at all (M4-12).
+        onCopySecret = rememberCopySecret(),
     )
 }

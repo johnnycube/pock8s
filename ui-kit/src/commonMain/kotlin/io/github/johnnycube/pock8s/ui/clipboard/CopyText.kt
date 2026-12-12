@@ -16,7 +16,21 @@ import androidx.compose.ui.text.AnnotatedString
  */
 fun interface TextCopier {
     fun copy(text: String, sensitive: Boolean)
+
+    /**
+     * A Secret's value the user asked to copy (M4-12): exactly these characters, never [pasteSafe]'s version of them,
+     * flagged sensitive and cleared like any sensitive copy; or nothing, and false. Nothing longer than
+     * [SECRET_COPY_LIMIT] is copied. A copier that cannot promise this copies nothing, which is the default.
+     */
+    fun copySecret(text: String): Boolean = false
 }
+
+/**
+ * The longest Secret value a copy puts on the clipboard, in characters. Android hands a clip to the system in one Binder
+ * transaction, whose buffer is about 1 MiB for the whole process, and a String travels as UTF-16: 256 Ki characters are
+ * 512 KiB, which leaves room for the clip's description and other calls under way. A longer value is not copied at all.
+ */
+const val SECRET_COPY_LIMIT: Int = 256 * 1024
 
 /** The copier of the app; null means plain copies to the platform clipboard. */
 val LocalTextCopier: ProvidableCompositionLocal<TextCopier?> = staticCompositionLocalOf { null }
@@ -32,6 +46,24 @@ fun rememberCopyText(): (String) -> Unit = rememberCopy(sensitive = false)
  */
 @Composable
 fun rememberCopySensitiveText(): (String) -> Unit = rememberCopy(sensitive = true)
+
+/**
+ * Copies a Secret's value exactly ([TextCopier.copySecret]); false when nothing was copied: the value is longer than
+ * [SECRET_COPY_LIMIT], or the platform refused the clip. Without a [TextCopier] nothing is copied: the platform clipboard
+ * here would take the value plain, never flagged and never cleared, so a missing copier shows as "could not be copied"
+ * instead of as a copy that is less safe than it says.
+ */
+@Composable
+fun rememberCopySecret(): (String) -> Boolean {
+    val copier = LocalTextCopier.current
+    return remember(copier) {
+        if (copier != null) {
+            { text -> copier.copySecret(text) }
+        } else {
+            { _ -> false }
+        }
+    }
+}
 
 /**
  * The suspend `Clipboard` API has no common way to build a text entry yet, so the fallback uses the older manager, which

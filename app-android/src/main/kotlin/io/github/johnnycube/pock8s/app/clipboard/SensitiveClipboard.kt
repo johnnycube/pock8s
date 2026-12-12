@@ -1,5 +1,6 @@
 package io.github.johnnycube.pock8s.app.clipboard
 
+import io.github.johnnycube.pock8s.ui.clipboard.SECRET_COPY_LIMIT
 import io.github.johnnycube.pock8s.ui.clipboard.TextCopier
 import io.github.johnnycube.pock8s.ui.clipboard.pasteSafe
 import kotlinx.coroutines.CoroutineScope
@@ -14,9 +15,10 @@ import kotlin.time.Duration.Companion.seconds
 interface ClipboardPort {
     /**
      * Replaces the clip with [text]. [marker] goes into the clip's description, so the app can tell its own clip later
-     * without reading the content; [sensitive] hides the clip from the clipboard preview and from keyboards.
+     * without reading the content; [sensitive] hides the clip from the clipboard preview and from keyboards. False when
+     * the platform refused the clip (too large for its transaction): the clipboard is as it was.
      */
-    fun put(text: CharSequence, sensitive: Boolean, marker: String)
+    fun put(text: CharSequence, sensitive: Boolean, marker: String): Boolean
 
     /** The marker of the current clip, as far as the platform lets the app see it. */
     fun marker(): ClipMarker
@@ -59,7 +61,7 @@ sealed interface ClipMarker {
  * A plain copy (a name, a command) replaces the clip like any other copy and is never cleared.
  *
  * Every copy, plain or sensitive, from a button or from Compose's own copy, loses the control characters a terminal
- * acts on ([pasteSafe]).
+ * acts on ([pasteSafe]); only a Secret's value is copied exactly ([copySecret]).
  *
  * Call it from the main thread; [scope] runs the timer on it.
  */
@@ -80,11 +82,23 @@ class SensitiveClipboard(
     private var timer: Job? = null
 
     override fun copy(text: String, sensitive: Boolean) {
+        put(pasteSafe(text), sensitive)
+    }
+
+    /**
+     * A Secret's value (M4-12): exactly as it is, control characters and CR LF included, since a credential changed by a
+     * single character is a wrong credential. The screen says before the tap when a value holds such characters. Longer
+     * than [SECRET_COPY_LIMIT], or refused by the platform: nothing is copied, and false.
+     */
+    override fun copySecret(text: String): Boolean = text.length <= SECRET_COPY_LIMIT && put(text, sensitive = true)
+
+    private fun put(text: String, sensitive: Boolean): Boolean {
         val marker = newMarker()
-        port.put(pasteSafe(text), sensitive, marker)
+        if (!port.put(text, sensitive, marker)) return false
         forget()
         orphanChecked = true
         if (sensitive) track(marker, clearAfter)
+        return true
     }
 
     /** The app locked: a sensitive clip goes now, or as soon as the clipboard can be read. */

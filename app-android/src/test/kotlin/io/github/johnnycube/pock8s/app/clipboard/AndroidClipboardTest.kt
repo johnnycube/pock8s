@@ -5,6 +5,7 @@ import android.content.ClipData
 import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.os.Build
+import android.os.TransactionTooLargeException
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.Clipboard
 import androidx.test.core.app.ApplicationProvider
@@ -48,6 +49,16 @@ class AndroidClipboardTest {
         assertEquals("m-1", read.marker)
         assertTrue(read.sensitive)
         assertEquals(Duration.ZERO, read.age)
+    }
+
+    /** M4-12: a value too large for the platform's transaction is refused, not a crash; the clip the user had stays. */
+    @Test
+    fun aClipThePlatformRefusesIsAnswerNotACrash() {
+        system.setPrimaryClip(ClipData.newPlainText("notes", "shopping list"))
+        // What Android throws for a clip larger than the Binder buffer (Robolectric enforces no buffer).
+        val refusing = AndroidClipboardPort(application) { _, _ -> throw RuntimeException(TransactionTooLargeException("data parcel size")) }
+        assertFalse(refusing.put("FAKE-test-too-large", sensitive = true, marker = "m-9"))
+        assertEquals("shopping list", text())
     }
 
     @Test

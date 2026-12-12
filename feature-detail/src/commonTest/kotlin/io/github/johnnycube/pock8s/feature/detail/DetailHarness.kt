@@ -1,6 +1,8 @@
 package io.github.johnnycube.pock8s.feature.detail
 
 import androidx.lifecycle.SavedStateHandle
+import io.github.johnnycube.pock8s.domain.guard.ReauthPrompt
+import io.github.johnnycube.pock8s.domain.guard.ReauthPurpose
 import io.github.johnnycube.pock8s.domain.guard.WriteWindow
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.Field
@@ -21,6 +23,8 @@ import io.github.johnnycube.pock8s.domain.testing.FakeClusterSessions
 import io.github.johnnycube.pock8s.domain.testing.FakeLocalNetworkAccess
 import io.github.johnnycube.pock8s.domain.testing.FakeNavigationStateStore
 import io.github.johnnycube.pock8s.domain.testing.FakeReauthProofVerifier
+import io.github.johnnycube.pock8s.domain.testing.FakeSecretValuePort
+import io.github.johnnycube.pock8s.domain.testing.FakeSecurityLog
 import io.github.johnnycube.pock8s.domain.testing.FakeSha256
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.Fixtures.fields
@@ -38,6 +42,7 @@ import io.github.johnnycube.pock8s.domain.usecase.resource.GetObjectYaml
 import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveEvents
 import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveKinds
 import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveObject
+import io.github.johnnycube.pock8s.domain.usecase.reveal.RequestSecretReveal
 import io.github.johnnycube.pock8s.domain.usecase.write.PlanWrite
 import io.github.johnnycube.pock8s.domain.usecase.write.PrepareAction
 import io.github.johnnycube.pock8s.domain.usecase.write.ReadRolloutHistory
@@ -51,7 +56,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOf
 
 /** Records every move instead of keeping a real back stack. */
@@ -98,8 +105,19 @@ class DetailHarness(val time: TestTime = TestTime()) {
 
     /** The standard actions as the app wires them, on the harness's fake sessions: plan, dry run and gate. */
     val log: FakeActionLogStore = FakeActionLogStore()
-    private val verifier = FakeReauthProofVerifier()
-    private val authority = TestWriteAuthority(time, verifier, FakeSha256, clusters)
+    val verifier: FakeReauthProofVerifier = FakeReauthProofVerifier(time)
+    val authority: TestWriteAuthority = TestWriteAuthority(time, verifier, FakeSha256, clusters)
+
+    /**
+     * The reveal of a Secret's values (M4-12), on the harness's fake session: the prompt passes unless [prompt] says
+     * otherwise, and records what it was asked for; the port takes only this authority's grants.
+     */
+    val prompted: MutableList<ReauthPurpose> = mutableListOf()
+    var prompt: ReauthPrompt = ReauthPrompt { purpose -> prompted += purpose; Outcome.Success(verifier.issue(purpose)) }
+    val securityLog: FakeSecurityLog = FakeSecurityLog()
+    val secretValues: FakeSecretValuePort = session.secretValues.apply { reveals = authority.secretReveals }
+    private val requestSecretReveal = RequestSecretReveal({ purpose -> prompt.authenticate(purpose) }, authority.openSecretReveal)
+    private val revealSecretValue = authority.revealSecretValue(sessions, securityLog, time)
     val writeWindow: WriteWindow = authority.window
     val standardActions: StandardActionUseCases by lazy {
         val guard = authority.guard
@@ -121,6 +139,7 @@ class DetailHarness(val time: TestTime = TestTime()) {
         access: DetailAccess? = null,
         savedState: SavedStateHandle = SavedStateHandle(),
         scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+        revealTicks: Flow<Unit> = emptyFlow(),
     ): DetailViewModel = DetailUseCases(
         observeObject = ObserveObject(sessions, time),
         observeEvents = ObserveEvents(sessions, time),
@@ -133,13 +152,15 @@ class DetailHarness(val time: TestTime = TestTime()) {
         observeAccessChanges = ObserveAccessChanges(sessions),
         describeField = DescribeField(sessions),
         standardActions = standardActions,
+        requestSecretReveal = requestSecretReveal,
+        revealSecretValue = revealSecretValue,
     ).let { useCases ->
         val ages = flowOf(time.now())
         // Without an answer of its own the detail asks the session's permission cache, as the app does.
         if (access == null) {
-            useCases.viewModel(args, navigator, savedState, clock = time, ages = ages, computation = computation, scope = scope)
+            useCases.viewModel(args, navigator, savedState, clock = time, ages = ages, computation = computation, scope = scope, revealTicks = revealTicks)
         } else {
-            useCases.viewModel(args, navigator, savedState, access, time, ages, computation, scope)
+            useCases.viewModel(args, navigator, savedState, access, time, ages, computation, scope, revealTicks)
         }
     }
 

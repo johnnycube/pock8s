@@ -1,12 +1,16 @@
 package io.github.johnnycube.pock8s.app.clipboard
 
+import io.github.johnnycube.pock8s.ui.clipboard.SECRET_COPY_LIMIT
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
@@ -23,8 +27,13 @@ class SensitiveClipboardTest {
         var age: Duration? = null
         var clears = 0
 
-        override fun put(text: CharSequence, sensitive: Boolean, marker: String) {
+        /** The platform refuses the next clip, as Android does one too large for its transaction. */
+        var refuse = false
+
+        override fun put(text: CharSequence, sensitive: Boolean, marker: String): Boolean {
+            if (refuse) return false
             clip = Clip(text.toString(), sensitive, marker)
+            return true
         }
 
         /** Another app copies: no marker of ours. */
@@ -64,6 +73,61 @@ class SensitiveClipboardTest {
         assertEquals("[31mERROR[0m token=abc\n", port.clip?.text)
         clipboard.copy("kubectl get pods\u001B]0;x\u0007", sensitive = false)
         assertEquals("kubectl get pods]0;x", port.clip?.text)
+    }
+
+    /** M4-12: a Secret's value is a credential; one character changed is a wrong one. Other copies keep [pasteSafe]. */
+    @Test
+    fun aSecretsValueIsCopiedExactlyAndClearedLikeEverySensitiveCopy() = runTest {
+        val clipboard = clipboard()
+        val hostile = listOf(
+            "FAKE-\u202Etest-reversed",
+            "FAKE-\u001B[31mred\u001B[0m-test",
+            "FAKE-test-line-one\r\nFAKE-test-line-two",
+            "FAKE-test\u0000after-nul\u007F\u0085\r",
+        )
+        for (value in hostile) {
+            assertTrue(clipboard.copySecret(value))
+            assertEquals(FakeClipboard.Clip(value, sensitive = true, marker = "marker-$markers"), port.clip, "byte for byte")
+            assertContentEquals(value.encodeToByteArray(), port.clip!!.text.encodeToByteArray())
+        }
+        clipboard.copy("\u001B[31mERROR\u001B[0m\r\n", sensitive = true)
+        assertEquals("[31mERROR[0m\n", port.clip?.text, "every other copy keeps its cleaning")
+        clipboard.copySecret("FAKE-test-cleared")
+        advanceTimeBy(60.seconds)
+        runCurrent()
+        assertNull(port.clip, "cleared after 60 seconds")
+    }
+
+    /** M4-12: above the limit nothing is copied, and the clip the user had stays; a refused clip is no copy either. */
+    @Test
+    fun aSecretsValueTooLargeOrRefusedIsNotCopiedAtAll() = runTest {
+        val clipboard = clipboard()
+        port.copiedElsewhere("shopping list")
+        assertFalse(clipboard.copySecret("F".repeat(SECRET_COPY_LIMIT + 1)))
+        assertEquals("shopping list", port.clip?.text)
+        assertTrue(clipboard.copySecret("F".repeat(SECRET_COPY_LIMIT)))
+        port.copiedElsewhere("shopping list")
+        port.refuse = true
+        assertFalse(clipboard.copySecret("FAKE-test-refused"))
+        assertEquals("shopping list", port.clip?.text)
+        clipboard.onLock()
+        assertEquals(0, port.clears, "a refused copy is not tracked, so nothing of the user's is cleared")
+    }
+
+    /** A refused value copy changes nothing: the earlier sensitive copy is still the app's, and the lock still clears it. */
+    @Test
+    fun aRefusedSecretCopyKeepsTheEarlierCopyTracked() = runTest {
+        val clipboard = clipboard()
+        assertTrue(clipboard.copySecret("FAKE-test-earlier"))
+        port.refuse = true
+        assertFalse(clipboard.copySecret("FAKE-test-refused"))
+        port.refuse = false
+        assertEquals("FAKE-test-earlier", port.clip?.text)
+
+        clipboard.onLock()
+
+        assertNull(port.clip, "the lock clears the earlier copy")
+        assertEquals(1, port.clears)
     }
 
     @Test

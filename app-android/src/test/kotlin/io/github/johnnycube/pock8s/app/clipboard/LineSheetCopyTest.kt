@@ -75,8 +75,9 @@ class LineSheetCopyTest {
 
         var clip: Clip? = null
 
-        override fun put(text: CharSequence, sensitive: Boolean, marker: String) {
+        override fun put(text: CharSequence, sensitive: Boolean, marker: String): Boolean {
             clip = Clip(text.toString(), sensitive, marker)
+            return true
         }
 
         override fun marker(): ClipMarker = ClipMarker.Readable(clip?.marker, sensitive = clip?.sensitive == true)

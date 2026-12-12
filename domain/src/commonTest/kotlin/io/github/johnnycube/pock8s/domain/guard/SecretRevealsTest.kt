@@ -2,6 +2,7 @@ package io.github.johnnycube.pock8s.domain.guard
 
 import io.github.johnnycube.pock8s.domain.model.CaFingerprint
 import io.github.johnnycube.pock8s.domain.model.ClusterId
+import io.github.johnnycube.pock8s.domain.model.Endpoint
 import io.github.johnnycube.pock8s.domain.model.Environment
 import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.ObjectPath
@@ -77,6 +78,17 @@ class SecretRevealsTest {
         )
         changed.forEach { assertFalse(grant.reaches(it), "$it") }
         assertTrue(grant.reaches(lab.endpoint.withPin(CaFingerprint("aa".repeat(32)))), "the CA pin of trust on first use is left out, as for a ticket")
+    }
+
+    @Test
+    fun aRegistrationWhoseServerDoesNotParseReachesNothing() = runTest {
+        // Review of R1, N4: two servers that do not parse are both "no address"; equal, they must not count as the same.
+        val broken = Fixtures.cluster("odd", endpoint = Endpoint(Fixtures.endpoint().server.copy(basePath = "/a/../b"), TlsMode.Verified(TrustRoots.System)))
+        val local = TestWriteAuthority(time, verifier, FakeSha256, FakeClusterRepository(listOf(broken)))
+        val proof = verifier.issue(ReauthPurpose.RevealSecretValues(broken.id, db, UID))
+        val grant = assertIs<RevealOpening.Opened>(local.secretReveals.open(broken.id, db, UID, proof)).grant
+        assertFalse(grant.reaches(broken.endpoint), "an unparsed address reaches nothing, not even itself")
+        assertFalse(grant.reaches(lab.endpoint))
     }
 
     @Test

@@ -25,6 +25,10 @@ pock8s collects nothing about you and sends nothing to the project.
   filters, and a log of security events such as imports, removals and pinned CAs.
 - **Cluster data** (lists, objects, YAML, events, logs) is held in memory while you look at it and is not written to
   disk.
+- **A Secret's value you show** after a fresh verification is never written to disk or logged. pock8s drops it when the
+  reveal ends, at the latest two minutes after the verification and at once when the app goes to the background; the
+  copies that Android's text drawing holds in memory are not under its control. The security log on the device records
+  that values of a Secret were shown, with its namespace and name only.
 - **What a cluster's API looks like** is kept in the same encrypted database, so it is not downloaded every time:
   the list of kinds the cluster serves, and the schemas of the API groups in which you opened a field description.
   This describes kinds and fields, CRDs included, and holds no object and no Secret. It is only a copy: beyond a

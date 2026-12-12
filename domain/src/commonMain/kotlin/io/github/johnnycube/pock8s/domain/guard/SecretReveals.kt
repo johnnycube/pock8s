@@ -111,6 +111,12 @@ class SecretReveals private constructor(
     /** Whether grants count their two minutes on [timeSource]; for the app's graph test. */
     fun countsOn(timeSource: TimeSource): Boolean = this.timeSource === timeSource
 
+    /**
+     * Whether the watchers that end reveals without a caller run on [scope]; for the app's graph test, which checks that it
+     * is the app's scope, alive as long as the process (review of R1, N3).
+     */
+    fun watchesOn(scope: CoroutineScope): Boolean = this.scope === scope
+
     /** Whether the app has neither locked nor gone to the background since [epoch]. */
     internal fun epochHolds(epoch: Long): Boolean = window.lockEpoch == epoch
 
@@ -260,9 +266,10 @@ class RevealGrant private constructor(
      * Whether a session built for [endpoint] goes to the server the registration named when the grant was issued, with
      * the same trust: address, TLS server name, and how TLS is verified (the system roots, the kubeconfig's CA bundle, no
      * verification, plain HTTP), compared as the write channel compares a ticket's server. A registration whose server or
-     * trust changed since reads nothing under it. The CA pin of trust on first use is left out, as for a ticket.
+     * trust changed since reads nothing under it. The CA pin of trust on first use is left out, as for a ticket. A server
+     * address that does not parse reaches nothing, also when the session's does not parse either (review of R1, N4).
      */
-    fun reaches(endpoint: Endpoint): Boolean = server == ConfirmedServer.of(endpoint)
+    fun reaches(endpoint: Endpoint): Boolean = server.address != null && server == ConfirmedServer.of(endpoint)
 
     /** Whether the grant is for [ref] on [cluster]. */
     fun binds(cluster: ClusterId, ref: ObjectRef): Boolean = this.cluster == cluster && this.ref == ref

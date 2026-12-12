@@ -24,6 +24,9 @@ import io.github.johnnycube.pock8s.domain.testing.FakeReauthProofVerifier
 import io.github.johnnycube.pock8s.domain.testing.FakeSha256
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.TestWriteAuthority
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.runBlocking
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -113,6 +116,12 @@ class WriteAuthorityWiringTest {
         // Review of R1, L9: the two minutes count on the clock that counts deep sleep, and they are two minutes.
         assertTrue(reveals.countsOn(ElapsedRealtimeTimeSource), "elapsed realtime, not uptime")
         assertEquals(2.minutes, reveals.duration)
+        // Review of R1, N3: the watcher that wipes values at the lock and the timeout runs on the app's scope, which lives as
+        // long as the process; a cancelled or screen-bound scope would leave the wipe to the screens.
+        assertTrue(reveals.watchesOn(graph.appScope), "the watchers run on the app's scope")
+        assertSame(graph.appScope, graph.appScope)
+        assertTrue(graph.appScope.isActive)
+        assertFalse(reveals.watchesOn(CoroutineScope(Job())))
         val verifier = FakeReauthProofVerifier()
         val second = TestWriteAuthority(verifier = verifier, clusters = FakeClusterRepository(listOf(LAB)))
         assertFalse(graph.kubeGateway.revealsOnlyGrantsOf(second.secretReveals))

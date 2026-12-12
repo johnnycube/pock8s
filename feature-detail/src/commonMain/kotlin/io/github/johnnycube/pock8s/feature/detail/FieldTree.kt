@@ -3,40 +3,55 @@ package io.github.johnnycube.pock8s.feature.detail
 import io.github.johnnycube.pock8s.domain.model.FieldNode
 import io.github.johnnycube.pock8s.domain.model.FieldPath
 import io.github.johnnycube.pock8s.domain.model.FieldStep
+import io.github.johnnycube.pock8s.domain.model.GroupKind
+import io.github.johnnycube.pock8s.domain.model.ObjectPath
+import io.github.johnnycube.pock8s.domain.model.RevealPaths
 
 /**
  * Flattens object content into tree lines, so spec and status of any kind, unknown CRDs included, render as one
  * foldable list without knowing the schema. Lines are built off the main thread with the rest of the state.
  */
 internal object FieldTree {
-    fun lines(node: FieldNode?): List<TreeLine> {
+    /**
+     * [revealsFor]: the kind of the object when [node] is its root, so a masked value that a reveal covers (a Secret's
+     * `data` and `stringData`, [RevealPaths]) carries its path; null for a subtree (spec, status).
+     */
+    fun lines(node: FieldNode?, revealsFor: GroupKind? = null): List<TreeLine> {
         val out = ArrayList<TreeLine>()
+        val root = if (revealsFor == null) null else emptyList<String>()
         when (node) {
-            is FieldNode.Fields -> node.entries.forEach { add(out, it.name, it.value, "", 0) }
-            is FieldNode.Items -> node.values.forEachIndexed { index, value -> add(out, "[$index]", value, "", 0) }
+            is FieldNode.Fields -> node.entries.forEach { add(out, it.name, it.value, "", 0, revealsFor, root?.plus(it.name)) }
+            is FieldNode.Items -> node.values.forEachIndexed { index, value -> add(out, "[$index]", value, "", 0, null, null) }
             null -> Unit
-            else -> add(out, "", node, "", 0)
+            else -> add(out, "", node, "", 0, null, null)
         }
         return out
     }
 
-    private fun add(out: MutableList<TreeLine>, key: String, node: FieldNode, parent: String, depth: Int) {
+    /** [keys]: the keys from the object's root to [node], while every step is a key and the root's kind is known. */
+    private fun add(out: MutableList<TreeLine>, key: String, node: FieldNode, parent: String, depth: Int, kind: GroupKind?, keys: List<String>?) {
         val id = if (parent.isEmpty()) key else "$parent.$key"
         when (node) {
             is FieldNode.Fields -> {
                 out += TreeLine(id, depth, key, TreeValue.Branch(node.entries.size, list = false))
-                node.entries.forEach { add(out, it.name, it.value, id, depth + 1) }
+                node.entries.forEach { add(out, it.name, it.value, id, depth + 1, kind, keys?.plus(it.name)) }
             }
             is FieldNode.Items -> {
                 out += TreeLine(id, depth, key, TreeValue.Branch(node.values.size, list = true))
-                node.values.forEachIndexed { index, value -> add(out, "[$index]", value, id, depth + 1) }
+                node.values.forEachIndexed { index, value -> add(out, "[$index]", value, id, depth + 1, null, null) }
             }
             is FieldNode.Text -> out += TreeLine(id, depth, key, TreeValue.Scalar(node.value, ScalarKind.TEXT))
             is FieldNode.Numeric -> out += TreeLine(id, depth, key, TreeValue.Scalar(node.literal, ScalarKind.NUMBER))
             is FieldNode.Bool -> out += TreeLine(id, depth, key, TreeValue.Scalar(node.value.toString(), ScalarKind.BOOLEAN))
             FieldNode.Null -> out += TreeLine(id, depth, key, TreeValue.Scalar("null", ScalarKind.NULL))
-            is FieldNode.Masked -> out += TreeLine(id, depth, key, TreeValue.Hidden(node.length))
+            is FieldNode.Masked -> out += TreeLine(id, depth, key, TreeValue.Hidden(node.length, revealable(kind, keys)))
         }
+    }
+
+    private fun revealable(kind: GroupKind?, keys: List<String>?): ObjectPath? {
+        if (kind == null || keys == null) return null
+        val path = ObjectPath(keys.map(ObjectPath.Step::Key))
+        return path.takeIf { RevealPaths.encodingAt(kind, it) != null }
     }
 
     /** Lines left when the branches in [collapsed] are closed. */

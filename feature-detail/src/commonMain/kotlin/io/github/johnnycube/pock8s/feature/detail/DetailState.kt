@@ -8,9 +8,11 @@ import io.github.johnnycube.pock8s.domain.model.FieldLookup
 import io.github.johnnycube.pock8s.domain.model.FieldPath
 import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
+import io.github.johnnycube.pock8s.domain.model.ObjectPath
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.rbac.MissingPermission
 import io.github.johnnycube.pock8s.domain.status.HealthState
+import io.github.johnnycube.pock8s.feature.detail.reveal.RevealModel
 import io.github.johnnycube.pock8s.feature.detail.yaml.YamlDocument
 import io.github.johnnycube.pock8s.ui.action.ActionEvent
 import io.github.johnnycube.pock8s.ui.action.ActionFlowState
@@ -39,6 +41,8 @@ data class DetailState(
     val message: DetailMessage? = null,
     /** The description of one field, open over the detail because the user asked for it; null when none is. */
     val field: FieldSheet? = null,
+    /** The reveal of a Secret's values (M4-12): which are shown, the countdown, what ended it. Never saved. */
+    val reveal: RevealModel = RevealModel(),
 ) {
     /**
      * What the detail does or waits for, for the activity bar: the object's first load, a reconnecting watch, and the
@@ -131,8 +135,11 @@ data class TreeLine(
 sealed interface TreeValue {
     data class Scalar(val text: String, val kind: ScalarKind) : TreeValue
 
-    /** Hidden secret value; [length] when known. */
-    data class Hidden(val length: Int?) : TreeValue
+    /**
+     * Hidden secret value; [length] when known. [reveal] is where it stands in a Secret when it can be shown after a
+     * verification (`data.<key>`, `stringData.<key>`, M4-12); null for every other masked value.
+     */
+    data class Hidden(val length: Int?, val reveal: ObjectPath? = null) : TreeValue
 
     /** Opens [size] children; foldable. */
     data class Branch(val size: Int, val list: Boolean) : TreeValue
@@ -244,6 +251,12 @@ sealed interface DetailMessage {
 
     /** Copied text that may hold a secret, which the app takes off the clipboard again. */
     data object CopiedSensitive : DetailMessage
+
+    /** A Secret's value was copied: marked sensitive, taken off the clipboard after 60 seconds and at the lock. */
+    data object CopiedValue : DetailMessage
+
+    /** The platform refused the copy of a Secret's value: the clipboard is as it was. */
+    data object ValueNotCopied : DetailMessage
 }
 
 sealed interface DetailIntent {
@@ -290,6 +303,21 @@ sealed interface DetailIntent {
     data object RetryField : DetailIntent
 
     data object CloseField : DetailIntent
+
+    /** Shows one value of the Secret (M4-12): asks for the verification first when no reveal is open. */
+    data class ShowValue(val path: ObjectPath) : DetailIntent
+
+    /** Ends the reveal: every value is masked again, and showing one asks for a new verification. */
+    data object HideValues : DetailIntent
+
+    /** Draws a shown `data` value as stored (base64), or decoded again. */
+    data class ToggleBase64(val path: ObjectPath) : DetailIntent
+
+    /** A shown value was copied, exactly and as a sensitive copy. */
+    data object ValueCopied : DetailIntent
+
+    /** A shown value could not be copied; nothing is on the clipboard. */
+    data object ValueNotCopied : DetailIntent
 
     /**
      * Opens the list of this object's kind, in its namespace, filtered by the label `key=value`: labels are tappable

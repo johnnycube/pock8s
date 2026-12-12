@@ -52,6 +52,14 @@
     <string name="meta_deletion">Deletion requested</string>
     <string name="hidden_value">hidden</string>
     <string name="hidden_value_length">hidden, %1$d characters</string>
+    <plurals name="reveal_values_shown">
+        <item quantity="one">%1$d value shown</item>
+        <item quantity="other">%1$d values shown</item>
+    </plurals>
+    <plurals name="reveal_bytes">
+        <item quantity="one">%1$s byte</item>
+        <item quantity="other">%1$s bytes</item>
+    </plurals>
     <plurals name="branch_map">
         <item quantity="one">%1$d field</item>
         <item quantity="other">%1$d fields</item>
@@ -401,4 +409,45 @@
     <string name="apply_problem_unknown_field">Hint: the schema does not know this field; the cluster decides.</string>
     <string name="apply_problem_type_mismatch">Hint: the schema expects another type here; the cluster decides.</string>
     <string name="apply_problem_in_object">Object %1$d</string>
+    <!-- Showing a Secret's value (M4-12). Never a value, a key or a length in an announcement. -->
+    <string name="reveal_show">Show</string>
+    <string name="reveal_show_label">Show the value of %1$s</string>
+    <string name="reveal_hide">Hide all</string>
+    <string name="reveal_hide_label">Hide all values</string>
+    <string name="reveal_copy">Copy</string>
+    <string name="reveal_copy_label">Copy the whole value of %1$s</string>
+    <string name="reveal_as_base64">Base64</string>
+    <string name="reveal_as_text">Text</string>
+    <string name="reveal_as_base64_label">Show the value of %1$s as stored, in base64</string>
+    <string name="reveal_as_text_label">Show the value of %1$s decoded</string>
+    <string name="reveal_hidden_spoken">Value hidden, %1$d characters</string>
+    <string name="reveal_hidden_spoken_unknown">Value hidden</string>
+    <string name="reveal_verifying">Waiting for the verification of %1$s</string>
+    <string name="reveal_open">Values of %1$s can be shown for two minutes. Each Show shows one.</string>
+    <string name="reveal_countdown">Hidden in %1$s</string>
+    <string name="reveal_ended_hidden">Values hidden.</string>
+    <string name="reveal_ended_lock">Values hidden: the app locked or went to the background.</string>
+    <string name="reveal_ended_timeout">Values hidden: the two minutes are over.</string>
+    <string name="reveal_cancelled">Verification cancelled. No value is shown.</string>
+    <string name="reveal_not_accepted">The verification was not accepted. Tap Show to verify again.</string>
+    <string name="reveal_interrupted">The app locked or went to the background during the verification. No value is shown.</string>
+    <string name="reveal_replaced">This Secret was deleted and made again under its name. Its values are hidden; Show verifies again for the new Secret.</string>
+    <string name="reveal_not_recorded">The security log could not record this, so no value is shown.</string>
+    <string name="reveal_failed">The verification did not work: %1$s</string>
+    <string name="reveal_missing">This key is no longer in the Secret.</string>
+    <string name="reveal_not_shown">This value is not shown.</string>
+    <string name="reveal_changed">Changed since the page was read: this is the value the cluster holds now.</string>
+    <string name="reveal_empty">Empty value</string>
+    <string name="reveal_text">Text, %1$s</string>
+    <string name="reveal_binary">Binary, %1$s, shown as base64</string>
+    <string name="reveal_stored">As stored, in base64</string>
+    <string name="reveal_part">Shown in part: the first %1$s of %2$s characters.</string>
+    <string name="reveal_part_copy">Copy takes the whole value.</string>
+    <string name="reveal_too_large">Too large to copy: Copy takes values of at most %1$s characters.</string>
+    <string name="reveal_controls">Contains control characters; they are copied as they are.</string>
+    <string name="reveal_stale">The Secret changed after this value was shown. Show again for the current value.</string>
+    <string name="reveal_kib">%1$s KiB</string>
+    <string name="reveal_mib">%1$s MiB</string>
+    <string name="value_not_copied">The value could not be copied. The clipboard is as it was.</string>
+    <string name="copied_value">Value copied, marked sensitive: pock8s clears it from the clipboard after 60 seconds and when the app locks.</string>
 </resources>

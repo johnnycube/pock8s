@@ -74,12 +74,21 @@ it sends, and into a local, append-only action log you can export. The command p
   the recent apps are blocked.
 - On Android 12 and newer, overlays of other apps are hidden while pock8s is in front. A tap on the unlock button
   through another app's overlay is rejected.
-- Secret values are masked in the detail and in the YAML viewer.
+- Secret values are masked in lists, the detail, the YAML viewer, the editor and its diff. A value is shown only on a
+  Secret's overview, after a fresh verification with your fingerprint, face or device credential for that one Secret,
+  each value by its own tap, and hidden again at Hide, the lock, the background, leaving the Secret and two minutes
+  after the prompt. The same holds on production and lab clusters. The security log keeps one line per reveal with the
+  Secret's namespace and name, never a key or a value. A value read before the Secret changed is hidden as soon as the
+  page shows the change. A shown value is marked as a password and as sensitive data: on Android 14 and later only
+  accessibility tools such as TalkBack get its text while it is shown, below that every accessibility service you
+  allowed does, as it reads the screen; announcements never say it. It is not selectable, and **Copy** copies it exactly, as a
+  sensitive copy, up to 256 Ki characters. See [Show a Secret's value](/docs/secret-values/).
 - Copied YAML and log lines, and text you select and copy yourself, are flagged as sensitive: on Android 13 and newer
   the clipboard preview hides them, and keyboards that honour the flag keep them out of their history. pock8s clears
   them from the clipboard after 60 seconds and on lock if they are still there, and when you come back to pock8s if you
   were away at that moment, also after pock8s was ended. Names and commands are copied as plain text. Every copy
-  leaves out terminal control codes, so pasting a log line into a terminal cannot run an escape sequence. The menu of
+  but a Secret's value leaves out terminal control codes, so pasting a log line into a terminal cannot run an escape
+  sequence; a Secret's value is copied exactly, and its row says first when it holds such codes. The menu of
   selected text offers no other app (Translate and the like) and no smart selection, so selected text stays in pock8s
   unless you copy it. See
   [The clipboard](/docs/app-lock/#the-clipboard).

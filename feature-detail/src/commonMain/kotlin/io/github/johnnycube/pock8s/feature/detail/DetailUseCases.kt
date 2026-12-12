@@ -11,6 +11,9 @@ import io.github.johnnycube.pock8s.domain.usecase.resource.GetObjectYaml
 import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveEvents
 import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveKinds
 import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveObject
+import io.github.johnnycube.pock8s.domain.usecase.reveal.RequestSecretReveal
+import io.github.johnnycube.pock8s.domain.usecase.reveal.RevealSecretValue
+import io.github.johnnycube.pock8s.feature.detail.reveal.SecretRevealSession
 import io.github.johnnycube.pock8s.navigation.Navigator
 import io.github.johnnycube.pock8s.ui.action.ActionSteps
 import io.github.johnnycube.pock8s.ui.time.ageTicker
@@ -39,6 +42,9 @@ class DetailUseCases(
     val describeField: DescribeField,
     /** The standard actions of the detail (spec, "The standard actions"). */
     val standardActions: ActionSteps,
+    /** Showing a Secret's values after a fresh verification (M4-12). */
+    val requestSecretReveal: RequestSecretReveal? = null,
+    val revealSecretValue: RevealSecretValue? = null,
 ) {
     fun viewModel(
         args: DetailArgs,
@@ -49,8 +55,10 @@ class DetailUseCases(
         ages: Flow<Instant> = ageTicker(clock),
         computation: CoroutineDispatcher = Dispatchers.Default,
         scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+        revealTicks: Flow<Unit> = SecretRevealSession.everySecond(),
     ): DetailViewModel = DetailViewModel(
         args, observeObject, observeEvents, getObjectYaml, observeKinds, resolveDrill, switchNamespace, requestLocalNetworkAccess,
         describeField, navigator, standardActions, access, observeAccessChanges(args.cluster), savedState, clock, ages, computation, scope,
+        requestSecretReveal, revealSecretValue, revealTicks,
     )
 }
