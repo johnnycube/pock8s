@@ -287,6 +287,14 @@ class LiveWriteChannelTest {
         suspend fun result(cluster: ClusterId, request: ActionRequest): WriteResult =
             assertIs<WriteProgress.Finished>(send(cluster, request), "$request").result
 
+        /**
+         * A create, with a ticket of [authority] straight to the session's write port. No screen sends a create, and the
+         * guard confirms one only on the receipt of an accepted dry run, which only the domain's use cases ask for (M4-8
+         * design, finding 2); the channel's part is the same either way.
+         */
+        suspend fun created(cluster: ClusterId, request: ActionRequest): WriteResult =
+            sessions.session(cluster).writes.send(authority.ticket(cluster, request))
+
         suspend fun dryRun(cluster: ClusterId, request: ActionRequest): WriteResult =
             assertIs<WriteProgress.Finished>(preview(cluster, request), "dry run of $request").result
 
@@ -317,11 +325,11 @@ class LiveWriteChannelTest {
         val createMade = ActionRequest(ActionVerb.CREATE, GroupKind.CONFIG_MAP, namespace, listOf("made"), body = made(namespace))
         assertEquals(WriteResult.Accepted(), gate.dryRun(lab.id, createMade))
         assertEquals(404, statusOf { cluster.admin.get(CONFIG_MAPS.obj("made", namespace)) }, "a dry run creates nothing")
-        assertEquals(WriteResult.Accepted(), gate.result(lab.id, createMade))
+        assertEquals(WriteResult.Accepted(), gate.created(lab.id, createMade))
         assertEquals(MADE_DATA, cluster.admin.get(CONFIG_MAPS.obj("made", namespace)).stringMap("data"))
 
         val createNumbers = ActionRequest(ActionVerb.CREATE, GroupKind.DEPLOYMENT, namespace, listOf("numbers"), body = numbers(namespace))
-        assertEquals(WriteResult.Accepted(), gate.result(lab.id, createNumbers))
+        assertEquals(WriteResult.Accepted(), gate.created(lab.id, createNumbers))
         val numbers = cluster.admin.get(DEPLOYMENTS.obj("numbers", namespace))
         assertEquals(3L, numbers.long("spec", "revisionHistoryLimit"))
         assertEquals(600L, numbers.long("spec", "progressDeadlineSeconds"))

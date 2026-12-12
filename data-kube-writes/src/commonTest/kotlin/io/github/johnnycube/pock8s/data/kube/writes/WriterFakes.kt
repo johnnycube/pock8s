@@ -15,6 +15,7 @@ import io.github.johnnycube.kubekmp.client.writer
 import io.github.johnnycube.kubekmp.core.CollectionRef
 import io.github.johnnycube.kubekmp.core.InternalKubeKmpApi
 import io.github.johnnycube.kubekmp.core.KubeClientClosedException
+import io.github.johnnycube.kubekmp.core.KubeException
 import io.github.johnnycube.kubekmp.core.KubeObject
 import io.github.johnnycube.kubekmp.core.ObjectRef
 import io.github.johnnycube.kubekmp.stream.ExecOptions
@@ -94,15 +95,40 @@ internal class HookedClient(val fake: FakeKubeClient = FakeKubeClient()) : KubeC
     }
 }
 
-/** A session's connection over [client], as the gateway's; it counts the clients asked for. */
-internal class FakeConnection(private val client: KubeClient) : WriteConnection {
+/**
+ * A session's connection over [client], as the gateway's; it counts the clients asked for and notes the subject of every
+ * failure it maps. [words] maps an error as the gateway's mapping would, with the server's text; by default a failure
+ * names only the error's type.
+ */
+internal class FakeConnection(
+    private val client: KubeClient,
+    private val words: (Throwable) -> KubeFailure? = { null },
+) : WriteConnection {
     var opened = 0
     override val closed = MutableStateFlow(false)
 
-    override suspend fun client(): KubeClient = client.also { opened++ }
+    /** The subject of every failure mapped, in order. */
+    val subjects = mutableListOf<RequestSubject?>()
 
-    override fun failure(error: Throwable, subject: RequestSubject?): KubeFailure =
-        (error as? KubeFailureException)?.failure ?: KubeFailure.Unexpected(error::class.simpleName.orEmpty())
+    /** Runs for every client asked for, with its number from 1 on; what it throws is why the client cannot be had. */
+    var onClient: (Int) -> Unit = {}
+
+    override suspend fun client(): KubeClient {
+        opened++
+        onClient(opened)
+        return client
+    }
+
+    override fun failure(error: Throwable, subject: RequestSubject?): KubeFailure {
+        subjects += subject
+        return (error as? KubeFailureException)?.failure ?: words(error) ?: KubeFailure.Unexpected(error::class.simpleName.orEmpty())
+    }
+}
+
+/** Every text of the server an API error carries, its message and each cause's, as the gateway's mapping would pass them on. */
+internal fun serverWords(error: Throwable): KubeFailure? = (error as? KubeException.Api)?.let { api ->
+    val texts = listOfNotNull(api.status.message) + api.causes.flatMap { listOfNotNull(it.message, it.field, it.reason) }
+    KubeFailure.Server(api.code, texts.joinToString(" | "))
 }
 
 /** [this] attempt with one field or more changed; what is not named stays. */

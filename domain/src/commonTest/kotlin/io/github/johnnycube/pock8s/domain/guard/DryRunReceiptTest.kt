@@ -118,6 +118,26 @@ class DryRunReceiptTest {
         assertNull(guard.dryRunReceipt(locked))
     }
 
+    /**
+     * Every write confirmed on a diff needs the receipt of its dry run, a create too (M4-8 design, finding 2): a
+     * create of one namespaced object of a common kind is T2 and gets the diff confirmation, so without this a diff
+     * accepted with no receipt would confirm it.
+     */
+    @Test
+    fun aCreateIsConfirmedOnlyOnTheReceiptOfItsDryRun() = runTest {
+        val create = ActionRequest(ActionVerb.CREATE, GroupKind.CONFIG_MAP, "shop", listOf("cfg"), body = body)
+        assertEquals(GuardDecision.Proceed(RiskTier.T2_DESTRUCTIVE_SMALL, Friction.DiffConfirm(holdToConfirm = false)), guard.decide(create, labCluster))
+        assertEquals(ConfirmOutcome.Rejected(ActionGuard.DRY_RUN_AGAIN), confirm(create, Confirmation.DiffAccepted()))
+        assertEquals(ConfirmOutcome.Rejected(ActionGuard.DRY_RUN_AGAIN), confirm(create, Confirmation.DiffAccepted(guard.receipt(update))))
+        val receipt = guard.receipt(create)
+        assertIs<ConfirmOutcome.Permitted>(confirm(create, Confirmation.DiffAccepted(receipt)))
+        assertEquals(ConfirmOutcome.Rejected(ActionGuard.DRY_RUN_AGAIN), confirm(create.revised(body = "{}"), Confirmation.DiffAccepted(receipt)))
+        // Wide: the name is typed, with the receipt.
+        val wide = ActionRequest(ActionVerb.CREATE, GroupKind.NAMESPACE, null, listOf("shop-2"), body = """{"kind":"Namespace"}""")
+        assertEquals(ConfirmOutcome.Rejected(ActionGuard.DRY_RUN_AGAIN), confirm(wide, Confirmation.Typed("shop-2")))
+        assertIs<ConfirmOutcome.Permitted>(confirm(wide, Confirmation.Typed("shop-2", guard.receipt(wide))))
+    }
+
     @Test
     fun aRealTicketGetsNoReceipt() = runTest {
         val permit = assertIs<ConfirmOutcome.Permitted>(confirm(update, Confirmation.DiffAccepted(guard.receipt(update)))).permit

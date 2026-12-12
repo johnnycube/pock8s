@@ -129,8 +129,9 @@ internal class KubeWritePort(
             WriteKind.DELETE, type, request.namespace, name, query = dryRunQuery(ticket),
             body = ExpectedBody.Exactly(JSON, StandardPatches.deleteBody(read, ticket.dryRun).toString()),
         )
+        val values = if (request.target == GroupKind.SECRET) SecretValues.NONE.overStored() else SecretValues.NONE
         return write(ticket, subject("delete", type, request, name), expected) { writer ->
-            val answer = writer.delete(resourceRef(type).obj(name, request.namespace), options)
+            val answer = scrubbed(values) { writer.delete(resourceRef(type).obj(name, request.namespace), options) }
             WriteResult.Accepted(pending = answer is DeleteResult.Object && answer.stillExists)
         }
     }
@@ -147,8 +148,13 @@ internal class KubeWritePort(
         }
         val target = resourceRef(type).obj(name, request.namespace).let { ref -> subresource?.let(ref::subresource) ?: ref }
         val expected = expected(WriteKind.PATCH, type, request.namespace, name, subresource, writeQuery(ticket), patchBody(patch))
+        val values = if (request.target == GroupKind.SECRET) {
+            SecretValues.ofPatch(body, json = patch is Patch.Json).overStored()
+        } else {
+            SecretValues.NONE
+        }
         return write(ticket, subject("patch", type, request, name, subresource), expected) { writer ->
-            writer.patch(target, patch, patchOptions(ticket))
+            scrubbed(values) { writer.patch(target, patch, patchOptions(ticket)) }
             WriteResult.Accepted()
         }
     }
@@ -158,8 +164,10 @@ internal class KubeWritePort(
         val name = request.names.single()
         val target = resourceRef(type).obj(name, request.namespace)
         val expected = expected(WriteKind.PATCH, type, request.namespace, name, query = writeQuery(ticket), body = patchBody(patch))
+        // A standard action of a Secret changes labels or annotations: it carries no value, and a refusal may quote any.
+        val values = if (request.target == GroupKind.SECRET) SecretValues.NONE.overStored() else SecretValues.NONE
         return write(ticket, subject("patch", type, request, name), expected) { writer ->
-            writer.patch(target, patch, patchOptions(ticket))
+            scrubbed(values) { writer.patch(target, patch, patchOptions(ticket)) }
             WriteResult.Accepted()
         }
     }
@@ -257,6 +265,35 @@ internal class KubeWritePort(
         return connection.outcomeOf(subject) { connection.client().get(resourceRef(type).obj(ref.name, ref.namespace)) }
     }
 
+    /**
+     * Whether [ref] is there now, read as [read] reads it: a 404 says it is not, any other failure is a failure, and
+     * nothing has gone out then.
+     */
+    private suspend fun exists(type: ResourceType, ref: ObjectRef): Outcome<Boolean> {
+        val subject = RequestSubject("get", type.group, type.plural, ref.namespace, ref.name, ref = ref)
+        return try {
+            connection.client().get(resourceRef(type).obj(ref.name, ref.namespace))
+            Outcome.Success(true)
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (missing: KubeException.Api) {
+            if (missing.isNotFound) Outcome.Success(false) else Outcome.Failure(connection.failure(missing, subject))
+        } catch (error: Exception) {
+            Outcome.Failure(connection.failure(error, subject))
+        }
+    }
+
+    /**
+     * [call], with the server's refusal cleaned for a Secret ([values]) before any mapping reads it (M4-5's open item,
+     * closed in M4-8 A3): the answers of a create, a patch and a delete carry no object the domain sees, but a refusal's
+     * message and causes reach it through the gateway's mapping.
+     */
+    private suspend fun <T> scrubbed(values: SecretValues, call: suspend () -> T): T = try {
+        call()
+    } catch (refused: KubeException.Api) {
+        throw values.scrubbed(refused)
+    }
+
     private fun writeOptions(ticket: WriteTicket) = WriteOptions(dryRun = ticket.dryRun, fieldManager = FIELD_MANAGER)
 
     private fun patchOptions(ticket: WriteTicket) = PatchOptions(writeOptions(ticket))
@@ -279,8 +316,9 @@ internal class KubeWritePort(
             WriteKind.CREATE, type, request.namespace, name = null, query = writeQuery(ticket),
             body = ExpectedBody.Exactly(JSON, obj.raw.toString()),
         )
+        val values = SecretValues.of(obj.raw, request.target)
         return write(ticket, subject, expected) { writer ->
-            writer.create(collection, obj, CreateOptions(writeOptions(ticket)))
+            scrubbed(values) { writer.create(collection, obj, CreateOptions(writeOptions(ticket))) }
             WriteResult.Accepted()
         }
     }
@@ -297,13 +335,37 @@ internal class KubeWritePort(
      * The answer, a dry run's too, reaches the domain masked ([EditAnswers]) with the server's warnings (G1). A conflict,
      * a 422 and an apply's schema error become the domain's conflict and invalid failures ([EditAnswers.failure]);
      * anything else is told as for every write. For a Secret, every text the server sends back is scrubbed of the values
-     * it carried first ([SecretValues]).
+     * the request carried first, and the free text of a refusal is hidden unless the object is new ([SecretValues]).
+     *
+     * An apply without a `resourceVersion` (a manifest's new object, M4-8 design 7.3) reads its target first: server-side
+     * apply would merge it into an object someone made since the preview, adding the manifest's fields to an object the
+     * user never saw. When the object is there, nothing is built and the answer is [KubeFailure.Changed]; a 404 lets the
+     * apply go; any other failure of the read is that failure, with nothing sent, and never an unknown outcome. A 403 is
+     * such a failure: the user needs `get` on the kind to check the object is still new. A dry run takes the same path, so
+     * the dry run and the send agree. The ticket is asked before the read, so one that lapsed does not even read, and
+     * right after it, so a lock during the read is [WriteResult.Lapsed] also when it closed the client under it.
+     *
+     * The object can still appear between the read and the attempt that applies: usually at once after it, but tens of
+     * seconds later when the server throttles (kube-kmp waits up to 30 s for a 429's `Retry-After`) or the credential is
+     * refreshed after a 401. The channel does not see that; the answer's managers may tell.
      */
     private suspend fun editObject(ticket: WriteTicket, type: ResourceType, request: ActionRequest): WriteResult {
         val (obj, refusal) = EditBodies.check(request, type)
         if (obj == null || refusal != null) return WriteResult.TicketRefused
         val body = checkNotNull(request.body)
         val name = request.names.single()
+        // An empty version is none to kube-kmp, as to the server.
+        if (request.verb == ActionVerb.APPLY && obj.resourceVersion == null) {
+            if (!ticket.stillAllowed()) return WriteResult.Lapsed
+            val ref = ObjectRef(request.target, request.namespace, name)
+            val found = exists(type, ref)
+            // Before the read's own end: a full lock closes the client under it, and that failure is the lock's.
+            if (!ticket.stillAllowed()) return WriteResult.Lapsed
+            when (found) {
+                is Outcome.Success -> if (found.value) return WriteResult.Failed(KubeFailure.Changed(ref))
+                is Outcome.Failure -> return WriteResult.Failed(found.failure)
+            }
+        }
         val target = resourceRef(type).obj(name, request.namespace)
         val options = WriteOptions(dryRun = ticket.dryRun, fieldManager = FIELD_MANAGER, fieldValidation = FieldValidation.STRICT)
         val query = writeQuery(ticket) + ("fieldValidation" to FieldValidation.STRICT.value)
@@ -329,14 +391,20 @@ internal class KubeWritePort(
      */
     private suspend fun answered(request: ActionRequest, sent: KubeObject, call: suspend () -> KubeObject): WriteResult {
         // A Secret's values never reach the domain in the server's words either (review M1), whatever answer it was.
-        val values = SecretValues.of(sent.raw, request.target)
+        val carried = SecretValues.of(sent.raw, request.target)
+        // An apply without a version is a new object's: the existence read found none ([editObject]), so the request holds
+        // the values a policy can quote. Not so if someone created the Secret after that read: a refusal that quotes a
+        // value of theirs is only scrubbed of the request's.
+        val isNew = request.verb == ActionVerb.APPLY && sent.resourceVersion == null
+        val values = if (request.target == GroupKind.SECRET && !isNew) carried.overStored() else carried
         return try {
             val collected = collectWarnings { call() }
             val answer = EditAnswers.of(request.target, collected.value, collected.warnings, collected.truncated, fingerprints, values)
             WriteResult.Accepted(answer = answer)
         } catch (refused: KubeException.Api) {
             val scrubbed = values.scrubbed(refused)
-            EditAnswers.failure(scrubbed, request.verb, versioned = !sent.resourceVersion.isNullOrEmpty())?.let { WriteResult.Failed(it) }
+            if (values.isDeniedConflict(refused)) throw scrubbed
+            EditAnswers.failure(scrubbed, request.verb, versioned = sent.resourceVersion != null)?.let { WriteResult.Failed(it) }
                 ?: throw scrubbed
         }
     }

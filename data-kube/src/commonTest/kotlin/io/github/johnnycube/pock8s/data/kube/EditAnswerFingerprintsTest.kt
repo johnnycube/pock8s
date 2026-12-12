@@ -19,6 +19,7 @@ import io.github.johnnycube.pock8s.domain.model.EditBase
 import io.github.johnnycube.pock8s.domain.model.Environment
 import io.github.johnnycube.pock8s.domain.model.FieldNode
 import io.github.johnnycube.pock8s.domain.model.GroupKind
+import io.github.johnnycube.pock8s.domain.model.InvalidCause
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.WriteAnswer
 import io.github.johnnycube.pock8s.domain.model.WritePolicy
@@ -91,7 +92,8 @@ class EditAnswerFingerprintsTest {
     /**
      * An admission policy may quote a Secret's values in its words (M4-1 review M1): in a warning, in a 422's causes or
      * in the message of any other refusal. None of them reaches the domain with a value in it, in any form, through the
-     * gateway's own mapping of the refusals the channel leaves to it; and no failure prints a cause's message.
+     * gateway's own mapping of the refusals the channel leaves to it; a refusal shows none of the server's free text, since
+     * it may quote a value only the stored Secret holds (M4-8 A3 review); and no failure prints a cause's message.
      */
     @Test
     fun aSecretsValuesNeverComeBackInTheServersWords() = runTest {
@@ -114,14 +116,13 @@ class EditAnswerFingerprintsTest {
             FakeWriteErrors.invalid("Secret", "db", listOf(StatusCause("FieldValueForbidden", "denied: $echo", "data.password"))),
         )
         val invalid = assertIs<KubeFailure.Invalid>(assertIs<WriteResult.Failed>(sent.send(body.withVersionOf(sent))).failure)
-        assertHidden(invalid.causes.single().message, "a 422 cause")
+        assertEquals(listOf(InvalidCause("data.password", "FieldValueForbidden", HIDDEN_MESSAGE)), invalid.causes)
         assertTrue(values.none { it in invalid.toString() } && "denied" !in invalid.toString(), "no message in toString")
 
         val denied = KubeException.Api(KubeStatus(code = 400, status = "Failure", reason = "BadRequest", message = "denied: $echo"))
         sent.rig.client.failNext(Verb.UPDATE, denied)
         val server = assertIs<KubeFailure.Server>(assertIs<WriteResult.Failed>(sent.send(body.withVersionOf(sent))).failure)
-        assertEquals(400, server.code)
-        assertHidden(server.message, "a server message")
+        assertEquals(KubeFailure.Server(400, HIDDEN_MESSAGE), server)
     }
 
     @Test
@@ -159,5 +160,8 @@ class EditAnswerFingerprintsTest {
     private companion object {
         /** The channel's marker (`SecretValues.HIDDEN` in `data-kube-writes`, internal there). */
         const val HIDDEN = "⟪secret value hidden⟫"
+
+        /** The channel's words for a refusal's free text (`SecretValues.HIDDEN_MESSAGE`). */
+        const val HIDDEN_MESSAGE = "(message hidden: it may quote the Secret's stored values)"
     }
 }

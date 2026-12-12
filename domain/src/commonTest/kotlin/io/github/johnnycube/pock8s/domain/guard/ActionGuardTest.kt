@@ -14,6 +14,7 @@ import kotlinx.coroutines.withContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertNotNull
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TestTimeSource
@@ -157,9 +158,41 @@ class ActionGuardDecisionTest {
     @Test
     fun aWriteWithoutItsObjectsIsRefused() {
         assertIs<GuardDecision.Refused>(guard.decide(request(ActionVerb.RESTART, names = emptyList()), labCluster))
-        // A namespaced create may use generateName. A cluster-scoped one is wide and must name what it creates.
-        assertIs<GuardDecision.Proceed>(guard.decide(request(ActionVerb.CREATE, names = emptyList()), labCluster))
-        assertIs<GuardDecision.Refused>(guard.decide(request(ActionVerb.CREATE, names = emptyList(), namespace = null), labCluster))
+        // A create is confirmed on the receipt of its dry run, which binds the name (M4-8 review): one with
+        // `generateName` and no name has nothing to bind, so it is refused at once, not planned and refused at the send.
+        for (namespace in listOf("shop", null)) {
+            assertEquals(
+                GuardDecision.Refused(ActionGuard.CREATE_NEEDS_A_NAME),
+                guard.decide(request(ActionVerb.CREATE, names = emptyList(), namespace = namespace), labCluster),
+            )
+        }
+    }
+
+    /**
+     * An update and an apply write one whole object (M4-1, M4-8): the guard refuses each request that would be another
+     * write under their verb, for both verbs alike (M4-8 review M4: a guard that checked only one of them passed every
+     * test before).
+     */
+    @Test
+    fun anUpdateAndAnApplyWriteOneWholeObject() {
+        val body = """{"apiVersion":"v1","kind":"ConfigMap","metadata":{"name":"cfg"}}"""
+        for (verb in listOf(ActionVerb.UPDATE, ActionVerb.APPLY)) {
+            val whole = ActionRequest(verb, GroupKind.CONFIG_MAP, "shop", listOf("cfg"), body = body)
+            assertIs<GuardDecision.Proceed>(guard.decide(whole, labCluster), "$verb")
+            val wrong = mapOf(
+                "two names" to whole.revised(names = listOf("cfg", "other")),
+                "no body" to whole.revised(body = null),
+                "an empty body" to whole.revised(body = ""),
+                "a subresource" to whole.revised(subresource = "status"),
+                "a patch type" to whole.revised(patchType = PatchType.MERGE),
+            )
+            for ((what, request) in wrong) assertIs<GuardDecision.Refused>(guard.decide(request, labCluster), "$verb with $what")
+        }
+        // Only an apply takes over fields.
+        for (verb in listOf(ActionVerb.UPDATE, ActionVerb.CREATE, ActionVerb.PATCH)) {
+            val forced = ActionRequest(verb, GroupKind.CONFIG_MAP, "shop", listOf("cfg"), body = body).revised(force = true)
+            assertEquals(GuardDecision.Refused("Only a server-side apply takes over fields"), guard.decide(forced, labCluster), "$verb")
+        }
     }
 
     /**
@@ -209,6 +242,13 @@ class GuardPermitTest {
     private suspend fun permit(request: ActionRequest, cluster: ClusterProfile, confirmation: Confirmation): GuardPermit =
         assertIs<ConfirmOutcome.Permitted>(guard.confirm(request, cluster, confirmation)).permit
 
+    /** The receipt the guard gives for an accepted dry run of [request] on the lab. */
+    private suspend fun receipt(request: ActionRequest): DryRunReceipt {
+        val ticket = assertNotNull(guard.dryRunTicket(request, labCluster))
+        assertNotNull(ticket.takeSend(), "the port takes it")
+        return assertNotNull(guard.dryRunReceipt(ticket))
+    }
+
     @Test
     fun noPermitWithoutTheMatchingConfirmation() = runTest {
         // T3 needs the typed name. Tapping a sheet, or typing something else, is not enough.
@@ -222,9 +262,11 @@ class GuardPermitTest {
         assertIs<ConfirmOutcome.Rejected>(guard.confirm(scale, prodCluster, Confirmation.Sheet(held = false)))
         permit(scale, prodCluster, Confirmation.Sheet(held = true))
 
-        // A create is confirmed by the diff; an edit or an apply needs its dry run's receipt too (DryRunReceiptTest).
+        // A create is confirmed by the diff, never by a sheet; like an edit or an apply it needs its dry run's receipt
+        // too (DryRunReceiptTest).
         assertIs<ConfirmOutcome.Rejected>(guard.confirm(create, labCluster, Confirmation.Sheet(held = true)))
-        permit(create, labCluster, Confirmation.DiffAccepted())
+        assertEquals(ConfirmOutcome.Rejected(ActionGuard.DRY_RUN_AGAIN), guard.confirm(create, labCluster, Confirmation.DiffAccepted()))
+        permit(create, labCluster, Confirmation.DiffAccepted(receipt(create)))
     }
 
     @Test
@@ -243,7 +285,7 @@ class GuardPermitTest {
 
     @Test
     fun aPermitIsBoundToWhatWasConfirmed() = runTest {
-        val permit = permit(create, labCluster, Confirmation.DiffAccepted())
+        val permit = permit(create, labCluster, Confirmation.DiffAccepted(receipt(create)))
         val otherBody = create.revised(body = """{"data":{"a":"2"}}""")
         assertEquals(Redemption.Refused(Redemption.Reason.MISMATCH), guard.redeem(permit, otherBody, labCluster))
         // A failed redemption burns the permit, so a retry needs a new confirmation.

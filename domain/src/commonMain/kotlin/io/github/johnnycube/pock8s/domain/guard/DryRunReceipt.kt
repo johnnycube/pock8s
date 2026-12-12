@@ -10,8 +10,8 @@ import kotlin.time.Duration
  * user accepts is the diff of the bytes the permit binds, and "dry run and diff precede every edit" holds in the guard,
  * not only on the screen.
  *
- * [ActionGuard] alone makes receipts, after an accepted dry run of an [ActionVerb.UPDATE] or [ActionVerb.APPLY] on a
- * ticket it minted. A receipt carries the guard that issued it, and the guard accepts only its own, by identity
+ * [ActionGuard] alone makes receipts, after an accepted dry run of an [ActionVerb.UPDATE], [ActionVerb.APPLY] or
+ * [ActionVerb.CREATE] of one object on a ticket it minted. A receipt carries the guard that issued it, and the guard accepts only its own, by identity
  * ([issuedBy]), as the write channel accepts only its tickets. It binds the cluster and the server the guard read, the
  * verb, the object, [force], the floor and the SHA-256 of the body, the lock epoch and the time of issue on the guard's
  * clock, which counts deep sleep. The private constructor and the factory internal to `domain` are defence in depth:

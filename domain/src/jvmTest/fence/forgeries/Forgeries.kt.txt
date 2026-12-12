@@ -27,6 +27,11 @@ import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.PreparedEdit
 import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.EditPreparation
+import io.github.johnnycube.pock8s.domain.model.FieldManagerConflict
+import io.github.johnnycube.pock8s.domain.model.ManifestDocument
+import io.github.johnnycube.pock8s.domain.model.ManifestPreparation
+import io.github.johnnycube.pock8s.domain.model.ManifestReading
+import io.github.johnnycube.pock8s.domain.model.PreparedManifest
 import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.model.map
 import io.github.johnnycube.pock8s.domain.model.PortForwardRequests
@@ -37,6 +42,7 @@ import io.github.johnnycube.pock8s.domain.port.ClusterSession
 import io.github.johnnycube.pock8s.domain.port.ClusterSessions
 import io.github.johnnycube.pock8s.domain.port.EditPort
 import io.github.johnnycube.pock8s.domain.port.IdGenerator
+import io.github.johnnycube.pock8s.domain.port.ManifestPort
 import io.github.johnnycube.pock8s.domain.port.PortForwardPort
 import io.github.johnnycube.pock8s.domain.usecase.edit.EditConflict
 import io.github.johnnycube.pock8s.domain.usecase.edit.EditFloors
@@ -45,6 +51,12 @@ import io.github.johnnycube.pock8s.domain.usecase.edit.OpenEdit
 import io.github.johnnycube.pock8s.domain.usecase.edit.PrepareEdit
 import io.github.johnnycube.pock8s.domain.usecase.edit.ReadEditConflict
 import io.github.johnnycube.pock8s.domain.usecase.edit.RebaseEdit
+import io.github.johnnycube.pock8s.domain.usecase.manifest.ForceManifest
+import io.github.johnnycube.pock8s.domain.usecase.manifest.ManifestConflict
+import io.github.johnnycube.pock8s.domain.usecase.manifest.ManifestPreview
+import io.github.johnnycube.pock8s.domain.usecase.manifest.PrepareManifest
+import io.github.johnnycube.pock8s.domain.usecase.manifest.ReadManifest
+import io.github.johnnycube.pock8s.domain.usecase.write.PlanWrite
 import io.github.johnnycube.pock8s.domain.usecase.write.PreviewWrite
 import io.github.johnnycube.pock8s.domain.usecase.write.WriteGate
 import kotlinx.coroutines.CoroutineScope
@@ -198,6 +210,12 @@ class CapturingSessions(private val real: ClusterSessions) : ClusterSessions by 
                     return session.edits.prepare(base, text, factory)
                 }
             }
+            override val manifests: ManifestPort = object : ManifestPort by session.manifests {
+                override suspend fun prepare(document: ManifestDocument, factory: EditFactory): ManifestPreparation {
+                    capturedFactory = factory
+                    return session.manifests.prepare(document, factory)
+                }
+            }
         }
     }
 }
@@ -212,3 +230,48 @@ fun openAlias(s: ClusterSessions, f: EditFloors) = Opener(s, f)  // expect: INVI
 fun prepareForTests(s: ClusterSessions) = PrepareEdit.forTests(CapturingSessions(s))  // expect: OPT_IN_USAGE_ERROR
 fun conflictForTests(s: ClusterSessions) = ReadEditConflict.forTests(CapturingSessions(s))  // expect: OPT_IN_USAGE_ERROR
 fun floorsOf(f: EditFloors, b: EditBase) = f.of(b)  // expect: INVISIBLE_REFERENCE
+
+// A manifest's documents, its prepared body and its conflicts come from the read gateway and the domain (M4-8): no screen
+// makes a document of a text it did not read, a manifest whose body differs from its tree or the live object it read,
+// reads the body or the request that carries it, or makes the conflict that is the only way to `force`.
+typealias Document = ManifestDocument
+typealias Reading = ManifestReading
+typealias Manifest = PreparedManifest
+typealias ManifestReady = ManifestPreview.Ready
+typealias Conflicting = ManifestConflict
+fun documentDirect() = ManifestDocument("t", null, 0, 0..1, "v1", null, false, emptyList())  // expect: INVISIBLE_REFERENCE
+fun documentAlias() = Document("t", null, 0, 0..1, "v1", null, false, emptyList())  // expect: INVISIBLE_REFERENCE
+fun documentReference() = ::ManifestDocument  // expect: INVISIBLE_REFERENCE
+fun documentFactory() = ManifestDocument.of("t", null, 0, 0..1, "v1", null, false, emptyList())  // expect: INVISIBLE_REFERENCE
+fun readingDirect() = ManifestReading("t", null, emptyList(), emptyList())  // expect: INVISIBLE_REFERENCE
+fun readingAlias() = Reading("t", null, emptyList(), emptyList())  // expect: INVISIBLE_REFERENCE
+fun readingFactory() = ManifestReading.of("t", null, emptyList(), emptyList())  // expect: INVISIBLE_REFERENCE
+fun manifestReference() = ::PreparedManifest  // expect: INVISIBLE_REFERENCE
+fun manifestAlias() = ::Manifest  // expect: INVISIBLE_REFERENCE
+fun manifestBody(m: PreparedManifest) = m.body  // expect: INVISIBLE_REFERENCE
+fun manifestReadyReference() = ::ManifestReady  // expect: INVISIBLE_REFERENCE
+fun manifestRequest(p: ManifestPreview.Ready) = p.request  // expect: INVISIBLE_REFERENCE
+fun conflictDirect(m: PreparedManifest, f: List<FieldManagerConflict>) = ManifestConflict(m, f)  // expect: INVISIBLE_REFERENCE
+fun conflictAliased(m: PreparedManifest, f: List<FieldManagerConflict>) = Conflicting(m, f)  // expect: INVISIBLE_REFERENCE
+fun conflictFactory(m: PreparedManifest, f: List<FieldManagerConflict>) = ManifestConflict.of(m, f)  // expect: INVISIBLE_REFERENCE
+fun conflictReference() = ::ManifestConflict  // expect: INVISIBLE_REFERENCE
+fun forcedManifest(r: ActionRequest) = ActionRequest.edit(ActionVerb.APPLY, GroupKind.CONFIG_MAP, "a", "b", "{}", r.minimumTier, force = true)  // expect: INVISIBLE_REFERENCE
+fun forceDirect(p: PreviewWrite, l: PlanWrite) = ForceManifest(p, l)  // expect: INVISIBLE_REFERENCE
+fun forceReference() = ::ForceManifest  // expect: INVISIBLE_REFERENCE
+fun forceForTests(p: PreviewWrite, l: PlanWrite) = ForceManifest.forTests(p, l)  // expect: OPT_IN_USAGE_ERROR
+fun captureManifest(s: ClusterSessions) = PrepareManifest(CapturingSessions(s))  // expect: INVISIBLE_REFERENCE
+fun captureReading(s: ClusterSessions) = ReadManifest(CapturingSessions(s))  // expect: INVISIBLE_REFERENCE
+fun prepareManifestReference() = ::PrepareManifest  // expect: INVISIBLE_REFERENCE
+fun prepareManifestForTests(s: ClusterSessions) = PrepareManifest.forTests(CapturingSessions(s))  // expect: OPT_IN_USAGE_ERROR
+fun readManifestForTests(s: ClusterSessions) = ReadManifest.forTests(CapturingSessions(s))  // expect: OPT_IN_USAGE_ERROR
+// A copy with another body, object, cluster or conflict (M4-8 review M3): none of them is a data class, so there is no
+// `copy` to call; and their factories and the binding to a cluster are the domain's.
+fun documentCopy(d: ManifestDocument) = d.copy(text = "other")  // expect: UNRESOLVED_REFERENCE
+fun readingCopy(r: ManifestReading) = r.copy(text = "other")  // expect: UNRESOLVED_REFERENCE
+fun manifestCopy(m: PreparedManifest) = m.copy(body = "{}")  // expect: UNRESOLVED_REFERENCE
+fun conflictCopy(c: ManifestConflict) = c.copy(owned = c.owned.drop(1))  // expect: UNRESOLVED_REFERENCE
+fun readyCopy(p: ManifestPreview.Ready) = p.copy(forced = true)  // expect: UNRESOLVED_REFERENCE
+fun manifestFactory(d: ManifestDocument, r: ObjectRef, c: FieldNode.Fields) = PreparedManifest.of(d, "v1", r, null, "{}", c)  // expect: INVISIBLE_REFERENCE
+fun readyFactory(p: ManifestPreview.Ready, m: PreparedManifest, r: ActionRequest) = ManifestPreview.Ready.of(m, r, p.receipt, p.diff, emptyList(), false, p.tier, p.friction, true, p.stored, null, emptyList(), emptyList())  // expect: INVISIBLE_REFERENCE
+fun documentBound(d: ManifestDocument, c: ClusterId) = d.boundTo(c)  // expect: INVISIBLE_REFERENCE
+fun readingBound(r: ManifestReading, c: ClusterId) = r.boundTo(c)  // expect: INVISIBLE_REFERENCE

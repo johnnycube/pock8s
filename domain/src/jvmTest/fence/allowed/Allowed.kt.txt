@@ -11,7 +11,27 @@ import io.github.johnnycube.pock8s.domain.guard.WriteWindow
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.ClusterProfile
 import io.github.johnnycube.pock8s.domain.model.GroupKind
+import io.github.johnnycube.pock8s.domain.model.EditFactory
+import io.github.johnnycube.pock8s.domain.model.FieldManagerConflict
+import io.github.johnnycube.pock8s.domain.model.FieldsLeft
+import io.github.johnnycube.pock8s.domain.model.KubeFailure
+import io.github.johnnycube.pock8s.domain.model.ManifestDocument
+import io.github.johnnycube.pock8s.domain.model.ManifestPreparation
+import io.github.johnnycube.pock8s.domain.model.ManifestReading
+import io.github.johnnycube.pock8s.domain.model.Outcome
+import io.github.johnnycube.pock8s.domain.model.ServerFieldsRemoved
 import io.github.johnnycube.pock8s.domain.port.ClusterRepository
+import io.github.johnnycube.pock8s.domain.port.ClusterSessions
+import io.github.johnnycube.pock8s.domain.port.ManifestPort
+import io.github.johnnycube.pock8s.domain.usecase.manifest.ApplyManifest
+import io.github.johnnycube.pock8s.domain.usecase.manifest.LeaveFieldsToOwners
+import io.github.johnnycube.pock8s.domain.usecase.manifest.ManifestConflict
+import io.github.johnnycube.pock8s.domain.usecase.manifest.ManifestPreview
+import io.github.johnnycube.pock8s.domain.usecase.manifest.PreviewManifest
+import io.github.johnnycube.pock8s.domain.usecase.manifest.RemoveServerFields
+import io.github.johnnycube.pock8s.domain.usecase.write.PlanWrite
+import io.github.johnnycube.pock8s.domain.usecase.write.PreviewWrite
+import io.github.johnnycube.pock8s.domain.usecase.write.WriteGate
 
 fun port(t: WriteTicket, g: ActionGuard) = if (t.issuedBy(g)) t.takeSend()?.takeIf { t.stillAllowed() } else null
 fun channel(t: WriteTicket, g: ActionGuard, tlsServerName: String?) =
@@ -33,3 +53,21 @@ fun destructure(r: ActionRequest) = r.let { (verb, target) -> "$verb $target" }
 fun passOn(c: Confirmation, send: (Confirmation) -> Unit) = send(c)
 fun held(c: Confirmation) = (c as? Confirmation.Sheet)?.held == true
 fun same(a: Confirmation, b: Confirmation) = a == b
+
+// What the manifest screen and the read gateway do (M4-8): read a preview and a conflict, run the public use cases, and
+// implement the port, which hands back what the domain's factory made.
+fun review(p: ManifestPreview.Ready) = "${p.manifest.ref} ${p.diff.entries.size} ${p.tier} ${p.friction} ${p.forced} ${p.takesOver} ${p.control}"
+fun owners(c: ManifestConflict) = c.owned.map { it.manager } to c.manifest.document.lines
+fun manifestUseCases(s: ClusterSessions, p: PreviewWrite, l: PlanWrite, g: WriteGate) =
+    listOf(PreviewManifest(p, l), LeaveFieldsToOwners(s), RemoveServerFields(s), ApplyManifest(g, s))
+class GatewayManifests : ManifestPort {
+    override suspend fun read(text: String, defaultNamespace: String?, factory: EditFactory): Outcome<ManifestReading> =
+        Outcome.Success(factory.manifestReading(text, defaultNamespace, emptyList()))
+    override suspend fun prepare(document: ManifestDocument, factory: EditFactory): ManifestPreparation =
+        ManifestPreparation.Failed(KubeFailure.Unexpected("no"))
+    override suspend fun leave(document: ManifestDocument, fields: List<FieldManagerConflict>): Outcome<FieldsLeft> =
+        Outcome.Success(FieldsLeft(document.text, emptyList(), fields))
+    override suspend fun withoutServerFields(text: String): Outcome<ServerFieldsRemoved> =
+        Outcome.Success(ServerFieldsRemoved(text, emptyList(), emptyList()))
+    override suspend fun definitionApplied(name: String) = Unit
+}

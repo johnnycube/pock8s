@@ -3,6 +3,8 @@ package io.github.johnnycube.pock8s.domain.testing
 import io.github.johnnycube.pock8s.domain.guard.ActionRequest
 import io.github.johnnycube.pock8s.domain.guard.WriteTicket
 import io.github.johnnycube.pock8s.domain.model.ActionLogEntry
+import io.github.johnnycube.pock8s.domain.model.Field
+import io.github.johnnycube.pock8s.domain.model.FieldNode
 import io.github.johnnycube.pock8s.domain.model.WriteResult
 import io.github.johnnycube.pock8s.domain.port.ActionLogStore
 import io.github.johnnycube.pock8s.domain.port.WritePort
@@ -36,7 +38,23 @@ class FakeWritePort : WritePort {
         val request = ticket.claimForTests() ?: return WriteResult.TicketRefused
         if (ticket.dryRun) dryRuns += request else sent += request
         onSend(request)
-        return result(request)
+        return asTheChannelAnswers(result(request))
+    }
+
+    /**
+     * An answer as the real write channel hands it over: its content without `metadata.managedFields`, which the channel
+     * drops when it masks (M4-8 review H1). Who manages the object is [WriteAnswer.managers]; a test sets those.
+     */
+    private fun asTheChannelAnswers(result: WriteResult): WriteResult {
+        val answer = (result as? WriteResult.Accepted)?.answer ?: return result
+        val metadata = answer.content["metadata"] as? FieldNode.Fields ?: return result
+        if (metadata["managedFields"] == null) return result
+        val content = FieldNode.Fields(
+            answer.content.entries.map { field ->
+                if (field.name != "metadata") field else Field(field.name, FieldNode.Fields(metadata.entries.filter { it.name != "managedFields" }))
+            },
+        )
+        return result.copy(answer = answer.copy(content = content))
     }
 }
 

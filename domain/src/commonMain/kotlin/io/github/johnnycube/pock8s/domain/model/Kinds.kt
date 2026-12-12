@@ -57,6 +57,7 @@ class GroupKind(group: String, kind: String) {
         val REPLICA_SET: GroupKind = GroupKind("apps", "ReplicaSet")
         val JOB: GroupKind = GroupKind("batch", "Job")
         val CRON_JOB: GroupKind = GroupKind("batch", "CronJob")
+        val CUSTOM_RESOURCE_DEFINITION: GroupKind = GroupKind("apiextensions.k8s.io", "CustomResourceDefinition")
     }
 }
 

@@ -7,6 +7,7 @@ import io.github.johnnycube.kubekmp.core.StatusCauseReasons
 import io.github.johnnycube.pock8s.domain.edit.MaskFingerprints
 import io.github.johnnycube.pock8s.domain.guard.ActionRequest
 import io.github.johnnycube.pock8s.domain.guard.ActionVerb
+import io.github.johnnycube.pock8s.domain.model.AnswerManager
 import io.github.johnnycube.pock8s.domain.model.ConflictReason
 import io.github.johnnycube.pock8s.domain.model.Field
 import io.github.johnnycube.pock8s.domain.model.FieldManagerConflict
@@ -17,6 +18,8 @@ import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.ResourceType
 import io.github.johnnycube.pock8s.domain.model.SecretMasking
 import io.github.johnnycube.pock8s.domain.model.WriteAnswer
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -132,8 +135,31 @@ internal object EditAnswers {
             resourceVersion = answer.resourceVersion,
             warnings = warnings.map { values.scrub(it.text) },
             warningsTruncated = truncated,
+            managers = managers(answer.raw),
         )
     }
+
+    /**
+     * The managers of [raw]'s `metadata.managedFields`, by name and operation only (M4-8 review H1): taken before the
+     * masking drops them, without a field set or a value, each once, bounded in number and length. The domain tells by
+     * them whether a dry-run apply of a new object met an object someone else made.
+     */
+    fun managers(raw: JsonObject): List<AnswerManager> {
+        val entries = (raw["metadata"] as? JsonObject)?.get("managedFields") as? JsonArray ?: return emptyList()
+        return entries.asSequence()
+            .mapNotNull { it as? JsonObject }
+            .map { entry ->
+                AnswerManager(
+                    text(entry, "manager").orEmpty().take(AnswerManager.MAX_NAME_LENGTH),
+                    text(entry, "operation")?.take(AnswerManager.MAX_NAME_LENGTH),
+                )
+            }
+            .distinct()
+            .take(AnswerManager.MAX_MANAGERS)
+            .toList()
+    }
+
+    private fun text(json: JsonObject, key: String): String? = (json[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
 
     /**
      * [answer] masked as [target]'s, and as a Secret's should the server have answered with one for another target:
@@ -244,11 +270,21 @@ internal object EditAnswers {
  * scrub's cost: it only ever searches a text of at most [MAX_TEXT] characters, and a form longer than the text cannot
  * stand in it and is not looked for.
  *
- * Out of reach: a value only the stored object holds (a policy's `oldObject` of a key the edit removed), and one quoted
- * in another encoding than these.
+ * No search finds a value only the stored object holds (a policy's `oldObject` of a key the edit removed, its `object` on
+ * a label's patch). So a refused write to a Secret that exists shows none of the server's free text ([overStored]); only
+ * a create, and the apply of an object the existence read did not find, keep the scrubbed text. Out of reach stay such a
+ * value in a warning of an accepted write or where someone created the object after that read, and any value quoted in
+ * another encoding than these.
  */
-internal class SecretValues private constructor(private val forms: List<String>) {
-    operator fun plus(other: SecretValues): SecretValues = SecretValues((forms + other.forms).distinct().sortedByDescending { it.length })
+internal class SecretValues private constructor(private val forms: List<String>, private val stored: Boolean = false) {
+    operator fun plus(other: SecretValues): SecretValues =
+        SecretValues((forms + other.forms).distinct().sortedByDescending { it.length }, stored || other.stored)
+
+    /**
+     * These values, carried by a write to a Secret that exists: [scrubbed] then hides the server's messages whole, since
+     * they may quote what only the stored object holds (M4-8 A3 review).
+     */
+    fun overStored(): SecretValues = SecretValues(forms, stored = true)
 
     private val short: List<String> = forms.filter { it.length < SHORT }
     private val long: List<String> = forms.filter { it.length >= SHORT }
@@ -273,24 +309,39 @@ internal class SecretValues private constructor(private val forms: List<String>)
      * without the warnings of the error answer, which the domain does not carry. A cause's reason is one of the server's
      * own words ([KNOWN_REASONS]) or is scrubbed like any other text. The code, the status's reason and its details stay,
      * so every mapping reads the same answer; the exception's own message is the status's and so scrubbed too.
+     *
+     * For a Secret that exists ([overStored]) the messages are hidden ([hidden]) and a reason that is not the server's
+     * own is dropped. A field stays only in the API server's own answers, where it is a path: a webhook sees the stored
+     * object and writes the fields of its refusal itself, so a refusal by admission ([byAdmission]) names none (A3
+     * re-check, L1). The causes of the API server's own field-manager conflict stay whole, since they name owners from
+     * `managedFields` and no value: the conflict view lives on them.
      */
-    fun scrubbed(error: KubeException.Api): KubeException.Api = if (forms.isEmpty()) {
+    fun scrubbed(error: KubeException.Api): KubeException.Api = if (forms.isEmpty() && !stored) {
         error
     } else {
         val status = error.status
+        val fieldsHidden = stored && byAdmission(error)
+        val ownConflict = status.code == CONFLICT && status.message?.startsWith(APPLY_CONFLICT) == true
+        fun message(text: String?, ofConflict: Boolean = false) = if (stored && !ofConflict) text?.let(::hidden) else scrubOrNull(text)
         val details = status.details?.let { details ->
             details.copy(
                 causes = details.causes.map {
                     it.copy(
-                        reason = it.reason?.let { reason -> if (reason in KNOWN_REASONS) reason else scrub(reason) },
-                        message = scrubOrNull(it.message),
-                        field = scrubOrNull(it.field),
+                        reason = it.reason?.let { reason -> if (reason in KNOWN_REASONS) reason else scrub(reason).takeUnless { stored } },
+                        message = message(it.message, ofConflict = ownConflict && it.reason == StatusCauseReasons.FIELD_MANAGER_CONFLICT),
+                        field = if (fieldsHidden) null else scrubOrNull(it.field),
                     )
                 },
             )
         }
-        KubeException.Api(status.copy(message = scrubOrNull(status.message), details = details), error.retryAfterSeconds)
+        KubeException.Api(status.copy(message = message(status.message), details = details), error.retryAfterSeconds)
     }
+
+    /**
+     * Whether [error] is a webhook's or a policy's 409 on a Secret that exists: no conflict, whatever causes it carries.
+     * Told as a stale version it would send the user to rebase on an object nobody changed.
+     */
+    fun isDeniedConflict(error: KubeException.Api): Boolean = stored && error.code == CONFLICT && byAdmission(error)
 
     companion object {
         /** What stands in a cluster's text where a Secret's value stood. */
@@ -298,6 +349,9 @@ internal class SecretValues private constructor(private val forms: List<String>)
 
         /** What stands for a whole text of the cluster that held a short value of the Secret. */
         const val HIDDEN_TEXT = "⟪text hidden: it may quote a secret value⟫"
+
+        /** What stands for the server's free text on a refused write to a Secret that exists ([overStored]). */
+        const val HIDDEN_MESSAGE = "(message hidden: it may quote the Secret's stored values)"
 
         /** The longest text of the cluster that is scrubbed in place; a longer one is hidden whole. */
         const val MAX_TEXT = 4096
@@ -321,6 +375,45 @@ internal class SecretValues private constructor(private val forms: List<String>)
 
         val NONE = SecretValues(emptyList())
 
+        private const val CONFLICT = 409
+
+        /** How the API server's message of a field-manager conflict starts; a webhook's refusal starts with its own prefix. */
+        private const val APPLY_CONFLICT = "Apply failed with "
+
+        /** The words the API server may put before a policy's, `secrets "db" is forbidden: `, as an optional pattern. */
+        private const val FORBIDDEN = "(?:[a-z0-9.]+ \"[^\"]*\" is forbidden: )?"
+
+        private const val DNS_NAME = "[a-z0-9](?:[-a-z0-9.]{0,251}[a-z0-9])?"
+
+        /**
+         * The fixed words a refusal starts with: the policy and its binding or the webhook that denied it, after the
+         * [FORBIDDEN] the API server may put before them, and the schema error by which kube-kmp knows one
+         * (`isApplySchemaError`). A name must be written like a DNS name, so no sentence passes as one; whether it is the
+         * name of a policy or a webhook is not checked.
+         */
+        private val FIXED_PREFIX = Regex(
+            "^$FORBIDDEN" +
+                "(ValidatingAdmissionPolicy '$DNS_NAME' with binding '$DNS_NAME' denied request:" +
+                "|admission webhook \"$DNS_NAME\" denied the request:" +
+                "|failed to create typed patch object)",
+        )
+
+        /** The API server's whole message for a webhook that gave none. */
+        private val NO_EXPLANATION = Regex("admission webhook \"$DNS_NAME\" denied the request without explanation")
+
+        /** [text] as its fixed prefix, when it starts with one, and [HIDDEN_MESSAGE]; [NO_EXPLANATION] has nothing to hide. */
+        private fun hidden(text: String): String = if (NO_EXPLANATION.matches(text)) {
+            text
+        } else {
+            listOfNotNull(FIXED_PREFIX.find(text)?.groupValues?.get(1), HIDDEN_MESSAGE).joinToString(" ")
+        }
+
+        /** The bare words, whatever name follows them: taking more than admission's own for a denial only hides more. */
+        private val ADMISSION = Regex("^$FORBIDDEN(?:admission webhook|ValidatingAdmissionPolicy)")
+
+        /** Whether a webhook or a policy refused the write: the API server starts the message of each with fixed words. */
+        private fun byAdmission(error: KubeException.Api): Boolean = error.status.message?.let { ADMISSION.find(it) } != null
+
         private fun pattern(forms: List<String>): Regex? = forms.takeIf { it.isNotEmpty() }?.joinToString("|") { Regex.escape(it) }?.toRegex()
 
         /** The values of [obj] when it is a Secret, or [kind] says it is one; nothing for any other kind. */
@@ -328,8 +421,47 @@ internal class SecretValues private constructor(private val forms: List<String>)
             val apiVersion = (obj["apiVersion"] as? JsonPrimitive)?.contentOrNull.orEmpty()
             val objKind = (obj["kind"] as? JsonPrimitive)?.contentOrNull.orEmpty()
             if (kind != GroupKind.SECRET && GroupKind.fromApiVersion(apiVersion, objKind) != GroupKind.SECRET) return NONE
-            val forms = strings(obj["data"]).flatMap { listOfNotNull(it, decoded(it)) } +
-                strings(obj["stringData"]).flatMap { listOf(it, Base64.encode(it.encodeToByteArray())) }
+            return of(strings(obj["data"]), strings(obj["stringData"]))
+        }
+
+        /**
+         * The values a patch of a Secret carries: a merge or strategic patch's `data` and `stringData` as an object's; a
+         * JSON patch's every `value` at or under `/data` or `/stringData`, and those of a whole object set at the root.
+         * Nothing for a body that is not JSON of that shape: the server refuses it before any policy reads a value.
+         */
+        fun ofPatch(body: String, json: Boolean): SecretValues {
+            val parsed = try {
+                Json.parseToJsonElement(body)
+            } catch (_: SerializationException) {
+                return NONE
+            }
+            if (!json) return (parsed as? JsonObject)?.let { of(strings(it["data"]), strings(it["stringData"])) } ?: NONE
+            val data = mutableListOf<String>()
+            val stringData = mutableListOf<String>()
+            for (operation in (parsed as? JsonArray).orEmpty()) {
+                val op = operation as? JsonObject ?: continue
+                val path = (op["path"] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: continue
+                val value = op["value"] ?: continue
+                fun under(field: String) = path == "/$field" || path.startsWith("/$field/")
+                // A whole map, or one of its values.
+                fun valuesOf(element: JsonElement): List<String> =
+                    if (element is JsonObject) strings(element) else listOfNotNull((element as? JsonPrimitive)?.takeIf { it.isString }?.content)
+                when {
+                    under("data") -> data += valuesOf(value)
+                    under("stringData") -> stringData += valuesOf(value)
+                    path.isEmpty() && value is JsonObject -> {
+                        data += strings(value["data"])
+                        stringData += strings(value["stringData"])
+                    }
+                }
+            }
+            return of(data, stringData)
+        }
+
+        /** Each `data` value as sent (base64) and decoded, each `stringData` value as sent and base64-encoded. */
+        private fun of(data: List<String>, stringData: List<String>): SecretValues {
+            val forms = data.flatMap { listOfNotNull(it, decoded(it)) } +
+                stringData.flatMap { listOf(it, Base64.encode(it.encodeToByteArray())) }
             return SecretValues(forms.filter { it.isNotEmpty() }.distinct().sortedByDescending { it.length })
         }
 

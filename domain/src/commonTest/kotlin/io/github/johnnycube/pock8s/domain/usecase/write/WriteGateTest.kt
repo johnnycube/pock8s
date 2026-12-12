@@ -109,11 +109,11 @@ class WriteGateTest {
         val preview = authority.previewWrite(clusters, sessions, log, clock, SequentialIds())
 
         /**
-         * [confirmation], with the receipt of an accepted dry run of [request] for an edit or an apply, which the guard
-         * confirms on nothing else.
+         * [confirmation], with the receipt of an accepted dry run of [request] for an edit, an apply or a create, which the
+         * guard confirms on nothing else.
          */
         suspend fun withReceipt(cluster: ClusterId, request: ActionRequest, confirmation: Confirmation): Confirmation =
-            if (request.verb == ActionVerb.UPDATE || request.verb == ActionVerb.APPLY) {
+            if (request.verb == ActionVerb.UPDATE || request.verb == ActionVerb.APPLY || request.verb == ActionVerb.CREATE) {
                 Confirmation.DiffAccepted(checkNotNull(preview.dryRun(cluster, request).receipt), held = true)
             } else {
                 confirmation

@@ -58,52 +58,59 @@ internal class KubeEditPort(
     override suspend fun open(ref: ObjectRef, factory: EditFactory): Outcome<EditBase> = resolve(ref.kind).flatMap { type ->
         // A kind the server does not update has no editor, whatever the user may do.
         if (UPDATE !in type.verbs) return@flatMap Outcome.Failure(NOT_UPDATABLE)
-        read(type, ref).flatMap { obj ->
-            if (obj.truncated) return@flatMap Outcome.Success(truncated(type, ref, obj, factory))
-            val uid = obj.uid ?: return@flatMap Outcome.Failure(NO_VERSION)
-            val version = obj.resourceVersion ?: return@flatMap Outcome.Failure(NO_VERSION)
-            val raw = withoutManagedFields(obj.raw)
-            outcomeOf(null, auth) {
-                val (content, json) = withContext(work) {
-                    val content = EditTexts.masked(ref.kind, raw, masking.fingerprints)
-                    val nonce = EditTexts.hex(masking.random.next(EditTexts.NONCE_BYTES))
-                    val numbers = EditTexts.maskedValues(content).withIndex().associate { (index, entry) -> entry.first to index }
-                    content to checkNotNull(EditTexts.json(content) { path, _ -> numbers[path]?.let { EditTexts.token(nonce, it) } })
-                }
-                // Text of the cluster that holds the token's marker outside a masked value would be refused on every
-                // save, an unedited one included (TOKEN_MISPLACED): say so now.
-                if (withContext(work) { EditTexts.holdsForeignMarker(json, EditTexts.maskedValues(content).map { it.first }.toSet()) }) {
-                    return@outcomeOf Outcome.Failure(FOREIGN_MARKER)
-                }
-                val text = withContext(work) { KubeYaml.encode(json) }
-                // An object whose text the editor cannot read back (a key past the reader's limits) can never be saved.
-                if (!withContext(work) { EditTexts.readsBack(text, json) }) return@outcomeOf Outcome.Failure(UNREADABLE)
-                // The schema reads the text as the editor shows it, tokens and all: it never sees a masked value.
-                val schemaKeys = advice(ref.kind, json as JsonObject)?.listKeys.orEmpty()
-                withContext(work) {
-                    val entries = ManagedFields.of(obj)
-                    val keys = EditOwnership.listKeys(obj, entries, schemaKeys)
-                    Outcome.Success(factory.base(
-                        ref = Objects.ref(ref.kind, obj),
-                        apiVersion = obj.apiVersion.orEmpty(),
-                        uid = uid,
-                        resourceVersion = version,
-                        text = text,
-                        content = content,
-                        ownership = EditOwnership.ownership(obj, entries, keys),
-                        listKeys = keys,
-                        statusSubresource = STATUS in type.subresources,
-                    ))
-                }
-            }.flatMap { it }
-        }
+        read(type, ref).flatMap { obj -> base(type, ref, obj, factory) }
+    }
+
+    /**
+     * [obj], read as [type], as the base the editor and the diff start from: masked with fingerprints, tokens in its text,
+     * its owners and list keys. A manifest's apply (M4-8) diffs against the same base, from the one read whose
+     * `resourceVersion` its body carries.
+     */
+    internal suspend fun base(type: ResourceType, ref: ObjectRef, obj: KubeObject, factory: EditFactory): Outcome<EditBase> {
+        if (obj.truncated) return Outcome.Success(truncated(type, ref, obj, factory))
+        val uid = obj.uid ?: return Outcome.Failure(NO_VERSION)
+        val version = obj.resourceVersion ?: return Outcome.Failure(NO_VERSION)
+        val raw = withoutManagedFields(obj.raw)
+        return outcomeOf(null, auth) {
+            val (content, json) = withContext(work) {
+                val content = EditTexts.masked(ref.kind, raw, masking.fingerprints)
+                val nonce = EditTexts.hex(masking.random.next(EditTexts.NONCE_BYTES))
+                val numbers = EditTexts.maskedValues(content).withIndex().associate { (index, entry) -> entry.first to index }
+                content to checkNotNull(EditTexts.json(content) { path, _ -> numbers[path]?.let { EditTexts.token(nonce, it) } })
+            }
+            // Text of the cluster that holds the token's marker outside a masked value would be refused on every
+            // save, an unedited one included (TOKEN_MISPLACED): say so now.
+            if (withContext(work) { EditTexts.holdsForeignMarker(json, EditTexts.maskedValues(content).map { it.first }.toSet()) }) {
+                return@outcomeOf Outcome.Failure(FOREIGN_MARKER)
+            }
+            val text = withContext(work) { KubeYaml.encode(json) }
+            // An object whose text the editor cannot read back (a key past the reader's limits) can never be saved.
+            if (!withContext(work) { EditTexts.readsBack(text, json) }) return@outcomeOf Outcome.Failure(UNREADABLE)
+            // The schema reads the text as the editor shows it, tokens and all: it never sees a masked value.
+            val schemaKeys = advice(ref.kind, json as JsonObject)?.listKeys.orEmpty()
+            withContext(work) {
+                val entries = ManagedFields.of(obj)
+                val keys = EditOwnership.listKeys(obj, entries, schemaKeys)
+                Outcome.Success(factory.base(
+                    ref = Objects.ref(ref.kind, obj),
+                    apiVersion = obj.apiVersion.orEmpty(),
+                    uid = uid,
+                    resourceVersion = version,
+                    text = text,
+                    content = content,
+                    ownership = EditOwnership.ownership(obj, entries, keys),
+                    listKeys = keys,
+                    statusSubresource = STATUS in type.subresources,
+                ))
+            }
+        }.flatMap { it }
     }
 
     /**
      * The schema's reading of [obj], or none when the reader fails: its list keys and hints are advice, and the strict
      * dry run decides. A cancellation is not a failure of the reader and goes on.
      */
-    private suspend fun advice(kind: GroupKind, obj: JsonObject): SchemaReading? = try {
+    internal suspend fun advice(kind: GroupKind, obj: JsonObject): SchemaReading? = try {
         schema.read(kind, obj)
     } catch (cancelled: CancellationException) {
         throw cancelled
@@ -207,7 +214,7 @@ internal class KubeEditPort(
         outcomeOf(null, auth) { KubeYaml.encode(json) }
     }
 
-    private suspend fun read(type: ResourceType, ref: ObjectRef): Outcome<KubeObject> {
+    internal suspend fun read(type: ResourceType, ref: ObjectRef): Outcome<KubeObject> {
         val subject = RequestSubject("get", type.group, type.plural, ref.namespace, ref.name, ref = ref)
         return outcomeOf(subject, auth) {
             holder.get().get(KubeResourcePort.resourceRef(type).obj(ref.name, ref.namespace.takeIf { type.namespaced }))

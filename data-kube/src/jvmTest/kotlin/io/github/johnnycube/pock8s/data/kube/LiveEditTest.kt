@@ -671,10 +671,11 @@ class LiveEditTest {
      * Server-side apply with the field manager `pock8s`, the path of M4-8, sent through the channel. An apply of a field
      * kubectl created, and of one a second manager applied, is a field-manager conflict that names each owner and how it
      * wrote; the guard asks the typed name for the same apply with `force` (T3) and the diff for one without; the forced
-     * apply takes the fields, which `pock8s` (Apply) then owns. An apply carrying an old `resourceVersion` is stale; one
-     * without a version whose 409 names no field (made by the proxy: the API server gives none on demand, and a wrong uid
-     * is a 422) offers nothing to force. The apply path cannot be confirmed without a dry run's receipt, which only the
-     * edit's preview gives today.
+     * apply takes the fields, which `pock8s` (Apply) then owns. Each apply of the existing object carries its current
+     * `resourceVersion`, as a manifest's does: one without a version of an object that exists sends nothing (M4-8 design
+     * 7.3). An apply carrying an old `resourceVersion` is stale; one of a new object, without a version, whose 409 names
+     * no field (made by the proxy: the API server gives none on demand, and a wrong uid is a 422) offers nothing to force.
+     * The apply path cannot be confirmed without a dry run's receipt, which only the edit's preview gives today.
      */
     @Test
     fun anApplyListsTheOwnersOfItsConflictsAndForceTakesThemAtT3() = live {
@@ -682,12 +683,16 @@ class LiveEditTest {
         val lab = rig.register("itapply")
         rig.configMap("owned", mapOf("created" to "kubectl"))
         adminWrites.serverSideApply(rig.namespace, configMapJson(rig.namespace, "owned", mapOf("other" to "theirs")), "pock8s-it-other")
-        fun apply(data: String, force: Boolean = false, version: String? = null) = EditRequests.request(
-            ActionVerb.APPLY, GroupKind.CONFIG_MAP, rig.namespace, "owned", force = force,
-            body = """{"apiVersion":"v1","kind":"ConfigMap","metadata":{"name":"owned","namespace":"${rig.namespace}"""" +
+        fun apply(data: String, force: Boolean = false, version: String? = null, name: String = "owned") = EditRequests.request(
+            ActionVerb.APPLY, GroupKind.CONFIG_MAP, rig.namespace, name, force = force,
+            body = """{"apiVersion":"v1","kind":"ConfigMap","metadata":{"name":"$name","namespace":"${rig.namespace}"""" +
                 (version?.let { ""","resourceVersion":"$it"""" } ?: "") + """},"data":$data}""",
         )
-        val taking = apply("""{"created":"pock8s","other":"pock8s"}""")
+        val writesBefore = rig.proxy.writes().size
+        val unversioned = rig.sent(lab, apply("""{"created":"pock8s"}"""), dryRun = true)
+        assertEquals(WriteResult.Failed(KubeFailure.Changed(ObjectRef(GroupKind.CONFIG_MAP, rig.namespace, "owned"))), unversioned)
+        assertEquals(writesBefore, rig.proxy.writes().size, "an unversioned apply of an object that exists sends nothing")
+        val taking = apply("""{"created":"pock8s","other":"pock8s"}""", version = rig.version("owned"))
         for (dryRun in listOf(true, false)) {
             val failed = assertIs<WriteResult.Failed>(rig.sent(lab, taking, dryRun))
             val owners = assertIs<ConflictReason.FieldManagers>(assertIs<KubeFailure.Conflict>(failed.failure).reason).fields
@@ -707,7 +712,7 @@ class LiveEditTest {
         val plain = assertIs<GuardDecision.Proceed>(rig.authority.guard.decide(apply("{}"), lab.id))
         assertEquals(Friction.DiffConfirm(holdToConfirm = false), plain.friction)
         // No confirmation of an apply without the receipt of its dry run.
-        val forced = apply("""{"created":"pock8s","other":"pock8s"}""", force = true)
+        val forced = apply("""{"created":"pock8s","other":"pock8s"}""", force = true, version = rig.version("owned"))
         assertIs<WriteProgress.Rejected>(gateOf(rig).invoke(lab.id, forced, Confirmation.Typed("owned")).last())
         assertEquals(mapOf("created" to "kubectl", "other" to "theirs"), rig.data("owned"))
 
@@ -729,10 +734,13 @@ class LiveEditTest {
         val stale = rig.sent(lab, apply("""{"created":"again"}""", version = "1"), dryRun = true)
         assertEquals(WriteResult.Failed(KubeFailure.Conflict(ConflictReason.Stale)), stale)
         rig.proxy.answerNextWrite(409, CONFLICT_WITHOUT_CAUSES)
-        val unlisted = rig.sent(lab, apply("""{"created":"pock8s","other":"pock8s"}"""), dryRun = true)
+        val unlisted = rig.sent(lab, apply("""{"created":"pock8s"}""", name = "fresh"), dryRun = true)
         assertEquals(WriteResult.Failed(KubeFailure.Conflict(ConflictReason.Unlisted)), unlisted)
-        // The control: the same apply, forwarded, is accepted (pock8s owns both fields now).
-        assertIs<WriteResult.Accepted>(rig.sent(lab, apply("""{"created":"pock8s","other":"pock8s"}"""), dryRun = true))
+        // The controls: the same apply of the new object, forwarded, is accepted, and the versioned one of the existing
+        // object too (pock8s owns both fields now).
+        assertIs<WriteResult.Accepted>(rig.sent(lab, apply("""{"created":"pock8s"}""", name = "fresh"), dryRun = true))
+        val again = apply("""{"created":"pock8s","other":"pock8s"}""", version = rig.version("owned"))
+        assertIs<WriteResult.Accepted>(rig.sent(lab, again, dryRun = true))
     }
 
     /**

@@ -15,10 +15,12 @@ data class ObjectChange(val path: ObjectPath, val before: FieldNode?, val after:
 /**
  * What an edit or the server does to an object besides the user's intent, and is no change worth showing: fields the
  * server keeps for itself (`managedFields`, `resourceVersion`, `generation`), and `status` where the kind has a status
- * subresource, which a write of the object ignores.
+ * subresource, which a write of the object ignores. For a [newObject] also the uid and the creation time, which the dry
+ * run of a create makes up and the real create makes up again (M4-8 design 4.4).
  */
-data class Noise(val statusSubresource: Boolean) {
-    fun covers(path: ObjectPath): Boolean = NOISE.any { it.contains(path) } || (statusSubresource && STATUS.contains(path))
+data class Noise(val statusSubresource: Boolean, val newObject: Boolean = false) {
+    fun covers(path: ObjectPath): Boolean =
+        NOISE.any { it.contains(path) } || (statusSubresource && STATUS.contains(path)) || (newObject && MADE_UP.any { it.contains(path) })
 
     private companion object {
         val NOISE = listOf(
@@ -27,6 +29,7 @@ data class Noise(val statusSubresource: Boolean) {
             ObjectPath.of("metadata", "generation"),
         )
         val STATUS = ObjectPath.of("status")
+        val MADE_UP = listOf(ObjectPath.of("metadata", "uid"), ObjectPath.of("metadata", "creationTimestamp"))
     }
 }
 
@@ -40,6 +43,19 @@ enum class ChangeOrigin {
 
     /** The user changed it, and the server stores something else: it set another value, or ignored the edit. */
     YOURS_CHANGED_BY_SERVER,
+
+    /**
+     * A server-side apply removes it (M4-8): the object holds it, `pock8s` applied it before (its owners say so), the
+     * manifest does not set it, and the stored object no longer has it. That is what server-side apply does to such a
+     * field.
+     */
+    NO_LONGER_APPLIED,
+
+    /**
+     * The stored object no longer has it, the manifest does not set it, and nothing says `pock8s` applied it: the server
+     * removed it (a mutating webhook, a defaulting change), not the manifest (M4-8 review L2).
+     */
+    REMOVED_BY_SERVER,
 }
 
 /**
@@ -99,6 +115,73 @@ data class ObjectDiff(
         }
 
         /**
+         * The diff of a server-side apply (M4-8 design 4.4): [live] the object as it is, or null for a new one;
+         * [configuration] the manifest as rendered, which names only the fields it applies; [result] as the dry run
+         * answered. A value the configuration does not name belongs to the server or another manager: it is
+         * [ChangeOrigin.SERVER] when the server changed it, and [ChangeOrigin.NO_LONGER_APPLIED] when it went, and every
+         * other field the configuration does not name stays as it is and is not listed. A value added where there was
+         * none, a new object's above all, is listed leaf by leaf, so each says who set it.
+         */
+        fun ofApply(
+            live: FieldNode.Fields?,
+            configuration: FieldNode.Fields,
+            result: FieldNode.Fields,
+            kind: GroupKind,
+            keys: ListKeys = ListKeys.NONE,
+            ownership: FieldOwnership = FieldOwnership.NONE,
+            statusSubresource: Boolean = false,
+        ): ObjectDiff {
+            val base = live ?: FieldNode.Fields.Empty
+            val noise = Noise(statusSubresource, newObject = live == null)
+            val byServer = changes(base, result, keys, noise).flatMap { leaves(it, keys, noise) }
+            val entries = byServer.map { change ->
+                val mine = Trees.at(configuration, change.path)
+                val origin = when {
+                    mine == null && change.after != null -> ChangeOrigin.SERVER
+                    mine == null -> if (appliedByPock8s(ownership, change.path)) ChangeOrigin.NO_LONGER_APPLIED else ChangeOrigin.REMOVED_BY_SERVER
+                    Trees.same(mine, change.after) -> ChangeOrigin.YOURS
+                    else -> ChangeOrigin.YOURS_CHANGED_BY_SERVER
+                }
+                DiffEntry(change.path, change.before, change.after, origin, ownership.ownersOf(change.path))
+            }
+            // A value the manifest sets and the result does not hold: the server will ignore or undo it.
+            val ignored = leaves(ObjectChange(ObjectPath.ROOT, null, configuration), keys, noise)
+                .filter { mine -> !mine.path.isRoot && !Trees.same(mine.after, Trees.at(result, mine.path)) && byServer.none { it.path.overlaps(mine.path) } }
+                .map { mine ->
+                    DiffEntry(
+                        mine.path, Trees.at(base, mine.path), Trees.at(result, mine.path), ChangeOrigin.YOURS_CHANGED_BY_SERVER,
+                        ownership.ownersOf(mine.path),
+                    )
+                }
+            val rollout = live != null && kind in ROLLOUT_KINDS && generation(result) > generation(base)
+            return ObjectDiff(entries + ignored, rollout)
+        }
+
+        /** Whether `pock8s` applied the value at [path] before: one of its owners is the app's apply. */
+        private fun appliedByPock8s(ownership: FieldOwnership, path: ObjectPath): Boolean =
+            ownership.ownersOf(path).any { it.manager == APP_MANAGER && it.operation == "Apply" && it.subresource == null }
+
+        /**
+         * [change] as one change per value where it adds a whole object or list: the fields of an object, the items of a
+         * list by its keys or else by position. An empty object or list stays one value; [noise] is left out.
+         */
+        private fun leaves(change: ObjectChange, keys: ListKeys, noise: Noise): List<ObjectChange> {
+            val added = change.after
+            if (change.before != null || added == null) return listOf(change)
+            val steps: List<Step> = when (added) {
+                is FieldNode.Fields -> added.entries.map { Step.Key(it.name) }
+                is FieldNode.Items -> keys.at(change.path.field)?.let { Trees.keyedSteps(added, it) } ?: added.values.indices.map { Step.Index(it) }
+                else -> return listOf(change)
+            }
+            if (steps.isEmpty()) return listOf(change)
+            return steps.flatMap { step ->
+                val path = change.path + step
+                val value = Trees.child(added, step)
+                if (value == null || noise.covers(path)) emptyList() else leaves(ObjectChange(path, null, value), keys, noise)
+            }
+        }
+
+        /**
          * Every value that differs from [base] in [other], at the highest path where it differs: a value only one side
          * has is one change, not one per field inside it. Leaves out [noise].
          */
@@ -152,5 +235,8 @@ data class ObjectDiff(
             (content.at("metadata", "generation") as? FieldNode.Numeric)?.literal?.toLongOrNull() ?: 0
 
         private val ROLLOUT_KINDS = setOf(GroupKind.DEPLOYMENT, GroupKind.STATEFUL_SET, GroupKind.DAEMON_SET)
+
+        /** The field manager of the app's writes. */
+        private const val APP_MANAGER = "pock8s"
     }
 }

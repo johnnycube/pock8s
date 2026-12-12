@@ -40,6 +40,8 @@ import io.github.johnnycube.pock8s.feature.detail.generated.edit_line_removed
 import io.github.johnnycube.pock8s.feature.detail.generated.edit_line_same
 import io.github.johnnycube.pock8s.feature.detail.generated.edit_more_lines
 import io.github.johnnycube.pock8s.feature.detail.generated.edit_origin_changed
+import io.github.johnnycube.pock8s.feature.detail.generated.edit_origin_no_longer_applied
+import io.github.johnnycube.pock8s.feature.detail.generated.edit_origin_removed_by_server
 import io.github.johnnycube.pock8s.feature.detail.generated.edit_origin_server
 import io.github.johnnycube.pock8s.feature.detail.generated.edit_origin_yours
 import io.github.johnnycube.pock8s.feature.detail.generated.edit_owned_by
@@ -150,6 +152,8 @@ private fun ChangeRow(entry: DiffEntry) {
                 ChangeOrigin.YOURS -> stringResource(Res.string.edit_origin_yours)
                 ChangeOrigin.SERVER -> stringResource(Res.string.edit_origin_server)
                 ChangeOrigin.YOURS_CHANGED_BY_SERVER -> stringResource(Res.string.edit_origin_changed)
+                ChangeOrigin.NO_LONGER_APPLIED -> stringResource(Res.string.edit_origin_no_longer_applied)
+                ChangeOrigin.REMOVED_BY_SERVER -> stringResource(Res.string.edit_origin_removed_by_server)
             },
             style = MaterialTheme.typography.labelSmall,
             color = colors.textMuted,

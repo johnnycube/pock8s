@@ -2,12 +2,15 @@ package io.github.johnnycube.pock8s.data.kube.writes
 
 import io.github.johnnycube.kubekmp.core.FieldManagerConflict as LibraryConflict
 import io.github.johnnycube.kubekmp.core.GroupVersionResource
+import io.github.johnnycube.kubekmp.core.KubeClientClosedException
 import io.github.johnnycube.kubekmp.core.KubeException
 import io.github.johnnycube.kubekmp.core.KubeFenceRefusedException
 import io.github.johnnycube.kubekmp.core.KubeObject
 import io.github.johnnycube.kubekmp.core.KubeStatus
 import io.github.johnnycube.kubekmp.core.StatusCause
 import io.github.johnnycube.kubekmp.core.StatusDetails
+import io.github.johnnycube.kubekmp.core.TimeoutPhase
+import io.github.johnnycube.kubekmp.core.TransportFailure
 import io.github.johnnycube.kubekmp.crypto.PlatformCrypto
 import io.github.johnnycube.kubekmp.testing.FakeKubeClient
 import io.github.johnnycube.kubekmp.testing.FakeWriteErrors
@@ -19,10 +22,13 @@ import io.github.johnnycube.kubekmp.writes.WriteKind
 import io.github.johnnycube.pock8s.domain.guard.ActionRequest
 import io.github.johnnycube.pock8s.domain.guard.ActionVerb
 import io.github.johnnycube.pock8s.domain.guard.Confirmation
+import io.github.johnnycube.pock8s.domain.guard.MetadataField
 import io.github.johnnycube.pock8s.domain.guard.OpenWriteWindow
 import io.github.johnnycube.pock8s.domain.guard.PatchType
 import io.github.johnnycube.pock8s.domain.guard.ReauthPurpose
+import io.github.johnnycube.pock8s.domain.guard.StandardChange
 import io.github.johnnycube.pock8s.domain.guard.WriteTicket
+import io.github.johnnycube.pock8s.domain.model.AnswerManager
 import io.github.johnnycube.pock8s.domain.model.ClusterConfig
 import io.github.johnnycube.pock8s.domain.model.ConflictReason
 import io.github.johnnycube.pock8s.domain.model.DiscoveryState
@@ -38,6 +44,7 @@ import io.github.johnnycube.pock8s.domain.model.GroupVersionKind
 import io.github.johnnycube.pock8s.domain.model.InvalidCause
 import io.github.johnnycube.pock8s.domain.model.KindCatalog
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
+import io.github.johnnycube.pock8s.domain.model.KubeFailureException
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.PortForwardOpening
 import io.github.johnnycube.pock8s.domain.model.PortForwardRequests
@@ -58,6 +65,7 @@ import io.github.johnnycube.pock8s.domain.testing.FakeDiscoveryPort
 import io.github.johnnycube.pock8s.domain.testing.FakeReauthProofVerifier
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.SequentialIds
+import io.github.johnnycube.pock8s.domain.testing.StandardFixtures
 import io.github.johnnycube.pock8s.domain.testing.TestTime
 import io.github.johnnycube.pock8s.domain.testing.TestWriteAuthority
 import io.github.johnnycube.pock8s.domain.usecase.write.WriteProgress
@@ -111,8 +119,15 @@ class KubeWriteChannelsTest {
         val fake: FakeKubeClient get() = client.fake
         val fingerprints = testFingerprints()
 
-        /** The ports of [cluster]'s session, whose client reports [server] for every write. */
-        fun channel(cluster: ClusterConfig, server: String = cluster.endpoint.server.url) = FakeConnection(client).let {
+        /**
+         * The ports of [cluster]'s session, whose client reports [server] for every write, and whose connection maps a
+         * failure with [words].
+         */
+        fun channel(
+            cluster: ClusterConfig,
+            server: String = cluster.endpoint.server.url,
+            words: (Throwable) -> KubeFailure? = { null },
+        ) = FakeConnection(client, words).let {
             fake.server = server
             it to channels.forCluster(cluster.id, it, ready(), fingerprints)
         }
@@ -617,8 +632,18 @@ class KubeWriteChannelsTest {
     private fun update(body: String, kind: GroupKind = GroupKind.CONFIG_MAP, name: String = "settings") =
         ActionRequest(ActionVerb.UPDATE, kind, "team-a", listOf(name), body = body)
 
-    private fun apply(body: String, force: Boolean = false) =
-        EditRequests.request(ActionVerb.APPLY, GroupKind.CONFIG_MAP, "team-a", "settings", body, force = force)
+    private fun apply(body: String, force: Boolean = false, name: String = "settings") =
+        EditRequests.request(ActionVerb.APPLY, GroupKind.CONFIG_MAP, "team-a", name, body, force = force)
+
+    /**
+     * The canonical body of the ConfigMap `team-a/fresh`, which no test seeds: a manifest's new object, without a uid and,
+     * unless [resourceVersion] names one, without a version.
+     */
+    private fun fresh(resourceVersion: String? = null, data: String = """{"mode":"on"}""") =
+        settings(resourceVersion, data, """"name":"fresh","namespace":"team-a"""")
+
+    /** The apply of [fresh]'s body. */
+    private fun applyFresh(body: String = fresh(), force: Boolean = false) = apply(body, force, "fresh")
 
     private suspend fun KubeWriteChannel.sent(rig: Rig, request: ActionRequest, dryRun: Boolean = false): WriteResult =
         writes.send(rig.authority.ticket(lab.id, request, dryRun))
@@ -706,18 +731,28 @@ class KubeWriteChannelsTest {
             "subresource" to { it.altered(subresource = "status") },
         )
         val edited = settings(data = """{"mode":"off"}""")
+        // A manifest's new object goes the same way after its existence read (M4-8 design 7.6).
+        val created = applyFresh(fresh(data = """{"mode":"off"}"""))
         for ((field, alter) in alterations) {
             rig.client.alter = alter
             assertEquals(WriteResult.TicketRefused, channel.sent(rig, update(edited)), "update: $field")
             assertEquals(WriteResult.TicketRefused, channel.sent(rig, apply(edited)), "apply: $field")
+            assertEquals(WriteResult.TicketRefused, channel.sent(rig, created), "new object: $field")
         }
         rig.client.alter = { it.altered(query = it.query.filterNot { (key, _) -> key == "force" }) }
         assertEquals(WriteResult.TicketRefused, channel.sent(rig, apply(edited, force = true)), "force dropped")
+        assertEquals(WriteResult.TicketRefused, channel.sent(rig, applyFresh(created.body!!, force = true)), "new object: force dropped")
         rig.client.alter = { it.altered(query = it.query.filterNot { (key, _) -> key == "dryRun" }) }
         assertEquals(WriteResult.TicketRefused, channel.sent(rig, update(edited), dryRun = true), "dry run dropped")
         assertEquals(WriteResult.TicketRefused, channel.sent(rig, apply(edited), dryRun = true), "dry run dropped")
+        assertEquals(WriteResult.TicketRefused, channel.sent(rig, created, dryRun = true), "new object: dry run dropped")
+        rig.client.alter = { it.altered(namespace = null) }
+        assertEquals(WriteResult.TicketRefused, channel.sent(rig, created), "new object: namespace dropped")
+        rig.client.alter = { it.altered(name = "other") }
+        assertEquals(WriteResult.TicketRefused, channel.sent(rig, created), "new object: name changed")
         assertTrue(rig.writes.isEmpty(), "${rig.fake.calls}")
         assertEquals("on", rig.storedMode())
+        assertTrue(rig.fake.objects(configMaps).none { it.name == "fresh" })
         // The control: the same requests unaltered are sent.
         rig.client.alter = { it }
         assertIs<WriteResult.Accepted>(channel.sent(rig, update(edited)))
@@ -835,9 +870,8 @@ class KubeWriteChannelsTest {
         }
         assertTrue(rig.client.asked.isEmpty(), "nothing built")
         assertEquals("on", rig.storedMode())
-        // The controls: an apply needs neither uid nor version (a manifest, M4-8), and the edit itself is sent.
-        val manifest = settings(null, metadata = """"name":"settings","namespace":"team-a"""")
-        assertIs<WriteResult.Accepted>(channel.sent(rig, apply(manifest), dryRun = true))
+        // The controls: an apply needs neither uid nor version (a manifest's new object, M4-8), and the edit itself is sent.
+        assertIs<WriteResult.Accepted>(channel.sent(rig, applyFresh(), dryRun = true))
         assertIs<WriteResult.Accepted>(channel.sent(rig, update(body)))
         assertEquals("off", rig.storedMode())
     }
@@ -882,7 +916,7 @@ class KubeWriteChannelsTest {
             Verb.PATCH,
             FakeWriteErrors.fieldManagerConflict(listOf(LibraryConflict(".data.umask", "kubectl-edit", apiVersion = "v1"))),
         )
-        val update = assertIs<WriteResult.Failed>(channel.sent(rig, apply(settings(null))))
+        val update = assertIs<WriteResult.Failed>(channel.sent(rig, applyFresh()))
         assertEquals(
             KubeFailure.Conflict(
                 ConflictReason.FieldManagers(listOf(FieldManagerConflict(".data.umask", "kubectl-edit", "Update", apiVersion = "v1"))),
@@ -931,35 +965,35 @@ class KubeWriteChannelsTest {
         assertEquals(stale, channel.sent(rig, update(settings(current))))
 
         rig.fake.failNext(Verb.PATCH, owners)
-        val named = assertIs<KubeFailure.Conflict>(assertIs<WriteResult.Failed>(channel.sent(rig, apply(settings(null)))).failure)
+        val named = assertIs<KubeFailure.Conflict>(assertIs<WriteResult.Failed>(channel.sent(rig, applyFresh())).failure)
         assertEquals(ConflictReason.FieldManagers(listOf(FieldManagerConflict(".data.mode", "argocd-controller", "Apply"))), named.reason)
         rig.fake.failNext(Verb.PATCH, bare)
         assertEquals(stale, channel.sent(rig, apply(settings(current))), "a versioned apply's bare 409 is stale")
         rig.fake.failNext(Verb.PATCH, bare)
         assertEquals(
             WriteResult.Failed(KubeFailure.Conflict(ConflictReason.Unlisted)),
-            channel.sent(rig, apply(settings(null))),
+            channel.sent(rig, applyFresh()),
             "an unversioned apply's bare 409 names no owner and is not stale",
         )
         val unnamed = StatusDetails(causes = listOf(StatusCause("FieldManagerConflict", "an owner the server did not name", null)))
         rig.fake.failNext(Verb.PATCH, KubeException.Api(KubeStatus(code = 409, status = "Failure", reason = "Conflict", details = unnamed)))
-        val unknown = assertIs<KubeFailure.Conflict>(assertIs<WriteResult.Failed>(channel.sent(rig, apply(settings(null)))).failure)
+        val unknown = assertIs<KubeFailure.Conflict>(assertIs<WriteResult.Failed>(channel.sent(rig, applyFresh())).failure)
         assertEquals(ConflictReason.Unlisted, unknown.reason, "owners that name no field leave nothing to take over")
         rig.fake.failNext(Verb.PATCH, KubeException.Api(KubeStatus(code = 409, status = "Failure", reason = "Conflict", details = unnamed)))
         assertEquals(stale, channel.sent(rig, apply(settings(current))), "the same of a versioned apply is stale")
         val someNamed = listOf(LibraryConflict(null, "kubectl-edit"), LibraryConflict(".data.mode", "argocd-controller"))
         rig.fake.failNext(Verb.PATCH, FakeWriteErrors.fieldManagerConflict(someNamed))
-        val listed = assertIs<KubeFailure.Conflict>(assertIs<WriteResult.Failed>(channel.sent(rig, apply(settings(null)))).failure)
+        val listed = assertIs<KubeFailure.Conflict>(assertIs<WriteResult.Failed>(channel.sent(rig, applyFresh())).failure)
         assertEquals(2, assertIs<ConflictReason.FieldManagers>(listed.reason).fields.size, "one named field lists them all")
         // An empty `resourceVersion` is no version: the server reads the apply as unversioned (A3 re-check).
         rig.fake.failNext(Verb.PATCH, bare)
         assertEquals(
             WriteResult.Failed(KubeFailure.Conflict(ConflictReason.Unlisted)),
-            channel.sent(rig, apply(settings(""))),
+            channel.sent(rig, applyFresh(fresh(""))),
             "an empty version is none",
         )
 
-        for ((verb, request) in listOf(Verb.UPDATE to update(settings(current)), Verb.PATCH to apply(settings(null)))) {
+        for ((verb, request) in listOf(Verb.UPDATE to update(settings(current)), Verb.PATCH to applyFresh())) {
             rig.fake.failNext(verb, exists)
             assertFalse(assertIs<WriteResult.Failed>(channel.sent(rig, request)).failure is KubeFailure.Conflict, "$verb")
         }
@@ -969,11 +1003,12 @@ class KubeWriteChannelsTest {
         rig.fake.failNext(Verb.PATCH, unfit)
         assertEquals(
             WriteResult.Failed(KubeFailure.Invalid(listOf(InvalidCause(null, null, schema)))),
-            channel.sent(rig, apply(settings(null))),
+            channel.sent(rig, applyFresh()),
         )
         rig.fake.failNext(Verb.UPDATE, unfit)
         assertEquals(WriteResult.Unknown(UnknownReason.SERVER_ERROR), channel.sent(rig, update(settings(current))))
         assertEquals("on", rig.storedMode())
+        assertTrue(rig.fake.objects(configMaps).none { it.name == "fresh" }, "every refused apply of a new object created nothing")
     }
 
     /**
@@ -1115,6 +1150,51 @@ class KubeWriteChannelsTest {
         }
     }
 
+    /**
+     * The answer names its field managers, by name and operation only, although its content drops `managedFields` (M4-8
+     * review H1): the domain tells by them that a dry-run apply of a "new" object met one someone else made.
+     */
+    @Test
+    fun theAnswerNamesItsManagersWithoutTheirFields() = runTest {
+        val rig = Rig(listOf(lab))
+        rig.seedSettings(
+            settings(
+                "9",
+                metadata = """"name":"settings","namespace":"team-a","uid":"uid-settings",""" +
+                    """"managedFields":[{"manager":"kubectl-create","operation":"Update","apiVersion":"v1",""" +
+                    """"fieldsType":"FieldsV1","fieldsV1":{"f:data":{"f:mode":{}}}}]""",
+            ),
+        )
+        val (_, channel) = rig.channel(lab)
+        for (dryRun in listOf(true, false)) {
+            val current = rig.fake.objects(configMaps).single().resourceVersion
+            val answer = checkNotNull(assertIs<WriteResult.Accepted>(channel.sent(rig, apply(settings(current, """{"size":"s"}""")), dryRun)).answer)
+            assertEquals(null, answer.content.at("metadata", "managedFields"), "the content still has no managedFields")
+            assertTrue(AnswerManager("kubectl-create", "Update") in answer.managers, "$dryRun: ${answer.managers}")
+            assertTrue(answer.managers.any { it.manager == "pock8s" }, "$dryRun: ${answer.managers}")
+            assertTrue(answer.managers.none { "mode" in it.manager || "f:" in it.manager })
+        }
+    }
+
+    /** Only names and operations, each once, bounded: a hostile answer cannot fill the domain with text. */
+    @Test
+    fun theManagersOfAnAnswerAreBounded() {
+        val long = "m".repeat(AnswerManager.MAX_NAME_LENGTH + 50)
+        val entries = (0 until AnswerManager.MAX_MANAGERS + 10).joinToString(",") {
+            """{"manager":"manager-$it","operation":"Apply","fieldsV1":{"f:data":{"f:secret":{}}}}"""
+        }
+        val raw = Json.parseToJsonElement(
+            """{"metadata":{"managedFields":[{"manager":"$long","operation":"Update"},{"manager":"$long","operation":"Update"},""" +
+                """{"manager":7},"text",$entries]}}""",
+        ).jsonObject
+        val managers = EditAnswers.managers(raw)
+        assertEquals(AnswerManager.MAX_MANAGERS, managers.size)
+        assertEquals(AnswerManager("m".repeat(AnswerManager.MAX_NAME_LENGTH), "Update"), managers[0])
+        assertEquals(AnswerManager("", null), managers[1])
+        assertEquals(AnswerManager("manager-0", "Apply"), managers[2])
+        assertEquals(emptyList(), EditAnswers.managers(Json.parseToJsonElement("""{"metadata":{}}""").jsonObject))
+    }
+
     /** Masking does not trust the answer to be of the confirmed kind: a Secret is masked as one whatever was asked. */
     @Test
     fun anAnswerThatIsASecretIsMaskedAsOne() {
@@ -1126,6 +1206,559 @@ class KubeWriteChannelsTest {
         assertIs<FieldNode.Masked>(masked.at("data", "password"))
         assertEquals(EditAnswers.fingerprintOf(JsonPrimitive("text")), "text")
         assertEquals(EditAnswers.fingerprintOf(Json.parseToJsonElement("""{"a":[1,true,null]}""")), """{"a":[1,true,null]}""")
+    }
+
+    // A manifest's apply (M4-8 step A3, design 7.3 and 7.6)
+
+    private val namespaces = GroupVersionResource("", "v1", "namespaces")
+
+    /**
+     * A manifest's new object: its body carries no `resourceVersion`, and the namespace the gateway put in. The channel
+     * reads the target right before; a 404 lets the apply go, a dry run and a send alike, with exactly the request's bytes
+     * and query.
+     */
+    @Test
+    fun aNewObjectsApplySendsExactlyTheRequestsBytes() = runTest {
+        val rig = Rig(listOf(lab))
+        val (_, channel) = rig.channel(lab)
+        val request = applyFresh()
+        for ((dryRun, query) in listOf(true to dryRunQuery + strictQuery, false to strictQuery)) {
+            val result = channel.sent(rig, request, dryRun)
+            assertIs<WriteResult.Accepted>(result, "$result")
+            val asked = rig.client.asked.last()
+            assertEquals(WriteKind.PATCH, asked.kind)
+            assertEquals("PATCH", asked.method)
+            assertEquals(Triple("configmaps", "team-a", "fresh"), Triple(asked.resource, asked.namespace, asked.name))
+            assertEquals("application/apply-patch+yaml", asked.contentType)
+            assertEquals(query, asked.query.sortedBy { it.first })
+            assertContentEquals(checkNotNull(request.body).encodeToByteArray(), asked.body(), "the request's bytes, byte for byte")
+        }
+        assertEquals(2, rig.client.asked.size, "one attempt each")
+        assertEquals(listOf(Verb.GET, Verb.PATCH, Verb.GET, Verb.PATCH), rig.fake.calls.map { it.verb }, "a read right before each")
+        assertEquals("on", rig.fake.objects(configMaps).single().raw["data"]?.jsonObject?.get("mode")?.jsonPrimitive?.content)
+    }
+
+    /**
+     * An apply without a `resourceVersion` would merge into an object someone made since the preview (design 4.3): the
+     * channel reads the target first and, when it is there, sends nothing and says it changed, for a dry run and a send,
+     * with `force` or without; an empty version is none, and a uid is no version. The controls: a versioned apply of it
+     * reads nothing first and is sent, and so is the unversioned apply of an object that is not there.
+     */
+    @Test
+    fun anUnversionedApplyOfAnObjectThatExistsSendsNothing() = runTest {
+        val rig = Rig(listOf(lab))
+        rig.seedSettings()
+        val (_, channel) = rig.channel(lab)
+        val changed = WriteResult.Failed(KubeFailure.Changed(ObjectRef(GroupKind.CONFIG_MAP, "team-a", "settings")))
+        val bodies = listOf(
+            "no version" to settings(null, """{"mode":"off"}""", """"name":"settings","namespace":"team-a""""),
+            "an empty version" to settings("", """{"mode":"off"}""", """"name":"settings","namespace":"team-a""""),
+            "a uid without a version" to settings(null, """{"mode":"off"}"""),
+        )
+        for ((what, body) in bodies) {
+            for (dryRun in listOf(true, false)) {
+                for (force in listOf(false, true)) {
+                    assertEquals(changed, channel.sent(rig, apply(body, force), dryRun), "$what, dry run $dryRun, force $force")
+                }
+            }
+        }
+        assertTrue(rig.client.asked.isEmpty(), "no writer asked about an attempt")
+        assertTrue(rig.writes.isEmpty())
+        assertEquals("on", rig.storedMode())
+        assertEquals(bodies.size * 4, rig.fake.calls.count { it.verb == Verb.GET })
+
+        val current = rig.fake.objects(configMaps).single().resourceVersion
+        assertIs<WriteResult.Accepted>(channel.sent(rig, apply(settings(current, """{"mode":"off"}"""))))
+        assertEquals("off", rig.storedMode())
+        assertEquals(bodies.size * 4, rig.fake.calls.count { it.verb == Verb.GET }, "a versioned apply reads nothing first")
+        assertIs<WriteResult.Accepted>(channel.sent(rig, applyFresh()))
+        assertEquals(listOf(Verb.PATCH, Verb.PATCH), rig.writes)
+    }
+
+    /**
+     * An object made between the channel's read and the attempt that applies (tens of seconds, when the server throttles
+     * or the credential is refreshed) is not stopped by the channel: the answer names the manager that made it, by which
+     * the domain says the apply went over an object that appeared since the preview (design 4.3, guard 3). One made by
+     * another pock8s, or without `managedFields`, is not told apart.
+     */
+    @Test
+    fun anObjectMadeBetweenTheReadAndTheSendIsNamedByItsManagers() = runTest {
+        val rig = Rig(listOf(lab))
+        val (_, channel) = rig.channel(lab)
+        rig.client.beforeSend = {
+            rig.fake.put(
+                configMaps,
+                KubeObject.parse(
+                    fresh(
+                        "1",
+                        """{"size":"s"}""",
+                    ).replace(
+                        """"namespace":"team-a"""",
+                        """"namespace":"team-a","managedFields":[{"manager":"kubectl-create","operation":"Update",""" +
+                            """"apiVersion":"v1","fieldsType":"FieldsV1","fieldsV1":{"f:data":{"f:size":{}}}}]""",
+                    ),
+                ),
+            )
+        }
+        val answer = checkNotNull(assertIs<WriteResult.Accepted>(channel.sent(rig, applyFresh())).answer)
+        assertTrue(AnswerManager("kubectl-create", "Update") in answer.managers, "${answer.managers}")
+    }
+
+    /**
+     * A lock or a trip to the background while the existence read is out: the ticket no longer holds when the channel
+     * asks it after the read, and nothing is built. The control: the same apply without it is sent.
+     */
+    @Test
+    fun aLockDuringTheExistenceReadSendsNothing() = runTest {
+        val rig = Rig(listOf(lab))
+        val (_, channel) = rig.channel(lab)
+        rig.client.beforeGet = { rig.authority.window.closeAll() }
+        assertEquals(WriteResult.Lapsed, channel.sent(rig, applyFresh()))
+        assertEquals(WriteResult.Lapsed, channel.sent(rig, applyFresh(), dryRun = true))
+        assertTrue(rig.client.asked.isEmpty())
+        assertTrue(rig.writes.isEmpty())
+        rig.client.beforeGet = {}
+        assertIs<WriteResult.Accepted>(channel.sent(rig, applyFresh()))
+    }
+
+    /**
+     * A full lock closes the session's client under the existence read, so the read fails, or no client is to be had for
+     * it: that is the lock's lapse, as for the write itself, not a closed session or any other failure (design 7.3). The
+     * control: the same failures while the ticket still holds (an eviction) are failures.
+     */
+    @Test
+    fun aLockThatClosesTheClientUnderTheExistenceReadIsALapse() = runTest {
+        val rig = Rig(listOf(lab))
+        val (connection, channel) = rig.channel(lab, words = { (it as? KubeClientClosedException)?.let { KubeFailure.SessionClosed } })
+        for (locked in listOf(true, false)) {
+            val end = if (locked) WriteResult.Lapsed else WriteResult.Failed(KubeFailure.SessionClosed)
+            for (dryRun in listOf(true, false)) {
+                for (maybeSent in listOf(true, false)) {
+                    rig.client.beforeGet = {
+                        if (locked) rig.authority.window.closeAll()
+                        throw KubeClientClosedException(maybeSent)
+                    }
+                    assertEquals(end, channel.sent(rig, applyFresh(), dryRun), "locked $locked, dry run $dryRun, maybe sent $maybeSent")
+                }
+                rig.client.beforeGet = {}
+                connection.opened = 0
+                connection.onClient = { number ->
+                    if (number == EXISTENCE_READ) {
+                        if (locked) rig.authority.window.closeAll()
+                        throw KubeFailureException(KubeFailure.SessionClosed)
+                    }
+                }
+                assertEquals(end, channel.sent(rig, applyFresh(), dryRun), "no client: locked $locked, dry run $dryRun")
+                connection.onClient = {}
+            }
+        }
+        assertTrue(rig.client.asked.isEmpty())
+        assertTrue(rig.writes.isEmpty())
+    }
+
+    /** A ticket that lapsed before the existence read, while discovery or the client was waited for, does not even read. */
+    @Test
+    fun aTicketThatLapsedBeforeTheExistenceReadReadsNothing() = runTest {
+        val rig = Rig(listOf(lab))
+        val (connection, channel) = rig.channel(lab)
+        connection.onClient = { number -> if (number < EXISTENCE_READ) rig.authority.window.closeAll() }
+        for (dryRun in listOf(true, false)) {
+            connection.opened = 0
+            assertEquals(WriteResult.Lapsed, channel.sent(rig, applyFresh(), dryRun))
+        }
+        assertTrue(rig.fake.calls.isEmpty(), "neither read nor written: ${rig.fake.calls}")
+        assertTrue(rig.client.asked.isEmpty())
+        connection.onClient = {}
+        assertIs<WriteResult.Accepted>(channel.sent(rig, applyFresh()))
+        assertEquals(listOf(Verb.GET, Verb.PATCH), rig.fake.calls.map { it.verb })
+    }
+
+    /**
+     * Only a 404 says the object is not there. A read without an answer, or one that could not start for want of a
+     * client, says nothing of it: the apply fails with nothing sent, and is never an unknown outcome, which is a word
+     * for a write that may have been applied.
+     */
+    @Test
+    fun anExistenceReadWithoutAnAnswerSendsNothing() = runTest {
+        val rig = Rig(listOf(lab))
+        val (connection, channel) = rig.channel(lab, words = { (it as? KubeException.Transport)?.let { KubeFailure.Timeout } })
+        for (dryRun in listOf(true, false)) {
+            for (phase in listOf(TimeoutPhase.READ, TimeoutPhase.REQUEST, TimeoutPhase.CONNECT)) {
+                rig.fake.failNext(Verb.GET, KubeException.Transport(TransportFailure.Timeout(phase)))
+                assertEquals(WriteResult.Failed(KubeFailure.Timeout), channel.sent(rig, applyFresh(), dryRun), "$phase, dry run $dryRun")
+            }
+            connection.opened = 0
+            connection.onClient = { number -> if (number == EXISTENCE_READ) throw KubeFailureException(KubeFailure.VaultLocked) }
+            assertEquals(WriteResult.Failed(KubeFailure.VaultLocked), channel.sent(rig, applyFresh(), dryRun), "no client, dry run $dryRun")
+            connection.onClient = {}
+        }
+        assertTrue(rig.client.asked.isEmpty(), "the writer was never asked")
+        assertTrue(rig.writes.isEmpty())
+    }
+
+    /**
+     * The existence read is not the write: a 403 or a server error on it fails in the words of a GET of the target (the
+     * user needs `get` on the kind to check the object is still new), and nothing went out, so none is an unknown outcome.
+     */
+    @Test
+    fun aForbiddenExistenceReadSendsNothing() = runTest {
+        val rig = Rig(listOf(lab))
+        val (connection, channel) = rig.channel(lab, words = ::serverWords)
+        val forbidden = KubeException.Api(
+            KubeStatus(code = 403, status = "Failure", reason = "Forbidden", message = "configmaps \"fresh\" is forbidden"),
+        )
+        val broken = KubeException.Api(KubeStatus(code = 500, status = "Failure", message = "etcdserver: leader changed"))
+        for ((error, code) in listOf(forbidden to 403, broken to 500)) {
+            for (dryRun in listOf(true, false)) {
+                rig.fake.failNext(Verb.GET, error)
+                val failed = assertIs<WriteResult.Failed>(channel.sent(rig, applyFresh(), dryRun), "$code, dry run $dryRun")
+                assertEquals(code, assertIs<KubeFailure.Server>(failed.failure).code)
+            }
+        }
+        assertEquals(
+            RequestSubject("get", "", "configmaps", "team-a", "fresh", ref = ObjectRef(GroupKind.CONFIG_MAP, "team-a", "fresh")),
+            connection.subjects.last(),
+        )
+        assertTrue(rig.client.asked.isEmpty())
+        assertTrue(rig.writes.isEmpty())
+    }
+
+    /**
+     * A cluster-scoped object's apply carries no namespace, in its body, its request or its path, and is read without one
+     * first. A namespace in the body, or in the request, of a cluster-scoped kind is refused before any read.
+     */
+    @Test
+    fun aClusterScopedApplyCarriesNoNamespace() = runTest {
+        val rig = Rig(listOf(lab))
+        val (_, channel) = rig.channel(lab)
+        fun namespace(name: String, metadata: String = "") =
+            """{"apiVersion":"v1","kind":"Namespace","metadata":{"name":"$name"$metadata,"labels":{"team":"a"}}}"""
+        fun request(name: String, body: String, namespace: String? = null) =
+            EditRequests.request(ActionVerb.APPLY, GroupKind.NAMESPACE, namespace, name, body)
+        val shop = request("shop", namespace("shop"))
+        for (dryRun in listOf(true, false)) assertIs<WriteResult.Accepted>(channel.sent(rig, shop, dryRun))
+        val asked = rig.client.asked.last()
+        assertEquals(Triple("namespaces", null, "shop"), Triple(asked.resource, asked.namespace, asked.name))
+        assertContentEquals(checkNotNull(shop.body).encodeToByteArray(), asked.body())
+        assertEquals("shop", rig.fake.objects(namespaces).single().name)
+        assertEquals(WriteResult.Failed(KubeFailure.Changed(ObjectRef(GroupKind.NAMESPACE, null, "shop"))), channel.sent(rig, shop))
+
+        val calls = rig.fake.calls.size
+        assertEquals(WriteResult.TicketRefused, channel.sent(rig, request("shop2", namespace("shop2", ""","namespace":"team-a""""))))
+        assertIs<WriteResult.Failed>(channel.sent(rig, request("shop2", namespace("shop2"), namespace = "team-a")))
+        assertEquals(calls, rig.fake.calls.size, "nothing read, nothing sent")
+        assertEquals(2, rig.client.asked.size)
+    }
+
+    /**
+     * A manifest's new Secret (step A6 seals its values; the channel needs nothing more): its `data` and `stringData`
+     * values, quoted by a warning, a 422 cause and a status message in either encoding, never reach the domain.
+     */
+    @Test
+    fun aSecretManifestsValuesAreScrubbedFromTheServersText() = runTest {
+        val rig = Rig(listOf(lab))
+        val (_, channel) = rig.channel(lab, words = ::serverWords)
+        val password = "supersecret"
+        val token = "tok-123456"
+        val encoded = listOf(password, token).map { Base64.encode(it.encodeToByteArray()) }
+        val values = listOf(password, token) + encoded
+        val body = """{"apiVersion":"v1","kind":"Secret","metadata":{"name":"db","namespace":"team-a"},""" +
+            """"data":{"password":"${encoded[0]}"},"stringData":{"token":"$token"}}"""
+        val request = EditRequests.request(ActionVerb.APPLY, GroupKind.SECRET, "team-a", "db", body)
+        val echo = "password ${encoded[0]} is $password, token $token is ${encoded[1]}"
+        fun assertHidden(text: String?, what: String) {
+            assertTrue(text != null && values.none { it in text } && SecretValues.HIDDEN in text, "$what: $text")
+        }
+
+        rig.fake.warnings(Verb.PATCH, listOf("policy says: $echo"))
+        val answer = checkNotNull(assertIs<WriteResult.Accepted>(channel.sent(rig, request, dryRun = true)).answer)
+        assertHidden(answer.warnings.single(), "a warning")
+        rig.fake.warnings(Verb.PATCH, emptyList())
+
+        rig.fake.failNext(
+            Verb.PATCH,
+            FakeWriteErrors.invalid("Secret", "db", listOf(StatusCause("FieldValueForbidden", "denied: $echo", "data.password"))),
+        )
+        val invalid = assertIs<KubeFailure.Invalid>(assertIs<WriteResult.Failed>(channel.sent(rig, request)).failure)
+        assertHidden(invalid.causes.single().message, "a 422 cause")
+
+        rig.fake.failNext(Verb.PATCH, KubeException.Api(KubeStatus(code = 400, status = "Failure", reason = "BadRequest", message = "denied: $echo")))
+        val server = assertIs<KubeFailure.Server>(assertIs<WriteResult.Failed>(channel.sent(rig, request)).failure)
+        assertHidden(server.message, "a status message")
+        assertTrue(rig.fake.objects(secrets).isEmpty())
+    }
+
+    /**
+     * A Secret's create passes the server's text through the same scrub as a new object's apply (M4-5's open item, closed
+     * in M4-8 A3): its object is all there is, so the values it carries, in either encoding, are the ones a policy can
+     * quote, and the rest of the text stays. A generic patch's field paths are scrubbed the same way, of the values the
+     * patch carries; its other text is hidden (below). Another kind's text stays.
+     */
+    @Test
+    fun aSecretsCreateAndPatchesScrubTheServersText() = runTest {
+        val rig = Rig(listOf(lab))
+        val (_, channel) = rig.channel(lab, words = ::serverWords)
+        val password = "supersecret"
+        val token = "tok-123456"
+        val data = Base64.encode(password.encodeToByteArray())
+        val values = listOf(password, data, token, Base64.encode(token.encodeToByteArray()))
+        val echo = "denied: ${values.joinToString(" and ")}"
+        val hidden = SecretValues.HIDDEN
+        fun refusal() = KubeException.Api(
+            KubeStatus(
+                code = 422, status = "Failure", reason = "Invalid", message = echo,
+                details = StatusDetails(causes = listOf(StatusCause("FieldValueForbidden", echo, "data[$token][$password]"))),
+            ),
+        )
+        fun text(result: WriteResult, what: String) =
+            assertIs<KubeFailure.Server>(assertIs<WriteResult.Failed>(result, what).failure, what).message
+        val secret = """{"apiVersion":"v1","kind":"Secret","metadata":{"name":"db","namespace":"team-a"},""" +
+            """"data":{"password":"$data"},"stringData":{"token":"$token"}}"""
+        val create = ActionRequest(ActionVerb.CREATE, GroupKind.SECRET, "team-a", listOf("db"), body = secret)
+        rig.fake.failNext(Verb.CREATE, refusal())
+        val scrubbed = "denied: $hidden and $hidden and $hidden and $hidden"
+        val field = "data[$hidden][$hidden]"
+        assertEquals("$scrubbed | $scrubbed | $field | FieldValueForbidden", text(channel.sent(rig, create), "create"))
+
+        val objectPatch = """{"data":{"password":"$data"},"stringData":{"token":"$token"}}"""
+        val patches = listOf(
+            PatchType.MERGE to objectPatch,
+            PatchType.STRATEGIC to objectPatch,
+            PatchType.JSON to
+                """[{"op":"replace","path":"/data/password","value":"$data"},{"op":"add","path":"/stringData","value":{"token":"$token"}}]""",
+            PatchType.JSON to """[{"op":"replace","path":"","value":$secret}]""",
+        )
+        for ((type, body) in patches) {
+            val request = ActionRequest(ActionVerb.PATCH, GroupKind.SECRET, "team-a", listOf("db"), patchType = type, body = body)
+            rig.fake.failNext(Verb.PATCH, refusal())
+            val message = SecretValues.HIDDEN_MESSAGE
+            val shown = text(channel.sent(rig, request), "$type $body")
+            assertEquals("$message | $message | $field | FieldValueForbidden", shown, "$type $body")
+        }
+
+        // The control: a ConfigMap's create keeps the server's words.
+        val configMap = """{"apiVersion":"v1","kind":"ConfigMap","metadata":{"name":"db","namespace":"team-a"},"data":{"password":"$password"}}"""
+        rig.fake.failNext(Verb.CREATE, refusal())
+        val kept = channel.sent(rig, ActionRequest(ActionVerb.CREATE, GroupKind.CONFIG_MAP, "team-a", listOf("db"), body = configMap))
+        assertTrue(password in checkNotNull(text(kept, "a ConfigMap")))
+    }
+
+    /** The values of a patch's body: an object patch's maps, a JSON patch's values in or over them, and a whole object's. */
+    @Test
+    fun aPatchsValuesAreFoundWhereverItCarriesThem() {
+        val data = Base64.encode("supersecret".encodeToByteArray())
+        val echo = "supersecret and tok-123456"
+        val both = "${SecretValues.HIDDEN} and ${SecretValues.HIDDEN}"
+        fun scrubbed(body: String, json: Boolean) = SecretValues.ofPatch(body, json).scrub(echo)
+        val maps = """{"data":{"password":"$data"},"stringData":{"token":"tok-123456"}}"""
+        assertEquals(both, scrubbed(maps, json = false))
+        assertEquals(both, scrubbed("""[{"op":"replace","path":"","value":$maps}]""", json = true), "the whole object")
+        assertEquals(
+            both,
+            scrubbed(
+                """[{"op":"test","path":"/data/password","value":"$data"},""" +
+                    """{"op":"add","path":"/stringData","value":{"token":"tok-123456"}}]""",
+                json = true,
+            ),
+        )
+        val noMap = """[{"op":"replace","path":"","value":"tok-123456"},{"op":"remove","path":"/data/token"}]"""
+        assertEquals(echo, scrubbed(noMap, json = true))
+        val label = """[{"op":"add","path":"/metadata/labels/a","value":"tok-123456"}]"""
+        assertEquals(echo, scrubbed(label, json = true), "a label is no value")
+        assertEquals(echo, scrubbed("not JSON", json = false))
+    }
+
+    /**
+     * A refused write to a Secret that exists tells none of the server's free text (M4-8 A3 review): a policy may quote a
+     * value only the stored object holds (`object.data` on a label's patch, `oldObject` on an edit or a delete), which the
+     * request does not carry and so no scrub can find. What stays says who refused and where: the code, the policy and
+     * its binding or the webhook, the causes' known reasons and, in the API server's own answers, the field paths (the
+     * next test). Every verb, a dry run and a send alike.
+     */
+    @Test
+    fun aRefusedWriteToAnExistingSecretHidesTheServersText() = runTest {
+        val rig = Rig(listOf(lab))
+        val (_, channel) = rig.channel(lab, words = ::serverWords)
+        val storedOnly = "hunter2-stored"
+        val echo = "apikey is $storedOnly, or ${Base64.encode(storedOnly.encodeToByteArray())}"
+        fun body(version: String?) = """{"apiVersion":"v1","kind":"Secret","metadata":{"name":"db","namespace":"team-a","uid":"uid-db"""" +
+            version?.let { ""","resourceVersion":"$it"""" }.orEmpty() + """},"data":{"password":"bmV3LXBhc3N3b3Jk"}}"""
+        fun patch(type: PatchType, body: String) =
+            ActionRequest(ActionVerb.PATCH, GroupKind.SECRET, "team-a", listOf("db"), patchType = type, body = body)
+        fun metadata(verb: ActionVerb, field: MetadataField) =
+            StandardChange.Metadata(field, mapOf("tier" to "web"), emptySet())
+                .let { StandardFixtures.request(verb, GroupKind.SECRET, "team-a", "db", it) }
+        val labels = """{"metadata":{"labels":{"tier":"web"}}}"""
+        val writes = listOf(
+            Triple("label", Verb.PATCH, metadata(ActionVerb.LABEL, MetadataField.LABELS)),
+            Triple("annotate", Verb.PATCH, metadata(ActionVerb.ANNOTATE, MetadataField.ANNOTATIONS)),
+            Triple("merge patch", Verb.PATCH, patch(PatchType.MERGE, labels)),
+            Triple("strategic patch", Verb.PATCH, patch(PatchType.STRATEGIC, labels)),
+            Triple("JSON patch", Verb.PATCH, patch(PatchType.JSON, """[{"op":"add","path":"/metadata/labels/tier","value":"web"}]""")),
+            Triple("delete", Verb.DELETE, ActionRequest(ActionVerb.DELETE, GroupKind.SECRET, "team-a", listOf("db"))),
+            Triple("update", Verb.UPDATE, update(body("7"), GroupKind.SECRET, "db")),
+            Triple("apply", Verb.PATCH, EditRequests.request(ActionVerb.APPLY, GroupKind.SECRET, "team-a", "db", body("7"))),
+        )
+        val hidden = SecretValues.HIDDEN_MESSAGE
+        val policy = "ValidatingAdmissionPolicy 'no-keys.example.com' with binding 'all' denied request:"
+        val unexplained = "admission webhook \"validate.kyverno.svc-fail\" denied the request"
+        val webhook = "$unexplained:"
+        val texts = listOf(
+            "$policy $echo" to "$policy $hidden",
+            "secrets \"db\" is forbidden: $policy $echo" to "$policy $hidden",
+            "$webhook $echo" to "$webhook $hidden",
+            // A webhook that gives no reason: the server's own sentence, with nothing to hide, and only when it is all.
+            "$unexplained without explanation" to "$unexplained without explanation",
+            "$unexplained without explanation, $echo" to hidden,
+            "Secret \"db\" is invalid: data.apikey: Invalid value: \"$storedOnly\"" to hidden,
+            // Not the server's prefix: a name no policy can have, and one that stands inside the free text.
+            "ValidatingAdmissionPolicy '$storedOnly and more' with binding 'all' denied request: no" to hidden,
+            "$echo $policy no" to hidden,
+        )
+        for ((what, verb, request) in writes) {
+            for (dryRun in listOf(true, false)) {
+                for ((sent, shown) in texts) {
+                    val refusal = KubeException.Api(
+                        KubeStatus(
+                            code = 400, status = "Failure", reason = "BadRequest", message = sent,
+                            details = StatusDetails(
+                                causes = listOf(
+                                    StatusCause("FieldValueForbidden", sent, "data.apikey"),
+                                    StatusCause("because $storedOnly", echo),
+                                ),
+                            ),
+                        ),
+                    )
+                    rig.fake.failNext(verb, refusal)
+                    val failed = assertIs<WriteResult.Failed>(channel.sent(rig, request, dryRun), what)
+                    val own = listOf("Secret ", "apikey ").any(sent::startsWith)
+                    val field = if (own) "data.apikey | " else ""
+                    val server = KubeFailure.Server(400, "$shown | $shown | ${field}FieldValueForbidden | $hidden")
+                    assertEquals(server, failed.failure, "$what, dry run $dryRun: $sent")
+                }
+            }
+        }
+
+        // An edit's 422 is told by field and reason, and a configuration that does not fit the schema as what it is.
+        val apply = writes.last().third
+        val invalid = FakeWriteErrors.invalid("Secret", "db", listOf(StatusCause("FieldValueInvalid", "$policy $echo", "data.apikey")))
+        for ((_, verb, request) in writes.takeLast(2)) {
+            rig.fake.failNext(verb, invalid)
+            assertEquals(
+                KubeFailure.Invalid(listOf(InvalidCause("data.apikey", "FieldValueInvalid", "$policy $hidden"))),
+                assertIs<WriteResult.Failed>(channel.sent(rig, request)).failure,
+            )
+        }
+        val typed = "failed to create typed patch object"
+        val unfit = KubeStatus(code = 500, status = "Failure", message = "$typed (team-a/db; /v1, Kind=Secret): $echo")
+        rig.fake.failNext(Verb.PATCH, KubeException.Api(unfit))
+        assertEquals(
+            KubeFailure.Invalid(listOf(InvalidCause(null, null, "$typed $hidden"))),
+            assertIs<WriteResult.Failed>(channel.sent(rig, apply)).failure,
+        )
+
+        // The controls: another kind's refusal keeps the server's words.
+        for ((verb, request) in listOf(Verb.DELETE to delete, Verb.PATCH to label)) {
+            rig.fake.failNext(verb, KubeException.Api(KubeStatus(code = 400, status = "Failure", message = "$policy $echo")))
+            assertEquals(KubeFailure.Server(400, "$policy $echo"), assertIs<WriteResult.Failed>(channel.sent(rig, request)).failure)
+        }
+    }
+
+    /**
+     * A webhook sees the stored Secret and writes its causes' fields itself, so a field can quote a stored value as well as
+     * a message can (A3 re-check, L1): a refusal by admission names no field, whatever the webhook is called. The API
+     * server's own 422 keeps its fields, which are paths and keys. So do a create and a new object's apply, scrubbed.
+     */
+    @Test
+    fun aRefusalByAdmissionOfAnExistingSecretNamesNoField() = runTest {
+        val rig = Rig(listOf(lab))
+        val (_, channel) = rig.channel(lab, words = ::serverWords)
+        val stored = "hunter2"
+        val sent = Base64.encode("new-password".encodeToByteArray())
+        fun body(version: String?) = """{"apiVersion":"v1","kind":"Secret","metadata":{"name":"db","namespace":"team-a"""" +
+            version?.let { ""","uid":"uid-db","resourceVersion":"$it"""" }.orEmpty() + """},"data":{"password":"$sent"}}"""
+        fun apply(version: String?) = EditRequests.request(ActionVerb.APPLY, GroupKind.SECRET, "team-a", "db", body(version))
+        fun invalid(message: String, field: String) = KubeException.Api(
+            KubeStatus(
+                code = 422, status = "Failure", reason = "Invalid", message = message,
+                details = StatusDetails(causes = listOf(StatusCause("FieldValueInvalid", "no", field))),
+            ),
+        )
+        val policy = "ValidatingAdmissionPolicy 'p.example.com' with binding 'b' denied request: no"
+        val denials = listOf(
+            "admission webhook \"w.example.com\" denied the request: no",
+            "admission webhook \"w.example.com\" denied the request without explanation",
+            "admission webhook \"Not A DNS name\" denied the request: no",
+            policy,
+            "secrets \"db\" is forbidden: $policy",
+        )
+        val edits = listOf(Verb.UPDATE to update(body("7"), GroupKind.SECRET, "db"), Verb.PATCH to apply("7"))
+        for ((verb, request) in edits) {
+            for (dryRun in listOf(true, false)) {
+                for (denial in denials) {
+                    rig.fake.failNext(verb, invalid(denial, "data.p=$stored"))
+                    val failed = assertIs<WriteResult.Failed>(channel.sent(rig, request, dryRun))
+                    val cause = assertIs<KubeFailure.Invalid>(failed.failure).causes.single()
+                    assertEquals(InvalidCause(null, "FieldValueInvalid", SecretValues.HIDDEN_MESSAGE), cause, denial)
+                    assertFalse(stored in "$failed ${failed.failure} $cause", denial)
+                }
+                rig.fake.failNext(verb, invalid("Secret \"db\" is invalid: data[p]: no", "data[p]"))
+                val own = assertIs<KubeFailure.Invalid>(assertIs<WriteResult.Failed>(channel.sent(rig, request, dryRun)).failure)
+                assertEquals(listOf(InvalidCause("data[p]", "FieldValueInvalid", SecretValues.HIDDEN_MESSAGE)), own.causes)
+            }
+        }
+
+        rig.fake.failNext(Verb.PATCH, invalid(denials.first(), "data.p=$sent"))
+        val fresh = assertIs<KubeFailure.Invalid>(assertIs<WriteResult.Failed>(channel.sent(rig, apply(null))).failure)
+        assertEquals(listOf(InvalidCause("data.p=${SecretValues.HIDDEN}", "FieldValueInvalid", "no")), fresh.causes)
+        rig.fake.failNext(Verb.CREATE, invalid(denials.first(), "data.p=$sent"))
+        val create = ActionRequest(ActionVerb.CREATE, GroupKind.SECRET, "team-a", listOf("db"), body = body(null))
+        val created = assertIs<WriteResult.Failed>(channel.sent(rig, create)).failure
+        assertEquals(KubeFailure.Server(422, "${denials.first()} | no | data.p=${SecretValues.HIDDEN} | FieldValueInvalid"), created)
+    }
+
+    /**
+     * A field-manager conflict on a Secret still names its fields and owners, which the conflict view needs: the API
+     * server writes those causes itself, from `managedFields`, which hold no value. A webhook's 409 is none, whatever causes
+     * it carries: it names no field and no owner, offers nothing to force, and is not told as an object that changed, but
+     * as the webhook's refusal.
+     */
+    @Test
+    fun onlyTheServersOwnConflictOnAnExistingSecretNamesItsOwners() = runTest {
+        val rig = Rig(listOf(lab))
+        val (_, channel) = rig.channel(lab, words = ::serverWords)
+        val body = """{"apiVersion":"v1","kind":"Secret","metadata":{"name":"db","namespace":"team-a","uid":"uid-db",""" +
+            """"resourceVersion":"7"},"data":{"password":"bmV3LXBhc3N3b3Jk"}}"""
+        val apply = EditRequests.request(ActionVerb.APPLY, GroupKind.SECRET, "team-a", "db", body)
+        val own = FakeWriteErrors.fieldManagerConflict(listOf(LibraryConflict(".data.password", "external-secrets", apiVersion = "v1")))
+        rig.fake.failNext(Verb.PATCH, own)
+        val owners = listOf(FieldManagerConflict(".data.password", "external-secrets", "Update", apiVersion = "v1"))
+        assertEquals(
+            KubeFailure.Conflict(ConflictReason.FieldManagers(owners)),
+            assertIs<WriteResult.Failed>(channel.sent(rig, apply)).failure,
+        )
+
+        val denied = "admission webhook \"w.example.com\" denied the request:"
+        val forged = KubeException.Api(
+            own.status.copy(
+                message = "$denied no",
+                details = StatusDetails(
+                    causes = listOf(StatusCause("FieldManagerConflict", "conflict with \"hunter2\"", ".data.p=hunter2")),
+                ),
+            ),
+        )
+        val hidden = SecretValues.HIDDEN_MESSAGE
+        for ((verb, request) in listOf(Verb.PATCH to apply, Verb.UPDATE to update(body, GroupKind.SECRET, "db"))) {
+            for (dryRun in listOf(true, false)) {
+                rig.fake.failNext(verb, forged)
+                val failure = assertIs<WriteResult.Failed>(channel.sent(rig, request, dryRun)).failure
+                assertEquals(KubeFailure.Server(409, "$denied $hidden | $hidden | FieldManagerConflict"), failure)
+            }
+        }
+        // The server's own stale version stays one.
+        rig.fake.failNext(Verb.UPDATE, FakeWriteErrors.modified("secrets", "db"))
+        val stale = assertIs<WriteResult.Failed>(channel.sent(rig, update(body, GroupKind.SECRET, "db"))).failure
+        assertEquals(KubeFailure.Conflict(ConflictReason.Stale), stale)
     }
 
     private fun currentVersion(rig: Rig): String = checkNotNull(rig.fake.objects(secrets).single().resourceVersion)
@@ -1148,6 +1781,9 @@ class KubeWriteChannelsTest {
     )
 
     internal companion object {
+        /** The client the existence read asks the connection for: the second of a send, after the one that prepares it. */
+        private const val EXISTENCE_READ = 2
+
         private val EDIT_VERBS = setOf("get", "list", "create", "update", "patch", "delete")
 
         /** Two certificates' DER; kube-kmp's PEM parser does not read inside a certificate, so any bytes stand in. */
@@ -1172,6 +1808,7 @@ class KubeWriteChannelsTest {
                 ),
                 ResourceType(GroupVersionKind(GroupKind.CONFIG_MAP, "v1"), "configmaps", namespaced = true, verbs = EDIT_VERBS),
                 ResourceType(GroupVersionKind(GroupKind.SECRET, "v1"), "secrets", namespaced = true, verbs = EDIT_VERBS),
+                ResourceType(GroupVersionKind(GroupKind.NAMESPACE, "v1"), "namespaces", namespaced = false, verbs = EDIT_VERBS),
             ),
         )
     }

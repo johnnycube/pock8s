@@ -140,4 +140,156 @@ class ObjectDiffTest {
         val added = deployment(containers = listOf(container("web", "nginx:1.25"), container("log", "fluent:2"), container("proxy", "envoy:1")))
         assertEquals(listOf(argo), diff(added, ownership = withEnclosing).entries.single().owners)
     }
+
+    /** A small Deployment as a manifest names it: no server fields, only what it applies (M4-8). */
+    private fun manifest(
+        replicas: Int = 2,
+        labels: FieldNode.Fields = obj("app" to text("web")),
+        metadata: List<Pair<String, FieldNode>> = emptyList(),
+    ) = obj(
+        "apiVersion" to text("apps/v1"),
+        "kind" to text("Deployment"),
+        "metadata" to obj("name" to text("web"), "namespace" to text("shop"), *metadata.toTypedArray(), "labels" to labels),
+        "spec" to obj(
+            "replicas" to num(replicas),
+            "template" to obj("spec" to obj("containers" to list(container("web", "nginx:1.25")))),
+        ),
+    )
+
+    /** What a dry run of the new object answers: the manifest, the server's defaults and the fields it makes up. */
+    private val created = obj(
+        "apiVersion" to text("apps/v1"),
+        "kind" to text("Deployment"),
+        "metadata" to obj(
+            "name" to text("web"),
+            "namespace" to text("shop"),
+            "uid" to text("u-new"),
+            "creationTimestamp" to text("2026-12-11T10:00:00Z"),
+            "generation" to num(1),
+            "managedFields" to list(obj("manager" to text("pock8s"), "operation" to text("Apply"))),
+            "labels" to obj("app" to text("web")),
+        ),
+        "spec" to obj(
+            "replicas" to num(2),
+            "strategy" to obj("type" to text("RollingUpdate")),
+            "template" to obj("spec" to obj("containers" to list(container("web", "nginx:1.25", "imagePullPolicy" to text("IfNotPresent"))))),
+        ),
+        "status" to obj(),
+    )
+
+    @Test
+    fun aNewObjectListsEveryValueWithWhoSetIt() {
+        val diff = ObjectDiff.ofApply(null, manifest(), created, GroupKind.DEPLOYMENT, deploymentKeys, statusSubresource = true)
+        val web = "spec.template.spec.containers[web]"
+        assertEquals(
+            mapOf(
+                "apiVersion" to ChangeOrigin.YOURS,
+                "kind" to ChangeOrigin.YOURS,
+                "metadata.name" to ChangeOrigin.YOURS,
+                "metadata.namespace" to ChangeOrigin.YOURS,
+                "metadata.labels.app" to ChangeOrigin.YOURS,
+                "spec.replicas" to ChangeOrigin.YOURS,
+                "spec.strategy.type" to ChangeOrigin.SERVER,
+                "$web.name" to ChangeOrigin.YOURS,
+                "$web.image" to ChangeOrigin.YOURS,
+                "$web.imagePullPolicy" to ChangeOrigin.SERVER,
+            ),
+            diff.entries.associate { it.path.text to it.origin },
+        )
+        assertTrue(diff.entries.all { it.before == null })
+        // A new workload has no rollout to start: its first pods come with it.
+        assertEquals(false, diff.startsRollout)
+    }
+
+    @Test
+    fun theUidAndCreationTimeADryRunMakesUpAreNoChangeOfANewObject() {
+        val noise = Noise(statusSubresource = false, newObject = true)
+        assertTrue(noise.covers(path("metadata", "uid")))
+        assertTrue(noise.covers(path("metadata", "creationTimestamp")))
+        assertTrue(noise.covers(path("metadata", "managedFields").key("0")))
+        assertEquals(false, noise.covers(path("metadata", "name")))
+        assertEquals(false, Noise(statusSubresource = false).covers(path("metadata", "uid")))
+    }
+
+    @Test
+    fun anApplyLeavesTheFieldsItDoesNotNameAndSaysWhatItNoLongerApplies() {
+        val live = deployment(labels = obj("app" to text("web"), "tier" to text("front")))
+        val configuration = manifest(replicas = 3, metadata = listOf("resourceVersion" to text("100")))
+        // The server sets replicas, keeps every field others own (the second container, status) and removes the label
+        // pock8s applied before and this manifest no longer sets.
+        val stored = deployment(replicas = 3, resourceVersion = "101")
+        val applied = FieldOwner("pock8s", "Apply")
+        val ownership = FieldOwnership(mapOf(path("metadata", "labels", "tier") to listOf(applied)))
+        val diff = ObjectDiff.ofApply(live, configuration, stored, GroupKind.DEPLOYMENT, deploymentKeys, ownership, statusSubresource = true)
+        assertEquals(
+            listOf(
+                DiffEntry(path("metadata", "labels", "tier"), text("front"), null, ChangeOrigin.NO_LONGER_APPLIED, listOf(applied)),
+                DiffEntry(path("spec", "replicas"), num(2), num(3), ChangeOrigin.YOURS, emptyList()),
+            ),
+            diff.entries.sortedBy { it.path.text },
+        )
+        // Nothing says pock8s applied it (no owner, or another manager's update): the server removed it (review L2).
+        val kubectl = FieldOwner("kubectl-edit", "Update")
+        for (owners in listOf(FieldOwnership.NONE, FieldOwnership(mapOf(path("metadata", "labels", "tier") to listOf(kubectl))))) {
+            val removed = ObjectDiff.ofApply(live, configuration, stored, GroupKind.DEPLOYMENT, deploymentKeys, owners, statusSubresource = true)
+            assertEquals(ChangeOrigin.REMOVED_BY_SERVER, removed.entries.single { it.path.text == "metadata.labels.tier" }.origin, "$owners")
+        }
+        assertTrue(ObjectDiff.ofApply(live, manifest(metadata = listOf("resourceVersion" to text("100"))), live, GroupKind.DEPLOYMENT, deploymentKeys).isEmpty)
+    }
+
+    /**
+     * pock8s owns a field by an edit's `Update` and by a manifest's `Apply` (M4-8 A1 re-review): both entries are kept, so
+     * the `Update` listed first does not hide the `Apply` and the removal is still "no longer applied".
+     */
+    @Test
+    fun aFieldPock8sOwnsByAnUpdateAndAnApplyIsStillNoLongerApplied() {
+        val live = deployment(labels = obj("app" to text("web"), "tier" to text("front")))
+        val configuration = manifest(replicas = 3, metadata = listOf("resourceVersion" to text("100")))
+        val stored = deployment(replicas = 3, resourceVersion = "101")
+        val updated = FieldOwner("pock8s", "Update")
+        val applied = FieldOwner("pock8s", "Apply")
+        val tier = path("metadata", "labels", "tier")
+        val ownership = FieldOwnership(mapOf(tier to listOf(updated, applied)))
+        assertEquals(listOf(updated, applied), ownership.ownersOf(tier))
+        val diff = ObjectDiff.ofApply(live, configuration, stored, GroupKind.DEPLOYMENT, deploymentKeys, ownership, statusSubresource = true)
+        val entry = diff.entries.single { it.path == tier }
+        assertEquals(ChangeOrigin.NO_LONGER_APPLIED, entry.origin)
+        assertEquals(listOf(updated, applied), entry.owners)
+        // The same manager and operation twice, on the value and inside it, is one owner.
+        val twice = FieldOwnership(mapOf(path("metadata", "labels") to listOf(applied), tier to listOf(applied)))
+        assertEquals(listOf(applied), twice.ownersOf(path("metadata", "labels")))
+    }
+
+    @Test
+    fun aValueOfTheManifestTheServerDoesNotStoreIsYoursChangedByIt() {
+        val configuration = manifest(labels = obj("app" to text("web"), "tier" to text("front")))
+        val diff = ObjectDiff.ofApply(base, configuration, base, GroupKind.DEPLOYMENT, deploymentKeys, statusSubresource = true)
+        val entry = diff.entries.single()
+        assertEquals("metadata.labels.tier", entry.path.text)
+        assertEquals(ChangeOrigin.YOURS_CHANGED_BY_SERVER, entry.origin)
+        assertEquals(null, entry.before)
+        assertEquals(null, entry.after)
+        // And a value both set and the server changed.
+        val defaulted = ObjectDiff.ofApply(base, manifest(replicas = 3), deployment(replicas = 4), GroupKind.DEPLOYMENT, deploymentKeys, statusSubresource = true)
+        assertEquals(listOf(ChangeOrigin.YOURS_CHANGED_BY_SERVER), defaulted.entries.map { it.origin })
+    }
+
+    @Test
+    fun anAddedListWithoutKeysIsListedItemByItem() {
+        val configuration = obj("spec" to obj("args" to list(text("--a"), text("--b"))))
+        val diff = ObjectDiff.ofApply(null, configuration, configuration, GroupKind.DEPLOYMENT)
+        assertEquals(listOf("spec.args[0]", "spec.args[1]"), diff.entries.map { it.path.text })
+        assertTrue(diff.entries.all { it.origin == ChangeOrigin.YOURS })
+        // An empty object or list is one value.
+        val empty = obj("spec" to obj("selector" to obj(), "args" to list()))
+        assertEquals(listOf("spec.selector", "spec.args"), ObjectDiff.ofApply(null, empty, empty, GroupKind.DEPLOYMENT).entries.map { it.path.text })
+    }
+
+    @Test
+    fun anApplyNamesTheOwnersOfWhatItChanges() {
+        val argo = FieldOwner("argocd-controller", "Apply")
+        val ownership = FieldOwnership(mapOf(path("spec", "replicas") to listOf(argo)))
+        val diff = ObjectDiff.ofApply(base, manifest(replicas = 3), deployment(replicas = 3), GroupKind.DEPLOYMENT, deploymentKeys, ownership, true)
+        assertEquals(listOf(argo), diff.entries.single().owners)
+    }
 }

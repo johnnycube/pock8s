@@ -9,6 +9,7 @@ import io.github.johnnycube.kubekmp.core.TransportFailure
 import io.github.johnnycube.kubekmp.testing.FakeKubeClient
 import io.github.johnnycube.kubekmp.testing.Verb
 import io.github.johnnycube.pock8s.data.kube.KubeFixtures.pod
+import io.github.johnnycube.pock8s.domain.guard.ActionGuard
 import io.github.johnnycube.pock8s.domain.guard.ActionRequest
 import io.github.johnnycube.pock8s.domain.guard.ActionVerb
 import io.github.johnnycube.pock8s.domain.guard.Confirmation
@@ -282,13 +283,17 @@ class WritePortTest {
         val rig = Rig(this, lab, prod)
         val other = """{"apiVersion":"v1","kind":"Pod","metadata":{"name":"something-else"}}"""
         val create = ActionRequest(ActionVerb.CREATE, GroupKind.POD, "team-a", listOf("web-2"), body = other)
-        val result = rig.gate(lab.id, create, Confirmation.DiffAccepted()).last()
-        assertEquals(WriteProgress.Finished(WriteResult.Failed(KubeFailure.InvalidName("something-else"))), result)
+        // A create is confirmed only on the receipt of its accepted dry run (M4-8 design, finding 2), and this one's dry
+        // run is refused by the adapter like its send.
+        assertEquals(WriteProgress.Rejected(ActionGuard.DRY_RUN_AGAIN), rig.gate(lab.id, create, Confirmation.DiffAccepted()).last())
+        val failed = WriteProgress.Finished(WriteResult.Failed(KubeFailure.InvalidName("something-else")))
+        assertEquals(failed, rig.preview(lab.id, create))
+        assertEquals(failed.result, rig.port.send(rig.authority.ticket(lab.id, create)))
         // A body that is not an object fails before the request, not as an answer that cannot be read.
         val notAnObject = ActionRequest(ActionVerb.CREATE, GroupKind.POD, "team-a", listOf("web-2"), body = "[]")
         assertEquals(
-            WriteProgress.Finished(WriteResult.Failed(KubeFailure.Unexpected("The object to create is not a JSON object"))),
-            rig.gate(lab.id, notAnObject, Confirmation.DiffAccepted()).last(),
+            WriteResult.Failed(KubeFailure.Unexpected("The object to create is not a JSON object")),
+            rig.port.send(rig.authority.ticket(lab.id, notAnObject)),
         )
         assertTrue(rig.writes.isEmpty())
     }

@@ -24,9 +24,13 @@ import kotlin.time.Duration.Companion.seconds
 /**
  * How long a send may take before the gate gives up on it. The send runs without interruption (review H2); without a
  * bound a port that never answers would keep the write on "Sending" for good and leave a STARTED line without an
- * outcome (review M-A). It sits above the gateway's worst case for one attempt, so only a hang reaches it: up to 40 s
- * for discovery and the client, a credential refresh (10 s connect within a 60 s request) and the request itself (60 s,
- * connect included), 160 s in all.
+ * outcome (review M-A). It sits above the gateway's worst case for one attempt of a write that reads nothing first: up
+ * to 40 s for discovery and the client, a credential refresh (10 s connect within a 60 s request) and the request itself
+ * (60 s, connect included), 160 s in all.
+ *
+ * A write that reads its object first adds up to 60 s per read: 220 s for the apply of a manifest's new object, whose
+ * existence read is one such GET (M4-8). Only a cluster that uses up nearly every one of these limits gets there, and
+ * the send then ends as [UnknownReason.NO_ANSWER] like a hang, at worst where only the read was out and nothing was sent.
  *
  * Not above the client's retries: its retry policy makes up to three attempts and waits up to 30 s for a 429's
  * Retry-After or after a failed connect. A slow run of those ends here as [UnknownReason.NO_ANSWER], which is honest:
@@ -53,8 +57,11 @@ internal suspend fun boundedSend(send: suspend () -> WriteResult): WriteResult =
         }
     } ?: WriteResult.Unknown(UnknownReason.NO_ANSWER)
 
-/** What the action log keeps of an edit besides its hash: how many values it changes and the version it was based on. */
-internal class EditFacts(val changedValues: Int, val baseResourceVersion: String)
+/**
+ * What the action log keeps of an edit or an apply besides its hash: how many values it changes and the version it
+ * was based on; null for an apply that creates its object (M4-8), logged as `rv=new`.
+ */
+internal class EditFacts(val changedValues: Int, val baseResourceVersion: String?)
 
 /**
  * One action on its way to the log: everything but the time and the outcome, fixed when it was confirmed. Every line it
@@ -100,7 +107,7 @@ internal class ActionRecord(
         // Never of a Secret: a plain hash of a short value is an offline guessing oracle (review L3, stricter than decided).
         bodyDigest?.takeIf { request.target != GroupKind.SECRET }?.let { "sha256=$it" },
         edit?.let { "fields=${it.changedValues}" },
-        edit?.let { facts -> "rv=${version(facts.baseResourceVersion)}" + (resultVersion?.let { "→${version(it)}" } ?: "") },
+        edit?.let { facts -> "rv=${facts.baseResourceVersion?.let(::version) ?: NEW}" + (resultVersion?.let { "→${version(it)}" } ?: "") },
         "force".takeIf { request.force },
     )
 
@@ -157,6 +164,9 @@ internal class ActionRecord(
         private fun version(text: String): String = text.filter { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' }.take(VERSION_LENGTH)
 
         private const val VERSION_LENGTH = 32
+
+        /** The version an apply that creates its object was based on: none. */
+        private const val NEW = "new"
 
         /** `VaultLocked` gives `VAULT_LOCKED`. */
         private fun screaming(name: String): String = name.replace(Regex("(?<=[a-z0-9])(?=[A-Z])"), "_").uppercase()

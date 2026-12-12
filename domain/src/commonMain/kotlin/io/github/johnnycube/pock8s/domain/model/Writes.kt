@@ -59,6 +59,11 @@ sealed interface WriteResult {
  * admission webhooks, policies with the Warn action, deprecated API versions. At most so many are kept;
  * [warningsTruncated] says some were dropped.
  *
+ * [managers] are the managers of the answer's `metadata.managedFields`, which [content] does not hold: who wrote the
+ * object and how, without their fields or values (M4-8 review H1). The write channel takes them from the server's answer
+ * before it masks it, at most [AnswerManager.MAX_MANAGERS], each name cut to [AnswerManager.MAX_NAME_LENGTH]. A dry-run
+ * apply of a new object names `pock8s` alone; any other manager says the object exists. Text from the cluster.
+ *
  * Kept out of [toString]: the content can hold confidential values, and the warnings quote what they warn about.
  */
 data class WriteAnswer(
@@ -66,10 +71,25 @@ data class WriteAnswer(
     val resourceVersion: String?,
     val warnings: List<String> = emptyList(),
     val warningsTruncated: Boolean = false,
+    val managers: List<AnswerManager> = emptyList(),
 ) {
     override fun toString(): String =
         "WriteAnswer(resourceVersion=$resourceVersion, ${content.entries.size} fields, ${warnings.size} warnings" +
             "${if (warningsTruncated) ", truncated" else ""})"
+}
+
+/**
+ * One entry of an answer's `metadata.managedFields` without its field set: the manager's name and its operation (`Apply`
+ * or `Update`), text from the cluster, shown as such and never logged (M4-8 review H1).
+ */
+data class AnswerManager(val manager: String, val operation: String?) {
+    companion object {
+        /** The most managers an answer keeps. An object has a few; a list longer than this still names others. */
+        const val MAX_MANAGERS: Int = 32
+
+        /** The longest name kept; the server allows 128 characters. */
+        const val MAX_NAME_LENGTH: Int = 128
+    }
 }
 
 /** Why a write's outcome is [WriteResult.Unknown]. The action log keeps the name as the reason. */

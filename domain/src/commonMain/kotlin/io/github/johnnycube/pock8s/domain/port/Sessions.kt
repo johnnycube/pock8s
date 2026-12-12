@@ -36,6 +36,13 @@ interface ClusterSession {
      */
     val edits: EditPort get() = EditPort.Unavailable
 
+    /**
+     * The read side of applying a manifest (M4-8): reads a manifest's text into documents, prepares one for its dry run and
+     * leaves a conflict's fields to their owners. Sends no write. Until the gateway implements it (step A2) a session
+     * answers that applying a manifest is not available.
+     */
+    val manifests: ManifestPort get() = ManifestPort.Unavailable
+
     /** Changes objects. Takes only tickets of the guard; features reach it through `WriteGate`. */
     val writes: WritePort
 

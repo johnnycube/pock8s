@@ -303,10 +303,11 @@ class ActionGuard private constructor(
         val production = cluster.isProduction || cluster.writePolicy == WritePolicy.WRITE_WINDOW
         val tier = RiskClassifier.classify(request, production, cluster.execIsAWrite)
         if (tier == RiskTier.T0_READ) return GuardDecision.Proceed(tier, Friction.None)
+        // A create is confirmed on its dry run's receipt, which binds the name: one without a name (`generateName`) could
+        // be planned but never confirmed, so it is refused here, with its reason (M4-8 review).
+        if (request.names.isEmpty() && request.verb == ActionVerb.CREATE) return GuardDecision.Refused(CREATE_NEEDS_A_NAME)
         // Without names there is nothing to type for a wide action, and nothing to bind a permit to.
-        if (request.names.isEmpty() && (request.verb != ActionVerb.CREATE || tier == RiskTier.T3_DESTRUCTIVE_WIDE)) {
-            return GuardDecision.Refused("A write must name the objects it touches")
-        }
+        if (request.names.isEmpty()) return GuardDecision.Refused("A write must name the objects it touches")
         // No object has a blank name or spaces around it. Typed for a wide delete, a blank name would be an empty field,
         // and one with spaces could never be typed: the typed text is trimmed.
         if (request.names.any { it.isBlank() || it.trim() != it }) return GuardDecision.Refused("A write must name the objects it touches")
@@ -364,8 +365,8 @@ class ActionGuard private constructor(
         if (!confirmation.answers(decision.friction)) {
             return ConfirmOutcome.Rejected("The confirmation does not match ${decision.friction}")
         }
-        // An edit or an apply is confirmed on the diff of an accepted dry run of exactly these bytes, on this cluster and
-        // server, at most ten minutes ago, with no lock or trip to the background since.
+        // An edit, an apply or a create is confirmed on the diff of an accepted dry run of exactly these bytes, on this
+        // cluster and server, at most ten minutes ago, with no lock or trip to the background since.
         if (request.verb in RECEIPT_VERBS) {
             val receipt = confirmation.receipt
             val holds = receipt != null &&
@@ -463,7 +464,7 @@ class ActionGuard private constructor(
 
     /**
      * A receipt for the accepted dry run of [ticket] ([DryRunReceipt]): only for a dry-run ticket this guard minted for an
-     * [ActionVerb.UPDATE] or [ActionVerb.APPLY], whose request the port took, while the lock epoch it was minted in still
+     * [ActionVerb.UPDATE], [ActionVerb.APPLY] or [ActionVerb.CREATE] of one object, whose request the port took, while the lock epoch it was minted in still
      * holds. Null otherwise. Internal: only `PreviewWrite` asks, after the server accepted the dry run.
      */
     internal fun dryRunReceipt(ticket: WriteTicket): DryRunReceipt? {
@@ -481,7 +482,7 @@ class ActionGuard private constructor(
      * The SHA-256 of an edit's or an apply's body in hex, as the permit and the receipt bind it: what the action log keeps
      * of it. Null for every other verb.
      */
-    internal fun bodyDigest(request: ActionRequest): String? = if (request.verb in RECEIPT_VERBS) digest(request.body) else null
+    internal fun bodyDigest(request: ActionRequest): String? = if (request.verb in WHOLE_OBJECT_VERBS) digest(request.body) else null
 
     /** Whether this guard reads its profiles from [repository]; for the app's graph test. */
     fun readsProfilesFrom(repository: ClusterRepository): Boolean = clusters === repository
@@ -562,7 +563,7 @@ class ActionGuard private constructor(
      */
     private fun editViolation(request: ActionRequest): String? = when {
         request.force && request.verb != ActionVerb.APPLY -> "Only a server-side apply takes over fields"
-        request.verb !in RECEIPT_VERBS -> null
+        request.verb !in WHOLE_OBJECT_VERBS -> null
         request.names.size != 1 -> "An ${request.verb.name.lowercase()} names one object"
         request.body.isNullOrEmpty() -> "An ${request.verb.name.lowercase()} carries the object it writes"
         request.subresource != null || request.patchType != null -> "An ${request.verb.name.lowercase()} writes the object, not a patch"
@@ -622,14 +623,27 @@ class ActionGuard private constructor(
 
         private val NO_DRY_RUN = setOf(ActionVerb.EXEC, ActionVerb.PORT_FORWARD, ActionVerb.DRAIN)
 
-        /** The verbs confirmed on the diff of an accepted dry run ([DryRunReceipt]). */
-        private val RECEIPT_VERBS = setOf(ActionVerb.UPDATE, ActionVerb.APPLY)
+        /**
+         * The verbs confirmed on the diff of an accepted dry run ([DryRunReceipt]): every verb whose friction at T2 is
+         * [Friction.DiffConfirm], so a diff accepted without a receipt confirms none of them. `CREATE` since M4-8
+         * (design, finding 2), although no screen sends one yet.
+         */
+        private val RECEIPT_VERBS = setOf(ActionVerb.UPDATE, ActionVerb.APPLY, ActionVerb.CREATE)
+
+        /** The verbs that write one whole object from its body and nothing else: an edit and an apply. */
+        private val WHOLE_OBJECT_VERBS = setOf(ActionVerb.UPDATE, ActionVerb.APPLY)
 
         /** How long a dry run confirms its diff: long enough to read it, too short to confirm a stale preview. */
         val RECEIPT_LIFETIME: Duration = 10.minutes
 
         /** Why an edit or an apply was not confirmed: no receipt, or one that does not hold for it. */
         const val DRY_RUN_AGAIN: String = "Dry run again: the preview is missing, for other bytes, too old, or from before a lock"
+
+        /**
+         * Why a create without a name is refused (M4-8 review): it is confirmed on the receipt of its dry run, which binds
+         * the object's name, and one that only has `generateName` has none to bind.
+         */
+        const val CREATE_NEEDS_A_NAME: String = "A create must name the object it creates"
         private const val SCALE_SUBRESOURCE = "scale"
 
         /** A `"replicas"` key with a number. Any key of that name counts, so a second one in a nested object refuses. */

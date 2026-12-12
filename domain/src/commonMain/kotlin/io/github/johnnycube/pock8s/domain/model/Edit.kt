@@ -112,14 +112,15 @@ data class FieldOwner(
 data class FieldOwnership(val byPath: Map<ObjectPath, List<FieldOwner>> = emptyMap()) {
     /**
      * The owners of the value at [path]: of the value itself and of every value inside it, or, when nobody owns those,
-     * of the nearest enclosing value someone owns as a whole. Each manager once, in the order of the object.
+     * of the nearest enclosing value someone owns as a whole. Each manager once per operation and subresource, in the
+     * order of the object: pock8s owning a field by an `Update` and by an `Apply` is two owners, so neither hides the other.
      */
     fun ownersOf(path: ObjectPath): List<FieldOwner> {
         val within = byPath.filterKeys { path.contains(it) }.values.flatten()
         val owners = within.ifEmpty {
             generateSequence(path.parent) { it.parent }.firstNotNullOfOrNull { byPath[it]?.takeIf { owners -> owners.isNotEmpty() } }.orEmpty()
         }
-        return owners.distinctBy { it.manager to it.subresource }
+        return owners.distinctBy { Triple(it.manager, it.operation, it.subresource) }
     }
 
     companion object {
@@ -258,7 +259,8 @@ data class EditProblem(val kind: Kind, val line: Int? = null, val column: Int? =
 }
 
 /**
- * How the read gateway makes an [EditBase] and a [PreparedEdit] (M4-1 review L1, L2). Their constructors are private to
+ * How the read gateway makes an [EditBase] and a [PreparedEdit] (M4-1 review L1, L2), and a manifest's documents and
+ * [PreparedManifest] (M4-8). Their constructors are private to
  * the domain, and the domain hands this factory to the session's [io.github.johnnycube.pock8s.domain.port.EditPort]
  * with each call that returns one. No other code gets a factory: the constructor is private, and [forTests] needs the
  * domain's internal marker, which only the test fixtures opt into. So a screen cannot make a base without the floor
@@ -280,6 +282,43 @@ class EditFactory private constructor() {
 
     fun prepared(base: EditBase, body: String, content: FieldNode.Fields, hints: List<EditProblem> = emptyList()): PreparedEdit =
         PreparedEdit.of(base, body, content, hints)
+
+    /** One document of a manifest as the gateway read it (M4-8). */
+    fun manifestDocument(
+        text: String,
+        defaultNamespace: String?,
+        index: Int,
+        lines: IntRange,
+        apiVersion: String?,
+        target: ObjectRef?,
+        namespaceFromDefault: Boolean,
+        problems: List<ManifestProblem> = emptyList(),
+        namespaceDocument: Int? = null,
+    ): ManifestDocument = ManifestDocument.of(text, defaultNamespace, index, lines, apiVersion, target, namespaceFromDefault, problems, namespaceDocument)
+
+    /** A manifest's text as the gateway read it (M4-8). */
+    fun manifestReading(
+        text: String,
+        defaultNamespace: String?,
+        documents: List<ManifestDocument>,
+        problems: List<ManifestProblem> = emptyList(),
+    ): ManifestReading = ManifestReading.of(text, defaultNamespace, documents, problems)
+
+    /**
+     * One document of a manifest prepared for its dry run (M4-8): [body] its canonical JSON, [content] the same object as
+     * a masked tree, [live] the object as the gateway read it right before, or null when there is none.
+     */
+    fun manifest(
+        document: ManifestDocument,
+        apiVersion: String,
+        ref: ObjectRef,
+        live: EditBase?,
+        body: String,
+        content: FieldNode.Fields,
+        listKeys: ListKeys = ListKeys.NONE,
+        statusSubresource: Boolean = false,
+        hints: List<ManifestProblem> = emptyList(),
+    ): PreparedManifest = PreparedManifest.of(document, apiVersion, ref, live, body, content, listKeys, statusSubresource, hints)
 
     override fun toString(): String = "EditFactory"
 

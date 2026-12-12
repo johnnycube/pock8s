@@ -46,6 +46,11 @@ you can keep or delete as a whole, but not change, split, copy or type. You can 
 labels, annotations, type and keys. Setting a new value, or `stringData`, comes in a later version; the editor says so
 when you try.
 
+When the cluster refuses a change to a Secret, its message could quote the stored values, so pock8s hides the message. It
+still shows the kind of reason and, where the answer carries it, the policy or webhook that refused. A field that a
+policy or webhook names is hidden as well, since it could quote a value too; a field that the API server itself names is
+shown.
+
 {{< screenshot src="feature-detail/edit-sections/medium-dark.png" alt="A Secret in the editor on a tablet: masked values as chips on read-only lines, and one block open for editing with a mark on its line" caption="A Secret, one block open" >}}
 
 ## Review the changes

@@ -90,7 +90,7 @@ rows:
     linkText: Edit YAML
   - state: notyet
     name: Apply a manifest
-    text: No create or apply from a manifest yet.
+    text: No create or apply from a manifest yet. It is planned for 0.4.
     link: docs/roadmap/
     linkText: Roadmap
   - state: works

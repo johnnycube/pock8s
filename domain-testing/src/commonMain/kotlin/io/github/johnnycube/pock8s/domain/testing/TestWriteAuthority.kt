@@ -18,6 +18,10 @@ import io.github.johnnycube.pock8s.domain.usecase.edit.OpenEdit
 import io.github.johnnycube.pock8s.domain.usecase.edit.PrepareEdit
 import io.github.johnnycube.pock8s.domain.usecase.edit.ReadEditConflict
 import io.github.johnnycube.pock8s.domain.usecase.edit.RebaseEdit
+import io.github.johnnycube.pock8s.domain.usecase.manifest.ForceManifest
+import io.github.johnnycube.pock8s.domain.usecase.manifest.PrepareManifest
+import io.github.johnnycube.pock8s.domain.usecase.manifest.ReadManifest
+import io.github.johnnycube.pock8s.domain.usecase.write.PlanWrite
 import io.github.johnnycube.pock8s.domain.usecase.write.PreviewWrite
 import io.github.johnnycube.pock8s.domain.usecase.write.WriteGate
 import kotlin.time.Clock
@@ -78,6 +82,13 @@ class TestWriteAuthority(
     fun readEditConflict(sessions: ClusterSessions): ReadEditConflict = ReadEditConflict.forTests(sessions)
 
     fun rebaseEdit(sessions: ClusterSessions): RebaseEdit = RebaseEdit.forTests(sessions, editFloors)
+
+    /** The manifest use cases whose constructors are private (M4-8): on [sessions], or on this authority's dry run. */
+    fun readManifest(sessions: ClusterSessions): ReadManifest = ReadManifest.forTests(sessions)
+
+    fun prepareManifest(sessions: ClusterSessions): PrepareManifest = PrepareManifest.forTests(sessions)
+
+    fun forceManifest(preview: PreviewWrite, plan: PlanWrite): ForceManifest = ForceManifest.forTests(preview, plan)
 
     fun writeGate(
         clusters: ClusterRepository,

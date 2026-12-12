@@ -217,6 +217,8 @@
     <string name="edit_origin_yours">Your change</string>
     <string name="edit_origin_server">Set by the server</string>
     <string name="edit_origin_changed">Your change, changed by the server</string>
+    <string name="edit_origin_no_longer_applied">Removed: pock8s applied it before and this manifest no longer sets it</string>
+    <string name="edit_origin_removed_by_server">Removed by the server</string>
     <string name="edit_owned_by">Managed by %1$s</string>
     <string name="edit_value_none">(none)</string>
     <string name="edit_value_masked">‹masked value, %1$d characters›</string>

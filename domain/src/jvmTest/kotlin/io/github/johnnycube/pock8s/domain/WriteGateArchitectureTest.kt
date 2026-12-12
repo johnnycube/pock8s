@@ -69,12 +69,74 @@ class WriteGateArchitectureTest {
 
     /**
      * The receipt of a dry run is what confirms an edit (M4-1): the guard gives it only for an accepted dry-run
-     * ticket of its own, so only the dry run's use case asks for one, and only the edit's use case sends an edit.
+     * ticket of its own, so only the dry run's use case asks for one, and only the edit's and the manifest's use cases
+     * send an edit (M4-8).
      */
     @Test
     fun onlyTheDryRunAsksTheGuardForAReceipt() {
         assertEquals(setOf("guard/ActionGuard.kt", "usecase/write/PreviewWrite.kt"), filesMatching(Regex("""\bdryRunReceipt\b""")))
-        assertEquals(setOf("usecase/write/WriteGate.kt", "usecase/edit/ApplyEdit.kt"), filesMatching(Regex("""\bsendEdit\b""")))
+        assertEquals(
+            setOf("usecase/write/WriteGate.kt", "usecase/edit/ApplyEdit.kt", "usecase/manifest/ApplyManifest.kt"),
+            filesMatching(Regex("""\bsendEdit\b""")),
+        )
+    }
+
+    /**
+     * Only the previews of an edit and of a manifest build an edit's request (M4-8 design 7.5): its body is what the user
+     * wrote, so it goes out only after a dry run of exactly those bytes. Only the manifest's dry run sets `force`, and only
+     * `ForceManifest` asks it to, with a conflict the domain made from a real 409: `forcedDryRun` takes nothing but
+     * a `ManifestConflict`, so no flag or list can be passed in its place (review L1).
+     */
+    @Test
+    fun onlyThePreviewsBuildAnEditsRequest() {
+        assertEquals(
+            setOf("guard/Risk.kt", "usecase/edit/PreviewEdit.kt", "usecase/manifest/PreviewManifest.kt"),
+            filesMatching(EDIT_USE),
+        )
+        assertEquals(1, EDIT_USE.findAll(sources.getValue("guard/Risk.kt")).count(), "Risk.kt only declares it")
+        assertEquals(setOf("usecase/manifest/PreviewManifest.kt"), filesMatching(SETS_FORCE) - REQUEST_FILES)
+        assertEquals(setOf("usecase/manifest/PreviewManifest.kt", "usecase/manifest/ForceManifest.kt"), filesMatching(Regex("""\bforcedDryRun\b""")))
+        assertEquals(setOf("usecase/manifest/PreviewManifest.kt"), filesMatching(Regex("""\bdryRunManifest\b""")))
+        assertEquals(
+            setOf("usecase/manifest/PreviewManifest.kt", "usecase/manifest/ApplyManifest.kt"),
+            filesMatching(Regex("""\bManifestConflict\s*\.\s*of\b""")),
+        )
+    }
+
+    /**
+     * The manifest's capabilities are never data classes (M4-8 review M3), as the confirmations are not (M4-7): a data
+     * class's public `copy` would make one with another body, object, cluster or conflict outside `domain`. Each has a
+     * private constructor; `CapabilityFenceTest` holds that no `copy`, constructor or factory is reachable outside.
+     */
+    @Test
+    fun theManifestCapabilitiesAreNoDataClasses() {
+        val homes = mapOf(
+            "ManifestDocument" to "model/Manifest.kt",
+            "ManifestReading" to "model/Manifest.kt",
+            "PreparedManifest" to "model/Manifest.kt",
+            "ManifestConflict" to "usecase/manifest/PreviewManifest.kt",
+            "Ready" to "usecase/manifest/PreviewManifest.kt",
+        )
+        for ((type, file) in homes) {
+            assertEquals(emptySet(), filesMatching(Regex("""\bdata\s+class\s+$type\b""")).filter { it.startsWith("usecase/manifest/") || it == file }.toSet(), type)
+            assertTrue(Regex("""\bclass\s+$type\s+private\s+constructor\b""").containsMatchIn(sources.getValue(file)), type)
+        }
+        assertTrue(Regex("""\bdata\s+class\s+Ready\b""").containsMatchIn(code("data class Ready(val a: Int)")))
+    }
+
+    @Test
+    fun theEditRequestScanSeesEveryShape() {
+        listOf(
+            "val r = ActionRequest.edit(v, k, n, name, body, t, force)",
+            "val r = with(ActionRequest) { edit (v, k, n, name, body, t, force) }",
+            "val make = ActionRequest::edit",
+            "val make = ActionRequest.Companion :: edit",
+        ).forEach { assertTrue(EDIT_USE.containsMatchIn(code(it)), it) }
+        listOf("val edits = session.edits", "fun editKindTier(k: GroupKind) = k", "// edit(it)", "val s = \"edit(\"")
+            .forEach { assertFalse(EDIT_USE.containsMatchIn(code(it)), it) }
+        listOf("ActionRequest.edit(v, k, n, name, body, t, force = true)", "val force = conflict != null")
+            .forEach { assertTrue(SETS_FORCE.containsMatchIn(code(it)), it) }
+        assertFalse(SETS_FORCE.containsMatchIn(code("force = request.force")))
     }
 
     @Test
@@ -1538,6 +1600,15 @@ class WriteGateArchitectureTest {
 
         /** A call or reference of `ActionRequest.standard`, with any receiver or none (A2 review L4). */
         val STANDARD_USE = Regex("""\bstandard\s*\(|::\s*standard\b""")
+
+        /** A call or reference of `ActionRequest.edit`, with any receiver or none (M4-8 design 7.5). */
+        val EDIT_USE = Regex("""\bedit\s*\(|::\s*edit\b""")
+
+        /** A `force` set from anything but a request's own: a forced apply in the making. */
+        val SETS_FORCE = Regex("""\bforce\s*=(?!=)(?!\s*request\s*\.)""")
+
+        /** Where `force` is a field of the request itself and passes along: the request, the guard, the receipt. */
+        val REQUEST_FILES = setOf("guard/Risk.kt", "guard/ActionGuard.kt", "guard/DryRunReceipt.kt")
 
         /** A call or reference of a test entry (`forTests`), not its declaration. */
         val TEST_ENTRY_CALL = Regex("""(?<!\bfun\s{1,20})\bforTests\b""")
