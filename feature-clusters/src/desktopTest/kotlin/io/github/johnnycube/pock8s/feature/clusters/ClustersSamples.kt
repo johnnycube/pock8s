@@ -110,6 +110,28 @@ object ClustersSamples {
         onIntent(AddClusterIntent.Picked(SourceKind.FILE, PickResult.Picked(ClustersHarness.FILE_TEXT)))
     }
 
+    /** After the second refusal Android no longer asks: the notice offers the settings. */
+    fun addChooseCameraSettings(): AddClusterState = add { harness ->
+        harness.pickers.qr = PickResult.Failed(PickFailure.CAMERA_SETTINGS)
+        onIntent(AddClusterIntent.Choose(SourceKind.QR))
+    }
+
+    /** A code of a series, as `qrencode -S` writes them. */
+    fun addChooseScanTooLarge(): AddClusterState = add { harness ->
+        harness.pickers.qr = PickResult.Failed(PickFailure.SCAN_TOO_LARGE)
+        onIntent(AddClusterIntent.Choose(SourceKind.QR))
+    }
+
+    /** A long host, which the review shows whole: for a scanned kubeconfig it is the only check of the server. */
+    const val LONG_SERVER = "https://kubernetes-api.platform-team.eu-central-1.internal.cluster-17.example.com:6443"
+
+    /** One context, scanned: the review begins with the reminder to close the code, and shows its long server whole. */
+    fun addReviewScanned(): AddClusterState = add { harness ->
+        harness.file(Fixtures.tokenContext("lab-reader", server = LONG_SERVER))
+        harness.pickers.qr = PickResult.Picked(ClustersHarness.FILE_TEXT)
+        onIntent(AddClusterIntent.Choose(SourceKind.QR))
+    }
+
     fun addDone(): AddClusterState = add { harness ->
         harness.file(*ClustersHarness.fiveContexts.toTypedArray())
         onIntent(AddClusterIntent.Picked(SourceKind.FILE, PickResult.Picked(ClustersHarness.FILE_TEXT)))

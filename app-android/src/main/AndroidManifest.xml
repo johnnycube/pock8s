@@ -13,8 +13,9 @@
     <!-- Lets every window hide overlays of other apps (Window.setHideOverlayWindows, API 31+), so a
          tapjacking overlay cannot sit over a confirmation. Normal protection level, granted at install. -->
     <uses-permission android:name="android.permission.HIDE_OVERLAY_WINDOWS" />
-    <!-- Only for scanning a kubeconfig QR code; asked by QrScanActivity when the user picks that source. The camera is
-         optional, so devices without one still install the app and import from a file or by pasting. -->
+    <!-- Only for scanning a kubeconfig QR code; asked over the import screen when the user picks that source, never at
+         startup. The camera is optional, so devices without one still install the app and import from a file or by
+         pasting. -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera.any" android:required="false" />
     <!-- Port-forward (M5-4): a forward keeps running while the app is in the background, in a foreground service with
@@ -93,7 +94,10 @@
             </intent-filter>
         </activity>
 
-        <!-- Started only by the add flow; not exported, so no other app can start it or receive what it scans. -->
+        <!-- Started only by the add flow; not exported, so no other app can start it or receive what it scans. It runs
+             in MainActivity's task, where excludeFromRecents and the empty task affinity change nothing (they act only
+             on a task's root, which it never is; kept as poctos has them). What protects it is its own FLAG_SECURE,
+             which also blanks the recents' preview, and that it ends when it stops. -->
         <activity
             android:name=".app.clusters.QrScanActivity"
             android:exported="false"

@@ -58,8 +58,13 @@
     <string name="notice_too_large">The kubeconfig is larger than 512 KB.</string>
     <string name="notice_not_text">This is not a text file.</string>
     <string name="notice_unreadable">The file could not be read.</string>
-    <string name="notice_camera_denied">Camera access was denied. Choose the QR code again to be asked once more, or use another source.</string>
-    <string name="notice_camera_unavailable">No camera is available.</string>
+    <!-- Why a scan gave no kubeconfig, worded as poctos's. Never quotes what was scanned. -->
+    <string name="notice_camera_denied">Camera access was denied. Choose Scan a QR code again to be asked once more, or use another source.</string>
+    <string name="notice_camera_settings">Android no longer asks for camera access for pock8s. Allow the camera in the app’s settings, or use another source.</string>
+    <string name="notice_open_settings">Open settings</string>
+    <string name="notice_camera_unavailable">No camera is available. Open the file or paste the text instead.</string>
+    <string name="notice_scan_too_large">This QR code is one of several. pock8s reads a kubeconfig from a single QR code of up to about 2.9 KB. Import a larger kubeconfig as a file.</string>
+    <string name="notice_scan_not_kubeconfig">This QR code holds no kubeconfig. pock8s reads a kubeconfig only as plain text in a single QR code, not compressed.</string>
     <string name="notice_source_unavailable">This source is not available on this device.</string>
     <string name="notice_not_kubeconfig">This text is not a kubeconfig.</string>
     <string name="notice_no_contexts">The kubeconfig has no contexts.</string>
@@ -125,6 +130,7 @@
     <!-- Add: review -->
     <string name="review_title">Review the kubeconfig</string>
     <string name="review_summary">%1$d of %2$d contexts will be added.</string>
+    <string name="review_scanned">Scanned. Close the QR code now.</string>
     <string name="review_kept">Added: each chosen context’s server, its CA, its credential (into the vault) and the name and environment you choose.</string>
     <string name="review_dropped">Dropped: file references, exec and cloud plugins, proxies, impersonation, and every context you do not choose.</string>
     <string name="review_file_notes">Notes on the file</string>

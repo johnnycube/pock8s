@@ -1,14 +1,25 @@
 package io.github.johnnycube.pock8s.feature.clusters.add
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import io.github.johnnycube.pock8s.domain.model.ImportIssue
@@ -43,12 +54,14 @@ import io.github.johnnycube.pock8s.feature.clusters.resources.review_kept
 import io.github.johnnycube.pock8s.feature.clusters.resources.review_name
 import io.github.johnnycube.pock8s.feature.clusters.resources.review_namespace
 import io.github.johnnycube.pock8s.feature.clusters.resources.review_nothing
+import io.github.johnnycube.pock8s.feature.clusters.resources.review_scanned
 import io.github.johnnycube.pock8s.feature.clusters.resources.review_select
 import io.github.johnnycube.pock8s.feature.clusters.resources.review_share
 import io.github.johnnycube.pock8s.feature.clusters.resources.review_share_body
 import io.github.johnnycube.pock8s.feature.clusters.resources.review_summary
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
+import io.github.johnnycube.pock8s.ui.text.WholeUntrustedText
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import org.jetbrains.compose.resources.stringResource
 
@@ -58,7 +71,9 @@ import org.jetbrains.compose.resources.stringResource
  * from the file are untrusted text; secrets are never shown, only their kind.
  */
 @Composable
-internal fun ReviewStep(review: ReviewState, busy: Boolean, onIntent: (AddClusterIntent) -> Unit) {
+internal fun ReviewStep(review: ReviewState, scanned: Boolean, busy: Boolean, onIntent: (AddClusterIntent) -> Unit) {
+    // After a scan, the one thing to do next comes first: the code on the other screen is the credential.
+    if (scanned) ScannedLine()
     Text(stringResource(Res.string.review_summary, review.importCount, review.rows.size), style = MaterialTheme.typography.titleMedium)
     Text(stringResource(Res.string.review_kept), style = MaterialTheme.typography.bodyMedium, color = Pock8sTheme.colors.textMuted)
     Text(stringResource(Res.string.review_dropped), style = MaterialTheme.typography.bodyMedium, color = Pock8sTheme.colors.textMuted)
@@ -99,7 +114,9 @@ private fun ReviewCard(row: ReviewRow, onIntent: (AddClusterIntent) -> Unit) {
 private fun ContextFacts(row: ReviewRow) {
     val muted = Pock8sTheme.colors.textMuted
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        UntrustedText(row.server, style = Pock8sTheme.type.mono, maxLines = 2)
+        // Whole and wrapped, never shortened: for a scanned kubeconfig this line is the only check of where its credentials
+        // go, and an ellipsis hides the end of a host (a look-alike of a known name).
+        WholeUntrustedText(row.server, Modifier.testTag(AddTags.server(row.contextName)), style = Pock8sTheme.type.mono)
         Text(authPreviewText(row.auth), style = MaterialTheme.typography.bodyMedium)
         Text(tlsPreviewText(row.tls), style = MaterialTheme.typography.bodyMedium, color = muted)
         row.namespace?.let { Text(
@@ -202,4 +219,26 @@ private fun IssueLine(issue: ImportIssue) {
         maxLines = 4,
         allowLineBreaks = false,
     ) }
+}
+
+/** "Scanned. Close the QR code now.", framed in the accent colour, as poctos shows it above its contexts. */
+@Composable
+private fun ScannedLine() {
+    val colors = Pock8sTheme.colors
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = colors.raised,
+        contentColor = colors.text,
+        border = BorderStroke(1.dp, colors.accent),
+        modifier = Modifier.fillMaxWidth().testTag(AddTags.SCANNED),
+    ) {
+        Row(
+            Modifier.padding(12.dp).semantics { liveRegion = LiveRegionMode.Polite },
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Pock8sIcons.QrCode, contentDescription = null, tint = colors.accent, modifier = Modifier.size(20.dp))
+            Text(stringResource(Res.string.review_scanned), style = MaterialTheme.typography.titleSmall)
+        }
+    }
 }

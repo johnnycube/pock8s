@@ -22,9 +22,19 @@ sealed interface AddNotice {
 
     data object Unreadable : AddNotice
 
+    /** Refused; choosing the QR code again asks once more. */
     data object CameraDenied : AddNotice
 
+    /** Refused for good: Android no longer asks, so the notice offers the app's settings. */
+    data object CameraSettings : AddNotice
+
     data object CameraUnavailable : AddNotice
+
+    /** The QR code is one of a series: a kubeconfig is read from a single code only. */
+    data object ScanTooLarge : AddNotice
+
+    /** The QR code holds no kubeconfig. What it holds is never shown. */
+    data object ScanNotKubeconfig : AddNotice
 
     data object SourceUnavailable : AddNotice
 
@@ -136,4 +146,7 @@ sealed interface AddClusterIntent {
     data object Back : AddClusterIntent
 
     data object DismissNotice : AddClusterIntent
+
+    /** The notice's Open settings, after Android stopped asking for the camera. */
+    data object OpenCameraSettings : AddClusterIntent
 }

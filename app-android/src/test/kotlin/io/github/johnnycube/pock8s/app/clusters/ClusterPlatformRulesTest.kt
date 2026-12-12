@@ -16,8 +16,8 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 /**
- * The platform halves of the add flow: what the login tab may open, when the login may go on after the tab, and what a
- * picked file may contain.
+ * The platform halves of the add flow: what the login tab may open, when the login may go on after the tab, what a
+ * picked file may contain, and what a refused camera means.
  */
 class ClusterPlatformRulesTest {
     @Test
@@ -68,5 +68,15 @@ class ClusterPlatformRulesTest {
         assertEquals(PickResult.Failed(PickFailure.TOO_LARGE), kubeconfigFromBytes(ByteArray(MAX_BYTES + 1) { 'a'.code.toByte() }))
         assertEquals(PickResult.Failed(PickFailure.TOO_LARGE), kubeconfigFromText("a".repeat(KubeconfigLimits.MAX_CHARS + 1)))
         assertIs<PickResult.Picked>(kubeconfigFromText("a".repeat(KubeconfigLimits.MAX_CHARS)))
+    }
+
+    /** Android reports no "don't ask again": the rationale seen once, then gone, means it no longer asks. */
+    @Test
+    fun `the camera answer tells a refusal for good from one Android asks again`() {
+        assertEquals(CameraAnswer.GRANTED, cameraAnswer(granted = true, rationale = false, deniedBefore = true))
+        assertEquals(CameraAnswer.DENIED, cameraAnswer(granted = false, rationale = true, deniedBefore = false))
+        assertEquals(CameraAnswer.DENIED, cameraAnswer(granted = false, rationale = true, deniedBefore = true))
+        assertEquals(CameraAnswer.DENIED_FOR_GOOD, cameraAnswer(granted = false, rationale = false, deniedBefore = true))
+        assertEquals(CameraAnswer.DISMISSED, cameraAnswer(granted = false, rationale = false, deniedBefore = false))
     }
 }

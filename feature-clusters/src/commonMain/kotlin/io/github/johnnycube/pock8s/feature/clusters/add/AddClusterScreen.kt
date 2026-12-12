@@ -53,12 +53,16 @@ import io.github.johnnycube.pock8s.feature.clusters.resources.done_title
 import io.github.johnnycube.pock8s.feature.clusters.resources.insecure
 import io.github.johnnycube.pock8s.feature.clusters.resources.manual_title
 import io.github.johnnycube.pock8s.feature.clusters.resources.notice_camera_denied
+import io.github.johnnycube.pock8s.feature.clusters.resources.notice_camera_settings
 import io.github.johnnycube.pock8s.feature.clusters.resources.notice_camera_unavailable
 import io.github.johnnycube.pock8s.feature.clusters.resources.notice_no_contexts
 import io.github.johnnycube.pock8s.feature.clusters.resources.notice_not_kubeconfig
 import io.github.johnnycube.pock8s.feature.clusters.resources.notice_not_text
+import io.github.johnnycube.pock8s.feature.clusters.resources.notice_open_settings
 import io.github.johnnycube.pock8s.feature.clusters.resources.notice_rejected
 import io.github.johnnycube.pock8s.feature.clusters.resources.notice_review_lost
+import io.github.johnnycube.pock8s.feature.clusters.resources.notice_scan_not_kubeconfig
+import io.github.johnnycube.pock8s.feature.clusters.resources.notice_scan_too_large
 import io.github.johnnycube.pock8s.feature.clusters.resources.notice_source_unavailable
 import io.github.johnnycube.pock8s.feature.clusters.resources.notice_too_large
 import io.github.johnnycube.pock8s.feature.clusters.resources.notice_unreadable
@@ -93,6 +97,7 @@ object AddTags {
     const val HOMELAB_ACK = "add-homelab-ack"
     const val IMPORT = "add-import"
     const val FINISH = "add-finish"
+    const val SCANNED = "add-scanned"
 
     fun source(kind: SourceKind): String = "add-source-${kind.name.lowercase()}"
 
@@ -111,6 +116,8 @@ object AddTags {
     fun code(context: String): String = "add-code-$context"
 
     fun row(context: String): String = "add-row-$context"
+
+    fun server(context: String): String = "add-server-$context"
 
     fun trust(code: String): String = "add-trust-$code"
 
@@ -143,13 +150,21 @@ fun AddClusterScreen(state: AddClusterState, onIntent: (AddClusterIntent) -> Uni
         activity = activity,
     ) {
         state.notice?.let { notice ->
-            NoticeCard(noticeText(notice), noticeTone(notice), onDismiss = { onIntent(AddClusterIntent.DismissNotice) })
+            // After Android stopped asking for the camera, only the app's settings can allow it.
+            val settings = notice == AddNotice.CameraSettings
+            NoticeCard(
+                noticeText(notice),
+                noticeTone(notice),
+                onDismiss = { onIntent(AddClusterIntent.DismissNotice) },
+                actionLabel = if (settings) stringResource(Res.string.notice_open_settings) else null,
+                onAction = if (settings) ({ onIntent(AddClusterIntent.OpenCameraSettings) }) else null,
+            )
         }
         when (state.step) {
             AddStep.CHOOSE -> ChooseSource(state.busy, onIntent)
             AddStep.PASTE -> PasteStep(state.paste, state.busy, onIntent)
             AddStep.MANUAL -> ManualStep(state.manual, state.manualErrors, state.busy, onIntent)
-            AddStep.REVIEW -> state.review?.let { ReviewStep(it, state.busy, onIntent) }
+            AddStep.REVIEW -> state.review?.let { ReviewStep(it, scanned = state.source == SourceKind.QR, state.busy, onIntent) }
             AddStep.DONE -> DoneStep(state.result, state.dropped, onIntent)
         }
     }
@@ -161,7 +176,7 @@ private fun ChooseSource(busy: Boolean, onIntent: (AddClusterIntent) -> Unit) {
     val sources = listOf(
         Source(SourceKind.FILE, Pock8sIcons.Namespace, Res.string.source_file, Res.string.source_file_body),
         Source(SourceKind.PASTE, Pock8sIcons.Kind, Res.string.source_paste, Res.string.source_paste_body),
-        Source(SourceKind.QR, Pock8sIcons.Search, Res.string.source_qr, Res.string.source_qr_body),
+        Source(SourceKind.QR, Pock8sIcons.QrCode, Res.string.source_qr, Res.string.source_qr_body),
         Source(SourceKind.MANUAL, Pock8sIcons.Sliders, Res.string.source_manual, Res.string.source_manual_body),
     )
     val perRow = if (wideLayout()) 2 else 1
@@ -300,6 +315,9 @@ private fun noticeText(notice: AddNotice): String = when (notice) {
     AddNotice.NotText -> stringResource(Res.string.notice_not_text)
     AddNotice.Unreadable -> stringResource(Res.string.notice_unreadable)
     AddNotice.CameraDenied -> stringResource(Res.string.notice_camera_denied)
+    AddNotice.CameraSettings -> stringResource(Res.string.notice_camera_settings)
+    AddNotice.ScanTooLarge -> stringResource(Res.string.notice_scan_too_large)
+    AddNotice.ScanNotKubeconfig -> stringResource(Res.string.notice_scan_not_kubeconfig)
     AddNotice.CameraUnavailable -> stringResource(Res.string.notice_camera_unavailable)
     AddNotice.SourceUnavailable -> stringResource(Res.string.notice_source_unavailable)
     AddNotice.NotKubeconfig -> stringResource(Res.string.notice_not_kubeconfig)

@@ -197,8 +197,12 @@ class FakeKubeconfigReader(var result: Outcome<KubeconfigPreview> = Outcome.Fail
     KubeconfigReader {
     val reads: MutableList<KubeconfigSource> = mutableListOf()
 
+    /** Runs while the read is under way, before its answer: a test locks the vault here. */
+    var whileReading: suspend () -> Unit = {}
+
     override suspend fun read(source: KubeconfigSource): Outcome<KubeconfigPreview> {
         reads += source
+        whileReading()
         return result
     }
 }

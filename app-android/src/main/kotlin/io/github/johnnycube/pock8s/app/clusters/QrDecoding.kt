@@ -1,0 +1,123 @@
+package io.github.johnnycube.pock8s.app.clusters
+
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.BinaryBitmap
+import com.google.zxing.DecodeHintType
+import com.google.zxing.PlanarYUVLuminanceSource
+import com.google.zxing.ReaderException
+import com.google.zxing.Result
+import com.google.zxing.ResultMetadataType
+import com.google.zxing.common.HybridBinarizer
+import com.google.zxing.qrcode.QRCodeReader
+import java.nio.ByteBuffer
+
+/** What a camera frame gave. The text holds a kubeconfig's credentials, so `toString` never shows it. */
+sealed interface QrDecoded {
+    class Text(val text: String) : QrDecoded {
+        override fun toString(): String = "Text(${text.length} chars)"
+    }
+
+    /** One code of a series (QR structured append): pock8s reads a kubeconfig from a single code only, as poctos does. */
+    data object PartOfSeries : QrDecoded
+
+    /** More than a kubeconfig in one code can be: only digits or capitals fit more, and a kubeconfig is neither. */
+    data object Oversized : QrDecoded
+}
+
+/** The most bytes one QR code holds: version 40, error correction L, byte mode. */
+const val QR_MAX_BYTES: Int = 2953
+
+/**
+ * Decodes the luminance plane of camera frames with ZXing, on the device, without a network. A port of poctos's
+ * decoder, so both scanners stay one design.
+ *
+ * Each frame is copied once into [luminance], row by row without the row padding, so ZXing reads that array itself
+ * and makes no copy of the frame. Whatever the outcome, this decoder zeroes, before [decode] returns: the frame's copy,
+ * ZXing's binarised picture of it (the bitmap's black matrix), and the byte arrays ZXing hands back with a result (the
+ * code's raw codewords and its byte segments, each a copy of the kubeconfig).
+ *
+ * ZXing keeps other copies that this decoder cannot reach, until the garbage collector takes them: the sampled grid of
+ * the code's modules (a `BitMatrix` of the detector), the array of all codewords the parser reads from it, each data
+ * block's codewords, and the `StringBuilder` the text is assembled in. The decoded text is a String, which cannot be
+ * overwritten; it is handed on once or dropped. Nothing is stored, logged or written. Not thread-safe: one analysis
+ * thread uses one decoder.
+ */
+class QrFrameDecoder internal constructor(private val read: (BinaryBitmap) -> Result) {
+    constructor() : this(zxing())
+
+    /** The reused copy of a frame; internal for the test that proves it is zeroed. */
+    internal var luminance: ByteArray = ByteArray(0)
+        private set
+
+    /**
+     * [plane] is the frame's Y plane, [rowStride] bytes a row and one byte a pixel (CameraX's YUV_420_888). Null when
+     * the frame shows no readable QR code.
+     */
+    fun decode(plane: ByteBuffer, rowStride: Int, width: Int, height: Int): QrDecoded? {
+        require(width > 0 && height > 0 && rowStride >= width) { "bad frame geometry" }
+        // A plane shorter than its rows say is no frame to read.
+        if (plane.remaining().toLong() < rowStride.toLong() * (height - 1) + width) return null
+        val size = width * height
+        if (luminance.size != size) luminance = ByteArray(size)
+        var bitmap: BinaryBitmap? = null
+        try {
+            val rows = plane.duplicate()
+            val start = rows.position()
+            for (row in 0 until height) {
+                rows.position(start + row * rowStride)
+                rows.get(luminance, row * width, width)
+            }
+            val source = PlanarYUVLuminanceSource(luminance, width, height, 0, 0, width, height, false)
+            bitmap = BinaryBitmap(HybridBinarizer(source))
+            val result = read(bitmap)
+            return try {
+                classify(result)
+            } finally {
+                wipe(result)
+            }
+        } catch (_: ReaderException) {
+            return null
+        } finally {
+            luminance.fill(0)
+            // The binarised picture of the frame, kept by the bitmap; cleared, not left for the collector.
+            try {
+                bitmap?.blackMatrix?.clear()
+            } catch (_: ReaderException) {
+                // No picture was made.
+            }
+        }
+    }
+
+    internal companion object {
+        /** ZXing's QR reader, reset after every frame. A parameter of the decoder so a test sees what ZXing was given. */
+        fun zxing(): (BinaryBitmap) -> Result {
+            val reader = QRCodeReader()
+            return { bitmap ->
+                try {
+                    reader.decode(bitmap, HINTS)
+                } finally {
+                    reader.reset()
+                }
+            }
+        }
+
+        val HINTS: Map<DecodeHintType, Any> = mapOf(
+            DecodeHintType.POSSIBLE_FORMATS to listOf(BarcodeFormat.QR_CODE),
+            DecodeHintType.TRY_HARDER to true,
+            DecodeHintType.CHARACTER_SET to "UTF-8",
+        )
+
+        /** A code of a series is refused whatever it holds; a text no single code of a kubeconfig could be, too. */
+        fun classify(result: Result): QrDecoded = when {
+            result.resultMetadata?.containsKey(ResultMetadataType.STRUCTURED_APPEND_SEQUENCE) == true -> QrDecoded.PartOfSeries
+            result.text.length > QR_MAX_BYTES || result.text.encodeToByteArray().size > QR_MAX_BYTES -> QrDecoded.Oversized
+            else -> QrDecoded.Text(result.text)
+        }
+
+        /** Zeroes the byte copies of the code that a ZXing result carries: its raw codewords and its byte segments. */
+        fun wipe(result: Result) {
+            result.rawBytes?.fill(0)
+            (result.resultMetadata?.get(ResultMetadataType.BYTE_SEGMENTS) as? List<*>)?.forEach { (it as? ByteArray)?.fill(0) }
+        }
+    }
+}

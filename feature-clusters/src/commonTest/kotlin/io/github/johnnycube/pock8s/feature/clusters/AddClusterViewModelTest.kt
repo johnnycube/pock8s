@@ -21,11 +21,13 @@ import io.github.johnnycube.pock8s.feature.clusters.add.ResultRow
 import io.github.johnnycube.pock8s.feature.clusters.add.ReviewRow
 import io.github.johnnycube.pock8s.feature.clusters.add.SourceKind
 import io.github.johnnycube.pock8s.navigation.Route
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.yield
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -288,6 +290,115 @@ class AddClusterViewModelTest {
         assertEquals(1, harness.pickers.qrOpened)
         assertEquals(AddStep.REVIEW, viewModel.state.value.step)
         assertEquals(SourceKind.QR, viewModel.state.value.source)
+    }
+
+    /** The wiring of the one-at-a-time rule: a second tap while a picker or the scanner is open starts nothing. */
+    @Test
+    fun `a second tap while a pick or a scan runs opens nothing`() = addTest { harness, viewModel ->
+        harness.file(Fixtures.tokenContext("lab"))
+        val open = CompletableDeferred<Unit>()
+        harness.pickers.hold = open
+        harness.pickers.file = PickResult.Picked(ClustersHarness.FILE_TEXT)
+        viewModel.onIntent(AddClusterIntent.Choose(SourceKind.FILE))
+        viewModel.onIntent(AddClusterIntent.Choose(SourceKind.FILE))
+        viewModel.onIntent(AddClusterIntent.Choose(SourceKind.QR))
+        assertEquals(1, harness.pickers.fileOpened)
+        assertEquals(0, harness.pickers.qrOpened)
+
+        open.complete(Unit)
+        assertEquals(AddStep.REVIEW, viewModel.state.value.step)
+        assertEquals(1, harness.reader.reads.size, "one pick, one reading")
+
+        viewModel.onIntent(AddClusterIntent.Back)
+        harness.pickers.hold = null
+        viewModel.onIntent(AddClusterIntent.Choose(SourceKind.QR))
+        assertEquals(1, harness.pickers.qrOpened, "once the pick is over, the next tap opens the scanner")
+    }
+
+    /** Worded as poctos's: a series is too large, anything else that is no kubeconfig says so without quoting it. */
+    @Test
+    fun `a QR code that holds no kubeconfig gets the scan's own reasons`() = addTest { harness, viewModel ->
+        harness.pickers.qr = PickResult.Failed(PickFailure.SCAN_TOO_LARGE)
+        viewModel.onIntent(AddClusterIntent.Choose(SourceKind.QR))
+        assertEquals(AddNotice.ScanTooLarge, viewModel.state.value.notice)
+
+        harness.pickers.qr = PickResult.Failed(PickFailure.SCAN_NOT_KUBECONFIG)
+        viewModel.onIntent(AddClusterIntent.Choose(SourceKind.QR))
+        assertEquals(AddNotice.ScanNotKubeconfig, viewModel.state.value.notice)
+
+        // A text the reader refuses, or one with a control character: the same reason, not the file's.
+        harness.reader.result = Outcome.Failure(KubeFailure.InvalidKubeconfig("wifi:"))
+        harness.pickers.qr = PickResult.Picked(SecretValue("WIFI:S:home;T:WPA;P:hunter2;;"))
+        viewModel.onIntent(AddClusterIntent.Choose(SourceKind.QR))
+        assertEquals(AddNotice.ScanNotKubeconfig, viewModel.state.value.notice)
+        viewModel.onIntent(AddClusterIntent.Picked(SourceKind.QR, PickResult.Picked(SecretValue("kind: Config\u0007"))))
+        assertEquals(AddNotice.ScanNotKubeconfig, viewModel.state.value.notice)
+        assertFalse("hunter2" in viewModel.state.value.toString())
+    }
+
+    /** After the second refusal Android no longer asks: the notice offers the settings, and a camera allowed there ends it. */
+    @Test
+    fun `a camera refused for good offers the settings`() = addTest { harness, viewModel ->
+        harness.pickers.qr = PickResult.Failed(PickFailure.CAMERA_SETTINGS)
+        viewModel.onIntent(AddClusterIntent.Choose(SourceKind.QR))
+        assertEquals(AddNotice.CameraSettings, viewModel.state.value.notice)
+
+        viewModel.onIntent(AddClusterIntent.OpenCameraSettings)
+        assertEquals(1, harness.pickers.settingsOpened)
+        assertEquals(AddNotice.CameraSettings, viewModel.state.value.notice, "still refused after the settings")
+
+        harness.pickers.cameraAllowedInSettings = true
+        viewModel.onIntent(AddClusterIntent.OpenCameraSettings)
+        assertNull(viewModel.state.value.notice)
+    }
+
+    /** A reading that ends after the vault locked leaves no review behind the lock screen. */
+    @Test
+    fun `a kubeconfig read across a lock leaves no review`() = addTest { harness, viewModel ->
+        harness.file(Fixtures.tokenContext("lab"))
+        // The yield lets the ViewModel hear the vault's lock before the reading ends, as it does on a device: then only
+        // the check after the reading keeps the review away.
+        harness.reader.whileReading = {
+            harness.vault.lock()
+            yield()
+        }
+        harness.pickers.qr = PickResult.Picked(ClustersHarness.FILE_TEXT)
+        viewModel.onIntent(AddClusterIntent.Choose(SourceKind.QR))
+        assertEquals(1, harness.reader.reads.size)
+        assertNull(viewModel.state.value.review)
+        assertEquals(AddStep.CHOOSE, viewModel.state.value.step)
+        assertEquals(AddNotice.ReviewLost, viewModel.state.value.notice)
+        assertFalse(viewModel.state.value.busy)
+    }
+
+    /** A provider that delivers slowly: the screen says that it reads, and no second source opens meanwhile. */
+    @Test
+    fun `a file being read shows as reading and holds the other sources`() = addTest { harness, viewModel ->
+        harness.file(Fixtures.tokenContext("lab"))
+        val delivered = CompletableDeferred<Unit>()
+        harness.pickers.holdRead = delivered
+        harness.pickers.file = PickResult.Picked(ClustersHarness.FILE_TEXT)
+        viewModel.onIntent(AddClusterIntent.Choose(SourceKind.FILE))
+        assertTrue(viewModel.state.value.busy)
+        viewModel.onIntent(AddClusterIntent.Choose(SourceKind.QR))
+        assertEquals(0, harness.pickers.qrOpened)
+
+        delivered.complete(Unit)
+        assertEquals(AddStep.REVIEW, viewModel.state.value.step)
+        assertFalse(viewModel.state.value.busy)
+    }
+
+    /** The provider answered nothing in time, or the pick was cancelled: the reading ends with it. */
+    @Test
+    fun `a read that fails ends the reading`() = addTest { harness, viewModel ->
+        val delivered = CompletableDeferred<Unit>()
+        harness.pickers.holdRead = delivered
+        harness.pickers.file = PickResult.Failed(PickFailure.UNREADABLE)
+        viewModel.onIntent(AddClusterIntent.Choose(SourceKind.FILE))
+        assertTrue(viewModel.state.value.busy)
+        delivered.complete(Unit)
+        assertFalse(viewModel.state.value.busy)
+        assertEquals(AddNotice.Unreadable, viewModel.state.value.notice)
     }
 
     @Test

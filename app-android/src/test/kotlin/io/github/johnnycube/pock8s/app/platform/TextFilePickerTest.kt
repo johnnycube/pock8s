@@ -34,7 +34,8 @@ import kotlin.test.assertTrue
 /**
  * The manifest's Open file on Android (M4-8 A4a): the bounds and rules of [TextIntake] on a picked document's bytes, the
  * read through the shared [DocumentReader] with no copy and no persisted permission, and the lock: a document picked
- * while the app is locked is opened only after the unlock, and not at all when the screen is gone by then.
+ * while the app is locked is opened only after the unlock, and not at all when the screen is gone by then; one whose
+ * read ends after a lock is dropped.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [Build.VERSION_CODES.BAKLAVA])
@@ -145,6 +146,17 @@ class TextFilePickerTest {
         delay(300)
 
         assertEquals(0, documents.opens)
+    }
+
+    /** The gate passed, then the app locked while the provider delivered: the text is dropped, not handed to the locked app. */
+    @Test
+    fun aDocumentWhoseReadEndsAfterALockIsNotHandedOver() = runBlocking {
+        val unlocked = MutableStateFlow(true)
+        val reader = DocumentReader { _ ->
+            unlocked.value = false
+            ByteArrayInputStream("kind: ConfigMap\n".encodeToByteArray())
+        }
+        assertEquals(FilePick.Cancelled, withTimeout(10_000) { AndroidTextFilePicker(reader, unlocked).read(uri) })
     }
 
     private fun appFiles(): Set<String> = listOfNotNull(application.filesDir, application.cacheDir, application.noBackupFilesDir)

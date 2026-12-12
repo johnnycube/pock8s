@@ -65,6 +65,21 @@ object Pock8sIcons {
     }
     val Blocked: ImageVector by lazy { outline("blocked", "M12 4 A8 8 0 1 0 12 20 A8 8 0 1 0 12 4 Z", "M6.4 6.4 L17.6 17.6") }
 
+    /** Scan a QR code: three finder patterns and a few modules, the same as poctos's. */
+    val QrCode: ImageVector by lazy {
+        outline(
+            "qr-code",
+            "M4 4 H10 V10 H4 Z",
+            "M14 4 H20 V10 H14 Z",
+            "M4 14 H10 V20 H4 Z",
+            "M14 14 V16.5",
+            "M17.5 14 H20",
+            "M20 17.5 V20",
+            "M14 20 H16.5",
+            "M17 17 V17.1",
+        )
+    }
+
     /** The search-suggestion arrow, pointing up into the field: puts a suggestion into the input to continue from there. */
     val InsertIntoField: ImageVector by lazy { outline("insert-into-field", "M17.5 17.5 L7 7", "M7 14.5 V7 H14.5") }
 

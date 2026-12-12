@@ -42,7 +42,7 @@ everything.
 | Internet | Connecting to your clusters and identity providers |
 | Local network access (Android 17) | Reaching clusters on your LAN; asked only when you tap **Grant access** |
 | Network state | Seeing whether a VPN carries a LAN address |
-| Camera | Scanning a kubeconfig QR code; asked only when you choose that source |
+| Camera | Scanning a kubeconfig QR code; asked only when you choose that source, never when the app starts. Frames are read on the phone and never saved |
 | Hide overlay windows | Hiding other apps' overlays while pock8s is in front |
 | Biometrics | Unlocking the app and the vault |
 

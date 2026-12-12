@@ -117,6 +117,7 @@ import io.github.johnnycube.pock8s.ui.activity.ActivityBar
 import io.github.johnnycube.pock8s.ui.activity.ButtonProgress
 import io.github.johnnycube.pock8s.ui.activity.keptWhileBusy
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
+import io.github.johnnycube.pock8s.ui.layout.ActionBesideOrBelow
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
@@ -199,9 +200,20 @@ fun Section(title: String?, modifier: Modifier = Modifier, content: @Composable 
 
 enum class NoticeTone { INFO, WARNING, DANGER }
 
-/** A message with an icon that is not colour alone, announced by screen readers when it appears. */
+/**
+ * A message with an icon that is not colour alone, announced by screen readers when it appears. [actionLabel] and
+ * [onAction] add the one thing to do about it, under the text; Dismiss stands beside the text while the text keeps
+ * room for about sixteen characters, and under it otherwise.
+ */
 @Composable
-fun NoticeCard(text: String, tone: NoticeTone, modifier: Modifier = Modifier, onDismiss: (() -> Unit)? = null) {
+fun NoticeCard(
+    text: String,
+    tone: NoticeTone,
+    modifier: Modifier = Modifier,
+    onDismiss: (() -> Unit)? = null,
+    actionLabel: String? = null,
+    onAction: (() -> Unit)? = null,
+) {
     val colors = Pock8sTheme.colors
     val (icon, tint) = when (tone) {
         NoticeTone.INFO -> Pock8sIcons.Activity to colors.textMuted
@@ -215,15 +227,36 @@ fun NoticeCard(text: String, tone: NoticeTone, modifier: Modifier = Modifier, on
     ) {
         Row(Modifier.padding(start = 14.dp, end = 4.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
-            Text(
-                text,
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 6.dp),
-            )
-            if (onDismiss != null) {
-                TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = Dimensions.MinTouchTarget)) {
-                    Text(stringResource(Res.string.dismiss))
+            val message = @Composable {
+                Column {
+                    Text(
+                        text,
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    )
+                    if (actionLabel != null && onAction != null) {
+                        // The label starts under the text: a text button pads its label by the text's own inset.
+                        TextButton(
+                            onClick = onAction,
+                            modifier = Modifier.heightIn(min = Dimensions.MinTouchTarget).testTag(ClusterTags.NOTICE_ACTION),
+                        ) { Text(actionLabel) }
+                    }
                 }
+            }
+            if (onDismiss == null) {
+                Box(Modifier.weight(1f)) { message() }
+            } else {
+                // Dismiss goes under the text at a large font on a phone, where beside it the text broke after every syllable.
+                ActionBesideOrBelow(
+                    action = {
+                        TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = Dimensions.MinTouchTarget)) {
+                            Text(stringResource(Res.string.dismiss))
+                        }
+                    },
+                    modifier = Modifier.weight(1f),
+                    gap = 0.dp,
+                    text = message,
+                )
             }
         }
     }
@@ -328,6 +361,7 @@ fun IconLine(icon: ImageVector, tint: Color, content: @Composable () -> Unit) {
 object ClusterTags {
     const val BACK = "clusters-back"
     const val NOTICE = "clusters-notice"
+    const val NOTICE_ACTION = "clusters-notice-action"
     const val FINGERPRINT = "clusters-fingerprint"
     const val FINGERPRINT_PINNED = "clusters-fingerprint-pinned"
 

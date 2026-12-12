@@ -1,0 +1,136 @@
+package io.github.johnnycube.pock8s.app.clusters
+
+import android.Manifest
+import android.app.Activity
+import android.app.Application
+import android.content.pm.PackageManager
+import android.os.Build
+import android.os.Looper
+import android.util.Size
+import android.view.WindowManager
+import androidx.camera.core.AspectRatio
+import androidx.camera.core.resolutionselector.ResolutionStrategy
+import androidx.test.core.app.ApplicationProvider
+import io.github.johnnycube.pock8s.app.Pock8sApplication
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+/**
+ * The scanner's own decisions that need no camera: the size it asks for, when it ends, and its window. The same shape
+ * as poctos's `QrScanActivityTest`, on an application that only hosts the scanner ([ScanHostApplication]), plus the
+ * real application where the lock decides.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [Build.VERSION_CODES.BAKLAVA], application = ScanHostApplication::class)
+class QrScanActivityTest {
+    private val application = ApplicationProvider.getApplicationContext<Application>()
+
+    private fun withCamera(granted: Boolean = true) {
+        shadowOf(application.packageManager).setSystemFeature(PackageManager.FEATURE_CAMERA_ANY, true)
+        if (granted) {
+            shadowOf(application).grantPermissions(Manifest.permission.CAMERA)
+        } else {
+            shadowOf(application).denyPermissions(Manifest.permission.CAMERA)
+        }
+    }
+
+    /** pock8s asked for no size and got CameraX's 640x480: too few pixels a module for a kubeconfig's code (QrDecodeTest). */
+    @Test
+    fun `analysis asks for 1920x1080, else the closest larger size, else the closest smaller`() {
+        val selector = QrScanActivity.analysisResolution()
+        val strategy = selector.resolutionStrategy!!
+        assertEquals(Size(1920, 1080), strategy.boundSize)
+        assertEquals(ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER, strategy.fallbackRule)
+        assertEquals(AspectRatio.RATIO_16_9, selector.aspectRatioStrategy.preferredAspectRatio)
+    }
+
+    @Test
+    fun `without a camera it ends at once and says so`() {
+        shadowOf(application.packageManager).setSystemFeature(PackageManager.FEATURE_CAMERA_ANY, false)
+        val activity = Robolectric.buildActivity(QrScanActivity::class.java).create().get()
+        assertTrue(activity.isFinishing)
+        assertEquals(QrScanActivity.RESULT_NO_CAMERA, shadowOf(activity).resultCode)
+    }
+
+    /** The import asks first; a permission taken back in between ends the scanner without opening the camera. */
+    @Test
+    fun `without the permission it ends at once and opens no camera`() {
+        withCamera(granted = false)
+        val activity = Robolectric.buildActivity(QrScanActivity::class.java).create().get()
+        assertTrue(activity.isFinishing)
+        assertEquals(QrScanActivity.RESULT_CAMERA_DENIED, shadowOf(activity).resultCode)
+        assertEquals(Activity.RESULT_FIRST_USER + 1, QrScanActivity.RESULT_CAMERA_DENIED)
+    }
+
+    /** Leaving the app or turning the screen off ends the scan: the scanner never stays over an app that locks. */
+    @Test
+    fun `it ends when it stops`() {
+        withCamera()
+        val controller = Robolectric.buildActivity(QrScanActivity::class.java).create().start().resume()
+        assertFalse(controller.get().isFinishing)
+        controller.pause().stop()
+        assertTrue(controller.get().isFinishing)
+        assertEquals(Activity.RESULT_CANCELED, shadowOf(controller.get()).resultCode)
+    }
+
+    /** A rotation keeps it. */
+    @Test
+    fun `a configuration change does not end it`() {
+        withCamera()
+        val controller = Robolectric.buildActivity(QrScanActivity::class.java).create().start().resume()
+        controller.configurationChange()
+        assertFalse(controller.get().isFinishing)
+    }
+
+    /** The app locked while it was open (the import stops waiting then): no camera over the lock screen. */
+    @Test
+    fun `it ends when the import stops waiting`() {
+        withCamera()
+        val controller = Robolectric.buildActivity(QrScanActivity::class.java).create().start().resume()
+        (application as ScanHostApplication).scanWanted.value = false
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(controller.get().isFinishing)
+        assertEquals(Activity.RESULT_CANCELED, shadowOf(controller.get()).resultCode)
+    }
+
+    /** No import waits: the app is locked, or Android restored the scanner after the process died. */
+    @Test
+    fun `with no scan waiting it ends at once and opens no camera`() {
+        withCamera()
+        (application as ScanHostApplication).scanWanted.value = false
+        val activity = Robolectric.buildActivity(QrScanActivity::class.java).create().get()
+        assertTrue(activity.isFinishing)
+        assertEquals(Activity.RESULT_CANCELED, shadowOf(activity).resultCode)
+    }
+
+    /** It sets the flag itself: the window shows a credential, whatever the application registers. */
+    @Test
+    fun `its window is secure`() {
+        withCamera()
+        val activity = Robolectric.buildActivity(QrScanActivity::class.java).create().start().resume().get()
+        assertTrue(activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE != 0)
+    }
+
+    /**
+     * In the real application, which starts locked as after process death: the scanner Android restores finds no scan
+     * waiting and ends, and its window is secure from the start.
+     */
+    @Test
+    @Config(application = Pock8sApplication::class)
+    fun `in the locked app it ends at once, with a secure window`() {
+        // SecureWindowPolicy hides overlays for every window; the manifest grants it at install.
+        shadowOf(application).grantPermissions(Manifest.permission.HIDE_OVERLAY_WINDOWS)
+        withCamera()
+        val activity = Robolectric.buildActivity(QrScanActivity::class.java).create().get()
+        assertTrue(activity.isFinishing)
+        assertEquals(Activity.RESULT_CANCELED, shadowOf(activity).resultCode)
+        assertTrue(activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE != 0)
+    }
+}

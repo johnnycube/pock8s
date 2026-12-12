@@ -22,6 +22,27 @@ class ClustersScreenshotTest {
     fun addChoose() = add("add-choose", ClustersSamples.addChoose())
 
     @Test
+    fun addChooseLargeFont() = ScreenshotMatrix.captureLargeFont("add-choose", height = 1900) {
+        AddClusterScreen(ClustersSamples.addChoose(), onIntent = {})
+    }
+
+    @Test
+    fun addChooseCameraSettings() = add("add-choose-camera-settings", ClustersSamples.addChooseCameraSettings())
+
+    @Test
+    fun addChooseCameraSettingsLargeFont() = ScreenshotMatrix.captureLargeFont("add-choose-camera-settings", height = 2500) {
+        AddClusterScreen(ClustersSamples.addChooseCameraSettings(), onIntent = {})
+    }
+
+    @Test
+    fun addChooseScanTooLarge() = add("add-choose-scan-too-large", ClustersSamples.addChooseScanTooLarge())
+
+    @Test
+    fun addChooseScanTooLargeLargeFont() = ScreenshotMatrix.captureLargeFont("add-choose-scan-too-large", height = 2600) {
+        AddClusterScreen(ClustersSamples.addChooseScanTooLarge(), onIntent = {})
+    }
+
+    @Test
     fun addPaste() = add("add-paste", ClustersSamples.addPaste())
 
     @Test
@@ -46,6 +67,14 @@ class ClustersScreenshotTest {
     @Test
     fun addReviewBlockedLargeFont() = ScreenshotMatrix.captureLargeFont("add-review-blocked", height = 2400) {
         AddClusterScreen(ClustersSamples.addReviewBlocked(), onIntent = {})
+    }
+
+    @Test
+    fun addReviewScanned() = add("add-review-scanned", ClustersSamples.addReviewScanned())
+
+    @Test
+    fun addReviewScannedLargeFont() = ScreenshotMatrix.captureLargeFont("add-review-scanned", height = 2000) {
+        AddClusterScreen(ClustersSamples.addReviewScanned(), onIntent = {})
     }
 
     @Test

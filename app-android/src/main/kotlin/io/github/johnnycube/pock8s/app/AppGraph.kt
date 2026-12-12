@@ -380,10 +380,14 @@ interface AppGraph {
     @Binds
     val AndroidNotificationAccess.bindNotificationAccess: NotificationAccess
 
-    /** The document picker and the QR scanner of the add flow; app-scoped so a result survives a rotation. */
+    /**
+     * The document picker and the QR scanner of the add flow; app-scoped so a result survives a rotation. A document
+     * picked while the app is locked is read after the unlock; a code scanned at or after a lock is dropped.
+     */
     @Provides
     @SingleIn(AppScope::class)
-    fun provideKubeconfigPickers(application: Application): AndroidKubeconfigPickers = AndroidKubeconfigPickers(application)
+    fun provideKubeconfigPickers(application: Application, appLock: AppLock): AndroidKubeconfigPickers =
+        AndroidKubeconfigPickers(application, appLock.state)
 
     /**
      * The manifest's Open file (M4-8); app-scoped so a result survives a rotation. A document picked while the app is

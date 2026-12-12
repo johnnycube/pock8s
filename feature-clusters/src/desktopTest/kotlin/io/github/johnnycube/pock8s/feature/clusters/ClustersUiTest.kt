@@ -29,6 +29,7 @@ import io.github.johnnycube.pock8s.domain.model.TlsMode
 import io.github.johnnycube.pock8s.domain.model.TrustRoots
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.feature.clusters.add.AddClusterIntent
+import io.github.johnnycube.pock8s.feature.clusters.add.AddClusterScreen
 import io.github.johnnycube.pock8s.feature.clusters.add.AddTags
 import io.github.johnnycube.pock8s.feature.clusters.add.ManualField
 import io.github.johnnycube.pock8s.feature.clusters.add.SecretField
@@ -42,6 +43,7 @@ import io.github.johnnycube.pock8s.ui.testing.ScreenshotMatrix
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotSize
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotTheme
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotVariant
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -87,6 +89,47 @@ class ClustersUiTest {
             assertEquals(Environment.LAB, harness.clusters.clusters.value.values.single().profile.environment)
         } finally {
             scope.cancel()
+        }
+    }
+
+    /**
+     * A double tap on the QR code opens one scanner (the SingleFlight wiring, through the screen), and after the second
+     * refusal the notice's Open settings goes to the app's settings; a camera allowed there ends the notice.
+     */
+    @Test
+    fun `a double tap scans once, and a lasting refusal offers the settings`() {
+        val harness = ClustersHarness()
+        val open = CompletableDeferred<Unit>()
+        harness.pickers.hold = open
+        harness.pickers.qr = PickResult.Failed(PickFailure.CAMERA_SETTINGS)
+        harness.pickers.cameraAllowedInSettings = true
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val viewModel = harness.add(scope)
+        try {
+            ScreenshotMatrix.render(compact, content = { LiveAdd(viewModel) }) {
+                onNodeWithTag(AddTags.source(SourceKind.QR)).performClick()
+                onNodeWithTag(AddTags.source(SourceKind.QR)).performClick()
+                assertEquals(1, harness.pickers.qrOpened)
+                open.complete(Unit)
+                waitForIdle()
+                onNodeWithTag(ClusterTags.NOTICE_ACTION).assertIsDisplayed().performClick()
+                waitForIdle()
+                assertEquals(1, harness.pickers.settingsOpened)
+                onNodeWithTag(ClusterTags.NOTICE).assertDoesNotExist()
+            }
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    /**
+     * The server is the whole host, not cut at a name's length. That it wraps instead of being elided, at twice the font
+     * size on 320 dp too, the `add-review-scanned` goldens show: the text's own semantics carry the whole host either way.
+     */
+    @Test
+    fun `the review shows a long server whole`() {
+        ScreenshotMatrix.render(compact, height = 2000, content = { AddClusterScreen(ClustersSamples.addReviewScanned(), onIntent = {}) }) {
+            onNodeWithTag(AddTags.server("lab-reader")).assert(hasText(ClustersSamples.LONG_SERVER))
         }
     }
 

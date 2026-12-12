@@ -22,6 +22,7 @@ import io.github.johnnycube.pock8s.feature.clusters.KubeconfigPickers
 import io.github.johnnycube.pock8s.feature.clusters.PickFailure
 import io.github.johnnycube.pock8s.feature.clusters.PickResult
 import io.github.johnnycube.pock8s.feature.clusters.SecretText
+import io.github.johnnycube.pock8s.feature.clusters.SingleFlight
 import io.github.johnnycube.pock8s.navigation.Navigator
 import io.github.johnnycube.pock8s.navigation.Route
 import kotlinx.coroutines.CoroutineScope
@@ -48,6 +49,11 @@ import kotlinx.coroutines.launch
  * when the import is done, when the user leaves the flow and when the vault locks, because this ViewModel outlives the
  * lock screen. The saved state keeps the step, the plain fields of the manual form and the choices per context, so a
  * recreated screen or a restarted process keeps what the user typed and chose; a review lost with the process says so.
+ *
+ * The file and the QR code come from [pickers], which hand over a text only while the app is unlocked: a file picked
+ * across a lock is read after the unlock, a code scanned at a lock is dropped. A reading of the text that ends after
+ * the vault locked is dropped here too, so no review of it waits behind the lock screen. One pick or scan runs at a
+ * time ([sources]).
  */
 class AddClusterViewModel(
     private val savedState: SavedStateHandle,
@@ -72,6 +78,12 @@ class AddClusterViewModel(
     )
 
     private val model = MutableStateFlow(restore())
+
+    /** The file pick and the QR scan: a second tap while one runs starts nothing. */
+    private val sources = SingleFlight()
+
+    /** The vault's last state, as this ViewModel heard it. */
+    private var vaultLocked = false
 
     val state: StateFlow<AddClusterState> = combine(model, useCases.observeClusters().onStart { emit(emptyList()) }) { model, clusters ->
         AddClusterState(
@@ -98,7 +110,10 @@ class AddClusterViewModel(
             }
         }
         scope.launch {
-            useCases.observeVaultState().collect { vault -> if (vault == VaultState.Locked) dropSecrets() }
+            useCases.observeVaultState().collect { vault ->
+                vaultLocked = vault == VaultState.Locked
+                if (vaultLocked) dropSecrets()
+            }
         }
     }
 
@@ -159,6 +174,12 @@ class AddClusterViewModel(
             AddClusterIntent.Finish -> leave()
             AddClusterIntent.Back -> back()
             AddClusterIntent.DismissNotice -> update { it.copy(notice = null) }
+            AddClusterIntent.OpenCameraSettings -> viewModelScope.launch {
+                // Back from the settings with the camera allowed: the refusal no longer holds.
+                if (pickers.openCameraSettings()) {
+                    update { if (it.notice in CAMERA_REFUSED) it.copy(notice = null) else it }
+                }
+            }
         }
     }
 
@@ -166,13 +187,19 @@ class AddClusterViewModel(
         when (source) {
             SourceKind.PASTE -> setStep(AddStep.PASTE, source)
             SourceKind.MANUAL -> setStep(AddStep.MANUAL, source)
-            // The picker runs in this ViewModel's scope, so a rotation while it is open does not lose the result.
+            // The picker runs in this ViewModel's scope, so a rotation while it is open does not lose the result. One at a
+            // time: a second tap while the picker, the camera's question or the scanner is open starts nothing.
             SourceKind.FILE, SourceKind.QR -> {
                 if (model.value.busy) return
-                clearChoices()
-                update { it.copy(notice = null) }
-                viewModelScope.launch {
-                    val result = if (source == SourceKind.FILE) pickers.pickFile() else pickers.scanQr()
+                sources.start(viewModelScope) {
+                    clearChoices()
+                    update { it.copy(notice = null) }
+                    val result = try {
+                        // "Reading" while the provider delivers the file: a slow one shows, and the sources wait for it.
+                        if (source == SourceKind.FILE) pickers.pickFile(reading = { update { it.copy(busy = true) } }) else pickers.scanQr()
+                    } finally {
+                        update { it.copy(busy = false) }
+                    }
                     picked(source, result)
                 }
             }
@@ -192,22 +219,36 @@ class AddClusterViewModel(
         PickFailure.NOT_TEXT -> AddNotice.NotText
         PickFailure.UNREADABLE -> AddNotice.Unreadable
         PickFailure.CAMERA_DENIED -> AddNotice.CameraDenied
+        PickFailure.CAMERA_SETTINGS -> AddNotice.CameraSettings
         PickFailure.CAMERA_UNAVAILABLE -> AddNotice.CameraUnavailable
         PickFailure.UNAVAILABLE -> AddNotice.SourceUnavailable
+        PickFailure.SCAN_TOO_LARGE -> AddNotice.ScanTooLarge
+        PickFailure.SCAN_NOT_KUBECONFIG -> AddNotice.ScanNotKubeconfig
     }
 
     private fun preview(content: SecretValue, source: SourceKind) {
         val text = content.reveal()
-        when {
-            text.length > KubeconfigLimits.MAX_CHARS -> return update { it.copy(notice = AddNotice.TooLarge) }
-            !KubeconfigLimits.isText(text) -> return update { it.copy(notice = AddNotice.NotText) }
+        // A QR code that breaks the text rules or does not read as a kubeconfig gets the scan's own reason.
+        val scanned = source == SourceKind.QR
+        val refused = when {
+            text.length > KubeconfigLimits.MAX_CHARS -> AddNotice.TooLarge
+            !KubeconfigLimits.isText(text) -> AddNotice.NotText
+            else -> null
         }
+        if (refused != null) return update { it.copy(notice = if (scanned) AddNotice.ScanNotKubeconfig else refused) }
         update { it.copy(busy = true, notice = null) }
         viewModelScope.launch {
-            when (val preview = useCases.previewKubeconfig(KubeconfigSource(content))) {
+            val preview = useCases.previewKubeconfig(KubeconfigSource(content))
+            // The vault locked while the text was read: its review must not wait behind the lock screen.
+            if (vaultLocked) return@launch update { it.copy(busy = false, notice = AddNotice.ReviewLost) }
+            when (preview) {
                 is Outcome.Failure -> update {
                     val failure = preview.failure
-                    val notice = if (failure is KubeFailure.InvalidKubeconfig) AddNotice.NotKubeconfig else AddNotice.Failed(failure)
+                    val notice = when {
+                        failure !is KubeFailure.InvalidKubeconfig -> AddNotice.Failed(failure)
+                        scanned -> AddNotice.ScanNotKubeconfig
+                        else -> AddNotice.NotKubeconfig
+                    }
                     it.copy(busy = false, notice = notice)
                 }
                 is Outcome.Success -> {
@@ -419,6 +460,7 @@ class AddClusterViewModel(
 
     private companion object {
         const val STOP_TIMEOUT_MILLIS = 5_000L
+        val CAMERA_REFUSED: Set<AddNotice> = setOf(AddNotice.CameraDenied, AddNotice.CameraSettings)
         const val MAX_SECRET = 64 * 1024
         const val PREFIX = "add."
         const val CHOICE_PREFIX = "add.choice."

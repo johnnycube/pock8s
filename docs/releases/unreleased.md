@@ -53,3 +53,26 @@
   only a webhook or a policy is called admission control.
 - A webhook that refuses with 401 is shown as its refusal, no longer as "The cluster rejected the credentials". With an
   OIDC sign-in the client library still renews the sign-in on that 401 and may send the write once more.
+
+## Scanning a kubeconfig and picking a file
+
+- **Scan a QR code** now asks the camera for larger pictures (1920x1080), so a kubeconfig with a client certificate,
+  up to about 2.9 KB in one code, can be read; before, the camera's small default picture was likely too coarse for
+  it. A code of a series is refused as too large, a code without a kubeconfig as such, without showing what it holds.
+- The scanner closes when you leave pock8s or turn the screen off, and when pock8s locks. A code read in the moment
+  of the lock is dropped. The review of a scanned kubeconfig begins with **Scanned. Close the QR code now.**
+- The camera is still asked for only when you tap **Scan a QR code**. After you refused it twice, Android no longer
+  asks: the screen now says so and offers **Open settings**, instead of telling you to choose again.
+- A kubeconfig file picked while pock8s was locked, for example with the lock time **Immediately**, is now read after
+  you unlock, not behind the lock screen.
+- A quick second tap on a source no longer opens a second picker or scanner.
+- If pock8s locks while a picked file is still being read, for a kubeconfig or a manifest, what was read is dropped
+  instead of being handed over behind the lock screen. **Add a cluster** says "Reading" while the file arrives, and a
+  file that has not arrived after 30 seconds counts as unreadable instead of holding the screen.
+- The import's review shows each context's server in full, on as many lines as it takes; a long address was cut
+  short before.
+- Once you allow the camera, an earlier refusal is forgotten: if you take the permission back later, or a one-time
+  permission runs out, a refusal counts as a first one again.
+- **Security:** no new permission, component or flag. The scanner, which was already there and not exported, now has a
+  secure window set by itself, closes when it stops, and opens only while the import waits and the app is unlocked.
+- Not yet tried with a camera: the sizes that read were measured on rendered pictures, not on a phone.

@@ -3,62 +3,98 @@ package io.github.johnnycube.pock8s.app.clusters
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.util.Size
 import android.view.ViewGroup
+import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.activity.ComponentActivity
-import androidx.activity.result.contract.ActivityResultContracts
+import androidx.camera.core.AspectRatio
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
+import androidx.camera.core.resolutionselector.AspectRatioStrategy
+import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
-import com.google.zxing.BarcodeFormat
-import com.google.zxing.BinaryBitmap
-import com.google.zxing.DecodeHintType
-import com.google.zxing.NotFoundException
-import com.google.zxing.PlanarYUVLuminanceSource
-import com.google.zxing.ReaderException
-import com.google.zxing.common.HybridBinarizer
-import com.google.zxing.qrcode.QRCodeReader
+import androidx.lifecycle.lifecycleScope
 import io.github.johnnycube.pock8s.R
-import io.github.johnnycube.pock8s.app.Pock8sApplication
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Scans one QR code that holds a kubeconfig. Not exported; only the add flow starts it.
+ * The import's side of the scanner, which the application hands it ([io.github.johnnycube.pock8s.app.Pock8sApplication]
+ * passes it on to [AndroidKubeconfigPickers]).
+ */
+interface QrScanHost {
+    /** True while the import waits for a scan and the app is unlocked: the scanner runs only then, and ends when it turns false. */
+    val scanWanted: StateFlow<Boolean>
+
+    /** The first code the scanner decoded, on the main thread. Kept only while a scan waits and the app is unlocked. */
+    fun deliverScan(decoded: QrDecoded)
+}
+
+/**
+ * Scans one QR code that holds a kubeconfig. Not exported; only the import starts it, after the camera was allowed
+ * ([AndroidKubeconfigPickers.scanQr] asks, over the import screen, so the dialog stands beside the sentence that the
+ * camera is used only for this scan).
  *
- * The camera permission is asked here and nowhere else, so a user who never scans never sees the prompt. Frames are
- * decoded on the device with ZXing and never stored; the first decoded text goes to the app-scoped
- * [AndroidKubeconfigPickers] in memory, never into the result intent, so it cannot reach another app or the saved
- * instance state. The window is `FLAG_SECURE` like every other window of the app.
+ * The same design as poctos's scanner, with what both apps took from the poctos 0.5 design (1.5):
+ * - Analysis at 1920x1080 ([analysisResolution]). CameraX's default of 640x480 leaves too few pixels per module for the
+ *   version 35 to 40 code of a kubeconfig with a client certificate (`QrDecodeTest`).
+ * - It ends in [onStop]. Leaving the app or turning the screen off closes the camera and the scan, so the scanner never
+ *   stays on top of an app that locks; only a configuration change keeps it.
+ * - It opens only while the import waits for it and the app is unlocked ([QrScanHost.scanWanted]), and ends when that
+ *   turns false, so it never shows a camera over a locked app or after process death, when no import waits.
+ * - Each frame's copy is zeroed after its decode ([QrFrameDecoder]).
+ *
+ * Frames are decoded on the device with ZXing: no `ImageCapture`, no `VideoCapture`, no file, no bitmap, no log. The
+ * first decoded result goes to the app-scoped [AndroidKubeconfigPickers] in memory, never into the result intent, so it
+ * cannot reach another app or the saved instance state; it is kept only while the app is unlocked. The window is
+ * `FLAG_SECURE`, set here as well as by `SecureWindowPolicy` for every window of the app: it shows a credential.
  */
 class QrScanActivity : ComponentActivity() {
     private val done = AtomicBoolean(false)
     private lateinit var analysis: ExecutorService
-
-    private val permission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) startCamera() else finishWith(RESULT_CAMERA_DENIED)
-    }
+    private val decoder = QrFrameDecoder()
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         super.onCreate(savedInstanceState)
         analysis = Executors.newSingleThreadExecutor()
-        if (!packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)) {
-            finishWith(RESULT_NO_CAMERA)
-            return
+        val host = application as? QrScanHost
+        when {
+            // No import waits: the app locked, or Android restored the scanner after the process died.
+            host == null || !host.scanWanted.value -> finishWith(RESULT_CANCELED)
+            !packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY) -> finishWith(RESULT_NO_CAMERA)
+            // The import asks before it starts the scanner; the permission can still be revoked in between.
+            ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED ->
+                finishWith(RESULT_CAMERA_DENIED)
+            else -> {
+                startCamera()
+                // The app locked or the import stopped waiting: no camera over the lock screen.
+                lifecycleScope.launch {
+                    host.scanWanted.first { !it }
+                    if (done.compareAndSet(false, true)) finishWith(RESULT_CANCELED)
+                }
+            }
         }
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
-            startCamera()
-        } else {
-            permission.launch(Manifest.permission.CAMERA)
-        }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // The app went away or the screen went off: no camera and no scan behind it. A decode that won the race has
+        // already been posted; the import keeps it only while unlocked.
+        if (!isChangingConfigurations && done.compareAndSet(false, true)) finishWith(RESULT_CANCELED)
     }
 
     override fun onDestroy() {
@@ -93,8 +129,11 @@ class QrScanActivity : ComponentActivity() {
                 finishWith(RESULT_NO_CAMERA)
                 return@addListener
             }
-            val previewUse = Preview.Builder().build().also { it.surfaceProvider = preview.surfaceProvider }
+            if (done.get() || isFinishing) return@addListener
+            val selector = analysisResolution()
+            val previewUse = Preview.Builder().setResolutionSelector(selector).build().also { it.surfaceProvider = preview.surfaceProvider }
             val analysisUse = ImageAnalysis.Builder()
+                .setResolutionSelector(selector)
                 .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                 .build()
                 .also { it.setAnalyzer(analysis, ::analyse) }
@@ -113,19 +152,11 @@ class QrScanActivity : ComponentActivity() {
         image.use {
             if (done.get()) return
             val plane = it.planes.firstOrNull() ?: return
-            val buffer = plane.buffer
-            val data = ByteArray(buffer.remaining()).also(buffer::get)
-            val source = PlanarYUVLuminanceSource(data, plane.rowStride, it.height, 0, 0, it.width, it.height, false)
-            val text = try {
-                QRCodeReader().decode(BinaryBitmap(HybridBinarizer(source)), HINTS).text
-            } catch (_: NotFoundException) {
-                null
-            } catch (_: ReaderException) {
-                null
-            }
-            if (text != null && done.compareAndSet(false, true)) {
+            val decoded = decoder.decode(plane.buffer, plane.rowStride, it.width, it.height) ?: return
+            if (done.compareAndSet(false, true)) {
                 runOnUiThread {
-                    (application as Pock8sApplication).graph.kubeconfigPickers.deliverScan(text)
+                    // The host keeps it only if the app is still unlocked now, on the main thread where the lock flips.
+                    (application as? QrScanHost)?.deliverScan(decoded)
                     finishWith(RESULT_OK)
                 }
             }
@@ -133,6 +164,8 @@ class QrScanActivity : ComponentActivity() {
     }
 
     private fun finishWith(code: Int) {
+        // Ends analysis, and keeps onStop from overwriting the result.
+        done.set(true)
         setResult(code)
         finish()
     }
@@ -140,12 +173,20 @@ class QrScanActivity : ComponentActivity() {
     companion object {
         const val RESULT_CAMERA_DENIED = RESULT_FIRST_USER + 1
         const val RESULT_NO_CAMERA = RESULT_FIRST_USER + 2
+
+        /** The analysis size asked for: about 5 pixels per module for a version 37 code that fills 80 % of the short side. */
+        val ANALYSIS_SIZE = Size(1920, 1080)
+
+        /**
+         * 1920x1080 in 16:9, else the closest larger size, else the closest smaller one: a phone without that size still
+         * scans, at the best size it has. The preview uses the same, so both show the same part of the sensor.
+         */
+        fun analysisResolution(): ResolutionSelector = ResolutionSelector.Builder()
+            .setAspectRatioStrategy(AspectRatioStrategy(AspectRatio.RATIO_16_9, AspectRatioStrategy.FALLBACK_RULE_AUTO))
+            .setResolutionStrategy(ResolutionStrategy(ANALYSIS_SIZE, ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER))
+            .build()
+
         private const val PADDING = 48
         private const val HINT_BACKGROUND = 0x99000000.toInt()
-        private val HINTS = mapOf(
-            DecodeHintType.POSSIBLE_FORMATS to listOf(BarcodeFormat.QR_CODE),
-            DecodeHintType.TRY_HARDER to true,
-            DecodeHintType.CHARACTER_SET to "UTF-8",
-        )
     }
 }

@@ -63,6 +63,7 @@ import io.github.johnnycube.pock8s.feature.clusters.trust.ServerTrustViewModel
 import io.github.johnnycube.pock8s.navigation.DrillStack
 import io.github.johnnycube.pock8s.navigation.Navigator
 import io.github.johnnycube.pock8s.navigation.Route
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -181,14 +182,42 @@ class ClustersHarness(val oidc: OidcLogin = FakeOidcLogin(), root: Route = Route
     }
 }
 
-/** The platform sources, scripted. */
+/**
+ * The platform sources, scripted. With [hold] set, a pick or scan waits for it, as the system picker and the scanner
+ * stay open until the user answers.
+ */
 class FakePickers(var file: PickResult = PickResult.Cancelled, var qr: PickResult = PickResult.Cancelled) : KubeconfigPickers {
     var fileOpened: Int = 0
     var qrOpened: Int = 0
+    var hold: CompletableDeferred<Unit>? = null
+    var settingsOpened: Int = 0
 
-    override suspend fun pickFile(): PickResult = file.also { fileOpened++ }
+    /** What the user did in the app's settings: allowed the camera or not. */
+    var cameraAllowedInSettings: Boolean = false
 
-    override suspend fun scanQr(): PickResult = qr.also { qrOpened++ }
+    /** Held after the picker answered, while the provider delivers: [reading] has been called. */
+    var holdRead: CompletableDeferred<Unit>? = null
+
+    override suspend fun pickFile(reading: () -> Unit): PickResult {
+        fileOpened++
+        hold?.await()
+        holdRead?.let { read ->
+            reading()
+            read.await()
+        }
+        return file
+    }
+
+    override suspend fun scanQr(): PickResult {
+        qrOpened++
+        hold?.await()
+        return qr
+    }
+
+    override suspend fun openCameraSettings(): Boolean {
+        settingsOpened++
+        return cameraAllowedInSettings
+    }
 }
 
 /** A navigator that keeps its stack, as the shell's does, without the shell. */

@@ -16,7 +16,6 @@ import io.github.johnnycube.pock8s.ui.input.TextIntake
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 
 /**
@@ -25,8 +24,9 @@ import kotlinx.coroutines.withContext
  *
  * The picker is another app, and with the lock timeout "Immediately" pock8s locks 700 ms after it leaves the front, so
  * a pick often returns to a locked app. Only the picked document's address is kept across the
- * lock: the document is opened once [unlocked] says so, and its text handed over then. A caller that is gone by then
- * (the screen left, its coroutine cancelled) reads nothing.
+ * lock: the document is opened once [unlocked] says so, and its text handed over only if the app is still unlocked when
+ * the read ends. A caller that is gone by then (the screen left, its coroutine cancelled) reads nothing. [unlocked]
+ * gives its current value first (the app lock's state, mapped).
  *
  * App-scoped like the kubeconfig pickers: [attach] registers the result launcher in every new activity, so a result
  * that arrives after a rotation reaches the same waiting coroutine. No persisted URI permission is taken, nothing is
@@ -65,14 +65,16 @@ class AndroidTextFilePicker(private val reader: DocumentReader, private val unlo
         return read(picked)
     }
 
-    /** Reads the document at [uri] once the app is unlocked. */
+    /** Reads the document at [uri] once the app is unlocked, and hands it over only if the app is still unlocked then. */
     internal suspend fun read(uri: Uri): FilePick =
-        when (val read = reader.read(uri, TextIntake.MAX_BYTES + TextIntake.BOM_BYTES, gate = { unlocked.first { it } })) {
+        when (val read = reader.read(uri, TextIntake.MAX_BYTES + TextIntake.BOM_BYTES, unlocked)) {
             DocumentReader.Read.Unreadable -> FilePick.Failed(FilePickFailure.UNREADABLE)
+            // Read across a lock: zeroed by the reader, and nothing is said to the locked app.
+            DocumentReader.Read.Locked -> FilePick.Cancelled
             is DocumentReader.Read.Bytes -> when (val check = TextIntake.check(read.bytes)) {
                 is TextCheck.Accepted -> FilePick.Picked(check.text)
                 is TextCheck.Refused -> FilePick.Refused(check.reason)
-            }
+            }.also { read.bytes.fill(0) }
         }
 }
 
