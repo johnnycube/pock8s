@@ -1,5 +1,6 @@
 package io.github.johnnycube.pock8s.descriptors
 
+import io.github.johnnycube.pock8s.domain.descriptor.DescriptorProblem.Code
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -37,6 +38,16 @@ object DescriptorLimits {
     const val MAX_CONDITIONS: Int = 64
     const val MAX_JSON_PATCH_OPERATIONS: Int = 16
     const val MAX_PATH_LENGTH: Int = 512
+    const val MAX_SECTIONS: Int = 8
+    const val MAX_SECTION_FIELDS: Int = 16
+    const val MAX_VERSIONS: Int = 8
+    const val MAX_IN_VALUES: Int = 64
+
+    /** Wildcards in one path, its filter's included (0.5 design, section 3). */
+    const val MAX_WILDCARDS: Int = 4
+
+    /** Node visits per row and descriptor, every path together; `first()` stops at the first value. */
+    const val MAX_VISITS_PER_ROW: Int = 5_000
 }
 
 /**
@@ -77,19 +88,16 @@ internal object Templates {
     /** `{{ name }}`, both braces escaped: Android's regex engine (ICU) refuses a bare `}` (`AndroidRegexArchitectureTest`). */
     private val placeholder = Regex("\\{\\{\\s*([A-Za-z0-9_.-]*)\\s*\\}\\}")
 
-    /** Throws when a string uses a variable outside [TemplateVariable] or a malformed placeholder. */
-    fun checkValue(text: String, where: String) {
+    /** Why [text] cannot be a template value: a variable outside [TemplateVariable] or a malformed placeholder. */
+    fun problem(text: String): Why? {
         for (match in placeholder.findAll(text)) {
             val key = match.groupValues[1]
-            if (TemplateVariable.forKey(key) == null) {
-                throw DescriptorException(
-                    where,
-                    "uses the unknown variable '$key'. Use ${TemplateVariable.entries.joinToString { it.key }}",
-                )
-            }
+            if (TemplateVariable.forKey(key) == null) return unknown(key)
         }
-        if ("{{" in placeholder.replace(text, "")) throw DescriptorException(where, "has a malformed placeholder")
+        return if ("{{" in placeholder.replace(text, "")) Why(Code.MALFORMED_PLACEHOLDER) else null
     }
+
+    private fun unknown(key: String) = Why(Code.UNKNOWN_VARIABLE, Texts.quote(key), TemplateVariable.entries.joinToString { it.key })
 
     fun hasPlaceholder(text: String): Boolean = "{{" in text || "}}" in text
 
@@ -104,7 +112,7 @@ internal object Templates {
             JsonPrimitive(
                 placeholder.replace(element.content) { match ->
                     val variable = TemplateVariable.forKey(match.groupValues[1])
-                        ?: throw DescriptorException(null, "unknown variable ${match.groupValues[1]}")
+                        ?: throw DescriptorException(null, unknown(match.groupValues[1]))
                     values[variable] ?: throw MissingVariable(variable)
                 },
             )

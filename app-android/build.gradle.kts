@@ -250,8 +250,9 @@ tasks.withType<Test>().configureEach {
 }
 
 dependencies {
-    // `descriptors` returns with M6 through data-kube; v0.1 ships no descriptor pack (architecture review, A25).
     implementation(project(":domain"))
+    // The descriptor engine and its built-in packs (M6-1); only the app depends on it, data-kube reads their YAML.
+    implementation(project(":descriptors"))
     implementation(project(":navigation"))
     implementation(project(":ui-kit"))
     implementation(project(":feature-shell"))
@@ -306,6 +307,4 @@ dependencies {
     androidTestImplementation(libs.androidx.test.core)
     androidTestImplementation(libs.androidx.test.uiautomator)
     androidTestImplementation(libs.kotlinx.coroutines.test)
-    // RegexDeviceTest renders a descriptor's template on the device's regex engine; the app ships no descriptor pack yet.
-    androidTestImplementation(project(":descriptors"))
 }

@@ -41,6 +41,7 @@ import io.github.johnnycube.pock8s.data.kube.ApiDocumentCache
 import io.github.johnnycube.pock8s.data.kube.ClientKeyManager
 import io.github.johnnycube.pock8s.data.kube.EditMasking
 import io.github.johnnycube.pock8s.data.kube.GatewayPorts
+import io.github.johnnycube.pock8s.data.kube.KubeDescriptorTexts
 import io.github.johnnycube.pock8s.data.kube.KubeGateway
 import io.github.johnnycube.pock8s.data.kube.create
 import io.github.johnnycube.pock8s.data.kube.writes.KubeWriteChannels
@@ -54,6 +55,11 @@ import io.github.johnnycube.pock8s.data.vault.KeystoreWrappingKey
 import io.github.johnnycube.pock8s.data.vault.SoftwareKeyPolicy
 import io.github.johnnycube.pock8s.data.vault.UserAuthenticator
 import io.github.johnnycube.pock8s.data.vault.WrappingKey
+import io.github.johnnycube.pock8s.descriptors.BuiltInPacks
+import io.github.johnnycube.pock8s.descriptors.DescriptorsRuntime
+import io.github.johnnycube.pock8s.domain.descriptor.DescriptorPacks
+import io.github.johnnycube.pock8s.domain.descriptor.DescriptorRuntime
+import io.github.johnnycube.pock8s.domain.descriptor.DescriptorTexts
 import io.github.johnnycube.pock8s.domain.di.ClusterScope
 import io.github.johnnycube.pock8s.domain.edit.MaskFingerprints
 import io.github.johnnycube.pock8s.domain.forward.PortForwards
@@ -133,6 +139,8 @@ import io.github.johnnycube.pock8s.domain.usecase.cluster.Reauthenticate
 import io.github.johnnycube.pock8s.domain.usecase.cluster.RemoveCluster
 import io.github.johnnycube.pock8s.domain.usecase.cluster.RenameCluster
 import io.github.johnnycube.pock8s.domain.usecase.cluster.RequestLocalNetworkAccess
+import io.github.johnnycube.pock8s.domain.usecase.descriptor.LoadDescriptors
+import io.github.johnnycube.pock8s.domain.usecase.descriptor.ObserveKindComfort
 import io.github.johnnycube.pock8s.domain.usecase.edit.ApplyEdit
 import io.github.johnnycube.pock8s.domain.usecase.edit.OpenEdit
 import io.github.johnnycube.pock8s.domain.usecase.edit.PrepareEdit
@@ -291,6 +299,14 @@ interface AppGraph {
     val writeGate: WriteGate
     val previewWrite: PreviewWrite
 
+    /**
+     * Descriptors (M6-1): the one runtime holds the catalog of the built-in packs and the user's files; nothing loads it
+     * at start yet, and no screen reads it (0.5 design, A2 and A3 do).
+     */
+    val loadDescriptors: LoadDescriptors
+    val observeKindComfort: ObserveKindComfort
+    val descriptorRuntime: DescriptorRuntime
+
     @DependencyGraph.Factory
     fun interface Factory {
         fun create(@Provides application: Application): AppGraph
@@ -420,6 +436,18 @@ interface AppGraph {
     @Provides
     @SingleIn(AppScope::class)
     fun provideDocumentReader(application: Application): DocumentReader = DocumentReader(application.contentResolver)
+
+    /** Descriptor YAML through the gateway's reader (kube-kmp), with the descriptor limits; pure, so not scoped. */
+    @Provides
+    fun provideDescriptorTexts(): DescriptorTexts = KubeDescriptorTexts()
+
+    @Provides
+    fun provideDescriptorPacks(): DescriptorPacks = BuiltInPacks()
+
+    /** One catalog for the app: every screen and every cluster sees the same descriptors. */
+    @Provides
+    @SingleIn(AppScope::class)
+    fun provideDescriptorRuntime(): DescriptorRuntime = DescriptorsRuntime()
 
     /** The save dialog of the action log export; app-scoped so a result survives a rotation. */
     @Provides

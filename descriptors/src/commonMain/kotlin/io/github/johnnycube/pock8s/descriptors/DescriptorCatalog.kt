@@ -1,5 +1,6 @@
 package io.github.johnnycube.pock8s.descriptors
 
+import io.github.johnnycube.pock8s.domain.descriptor.DescriptorOrigin
 import io.github.johnnycube.pock8s.domain.guard.Sha256
 import io.github.johnnycube.pock8s.domain.model.GroupKind
 import kotlinx.serialization.json.JsonArray

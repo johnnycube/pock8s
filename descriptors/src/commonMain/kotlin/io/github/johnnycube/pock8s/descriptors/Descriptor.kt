@@ -1,5 +1,6 @@
 package io.github.johnnycube.pock8s.descriptors
 
+import io.github.johnnycube.pock8s.domain.descriptor.DescriptorOrigin
 import io.github.johnnycube.pock8s.domain.drill.DrillTarget
 import io.github.johnnycube.pock8s.domain.guard.PatchType
 import io.github.johnnycube.pock8s.domain.guard.RiskTier
@@ -9,47 +10,71 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 
 /**
- * Where a descriptor comes from. Only built-in packs, which are reviewed and contract tested, may carry
- * actions. Imported descriptors are view-only until v1.
+ * A test on an object, written as plain data. There is no expression language to inject into. Every path counts its
+ * node visits against the row's [VisitBudget].
  */
-enum class DescriptorOrigin { BUILT_IN, USER }
-
-/** A test on an object, written as plain data. There is no expression language to inject into. */
 sealed class Condition {
-    internal abstract fun matches(obj: JsonElement): Boolean
+    internal abstract fun matches(obj: JsonElement, budget: VisitBudget): Boolean
+
+    internal fun matches(obj: JsonElement): Boolean = matches(obj, VisitBudget())
+
+    /** Every path the condition reads, for the subtrees a list must keep. */
+    internal abstract val paths: List<JsonPath>
 
     data class Equals(val path: JsonPath, val value: String) : Condition() {
-        override fun matches(obj: JsonElement) = path.firstText(obj) == value
+        override fun matches(obj: JsonElement, budget: VisitBudget) = path.firstText(obj, budget) == value
+        override val paths: List<JsonPath> get() = listOf(path)
     }
 
     /** Also true when the field is missing, so `suspend notEquals true` holds for absent fields. */
     data class NotEquals(val path: JsonPath, val value: String) : Condition() {
-        override fun matches(obj: JsonElement) = path.firstText(obj) != value
+        override fun matches(obj: JsonElement, budget: VisitBudget) = path.firstText(obj, budget) != value
+        override val paths: List<JsonPath> get() = listOf(path)
     }
 
     data class Exists(val path: JsonPath, val expected: Boolean) : Condition() {
-        override fun matches(obj: JsonElement): Boolean {
-            val found = path.first(obj)
+        override fun matches(obj: JsonElement, budget: VisitBudget): Boolean {
+            val found = path.first(obj, budget)
             return (found != null && found !is JsonNull) == expected
         }
+        override val paths: List<JsonPath> get() = listOf(path)
     }
 
     data class In(val path: JsonPath, val values: Set<String>) : Condition() {
-        override fun matches(obj: JsonElement) = path.firstText(obj) in values
+        override fun matches(obj: JsonElement, budget: VisitBudget) = path.firstText(obj, budget) in values
+        override val paths: List<JsonPath> get() = listOf(path)
     }
 
     data class AllOf(val conditions: List<Condition>) : Condition() {
-        override fun matches(obj: JsonElement) = conditions.all { it.matches(obj) }
+        override fun matches(obj: JsonElement, budget: VisitBudget) = conditions.all { it.matches(obj, budget) }
+        override val paths: List<JsonPath> get() = conditions.flatMap { it.paths }
     }
 
     data class AnyOf(val conditions: List<Condition>) : Condition() {
-        override fun matches(obj: JsonElement) = conditions.any { it.matches(obj) }
+        override fun matches(obj: JsonElement, budget: VisitBudget) = conditions.any { it.matches(obj, budget) }
+        override val paths: List<JsonPath> get() = conditions.flatMap { it.paths }
     }
 }
 
 enum class ColumnFormat { TEXT, STATUS, FLAG, AGE, NUMBER }
 
-data class ColumnSpec(val name: String, val path: JsonPath, val format: ColumnFormat = ColumnFormat.TEXT)
+/**
+ * A column a descriptor adds after the server's columns. [replaces] names a server column that moves to the wide set
+ * instead of being dropped; [primary] marks the one column that feeds a row's first line (0.5 design, section 3).
+ */
+data class ColumnSpec(
+    val name: String,
+    val path: JsonPath,
+    val format: ColumnFormat = ColumnFormat.TEXT,
+    val replaces: String? = null,
+    val primary: Boolean = false,
+)
+
+/** One labelled value of a detail section. */
+data class SectionFieldSpec(val label: String, val path: JsonPath, val format: ColumnFormat = ColumnFormat.TEXT)
+
+/** A named group of values on the detail's overview (0.5 design, section 4). */
+data class SectionSpec(val name: String, val entries: List<SectionFieldSpec>)
 
 data class HealthRule(val state: HealthState, val condition: Condition)
 
@@ -125,17 +150,49 @@ class ActionSpec internal constructor(
     override fun toString(): String = "ActionSpec(id=$id, call=$call, target=$target, risk=$risk)"
 }
 
-/** Makes one kind more comfortable. Everything it adds is optional. Only [DescriptorLoader] creates one. */
+/**
+ * An imported descriptor's action, kept as data that cannot run (0.5 design, section 5). The parser checks it by the
+ * same rules as a built-in action, so its problems carry their lines, and keeps only its id and its exact [call] as one
+ * text for the import review. It has no body, no label and no [ActionSpec]: [DescriptorEngine.plan] takes an
+ * [ActionSpec] only, so the compiler keeps an inert action from ever being planned, and no code can turn one into a
+ * request.
+ */
+class InertAction internal constructor(
+    val id: String,
+    /** Verb, patch type, subresource, target and body template, for example `PATCH merge: {"spec":{"suspend":true}}`. */
+    val call: String,
+) {
+    override fun equals(other: Any?): Boolean = other is InertAction && other.id == id && other.call == call
+
+    override fun hashCode(): Int = 31 * id.hashCode() + call.hashCode()
+
+    override fun toString(): String = "InertAction($id)"
+}
+
+/**
+ * Makes one kind more comfortable. Everything it adds is optional. Only [DescriptorLoader] creates one.
+ *
+ * Only a built-in descriptor has [actions]; an imported one has [inertActions] instead, never both.
+ */
 class ResourceDescriptor internal constructor(
     val name: String,
     val match: GroupKind,
     val origin: DescriptorOrigin,
+    /** `match.versions`: the versions the paths were written for. Empty for any version. */
+    val versions: Set<String> = emptySet(),
     val aliases: List<String> = emptyList(),
     val columns: List<ColumnSpec> = emptyList(),
     val health: List<HealthRule> = emptyList(),
     val relations: List<RelationSpec> = emptyList(),
+    val sections: List<SectionSpec> = emptyList(),
     val drill: DescriptorDrill? = null,
     val actions: List<ActionSpec> = emptyList(),
+    val inertActions: List<InertAction> = emptyList(),
 ) {
+    init {
+        require(origin == DescriptorOrigin.BUILT_IN || actions.isEmpty()) { "An imported descriptor's actions are inert" }
+        require(origin == DescriptorOrigin.USER || inertActions.isEmpty()) { "A built-in descriptor's actions run" }
+    }
+
     override fun toString(): String = "ResourceDescriptor($name for $match, $origin)"
 }

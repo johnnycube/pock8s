@@ -30,3 +30,8 @@
   list, and **Hide all** was several swipes away. Now the list grows so the value is whole beside its key's name, and
   **Hide all** stands in the list's title line; while the list is folded it is a lock icon there, and a screen reader
   hears how many values are shown. Not yet tried on an emulator or a device.
+
+## Under the hood
+
+- Descriptors: the format is checked key by key with the line of every problem, the JSON schema for authors is
+  published with the source, and the Flux pack is read from its YAML file. No screen uses descriptors yet.

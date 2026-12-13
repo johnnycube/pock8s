@@ -1,0 +1,100 @@
+package io.github.johnnycube.pock8s.app.descriptor
+
+import android.app.Application
+import android.os.Build
+import androidx.test.core.app.ApplicationProvider
+import dev.zacsweers.metro.createGraphFactory
+import io.github.johnnycube.pock8s.app.AppGraph
+import io.github.johnnycube.pock8s.domain.descriptor.DescriptorOrigin
+import io.github.johnnycube.pock8s.domain.descriptor.DescriptorPlan
+import io.github.johnnycube.pock8s.domain.descriptor.DescriptorProblem
+import io.github.johnnycube.pock8s.domain.descriptor.DescriptorSource
+import io.github.johnnycube.pock8s.domain.descriptor.DescriptorTextReading
+import io.github.johnnycube.pock8s.domain.descriptor.KindComfort
+import io.github.johnnycube.pock8s.domain.guard.ActionVerb
+import io.github.johnnycube.pock8s.domain.guard.RiskClassifier
+import io.github.johnnycube.pock8s.domain.guard.RiskTier
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertSame
+import kotlin.time.Instant
+
+/**
+ * Descriptors through the real graph (M6-1): the built-in packs and a user's file read by the gateway's YAML reader,
+ * loaded into the app's one runtime. A plain `Application`, so no Keystore is needed.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [Build.VERSION_CODES.BAKLAVA], application = Application::class)
+class DescriptorWiringTest {
+    private val graph: AppGraph = createGraphFactory<AppGraph.Factory>().create(ApplicationProvider.getApplicationContext<Application>())
+
+    /** M6-1's acceptance test: a YAML descriptor with `as: colour` at line 12 is refused with its line and field. */
+    @Test
+    fun `a descriptor with an unknown column type is refused at its line`() {
+        graph.loadDescriptors(listOf(DescriptorSource(DescriptorOrigin.USER, "widget.yaml", COLOUR_DESCRIPTOR)))
+        val broken = graph.descriptorRuntime.catalog.value.broken.single()
+        // Rendered by ui-kit as "line 12: spec.columns[1].as: is unknown. Use text, status, flag, age, number"
+        // (`DescriptorProblemTextTest` pins those words for this very problem).
+        assertEquals(DescriptorProblem(DescriptorProblem.Code.UNKNOWN_VALUE, "spec.columns[1].as", 12, listOf("text, status, flag, age, number")), broken.problem)
+        assertEquals("widget.yaml", broken.source)
+        assertEquals("widget", broken.name)
+    }
+
+    /** What `FluxPackTest` checked on a hand-kept JSON copy, now on the embedded YAML itself. */
+    @Test
+    fun `the built-in packs load and every action is one wide patch of the object itself`() {
+        graph.loadDescriptors()
+        val catalog = graph.descriptorRuntime.catalog.value
+        assertEquals(emptyList(), catalog.broken)
+        assertEquals(emptyList(), catalog.conflicts)
+        assertEquals(listOf("flux-kustomization", "flux-helmrelease", "flux-gitrepository"), catalog.entries.map { it.name })
+        for (entry in catalog.entries) {
+            assertEquals("flux pack", entry.source)
+            assertIs<KindComfort.Applied>(catalog.comfortFor(entry.kind, "v1"))
+            val yaml = "apiVersion: ${entry.kind.group}/v1\nkind: ${entry.kind.kind}\nmetadata:\n  name: a\n  namespace: flux\n"
+            val content = assertIs<DescriptorTextReading.Read>(texts().read(yaml)).trees.single().content
+            for (action in entry.actions) {
+                val planned = assertIs<DescriptorPlan.Planned>(graph.descriptorRuntime.plan(entry.kind, "v1", action.id, content, NOW), "${entry.name}/${action.id}")
+                assertEquals(ActionVerb.PATCH, planned.request.verb)
+                assertEquals(entry.kind, planned.request.target)
+                assertEquals(null, planned.preview.subresource)
+                // Flux kinds are custom kinds: their patches are wide until the pack's actions get a reviewed tier.
+                assertEquals(RiskTier.T3_DESTRUCTIVE_WIDE, RiskClassifier.classify(planned.request, production = true), "${entry.name}/${action.id}")
+            }
+        }
+    }
+
+    @Test
+    fun `the app holds one runtime`() {
+        assertSame(graph.descriptorRuntime, graph.descriptorRuntime)
+        graph.loadDescriptors()
+        assertEquals(3, graph.descriptorRuntime.catalog.value.entries.size)
+    }
+
+    private fun texts() = io.github.johnnycube.pock8s.data.kube.KubeDescriptorTexts()
+
+    private companion object {
+        val NOW: Instant = Instant.parse("2026-12-13T10:00:00Z")
+
+        /** `as: colour` stands at line 12. */
+        val COLOUR_DESCRIPTOR = """
+            apiVersion: descriptors.pock8s.johnnycube.github.io/v1alpha1
+            kind: ResourceDescriptor
+            metadata:
+              name: widget
+            spec:
+              match: {group: example.com, kind: Widget}
+              columns:
+                - name: Ready
+                  path: .status.ready
+                # The size, as the author wants it shown.
+                - name: Size
+                  as: colour
+                  path: .spec.size
+        """.trimIndent() + "\n"
+    }
+}

@@ -7,7 +7,8 @@
 # Rules every built-in action follows (see DescriptorParser): one patch, create or delete of the
 # matched object; subresources `scale` and `status` only; template variables `now`, `name` and
 # `namespace` only, in string values, never in keys or JSON patch `op` and `path`. The tier comes
-# from the rendered call. A JSON mirror of this file is checked in FluxPackTest; change both.
+# from the rendered call. The app embeds this file as a string constant: after changing it, run
+# `./gradlew :descriptors:embedPacks` (BuiltInPacksTest fails until then).
 apiVersion: descriptors.pock8s.johnnycube.github.io/v1alpha1
 kind: ResourceDescriptor
 metadata:

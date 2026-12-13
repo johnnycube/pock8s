@@ -4,9 +4,9 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.johnnycube.pock8s.descriptors.DescriptorEngine
 import io.github.johnnycube.pock8s.descriptors.DescriptorLoadResult
 import io.github.johnnycube.pock8s.descriptors.DescriptorLoader
-import io.github.johnnycube.pock8s.descriptors.DescriptorOrigin
 import io.github.johnnycube.pock8s.descriptors.ObjectDocument
 import io.github.johnnycube.pock8s.descriptors.PlanResult
+import io.github.johnnycube.pock8s.domain.descriptor.DescriptorOrigin
 import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.GroupVersionKind
 import io.github.johnnycube.pock8s.domain.model.KindCatalog
@@ -139,7 +139,6 @@ class RegexDeviceTest {
             "(?<=[a-z0-9])(?=[A-Z])",
             "([A-Za-z0-9][-A-Za-z0-9_.]*)?[A-Za-z0-9]",
             "-----BEGIN ([A-Z0-9 ]+)-----([A-Za-z0-9+/=\\s]+)-----END \\1-----",
-            "==|!=",
             "[-+]?(\\.?[0-9].*|0x.*|\\.inf|\\.nan)",
             "[0-9a-f]{32}",
             "[A-Za-z0-9_./@\$-][^:#\\n\\r\\t\"'\\\\]*(?<! )",

@@ -801,11 +801,17 @@ spec:
 - Paths use the JSONPath subset that kubectl supports. Conditions are plain data with `equals`, `notEquals`, `exists`, `in`, `allOf`, `anyOf`. There is no scripting.
 - An action is one declared API call: patch, create from template, delete or a subresource call. RBAC checks use the same declaration, so a forbidden action is disabled like any built-in one.
 - Precedence: user descriptor over built-in pack over generic view. A broken descriptor falls back to the generic view and reports the error. A user descriptor that replaces a built-in one is shown with a badge.
-- Until v1, imported descriptors are view-only: only built-in packs carry actions. Approval of an action is keyed by the SHA-256 of its canonical match, call, target and body template, not by its name.
+- Imported descriptors are view-only: their actions are checked by the same rules as a pack's, kept as inert data and shown with their exact call, never offered in the action sheet and never planned or run (the engine's plan takes only a built-in action). Only built-in packs run actions. Approval of an action is keyed by the SHA-256 of its canonical match, call, target and body template, not by its name.
 - Action rules: patch, create or delete of the matched object; a create names an explicit `target` (group, version, kind) and its body must have that `apiVersion` and `kind`; subresources `scale` and `status` only. The risk tier is classified from the rendered call, never from the id or label; patches that touch finalizers or owner references, or JSON patch `remove`/`replace` under `/metadata`, are T3. A patch of a custom kind is T3 as well, since the M4-4 security review: a reconcile annotation on a Flux object then asks for the typed name like a delete. An optional `risk` can raise the tier, never lower it. A lower tier comes only from the reviewed table of the standard actions in `domain` ("The standard actions" under "Production guard rails"), never from descriptor data; a row for a pack's action is added with its contract test (M6-2).
-- Templates use only the app-supplied variables `now`, `name` and `namespace`, in string values only: never in keys or in a JSON patch `op` or `path`. A descriptor is limited to 64 KiB, nesting depth 16 and fixed counts of columns, conditions and actions.
-- Descriptors for core Secrets are refused, and descriptor paths on a Secret see its metadata only.
-- Descriptors are validated against a published JSON schema. The same schema drives editor support for authors.
+- Templates use only the app-supplied variables `now`, `name` and `namespace`, in string values only: never in keys or in a JSON patch `op` or `path`. A descriptor file is limited to 256 KiB and 10,000 values made by YAML aliases; each descriptor to 64 KiB once read, nesting depth 16 and fixed counts of columns, conditions, sections and actions.
+- Optional fields: `match.versions` lists the versions the paths were written for (a cluster that prefers another gets the generic view with a notice); `sections` adds labelled fields to the detail; a column may say `replaces: <server column>` and one column `primary: true`.
+- Every key the format does not name is refused, and every problem names its line and field, as in `line 12: spec.columns[1].as: is unknown. Use text, status, flag, age, number`. Words such as `as`, `verb` and `drill` are exact and case-sensitive, as the format writes them: lower case, camelCase for the drill words `managedObjects` and `podsByLabel`, upper case for `risk` (`T1` to `T3`). A problem is a code with its field, line and arguments; the screen words it from `ui-kit`'s strings. An argument quotes at most 40 characters of the file and spells out invisible characters.
+- Column, relation and section names and field labels are one line of at most 40 characters without control, bidi or zero-width characters.
+- Paths: no recursive descent, at most 4 wildcards and one filter level; a filter compares one field with one quoted text or word. Reading one object costs at most 5,000 node visits for all paths of a descriptor, and a lookup stops at its first value; past that the row is read as nothing and marked.
+- A `group` (in `match`, a create's `target` and `drill.ownedBy`) is a DNS name, `""` or `core` for the core group; a `kind` is at most 63 letters and digits, starting with a letter.
+- Descriptors for core Secrets and for list kinds (`List`, `<Kind>List`) are refused, and descriptor paths see a Secret's metadata only, wherever it sits in the object.
+- The runtime follows the badge: while a kind's descriptor is broken, replaced by a broken user file or written for other versions than the cluster serves, it reads, keeps and plans nothing. An action is planned only on an object whose `apiVersion` is one of `match.versions`, and the confirmation's call is made from the request that is sent.
+- The parser is the authority. The published JSON schema, `descriptors/schema/resource-descriptor-v1alpha1.schema.json`, names the same keys at the same places (a test keeps them equal) and drives editor support for authors. Descriptor YAML is read by the gateway's YAML reader, which gives each value its line; the descriptor engine never sees text.
 
 ### Built-in packs
 
@@ -817,7 +823,7 @@ spec:
 | cert-manager | Certificate, CertificateRequest, Issuer, ClusterIssuer, Order, Challenge | Renew. Expiry column and the chain from certificate to challenge |
 | Cilium | Network policies, endpoints, identities, nodes, load balancer IP pools, BGP kinds | Views and status only |
 
-Each pack has contract tests that run against a kind cluster with the real operator installed. The exact patch for every action is verified there, not assumed.
+The packs are `descriptors/packs/*.yaml`, embedded in the app as string constants (`./gradlew :descriptors:embedPacks`; a test keeps the constants equal to the files). Each pack has contract tests that run against a kind cluster with the real operator installed. The exact patch for every action is verified there, not assumed.
 
 ## Features
 

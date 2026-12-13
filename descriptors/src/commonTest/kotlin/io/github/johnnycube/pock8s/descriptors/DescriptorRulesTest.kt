@@ -1,5 +1,8 @@
 package io.github.johnnycube.pock8s.descriptors
 
+import io.github.johnnycube.pock8s.domain.descriptor.DescriptorOrigin
+import io.github.johnnycube.pock8s.domain.descriptor.DescriptorProblem.Code
+import io.github.johnnycube.pock8s.domain.descriptor.PlanRefusal
 import io.github.johnnycube.pock8s.domain.drill.DrillTarget
 import io.github.johnnycube.pock8s.domain.guard.ActionVerb
 import io.github.johnnycube.pock8s.domain.guard.RiskClassifier
@@ -57,17 +60,43 @@ class ImportedDescriptorsTest {
     private val patch = """{"id": "touch", "label": "Touch", "call": {"verb": "patch", "type": "merge"}, "body": {"spec": {"x": 1}}}"""
 
     @Test
-    fun importedDescriptorsAreViewOnly() {
-        assertEquals("spec.actions", problem(widget(actions(patch)), DescriptorOrigin.USER).field)
-        assertTrue(loaded(widget(""""aliases": ["wd"]"""), DescriptorOrigin.USER).actions.isEmpty())
+    fun importedDescriptorsKeepTheirActionsInertAndViewOnly() {
+        val imported = loaded(widget(actions(patch)), DescriptorOrigin.USER)
+        assertTrue(imported.actions.isEmpty(), "nothing an imported descriptor declares can run")
+        assertEquals(listOf(InertAction("touch", "PATCH merge: {\"spec\":{\"x\":1}}")), imported.inertActions)
+        assertTrue(DescriptorEngine.availableActions(imported, widgetObject).isEmpty())
         assertEquals(1, loaded(widget(actions(patch))).actions.size)
+        assertTrue(loaded(widget(actions(patch))).inertActions.isEmpty())
+    }
+
+    @Test
+    fun anImportedActionIsCheckedByTheSameRulesAsABuiltInOne() {
+        val scripted = """{"id": "x", "label": "X", "call": {"verb": "exec"}}"""
+        assertEquals("spec.actions[0].call.verb", problem(widget(actions(scripted)), DescriptorOrigin.USER).field)
+        val secret = """{"id": "x", "label": "X", "call": {"verb": "patch", "type": "merge"}, "body": {"spec": {"t": "{{ secret }}"}}}"""
+        assertEquals("spec.actions[0].body.spec.t", problem(widget(actions(secret)), DescriptorOrigin.USER).field)
     }
 
     @Test
     fun descriptorsForCoreSecretsAreRefused() {
-        for (match in listOf("""{"group": "", "kind": "Secret"}""", """{"group": "core", "kind": "Secret"}""")) {
-            assertEquals("spec.match", problem(widget("", match)).field, match)
+        val spellings = listOf("", "core", "Core", " CORE ").flatMap { group -> listOf("Secret", "secret", "SECRET").map { group to it } }
+        for ((group, kind) in spellings) {
+            val match = """{"group": "$group", "kind": "$kind"}"""
+            // A padded group is no DNS name and refused as such (A1 review, M2); every other spelling as a Secret.
+            val expected = if (group.isBlank() || group.trim() == group) "spec.match" to Code.SECRET_MATCH else "spec.match.group" to Code.NOT_GROUP
+            for (origin in DescriptorOrigin.entries) {
+                val refused = problem(widget("", match), origin)
+                assertEquals(expected, refused.field to refused.code, match)
+            }
         }
+        // A Secret target is refused the same way, for every spelling of the core group.
+        for (group in listOf("", "core", "Core")) {
+            val target = """"target": {"group": "$group", "version": "v1", "kind": "Secret"}"""
+            val create = actions("""{"id": "c", "label": "C", "call": {"verb": "create"}, $target, "body": {}}""")
+            assertEquals("spec.actions[0].target", problem(widget(create)).field, group)
+        }
+        // Another group's Secret kind is not a core Secret.
+        loaded(widget("", """{"group": "example.com", "kind": "Secret"}"""))
     }
 
     @Test
@@ -98,7 +127,8 @@ class TemplateRulesTest {
     fun onlyTheFixedVariablesExist() {
         loaded(patchAction("""{"metadata": {"annotations": {"at": "{{ now }}", "who": "{{name}}/{{ namespace }}"}}}"""))
         val unknown = problem(patchAction("""{"spec": {"token": "{{ secret.data.token }}"}}"""))
-        assertTrue("secret.data.token" in unknown.reason, unknown.toString())
+        assertEquals(Code.UNKNOWN_VARIABLE, unknown.code, unknown.toString())
+        assertTrue("secret.data.token" in unknown.args[0], unknown.toString())
         assertEquals("spec.actions[0].body.spec.token", unknown.field)
         assertEquals("spec.actions[0].body.spec.x", problem(patchAction("""{"spec": {"x": "{{ now"}}""")).field)
         assertEquals("spec.actions[0].body.spec.x", problem(patchAction("""{"spec": {"x": "{{ {{ now }} }}"}}""")).field)
@@ -107,7 +137,7 @@ class TemplateRulesTest {
     @Test
     fun aDescriptorWithAKeyPlaceholderIsRejected() {
         val keyed = problem(patchAction("""{"metadata": {"annotations": {"{{ name }}": "x"}}}"""))
-        assertTrue("keys" in keyed.reason, keyed.toString())
+        assertEquals(Code.PLACEHOLDER_NOT_ALLOWED, keyed.code, keyed.toString())
     }
 
     @Test
@@ -119,7 +149,7 @@ class TemplateRulesTest {
         assertEquals("spec.actions[0].body[0].path", problem(patchAction("""[{"op": "add", "path": "/a/~2", "value": 1}]""", "json")).field)
         assertEquals("spec.actions[0].body[0].op", problem(patchAction("""[{"op": "move", "path": "/a", "value": 1}]""", "json")).field)
         val from = problem(patchAction("""[{"op": "add", "path": "/a", "from": "/b", "value": 1}]""", "json"))
-        assertEquals("spec.actions[0].body[0]", from.field)
+        assertEquals("spec.actions[0].body[0].from", from.field)
         loaded(patchAction("""[{"op": "add", "path": "/metadata/annotations/a.io~1at", "value": "{{ now }}"}]""", "json"))
     }
 
@@ -260,11 +290,123 @@ class ActionClassificationTest {
         assertEquals("spec.actions[0].risk", problem(tooLow).field)
     }
 
+    /** A1 review, L1: a declared T1 never stands in for the floor the call itself has. */
+    @Test
+    fun aDeclaredLowRiskKeepsTheFloorOfTheCall() {
+        val d = descriptor(
+            """{"id": "zero", "label": "Pause", "risk": "T1", "call": {"verb": "patch", "type": "merge", "subresource": "scale"},
+                "body": {"spec": {"replicas": 0}}}""",
+        )
+        assertEquals(RiskTier.T2_DESTRUCTIVE_SMALL, planned(d, "zero").request.minimumTier)
+        assertEquals(RiskTier.T2_DESTRUCTIVE_SMALL, tier(planned(d, "zero")))
+        // A core kind, so the classifier adds no width of its own: only the floor makes the finalizer patch wide.
+        val core = loaded(
+            widget(
+                actions(
+                    """{"id": "unblock", "label": "Unblock", "risk": "T1", "call": {"verb": "patch", "type": "merge"},
+                        "body": {"metadata": {"finalizers": null}}}""",
+                ),
+                match = """{"group": "", "kind": "ConfigMap"}""",
+            ),
+        )
+        val configMap = ObjectDocument(json("""{"apiVersion": "v1", "kind": "ConfigMap", "metadata": {"name": "c", "namespace": "shop"}}"""))
+        val unblock = planned(core, "unblock", configMap)
+        assertEquals(RiskTier.T3_DESTRUCTIVE_WIDE, unblock.request.minimumTier)
+        assertEquals(RiskTier.T3_DESTRUCTIVE_WIDE, tier(unblock))
+    }
+
+    /** A1 review, M3: a descriptor written for some versions plans nothing on an object of another. */
+    @Test
+    fun anObjectOfAnotherVersionIsRefused() {
+        val d = loaded(
+            widget(
+                actions("""{"id": "a", "label": "A", "call": {"verb": "patch", "type": "merge"}, "body": {"spec": {"x": 1}}}"""),
+                match = """{"group": "example.com", "kind": "Widget", "versions": ["v1beta2"]}""",
+            ),
+        )
+        assertEquals(PlanResult.Refused(PlanRefusal.OTHER_VERSION), DescriptorEngine.plan(d, d.actions.single(), widgetObject, NOW))
+        val current = ObjectDocument(json("""{"apiVersion": "example.com/v1beta2", "kind": "Widget", "metadata": {"name": "w", "namespace": "shop"}}"""))
+        assertIs<PlanResult.Planned>(DescriptorEngine.plan(d, d.actions.single(), current, NOW))
+    }
+
     @Test
     fun aDescriptorOnlyActsOnItsOwnKind() {
         val d = descriptor("""{"id": "a", "label": "A", "call": {"verb": "delete"}}""")
         val pod = ObjectDocument(json("""{"apiVersion": "v1", "kind": "Pod", "metadata": {"name": "p", "namespace": "shop"}}"""))
-        assertIs<PlanResult.Refused>(DescriptorEngine.plan(d, d.actions.single(), pod, "now"))
+        // The refusal names no kind from the cluster: a code, worded by the screen (A1 review, L5).
+        assertEquals(PlanResult.Refused(PlanRefusal.OTHER_KIND), DescriptorEngine.plan(d, d.actions.single(), pod, "now"))
+    }
+}
+
+/** A1 review, M2: a group or kind is checked before it reaches a problem, the catalog or a request. */
+class GroupAndKindRulesTest {
+    private val hostile = "a".repeat(5_000) + "\u202E"
+
+    private fun target(group: String, kind: String) = widget(
+        actions(
+            """{"id": "b", "label": "B", "call": {"verb": "create"}, "target": {"group": "$group", "version": "v1", "kind": "$kind"},
+                "body": {"apiVersion": "$group/v1", "kind": "$kind", "metadata": {"name": "b"}}}""",
+        ),
+    )
+
+    private fun owned(group: String, kind: String) = widget(""""drill": {"ownedBy": {"group": "$group", "kind": "$kind"}}""")
+
+    private fun match(group: String, kind: String) = widget("", match = """{"group": "$group", "kind": "$kind"}""")
+
+    private val places: List<Pair<String, (String, String) -> String>> = listOf(
+        "spec.match" to ::match,
+        "spec.actions[0].target" to ::target,
+        "spec.drill.ownedBy" to ::owned,
+    )
+
+    @Test
+    fun aGroupMustBeADnsName() {
+        for ((place, descriptor) in places) {
+            for (group in listOf(hostile, "example.com\u202E", "exa mple.com", "-example.com", "example..com/x", "\u212Aube.io")) {
+                val failed = assertIs<DescriptorLoadResult.Failed>(load(descriptor(group, "Widget"), DescriptorOrigin.USER), place)
+                assertEquals("$place.group" to Code.NOT_GROUP, failed.problem.field to failed.problem.code, "$place ${Texts.quote(group)}")
+                assertEquals(emptyList(), failed.problem.args)
+                assertEquals(null, failed.match, place)
+                assertTrue("\u202E" !in failed.toString() && "a".repeat(41) !in failed.toString(), place)
+            }
+            assertEquals(Code.REQUIRED_GROUP, problem(descriptor("", "Widget").replace("\"group\": \"\", ", "")).code, place)
+        }
+        loaded(match("Example.COM", "Widget"))
+        assertEquals(GroupKind("", "ConfigMap"), loaded(match("core", "ConfigMap")).match)
+        loaded(target("example.com", "Backup"))
+        assertEquals(DrillTarget.OwnedJobs, loaded(owned("batch", "Job")).drill?.target)
+    }
+
+    @Test
+    fun aKindMustBeAShortVisibleName() {
+        val bad = listOf(
+            hostile to Code.NAME_HIDDEN_CHARACTERS,
+            "Wid\u202Eget" to Code.NAME_HIDDEN_CHARACTERS,
+            "W".repeat(64) to Code.NAME_TOO_LONG,
+            "Wid get" to Code.NOT_KIND,
+            "1Widget" to Code.NOT_KIND,
+            "Widget.v1" to Code.NOT_KIND,
+            "" to Code.NAME_EMPTY,
+        )
+        for ((place, descriptor) in places) {
+            for ((kind, code) in bad) {
+                val failed = assertIs<DescriptorLoadResult.Failed>(load(descriptor("example.com", kind), DescriptorOrigin.USER), place)
+                assertEquals("$place.kind" to code, failed.problem.field to failed.problem.code, "$place ${Texts.quote(kind)}")
+                assertTrue("\u202E" !in failed.toString() && "a".repeat(41) !in failed.toString(), place)
+            }
+        }
+        loaded(match("example.com", "W".repeat(63)))
+    }
+
+    /** A1 review, L4: a list wraps other objects, a Secret among them, so no descriptor describes one. */
+    @Test
+    fun listKindsAreRefused() {
+        for ((place, descriptor) in places) {
+            for ((group, kind) in listOf("" to "List", "" to "SecretList", "example.com" to "WidgetList")) {
+                val failed = assertIs<DescriptorLoadResult.Failed>(load(descriptor(group, kind)), "$place $kind")
+                assertEquals("$place.kind" to Code.LIST_KIND, failed.problem.field to failed.problem.code, "$place $kind")
+            }
+        }
     }
 }
 
@@ -348,23 +490,23 @@ class DescriptorLoaderTest {
         val deep = "{\n\"a\":\n" + "[".repeat(10_000) + "]".repeat(10_000) + "\n}"
         val failure = problem(deep)
         assertEquals(3, failure.line)
-        assertTrue("deeper" in failure.reason)
+        assertEquals(Code.TOO_DEEP, failure.code)
         // A tree handed over directly is checked without recursion as well.
         val nested = (1..20).fold("1") { inner, _ -> "[$inner]" }
         val deepTree = json(widget(""""columns": $nested"""))
         val tree = assertFailsWith<DescriptorException> { DescriptorParser.parse(deepTree, DescriptorOrigin.BUILT_IN) }
-        assertTrue("deeper" in tree.reason)
+        assertEquals(Code.TOO_DEEP, tree.why.code)
     }
 
     @Test
     fun sizeAndCountsAreCapped() {
         val huge = widget(""""aliases": ["a"], "x": "${"y".repeat(DescriptorLimits.MAX_BYTES)}"""")
-        assertTrue("KiB" in problem(huge).reason)
+        assertEquals(Code.TEXT_TOO_LARGE, problem(huge).code)
         val aliases = (1..DescriptorLimits.MAX_ALIASES + 1).joinToString { "\"a$it\"" }
         assertEquals("spec.aliases", problem(widget(""""aliases": [$aliases]""")).field)
         val condition = """{"path": ".a", "equals": "b"}"""
         val many = (1..DescriptorLimits.MAX_CONDITIONS + 1).joinToString { condition }
-        assertTrue("conditions" in problem(widget(""""health": {"failed": {"anyOf": [$many]}}""")).reason)
+        assertEquals(Code.TOO_MANY_CONDITIONS, problem(widget(""""health": {"failed": {"anyOf": [$many]}}""")).code)
     }
 
     @Test

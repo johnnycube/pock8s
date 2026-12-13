@@ -1,5 +1,7 @@
 package io.github.johnnycube.pock8s.descriptors
 
+import io.github.johnnycube.pock8s.domain.descriptor.DescriptorOrigin
+import io.github.johnnycube.pock8s.domain.descriptor.DescriptorProblem.Code
 import io.github.johnnycube.pock8s.domain.drill.DrillTarget
 import io.github.johnnycube.pock8s.domain.guard.ActionVerb
 import io.github.johnnycube.pock8s.domain.guard.PatchType
@@ -205,7 +207,8 @@ class DescriptorParserTest {
                 """[{"id":"a","label":"A","call":{"verb":"delete"}},{"id":"a","label":"B","call":{"verb":"delete"}}]""",
             )
         }
-        assertTrue(failure(duplicateIds).contains("more than once"))
+        val duplicate = assertFailsWith<DescriptorException> { DescriptorParser.parse(duplicateIds, DescriptorOrigin.BUILT_IN) }
+        assertEquals("spec.actions[1].id" to Code.DUPLICATE, duplicate.field to duplicate.why.code)
     }
 }
 

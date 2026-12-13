@@ -1,0 +1,546 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "pock8s resource descriptor, descriptors.pock8s.johnnycube.github.io/v1alpha1",
+  "description": "Makes one Kubernetes kind more comfortable in pock8s: columns, health, relations, detail sections, a drill target and, in built-in packs only, actions. Data only: no scripting, one declared API call per action. pock8s refuses every key this schema does not name, with its line. Kept equal to the parser by DescriptorSchemaTest.",
+  "$ref": "#/$defs/descriptor",
+  "$defs": {
+    "descriptor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "apiVersion",
+        "kind",
+        "metadata",
+        "spec"
+      ],
+      "properties": {
+        "apiVersion": {
+          "const": "descriptors.pock8s.johnnycube.github.io/v1alpha1"
+        },
+        "kind": {
+          "const": "ResourceDescriptor"
+        },
+        "metadata": {
+          "$ref": "#/$defs/metadata"
+        },
+        "spec": {
+          "$ref": "#/$defs/spec"
+        }
+      }
+    },
+    "metadata": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$",
+          "description": "A lower case DNS name."
+        }
+      }
+    },
+    "spec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "match"
+      ],
+      "properties": {
+        "match": {
+          "$ref": "#/$defs/match"
+        },
+        "aliases": {
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,31}$"
+          }
+        },
+        "columns": {
+          "type": "array",
+          "maxItems": 32,
+          "items": {
+            "$ref": "#/$defs/column"
+          }
+        },
+        "health": {
+          "$ref": "#/$defs/health"
+        },
+        "relations": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "$ref": "#/$defs/relation"
+          }
+        },
+        "sections": {
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "$ref": "#/$defs/section"
+          }
+        },
+        "drill": {
+          "oneOf": [
+            {
+              "enum": [
+                "pods",
+                "jobs",
+                "managedObjects",
+                "none"
+              ]
+            },
+            {
+              "$ref": "#/$defs/drill"
+            }
+          ]
+        },
+        "actions": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "$ref": "#/$defs/action"
+          },
+          "description": "Built-in packs only run actions. An imported descriptor's actions are checked and shown with their call, never run."
+        }
+      }
+    },
+    "match": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "group",
+        "kind"
+      ],
+      "properties": {
+        "group": {
+          "type": "string",
+          "description": "The API group; \"\" or \"core\" for the core group. Core Secrets are refused."
+        },
+        "kind": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 63
+        },
+        "versions": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "items": {
+            "$ref": "#/$defs/version"
+          },
+          "description": "The versions the paths were written for. When given, a cluster that prefers another version gets the generic view with a notice."
+        }
+      }
+    },
+    "column": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "path"
+      ],
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/name"
+        },
+        "path": {
+          "$ref": "#/$defs/path"
+        },
+        "as": {
+          "$ref": "#/$defs/format"
+        },
+        "replaces": {
+          "$ref": "#/$defs/name",
+          "description": "A server column that moves to the wide set; it is never dropped."
+        },
+        "primary": {
+          "type": "boolean",
+          "description": "The one column that feeds a row's first line."
+        }
+      }
+    },
+    "health": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "suspended": {
+          "$ref": "#/$defs/condition"
+        },
+        "paused": {
+          "$ref": "#/$defs/condition"
+        },
+        "failed": {
+          "$ref": "#/$defs/condition"
+        },
+        "progressing": {
+          "$ref": "#/$defs/condition"
+        },
+        "warning": {
+          "$ref": "#/$defs/condition"
+        },
+        "healthy": {
+          "$ref": "#/$defs/condition"
+        }
+      },
+      "description": "The first state whose condition holds wins, in the order suspended, failed, progressing, warning, healthy, whatever the order in the file."
+    },
+    "condition": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "$ref": "#/$defs/path"
+        },
+        "equals": {
+          "$ref": "#/$defs/plain"
+        },
+        "notEquals": {
+          "$ref": "#/$defs/plain"
+        },
+        "exists": {
+          "type": "boolean"
+        },
+        "in": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 64,
+          "items": {
+            "$ref": "#/$defs/plain"
+          }
+        },
+        "allOf": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 64,
+          "items": {
+            "$ref": "#/$defs/condition"
+          }
+        },
+        "anyOf": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 64,
+          "items": {
+            "$ref": "#/$defs/condition"
+          }
+        }
+      },
+      "oneOf": [
+        {
+          "required": [
+            "path",
+            "equals"
+          ]
+        },
+        {
+          "required": [
+            "path",
+            "notEquals"
+          ]
+        },
+        {
+          "required": [
+            "path",
+            "exists"
+          ]
+        },
+        {
+          "required": [
+            "path",
+            "in"
+          ]
+        },
+        {
+          "required": [
+            "allOf"
+          ],
+          "not": {
+            "required": [
+              "path"
+            ]
+          }
+        },
+        {
+          "required": [
+            "anyOf"
+          ],
+          "not": {
+            "required": [
+              "path"
+            ]
+          }
+        }
+      ],
+      "description": "Exactly one of equals, notEquals, exists, in (each with a path), allOf or anyOf (without a path). At most 64 conditions in one descriptor."
+    },
+    "relation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name"
+      ],
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/name"
+        },
+        "ref": {
+          "$ref": "#/$defs/path"
+        },
+        "list": {
+          "$ref": "#/$defs/path"
+        }
+      },
+      "oneOf": [
+        {
+          "required": [
+            "ref"
+          ]
+        },
+        {
+          "required": [
+            "list"
+          ]
+        }
+      ]
+    },
+    "section": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "fields"
+      ],
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/name"
+        },
+        "fields": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 16,
+          "items": {
+            "$ref": "#/$defs/sectionField"
+          }
+        }
+      }
+    },
+    "sectionField": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "label",
+        "path"
+      ],
+      "properties": {
+        "label": {
+          "$ref": "#/$defs/name"
+        },
+        "path": {
+          "$ref": "#/$defs/path"
+        },
+        "as": {
+          "$ref": "#/$defs/format"
+        }
+      }
+    },
+    "drill": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "podsByLabel": {
+          "$ref": "#/$defs/path"
+        },
+        "inventory": {
+          "$ref": "#/$defs/path"
+        },
+        "ownedBy": {
+          "$ref": "#/$defs/ownedBy"
+        }
+      },
+      "minProperties": 1,
+      "maxProperties": 1
+    },
+    "ownedBy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "group",
+        "kind"
+      ],
+      "properties": {
+        "group": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "action": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "label",
+        "call"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,62}$"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "when": {
+          "$ref": "#/$defs/condition"
+        },
+        "call": {
+          "$ref": "#/$defs/call"
+        },
+        "target": {
+          "$ref": "#/$defs/target",
+          "description": "Required for a create; a patch or a delete acts on the matched object itself."
+        },
+        "risk": {
+          "enum": [
+            "T1",
+            "T2",
+            "T3"
+          ],
+          "description": "Raises the tier the app computes from the rendered call, never lowers it."
+        },
+        "body": {
+          "description": "The body template: an object for a merge or strategic patch and a create, a list of operations for a JSON patch, none for a delete. Placeholders {{ now }}, {{ name }} and {{ namespace }} in string values only.",
+          "oneOf": [
+            {
+              "type": "object"
+            },
+            {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 16,
+              "items": {
+                "$ref": "#/$defs/jsonPatchOperation"
+              }
+            }
+          ]
+        }
+      }
+    },
+    "call": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "verb"
+      ],
+      "properties": {
+        "verb": {
+          "enum": [
+            "patch",
+            "create",
+            "delete"
+          ]
+        },
+        "type": {
+          "enum": [
+            "merge",
+            "json",
+            "strategic"
+          ]
+        },
+        "subresource": {
+          "enum": [
+            "scale",
+            "status"
+          ]
+        }
+      }
+    },
+    "target": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "group",
+        "version",
+        "kind"
+      ],
+      "properties": {
+        "group": {
+          "type": "string"
+        },
+        "version": {
+          "$ref": "#/$defs/version"
+        },
+        "kind": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "jsonPatchOperation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "op",
+        "path"
+      ],
+      "properties": {
+        "op": {
+          "enum": [
+            "add",
+            "remove",
+            "replace",
+            "test"
+          ]
+        },
+        "path": {
+          "type": "string",
+          "description": "A literal JSON pointer."
+        },
+        "value": {}
+      },
+      "description": "One operation of a JSON patch body."
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 40,
+      "description": "One line, at most 40 characters, without control, bidi or zero-width characters."
+    },
+    "path": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512,
+      "description": "kubectl's JSONPath subset: keys, indexes, [*], one level of [?(@.field==\"value\")] filters, at most 4 wildcards. No recursive descent."
+    },
+    "format": {
+      "enum": [
+        "text",
+        "status",
+        "flag",
+        "age",
+        "number"
+      ]
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^v[0-9]+((alpha|beta)[0-9]+)?$"
+    },
+    "plain": {
+      "type": [
+        "string",
+        "number",
+        "boolean"
+      ]
+    }
+  }
+}

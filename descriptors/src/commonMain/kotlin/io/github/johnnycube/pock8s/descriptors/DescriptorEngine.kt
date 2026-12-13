@@ -1,5 +1,9 @@
 package io.github.johnnycube.pock8s.descriptors
 
+import io.github.johnnycube.pock8s.domain.descriptor.ComfortReading
+import io.github.johnnycube.pock8s.domain.descriptor.PlanRefusal
+import io.github.johnnycube.pock8s.domain.descriptor.SectionField
+import io.github.johnnycube.pock8s.domain.descriptor.SectionReading
 import io.github.johnnycube.pock8s.domain.guard.ActionRequest
 import io.github.johnnycube.pock8s.domain.guard.ActionVerb
 import io.github.johnnycube.pock8s.domain.guard.PatchType
@@ -35,31 +39,73 @@ sealed interface PlanResult {
     data class Planned(val call: PlannedCall) : PlanResult
 
     /** The action cannot run on this object as it stands. Nothing half rendered ever reaches a cluster. */
-    data class Refused(val reason: String) : PlanResult
+    data class Refused(val refusal: PlanRefusal) : PlanResult
 }
 
 /** Applies a descriptor to an object. Pure functions, no I/O. */
 object DescriptorEngine {
     /** One cell per column. A missing value gives an empty cell, never an error. */
-    fun cells(descriptor: ResourceDescriptor, obj: ObjectDocument): List<String> =
-        descriptor.columns.map { it.path.firstText(obj.tree).orEmpty() }
+    fun cells(descriptor: ResourceDescriptor, obj: ObjectDocument): List<String> = cells(descriptor, obj, VisitBudget())
+
+    private fun cells(descriptor: ResourceDescriptor, obj: ObjectDocument, budget: VisitBudget): List<String> =
+        descriptor.columns.map { it.path.firstText(obj.tree, budget).orEmpty() }
 
     /** The health the descriptor defines, or null when no rule matches and the generic tier decides. */
-    fun health(descriptor: ResourceDescriptor, obj: ObjectDocument): HealthState? =
-        descriptor.health.firstOrNull { it.condition.matches(obj.tree) }?.state
+    fun health(descriptor: ResourceDescriptor, obj: ObjectDocument): HealthState? = health(descriptor, obj, VisitBudget())
+
+    private fun health(descriptor: ResourceDescriptor, obj: ObjectDocument, budget: VisitBudget): HealthState? =
+        descriptor.health.firstOrNull { it.condition.matches(obj.tree, budget) }?.state
 
     /** The actions that make sense for the object in its current state. */
     fun availableActions(descriptor: ResourceDescriptor, obj: ObjectDocument): List<ActionSpec> =
-        descriptor.actions.filter { it.whenCondition?.matches(obj.tree) ?: true }
+        availableActions(descriptor, obj, VisitBudget())
+
+    private fun availableActions(descriptor: ResourceDescriptor, obj: ObjectDocument, budget: VisitBudget): List<ActionSpec> =
+        descriptor.actions.filter { it.whenCondition?.matches(obj.tree, budget) ?: true }
+
+    /**
+     * Everything the descriptor reads from [obj] under one row's [VisitBudget]: cells, health, actions and sections. Past
+     * the budget nothing is half read: the reading is empty and says so.
+     */
+    fun read(descriptor: ResourceDescriptor, obj: ObjectDocument): ComfortReading {
+        val budget = VisitBudget()
+        return try {
+            ComfortReading(
+                cells = cells(descriptor, obj, budget),
+                health = health(descriptor, obj, budget),
+                actionIds = availableActions(descriptor, obj, budget).map { it.id },
+                sections = descriptor.sections.map { section ->
+                    SectionReading(section.name, section.entries.map { SectionField(it.label, it.path.firstText(obj.tree, budget).orEmpty()) })
+                },
+            )
+        } catch (_: OverBudget) {
+            ComfortReading(overBudget = true)
+        }
+    }
+
+    /** The subtrees of an object the descriptor's paths read: each path's leading keys. */
+    fun keptPaths(descriptor: ResourceDescriptor): Set<List<String>> = buildList {
+        descriptor.columns.forEach { add(it.path) }
+        descriptor.health.forEach { addAll(it.condition.paths) }
+        descriptor.sections.forEach { section -> section.entries.forEach { add(it.path) } }
+        descriptor.actions.forEach { action -> action.whenCondition?.let { addAll(it.paths) } }
+        when (val drill = descriptor.drill) {
+            is DescriptorDrill.PodsByLabel -> add(drill.selector)
+            is DescriptorDrill.Inventory -> add(drill.entries)
+            else -> Unit
+        }
+    }.map { it.leadingKeys }.toSet()
 
     /**
      * Renders the call of [action] on [obj]. [now] is the wall clock as RFC 3339; the other template values
      * come from the object itself.
      */
     fun plan(descriptor: ResourceDescriptor, action: ActionSpec, obj: ObjectDocument, now: String): PlanResult {
-        if (action !in descriptor.actions) return PlanResult.Refused("The action ${action.id} is not part of ${descriptor.name}")
-        if (obj.groupKind != descriptor.match) return PlanResult.Refused("${descriptor.name} does not describe ${obj.groupKind}")
-        val name = obj.name ?: return PlanResult.Refused("The object has no name")
+        if (action !in descriptor.actions) return PlanResult.Refused(PlanRefusal.NO_SUCH_ACTION)
+        if (obj.groupKind != descriptor.match) return PlanResult.Refused(PlanRefusal.OTHER_KIND)
+        // Paths and bodies are written for the versions the descriptor names; another version's fields may differ.
+        if (descriptor.versions.isNotEmpty() && obj.version !in descriptor.versions) return PlanResult.Refused(PlanRefusal.OTHER_VERSION)
+        val name = obj.name ?: return PlanResult.Refused(PlanRefusal.NO_NAME)
         val values = buildMap {
             put(TemplateVariable.NOW, now)
             put(TemplateVariable.NAME, name)
@@ -68,7 +114,7 @@ object DescriptorEngine {
         val body = try {
             action.body?.let { Templates.render(it, values) }
         } catch (missing: Templates.MissingVariable) {
-            return PlanResult.Refused("The object has no ${missing.variable.key}")
+            return PlanResult.Refused(if (missing.variable == TemplateVariable.NAMESPACE) PlanRefusal.NO_NAMESPACE else PlanRefusal.NO_NAME)
         }
 
         val call = action.call
@@ -77,7 +123,7 @@ object DescriptorEngine {
         if (created != null) {
             val createdNamespace = (createdMetadata?.get("namespace") as? JsonPrimitive)?.content
             if (createdNamespace != null && createdNamespace != obj.namespace) {
-                return PlanResult.Refused("A created object stays in the namespace of ${obj.name}")
+                return PlanResult.Refused(PlanRefusal.NAMESPACE_CHANGED)
             }
         }
         val target = action.target?.groupKind ?: descriptor.match
