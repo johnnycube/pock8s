@@ -6,9 +6,10 @@ weight: 9
 {{< callout type="info" >}}
 The review and the apply have been checked against a real cluster (k3s 1.37 in a throwaway k3d cluster): dry run and
 apply, field-manager conflicts, stale and new objects, namespaces and CRDs in order, production's write window, and
-the refusals of webhooks, admission policies, Pod Security, quotas, limit ranges and RBAC. The screen has been tested
-on the desktop and in Android unit tests only: it has not been seen on a device yet, and the launch of Android's file
-picker is unverified.
+the refusals of webhooks, admission policies, Pod Security, quotas, limit ranges and RBAC. The screen has been walked
+on an Android emulator with a debug build: a manifest typed, pasted and opened from a file, two documents applied one
+after the other, a conflict, production's window and a Secret with its sealed values. It has not been tried on a phone
+yet. Two known problems of the **Sealed values** list are named under "A Secret in the manifest" below.
 {{< /callout >}}
 
 **Apply a manifest** takes the YAML you would hand to `kubectl apply -f`: one object or several, separated by `---`.
@@ -57,7 +58,10 @@ items of any list, at any depth (`kind: List`, `SecretList`, a list inside a lis
 - **Seeing a value.** Under the object, **Sealed values** lists each key with its length. The list takes at most a
   third of the height beside the editor; with the keyboard open, or with large text, it starts folded to its title,
   which you tap to open or fold it. A value you show is scrolled into view with its key's name; **Hide all** is above
-  it in the list. **Show** asks for your
+  it in the list. Known problems in 0.4.0: on a phone-width screen with the keyboard open, the folded list leaves
+  about three lines of the editor, and the opened list leaves none until you fold it or close the keyboard. At the
+  largest font size a value you show needs a swipe inside the list to be seen, and **Hide all** is several swipes
+  away. **Show** asks for your
   fingerprint, face or screen lock; the prompt says it is the manifest's Secret ("Show values of Secret db from the
   manifest"). It then shows that one value, inline, as on a [Secret's overview](../secret-values/): each value by its
   own tap, Copy only on its tap, with the same note on when the clipboard clears it, hidden again at Hide all, the
@@ -81,11 +85,13 @@ items of any list, at any depth (`kind: List`, `SecretList`, a list inside a lis
   right beside it, so `secretKeyRef`, `secretName`, `imagePullSecrets` and `db-secret` do not count. Every way YAML
   can write a Secret's kind holds the word standing alone. A Deployment that only refers to a Secret is therefore
   pasted and read like any other text, also with a syntax error.
-- **Typing a value.** A Secret's value cannot be typed. A character typed into one stands in the editor and its undo
+- **Typing a value.** A Secret's value cannot be typed. A value typed where none stands is in the editor and its undo
   for about half a second, until the next reading of the text takes it out again, back to the last text read whole,
   with "A Secret's value cannot be typed. Paste it or open the file.", and the undo that held it is cleared. A text
   that cannot be read, with a syntax error somewhere, is not such a text: the value goes once the text reads again. A
-  chip copied, moved to another key or into another Secret is refused at its line. After you rename a Secret or change
+  chip copied, moved to another key or into another Secret is refused at its line. A known problem in 0.4.0: a
+  character typed directly beside a chip is not taken out. The chip is refused at its line ("A masked value's marker
+  that does not belong to this text."), and its value leaves **Sealed values** until you undo. No value is shown. After you rename a Secret or change
   its namespace, its chips no longer go in: the screen says "This masked value belongs to Secret db. After a change of
   the name or namespace, paste or open the Secret again."
 - **The clipboard.** After you paste a text that held a Secret's values, or one that was not taken and may hold some,

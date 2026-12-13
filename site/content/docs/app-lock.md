@@ -102,6 +102,9 @@ pock8s clears the copy the moment you are back in it, before anything else, also
 still locked. Until then the copy stays on the clipboard; on Android 13 and newer
 it stays hidden from previews. pock8s cannot promise more than that, and a keyboard that keeps its own clipboard
 history is outside its reach.
+A known problem in 0.4.0: after more than 60 seconds in another app, the clear on your return can come only after
+you unlock pock8s instead of at once (seen in 1 of 3 runs on an emulator). If you then leave the unlock prompt
+without unlocking, the copy can stay until pock8s is next unlocked.
 If Android ends pock8s in the meantime, or you swipe it away, the next start clears the copy, or lets the rest of its
 60 seconds run out. After copying YAML the detail says "Copied. pock8s clears it from the clipboard after 60 seconds."
 Android 13 and newer also clear the clipboard by themselves after an hour.

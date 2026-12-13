@@ -8,7 +8,8 @@ description: A Kubernetes admin app for Android with k9s-style navigation, OIDC 
 statement: pock8s is a Kubernetes admin app for Android with k9s-style navigation.
 lead: >-
   Version {version} reads clusters and their logs, and changes them only inside a write window you open: standard
-  actions, YAML editing with a dry run and a diff, a shell in a container and port-forward.
+  actions, YAML editing and applying a manifest, each with a dry run and a diff, a shell in a container and
+  port-forward.
 
 hero:
   shot: feature-resources/list-pods/compact
@@ -65,7 +66,8 @@ rows:
   - state: works
     name: Detail, YAML and events
     text: >-
-      Each object with its overview, its events and its YAML with line numbers and folding. Secret values are masked.
+      Each object with its overview, its events and its YAML with line numbers and folding. Secret values are masked
+      until you show one on the Secret's overview, after you verify again with your fingerprint or screen lock.
     link: docs/browse/#detail
     linkText: Object detail
   - state: works
@@ -92,7 +94,7 @@ rows:
     name: Apply a manifest
     text: >-
       Paste or open a manifest, see its objects and their problems, and apply one object at a time through the server's
-      dry run, its diff and your confirmation. Not yet seen on a device.
+      dry run, its diff and your confirmation. Checked on an emulator, not yet on a phone.
     link: docs/apply/
     linkText: Apply a manifest
   - state: works

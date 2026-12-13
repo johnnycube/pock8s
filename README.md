@@ -10,10 +10,11 @@
 A Kubernetes admin app for people who love k9s and want the same speed on a phone.
 Android first, then iOS, desktop and web. Kotlin Multiplatform, Compose Multiplatform.
 
-## Status: 0.3.0
+## Status: 0.4.0
 
-0.3.0 is the eighth release. It changes a cluster only inside a write window: standard actions, YAML editing with a
-dry run and a diff, a shell in a container and port-forward. What changed is in `docs/releases/`.
+0.4.0 is the ninth release. It changes a cluster only inside a write window: standard actions, YAML editing and
+applying a manifest, each with a dry run and a diff, a shell in a container and port-forward. What changed is in
+`docs/releases/`. 0.4.0 was checked on an Android emulator, not yet on a phone; its notes name the known problems.
 
 What it does:
 
@@ -26,8 +27,8 @@ What it does:
 - **Vault and app lock:** credentials live in an AES-256-GCM vault whose Keystore key needs strong biometrics
   or the device credential. The local database is encrypted with SQLCipher. The app starts locked and locks
   again after a time in the background that you choose (immediately, 30 seconds, 60 seconds by default, or 5
-  minutes), on screen off and on device lock. Copied YAML and log lines leave the clipboard after 60 seconds and on
-  lock, or when you return to pock8s if it was in the background then.
+  minutes), on screen off and on device lock. Copied YAML, log lines and Secret values leave the clipboard after 60
+  seconds and on lock, or when you return to pock8s if it was in the background then.
 - **Home across clusters:** what needs attention in every cluster in one list, and one row per cluster with its
   health, version, ready nodes and latency. A cluster that does not answer holds up no other.
 - **Adaptive shell:** a context dock on phones, a rail and breadcrumb on tablets and large windows; cluster,
@@ -36,7 +37,9 @@ What it does:
   of the namespace after the kind.
 - **Browse every kind,** CRDs included: live lists from the server's Table data with sort and filters, object
   detail with conditions, owners and containers, events per cluster, namespace and object, and a YAML viewer
-  with highlighting, folding and search. Secret values are masked. Every field of the detail opens its description
+  with highlighting, folding and search. Secret values are masked until you show one: **Show** on a Secret's
+  overview asks for your fingerprint, face or screen lock again and then shows one value per tap, for two minutes.
+  Every field of the detail opens its description
   from the cluster's OpenAPI schema. A tapped label or a typed `-l` selector filters a list.
 - **RBAC shown, never hidden:** kinds you may not list behind a counter row, actions you may not run disabled with
   the missing permission and a check to copy for your admin, and My Access, what you may do in a namespace.
@@ -53,6 +56,12 @@ What it does:
   of exactly your change as a diff before you confirm the save, and resolve a change someone else made meanwhile in
   a conflict view. A Secret's values stay masked: they can be kept or deleted, never shown or changed. The draft
   lives in memory only.
+- **Apply a manifest:** paste or open the YAML you would hand to `kubectl apply -f` and apply its objects one at a
+  time with server-side apply, each through the dry run, its diff and your confirmation. A field another manager owns
+  is left to its owner or taken over as a step of its own. A Secret's values in a manifest are sealed when the text
+  comes in. The manifest is never stored.
+- **Open from another app:** another app, such as poctos, can ask pock8s to open one of your clusters by the address
+  of its API server. Nothing opens before your unlock.
 - **Terminal and port-forward:** a shell in a container with a key row for Esc, Tab, Ctrl, Alt and the arrows, and
   port-forward from a pod or a service to `127.0.0.1` on the phone, kept running behind a notification until you
   stop it, pock8s locks or 30 minutes pass. Both count as writes.
@@ -64,8 +73,8 @@ What it does:
 
 What it does not do yet:
 
-- No create or apply from a manifest, no new Secret values in the editor, no drain, and no write verbs in the command
-  palette.
+- No new Secret values in Edit YAML, no "apply all" for a manifest of several objects, no drain, and no write verbs
+  in the command palette.
 - No attach.
 - No cloud logins (EKS, GKE, AKS) and no kubeconfig exec plugins; such users are imported as unsupported. The
   exception is kubelogin's `oidc-login`, whose OIDC login pock8s does itself.
