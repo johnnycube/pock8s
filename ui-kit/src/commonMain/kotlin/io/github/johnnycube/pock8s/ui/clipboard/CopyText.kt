@@ -1,13 +1,18 @@
 package io.github.johnnycube.pock8s.ui.clipboard
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ProvidableCompositionLocal
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.first
 
 /**
  * Where the app's copy buttons put text. Every copy says whether it may hold a secret: a sensitive copy is hidden from
@@ -38,6 +43,15 @@ fun interface TextCopier {
      * pasted text goes then (M4-8 A6 review, item 11): it would no longer say what the clipboard holds. Nothing by default.
      */
     val clipboardChanges: Flow<Unit> get() = emptyFlow()
+
+    /**
+     * Whether a sensitive copy of the app is still on the clipboard as far as the copier knows: true from such a copy
+     * until it is cleared or replaced, here or by another app, or the app locks, whose clear runs then or as soon as the
+     * app can read the clipboard. A notice that says when the copy will be cleared goes when this turns false (third
+     * device walk, S9: "Copied…" stayed after the lock had cleared it). A state, not an event, since the lock removes the
+     * screens that would hear it. Null when the copier cannot tell, which is the default: the notice stays until dismissed.
+     */
+    val sensitiveCopyHeld: StateFlow<Boolean>? get() = null
 }
 
 /**
@@ -77,6 +91,21 @@ fun rememberCopySecret(): (String) -> Boolean {
         } else {
             { _ -> false }
         }
+    }
+}
+
+/**
+ * Calls [onGone] once the sensitive copy a notice speaks of has left the clipboard ([TextCopier.sensitiveCopyHeld] false),
+ * at once if it is gone already, as after an unlock that found the screen's old notice. Nothing without a copier that
+ * can tell. Compose it only while such a notice shows.
+ */
+@Composable
+fun WhenSensitiveCopyGone(onGone: () -> Unit) {
+    val held = LocalTextCopier.current?.sensitiveCopyHeld ?: return
+    val current by rememberUpdatedState(onGone)
+    LaunchedEffect(held) {
+        held.first { !it }
+        current()
     }
 }
 

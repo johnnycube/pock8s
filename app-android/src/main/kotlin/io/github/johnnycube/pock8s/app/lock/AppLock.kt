@@ -125,6 +125,11 @@ class AppLock(
     private val onUnlocked: () -> Unit = {},
     /** Told on every trip to the background: a waiting request of another app asks first from then on. */
     private val onBackgrounded: () -> Unit = {},
+    /**
+     * Told when the unlock prompt closed, whatever the outcome, a close by a lock included: the prompt held the window's
+     * focus, and a clipboard clear that was refused under it is tried again (`SensitiveClipboard.retryDueClear`).
+     */
+    private val onPromptClosed: () -> Unit = {},
 ) : LockSignals {
     private val mutableState = MutableStateFlow<LockState>(LockState.Locked())
     val state: StateFlow<LockState> = mutableState.asStateFlow()
@@ -175,7 +180,11 @@ class AppLock(
             // The vault's unlock holds its mutex through the prompt; a lock still closing sessions would wait behind it,
             // lock the vault right after the fingerprint and ask a second time.
             cleanup?.join()
-            val result = unlockApp()
+            val result = try {
+                unlockApp()
+            } finally {
+                onPromptClosed()
+            }
             when {
                 started != epoch -> lockApp(lastLockWaits)
                 result is Outcome.Failure -> mutableState.value = LockState.Locked(result.failure)

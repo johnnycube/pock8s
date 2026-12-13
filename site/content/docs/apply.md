@@ -9,7 +9,7 @@ apply, field-manager conflicts, stale and new objects, namespaces and CRDs in or
 the refusals of webhooks, admission policies, Pod Security, quotas, limit ranges and RBAC. The screen has been walked
 on an Android emulator with a debug build: a manifest typed, pasted and opened from a file, two documents applied one
 after the other, a conflict, production's window and a Secret with its sealed values. It has not been tried on a phone
-yet. Two known problems of the **Sealed values** list are named under "A Secret in the manifest" below.
+yet.
 {{< /callout >}}
 
 **Apply a manifest** takes the YAML you would hand to `kubectl apply -f`: one object or several, separated by `---`.
@@ -56,12 +56,14 @@ screen keeps never hold one. Every object whose `kind` is `Secret` is sealed, in
 items of any list, at any depth (`kind: List`, `SecretList`, a list inside a list).
 
 - **Seeing a value.** Under the object, **Sealed values** lists each key with its length. The list takes at most a
-  third of the height beside the editor; with the keyboard open, or with large text, it starts folded to its title,
-  which you tap to open or fold it. A value you show is scrolled into view with its key's name; **Hide all** is above
-  it in the list. Known problems in 0.4.0: on a phone-width screen with the keyboard open, the folded list leaves
-  about three lines of the editor, and the opened list leaves none until you fold it or close the keyboard. At the
-  largest font size a value you show needs a swipe inside the list to be seen, and **Hide all** is several swipes
-  away. **Show** asks for your
+  third of the height beside the editor; with little height, as with large text, it starts folded to its title, which
+  you tap to open or fold it. While the keyboard is open on a phone, the list stays folded, and the target and object
+  lines above it fold away, so the editor keeps its lines. On a wider screen the list also stays folded while the
+  keyboard leaves little height. Tapping its title closes the keyboard and opens the list, and the list folds again
+  when the keyboard comes back. A value you show is scrolled into view with its key's name, and the list grows for it,
+  up to half of the height below its title (a third with large text), so the whole value is in view. While values can
+  be shown, **Hide all** stands in the list's title line; while the list is folded it is a lock icon, and a screen
+  reader hears how many values are shown. **Show** asks for your
   fingerprint, face or screen lock; the prompt says it is the manifest's Secret ("Show values of Secret db from the
   manifest"). It then shows that one value, inline, as on a [Secret's overview](../secret-values/): each value by its
   own tap, Copy only on its tap, with the same note on when the clipboard clears it, hidden again at Hide all, the

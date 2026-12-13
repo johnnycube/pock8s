@@ -1,5 +1,6 @@
 package io.github.johnnycube.pock8s.feature.detail.manifest
 
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -61,7 +62,8 @@ object ApplyFixtures {
         fun paste(text: String) = viewModel.onIntent(ApplyIntent.Paste(text))
 
         @Composable
-        fun Screen() {
+        /** [keyboard]: the software keyboard's insets from the window's bottom; none on the desktop. */
+        fun Screen(keyboard: WindowInsets = WindowInsets(0, 0, 0, 0)) {
             val state by viewModel.state.collectAsState()
             ApplyScreen(
                 state,
@@ -73,6 +75,7 @@ object ApplyFixtures {
                 },
                 onOpenFile = {},
                 onCopySecret = { copies += it; copyTaken },
+                keyboard = keyboard,
             )
         }
     }

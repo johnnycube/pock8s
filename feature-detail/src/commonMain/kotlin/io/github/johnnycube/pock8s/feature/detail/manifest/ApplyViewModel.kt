@@ -158,6 +158,9 @@ sealed interface ApplyIntent {
     /** Copy below a shown sealed value was tapped; [copied] false when the system refused the copy. */
     data class SealedValueCopied(val copied: Boolean) : ApplyIntent
 
+    /** The copy "Copied" speaks of left the clipboard: cleared, replaced, or the app locked (S9). Only that notice goes. */
+    data object CopyCleared : ApplyIntent
+
     /**
      * Replace from clipboard or Replace from file, in the Objects step's menu: with text in the editor the screen asks
      * first; the confirmation's tap then reads the source (Paste or OpenFile) and the new text goes through the intake.
@@ -420,6 +423,7 @@ class ApplyViewModel(
                 mutable.update { it.copy(listOpen = intent.open) }
             }
             ApplyIntent.DismissNotice -> mutable.update { it.copy(notice = null) }
+            ApplyIntent.CopyCleared -> mutable.update { if (it.notice == ApplyNotice.ValueCopied) it.copy(notice = null) else it }
             is ApplyIntent.SealedValueCopied -> mutable.update {
                 it.copy(notice = if (intent.copied) ApplyNotice.ValueCopied else ApplyNotice.ValueNotCopied)
             }

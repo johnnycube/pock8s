@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -193,7 +194,9 @@ fun YamlViewer(
                 IconAction(Pock8sIcons.ChevronDown, next, onClick = { state.step(1, matches.size) })
             }
         }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        // Flows onto a second line when the buttons do not fit beside the count (twice the font size on 320 dp: in a row,
+        // the count wrapped a letter a line and the toolbar took about 240 dp of a phone's height).
+        FlowRow(Modifier.fillMaxWidth().padding(horizontal = 8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
             Text(
                 stringResource(Res.string.yaml_lines, document.lineCount),
                 modifier = Modifier.weight(1f).padding(start = 4.dp),

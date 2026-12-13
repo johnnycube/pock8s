@@ -3,7 +3,7 @@ title: Edit YAML
 weight: 9
 ---
 
-**Edit YAML** on the detail of an object, or in the actions of its row, opens the object in the YAML editor. Nothing
+**Edit YAML** on the detail of an object, at the top of its YAML tab, or in the actions of its row, opens the object in the YAML editor. Nothing
 reaches the cluster until the server has answered a dry run of exactly your change, you have seen the diff, and you
 confirm it. The editor needs `update` on the object; without it, Edit YAML stays visible and greyed with the
 permission it needs. A kind whose API offers no `update` at all, as the server's discovery lists it, has no Edit YAML.

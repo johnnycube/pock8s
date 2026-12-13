@@ -123,7 +123,7 @@ fun Pock8sApp(graph: AppGraph, onWindowColors: (Pock8sColors) -> Unit = {}) {
                                 state = state,
                                 softwareKeys = keyLevel == KeySecurityLevel.SOFTWARE,
                                 onUnlock = lock::unlock,
-                                onResume = lock::unlockOnResume,
+                                onFocused = lock::unlockOnResume,
                                 onResetVault = {
                                     scope.launch {
                                         graph.credentialVault.reset()

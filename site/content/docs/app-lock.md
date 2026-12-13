@@ -99,14 +99,16 @@ window has the focus, with none of its menus or dialogs and no screen saver over
 without looking: until that moment Android told it of every change of the clipboard. Otherwise, as when one of its
 menus, another app or the system's unlock prompt was in front, or the screen went off while you were elsewhere,
 pock8s clears the copy the moment you are back in it, before anything else, also while pock8s is
-still locked. Until then the copy stays on the clipboard; on Android 13 and newer
-it stays hidden from previews. pock8s cannot promise more than that, and a keyboard that keeps its own clipboard
-history is outside its reach.
-A known problem in 0.4.0: after more than 60 seconds in another app, the clear on your return can come only after
-you unlock pock8s instead of at once (seen in 1 of 3 runs on an emulator). If you then leave the unlock prompt
-without unlocking, the copy can stay until pock8s is next unlocked.
+still locked: the unlock prompt comes only after that, and when the prompt closes, pock8s tries once more. So in
+split screen or a freeform window, a locked pock8s shows its unlock prompt only once you tap its window. Until then
+the copy stays on the clipboard; on Android 13 and newer it stays hidden from previews. pock8s cannot promise more than
+that: if another window takes the front before pock8s could look, for example the notification shade pulled down the
+moment you return, and you leave pock8s again without coming back to it, the copy stays until you next open pock8s. A
+keyboard that keeps its own clipboard history is outside its reach.
 If Android ends pock8s in the meantime, or you swipe it away, the next start clears the copy, or lets the rest of its
 60 seconds run out. After copying YAML the detail says "Copied. pock8s clears it from the clipboard after 60 seconds."
+That notice, and the one after copying a Secret's value, goes once the copy is off the clipboard, cleared or
+replaced, and when pock8s locks.
 Android 13 and newer also clear the clipboard by themselves after an hour.
 
 A log line can carry terminal control codes, such as the escape sequences that colour or hide text. pock8s leaves

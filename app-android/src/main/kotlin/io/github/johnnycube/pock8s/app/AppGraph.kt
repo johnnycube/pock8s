@@ -867,6 +867,7 @@ interface AppGraph {
         onLockBegins = clusterOpens::lockBegan,
         onUnlocked = clusterOpens::unlocked,
         onBackgrounded = clusterOpens::wentToBackground,
+        onPromptClosed = clipboard::retryDueClear,
     )
 }
 

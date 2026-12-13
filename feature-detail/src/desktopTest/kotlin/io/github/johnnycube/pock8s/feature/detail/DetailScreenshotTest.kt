@@ -67,6 +67,18 @@ class DetailScreenshotTest {
     @Test
     fun yaml() = ScreenshotMatrix.capture("detail-yaml") { DetailFixtures.Screen(DetailFixtures.deploymentYaml(), it.size) }
 
+    /** Owner, 13 December 2026: Edit YAML at the YAML tab's top, denied with its reason, as on the overview. */
+    @Test
+    fun yamlEditDenied() = ScreenshotMatrix.capture("detail-yaml-edit-denied") {
+        DetailFixtures.Screen(DetailFixtures.deploymentYamlAs(AccessRoles.narrow), it.size)
+    }
+
+    /** Review of Y1, G1: at twice the font size the reason stands under the button, whole. */
+    @Test
+    fun yamlEditDeniedLargeFont() = ScreenshotMatrix.captureLargeFont("detail-yaml-edit-denied", height = 640) {
+        DetailFixtures.Screen(DetailFixtures.deploymentYamlAs(AccessRoles.narrow), ScreenshotSize.COMPACT)
+    }
+
     /** Copied YAML may hold a secret (a ConfigMap, a pod's environment); the bar says that it leaves the clipboard again. */
     @Test
     fun yamlCopied() = ScreenshotMatrix.capture("detail-yaml-copied") {

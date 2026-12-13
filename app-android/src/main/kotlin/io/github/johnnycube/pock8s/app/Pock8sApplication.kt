@@ -2,6 +2,7 @@ package io.github.johnnycube.pock8s.app
 
 import android.app.Application
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ProcessLifecycleOwner
 import dev.zacsweers.metro.createGraphFactory
 import io.github.johnnycube.pock8s.app.clipboard.keepSelectionsInTheApp
@@ -38,6 +39,11 @@ class Pock8sApplication :
         registerActivityLifecycleCallbacks(graph.foregroundActivities)
         // The clipboard hears the screen-off first: a copy of the app it knows to be its own goes before the lock begins.
         LockTriggers(this, graph.appLock, onScreenOff = graph.clipboard::onScreenOff).register()
+        // The clipboard's backstop for a focus loss that never came. Here, not in a composition: a finished activity's
+        // composition is gone before the process's stop arrives, 700 ms after its last activity stopped.
+        ProcessLifecycleOwner.get().lifecycle.addObserver(
+            LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_STOP) graph.clipboard.onBackground() },
+        )
         // After the lock's triggers: on the way to the background the window closes first, then forwards nobody sees stop.
         forwardHost = PortForwardHost(this, graph.portForwards, graph.notificationAccess, clusterCodes { graph.clusterRepository })
         forwardHost.register()

@@ -431,6 +431,8 @@
     <string name="apply_sealed_title">Sealed values (%1$d)</string>
     <string name="apply_sealed_expanded">Expanded</string>
     <string name="apply_sealed_collapsed">Collapsed</string>
+    <!-- Folded while values are shown: the count shown, so the header says the grant still runs (review of S9, F4). -->
+    <string name="apply_sealed_collapsed_shown">Collapsed, %1$d shown</string>
     <string name="apply_sealed_body">Sealed when the text came in: they go into what is sent and nowhere else. Show asks for your fingerprint or screen lock.</string>
     <string name="apply_sealed_masked">‹masked, %1$d characters›</string>
     <string name="apply_problem_sealed_placeholder">A Secret's value looks like a template placeholder. Applied as it is, the Secret holds the placeholder.</string>

@@ -482,6 +482,20 @@ class ApplySealedTest {
         assertEquals(dropped, vm.now.notice)
     }
 
+    /** Third device walk, S9: "Copied…" stayed after the lock had cleared the clipboard. It goes with the copy, alone. */
+    @Test
+    fun theCopiedNoticeGoesWhenTheCopyLeavesTheClipboard() = sealedTest {
+        val viewModel = pasted()
+        viewModel.onIntent(ApplyIntent.SealedValueCopied(true))
+        assertEquals(ApplyNotice.ValueCopied, viewModel.state.value.notice)
+        viewModel.onIntent(ApplyIntent.CopyCleared)
+        assertNull(viewModel.state.value.notice)
+
+        viewModel.onIntent(ApplyIntent.SealedValueCopied(false))
+        viewModel.onIntent(ApplyIntent.CopyCleared)
+        assertEquals(ApplyNotice.ValueNotCopied, viewModel.state.value.notice, "only the notice of a copy goes")
+    }
+
     @Test
     fun aCancelledPromptShowsNothing() = sealedTest {
         val vm = pasted()

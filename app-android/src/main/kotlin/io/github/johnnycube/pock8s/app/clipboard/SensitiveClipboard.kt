@@ -15,7 +15,10 @@ import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 /** The platform clipboard as [SensitiveClipboard] needs it. Android: [AndroidClipboardPort]. */
@@ -70,7 +73,8 @@ sealed interface ClipMarker {
  * front), it cannot tell whether the clip is still its own, and clearing blindly could wipe what the user copied
  * elsewhere since. So the clear is due and waits for the window's focus ([onReadable], which the activity calls first
  * thing when its window gets focus, whether the app is locked or not), and then removes the clip if it is still the
- * app's. Until then a sensitive clip stays on the clipboard, flagged.
+ * app's; the lock screen asks for its prompt only once the window has had that focus, and the prompt's close tries a
+ * due clear again ([retryDueClear]). Until then a sensitive clip stays on the clipboard, flagged.
  *
  * One case is known without a read: the screen went off while the app's window had focus. While the window has focus,
  * Android tells the app of every change of the clipboard ([ClipboardPort.onChanged], which needs focus too), and a change
@@ -126,6 +130,9 @@ class SensitiveClipboard(
     /** [pending] is still the clip: no window but the app's had focus with the device interactive since it was seen. */
     private var knownOurs = false
 
+    /** Whether the clip is known to be the app's: for the wiring test of [onBackground], which has no other trace. */
+    internal val claimed: Boolean get() = knownOurs
+
     /** This process has looked for a sensitive clip of an ended one, or has copied, which replaced it anyway. */
     private var orphanChecked = false
     private var timer: Job? = null
@@ -133,6 +140,11 @@ class SensitiveClipboard(
     private val changes = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
     override val clipboardChanges: Flow<Unit> = changes.asSharedFlow()
+
+    /** A sensitive copy of this process is on the clipboard as far as the app knows, and no lock came since. */
+    private val held = MutableStateFlow(false)
+
+    override val sensitiveCopyHeld: StateFlow<Boolean> = held.asStateFlow()
 
     init {
         port.onChanged {
@@ -144,10 +156,11 @@ class SensitiveClipboard(
     }
 
     /**
-     * The app went to the background: back in front, the clipboard may hold what the user copied elsewhere. The window
-     * has no focus now, whether or not [onFocusLost] came (a window that went away, a main thread that was busy), so
-     * the clip is no longer known to be the app's. A screen going off with the app in front cleared it already: the focus
-     * loss and the broadcast come before the stop, which Android reports 700 ms after the last activity stopped.
+     * The app went to the background (`ProcessLifecycleOwner`'s stop, registered by the application): back in front, the
+     * clipboard may hold what the user copied elsewhere. The window has no focus now, whether or not [onFocusLost] came (a
+     * window that went away, a main thread that was busy), so the clip is no longer known to be the app's. A screen going
+     * off with the app in front cleared it already: the focus loss and the broadcast come before the stop, which Android
+     * reports 700 ms after the last activity stopped.
      */
     fun onBackground() {
         changes.tryEmit(Unit)
@@ -181,12 +194,19 @@ class SensitiveClipboard(
         if (sensitive) {
             track(marker, clearAfter)
             knownOurs = focused
+            held.value = true
         }
         return true
     }
 
-    /** The app locked: a sensitive clip goes now, or as soon as the clipboard can be read. */
-    fun onLock() = clearWhenOurs()
+    /**
+     * The app locked: a sensitive clip goes now, or as soon as the clipboard can be read. Either way the notice of the
+     * copy has said its last ([sensitiveCopyHeld] false).
+     */
+    fun onLock() {
+        clearWhenOurs()
+        held.value = false
+    }
 
     /**
      * The app's window has focus again, so the clipboard can be read and cleared: a clear that was refused, or whose time
@@ -205,6 +225,26 @@ class SensitiveClipboard(
         when {
             due || deadline?.hasPassedNow() == true -> clearWhenOurs()
             deadline != null -> startTimer(-deadline.elapsedNow())
+        }
+    }
+
+    /**
+     * Another readable moment the window's focus callback may not report: the unlock prompt closed, whatever its outcome.
+     * Android hands a window's focus to the app's main thread as a message, and a gain followed quickly by a loss (the
+     * prompt taking the focus while the main thread, just unfrozen, was busy) reaches it as the loss alone, so [onReadable]
+     * never ran (third device walk, S9). A due clear is tried here again: it reads first and clears only the app's own
+     * clip; a read Android still refuses (the prompt was left with Home, another app is in front) keeps it due for the
+     * next focus. Never a clear without a read.
+     */
+    fun retryDueClear() {
+        val ours = pending ?: return
+        if (!due && deadline?.hasPassedNow() != true) return
+        when (val current = port.marker()) {
+            ClipMarker.Unreadable -> due = true
+            is ClipMarker.Readable -> {
+                if (current.marker == ours) port.clear()
+                forget()
+            }
         }
     }
 
@@ -269,6 +309,7 @@ class SensitiveClipboard(
     }
 
     private fun forget() {
+        held.value = false
         timer?.cancel()
         timer = null
         pending = null

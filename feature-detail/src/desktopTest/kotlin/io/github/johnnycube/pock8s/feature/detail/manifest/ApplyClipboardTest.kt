@@ -20,6 +20,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 
 /**
  * The clipboard is read once, on the Paste button's tap, as the terminal reads it: never when the screen opens, comes
@@ -177,5 +179,29 @@ class ApplyClipboardTest {
         waitForIdle()
         onNodeWithText("The value could not be copied. The clipboard is as it was.").assertExists()
         onNodeWithText("Copied. pock8s clears it", substring = true).assertDoesNotExist()
+    }
+
+    /**
+     * Third device walk, S9: "Copied…" stayed after the lock had cleared the clipboard. It goes when the copier says the
+     * copy left the clipboard: cleared, replaced, or the app locked.
+     */
+    @Test
+    fun theCopiedNoticeGoesWhenTheCopyLeavesTheClipboard() = uiTest(compactLight) {
+        val held = MutableStateFlow(false)
+        val copier = object : TextCopier {
+            override fun copy(text: String, sensitive: Boolean) = Unit
+
+            override val sensitiveCopyHeld: StateFlow<Boolean> = held
+        }
+        val live = ApplyFixtures.sealedRevealed()
+        setContent { Themed(compactLight) { CompositionLocalProvider(LocalTextCopier provides copier) { live.Screen() } } }
+        held.value = true
+        onNodeWithTag(revealCopyTag(ObjectPath.of("data", "password")), useUnmergedTree = true).performClick()
+        waitForIdle()
+        onNodeWithText("Copied. pock8s clears it from the clipboard", substring = true).assertExists()
+
+        held.value = false
+        waitForIdle()
+        onNodeWithText("Copied. pock8s clears it from the clipboard", substring = true).assertDoesNotExist()
     }
 }

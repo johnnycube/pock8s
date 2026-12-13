@@ -508,6 +508,26 @@ class DetailRevealTest {
         assertNull(RevealedText.whole(shown.value, shown.base64), "a value kept past its reveal copies nothing")
     }
 
+    /** Third device walk, S9: "Copied…" stayed after the lock had cleared the clipboard. It goes with the copy, alone. */
+    @Test
+    fun theCopiedNoticeGoesWhenTheCopyLeavesTheClipboard() = runTest(dispatcher) {
+        val viewModel = detail()
+        viewModel.onIntent(DetailIntent.ValueCopied)
+        viewModel.onIntent(DetailIntent.CopyCleared)
+        assertNull(viewModel.state.value.message)
+
+        viewModel.onIntent(DetailIntent.CopiedSensitive)
+        viewModel.onIntent(DetailIntent.CopyCleared)
+        assertNull(viewModel.state.value.message, "the YAML's copy too")
+
+        viewModel.onIntent(DetailIntent.Copied)
+        viewModel.onIntent(DetailIntent.CopyCleared)
+        assertEquals(DetailMessage.Copied, viewModel.state.value.message, "a plain copy is never cleared")
+        viewModel.onIntent(DetailIntent.ValueNotCopied)
+        viewModel.onIntent(DetailIntent.CopyCleared)
+        assertEquals(DetailMessage.ValueNotCopied, viewModel.state.value.message)
+    }
+
     @Test
     fun aKindOtherThanASecretOffersNoReveal() = runTest(dispatcher) {
         val config = ObjectRef(GroupKind.CONFIG_MAP, "shop", "db")

@@ -60,6 +60,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
@@ -177,6 +178,7 @@ import io.github.johnnycube.pock8s.ui.activity.outlineKeptWhileBusy
 import io.github.johnnycube.pock8s.ui.activity.rememberActivityShown
 import io.github.johnnycube.pock8s.ui.activity.rememberRetryHold
 import io.github.johnnycube.pock8s.ui.chips.IconAction
+import io.github.johnnycube.pock8s.ui.clipboard.WhenSensitiveCopyGone
 import io.github.johnnycube.pock8s.ui.failure.FailureAction
 import io.github.johnnycube.pock8s.ui.failure.failureText
 import io.github.johnnycube.pock8s.ui.failure.kubectl
@@ -208,6 +210,8 @@ internal const val MESSAGE_LENGTH: Int = 4096
 internal const val TREES_TAG = "detail-trees"
 internal const val WRITE_ACTIONS_TAG = "detail-writes"
 internal const val MISSING_PERMISSION_TAG = "detail-missing-permission"
+internal const val YAML_EDIT_ROW_TAG = "detail-yaml-edit-row"
+internal const val YAML_EDIT_TAG = "detail-yaml-edit"
 
 internal fun treeLineTag(id: String): String = "tree:$id"
 
@@ -362,7 +366,16 @@ private fun DetailContent(
                 state.tab == DetailTab.OVERVIEW -> Overview(state, overview, layout, onIntent, onCopy, onCopySensitive, onCopySecret, view)
                 state.tab == DetailTab.CONTAINERS -> ContainersTab(state.containers, state.actions.logs, state.actions.shell, onIntent)
                 state.tab == DetailTab.EVENTS -> EventsTab(state.events, state.now, shown, description.orEmpty())
-                state.tab == DetailTab.YAML -> YamlTab(state.yaml, onIntent, onCopySensitive, view.yaml, shown, description.orEmpty())
+                state.tab == DetailTab.YAML -> YamlTab(
+                    state.yaml,
+                    onIntent,
+                    onCopySensitive,
+                    view.yaml,
+                    shown,
+                    description.orEmpty(),
+                    // The overview's own model of Edit YAML, absent where the kind offers no update (owner, 13 December 2026).
+                    edit = state.actions.writes.firstOrNull { it.action == null },
+                )
             }
         }
         state.message?.let { MessageBar(it, onIntent) }
@@ -1206,6 +1219,7 @@ private fun YamlTab(
     view: YamlViewerState,
     shown: Boolean,
     description: String,
+    edit: WriteActionModel?,
 ) {
     val loading = state == YamlTabState.NotLoaded || state == YamlTabState.Loading
     val retryHold = rememberRetryHold<YamlTabState.Failed>(loading)
@@ -1220,19 +1234,62 @@ private fun YamlTab(
             }
         }
         loading -> if (shown) YamlSkeleton(description)
-        state is YamlTabState.Ready -> YamlViewer(
-            document = state.document,
-            onCopy = {
-                onCopy(state.text)
-                onIntent(DetailIntent.CopiedSensitive)
-            },
-            state = view,
-        )
+        state is YamlTabState.Ready -> Column(Modifier.fillMaxSize()) {
+            if (edit != null) YamlEditRow(edit, onIntent)
+            YamlViewer(
+                document = state.document,
+                onCopy = {
+                    onCopy(state.text)
+                    onIntent(DetailIntent.CopiedSensitive)
+                },
+                state = view,
+            )
+        }
     }
 }
 
+/**
+ * Edit YAML at the top of the YAML tab (owner, 13 December 2026): the overview's [WriteButton] on the overview's model,
+ * so it is enabled, disabled with its reason or absent exactly as there. On a phone at the normal font size it is one
+ * row: a denied edit says its permission beside the button, so the YAML's first lines move down by that row only. Below
+ * [YAML_EDIT_BESIDE_MIN_WIDTH] or with large text the reason stands whole on its own line under the button (review G1:
+ * beside it at twice the font size on 320 dp it wrapped into eight narrow lines and left no line of the YAML). The check
+ * to copy for an admin is on the overview, whose line names every denied action.
+ */
+@Composable
+private fun YamlEditRow(edit: WriteActionModel, onIntent: (DetailIntent) -> Unit) {
+    val label = stringResource(Res.string.action_edit)
+    val button = @Composable { WriteButton(edit, onIntent, Modifier.testTag(YAML_EDIT_TAG).semantics { contentDescription = label }) }
+    // The namespace is the cluster's text. Never cut: this line is what the user sends to an admin.
+    val reason = edit.missing?.let { stringResource(Res.string.action_missing_permission, missingPermissionText(it)) }
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 4.dp).testTag(YAML_EDIT_ROW_TAG)) {
+        val stacked = maxWidth < YAML_EDIT_BESIDE_MIN_WIDTH || LocalDensity.current.fontScale > YAML_EDIT_BESIDE_MAX_FONT_SCALE
+        if (stacked) {
+            Column {
+                button()
+                reason?.let { WholeUntrustedText(it, modifier = Modifier.padding(bottom = 4.dp), style = MaterialTheme.typography.bodySmall) }
+            }
+        } else {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                button()
+                reason?.let { WholeUntrustedText(it, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall) }
+            }
+        }
+    }
+}
+
+/** The narrowest width at which a denied Edit YAML's reason stands beside the button on the YAML tab. */
+private val YAML_EDIT_BESIDE_MIN_WIDTH = 360.dp
+
+/** Above this font scale the reason stands under the button. */
+private const val YAML_EDIT_BESIDE_MAX_FONT_SCALE = 1.3f
+
 @Composable
 private fun MessageBar(message: DetailMessage, onIntent: (DetailIntent) -> Unit) {
+    // A notice that says when the clipboard clears the copy goes when the copy is gone, or after a lock (S9).
+    if (message == DetailMessage.CopiedValue || message == DetailMessage.CopiedSensitive) {
+        WhenSensitiveCopyGone { onIntent(DetailIntent.CopyCleared) }
+    }
     val text = when (message) {
         DetailMessage.Copied -> stringResource(Res.string.copied)
         DetailMessage.CopiedSensitive -> stringResource(Res.string.copied_sensitive)

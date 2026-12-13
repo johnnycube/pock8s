@@ -7,6 +7,9 @@ import android.content.ClipboardManager
 import android.os.Build
 import android.os.PowerManager
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.test.core.app.ApplicationProvider
 import io.github.johnnycube.pock8s.app.MainActivity
 import io.github.johnnycube.pock8s.app.Pock8sApplication
@@ -23,6 +26,7 @@ import org.robolectric.shadows.ShadowSystemClock
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.toJavaDuration
 
@@ -87,5 +91,28 @@ class ClipboardFocusWiringTest {
         compose.activity.onWindowFocusChanged(false)
 
         assertFalse(system.hasPrimaryClip() && text() == "FAKE-test-value", "cleared as the screen went off")
+    }
+
+    /**
+     * The activity ends (the user backs out of it) and no focus loss reaches the clipboard. The process's stop, which
+     * androidx reports 700 ms after the last activity stopped, still ends the claim: the application registers it, as
+     * poctos's does, since an observer of a composition is disposed with the activity, before then.
+     *
+     * Robolectric does not drive `ProcessLifecycleOwner` (it stays INITIALIZED), so the test moves its registry itself.
+     */
+    @Test
+    fun theProcessStopAfterTheActivityEndedEndsTheClaim() {
+        val process = ProcessLifecycleOwner.get().lifecycle as LifecycleRegistry
+        process.currentState = Lifecycle.State.RESUMED
+        val clipboard = graph.clipboard
+        compose.activity.onWindowFocusChanged(true)
+        clipboard.copySecret("FAKE-test-value")
+        assertTrue(clipboard.claimed, "copied with focus")
+
+        compose.activityRule.scenario.moveToState(Lifecycle.State.DESTROYED)
+        assertTrue(clipboard.claimed, "no focus loss came")
+        process.currentState = Lifecycle.State.CREATED
+
+        assertFalse(clipboard.claimed, "ended at the process's stop")
     }
 }

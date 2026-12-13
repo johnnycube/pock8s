@@ -11,6 +11,7 @@ import io.github.johnnycube.pock8s.domain.model.EventsState
 import io.github.johnnycube.pock8s.domain.model.FieldDescription
 import io.github.johnnycube.pock8s.domain.model.FieldPath
 import io.github.johnnycube.pock8s.domain.model.FieldPosition
+import io.github.johnnycube.pock8s.domain.model.KindCatalog
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.model.ObjectDetail
@@ -216,6 +217,21 @@ object DetailFixtures {
             obj(deployment).value = ObjectState.Ready(deploymentDetail)
             session.resources.yamls[deployment] = Outcome.Success(text)
         }
+
+    /** The YAML tab as one of the test roles sees it: its Edit YAML is the overview's (owner, 13 December 2026). */
+    fun deploymentYamlAs(role: AccessRole): DetailState = state(deployment, DetailTab.YAML, access = null) {
+        session.actAs(role, "shop")
+        obj(deployment).value = ObjectState.Ready(deploymentDetail)
+        session.resources.yamls[deployment] = Outcome.Success(YamlSamples.deployment)
+    }
+
+    /** A kind whose discovery lists no `update`: no Edit YAML, on the overview or the YAML tab. */
+    fun deploymentYamlWithoutUpdate(): DetailState = state(deployment, DetailTab.YAML) {
+        val readOnly = Fixtures.deployments.copy(verbs = setOf("get", "list", "watch", "patch", "delete"))
+        session.discovery.ready(KindCatalog(Fixtures.catalog.types.map { if (it == Fixtures.deployments) readOnly else it }))
+        obj(deployment).value = ObjectState.Ready(deploymentDetail)
+        session.resources.yamls[deployment] = Outcome.Success(YamlSamples.deployment)
+    }
 
     fun unreachable(): DetailState = state(deployment) {
         obj(deployment).value = ObjectState.Ready(deploymentDetail)

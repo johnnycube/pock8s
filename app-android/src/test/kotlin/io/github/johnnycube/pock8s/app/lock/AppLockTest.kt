@@ -47,6 +47,7 @@ class AppLockTest {
     private val writeWindow = authority.window
     private val pendingLogins = MutableStateFlow(0)
     private var onLockCalls = 0
+    private var promptsClosed = 0
     private val refreshes = FakeTokenRefreshes()
 
     private fun TestScope.appLock(vault: CredentialVault = this@AppLockTest.vault) = AppLock(
@@ -58,6 +59,7 @@ class AppLockTest {
         scope = backgroundScope,
         onLock = { onLockCalls++ },
         pendingLogins = pendingLogins,
+        onPromptClosed = { promptsClosed++ },
     )
 
     private fun TestScope.unlocked(): AppLock = appLock().also {
@@ -84,6 +86,48 @@ class AppLockTest {
         runCurrent()
         assertEquals(LockState.Unlocked, lock.state.value)
         assertEquals(VaultState.Unlocked, vault.state.value)
+    }
+
+    /**
+     * S9: the unlock prompt holds the window's focus, and a clipboard clear refused under it is tried again when it
+     * closes, whatever the outcome: unlocked, cancelled, failed, or closed by a lock.
+     */
+    @Test
+    fun `every close of the unlock prompt is told`() = runTest {
+        val lock = appLock()
+        vault.unlockResult = Outcome.Failure(KubeFailure.AuthenticationCancelled)
+        lock.unlock()
+        runCurrent()
+        assertEquals(1, promptsClosed, "cancelled")
+
+        vault.unlockResult = Outcome.Failure(KubeFailure.Unexpected("lockout"))
+        lock.unlock()
+        runCurrent()
+        assertEquals(2, promptsClosed, "failed")
+
+        vault.unlockResult = Outcome.Success(Unit)
+        lock.unlock()
+        runCurrent()
+        assertEquals(LockState.Unlocked, lock.state.value)
+        assertEquals(3, promptsClosed, "unlocked")
+    }
+
+    @Test
+    fun `a prompt the lock closes is told too`() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val slowVault = object : CredentialVault by vault {
+            override suspend fun unlock(): Outcome<Unit> {
+                gate.await()
+                return vault.unlock()
+            }
+        }
+        val lock = appLock(slowVault)
+        lock.unlock()
+        runCurrent()
+        assertEquals(0, promptsClosed, "still up")
+        lock.lockNow()
+        runCurrent()
+        assertEquals(1, promptsClosed)
     }
 
     @Test

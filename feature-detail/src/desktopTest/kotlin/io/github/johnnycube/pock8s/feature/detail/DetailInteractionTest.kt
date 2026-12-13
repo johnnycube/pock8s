@@ -1,8 +1,11 @@
 package io.github.johnnycube.pock8s.feature.detail
 
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -24,10 +27,14 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.runDesktopComposeUiTest
+import androidx.compose.ui.unit.Density
 import io.github.johnnycube.pock8s.domain.action.StandardAction
 import io.github.johnnycube.pock8s.domain.model.DetailTab
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
@@ -42,6 +49,7 @@ import io.github.johnnycube.pock8s.feature.detail.yaml.YamlViewer
 import io.github.johnnycube.pock8s.feature.detail.yaml.yamlLineTag
 import io.github.johnnycube.pock8s.ui.activity.ACTIVITY_BAR_TAG
 import io.github.johnnycube.pock8s.ui.activity.BUTTON_PROGRESS_TAG
+import io.github.johnnycube.pock8s.ui.testing.ScreenshotMatrix
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotSize
 import io.github.johnnycube.pock8s.ui.testing.Themed
 import io.github.johnnycube.pock8s.ui.text.EXPANDABLE_TEXT_TAG
@@ -49,6 +57,10 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.time.Duration
+import io.github.johnnycube.pock8s.ui.clipboard.LocalTextCopier
+import io.github.johnnycube.pock8s.ui.clipboard.TextCopier
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 
 @OptIn(ExperimentalTestApi::class)
 class DetailInteractionTest {
@@ -198,6 +210,101 @@ class DetailInteractionTest {
         lines[3].assert(hasAnyDescendant(hasText("No permission: needs delete on deployments.apps in namespace shop")))
         onAllNodes(hasText("Copy check")).assertCountEquals(0)
         onNodeWithText("Copy name").assertIsDisplayed()
+    }
+
+    /**
+     * Owner, 13 December 2026: the YAML tab has Edit YAML at its top, the overview's own model. Enabled, it opens the
+     * edit by a tap and from the hardware keyboard, and it is named for screen readers.
+     */
+    @Test
+    fun theYamlTabsEditYamlOpensTheEditByTapAndByKey() = uiTest(compactLight) {
+        val intents = mutableListOf<DetailIntent>()
+        setContent { Themed(compactLight) { DetailFixtures.Screen(DetailFixtures.deploymentYaml(), ScreenshotSize.COMPACT) { intents += it } } }
+
+        val edit = onNodeWithTag(YAML_EDIT_TAG)
+        edit.assertIsDisplayed().assertIsEnabled().assert(hasContentDescription("Edit YAML"))
+        edit.performClick()
+        assertEquals(listOf<DetailIntent>(DetailIntent.Edit), intents)
+
+        edit.performSemanticsAction(SemanticsActions.RequestFocus)
+        edit.assertIsFocused().performKeyInput { pressKey(Key.Enter) }
+        assertEquals(listOf<DetailIntent>(DetailIntent.Edit, DetailIntent.Edit), intents)
+    }
+
+    /** Denied as on the overview: visible, disabled, with the permission it needs beside it and as its spoken state. */
+    @Test
+    fun theYamlTabsEditYamlIsDisabledAndSaysWhy() = uiTest(compactLight) {
+        setContent { Themed(compactLight) { DetailFixtures.Screen(DetailFixtures.deploymentYamlAs(AccessRoles.narrow), ScreenshotSize.COMPACT) } }
+
+        onNodeWithTag(YAML_EDIT_TAG).assertIsDisplayed().assertIsNotEnabled()
+            .assert(stateContains("needs update on deployments.apps in namespace shop"))
+        val row = hasAnyAncestor(hasTestTag(YAML_EDIT_ROW_TAG))
+        onNode(hasText("No permission: needs update on deployments.apps in namespace shop") and row).assertIsDisplayed()
+    }
+
+    /** A kind whose API offers no update has no Edit YAML on the overview, nor on its YAML tab. */
+    @Test
+    fun aKindWithoutUpdateHasNoEditYamlOnItsYamlTab() = uiTest(compactLight) {
+        setContent { Themed(compactLight) { DetailFixtures.Screen(DetailFixtures.deploymentYamlWithoutUpdate(), ScreenshotSize.COMPACT) } }
+
+        onNodeWithTag(yamlLineTag(0)).assertIsDisplayed()
+        onNodeWithTag(YAML_EDIT_TAG).assertDoesNotExist()
+        onNodeWithTag(YAML_EDIT_ROW_TAG).assertDoesNotExist()
+    }
+
+    /** At most one row above the YAML on a phone, also denied with its reason; the YAML's search and scroll stay. */
+    @Test
+    fun editYamlTakesOneRowAndKeepsTheYamlsSearchAndScroll() = uiTest(compactLight) {
+        var state by mutableStateOf(DetailFixtures.deploymentYamlWithoutUpdate())
+        setContent { Themed(compactLight) { DetailFixtures.Screen(state, ScreenshotSize.COMPACT) } }
+        val bare = onNodeWithTag(yamlLineTag(0)).fetchSemanticsNode().boundsInRoot.top
+
+        state = DetailFixtures.deploymentYamlAs(AccessRoles.narrow)
+        waitForIdle()
+        val pushed = (onNodeWithTag(yamlLineTag(0)).fetchSemanticsNode().boundsInRoot.top - bare) / density.density
+        assertTrue(pushed <= ONE_ROW, "the YAML's first line moved $pushed dp")
+
+        val long = YamlSamples.large(200)
+        state = DetailFixtures.deploymentYaml(long)
+        waitForIdle()
+        onNodeWithTag(YAML_SEARCH_TAG).performTextInput("data")
+        onNodeWithTag(YAML_LIST_TAG).performScrollToIndex(LINE_SCROLLED_TO)
+        waitForIdle()
+        // The cluster's answer to the access review changes the action, as after a refresh; the YAML stays where it was.
+        state = state.copy(actions = state.actions.copy(writes = state.actions.writes.map { if (it.action == null) it.copy(checked = false) else it }))
+        waitForIdle()
+        onNodeWithTag(YAML_EDIT_TAG).assertIsNotEnabled()
+        onNodeWithTag(YAML_SEARCH_TAG).assert(hasText("data"))
+        onNodeWithTag(yamlLineTag(0)).assertDoesNotExist()
+        onNodeWithTag(yamlLineTag(LINE_SCROLLED_TO)).assertIsDisplayed()
+    }
+
+    /**
+     * Review of Y1, G1: denied at twice the font size on a 320 dp phone, the reason beside the button wrapped into eight
+     * narrow lines and left no line of the YAML on 320 by 640. It stands whole on its own line under the button there,
+     * and the viewer's toolbar, whose line count wrapped a letter a line, flows onto a second line.
+     */
+    @Test
+    fun aDeniedEditAtTwiceTheFontSizeOnANarrowPhoneLeavesTheYamlInView() = runDesktopComposeUiTest(
+        width = ScreenshotMatrix.LARGE_FONT_WIDTH,
+        height = SMALL_PHONE_HEIGHT,
+        testTimeout = ScreenshotMatrix.TEST_TIMEOUT,
+    ) {
+        setContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, ScreenshotMatrix.LARGE_FONT_SCALE)) {
+                Themed(compactLight) { DetailFixtures.Screen(DetailFixtures.deploymentYamlAs(AccessRoles.narrow), ScreenshotSize.COMPACT) }
+            }
+        }
+        waitForIdle()
+        val reason = onNode(hasText("No permission: needs update on deployments.apps in namespace shop") and hasAnyAncestor(hasTestTag(YAML_EDIT_ROW_TAG)))
+            .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val button = onNodeWithTag(YAML_EDIT_TAG).fetchSemanticsNode().boundsInRoot
+        assertTrue(reason.top >= button.bottom, "the reason under the button: ${reason.top} below ${button.bottom}")
+        // Unclipped: a line the list's viewport cuts off has clipped bounds inside it, which would pass.
+        val first = onNodeWithTag(yamlLineTag(0)).fetchSemanticsNode()
+        val end = (first.positionInRoot.y + first.size.height) / density.density
+        assertTrue(end <= SMALL_PHONE_HEIGHT, "the YAML's first line in view: it ends at $end dp of $SMALL_PHONE_HEIGHT")
     }
 
     @Test
@@ -369,5 +476,47 @@ class DetailInteractionTest {
         assertEquals(listOf(DetailHarness.deployment.name), plain)
         assertEquals(1, sensitive.size)
     }
+
+    /**
+     * Third device walk, S9: "Copied…" stayed on screen after the lock had cleared the clipboard. The notice goes as soon
+     * as the copier says the copy left the clipboard, also when that happened while the screen was not composed (the
+     * lock removes it): the copier's state, not an event, says so.
+     */
+    @Test
+    fun theCopiedNoticeGoesWhenTheCopyLeavesTheClipboard() = uiTest(compactLight) {
+        val held = MutableStateFlow(true)
+        val copier = object : TextCopier {
+            override fun copy(text: String, sensitive: Boolean) = Unit
+
+            override val sensitiveCopyHeld: StateFlow<Boolean> = held
+        }
+        val intents = mutableListOf<DetailIntent>()
+        var state by mutableStateOf(DetailFixtures.deploymentYaml { onIntent(DetailIntent.CopiedSensitive) })
+        setContent {
+            Themed(compactLight) {
+                CompositionLocalProvider(LocalTextCopier provides copier) { DetailFixtures.Screen(state, ScreenshotSize.COMPACT) { intents += it } }
+            }
+        }
+        onNodeWithText("Copied. pock8s clears it from the clipboard after 60 seconds.").assertIsDisplayed()
+        assertEquals(emptyList(), intents, "still on the clipboard")
+
+        held.value = false
+        waitForIdle()
+        assertEquals(listOf<DetailIntent>(DetailIntent.CopyCleared), intents)
+
+        // A plain copy's notice stays: names and commands are never cleared.
+        intents.clear()
+        state = DetailFixtures.deploymentYaml { onIntent(DetailIntent.Copied) }
+        waitForIdle()
+        assertEquals(emptyList(), intents)
+    }
 }
 
+/** One row of buttons with its padding, in dp. */
+private const val ONE_ROW = 64f
+
+/** A line of a long YAML far below the first screen of a phone. */
+private const val LINE_SCROLLED_TO = 120
+
+/** A small phone's window height, in dp. */
+private const val SMALL_PHONE_HEIGHT = 640

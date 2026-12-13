@@ -262,6 +262,11 @@ The YAML tab shows the object with syntax highlighting, line numbers and folding
 previous match, collapse or expand everything, and copy the YAML. The YAML is copied as sensitive and taken off the
 clipboard after 60 seconds, see [The clipboard](../app-lock/#the-clipboard).
 
+**Edit YAML** stands at the top of the tab and opens the [YAML editor](../edit/), as on the overview. It follows the
+same rules there: without `update` on the object it is greyed, with the permission it needs beside it, or under it on
+a narrow phone or with large text (the overview has **Copy check** for it), and a kind whose API offers no `update`
+has none. Your search and the place you scrolled to stay as they are.
+
 `managedFields` are left out. Secret values and the `last-applied-configuration` annotation are masked as `'***'`. They stay
 masked here also while values are shown on the overview.
 

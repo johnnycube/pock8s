@@ -4,15 +4,11 @@ import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.AndroidClipboard
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.Clipboard
 import androidx.compose.ui.platform.LocalContext
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.ProcessLifecycleOwner
 import io.github.johnnycube.pock8s.ui.clipboard.ClipboardGuard
 import io.github.johnnycube.pock8s.ui.clipboard.GuardedClipboard
 import io.github.johnnycube.pock8s.ui.clipboard.LocalClipboardGuard
@@ -24,10 +20,11 @@ import io.github.johnnycube.pock8s.ui.clipboard.withoutRenderMarks
  * whether the text may hold a secret, and what Compose copies by itself (selected text, copy and cut in a text field)
  * through `LocalClipboard`. The app cannot tell what the user selected (a log line, a pasted kubeconfig), so those
  * copies count as sensitive. A platform window gets the platform clipboard back from Compose; `GuardedClipboard` in it
- * applies the same [ClipboardGuard] again. A trip of the app to the background tells the clipboard
- * ([SensitiveClipboard.onBackground]). The window's focus, when a clear that had to wait runs, is not followed here but
- * in `MainActivity.onWindowFocusChanged`: a composition sees the focus only on its next frame, sees nothing while the
- * activity is stopped, and misses a focus lost and regained between two frames.
+ * applies the same [ClipboardGuard] again. Neither the trip of the app to the background
+ * ([SensitiveClipboard.onBackground], registered by `Pock8sApplication`: a finished activity's composition is gone before
+ * the process's stop arrives) nor the window's focus, when a clear that had to wait runs, is followed here; the focus is
+ * followed in `MainActivity.onWindowFocusChanged`: a composition sees the focus only on its next frame, sees nothing
+ * while the activity is stopped, and misses a focus lost and regained between two frames.
  */
 @Composable
 fun ProvideClipboard(clipboard: SensitiveClipboard, content: @Composable () -> Unit) {
@@ -36,12 +33,6 @@ fun ProvideClipboard(clipboard: SensitiveClipboard, content: @Composable () -> U
         ClipboardGuard { platform ->
             platform as? SensitiveComposeClipboard ?: SensitiveComposeClipboard(platform, clipboard, context)
         }
-    }
-    DisposableEffect(clipboard) {
-        val lifecycle = ProcessLifecycleOwner.get().lifecycle
-        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_STOP) clipboard.onBackground() }
-        lifecycle.addObserver(observer)
-        onDispose { lifecycle.removeObserver(observer) }
     }
     CompositionLocalProvider(LocalClipboardGuard provides guard, LocalTextCopier provides clipboard) {
         GuardedClipboard(content)

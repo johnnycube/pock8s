@@ -2,8 +2,12 @@ package io.github.johnnycube.pock8s.feature.detail.manifest
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -68,16 +72,25 @@ class ApplyScreenshotTest {
         remember { ApplyFixtures.sealedRevealed() }.Screen()
     }
 
-    /** Second device walk: a phone with the keyboard open (its height left blank); the panel folds to its header. */
+    /**
+     * Device walks two and three: a phone with the keyboard open (its height left blank), the screen above the shell's
+     * dock, which the keyboard covers; the screen ends at the keyboard and the panel folds to its header.
+     */
     @Test
     fun sealedKeyboard() = ScreenshotMatrix.capture("apply-sealed-keyboard", sizes = listOf(ScreenshotSize.COMPACT)) {
-        Box(Modifier.fillMaxSize().padding(bottom = KEYBOARD)) { remember { ApplyFixtures.sealed() }.Screen() }
+        AboveDock { remember { ApplyFixtures.sealed() }.Screen(WindowInsets(bottom = KEYBOARD)) }
     }
 
-    /** Second device walk: twice the font size in a phone's height, a value shown; the editor keeps its lines. */
+    /** S9: a value shown and the keyboard open: the panel yields to the editor. */
     @Test
-    fun sealedRevealedPhoneLargeFont() = ScreenshotMatrix.captureLargeFont("apply-sealed-revealed-phone", height = 860) {
-        remember { ApplyFixtures.sealedRevealed() }.Screen()
+    fun sealedRevealedKeyboard() = ScreenshotMatrix.capture("apply-sealed-revealed-keyboard", sizes = listOf(ScreenshotSize.COMPACT)) {
+        AboveDock { remember { ApplyFixtures.sealedRevealed() }.Screen(WindowInsets(bottom = KEYBOARD)) }
+    }
+
+    /** S9: the same at twice the font size, which the walk did not reach. */
+    @Test
+    fun sealedRevealedKeyboardLargeFont() = ScreenshotMatrix.captureLargeFont("apply-sealed-revealed-keyboard", height = 860) {
+        AboveDock { remember { ApplyFixtures.sealedRevealed() }.Screen(WindowInsets(bottom = KEYBOARD)) }
     }
 
     @Test
@@ -162,6 +175,15 @@ class ApplyScreenshotTest {
             Column(Modifier.padding(24.dp)) { NamespacePickerContent(state.copy(namespaces = LISTED), onIntent = {}, initialFilter = "Team_A") }
         }
 
+    /** The screen above the shell's dock, as on a phone; the keyboard's insets count from the window's bottom. */
+    @Composable
+    private fun AboveDock(screen: @Composable () -> Unit) {
+        Column(Modifier.fillMaxSize()) {
+            Box(Modifier.weight(1f)) { screen() }
+            Box(Modifier.fillMaxWidth().height(DOCK))
+        }
+    }
+
     private companion object {
         /** The namespaces a cluster lists, the default's among them. */
         val LISTED = NamespaceChoices(
@@ -170,5 +192,8 @@ class ApplyScreenshotTest {
 
         /** A phone's keyboard with its suggestion strip, in dp. */
         val KEYBOARD = 320.dp
+
+        /** The shell's dock below the screen, with the navigation bar, in dp. */
+        val DOCK = 92.dp
     }
 }

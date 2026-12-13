@@ -7,14 +7,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -37,10 +34,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
@@ -51,10 +44,6 @@ import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.layout.boundsInWindow
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
@@ -63,6 +52,7 @@ import io.github.johnnycube.pock8s.domain.edit.GitOpsTool
 import io.github.johnnycube.pock8s.domain.edit.MergeSide
 import io.github.johnnycube.pock8s.domain.model.EditProblem
 import io.github.johnnycube.pock8s.domain.status.HealthState
+import io.github.johnnycube.pock8s.feature.detail.aboveKeyboard
 import io.github.johnnycube.pock8s.feature.detail.generated.Res
 import io.github.johnnycube.pock8s.feature.detail.generated.edit_again
 import io.github.johnnycube.pock8s.feature.detail.generated.edit_back
@@ -165,7 +155,6 @@ import io.github.johnnycube.pock8s.ui.status.StatusGlyph
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
 import io.github.johnnycube.pock8s.ui.text.WholeUntrustedText
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
-import kotlin.math.roundToInt
 import org.jetbrains.compose.resources.stringResource
 
 internal const val EDIT_REVIEW_TAG = "edit-review"
@@ -191,21 +180,6 @@ fun EditScreen(state: EditState, editor: YamlEditor?, onIntent: (EditIntent) -> 
     if (state.confirmingDiscard) {
         DiscardDraftDialog(onDiscard = { onIntent(EditIntent.Discard) }, onKeepEditing = { onIntent(EditIntent.KeepEditing) })
     }
-}
-
-/**
- * Pads the bottom by the part of the keyboard that covers the screen. The app is edge to edge, and on a phone the screen
- * sits above the context dock, so the keyboard covers the dock first: the distance from the screen's bottom to the
- * window's counts as consumed, and only what reaches higher pads the screen.
- */
-@Composable
-private fun Modifier.aboveKeyboard(): Modifier {
-    val window = LocalWindowInfo.current.containerSize.height
-    val density = LocalDensity.current
-    var below by remember { mutableIntStateOf(0) }
-    return onGloballyPositioned { below = (window - it.boundsInWindow().bottom).roundToInt().coerceAtLeast(0) }
-        .consumeWindowInsets(PaddingValues(bottom = with(density) { below.toDp() }))
-        .imePadding()
 }
 
 @Composable

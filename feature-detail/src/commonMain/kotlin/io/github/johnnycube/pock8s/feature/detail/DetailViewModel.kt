@@ -376,6 +376,7 @@ class DetailViewModel(
             is DetailIntent.ToggleBase64 -> reveal?.toggleBase64(intent.path)
             DetailIntent.ValueCopied -> message.value = DetailMessage.CopiedValue
             DetailIntent.ValueNotCopied -> message.value = DetailMessage.ValueNotCopied
+            DetailIntent.CopyCleared -> message.update { if (it == DetailMessage.CopiedValue || it == DetailMessage.CopiedSensitive) null else it }
             is DetailIntent.FilterByLabel -> {
                 val scope = ref.namespace?.let { NamespaceScope.Named(it) } ?: NamespaceScope.ClusterWide
                 // A filter on the list, not the list itself: Back drops it first and stays on the list. The server checked

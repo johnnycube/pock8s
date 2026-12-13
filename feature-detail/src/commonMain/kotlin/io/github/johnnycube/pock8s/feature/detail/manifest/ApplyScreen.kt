@@ -7,13 +7,15 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -39,6 +41,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.snapshotFlow
@@ -48,8 +51,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -70,6 +75,7 @@ import io.github.johnnycube.pock8s.domain.model.ManifestProblem
 import io.github.johnnycube.pock8s.domain.model.NamespaceChoices
 import io.github.johnnycube.pock8s.domain.model.ObjectPath
 import io.github.johnnycube.pock8s.domain.status.HealthState
+import io.github.johnnycube.pock8s.feature.detail.aboveKeyboard
 import io.github.johnnycube.pock8s.feature.detail.edit.DiscardDraftDialog
 import io.github.johnnycube.pock8s.feature.detail.generated.Res
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_back
@@ -119,6 +125,7 @@ import io.github.johnnycube.pock8s.feature.detail.generated.apply_other_namespac
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_paste
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_paste_overtaken
 import io.github.johnnycube.pock8s.feature.detail.generated.copied_value
+import io.github.johnnycube.pock8s.feature.detail.generated.reveal_hide_label
 import io.github.johnnycube.pock8s.feature.detail.generated.value_not_copied
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_position
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_previous
@@ -181,6 +188,7 @@ import io.github.johnnycube.pock8s.feature.detail.generated.apply_seal_failed
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_sealed_body
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_sealed_masked
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_sealed_collapsed
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_sealed_collapsed_shown
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_sealed_expanded
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_sealed_title
 import io.github.johnnycube.pock8s.feature.detail.generated.collapse
@@ -206,6 +214,9 @@ import io.github.johnnycube.pock8s.feature.detail.generated.apply_unplaced
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_value_typed
 import io.github.johnnycube.pock8s.feature.detail.generated.edit_keep_editing
 import io.github.johnnycube.pock8s.feature.detail.generated.editor_masked
+import io.github.johnnycube.pock8s.feature.detail.keyboardOpen
+import io.github.johnnycube.pock8s.feature.detail.reveal.HideAllButton
+import io.github.johnnycube.pock8s.feature.detail.reveal.REVEAL_HIDE_TAG
 import io.github.johnnycube.pock8s.feature.detail.reveal.RevealBar
 import io.github.johnnycube.pock8s.feature.detail.reveal.RevealPhase
 import io.github.johnnycube.pock8s.feature.detail.reveal.RevealToggle
@@ -215,6 +226,7 @@ import io.github.johnnycube.pock8s.feature.detail.reveal.hiddenSpoken
 import io.github.johnnycube.pock8s.feature.detail.yaml.YamlEditor
 import io.github.johnnycube.pock8s.ui.chips.IconAction
 import io.github.johnnycube.pock8s.ui.clipboard.LocalTextCopier
+import io.github.johnnycube.pock8s.ui.clipboard.WhenSensitiveCopyGone
 import io.github.johnnycube.pock8s.ui.empty.EmptyState
 import io.github.johnnycube.pock8s.ui.environment.EnvironmentBand
 import io.github.johnnycube.pock8s.ui.environment.EnvironmentSwatch
@@ -268,6 +280,16 @@ private const val MAX_PROBLEMS = 50
 private fun sealedShare(fontScale: Float): Float = 1f / (2f + fontScale.coerceAtLeast(1f))
 
 /**
+ * The share the panel may grow to below its header for a value shown, so its key's line and the whole value fit (third
+ * device walk, S9): a half at the normal font size, a third at twice the size, where the editor's search and buttons are
+ * twice as high.
+ */
+private fun sealedShareShown(fontScale: Float): Float = 1f / (1f + fontScale.coerceAtLeast(1f))
+
+/** Below the panel's last line, inside its scroll. */
+private val SEALED_BOTTOM_PADDING = 4.dp
+
+/**
  * Lower than this times the font scale, the panel starts folded: the height below the object line on a phone with the
  * keyboard open, and a phone's whole height at twice the font size, where the editor's own search and buttons leave no
  * line beside an open panel.
@@ -294,17 +316,25 @@ fun ApplyScreen(
     onCopySecret: (String) -> Boolean = { false },
     /** Empties the clipboard on the tap of "Clear the clipboard" (A6). */
     onClearClipboard: () -> Boolean = { false },
+    /** The software keyboard's insets: the platform's, or a test's. */
+    keyboard: WindowInsets = WindowInsets.ime,
 ) {
-    BoxWithConstraints(modifier.fillMaxSize().imePadding()) {
+    BoxWithConstraints(modifier.fillMaxSize().aboveKeyboard(keyboard)) {
         val layout = when {
             maxWidth >= EXPANDED_WIDTH -> Layout.EXPANDED
             maxWidth >= MEDIUM_WIDTH -> Layout.MEDIUM
             else -> Layout.COMPACT
         }
+        // On a phone the keyboard leaves little room: while it is open over the objects, the target and the object's line
+        // fold away and the text gets the height, as on Edit YAML (S9: at twice the font size no line was left). The
+        // review shows the target again before anything is sent.
+        val typing = layout == Layout.COMPACT && keyboardOpen(keyboard) && state.step == ApplyStep.Objects
         Column(Modifier.fillMaxSize().applyEscape(state, sheet = layout == Layout.COMPACT, onIntent)) {
             TopBar(state, editor, onIntent, onPaste, onOpenFile)
-            TargetStrip(state, showNamespace = layout != Layout.EXPANDED || !state.inObjects, onIntent)
-            HorizontalDivider()
+            if (!typing) {
+                TargetStrip(state, showNamespace = layout != Layout.EXPANDED || !state.inObjects, onIntent)
+                HorizontalDivider()
+            }
             state.notice?.let { Notice(it, onIntent) }
             if (state.sealDropped) SealDropped()
             if (state.readingFile) ReadingFile()
@@ -313,8 +343,8 @@ fun ApplyScreen(
                 when (state.step) {
                     ApplyStep.Start, ApplyStep.NotStored -> Start(state.step == ApplyStep.NotStored, onPaste, onOpenFile, onIntent)
                     else -> when (layout) {
-                        Layout.COMPACT -> Compact(state, editor, onIntent, onCopySecret)
-                        Layout.MEDIUM -> Medium(state, editor, onIntent, onCopySecret)
+                        Layout.COMPACT -> Compact(state, editor, onIntent, onCopySecret, typing)
+                        Layout.MEDIUM -> Medium(state, editor, onIntent, onCopySecret, keyboardOpen(keyboard))
                         Layout.EXPANDED -> Expanded(state, editor, onIntent, onCopySecret)
                     }
                 }
@@ -467,6 +497,8 @@ private fun NamespaceButton(state: ApplyState, onIntent: (ApplyIntent) -> Unit, 
 
 @Composable
 private fun Notice(notice: ApplyNotice, onIntent: (ApplyIntent) -> Unit) {
+    // "Copied…" goes when the copy is gone from the clipboard, or after a lock (S9).
+    if (notice == ApplyNotice.ValueCopied) WhenSensitiveCopyGone { onIntent(ApplyIntent.CopyCleared) }
     val text = when (notice) {
         ApplyNotice.ClipboardEmpty -> stringResource(Res.string.apply_clipboard_empty)
         is ApplyNotice.Refused -> when (notice.reason) {
@@ -536,18 +568,26 @@ private fun Start(notStored: Boolean, onPaste: () -> Unit, onOpenFile: () -> Uni
 }
 
 @Composable
-private fun Compact(state: ApplyState, editor: YamlEditor?, onIntent: (ApplyIntent) -> Unit, onCopySecret: (String) -> Boolean) {
+private fun Compact(
+    state: ApplyState,
+    editor: YamlEditor?,
+    onIntent: (ApplyIntent) -> Unit,
+    onCopySecret: (String) -> Boolean,
+    keyboardOpen: Boolean,
+) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val room = maxHeight
         Column(Modifier.fillMaxSize()) {
             ReadingBar(state, onIntent)
             val current = state.selected?.let { state.objects.getOrNull(it) }
-            if (current != null) CurrentObject(state, current, onIntent)
+            if (current != null && !keyboardOpen) CurrentObject(state, current, onIntent)
             // The review replaces the editor and its problems; the line above still names the object.
             if (state.step == ApplyStep.Objects) Problems(state, current, editor, onIntent, Modifier.heightIn(max = 180.dp))
             // The panel takes what it needs, up to a third of the height it shares with the editor, and folds to its
-            // header when that height is low, as with the keyboard open: the editor keeps the rest (second device walk).
-            if (state.step == ApplyStep.Objects) SealedValuesPanel(state, current, onIntent, onCopySecret, room = room)
+            // header when that height is low; with the keyboard open it yields: the editor keeps the rest (device walks).
+            if (state.step == ApplyStep.Objects) {
+                SealedValuesPanel(state, current, onIntent, onCopySecret, room = room, keyboardOpen = keyboardOpen, phone = true)
+            }
             Work(state, editor, onIntent, Modifier.weight(1f))
         }
         if (state.listOpen && state.objects.isNotEmpty() && state.step == ApplyStep.Objects) {
@@ -557,7 +597,13 @@ private fun Compact(state: ApplyState, editor: YamlEditor?, onIntent: (ApplyInte
 }
 
 @Composable
-private fun Medium(state: ApplyState, editor: YamlEditor?, onIntent: (ApplyIntent) -> Unit, onCopySecret: (String) -> Boolean) {
+private fun Medium(
+    state: ApplyState,
+    editor: YamlEditor?,
+    onIntent: (ApplyIntent) -> Unit,
+    onCopySecret: (String) -> Boolean,
+    keyboardOpen: Boolean,
+) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val room = maxHeight
         Column(Modifier.fillMaxSize()) {
@@ -569,7 +615,9 @@ private fun Medium(state: ApplyState, editor: YamlEditor?, onIntent: (ApplyInten
             }
             val current = state.selected?.let { state.objects.getOrNull(it) }
             if (state.step == ApplyStep.Objects) Problems(state, current, editor, onIntent, Modifier.heightIn(max = 200.dp), named = true)
-            if (state.step == ApplyStep.Objects) SealedValuesPanel(state, current, onIntent, onCopySecret, room = room)
+            if (state.step == ApplyStep.Objects) {
+                SealedValuesPanel(state, current, onIntent, onCopySecret, room = room, keyboardOpen = keyboardOpen)
+            }
             Work(state, editor, onIntent, Modifier.weight(1f))
         }
     }
@@ -711,9 +759,15 @@ internal fun ClearClipboardOffer(refused: Boolean, onClearClipboard: () -> Boole
  * Beside the editor ([room] the height they share) the panel takes at most [sealedShare] of it and starts folded to its
  * header below [SEALED_FOLD_BELOW] times the font scale (second device walk: with the keyboard open, or at twice the
  * font size, it left the editor no line). The header says the count and whether the panel is open, and a tap opens or
- * folds it; the choice holds until the height crosses the fold again. Below the header everything scrolls, the
- * explanation last. A value shown is scrolled into view as it appears with as much above it as fits, the reveal's bar
- * with Hide all included, and never further than its key's line, so the value is always seen with its name.
+ * folds it; the choice holds until the height crosses the fold again. While the keyboard is open ([keyboardOpen]) on a
+ * [phone], or elsewhere with the height below the fold, the panel yields to the editor: it stays folded, and the header's tap closes the keyboard
+ * and opens it (third device walk, S9: opened with the keyboard up it left the editor no line).
+ *
+ * While a reveal is open the header holds Hide all, so it is in view without a swipe (S9: five swipes away at twice
+ * the font size), folded too, where the header's state also says how many values are shown (review of S9, F4). Below the header everything scrolls, the explanation last. A value shown is scrolled into view as it
+ * appears with as much above it as fits, and never further than its key's line, so the value is always seen with its
+ * name; the panel grows for it beyond its share, up to its header and [sealedShareShown] below it, so the key's line and the whole value fit (S9:
+ * cut to 13 px at twice the font size). A shown value's line drops its mask, which the value below says better.
  */
 @Composable
 private fun SealedValuesPanel(
@@ -723,43 +777,81 @@ private fun SealedValuesPanel(
     onCopySecret: (String) -> Boolean,
     room: Dp?,
     modifier: Modifier = Modifier,
+    keyboardOpen: Boolean = false,
+    phone: Boolean = false,
 ) {
     val rows = current?.sealedValues.orEmpty()
     if (rows.isEmpty()) return
     val reveal = state.reveal
     val mono = Pock8sTheme.type.monoSmall
-    val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
-    val startsOpen = room == null || room >= SEALED_FOLD_BELOW * fontScale
+    val density = LocalDensity.current
+    val fontScale = density.fontScale.coerceAtLeast(1f)
+    val low = room != null && room < SEALED_FOLD_BELOW * fontScale
+    val startsOpen = !low
     var choice by rememberSaveable(startsOpen) { mutableStateOf<Boolean?>(null) }
-    val open = choice ?: startsOpen
-    val share = sealedShare(fontScale)
-    val bounded = if (room != null && open) Modifier.heightIn(max = room * share) else Modifier
+    // On a phone the keyboard always leaves too little (the target's lines fold away, so the height alone may not say it).
+    val yields = keyboardOpen && (phone || low)
+    val open = !yields && (choice ?: startsOpen)
+    val keyboard = LocalSoftwareKeyboardController.current
+    val scroll = rememberScrollState()
+    // Where each key's line starts and each shown value ends in the scrolled content, for the newest value's scroll.
+    val keyTops = remember { mutableStateMapOf<ObjectPath, Int>() }
+    val valueEnds = remember { mutableStateMapOf<ObjectPath, Int>() }
+    var headerHeight by remember { mutableIntStateOf(0) }
+    val shownPaths = reveal.shown.keys
+    val newest = shownPaths.lastOrNull()
+    val bounded = if (room != null && open) {
+        // The newest value with its key's line, the header above them and the scroll's padding below.
+        val span = newest?.let { path ->
+            val top = keyTops[path]
+            val end = valueEnds[path]
+            if (top == null || end == null) null else with(density) { (headerHeight + end - top).toDp() + SEALED_BOTTOM_PADDING }
+        }
+        val shared = room * sealedShare(fontScale)
+        // Below the header: at twice the font size the header can take two lines of the share (S9).
+        val grown = with(density) { headerHeight.toDp() } + room * sealedShareShown(fontScale)
+        val wanted = span?.let { minOf(it, grown) }
+        Modifier.heightIn(max = if (wanted != null && wanted > shared) wanted else shared)
+    } else {
+        Modifier
+    }
     Column(modifier.then(bounded).fillMaxWidth().testTag(APPLY_SEALED_TAG)) {
-        SealedHeader(rows.size, open, onToggle = { choice = !open })
+        SealedHeader(
+            rows.size,
+            open,
+            shown = shownPaths.size,
+            onToggle = {
+                if (yields) {
+                    keyboard?.hide()
+                    choice = true
+                } else {
+                    choice = !open
+                }
+            },
+            // Folded too: while the keyboard folds the panel, the grant runs on and Hide all must stay at hand (F4).
+            onHideAll = if (reveal.phase == RevealPhase.Open) ({ onIntent(ApplyIntent.HideSealed) }) else null,
+            modifier = Modifier.onSizeChanged { headerHeight = it.height },
+        )
         if (!open) return@Column
-        val scroll = rememberScrollState()
-        // Where each key's line starts and each shown value ends in the scrolled content, for the newest value's scroll.
-        val keyTops = remember { mutableStateMapOf<ObjectPath, Int>() }
-        val valueEnds = remember { mutableStateMapOf<ObjectPath, Int>() }
-        val shownPaths = reveal.shown.keys
         LaunchedEffect(shownPaths) {
-            val newest = shownPaths.lastOrNull() ?: return@LaunchedEffect
+            val path = newest ?: return@LaunchedEffect
             val target = snapshotFlow {
-                val top = keyTops[newest]
-                val end = valueEnds[newest]
+                val top = keyTops[path]
+                val end = valueEnds[path]
                 if (top == null || end == null || scroll.viewportSize == 0) null else minOf(top, maxOf(0, end - scroll.viewportSize))
             }.filterNotNull().first()
             scroll.scrollTo(target)
         }
         Column(
             Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(scroll)
-                .padding(start = 16.dp, end = 16.dp, bottom = 4.dp),
+                .padding(start = 16.dp, end = 16.dp, bottom = SEALED_BOTTOM_PADDING),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             if (reveal.phase != RevealPhase.Closed || reveal.notice != null) {
-                RevealBar(reveal, current?.name.orEmpty(), onHide = { onIntent(ApplyIntent.HideSealed) })
+                RevealBar(reveal, current?.name.orEmpty(), onHide = { onIntent(ApplyIntent.HideSealed) }, withHide = false)
             }
             for (row in rows) {
+                val shown = reveal.shown[row.path]
                 FlowRow(
                     Modifier.fillMaxWidth()
                         .onPlaced { keyTops[row.path] = it.positionInParent().y.toInt() }
@@ -768,14 +860,16 @@ private fun SealedValuesPanel(
                     itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
                     UntrustedText(row.key, style = mono, color = Pock8sTheme.colors.accent, maxLength = 253)
-                    val spoken = hiddenSpoken(row.length)
-                    Text(
-                        row.length?.let { stringResource(Res.string.apply_sealed_masked, it) } ?: stringResource(Res.string.editor_masked),
-                        style = mono,
-                        color = Pock8sTheme.colors.textMuted,
-                        modifier = Modifier.clearAndSetSemantics { contentDescription = spoken },
-                    )
-                    // The panel's bar has the one Hide all; no second one under a shown value (A6 review, item 12).
+                    if (shown == null) {
+                        val spoken = hiddenSpoken(row.length)
+                        Text(
+                            row.length?.let { stringResource(Res.string.apply_sealed_masked, it) } ?: stringResource(Res.string.editor_masked),
+                            style = mono,
+                            color = Pock8sTheme.colors.textMuted,
+                            modifier = Modifier.clearAndSetSemantics { contentDescription = spoken },
+                        )
+                    }
+                    // The panel's header has the one Hide all; no second one under a shown value (A6 review, item 12).
                     RevealToggle(
                         row.path,
                         row.key,
@@ -785,7 +879,7 @@ private fun SealedValuesPanel(
                         hideUnderValue = false,
                     )
                 }
-                reveal.shown[row.path]?.let { shown ->
+                if (shown != null) {
                     Box(Modifier.onPlaced { valueEnds[row.path] = it.positionInParent().y.toInt() + it.size.height }) {
                         ShownValueBlock(
                             row.path,
@@ -809,27 +903,56 @@ private fun SealedValuesPanel(
     }
 }
 
-/** "Sealed values (2)" and a chevron: one line that opens and folds the panel, and says which it is. */
+/**
+ * "Sealed values (2)" and a chevron: one line that opens and folds the panel, and says which it is; beside it Hide all
+ * while a reveal is open ([onHideAll]), outside the line's tap.
+ */
 @Composable
-private fun SealedHeader(count: Int, open: Boolean, onToggle: () -> Unit) {
+private fun SealedHeader(
+    count: Int,
+    open: Boolean,
+    shown: Int,
+    onToggle: () -> Unit,
+    onHideAll: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
     val title = stringResource(Res.string.apply_sealed_title, count)
     val action = stringResource(if (open) Res.string.collapse else Res.string.expand, title)
-    val stateText = stringResource(if (open) Res.string.apply_sealed_expanded else Res.string.apply_sealed_collapsed)
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .heightIn(min = 48.dp)
-            .clickable(role = Role.Button, onClickLabel = action, onClick = onToggle)
-            .semantics {
-                heading()
-                stateDescription = stateText
-            }
-            .padding(start = 16.dp, end = 8.dp)
-            .testTag(APPLY_SEALED_HEADER_TAG),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-        Icon(if (open) Pock8sIcons.ChevronUp else Pock8sIcons.ChevronDown, contentDescription = null)
+    val stateText = when {
+        open -> stringResource(Res.string.apply_sealed_expanded)
+        shown > 0 -> stringResource(Res.string.apply_sealed_collapsed_shown, shown)
+        else -> stringResource(Res.string.apply_sealed_collapsed)
+    }
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier
+                .weight(1f)
+                .heightIn(min = 48.dp)
+                .clickable(role = Role.Button, onClickLabel = action, onClick = onToggle)
+                .semantics {
+                    heading()
+                    stateDescription = stateText
+                }
+                .padding(start = 16.dp, end = if (onHideAll == null) 8.dp else 4.dp)
+                .testTag(APPLY_SEALED_HEADER_TAG),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+            Icon(if (open) Pock8sIcons.ChevronUp else Pock8sIcons.ChevronDown, contentDescription = null)
+        }
+        when {
+            onHideAll == null -> Unit
+            // Folded, as while the keyboard is open, the header keeps to one line where it can (the editor's lines at
+            // twice the font size): Hide all is the lock, named for screen readers, as the values lock again.
+            !open -> IconAction(
+                Pock8sIcons.Lock,
+                stringResource(Res.string.reveal_hide_label),
+                onHideAll,
+                Modifier.padding(end = 4.dp).testTag(REVEAL_HIDE_TAG),
+            )
+            // Narrow padding: beside it the title keeps its width, and its lines at twice the font size (S9).
+            else -> HideAllButton(onHideAll, Modifier.padding(end = 8.dp), PaddingValues(horizontal = 12.dp))
+        }
     }
 }
 

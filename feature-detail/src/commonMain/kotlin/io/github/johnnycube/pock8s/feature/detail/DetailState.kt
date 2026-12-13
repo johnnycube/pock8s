@@ -320,6 +320,12 @@ sealed interface DetailIntent {
     data object ValueNotCopied : DetailIntent
 
     /**
+     * The sensitive copy a "Copied" notice speaks of left the clipboard: cleared, replaced, or the app locked (third
+     * device walk, S9). The notice goes; any other message stays.
+     */
+    data object CopyCleared : DetailIntent
+
+    /**
      * Opens the list of this object's kind, in its namespace, filtered by the label `key=value`: labels are tappable
      * everywhere and filter (spec, "Lists and drill-down").
      */

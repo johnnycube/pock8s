@@ -61,7 +61,8 @@ when the security log could not record the reveal.
 
 **Copy** below a shown value copies the whole value as it is shown (decoded text, or base64 for a binary value or
 after **Base64**), exactly, and only when you tap it. The copy is marked as sensitive and taken off the clipboard after
-60 seconds and when pock8s locks, see [The clipboard](../app-lock/#the-clipboard).
+60 seconds and when pock8s locks, see [The clipboard](../app-lock/#the-clipboard). The notice that says so goes when
+the copy is off the clipboard, and when pock8s locks.
 
 Other copies from pock8s leave out control characters and turn CR LF into LF, so a pasted log line cannot act in a
 terminal. A Secret's value is a credential, and one changed character makes it a wrong one, so its copy keeps every

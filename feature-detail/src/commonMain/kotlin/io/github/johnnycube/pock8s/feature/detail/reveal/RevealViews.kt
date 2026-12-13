@@ -3,9 +3,11 @@ package io.github.johnnycube.pock8s.feature.detail.reveal
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -102,10 +104,17 @@ private fun pathText(path: ObjectPath): String = path.steps.joinToString(".") { 
  * The reveal's line at the top of a Secret's Data section: what the reveal is doing, the countdown and Hide, or why it
  * ended. The status is a polite live region, so a screen reader hears "Values of db can be shown for two minutes",
  * "1 value shown" and "Values hidden" — never a value, a key or a length. The countdown is no live region: it would speak
- * every second.
+ * every second. [withHide] false leaves Hide all to a place that stays in view ([HideAllButton]), as the apply screen's
+ * sealed values panel has it in its header.
  */
 @Composable
-internal fun RevealBar(reveal: RevealModel, secretName: String, onHide: () -> Unit, modifier: Modifier = Modifier) {
+internal fun RevealBar(
+    reveal: RevealModel,
+    secretName: String,
+    onHide: () -> Unit,
+    modifier: Modifier = Modifier,
+    withHide: Boolean = true,
+) {
     val status = when (reveal.phase) {
         RevealPhase.Verifying -> stringResource(Res.string.reveal_verifying, secretName)
         RevealPhase.Open -> if (reveal.shown.isEmpty()) {
@@ -131,14 +140,25 @@ internal fun RevealBar(reveal: RevealModel, secretName: String, onHide: () -> Un
                     style = Pock8sTheme.type.monoSmall,
                     color = Pock8sTheme.colors.textMuted,
                 )
-                val hideLabel = stringResource(Res.string.reveal_hide_label)
-                OutlinedButton(
-                    onClick = onHide,
-                    modifier = Modifier.heightIn(min = 48.dp).testTag(REVEAL_HIDE_TAG).semantics { onClick(hideLabel) { onHide(); true } },
-                ) { Text(stringResource(Res.string.reveal_hide)) }
+                if (withHide) HideAllButton(onHide)
             }
         }
     }
+}
+
+/** Hide all, which ends the reveal: one per screen, in the reveal's bar or where the screen keeps it in view. */
+@Composable
+internal fun HideAllButton(
+    onHide: () -> Unit,
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = ButtonDefaults.ContentPadding,
+) {
+    val hideLabel = stringResource(Res.string.reveal_hide_label)
+    OutlinedButton(
+        onClick = onHide,
+        modifier = modifier.heightIn(min = 48.dp).testTag(REVEAL_HIDE_TAG).semantics { onClick(hideLabel) { onHide(); true } },
+        contentPadding = contentPadding,
+    ) { Text(stringResource(Res.string.reveal_hide)) }
 }
 
 @Composable
