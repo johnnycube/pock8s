@@ -1,19 +1,23 @@
 package io.github.johnnycube.pock8s.app.clusters
 
 import android.Manifest
+import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.os.PowerManager
 import android.util.Size
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.activity.ComponentActivity
+import androidx.annotation.VisibleForTesting
 import androidx.camera.core.AspectRatio
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
+import androidx.camera.core.UseCase
 import androidx.camera.core.resolutionselector.AspectRatioStrategy
 import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.core.resolutionselector.ResolutionStrategy
@@ -22,6 +26,7 @@ import androidx.camera.view.PreviewView
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import io.github.johnnycube.pock8s.R
 import kotlinx.coroutines.flow.StateFlow
@@ -51,8 +56,13 @@ interface QrScanHost {
  * The same design as poctos's scanner, with what both apps took from the poctos 0.5 design (1.5):
  * - Analysis at 1920x1080 ([analysisResolution]). CameraX's default of 640x480 leaves too few pixels per module for the
  *   version 35 to 40 code of a kubeconfig with a client certificate (`QrDecodeTest`).
- * - It ends in [onStop]. Leaving the app or turning the screen off closes the camera and the scan, so the scanner never
- *   stays on top of an app that locks; only a configuration change keeps it.
+ * - It ends in [onStop], and in [onPause] while the screen is off. Leaving the app or turning the screen off closes the
+ *   camera and the scan, so the scanner never stays on top of an app that locks; only a configuration change and a pause
+ *   with the screen on (the permission dialog, the notification shade) keep it.
+ * - It releases the camera the moment it ends ([releaseCamera]), not when Android stops or destroys the activity:
+ *   Android pauses an activity at the power key at once but may stop a finishing one seconds later while the display
+ *   sleeps, and CameraX by itself lets go of the camera only at the stop (poctos's minified check before its 0.5.0 saw
+ *   it still listed as a camera client about 4 seconds after the power key, in one sample; poctos's step B0).
  * - It opens only while the import waits for it and the app is unlocked ([QrScanHost.scanWanted]), and ends when that
  *   turns false, so it never shows a camera over a locked app or after process death, when no import waits.
  * - Each frame's copy is zeroed after its decode ([QrFrameDecoder]).
@@ -66,6 +76,12 @@ class QrScanActivity : ComponentActivity() {
     private val done = AtomicBoolean(false)
     private lateinit var analysis: ExecutorService
     private val decoder = QrFrameDecoder()
+
+    /**
+     * Lets go of the camera now: the provider's unbind once the use cases were handed to it, nothing before. Called on
+     * the main thread when the scanner ends, once. The tests see it on their provider ([cameraProvider]).
+     */
+    private var releaseCamera: () -> Unit = {}
 
     override fun onCreate(savedInstanceState: Bundle?) {
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
@@ -88,6 +104,13 @@ class QrScanActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onPause() {
+        super.onPause()
+        // The screen went off: Android pauses at once and may stop only later. A rotation pauses too, with the screen on.
+        val screenOff = getSystemService(PowerManager::class.java)?.isInteractive == false
+        if (screenOff && !isChangingConfigurations && done.compareAndSet(false, true)) finishWith(RESULT_CANCELED)
     }
 
     override fun onStop() {
@@ -121,15 +144,15 @@ class QrScanActivity : ComponentActivity() {
                 addView(hint, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             },
         )
-        val future = ProcessCameraProvider.getInstance(this)
-        future.addListener({
-            val provider = try {
-                future.get()
+        cameraProvider(this) provided@{ ready ->
+            val camera = try {
+                ready()
             } catch (_: Exception) {
-                finishWith(RESULT_NO_CAMERA)
-                return@addListener
+                // A provider that fails after the scan ended (a cancel, the lock) must not overwrite that result.
+                if (done.compareAndSet(false, true)) finishWith(RESULT_NO_CAMERA)
+                return@provided
             }
-            if (done.get() || isFinishing) return@addListener
+            if (done.get() || isFinishing) return@provided
             val selector = analysisResolution()
             val previewUse = Preview.Builder().setResolutionSelector(selector).build().also { it.surfaceProvider = preview.surfaceProvider }
             val analysisUse = ImageAnalysis.Builder()
@@ -137,18 +160,21 @@ class QrScanActivity : ComponentActivity() {
                 .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                 .build()
                 .also { it.setAnalyzer(analysis, ::analyse) }
+            releaseCamera = camera::unbindAll
             try {
-                provider.unbindAll()
-                provider.bindToLifecycle(this, CameraSelector.DEFAULT_BACK_CAMERA, previewUse, analysisUse)
+                camera.unbindAll()
+                camera.bind(this, CameraSelector.DEFAULT_BACK_CAMERA, previewUse, analysisUse)
             } catch (_: IllegalArgumentException) {
                 finishWith(RESULT_NO_CAMERA)
             } catch (_: IllegalStateException) {
                 finishWith(RESULT_NO_CAMERA)
             }
-        }, ContextCompat.getMainExecutor(this))
+        }
     }
 
-    private fun analyse(image: ImageProxy) {
+    /** The analyser of each frame, on the analysis thread. The tests hand it frames, as Robolectric has no camera. */
+    @VisibleForTesting
+    internal fun analyse(image: ImageProxy) {
         image.use {
             if (done.get()) return
             val plane = it.planes.firstOrNull() ?: return
@@ -166,6 +192,8 @@ class QrScanActivity : ComponentActivity() {
     private fun finishWith(code: Int) {
         // Ends analysis, and keeps onStop from overwriting the result.
         done.set(true)
+        releaseCamera()
+        releaseCamera = {}
         setResult(code)
         finish()
     }
@@ -173,6 +201,19 @@ class QrScanActivity : ComponentActivity() {
     companion object {
         const val RESULT_CAMERA_DENIED = RESULT_FIRST_USER + 1
         const val RESULT_NO_CAMERA = RESULT_FIRST_USER + 2
+
+        /**
+         * Where the scanner gets its camera: CameraX's process provider, handed over on the main thread once it is ready
+         * (`ready` gives it, or throws the provider's failure). The tests hand it a camera of their own, to see each bind
+         * and unbind, as Robolectric has no camera. CameraX's `LifecycleCameraProvider` would be the natural seam, but
+         * `ProcessCameraProvider` 1.7.0 does not implement it, and a provider of its own from `createInstanceAsync` has no
+         * public shutdown. The same seam as poctos's.
+         */
+        @VisibleForTesting
+        internal var cameraProvider: (Context, (ready: () -> ScanCamera) -> Unit) -> Unit = { context, onReady ->
+            val future = ProcessCameraProvider.getInstance(context)
+            future.addListener({ onReady { ProcessScanCamera(future.get()) } }, ContextCompat.getMainExecutor(context))
+        }
 
         /** The analysis size asked for: about 5 pixels per module for a version 37 code that fills 80 % of the short side. */
         val ANALYSIS_SIZE = Size(1920, 1080)
@@ -189,4 +230,20 @@ class QrScanActivity : ComponentActivity() {
         private const val PADDING = 48
         private const val HINT_BACKGROUND = 0x99000000.toInt()
     }
+}
+
+/** What the scanner needs of CameraX's provider: bind its use cases to the scanner's lifecycle, and let go of the camera. */
+internal interface ScanCamera {
+    fun bind(owner: LifecycleOwner, selector: CameraSelector, vararg useCases: UseCase)
+
+    fun unbindAll()
+}
+
+/** CameraX's process provider, as the scanner uses it. */
+private class ProcessScanCamera(private val provider: ProcessCameraProvider) : ScanCamera {
+    override fun bind(owner: LifecycleOwner, selector: CameraSelector, vararg useCases: UseCase) {
+        provider.bindToLifecycle(owner, selector, *useCases)
+    }
+
+    override fun unbindAll() = provider.unbindAll()
 }

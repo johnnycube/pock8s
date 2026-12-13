@@ -11,6 +11,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -25,6 +26,7 @@ import androidx.compose.ui.test.swipeDown
 import io.github.johnnycube.pock8s.domain.model.LogLine
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.ui.activity.ACTIVITY_BAR_TAG
+import io.github.johnnycube.pock8s.ui.testing.MarkingKeyboardPrivacy
 import io.github.johnnycube.pock8s.ui.testing.RecreationTester
 import io.github.johnnycube.pock8s.ui.testing.Themed
 import kotlin.test.Test
@@ -242,5 +244,23 @@ class LogsScreenTest {
         onNode(hasText("get on pods/log in namespace shop", substring = true)).assertIsDisplayed()
         onNodeWithText("Copy check for admin").assertDoesNotExist()
         onNodeWithText("Retry").assertIsDisplayed()
+    }
+
+    /**
+     * The filter is technical text that may name a host, a token or a Secret's key: the keyboard is asked for no
+     * suggestions and no learning (`PrivateKeyboard`, as the editor's search), in the narrow and the wide toolbar alike.
+     * Decided for both apps.
+     */
+    @Test
+    fun theFilterSitsInsideTheKeyboardPrivacy() {
+        listOf(compactLight, expandedLight).forEach { variant ->
+            uiTest(variant) {
+                val privacy = MarkingKeyboardPrivacy()
+                setContent { Themed(variant) { privacy.Provide { LogsScreen(LogsFixtures.lines(following = false), onIntent = {}) } } }
+                onNode(hasTestTag(LOG_FILTER_TAG) and hasAnyAncestor(hasTestTag(MarkingKeyboardPrivacy.PRIVATE_KEYBOARD_TAG)))
+                    .assertExists()
+                assertTrue(privacy.wrapped >= 1, variant.toString())
+            }
+        }
     }
 }

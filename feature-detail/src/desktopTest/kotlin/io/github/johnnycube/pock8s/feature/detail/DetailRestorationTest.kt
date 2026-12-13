@@ -1,16 +1,22 @@
 package io.github.johnnycube.pock8s.feature.detail
 
+import androidx.compose.ui.test.DesktopComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import io.github.johnnycube.pock8s.feature.detail.yaml.YAML_LIST_TAG
 import io.github.johnnycube.pock8s.feature.detail.yaml.YAML_SEARCH_TAG
@@ -21,6 +27,7 @@ import io.github.johnnycube.pock8s.ui.testing.ScreenshotSize
 import io.github.johnnycube.pock8s.ui.testing.Themed
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /** Rotation and process death keep folds, open sections, search and scroll (CONTRIBUTING.md, testing rules). */
 @OptIn(ExperimentalTestApi::class)
@@ -59,5 +66,77 @@ class DetailRestorationTest {
         assertEquals(0, onAllNodesWithTag(yamlLineTag(3)).fetchSemanticsNodes().size, "metadata stays folded")
         onNodeWithTag(YAML_SEARCH_TAG).assert(hasText("entry-150:", substring = true))
         assertEquals(0, onAllNodesWithTag(yamlLineTag(0)).fetchSemanticsNodes().size, "still scrolled down")
+    }
+
+    /**
+     * Emulator check S10: after Edit YAML and Back the search was kept, but the view jumped to the current match (line
+     * 25) instead of the line the user had scrolled to (line 36). Coming back to the tab, from the editor as after a
+     * rotation, restores the place; only a search step jumps.
+     */
+    @Test
+    fun aReturnToTheYamlTabKeepsTheScrolledLineNotTheMatch() = uiTest(mediumLight) {
+        val restoration = RecreationTester(this)
+        val state = DetailFixtures.deploymentYaml(YamlSamples.large(2_000))
+        restoration.setContent { Themed(mediumLight) { DetailFixtures.Screen(state, ScreenshotSize.MEDIUM) } }
+
+        onNodeWithTag(YAML_SEARCH_TAG).performTextInput("entry-10:")
+        waitForIdle()
+        val match = firstShownLine()
+        onNodeWithTag(YAML_LIST_TAG).performScrollToIndex(match + 600)
+        waitForIdle()
+        val scrolled = firstShownLine()
+
+        restoration.recreate()
+        waitForIdle()
+
+        assertEquals(scrolled, firstShownLine(), "the line scrolled to, not the match at line $match")
+        onNodeWithTag(YAML_SEARCH_TAG).assert(hasText("entry-10:", substring = true))
+    }
+
+    /** After the return a search step still jumps: the next match, then back to the first. */
+    @Test
+    fun aSearchStepAfterTheReturnStillJumps() = uiTest(mediumLight) {
+        val restoration = RecreationTester(this)
+        val state = DetailFixtures.deploymentYaml(YamlSamples.large(2_000))
+        restoration.setContent { Themed(mediumLight) { DetailFixtures.Screen(state, ScreenshotSize.MEDIUM) } }
+        onNodeWithTag(YAML_SEARCH_TAG).performTextInput("port: 8443")
+        waitForIdle()
+        val first = firstShownLine()
+        onNodeWithTag(YAML_LIST_TAG).performScrollToIndex(first + 600)
+
+        restoration.recreate()
+        waitForIdle()
+        onNodeWithContentDescription("Next match").performClick()
+        waitForIdle()
+
+        val second = firstShownLine()
+        assertTrue(second in (first + 1)..(first + 40), "jumped to the second match after $first, not $second")
+    }
+
+    /** The same query typed again after clearing it is a new search: the view jumps to its first match again. */
+    @Test
+    fun theSameQueryTypedAgainJumpsAgain() = uiTest(mediumLight) {
+        val state = DetailFixtures.deploymentYaml(YamlSamples.large(2_000))
+        setContent { Themed(mediumLight) { DetailFixtures.Screen(state, ScreenshotSize.MEDIUM) } }
+        onNodeWithTag(YAML_SEARCH_TAG).performTextInput("entry-10:")
+        waitForIdle()
+        val match = firstShownLine()
+        onNodeWithTag(YAML_LIST_TAG).performScrollToIndex(match + 600)
+
+        onNodeWithTag(YAML_SEARCH_TAG).performTextClearance()
+        onNodeWithTag(YAML_SEARCH_TAG).performTextInput("entry-10:")
+        waitForIdle()
+
+        assertEquals(match, firstShownLine())
+    }
+
+    /** The first YAML line on screen, by its tag. */
+    private fun DesktopComposeUiTest.firstShownLine(): Int {
+        val line = SemanticsMatcher("a YAML line") { node ->
+            node.config.getOrNull(SemanticsProperties.TestTag)?.startsWith("yaml-line:") == true
+        }
+        return onAllNodes(line).fetchSemanticsNodes()
+            .filter { it.boundsInRoot.bottom > onNodeWithTag(YAML_LIST_TAG).fetchSemanticsNode().boundsInRoot.top }
+            .minOf { it.config[SemanticsProperties.TestTag].removePrefix("yaml-line:").toInt() }
     }
 }

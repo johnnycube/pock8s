@@ -30,6 +30,25 @@
   list, and **Hide all** was several swipes away. Now the list grows so the value is whole beside its key's name, and
   **Hide all** stands in the list's title line; while the list is folded it is a lock icon there, and a screen reader
   hears how many values are shown. Not yet tried on an emulator or a device.
+- **The QR scanner lets go of the camera the moment the scan ends.** It closed when it should, but Android released
+  the camera only when it stopped the scanner's window, which after the power key can come seconds later while the
+  display sleeps. Now the camera is released at once when a code is read, the scan is cancelled, pock8s locks, you
+  leave pock8s or the screen goes off; the permission dialog and the notification shade keep the scan. The same as
+  poctos's scanner. Not yet tried on an emulator or a device.
+- **The YAML tab keeps your place after Edit YAML.** Back from the editor, the search was kept but the view jumped
+  to the current match instead of the line you had scrolled to. Now it shows the line you left it at; only **Next**,
+  **Previous** or a new search moves it to a match. Not yet tried on an emulator or a device.
+- **The YAML viewer's line numbers at the largest font size** stood at the bottom of each tall line, so a number read
+  as the next line's. They now stand on the first line of their YAML line, on one line. Not yet tried on an emulator
+  or a device.
+
+## Changed
+
+- **The keyboard learns nothing from searches and filters.** The log's filter, the YAML tab's search, a list's filter,
+  the command palette and the search of the cluster, namespace and kind pickers now ask the keyboard not to suggest
+  or learn from what you type, as the YAML editor and its search already did: names, hosts and a Secret's keys are
+  technical text a keyboard should not offer in other apps. Most keyboards follow that request. Not yet tried on an
+  emulator or a device.
 
 ## Under the hood
 

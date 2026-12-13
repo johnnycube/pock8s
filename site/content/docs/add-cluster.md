@@ -61,7 +61,8 @@ be sent. From there the import is the same as for a file.
 If you refuse the camera once, the screen says so; choose **Scan a QR code** again to be asked once more. After the
 second refusal Android no longer asks: the screen then offers **Open settings**, where you can allow the camera for
 pock8s under its permissions. The other sources work without the camera. Leaving pock8s or turning the screen off
-closes the scanner; a code read in the moment pock8s locks is dropped, so scan it again after the unlock.
+closes the scanner and lets go of the camera at once; a code read in the moment pock8s locks is dropped, so scan it
+again after the unlock.
 
 A QR code that holds no kubeconfig, such as a link or a Wi-Fi code, is refused without showing what it holds.
 

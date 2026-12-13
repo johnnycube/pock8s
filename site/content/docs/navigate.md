@@ -20,8 +20,9 @@ At the bottom of the screen, where your thumb is, the dock shows from left to ri
 Kind before namespace is the order of the palette and of k9s, as in `:deploy shop`.
 
 Tap a chip to open its picker. The picker lists the previous value, your favourites, recent values and then all of
-them, with a search field at the bottom. Tap the star of a row to make it a favourite. In the namespace picker you
-can also type a name that the list does not show.
+them, with a search field at the bottom; the keyboard is asked not to suggest or learn from what you type there. Tap
+the star of a row to make it a favourite. In the namespace picker you can also type a name that the list does not
+show.
 
 **Long-press a chip** to go straight back to its previous value.
 
@@ -95,7 +96,8 @@ and resume a CronJob from its row's actions or its detail, and a Deployment's ro
 alone opens your port-forwards.
 
 On a touch screen a row of tokens above the field inserts `@`, `ns`, `-A`, `/` and `-l`. With an empty line the
-palette shows your pinned and recent commands. Tap the star of a suggestion to pin it.
+palette shows your pinned and recent commands. Tap the star of a suggestion to pin it. The keyboard is asked not to
+suggest or learn from the line: the palette's own suggestions take their place.
 
 ### Completion
 

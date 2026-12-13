@@ -53,6 +53,7 @@ import io.github.johnnycube.pock8s.feature.resources.generated.filter_text_chip
 import io.github.johnnycube.pock8s.feature.resources.generated.filter_text_chip_inverse
 import io.github.johnnycube.pock8s.feature.resources.generated.filter_warnings
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
+import io.github.johnnycube.pock8s.ui.input.PrivateKeyboard
 import io.github.johnnycube.pock8s.ui.labels.selectorProblemText
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
@@ -79,32 +80,35 @@ private const val CHIP_TINT = 0.14f
 @Composable
 internal fun FilterBar(filter: FilterModel, onIntent: (ListIntent) -> Unit, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
-        OutlinedTextField(
-            value = filter.draft,
-            onValueChange = { onIntent(ListIntent.FilterChanged(it)) },
-            modifier = Modifier.fillMaxWidth().testTag(FILTER_FIELD_TAG),
-            singleLine = true,
-            placeholder = { Text(stringResource(Res.string.filter_placeholder)) },
-            isError = filter.selectorProblem != null,
-            supportingText = when {
-                filter.selectorProblem != null -> {
-                    {
-                        UntrustedText(
-                            selectorProblemText(filter.selectorProblem),
-                            modifier = Modifier.testTag(FILTER_PROBLEM_TAG).semantics { liveRegion = LiveRegionMode.Polite },
-                            maxLines = PROBLEM_MAX_LINES,
-                        )
+        // Names and label selectors: technical text the keyboard is asked not to suggest from or learn (PrivateKeyboard).
+        PrivateKeyboard {
+            OutlinedTextField(
+                value = filter.draft,
+                onValueChange = { onIntent(ListIntent.FilterChanged(it)) },
+                modifier = Modifier.fillMaxWidth().testTag(FILTER_FIELD_TAG),
+                singleLine = true,
+                placeholder = { Text(stringResource(Res.string.filter_placeholder)) },
+                isError = filter.selectorProblem != null,
+                supportingText = when {
+                    filter.selectorProblem != null -> {
+                        {
+                            UntrustedText(
+                                selectorProblemText(filter.selectorProblem),
+                                modifier = Modifier.testTag(FILTER_PROBLEM_TAG).semantics { liveRegion = LiveRegionMode.Polite },
+                                maxLines = PROBLEM_MAX_LINES,
+                            )
+                        }
                     }
-                }
-                filter.draftHasSelector -> {
-                    { Text(stringResource(Res.string.filter_label_hint)) }
-                }
-                else -> null
-            },
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { onIntent(ListIntent.FilterSubmitted) }),
-            textStyle = MaterialTheme.typography.bodyMedium,
-        )
+                    filter.draftHasSelector -> {
+                        { Text(stringResource(Res.string.filter_label_hint)) }
+                    }
+                    else -> null
+                },
+                keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { onIntent(ListIntent.FilterSubmitted) }),
+                textStyle = MaterialTheme.typography.bodyMedium,
+            )
+        }
         filter.labelFilter?.let { selector -> LabelFilterChip(selector) { onIntent(ListIntent.RemoveLabelFilter) } }
         Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),

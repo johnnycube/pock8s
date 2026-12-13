@@ -5,6 +5,7 @@ import android.app.Application
 import android.content.ClipboardManager
 import android.os.Build
 import android.os.Looper
+import android.os.PowerManager
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
@@ -146,5 +147,60 @@ class LockPromptWiringTest {
         idle()
 
         assertNotEquals(LockState.Locked(), graph.appLock.state.value, "asked at the resume, the window having the focus")
+    }
+
+    private fun ActivityScenario<MainActivity>.hasFocus(): Boolean {
+        var has = false
+        onActivity { has = it.window.decorView.hasWindowFocus() }
+        return has
+    }
+
+    /**
+     * Level with poctos's step B0 (its review of 0.5.1, M1): with the screen off the lock asks nothing (`canPrompt`) and
+     * keeps the lock's one prompt, no failure text, and the resume with the screen on asks, the window having the focus.
+     * The gate is composed with the focus and the screen off at the launch, the one way to compose it fresh in the real
+     * app without an unlock. Planted: `canPrompt` removed, or checked after the epoch is marked.
+     */
+    @Test
+    @Suppress("DEPRECATION")
+    fun aLockComposedWithTheFocusWhileTheScreenIsOffAsksOnlyAtTheResumeWithTheScreenOn() {
+        val power = shadowOf(application.getSystemService(PowerManager::class.java))
+        power.setIsInteractive(false)
+        val activity = launch()
+        assertTrue(activity.hasFocus(), "the gate was composed with the window's focus")
+        assertEquals(LockState.Locked(), graph.appLock.state.value, "nothing asked with the screen off, no failure")
+
+        power.setIsInteractive(true)
+        activity.moveToState(Lifecycle.State.CREATED)
+        activity.moveToState(Lifecycle.State.RESUMED)
+        idle()
+
+        assertTrue(prompted(), "asked at the resume, the window having the focus")
+    }
+
+    /**
+     * The other half: a lock as the screen goes off asks nothing while the screen is off, not at the focus and not at a
+     * resume, and the resume with the screen on asks. That a lock closes a prompt still open is `AppLockTest`'s:
+     * Robolectric's keystore ends every prompt at once.
+     */
+    @Test
+    @Suppress("DEPRECATION")
+    fun aLockWithTheScreenOffAsksOnlyAtTheResumeWithTheScreenOn() {
+        val power = shadowOf(application.getSystemService(PowerManager::class.java))
+        val activity = launch()
+        assertTrue(prompted(), "the launch's prompt")
+
+        power.setIsInteractive(false)
+        graph.appLock.lockNow()
+        activity.moveToState(Lifecycle.State.CREATED)
+        activity.moveToState(Lifecycle.State.RESUMED)
+        idle()
+        assertEquals(LockState.Locked(), graph.appLock.state.value, "nothing asked with the screen off, no failure")
+
+        power.setIsInteractive(true)
+        activity.moveToState(Lifecycle.State.CREATED)
+        activity.moveToState(Lifecycle.State.RESUMED)
+        idle()
+        assertTrue(prompted(), "asked at the resume with the screen on")
     }
 }

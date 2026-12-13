@@ -117,6 +117,7 @@ import io.github.johnnycube.pock8s.ui.chips.IconAction
 import io.github.johnnycube.pock8s.ui.chips.TokenKey
 import io.github.johnnycube.pock8s.ui.environment.EnvironmentSwatch
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
+import io.github.johnnycube.pock8s.ui.input.PrivateKeyboard
 import io.github.johnnycube.pock8s.ui.input.onSecondaryClick
 import io.github.johnnycube.pock8s.ui.labels.selectorProblemText
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
@@ -598,37 +599,40 @@ private fun CommandInput(
         Text(":", style = Pock8sTheme.type.command, color = colors.accent)
         Box(Modifier.weight(1f)) {
             if (text.isEmpty()) Text(hint, style = MaterialTheme.typography.bodyLarge, color = colors.textMuted)
-            BasicTextField(
-                value = field,
-                onValueChange = {
-                    field = it
-                    onChange(it.text, it.selection.end)
-                },
-                singleLine = true,
-                textStyle = Pock8sTheme.type.command.copy(color = colors.text),
-                cursorBrush = SolidColor(colors.accent),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go, autoCorrectEnabled = false),
-                keyboardActions = KeyboardActions(onGo = { onRun() }),
-                visualTransformation = if (showGhost) GhostText(ghost.orEmpty(), caret, ghostStyle) else VisualTransformation.None,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .focusRequester(focus)
-                    .testTag(PaletteTags.INPUT)
-                    .semantics { contentDescription = hint }
-                    .onPreviewKeyEvent { event ->
-                        if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                        when (event.key) {
-                            Key.Enter, Key.NumPadEnter -> true.also { onRun() }
-                            Key.DirectionDown -> true.also { onMove(1) }
-                            Key.DirectionUp -> true.also { onMove(-1) }
-                            Key.Tab -> true.also { onComplete() }
-                            // Only while ghost text shows; otherwise the arrow moves the caret as usual.
-                            Key.DirectionRight -> showGhost.also { if (it) onComplete() }
-                            Key.Escape -> true.also { onClose() }
-                            else -> false
-                        }
+            // Kinds, names and namespaces: technical text the keyboard is asked not to suggest from or learn (PrivateKeyboard).
+            PrivateKeyboard {
+                BasicTextField(
+                    value = field,
+                    onValueChange = {
+                        field = it
+                        onChange(it.text, it.selection.end)
                     },
-            )
+                    singleLine = true,
+                    textStyle = Pock8sTheme.type.command.copy(color = colors.text),
+                    cursorBrush = SolidColor(colors.accent),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go, autoCorrectEnabled = false),
+                    keyboardActions = KeyboardActions(onGo = { onRun() }),
+                    visualTransformation = if (showGhost) GhostText(ghost.orEmpty(), caret, ghostStyle) else VisualTransformation.None,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusRequester(focus)
+                        .testTag(PaletteTags.INPUT)
+                        .semantics { contentDescription = hint }
+                        .onPreviewKeyEvent { event ->
+                            if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                            when (event.key) {
+                                Key.Enter, Key.NumPadEnter -> true.also { onRun() }
+                                Key.DirectionDown -> true.also { onMove(1) }
+                                Key.DirectionUp -> true.also { onMove(-1) }
+                                Key.Tab -> true.also { onComplete() }
+                                // Only while ghost text shows; otherwise the arrow moves the caret as usual.
+                                Key.DirectionRight -> showGhost.also { if (it) onComplete() }
+                                Key.Escape -> true.also { onClose() }
+                                else -> false
+                            }
+                        },
+                )
+            }
         }
     }
     LaunchedEffect(Unit) { focus.requestFocus() }

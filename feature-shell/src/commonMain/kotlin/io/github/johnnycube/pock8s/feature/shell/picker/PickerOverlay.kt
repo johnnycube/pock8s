@@ -90,6 +90,7 @@ import io.github.johnnycube.pock8s.ui.context.ContextSlot
 import io.github.johnnycube.pock8s.ui.context.countdown
 import io.github.johnnycube.pock8s.ui.environment.EnvironmentSwatch
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
+import io.github.johnnycube.pock8s.ui.input.PrivateKeyboard
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.overlay.Overlay
 import io.github.johnnycube.pock8s.ui.overlay.OverlayPlacement
@@ -486,18 +487,21 @@ private fun SearchField(slot: ContextSlot, query: String, onChange: (String) -> 
             ContextSlot.KIND -> Res.string.picker_search_kind
         },
     )
-    OutlinedTextField(
-        value = query,
-        onValueChange = onChange,
-        singleLine = true,
-        textStyle = Pock8sTheme.type.mono,
-        placeholder = { Text(hint, style = MaterialTheme.typography.bodyMedium) },
-        leadingIcon = { Icon(Pock8sIcons.Search, contentDescription = null) },
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go, autoCorrectEnabled = false),
-        keyboardActions = KeyboardActions(onGo = { onDone() }),
-        colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = Pock8sTheme.colors.line),
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp).testTag(PickerTags.SEARCH),
-    )
+    // Cluster, namespace and kind names: technical text the keyboard is asked not to suggest from or learn (PrivateKeyboard).
+    PrivateKeyboard {
+        OutlinedTextField(
+            value = query,
+            onValueChange = onChange,
+            singleLine = true,
+            textStyle = Pock8sTheme.type.mono,
+            placeholder = { Text(hint, style = MaterialTheme.typography.bodyMedium) },
+            leadingIcon = { Icon(Pock8sIcons.Search, contentDescription = null) },
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go, autoCorrectEnabled = false),
+            keyboardActions = KeyboardActions(onGo = { onDone() }),
+            colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = Pock8sTheme.colors.line),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp).testTag(PickerTags.SEARCH),
+        )
+    }
 }
 
 @Composable

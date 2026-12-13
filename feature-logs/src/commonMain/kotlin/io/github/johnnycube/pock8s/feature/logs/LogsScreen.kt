@@ -106,6 +106,7 @@ import io.github.johnnycube.pock8s.ui.failure.kubectl
 import io.github.johnnycube.pock8s.ui.failure.missingPermission
 import io.github.johnnycube.pock8s.ui.empty.EmptyPane
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
+import io.github.johnnycube.pock8s.ui.input.PrivateKeyboard
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
 import io.github.johnnycube.pock8s.ui.status.StatusGlyph
@@ -282,12 +283,23 @@ private fun Toolbar(
     }
 }
 
+/**
+ * A filter is technical text that may name a host, a token or a Secret's key: the keyboard is asked for no suggestions and
+ * no learning ([PrivateKeyboard]), as the editor's search is. The box carries the toolbar's weight for the field.
+ */
 @Composable
 private fun FilterField(filter: String, setFilter: (String) -> Unit, modifier: Modifier) {
+    Box(modifier) {
+        PrivateKeyboard { FilterTextField(filter, setFilter) }
+    }
+}
+
+@Composable
+private fun FilterTextField(filter: String, setFilter: (String) -> Unit) {
     OutlinedTextField(
         value = filter,
         onValueChange = setFilter,
-        modifier = modifier.testTag(LOG_FILTER_TAG),
+        modifier = Modifier.fillMaxWidth().testTag(LOG_FILTER_TAG),
         singleLine = true,
         placeholder = { Text(stringResource(Res.string.filter_placeholder)) },
         leadingIcon = { Icon(Pock8sIcons.Search, contentDescription = null, modifier = Modifier.size(20.dp)) },
@@ -299,7 +311,7 @@ private fun FilterField(filter: String, setFilter: (String) -> Unit, modifier: M
         } else {
             null
         },
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Search),
     )
 }
 

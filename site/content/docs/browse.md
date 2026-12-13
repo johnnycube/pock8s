@@ -25,7 +25,8 @@ and **Warnings** chips are kept per kind and cluster, also after a restart.
 
 ### Filter
 
-Type into the filter field above the list:
+Type into the filter field above the list. As in every search and filter field of pock8s, the keyboard is asked not
+to suggest or learn from what you type (see [the editor](../edit/)):
 
 | Filter | Shows |
 | --- | --- |
@@ -265,7 +266,9 @@ clipboard after 60 seconds, see [The clipboard](../app-lock/#the-clipboard).
 **Edit YAML** stands at the top of the tab and opens the [YAML editor](../edit/), as on the overview. It follows the
 same rules there: without `update` on the object it is greyed, with the permission it needs beside it, or under it on
 a narrow phone or with large text (the overview has **Copy check** for it), and a kind whose API offers no `update`
-has none. Your search and the place you scrolled to stay as they are.
+has none. Your search and the place you scrolled to stay as they are: when you come back from the editor, the view
+shows the line you left it at, and only **Next**, **Previous** or a new search moves it to a match. The keyboard is
+asked not to suggest or learn from the search, as in the editor.
 
 `managedFields` are left out. Secret values and the `last-applied-configuration` annotation are masked as `'***'`. They stay
 masked here also while values are shown on the overview.

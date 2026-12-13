@@ -34,8 +34,9 @@ On a phone, while you type, the cluster's card, the notices and the problems fol
 first problem stays in one line. Tap a problem with a line to open that line in the editor.
 
 The keyboard is asked not to correct, capitalise, suggest or learn from what you type, so it cannot learn a key or a
-value of a Secret. The same holds for the editor's search and for every field where you type an object's name to
-confirm. Most keyboards follow that request; pock8s cannot make one that ignores it.
+value of a Secret. The same holds for the editor's search, for every field where you type an object's name to
+confirm, and for the fields where you search or filter: the YAML tab's search, a list's filter, the log's filter, the
+command palette and the pickers' search. Most keyboards follow that request; pock8s cannot make one that ignores it.
 
 Above the editor pock8s says when a change may not last: when a controller owns the object (a ReplicaSet of a
 Deployment), when Flux or Argo CD applies it from a repository, or when it carries `kubectl apply`'s last applied

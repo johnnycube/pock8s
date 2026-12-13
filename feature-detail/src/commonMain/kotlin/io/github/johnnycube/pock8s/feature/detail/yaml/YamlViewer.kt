@@ -4,6 +4,7 @@ package io.github.johnnycube.pock8s.feature.detail.yaml
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -37,6 +38,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
@@ -52,6 +54,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
 import io.github.johnnycube.pock8s.domain.status.HealthState
 import io.github.johnnycube.pock8s.feature.detail.FoldMarker
 import io.github.johnnycube.pock8s.feature.detail.generated.Res
@@ -67,6 +70,7 @@ import io.github.johnnycube.pock8s.feature.detail.generated.yaml_previous
 import io.github.johnnycube.pock8s.feature.detail.generated.yaml_search
 import io.github.johnnycube.pock8s.ui.chips.IconAction
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
+import io.github.johnnycube.pock8s.ui.input.PrivateKeyboard
 import io.github.johnnycube.pock8s.ui.text.UntrustedString
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import org.jetbrains.compose.resources.stringResource
@@ -80,14 +84,38 @@ internal fun yamlLineTag(line: Int): String = "yaml-line:$line"
 internal const val MAX_LINE = 2_000
 
 /**
- * View state of one YAML document: closed folds, the search query and the current hit. Saved, so a rotation keeps
- * the user's place in a long object.
+ * View state of one YAML document: closed folds, the search query, the current hit and the hit the view last jumped to.
+ * Saved, so a rotation and a return from the editor keep the user's place in a long object.
  */
 @Stable
-class YamlViewerState(collapsed: Set<Int>, query: String, current: Int, val listState: LazyListState) {
+class YamlViewerState(
+    collapsed: Set<Int>,
+    query: String,
+    current: Int,
+    val listState: LazyListState,
+    private var jumpedTo: Pair<String, Int>? = null,
+) {
     var collapsed: Set<Int> by mutableStateOf(collapsed)
     var query: String by mutableStateOf(query)
     var current: Int by mutableIntStateOf(current)
+
+    /**
+     * Whether the view should jump to the current hit, once: a new query or a step does, a return to the tab does not.
+     * The emulator check S10 saw the view jump back to the hit after Edit YAML and Back, away from the line scrolled to.
+     */
+    internal fun takeJump(): Boolean {
+        val hit = query to current
+        if (jumpedTo == hit) return false
+        jumpedTo = hit
+        return true
+    }
+
+    /** A query typed: its first hit is the current one, and the view jumps to it, also when the same text is typed again. */
+    fun search(text: String) {
+        query = text
+        current = 0
+        jumpedTo = null
+    }
 
     /** Moves to the next ([by] 1) or previous ([by] -1) of [count] matches, wrapping around. */
     fun step(by: Int, count: Int) {
@@ -96,10 +124,11 @@ class YamlViewerState(collapsed: Set<Int>, query: String, current: Int, val list
 
     companion object {
         fun saver(listState: LazyListState) = listSaver<YamlViewerState, Any>(
-            save = { listOf(it.collapsed.toList(), it.query, it.current) },
+            save = { listOf(it.collapsed.toList(), it.query, it.current, it.jumpedTo?.toList().orEmpty()) },
             restore = {
                 @Suppress("UNCHECKED_CAST")
-                YamlViewerState((it[0] as List<Int>).toSet(), it[1] as String, it[2] as Int, listState)
+                val jumped = (it[3] as List<Any>).takeIf { hit -> hit.size == 2 }?.let { hit -> hit[0] as String to hit[1] as Int }
+                YamlViewerState((it[0] as List<Int>).toSet(), it[1] as String, it[2] as Int, listState, jumped)
             },
         )
     }
@@ -160,24 +189,32 @@ fun YamlViewer(
     LaunchedEffect(currentLine, visible) {
         val line = currentLine ?: return@LaunchedEffect
         val index = visible.indexOf(line)
-        if (index >= 0) state.listState.animateScrollToItem(index) else state.collapsed -= document.foldsHiding(line, state.collapsed)
+        when {
+            // The hit sits in a closed fold: open it, and the next pass jumps.
+            index < 0 -> state.collapsed -= document.foldsHiding(line, state.collapsed)
+            // A return to the tab (from the editor, a rotation) or a fold toggled keeps the line the user scrolled to.
+            state.takeJump() -> state.listState.animateScrollToItem(index)
+        }
     }
 
     Column(modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(
-                value = state.query,
-                onValueChange = {
-                    state.query = it
-                    state.current = 0
-                },
-                modifier = Modifier.weight(1f).testTag(YAML_SEARCH_TAG),
-                singleLine = true,
-                placeholder = { Text(stringResource(Res.string.yaml_search)) },
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { state.step(1, matches.size) }),
-                textStyle = MaterialTheme.typography.bodyMedium,
-            )
+            // The search takes the object's own words, a Secret's keys among them: no suggestions and no learning, as the
+            // editor's search (PrivateKeyboard).
+            Box(Modifier.weight(1f)) {
+                PrivateKeyboard {
+                    OutlinedTextField(
+                        value = state.query,
+                        onValueChange = state::search,
+                        modifier = Modifier.fillMaxWidth().testTag(YAML_SEARCH_TAG),
+                        singleLine = true,
+                        placeholder = { Text(stringResource(Res.string.yaml_search)) },
+                        keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(onSearch = { state.step(1, matches.size) }),
+                        textStyle = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+            }
             if (state.query.isNotEmpty()) {
                 Text(
                     if (matches.isEmpty()) stringResource(Res.string.yaml_no_matches) else stringResource(
@@ -247,6 +284,9 @@ internal fun YamlLineRow(
     removedHere: Boolean = false,
 ) {
     val gutter = Pock8sTheme.colors.textMuted
+    // In sp, so the gutter grows with the font; without spaces to pad it, so the number never wraps onto the row's second
+    // line, where at twice the font size it read as the next line's number (emulator check S10).
+    val gutterWidth = with(LocalDensity.current) { (digits * 8 + 12).sp.toDp() }
     Row(
         modifier
             .fillMaxWidth()
@@ -258,11 +298,12 @@ internal fun YamlLineRow(
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Text(
-            ((if (removedHere) "−" else "") + number).padStart(digits),
-            modifier = Modifier.width((digits * 8 + 12).dp),
+            (if (removedHere) "−" else "") + number,
+            modifier = Modifier.width(gutterWidth),
             style = style,
             color = gutter,
             textAlign = TextAlign.End,
+            maxLines = 1,
         )
         FoldMarker(fold, style, gutter)
         Text(

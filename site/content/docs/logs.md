@@ -39,7 +39,7 @@ stop a few seconds later; when you come back, they resume with a marker and a fr
 
 | Control | Does |
 | --- | --- |
-| Filter lines | shows only matching lines and highlights the matches |
+| Filter lines | shows only matching lines and highlights the matches; the keyboard is asked not to suggest or learn from what you type |
 | **Wrap** | wraps long lines; on by default on phones, off on larger windows |
 | **Time** | shows the timestamp of each line |
 | **Previous** | shows the log of the previous container, the one before the last restart |

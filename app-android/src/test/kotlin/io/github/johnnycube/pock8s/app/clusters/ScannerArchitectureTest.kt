@@ -347,6 +347,20 @@ class ScannerArchitectureTest {
             "worker .name = text",
             "thread(start = true, name = text) { }",
             "contentResolver.update(uri, values, null, null)",
+            // Level with poctos's copy (its F2 re-review's probes, pock8s step X2): a coroutine's name, androidx's trace,
+            // a shortcut, the screen reader, the platform's HTTP stack, method tracing, the thread builders, a message's
+            // object.
+            "launch(CoroutineName(text)) { }",
+            "trace(text) { decode() }",
+            "androidx.tracing.trace (text) { }",
+            "ShortcutInfo.Builder(this, text)",
+            "view.announceForAccessibility(text)",
+            "HttpEngine.Builder(this).build()",
+            "android.os.Debug.startMethodTracing(text)",
+            "Thread.ofPlatform().name(text).start { }",
+            "Thread.ofVirtual().start { }",
+            "Message.obtain(handler, 1).obj = text",
+            "message . obj = text",
         ).filter { plant -> forbiddenIn(codeOf(plant)).isEmpty() }.let { missed -> assertEquals(emptyList(), missed, "plants not caught") }
     }
 
@@ -445,6 +459,10 @@ class ScannerArchitectureTest {
             "\"\"\"", "`", "/*",
             // Shown or kept outside the app's window: toasts, notifications, the media store's and providers' writes.
             "Toast", "Notification", "openFileDescriptor", "ContentValues",
+            // Level with poctos's copy: a shortcut, a text spoken by the screen reader, the platform's HTTP stack, a
+            // coroutine's name, method tracing and a thread built by the platform's builders, which a trace or a crash
+            // report shows (androidx's trace( and a message's object are patterns below).
+            "ShortcutInfo", "announceForAccessibility", "HttpEngine", "CoroutineName", "startMethodTracing", "ofPlatform", "ofVirtual",
         )
 
         /**
@@ -524,6 +542,9 @@ class ScannerArchitectureTest {
             Regex("""\.\s*name\s*=(?!=)"""),
             Regex("""\bthread\s*\((?:[^()]|\([^()]*\))*\bname\s*="""),
             Regex("""\.\s*update\s*\("""),
+            // Level with poctos's copy: androidx's trace, which a trace file keeps, and a message's object.
+            Regex("""(?<!\w)trace\s*\("""),
+            Regex("""\.\s*obj\b"""),
             // System.out, System.err and the rest of System, but not its clocks.
             Regex("""\bSystem\s*\.(?!\s*(?:nanoTime|currentTimeMillis)\s*\(\s*\))"""),
         )

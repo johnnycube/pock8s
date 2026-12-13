@@ -108,7 +108,8 @@ keyboard that keeps its own clipboard history is outside its reach.
 If Android ends pock8s in the meantime, or you swipe it away, the next start clears the copy, or lets the rest of its
 60 seconds run out. After copying YAML the detail says "Copied. pock8s clears it from the clipboard after 60 seconds."
 That notice, and the one after copying a Secret's value, goes once the copy is off the clipboard, cleared or
-replaced, and when pock8s locks.
+replaced, and when pock8s locks. In split screen, while another app has the focus, the notice stays until you tap
+pock8s's window again: only then can pock8s look at the clipboard.
 Android 13 and newer also clear the clipboard by themselves after an hour.
 
 A log line can carry terminal control codes, such as the escape sequences that colour or hide text. pock8s leaves

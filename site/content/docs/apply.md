@@ -63,7 +63,9 @@ items of any list, at any depth (`kind: List`, `SecretList`, a list inside a lis
   when the keyboard comes back. A value you show is scrolled into view with its key's name, and the list grows for it,
   up to half of the height below its title (a third with large text), so the whole value is in view. While values can
   be shown, **Hide all** stands in the list's title line; while the list is folded it is a lock icon, and a screen
-  reader hears how many values are shown. **Show** asks for your
+  reader hears how many values are shown. A known problem: at the largest font size the opened list is a small area
+  of its own, about 100 dp high, in which a password's **Show** and the token row need a scroll, and the editor keeps
+  about two lines beside it. **Show** asks for your
   fingerprint, face or screen lock; the prompt says it is the manifest's Secret ("Show values of Secret db from the
   manifest"). It then shows that one value, inline, as on a [Secret's overview](../secret-values/): each value by its
   own tap, Copy only on its tap, with the same note on when the clipboard clears it, hidden again at Hide all, the
@@ -91,7 +93,7 @@ items of any list, at any depth (`kind: List`, `SecretList`, a list inside a lis
   for about half a second, until the next reading of the text takes it out again, back to the last text read whole,
   with "A Secret's value cannot be typed. Paste it or open the file.", and the undo that held it is cleared. A text
   that cannot be read, with a syntax error somewhere, is not such a text: the value goes once the text reads again. A
-  chip copied, moved to another key or into another Secret is refused at its line. A known problem in 0.4.0: a
+  chip copied, moved to another key or into another Secret is refused at its line. A known problem since 0.4.0: a
   character typed directly beside a chip is not taken out. The chip is refused at its line ("A masked value's marker
   that does not belong to this text."), and its value leaves **Sealed values** until you undo. No value is shown. After you rename a Secret or change
   its namespace, its chips no longer go in: the screen says "This masked value belongs to Secret db. After a change of
