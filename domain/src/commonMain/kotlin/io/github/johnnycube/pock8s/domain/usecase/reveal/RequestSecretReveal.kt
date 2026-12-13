@@ -5,6 +5,7 @@ import io.github.johnnycube.pock8s.domain.guard.ReauthPrompt
 import io.github.johnnycube.pock8s.domain.guard.ReauthPurpose
 import io.github.johnnycube.pock8s.domain.guard.RevealGrant
 import io.github.johnnycube.pock8s.domain.guard.RevealOpening
+import io.github.johnnycube.pock8s.domain.guard.SecretReveals
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
@@ -43,7 +44,7 @@ sealed interface RevealRequest {
 class RequestSecretReveal(private val prompt: ReauthPrompt, private val openSecretReveal: OpenSecretReveal) {
     suspend operator fun invoke(cluster: ClusterId, ref: ObjectRef, uid: String): RevealRequest {
         // A prompt that could open nothing is not shown.
-        if (ref.kind != GroupKind.SECRET || ref.namespace.isNullOrEmpty() || ref.name.isEmpty() || uid.isEmpty()) {
+        if (ref.kind != GroupKind.SECRET || ref.namespace.isNullOrEmpty() || ref.name.isEmpty() || uid.isEmpty() || uid.startsWith(SecretReveals.SEALED_UID)) {
             return RevealRequest.NotASecret
         }
         val proof = when (val answer = prompt.authenticate(ReauthPurpose.RevealSecretValues(cluster, ref, uid))) {

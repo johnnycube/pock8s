@@ -96,5 +96,6 @@ the clipboard is as it was.
 
 ## Not yet
 
-- The YAML viewer and the editor keep every value masked; you show values on the Overview only.
+- The YAML viewer and the editor keep every value masked; you show values on the Overview only, and a manifest's
+  sealed values under **Sealed values** on the [apply screen](../apply/#a-secret-in-the-manifest).
 - The `last-applied-configuration` annotation stays masked: it repeats every value of the Secret.

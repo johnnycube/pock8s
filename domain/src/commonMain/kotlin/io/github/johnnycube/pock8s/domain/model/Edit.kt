@@ -294,7 +294,17 @@ class EditFactory private constructor() {
         namespaceFromDefault: Boolean,
         problems: List<ManifestProblem> = emptyList(),
         namespaceDocument: Int? = null,
-    ): ManifestDocument = ManifestDocument.of(text, defaultNamespace, index, lines, apiVersion, target, namespaceFromDefault, problems, namespaceDocument)
+        sealed: SealedValues? = null,
+        sealedValues: List<SealedEntry> = emptyList(),
+    ): ManifestDocument =
+        ManifestDocument.of(text, defaultNamespace, index, lines, apiVersion, target, namespaceFromDefault, problems, namespaceDocument, sealed, sealedValues)
+
+    /**
+     * The value of token [number] of [sealed], for the gateway to check it (base64, a placeholder) and to put it back into
+     * a document's body in its prepare (M4-8 A6), or null once the values were dropped, after a lock, or for a number
+     * the seal does not hold. Only the domain hands the gateway this factory, in the call.
+     */
+    fun unseal(sealed: SealedValues, number: Int): UnsealedValue? = sealed.value(number)
 
     /** A manifest's text as the gateway read it (M4-8). */
     fun manifestReading(

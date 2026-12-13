@@ -23,6 +23,7 @@ import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.model.WriteAnswer
 import io.github.johnnycube.pock8s.domain.model.WriteResult
 import io.github.johnnycube.pock8s.domain.testing.EditRig
+import io.github.johnnycube.pock8s.feature.detail.yaml.InsertionGuard
 import io.github.johnnycube.pock8s.feature.detail.yaml.YamlDiagnostic
 import io.github.johnnycube.pock8s.feature.detail.yaml.YamlEditor
 import io.github.johnnycube.pock8s.feature.detail.yaml.YamlEditorFactory
@@ -231,6 +232,17 @@ class TextEditor(initial: String, private val onChange: () -> Unit) : YamlEditor
         history += text
         text = new
         onChange()
+    }
+
+    override var insertions: InsertionGuard? = null
+
+    /**
+     * A paste into the field, as the section editor takes it (A6): [new] is the whole text with the paste in. When the
+     * screen's guard holds it, the text stays as it was and the screen gets it after the edit; else it is typed.
+     */
+    fun paste(new: String) {
+        val guard = insertions
+        if (guard != null && guard.holds(new)) guard.take(text, new) else type(new)
     }
 
     /** The user's edit of one line: [old] replaced by [new]. */

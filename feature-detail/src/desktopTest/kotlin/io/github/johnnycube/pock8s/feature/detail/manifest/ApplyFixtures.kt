@@ -11,6 +11,7 @@ import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.InvalidCause
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.ManifestProblem
+import io.github.johnnycube.pock8s.domain.model.ObjectPath
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.model.UnknownReason
@@ -20,11 +21,12 @@ import io.github.johnnycube.pock8s.feature.detail.yaml.SectionYamlEditor
 import io.github.johnnycube.pock8s.feature.detail.yaml.YamlEditor
 import io.github.johnnycube.pock8s.feature.detail.yaml.YamlEditorFactory
 import io.github.johnnycube.pock8s.navigation.Route
+import kotlin.time.Duration
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
-import kotlin.time.Duration
 
 /** The apply screen's states, made by the real ViewModel over [ApplyCluster], with the real section editor; fixture text only. */
 object ApplyFixtures {
@@ -37,7 +39,11 @@ object ApplyFixtures {
         val navigator = RecordingNavigator(Route.Home)
         val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val viewModel: ApplyViewModel = server.useCases
-            .viewModel(ApplyArgs(server.cluster, namespace), navigator, savedState, YamlEditorFactory.Sections, Duration.ZERO, scope, Dispatchers.Unconfined)
+            .viewModel(
+                ApplyArgs(server.cluster, namespace), navigator, savedState, YamlEditorFactory.Sections, Duration.ZERO, scope, Dispatchers.Unconfined,
+                // No countdown ticks: a golden shows the same seconds every run.
+                revealTicks = emptyFlow(),
+            )
             .also { viewModel -> scope.launch { viewModel.state.collect {} } }
 
         /** What the clipboard holds when Paste is tapped; null for no text. */
@@ -116,6 +122,29 @@ object ApplyFixtures {
         paste(ApplyCluster.THREE)
         viewModel.onIntent(ApplyIntent.Select(2))
     }
+
+    // A Secret's values sealed at entry (A6); every value is fake test data ---------------------------------------------
+
+    /** A pasted Secret: its value a token in the editor, its line under "Sealed values", and the offer to clear the clipboard. */
+    fun sealed(): Live = Live(ApplyCluster().apply { seals(SEALED_VALUE) }).apply { paste(SEALED_SECRET) }
+
+    /** The sealed value shown after the verification, inline, with the countdown and Hide all. */
+    fun sealedRevealed(): Live = sealed().apply {
+        viewModel.onIntent(ApplyIntent.DismissClearClipboard)
+        viewModel.onIntent(ApplyIntent.ShowSealed(ObjectPath.of("data", "password")))
+    }
+
+    /** After a lock: the values were dropped, and the screen says to paste or open the manifest again. */
+    fun sealDropped(): Live = sealed().apply {
+        viewModel.onIntent(ApplyIntent.DismissClearClipboard)
+        kotlinx.coroutines.runBlocking {
+            server.vault.lock()
+            server.vault.unlock()
+        }
+    }
+
+    const val SEALED_VALUE = "RkFLRS1leGFtcGxlLXBhc3N3b3Jk"
+    val SEALED_SECRET = "apiVersion: v1\nkind: Secret\nmetadata:\n  name: db\n  namespace: shop\ndata:\n  password: $SEALED_VALUE\ntype: Opaque\n"
 
     // The review (A4b) -----------------------------------------------------------------------------------------------
 

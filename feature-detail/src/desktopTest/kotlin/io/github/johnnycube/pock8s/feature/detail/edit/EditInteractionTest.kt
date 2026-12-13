@@ -14,13 +14,18 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextInputSelection
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.text.TextRange
+import io.github.johnnycube.pock8s.domain.model.SecretTexts
 import io.github.johnnycube.pock8s.feature.detail.Budget
 import io.github.johnnycube.pock8s.feature.detail.assertComposesOnScreenOnly
 import io.github.johnnycube.pock8s.feature.detail.compactLight
 import io.github.johnnycube.pock8s.feature.detail.expandedDark
 import io.github.johnnycube.pock8s.feature.detail.uiTest
 import io.github.johnnycube.pock8s.feature.detail.yaml.EDITOR_SECTION_TAG
+import io.github.johnnycube.pock8s.feature.detail.yaml.EditorLimits
+import io.github.johnnycube.pock8s.feature.detail.yaml.InsertionGuard
 import io.github.johnnycube.pock8s.feature.detail.yaml.MaskedTokens
 import io.github.johnnycube.pock8s.feature.detail.yaml.SectionYamlEditor
 import io.github.johnnycube.pock8s.feature.detail.yaml.YamlSamples
@@ -28,6 +33,7 @@ import io.github.johnnycube.pock8s.feature.detail.yaml.editorLineTag
 import io.github.johnnycube.pock8s.ui.testing.Themed
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration
@@ -69,6 +75,144 @@ class EditInteractionTest {
         waitForIdle()
         assertTrue(editor.text.contains("user: admin"))
         assertEquals(2, changes)
+    }
+
+    /**
+     * A6 review, item 5: an insertion of more than one character that the screen's guard holds never becomes the field's
+     * text nor its undo; the screen gets it after the edit. One typed character is the field's.
+     */
+    @Test
+    fun anInsertionTheGuardHoldsNeverBecomesTheFieldsText() = uiTest(compactLight) {
+        val start = "kind: ConfigMap\n"
+        val editor = SectionYamlEditor(start, onChange = {})
+        val taken = mutableListOf<Pair<String, String>>()
+        editor.insertions = object : InsertionGuard {
+            override fun holds(after: CharSequence): Boolean = SecretTexts.mayHold(after)
+
+            override fun take(before: String, after: String) {
+                taken += before to after
+            }
+        }
+        setContent { Themed(compactLight) { editor.Content(Modifier.fillMaxSize()) } }
+        val field = onNodeWithTag(EDITOR_SECTION_TAG)
+        val value = "c2VjcmV0LXZhbHVlLXBhc3RlZA=="
+        field.performTextReplacement("kind: Secret\ndata:\n  password: $value")
+        waitForIdle()
+        assertEquals(start, editor.text)
+        assertFalse(editor.canUndo, "nothing of the paste in the undo")
+        val (before, after) = taken.single()
+        assertEquals(start, before)
+        assertTrue(value in after)
+        // One character typed is the field's; so is a paste into a text that cannot hold a Secret.
+        field.performTextReplacement(fieldText() + "x")
+        waitForIdle()
+        assertTrue(editor.text.startsWith("kind: ConfigMapx"))
+        field.performTextReplacement(fieldText() + "\nlabels: {}")
+        waitForIdle()
+        assertTrue("labels: {}" in editor.text)
+        assertEquals(1, taken.size)
+    }
+
+    private fun DesktopComposeUiTest.selection(): TextRange? =
+        onNodeWithTag(EDITOR_SECTION_TAG).fetchSemanticsNode().config.getOrElseNullable(SemanticsProperties.TextSelectionRange) { null }
+
+    private fun DesktopComposeUiTest.focused(): Boolean =
+        onNodeWithTag(EDITOR_SECTION_TAG).fetchSemanticsNode().config.getOrElseNullable(SemanticsProperties.Focused) { null } == true
+
+    /** The reviewer's Deployment, which names a Secret, with a Secret after it, so the guard holds every insertion. */
+    private val deployment = "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: web\nspec:\n  template:\n    spec:\n      containers:\n" +
+        "      - name: web\n        image: nginx\n        env:\n        - name: PW\n          valueFrom:\n            secretKeyRef: {name: db, key: password}\n" +
+        "---\napiVersion: v1\nkind: Secret\nmetadata:\n  name: db\n"
+
+    /** A guard that holds what may hold a Secret and puts what it held back in as the screen does, counting each. */
+    private class Taking(private val editor: SectionYamlEditor) : InsertionGuard {
+        var taken = 0
+
+        override fun holds(after: CharSequence): Boolean = SecretTexts.mayHold(after)
+
+        override fun take(before: String, after: String) {
+            taken++
+            editor.change(after)
+        }
+    }
+
+    /**
+     * A6 re-review, item 1: after a held insertion the screen put back, the cursor stands at the end of the insertion and
+     * the block stays open with the focus, in a document edited whole (the reviewer's probe: cursor 143, five characters
+     * inserted, the cursor then at 148, not at the end of the block) and in one block of a larger document. The next
+     * character goes where the user typed.
+     */
+    @Test
+    fun aHeldInsertionLeavesTheCursorAtItsEndAndTheBlockOpen() = uiTest(compactLight) {
+        val editor = SectionYamlEditor(deployment, onChange = {})
+        val guard = Taking(editor)
+        editor.insertions = guard
+        setContent { Themed(compactLight) { editor.Content(Modifier.fillMaxSize()) } }
+        val field = onNodeWithTag(EDITOR_SECTION_TAG)
+        field.performClick()
+        val at = deployment.indexOf("nginx") + "nginx".length
+        assertEquals(143, at)
+        field.performTextInputSelection(TextRange(at))
+        waitForIdle()
+        field.performTextInput(":1.27")
+        waitForIdle()
+        assertEquals(1, guard.taken, "held and put back")
+        assertEquals(TextRange(148), selection())
+        assertTrue(focused(), "the block keeps the focus")
+        field.performTextInput("x")
+        waitForIdle()
+        assertTrue("image: nginx:1.27x\n" in editor.text)
+        assertEquals(TextRange(149), selection())
+    }
+
+    @Test
+    fun aHeldInsertionInOneBlockOfALargerDocumentKeepsThatBlockOpen() = uiTest(compactLight) {
+        val editor = SectionYamlEditor(deployment, onChange = {}, limits = EditorLimits(sectionLines = 12, sectionChars = 400))
+        val guard = Taking(editor)
+        editor.insertions = guard
+        setContent { Themed(compactLight) { editor.Content(Modifier.fillMaxSize()) } }
+        val line = deployment.lines().indexOfFirst { "nginx" in it }
+        onNodeWithTag(editorLineTag(line)).performClick()
+        waitForIdle()
+        val block = editor.openText()!!
+        assertTrue(block.length < deployment.length, "one block, not the whole document")
+        val field = onNodeWithTag(EDITOR_SECTION_TAG)
+        val at = block.indexOf("nginx") + "nginx".length
+        field.performTextInputSelection(TextRange(at))
+        waitForIdle()
+        field.performTextInput(":1.27")
+        waitForIdle()
+        assertEquals(1, guard.taken)
+        assertTrue(editor.openText()!!.contains("nginx:1.27"), "the block with the insertion is open")
+        assertEquals(TextRange(at + 5), selection())
+        assertTrue(focused())
+        field.performTextInput("x")
+        waitForIdle()
+        assertTrue("image: nginx:1.27x\n" in editor.text)
+    }
+
+    /** A6 re-review, item 5: a character typed over a selection of more than one character is held like a paste. */
+    @Test
+    fun aTextPutInPlaceOfASelectionIsHeldHoweverShort() = uiTest(compactLight) {
+        val editor = SectionYamlEditor(deployment, onChange = {})
+        val guard = Taking(editor)
+        editor.insertions = guard
+        setContent { Themed(compactLight) { editor.Content(Modifier.fillMaxSize()) } }
+        val field = onNodeWithTag(EDITOR_SECTION_TAG)
+        field.performClick()
+        val start = deployment.indexOf("nginx")
+        field.performTextInputSelection(TextRange(start, start + 5))
+        waitForIdle()
+        field.performTextInput("h")
+        waitForIdle()
+        assertEquals(1, guard.taken, "held, though it differs by one character")
+        assertTrue("image: h\n" in editor.text)
+        assertEquals(TextRange(start + 1), selection())
+        // One character typed without a selection is the field's own.
+        field.performTextInput("t")
+        waitForIdle()
+        assertEquals(1, guard.taken)
+        assertTrue("image: ht\n" in editor.text)
     }
 
     /** A tap on a line of a large document opens its block; the rest stays a list of read-only lines. */

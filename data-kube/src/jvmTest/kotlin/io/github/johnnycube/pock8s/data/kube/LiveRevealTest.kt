@@ -49,6 +49,7 @@ import java.io.File
 import java.net.InetAddress
 import java.security.MessageDigest
 import java.util.Collections
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.io.encoding.Base64
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -63,8 +64,11 @@ import kotlin.time.Duration.Companion.minutes
 /**
  * The reveal of a Secret's value (M4-12 step R2) against the throwaway k3d cluster `pock8s-test` named by
  * `POCK8S_IT_KUBECONFIG`, as [LiveManifestTest] reaches it: skipped when the variable is unset, never the default
- * kubeconfig, only the context of that cluster, kubectl on the path for the setup ([KubectlAdmin]). Each test works in a
- * namespace of its own, `POCK8S_IT_NAMESPACE_PREFIX` (default `pock8s-it-`) plus `rv-` and its subject, deleted at the end.
+ * kubeconfig, only the context of that cluster, kubectl on the path for the setup ([KubectlAdmin], which refuses a
+ * context whose server is not on this computer). Each test works in a namespace of its own, `POCK8S_IT_NAMESPACE_PREFIX`
+ * (default `pock8s-it-`) plus `rv-` and its subject, labelled `pock8s-it=<suite>` and deleted at the end; the first test
+ * of a run sweeps what a killed run left ([KubectlAdmin.sweep]). Leak checks read the texts ([textsOf]), never
+ * `toString`, which hides the server's words.
  *
  * The pipeline is the app's: a passed prompt's proof ([FakeReauthProofVerifier], the one fake: the system's prompt needs a
  * device), the reveal authority's `OpenSecretReveal`, `RevealSecretValue` and the gateway's session with its
@@ -73,7 +77,7 @@ import kotlin.time.Duration.Companion.minutes
  */
 class LiveRevealTest {
     private val path = System.getenv("POCK8S_IT_KUBECONFIG").orEmpty()
-    private val prefix = System.getenv("POCK8S_IT_NAMESPACE_PREFIX").orEmpty().ifBlank { "pock8s-it-" } + "rv-"
+    private val prefix = "$SUITE-"
 
     private val admin = KubectlAdmin(path, CONTEXT)
     private val vault = FakeCredentialVault()
@@ -126,7 +130,10 @@ class LiveRevealTest {
 
         suspend fun start(): Rig {
             val (origin, caPem) = cluster()
-            admin.applyAny("""{"apiVersion":"v1","kind":"Namespace","metadata":{"name":"$namespace"}}""")
+            if (swept.compareAndSet(false, true)) admin.sweep(SUITE)
+            admin.applyAny(
+                """{"apiVersion":"v1","kind":"Namespace","metadata":{"name":"$namespace","labels":{${KubectlAdmin.itLabel(SUITE)}}}}""",
+            )
             closing += { admin.run("delete", "namespace", namespace, "--ignore-not-found", "--wait=false") }
             proxy = CapturingProxy(origin, caPem)
             val root = HeldCertificate.Builder().certificateAuthority(0).commonName("pock8s-r2-proxy-ca").ecdsa256().build()
@@ -218,7 +225,7 @@ class LiveRevealTest {
         assertEquals(1, rig.secretGets("db").size, "one GET of the Secret for one tap")
         assertEquals(listOf(SecurityEventKind.SECRET_VALUES_SHOWN), rig.log.events.map { it.kind })
         assertEquals("${rig.namespace}/db", rig.log.events.single().detail)
-        assertFalse("FAKE-live-reveal-one" in rig.log.events.toString())
+        assertTrue(rig.log.events.flatMap(::textsOf).none { "FAKE-live-reveal-one" in it }, "no value in the security log")
 
         grant.end()
         assertEquals(null, read.value.text(), "gone at Hide")
@@ -294,14 +301,18 @@ class LiveRevealTest {
         val forbidden = assertIs<KubeFailure.Forbidden>(failed.failure)
         assertEquals("get", forbidden.query.verb)
         assertEquals(1, rig.secretGets("db").size, "the API server decided: ${rig.proxy.requests()}")
-        val said = failed.toString()
-        assertFalse("FAKE-live-reveal-forbidden" in said)
-        assertFalse("is forbidden" in said || "cannot get resource" in said, "no server text: $said")
+        val said = textsOf(failed)
+        assertTrue(said.none { "FAKE-live-reveal-forbidden" in it }, "no value")
+        assertTrue(said.none { "is forbidden" in it || "cannot get resource" in it }, "no server text: $said")
         assertTrue(rig.log.events.isEmpty(), "nothing shown, nothing logged")
     }
 
     private companion object {
         const val CONTEXT = "k3d-pock8s-test"
+        val SUITE = KubectlAdmin.suiteOf(System.getenv("POCK8S_IT_NAMESPACE_PREFIX").orEmpty().ifBlank { "pock8s-it-" } + "rv-")
+
+        /** Whether this run swept what an earlier one left ([KubectlAdmin.sweep]), once, before its first namespace. */
+        val swept = AtomicBoolean()
         const val RBAC = "rbac.authorization.k8s.io"
         const val READ_SECRETS = """[{"apiGroups":[""],"resources":["secrets"],"verbs":["get","list","watch"]}]"""
         const val LIST_SECRETS = """[{"apiGroups":[""],"resources":["secrets"],"verbs":["list","watch"]}]"""

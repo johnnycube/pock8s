@@ -37,6 +37,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -65,7 +66,10 @@ import io.github.johnnycube.pock8s.feature.detail.generated.apply_back
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_cancel
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_change_namespace
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_checking
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_clear_clipboard
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_clipboard_empty
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_clipboard_holds
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_clipboard_holds_refused
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_close_list
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_cluster_scoped
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_default_namespace
@@ -79,6 +83,7 @@ import io.github.johnnycube.pock8s.feature.detail.generated.apply_from_default
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_go_to_line
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_go_to_object
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_hide_objects
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_keep_clipboard
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_line
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_line_column
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_more
@@ -95,11 +100,14 @@ import io.github.johnnycube.pock8s.feature.detail.generated.apply_no_default_nam
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_no_kind
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_not_stored_body
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_not_stored_title
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_not_taken
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_not_taken_unreadable
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_objects
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_open_file
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_open_settings
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_other_namespace
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_paste
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_paste_overtaken
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_position
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_previous
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_problem_body_too_large
@@ -117,6 +125,20 @@ import io.github.johnnycube.pock8s.feature.detail.generated.apply_problem_namesp
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_problem_nested_list
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_problem_not_an_object
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_problem_not_applicable
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_problem_sealed_dropped
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_problem_sealed_moved
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_problem_sealed_not_base64
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_problem_sealed_placeholder
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_problem_sealed_renamed
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_problem_sealed_repeated
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_problem_sealed_repeated_more
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_problem_sealed_repeated_unnamed
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_problem_sealed_repeated_unnamed_more
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_problem_sealed_too_large
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_problem_secret_holds_marker
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_problem_secret_not_plain
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_problem_secret_not_sealable
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_problem_secret_referenced
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_problem_secret_values
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_problem_server_field
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_problem_syntax
@@ -131,6 +153,7 @@ import io.github.johnnycube.pock8s.feature.detail.generated.apply_problem_versio
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_problems
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_problems_of
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_read_failed
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_reading_file
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_refused_control
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_refused_not_utf8
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_refused_too_large
@@ -142,6 +165,10 @@ import io.github.johnnycube.pock8s.feature.detail.generated.apply_replace_body
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_replace_clipboard
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_replace_file
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_replace_title
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_seal_failed
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_sealed_body
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_sealed_masked
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_sealed_title
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_show_objects
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_start_body
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_start_empty
@@ -160,12 +187,21 @@ import io.github.johnnycube.pock8s.feature.detail.generated.apply_title
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_try_again
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_unnamed
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_unplaced
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_value_typed
 import io.github.johnnycube.pock8s.feature.detail.generated.edit_discard
 import io.github.johnnycube.pock8s.feature.detail.generated.edit_discard_body
 import io.github.johnnycube.pock8s.feature.detail.generated.edit_discard_title
 import io.github.johnnycube.pock8s.feature.detail.generated.edit_keep_editing
+import io.github.johnnycube.pock8s.feature.detail.generated.editor_masked
+import io.github.johnnycube.pock8s.feature.detail.reveal.RevealBar
+import io.github.johnnycube.pock8s.feature.detail.reveal.RevealPhase
+import io.github.johnnycube.pock8s.feature.detail.reveal.RevealToggle
+import io.github.johnnycube.pock8s.feature.detail.reveal.ShownValueBlock
+import io.github.johnnycube.pock8s.feature.detail.reveal.ValueProblemText
+import io.github.johnnycube.pock8s.feature.detail.reveal.hiddenSpoken
 import io.github.johnnycube.pock8s.feature.detail.yaml.YamlEditor
 import io.github.johnnycube.pock8s.ui.chips.IconAction
+import io.github.johnnycube.pock8s.ui.clipboard.LocalTextCopier
 import io.github.johnnycube.pock8s.ui.empty.EmptyState
 import io.github.johnnycube.pock8s.ui.environment.EnvironmentBand
 import io.github.johnnycube.pock8s.ui.environment.EnvironmentSwatch
@@ -185,6 +221,10 @@ internal const val APPLY_TARGET_TAG = "apply-target"
 internal const val APPLY_NAMESPACE_TAG = "apply-namespace"
 internal const val APPLY_OBJECT_TAG = "apply-object"
 internal const val APPLY_CURRENT_TAG = "apply-current"
+internal const val APPLY_SEALED_TAG = "apply-sealed"
+internal const val APPLY_SEAL_DROPPED_TAG = "apply-seal-dropped"
+internal const val APPLY_READING_FILE_TAG = "apply-reading-file"
+internal const val APPLY_CLEAR_CLIPBOARD_TAG = "apply-clear-clipboard"
 internal const val APPLY_SHEET_TAG = "apply-sheet"
 internal const val APPLY_REMOVE_TAG = "apply-remove-server-fields"
 internal const val APPLY_PROBLEM_TAG = "apply-problem"
@@ -217,6 +257,10 @@ fun ApplyScreen(
     onPaste: () -> Unit,
     onOpenFile: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Copies a shown sealed value exactly, on its own tap (A6); false when nothing was copied. */
+    onCopySecret: (String) -> Boolean = { false },
+    /** Empties the clipboard on the tap of "Clear the clipboard" (A6). */
+    onClearClipboard: () -> Boolean = { false },
 ) {
     BoxWithConstraints(modifier.fillMaxSize().imePadding()) {
         val layout = when {
@@ -229,13 +273,16 @@ fun ApplyScreen(
             TargetStrip(state, showNamespace = layout != Layout.EXPANDED || !state.inObjects, onIntent)
             HorizontalDivider()
             state.notice?.let { Notice(it, onIntent) }
+            if (state.sealDropped) SealDropped()
+            if (state.readingFile) ReadingFile()
+            if (state.offerClearClipboard) ClearClipboardOffer(state.clipboardRefused, onClearClipboard, onIntent)
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 when (state.step) {
                     ApplyStep.Start, ApplyStep.NotStored -> Start(state.step == ApplyStep.NotStored, onPaste, onOpenFile, onIntent)
                     else -> when (layout) {
-                        Layout.COMPACT -> Compact(state, editor, onIntent)
-                        Layout.MEDIUM -> Medium(state, editor, onIntent)
-                        Layout.EXPANDED -> Expanded(state, editor, onIntent)
+                        Layout.COMPACT -> Compact(state, editor, onIntent, onCopySecret)
+                        Layout.MEDIUM -> Medium(state, editor, onIntent, onCopySecret)
+                        Layout.EXPANDED -> Expanded(state, editor, onIntent, onCopySecret)
                     }
                 }
             }
@@ -409,6 +456,15 @@ private fun Notice(notice: ApplyNotice, onIntent: (ApplyIntent) -> Unit) {
         ApplyNotice.FileInterrupted -> stringResource(Res.string.apply_file_interrupted)
         is ApplyNotice.ServerFieldsRemoved -> stringResource(Res.string.apply_removed, notice.runs)
         is ApplyNotice.RemoveFailed -> stringResource(Res.string.apply_remove_failed)
+        is ApplyNotice.NotSealable -> {
+            val where = notice.problem.line?.let { " " + stringResource(Res.string.apply_line, it) }.orEmpty()
+            // The reader's own problem: the text may hold a Secret and cannot be read, so nothing of it was taken.
+            val unreadable = notice.problem.kind in UNREADABLE
+            stringResource(if (unreadable) Res.string.apply_not_taken_unreadable else Res.string.apply_not_taken, problemText(notice.problem) + where)
+        }
+        is ApplyNotice.SealFailed -> stringResource(Res.string.apply_seal_failed)
+        ApplyNotice.ValueTyped -> stringResource(Res.string.apply_value_typed)
+        ApplyNotice.PasteOvertaken -> stringResource(Res.string.apply_paste_overtaken)
     }
     Surface(color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -453,7 +509,7 @@ private fun Start(notStored: Boolean, onPaste: () -> Unit, onOpenFile: () -> Uni
 }
 
 @Composable
-private fun Compact(state: ApplyState, editor: YamlEditor?, onIntent: (ApplyIntent) -> Unit) {
+private fun Compact(state: ApplyState, editor: YamlEditor?, onIntent: (ApplyIntent) -> Unit, onCopySecret: (String) -> Boolean) {
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             ReadingBar(state, onIntent)
@@ -461,6 +517,11 @@ private fun Compact(state: ApplyState, editor: YamlEditor?, onIntent: (ApplyInte
             if (current != null) CurrentObject(state, current, onIntent)
             // The review replaces the editor and its problems; the line above still names the object.
             if (state.step == ApplyStep.Objects) Problems(state, current, editor, onIntent, Modifier.heightIn(max = 180.dp))
+            // The panel takes what it needs, up to half of the height it shares with the editor, so its values and its
+            // explanation stay in view at twice the font size too, a shown value included (A6 re-review, item 8).
+            if (state.step == ApplyStep.Objects) {
+                SealedValuesPanel(state, current, onIntent, onCopySecret, Modifier.weight(1f, fill = false))
+            }
             Work(state, editor, onIntent, Modifier.weight(1f))
         }
         if (state.listOpen && state.objects.isNotEmpty() && state.step == ApplyStep.Objects) {
@@ -470,7 +531,7 @@ private fun Compact(state: ApplyState, editor: YamlEditor?, onIntent: (ApplyInte
 }
 
 @Composable
-private fun Medium(state: ApplyState, editor: YamlEditor?, onIntent: (ApplyIntent) -> Unit) {
+private fun Medium(state: ApplyState, editor: YamlEditor?, onIntent: (ApplyIntent) -> Unit, onCopySecret: (String) -> Boolean) {
     Column(Modifier.fillMaxSize()) {
         ReadingBar(state, onIntent)
         if (state.objects.isNotEmpty()) {
@@ -480,12 +541,13 @@ private fun Medium(state: ApplyState, editor: YamlEditor?, onIntent: (ApplyInten
         }
         val current = state.selected?.let { state.objects.getOrNull(it) }
         if (state.step == ApplyStep.Objects) Problems(state, current, editor, onIntent, Modifier.heightIn(max = 200.dp), named = true)
+        if (state.step == ApplyStep.Objects) SealedValuesPanel(state, current, onIntent, onCopySecret, Modifier.heightIn(max = 240.dp))
         Work(state, editor, onIntent, Modifier.weight(1f))
     }
 }
 
 @Composable
-private fun Expanded(state: ApplyState, editor: YamlEditor?, onIntent: (ApplyIntent) -> Unit) {
+private fun Expanded(state: ApplyState, editor: YamlEditor?, onIntent: (ApplyIntent) -> Unit, onCopySecret: (String) -> Boolean) {
     Row(Modifier.fillMaxSize()) {
         Column(Modifier.width(LIST_PANE_WIDTH).fillMaxHeight()) {
             NamespaceButton(state, onIntent, Modifier.fillMaxWidth())
@@ -501,6 +563,7 @@ private fun Expanded(state: ApplyState, editor: YamlEditor?, onIntent: (ApplyInt
             }
             val current = state.selected?.let { state.objects.getOrNull(it) }
             Problems(state, current, editor, onIntent, Modifier.weight(1f, fill = false), named = true)
+            if (state.step == ApplyStep.Objects) SealedValuesPanel(state, current, onIntent, onCopySecret, Modifier.weight(1f, fill = false))
         }
         Box(Modifier.fillMaxHeight().width(1.dp).background(Pock8sTheme.colors.line))
         Column(Modifier.weight(1f).fillMaxHeight()) {
@@ -553,6 +616,135 @@ private fun ListHeader(state: ApplyState, onIntent: (ApplyIntent) -> Unit) {
             modifier = Modifier.weight(1f),
         )
         Icon(if (state.listOpen) Pock8sIcons.ChevronUp else Pock8sIcons.ChevronDown, contentDescription = null)
+    }
+}
+
+/** The lock dropped the sealed values (A6): said until another text comes in. */
+/** A picked file on its way from its provider, which may be slow or offline (U1). */
+@Composable
+private fun ReadingFile() {
+    Column(Modifier.fillMaxWidth().testTag(APPLY_READING_FILE_TAG)) {
+        LinearProgressIndicator(Modifier.fillMaxWidth())
+        Text(stringResource(Res.string.apply_reading_file), Modifier.padding(16.dp, 8.dp), style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+@Composable
+private fun SealDropped() {
+    Surface(color = MaterialTheme.colorScheme.errorContainer, modifier = Modifier.fillMaxWidth().testTag(APPLY_SEAL_DROPPED_TAG)) {
+        Text(stringResource(Res.string.apply_problem_sealed_dropped), Modifier.padding(16.dp, 8.dp), style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+/**
+ * Offered once after a paste that held a Secret's values, or one not taken that may hold some: the clipboard still holds
+ * them (A6). Never cleared unasked. A change of the clipboard or a trip to the background ends the offer, which would no
+ * longer say what the clipboard holds (A6 review, item 11).
+ */
+@Composable
+internal fun ClearClipboardOffer(refused: Boolean, onClearClipboard: () -> Boolean, onIntent: (ApplyIntent) -> Unit) {
+    val copier = LocalTextCopier.current
+    LaunchedEffect(copier) { copier?.clipboardChanges?.collect { onIntent(ApplyIntent.DismissClearClipboard) } }
+    Surface(color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.fillMaxWidth().testTag(APPLY_CLEAR_CLIPBOARD_TAG)) {
+        FlowRow(
+            Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                stringResource(if (refused) Res.string.apply_clipboard_holds_refused else Res.string.apply_clipboard_holds),
+                Modifier.padding(vertical = 8.dp),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            TextButton(
+                onClick = {
+                    onClearClipboard()
+                    onIntent(ApplyIntent.DismissClearClipboard)
+                },
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) { Text(stringResource(Res.string.apply_clear_clipboard)) }
+            TextButton(onClick = { onIntent(ApplyIntent.DismissClearClipboard) }, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text(stringResource(Res.string.apply_keep_clipboard))
+            }
+        }
+    }
+}
+
+/**
+ * The sealed values of the selected Secret (A6; design 6.3): each key with its mask and its own Show, which asks for a
+ * fresh verification of this manifest's Secret when no reveal is open. A shown value is drawn inline below its line by
+ * the reveal's own parts, as on a Secret's overview: untrusted text, password semantics and sensitive data, never
+ * selectable, Copy only on its tap. The values come from the seal, never from the cluster.
+ */
+@Composable
+private fun SealedValuesPanel(
+    state: ApplyState,
+    current: ManifestObject?,
+    onIntent: (ApplyIntent) -> Unit,
+    onCopySecret: (String) -> Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val rows = current?.sealedValues.orEmpty()
+    if (rows.isEmpty()) return
+    val reveal = state.reveal
+    val mono = Pock8sTheme.type.monoSmall
+    // The explanation stands below the scrolled values, never scrolled away: at 320 dp and twice the font size the values
+    // scroll and it stays in view (A6 re-review, item 8).
+    Column(modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).testTag(APPLY_SEALED_TAG)) {
+        Column(
+            Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                stringResource(Res.string.apply_sealed_title, rows.size),
+                style = MaterialTheme.typography.titleSmall,
+                modifier = Modifier.semantics { heading() },
+            )
+            if (reveal.phase != RevealPhase.Closed || reveal.notice != null) {
+                RevealBar(reveal, current?.name.orEmpty(), onHide = { onIntent(ApplyIntent.HideSealed) })
+            }
+            for (row in rows) {
+                FlowRow(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically,
+                ) {
+                    UntrustedText(row.key, style = mono, color = Pock8sTheme.colors.accent, maxLength = 253)
+                    val spoken = hiddenSpoken(row.length)
+                    Text(
+                        row.length?.let { stringResource(Res.string.apply_sealed_masked, it) } ?: stringResource(Res.string.editor_masked),
+                        style = mono,
+                        color = Pock8sTheme.colors.textMuted,
+                        modifier = Modifier.clearAndSetSemantics { contentDescription = spoken },
+                    )
+                    // The panel's bar has the one Hide all; no second one under a shown value (A6 review, item 12).
+                    RevealToggle(
+                        row.path,
+                        row.key,
+                        reveal,
+                        onShow = { onIntent(ApplyIntent.ShowSealed(row.path)) },
+                        onHide = { onIntent(ApplyIntent.HideSealed) },
+                        hideUnderValue = false,
+                    )
+                }
+                reveal.shown[row.path]?.let { shown ->
+                    ShownValueBlock(
+                        row.path,
+                        row.key,
+                        shown,
+                        onCopy = { onCopySecret(it) },
+                        onToggleBase64 = { onIntent(ApplyIntent.ToggleSealedBase64(row.path)) },
+                    )
+                }
+                reveal.problems[row.path]?.let { problem -> ValueProblemText(row.path, problem) }
+            }
+        }
+        Text(
+            stringResource(Res.string.apply_sealed_body),
+            Modifier.padding(top = 2.dp),
+            style = MaterialTheme.typography.bodySmall,
+            color = Pock8sTheme.colors.textMuted,
+        )
     }
 }
 
@@ -826,7 +1018,10 @@ private fun Problems(
 private fun ProblemRow(state: ApplyState, problem: ManifestProblem, onIntent: (ApplyIntent) -> Unit) {
     val colors = Pock8sTheme.colors
     val line = problem.line
-    val target = problem.document?.let { document -> state.objects.indexOfFirst { it.index == document }.takeIf { it >= 0 } }
+    // A repeat names its Secret's document for the words; the tap goes to the line where the value stands.
+    val repeat = problem.kind == ManifestProblem.Kind.SEALED_VALUE_REPEATED
+    val secretName = if (repeat) problem.document?.let { document -> state.objects.firstOrNull { it.index == document }?.name } else null
+    val target = problem.document?.takeIf { !repeat }?.let { document -> state.objects.indexOfFirst { it.index == document }.takeIf { it >= 0 } }
     // A problem that names another object is about that one ("apply that one first"): the tap goes there.
     val label = when {
         target != null -> stringResource(Res.string.apply_go_to_object, target + 1)
@@ -857,7 +1052,7 @@ private fun ProblemRow(state: ApplyState, problem: ManifestProblem, onIntent: (A
         verticalArrangement = Arrangement.Center,
     ) {
         Text(
-            listOfNotNull(place, problemText(problem)).joinToString(": "),
+            listOfNotNull(place, problemText(problem, secretName)).joinToString(": "),
             style = MaterialTheme.typography.bodySmall,
             color = if (problem.kind.blocking) colors.status(HealthState.FAILED) else colors.text,
         )
@@ -872,8 +1067,20 @@ private fun ProblemRow(state: ApplyState, problem: ManifestProblem, onIntent: (A
     }
 }
 
+/**
+ * The reader's problems a text that may hold a Secret is refused with when it cannot be read (A6 review, item 6); a
+ * reading with one does not move the text a typed value goes back to (re-review, item 2).
+ */
+internal val UNREADABLE = setOf(
+    ManifestProblem.Kind.SYNTAX,
+    ManifestProblem.Kind.DUPLICATE_KEY,
+    ManifestProblem.Kind.TOO_COMPLEX,
+    ManifestProblem.Kind.TOO_LARGE,
+    ManifestProblem.Kind.TOO_MANY_DOCUMENTS,
+)
+
 @Composable
-internal fun problemText(problem: ManifestProblem): String = when (problem.kind) {
+internal fun problemText(problem: ManifestProblem, secretName: String? = null): String = when (problem.kind) {
     ManifestProblem.Kind.TOO_LARGE -> stringResource(Res.string.apply_problem_too_large)
     ManifestProblem.Kind.TOO_MANY_DOCUMENTS -> stringResource(Res.string.apply_problem_too_many)
     ManifestProblem.Kind.TOO_COMPLEX -> stringResource(Res.string.apply_problem_too_complex)
@@ -896,6 +1103,25 @@ internal fun problemText(problem: ManifestProblem): String = when (problem.kind)
     ManifestProblem.Kind.SERVER_FIELD -> stringResource(Res.string.apply_problem_server_field)
     ManifestProblem.Kind.MASKED_TOKEN -> stringResource(Res.string.apply_problem_masked_token)
     ManifestProblem.Kind.SECRET_VALUES -> stringResource(Res.string.apply_problem_secret_values)
+    ManifestProblem.Kind.SECRET_NOT_SEALABLE -> stringResource(Res.string.apply_problem_secret_not_sealable)
+    ManifestProblem.Kind.SECRET_VALUE_REFERENCED -> stringResource(Res.string.apply_problem_secret_referenced)
+    ManifestProblem.Kind.SECRET_VALUE_NOT_PLAIN -> stringResource(Res.string.apply_problem_secret_not_plain)
+    ManifestProblem.Kind.SECRET_VALUE_HOLDS_MARKER -> stringResource(Res.string.apply_problem_secret_holds_marker)
+    ManifestProblem.Kind.SEALED_TEXT_TOO_LARGE -> stringResource(Res.string.apply_problem_sealed_too_large)
+    // The Secret's name is the manifest's own text: drawn as untrusted text's visible form, never a value.
+    ManifestProblem.Kind.SEALED_VALUE_REPEATED -> when {
+        secretName == null && problem.count != null ->
+            stringResource(Res.string.apply_problem_sealed_repeated_unnamed_more, problem.count!!)
+        secretName == null -> stringResource(Res.string.apply_problem_sealed_repeated_unnamed)
+        problem.count != null -> stringResource(Res.string.apply_problem_sealed_repeated_more, spoken(secretName), problem.count!!)
+        else -> stringResource(Res.string.apply_problem_sealed_repeated, spoken(secretName))
+    }
+    ManifestProblem.Kind.SEALED_VALUES_DROPPED -> stringResource(Res.string.apply_problem_sealed_dropped)
+    ManifestProblem.Kind.SEALED_VALUE_MOVED -> stringResource(Res.string.apply_problem_sealed_moved)
+    // The Secret's name as written when its values were sealed: the manifest's own text, never a value.
+    ManifestProblem.Kind.SEALED_SECRET_RENAMED -> stringResource(Res.string.apply_problem_sealed_renamed, spoken(problem.secret.orEmpty()))
+    ManifestProblem.Kind.SEALED_VALUE_NOT_BASE64 -> stringResource(Res.string.apply_problem_sealed_not_base64)
+    ManifestProblem.Kind.SEALED_VALUE_PLACEHOLDER -> stringResource(Res.string.apply_problem_sealed_placeholder)
     ManifestProblem.Kind.BODY_TOO_LARGE -> stringResource(Res.string.apply_problem_body_too_large)
     ManifestProblem.Kind.IDENTITY_CHANGED -> stringResource(Res.string.apply_problem_identity_changed)
     ManifestProblem.Kind.VERSION_CHANGED -> stringResource(Res.string.apply_problem_version_changed)

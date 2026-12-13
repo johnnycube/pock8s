@@ -74,6 +74,16 @@ it sends, and into a local, append-only action log you can export. The command p
   the recent apps are blocked.
 - On Android 12 and newer, overlays of other apps are hidden while pock8s is in front. A tap on the unlock button
   through another app's overlay is rejected.
+- A manifest's Secret values are sealed when the text comes in, by Paste, Open file or a paste into the editor, before
+  the editor shows it: the editor and its undo, its diff, the review and the action log hold a locked chip, and the
+  values go back only into what the dry run and the apply send, each only into the Secret it was sealed in. A paste
+  into the editor of a text that may hold a Secret (the word `secret` standing alone, in any case, or a backslash)
+  never enters the editor's text or its undo. The lock drops them and every review that held them; they are never
+  typed back. A value cannot be typed: a typed character stands in the editor and its undo for about half a second,
+  until the next reading of the text takes it out. Only `kind: Secret` is sealed, also in the items of any list; a
+  Secret embedded in another kind is not, and a SealedSecret or a ConfigMap stands as written while the text can be
+  read. See
+  [A Secret in the manifest](/docs/apply/#a-secret-in-the-manifest).
 - Secret values are masked in lists, the detail, the YAML viewer, the editor and its diff. A value is shown only on a
   Secret's overview, after a fresh verification with your fingerprint, face or device credential for that one Secret,
   each value by its own tap, and hidden again at Hide, the lock, the background, leaving the Secret and two minutes

@@ -16,13 +16,14 @@ import androidx.compose.runtime.staticCompositionLocalOf
  *   before the read ends, what was read is dropped and the pick gives [FilePickFailure.INTERRUPTED]. A provider that
  *   does not deliver within a bound gives [FilePickFailure.TIMED_OUT], a pick while earlier reads still hang
  *   [FilePickFailure.BUSY].
+ * - Calls `reading` once the document was picked and its read begins, so the screen can say that a file is being read.
  */
 interface TextFilePicker {
-    suspend fun pick(): FilePick
+    suspend fun pick(reading: () -> Unit = {}): FilePick
 
     /** For previews, tests and every platform without a picker yet. */
     object Unavailable : TextFilePicker {
-        override suspend fun pick(): FilePick = FilePick.Failed(FilePickFailure.UNAVAILABLE)
+        override suspend fun pick(reading: () -> Unit): FilePick = FilePick.Failed(FilePickFailure.UNAVAILABLE)
     }
 }
 

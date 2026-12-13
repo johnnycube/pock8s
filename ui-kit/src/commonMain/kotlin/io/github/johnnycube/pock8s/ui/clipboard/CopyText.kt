@@ -6,6 +6,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 
 /**
  * Where the app's copy buttons put text. Every copy says whether it may hold a secret: a sensitive copy is hidden from
@@ -23,6 +25,19 @@ fun interface TextCopier {
      * [SECRET_COPY_LIMIT] is copied. A copier that cannot promise this copies nothing, which is the default.
      */
     fun copySecret(text: String): Boolean = false
+
+    /**
+     * Empties the clipboard, whatever it holds: only on the user's own tap of "Clear the clipboard", offered once after a
+     * paste whose text held a Secret's values (M4-8 A6), never unasked. False when it could not, which is the default.
+     */
+    fun clearClipboard(): Boolean = false
+
+    /**
+     * Each time the clipboard may hold something else than it held: its clip changed (another copy, here or in another
+     * app), or the app came back from the background, where the user may have copied elsewhere. The offer to clear a
+     * pasted text goes then (M4-8 A6 review, item 11): it would no longer say what the clipboard holds. Nothing by default.
+     */
+    val clipboardChanges: Flow<Unit> get() = emptyFlow()
 }
 
 /**
@@ -63,6 +78,13 @@ fun rememberCopySecret(): (String) -> Boolean {
             { _ -> false }
         }
     }
+}
+
+/** Empties the clipboard on the user's tap ([TextCopier.clearClipboard]); false without a [TextCopier] or when it could not. */
+@Composable
+fun rememberClearClipboard(): () -> Boolean {
+    val copier = LocalTextCopier.current
+    return remember(copier) { { copier?.clearClipboard() == true } }
 }
 
 /**

@@ -15,11 +15,19 @@ import io.github.johnnycube.pock8s.domain.model.ManifestPreparation
 import io.github.johnnycube.pock8s.domain.model.ManifestProblem
 import io.github.johnnycube.pock8s.domain.model.ManifestProblem.Kind
 import io.github.johnnycube.pock8s.domain.model.ManifestReading
+import io.github.johnnycube.pock8s.domain.model.ManifestSealing
 import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.model.PreparedManifest
+import io.github.johnnycube.pock8s.domain.model.SealFactory
+import io.github.johnnycube.pock8s.domain.model.SealedValues
 import io.github.johnnycube.pock8s.domain.model.ServerFieldsRemoved
 import io.github.johnnycube.pock8s.domain.port.DiscoveryPort
 import io.github.johnnycube.pock8s.domain.port.ManifestPort
+import kotlin.coroutines.CoroutineContext
+import kotlin.time.ComparableTimeMark
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -27,11 +35,6 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import kotlin.coroutines.CoroutineContext
-import kotlin.time.ComparableTimeMark
-import kotlin.time.Duration
-import kotlin.time.Duration.Companion.seconds
-import kotlin.time.TimeSource
 
 /**
  * The read side of applying a manifest (M4-8 design, sections 3 and 4; step A2). It reads a pasted or opened text into
@@ -43,8 +46,8 @@ import kotlin.time.TimeSource
  * - Problems name a line, a column and a field, never a value; failures are fixed sentences.
  * - [prepare] reads the object once, right before it renders the body: the live `resourceVersion` the body carries is
  *   that read's, the one the diff's base shows. A new object's body carries none.
- * - A Secret's `data` and `stringData` values are refused until step A6 seals them at entry, so neither a body
- *   nor a tree of this port holds a Secret's value.
+ * - A Secret's `data` and `stringData` values are sealed at entry ([seal], step A6) and put back into the body
+ *   alone ([prepare]); one typed into the text is refused. No problem, tree or reading of this port holds a value.
  * - A kind that a CustomResourceDefinition of the same text defines, unknown to the cluster's discovery, makes [read]
  *   refresh discovery and check again: after that CRD was applied, its kind is served. Once per CRD name in the session
  *   (review M2), so a text that keeps an unapplied CRD, or a CRD of a kind no cluster will serve, costs no discovery on
@@ -73,15 +76,28 @@ internal class KubeManifestPort(
     private var lastRefresh: ComparableTimeMark? = null
     private val refreshing = Mutex()
 
-    override suspend fun read(text: String, defaultNamespace: String?, factory: EditFactory): Outcome<ManifestReading> {
+    override suspend fun seal(text: String, factory: SealFactory, extending: SealedValues?, inEditor: Boolean): ManifestSealing = withContext(work) {
+        val nonce = extending?.nonce ?: EditTexts.hex(masking.random.next(EditTexts.NONCE_BYTES))
+        when (val result = SecretSealing.seal(text, nonce, firstNumber = extending?.size ?: 0, inEditor = inEditor)) {
+            SecretSealing.Result.Unchanged -> ManifestSealing.Sealed(text, null)
+            is SecretSealing.Result.Sealed -> {
+                val made = if (extending != null) factory.extended(extending, result.values) else factory.sealed(nonce, result.values)
+                if (made == null) ManifestSealing.Refused(ManifestProblem(Kind.SEALED_VALUES_DROPPED)) else ManifestSealing.Sealed(result.text, made)
+            }
+            is SecretSealing.Result.Refused -> ManifestSealing.Refused(result.problem)
+        }
+    }
+
+    override suspend fun read(text: String, defaultNamespace: String?, sealed: SealedValues?, factory: EditFactory): Outcome<ManifestReading> {
         val objects = when (val split = split(text)) {
             is Split.Objects -> split.objects
             is Split.Refused -> return Outcome.Success(factory.manifestReading(text, defaultNamespace, emptyList(), listOf(split.problem)))
         }
-        val checked = when (val outcome = checked(objects, defaultNamespace, refresh = true)) {
+        val checked = when (val outcome = checked(objects, defaultNamespace, refresh = true, sealed, factory)) {
             is Outcome.Success -> outcome.value
             is Outcome.Failure -> return outcome
         }
+        val repeated = if (sealed == null) emptyMap() else withContext(work) { repeatsOf(text, checked, sealed, factory) }
         val documents = checked.mapIndexed { index, one ->
             // The Namespace of the same text the object stands in: a dry run's "namespace not found" then names it.
             val namespace = one.target?.namespace
@@ -97,11 +113,35 @@ internal class KubeManifestPort(
                 apiVersion = one.apiVersion,
                 target = one.target,
                 namespaceFromDefault = one.namespaceFromDefault,
-                problems = one.problems,
+                problems = one.problems + repeated[index].orEmpty(),
                 namespaceDocument = namespaceDocument,
+                sealed = sealed,
+                sealedValues = one.sealed,
             )
         }
         return Outcome.Success(factory.manifestReading(text, defaultNamespace, documents))
+    }
+
+    /**
+     * Where a sealed value also stands in clear in [text] (A6 review, item 3), as a hint at each place, by the document it
+     * stands in (the Secret's when it stands between documents): at most [REPEATS_SHOWN], the last of them with how many
+     * more there are. Each names the Secret's document, never the value.
+     */
+    private fun repeatsOf(text: String, checked: List<CheckedObject>, sealed: SealedValues, factory: EditFactory): Map<Int, List<ManifestProblem>> {
+        val repeats = SecretSealing.repeats(ManifestTexts.withoutBom(text), sealed, factory)
+        if (repeats.isEmpty()) return emptyMap()
+        val secretOf = HashMap<Int, Int>()
+        checked.forEachIndexed { index, one -> one.sealed.forEach { secretOf[it.number] = index } }
+        val shown = repeats.take(REPEATS_SHOWN)
+        val result = HashMap<Int, MutableList<ManifestProblem>>()
+        shown.forEachIndexed { at, repeat ->
+            val secret = secretOf[repeat.number]
+            val place = checked.indexOfFirst { repeat.line in it.source.lines }.takeIf { it >= 0 } ?: secret ?: 0
+            val more = if (at == shown.lastIndex && repeats.size > shown.size) repeats.size - shown.size else null
+            result.getOrPut(place) { mutableListOf() } +=
+                ManifestProblem(Kind.SEALED_VALUE_REPEATED, repeat.line, repeat.column, document = secret, count = more)
+        }
+        return result
     }
 
     override suspend fun prepare(document: ManifestDocument, factory: EditFactory): ManifestPreparation =
@@ -118,13 +158,14 @@ internal class KubeManifestPort(
             is Split.Objects -> split.objects
             is Split.Refused -> return not(ManifestPreparation.Invalid(listOf(split.problem)))
         }
-        val checked = when (val outcome = checked(objects, document.defaultNamespace, refresh = false)) {
+        val checked = when (val outcome = checked(objects, document.defaultNamespace, refresh = false, document.sealed, factory)) {
             is Outcome.Success -> outcome.value
             is Outcome.Failure -> return not(ManifestPreparation.Failed(outcome.failure))
         }
         val mine = checked.getOrNull(document.index)
         if (mine == null || mine.target != document.target || mine.apiVersion != document.apiVersion ||
-            mine.namespaceFromDefault != document.namespaceFromDefault || mine.source.lines != document.lines
+            mine.namespaceFromDefault != document.namespaceFromDefault || mine.source.lines != document.lines ||
+            mine.sealed != document.sealedValues
         ) {
             return not(ManifestPreparation.Invalid(listOf(ManifestProblem(Kind.IDENTITY_CHANGED))))
         }
@@ -144,7 +185,10 @@ internal class KubeManifestPort(
         }
         if (live != null && live.truncated) return not(ManifestPreparation.Invalid(listOf(ManifestProblem(Kind.LIVE_OBJECT_CUT))))
 
-        val rendered = body(root, target.namespace.takeIf { mine.namespaceFromDefault }, live?.resourceVersion)
+        // The sealed values go back here, into the body alone (A6): the text, the problems and the hints keep the tokens.
+        val unsealed = SecretSealing.restored(root, mine.sealed, document.sealed, factory)
+            ?: return not(ManifestPreparation.Invalid(listOf(ManifestTexts.problem(Kind.SEALED_VALUES_DROPPED, mine.source))))
+        val rendered = body(unsealed, target.namespace.takeIf { mine.namespaceFromDefault }, live?.resourceVersion)
         if (ManifestChecks.bodySize(rendered) > ManifestTexts.MAX_BODY_BYTES) {
             return not(ManifestPreparation.Invalid(listOf(ManifestTexts.problem(Kind.BODY_TOO_LARGE, mine.source))))
         }
@@ -269,12 +313,18 @@ internal class KubeManifestPort(
      * after [definitionApplied] named it, never twice within [MIN_REFRESH_INTERVAL], and the objects checked again
      * (design 3.3, review M2, A2 re-review).
      */
-    private suspend fun checked(objects: List<ManifestObject>, defaultNamespace: String?, refresh: Boolean): Outcome<List<CheckedObject>> {
+    private suspend fun checked(
+        objects: List<ManifestObject>,
+        defaultNamespace: String?,
+        refresh: Boolean,
+        sealed: SealedValues?,
+        factory: EditFactory,
+    ): Outcome<List<CheckedObject>> {
         val catalog = when (val first = catalog()) {
             is Outcome.Success -> first.value
             is Outcome.Failure -> return first
         }
-        val checked = withContext(work) { ManifestChecks.check(objects, catalog, defaultNamespace) }
+        val checked = withContext(work) { ManifestChecks.check(objects, catalog, defaultNamespace, sealed, factory) }
         if (!refresh) return Outcome.Success(checked)
         val awaited = checked.flatMap { one -> one.problems.filter { it.kind == Kind.UNKNOWN_KIND }.mapNotNull { it.document } }
             .map { definition -> crdName(objects[definition]) }
@@ -285,7 +335,7 @@ internal class KubeManifestPort(
             is Outcome.Success -> again.value
             is Outcome.Failure -> return again
         }
-        return Outcome.Success(withContext(work) { ManifestChecks.check(objects, refreshed, defaultNamespace) })
+        return Outcome.Success(withContext(work) { ManifestChecks.check(objects, refreshed, defaultNamespace, sealed, factory) })
     }
 
     /**
@@ -320,6 +370,9 @@ internal class KubeManifestPort(
 
     internal companion object {
         private const val STATUS = "status"
+
+        /** The places of a sealed value's repeats a reading lists; the last says how many more (A6 review, item 3). */
+        const val REPEATS_SHOWN = 20
 
         /** The least time between two refreshes of discovery a read asks for. */
         val MIN_REFRESH_INTERVAL: Duration = 3.seconds

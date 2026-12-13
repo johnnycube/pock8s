@@ -78,7 +78,27 @@
 - A missing permission names the one the server checked: `create` for an object that does not exist yet, `escalate`
   for a role that grants more than you hold, `bind` on the role a binding names. A namespace that does not exist, and
   that no object of the manifest makes, is named as such instead of "The object does not exist".
-- Not yet: a Secret's values cannot be applied from a manifest. The screen has not been seen on a device yet.
+- **A Secret in the manifest.** Its values are sealed the moment the text is pasted or opened, or pasted into the
+  editor: the editor shows a locked chip in each place (drawn in full for now; a short chip is still to come), and the
+  values go back only into what the dry run and the apply send, each only into its own Secret. A paste never enters
+  the editor's text or its undo; the diff, the review, the action log and what the screen keeps never hold a value, and
+  the action log keeps no hash for a Secret. Secrets in any list are sealed too.
+  **Sealed values** under the object lists each key with its length; **Show** asks for your fingerprint, face or screen
+  lock for this manifest's Secret and shows one value per tap, as on a Secret's overview, reading nothing from the
+  cluster; leaving the screen by any way hides it. The lock drops the values and any review that held them, and the
+  screen says to paste or open the manifest again. After a paste that held values, or one not taken, pock8s offers once
+  to clear the clipboard, until the clipboard changes. A value cannot be typed: a character typed into one stands in the
+  editor and its undo for about half a second, until the next reading takes it out again. A value that also stands
+  outside its Secret is pointed out where it stands. A text that may hold a Secret (the word `secret` standing alone, in
+  any case, or a backslash; `secretKeyRef` or `db-secret` do not count) in which a value cannot be sealed for sure (not
+  YAML, anchors, aliases, tags) is not taken, and the screen says why at the line. After a Secret is renamed, its chips
+  name the Secret they belong to. Only `kind: Secret` is sealed: a ConfigMap, a SealedSecret or a custom resource that
+  carries secrets stands in the editor as written while the text can be read. While a picked file arrives, the screen
+  says "Reading the file".
+- **Security:** a warning over a Secret that exists is now hidden whole, and a refusal of a write to one keeps the
+  field paths only in the API server's own answers (`Secret "<name>" is invalid: `, `Apply failed with `), since a
+  policy or webhook can quote a stored value in either.
+- The screen has not been seen on a device yet.
 
 ## Refusals by admission
 

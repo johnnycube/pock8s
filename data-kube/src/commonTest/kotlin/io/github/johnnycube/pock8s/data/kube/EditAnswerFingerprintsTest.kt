@@ -107,8 +107,9 @@ class EditAnswerFingerprintsTest {
 
         sent.rig.client.warnings(Verb.UPDATE, listOf("policy says: $echo"))
         val answer = answer(sent.send(body.withVersionOf(sent)))
-        assertHidden(answer.warnings.single(), "a warning")
-        assertTrue(answer.warnings.single().startsWith("policy says: password "), "the rest of the warning stays")
+        // A warning over a Secret that exists is hidden whole (M4-8 A6): it may quote a value only the stored object holds.
+        val warning = answer.warnings.single()
+        assertTrue(values.none { it in warning } && "policy says" !in warning, "a warning: $warning")
         sent.rig.client.warnings(Verb.UPDATE, emptyList())
 
         sent.rig.client.failNext(

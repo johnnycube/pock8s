@@ -48,6 +48,34 @@ class ApplyScreenshotTest {
         remember { ApplyFixtures.three().apply { viewModel.onIntent(ApplyIntent.ShowList(true)) } }.Screen()
     }
 
+    // A Secret's values sealed at entry (A6): fake values only.
+
+    @Test
+    fun sealed() = ScreenshotMatrix.capture("apply-sealed") { remember { ApplyFixtures.sealed() }.Screen() }
+
+    @Test
+    fun sealedRevealed() = ScreenshotMatrix.capture("apply-sealed-revealed") { remember { ApplyFixtures.sealedRevealed() }.Screen() }
+
+    @Test
+    fun sealedLargeFont() = ScreenshotMatrix.captureLargeFont("apply-sealed", height = 2000) {
+        remember { ApplyFixtures.sealed() }.Screen()
+    }
+
+    @Test
+    fun sealedRevealedLargeFont() = ScreenshotMatrix.captureLargeFont("apply-sealed-revealed", height = 2000) {
+        remember { ApplyFixtures.sealedRevealed() }.Screen()
+    }
+
+    @Test
+    fun sealDropped() = ScreenshotMatrix.capture("apply-seal-dropped") {
+        remember { ApplyFixtures.sealDropped() }.Screen()
+    }
+
+    @Test
+    fun sealDroppedLargeFont() = ScreenshotMatrix.captureLargeFont("apply-seal-dropped", height = 1600) {
+        remember { ApplyFixtures.sealDropped() }.Screen()
+    }
+
     // The review (A4b): every width, light and dark; fixture text only.
 
     @Test

@@ -138,6 +138,9 @@ class WriteWindow private constructor(
      */
     internal val lockGeneration: Long get() = generation.value
 
+    /** [lockGeneration] to wait on: a manifest's sealed values are dropped the moment it moves (`ManifestSeals`). */
+    internal val lockGenerations: StateFlow<Long> get() = generation
+
     /**
      * The app locks: called by `LockApp` before it stops the forwards, so a connection accepted in the instant between
      * the lock and the listener's close is refused. Ends the lock's deadline too.

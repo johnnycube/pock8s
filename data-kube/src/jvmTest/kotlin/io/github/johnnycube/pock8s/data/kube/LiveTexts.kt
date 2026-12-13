@@ -5,6 +5,8 @@ import io.github.johnnycube.pock8s.domain.model.ConflictReason
 import io.github.johnnycube.pock8s.domain.model.FieldManagerConflict
 import io.github.johnnycube.pock8s.domain.model.InvalidCause
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
+import io.github.johnnycube.pock8s.domain.model.SecretValueRead
+import io.github.johnnycube.pock8s.domain.model.SecurityEvent
 import io.github.johnnycube.pock8s.domain.model.WriteAnswer
 import io.github.johnnycube.pock8s.domain.model.WriteResult
 import io.github.johnnycube.pock8s.domain.usecase.edit.EditPreview
@@ -44,6 +46,8 @@ internal fun textsOf(value: Any?): List<String> = when (value) {
     is EditPreview.Refused -> textsOf(value.failure)
     is EditPreview.Invalid -> value.causes.flatMap(::causeTexts)
     is EditPreview.Ready -> value.warnings + value.diff.entries.map { "$it" } + "${value.stored}"
+    is SecretValueRead.Failed -> textsOf(value.failure)
+    is SecurityEvent -> listOfNotNull(value.detail, value.cluster?.value)
     is ActionLogEntry ->
         listOfNotNull(value.identity, value.detail, value.namespace, value.subresource, value.clusterName, value.clusterCode) + value.names
     else -> listOf("$value")

@@ -1,11 +1,6 @@
 package io.github.johnnycube.pock8s.app.clipboard
 
 import io.github.johnnycube.pock8s.ui.clipboard.SECRET_COPY_LIMIT
-import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.advanceTimeBy
-import kotlinx.coroutines.test.runCurrent
-import kotlinx.coroutines.test.runTest
-import org.junit.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -13,6 +8,13 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import org.junit.Test
 
 /** The clipboard rules on a fake clipboard and the test's clock. The Android side: `AndroidClipboardTest`. */
 class SensitiveClipboardTest {
@@ -39,6 +41,13 @@ class SensitiveClipboardTest {
         /** Another app copies: no marker of ours. */
         fun copiedElsewhere(text: String) {
             clip = Clip(text, sensitive = false, marker = null)
+            listeners.forEach { it() }
+        }
+
+        private val listeners = mutableListOf<() -> Unit>()
+
+        override fun onChanged(listener: () -> Unit) {
+            listeners += listener
         }
 
         override fun marker(): ClipMarker = when {
@@ -112,6 +121,34 @@ class SensitiveClipboardTest {
         assertEquals("shopping list", port.clip?.text)
         clipboard.onLock()
         assertEquals(0, port.clears, "a refused copy is not tracked, so nothing of the user's is cleared")
+    }
+
+    /** M4-8 A6: "Clear the clipboard" after a paste that held a Secret's values clears what another app put there, once. */
+    @Test
+    fun clearingTheClipboardTakesWhateverItHoldsOnTheTap() = runTest {
+        val clipboard = clipboard()
+        port.copiedElsewhere("apiVersion: v1\nkind: Secret")
+        assertTrue(clipboard.clearClipboard())
+        assertNull(port.clip)
+        assertEquals(1, port.clears)
+        clipboard.onLock()
+        assertEquals(1, port.clears, "nothing tracked is left to clear at the lock")
+    }
+
+    /**
+     * M4-8 A6 review, item 11: a clip that changed, here or in another app, and a trip to the background say the clipboard
+     * may hold something else, so the offer to clear a pasted text goes.
+     */
+    @Test
+    fun aChangedClipAndATripToTheBackgroundAreSaid() = runTest {
+        val clipboard = clipboard()
+        val said = mutableListOf<Unit>()
+        val watch = launch(UnconfinedTestDispatcher(testScheduler)) { clipboard.clipboardChanges.collect { said += it } }
+        port.copiedElsewhere("something else")
+        assertEquals(1, said.size)
+        clipboard.onBackground()
+        assertEquals(2, said.size)
+        watch.cancel()
     }
 
     /** A refused value copy changes nothing: the earlier sensitive copy is still the app's, and the lock still clears it. */

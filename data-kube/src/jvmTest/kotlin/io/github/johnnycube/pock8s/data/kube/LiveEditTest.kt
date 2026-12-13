@@ -562,8 +562,8 @@ class LiveEditTest {
     /**
      * Admission policies with the Warn and Deny actions (ValidatingAdmissionPolicy, GA on the cluster's 1.37): a
      * ConfigMap edit that the Warn policy matches shows its warning on the dry run (the same edit without the key does
-     * not); a Secret edit whose policy quotes `object.data.password` in its `messageExpression` shows the warning with the
-     * value hidden, and when the Deny policy refuses with the value in its message, the refusal holds no value either.
+     * not); a Secret edit whose policy quotes `object.data.password` in its `messageExpression` shows the warning hidden
+     * whole, and when the Deny policy refuses with the value in its message, the refusal holds no value either.
      */
     @Test
     fun aPolicysWarningIsShownOnTheDryRunWithASecretsValueHidden() = live {
@@ -603,10 +603,9 @@ class LiveEditTest {
         val secretBase = rig.opened(lab, ObjectRef(GroupKind.SECRET, rig.namespace, "db"))
         val quoted = rig.ready(lab, secretBase, sibling(secretBase.text, "team: payments", "quote: \"yes\""))
         val quoting = eventually("the quoting policy's warning") { rig.previewed(lab, quoted).takeIf { it.warnings.isNotEmpty() } }
-        val warning = quoting.warnings.single { "pock8s-it quotes" in it }
-        assertTrue(PASSWORD !in warning && PASSWORD_B64 !in warning, "the value is hidden")
-        assertTrue("⟪secret value hidden⟫" in warning, warning)
-        assertTrue(warning.startsWith("pock8s-it quotes: ") || "pock8s-it quotes: " in warning, "the rest of the warning stays: $warning")
+        // Hidden whole since M4-8 A6: a policy can quote a stored value in a form no scrub recognises.
+        assertEquals(listOf(HIDDEN_WARNING), quoting.warnings.distinct(), "every warning over the stored Secret is hidden whole")
+        val warning = quoting.warnings.single()
         val quotedBy = rig.proxy.warningsSeen().filter { "pock8s-it quotes" in it }
         println("A5 evidence: quoting warning as the channel gave it: $warning")
         val form = when {
@@ -854,6 +853,9 @@ class LiveEditTest {
         const val MARKER = "⟪masked:"
         const val LAST_APPLIED = "kubectl.kubernetes.io/last-applied-configuration"
         const val PASSWORD = "pock8s-it-secret-value-0123456789"
+
+        /** The write channel's warning over a Secret that exists (`SecretValues.HIDDEN_WARNING`). */
+        const val HIDDEN_WARNING = "(warning hidden: it may quote the Secret's stored values)"
         val PASSWORD_B64 = Base64.encode(PASSWORD.encodeToByteArray())
         val USER_B64 = Base64.encode("pock8s-it-user-name".encodeToByteArray())
         const val CONFLICT_WITHOUT_CAUSES =

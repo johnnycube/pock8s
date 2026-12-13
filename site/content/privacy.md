@@ -29,6 +29,13 @@ pock8s collects nothing about you and sends nothing to the project.
   reveal ends, at the latest two minutes after the verification and at once when the app goes to the background; the
   copies that Android's text drawing holds in memory are not under its control. The security log on the device records
   that values of a Secret were shown, with its namespace and name only.
+- **A Secret's values in a manifest** you paste or open, or paste into the editor, are held sealed in memory, never in
+  the editor's text or its undo, on disk or in a log, and only go into what the dry run and the apply send to your
+  cluster. pock8s drops them, with any review that held them, when the app locks, when you replace or discard the text
+  and when you leave the screen. A value you type into a Secret is not sealed: it stands in the editor and its undo, in
+  memory, for about half a second, until the next reading of the text takes it out again. A value you also wrote
+  outside its Secret stays there as you wrote it; pock8s points it out. A pasted text stays on Android's clipboard until something replaces it: pock8s offers to clear it once, until
+  the clipboard changes or pock8s goes to the background, and never clears it without asking.
 - **What a cluster's API looks like** is kept in the same encrypted database, so it is not downloaded every time:
   the list of kinds the cluster serves, and the schemas of the API groups in which you opened a field description.
   This describes kinds and fields, CRDs included, and holds no object and no Secret. It is only a copy: beyond a

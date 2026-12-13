@@ -74,8 +74,23 @@ fun owners(c: ManifestConflict) = c.owned.map { it.manager } to c.manifest.docum
 fun manifestUseCases(s: ClusterSessions, p: PreviewWrite, l: PlanWrite, g: WriteGate) =
     listOf(PreviewManifest(p, l), LeaveFieldsToOwners(s), RemoveServerFields(s), ApplyManifest(g, s))
 class GatewayManifests : ManifestPort {
-    override suspend fun read(text: String, defaultNamespace: String?, factory: EditFactory): Outcome<ManifestReading> =
-        Outcome.Success(factory.manifestReading(text, defaultNamespace, emptyList()))
+    override suspend fun seal(text: String, factory: io.github.johnnycube.pock8s.domain.model.SealFactory, extending: io.github.johnnycube.pock8s.domain.model.SealedValues?, inEditor: Boolean): io.github.johnnycube.pock8s.domain.model.ManifestSealing =
+        io.github.johnnycube.pock8s.domain.model.ManifestSealing.Sealed(
+            "⟪masked:0123456789abcdef0123456789abcdef:0⟫",
+            factory.sealed("0123456789abcdef0123456789abcdef", listOf(io.github.johnnycube.pock8s.domain.model.SealFactory.Value(ObjectPath.of("data", "k"), "v", quoted = true))),
+        )
+    override suspend fun read(
+        text: String,
+        defaultNamespace: String?,
+        sealed: io.github.johnnycube.pock8s.domain.model.SealedValues?,
+        factory: EditFactory,
+    ): Outcome<ManifestReading> {
+        // The gateway reads a sealed value only through the domain's factory, to check it and put it back into a body.
+        val value = sealed?.let { factory.unseal(it, 0) }?.text
+        return Outcome.Success(factory.manifestReading(text + value.orEmpty().take(0), defaultNamespace, emptyList()))
+    }
+    // What a screen does with a seal: its places and lengths, holds and drop; never a value.
+    fun screen(s: io.github.johnnycube.pock8s.domain.model.SealedValues) = listOf(s.nonce, s.size, s.pathOf(0), s.lengthOf(0), s.ownerOf(0), s.holds()).also { s.drop() }
     override suspend fun prepare(document: ManifestDocument, factory: EditFactory): ManifestPreparation =
         ManifestPreparation.Failed(KubeFailure.Unexpected("no"))
     override suspend fun leave(document: ManifestDocument, fields: List<FieldManagerConflict>): Outcome<FieldsLeft> =

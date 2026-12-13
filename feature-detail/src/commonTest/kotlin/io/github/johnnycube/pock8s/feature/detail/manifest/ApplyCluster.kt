@@ -14,8 +14,12 @@ import io.github.johnnycube.pock8s.domain.model.ManifestDocument
 import io.github.johnnycube.pock8s.domain.model.ManifestPreparation
 import io.github.johnnycube.pock8s.domain.model.ManifestProblem
 import io.github.johnnycube.pock8s.domain.model.ManifestReading
+import io.github.johnnycube.pock8s.domain.model.ManifestSealing
+import io.github.johnnycube.pock8s.domain.model.ObjectPath
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.Outcome
+import io.github.johnnycube.pock8s.domain.model.SealFactory
+import io.github.johnnycube.pock8s.domain.model.SealedEntry
 import io.github.johnnycube.pock8s.domain.model.ServerFieldsRemoved
 import io.github.johnnycube.pock8s.domain.model.WriteAnswer
 import io.github.johnnycube.pock8s.domain.model.WriteResult
@@ -23,6 +27,7 @@ import io.github.johnnycube.pock8s.domain.testing.EditRig
 import io.github.johnnycube.pock8s.domain.testing.FakeCredentialVault
 import io.github.johnnycube.pock8s.domain.testing.FakeManifestPort
 import io.github.johnnycube.pock8s.domain.testing.FakeNavigationStateStore
+import io.github.johnnycube.pock8s.domain.testing.FakeSecurityLog
 import io.github.johnnycube.pock8s.domain.testing.FakeWritePort
 import io.github.johnnycube.pock8s.domain.testing.SequentialIds
 import io.github.johnnycube.pock8s.domain.usecase.browse.ObserveNamespaces
@@ -31,6 +36,7 @@ import io.github.johnnycube.pock8s.domain.usecase.manifest.ApplyManifest
 import io.github.johnnycube.pock8s.domain.usecase.manifest.LeaveFieldsToOwners
 import io.github.johnnycube.pock8s.domain.usecase.manifest.PreviewManifest
 import io.github.johnnycube.pock8s.domain.usecase.manifest.RemoveServerFields
+import io.github.johnnycube.pock8s.domain.usecase.reveal.RequestSealedReveal
 import io.github.johnnycube.pock8s.domain.usecase.write.PlanWrite
 
 /**
@@ -50,6 +56,9 @@ class ApplyCluster(clusterId: (EditRig) -> ClusterId = { it.lab.id }) {
     val cluster = clusterId(rig)
     val port: FakeManifestPort get() = rig.sessions.session(cluster).manifests
     val writes: FakeWritePort get() = rig.sessions.session(cluster).writes
+
+    /** The security log the reveal of a sealed value writes its line to (A6). */
+    val securityLog = FakeSecurityLog()
 
     /** One object the cluster stores: its version, its content, and who else wrote it. */
     data class Stored(val version: Int, val content: FieldNode.Fields, val managers: List<String> = emptyList())
@@ -85,6 +94,28 @@ class ApplyCluster(clusterId: (EditRig) -> ClusterId = { it.lab.id }) {
 
     var textProblems: List<ManifestProblem> = emptyList()
 
+    /** The sealed values whose tokens stand in each document, by index (A6); the read's seal is the screen's. */
+    var sealedEntries: Map<Int, List<SealedEntry>> = emptyMap()
+
+    /**
+     * Seals [value] at [path] of every text that holds it, as the gateway would (A6): the text with a token in its place
+     * and the seal of the rig's authority; document 0 carries the token.
+     */
+    fun seals(value: String, path: ObjectPath = ObjectPath.of("data", "password"), nonce: String = NONCE) {
+        unsealed = "⟪masked:$nonce:0⟫" to value
+        port.sealing = { text, factory ->
+            if (value !in text) {
+                ManifestSealing.Sealed(text, null)
+            } else {
+                ManifestSealing.Sealed(text.replace(value, "⟪masked:$nonce:0⟫"), factory.sealed(nonce, listOf(SealFactory.Value(path, value, quoted = true))))
+            }
+        }
+        sealedEntries = mapOf(0 to listOf(SealedEntry(0, path)))
+    }
+
+    /** The token [seals] put in and the value the gateway's prepare puts back while the document's seal holds. */
+    private var unsealed: Pair<String, String>? = null
+
     /** Runs inside a read, before it answers: a test changes the text here, as a user typing while the read runs. */
     var duringRead: () -> Unit = {}
 
@@ -111,6 +142,9 @@ class ApplyCluster(clusterId: (EditRig) -> ClusterId = { it.lab.id }) {
         LeaveFieldsToOwners(rig.sessions),
         ApplyManifest(rig.authority.writeGate(rig.clusters, rig.sessions, rig.log, rig.time, SequentialIds("send")), rig.sessions),
         rig.requestWriteWindow,
+        rig.authority.sealManifest(rig.sessions),
+        RequestSealedReveal({ purpose -> rig.reauth(purpose) }, rig.authority.openSealedReveal),
+        rig.authority.revealSealedValue(securityLog, rig.time),
     )
 
     init {
@@ -131,7 +165,8 @@ class ApplyCluster(clusterId: (EditRig) -> ClusterId = { it.lab.id }) {
 
     private fun prepare(document: ManifestDocument): ManifestPreparation {
         val ref = document.target ?: return ManifestPreparation.Invalid(listOf(ManifestProblem(ManifestProblem.Kind.IDENTITY_MISSING)))
-        val lines = document.text.removeSuffix("\n").split('\n').subList(document.lines.first - 1, document.lines.last)
+        val text = unsealed?.takeIf { document.sealed?.holds() == true }?.let { (token, value) -> document.text.replace(token, value) } ?: document.text
+        val lines = text.removeSuffix("\n").split('\n').subList(document.lines.first - 1, document.lines.last)
         val stored = objects[ref]
         val content = withMetadata(Yaml.parse(lines), ref.namespace, stored?.version)
         val live = stored?.let {
@@ -232,10 +267,13 @@ class ApplyCluster(clusterId: (EditRig) -> ClusterId = { it.lab.id }) {
             namespaceFromDefault = !clusterScoped && own == null && namespace != null,
             problems = problems[index].orEmpty(),
             namespaceDocument = target?.namespace?.let(namespaces::get),
+            sealed = port.readSeals.lastOrNull(),
+            sealedValues = sealedEntries[index].orEmpty(),
         )
     }
 
     companion object {
+        const val NONCE = "0123456789abcdef0123456789abcdef"
         private val CLUSTER_SCOPED = setOf("Namespace", "ClusterRole", "CustomResourceDefinition")
 
         /** [content] with its namespace (none for a cluster-wide kind), a version and a uid set in its metadata. */

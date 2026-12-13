@@ -103,6 +103,19 @@ class WriteAuthorityWiringTest {
     }
 
     /**
+     * A manifest's sealed values (M4-8 A6): the graph has one seal authority, on its one window, whose lock drops every
+     * seal, with its watchers on the app's scope.
+     */
+    @Test
+    fun `the graph has one seal authority, on its window and the app's scope`() {
+        val seals = graph.manifestSeals
+        assertSame(seals, graph.manifestSeals, "one seal authority")
+        assertTrue(seals.checksWindow(graph.writeWindow), "its seals are dropped at the graph's lock")
+        assertTrue(seals.watchesOn(graph.appScope), "the watchers that drop seals run on the app's scope")
+        assertFalse(seals.checksWindow(TestWriteAuthority().window))
+    }
+
+    /**
      * The reveal of a Secret's values (M4-12): the graph has one reveal authority, on its one window, and the gateway's
      * sessions read values only on its grants. A grant of a second authority reads nothing on a session of the graph's
      * gateway; it is refused before any request, so nothing reaches a network.

@@ -6,8 +6,12 @@ import dev.zacsweers.metro.SingleIn
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.Endpoint
 import io.github.johnnycube.pock8s.domain.model.GroupKind
+import io.github.johnnycube.pock8s.domain.model.ManifestDocument
+import io.github.johnnycube.pock8s.domain.model.ObjectPath
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.RevealFactory
+import io.github.johnnycube.pock8s.domain.model.RevealPaths
+import io.github.johnnycube.pock8s.domain.model.SealedValues
 import io.github.johnnycube.pock8s.domain.model.RevealedValue
 import io.github.johnnycube.pock8s.domain.port.ClusterRepository
 import kotlinx.coroutines.CoroutineScope
@@ -76,17 +80,48 @@ class SecretReveals private constructor(
      * right after the prompt returned: if the app locks or goes to the background in between, nothing opens.
      */
     internal suspend fun open(cluster: ClusterId, ref: ObjectRef, uid: String, proof: ReauthProof): RevealOpening {
-        // Only a Secret is revealed: the purpose names one, and the gateway reads nothing else.
-        if (ref.kind != GroupKind.SECRET || ref.namespace.isNullOrEmpty() || ref.name.isEmpty() || uid.isEmpty()) {
+        // Only a Secret is revealed: the purpose names one, and the gateway reads nothing else. A uid of a manifest's
+        // sealed values opens only through [openSealed].
+        if (ref.kind != GroupKind.SECRET || ref.namespace.isNullOrEmpty() || ref.name.isEmpty() || uid.isEmpty() || uid.startsWith(SEALED_UID)) {
             return RevealOpening.NotASecret
         }
+        return opened(cluster, ref, uid, proof, sealed = null, numbers = emptyMap())
+    }
+
+    /**
+     * A grant to show the sealed values of [document], a `v1` Secret of a manifest read on its cluster (M4-8 design 6.3,
+     * step A6), for a [proof] of the prompt for exactly that Secret and this import: the purpose's uid is
+     * [SEALED_UID] and the seal's nonce, which no object on a cluster has. The values come from the seal, never from
+     * the cluster; the gateway reads nothing under such a grant ([RevealGrant.ofManifest]). The same ends as a Secret's
+     * reveal, and the lock that drops the seal.
+     */
+    internal suspend fun openSealed(document: ManifestDocument, proof: ReauthProof): RevealOpening {
+        val cluster = document.cluster ?: return RevealOpening.NotASecret
+        val ref = document.target ?: return RevealOpening.NotASecret
+        val sealed = document.sealed ?: return RevealOpening.NotASecret
+        val numbers = document.sealedValues.filter { RevealPaths.encodingAt(ref.kind, it.path) != null }.associate { it.path to it.number }
+        if (ref.kind != GroupKind.SECRET || document.apiVersion != "v1" || ref.namespace.isNullOrEmpty() || ref.name.isEmpty() || numbers.isEmpty()) {
+            return RevealOpening.NotASecret
+        }
+        if (!sealed.holds()) return RevealOpening.Interrupted
+        return opened(cluster, ref, sealedUid(sealed), proof, sealed, numbers)
+    }
+
+    private suspend fun opened(
+        cluster: ClusterId,
+        ref: ObjectRef,
+        uid: String,
+        proof: ReauthProof,
+        sealed: SealedValues?,
+        numbers: Map<ObjectPath, Int>,
+    ): RevealOpening {
         val epoch = window.lockEpoch
         // The two minutes count from the prompt: the proof's age, read before it is spent, moves the end forward.
         val age = window.proofAge(proof) ?: return RevealOpening.ProofRejected
         val endsAt = timeSource.markNow() - age + duration
         if (!window.redeems(proof, ReauthPurpose.RevealSecretValues(cluster, ref, uid))) return RevealOpening.ProofRejected
         val config = clusters.find(cluster) ?: return RevealOpening.UnknownCluster
-        val grant = with(RevealGrant) { issueGrant(cluster, ref, uid, ConfirmedServer.of(config.endpoint), epoch, endsAt) }
+        val grant = with(RevealGrant) { issueGrant(cluster, ref, uid, ConfirmedServer.of(config.endpoint), epoch, endsAt, sealed, numbers) }
         // One check, after the grant exists: a lock or a trip to the background at any point since the epoch was read
         // (the redeem, the lookup) ends it, and a grant cannot hold after it.
         if (window.lockEpoch != epoch) {
@@ -130,6 +165,12 @@ class SecretReveals private constructor(
     override fun toString(): String = "SecretReveals"
 
     companion object {
+        /** The beginning of the purpose's uid for a manifest's sealed values: no object's uid on a cluster has it. */
+        const val SEALED_UID: String = "sealed:"
+
+        /** The uid a reveal of [sealed]'s values is asked and granted for. */
+        fun sealedUid(sealed: SealedValues): String = SEALED_UID + sealed.nonce
+
         /** How long one verification shows one Secret's values. */
         val DEFAULT_DURATION: Duration = 2.minutes
 
@@ -206,7 +247,17 @@ class RevealGrant private constructor(
     private val lockEpoch: Long,
     /** On the authority's clock, which counts deep sleep in the app. */
     private val endsAt: ComparableTimeMark,
+    /** A manifest's sealed values this grant shows (M4-8 A6), or null for a Secret on the cluster. */
+    internal val sealed: SealedValues? = null,
+    /** The token of each value of [sealed] this grant shows, by where it stands in the Secret. */
+    internal val sealedNumbers: Map<ObjectPath, Int> = emptyMap(),
 ) {
+    /**
+     * Whether the grant shows a manifest's sealed values (M4-8 A6), which come from the seal, never from the cluster: the
+     * gateway reads nothing under it.
+     */
+    val ofManifest: Boolean get() = sealed != null
+
     private val ended = MutableStateFlow(false)
     private val values = MutableStateFlow<List<RevealedValue>>(emptyList())
 
@@ -222,7 +273,7 @@ class RevealGrant private constructor(
     /** Why the reveal ended, or null while it [holds]. */
     fun endReason(): RevealEnd? = when {
         ended.value -> RevealEnd.HIDDEN
-        !authority.epochHolds(lockEpoch) -> RevealEnd.LOCKED_OR_BACKGROUND
+        !authority.epochHolds(lockEpoch) || sealed?.holds() == false -> RevealEnd.LOCKED_OR_BACKGROUND
         endsAt.hasPassedNow() -> RevealEnd.TIMED_OUT
         else -> null
     }
@@ -300,6 +351,8 @@ class RevealGrant private constructor(
             server: ConfirmedServer,
             lockEpoch: Long,
             endsAt: ComparableTimeMark,
-        ): RevealGrant = RevealGrant(cluster, ref, uid, server, authority = this, lockEpoch, endsAt)
+            sealed: SealedValues? = null,
+            sealedNumbers: Map<ObjectPath, Int> = emptyMap(),
+        ): RevealGrant = RevealGrant(cluster, ref, uid, server, authority = this, lockEpoch, endsAt, sealed, sealedNumbers)
     }
 }

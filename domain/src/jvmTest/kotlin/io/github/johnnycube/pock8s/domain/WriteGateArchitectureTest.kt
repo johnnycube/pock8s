@@ -138,7 +138,7 @@ class WriteGateArchitectureTest {
         assertEquals(setOf(REVEAL_MODEL), filesMatching(Regex("""\bRevealedValue\s*\.\s*(Companion\s*\.\s*)?of\b|\bwith\s*\(\s*RevealedValue\b""")))
         // The authority makes its one factory; the use case only hands it on (review of R1, L5).
         assertEquals(setOf(REVEAL_MODEL, REVEALS), filesMatching(REVEAL_FACTORY_MADE))
-        assertEquals(setOf(REVEALS, REVEAL_USE_CASE), filesMatching(Regex("""\bvalueFactory\b""")))
+        assertEquals(setOf(REVEALS, REVEAL_USE_CASE, SEALED_REVEAL_USE_CASE), filesMatching(Regex("""\bvalueFactory\b""")))
         assertEquals(setOf(REVEAL_USE_CASE), filesMatching(SECRET_VALUES))
         assertEquals(setOf("port/SecretValuePort.kt", "port/Sessions.kt"), filesMatching(Regex("""\bSecretValuePort\b""")))
         // The use case opens sessions (`sessions.open`), which is no grant: OPENS leaves that out.
@@ -169,10 +169,27 @@ class WriteGateArchitectureTest {
         assertEquals(REVEAL_FACTORY_HOLDERS, naming)
     }
 
+    /**
+     * A manifest's sealed values (M4-8 A6): only the seal's file makes one, only the authority makes its one factory and
+     * seals, only `SealManifest` takes that factory from it, and a value is read only where the gateway is handed it
+     * (`EditFactory.unseal`) and by the sealed reveal.
+     */
+    @Test
+    fun onlyTheSealAuthoritySealsAndOnlyTheDomainReadsASealedValue() {
+        // The authority seals (`SealedValues.of`, the one call outside the model file); nothing else makes one.
+        assertEquals(setOf(SEAL_MODEL, SEALS), filesMatching(Regex("""\bSealedValues\s*\(|\bSealedValues\s*\.\s*(Companion\s*\.\s*)?of\b""")))
+        assertEquals(setOf(SEAL_MODEL, SEALS), filesMatching(Regex("""\bSealFactory\s*(\.\s*(Companion\s*\.\s*)?create\b|\()|::\s*SealFactory\b""")))
+        assertEquals(setOf(SEALS, "usecase/manifest/SealManifest.kt"), filesMatching(Regex("""\bsealFactory\b""")))
+        assertEquals(setOf("model/Edit.kt", SEALED_REVEAL_USE_CASE), filesMatching(Regex("""\.\s*value\s*\(\s*number\b""")))
+    }
+
     /** The reveal's capabilities are no data classes, whose `copy` would make one for another object, and keep their constructors. */
     @Test
     fun theRevealCapabilitiesAreNoDataClasses() {
-        val homes = mapOf("RevealGrant" to REVEALS, "SecretReveals" to REVEALS, "RevealedValue" to REVEAL_MODEL, "RevealFactory" to REVEAL_MODEL)
+        val homes = mapOf(
+            "RevealGrant" to REVEALS, "SecretReveals" to REVEALS, "RevealedValue" to REVEAL_MODEL, "RevealFactory" to REVEAL_MODEL,
+            "SealedValues" to SEAL_MODEL, "SealFactory" to SEAL_MODEL, "ManifestSeals" to SEALS,
+        )
         for ((type, file) in homes) {
             assertEquals(emptySet(), filesMatching(Regex("""\bdata\s+class\s+$type\b""")), type)
             assertTrue(Regex("""\bclass\s+$type\s+private\s+constructor\b""").containsMatchIn(sources.getValue(file)), type)
@@ -1551,6 +1568,11 @@ class WriteGateArchitectureTest {
         const val REVEALS = "guard/SecretReveals.kt"
         const val REVEAL_MODEL = "model/Reveal.kt"
         const val REVEAL_USE_CASE = "usecase/reveal/RevealSecretValue.kt"
+        const val SEALED_REVEAL_USE_CASE = "usecase/reveal/RevealSealedValue.kt"
+
+        /** A manifest's sealed values (M4-8 A6): the authority, and the seal and its factory. */
+        const val SEALS = "guard/ManifestSeals.kt"
+        const val SEAL_MODEL = "model/Seal.kt"
 
         /** The domain's factory of revealed values made: its constructor, a reference, or its internal `create`. */
         val REVEAL_FACTORY_MADE = Regex("""\bRevealFactory\s*(\.\s*(Companion\s*\.\s*)?create\b|\()|::\s*RevealFactory\b|\bwith\s*\(\s*RevealFactory\b""")

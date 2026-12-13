@@ -10,6 +10,9 @@ import io.github.johnnycube.pock8s.domain.usecase.manifest.PrepareManifest
 import io.github.johnnycube.pock8s.domain.usecase.manifest.PreviewManifest
 import io.github.johnnycube.pock8s.domain.usecase.manifest.ReadManifest
 import io.github.johnnycube.pock8s.domain.usecase.manifest.RemoveServerFields
+import io.github.johnnycube.pock8s.domain.usecase.manifest.SealManifest
+import io.github.johnnycube.pock8s.domain.usecase.reveal.RequestSealedReveal
+import io.github.johnnycube.pock8s.domain.usecase.reveal.RevealSealedValue
 import io.github.johnnycube.pock8s.domain.usecase.write.RequestWriteWindow
 import java.lang.reflect.Modifier
 import kotlin.test.Test
@@ -18,8 +21,8 @@ import kotlin.test.assertEquals
 /**
  * The apply screen's use cases are exactly the read side (A4a) and the manifest's own write path (A4b): a prepare, its
  * dry run, the forced dry run that takes nothing but a conflict, the leave, the apply through the guard and the write
- * window. No other write (no delete, no standard action, no edit) and no function type, through which one could be
- * handed in as a lambda.
+ * window, and the sealing of a Secret's values at entry with their reveal (A6). No other write (no delete, no standard
+ * action, no edit) and no function type, through which one could be handed in as a lambda.
  */
 class ApplyUseCasesArchitectureTest {
     private val useCases = listOf(
@@ -34,6 +37,9 @@ class ApplyUseCasesArchitectureTest {
         LeaveFieldsToOwners::class.java,
         ApplyManifest::class.java,
         RequestWriteWindow::class.java,
+        SealManifest::class.java,
+        RequestSealedReveal::class.java,
+        RevealSealedValue::class.java,
     )
 
     @Test

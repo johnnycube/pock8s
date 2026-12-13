@@ -1,16 +1,21 @@
 package io.github.johnnycube.pock8s.feature.detail.manifest
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import io.github.johnnycube.pock8s.feature.detail.compactLight
 import io.github.johnnycube.pock8s.feature.detail.uiTest
+import io.github.johnnycube.pock8s.ui.clipboard.LocalTextCopier
+import io.github.johnnycube.pock8s.ui.clipboard.TextCopier
 import io.github.johnnycube.pock8s.ui.testing.Themed
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 
 /**
  * The clipboard is read once, on the Paste button's tap, as the terminal reads it: never when the screen opens, comes
@@ -64,6 +69,32 @@ class ApplyClipboardTest {
         assertEquals(1, live.clipboardReads, "exactly one read, on the confirming tap")
         assertEquals(ApplyCluster.THREE, live.editor.text)
         onNodeWithText("Replace the manifest?").assertDoesNotExist()
+    }
+
+    /**
+     * A6 review, item 11: the offer to clear the clipboard goes when the clipboard changed or the app was in the
+     * background (the copier says either), since its words would no longer be true; after a paste not taken it says so.
+     */
+    @Test
+    fun theOfferToClearGoesWhenTheClipboardChanged() = uiTest(compactLight) {
+        val changes = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+        val copier = object : TextCopier {
+            override fun copy(text: String, sensitive: Boolean) = Unit
+
+            override val clipboardChanges: Flow<Unit> = changes
+        }
+        val intents = mutableListOf<ApplyIntent>()
+        setContent {
+            Themed(compactLight) {
+                CompositionLocalProvider(LocalTextCopier provides copier) { ClearClipboardOffer(true, { true }, { intents += it }) }
+            }
+        }
+        waitForIdle()
+        onNodeWithText("The clipboard still holds the text you pasted, which may hold a Secret's values.").assertExists()
+        assertTrue(intents.isEmpty())
+        changes.tryEmit(Unit)
+        waitForIdle()
+        assertEquals(listOf<ApplyIntent>(ApplyIntent.DismissClearClipboard), intents)
     }
 
     /** The one read is in the route's Paste callback; no effect, lifecycle hook or ViewModel of the package reads it. */

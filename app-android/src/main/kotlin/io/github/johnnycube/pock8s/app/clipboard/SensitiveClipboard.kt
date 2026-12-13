@@ -3,13 +3,17 @@ package io.github.johnnycube.pock8s.app.clipboard
 import io.github.johnnycube.pock8s.ui.clipboard.SECRET_COPY_LIMIT
 import io.github.johnnycube.pock8s.ui.clipboard.TextCopier
 import io.github.johnnycube.pock8s.ui.clipboard.pasteSafe
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import java.util.UUID
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.launch
 
 /** The platform clipboard as [SensitiveClipboard] needs it. Android: [AndroidClipboardPort]. */
 interface ClipboardPort {
@@ -24,6 +28,9 @@ interface ClipboardPort {
     fun marker(): ClipMarker
 
     fun clear()
+
+    /** Calls [listener] on the main thread each time the clip changes, here or in another app. */
+    fun onChanged(listener: () -> Unit) = Unit
 }
 
 sealed interface ClipMarker {
@@ -81,6 +88,19 @@ class SensitiveClipboard(
     private var orphanChecked = false
     private var timer: Job? = null
 
+    private val changes = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+
+    override val clipboardChanges: Flow<Unit> = changes.asSharedFlow()
+
+    init {
+        port.onChanged { changes.tryEmit(Unit) }
+    }
+
+    /** The app went to the background: back in front, the clipboard may hold what the user copied elsewhere. */
+    fun onBackground() {
+        changes.tryEmit(Unit)
+    }
+
     override fun copy(text: String, sensitive: Boolean) {
         put(pasteSafe(text), sensitive)
     }
@@ -91,6 +111,13 @@ class SensitiveClipboard(
      * than [SECRET_COPY_LIMIT], or refused by the platform: nothing is copied, and false.
      */
     override fun copySecret(text: String): Boolean = text.length <= SECRET_COPY_LIMIT && put(text, sensitive = true)
+
+    /** "Clear the clipboard" after a paste of a Secret's values (M4-8 A6): whatever the clipboard holds goes, on the tap. */
+    override fun clearClipboard(): Boolean {
+        port.clear()
+        forget()
+        return true
+    }
 
     private fun put(text: String, sensitive: Boolean): Boolean {
         val marker = newMarker()

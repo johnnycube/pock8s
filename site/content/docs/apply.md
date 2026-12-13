@@ -39,10 +39,80 @@ The screen starts with three buttons and no text field:
   waits for at most two files at once: if two files opened earlier never arrived, it opens no more until they do, and
   says so. Paste the text instead, or close pock8s completely: stop a running port-forward, then swipe pock8s away from
   the recent apps, and open it again. A file the app that holds it refuses to give counts as unreadable. A file picked just before Android ended pock8s in the background is not opened: pick it again.
+  While the file arrives the screen says "Reading the file", and a second Open file waits for it.
 - **Start empty** opens an empty document to type into.
 
 A text larger than 512 KiB, one that is not UTF-8, or one with control characters other than tab and line breaks is
 not opened; the screen says which, without showing the text. A byte order mark at the start is dropped.
+
+## A Secret in the manifest
+
+pock8s seals a Secret's values the moment the text comes in, by Paste, Open file or a paste into the editor, before
+the editor shows it. Each value of a Secret's `data` and `stringData`, and its `last-applied-configuration`
+annotation, is taken out of the text and a locked chip stands in its place. The values go back only into what the dry
+run and the apply send. The editor, its undo, the problems, the diff, the review, the action log and everything the
+screen keeps never hold one. Every object whose `kind` is `Secret` is sealed, in a multi-document text and in the
+items of any list, at any depth (`kind: List`, `SecretList`, a list inside a list).
+
+- **Seeing a value.** Under the object, **Sealed values** lists each key with its length. **Show** asks for your
+  fingerprint, face or screen lock; the prompt says it is the manifest's Secret ("Show values of Secret db from the
+  manifest"). It then shows that one value, inline, as on a [Secret's overview](../secret-values/): each value by its
+  own tap, Copy only on its tap, hidden again at Hide all, the lock, the background, a change of the text, when you
+  leave the screen by any way (Back, the palette, the dock, another cluster) and after two minutes. The security log
+  records that values of the Secret were shown, with its namespace and name and "(from a manifest)". Nothing is read
+  from the cluster for it.
+- **The lock.** When pock8s locks, the sealed values are dropped, and so is everything that held them put back: a
+  review on screen, the question for a write window with its dry run, and a conflict go, and the screen says the
+  values were dropped. The text stays with its chips, but the objects that held values can no longer be reviewed: paste
+  or open the manifest again. An apply already on its way runs to its answer, which never brings its review back. A
+  trip to the background keeps the values.
+- **Pasting into the editor.** An insertion of more than one character into the editor (long-press Paste, the
+  keyboard's clipboard, a word glided or dictated) and any text put in place of a selection of more than one character
+  does not go into the text as it is when the text may hold a Secret: pock8s seals it first and then puts it in with
+  chips, as one change that undo takes back, the cursor at its end. Such a paste never enters the editor's text or its
+  undo; what the keyboard does with the clipboard is the keyboard's. A paste that cannot be sealed is not taken and the
+  screen says why; so is one made while the text changed, and one the lock overtook ("the Secret's values were dropped
+  when the app locked").
+- **When a text may hold a Secret.** When it holds the word `secret` in any case, standing alone, or a backslash (an
+  escape could spell the word). The word does not stand alone when a letter, a digit, `-`, `_`, `.` or `/` stands
+  right beside it, so `secretKeyRef`, `secretName`, `imagePullSecrets` and `db-secret` do not count. Every way YAML
+  can write a Secret's kind holds the word standing alone. A Deployment that only refers to a Secret is therefore
+  pasted and read like any other text, also with a syntax error.
+- **Typing a value.** A Secret's value cannot be typed. A character typed into one stands in the editor and its undo
+  for about half a second, until the next reading of the text takes it out again, back to the last text read whole,
+  with "A Secret's value cannot be typed. Paste it or open the file.", and the undo that held it is cleared. A text
+  that cannot be read, with a syntax error somewhere, is not such a text: the value goes once the text reads again. A
+  chip copied, moved to another key or into another Secret is refused at its line. After you rename a Secret or change
+  its namespace, its chips no longer go in: the screen says "This masked value belongs to Secret db. After a change of
+  the name or namespace, paste or open the Secret again."
+- **The clipboard.** After you paste a text that held a Secret's values, or one that was not taken and may hold some,
+  the clipboard still holds it. pock8s offers **Clear the clipboard** once and never clears it without asking. The
+  offer goes when the clipboard changes or when pock8s was in the background, since it may then hold something else.
+- **A value that also stands elsewhere.** A Secret's value of at least 8 characters that also stands outside its
+  Secret (a comment, an image name, another object), as written or in its other encoding (the decoded text of a `data`
+  value, the base64 of a `stringData` value), is sealed in the Secret, and the rest stays as you wrote it. The problems
+  then say "A value of Secret db also stands here in clear text. pock8s masks it only inside the Secret." at each such
+  line, and the review says it again. pock8s cannot hide what you wrote outside the Secret.
+- **What is refused whole.** A text in which pock8s cannot seal a value for sure never reaches the editor, and the
+  screen says why, at the line, without quoting a value: a text that may hold a Secret (see above) but is not YAML (a syntax error,
+  a tab in the indentation, a duplicate key); a value behind an anchor, an alias, a tag or a merge key; a `data` or
+  `stringData` that is no mapping, or a value that is no single value; a value that holds a chip's marker (`⟪masked:`);
+  a text larger than 512 KiB once its values are sealed.
+- **Checks.** A value under `data` that is no base64 is refused at its line. A value that looks like a template's
+  placeholder (`${…}`, `{{…}}`, `<…>`) is pointed out; the dry run decides.
+- **Other kinds.** Only `kind: Secret` is sealed. A ConfigMap, a SealedSecret, an ExternalSecret or a custom resource
+  that carries secrets by convention stands in the editor as written while the text can be read, as does a Secret
+  embedded in another kind (a template of a custom resource, for example). A text that cannot be read and may hold a
+  Secret is not taken, whatever its kinds.
+- **The chip.** In the lines open for editing the chip is still drawn in full, a lock, `masked:`, 32 hexadecimal
+  digits and its number; a short chip there is still to come. In the other lines it reads "masked value, locked". It
+  cannot be edited, only deleted whole.
+
+When the Secret exists, the review's diff says which values change and which stay, without showing either. A field
+manager's conflict and a refusal by admission over a Secret name no value; a warning over a Secret that exists is
+hidden whole, since a policy could quote a stored value in it.
+
+## Editing
 
 The manifest then stands in the [YAML editor](../edit/#the-editor), with its undo, search and line numbers. Every
 change is read again after a short pause in typing, not on every key. Until that reading is in, each object says "not
@@ -215,13 +285,13 @@ asks you to open it first, and the text stays as it is. One window of ten minute
 A manifest holds at most 512 KiB of text and at most 100 objects; the items of a `kind: List` count one each. The
 largest CRDs of some operators come close to these bounds or go past them, and do not fit; apply those with `kubectl`.
 A text that nests deeper than 256 levels or expands into too many values is not
-read. A Secret's values cannot be applied from pock8s yet; the screen says so at the Secret.
+read. The same limits hold with Secrets in the text.
 
 ## What is not stored
 
 The manifest lives in memory only, as long as the screen is open. It is never written to disk, to the app's saved
-state or to a log. Rotating the screen keeps the text, the undo, the list, the selection, every object's status and a
-review on screen. When the app locks, the text stays; the check runs again after you unlock, and a review asks for a
+state or to a log; a Secret's values are held sealed beside it, in memory only, and dropped with it. Rotating the
+screen keeps the text, the undo, the list, the selection, every object's status and a review on screen. When the app locks, the text stays; the check runs again after you unlock, and a review asks for a
 new dry run.
 
 If Android ends pock8s while the screen is in the background with text in the editor, the manifest is gone: the

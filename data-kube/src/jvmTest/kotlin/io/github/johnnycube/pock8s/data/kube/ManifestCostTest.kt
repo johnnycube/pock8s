@@ -4,12 +4,15 @@ import io.github.johnnycube.pock8s.data.kube.ManifestFixtures.Rig
 import io.github.johnnycube.pock8s.domain.model.FieldManagerConflict
 import io.github.johnnycube.pock8s.domain.model.ManifestProblem.Kind
 import io.github.johnnycube.pock8s.domain.model.Outcome
+import io.github.johnnycube.pock8s.domain.model.SealedEntry
+import io.github.johnnycube.pock8s.domain.testing.TestWriteAuthority
 import io.github.johnnycube.pock8s.domain.testing.WallBudget
-import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonObject
 
 /**
  * A manifest at the caps (M4-8 design 3.1, 11.2): about 512 KiB in 100 documents is read and checked, and has its
@@ -43,6 +46,31 @@ class ManifestCostTest {
         val cutSmall = WallBudget.bestOf(runs = 3) { rig.withoutServerFields(small) }
         val cutBig = WallBudget.bestOf(runs = 3) { assertEquals(emptyList(), rig.withoutServerFields(big).unplaced) }
         WallBudget.assertScalesLikeReference("remove the server's fields of 100 documents", cutSmall, cutBig, maxRatio = 30.0)
+    }
+
+    /**
+     * A6 review, item 13: sealing a Secret of many values and putting them back into its body grow with the number of
+     * values, not with its square (one rebuild of the tree, not one per value): 8,000 values against 800.
+     */
+    @Test
+    fun sealingAndPuttingBackManyValuesGrowsWithTheirNumber() {
+        val authority = TestWriteAuthority()
+        fun text(values: Int) = "apiVersion: v1\nkind: Secret\nmetadata:\n  name: db\nstringData:\n" +
+            (0 until values).joinToString("") { "  k$it: FAKE-$it\n" }
+        fun sealAndRestore(text: String) {
+            val sealed = SecretSealing.seal(text, NONCE) as SecretSealing.Result.Sealed
+            val values = authority.seals.sealed(NONCE, sealed.values)
+            val root = (ManifestTexts.decode(sealed.text) as ManifestTexts.Decoded.Stream).documents.single().element as JsonObject
+            val entries = sealed.values.mapIndexed { n, value -> SealedEntry(n, value.path) }
+            checkNotNull(SecretSealing.restored(root, entries, values, authority.edits))
+            values.drop()
+        }
+        val small = text(800)
+        val big = text(8_000)
+        repeat(2) { sealAndRestore(small) }
+        val reference = WallBudget.bestOf(runs = 3) { sealAndRestore(small) }
+        val measured = WallBudget.bestOf(runs = 3) { sealAndRestore(big) }
+        WallBudget.assertScalesLikeReference("seal and put back 8,000 values", reference, measured, maxRatio = 30.0)
     }
 
     /** A text built so that no cut can be kept still reads the text a bounded number of times. */
@@ -87,5 +115,9 @@ class ManifestCostTest {
         val removedOne = WallBudget.bestOf(runs = 3) { rig.withoutServerFields(one) }
         val removedMany = WallBudget.bestOf(runs = 3) { rig.withoutServerFields(many) }
         WallBudget.assertScalesLikeReference("remove the server's fields of 48,000 aliases", removedOne, removedMany, maxRatio = 10.0)
+    }
+
+    private companion object {
+        const val NONCE = "0123456789abcdef0123456789abcdef"
     }
 }

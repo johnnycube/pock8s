@@ -4,6 +4,7 @@ import android.content.Context
 import io.github.johnnycube.pock8s.R
 import io.github.johnnycube.pock8s.data.vault.AuthPrompt
 import io.github.johnnycube.pock8s.domain.guard.ReauthPurpose
+import io.github.johnnycube.pock8s.domain.guard.SecretReveals
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.port.ClusterRepository
 import kotlinx.coroutines.CancellationException
@@ -11,7 +12,8 @@ import kotlinx.coroutines.CancellationException
 /**
  * The text of the system's re-authentication prompt for each purpose. The prompt names what the user confirms: a reveal
  * of a Secret's values names the Secret, its namespace and the cluster (its name with its code when both fit, else the
- * code; M4-12, M4-8 design 6.3), so a prompt asked for one Secret cannot pass for another.
+ * code; M4-12, M4-8 design 6.3), so a prompt asked for one Secret cannot pass for another; a manifest's Secret on the
+ * apply screen says it is the manifest's (A6), so it cannot pass for the cluster's Secret of that name.
  *
  * The system draws the prompt, not the app's `UntrustedText`, so text from the cluster and the user's own names go
  * through [plain]: no control, format (bidi, zero-width), separator, private-use, unassigned or combining character (a
@@ -27,7 +29,11 @@ internal class ReauthPrompts(private val context: Context, private val clusters:
         is ReauthPurpose.ChangeSecuritySettings -> AuthPrompt(context.getString(R.string.prompt_security_settings_title))
         is ReauthPurpose.LengthenLockTimeout -> AuthPrompt(context.getString(R.string.prompt_lock_timeout_title))
         is ReauthPurpose.RevealSecretValues -> AuthPrompt(
-            title = context.getString(R.string.prompt_reveal_title, plain(purpose.ref.name)),
+            // A manifest's sealed Secret (A6): the values are the text the user entered, not the cluster's object.
+            title = context.getString(
+                if (purpose.uid.startsWith(SecretReveals.SEALED_UID)) R.string.prompt_reveal_manifest_title else R.string.prompt_reveal_title,
+                plain(purpose.ref.name),
+            ),
             subtitle = context.getString(R.string.prompt_reveal_subtitle, plain(purpose.ref.namespace.orEmpty()), clusterNamed(purpose.cluster)),
         )
     }

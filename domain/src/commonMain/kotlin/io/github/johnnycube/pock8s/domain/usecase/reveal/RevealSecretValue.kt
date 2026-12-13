@@ -8,11 +8,8 @@ import io.github.johnnycube.pock8s.domain.model.ObjectPath
 import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.model.RevealPaths
 import io.github.johnnycube.pock8s.domain.model.SecretValueRead
-import io.github.johnnycube.pock8s.domain.model.SecurityEvent
-import io.github.johnnycube.pock8s.domain.model.SecurityEventKind
 import io.github.johnnycube.pock8s.domain.port.ClusterSessions
 import io.github.johnnycube.pock8s.domain.port.SecurityLog
-import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Clock
 
 /**
@@ -36,7 +33,8 @@ class RevealSecretValue private constructor(
     private val reveals: SecretReveals,
 ) {
     suspend operator fun invoke(grant: RevealGrant, path: ObjectPath): SecretValueRead {
-        if (!grant.grantedBy(reveals)) return SecretValueRead.Refused
+        // A manifest's sealed values come from the seal, never from the cluster (RevealSealedValue).
+        if (!grant.grantedBy(reveals) || grant.ofManifest) return SecretValueRead.Refused
         if (!grant.holds()) return SecretValueRead.Ended
         if (RevealPaths.encodingAt(grant.ref.kind, path) == null) return SecretValueRead.NotCovered
         val session = when (val opened = sessions.open(grant.cluster)) {
@@ -57,7 +55,7 @@ class RevealSecretValue private constructor(
             value.wipe()
             return SecretValueRead.Ended
         }
-        if (!record(grant)) {
+        if (!recordReveal(grant, log, clock)) {
             value.wipe()
             return SecretValueRead.NotRecorded
         }
@@ -67,23 +65,6 @@ class RevealSecretValue private constructor(
             return SecretValueRead.Ended
         }
         return shown
-    }
-
-    /** The reveal's one line, once per grant; false when the log refused it. */
-    private suspend fun record(grant: RevealGrant): Boolean {
-        grant.recording.lock()
-        try {
-            if (grant.recorded) return true
-            log.record(SecurityEvent(clock.now(), SecurityEventKind.SECRET_VALUES_SHOWN, grant.cluster, "${grant.ref.namespace}/${grant.ref.name}"))
-            grant.recorded = true
-            return true
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Exception) {
-            return false
-        } finally {
-            grant.recording.unlock()
-        }
     }
 
     companion object {

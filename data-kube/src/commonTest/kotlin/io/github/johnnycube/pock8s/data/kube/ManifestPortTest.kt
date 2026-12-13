@@ -313,7 +313,7 @@ class ManifestPortTest {
     fun aDiscoveryThatFailedFailsTheReading() = runTest {
         val rig = Rig()
         rig.discovery.state.value = DiscoveryState.Failed(KubeFailure.Unreachable())
-        assertEquals(KubeFailure.Unreachable(), rig.port.read(CONFIG_MAP, "team-a", rig.factory).failureOrNull())
+        assertEquals(KubeFailure.Unreachable(), rig.port.read(CONFIG_MAP, "team-a", null, rig.factory).failureOrNull())
     }
 
     // Namespaces
@@ -467,9 +467,12 @@ class ManifestPortTest {
         assertEquals(listOf(Kind.MASKED_TOKEN), key.problems.map { it.kind })
     }
 
-    /** Until step A6 seals them at entry: a Secret's values are refused, its keys shown, nothing of a value kept. */
+    /**
+     * A Secret's values written in the text, not sealed at entry (A6): refused, its keys shown, nothing of a value
+     * kept. `SecretSealingTest` has the sealed ones.
+     */
     @Test
-    fun aSecretsValuesAreRefusedUntilTheyAreSealed() = runTest {
+    fun aSecretsTypedValuesAreRefused() = runTest {
         val rig = Rig()
         val text = "apiVersion: v1\nkind: Secret\nmetadata:\n  name: db\ndata:\n  password: $SECRET_VALUE\nstringData:\n  token: plain\ntype: Opaque\n"
         val document = rig.document(text)

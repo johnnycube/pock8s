@@ -315,6 +315,50 @@ internal class TextLines(val text: String) {
 
     val count: Int get() = starts.size
 
+    /** Where line [line] starts in [text]. */
+    fun start(line: Int): Int = starts[line - 1]
+
+    /** Where line [line] ends in [text], before its end of line. */
+    fun end(line: Int): Int = ends[line - 1]
+
+    /**
+     * Where [column] of [line] stands in [text], the column counted in code points as the YAML reader counts it (a pair of
+     * surrogates one), or null when the line is shorter.
+     */
+    fun offset(line: Int, column: Int): Int? {
+        if (line < 1 || line > count || column < 1) return null
+        var i = starts[line - 1]
+        var left = column - 1
+        while (left > 0) {
+            if (i >= ends[line - 1]) return null
+            i += if (text[i].isHighSurrogate() && i + 1 < ends[line - 1] && text[i + 1].isLowSurrogate()) 2 else 1
+            left--
+        }
+        return i.takeIf { it <= ends[line - 1] }
+    }
+
+    /** The line [offset] of [text] stands on, from 1: the last line that starts at or before it. */
+    fun lineOf(offset: Int): Int {
+        var low = 0
+        var high = starts.size - 1
+        while (low < high) {
+            val mid = (low + high + 1) / 2
+            if (starts[mid] <= offset) low = mid else high = mid - 1
+        }
+        return low + 1
+    }
+
+    /** The column of [offset] on its line, from 1, counted in code points as [offset] (the reverse) counts it. */
+    fun columnOf(offset: Int): Int {
+        var i = starts[lineOf(offset) - 1]
+        var column = 1
+        while (i < offset) {
+            i += if (text[i].isHighSurrogate() && i + 1 < offset && text[i + 1].isLowSurrogate()) 2 else 1
+            column++
+        }
+        return column
+    }
+
     /** Line [line] without its end of line. */
     fun content(line: Int): String = text.substring(starts[line - 1], ends[line - 1])
 

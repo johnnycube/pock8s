@@ -1,6 +1,7 @@
 package io.github.johnnycube.pock8s.domain.usecase.manifest
 
 import dev.zacsweers.metro.Inject
+import io.github.johnnycube.pock8s.domain.guard.ManifestSeals
 import io.github.johnnycube.pock8s.domain.guard.SecondWriteAuthority
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.EditFactory
@@ -27,13 +28,21 @@ import io.github.johnnycube.pock8s.domain.port.ClusterSessions
  * - `apiVersion`, kind, name and namespace of the tree are the document's, the default namespace where it named none;
  * - an existing object: `metadata.resourceVersion` is the one of the live object the gateway read, so a change since
  *   is a stale conflict; a new one: there is none, and the channel creates or sends nothing (design 7.3);
- * - no uid, no `metadata.managedFields`, no `status`, no masked value's token, and a body the API server stores.
+ * - no uid, no `metadata.managedFields`, no `status`, no masked value's token, and a body the API server stores;
+ * - a document whose tokens stand for sealed values the lock dropped goes nowhere (A6): the gateway puts the values back
+ *   into the body only while the seal holds, so a token left in a body is refused above.
  */
 @Inject
-class PrepareManifest private constructor(private val sessions: ClusterSessions) {
+class PrepareManifest private constructor(private val sessions: ClusterSessions, private val seals: ManifestSeals) {
     private val factory = EditFactory.create()
 
     suspend operator fun invoke(cluster: ClusterId, document: ManifestDocument): ManifestPreparation {
+        // The values its tokens stand for were dropped at a lock: never typed back, never sent as tokens (A6).
+        if (!document.sealedHolds) return ManifestPreparation.Invalid(listOf(ManifestProblem(Kind.SEALED_VALUES_DROPPED)))
+        // Only the graph's authority's seal puts values into a body (A6 review, item 14).
+        if (document.sealedValues.isNotEmpty() && document.sealed?.sealedBy(seals) != true) {
+            return ManifestPreparation.Failed(KubeFailure.Unexpected(ReadManifest.OTHER_SEAL))
+        }
         if (!document.ready) {
             return ManifestPreparation.Invalid(document.problems.filter { it.kind.blocking }.ifEmpty { listOf(ManifestProblem(Kind.IDENTITY_MISSING)) })
         }
@@ -95,6 +104,6 @@ class PrepareManifest private constructor(private val sessions: ClusterSessions)
          * case on sessions of its own and capture the domain's [EditFactory]; the app's graph builds the one instance.
          */
         @SecondWriteAuthority
-        fun forTests(sessions: ClusterSessions): PrepareManifest = PrepareManifest(sessions)
+        fun forTests(sessions: ClusterSessions, seals: ManifestSeals): PrepareManifest = PrepareManifest(sessions, seals)
     }
 }

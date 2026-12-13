@@ -172,6 +172,17 @@ class SectionYamlEditor(
 
     override var diagnostics: List<YamlDiagnostic> by mutableStateOf(emptyList())
 
+    override var insertions: InsertionGuard? = null
+
+    /** An insertion [insertions] held: the text before and the text it would have made, handed over after the edit. */
+    private var held by mutableStateOf<Pair<String, String>?>(null)
+
+    /**
+     * Where the cursor stood after the last held insertion: the text before it, the text it would have made and the
+     * cursor in that text. [change] puts the cursor back there when the screen's text keeps what stood after it.
+     */
+    private var heldCursor: Triple<String, String, Int>? = null
+
     /** Lines (0-based) where [removeLines] took lines out, marked until the next change; [markedText] is the text they mark. */
     internal var removedMarks: Set<Int> by mutableStateOf(emptySet())
         private set
@@ -230,6 +241,27 @@ class SectionYamlEditor(
         }
         markedText = text
         changed()
+    }
+
+    /**
+     * The screen's text for a held insertion ([insertions]), as one change: the cursor at the end of the insertion in
+     * [text] and the block around it open, with the focus when the field had it, as if the field had taken it.
+     */
+    override fun change(text: String) {
+        val before = this.text
+        val hint = heldCursor?.takeIf { it.first == before }
+        heldCursor = null
+        val focused = fieldFocused
+        removeLines(text, emptyList())
+        if (text == before) return
+        val cursor = cursorAfter(before, text, hint?.second, hint?.third)
+        val line = text.subSequence(0, cursor).count { it == '\n' }
+        if (section?.let { line in it.first..it.last } != true) {
+            val range = blockAround(line) ?: return
+            openSection(range.first, range.last)
+        }
+        section?.let { open -> open.field.edit { selection = TextRange((cursor - open.head.length).coerceIn(0, open.field.text.length)) } }
+        if (focused) focusing = true
     }
 
     override fun undo() {
@@ -454,6 +486,15 @@ class SectionYamlEditor(
             // Every change of the text counts, typed, pasted or undone with a key: the screen drops its preview.
             snapshotFlow { text }.collect { changed() }
         }
+        LaunchedEffect(Unit) {
+            // Outside the field's edit: the screen may change the text when it took the insertion.
+            snapshotFlow { held }.collect { insertion ->
+                if (insertion != null) {
+                    held = null
+                    insertions?.take(insertion.first, insertion.second)
+                }
+            }
+        }
 
         Column(modifier.fillMaxSize().onPreviewKeyEvent(::onKey)) {
             Toolbar(matches)
@@ -642,7 +683,23 @@ class SectionYamlEditor(
         }
         val guard = remember(open) {
             InputTransformation {
-                if (length > limits.maxSectionChars || !MaskedTokens.allows(originalText, asCharSequence())) revertAllChanges()
+                if (length > limits.maxSectionChars || !MaskedTokens.allows(originalText, asCharSequence())) {
+                    revertAllChanges()
+                } else {
+                    // A paste that may bring a Secret's values never becomes the field's text, its undo or what the
+                    // keyboard reads: the field keeps the text as it was, and the screen seals the insertion (A6).
+                    val asked = insertions
+                    val after = asCharSequence()
+                    if (asked != null && (inserted(originalText, after) > 1 || replacesSelection(originalText, originalSelection, after))) {
+                        val whole = open.head + after + open.tail
+                        if (asked.holds(whole)) {
+                            val before = open.head + originalText + open.tail
+                            heldCursor = Triple(before, whole, open.head.length + selection.end)
+                            held = before to whole
+                            revertAllChanges()
+                        }
+                    }
+                }
             }
         }
         val description = stringResource(Res.string.editor_field, open.first + 1, open.first + count)
@@ -856,3 +913,44 @@ internal class SectionHighlight(
     }
 }
 
+/**
+ * Whether [after] puts at least one character in place of [selection] of [before], a selection of more than one
+ * character: a word typed, glided or dictated over a selection is an insertion, however little it differs (A6 re-review).
+ */
+internal fun replacesSelection(before: CharSequence, selection: TextRange, after: CharSequence): Boolean {
+    if (selection.length <= 1) return false
+    val start = selection.min
+    val end = selection.max
+    val kept = before.length - (end - start)
+    return after.length > kept && (0 until start).all { after[it] == before[it] } &&
+        (0 until before.length - end).all { after[after.length - 1 - it] == before[before.length - 1 - it] }
+}
+
+/**
+ * Where the cursor stands in [after], the text the screen made of a held insertion: where it stood in [wanted], the
+ * text the insertion would have made ([cursor] in it), counted from the end, when [after] ends with what stood after
+ * it there; else at the end of where [after] differs from [before].
+ */
+internal fun cursorAfter(before: CharSequence, after: CharSequence, wanted: CharSequence?, cursor: Int?): Int {
+    if (wanted != null && cursor != null && cursor in 0..wanted.length) {
+        val rest = wanted.length - cursor
+        val kept = rest <= after.length && (0 until rest).all { after[after.length - rest + it] == wanted[cursor + it] }
+        if (kept) return after.length - rest
+    }
+    val shorter = minOf(before.length, after.length)
+    var prefix = 0
+    while (prefix < shorter && before[prefix] == after[prefix]) prefix++
+    var suffix = 0
+    while (suffix < shorter - prefix && before[before.length - 1 - suffix] == after[after.length - 1 - suffix]) suffix++
+    return after.length - suffix
+}
+
+/** How many characters [after] has where it differs from [before]: the common start and end of both left out. */
+internal fun inserted(before: CharSequence, after: CharSequence): Int {
+    val shorter = minOf(before.length, after.length)
+    var prefix = 0
+    while (prefix < shorter && before[prefix] == after[prefix]) prefix++
+    var suffix = 0
+    while (suffix < shorter - prefix && before[before.length - 1 - suffix] == after[after.length - 1 - suffix]) suffix++
+    return after.length - prefix - suffix
+}

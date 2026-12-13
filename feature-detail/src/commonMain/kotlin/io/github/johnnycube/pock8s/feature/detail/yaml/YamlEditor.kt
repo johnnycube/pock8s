@@ -55,6 +55,22 @@ interface YamlEditor {
      */
     fun removeLines(text: String, removed: List<IntRange>)
 
+    /**
+     * Replaces the whole text with [text] as one change the user made: undo brings the text before back in one step and
+     * the change callback runs. For a paste the screen took from the field and sealed first ([insertions], A6): an editor
+     * with a field keeps the block open and puts the cursor at the end of the insertion, as the field would have.
+     */
+    fun change(text: String) = removeLines(text, emptyList())
+
+    /**
+     * Asked about every insertion of more than one character into the field (a paste, a keyboard's clip, a dropped
+     * text, a glided or dictated word) and every text put in place of a selection of more than one character, before it
+     * becomes the text; null asks nothing. An editor that has no field of its own ignores it.
+     */
+    var insertions: InsertionGuard?
+        get() = null
+        set(@Suppress("UNUSED_PARAMETER") value) = Unit
+
     /** Where the last check found problems, in [text]'s lines and columns; cleared by [replaceText]. */
     var diagnostics: List<YamlDiagnostic>
 
@@ -85,6 +101,19 @@ interface YamlEditor {
 
     @Composable
     fun Content(modifier: Modifier)
+}
+
+/**
+ * What the apply screen asks of an insertion into the editor's field (M4-8 A6 review, item 5): a paste may bring a
+ * Secret's values, which must never become the field's text, its undo or what the keyboard reads. [holds] decides at
+ * once, inside the field's own edit: when it is true the field does not take the insertion and keeps the text as it
+ * was. [take] then gets the text before and the text the insertion would have made, after the field's edit ended; the
+ * screen seals it and puts the sealed text in as one change ([YamlEditor.change]).
+ */
+interface InsertionGuard {
+    fun holds(after: CharSequence): Boolean
+
+    fun take(before: String, after: String)
 }
 
 /** Makes the [YamlEditor] of one edit; [onChange] runs on every change the user makes. */

@@ -7,6 +7,7 @@ import io.github.johnnycube.pock8s.domain.edit.Noise
 import io.github.johnnycube.pock8s.domain.guard.ActionGuard
 import io.github.johnnycube.pock8s.domain.guard.Confirmation
 import io.github.johnnycube.pock8s.domain.guard.Redemption
+import io.github.johnnycube.pock8s.domain.guard.SecretReveals
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.ConflictReason
 import io.github.johnnycube.pock8s.domain.model.GroupKind
@@ -14,9 +15,15 @@ import io.github.johnnycube.pock8s.domain.model.InvalidCause
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.ManifestDocument
 import io.github.johnnycube.pock8s.domain.model.ManifestPreparation
+import io.github.johnnycube.pock8s.domain.model.ManifestProblem
 import io.github.johnnycube.pock8s.domain.model.ManifestReading
+import io.github.johnnycube.pock8s.domain.model.ManifestSealing
+import io.github.johnnycube.pock8s.domain.model.ObjectPath
 import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.model.PreparedManifest
+import io.github.johnnycube.pock8s.domain.model.RevealPaths
+import io.github.johnnycube.pock8s.domain.model.SealedValues
+import io.github.johnnycube.pock8s.domain.model.SecretTexts
 import io.github.johnnycube.pock8s.domain.model.VaultState
 import io.github.johnnycube.pock8s.domain.model.WriteResult
 import io.github.johnnycube.pock8s.domain.usecase.browse.ObserveNamespaces
@@ -31,6 +38,9 @@ import io.github.johnnycube.pock8s.domain.usecase.manifest.PrepareManifest
 import io.github.johnnycube.pock8s.domain.usecase.manifest.PreviewManifest
 import io.github.johnnycube.pock8s.domain.usecase.manifest.ReadManifest
 import io.github.johnnycube.pock8s.domain.usecase.manifest.RemoveServerFields
+import io.github.johnnycube.pock8s.domain.usecase.manifest.SealManifest
+import io.github.johnnycube.pock8s.domain.usecase.reveal.RequestSealedReveal
+import io.github.johnnycube.pock8s.domain.usecase.reveal.RevealSealedValue
 import io.github.johnnycube.pock8s.domain.usecase.write.RequestWriteWindow
 import io.github.johnnycube.pock8s.domain.usecase.write.WindowRequest
 import io.github.johnnycube.pock8s.domain.usecase.write.WriteProgress
@@ -43,6 +53,9 @@ import io.github.johnnycube.pock8s.feature.detail.edit.MaskedLabel
 import io.github.johnnycube.pock8s.feature.detail.edit.TreeText
 import io.github.johnnycube.pock8s.feature.detail.edit.YamlLocator
 import io.github.johnnycube.pock8s.feature.detail.edit.notSentMessage
+import io.github.johnnycube.pock8s.feature.detail.reveal.RevealModel
+import io.github.johnnycube.pock8s.feature.detail.reveal.SecretRevealSession
+import io.github.johnnycube.pock8s.feature.detail.yaml.InsertionGuard
 import io.github.johnnycube.pock8s.feature.detail.yaml.YamlDiagnostic
 import io.github.johnnycube.pock8s.feature.detail.yaml.YamlEditor
 import io.github.johnnycube.pock8s.feature.detail.yaml.YamlEditorFactory
@@ -55,6 +68,8 @@ import io.github.johnnycube.pock8s.ui.input.IntakeText
 import io.github.johnnycube.pock8s.ui.input.TextCheck
 import io.github.johnnycube.pock8s.ui.input.TextFilePicker
 import io.github.johnnycube.pock8s.ui.input.TextIntake
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -62,6 +77,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -69,8 +85,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlin.time.Duration
-import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * The use cases of the apply screen, provided by the app graph like the edit screen's. Every write goes through
@@ -89,6 +103,11 @@ class ApplyUseCases(
     val leaveFieldsToOwners: LeaveFieldsToOwners,
     val applyManifest: ApplyManifest,
     val requestWriteWindow: RequestWriteWindow,
+    /** Seals a pasted or opened text's Secret values before the editor shows it (A6). */
+    val sealManifest: SealManifest,
+    /** The reveal of a sealed value (A6): a fresh verification for this manifest's Secret, then each value by its tap. */
+    val requestSealedReveal: RequestSealedReveal,
+    val revealSealedValue: RevealSealedValue,
 ) {
     fun viewModel(
         args: ApplyArgs,
@@ -98,7 +117,8 @@ class ApplyUseCases(
         debounce: Duration = ApplyViewModel.DEBOUNCE,
         scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
         computation: CoroutineDispatcher = Dispatchers.Default,
-    ): ApplyViewModel = ApplyViewModel(args, this, navigator, savedState, editors, debounce, scope, computation)
+        revealTicks: Flow<Unit> = SecretRevealSession.everySecond(),
+    ): ApplyViewModel = ApplyViewModel(args, this, navigator, savedState, editors, debounce, scope, computation, revealTicks)
 }
 
 sealed interface ApplyIntent {
@@ -173,6 +193,17 @@ sealed interface ApplyIntent {
 
     /** After process death: Settings, whose action log says which objects were applied before. */
     data object OpenSettings : ApplyIntent
+
+    /** Show one sealed value of the selected Secret (A6): a verification first when no reveal is open. */
+    data class ShowSealed(val path: ObjectPath) : ApplyIntent
+
+    /** Hide all: the reveal ends and every shown value goes. */
+    data object HideSealed : ApplyIntent
+
+    data class ToggleSealedBase64(val path: ObjectPath) : ApplyIntent
+
+    /** The offer to clear the clipboard was taken or declined: it is not made again for this paste. */
+    data object DismissClearClipboard : ApplyIntent
 }
 
 /**
@@ -206,6 +237,7 @@ class ApplyViewModel(
     private val debounce: Duration,
     scope: CoroutineScope,
     private val computation: CoroutineDispatcher = Dispatchers.Default,
+    private val revealTicks: Flow<Unit> = SecretRevealSession.everySecond(),
 ) : ViewModel(scope) {
     private val cluster: ClusterId get() = args.cluster
 
@@ -227,6 +259,46 @@ class ApplyViewModel(
     private var namespaceJob: Job? = null
     private var removing: Job? = null
     private val vault = useCases.observeVaultState()
+
+    /**
+     * The values of the text's Secrets, sealed when it entered (A6): the read and the prepare take them, nothing here reads
+     * one. Dropped when the text is replaced, discarded or the screen goes, and by the domain at the lock.
+     */
+    private var sealed: SealedValues? = null
+
+    /** The sealing of a text on its way in; a newer text cancels it. */
+    private var intakeJob: Job? = null
+
+    /** The sealing of a paste into the editor's field (A6 review, item 5); a newer one cancels it, and so does the lock. */
+    private var pasting: Job? = null
+
+    /** The picker and the read of a file, one at a time. */
+    private var picking: Job? = null
+
+    /**
+     * The editor's text as last read without a Secret's value in clear: a value typed in goes back to it. Memory only,
+     * like the text; sealed, so it holds tokens, never a value. Moved only by a reading of the whole text: a text that
+     * cannot be read may hide a typed value (A6 re-review, item 2).
+     */
+    private var lastClear: String? = null
+
+    /**
+     * What the editor's field asks before it takes an insertion of more than one character: one that may bring a
+     * Secret's values never enters it and goes through sealing first ([pasteIn]).
+     */
+    private val insertions = object : InsertionGuard {
+        override fun holds(after: CharSequence): Boolean = SecretTexts.mayHold(after)
+
+        override fun take(before: String, after: String) = pasteIn(before, after)
+    }
+
+    /** The reveal of the selected Secret's sealed values, and the document it is for. */
+    private var revealSession: SecretRevealSession? = null
+    private var revealFor: ManifestDocument? = null
+    private var revealWatch: Job? = null
+
+    /** The route on top when a value was shown: another one on top (the palette, the dock, a cluster switch) ends it. */
+    private var revealedAt: Route? = null
 
     /** The reading on screen, in memory only like the text it was made of; its documents are what a review prepares. */
     private var reading: ManifestReading? = null
@@ -250,12 +322,53 @@ class ApplyViewModel(
                 mutable.update { it.copy(target = ApplyTarget(profile.code, profile.name, profile.environment)) }
             }
         }
+        // Apply left by any route, not only Settings: another route on top ends a shown value (A6 review, item 10); a
+        // rotation keeps the stack and the value.
+        viewModelScope.launch {
+            navigator.stack.collect { stack ->
+                val at = revealedAt ?: return@collect
+                if (stack.top != at) endReveal()
+            }
+        }
         viewModelScope.launch {
             var locked = vault.value == VaultState.Locked
             vault.collect { now ->
                 when {
                     now == VaultState.Locked -> {
                         locked = true
+                        // A paste on its way to its seal: its values went with the lock, and it is not taken (A6 re-review).
+                        if (pasting?.isActive == true) {
+                            pasting?.cancel()
+                            pasting = null
+                            mutable.update { it.copy(notice = VALUES_DROPPED) }
+                        }
+                        // The domain dropped the sealed values at the lock; they are never typed back (A6). What holds a
+                        // prepared body, with the values put back, goes with them: the review, the window's question and
+                        // its dry run, the conflict, and the work in flight on them (A6 review, item 1). An apply already
+                        // sent runs to its answer, which never brings its review back (see [backTo]).
+                        if (sealed != null) {
+                            endReveal()
+                            sealed?.drop()
+                            afterWindow = null
+                            val step = state.value.step
+                            val holding = step is ApplyStep.Review || step is ApplyStep.NeedsWindow || step is ApplyStep.Conflict ||
+                                step is ApplyStep.Checking
+                            if (holding) {
+                                work?.cancel()
+                                work = null
+                            }
+                            mutable.update { state ->
+                                state.copy(
+                                    sealDropped = true,
+                                    offerClearClipboard = false,
+                                    clipboardRefused = false,
+                                    objects = state.objects.map { it.copy(sealedValues = emptyList()) },
+                                    step = if (holding) ApplyStep.Objects else state.step,
+                                    outcome = if (holding) step.index?.let(::droppedOutcome) else state.outcome,
+                                    message = if (holding) null else state.message,
+                                )
+                            }
+                        }
                         // The sessions close with the lock: a running check or dry run ends as not finished; an apply
                         // already sent runs to its answer, which the gate gives.
                         val step = state.value.step
@@ -333,8 +446,62 @@ class ApplyViewModel(
             ApplyIntent.LeaveToOwners -> leaveToOwners()
             ApplyIntent.Force -> force()
             ApplyIntent.DismissUnknown -> dismissUnknown()
-            ApplyIntent.OpenSettings -> navigator.navigate(Route.Settings)
+            ApplyIntent.OpenSettings -> {
+                endReveal()
+                navigator.navigate(Route.Settings)
+            }
+            is ApplyIntent.ShowSealed -> showSealed(intent.path)
+            ApplyIntent.HideSealed -> revealSession?.end()
+            is ApplyIntent.ToggleSealedBase64 -> revealSession?.toggleBase64(intent.path)
+            ApplyIntent.DismissClearClipboard -> mutable.update { it.copy(offerClearClipboard = false, clipboardRefused = false) }
         }
+    }
+
+    override fun onCleared() {
+        endReveal()
+        sealed?.drop()
+        sealed = null
+        super.onCleared()
+    }
+
+    // The sealed values (A6) --------------------------------------------------------------------------------------
+
+    private fun showSealed(path: ObjectPath) {
+        val index = state.value.selected ?: return
+        val document = document(index) ?: return
+        val seal = document.sealed ?: return
+        if (document.sealedValues.none { it.path == path }) return
+        val session = revealSession.takeIf { revealFor === document } ?: run {
+            endReveal()
+            val request = useCases.requestSealedReveal
+            val reveal = useCases.revealSealedValue
+            val target = document.target ?: return
+            SecretRevealSession(
+                cluster,
+                target,
+                request = { _, _, _ -> request(document) },
+                reveal = { grant, at -> reveal(grant, at) },
+                scope = viewModelScope,
+                ticks = revealTicks,
+            ).also { created ->
+                revealSession = created
+                revealFor = document
+                revealWatch = viewModelScope.launch { created.state.collect { model -> mutable.update { it.copy(reveal = model) } } }
+            }
+        }
+        if (revealedAt == null) revealedAt = navigator.stack.value.top
+        session.show(path, SecretReveals.sealedUid(seal))
+    }
+
+    /** Ends the reveal of sealed values, if one is open or asked for: every shown value goes. */
+    private fun endReveal() {
+        revealSession?.end()
+        revealWatch?.cancel()
+        revealSession = null
+        revealFor = null
+        revealWatch = null
+        revealedAt = null
+        if (state.value.reveal != RevealModel()) mutable.update { it.copy(reveal = RevealModel()) }
     }
 
     private fun paste(text: String?) {
@@ -343,14 +510,31 @@ class ApplyViewModel(
             return
         }
         when (val check = TextIntake.check(text)) {
-            is TextCheck.Accepted -> intake(check.text)
-            is TextCheck.Refused -> mutable.update { it.copy(notice = ApplyNotice.Refused(check.reason)) }
+            is TextCheck.Accepted -> intake(check.text, pasted = true)
+            // Refused before it was read: the clipboard still holds it, with a Secret's values if it may hold any.
+            is TextCheck.Refused -> mutable.update {
+                if (SecretTexts.mayHold(text)) {
+                    it.copy(notice = ApplyNotice.Refused(check.reason), offerClearClipboard = true, clipboardRefused = true)
+                } else {
+                    it.copy(notice = ApplyNotice.Refused(check.reason))
+                }
+            }
         }
     }
 
     private fun openFile(picker: TextFilePicker) {
-        viewModelScope.launch {
-            when (val pick = picker.pick()) {
+        if (picking?.isActive == true) return
+        picking = viewModelScope.launch {
+            val pick = try {
+                // "Reading" while the provider delivers the file: a slow one shows.
+                picker.pick(reading = { mutable.update { it.copy(readingFile = true) } })
+            } finally {
+                mutable.update { it.copy(readingFile = false) }
+            }
+            // A second gate after the picker's (U1 review): what it hands back reaches the screen only while the app is
+            // unlocked, as on Add cluster. The notice that a lock cut the read off holds nothing of the file and passes.
+            if (vault.value != VaultState.Unlocked && pick != FilePick.Failed(FilePickFailure.INTERRUPTED)) return@launch
+            when (pick) {
                 is FilePick.Picked -> intake(pick.text)
                 FilePick.Cancelled -> Unit
                 is FilePick.Refused -> mutable.update { it.copy(notice = ApplyNotice.Refused(pick.reason)) }
@@ -371,16 +555,57 @@ class ApplyViewModel(
 
     /**
      * The one way a text enters the screen, from the clipboard, a file or as an empty document: checked by [TextIntake]
-     * already. Step A6 seals a Secret's values here, before the text reaches the editor.
+     * already. A Secret's values are sealed here, before the text reaches the editor (A6): the editor gets the text with a
+     * token in each value's place, or nothing when the text cannot be sealed. Sealing waits for the unlock; a newer text
+     * cancels it. [pasted]: from the clipboard, which then still holds the values, so "Clear the clipboard" is offered.
      */
-    private fun intake(text: IntakeText) {
+    private fun intake(text: IntakeText, pasted: Boolean = false) {
+        intakeJob?.cancel()
+        if (text.value.isEmpty()) {
+            accept(text.value, null, pasted = false)
+            return
+        }
+        intakeJob = viewModelScope.launch {
+            vault.first { it == VaultState.Unlocked }
+            when (val outcome = useCases.sealManifest(cluster, text.value)) {
+                is Outcome.Success -> when (val sealing = outcome.value) {
+                    is ManifestSealing.Sealed -> {
+                        // Locked while it was sealed: the values are gone already, and the text is not taken.
+                        if (sealing.sealed?.holds() == false || vault.value != VaultState.Unlocked) {
+                            sealing.sealed?.drop()
+                            refusedPaste(pasted && sealing.sealed != null, VALUES_DROPPED)
+                        } else {
+                            accept(sealing.text, sealing.sealed, pasted)
+                        }
+                    }
+                    is ManifestSealing.Refused -> refusedPaste(pasted, ApplyNotice.NotSealable(sealing.problem))
+                }
+                is Outcome.Failure -> refusedPaste(pasted && SecretTexts.mayHold(text.value), ApplyNotice.SealFailed(outcome.failure))
+            }
+        }
+    }
+
+    /** A text not taken says [notice]; after a paste that may hold a Secret's values ([offer]) the clipboard is offered too. */
+    private fun refusedPaste(offer: Boolean, notice: ApplyNotice) {
+        mutable.update {
+            if (offer) it.copy(notice = notice, offerClearClipboard = true, clipboardRefused = true) else it.copy(notice = notice)
+        }
+    }
+
+    /** [text], sealed as [seal] says, becomes the screen's manifest; the seal of the text before is dropped. */
+    private fun accept(text: String, seal: SealedValues?, pasted: Boolean) {
+        endReveal()
+        sealed?.drop()
+        sealed = seal
         work?.cancel()
         afterWindow = null
         statuses.clear()
         val existing = editor
-        if (existing == null) editor = editors.create(text.value, ::changed) else existing.replaceText(text.value)
+        pasting?.cancel()
+        lastClear = text
+        if (existing == null) editor = editors.create(text, ::changed).also { it.insertions = insertions } else existing.replaceText(text)
         // Only a manifest that holds text can be lost: an empty document after Start empty is not worth a notice.
-        savedState[OPEN_KEY] = text.value.isNotEmpty()
+        savedState[OPEN_KEY] = text.isNotEmpty()
         mutable.update {
             it.copy(
                 step = ApplyStep.Objects,
@@ -392,9 +617,62 @@ class ApplyViewModel(
                 notice = null,
                 outcome = null,
                 message = null,
+                sealedCount = seal?.size ?: 0,
+                sealDropped = false,
+                offerClearClipboard = pasted && seal != null,
+                clipboardRefused = false,
             )
         }
         read(Duration.ZERO)
+    }
+
+    /**
+     * A paste into the editor's field that may bring a Secret's values (A6 review, item 5): the field kept [before], and
+     * [after] is what the paste would have made. Its values are sealed under the screen's seal, extended, and the sealed
+     * text goes in as one change the user can undo; the plain text never was the field's, nor its undo's. A text that
+     * changed meanwhile, a refusal or a failure leaves the text as it was and says so; the clipboard is offered to be
+     * cleared after a paste that held values and after one refused.
+     */
+    private fun pasteIn(before: String, after: String) {
+        pasting?.cancel()
+        val screens = sealed
+        pasting = viewModelScope.launch {
+            vault.first { it == VaultState.Unlocked }
+            val outcome = useCases.sealManifest.inEditor(cluster, after, screens)
+            val editor = editor ?: return@launch
+            val sealing = (outcome as? Outcome.Success)?.value
+            val extended = (sealing as? ManifestSealing.Sealed)?.sealed?.takeIf { it !== screens }
+            if (vault.value != VaultState.Unlocked || extended?.holds() == false) {
+                extended?.drop()
+                mutable.update { it.copy(notice = VALUES_DROPPED) }
+                return@launch
+            }
+            if (editor.text != before || sealed !== screens) {
+                extended?.drop()
+                mutable.update { it.copy(notice = ApplyNotice.PasteOvertaken) }
+                return@launch
+            }
+            when (sealing) {
+                is ManifestSealing.Sealed -> {
+                    if (extended != null) {
+                        // The new seal holds the old values under the same tokens: undo back to the text before stays readable.
+                        sealed = extended
+                        screens?.drop()
+                    }
+                    mutable.update {
+                        it.copy(
+                            sealedCount = sealed?.size ?: 0,
+                            offerClearClipboard = it.offerClearClipboard || extended != null,
+                            clipboardRefused = if (extended != null) false else it.clipboardRefused,
+                            notice = null,
+                        )
+                    }
+                    editor.change(sealing.text)
+                }
+                is ManifestSealing.Refused -> refusedPaste(true, ApplyNotice.NotSealable(sealing.problem))
+                null -> mutable.update { it.copy(notice = ApplyNotice.SealFailed((outcome as Outcome.Failure).failure)) }
+            }
+        }
     }
 
     /**
@@ -403,6 +681,8 @@ class ApplyViewModel(
      */
     private fun changed() {
         savedState[OPEN_KEY] = editor?.text?.isNotEmpty() == true
+        // A shown value is of the reading before; the next reading's objects may stand elsewhere.
+        endReveal()
         val step = state.value.step
         if (step.index != null && step !is ApplyStep.Applying) {
             work?.cancel()
@@ -448,7 +728,7 @@ class ApplyViewModel(
             val text = editor.text
             val namespace = state.value.defaultNamespace
             mutable.update { it.copy(reading = Reading.PENDING) }
-            val result = useCases.readManifest(cluster, text, namespace)
+            val result = useCases.readManifest(cluster, text, namespace, sealed)
             // A newer text or default overtook it, or the app locked while it ran: its answer is not the text's.
             if (editor.text != text || state.value.defaultNamespace != namespace || vault.value != VaultState.Unlocked) return@launch
             when (result) {
@@ -461,6 +741,18 @@ class ApplyViewModel(
     }
 
     private fun show(reading: ManifestReading) {
+        // A Secret's value typed in (A6 review, item 5): taken out again, back to the text last read without one, and the
+        // field's undo, which held it, is cut. Values come in only through a paste or a file, sealed.
+        val typed = reading.documents.any { document -> document.problems.any { it.kind == ManifestProblem.Kind.SECRET_VALUES } }
+        val clear = lastClear
+        val editor = editor
+        if (typed && clear != null && editor != null && clear != reading.text) {
+            editor.replaceText(clear)
+            mutable.update { it.copy(notice = ApplyNotice.ValueTyped) }
+            changed()
+            return
+        }
+        if (!typed && readable(reading)) lastClear = reading.text
         this.reading = reading
         val default = reading.defaultNamespace
         val objects = reading.documents.map { document ->
@@ -477,6 +769,7 @@ class ApplyViewModel(
                 lines = document.lines,
                 status = if (blocking > 0) ObjectStatus.Problems(blocking) else statuses[key(document)] ?: ObjectStatus.NotPreviewed,
                 problems = document.problems,
+                sealedValues = sealedRows(document),
             )
         }
         editor?.diagnostics = (reading.problems + reading.documents.flatMap { it.problems }).mapNotNull { problem ->
@@ -496,10 +789,24 @@ class ApplyViewModel(
         }
     }
 
+    /** Whether [reading] read the whole text: no part of it was too large, too complex or no YAML. */
+    private fun readable(reading: ManifestReading): Boolean = reading.problems.none { it.kind in UNREADABLE } &&
+        reading.documents.none { document -> document.problems.any { it.kind in UNREADABLE } }
+
+    /** The sealed values of [document] a reveal can show: those of a Secret's `data` and `stringData`, never its copy. */
+    private fun sealedRows(document: ManifestDocument): List<SealedRow> {
+        val seal = document.sealed?.takeIf { it.holds() } ?: return emptyList()
+        val kind = document.target?.kind ?: return emptyList()
+        return document.sealedValues.filter { RevealPaths.encodingAt(kind, it.path) != null }.map { entry ->
+            SealedRow(entry.path, (entry.path.steps.last() as ObjectPath.Step.Key).name, seal.lengthOf(entry.number))
+        }
+    }
+
     /** Selects an object and brings its first line into view; also the jump from a problem to the object it names. */
     private fun select(index: Int) {
         val objects = state.value.objects
         if (index !in objects.indices) return
+        if (index != state.value.selected) endReveal()
         // The list stays in view during a review, but the review is of one object: choosing another goes back to the text.
         if (state.value.step.index.let { it != null && it != index && state.value.step !is ApplyStep.Applying }) toEditor()
         mutable.update { it.copy(selected = index) }
@@ -582,6 +889,13 @@ class ApplyViewModel(
 
     /** The text is gone, not only off screen: no undo into it, should this ViewModel be shown again. */
     private fun dropText() {
+        intakeJob?.cancel()
+        pasting?.cancel()
+        lastClear = null
+        endReveal()
+        sealed?.drop()
+        sealed = null
+        mutable.update { it.copy(sealedCount = 0, sealDropped = false, offerClearClipboard = false, clipboardRefused = false) }
         readJob?.cancel()
         removing?.cancel()
         work?.cancel()
@@ -681,12 +995,15 @@ class ApplyViewModel(
         val preview = dryRun()
         // The app locked while the dry run ran: its sessions closed, and its receipt died with the lock (design 8).
         if (vault.value == VaultState.Locked) return outcome(ObjectOutcome(index, ObjectOutcome.Kind.NOT_FINISHED))
+        if (valuesDropped(document)) return outcome(droppedOutcome(index))
         when (preview) {
             is ManifestPreview.Ready -> {
                 val diff = withContext(computation) { diffOf(preview) }
                 afterWindow = null
                 status(index, if (preview.manifest.isNew) ObjectStatus.New else ObjectStatus.Changes(preview.diff.entries.size), document)
-                mutable.update { it.copy(step = ApplyStep.Review(index, preview, diff, manifest.hints), outcome = null, message = null) }
+                // A sealed value that also stands in clear outside its Secret is said at the review too (A6 review, item 3).
+                val repeats = document.problems.filter { it.kind == ManifestProblem.Kind.SEALED_VALUE_REPEATED }
+                mutable.update { it.copy(step = ApplyStep.Review(index, preview, diff, manifest.hints + repeats), outcome = null, message = null) }
             }
             ManifestPreview.NoChange -> {
                 status(index, ObjectStatus.NoChange, document)
@@ -800,7 +1117,7 @@ class ApplyViewModel(
                     ManifestApplying.ExistsNow -> outcome(ObjectOutcome(index, ObjectOutcome.Kind.EXISTS_NOW, atApply = true))
                     is ManifestApplying.Conflict -> {
                         status(index, ObjectStatus.Conflict, document)
-                        mutable.update { it.copy(step = ApplyStep.Conflict(index, applying.conflict)) }
+                        backTo(index, document, ApplyStep.Conflict(index, applying.conflict), null)
                     }
                     is ManifestApplying.Ended -> ended(index, review, document, applying.progress)
                 }
@@ -830,13 +1147,12 @@ class ApplyViewModel(
                     status(index, ObjectStatus.Unknown, document)
                     mutable.update { it.copy(step = ApplyStep.Unknown(index)) }
                 }
-                WriteResult.Lapsed -> mutable.update { it.copy(step = review, message = EditMessage.LAPSED) }
-                WriteResult.TicketRefused -> mutable.update { it.copy(step = review, message = EditMessage.NOT_SENT_MISMATCH) }
+                WriteResult.Lapsed -> backTo(index, document, review, EditMessage.LAPSED)
+                WriteResult.TicketRefused -> backTo(index, document, review, EditMessage.NOT_SENT_MISMATCH)
                 WriteResult.ServerChanged -> outcome(ObjectOutcome(index, ObjectOutcome.Kind.SERVER_CHANGED))
                 is WriteResult.Unsupported -> outcome(ObjectOutcome(index, ObjectOutcome.Kind.NOT_SENT_UNSUPPORTED))
             }
-            WriteProgress.RequiresWriteWindow ->
-                mutable.update { it.copy(step = review.closed(true), message = EditMessage.WINDOW_CLOSED) }
+            WriteProgress.RequiresWriteWindow -> backTo(index, document, review.closed(true), EditMessage.WINDOW_CLOSED)
             is WriteProgress.Rejected -> if (progress.reason == ActionGuard.DRY_RUN_AGAIN) {
                 outcome(ObjectOutcome(index, ObjectOutcome.Kind.DRY_RUN_AGAIN))
             } else {
@@ -844,13 +1160,28 @@ class ApplyViewModel(
                 outcome(ObjectOutcome(index, ObjectOutcome.Kind.REJECTED, rejected = progress.reason))
             }
             is WriteProgress.Refused -> if (progress.reason == Redemption.Reason.WINDOW_CLOSED) {
-                mutable.update { it.copy(step = review.closed(true), message = EditMessage.WINDOW_CLOSED) }
+                backTo(index, document, review.closed(true), EditMessage.WINDOW_CLOSED)
             } else {
-                mutable.update { it.copy(step = review, message = notSentMessage(progress.reason)) }
+                backTo(index, document, review, notSentMessage(progress.reason))
             }
             is WriteProgress.Confirmed, WriteProgress.Sending -> Unit
         }
     }
+
+    /**
+     * Back to [step], a review or a conflict that holds [document]'s prepared body, after an apply's answer; when the lock
+     * dropped the document's sealed values meanwhile, the body goes and the screen says the values were dropped.
+     */
+    private fun backTo(index: Int, document: ManifestDocument, step: ApplyStep, message: EditMessage?) {
+        if (valuesDropped(document)) return outcome(droppedOutcome(index))
+        mutable.update { it.copy(step = step, message = message) }
+    }
+
+    /** Whether the lock dropped the values sealed in [document]'s text: a body with them put back is no longer kept. */
+    private fun valuesDropped(document: ManifestDocument): Boolean = document.sealed?.holds() == false
+
+    private fun droppedOutcome(index: Int): ObjectOutcome =
+        ObjectOutcome(index, ObjectOutcome.Kind.INVALID, problems = listOf(ManifestProblem(ManifestProblem.Kind.SEALED_VALUES_DROPPED)))
 
     /** Takes the conflict's fields out of the text as one change the user can undo; the text is then reviewed again. */
     private fun leaveToOwners() {
@@ -905,6 +1236,9 @@ class ApplyViewModel(
     }
 
     companion object {
+        /** A text or a paste not taken because the lock dropped the values sealed for it. */
+        private val VALUES_DROPPED = ApplyNotice.NotSealable(ManifestProblem(ManifestProblem.Kind.SEALED_VALUES_DROPPED))
+
         /** How long typing may pause before the text is read again; a read on every keystroke would cost the cluster. */
         val DEBOUNCE: Duration = 600.milliseconds
 

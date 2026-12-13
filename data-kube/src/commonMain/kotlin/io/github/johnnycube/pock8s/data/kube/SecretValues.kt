@@ -45,7 +45,8 @@ internal class KubeSecretValuePort(
 ) : SecretValuePort {
     override suspend fun read(grant: RevealGrant, path: ObjectPath, factory: RevealFactory): SecretValueRead {
         val authority = reveals ?: return SecretValueRead.Refused
-        if (!grant.grantedBy(authority) || !authority.owns(factory)) return SecretValueRead.Refused
+        // A manifest's sealed values come from its seal, never from the cluster (M4-8 A6): nothing is read under such a grant.
+        if (!grant.grantedBy(authority) || !authority.owns(factory) || grant.ofManifest) return SecretValueRead.Refused
         if (!grant.holds()) return SecretValueRead.Ended
         if (grant.cluster != cluster || endpoint?.let(grant::reaches) != true) return SecretValueRead.Refused
         if (grant.ref.kind != GroupKind.SECRET || RevealPaths.encodingAt(grant.ref.kind, path) == null) return SecretValueRead.NotCovered

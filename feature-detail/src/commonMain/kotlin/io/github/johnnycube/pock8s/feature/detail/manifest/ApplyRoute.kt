@@ -5,6 +5,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.johnnycube.pock8s.ui.clipboard.rememberClearClipboard
+import io.github.johnnycube.pock8s.ui.clipboard.rememberCopySecret
 import io.github.johnnycube.pock8s.ui.input.LocalTextFilePicker
 
 /**
@@ -26,5 +28,7 @@ fun ApplyRoute(viewModel: ApplyViewModel, modifier: Modifier = Modifier) {
         onPaste = { viewModel.onIntent(ApplyIntent.Paste(clipboard.getText()?.text)) },
         onOpenFile = { viewModel.onIntent(ApplyIntent.OpenFile(picker)) },
         modifier = modifier,
+        onCopySecret = rememberCopySecret(),
+        onClearClipboard = rememberClearClipboard(),
     )
 }

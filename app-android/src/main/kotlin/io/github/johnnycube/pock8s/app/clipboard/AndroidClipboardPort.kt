@@ -54,6 +54,10 @@ class AndroidClipboardPort internal constructor(
 
     override fun clear() = clipboard.clearPrimaryClip()
 
+    override fun onChanged(listener: () -> Unit) {
+        clipboard.addPrimaryClipChangedListener { listener() }
+    }
+
     /** The constant arrived in API 33; earlier releases honour the same key, as the platform documentation suggests. */
     private fun extraIsSensitive(): String = when {
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> ClipDescription.EXTRA_IS_SENSITIVE

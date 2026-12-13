@@ -77,6 +77,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
+import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TestTimeSource
 import kotlinx.coroutines.flow.last
@@ -1627,7 +1628,8 @@ class KubeWriteChannelsTest {
             rig.fake.failNext(Verb.PATCH, refusal())
             val message = SecretValues.HIDDEN_MESSAGE
             val shown = text(channel.sent(rig, request), "$type $body")
-            assertEquals("$message | $message | $field | FieldValueForbidden", shown, "$type $body")
+            // Not the API server's own beginning ("denied: "): no field either (the allow-list of M4-8 A6).
+            assertEquals("$message | $message | FieldValueForbidden", shown, "$type $body")
         }
 
         // The control: a ConfigMap's create keeps the server's words.
@@ -1726,9 +1728,11 @@ class KubeWriteChannelsTest {
                     rig.fake.failNext(verb, refusal)
                     val failed = assertIs<WriteResult.Failed>(channel.sent(rig, request, dryRun), what)
                     val own = listOf("Secret ", "apikey ").any(sent::startsWith)
-                    // A webhook's or a policy's refusal is one refusal by admission (M4-8 A4b), with no field of its own.
+                    // A webhook's or a policy's refusal is one refusal by admission (M4-8 A4b), with no field of its own;
+                    // only the API server's own 422 keeps its field (an allow-list, M4-8 A6).
                     val expected = if (own) {
-                        KubeFailure.Server(400, "$shown | $shown | data.apikey | FieldValueForbidden | $hidden")
+                        val field = if (sent.startsWith("Secret ")) " | data.apikey" else ""
+                        KubeFailure.Server(400, "$shown | $shown$field | FieldValueForbidden | $hidden")
                     } else {
                         KubeFailure.AdmissionDenied(400, shown, listOf(InvalidCause(null, "FieldValueForbidden", shown), InvalidCause(null, null, hidden)))
                     }
@@ -1822,6 +1826,106 @@ class KubeWriteChannelsTest {
             KubeFailure.AdmissionDenied(422, denials.first(), listOf(InvalidCause("data.p=${SecretValues.HIDDEN}", "FieldValueInvalid", "no"))),
             created,
         )
+    }
+
+    /**
+     * Which answers keep their causes' fields on a Secret that exists is an allow-list that fails closed (A3 re-review N1,
+     * decided for M4-8 A6): only a status message that begins as the API server's own 422 on a Secret (`Secret "db" is
+     * invalid: `, the beginning A5 recorded) or its field-manager conflict (`Apply failed with `). A message with another
+     * beginning names no field, whoever wrote it: white space before the words, other capitals, `Error from server:`, a
+     * mutating policy, none at all. A create keeps its scrubbed fields, as before.
+     */
+    @Test
+    fun onlyTheServersOwnAnswersOnAnExistingSecretKeepTheirFields() = runTest {
+        val rig = Rig(listOf(lab))
+        val (_, channel) = rig.channel(lab, words = ::serverWords)
+        val stored = "hunter2"
+        val body = """{"apiVersion":"v1","kind":"Secret","metadata":{"name":"db","namespace":"team-a","uid":"uid-db",""" +
+            """"resourceVersion":"7"},"data":{"password":"bmV3LXBhc3N3b3Jk"}}"""
+        fun refusal(message: String?) = KubeException.Api(
+            KubeStatus(
+                code = 422, status = "Failure", reason = "Invalid", message = message,
+                details = StatusDetails(causes = listOf(StatusCause("FieldValueInvalid", "no", "data.p=$stored"))),
+            ),
+        )
+        val kept = listOf("Secret \"db\" is invalid: data.p: no", "Secret \"d\\\"b\" is invalid: data.p: no")
+        val dropped = listOf(
+            " Secret \"db\" is invalid: data.p: no",
+            "secret \"db\" is invalid: data.p: no",
+            "SECRET \"db\" is invalid: data.p: no",
+            "Error from server: Secret \"db\" is invalid: data.p: no",
+            "MutatingAdmissionPolicy 'm.example.com' with binding 'b' denied request: no",
+            "Secret \"db\" is invalid",
+            "",
+            null,
+        )
+        val edits = listOf(Verb.UPDATE to update(body, GroupKind.SECRET, "db"), Verb.PATCH to EditRequests.request(ActionVerb.APPLY, GroupKind.SECRET, "team-a", "db", body))
+        for ((verb, request) in edits) {
+            for (message in kept + dropped) {
+                rig.fake.failNext(verb, refusal(message))
+                val fields = fieldsOf(assertIs<WriteResult.Failed>(channel.sent(rig, request)).failure, "$message")
+                if (message in kept) {
+                    assertEquals(listOf("data.p=$stored"), fields, "the API server's own: $message")
+                } else {
+                    assertEquals(listOf(null), fields, "no field: $message")
+                }
+            }
+        }
+        // A create carries every value there is: its fields stay, scrubbed of them.
+        val create = ActionRequest(ActionVerb.CREATE, GroupKind.SECRET, "team-a", listOf("db"), body = body.replace(""","uid":"uid-db","resourceVersion":"7"""", ""))
+        rig.fake.failNext(Verb.CREATE, refusal("Error from server: no"))
+        assertEquals(listOf("data.p=$stored"), fieldsOf(assertIs<WriteResult.Failed>(channel.sent(rig, create)).failure, "create"))
+    }
+
+    /** The fields of [failure]'s causes, or for the server's words ([serverWords]) the one that names `data.p`. */
+    private fun fieldsOf(failure: KubeFailure, what: String): List<String?> = when (failure) {
+        is KubeFailure.Invalid -> failure.causes.map { it.field }
+        is KubeFailure.AdmissionDenied -> failure.causes.map { it.field }
+        is KubeFailure.Server -> listOf(failure.message?.split(" | ")?.firstOrNull { it.startsWith("data.p=") })
+        else -> fail("$what: $failure")
+    }
+
+    /**
+     * A warning of an accepted write to a Secret that exists is hidden whole (A3 review, decided for M4-8 A6): a policy's
+     * warning may quote `oldObject.data`, a value only the stored object holds, which no scrub of the request's values
+     * finds. Each warning stays as a fixed text, so their number is still told. A create and a new object's apply keep the
+     * scrubbed warning; another kind keeps its words.
+     */
+    @Test
+    fun aWarningOfAnAcceptedWriteToAnExistingSecretIsHiddenWhole() = runTest {
+        val rig = Rig(listOf(lab))
+        val storedOnly = "hunter2-stored"
+        val sent = Base64.encode("new-password".encodeToByteArray())
+        rig.fake.put(
+            secrets,
+            KubeObject.parse(
+                """{"apiVersion":"v1","kind":"Secret","metadata":{"name":"db","namespace":"team-a","uid":"uid-db","resourceVersion":"7"},""" +
+                    """"data":{"password":"${Base64.encode(storedOnly.encodeToByteArray())}"}}""",
+            ),
+        )
+        val (_, channel) = rig.channel(lab)
+        fun body(name: String, version: String?) = """{"apiVersion":"v1","kind":"Secret","metadata":{"name":"$name","namespace":"team-a"""" +
+            version?.let { ""","uid":"uid-db","resourceVersion":"$it"""" }.orEmpty() + """},"data":{"password":"$sent"}}"""
+        val warnings = listOf("old value was $storedOnly", "policy p.example.com: rotate soon")
+        rig.fake.warnings(Verb.PATCH, warnings)
+        rig.fake.warnings(Verb.UPDATE, warnings)
+        for ((what, request) in listOf(
+            "apply" to EditRequests.request(ActionVerb.APPLY, GroupKind.SECRET, "team-a", "db", body("db", currentVersion(rig))),
+            "update" to update(body("db", currentVersion(rig)), GroupKind.SECRET, "db"),
+        )) {
+            val answer = checkNotNull(assertIs<WriteResult.Accepted>(channel.sent(rig, request, dryRun = true), what).answer)
+            assertEquals(List(2) { SecretValues.HIDDEN_WARNING }, answer.warnings, what)
+        }
+        // The controls: a new Secret's apply keeps the scrubbed words, and another kind all of them.
+        val fresh = checkNotNull(
+            assertIs<WriteResult.Accepted>(
+                channel.sent(rig, EditRequests.request(ActionVerb.APPLY, GroupKind.SECRET, "team-a", "fresh", body("fresh", null)), dryRun = true),
+            ).answer,
+        )
+        assertEquals(warnings, fresh.warnings)
+        rig.seedSettings()
+        val other = checkNotNull(assertIs<WriteResult.Accepted>(channel.sent(rig, update(settings(data = """{"mode":"off"}""")), dryRun = true)).answer)
+        assertEquals(warnings, other.warnings)
     }
 
     /**

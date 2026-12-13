@@ -58,7 +58,7 @@ class ApplyViewModelTest {
     private class Picker(val pick: FilePick) : TextFilePicker {
         var picks = 0
 
-        override suspend fun pick(): FilePick {
+        override suspend fun pick(reading: () -> Unit): FilePick {
             picks++
             return pick
         }
@@ -429,27 +429,50 @@ class ApplyViewModelTest {
         assertEquals(Reading.CURRENT, vm.now.reading)
     }
 
+    /**
+     * U1 review: what the picker hands back reaches the screen only while the app is unlocked, as on Add cluster; only the
+     * notice that a lock cut the read off passes. "Reading" while the file arrives, and one pick at a time.
+     */
     @Test
-    fun aFileThatArrivesDuringALockIsKeptAndReadAfterTheUnlock() = runTest(dispatcher) {
+    fun aFileHandedOverWhileLockedIsNotTakenAndOnlyTheInterruptedNoticePasses() = runTest(dispatcher) {
         val delivered = CompletableDeferred<FilePick>()
         val picker = object : TextFilePicker {
-            override suspend fun pick(): FilePick = delivered.await()
+            override suspend fun pick(reading: () -> Unit): FilePick {
+                reading()
+                return delivered.await()
+            }
         }
         val vm = viewModel()
         vm.onIntent(ApplyIntent.OpenFile(picker))
+        assertTrue(vm.now.readingFile, "the screen says a file is being read")
+        val second = Picker(FilePick.Picked(accepted(ApplyCluster.THREE)))
+        vm.onIntent(ApplyIntent.OpenFile(second))
+        assertEquals(0, second.picks, "one pick at a time")
         server.vault.lock()
         delivered.complete(FilePick.Picked(accepted(ApplyCluster.TWO)))
         runCurrent()
-
-        assertEquals(ApplyCluster.TWO, draft.text, "the text is kept across the lock, as a typed one is")
-        assertEquals(Reading.PENDING, vm.now.reading)
-        advanceTimeBy(DEBOUNCE * 3)
-        assertTrue(server.reads.isEmpty(), "nothing is read while locked")
-
+        assertFalse(vm.now.readingFile)
         server.vault.unlock()
         runCurrent()
-        assertEquals(1, server.reads.size)
-        assertEquals(Reading.CURRENT, vm.now.reading)
+        advanceTimeBy(DEBOUNCE * 3)
+        assertNull(editors.last, "handed over while locked: never taken")
+        assertTrue(server.reads.isEmpty())
+        assertNull(vm.now.notice)
+
+        server.vault.lock()
+        vm.onIntent(ApplyIntent.OpenFile(Picker(FilePick.Failed(FilePickFailure.TIMED_OUT))))
+        vm.onIntent(ApplyIntent.OpenFile(Picker(FilePick.Refused(TextRefusal.NOT_UTF8))))
+        assertNull(vm.now.notice, "nothing of a pick reaches the screen while locked")
+        vm.onIntent(ApplyIntent.OpenFile(Picker(FilePick.Failed(FilePickFailure.INTERRUPTED))))
+        assertEquals(ApplyNotice.FileInterrupted, vm.now.notice)
+        server.vault.unlock()
+        runCurrent()
+        assertNull(editors.last)
+
+        // Unlocked, the file is taken.
+        vm.onIntent(ApplyIntent.OpenFile(second))
+        assertEquals(1, second.picks)
+        assertEquals(ApplyCluster.THREE, draft.text)
     }
 
     @Test

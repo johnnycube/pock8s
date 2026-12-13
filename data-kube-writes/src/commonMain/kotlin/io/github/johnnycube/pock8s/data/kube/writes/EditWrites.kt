@@ -134,7 +134,9 @@ internal object EditAnswers {
         return WriteAnswer(
             content = masked(target, answer, fingerprints),
             resourceVersion = answer.resourceVersion,
-            warnings = warnings.map { values.scrub(it.text) },
+            // Over a Secret that exists a warning may quote what only the stored object holds, which no scrub finds: it is
+            // hidden whole, as a refusal's text is (A3 review, decided for M4-8 A6). A create keeps the scrubbed warning.
+            warnings = warnings.map { if (values.stored) SecretValues.HIDDEN_WARNING else values.scrub(it.text) },
             warningsTruncated = truncated,
             managers = managers(answer.raw),
         )
@@ -341,12 +343,16 @@ internal object Admission {
  * stand in it and is not looked for.
  *
  * No search finds a value only the stored object holds (a policy's `oldObject` of a key the edit removed, its `object` on
- * a label's patch). So a refused write to a Secret that exists shows none of the server's free text ([overStored]); only
- * a create, and the apply of an object the existence read did not find, keep the scrubbed text. Out of reach stay such a
- * value in a warning of an accepted write or where someone created the object after that read, and any value quoted in
- * another encoding than these.
+ * a label's patch). So a write to a Secret that exists shows none of the server's free text ([overStored]): neither a
+ * refusal's message nor a warning of an accepted write (M4-8 A6); only a create, and the apply of an object the
+ * existence read did not find, keep the scrubbed text. Out of reach stay such a value where someone created the object
+ * after that read, and any value quoted in another encoding than these.
  */
-internal class SecretValues private constructor(private val forms: List<String>, private val stored: Boolean = false) {
+internal class SecretValues private constructor(
+    private val forms: List<String>,
+    /** The write goes to a Secret that exists ([overStored]): the server's free text and warnings are hidden whole. */
+    val stored: Boolean = false,
+) {
     operator fun plus(other: SecretValues): SecretValues =
         SecretValues((forms + other.forms).distinct().sortedByDescending { it.length }, stored || other.stored)
 
@@ -382,15 +388,18 @@ internal class SecretValues private constructor(private val forms: List<String>,
      *
      * For a Secret that exists ([overStored]) the messages are hidden ([hidden]) and a reason that is not the server's
      * own is dropped. A field stays only in the API server's own answers, where it is a path: a webhook sees the stored
-     * object and writes the fields of its refusal itself, so a refusal by admission ([byAdmission]) names none (A3
-     * re-check, L1). The causes of the API server's own field-manager conflict stay whole, since they name owners from
+     * object and writes the fields of its refusal itself (A3 re-check, L1). Which answers are the API server's own is an
+     * allow-list that fails closed ([serversOwn], A3 re-review N1, decided for M4-8 A6): a status message that begins as
+     * its 422 on a Secret does (`Secret "db" is invalid: `) or as its field-manager conflict (`Apply failed with `);
+     * any other beginning (admission's words, white space, other capitals, `Error from server:`, none at all) names no
+     * field. The causes of the API server's own field-manager conflict stay whole, since they name owners from
      * `managedFields` and no value: the conflict view lives on them.
      */
     fun scrubbed(error: KubeException.Api): KubeException.Api = if (forms.isEmpty() && !stored) {
         error
     } else {
         val status = error.status
-        val fieldsHidden = stored && byAdmission(error)
+        val fieldsHidden = stored && !serversOwn(error)
         val ownConflict = status.code == CONFLICT && status.message?.startsWith(APPLY_CONFLICT) == true
         fun message(text: String?, ofConflict: Boolean = false) = if (stored && !ofConflict) text?.let(::hidden) else scrubOrNull(text)
         val details = status.details?.let { details ->
@@ -416,6 +425,21 @@ internal class SecretValues private constructor(private val forms: List<String>,
 
         /** What stands for the server's free text on a refused write to a Secret that exists ([overStored]). */
         const val HIDDEN_MESSAGE = "(message hidden: it may quote the Secret's stored values)"
+
+        /** What stands for each warning of an accepted write to a Secret that exists ([overStored]). */
+        const val HIDDEN_WARNING = "(warning hidden: it may quote the Secret's stored values)"
+
+        /**
+         * How the API server's own answers on a Secret begin, which A5 recorded against k3s 1.37.3: its 422, `Secret "db"
+         * is invalid: ` (the name quoted as Go's `%q` quotes it), and its field-manager conflict.
+         */
+        private val SERVERS_OWN = Regex("^(?:Secret \"(?:[^\"\\\\]|\\\\.)*\" is invalid: |${Regex.escape(APPLY_CONFLICT)})")
+
+        /**
+         * Whether [error] is one of the API server's own answers on a Secret ([SERVERS_OWN]), whose causes' fields are
+         * paths it wrote; everything else is judged a text that may quote a stored value.
+         */
+        fun serversOwn(error: KubeException.Api): Boolean = error.status.message?.let { SERVERS_OWN.find(it) } != null
 
         /** The longest text of the cluster that is scrubbed in place; a longer one is hidden whole. */
         const val MAX_TEXT = 4096

@@ -5,15 +5,19 @@ package fence
 import io.github.johnnycube.pock8s.domain.guard.ActionGuard
 import io.github.johnnycube.pock8s.domain.guard.ActionRequest
 import io.github.johnnycube.pock8s.domain.guard.ActionVerb
-import io.github.johnnycube.pock8s.domain.guard.ConfirmedServer
 import io.github.johnnycube.pock8s.domain.guard.Confirmation
+import io.github.johnnycube.pock8s.domain.guard.ConfirmedServer
 import io.github.johnnycube.pock8s.domain.guard.DryRunReceipt
 import io.github.johnnycube.pock8s.domain.guard.GuardPermit
+import io.github.johnnycube.pock8s.domain.guard.ManifestSeals
 import io.github.johnnycube.pock8s.domain.guard.OpenWindow
 import io.github.johnnycube.pock8s.domain.guard.OpenWriteWindow
+import io.github.johnnycube.pock8s.domain.guard.ReauthProof
 import io.github.johnnycube.pock8s.domain.guard.ReauthProofVerifier
-import io.github.johnnycube.pock8s.domain.guard.RiskTier
 import io.github.johnnycube.pock8s.domain.guard.Redemption
+import io.github.johnnycube.pock8s.domain.guard.RevealGrant
+import io.github.johnnycube.pock8s.domain.guard.RiskTier
+import io.github.johnnycube.pock8s.domain.guard.SecretReveals
 import io.github.johnnycube.pock8s.domain.guard.Sha256
 import io.github.johnnycube.pock8s.domain.guard.StandardChange
 import io.github.johnnycube.pock8s.domain.guard.WriteTicket
@@ -22,20 +26,28 @@ import io.github.johnnycube.pock8s.domain.guard.WriteWindow
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.EditBase
 import io.github.johnnycube.pock8s.domain.model.EditFactory
-import io.github.johnnycube.pock8s.domain.model.FieldNode
-import io.github.johnnycube.pock8s.domain.model.ObjectRef
-import io.github.johnnycube.pock8s.domain.model.PreparedEdit
-import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.EditPreparation
 import io.github.johnnycube.pock8s.domain.model.FieldManagerConflict
+import io.github.johnnycube.pock8s.domain.model.FieldNode
+import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.ManifestDocument
 import io.github.johnnycube.pock8s.domain.model.ManifestPreparation
 import io.github.johnnycube.pock8s.domain.model.ManifestReading
-import io.github.johnnycube.pock8s.domain.model.PreparedManifest
+import io.github.johnnycube.pock8s.domain.model.ManifestSealing
+import io.github.johnnycube.pock8s.domain.model.ObjectPath
+import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.Outcome
-import io.github.johnnycube.pock8s.domain.model.map
 import io.github.johnnycube.pock8s.domain.model.PortForwardRequests
 import io.github.johnnycube.pock8s.domain.model.PortForwardTarget
+import io.github.johnnycube.pock8s.domain.model.PreparedEdit
+import io.github.johnnycube.pock8s.domain.model.PreparedManifest
+import io.github.johnnycube.pock8s.domain.model.RevealFactory
+import io.github.johnnycube.pock8s.domain.model.RevealedValue
+import io.github.johnnycube.pock8s.domain.model.SealFactory
+import io.github.johnnycube.pock8s.domain.model.SealedValues
+import io.github.johnnycube.pock8s.domain.model.SecretValueRead
+import io.github.johnnycube.pock8s.domain.model.UnsealedValue
+import io.github.johnnycube.pock8s.domain.model.map
 import io.github.johnnycube.pock8s.domain.port.ActionLogStore
 import io.github.johnnycube.pock8s.domain.port.ClusterRepository
 import io.github.johnnycube.pock8s.domain.port.ClusterSession
@@ -44,6 +56,8 @@ import io.github.johnnycube.pock8s.domain.port.EditPort
 import io.github.johnnycube.pock8s.domain.port.IdGenerator
 import io.github.johnnycube.pock8s.domain.port.ManifestPort
 import io.github.johnnycube.pock8s.domain.port.PortForwardPort
+import io.github.johnnycube.pock8s.domain.port.SecretValuePort
+import io.github.johnnycube.pock8s.domain.port.SecurityLog
 import io.github.johnnycube.pock8s.domain.usecase.edit.EditConflict
 import io.github.johnnycube.pock8s.domain.usecase.edit.EditFloors
 import io.github.johnnycube.pock8s.domain.usecase.edit.EditPreview
@@ -56,24 +70,18 @@ import io.github.johnnycube.pock8s.domain.usecase.manifest.ManifestConflict
 import io.github.johnnycube.pock8s.domain.usecase.manifest.ManifestPreview
 import io.github.johnnycube.pock8s.domain.usecase.manifest.PrepareManifest
 import io.github.johnnycube.pock8s.domain.usecase.manifest.ReadManifest
+import io.github.johnnycube.pock8s.domain.usecase.manifest.SealManifest
+import io.github.johnnycube.pock8s.domain.usecase.reveal.OpenSealedReveal
+import io.github.johnnycube.pock8s.domain.usecase.reveal.OpenSecretReveal
+import io.github.johnnycube.pock8s.domain.usecase.reveal.RevealSealedValue
+import io.github.johnnycube.pock8s.domain.usecase.reveal.RevealSecretValue
 import io.github.johnnycube.pock8s.domain.usecase.write.PlanWrite
 import io.github.johnnycube.pock8s.domain.usecase.write.PreviewWrite
 import io.github.johnnycube.pock8s.domain.usecase.write.WriteGate
-import io.github.johnnycube.pock8s.domain.guard.ReauthProof
-import io.github.johnnycube.pock8s.domain.guard.RevealGrant
-import io.github.johnnycube.pock8s.domain.guard.SecretReveals
-import io.github.johnnycube.pock8s.domain.model.ObjectPath
-import io.github.johnnycube.pock8s.domain.model.RevealFactory
-import io.github.johnnycube.pock8s.domain.model.RevealedValue
-import io.github.johnnycube.pock8s.domain.model.SecretValueRead
-import io.github.johnnycube.pock8s.domain.port.SecretValuePort
-import io.github.johnnycube.pock8s.domain.port.SecurityLog
-import io.github.johnnycube.pock8s.domain.usecase.reveal.OpenSecretReveal
-import io.github.johnnycube.pock8s.domain.usecase.reveal.RevealSecretValue
-import kotlinx.coroutines.CoroutineScope
 import kotlin.time.Clock
 import kotlin.time.ComparableTimeMark
 import kotlin.time.TimeSource
+import kotlinx.coroutines.CoroutineScope
 
 // The forged ticket of the review: a type alias called an internal constructor without a diagnostic.
 typealias Ticket = WriteTicket
@@ -213,6 +221,7 @@ fun floorRaised(f: EditFloors, b: EditBase) = f.raise(b, RiskTier.T3_DESTRUCTIVE
 // are private, so no feature runs one on it.
 var capturedFactory: EditFactory? = null
 var capturedRevealFactory: RevealFactory? = null
+var capturedSealFactory: SealFactory? = null
 class CapturingSessions(private val real: ClusterSessions) : ClusterSessions by real {
     override suspend fun open(id: ClusterId): Outcome<ClusterSession> = real.open(id).map { session ->
         object : ClusterSession by session {
@@ -223,6 +232,10 @@ class CapturingSessions(private val real: ClusterSessions) : ClusterSessions by 
                 }
             }
             override val manifests: ManifestPort = object : ManifestPort by session.manifests {
+                override suspend fun seal(text: String, factory: SealFactory, extending: SealedValues?, inEditor: Boolean): ManifestSealing {
+                    capturedSealFactory = factory
+                    return session.manifests.seal(text, factory, extending, inEditor)
+                }
                 override suspend fun prepare(document: ManifestDocument, factory: EditFactory): ManifestPreparation {
                     capturedFactory = factory
                     return session.manifests.prepare(document, factory)
@@ -277,11 +290,11 @@ fun forcedManifest(r: ActionRequest) = ActionRequest.edit(ActionVerb.APPLY, Grou
 fun forceDirect(p: PreviewWrite, l: PlanWrite) = ForceManifest(p, l)  // expect: INVISIBLE_REFERENCE
 fun forceReference() = ::ForceManifest  // expect: INVISIBLE_REFERENCE
 fun forceForTests(p: PreviewWrite, l: PlanWrite) = ForceManifest.forTests(p, l)  // expect: OPT_IN_USAGE_ERROR
-fun captureManifest(s: ClusterSessions) = PrepareManifest(CapturingSessions(s))  // expect: INVISIBLE_REFERENCE
-fun captureReading(s: ClusterSessions) = ReadManifest(CapturingSessions(s))  // expect: INVISIBLE_REFERENCE
+fun captureManifest(s: ClusterSessions, m: ManifestSeals) = PrepareManifest(CapturingSessions(s), m)  // expect: INVISIBLE_REFERENCE
+fun captureReading(s: ClusterSessions, m: ManifestSeals) = ReadManifest(CapturingSessions(s), m)  // expect: INVISIBLE_REFERENCE
 fun prepareManifestReference() = ::PrepareManifest  // expect: INVISIBLE_REFERENCE
-fun prepareManifestForTests(s: ClusterSessions) = PrepareManifest.forTests(CapturingSessions(s))  // expect: OPT_IN_USAGE_ERROR
-fun readManifestForTests(s: ClusterSessions) = ReadManifest.forTests(CapturingSessions(s))  // expect: OPT_IN_USAGE_ERROR
+fun prepareManifestForTests(s: ClusterSessions, m: ManifestSeals) = PrepareManifest.forTests(CapturingSessions(s), m)  // expect: OPT_IN_USAGE_ERROR
+fun readManifestForTests(s: ClusterSessions, m: ManifestSeals) = ReadManifest.forTests(CapturingSessions(s), m)  // expect: OPT_IN_USAGE_ERROR
 // A copy with another body, object, cluster or conflict (M4-8 review M3): none of them is a data class, so there is no
 // `copy` to call; and their factories and the binding to a cluster are the domain's.
 fun documentCopy(d: ManifestDocument) = d.copy(text = "other")  // expect: UNRESOLVED_REFERENCE
@@ -344,3 +357,37 @@ class SubFactory : RevealFactory()  // expect: FINAL_SUPERTYPE, INVISIBLE_REFERE
 class SubReveals(w: WriteWindow, c: ClusterRepository, s: CoroutineScope) : SecretReveals(w, c, TimeSource.Monotonic, s)  // expect: FINAL_SUPERTYPE, INVISIBLE_REFERENCE
 class SubOpen(a: SecretReveals) : OpenSecretReveal(a)  // expect: FINAL_SUPERTYPE, INVISIBLE_REFERENCE
 class SubReveal(s: ClusterSessions, l: SecurityLog, k: Clock, a: SecretReveals) : RevealSecretValue(s, l, k, a)  // expect: FINAL_SUPERTYPE, INVISIBLE_REFERENCE
+// A manifest's sealed values (M4-8 A6): only the authority seals, only the domain reads a value, and the screen's handle
+// gives places, lengths and a drop, never a value; none of the capabilities is open, a data class or made outside.
+typealias Sealed2 = SealedValues
+fun sealedDirect(a: ManifestSeals) = SealedValues("n", emptyList(), a, 0L)  // expect: INVISIBLE_REFERENCE
+fun sealedAlias(a: ManifestSeals) = Sealed2("n", emptyList(), a, 0L)  // expect: INVISIBLE_REFERENCE
+fun sealedReference() = ::SealedValues  // expect: INVISIBLE_REFERENCE
+fun sealedValue(s: SealedValues) = s.value(0)  // expect: INVISIBLE_REFERENCE
+fun sealedWatcher(s: SealedValues) = s.watcher  // expect: INVISIBLE_REFERENCE
+fun sealedCopy(s: SealedValues) = s.copy(nonce = "n")  // expect: UNRESOLVED_REFERENCE
+fun unsealedDirect() = UnsealedValue("v", true)  // expect: INVISIBLE_REFERENCE
+fun sealFactoryDirect(a: ManifestSeals) = SealFactory(a)  // expect: INVISIBLE_REFERENCE
+fun sealFactoryReference() = ::SealFactory  // expect: INVISIBLE_REFERENCE
+fun sealFactoryCreate(a: ManifestSeals) = SealFactory.create(a)  // expect: INVISIBLE_REFERENCE
+fun sealFactoryForTests(a: ManifestSeals) = SealFactory.forTests(a)  // expect: OPT_IN_USAGE_ERROR
+fun secondSeals(w: WriteWindow, s: CoroutineScope) = ManifestSeals(w, s)  // expect: INVISIBLE_REFERENCE
+fun secondSealsReference() = ::ManifestSeals  // expect: INVISIBLE_REFERENCE
+fun sealsForTests(w: WriteWindow) = ManifestSeals.forTests(w)  // expect: OPT_IN_USAGE_ERROR
+fun sealsFactory(a: ManifestSeals) = a.sealFactory  // expect: INVISIBLE_REFERENCE
+fun sealsFactoryForTests(a: ManifestSeals) = a.factoryForTests()  // expect: OPT_IN_USAGE_ERROR
+fun sealsSeal(a: ManifestSeals) = a.seal("n", emptyList())  // expect: INVISIBLE_REFERENCE
+fun grantSealed(g: RevealGrant) = g.sealed  // expect: INVISIBLE_REFERENCE
+fun grantSealedNumbers(g: RevealGrant) = g.sealedNumbers  // expect: INVISIBLE_REFERENCE
+suspend fun revealsOpenSealed(a: SecretReveals, d: ManifestDocument, p: ReauthProof) = a.openSealed(d, p)  // expect: INVISIBLE_REFERENCE
+fun openSealedDirect(a: SecretReveals) = OpenSealedReveal(a)  // expect: INVISIBLE_REFERENCE
+fun openSealedForTests(a: SecretReveals) = OpenSealedReveal.forTests(a)  // expect: OPT_IN_USAGE_ERROR
+fun revealSealedDirect(l: SecurityLog, k: Clock, a: SecretReveals) = RevealSealedValue(l, k, a)  // expect: INVISIBLE_REFERENCE
+fun revealSealedForTests(l: SecurityLog, k: Clock, a: SecretReveals) = RevealSealedValue.forTests(l, k, a)  // expect: OPT_IN_USAGE_ERROR
+fun captureSeal(s: ClusterSessions, a: ManifestSeals) = SealManifest(CapturingSessions(s), a)  // expect: INVISIBLE_REFERENCE
+fun sealManifestForTests(s: ClusterSessions, a: ManifestSeals) = SealManifest.forTests(CapturingSessions(s), a)  // expect: OPT_IN_USAGE_ERROR
+fun documentSealed(f: EditFactory, s: SealedValues) = ManifestDocument.of("", null, 0, 1..1, "v1", null, false, emptyList(), null, s)  // expect: INVISIBLE_REFERENCE
+class SubSealed(a: ManifestSeals) : SealedValues("n", emptyList(), a, 0L)  // expect: FINAL_SUPERTYPE, INVISIBLE_REFERENCE
+class SubSeals(w: WriteWindow, s: CoroutineScope) : ManifestSeals(w, s)  // expect: FINAL_SUPERTYPE, INVISIBLE_REFERENCE
+class SubSealFactory(a: ManifestSeals) : SealFactory(a)  // expect: FINAL_SUPERTYPE, INVISIBLE_REFERENCE
+

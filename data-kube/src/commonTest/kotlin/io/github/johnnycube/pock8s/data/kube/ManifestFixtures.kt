@@ -94,7 +94,7 @@ internal object ManifestFixtures {
         val factory = TestWriteAuthority().edits
 
         suspend fun read(text: String, defaultNamespace: String? = "team-a"): ManifestReading =
-            assertIs<Outcome.Success<ManifestReading>>(port.read(text, defaultNamespace, factory)).value
+            assertIs<Outcome.Success<ManifestReading>>(port.read(text, defaultNamespace, null, factory)).value
 
         suspend fun document(text: String, index: Int = 0, defaultNamespace: String? = "team-a"): ManifestDocument =
             read(text, defaultNamespace).documents[index]

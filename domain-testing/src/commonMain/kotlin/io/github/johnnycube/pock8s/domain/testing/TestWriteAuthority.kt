@@ -2,6 +2,7 @@ package io.github.johnnycube.pock8s.domain.testing
 
 import io.github.johnnycube.pock8s.domain.guard.ActionGuard
 import io.github.johnnycube.pock8s.domain.guard.ActionRequest
+import io.github.johnnycube.pock8s.domain.guard.ManifestSeals
 import io.github.johnnycube.pock8s.domain.guard.OpenWriteWindow
 import io.github.johnnycube.pock8s.domain.guard.ReauthProofVerifier
 import io.github.johnnycube.pock8s.domain.guard.SecretReveals
@@ -11,6 +12,7 @@ import io.github.johnnycube.pock8s.domain.guard.WriteWindow
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.EditFactory
 import io.github.johnnycube.pock8s.domain.model.RevealFactory
+import io.github.johnnycube.pock8s.domain.model.SealFactory
 import io.github.johnnycube.pock8s.domain.port.ActionLogStore
 import io.github.johnnycube.pock8s.domain.port.ClusterRepository
 import io.github.johnnycube.pock8s.domain.port.ClusterSessions
@@ -24,15 +26,18 @@ import io.github.johnnycube.pock8s.domain.usecase.edit.RebaseEdit
 import io.github.johnnycube.pock8s.domain.usecase.manifest.ForceManifest
 import io.github.johnnycube.pock8s.domain.usecase.manifest.PrepareManifest
 import io.github.johnnycube.pock8s.domain.usecase.manifest.ReadManifest
+import io.github.johnnycube.pock8s.domain.usecase.manifest.SealManifest
+import io.github.johnnycube.pock8s.domain.usecase.reveal.OpenSealedReveal
 import io.github.johnnycube.pock8s.domain.usecase.reveal.OpenSecretReveal
+import io.github.johnnycube.pock8s.domain.usecase.reveal.RevealSealedValue
 import io.github.johnnycube.pock8s.domain.usecase.reveal.RevealSecretValue
 import io.github.johnnycube.pock8s.domain.usecase.write.PlanWrite
 import io.github.johnnycube.pock8s.domain.usecase.write.PreviewWrite
 import io.github.johnnycube.pock8s.domain.usecase.write.WriteGate
-import kotlinx.coroutines.CoroutineScope
 import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.TimeSource
+import kotlinx.coroutines.CoroutineScope
 
 /**
  * Marks the test fixture that builds a write authority of its own ([TestWriteAuthority]).
@@ -94,6 +99,24 @@ class TestWriteAuthority(
     fun revealSecretValue(sessions: ClusterSessions, log: SecurityLog, clock: Clock): RevealSecretValue =
         RevealSecretValue.forTests(sessions, log, clock, secretReveals)
 
+    /** The opener of a manifest's sealed Secret's reveal (M4-8 A6), on [secretReveals]. */
+    val openSealedReveal: OpenSealedReveal = OpenSealedReveal.forTests(secretReveals)
+
+    /** The reveal of a manifest's sealed value, logging to [log], with [secretReveals]: its constructor is private. */
+    fun revealSealedValue(log: SecurityLog, clock: Clock): RevealSealedValue = RevealSealedValue.forTests(log, clock, secretReveals)
+
+    /**
+     * The authority over a manifest's sealed values (M4-8 A6), on [window]: seals it makes are dropped at the window's
+     * lock ([WriteWindow] `locked`, through `LockApp`). Its watchers run on the reveal's scope; with none, a seal is only checked.
+     */
+    val manifestSeals: ManifestSeals = ManifestSeals.forTests(window, revealScope)
+
+    /** What the read gateway seals a manifest's values with: [manifestSeals]' own factory. */
+    val seals: SealFactory = manifestSeals.factoryForTests()
+
+    /** The sealing of a manifest's text on [sessions] with [manifestSeals]: its constructor is private. */
+    fun sealManifest(sessions: ClusterSessions): SealManifest = SealManifest.forTests(sessions, manifestSeals)
+
     /** What the read gateway makes edits with, for a fake gateway and a test's own bases and edits (M4-1). */
     val edits: EditFactory = EditFactory.forTests()
 
@@ -110,9 +133,9 @@ class TestWriteAuthority(
     fun rebaseEdit(sessions: ClusterSessions): RebaseEdit = RebaseEdit.forTests(sessions, editFloors)
 
     /** The manifest use cases whose constructors are private (M4-8): on [sessions], or on this authority's dry run. */
-    fun readManifest(sessions: ClusterSessions): ReadManifest = ReadManifest.forTests(sessions)
+    fun readManifest(sessions: ClusterSessions): ReadManifest = ReadManifest.forTests(sessions, manifestSeals)
 
-    fun prepareManifest(sessions: ClusterSessions): PrepareManifest = PrepareManifest.forTests(sessions)
+    fun prepareManifest(sessions: ClusterSessions): PrepareManifest = PrepareManifest.forTests(sessions, manifestSeals)
 
     fun forceManifest(preview: PreviewWrite, plan: PlanWrite): ForceManifest = ForceManifest.forTests(preview, plan)
 

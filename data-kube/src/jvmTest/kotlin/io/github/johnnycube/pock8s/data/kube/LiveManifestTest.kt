@@ -23,13 +23,17 @@ import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.KubeconfigSource
 import io.github.johnnycube.pock8s.domain.model.ManifestDocument
 import io.github.johnnycube.pock8s.domain.model.ManifestPreparation
+import io.github.johnnycube.pock8s.domain.model.ManifestProblem
 import io.github.johnnycube.pock8s.domain.model.ManifestReading
+import io.github.johnnycube.pock8s.domain.model.ManifestSealing
 import io.github.johnnycube.pock8s.domain.model.ObjectPath
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.model.PreparedManifest
+import io.github.johnnycube.pock8s.domain.model.SealedValues
 import io.github.johnnycube.pock8s.domain.model.SecretValue
 import io.github.johnnycube.pock8s.domain.model.ServerAddress
+import io.github.johnnycube.pock8s.domain.model.ServerFieldsRemoved
 import io.github.johnnycube.pock8s.domain.model.TlsMode
 import io.github.johnnycube.pock8s.domain.model.TrustRoots
 import io.github.johnnycube.pock8s.domain.model.UnknownReason
@@ -58,27 +62,10 @@ import io.github.johnnycube.pock8s.domain.usecase.manifest.LeaveFieldsToOwners
 import io.github.johnnycube.pock8s.domain.usecase.manifest.ManifestApplying
 import io.github.johnnycube.pock8s.domain.usecase.manifest.ManifestPreview
 import io.github.johnnycube.pock8s.domain.usecase.manifest.PreviewManifest
+import io.github.johnnycube.pock8s.domain.usecase.manifest.RemoveServerFields
 import io.github.johnnycube.pock8s.domain.usecase.write.PlanWrite
 import io.github.johnnycube.pock8s.domain.usecase.write.WritePlan
 import io.github.johnnycube.pock8s.domain.usecase.write.WriteProgress
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.last
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.jsonObject
-import mockwebserver3.Dispatcher
-import mockwebserver3.MockResponse
-import mockwebserver3.MockWebServer
-import mockwebserver3.RecordedRequest
-import okhttp3.Protocol
-import okhttp3.tls.HandshakeCertificates
-import okhttp3.tls.HeldCertificate
-import org.junit.Assume.assumeTrue
 import java.io.File
 import java.net.InetAddress
 import java.security.MessageDigest
@@ -97,6 +84,24 @@ import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.minutes
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.last
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
+import mockwebserver3.Dispatcher
+import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
+import mockwebserver3.RecordedRequest
+import okhttp3.Protocol
+import okhttp3.tls.HandshakeCertificates
+import okhttp3.tls.HeldCertificate
+import org.junit.Assume.assumeTrue
 
 /**
  * The apply of a manifest (M4-8 step A5) against the throwaway k3d cluster `pock8s-test` named by `POCK8S_IT_KUBECONFIG`,
@@ -175,11 +180,13 @@ class LiveManifestTest {
         val previewWrite = authority.previewWrite(authority.clusters, sessions, log, Clock.System, SequentialIds())
         private val plan = PlanWrite(authority.clusters, authority.guard)
         private val readManifest = authority.readManifest(sessions)
+        private val sealManifest = authority.sealManifest(sessions)
         private val prepareManifest = authority.prepareManifest(sessions)
         private val previewManifest = PreviewManifest(previewWrite, plan)
         val forceManifest = authority.forceManifest(previewWrite, plan)
         private val applyManifest = ApplyManifest(gate, sessions)
         val leave = LeaveFieldsToOwners(sessions)
+        val removeServerFields = RemoveServerFields(sessions)
         val openEdit = authority.openEdit(sessions)
         val prepareEdit = authority.prepareEdit(sessions)
         val previewEdit = PreviewEdit(previewWrite, plan, authority.editFloors)
@@ -268,6 +275,27 @@ class LiveManifestTest {
 
         suspend fun read(cluster: ClusterConfig, text: String, default: String? = namespace): ManifestReading =
             assertIs<Outcome.Success<ManifestReading>>(readManifest(cluster.id, text, default), "read").value
+
+        /**
+         * [text] as the apply screen takes it in (M4-8 A6): its Secrets' values sealed, then read with the seal. Fails when
+         * a value of [values] is still in the sealed text or a document's, naming it by its place in [values] only.
+         */
+        suspend fun sealed(cluster: ClusterConfig, text: String, values: List<String>): ManifestReading {
+            val sealing = assertIs<Outcome.Success<ManifestSealing>>(sealManifest(cluster.id, text), "seal").value
+            val sealed = assertIs<ManifestSealing.Sealed>(sealing, "sealed")
+            val reading = assertIs<Outcome.Success<ManifestReading>>(readManifest(cluster.id, sealed.text, namespace, sealed.sealed), "read").value
+            val texts = listOf(sealed.text) + reading.documents.map { it.text } + reading.documents.map { "$it" } + "$reading"
+            values.forEachIndexed { index, value -> assertTrue(texts.none { value in it }, "entered value $index in a text") }
+            return reading
+        }
+
+        /** [text] sealed as the apply screen takes it in, without reading it: the text with tokens, and its seal. */
+        suspend fun sealing(cluster: ClusterConfig, text: String): ManifestSealing.Sealed =
+            assertIs<ManifestSealing.Sealed>(assertIs<Outcome.Success<ManifestSealing>>(sealManifest(cluster.id, text), "seal").value, "sealed")
+
+        /** [text], which holds the tokens of [seal], read with it, as the screen reads its editor's text. */
+        suspend fun readSealed(cluster: ClusterConfig, text: String, seal: SealedValues?): ManifestReading =
+            assertIs<Outcome.Success<ManifestReading>>(readManifest(cluster.id, text, namespace, seal), "read").value
 
         suspend fun prepare(cluster: ClusterConfig, document: ManifestDocument): ManifestPreparation = prepareManifest(cluster.id, document)
 
@@ -589,10 +617,13 @@ class LiveManifestTest {
         rig.ready(root, rig.single(root, configMap("c-plain")))
         rig.ready(root, rig.single(root, configMap("c-unbound", labels = mapOf("unbound" to "x"))))
         rig.ready(root, rig.single(root, gadgetYaml("g1", emptyMap())))
-        // A policy's Warn: the review of a later object shows its warning, and the dry run passes.
-        val warned = rig.ready(root, rig.single(root, configMap("c-warned", labels = mapOf("warned" to "x"))))
+        // A policy's Warn: the review of a later object shows its warning, and the dry run passes. Waited for like the
+        // other policies: the API server takes a new policy and its binding in a moment.
+        val warned = eventually("the policy's warning") {
+            rig.ready(root, rig.single(root, configMap("c-warned", labels = mapOf("warned" to "x"))))
+                .takeIf { ready -> ready.warnings.any { "'${rig.namespace}-warned'" in it && "pock8s-it warned says no" in it } }
+        }
         println("A5 evidence: a policy's Warn: ${warned.warnings}")
-        assertTrue(warned.warnings.any { "'${rig.namespace}-warned'" in it && "pock8s-it warned says no" in it }, "${warned.warnings}")
 
         // A policy from a manifest: a cluster-scoped control kind, T3, the name typed.
         val name = "${rig.namespace}-from-manifest"
@@ -908,6 +939,122 @@ class LiveManifestTest {
         assertEquals(4, details.count { it.startsWith("ADMISSION_DENIED_403") }, "$details")
         val stored = admin.json(SECRETS.obj("db", rig.namespace))
         assertEquals(mapOf("team" to "payments"), stored.labels, "nothing changed")
+    }
+
+    /**
+     * Design 11.2 live case 10 (M4-8 A6). A Secret in a manifest, its values sealed when the text came in: a new Secret
+     * with `data` and `stringData`, applied and then changed, and the existing Secret `db` that kubectl created, whose
+     * value the text changes: a field manager's conflict, then Force with the typed name. The dry run and the apply send
+     * the same bytes, and the action log keeps no hash of them; the cluster holds exactly the entered values, compared by
+     * their SHA-256 and never printed, not even in a failure's message; no text of a reading, preview, conflict, result or action log row holds one.
+     */
+    @Test
+    fun aManifestsSecretIsAppliedWithTheValuesEnteredAndNoTextHoldsThem() = live {
+        val rig = rig("sealed")
+        val lab = rig.register("mfsealed", rig.account("editor", clusterRole = "edit"))
+        admin.create(SECRETS.inNamespace(rig.namespace), parse(secretJson(rig.namespace)))
+        val token = "pock8s-it-FAKE-sealed-token-4711"
+        val password = "pock8s-it-FAKE-sealed-password-0815"
+        val changed = "pock8s-it-FAKE-sealed-changed-1234"
+        val taken = "pock8s-it-FAKE-sealed-taken-over-99"
+        // A6 review, item 8: values whose exact bytes a trim or a fold would change, and a Secret's copy and list item.
+        val newline = "pock8s-it-FAKE-sealed-newline-77\n"
+        val blockLines = listOf("pock8s-it-FAKE-sealed-block-line-1", "pock8s-it-FAKE-sealed-block-line-2")
+        val block = blockLines.joinToString("\n", postfix = "\n")
+        val copied = "pock8s-it-FAKE-sealed-annotation-55"
+        val listed = "pock8s-it-FAKE-sealed-listed-31"
+        val entered = (listOf(token, password, changed, taken, newline.trimEnd(), copied, listed) + blockLines)
+            .flatMap { listOf(it, Base64.encode(it.encodeToByteArray())) } + listOf(newline, block).map { Base64.encode(it.encodeToByteArray()) }
+        val seen = mutableListOf<Any?>()
+        fun secret(name: String, data: Map<String, String>, stringData: Map<String, String>) = buildString {
+            append("apiVersion: v1\nkind: Secret\nmetadata:\n  name: $name\ntype: Opaque\n")
+            if (data.isNotEmpty()) append("data:\n").append(entries(data.mapValues { Base64.encode(it.value.encodeToByteArray()) }, "  "))
+            if (stringData.isNotEmpty()) append("stringData:\n").append(entries(stringData, "  "))
+        }
+        suspend fun stored(name: String): Map<String, String> = admin.json(SECRETS.obj(name, rig.namespace)).stringMap("data")
+            .mapValues { hex(SHA256(Base64.decode(it.value))) }
+        fun hashed(values: Map<String, String>) = values.mapValues { hex(SHA256(it.value.encodeToByteArray())) }
+        suspend fun prepared(text: String) = rig.prepared(lab, rig.sealed(lab, text, entered).documents.single())
+
+        // A new Secret: one value under data, one under stringData.
+        val fresh = prepared(secret("fresh", data = mapOf("password" to password), stringData = mapOf("token" to token)))
+        assertTrue(fresh.isNew)
+        val ready = rig.ready(lab, fresh)
+        seen += ready
+        val dryRun = rig.proxy.writes().last()
+        val applied = rig.apply(lab, ready)
+        seen += applied
+        assertIs<ManifestApplying.Applied>(applied)
+        val sent = rig.proxy.writes().last()
+        assertContentEquals(dryRun.body, sent.body, "the apply sent exactly the bytes of the dry run")
+        val freshRows = rig.log.entries.filter { it.names == listOf("fresh") }
+        assertTrue(freshRows.any { it.dryRun } && freshRows.any { !it.dryRun }, "the dry run and the apply are logged")
+        assertTrue(freshRows.none { "sha256=" in it.detail.orEmpty() }, "no hash is logged for a Secret")
+        assertTrue(hashed(mapOf("password" to password, "token" to token)) == stored("fresh"), "the cluster holds the entered values")
+
+        // The same Secret, changed: an existing object; the diff names the value, never shows it.
+        val change = rig.ready(lab, prepared(secret("fresh", data = mapOf("password" to password), stringData = mapOf("token" to changed))))
+        seen += change
+        assertTrue(change.diff.entries.any { it.path.dotted().startsWith("data.token") }, "the diff names the changed value")
+        seen += rig.apply(lab, change)
+        assertTrue(hashed(mapOf("password" to password, "token" to changed)) == stored("fresh"), "the cluster holds the entered values")
+
+        // The Secret kubectl created: its value is kubectl's, so the apply is a conflict; Force with the name takes it.
+        val conflict = rig.preview(lab, prepared(secret("db", data = mapOf("password" to taken), stringData = emptyMap())))
+        seen += conflict
+        val owned = assertIs<ManifestPreview.Conflict>(conflict, "$conflict").conflict
+        assertEquals(setOf(".data.password" to "kubectl-create"), owned.owned.map { it.field to it.manager }.toSet())
+        val forced = assertIs<ManifestPreview.Ready>(rig.forceManifest(lab.id, owned))
+        seen += forced
+        val forceDryRun = rig.proxy.writes().last()
+        val took = rig.apply(lab, forced, Confirmation.Typed("db", forced.receipt))
+        seen += took
+        assertIs<ManifestApplying.Applied>(took)
+        assertContentEquals(forceDryRun.body, rig.proxy.writes().last().body, "Force sent the bytes of its dry run")
+        assertTrue(hex(SHA256(taken.encodeToByteArray())) == stored("db")["password"], "the cluster holds the entered value")
+
+        // The values sent are exactly the values entered: a quoted value with an escaped line break, a block scalar.
+        val exactText = "apiVersion: v1\nkind: Secret\nmetadata:\n  name: exact\ntype: Opaque\nstringData:\n" +
+            "  newline: \"${newline.trimEnd()}\\n\"\n  block: |\n" + blockLines.joinToString("") { "    $it\n" }
+        val exact = rig.ready(lab, prepared(exactText))
+        seen += exact
+        seen += assertIs<ManifestApplying.Applied>(rig.apply(lab, exact))
+        assertTrue(hashed(mapOf("newline" to newline, "block" to block)) == stored("exact"), "the bytes stored are the bytes entered")
+
+        // The last-applied copy is sealed with the values; "Remove the server's fields" takes it out with its token, and
+        // the Secret goes without it.
+        val lastApplied = """{"apiVersion":"v1","kind":"Secret","metadata":{"name":"annotated"},"stringData":{"token":"$copied"}}"""
+        val annotatedText = "apiVersion: v1\nkind: Secret\nmetadata:\n  name: annotated\n  annotations:\n" +
+            "    kubectl.kubernetes.io/last-applied-configuration: '$lastApplied'\ntype: Opaque\nstringData:\n  token: $copied\n"
+        val annotated = rig.sealing(lab, annotatedText)
+        assertTrue(entered.none { it in annotated.text }, "the copy is sealed too")
+        val before = rig.readSealed(lab, annotated.text, annotated.sealed).documents.single()
+        assertTrue(before.problems.any { it.kind == ManifestProblem.Kind.SERVER_FIELD }, "${before.problems}")
+        val removed = assertIs<Outcome.Success<ServerFieldsRemoved>>(rig.removeServerFields(lab.id, annotated.text)).value
+        assertTrue(entered.none { it in removed.text })
+        val after = rig.readSealed(lab, removed.text, annotated.sealed).documents.single()
+        val cleaned = rig.ready(lab, rig.prepared(lab, after))
+        seen += cleaned
+        seen += assertIs<ManifestApplying.Applied>(rig.apply(lab, cleaned))
+        assertTrue(hashed(mapOf("token" to copied)) == stored("annotated"), "the cluster holds the entered values")
+        val annotations = admin.json(SECRETS.obj("annotated", rig.namespace)).raw["metadata"]?.jsonObject?.get("annotations")?.jsonObject
+        assertTrue(annotations == null || "kubectl.kubernetes.io/last-applied-configuration" !in annotations, "no copy stored")
+
+        // A Secret inside a v1 List: sealed as any other, applied with its value.
+        val listText = "apiVersion: v1\nkind: List\nitems:\n- apiVersion: v1\n  kind: Secret\n  metadata:\n    name: listed\n" +
+            "  type: Opaque\n  stringData:\n    token: $listed\n"
+        val item = rig.ready(lab, prepared(listText))
+        seen += item
+        seen += assertIs<ManifestApplying.Applied>(rig.apply(lab, item))
+        assertTrue(hashed(mapOf("token" to listed)) == stored("listed"), "the cluster holds the entered values")
+
+        val results = seen.flatMap(::textsOf)
+        val rows = rig.log.entries.flatMap(::textsOf)
+        entered.forEachIndexed { index, value ->
+            assertTrue(results.none { value in it }, "entered value $index in a preview, conflict or result")
+            assertTrue(rows.none { value in it }, "entered value $index in the action log")
+        }
+        println("A6 evidence: ${rig.log.entries.size} action log rows, ${results.size} result texts, no entered value in any")
     }
 
     /**

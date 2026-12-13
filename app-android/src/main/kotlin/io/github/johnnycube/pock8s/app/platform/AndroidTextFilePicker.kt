@@ -43,7 +43,7 @@ class AndroidTextFilePicker(internal val reader: DocumentReader, private val unl
         openDocument = activity.registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> pending?.complete(uri) }
     }
 
-    override suspend fun pick(): FilePick {
+    override suspend fun pick(reading: () -> Unit): FilePick {
         val uri = withContext(Dispatchers.Main) {
             val launcher = openDocument ?: return@withContext null to FilePick.Failed(FilePickFailure.UNAVAILABLE)
             val result = CompletableDeferred<Uri?>()
@@ -64,12 +64,15 @@ class AndroidTextFilePicker(internal val reader: DocumentReader, private val unl
             }
         }
         val picked = uri.first ?: return uri.second
-        return read(picked)
+        return read(picked, reading)
     }
 
-    /** Reads the document at [uri] once the app is unlocked, and hands it over only if the app is still unlocked then. */
-    internal suspend fun read(uri: Uri): FilePick =
-        when (val read = reader.read(uri, TextIntake.MAX_BYTES + TextIntake.BOM_BYTES, unlocked)) {
+    /**
+     * Reads the document at [uri] once the app is unlocked, and hands it over only if the app is still unlocked then;
+     * [reading] runs when the read begins.
+     */
+    internal suspend fun read(uri: Uri, reading: () -> Unit = {}): FilePick =
+        when (val read = reader.read(uri, TextIntake.MAX_BYTES + TextIntake.BOM_BYTES, unlocked, reading)) {
             DocumentReader.Read.Unreadable -> FilePick.Failed(FilePickFailure.UNREADABLE)
             DocumentReader.Read.TimedOut -> FilePick.Failed(FilePickFailure.TIMED_OUT)
             DocumentReader.Read.Busy -> FilePick.Failed(FilePickFailure.BUSY)

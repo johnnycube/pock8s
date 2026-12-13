@@ -22,9 +22,9 @@ import io.github.johnnycube.pock8s.app.platform.AndroidTextFilePicker
 import io.github.johnnycube.pock8s.app.platform.AssetLicenceTexts
 import io.github.johnnycube.pock8s.app.platform.DocumentReader
 import io.github.johnnycube.pock8s.app.platform.ElapsedRealtimeTimeSource
-import io.github.johnnycube.pock8s.app.security.ReauthPrompts
 import io.github.johnnycube.pock8s.app.platform.FileAppSettingsStore
 import io.github.johnnycube.pock8s.app.platform.Storage
+import io.github.johnnycube.pock8s.app.security.ReauthPrompts
 import io.github.johnnycube.pock8s.app.settings.AndroidActionLogFiles
 import io.github.johnnycube.pock8s.data.db.Pock8sDatabase
 import io.github.johnnycube.pock8s.data.db.SqlActionLog
@@ -57,6 +57,7 @@ import io.github.johnnycube.pock8s.domain.di.ClusterScope
 import io.github.johnnycube.pock8s.domain.edit.MaskFingerprints
 import io.github.johnnycube.pock8s.domain.forward.PortForwards
 import io.github.johnnycube.pock8s.domain.guard.ActionGuard
+import io.github.johnnycube.pock8s.domain.guard.ManifestSeals
 import io.github.johnnycube.pock8s.domain.guard.ReauthPrompt
 import io.github.johnnycube.pock8s.domain.guard.ReauthProofVerifier
 import io.github.johnnycube.pock8s.domain.guard.SecretReveals
@@ -86,8 +87,8 @@ import io.github.johnnycube.pock8s.domain.port.OidcLogin
 import io.github.johnnycube.pock8s.domain.port.SecureRandomBytes
 import io.github.johnnycube.pock8s.domain.port.SecurityLog
 import io.github.johnnycube.pock8s.domain.port.TokenRefreshes
-import io.github.johnnycube.pock8s.domain.session.DefaultClusterSessions
 import io.github.johnnycube.pock8s.domain.session.ClusterOpenRequests
+import io.github.johnnycube.pock8s.domain.session.DefaultClusterSessions
 import io.github.johnnycube.pock8s.domain.session.PendingLogins
 import io.github.johnnycube.pock8s.domain.usecase.access.CheckAccess
 import io.github.johnnycube.pock8s.domain.usecase.access.InvalidateAccess
@@ -128,7 +129,6 @@ import io.github.johnnycube.pock8s.domain.usecase.cluster.PinServerCa
 import io.github.johnnycube.pock8s.domain.usecase.cluster.PreviewKubeconfig
 import io.github.johnnycube.pock8s.domain.usecase.cluster.ProbeServer
 import io.github.johnnycube.pock8s.domain.usecase.cluster.Reauthenticate
-import io.github.johnnycube.pock8s.domain.usecase.reveal.RequestSecretReveal
 import io.github.johnnycube.pock8s.domain.usecase.cluster.RemoveCluster
 import io.github.johnnycube.pock8s.domain.usecase.cluster.RenameCluster
 import io.github.johnnycube.pock8s.domain.usecase.cluster.RequestLocalNetworkAccess
@@ -152,6 +152,7 @@ import io.github.johnnycube.pock8s.domain.usecase.manifest.PrepareManifest
 import io.github.johnnycube.pock8s.domain.usecase.manifest.PreviewManifest
 import io.github.johnnycube.pock8s.domain.usecase.manifest.ReadManifest
 import io.github.johnnycube.pock8s.domain.usecase.manifest.RemoveServerFields
+import io.github.johnnycube.pock8s.domain.usecase.manifest.SealManifest
 import io.github.johnnycube.pock8s.domain.usecase.portforward.CheckForwardNotifications
 import io.github.johnnycube.pock8s.domain.usecase.portforward.DismissPortForward
 import io.github.johnnycube.pock8s.domain.usecase.portforward.ObservePortForwards
@@ -165,12 +166,15 @@ import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveEvents
 import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveKinds
 import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveObject
 import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveResourceList
+import io.github.johnnycube.pock8s.domain.usecase.reveal.OpenSecretReveal
+import io.github.johnnycube.pock8s.domain.usecase.reveal.RequestSealedReveal
+import io.github.johnnycube.pock8s.domain.usecase.reveal.RequestSecretReveal
+import io.github.johnnycube.pock8s.domain.usecase.reveal.RevealSealedValue
+import io.github.johnnycube.pock8s.domain.usecase.reveal.RevealSecretValue
 import io.github.johnnycube.pock8s.domain.usecase.settings.ChangeLockTimeout
 import io.github.johnnycube.pock8s.domain.usecase.settings.ChangeTheme
 import io.github.johnnycube.pock8s.domain.usecase.settings.ObserveAppSettings
 import io.github.johnnycube.pock8s.domain.usecase.settings.ReadLicenceFile
-import io.github.johnnycube.pock8s.domain.usecase.reveal.OpenSecretReveal
-import io.github.johnnycube.pock8s.domain.usecase.reveal.RevealSecretValue
 import io.github.johnnycube.pock8s.domain.usecase.write.CloseWriteWindow
 import io.github.johnnycube.pock8s.domain.usecase.write.ExportActionLog
 import io.github.johnnycube.pock8s.domain.usecase.write.ObserveActionLogSize
@@ -222,6 +226,12 @@ interface AppGraph {
      * gateway's sessions read a Secret's values only on its grants, which the graph test checks.
      */
     val secretReveals: SecretReveals
+
+    /**
+     * The one authority over a manifest's sealed values (M4-8 A6): built by Metro from its private `@Inject` constructor on
+     * [writeWindow], whose lock drops every seal; its watchers run on [appScope] (graph test).
+     */
+    val manifestSeals: ManifestSeals
 
     /** The app's main-thread scope, which outlives every screen; the reveal's watchers run there (graph test). */
     val appScope: CoroutineScope
@@ -501,9 +511,13 @@ interface AppGraph {
         leaveFieldsToOwners: LeaveFieldsToOwners,
         applyManifest: ApplyManifest,
         requestWriteWindow: RequestWriteWindow,
+        sealManifest: SealManifest,
+        requestSealedReveal: RequestSealedReveal,
+        revealSealedValue: RevealSealedValue,
     ): ApplyUseCases = ApplyUseCases(
         readManifest, removeServerFields, observeClusters, observeNamespaces, observeVaultState,
         prepareManifest, previewManifest, forceManifest, leaveFieldsToOwners, applyManifest, requestWriteWindow,
+        sealManifest, requestSealedReveal, revealSealedValue,
     )
 
     @Provides

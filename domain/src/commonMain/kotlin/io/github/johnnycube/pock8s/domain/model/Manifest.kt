@@ -16,6 +16,13 @@ data class ManifestProblem(
     val column: Int? = null,
     val path: String? = null,
     val document: Int? = null,
+    /** For a problem shown for many places at once, how many more places it stands for (the cap of repeats). */
+    val count: Int? = null,
+    /**
+     * For [Kind.SEALED_SECRET_RENAMED]: the name of the Secret the value was sealed in, as the text wrote it then. A
+     * Secret's name is no secret; never a value.
+     */
+    val secret: String? = null,
 ) {
     enum class Kind(val blocking: Boolean = true) {
         /** The text is longer than a manifest may be (512 KiB). Nothing of it was read. */
@@ -81,8 +88,66 @@ data class ManifestProblem(
         /** The marker of a masked value's token (`⟪masked:`) where no token of this text's own seal stands. */
         MASKED_TOKEN,
 
-        /** A Secret's `data` or `stringData` value: refused until the values are sealed at entry (step A6). */
+        /**
+         * A Secret's `data` or `stringData` value that was typed, not sealed at entry (M4-8 A6): a Secret's values come
+         * in through Paste or Open file, where the app seals them; typing one comes with M4-9.
+         */
         SECRET_VALUES,
+
+        /**
+         * A Secret's value the app could not seal for sure (M4-8 A6): the text read back with its tokens was not the text
+         * that came in. The text was not taken: it never reached the editor. The kinds below name the common causes; a text
+         * that may hold a Secret and cannot be read at all is refused with the reader's own problem (`SYNTAX`,
+         * `DUPLICATE_KEY`, `TOO_COMPLEX`, `TOO_LARGE`, `TOO_MANY_DOCUMENTS`).
+         */
+        SECRET_NOT_SEALABLE,
+
+        /** A Secret's value behind an anchor, an alias, a tag or a merge key: the app cannot tell where it stands. Not taken. */
+        SECRET_VALUE_REFERENCED,
+
+        /** A Secret's `data` or `stringData` that is no mapping, or a value of it that is no single value (a list, a map). Not taken. */
+        SECRET_VALUE_NOT_PLAIN,
+
+        /** A Secret's value that holds the marker of a masked value's token (`⟪masked:`): it would read as a token. Not taken. */
+        SECRET_VALUE_HOLDS_MARKER,
+
+        /** With its Secret values sealed (each a token of about 45 characters), the text is larger than 512 KiB. Not taken. */
+        SEALED_TEXT_TOO_LARGE,
+
+        /**
+         * A sealed value of a Secret ([document]) that also stands here, outside the Secret, in clear text (as written, or in
+         * its other encoding: decoded from base64, or as base64): the app masks it only inside the Secret. A hint; [count]
+         * on the last one says how many more places there are.
+         */
+        SEALED_VALUE_REPEATED(blocking = false),
+
+        /**
+         * The sealed values were dropped: the app locked since the text came in. They are never typed back; paste or open
+         * the manifest again.
+         */
+        SEALED_VALUES_DROPPED,
+
+        /**
+         * A sealed value's token that stands elsewhere than where its value was sealed: copied, moved to another key or
+         * field, or into an object that is no `v1` Secret. A sealed value goes back only where it came from.
+         */
+        SEALED_VALUE_MOVED,
+
+        /**
+         * A sealed value's token in its place in a Secret whose name or namespace changed since its values were sealed,
+         * and no Secret of the old name and namespace is left in the text: the value belongs to the Secret [secret]
+         * names. A sealed value goes back only into the Secret it came from; paste or open the Secret again.
+         */
+        SEALED_SECRET_RENAMED,
+
+        /** A sealed value of `data` that is no base64: the API server would refuse it, and the review could not show it. */
+        SEALED_VALUE_NOT_BASE64,
+
+        /**
+         * A sealed value that looks like a template's placeholder (`${…}`, `{{…}}`, `<…>`, `__…__`): applied as it is, the
+         * Secret holds the placeholder, not a value. The dry run decides; the screen says so.
+         */
+        SEALED_VALUE_PLACEHOLDER(blocking = false),
 
         /** The object's body would be larger than the API server stores (1 MiB). */
         BODY_TOO_LARGE,
@@ -112,8 +177,9 @@ data class ManifestProblem(
  * stands in [text] ([lines], from 1), what it applies to ([target]: the kind, the namespace the apply uses, the name), and
  * what is wrong with it. A `kind: List` gives one document per item, each with its own lines.
  *
- * [text] is the whole text the document was read from, as the editor shows it: never a Secret's value (the values are
- * refused until step A6 seals them at entry). [defaultNamespace] is the screen's namespace the read put in where the
+ * [text] is the whole text the document was read from, as the editor shows it: never a Secret's value. A Secret's values
+ * were sealed when the text entered the app (step A6): [sealed] holds them for the whole text, [sealedValues] lists the
+ * tokens that stand in this document, each where its value was sealed. Only the gateway's prepare puts them back. [defaultNamespace] is the screen's namespace the read put in where the
  * manifest names none ([namespaceFromDefault]); the prepare uses the same, so the review names the namespace the body
  * carries.
  *
@@ -140,15 +206,26 @@ class ManifestDocument private constructor(
      * document first".
      */
     val namespaceDocument: Int? = null,
+    /** The sealed values of the text the document was read from; null when it held none. */
+    val sealed: SealedValues? = null,
+    /** The sealed values whose tokens stand in this document, each where it was sealed, in the order of their tokens. */
+    val sealedValues: List<SealedEntry> = emptyList(),
     /** The cluster `ReadManifest` read it on; null until then, and then no use case takes it. */
     val cluster: ClusterId? = null,
 ) {
     /** This document, read on [cluster]. */
-    internal fun boundTo(cluster: ClusterId): ManifestDocument =
-        ManifestDocument(text, defaultNamespace, index, lines, apiVersion, target, namespaceFromDefault, problems, namespaceDocument, cluster)
+    internal fun boundTo(cluster: ClusterId): ManifestDocument = ManifestDocument(
+        text, defaultNamespace, index, lines, apiVersion, target, namespaceFromDefault, problems, namespaceDocument, sealed, sealedValues, cluster,
+    )
 
-    /** Whether the document can be prepared: it names its object and has no blocking problem. */
-    val ready: Boolean get() = target != null && apiVersion != null && problems.none { it.kind.blocking }
+    /**
+     * Whether the document can be prepared: it names its object, has no blocking problem, and the values its tokens stand
+     * for are still sealed (no lock since).
+     */
+    val ready: Boolean get() = target != null && apiVersion != null && problems.none { it.kind.blocking } && sealedHolds
+
+    /** Whether every value this document's tokens stand for can still go into its body: none, or the seal holds. */
+    val sealedHolds: Boolean get() = sealedValues.isEmpty() || sealed?.holds() == true
 
     override fun toString(): String =
         "ManifestDocument(#$index, lines $lines, ${target?.label ?: "unnamed"}, ${problems.size} problems)"
@@ -164,7 +241,12 @@ class ManifestDocument private constructor(
             namespaceFromDefault: Boolean,
             problems: List<ManifestProblem>,
             namespaceDocument: Int? = null,
-        ): ManifestDocument = ManifestDocument(text, defaultNamespace, index, lines, apiVersion, target, namespaceFromDefault, problems, namespaceDocument)
+            sealed: SealedValues? = null,
+            sealedValues: List<SealedEntry> = emptyList(),
+        ): ManifestDocument = ManifestDocument(
+            text, defaultNamespace, index, lines, apiVersion, target, namespaceFromDefault, problems, namespaceDocument,
+            sealed.takeIf { sealedValues.isNotEmpty() }, sealedValues,
+        )
     }
 }
 

@@ -300,7 +300,10 @@ private fun Review(state: ApplyState, step: ApplyStep.Review, onIntent: (ApplyIn
             }
             step.hints.take(MAX_ROWS).forEach { hint ->
                 Text(
-                    listOfNotNull(hint.line?.let { stringResource(Res.string.apply_line, it) }, problemText(hint)).joinToString(": "),
+                    listOfNotNull(
+                        hint.line?.let { stringResource(Res.string.apply_line, it) },
+                        problemText(hint, hint.document?.let { document -> state.objects.firstOrNull { it.index == document }?.name }),
+                    ).joinToString(": "),
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.textMuted,
                 )

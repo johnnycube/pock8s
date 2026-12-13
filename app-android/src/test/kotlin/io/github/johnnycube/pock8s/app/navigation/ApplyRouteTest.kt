@@ -17,6 +17,7 @@ import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.test.core.app.ApplicationProvider
+import io.github.johnnycube.pock8s.app.ApplyBranch
 import io.github.johnnycube.pock8s.domain.guard.Confirmation
 import io.github.johnnycube.pock8s.domain.model.AnswerManager
 import io.github.johnnycube.pock8s.domain.model.Field
@@ -32,6 +33,7 @@ import io.github.johnnycube.pock8s.domain.model.WriteResult
 import io.github.johnnycube.pock8s.domain.testing.EditRig
 import io.github.johnnycube.pock8s.domain.testing.FakeCredentialVault
 import io.github.johnnycube.pock8s.domain.testing.FakeNavigationStateStore
+import io.github.johnnycube.pock8s.domain.testing.FakeSecurityLog
 import io.github.johnnycube.pock8s.domain.testing.SequentialIds
 import io.github.johnnycube.pock8s.domain.usecase.browse.ObserveNamespaces
 import io.github.johnnycube.pock8s.domain.usecase.cluster.ObserveVaultState
@@ -39,8 +41,8 @@ import io.github.johnnycube.pock8s.domain.usecase.manifest.ApplyManifest
 import io.github.johnnycube.pock8s.domain.usecase.manifest.LeaveFieldsToOwners
 import io.github.johnnycube.pock8s.domain.usecase.manifest.PreviewManifest
 import io.github.johnnycube.pock8s.domain.usecase.manifest.RemoveServerFields
+import io.github.johnnycube.pock8s.domain.usecase.reveal.RequestSealedReveal
 import io.github.johnnycube.pock8s.domain.usecase.write.PlanWrite
-import io.github.johnnycube.pock8s.app.ApplyBranch
 import io.github.johnnycube.pock8s.feature.detail.manifest.ApplyArgs
 import io.github.johnnycube.pock8s.feature.detail.manifest.ApplyIntent
 import io.github.johnnycube.pock8s.feature.detail.manifest.ApplyStep
@@ -55,19 +57,6 @@ import io.github.johnnycube.pock8s.navigation.DrillStack
 import io.github.johnnycube.pock8s.navigation.Navigator
 import io.github.johnnycube.pock8s.navigation.Route
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.isActive
-import kotlin.time.Duration.Companion.ZERO
-import org.junit.Rule
-import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
-import org.robolectric.Shadows.shadowOf
-import org.robolectric.annotation.Config
 import java.time.Duration
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -76,6 +65,19 @@ import kotlin.test.assertNotSame
 import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.ZERO
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.isActive
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
 
 /**
  * The apply screen (M4-8 A4b) on the app's own route scopes, through the app's own [ApplyBranch] as `Pock8sApp` hosts it: Back from a review returns to the
@@ -115,6 +117,9 @@ class ApplyRouteTest {
         LeaveFieldsToOwners(rig.sessions),
         ApplyManifest(rig.authority.writeGate(rig.clusters, rig.sessions, rig.log, rig.time, SequentialIds("send")), rig.sessions),
         rig.requestWriteWindow,
+        rig.authority.sealManifest(rig.sessions),
+        RequestSealedReveal({ purpose -> rig.reauth(purpose) }, rig.authority.openSealedReveal),
+        rig.authority.revealSealedValue(FakeSecurityLog(), rig.time),
     )
     private var shown: ApplyViewModel? = null
 

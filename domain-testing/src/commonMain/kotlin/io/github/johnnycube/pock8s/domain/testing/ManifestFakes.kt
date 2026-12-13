@@ -7,7 +7,10 @@ import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.ManifestDocument
 import io.github.johnnycube.pock8s.domain.model.ManifestPreparation
 import io.github.johnnycube.pock8s.domain.model.ManifestReading
+import io.github.johnnycube.pock8s.domain.model.ManifestSealing
 import io.github.johnnycube.pock8s.domain.model.Outcome
+import io.github.johnnycube.pock8s.domain.model.SealFactory
+import io.github.johnnycube.pock8s.domain.model.SealedValues
 import io.github.johnnycube.pock8s.domain.model.ServerFieldsRemoved
 import io.github.johnnycube.pock8s.domain.port.ManifestPort
 
@@ -18,6 +21,12 @@ import io.github.johnnycube.pock8s.domain.port.ManifestPort
  */
 class FakeManifestPort : ManifestPort {
     var reading: (String, String?) -> Outcome<ManifestReading> = { _, _ -> Outcome.Failure(KubeFailure.Unexpected("not scripted")) }
+
+    /** What sealing a text gives: by default the text as it came, with nothing sealed (a text without a Secret). */
+    var sealing: (String, SealFactory) -> ManifestSealing = { text, _ -> ManifestSealing.Sealed(text, null) }
+
+    /** The seal of every read, in order. */
+    val readSeals: MutableList<SealedValues?> = mutableListOf()
     var prepared: (ManifestDocument) -> ManifestPreparation = { ManifestPreparation.Failed(KubeFailure.Unexpected("not scripted")) }
     var left: (ManifestDocument, List<FieldManagerConflict>) -> Outcome<FieldsLeft> = { _, _ -> Outcome.Failure(KubeFailure.Unexpected("not scripted")) }
     var serverFieldsRemoved: (String) -> Outcome<ServerFieldsRemoved> = { Outcome.Failure(KubeFailure.Unexpected("not scripted")) }
@@ -28,8 +37,31 @@ class FakeManifestPort : ManifestPort {
     /** Every document [prepare] was asked for, in order. */
     val prepares: MutableList<ManifestDocument> = mutableListOf()
 
-    override suspend fun read(text: String, defaultNamespace: String?, factory: EditFactory): Outcome<ManifestReading> =
-        reading(text, defaultNamespace)
+    /**
+     * What sealing a change of the editor's text gives (A6 review, item 5): the text, the factory and the screen's seal;
+     * by default nothing sealed.
+     */
+    var sealingInEditor: (String, SealFactory, SealedValues?) -> ManifestSealing = { text, _, _ -> ManifestSealing.Sealed(text, null) }
+
+    /** Every text sealed in the editor, in order. */
+    val sealedInEditor: MutableList<String> = mutableListOf()
+
+    /** Runs before a change of the editor's text is sealed: a test holds the sealing there. */
+    var beforeSealInEditor: suspend () -> Unit = {}
+
+    override suspend fun seal(text: String, factory: SealFactory, extending: SealedValues?, inEditor: Boolean): ManifestSealing =
+        if (inEditor) {
+            sealedInEditor += text
+            beforeSealInEditor()
+            sealingInEditor(text, factory, extending)
+        } else {
+            sealing(text, factory)
+        }
+
+    override suspend fun read(text: String, defaultNamespace: String?, sealed: SealedValues?, factory: EditFactory): Outcome<ManifestReading> {
+        readSeals += sealed
+        return reading(text, defaultNamespace)
+    }
 
     override suspend fun prepare(document: ManifestDocument, factory: EditFactory): ManifestPreparation {
         prepares += document

@@ -164,9 +164,17 @@ internal fun clock(seconds: Long): String = "${seconds / 60}:${(seconds % 60).to
  * does not ask twice; it asks for a verification when no reveal is open. 48 dp, as every button.
  */
 @Composable
-internal fun RevealToggle(path: ObjectPath, key: String, reveal: RevealModel, onShow: () -> Unit, onHide: () -> Unit) {
+internal fun RevealToggle(
+    path: ObjectPath,
+    key: String,
+    reveal: RevealModel,
+    onShow: () -> Unit,
+    onHide: () -> Unit,
+    hideUnderValue: Boolean = true,
+) {
     val shown = path in reveal.shown
     val reading = path in reveal.reading
+    if (shown && !hideUnderValue) return
     if (shown) {
         val label = stringResource(Res.string.reveal_hide_label)
         TextButton(onClick = onHide, modifier = Modifier.heightIn(min = 48.dp).semantics { onClick(label) { onHide(); true } }) {

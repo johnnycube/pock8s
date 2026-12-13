@@ -7,12 +7,14 @@ import io.github.johnnycube.pock8s.domain.model.FieldManagerConflict
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.ManifestProblem
 import io.github.johnnycube.pock8s.domain.model.NamespaceChoices
+import io.github.johnnycube.pock8s.domain.model.ObjectPath
 import io.github.johnnycube.pock8s.domain.usecase.manifest.ManifestConflict
 import io.github.johnnycube.pock8s.domain.usecase.manifest.ManifestPreview
 import io.github.johnnycube.pock8s.feature.detail.edit.DiffModel
 import io.github.johnnycube.pock8s.feature.detail.edit.DiffView
 import io.github.johnnycube.pock8s.feature.detail.edit.EditMessage
 import io.github.johnnycube.pock8s.feature.detail.edit.LocatedCause
+import io.github.johnnycube.pock8s.feature.detail.reveal.RevealModel
 import io.github.johnnycube.pock8s.ui.input.TextRefusal
 
 data class ApplyArgs(val cluster: ClusterId, val namespace: String?)
@@ -44,6 +46,21 @@ data class ApplyState(
     /** How many runs of lines the last removal took out; the editor marks their places until the next change. */
     val removedRuns: Int = 0,
     val notice: ApplyNotice? = null,
+    /** How many values of Secrets the text's seal holds (A6); none without a Secret. */
+    val sealedCount: Int = 0,
+    /** The lock dropped the sealed values: the screen says to paste or open the manifest again (A6). */
+    val sealDropped: Boolean = false,
+    /**
+     * "Clear the clipboard", offered once after a paste whose text held Secret values, or one refused that may hold some
+     * ([clipboardRefused]), never unasked (A6); gone when the clipboard changed or the app was in the background.
+     */
+    val offerClearClipboard: Boolean = false,
+    /** The offer follows a paste that was not taken: the clipboard holds the text as it was pasted. */
+    val clipboardRefused: Boolean = false,
+    /** A picked file is being read: a slow provider shows, and Open file waits for it. */
+    val readingFile: Boolean = false,
+    /** The reveal of the selected Secret's sealed values; closed without one. Never saved. */
+    val reveal: RevealModel = RevealModel(),
     /** The namespace picker is open. */
     val choosingNamespace: Boolean = false,
     /** The namespaces the picker offers, as the dock's picker gets them; null until the picker opened. */
@@ -276,9 +293,18 @@ data class ManifestObject(
     val lines: IntRange,
     val status: ObjectStatus,
     val problems: List<ManifestProblem>,
+    /** The values of this Secret sealed at entry that can be shown after a verification (A6), in the order of the text. */
+    val sealedValues: List<SealedRow> = emptyList(),
 ) {
     override fun toString(): String = "ManifestObject(#$index, lines $lines, $status, ${problems.size} problems)"
 }
+
+/**
+ * One sealed value of a Secret, as its line in "Sealed values" draws it (A6): where it stands ([path], [key], the
+ * manifest's own text, drawn as untrusted text) and how long it is as written, as a mask says. Never the value.
+ */
+@Immutable
+data class SealedRow(val path: ObjectPath, val key: String, val length: Int?)
 
 /**
  * The status of one object, each drawn with an icon and a word, never by colour alone (design 2.3). The reading sets
@@ -335,4 +361,16 @@ sealed interface ApplyNotice {
 
     /** The removal could not be done: the text is as it was. */
     data class RemoveFailed(val failure: KubeFailure) : ApplyNotice
+
+    /** The text held a Secret value the app cannot seal (A6); it never reached the editor. */
+    data class NotSealable(val problem: ManifestProblem) : ApplyNotice
+
+    /** The text could not be sealed (the cluster's session did not open); it never reached the editor. */
+    data class SealFailed(val failure: KubeFailure) : ApplyNotice
+
+    /** A character typed into a Secret's value was taken out again (A6 review, item 5): values come in by paste or file. */
+    data object ValueTyped : ApplyNotice
+
+    /** A paste into the editor was not taken: the text changed while its values were sealed. */
+    data object PasteOvertaken : ApplyNotice
 }

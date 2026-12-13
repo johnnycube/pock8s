@@ -4,6 +4,7 @@ import android.app.Application
 import android.os.Build
 import androidx.test.core.app.ApplicationProvider
 import io.github.johnnycube.pock8s.domain.guard.ReauthPurpose
+import io.github.johnnycube.pock8s.domain.guard.SecretReveals
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.Environment
 import io.github.johnnycube.pock8s.domain.model.GroupKind
@@ -36,6 +37,14 @@ class ReauthPromptsTest {
     fun `a reveal's prompt names the Secret, its namespace and the cluster by name and code`(): Unit = runBlocking {
         val prompt = prompts.promptFor(ReauthPurpose.RevealSecretValues(prod.id, ObjectRef(GroupKind.SECRET, "shop", "db-credentials"), "uid"))
         assertEquals("Show values of Secret db-credentials", prompt.title)
+        assertEquals("In shop on prod-eu (PRD), for two minutes", prompt.subtitle)
+    }
+
+    @Test
+    fun `a reveal of a manifest's sealed Secret says it is the manifest's`(): Unit = runBlocking {
+        val purpose = ReauthPurpose.RevealSecretValues(prod.id, ObjectRef(GroupKind.SECRET, "shop", "db"), SecretReveals.SEALED_UID + "0123")
+        val prompt = prompts.promptFor(purpose)
+        assertEquals("Show values of Secret db from the manifest", prompt.title)
         assertEquals("In shop on prod-eu (PRD), for two minutes", prompt.subtitle)
     }
 
