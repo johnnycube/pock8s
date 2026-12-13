@@ -35,8 +35,11 @@ first problem stays in one line. Tap a problem with a line to open that line in 
 
 The keyboard is asked not to correct, capitalise, suggest or learn from what you type, so it cannot learn a key or a
 value of a Secret. The same holds for the editor's search, for every field where you type an object's name to
-confirm, and for the fields where you search or filter: the YAML tab's search, a list's filter, the log's filter, the
-command palette and the pickers' search. Most keyboards follow that request; pock8s cannot make one that ignores it.
+confirm, for the fields where you search or filter: the YAML tab's search, a list's filter, the log's filter, the
+command palette and the pickers' search, and for the terminal, the fields of **Add a cluster** and of a cluster's
+settings, and the lines of **Edit labels** and **Edit annotations**. Fields for a number, such as a port, and password
+fields are not asked; keyboards do not learn from a password field. Most keyboards follow that request; pock8s cannot
+make one that ignores it.
 
 Above the editor pock8s says when a change may not last: when a controller owns the object (a ReplicaSet of a
 Deployment), when Flux or Argo CD applies it from a repository, or when it carries `kubectl apply`'s last applied

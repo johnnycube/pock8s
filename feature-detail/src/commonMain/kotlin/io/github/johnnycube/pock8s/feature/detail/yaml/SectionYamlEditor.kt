@@ -78,6 +78,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import io.github.johnnycube.pock8s.domain.status.HealthState
 import io.github.johnnycube.pock8s.feature.detail.generated.Res
 import io.github.johnnycube.pock8s.feature.detail.generated.editor_done
@@ -106,6 +107,7 @@ import org.jetbrains.compose.resources.stringResource
 
 internal const val EDITOR_LIST_TAG = "yaml-editor-lines"
 internal const val EDITOR_SECTION_TAG = "yaml-editor-section"
+internal const val EDITOR_GUTTER_TAG = "yaml-editor-gutter"
 internal const val EDITOR_SEARCH_TAG = "yaml-editor-search"
 internal const val EDITOR_OPEN_LABEL_TAG = "yaml-editor-open-label"
 internal const val EDITOR_TOO_LONG_TAG = "yaml-editor-too-long"
@@ -750,15 +752,22 @@ class SectionYamlEditor(
                         else -> colors.textMuted
                     }
                     val number = (if (line in removals) REMOVED_SIGN.toString() else "") + (line + 1)
-                    withStyle(SpanStyle(color = color)) { append(number.padStart(digits)) }
+                    withStyle(SpanStyle(color = color)) { append(number) }
                 }
+            }
+            // Without padding: a padded number wrapped at a space at twice the font size and pushed every number below it
+            // off its line, as in the viewer (emulator check S10).
+            val gutterWidth = with(LocalDensity.current) {
+                // At least 8 sp a digit, the mono font's advance rounded up, so the gutter grows with the font; never
+                // narrower than before, so a short object keeps its look.
+                maxOf((digits * 8 + 16).dp + style.fontSize.value.dp, (digits * 8).sp.toDp() + 8.dp)
             }
             Text(
                 numbers,
                 style = style,
                 textAlign = TextAlign.End,
                 // The field's description names the lines; a screen reader reading every number would only stall.
-                modifier = Modifier.width((digits * 8 + 16).dp + style.fontSize.value.dp).clearAndSetSemantics {},
+                modifier = Modifier.width(gutterWidth).testTag(EDITOR_GUTTER_TAG).clearAndSetSemantics {},
             )
             BoxWithConstraints(Modifier.weight(1f)) {
                 val width = maxWidth

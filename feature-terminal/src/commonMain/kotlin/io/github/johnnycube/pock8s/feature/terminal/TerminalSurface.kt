@@ -68,6 +68,7 @@ import io.github.johnnycube.pock8s.terminal.KeyModifiers
 import io.github.johnnycube.pock8s.terminal.TerminalColor
 import io.github.johnnycube.pock8s.terminal.TerminalKey
 import io.github.johnnycube.pock8s.terminal.TerminalPalette
+import io.github.johnnycube.pock8s.ui.input.PrivateKeyboard
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.floor
@@ -181,7 +182,9 @@ internal fun TerminalSurface(
  * and a Backspace on an empty prompt still reaches the shell. An ASCII keyboard without correction or capitals keeps the
  * keyboard from correcting what was typed. It is not a password field, so no autofill service is offered the field or
  * what is typed into it. Text the keyboard puts in at once (a clipboard chip, an accessibility Paste, voice input) is
- * judged by the ViewModel: with a line break or a control character it takes the paste path.
+ * judged by the ViewModel: with a line break or a control character it takes the paste path. A command can hold a
+ * password or a token, so the keyboard is also asked not to suggest or learn ([PrivateKeyboard]); that changes the
+ * request to the keyboard only, not how the field turns edits into keys.
  */
 @Composable
 private fun HiddenInput(focus: FocusRequester, onIntent: (TerminalIntent) -> Unit) {
@@ -194,22 +197,24 @@ private fun HiddenInput(focus: FocusRequester, onIntent: (TerminalIntent) -> Uni
             revertAllChanges()
         }
     }
-    BasicTextField(
-        state = state,
-        inputTransformation = keys,
-        keyboardOptions = KeyboardOptions(
-            capitalization = KeyboardCapitalization.None,
-            autoCorrectEnabled = false,
-            keyboardType = KeyboardType.Ascii,
-        ),
-        modifier = Modifier
-            .size(1.dp)
-            .alpha(0f)
-            .focusRequester(focus)
-            .onPreviewKeyEvent { event -> hardwareKey(event)?.let(latest) != null }
-            .semantics { contentDescription = description }
-            .testTag(TERMINAL_INPUT_TAG),
-    )
+    PrivateKeyboard {
+        BasicTextField(
+            state = state,
+            inputTransformation = keys,
+            keyboardOptions = KeyboardOptions(
+                capitalization = KeyboardCapitalization.None,
+                autoCorrectEnabled = false,
+                keyboardType = KeyboardType.Ascii,
+            ),
+            modifier = Modifier
+                .size(1.dp)
+                .alpha(0f)
+                .focusRequester(focus)
+                .onPreviewKeyEvent { event -> hardwareKey(event)?.let(latest) != null }
+                .semantics { contentDescription = description }
+                .testTag(TERMINAL_INPUT_TAG),
+        )
+    }
 }
 
 /** The keys that turn [before] into [after]: Backspace for each character taken out, then the text put in. */

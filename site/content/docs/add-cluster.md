@@ -16,7 +16,9 @@ You add clusters from a kubeconfig or by hand. Open **Add a cluster** from Home,
 | **Enter by hand** | One cluster: server URL, CA or fingerprint, and a token, a client certificate or an OIDC login. |
 
 A kubeconfig with several contexts becomes several clusters in one step. Credentials go straight into the
-[vault](../app-lock/).
+[vault](../app-lock/). In the fields you fill in by hand, here and in a cluster's settings, the keyboard is asked not to
+suggest or learn from what you type: a server's address and a cluster's name are not words for other apps. A token or
+a key goes into a password field.
 
 The file picker is another app. While it is open, pock8s may lock, with the lock time **Immediately** as soon as the
 picker comes up. pock8s then keeps only which file you picked, and reads it once you have unlocked. If you leave

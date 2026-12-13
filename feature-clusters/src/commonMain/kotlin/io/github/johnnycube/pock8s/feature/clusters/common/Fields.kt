@@ -1,5 +1,6 @@
 package io.github.johnnycube.pock8s.feature.clusters.common
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
@@ -11,9 +12,13 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import io.github.johnnycube.pock8s.ui.input.PrivateKeyboard
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 
-/** A plain text field with its error or hint below. No autocorrect: names, URLs and PEM blocks are not prose. */
+/**
+ * A plain text field with its error or hint below. No autocorrect: names, URLs and PEM blocks are not prose. Hosts,
+ * names and namespaces are technical text a keyboard should not learn and offer in other apps ([PrivateKeyboard]).
+ */
 @Composable
 fun FormField(
     value: String,
@@ -29,19 +34,24 @@ fun FormField(
     keyboardType: KeyboardType = KeyboardType.Text,
     capitalization: KeyboardCapitalization = KeyboardCapitalization.None,
 ) {
-    OutlinedTextField(
-        value = value,
-        onValueChange = onChange,
-        label = { Text(label) },
-        enabled = enabled,
-        singleLine = singleLine,
-        maxLines = if (singleLine) 1 else 6,
-        isError = error != null,
-        textStyle = if (mono) Pock8sTheme.type.mono else MaterialTheme.typography.bodyLarge,
-        supportingText = (error ?: hint)?.let { text -> { Text(text) } },
-        keyboardOptions = KeyboardOptions(capitalization = capitalization, autoCorrectEnabled = false, keyboardType = keyboardType),
-        modifier = modifier.fillMaxWidth().testTag(tag),
-    )
+    // The box carries the caller's modifier, a row's weight included, whatever the privacy wraps the field in.
+    Box(modifier.fillMaxWidth()) {
+        PrivateKeyboard {
+            OutlinedTextField(
+                value = value,
+                onValueChange = onChange,
+                label = { Text(label) },
+                enabled = enabled,
+                singleLine = singleLine,
+                maxLines = if (singleLine) 1 else 6,
+                isError = error != null,
+                textStyle = if (mono) Pock8sTheme.type.mono else MaterialTheme.typography.bodyLarge,
+                supportingText = (error ?: hint)?.let { text -> { Text(text) } },
+                keyboardOptions = KeyboardOptions(capitalization = capitalization, autoCorrectEnabled = false, keyboardType = keyboardType),
+                modifier = Modifier.fillMaxWidth().testTag(tag),
+            )
+        }
+    }
 }
 
 /**

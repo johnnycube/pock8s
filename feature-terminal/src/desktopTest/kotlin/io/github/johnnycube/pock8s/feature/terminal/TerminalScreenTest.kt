@@ -14,7 +14,9 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -27,6 +29,7 @@ import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import androidx.compose.ui.unit.dp
 import io.github.johnnycube.pock8s.domain.model.TerminalSize
 import io.github.johnnycube.pock8s.domain.testing.FakeShell
+import io.github.johnnycube.pock8s.ui.testing.MarkingKeyboardPrivacy
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotMatrix
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotSize
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotTheme
@@ -49,7 +52,7 @@ import kotlin.test.assertTrue
 class TerminalScreenTest {
     private val variant = ScreenshotVariant(ScreenshotSize.COMPACT, ScreenshotTheme.DARK)
 
-    private class Running(val harness: TerminalHarness, val viewModel: TerminalViewModel) {
+    private class Running(val harness: TerminalHarness, val viewModel: TerminalViewModel, val privacy: MarkingKeyboardPrivacy) {
         val shell: FakeShell get() = harness.shells.last()
         val process get() = harness.port().opened.last()
     }
@@ -62,10 +65,12 @@ class TerminalScreenTest {
         val harness = TerminalHarness()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         val viewModel = harness.viewModel(Dispatchers.Default.limitedParallelism(1), scope = scope)
+        // Every test types through the field inside the keyboard privacy, as the app wraps it.
+        val privacy = MarkingKeyboardPrivacy()
         try {
-            setContent { Themed(variant) { TerminalRoute(viewModel) } }
+            setContent { Themed(variant) { privacy.Provide { TerminalRoute(viewModel) } } }
             waitUntil(timeoutMillis = TIMEOUT) { harness.shells.isNotEmpty() && screen(viewModel).startsWith("$") }
-            block(Running(harness, viewModel))
+            block(Running(harness, viewModel, privacy))
         } finally {
             scope.cancel()
         }
@@ -131,6 +136,14 @@ class TerminalScreenTest {
         press(Key.Enter)
         untilScreen(vm) { it.endsWith("^C\n$\n$") }
         assertEquals(listOf(TerminalSize(vm.frame.value.columns, vm.frame.value.rows)), session.process.resizes.value)
+    }
+
+    /** A command can hold a password or a token: the keyboard is asked not to suggest or learn from what is typed. */
+    @Test
+    fun theInputSitsInsideTheKeyboardPrivacy() = terminalTest { session ->
+        onNode(hasTestTag(TERMINAL_INPUT_TAG) and hasAnyAncestor(hasTestTag(MarkingKeyboardPrivacy.PRIVATE_KEYBOARD_TAG)))
+            .assertExists()
+        assertTrue(session.privacy.wrapped >= 1)
     }
 
     @Test

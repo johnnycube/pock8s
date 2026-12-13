@@ -53,6 +53,7 @@ import io.github.johnnycube.pock8s.ui.guard.ReadOnlyNotice
 import io.github.johnnycube.pock8s.ui.guard.UndoSnackbar
 import io.github.johnnycube.pock8s.ui.guard.UnknownOutcomeSnackbar
 import io.github.johnnycube.pock8s.ui.guard.WriteConfirmation
+import io.github.johnnycube.pock8s.ui.input.PrivateKeyboard
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.overlay.Overlay
 import io.github.johnnycube.pock8s.ui.overlay.OverlayPlacement
@@ -168,6 +169,7 @@ import org.jetbrains.compose.resources.stringResource
 
 const val ACTION_STEP_TAG = "action-step"
 const val ACTION_NOTICE_TAG = "action-notice"
+const val METADATA_LINES_TAG = "action-metadata-lines"
 
 /**
  * How long a success stays below the screen with its Undo, unless the platform's accessibility settings ask for longer;
@@ -278,24 +280,28 @@ private fun StepContent(step: ActionStep, onEvent: (ActionEvent) -> Unit) {
             step.current.entries.take(SHOWN_ENTRIES).forEach { (key, value) ->
                 UntrustedText("$key=$value", style = Pock8sTheme.type.monoSmall, maxLength = 253, maxLines = 2)
             }
-            OutlinedTextField(
-                value = step.text,
-                onValueChange = { onEvent(ActionEvent.LinesChanged(it)) },
-                label = { Text(stringResource(Res.string.std_metadata_label)) },
-                supportingText = {
-                    val problem = step.problem
-                    if (problem == null) {
-                        Text(stringResource(Res.string.std_metadata_hint))
-                    } else {
-                        Text(stringResource(Res.string.std_metadata_line, problem.line, problemText(problem.problem)))
-                    }
-                },
-                isError = step.problem != null,
-                minLines = 3,
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false),
-                textStyle = Pock8sTheme.type.mono,
-                modifier = Modifier.fillMaxWidth(),
-            )
+            // Labels and annotations are technical text, an annotation's value can hold a host or a token: the keyboard is
+            // asked not to suggest or learn from it, as in the other text fields of the app (PrivateKeyboard).
+            PrivateKeyboard {
+                OutlinedTextField(
+                    value = step.text,
+                    onValueChange = { onEvent(ActionEvent.LinesChanged(it)) },
+                    label = { Text(stringResource(Res.string.std_metadata_label)) },
+                    supportingText = {
+                        val problem = step.problem
+                        if (problem == null) {
+                            Text(stringResource(Res.string.std_metadata_hint))
+                        } else {
+                            Text(stringResource(Res.string.std_metadata_line, problem.line, problemText(problem.problem)))
+                        }
+                    },
+                    isError = step.problem != null,
+                    minLines = 3,
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false),
+                    textStyle = Pock8sTheme.type.mono,
+                    modifier = Modifier.fillMaxWidth().testTag(METADATA_LINES_TAG),
+                )
+            }
         }
         is ActionStep.UndoInput -> InputFrame(step, onEvent, nextEnabled = step.chosen != null) {
             Column(Modifier.selectableGroup()) {

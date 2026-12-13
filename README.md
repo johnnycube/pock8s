@@ -10,11 +10,12 @@
 A Kubernetes admin app for people who love k9s and want the same speed on a phone.
 Android first, then iOS, desktop and web. Kotlin Multiplatform, Compose Multiplatform.
 
-## Status: 0.4.0
+## Status: 0.4.1
 
-0.4.0 is the ninth release. It changes a cluster only inside a write window: standard actions, YAML editing and
-applying a manifest, each with a dry run and a diff, a shell in a container and port-forward. What changed is in
-`docs/releases/`. 0.4.0 was checked on an Android emulator, not yet on a phone; its notes name the known problems.
+0.4.1 is the tenth release, a patch of 0.4.0. It changes a cluster only inside a write window: standard actions, YAML
+editing and applying a manifest, each with a dry run and a diff, a shell in a container and port-forward. What changed
+is in `docs/releases/`. 0.4.0 and 0.4.1 were checked on an Android emulator, not yet on a phone; their notes name the
+known problems.
 
 What it does:
 

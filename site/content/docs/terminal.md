@@ -43,8 +43,9 @@ At the top a strip shows the cluster's code and colour and whether the shell run
 pod and the container, never cut short. **Actions** at its end holds **Copy screen**, **Paste**, the text size,
 **Disconnect** and **Close**. Under the strip is the terminal, and under that the key row.
 
-- **Type** by tapping the terminal: the keyboard comes up and types into the shell. Suggestions and autocorrect are
-  off. A hardware keyboard works too, with Ctrl, Alt, the arrows and the function keys.
+- **Type** by tapping the terminal: the keyboard comes up and types into the shell. Autocorrect is off, and the
+  keyboard is asked not to suggest or learn from what you type, since a command can hold a password or a token; most
+  keyboards follow that request. A hardware keyboard works too, with Ctrl, Alt, the arrows and the function keys.
 - **The key row** has two pages. The first has `ESC`, `TAB`, `CTRL`, `ALT` and the arrows; `…` turns to the second,
   with `|`, `/`, `-`, `~`, `HOME`, `END`, `PGUP` and `PGDN`. `CTRL` and `ALT` stay on both pages.
 - **Ctrl and Alt** hold for the next key and then let go: tap `CTRL`, then `c` on the keyboard, to send Ctrl-C. Tap
