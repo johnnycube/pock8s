@@ -5,6 +5,8 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import io.github.johnnycube.pock8s.domain.model.ManifestProblem
+import io.github.johnnycube.pock8s.domain.model.ManifestSealing
 import io.github.johnnycube.pock8s.feature.detail.compactLight
 import io.github.johnnycube.pock8s.feature.detail.uiTest
 import io.github.johnnycube.pock8s.ui.clipboard.LocalTextCopier
@@ -23,6 +25,29 @@ import kotlinx.coroutines.flow.MutableSharedFlow
  */
 @OptIn(ExperimentalTestApi::class)
 class ApplyClipboardTest {
+    /**
+     * A text that may hold a Secret and is not taken says so in one way (A6 third review): "Not taken." and a whole
+     * sentence, whether the reader could not read it or a value could not be sealed.
+     */
+    @Test
+    fun aTextNotTakenSaysSoInOneWay() = uiTest(compactLight) {
+        val live = ApplyFixtures.start()
+        setContent { Themed(compactLight) { live.Screen() } }
+        listOf(
+            ManifestProblem(ManifestProblem.Kind.SYNTAX, 3) to
+                "Not taken. The text may hold a Secret's values, and pock8s cannot read it to seal them.",
+            ManifestProblem(ManifestProblem.Kind.SECRET_VALUE_REFERENCED, 7, 10, "data.extra") to "Not taken. A Secret's value behind",
+        ).forEach { (problem, said) ->
+            live.server.port.sealing = { _, _ -> ManifestSealing.Refused(problem) }
+            live.paste("kind: Secret\n")
+            waitForIdle()
+            onNodeWithText(said, substring = true).assertExists(problem.kind.name)
+            onNodeWithText("Not taken:", substring = true).assertDoesNotExist()
+            live.viewModel.onIntent(ApplyIntent.DismissNotice)
+            waitForIdle()
+        }
+    }
+
     @Test
     fun theScreenReadsTheClipboardOnlyOnTheTap() = uiTest(compactLight) {
         val live = ApplyFixtures.start()

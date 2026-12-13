@@ -121,6 +121,7 @@ class ManifestApplyTest {
             409,
             "admission webhook \"freeze.example.com\" denied the request: frozen",
             listOf(InvalidCause(null, "FieldManagerConflict", "frozen")),
+            byWebhookOrPolicy = true,
         )
         setContent { Themed(compactLight) { live.Screen() } }
         live.paste(SETTINGS)

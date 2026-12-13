@@ -1,8 +1,10 @@
 package io.github.johnnycube.pock8s.feature.detail.reveal
 
 import io.github.johnnycube.pock8s.domain.model.RevealedValue
+import io.github.johnnycube.pock8s.domain.model.revealedUtf8
 import io.github.johnnycube.pock8s.ui.clipboard.SECRET_COPY_LIMIT
 import io.github.johnnycube.pock8s.ui.clipboard.pasteSafe
+import io.github.johnnycube.pock8s.ui.text.UntrustedString
 
 /**
  * How one shown value is drawn (M4-8 design 6.3): a `data` value decoded when its bytes are UTF-8 text without a NUL, else
@@ -27,8 +29,10 @@ internal class RevealedText private constructor(
     /** Copy can take it: the whole value as copied is at most [SECRET_COPY_LIMIT] characters. */
     val copyable: Boolean,
     /**
-     * The value as copied holds characters every other copy cleans ([pasteSafe]: control characters, CR LF); a value's
-     * copy keeps them, and the screen says so before the tap.
+     * The value as copied holds characters every other copy cleans ([pasteSafe]: control characters, CR LF) or that the
+     * screen draws as a `‹U+XXXX›` marker ([UntrustedString.hides]: bidi controls, zero-width and other invisible
+     * characters, R2 re-review); a value's copy keeps them all, and the screen says so before the tap. A tab, which every
+     * copy keeps, is not counted.
      */
     val controls: Boolean,
 ) {
@@ -42,20 +46,23 @@ internal class RevealedText private constructor(
 
         /** [value] as the screen draws it, or null once its reveal ended. */
         fun of(value: RevealedValue, base64: Boolean): RevealedText? {
+            // Decoded once, for the size and the text, and the decoded bytes overwritten (the value itself stays held).
             val bytes = value.bytes() ?: return null
-            val decoded = value.utf8()
+            val size = bytes.size
+            val decoded = revealedUtf8(bytes)
+            bytes.fill(0)
             val binary = decoded == null && value.encoding == RevealedValue.Encoding.BASE64
             val asStored = asStored(value, base64, decoded)
             val drawn = drawn(value, asStored, decoded) ?: return null
             return RevealedText(
                 head(drawn),
-                bytes.size,
+                size,
                 binary,
                 base64 = asStored && !binary,
                 cut = drawn.length > ON_SCREEN,
                 length = drawn.length,
                 copyable = drawn.length <= SECRET_COPY_LIMIT,
-                controls = pasteSafe(drawn) != drawn,
+                controls = holdsControls(drawn),
             )
         }
 
@@ -72,6 +79,27 @@ internal class RevealedText private constructor(
         /** Text with a NUL (only `stringData` gets here) is drawn as it is: the renderer shows the NUL as a marker. */
         private fun drawn(value: RevealedValue, asStored: Boolean, decoded: String?): String? =
             if (asStored) value.text() else decoded ?: value.text()
+
+        /** Whether [text] holds a character its copy keeps and the screen does not show as it is; a tab aside. */
+        private fun holdsControls(text: String): Boolean {
+            var index = 0
+            while (index < text.length) {
+                val codePoint = text.codePointAt(index)
+                if (codePoint != TAB && UntrustedString.hides(codePoint)) return true
+                index += if (codePoint > Char.MAX_VALUE.code) 2 else 1
+            }
+            return false
+        }
+
+        private fun String.codePointAt(index: Int): Int {
+            val high = this[index]
+            if (high.isHighSurrogate() && index + 1 < length && this[index + 1].isLowSurrogate()) {
+                return ((high.code - 0xD800) shl 10) + (this[index + 1].code - 0xDC00) + 0x10000
+            }
+            return high.code
+        }
+
+        private const val TAB = 0x09
 
         private fun head(text: String): String {
             if (text.length <= ON_SCREEN) return text

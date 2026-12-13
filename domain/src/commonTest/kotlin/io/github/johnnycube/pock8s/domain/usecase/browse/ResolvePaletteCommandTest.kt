@@ -97,10 +97,14 @@ class ResolvePaletteCommandTest {
     }
 
     @Test
-    fun writesAreUnavailableInThisReleaseAndViewsNeedASelection() {
-        assertEquals(PaletteResolution.NotAvailable(PaletteVerb.DELETE, Unavailable.READ_ONLY_RELEASE), resolve("delete", context))
-        assertEquals(PaletteResolution.NotAvailable(PaletteVerb.SCALE, Unavailable.READ_ONLY_RELEASE), resolve("scale 3", context))
-        assertEquals(PaletteResolution.NotAvailable(PaletteVerb.SHELL, Unavailable.LATER_MILESTONE), resolve("sh", context))
+    fun writesAndSessionsDoNotRunFromThePaletteAndViewsNeedASelection() {
+        assertEquals(PaletteResolution.NotAvailable(PaletteVerb.DELETE, Unavailable.WRITE_NOT_IN_PALETTE), resolve("delete", context))
+        assertEquals(PaletteResolution.NotAvailable(PaletteVerb.SCALE, Unavailable.WRITE_NOT_IN_PALETTE), resolve("scale 3", context))
+        assertEquals(PaletteResolution.NotAvailable(PaletteVerb.SHELL, Unavailable.SESSION_NOT_IN_PALETTE), resolve("sh", context))
+        // No screen reconciles yet (M6-2), and only a CronJob suspends and resumes: neither may point at a row's actions.
+        assertEquals(PaletteResolution.NotAvailable(PaletteVerb.RECONCILE, Unavailable.NOT_BUILT_YET), resolve("reconcile", context))
+        assertEquals(PaletteResolution.NotAvailable(PaletteVerb.SUSPEND, Unavailable.CRON_JOBS_ONLY), resolve("suspend", context))
+        assertEquals(PaletteResolution.NotAvailable(PaletteVerb.RESUME, Unavailable.CRON_JOBS_ONLY), resolve("resume", context))
         assertEquals(PaletteResolution.NotAvailable(PaletteVerb.YAML, Unavailable.NEEDS_SELECTION), resolve("yaml", context))
         val selected = ObjectRef(GroupKind.POD, "shop", "api-1")
         assertEquals(
@@ -146,7 +150,10 @@ class ResolvePaletteCommandTest {
         assertEquals(PaletteResolution.Navigate(NavTarget.ImportCluster), resolve("import", context))
         // The port-forwards are in the activity tray; `pf` with ports does not start one from the palette yet.
         assertEquals(PaletteResolution.Navigate(NavTarget.Activity), resolve("pf", context))
-        assertEquals(PaletteResolution.NotAvailable(PaletteVerb.PORT_FORWARD, Unavailable.LATER_MILESTONE), resolve("pf 8080", context))
+        assertEquals(
+            PaletteResolution.NotAvailable(PaletteVerb.PORT_FORWARD, Unavailable.SESSION_NOT_IN_PALETTE),
+            resolve("pf 8080", context),
+        )
         assertEquals(PaletteResolution.Empty, resolve("  ", context))
         assertEquals(PaletteResolution.Search("api-gateway"), resolve("api-gateway", context))
         // Without discovery no word is a kind, so it is a search rather than an error.

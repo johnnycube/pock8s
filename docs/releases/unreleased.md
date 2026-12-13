@@ -15,43 +15,49 @@
   and that the sign-in is renewed, so you confirm again. A busy API server (429) says that it changed nothing, with
   the wait it asked for when that is at most an hour; a busy server on a read screen says only that it is busy. A
   shell the cluster refuses to open as such says that nothing started; one answered with a server error such as 502,
-  503 or 504 says only that the shell did not open, and one that cannot reach the cluster says **Not opened: the cluster could not be
-  reached. Nothing started; open it again.** A port-forward keeps running when one of its connections cannot reach the
-  cluster. A failed action says "Nothing was changed" once, not twice.
+  503 or 504 says only that the shell did not open, and one that cannot reach the cluster says **Not opened: the
+  cluster could not be reached. Nothing started; open it again.** A shell whose connection breaks before it opens is
+  logged as unknown in the action log, since the cluster may have started it. A port-forward keeps running when one of
+  its connections cannot reach the cluster. A failed action says "Nothing was changed" once, not twice.
 
 ## Open a cluster from another app
 
-- Another app can now ask pock8s to open one of your clusters by the address of its Kubernetes API server. poctos 0.5
-  does this with **Open in pock8s**. When the request brings a locked pock8s to the front, one matching cluster opens
-  after your unlock and a bar says that another app asked; several give you the choice, and none says so and does
-  nothing else. If you leave pock8s without unlocking, the request asks first when you come back and unlock. Every
-  other request asks first, and so does every request while an edit, a manifest, a shell, a port-forward, a cluster's
-  settings, a sign-in or adding a cluster is open. Nothing opens while pock8s is not on the screen. Addresses of the phone itself (`localhost`, `127.0.0.1`, `::1`) are not read. The guide's page "Open from
-  another app" says how.
-- **Security:** this adds a third exported component, `OpenClusterActivity`. It needs no permission, takes no web links,
-  reads one list of `https://` addresses and nothing else, sets no result, and keeps the request in memory for at most
-  a minute; a lock drops it. It reads the addresses with a class loader that loads nothing, so pock8s builds no object
-  of the other app itself; that Android builds none before pock8s reads the intent is still to be confirmed on a
-  device. It can do no more than the launcher: bring pock8s to the front behind its lock. The release
-  manifest check now also refuses links (`BROWSABLE`) on any component but the sign-in link.
+- Another app can now ask pock8s to open one of your clusters by the address of its Kubernetes API server. poctos does
+  this from its version 0.5, released together with this version, with **Open in pock8s**. When the request brings a
+  locked pock8s to the front (also one whose lock time ran out while it was in the background), one matching cluster
+  opens after your unlock and a bar says that another app asked; several give you the choice, and none says so and
+  does nothing else. If you leave pock8s without unlocking, the request asks first when you come back and unlock.
+  Every other request asks first, and so does every request while an edit, a manifest, a shell, a port-forward, a
+  cluster's settings, a sign-in or adding a cluster is open. Nothing opens while pock8s is not on the screen.
+  Addresses of the phone itself (`localhost`, `127.0.0.1`, `::1`) are refused. The guide's page "Open from another
+  app" says how.
+- **Security:** this adds a third exported component, `OpenClusterActivity`. It needs no permission, takes no web
+  links, reads one list of `https://` addresses and nothing else, sets no result, and keeps the request in memory for
+  at most a minute; a lock that begins after it arrived drops it. It reads the addresses with a class loader that
+  loads nothing, so pock8s builds no object of the other app itself; that Android builds none before pock8s reads the
+  intent is still to be confirmed on a device. It can do nothing without your unlock: it brings pock8s to the front
+  behind its lock, and after the unlock it can open a cluster you registered, without a question only when it brought
+  the locked pock8s to the front, never while pock8s is off the screen. The release manifest check now also refuses
+  links (`BROWSABLE`) on any component but the sign-in link.
 - Not yet tried on a device or together with poctos.
 
 ## Show a Secret's value
 
-- On a Secret's overview, **Show** beside a value shows it after you verify again with your fingerprint, face or device
-  credential. One verification opens that one Secret for two minutes; each value is shown by its own tap, inline below
-  its key. **Hide**, Esc, the lock, the background, leaving the Secret and the end of the two minutes hide every value,
-  and a countdown shows how long is left. The same on production and lab clusters.
-- **Copy** copies the whole value exactly, control characters included (the row says so first), only when you tap it,
-  marked sensitive and cleared after 60 seconds and on lock. A value over 256 Ki characters says "Too large to copy". The
+- On a Secret's overview, **Show** beside a value shows it after you verify again with your fingerprint, face or
+  screen lock. One verification opens that one Secret for two minutes; each value is shown by its own tap, inline
+  below its key. **Hide all**, Esc, the lock, the background, leaving the Secret and the end of the two minutes hide
+  every value, and a countdown shows how long is left. The same on production and lab clusters.
+- **Copy** copies the whole value exactly, control and invisible characters included (the row says so first:
+  zero-width characters and characters that change the direction of text count too), only when you tap it, marked
+  sensitive and cleared after 60 seconds and on lock. A value over 256 Ki characters says "Too large to copy". The
   page draws at most 16,384 characters of a value and says so. When the page shows a newer version of the Secret, the
   values shown before it are hidden and their rows say to show them again.
 - **Security:** the security log records one line per reveal with the Secret's namespace and name, never a key or a
   value. A value is never written to disk, saved state or a log. A shown value is marked as a password and as sensitive
   data: on Android 14 and later only accessibility tools such as TalkBack get its text while it is shown, below that
   every accessibility service you allowed does; announcements never say it. It is
-  not selectable. The YAML viewer, the editor, the diff and the apply keep every value masked. No new permission,
-  network destination or exported component. A copy the system refuses (too large) no longer ends the app.
+  not selectable. The YAML viewer, the editor, the diff and the apply keep every value masked. The reveal adds no
+  permission, network destination or exported component. A copy the system refuses (too large) no longer ends the app.
 - Not yet tried on a device: the system's prompt, the blocked screenshots while a value is shown, the clipboard's
   sensitive flag and TalkBack.
 
@@ -72,7 +78,8 @@
   you were not shown.
 - **The object changed, or appeared, since your preview**: nothing is sent, and **Preview again** shows the new diff.
 - Every object's status stays in the list (new, changes, no change, applied, conflict, failed, unknown), each with a
-  sign and a word. The manifest is never stored: after Android ended pock8s, the screen says so and points at the action log.
+  sign and a word. The manifest is never stored: after Android ended pock8s, the screen says so and points at the
+  action log.
 - Checked against a real cluster (k3s 1.37): the dry run and the apply send the same bytes, conflicts, stale and new
   objects, a namespace and a CRD before what they hold, production's window, and every kind of refusal below.
 - A missing permission names the one the server checked: `create` for an object that does not exist yet, `escalate`
@@ -81,20 +88,20 @@
 - **A Secret in the manifest.** Its values are sealed the moment the text is pasted or opened, or pasted into the
   editor: the editor shows a locked chip in each place (drawn in full for now; a short chip is still to come), and the
   values go back only into what the dry run and the apply send, each only into its own Secret. A paste never enters
-  the editor's text or its undo; the diff, the review, the action log and what the screen keeps never hold a value, and
-  the action log keeps no hash for a Secret. Secrets in any list are sealed too.
-  **Sealed values** under the object lists each key with its length; **Show** asks for your fingerprint, face or screen
-  lock for this manifest's Secret and shows one value per tap, as on a Secret's overview, reading nothing from the
-  cluster; leaving the screen by any way hides it. The lock drops the values and any review that held them, and the
-  screen says to paste or open the manifest again. After a paste that held values, or one not taken, pock8s offers once
-  to clear the clipboard, until the clipboard changes. A value cannot be typed: a character typed into one stands in the
-  editor and its undo for about half a second, until the next reading takes it out again. A value that also stands
-  outside its Secret is pointed out where it stands. A text that may hold a Secret (the word `secret` standing alone, in
-  any case, or a backslash; `secretKeyRef` or `db-secret` do not count) in which a value cannot be sealed for sure (not
-  YAML, anchors, aliases, tags) is not taken, and the screen says why at the line. After a Secret is renamed, its chips
-  name the Secret they belong to. Only `kind: Secret` is sealed: a ConfigMap, a SealedSecret or a custom resource that
-  carries secrets stands in the editor as written while the text can be read. While a picked file arrives, the screen
-  says "Reading the file".
+  the editor's text or its undo; the diff, the review, the action log and what the screen keeps never hold a value,
+  and the action log keeps no hash for a Secret. Secrets in any list are sealed too. **Sealed values** under the
+  object lists each key with its length; **Show** asks for your fingerprint, face or screen lock for this manifest's
+  Secret and shows one value per tap, as on a Secret's overview, reading nothing from the cluster; leaving the screen
+  by any way hides it. The lock drops the values and any review that held them, and the screen says to paste or open
+  the manifest again. After a paste that held values, or one not taken, pock8s offers once to clear the clipboard,
+  until the clipboard changes. A value cannot be typed: a character typed into one stands in the editor and its undo
+  for about half a second, until the next reading takes it out again. A value that also stands outside its Secret, or
+  as its own key or the Secret's name, is pointed out where it stands. A text that may hold a Secret (the word
+  `secret` standing alone, in any case, or a backslash; `secretKeyRef` or `db-secret` do not count) in which a value
+  cannot be sealed for sure (not YAML, anchors, aliases, tags) is not taken, and the screen says why at the line.
+  After a Secret is renamed, its chips name the Secret they belong to. Only `kind: Secret` is sealed: a ConfigMap, a
+  SealedSecret or a custom resource that carries secrets stands in the editor as written while the text can be read.
+  While a picked file arrives, the screen says "Reading the file".
 - **Security:** a warning over a Secret that exists is now hidden whole, and a refusal of a write to one keeps the
   field paths only in the API server's own answers (`Secret "<name>" is invalid: `, `Apply failed with `), since a
   policy or webhook can quote a stored value in either.
@@ -111,6 +118,8 @@
   only a webhook or a policy is called admission control.
 - A webhook that refuses with 401 is shown as its refusal, no longer as "The cluster rejected the credentials". The
   write went out once, also with an OIDC sign-in: a webhook's 401 does not renew the sign-in.
+- "Nothing was changed" after such a refusal speaks for the object, which the cluster did not store. A webhook may
+  also act on a system of its own before it refuses; pock8s cannot see that, and the guide now says so.
 
 ## Scanning a kubeconfig and picking a file
 
@@ -140,7 +149,17 @@
   dot of the host; a long address was cut short before.
 - Once you allow the camera, an earlier refusal is forgotten: if you take the permission back later, or a one-time
   permission runs out, a refusal counts as a first one again.
-- **Security:** no new permission, component or flag. The scanner, which was already there and not exported, now has a
-  secure window set by itself, closes when it stops, and opens only while the import waits and the app is unlocked.
+- **Security:** the scanner and the pickers add no permission, component or flag. The scanner, which was already there
+  and not exported, now has a secure window set by itself, closes when it stops, and opens only while the import waits
+  and the app is unlocked.
 - Not yet tried with a camera: the sizes that read were measured on rendered pictures, not on a phone. The file
   reads were tested against simulated providers that hang, throw or deliver late, not yet against a real one.
+
+## Smaller changes
+
+- The command palette no longer says that shells and port-forwards come in a later release, or that write verbs are
+  not available in this release: `sh`, `pf` with a port, `scale`, `restart`, `cordon`, `uncordon` and `delete` say
+  that they do not run from the palette and where to start them; `suspend` and `resume` say that only a CronJob's row
+  and detail offer them, and where a Deployment's **Resume rollout** is; `reconcile` says that it is not available
+  yet. `pf` alone still opens your port-forwards.
+- A manifest that is not taken says "Not taken." the same way whatever the reason.

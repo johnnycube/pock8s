@@ -63,7 +63,11 @@ class FailureTextTest {
                 Text(failureText(denied))
                 Text(failureText(KubeFailure.Server(500, "etcdserver: request timed out")))
                 Text(failureText(KubeFailure.Timeout))
-                Text(failureText(KubeFailure.AdmissionDenied(403, "admission webhook \"guard.example.com\" denied the request: no")))
+                Text(failureText(KubeFailure.AdmissionDenied(
+                    403,
+                    "admission webhook \"guard.example.com\" denied the request: no",
+                    byWebhookOrPolicy = true,
+                )))
                 Text(failureText(KubeFailure.AdmissionDenied(403, "violates PodSecurity \"restricted:latest\"", byWebhookOrPolicy = false)))
             }
         }

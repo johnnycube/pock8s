@@ -337,7 +337,12 @@ class WriteGateTest {
     fun anAdmissionRefusalIsLoggedWithoutItsText() = runTest {
         val h = Harness(this)
         val message = "admission webhook \"guard.example.com\" denied the request: replicas 7 is more than 5"
-        val denied = KubeFailure.AdmissionDenied(403, message, listOf(InvalidCause("spec.replicas", null, "more than 5")))
+        val denied = KubeFailure.AdmissionDenied(
+            403,
+            message,
+            listOf(InvalidCause("spec.replicas", null, "more than 5")),
+            byWebhookOrPolicy = true,
+        )
         h.sessions.session(lab.id).writes.result = { WriteResult.Failed(denied) }
         assertEquals(WriteProgress.Finished(WriteResult.Failed(denied)), h.gate(lab.id, scale, Confirmation.Implicit()).last())
         val entry = h.log.entries.last()

@@ -34,10 +34,12 @@
     <string name="palette_choose">%1$s names kinds of several API groups. Pick one.</string>
     <string name="palette_invalid">Not a kind or command: %1$s</string>
     <string name="palette_invalid_selector">Not a label selector</string>
-    <string name="palette_not_available">%1$s is not available in this release</string>
-    <string name="palette_not_available_body">The palette runs no write actions yet. Start them from a row's actions or the object's detail.</string>
-    <string name="palette_later">%1$s is not available in this release</string>
-    <string name="palette_later_body">Shells and port-forwards arrive in a later release.</string>
+    <string name="palette_not_here">%1$s does not run from the palette</string>
+    <string name="palette_write_where_body">The palette runs no write actions yet. Start them from a row's actions or the object's detail.</string>
+    <string name="palette_not_yet">%1$s is not available yet</string>
+    <string name="palette_reconcile_body">pock8s cannot reconcile an object yet.</string>
+    <string name="palette_suspend_where_body">Suspend and resume a CronJob from its row's actions or its detail; a Deployment's rollout resumes with its own action Resume rollout there. pock8s cannot suspend other kinds yet.</string>
+    <string name="palette_session_where_body">Start a shell from a pod's detail. Start a port-forward from a pod or a service; the word pf alone opens your port-forwards.</string>
     <string name="palette_needs_selection">%1$s needs an object</string>
     <string name="palette_needs_selection_body">Open an object first, then run it again.</string>
     <string name="palette_no_logs">%1$s needs a pod or a workload</string>

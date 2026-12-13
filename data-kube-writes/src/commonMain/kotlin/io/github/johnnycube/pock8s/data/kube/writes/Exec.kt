@@ -250,10 +250,12 @@ internal class KubeExecPort(
 
         /**
          * The failure of [error]. Only before the shell opened ([session] null): an answer of the server that says no
-         * more is the upgrade's refusal, nothing started ([ExecFailure.Refused]), except a 5xx other than 501 and 505,
-         * after which the upgrade may have been passed on ([ExecFailure.DidNotOpen], unknown); a failed connect sent nothing
-         * ([ExecFailure.NotOpened]). Once the shell opened, a status on its error channel is the session's failure,
-         * never a refusal.
+         * more is the upgrade's refusal, nothing started ([ExecFailure.Refused]; also a code outside 4xx and 5xx, which no
+         * server that started a shell gives), except a 5xx other than 501 and 505, after which the upgrade may have been
+         * passed on ([ExecFailure.DidNotOpen], unknown); a failed connect that kube-kmp proved sent nothing
+         * ([ExecFailure.NotOpened]); a lost connection, which kube-kmp reports whenever the upgrade may have left, is
+         * unknown too (`OpenExecSession` logs it so). Once the shell opened, a
+         * status on its error channel is the session's failure, never a refusal.
          */
         private fun failureOf(error: Exception): ExecFailure = when ((error as? KubeException)?.execFailureReason) {
             ExecFailureReason.CONTAINER_NOT_RUNNING -> ExecFailure.ContainerNotRunning

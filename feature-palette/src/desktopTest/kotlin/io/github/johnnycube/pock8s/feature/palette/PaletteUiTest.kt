@@ -10,6 +10,7 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasContentDescription
@@ -17,6 +18,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performCustomAccessibilityActionWithLabel
@@ -106,6 +108,45 @@ class PaletteUiTest {
         onNodeWithTag(PaletteTags.INPUT).performTextInput("b")
         waitForIdle()
         onNodeWithTag(PaletteTags.SELECTOR_PROBLEM, useUnmergedTree = true).assert(!live)
+    }
+
+    /**
+     * Shells, port-forwards and the write actions are in the app, only not on the palette's line: it says where they start,
+     * never that they come in a later release or that this one is read-only (small-fix round before 0.4.0).
+     */
+    @Test
+    fun `a shell, a port-forward and a write verb say where they start`() = palette(ScreenshotSize.COMPACT) { _, _ ->
+        listOf(
+            "sh" to "Start a shell from a pod's detail",
+            "pf 8080" to "Start a port-forward from a pod or a service",
+            "restart" to "Start them from a row's actions or the object's detail",
+        ).forEach { (line, where) ->
+            onNodeWithTag(PaletteTags.INPUT).performTextClearance()
+            onNodeWithTag(PaletteTags.INPUT).performTextInput(line)
+            waitForIdle()
+            val verb = line.substringBefore(' ')
+            onNodeWithText("$verb does not run from the palette", substring = true).assertExists(line)
+            onNodeWithText(where, substring = true).assertExists(line)
+            onAllNodesWithText("release", substring = true).assertCountEquals(0)
+            onAllNodesWithText("later", substring = true).assertCountEquals(0)
+        }
+    }
+
+    /** Reconcile has no screen yet (M6-2) and only a CronJob suspends: neither is sent to a row's actions. */
+    @Test
+    fun `reconcile says it is not available yet and suspend names the CronJob`() = palette(ScreenshotSize.COMPACT) { _, _ ->
+        listOf(
+            "reconcile" to listOf("reconcile is not available yet", "pock8s cannot reconcile an object yet."),
+            "suspend" to listOf("suspend does not run from the palette", "Suspend and resume a CronJob from its row's actions"),
+            "resume" to listOf("resume does not run from the palette", "Resume rollout", "pock8s cannot suspend other kinds yet."),
+        ).forEach { (line, texts) ->
+            onNodeWithTag(PaletteTags.INPUT).performTextClearance()
+            onNodeWithTag(PaletteTags.INPUT).performTextInput(line)
+            waitForIdle()
+            texts.forEach { onNodeWithText(it, substring = true).assertExists(line) }
+            onAllNodesWithText("Start them from a row's actions", substring = true).assertCountEquals(0)
+            onAllNodesWithText("release", substring = true).assertCountEquals(0)
+        }
     }
 
     @Test

@@ -30,8 +30,34 @@ import kotlin.test.assertTrue
  * to an exception (`::IllegalStateException`, which takes its message where it is called), a cancellation with a cause
  * or message, loading a class or a method by name, and SQLite.
  *
- * Not caught, and left to review: an exception class of the code's own (`throw Oops(text)`), an alias of a forbidden
- * name (`typealias L = Log`), and a lazy message held in a value before the check (`val m = { text }; check(ok, m)`).
+ * Level with poctos's copy since the P2 review: a component by name (`ComponentName`, `setClass`, `setClassName`; the one
+ * allowed is the open-cluster entry's `Intent.makeMainActivity(ComponentName(this, MainActivity::class.java))` exactly,
+ * with any whitespace inside its parentheses, and its import without an alias; every other `ComponentName`, the same
+ * call held in a value included, is refused; `setClassLoader` is the bundle's), a field by name (`getField(`) and the
+ * lists of a class's methods and fields (`getMethods`, `getFields`, `.methods`, `.fields`, `.declaredMethods`,
+ * `.declaredFields`). And the gaps the P2 review named: the event log (`EventLog`), a process (`exec(`,
+ * `ProcessBuilder`), lines written to a path (`writeLines`, `appendLines`), an intent's category or chooser
+ * (`addCategory`, `createChooser`), an exception's message by override (`override val message`, `localizedMessage`,
+ * `getMessage`), a stack trace built by hand (`StackTraceElement`), and every call word (`forName`, `getMethod`,
+ * `getField`, `Socket`, `URL`, `exec`, `getDir` in any case) with any whitespace before its parenthesis, a line break
+ * included.
+ *
+ * The F1 review closed what still slipped through: an import under another name (`import … as`, any import), a
+ * backtick anywhere (a name in backticks is a word the scan does not know), a block comment that does not start its line
+ * (it could stand between a word and its parenthesis; only the pickers' MIME type string for any type is allowed to
+ * hold a comment's opening), a constructor by reflection (`getConstructor`, `getDeclaredConstructor`, `newInstance(`,
+ * `.constructors`, `.declaredConstructors`) and TLS sockets (`javax.net`). From poctos's review of the same round: an
+ * anonymous exception (`object : …Exception`, `Error`, `Throwable`), a message override with more modifiers (`override
+ * final val message`), a trace section or heap dump (`Trace.`, `dumpHprof`), `MethodHandles`, a web view or a download
+ * (`WebView`, `loadUrl`, `DownloadManager`), the recent apps' description (`TaskDescription`), a provider's insert
+ * (`.insert(`, `bulkInsert`, `contentValuesOf`) and a thread's name (`Thread(`, `setName`, `currentThread`).
+ * From the re-review: a `toString` of its own, except the two exact overrides that print a size (`ALLOWED_SPANS`), a
+ * thread's name by property (`.name =`) or by `thread(name = …)`, and a provider's `.update(`.
+ *
+ * Examples of what is left to review: an exception class of the code's own (`throw Oops(text)`), an alias of a
+ * forbidden name by `typealias` (`typealias L = Log`), a lazy message held in a value before the check (`val m = { text
+ * }; check(ok, m)`), a member reference to a call word (`Class::forName`, `Runtime::exec`), and Kotlin's own reflection
+ * (`::class.members`), which the app does not ship.
  */
 class ScannerArchitectureTest {
     @Test
@@ -85,7 +111,19 @@ class ScannerArchitectureTest {
             // The open-cluster entry's class loader declares the one loadClass, which loads nothing; a plain cancel.
             "override fun loadClass(name: String?, resolve: Boolean): Class<*> = throw ClassNotFoundException()",
             "pendingScan?.cancel()",
-            "\"/* not a comment\"",
+            // The pickers' MIME type, the one string with a comment's opening in it.
+            "launcher.launch(arrayOf(\"*/*\"))",
+            // The two overrides of toString that print a size and hide what the value holds.
+            "override fun toString(): String = \"Text(\${text.length} chars)\"",
+            "override fun toString(): String = \"Bytes(\${bytes.size})\"",
+            // The open-cluster entry's way back, the launcher's own intent for MainActivity and its import, and the one
+            // class loader set on a bundle: no component by name, no class by name.
+            "import android.content.ComponentName",
+            "startActivity(Intent.makeMainActivity(ComponentName(this, MainActivity::class.java)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))",
+            "Intent.makeMainActivity(ComponentName( this , MainActivity::class.java ))",
+            "internal fun Bundle.refusingEveryClass(): Bundle = apply { classLoader = NoClasses }",
+            "bundle.setClassLoader(NoClasses)",
+            "val message = notice.text",
         ).forEach { allowed -> assertEquals(emptyList(), forbiddenIn(codeOf(allowed)), allowed) }
     }
 
@@ -218,7 +256,98 @@ class ScannerArchitectureTest {
             "Other::class.java.getDeclaredField(\"f\")",
             "db.execSQL(\"insert into t values ('\$text')\")",
             "SQLiteDatabase.openOrCreateDatabase(file, null)",
-        ).forEach { plant -> assertTrue(forbiddenIn(codeOf(plant)).isNotEmpty(), plant) }
+            // poctos's U1 re-review: a component by name, and reflection through a class's lists of members.
+            "ComponentName(packageName, text)",
+            "ComponentName.unflattenFromString(text)",
+            "ComponentName(this, Other::class.java)",
+            "Intent.makeMainActivity(ComponentName(this, Other::class.java))",
+            "Intent.makeMainActivity(ComponentName(packageName, text))",
+            "intent.setClassName(packageName, text)",
+            "intent.setClass(this, Other::class.java)",
+            "Other::class.java.methods.first { it.name == \"d\" }",
+            "Other::class.java . declaredMethods",
+            "Other::class.java.declaredFields",
+            "Other::class.java.getMethods()",
+            "Other::class.java.fields",
+            "Other::class.java.getFields()",
+            "Other::class.java.getField(\"f\")",
+            // The P2 review: the event log, a process, lines written to a path, an intent's category or chooser, an
+            // exception's message by override, a stack trace built by hand, and the call words with a space before `(`.
+            "android.util.EventLog.writeEvent(1, text)",
+            "EventLog.writeEvent(1, text)",
+            "Runtime.getRuntime().exec(text)",
+            "Runtime.getRuntime().exec (arrayOf(text))",
+            "ProcessBuilder(text).start()",
+            "path.writeLines(listOf(text))",
+            "path.appendLines(listOf(text))",
+            "intent.addCategory(text)",
+            "Intent.createChooser(intent, text)",
+            "class Oops : Exception() { override val message: String = text }",
+            "object : Throwable() {\n    override val message get() = text\n}",
+            "StackTraceElement(text, \"m\", null, 1)",
+            "Class.forName (\"android.util.Log\")",
+            "Class.forName\n    (\"android.util.Log\")",
+            "Other::class.java.getMethod (\"d\")",
+            "Other::class.java.getField (\"f\")",
+            "java.net . Socket (host, 443)",
+            "Socket (host, 443)",
+            "URL (text).openStream()",
+            "getDir (\"scan\", 0)",
+            "GETDIR (\"scan\", 0)",
+            // The F1 review: an import under another name, a backtick around a call word, a comment between a word and
+            // its parenthesis, a constructor by reflection, a component that is not the launcher's intent, TLS sockets.
+            "import android.content.ComponentName as CN\nCN(packageName, text)",
+            "import android.util.Log as L",
+            "Class.`forName`(\"android.util.\" + \"Log\").`getMethod`(\"d\", String::class.java).invoke(null, \"t\", text)",
+            "Runtime.getRuntime().`exec`(text)",
+            "Class.forName/* x */(\"android.util.\" + \"Log\").getMethod/**/(\"d\")",
+            "val ok = true /* a comment after code */",
+            "/* a comment */ val c = 1 /* and another */",
+            "\"/* not a comment\"",
+            "Other::class.java.getDeclaredConstructor(String::class.java).newInstance(text)",
+            "Other::class.java.getConstructor(String::class.java)",
+            "Other::class.java.newInstance ()",
+            "Other::class.java.declaredConstructors",
+            "Other::class.java.constructors",
+            "val c = ComponentName(this, MainActivity::class.java)",
+            "startActivity(Intent().setComponent(ComponentName(this, MainActivity::class.java)))",
+            "Intent.makeMainActivity(ComponentName(packageName, MainActivity::class.java.name))",
+            "import android.content.ComponentName\nval c = ComponentName(this, MainActivity::class.java)",
+            "javax.net.ssl.SSLSocketFactory.getDefault()",
+            // The poctos review of the same round: an anonymous exception, a message override with more modifiers, a
+            // trace or heap dump, method handles, a web view or a download, the recent apps' description, a provider's
+            // insert, a thread's name.
+            "throw object : IllegalStateException() {}",
+            "throw object : java.lang.Error() {}",
+            "val t = object : Throwable() {}",
+            "class Oops : Exception() { override final val message: String = text }",
+            "android.os.Trace.beginSection(text)",
+            "Trace .beginSection(text)",
+            "Debug.dumpHprofData(path)",
+            "java.lang.invoke.MethodHandles.lookup()",
+            "WebView(this).loadUrl(text)",
+            "view.loadUrl(text)",
+            "getSystemService(DownloadManager::class.java)",
+            "setTaskDescription(ActivityManager.TaskDescription(text))",
+            "contentResolver.insert(uri, contentValuesOf(\"t\" to text))",
+            "contentResolver.bulkInsert(uri, values)",
+            "Thread.currentThread().name = text",
+            "thread.setName(text)",
+            "Thread(text).start()",
+            // The re-review: a value in toString beyond the two overrides that print a size, a thread named by
+            // property or by kotlin.concurrent.thread, a provider's update.
+            "override fun toString() = text",
+            "override final fun toString(): String = text",
+            "override fun toString(): String = \"Text(\${text.length} chars)\"\n    .plus(text)",
+            "override fun toString(): String = \"Bytes(\${bytes.size})\"\n\n    ?.plus(text)",
+            "override fun toString(): String = \"Bytes(\${bytes.size})\"\n    ?: text",
+            "override fun toString(): String = \"Text(\$text)\"",
+            "override fun toString(): String = \"Bytes(\${bytes.size}) \$text\"",
+            "Thread.currentThread().also { it.name = text }",
+            "worker .name = text",
+            "thread(start = true, name = text) { }",
+            "contentResolver.update(uri, values, null, null)",
+        ).filter { plant -> forbiddenIn(codeOf(plant)).isEmpty() }.let { missed -> assertEquals(emptyList(), missed, "plants not caught") }
     }
 
     /**
@@ -247,10 +376,12 @@ class ScannerArchitectureTest {
         return kept.joinToString("\n")
     }
 
-    private fun forbiddenIn(code: String): List<String> =
-        FORBIDDEN.filter { it in code } +
+    private fun forbiddenIn(text: String): List<String> {
+        val code = ALLOWED_SPANS.fold(text) { kept, span -> span.replace(kept, " ") }
+        return FORBIDDEN.filter { it in code } +
             FORBIDDEN_ANY_CASE.filter { code.contains(it, ignoreCase = true) } +
             FORBIDDEN_PATTERNS.filter { it.containsMatchIn(code) }.map { it.pattern }
+    }
 
     private companion object {
         /** The module directory is the working directory of its unit tests. */
@@ -262,29 +393,56 @@ class ScannerArchitectureTest {
         /** The manifest's Open file, the reader's other caller. */
         val TEXT_PICKER = File("src/main/kotlin/io/github/johnnycube/pock8s/app/platform/AndroidTextFilePicker.kt")
 
+        /**
+         * The only spans a forbidden word may stand in, blanked before the scan: the open-cluster entry's way back, the
+         * launcher's intent for MainActivity, and its import exactly (no alias); and the pickers' MIME type for any type,
+         * the one string that holds a comment's opening. Everything else that names `ComponentName` or holds a comment's
+         * opening after code is refused.
+         */
+        /**
+         * The end of an allowed line whose expression the next line does not continue: Kotlin carries a call on to a
+         * line that starts with `.`, `?.`, `?:`, `&&`, `||` or `as`, so the toString spans are not blanked before one.
+         */
+        private const val LINE_ENDS = """$(?!\s*(?:\.|\?\.|\?:|&&|\|\||as\b))"""
+
+        val ALLOWED_SPANS = listOf(
+            Regex("""(?m)^import android\.content\.ComponentName$"""),
+            Regex("""\bIntent\s*\.\s*makeMainActivity\s*\(\s*ComponentName\s*\(\s*this\s*,\s*MainActivity::class\.java\s*\)\s*\)"""),
+            Regex(Regex.escape("\"*/*\"")),
+            Regex(Regex.escape("override fun toString(): String = \"Text(\${text.length} chars)\"") + LINE_ENDS, RegexOption.MULTILINE),
+            Regex(Regex.escape("override fun toString(): String = \"Bytes(\${bytes.size})\"") + LINE_ENDS, RegexOption.MULTILINE),
+        )
+
         val FORBIDDEN = listOf(
             // Pictures and media.
             "ImageCapture", "VideoCapture", "Recorder", "MediaStore", "android.graphics", "Bitmap.", "toBitmap",
             // Files and streams out.
-            "FileOutputStream", "openFileOutput", "writeBytes", "writeText", "appendBytes", "appendText",
+            "FileOutputStream", "openFileOutput", "writeBytes", "writeText", "appendBytes", "appendText", "writeLines", "appendLines",
             "Files.", "RandomAccessFile", "FileChannel",
             // Intents: data, extras, clip data, action, type, component, package, selector and the identifier, in the
             // Java and the Kotlin property forms.
             "putExtra", "replaceExtras", "setData", "clipData", "ClipData", "setAction", "setIdentifier", "setIntent",
-            "setType", "setComponent", "setPackage", "setSelector",
+            "setType", "setComponent", "setPackage", "setSelector", "addCategory", "createChooser", "ComponentName",
             // Saved state and bundles.
             "onSaveInstanceState", "putString", "putCharSequence", "putSerializable", "putParcelable", "putByteArray", "putCharArray",
             // The clipboard.
             "ClipboardManager", "setPrimaryClip",
-            // The network.
-            "java.net", "okhttp", "Socket(", "URL(", "HttpURLConnection",
-            // Print and log, also by reflection.
-            "android.util.Log", "println", "::print", "printStackTrace", "java.util.logging", "Logger.", "forName(", "getMethod(",
-            "getDeclaredMethod", "getDeclaredField",
+            // The network (its constructors are patterns below).
+            "java.net", "javax.net", "okhttp", "HttpURLConnection",
+            // Print and log, also by reflection (the calls by name are patterns below), the event log and a stack trace.
+            "android.util.Log", "println", "::print", "printStackTrace", "java.util.logging", "Logger.", "EventLog",
+            "StackTraceElement", "getMethods", "getDeclaredMethod", "getFields", "getDeclaredField", "getConstructor",
+            "getDeclaredConstructor",
+            // A process of its own, a thread's name, a trace or heap dump, method handles.
+            "ProcessBuilder", "setName", "currentThread", "dumpHprof", "MethodHandles",
+            // A web view or a download, the recent apps' description, a provider's bulk insert.
+            "WebView", "loadUrl", "DownloadManager", "TaskDescription", "bulkInsert", "contentValuesOf",
             // The platform's own file calls, an intent parsed from text, and a database.
             "android.system", "parseUri", "parseIntent", "execSQL", "SQLite",
-            // A raw string, which the comment stripper cannot read (see the class's KDoc).
-            "\"\"\"",
+            // A raw string, which the comment stripper cannot read (see the class's KDoc); a backtick, which turns any
+            // word into a name the scan does not know (`forName`); a comment that does not start its line, which may stand
+            // between a word and its parenthesis (only a line that starts with one is stripped).
+            "\"\"\"", "`", "/*",
             // Shown or kept outside the app's window: toasts, notifications, the media store's and providers' writes.
             "Toast", "Notification", "openFileDescriptor", "ContentValues",
         )
@@ -292,11 +450,11 @@ class ScannerArchitectureTest {
         /**
          * Any spelling: `OutputStream`, `openOutputStream`, `outputStream`; every writer and print stream (`FileWriter`,
          * `bufferedWriter`, `printWriter`, `PrintStream`); every app directory (`filesDir`, `getExternalFilesDir`,
-         * `noBackupFilesDir`, `cacheDir`, `externalCacheDir`, `codeCacheDir`, `dataDir`, `getDir(`); `bundleOf` and its
-         * kin.
+         * `noBackupFilesDir`, `cacheDir`, `externalCacheDir`, `codeCacheDir`, `dataDir`, and `getDir` among the patterns);
+         * `bundleOf` and its kin.
          */
         val FORBIDDEN_ANY_CASE = listOf(
-            "outputstream", "writer", "printstream", "filesdir", "cachedir", "datadir", "getdir(", "bundleof",
+            "outputstream", "writer", "printstream", "filesdir", "cachedir", "datadir", "bundleof",
         )
 
         /** Calls with at most two levels of parentheses inside, the forms a condition takes. */
@@ -340,6 +498,32 @@ class ScannerArchitectureTest {
             Regex("""(?<!\w)cancel\s*\(\s*[^)\s]"""),
             // Loading a class by name; the declaration of the class loader that loads nothing is no call.
             Regex("""(?<!fun )(?<!\w)loadClass\s*\("""),
+            // The call words, with any whitespace before the parenthesis, a line break included: a class or a member by
+            // name, a socket, a URL, a process, an app directory in any case.
+            Regex("""(?:forName|getMethod|getField|Socket|URL)\s*\("""),
+            Regex("""(?<!\w)(?:exec|newInstance)\s*\("""),
+            Regex("""(?i)getdir\s*\("""),
+            // A class's lists of methods, fields and constructors, the reflection that names no member.
+            Regex("""\.\s*(?:declared)?(?:methods|fields|constructors|Methods|Fields|Constructors)\b"""),
+            // An intent's class set by name or by class (`ComponentName` is a word above, outside ALLOWED_SPANS).
+            // `setClassLoader` is the bundle's, which `RefuseEveryClass.kt` sets.
+            Regex("""\bsetClass(?!Loader\b)"""),
+            // An import under another name: the alias is a word the scan does not know.
+            Regex("""(?m)^\s*import\s+\S+\s+as\b"""),
+            // An exception's message by override, which a log or a crash report prints as a constructor's would.
+            Regex("""\boverride\s+(?:\w+\s+)*(?:val|var|fun)\s+(?:message|localizedMessage|getMessage|getLocalizedMessage)\b"""),
+            // An anonymous exception, which can override its message or carry a value in a property of its own.
+            Regex("""\bobject\s*:\s*(?:[\w.]*\.)?\w*(?:Exception|Error|Throwable)\b"""),
+            // A trace section, a provider's insert, a thread built with a name.
+            Regex("""(?<!\w)Trace\s*\."""),
+            Regex("""\.\s*insert\s*\("""),
+            Regex("""\bThread\s*\("""),
+            // A toString of its own (only the two in ALLOWED_SPANS), a thread's name by property or by `thread(name =`,
+            // and a provider's update.
+            Regex("""\boverride\s+(?:\w+\s+)*fun\s+toString\b"""),
+            Regex("""\.\s*name\s*=(?!=)"""),
+            Regex("""\bthread\s*\((?:[^()]|\([^()]*\))*\bname\s*="""),
+            Regex("""\.\s*update\s*\("""),
             // System.out, System.err and the rest of System, but not its clocks.
             Regex("""\bSystem\s*\.(?!\s*(?:nanoTime|currentTimeMillis)\s*\(\s*\))"""),
         )

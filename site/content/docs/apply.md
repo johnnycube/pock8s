@@ -252,7 +252,8 @@ conflicts", and **Preview again**. Taking over would take a field you were never
 The refusal stands above the editor with the server's reasons at their lines; tap one to open its line. pock8s says
 whether the dry run or the apply was refused. When an admission webhook or a policy refuses, the refusal names it with
 its own words, whatever status it answered with: a webhook's 403 is not a missing permission, and its 409 is not a
-conflict, so nothing offers to take fields over. A webhook's 401 is its refusal too, not a failed sign-in: the object went out once, with any sign-in. Every other 403 that is not RBAC's own
+conflict, so nothing offers to take fields over. A webhook's 401 is its refusal too, not a failed sign-in: the object went out once, with any sign-in. "Nothing was changed" in such a refusal speaks for the object: the cluster stored none of it. A webhook may do
+more than answer, for example write to a system of its own, and pock8s cannot see or speak for that. Every other 403 that is not RBAC's own
 "User … cannot …" reads "The cluster refused it (403)" with the cluster's words: Pod Security, a resource quota, a
 limit range, a namespace being deleted or a proxy in front of the cluster refused it.
 

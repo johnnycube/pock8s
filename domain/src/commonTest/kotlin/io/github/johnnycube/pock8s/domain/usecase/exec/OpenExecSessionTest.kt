@@ -22,6 +22,7 @@ import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.TerminalSize
+import io.github.johnnycube.pock8s.domain.model.UnknownReason
 import io.github.johnnycube.pock8s.domain.model.WritePolicy
 import io.github.johnnycube.pock8s.domain.rbac.AccessQuery
 import io.github.johnnycube.pock8s.domain.testing.FakeActionLogStore
@@ -319,6 +320,21 @@ class OpenExecSessionTest {
         assertEquals(ExecProgress.Failed(ExecFailure.ContainerNotRunning), h.shell(lab.id, Confirmation.Implicit()))
         assertEquals(
             listOf("STARTED" to null, "FAILED" to "FORBIDDEN", "STARTED" to null, "FAILED" to "CONTAINER_NOT_RUNNING"),
+            h.log.entries.map { it.outcome.name to it.detail },
+        )
+    }
+
+    /**
+     * The connection broke before the shell opened (B1 review): kube-kmp says so whenever the upgrade may have left, so
+     * the container may have started the shell. Logged unknown, not failed; the screen still says the connection was lost.
+     */
+    @Test
+    fun anUpgradeThatMayHaveLeftBeforeTheShellOpenedIsUnknown() = runTest(timeout = 20.seconds) {
+        val h = Harness(this)
+        h.port(lab.id).refusal = { ExecFailure.ConnectionLost }
+        assertEquals(ExecProgress.Failed(ExecFailure.ConnectionLost), h.shell(lab.id, Confirmation.Implicit()))
+        assertEquals(
+            listOf("STARTED" to null, "UNKNOWN" to UnknownReason.CONNECTION_LOST.name),
             h.log.entries.map { it.outcome.name to it.detail },
         )
     }

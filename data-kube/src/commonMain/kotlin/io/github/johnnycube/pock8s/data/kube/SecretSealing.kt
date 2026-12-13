@@ -423,8 +423,10 @@ internal object SecretSealing {
      * [REPEAT_MIN] characters or more stands in clear (A6 review, items 2 and 3): as written, and in its other encoding, a
      * `data` value decoded from base64 (when that is UTF-8) and a `stringData` value as base64, as the channel's scrub
      * looks for both. The `last-applied-configuration` copy is no value of its own here. One per line and value, in the
-     * order of the text. Each position of the text is looked at once, against the values that start the same way, so a
-     * text of many values costs about what one does.
+     * order of the text. The Secret's own lines count too: a value that equals its key or the Secret's name stands in
+     * clear there, and the hint says so (A6 third review: kept, as the screen shows that text and the server stores it).
+     * Each position of the text is looked at once, against the values that start the same way, so a text of many values
+     * costs about what one does.
      */
     fun repeats(text: String, sealed: SealedValues, factory: EditFactory): List<Repeat> {
         val needles = HashMap<String, MutableList<Pair<String, Int>>>()

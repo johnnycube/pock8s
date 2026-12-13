@@ -65,8 +65,10 @@ after **Base64**), exactly, and only when you tap it. The copy is marked as sens
 
 Other copies from pock8s leave out control characters and turn CR LF into LF, so a pasted log line cannot act in a
 terminal. A Secret's value is a credential, and one changed character makes it a wrong one, so its copy keeps every
-character. When a value holds control characters or CR LF, its row says so before you tap: "Contains control
-characters; they are copied as they are." **Base64** shows the value as stored, which has none.
+character. When a value holds control characters, CR LF, or invisible characters that the screen shows as a
+`‹U+…›` marker (zero-width characters, characters that change the direction of text), its row says so before you
+tap: "Contains control or invisible characters; they are copied as they are." A tab does not count. **Base64** shows
+the value as stored, which has none.
 
 The text of a value is not selectable, so **Copy** is the one way to the clipboard.
 

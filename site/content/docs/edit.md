@@ -72,7 +72,8 @@ When an admission webhook or a policy refuses the change, pock8s shows it as one
 control, with the webhook's or the policy's own words and the status it answered with, and its reasons below. That holds
 whatever status it chose: a webhook's 403 is not shown as a missing permission, and its 409 is not shown as a change by
 someone else or as fields another manager owns, so nothing offers to rebase or to take fields over. pock8s says whether
-the dry run or the save was refused.
+the dry run or the save was refused. "Nothing was changed" in such a refusal speaks for the object: the cluster stored none of it. A webhook may do
+more than answer, for example write to a system of its own, and pock8s cannot see or speak for that.
 
 A 403 is a missing permission only when the cluster says so in RBAC's own words ("User … cannot patch …", or that you
 may not grant permissions you do not hold), or says nothing at all. Every other 403 is shown as "The cluster refused it

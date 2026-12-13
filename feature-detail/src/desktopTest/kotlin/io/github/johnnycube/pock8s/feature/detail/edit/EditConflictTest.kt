@@ -100,6 +100,7 @@ class EditConflictTest {
             409,
             "admission webhook \"guard.example.com\" denied the request: $hidden",
             listOf(InvalidCause(null, "FieldManagerConflict", hidden)),
+            byWebhookOrPolicy = true,
         )
         setContent { Themed(compactLight) { live.Screen() } }
         edit("image: nginx:1.25", "image: nginx:1.27")

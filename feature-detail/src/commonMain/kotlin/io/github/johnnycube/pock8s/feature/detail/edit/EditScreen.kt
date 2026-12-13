@@ -24,7 +24,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -83,9 +82,6 @@ import io.github.johnnycube.pock8s.feature.detail.generated.edit_conflict_status
 import io.github.johnnycube.pock8s.feature.detail.generated.edit_conflict_their_value
 import io.github.johnnycube.pock8s.feature.detail.generated.edit_conflict_theirs
 import io.github.johnnycube.pock8s.feature.detail.generated.edit_conflict_title
-import io.github.johnnycube.pock8s.feature.detail.generated.edit_discard
-import io.github.johnnycube.pock8s.feature.detail.generated.edit_discard_body
-import io.github.johnnycube.pock8s.feature.detail.generated.edit_discard_title
 import io.github.johnnycube.pock8s.feature.detail.generated.edit_draft_gone
 import io.github.johnnycube.pock8s.feature.detail.generated.edit_draft_gone_title
 import io.github.johnnycube.pock8s.feature.detail.generated.edit_dry_run_again
@@ -193,15 +189,7 @@ fun EditScreen(state: EditState, editor: YamlEditor?, onIntent: (EditIntent) -> 
         EditColumn(state, editor, typing, onIntent)
     }
     if (state.confirmingDiscard) {
-        AlertDialog(
-            onDismissRequest = { onIntent(EditIntent.KeepEditing) },
-            title = { Text(stringResource(Res.string.edit_discard_title)) },
-            text = { Text(stringResource(Res.string.edit_discard_body)) },
-            confirmButton = { TextButton(onClick = { onIntent(EditIntent.Discard) }) { Text(stringResource(Res.string.edit_discard)) } },
-            dismissButton = {
-                TextButton(onClick = { onIntent(EditIntent.KeepEditing) }) { Text(stringResource(Res.string.edit_keep_editing)) }
-            },
-        )
+        DiscardDraftDialog(onDiscard = { onIntent(EditIntent.Discard) }, onKeepEditing = { onIntent(EditIntent.KeepEditing) })
     }
 }
 

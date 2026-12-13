@@ -247,10 +247,10 @@ class PaletteViewModelTest {
     }
 
     @Test
-    fun `write verbs say they are not available in this release and do nothing`() = paletteTest { harness, run ->
+    fun `write verbs say they do not run from the palette and do nothing`() = paletteTest { harness, run ->
         listOf("delete", "restart", "scale 3").forEach { line ->
             val preview = assertIs<Preview.NotAvailable>(run.type(line)?.preview, line)
-            assertEquals(Unavailable.READ_ONLY_RELEASE, preview.reason)
+            assertEquals(Unavailable.WRITE_NOT_IN_PALETTE, preview.reason)
             assertEquals(false, run.type(line)?.runnable)
             run.runTop()
         }

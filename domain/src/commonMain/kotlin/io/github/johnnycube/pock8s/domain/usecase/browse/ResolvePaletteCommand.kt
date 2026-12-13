@@ -45,11 +45,20 @@ data class PaletteContext(
 enum class Picker { CLUSTER, NAMESPACE, KIND }
 
 enum class Unavailable {
-    /** v0.1 is read-only. Write verbs arrive with M4 and go through `ActionGuard`. */
-    READ_ONLY_RELEASE,
+    /**
+     * A write verb: the standard actions start from a row's sheet and the detail, which read the object first; none runs
+     * from the palette's line yet.
+     */
+    WRITE_NOT_IN_PALETTE,
 
-    /** Shell and port-forward arrive with M5. */
-    LATER_MILESTONE,
+    /** A shell or a port-forward with its arguments: they start from a pod's detail (and a forward from a service's). */
+    SESSION_NOT_IN_PALETTE,
+
+    /** Reconcile: no screen offers it yet (descriptor actions, M6-2), so the palette points nowhere and names no version. */
+    NOT_BUILT_YET,
+
+    /** Suspend or resume: only a CronJob's row and detail offer them; other kinds that suspend have no action yet (M6-2). */
+    CRON_JOBS_ONLY,
 
     /** The verb reads logs and the object has none: not a pod and not a workload that runs pods. */
     NO_LOGS,
@@ -196,10 +205,11 @@ class ResolvePaletteCommand(private val guard: ActionGuard) {
             PaletteVerb.YAML -> DetailTab.YAML
             PaletteVerb.DESCRIBE -> DetailTab.OVERVIEW
             PaletteVerb.LOGS -> return logs(verb, context)
-            PaletteVerb.SHELL, PaletteVerb.PORT_FORWARD -> return PaletteResolution.NotAvailable(verb, Unavailable.LATER_MILESTONE)
-            PaletteVerb.RESTART, PaletteVerb.SCALE, PaletteVerb.CORDON, PaletteVerb.UNCORDON, PaletteVerb.RECONCILE,
-            PaletteVerb.SUSPEND, PaletteVerb.RESUME, PaletteVerb.DELETE,
-            -> return PaletteResolution.NotAvailable(verb, Unavailable.READ_ONLY_RELEASE)
+            PaletteVerb.SHELL, PaletteVerb.PORT_FORWARD -> return PaletteResolution.NotAvailable(verb, Unavailable.SESSION_NOT_IN_PALETTE)
+            PaletteVerb.RECONCILE -> return PaletteResolution.NotAvailable(verb, Unavailable.NOT_BUILT_YET)
+            PaletteVerb.SUSPEND, PaletteVerb.RESUME -> return PaletteResolution.NotAvailable(verb, Unavailable.CRON_JOBS_ONLY)
+            PaletteVerb.RESTART, PaletteVerb.SCALE, PaletteVerb.CORDON, PaletteVerb.UNCORDON, PaletteVerb.DELETE,
+            -> return PaletteResolution.NotAvailable(verb, Unavailable.WRITE_NOT_IN_PALETTE)
         }
         val selection = context.selection ?: return PaletteResolution.NotAvailable(verb, Unavailable.NEEDS_SELECTION)
         val cluster = context.browse?.cluster?.id ?: return PaletteResolution.NotAvailable(verb, Unavailable.NEEDS_SELECTION)
@@ -216,7 +226,7 @@ class ResolvePaletteCommand(private val guard: ActionGuard) {
             // Comfort on top of the guard: a log RBAC is known to deny is named here instead of failing on its screen.
             is GuardDecision.Proceed -> context.denied[verb]?.let { PaletteResolution.Denied(verb, it) }
                 ?: PaletteResolution.Navigate(NavTarget.Logs(cluster.id, target))
-            GuardDecision.RequiresWriteWindow -> PaletteResolution.NotAvailable(verb, Unavailable.READ_ONLY_RELEASE)
+            GuardDecision.RequiresWriteWindow -> PaletteResolution.NotAvailable(verb, Unavailable.WRITE_NOT_IN_PALETTE)
             is GuardDecision.Refused -> PaletteResolution.Invalid(verb.words.first(), decision.reason)
         }
     }

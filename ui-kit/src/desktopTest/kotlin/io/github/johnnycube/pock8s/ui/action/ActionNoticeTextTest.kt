@@ -56,7 +56,7 @@ class ActionNoticeTextTest {
                 "Cordon failed: The API server is busy (429) and changed nothing. Try again later.",
             KubeFailure.TooManyRequests(86_400, write = true) to
                 "Cordon failed: The API server is busy (429) and changed nothing. Try again later.",
-            KubeFailure.AdmissionDenied(403, "no") to
+            KubeFailure.AdmissionDenied(403, "no", byWebhookOrPolicy = true) to
                 "Cordon failed: The cluster's admission control refused it (403), so nothing was changed: no",
             KubeFailure.Unreachable() to "Nothing was changed. Cordon failed: The cluster cannot be reached.",
         )

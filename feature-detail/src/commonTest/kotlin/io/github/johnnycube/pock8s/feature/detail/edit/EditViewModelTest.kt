@@ -218,7 +218,7 @@ class EditViewModelTest {
         val causes = listOf(InvalidCause("spec.replicas", "FieldManagerConflict", "owned by \"guard\""))
         for (code in listOf(403, 409, 422)) {
             val server = EditCluster()
-            val denied = KubeFailure.AdmissionDenied(code, message, causes)
+            val denied = KubeFailure.AdmissionDenied(code, message, causes, byWebhookOrPolicy = true)
             server.dryRunFailure = denied
             val vm = viewModel(server)
             draft.replace("replicas: 2", "replicas: 3")

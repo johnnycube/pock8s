@@ -85,15 +85,7 @@ class RevealedValue private constructor(
      * The value as text when its bytes are UTF-8 without a NUL, else null (show it as binary, with its [text] in base64).
      * Text from the cluster: draw it as untrusted text.
      */
-    fun utf8(): String? {
-        val bytes = bytes() ?: return null
-        val text = try {
-            bytes.decodeToString(throwOnInvalidSequence = true)
-        } catch (_: CharacterCodingException) {
-            return null
-        }
-        return text.takeIf { NUL !in it }
-    }
+    fun utf8(): String? = bytes()?.let(::revealedUtf8)
 
     /**
      * Whether this value is not the one [mask] stands for: the mask's fingerprint differs, or, without one, its length. A
@@ -180,4 +172,17 @@ sealed interface SecretValueRead {
     data object NotRecorded : SecretValueRead
 
     data class Failed(val failure: KubeFailure) : SecretValueRead
+}
+
+/**
+ * [bytes] as text when they are UTF-8 without a NUL, else null: the one rule of when a revealed value is drawn as text,
+ * for [RevealedValue.utf8] and for a screen that decoded the value's [RevealedValue.bytes] once for its size as well.
+ */
+fun revealedUtf8(bytes: ByteArray): String? {
+    val text = try {
+        bytes.decodeToString(throwOnInvalidSequence = true)
+    } catch (_: CharacterCodingException) {
+        return null
+    }
+    return text.takeIf { '\u0000' !in it }
 }

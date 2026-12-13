@@ -29,8 +29,9 @@ that use that address:
 ## When you are working in pock8s
 
 A request does not take you away from what you are doing without asking. pock8s asks first, naming the cluster, when
-the request comes while pock8s is unlocked, on the screen or in the background, or while pock8s is on the screen behind
-its lock. It also asks whenever a screen with your input is open: an edit, a manifest you apply, a shell, a
+the request comes while pock8s is unlocked, on the screen or in the background before its lock time ran out, or while
+pock8s is on the screen behind its lock. A request that comes after pock8s's lock time in the background ran out brings
+pock8s back to its lock, and the one matching cluster opens after your unlock, as above. It also asks whenever a screen with your input is open: an edit, a manifest you apply, a shell, a
 port-forward, a cluster's settings, its sign-in or server trust, or adding a cluster. Opening a cluster closes them, and
 what you typed and did not save is lost. **Open** opens the cluster; **Stay here**, Back, Esc or a tap outside leaves
 everything as it was. The buttons take a tap only after the question has been on the screen for half a second, so a

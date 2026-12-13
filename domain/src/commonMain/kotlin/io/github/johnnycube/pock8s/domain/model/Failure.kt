@@ -158,13 +158,15 @@ sealed interface KubeFailure {
      * force over it. Told as one refusal with [message] whole, the prefix included: for a Secret that exists the write
      * channel has left only the prefix and a note that the rest is hidden. [causes] as the server listed them (no field
      * for such a Secret). Text from the cluster: drawn as untrusted text, never in the action log; [toString] prints none
-     * of it.
+     * of it. "Nothing was changed", as the screens say it, speaks for the object, which the cluster did not store: a
+     * webhook may act on a system of its own before it refuses, and nothing the API server answers tells of that (B1
+     * review). [byWebhookOrPolicy] has no default: whoever makes one says whose refusal it is.
      */
     data class AdmissionDenied(
         val code: Int,
         val message: String,
         val causes: List<InvalidCause> = emptyList(),
-        val byWebhookOrPolicy: Boolean = true,
+        val byWebhookOrPolicy: Boolean,
     ) : KubeFailure {
         override fun toString(): String = "AdmissionDenied($code, ${causes.size} causes${if (byWebhookOrPolicy) "" else ", by the cluster"})"
     }

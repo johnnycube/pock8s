@@ -544,6 +544,23 @@ class SecretSealingTest {
         assertEquals(4 + 30 - KubeManifestPort.REPEATS_SHOWN, capped.last().count)
     }
 
+    /**
+     * A6 third review: a value that equals its own key or its Secret's name stands in clear on that line, inside the
+     * Secret, and the hint says so there. It stays: the screen shows that text, the server stores it as a key or a name,
+     * and a hint that kept quiet inside the Secret would let a masked Secret show its value unremarked.
+     */
+    @Test
+    fun aValueThatEqualsItsKeyOrItsSecretsNameIsAHintOnThatLine() = runTest {
+        val rig = Rig()
+        val text = "apiVersion: v1\nkind: Secret\nmetadata:\n  name: db-password\nstringData:\n  db-password: db-password\n" +
+            "  api-token-x: api-token-x\n"
+        val sealing = rig.seal(text)
+        val hints = rig.readSealed(sealing.text, sealing.sealed).documents.flatMap { it.problems }
+            .filter { it.kind == Kind.SEALED_VALUE_REPEATED }
+        assertEquals(listOf(4, 6, 7), hints.map { it.line }, "the name's line, and each key's own line")
+        assertTrue(hints.all { it.document == 0 && !it.kind.blocking })
+    }
+
     /** A6 review, item 8: the value that goes back is the value entered, to the byte, in every way YAML writes one. */
     @Test
     fun theValueSentIsExactlyTheValueEnteredInEveryForm() = runTest {

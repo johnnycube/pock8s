@@ -1734,7 +1734,12 @@ class KubeWriteChannelsTest {
                         val field = if (sent.startsWith("Secret ")) " | data.apikey" else ""
                         KubeFailure.Server(400, "$shown | $shown$field | FieldValueForbidden | $hidden")
                     } else {
-                        KubeFailure.AdmissionDenied(400, shown, listOf(InvalidCause(null, "FieldValueForbidden", shown), InvalidCause(null, null, hidden)))
+                        KubeFailure.AdmissionDenied(
+                            400,
+                            shown,
+                            listOf(InvalidCause(null, "FieldValueForbidden", shown), InvalidCause(null, null, hidden)),
+                            byWebhookOrPolicy = true,
+                        )
                     }
                     assertEquals(expected, failed.failure, "$what, dry run $dryRun: $sent")
                 }
@@ -1762,7 +1767,10 @@ class KubeWriteChannelsTest {
         // The controls: another kind's refusal by admission keeps all of the server's words.
         for ((verb, request) in listOf(Verb.DELETE to delete, Verb.PATCH to label)) {
             rig.fake.failNext(verb, KubeException.Api(KubeStatus(code = 400, status = "Failure", message = "$policy $echo")))
-            assertEquals(KubeFailure.AdmissionDenied(400, "$policy $echo"), assertIs<WriteResult.Failed>(channel.sent(rig, request)).failure)
+            assertEquals(
+                KubeFailure.AdmissionDenied(400, "$policy $echo", byWebhookOrPolicy = true),
+                assertIs<WriteResult.Failed>(channel.sent(rig, request)).failure,
+            )
         }
     }
 
@@ -1823,7 +1831,12 @@ class KubeWriteChannelsTest {
         val create = ActionRequest(ActionVerb.CREATE, GroupKind.SECRET, "team-a", listOf("db"), body = body(null))
         val created = assertIs<WriteResult.Failed>(channel.sent(rig, create)).failure
         assertEquals(
-            KubeFailure.AdmissionDenied(422, denials.first(), listOf(InvalidCause("data.p=${SecretValues.HIDDEN}", "FieldValueInvalid", "no"))),
+            KubeFailure.AdmissionDenied(
+                422,
+                denials.first(),
+                listOf(InvalidCause("data.p=${SecretValues.HIDDEN}", "FieldValueInvalid", "no")),
+                byWebhookOrPolicy = true,
+            ),
             created,
         )
     }
@@ -1963,7 +1976,15 @@ class KubeWriteChannelsTest {
             for (dryRun in listOf(true, false)) {
                 rig.fake.failNext(verb, forged)
                 val failure = assertIs<WriteResult.Failed>(channel.sent(rig, request, dryRun)).failure
-                assertEquals(KubeFailure.AdmissionDenied(409, "$denied $hidden", listOf(InvalidCause(null, "FieldManagerConflict", hidden))), failure)
+                assertEquals(
+                    KubeFailure.AdmissionDenied(
+                        409,
+                        "$denied $hidden",
+                        listOf(InvalidCause(null, "FieldManagerConflict", hidden)),
+                        byWebhookOrPolicy = true,
+                    ),
+                    failure,
+                )
             }
         }
         // The server's own stale version stays one.
@@ -2011,7 +2032,12 @@ class KubeWriteChannelsTest {
                         val what = "${request.verb} $code ${causes.size} causes, dry run $dryRun: $message"
                         rig.fake.failNext(verb, refusal(code, message, causes))
                         val failed = assertIs<WriteResult.Failed>(channel.sent(rig, request, dryRun), what)
-                        val expected = KubeFailure.AdmissionDenied(code, message, causes.map { InvalidCause(it.field, it.reason, it.message) })
+                        val expected = KubeFailure.AdmissionDenied(
+                            code,
+                            message,
+                            causes.map { InvalidCause(it.field, it.reason, it.message) },
+                            byWebhookOrPolicy = true,
+                        )
                         assertEquals(expected, failed.failure, what)
                     }
                 }
@@ -2069,12 +2095,19 @@ class KubeWriteChannelsTest {
             for (dryRun in listOf(true, false)) {
                 rig.fake.failNext(verb, unauthenticated("$prefix the old value was $stored"))
                 val failed = assertIs<WriteResult.Failed>(channel.sent(rig, request, dryRun))
-                assertEquals(KubeFailure.AdmissionDenied(401, "$prefix ${SecretValues.HIDDEN_MESSAGE}"), failed.failure, "$verb $dryRun")
+                assertEquals(
+                    KubeFailure.AdmissionDenied(401, "$prefix ${SecretValues.HIDDEN_MESSAGE}", byWebhookOrPolicy = true),
+                    failed.failure,
+                    "$verb $dryRun",
+                )
                 // The texts themselves: toString hides the server's words, so a check against it would prove nothing.
                 val texts = textsOf(failed.failure) + listOfNotNull(failed.detail)
                 assertTrue(texts.none { stored in it || "old value" in it }, "$verb $dryRun: the server's words got through")
                 rig.fake.failNext(verb, unauthenticated(silent))
-                assertEquals(KubeFailure.AdmissionDenied(401, silent), assertIs<WriteResult.Failed>(channel.sent(rig, request, dryRun)).failure)
+                assertEquals(
+                    KubeFailure.AdmissionDenied(401, silent, byWebhookOrPolicy = true),
+                    assertIs<WriteResult.Failed>(channel.sent(rig, request, dryRun)).failure,
+                )
             }
         }
         val notAWebhooks = listOf(
@@ -2117,7 +2150,7 @@ class KubeWriteChannelsTest {
                 val verb = if (request.verb == ActionVerb.CREATE) Verb.CREATE else Verb.PATCH
                 rig.fake.failNext(verb, KubeException.Unauthenticated(UnauthenticatedReason.REJECTED, webhook, status(401, webhook)))
                 val failed = assertIs<WriteResult.Failed>(channel.sent(rig, request, dryRun))
-                assertEquals(KubeFailure.AdmissionDenied(401, webhook), failed.failure)
+                assertEquals(KubeFailure.AdmissionDenied(401, webhook, byWebhookOrPolicy = true), failed.failure)
             }
         }
         val credential =

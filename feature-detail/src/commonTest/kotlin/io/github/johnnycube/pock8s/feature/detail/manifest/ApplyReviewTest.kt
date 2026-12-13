@@ -252,6 +252,7 @@ class ApplyReviewTest {
             409,
             "admission webhook \"guard.example.com\" denied the request: busy",
             listOf(InvalidCause("data.mode", "FieldManagerConflict", "owned")),
+            byWebhookOrPolicy = true,
         )
         val vm = viewModel()
         vm.onIntent(ApplyIntent.Paste(SETTINGS))
@@ -466,7 +467,7 @@ class ApplyReviewTest {
         vm.reviewObject(0)
         val printed = vm.now.toString()
         for (word in listOf("settings", "shop", "fast", "ConfigMap")) assertFalse(word in printed, printed)
-        server.dryRunFailure = KubeFailure.AdmissionDenied(403, "policy says settings is fast")
+        server.dryRunFailure = KubeFailure.AdmissionDenied(403, "policy says settings is fast", byWebhookOrPolicy = true)
         vm.onIntent(ApplyIntent.BackToEditor)
         vm.onIntent(ApplyIntent.Review)
         val refused = vm.now.toString()

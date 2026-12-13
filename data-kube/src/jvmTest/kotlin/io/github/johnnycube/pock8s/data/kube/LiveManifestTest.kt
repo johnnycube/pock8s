@@ -1250,12 +1250,15 @@ class LiveManifestTest {
             val preview = denied("code$code")
             println("A5 evidence: webhook $code: $preview / ${rig.proxy.writes().last().answer}")
             val failure = assertIs<KubeFailure.AdmissionDenied>(assertIs<ManifestPreview.Refused>(preview, "$code: $preview").failure)
-            assertEquals(KubeFailure.AdmissionDenied(code, "$webhook: pock8s-it webhook says no with code$code"), failure)
+            assertEquals(
+                KubeFailure.AdmissionDenied(code, "$webhook: pock8s-it webhook says no with code$code", byWebhookOrPolicy = true),
+                failure,
+            )
             assertEquals(1, rig.patchesSince(writes).size, "sent once")
             assertEquals(1, hook.calls.get() - calls, "the webhook was asked once")
         }
         val silent = assertIs<KubeFailure.AdmissionDenied>(assertIs<ManifestPreview.Refused>(denied("silent")).failure)
-        assertEquals(KubeFailure.AdmissionDenied(400, "$webhook without explanation"), silent)
+        assertEquals(KubeFailure.AdmissionDenied(400, "$webhook without explanation", byWebhookOrPolicy = true), silent)
         val failing = assertIs<ManifestPreview.NotFinished>(denied("code500"))
         assertEquals(WriteResult.Unknown(UnknownReason.SERVER_ERROR), failing.result)
         // The control: no label, no refusal.

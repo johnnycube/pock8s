@@ -192,8 +192,8 @@ class RevealInteractionTest {
     }
 
     /**
-     * Review of R2, 2: a credential is copied exactly. Control characters and CR LF stay, and the block says so before the
-     * tap; a bidi override is no control character there, and is copied as it is too.
+     * Review of R2, 2: a credential is copied exactly. Control characters, CR LF and a bidi override stay, and the block
+     * says so before the tap (the override too since the R2 re-review: the screen draws it as a marker, the copy keeps it).
      */
     @Test
     fun hostileValuesAreCopiedByteForByteAndControlCharactersAreSaidFirst() = uiTest(compactLight) {
@@ -204,7 +204,7 @@ class RevealInteractionTest {
             Themed(compactLight) { RevealFixtures.Screen(state, ScreenshotSize.COMPACT, live.viewModel::onIntent, onCopySecret = { copies += it; true }) }
         }
         val expected = mapOf(
-            RevealFixtures.key("data", "pass\u202Eword") to ("FAKE-\u202Etest-reversed" to false),
+            RevealFixtures.key("data", "pass\u202Eword") to ("FAKE-\u202Etest-reversed" to true),
             RevealFixtures.key("data", "\u200Bzero-width") to ("FAKE-\u001B[31mred\u001B[0m-test" to true),
             RevealFixtures.key("data", "crlf") to ("FAKE-test-line-one\r\nFAKE-test-line-two" to true),
             RevealFixtures.key("stringData", "nul") to ("FAKE-test\u0000after-nul" to true),
@@ -220,6 +220,35 @@ class RevealInteractionTest {
             assertContentEquals(text.encodeToByteArray(), copies.last().encodeToByteArray(), "byte for byte: $path")
         }
         assertEquals(expected.size, copies.size, "one copy per tap, none without")
+    }
+
+    /**
+     * R2 re-review: zero-width and bidi characters, which the screen draws as markers and the copy keeps, are said before
+     * the tap as control characters are; a tab, which every copy keeps, and plain text are not.
+     */
+    @Test
+    fun invisibleCharactersAreSaidFirstAndATabIsNot() = uiTest(compactLight) {
+        val values = mapOf(
+            RevealFixtures.key("data", "zero") to ("FAKE-te\u200Bst" to true),
+            RevealFixtures.key("data", "joiner") to ("FAKE-te\u2060st" to true),
+            RevealFixtures.key("data", "isolate") to ("FAKE-\u2067test\u2069" to true),
+            RevealFixtures.key("data", "bom") to ("\uFEFFFAKE-test" to true),
+            RevealFixtures.key("data", "tab") to ("FAKE-test\tcolumn" to false),
+            RevealFixtures.key("data", "plain") to ("FAKE-test-plain" to false),
+        )
+        val live = RevealFixtures.live(values.mapValues { (_, value) -> RevealFixtures.b64(value.first) })
+        setContent {
+            val state by live.viewModel.state.collectAsState()
+            Themed(compactLight) { RevealFixtures.Screen(state, ScreenshotSize.COMPACT, live.viewModel::onIntent, onCopySecret = { true }) }
+        }
+        for ((path, value) in values) {
+            onNodeWithTag(OVERVIEW_TAG).performScrollToNode(hasTestTag(revealShowTag(path)))
+            onNodeWithTag(revealShowTag(path), useUnmergedTree = true).performSemanticsAction(SemanticsActions.OnClick)
+            waitForIdle()
+            onNodeWithTag(OVERVIEW_TAG).performScrollToNode(hasTestTag(revealCopyTag(path)))
+            val said = onAllNodesWithTag(revealControlsTag(path), useUnmergedTree = true).fetchSemanticsNodes().size == 1
+            assertEquals(value.second, said, "said: $path")
+        }
     }
 
     /** Review of R2, 3: a value longer than the clipboard can take says so, and offers no Copy. */

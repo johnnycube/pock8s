@@ -197,6 +197,7 @@ object ApplyFixtures {
                 403,
                 "admission webhook \"policy.example.com\" denied the request: replicas above 1 need an approval label",
                 listOf(InvalidCause("spec.replicas", "FieldValueForbidden", "needs the label approved=true")),
+                byWebhookOrPolicy = true,
             )
         },
     ).apply {

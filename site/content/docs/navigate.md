@@ -86,9 +86,13 @@ spaces where a selector needs them. If the selector is not valid, the palette sa
 do, and Enter sends nothing; a screen reader reads the reason when you press Enter. A pinned or recent line that no
 longer runs is put into the palette's line instead, with its reason.
 
-Write verbs such as `scale`, `restart` or `delete` are recognised, but in this release the palette says they are
-not available: start them from a row's actions or the detail ([Standard actions](../actions/)). `sh` and `pf` arrive
-in a later release.
+Write verbs such as `scale`, `restart` or `delete` are recognised, but the palette runs none of them: it says that they
+do not run from the palette and where to start them, from a row's actions or the detail
+([Standard actions](../actions/)). The same for `sh` and for `pf` with a port: start a [shell](../terminal/) from a
+pod's detail, a [port-forward](../port-forward/) from a pod or a service. `suspend` and `resume` say that you suspend
+and resume a CronJob from its row's actions or its detail, and a Deployment's rollout with its own action
+**Resume rollout** there; pock8s cannot suspend other kinds yet. `reconcile` says that it is not available yet. `pf`
+alone opens your port-forwards.
 
 On a touch screen a row of tokens above the field inserts `@`, `ns`, `-A`, `/` and `-l`. With an empty line the
 palette shows your pinned and recent commands. Tap the star of a suggestion to pin it.

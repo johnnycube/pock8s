@@ -4,8 +4,8 @@
   https://pock8s.johanneskueber.com/oidc/callback?code=...&state=...; Android normally opens pock8s instead. When it does
   not (the link is not verified, or the browser kept a redirect without a tap), the browser shows this page. It loads
   nothing, sends no referrer, and its one script only copies the query into the "Return to pock8s" link. System colours
-  only, light and dark, so it names no colour of its own (site/README.md). The CSP hashes
-  must match the style and script below exactly; site/check-offline.sh does not check them, a browser does.
+  only, light and dark, so it names no colour of its own (site/README.md). The CSP hashes must match the style and
+  script below exactly: a browser blocks either when a byte changed, and site/check-offline.sh fails when they differ.
 -->
 <html lang="en">
 <head>

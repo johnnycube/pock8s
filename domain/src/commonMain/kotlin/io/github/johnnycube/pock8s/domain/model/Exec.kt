@@ -125,14 +125,20 @@ sealed interface ExecFailure {
     /** The server speaks no exec protocol the app knows (WebSocket `v5` or `v4`), for example behind a proxy that drops upgrades. */
     data object ProtocolNotSupported : ExecFailure
 
-    /** The connection broke, or the server stopped answering its pings. */
+    /**
+     * The connection broke, or the server stopped answering its pings. Before the shell opened, kube-kmp says so whenever
+     * the upgrade may have left (also for a failed connect or a connect timeout it could not prove happened before), so
+     * whether the container started a shell is not known: the action log says unknown (`CONNECTION_LOST`).
+     */
     data object ConnectionLost : ExecFailure
 
     /**
-     * The server answered the upgrade with [code] and opened no shell, so nothing started: a 4xx that says no more, or a
-     * 501 or 505, which refuse the request as such. kube-kmp sends the upgrade once (0.5.0), so no second upgrade follows
-     * the answer. Answers that say more have their own failure (forbidden, not found, a container that does not run, 429,
-     * 401); any other 5xx is [DidNotOpen].
+     * The server answered the upgrade with [code] and opened no shell, so nothing started: a 4xx that says no more, a 501
+     * or 505, which refuse the request as such, or an answer outside 4xx and 5xx that is no upgrade (a proxy's redirect,
+     * a 200 page): a server that started a shell answers 101, and a proxy that passed the upgrade on and then failed
+     * answers a 5xx. kube-kmp sends the upgrade once (0.5.0), so no second upgrade follows the answer. Answers that say
+     * more have their own failure (forbidden, not found, a container that does not run, 429, 401); any other 5xx is
+     * [DidNotOpen].
      */
     data class Refused(val code: Int) : ExecFailure
 

@@ -124,6 +124,9 @@ class OpenExecSession(private val gate: WriteGate) {
             is ExecFailure.Refused -> WriteResult.Failed(KubeFailure.Server(failure.code, null))
             // A gateway's 5xx: the upgrade may have reached the container, so it is not known whether a shell started.
             is ExecFailure.DidNotOpen -> WriteResult.Unknown(UnknownReason.SERVER_ERROR)
+            // kube-kmp says the connection broke whenever the upgrade may have left, also for a failed connect it could not
+            // prove came first, so the container may have started the shell (B1 review). Not known, as for a gateway's 5xx.
+            ExecFailure.ConnectionLost -> WriteResult.Unknown(UnknownReason.CONNECTION_LOST)
             // Nothing left the device: logged FAILED with UNREACHABLE.
             ExecFailure.NotOpened -> WriteResult.Failed(KubeFailure.Unreachable(nothingSent = true))
             ExecFailure.ServerChanged -> WriteResult.ServerChanged

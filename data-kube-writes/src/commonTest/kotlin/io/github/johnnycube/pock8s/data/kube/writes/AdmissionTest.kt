@@ -34,7 +34,11 @@ class AdmissionTest {
         // Not only a 403, which is admission's whenever it is not RBAC's: a webhook may answer 409 or 422 as well.
         for (message in messages) {
             for (code in listOf(403, 409, 422)) {
-                assertEquals(KubeFailure.AdmissionDenied(code, message), Admission.denial(api(code, message)), "$code $message")
+                assertEquals(
+                    KubeFailure.AdmissionDenied(code, message, byWebhookOrPolicy = true),
+                    Admission.denial(api(code, message)),
+                    "$code $message",
+                )
             }
         }
     }
@@ -152,10 +156,14 @@ class AdmissionTest {
         val webhook = "admission webhook \"probe.pock8s-it-mf.example\" denied the request"
         for (code in listOf(400, 401, 403, 409, 422)) {
             val message = "$webhook: pock8s-it webhook says no with code$code"
-            assertEquals(KubeFailure.AdmissionDenied(code, message), Admission.denial(api(code, message)), message)
+            assertEquals(
+                KubeFailure.AdmissionDenied(code, message, byWebhookOrPolicy = true),
+                Admission.denial(api(code, message)),
+                message,
+            )
         }
         val silent = "$webhook without explanation"
-        assertEquals(KubeFailure.AdmissionDenied(400, silent), Admission.denial(api(400, silent)))
+        assertEquals(KubeFailure.AdmissionDenied(400, silent, byWebhookOrPolicy = true), Admission.denial(api(400, silent)))
         assertNull(Admission.denial(api(500, "$webhook: pock8s-it webhook says no with code500")), "a 5xx stays unknown")
         val unreachable = "Internal error occurred: failed calling webhook \"down.pock8s-it-mf.example\": failed to call webhook: Post " +
             "\"https://172.26.0.1:1/validate?timeout=5s\": dial tcp 172.26.0.1:1: connect: connection refused"
@@ -172,7 +180,11 @@ class AdmissionTest {
             422 to "gadgets.pock8s-it-mf.example \"g1\" is forbidden: " + policy("forbidden"),
         )
         for ((code, message) in policies) {
-            assertEquals(KubeFailure.AdmissionDenied(code, message), Admission.denial(api(code, message)), message)
+            assertEquals(
+                KubeFailure.AdmissionDenied(code, message, byWebhookOrPolicy = true),
+                Admission.denial(api(code, message)),
+                message,
+            )
         }
 
         val cluster = listOf(

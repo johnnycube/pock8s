@@ -415,7 +415,7 @@
     <string name="apply_problem_sealed_repeated_more">A value of Secret %1$s also stands here in clear text, and in %2$d more places not listed. pock8s masks it only inside the Secret.</string>
     <string name="apply_problem_sealed_repeated_unnamed">A Secret's value also stands here in clear text. pock8s masks it only inside the Secret.</string>
     <string name="apply_problem_sealed_repeated_unnamed_more">A Secret's value also stands here in clear text, and in %1$d more places not listed. pock8s masks it only inside the Secret.</string>
-    <string name="apply_not_taken_unreadable">Not taken: the text may hold a Secret's values, and pock8s cannot read it to seal them. %1$s</string>
+    <string name="apply_not_taken_unreadable">Not taken. The text may hold a Secret's values, and pock8s cannot read it to seal them. %1$s</string>
     <string name="apply_problem_sealed_dropped">The Secret's values were dropped when the app locked. Paste or open the manifest again.</string>
     <string name="apply_problem_sealed_moved">A sealed value stands where it was not sealed: copied, moved to another key, or outside its Secret.</string>
     <string name="apply_problem_sealed_renamed">This masked value belongs to Secret %1$s. After a change of the name or namespace, paste or open the Secret again.</string>
@@ -474,7 +474,7 @@
     <string name="reveal_part">Shown in part: the first %1$s of %2$s characters.</string>
     <string name="reveal_part_copy">Copy takes the whole value.</string>
     <string name="reveal_too_large">Too large to copy: Copy takes values of at most %1$s characters.</string>
-    <string name="reveal_controls">Contains control characters; they are copied as they are.</string>
+    <string name="reveal_controls">Contains control or invisible characters; they are copied as they are.</string>
     <string name="reveal_stale">The Secret changed after this value was shown. Show again for the current value.</string>
     <string name="reveal_kib">%1$s KiB</string>
     <string name="reveal_mib">%1$s MiB</string>

@@ -61,6 +61,7 @@ import androidx.compose.ui.unit.dp
 import io.github.johnnycube.pock8s.domain.model.ManifestProblem
 import io.github.johnnycube.pock8s.domain.model.NamespaceChoices
 import io.github.johnnycube.pock8s.domain.status.HealthState
+import io.github.johnnycube.pock8s.feature.detail.edit.DiscardDraftDialog
 import io.github.johnnycube.pock8s.feature.detail.generated.Res
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_back
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_cancel
@@ -188,9 +189,6 @@ import io.github.johnnycube.pock8s.feature.detail.generated.apply_try_again
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_unnamed
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_unplaced
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_value_typed
-import io.github.johnnycube.pock8s.feature.detail.generated.edit_discard
-import io.github.johnnycube.pock8s.feature.detail.generated.edit_discard_body
-import io.github.johnnycube.pock8s.feature.detail.generated.edit_discard_title
 import io.github.johnnycube.pock8s.feature.detail.generated.edit_keep_editing
 import io.github.johnnycube.pock8s.feature.detail.generated.editor_masked
 import io.github.johnnycube.pock8s.feature.detail.reveal.RevealBar
@@ -290,15 +288,7 @@ fun ApplyScreen(
     }
     if (state.choosingNamespace && state.step.index == null) NamespacePicker(state, onIntent)
     if (state.confirmingLeave) {
-        AlertDialog(
-            onDismissRequest = { onIntent(ApplyIntent.KeepEditing) },
-            title = { Text(stringResource(Res.string.edit_discard_title)) },
-            text = { Text(stringResource(Res.string.edit_discard_body)) },
-            confirmButton = { TextButton(onClick = { onIntent(ApplyIntent.Discard) }) { Text(stringResource(Res.string.edit_discard)) } },
-            dismissButton = {
-                TextButton(onClick = { onIntent(ApplyIntent.KeepEditing) }) { Text(stringResource(Res.string.edit_keep_editing)) }
-            },
-        )
+        DiscardDraftDialog(onDiscard = { onIntent(ApplyIntent.Discard) }, onKeepEditing = { onIntent(ApplyIntent.KeepEditing) })
     }
     state.confirmingReplace?.let { source ->
         // The confirmation's tap is the one that reads the clipboard or opens the picker.
