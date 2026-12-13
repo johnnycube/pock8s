@@ -55,6 +55,9 @@ import io.github.johnnycube.pock8s.feature.clusters.resources.manual_title
 import io.github.johnnycube.pock8s.feature.clusters.resources.notice_camera_denied
 import io.github.johnnycube.pock8s.feature.clusters.resources.notice_camera_settings
 import io.github.johnnycube.pock8s.feature.clusters.resources.notice_camera_unavailable
+import io.github.johnnycube.pock8s.feature.clusters.resources.notice_file_busy
+import io.github.johnnycube.pock8s.feature.clusters.resources.notice_file_interrupted
+import io.github.johnnycube.pock8s.feature.clusters.resources.notice_file_timed_out
 import io.github.johnnycube.pock8s.feature.clusters.resources.notice_no_contexts
 import io.github.johnnycube.pock8s.feature.clusters.resources.notice_not_kubeconfig
 import io.github.johnnycube.pock8s.feature.clusters.resources.notice_not_text
@@ -314,6 +317,9 @@ private fun noticeText(notice: AddNotice): String = when (notice) {
     AddNotice.TooLarge -> stringResource(Res.string.notice_too_large)
     AddNotice.NotText -> stringResource(Res.string.notice_not_text)
     AddNotice.Unreadable -> stringResource(Res.string.notice_unreadable)
+    AddNotice.FileTimedOut -> stringResource(Res.string.notice_file_timed_out)
+    AddNotice.FileBusy -> stringResource(Res.string.notice_file_busy)
+    AddNotice.FileInterrupted -> stringResource(Res.string.notice_file_interrupted)
     AddNotice.CameraDenied -> stringResource(Res.string.notice_camera_denied)
     AddNotice.CameraSettings -> stringResource(Res.string.notice_camera_settings)
     AddNotice.ScanTooLarge -> stringResource(Res.string.notice_scan_too_large)
@@ -328,7 +334,7 @@ private fun noticeText(notice: AddNotice): String = when (notice) {
 }
 
 private fun noticeTone(notice: AddNotice): NoticeTone = when (notice) {
-    AddNotice.ReviewLost -> NoticeTone.INFO
+    AddNotice.ReviewLost, AddNotice.FileInterrupted -> NoticeTone.INFO
     else -> NoticeTone.WARNING
 }
 

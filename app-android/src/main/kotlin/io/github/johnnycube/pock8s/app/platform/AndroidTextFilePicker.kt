@@ -13,10 +13,12 @@ import io.github.johnnycube.pock8s.ui.input.LocalTextFilePicker
 import io.github.johnnycube.pock8s.ui.input.TextCheck
 import io.github.johnnycube.pock8s.ui.input.TextFilePicker
 import io.github.johnnycube.pock8s.ui.input.TextIntake
+import io.github.johnnycube.pock8s.ui.input.TextRefusal
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
+import java.nio.CharBuffer
 
 /**
  * The manifest's Open file (M4-8 A4a): the system document picker for one file, read once through the shared
@@ -32,7 +34,7 @@ import kotlinx.coroutines.withContext
  * that arrives after a rotation reaches the same waiting coroutine. No persisted URI permission is taken, nothing is
  * copied, nothing is logged.
  */
-class AndroidTextFilePicker(private val reader: DocumentReader, private val unlocked: Flow<Boolean>) : TextFilePicker {
+class AndroidTextFilePicker(internal val reader: DocumentReader, private val unlocked: Flow<Boolean>) : TextFilePicker {
     private var openDocument: ActivityResultLauncher<Array<String>>? = null
     private var pending: CompletableDeferred<Uri?>? = null
 
@@ -69,13 +71,31 @@ class AndroidTextFilePicker(private val reader: DocumentReader, private val unlo
     internal suspend fun read(uri: Uri): FilePick =
         when (val read = reader.read(uri, TextIntake.MAX_BYTES + TextIntake.BOM_BYTES, unlocked)) {
             DocumentReader.Read.Unreadable -> FilePick.Failed(FilePickFailure.UNREADABLE)
-            // Read across a lock: zeroed by the reader, and nothing is said to the locked app.
-            DocumentReader.Read.Locked -> FilePick.Cancelled
-            is DocumentReader.Read.Bytes -> when (val check = TextIntake.check(read.bytes)) {
-                is TextCheck.Accepted -> FilePick.Picked(check.text)
-                is TextCheck.Refused -> FilePick.Refused(check.reason)
-            }.also { read.bytes.fill(0) }
+            DocumentReader.Read.TimedOut -> FilePick.Failed(FilePickFailure.TIMED_OUT)
+            DocumentReader.Read.Busy -> FilePick.Failed(FilePickFailure.BUSY)
+            // Read across a lock: zeroed by the reader. The screen says so after the unlock, never what was read.
+            DocumentReader.Read.Locked -> FilePick.Failed(FilePickFailure.INTERRUPTED)
+            is DocumentReader.Read.Bytes -> manifestFromBytes(read.bytes)
         }
+}
+
+/**
+ * A picked manifest's bytes: bounded before they are decoded, decoded as strict UTF-8, then [TextIntake.check]ed as
+ * text, as `TextIntake.check(bytes)` does, but through [DocumentReader.strictUtf8], whose characters are zeroed (the
+ * common decoder's are not). It takes the bytes over and zeroes them whatever it gives; [chars] is a parameter for the
+ * tests, which hold the very buffer. The String handed to the editor cannot be zeroed.
+ */
+internal fun manifestFromBytes(bytes: ByteArray, chars: CharBuffer? = null): FilePick {
+    try {
+        if (bytes.size > TextIntake.MAX_BYTES + TextIntake.BOM_BYTES) return FilePick.Refused(TextRefusal.TOO_LARGE)
+        val text = DocumentReader.strictUtf8(bytes, chars ?: CharBuffer.allocate(bytes.size)) ?: return FilePick.Refused(TextRefusal.NOT_UTF8)
+        return when (val check = TextIntake.check(text)) {
+            is TextCheck.Accepted -> FilePick.Picked(check.text)
+            is TextCheck.Refused -> FilePick.Refused(check.reason)
+        }
+    } finally {
+        bytes.fill(0)
+    }
 }
 
 /** Gives every screen below [content] the app's [picker] (M4-8): the root provides it, as it does the keyboard privacy. */

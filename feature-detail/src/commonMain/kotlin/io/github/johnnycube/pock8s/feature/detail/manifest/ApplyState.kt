@@ -321,6 +321,15 @@ sealed interface ApplyNotice {
 
     data object FileUnavailable : ApplyNotice
 
+    /** The app that holds the file did not deliver it within 30 seconds. */
+    data object FileTimedOut : ApplyNotice
+
+    /** Earlier files whose apps never answered still hold every read; closing pock8s ends them, or the user pastes. */
+    data object FileBusy : ApplyNotice
+
+    /** pock8s locked while the file was read; what was read is dropped, and the user opens it again. */
+    data object FileInterrupted : ApplyNotice
+
     /** "Remove the server's fields" took [runs] runs of lines out; undo brings them back. */
     data class ServerFieldsRemoved(val runs: Int) : ApplyNotice
 

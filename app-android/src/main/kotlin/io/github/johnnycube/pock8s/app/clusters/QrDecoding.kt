@@ -54,7 +54,8 @@ class QrFrameDecoder internal constructor(private val read: (BinaryBitmap) -> Re
      * the frame shows no readable QR code.
      */
     fun decode(plane: ByteBuffer, rowStride: Int, width: Int, height: Int): QrDecoded? {
-        require(width > 0 && height > 0 && rowStride >= width) { "bad frame geometry" }
+        // No message: an exception of the scanner's package carries no text (ScannerArchitectureTest).
+        if (width <= 0 || height <= 0 || rowStride < width) throw IllegalArgumentException()
         // A plane shorter than its rows say is no frame to read.
         if (plane.remaining().toLong() < rowStride.toLong() * (height - 1) + width) return null
         val size = width * height
@@ -110,8 +111,25 @@ class QrFrameDecoder internal constructor(private val read: (BinaryBitmap) -> Re
         /** A code of a series is refused whatever it holds; a text no single code of a kubeconfig could be, too. */
         fun classify(result: Result): QrDecoded = when {
             result.resultMetadata?.containsKey(ResultMetadataType.STRUCTURED_APPEND_SEQUENCE) == true -> QrDecoded.PartOfSeries
-            result.text.length > QR_MAX_BYTES || result.text.encodeToByteArray().size > QR_MAX_BYTES -> QrDecoded.Oversized
+            result.text.length > QR_MAX_BYTES || utf8Size(result.text) > QR_MAX_BYTES -> QrDecoded.Oversized
             else -> QrDecoded.Text(result.text)
+        }
+
+        /** The text's size in UTF-8, counted without encoding it: an encoded copy would be one more copy of the key. */
+        fun utf8Size(text: String): Int {
+            var size = 0
+            var i = 0
+            while (i < text.length) {
+                val c = text[i]
+                size += when {
+                    c.code < 0x80 -> 1
+                    c.code < 0x800 -> 2
+                    c.isHighSurrogate() && i + 1 < text.length && text[i + 1].isLowSurrogate() -> 4.also { i++ }
+                    else -> 3
+                }
+                i++
+            }
+            return size
         }
 
         /** Zeroes the byte copies of the code that a ZXing result carries: its raw codewords and its byte segments. */

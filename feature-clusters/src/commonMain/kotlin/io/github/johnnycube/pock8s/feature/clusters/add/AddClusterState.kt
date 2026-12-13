@@ -22,6 +22,15 @@ sealed interface AddNotice {
 
     data object Unreadable : AddNotice
 
+    /** The app that holds the file did not deliver it within 30 seconds (a cloud file offline, a provider that hangs). */
+    data object FileTimedOut : AddNotice
+
+    /** Earlier files whose apps never answered still hold every read; closing pock8s ends them, or the user pastes. */
+    data object FileBusy : AddNotice
+
+    /** pock8s locked while the file was read; what was read is dropped, and the user opens it again. */
+    data object FileInterrupted : AddNotice
+
     /** Refused; choosing the QR code again asks once more. */
     data object CameraDenied : AddNotice
 

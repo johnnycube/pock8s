@@ -115,8 +115,9 @@ private fun ContextFacts(row: ReviewRow) {
     val muted = Pock8sTheme.colors.textMuted
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         // Whole and wrapped, never shortened: for a scanned kubeconfig this line is the only check of where its credentials
-        // go, and an ellipsis hides the end of a host (a look-alike of a known name).
-        WholeUntrustedText(row.server, Modifier.testTag(AddTags.server(row.contextName)), style = Pock8sTheme.type.mono)
+        // go, and an ellipsis hides the end of a host (a look-alike of a known name). Where it wraps, a line may end after a
+        // dot of the host.
+        WholeUntrustedText(row.server, Modifier.testTag(AddTags.server(row.contextName)), style = Pock8sTheme.type.mono, softBreakAfter = ".")
         Text(authPreviewText(row.auth), style = MaterialTheme.typography.bodyMedium)
         Text(tlsPreviewText(row.tls), style = MaterialTheme.typography.bodyMedium, color = muted)
         row.namespace?.let { Text(

@@ -390,8 +390,8 @@ interface AppGraph {
      */
     @Provides
     @SingleIn(AppScope::class)
-    fun provideKubeconfigPickers(application: Application, appLock: AppLock): AndroidKubeconfigPickers =
-        AndroidKubeconfigPickers(application, appLock.state)
+    fun provideKubeconfigPickers(application: Application, appLock: AppLock, reader: DocumentReader): AndroidKubeconfigPickers =
+        AndroidKubeconfigPickers(application, appLock.state, reader)
 
     /**
      * The manifest's Open file (M4-8); app-scoped so a result survives a rotation. A document picked while the app is
@@ -399,8 +399,16 @@ interface AppGraph {
      */
     @Provides
     @SingleIn(AppScope::class)
-    fun provideTextFilePicker(application: Application, appLock: AppLock): AndroidTextFilePicker =
-        AndroidTextFilePicker(DocumentReader(application.contentResolver), appLock.state.map { it == LockState.Unlocked })
+    fun provideTextFilePicker(appLock: AppLock, reader: DocumentReader): AndroidTextFilePicker =
+        AndroidTextFilePicker(reader, appLock.state.map { it == LockState.Unlocked })
+
+    /**
+     * The one reader of picked documents, for the kubeconfig import and the manifest's Open file alike: its cap of
+     * [DocumentReader.READS_AT_ONCE] reads is the app's, not a screen's (U1 review).
+     */
+    @Provides
+    @SingleIn(AppScope::class)
+    fun provideDocumentReader(application: Application): DocumentReader = DocumentReader(application.contentResolver)
 
     /** The save dialog of the action log export; app-scoped so a result survives a rotation. */
     @Provides
@@ -835,6 +843,7 @@ interface AppGraph {
         canPrompt = { screenOnAndDeviceUnlocked(application) },
         onLockBegins = clusterOpens::lockBegan,
         onUnlocked = clusterOpens::unlocked,
+        onBackgrounded = clusterOpens::wentToBackground,
     )
 }
 

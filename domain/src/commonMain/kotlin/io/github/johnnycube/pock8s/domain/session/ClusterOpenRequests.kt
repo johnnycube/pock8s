@@ -26,9 +26,13 @@ import kotlin.time.TimeSource
  *   was away, locks on that return; so does a lock that began while the app was away and still holds. Such a request
  *   waits for the unlock the user then gives, and counts as one that arrived while the app was locked: the user unlocked
  *   for it.
- * - A single match opens without a question only for a request that brought a locked pock8s to the front ([Pending.askFirst]).
+ * - A single match opens without a question only for a request that brought a locked pock8s to the front ([Pending.askFirst])
+ *   and only if the app has not gone to the background since it arrived: the user who leaves without unlocking does not
+ *   unlock for it on the return ([wentToBackground], review N1 of S5). That mark stays with the request, whatever lock
+ *   follows the trip: a lock found on the return reports a time older than the request and keeps it, asking.
  *
- * The app lock reports [lockBegan] and [unlocked]; everything else reads [signals] and claims through the use cases.
+ * The app lock reports [lockBegan], [unlocked] and [wentToBackground]; everything else reads [signals] and claims
+ * through the use cases.
  */
 @SingleIn(AppScope::class)
 @Inject
@@ -43,6 +47,8 @@ class ClusterOpenRequests(private val timeSource: TimeSource.WithComparableMarks
          */
         val askFirst: Boolean,
         internal val arrival: ComparableTimeMark,
+        /** The app went to the background after it arrived. Kept for good: no later lock makes it open unasked again. */
+        internal val left: Boolean = false,
     ) {
         override fun toString(): String = "Pending(${request.servers.size} servers)"
     }
@@ -69,10 +75,28 @@ class ClusterOpenRequests(private val timeSource: TimeSource.WithComparableMarks
             val pending = current.pending?.let { waiting ->
                 when {
                     dueAt >= waiting.arrival -> null
-                    else -> Pending(waiting.request, askFirst = false, arrival = waiting.arrival)
+                    else -> Pending(waiting.request, askFirst = waiting.left, arrival = waiting.arrival, left = waiting.left)
                 }
             }
             State(pending, unlocked = false, version = current.version + 1)
+        }
+    }
+
+    /**
+     * The app went to the background. A waiting request that would open without a question asks first from now on: the
+     * user left without unlocking for it (or before the shell took it), so an unlock after the return is not given for
+     * it, also when the lock that holds is reported again on the return ([lockBegan]). Asking keeps it; a lock that
+     * begins later still drops it.
+     */
+    fun wentToBackground() {
+        state.update { current ->
+            val waiting = current.pending
+            if (waiting == null || waiting.left) {
+                current
+            } else {
+                val asking = Pending(waiting.request, askFirst = true, arrival = waiting.arrival, left = true)
+                State(asking, current.unlocked, current.version + 1)
+            }
         }
     }
 

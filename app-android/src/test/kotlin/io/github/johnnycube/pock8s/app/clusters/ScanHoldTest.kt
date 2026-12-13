@@ -10,6 +10,7 @@ import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.test.core.app.ApplicationProvider
 import io.github.johnnycube.pock8s.app.lock.LockState
+import io.github.johnnycube.pock8s.app.platform.DocumentReader
 import io.github.johnnycube.pock8s.feature.clusters.PickFailure
 import io.github.johnnycube.pock8s.feature.clusters.PickResult
 import kotlinx.coroutines.CoroutineScope
@@ -50,7 +51,7 @@ class ScanHoldTest {
     private val controller = Robolectric.buildActivity(ComponentActivity::class.java).create()
     private val lock = MutableStateFlow<LockState>(LockState.Unlocked)
     private var askAgain = false
-    private val pickers = AndroidKubeconfigPickers(application, lock, askAgain = { askAgain }).also { it.attach(controller.get()) }
+    private val pickers = AndroidKubeconfigPickers(application, lock, DocumentReader(application.contentResolver), askAgain = { askAgain }).also { it.attach(controller.get()) }
     private val scope = CoroutineScope(Dispatchers.Main)
     private val key = QrDecoded.Text(
         "apiVersion: v1\nkind: Config\nusers:\n- name: admin\n  user:\n    client-key-data: LS0tLS1CRUdJTiBFQyBQUklWQVRFIEtFWS0tLS0t\n",

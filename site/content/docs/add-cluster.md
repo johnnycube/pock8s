@@ -21,8 +21,11 @@ A kubeconfig with several contexts becomes several clusters in one step. Credent
 The file picker is another app. While it is open, pock8s may lock, with the lock time **Immediately** as soon as the
 picker comes up. pock8s then keeps only which file you picked, and reads it once you have unlocked. If you leave
 **Add a cluster** before you unlock, the file is not read at all. If pock8s locks while a file is still being read,
-for example from a slow cloud drive, what was read is dropped: pick the file again after you unlock. While the file is
-read, the screen says so; a file that has not arrived after 30 seconds counts as unreadable.
+for example from a slow cloud drive, what was read is dropped, and after you unlock the screen says so: open the file
+again. While the file is read, the screen says so; a file that has not arrived after 30 seconds is given up, and the
+screen says that it did not arrive. pock8s waits for at most two files at once: if two files opened earlier never
+arrived, it opens no more until they do, and says so. Paste the text instead, or close pock8s completely: stop a running
+port-forward, then swipe pock8s away from the recent apps, and open it again.
 
 {{< screenshot src="feature-clusters/add-choose/compact-dark.png" alt="Add a cluster: the four sources Open a kubeconfig file, Paste a kubeconfig, Scan a QR code and Enter by hand" caption="The four sources" >}}
 
@@ -52,8 +55,8 @@ Tap **Scan a QR code**. The first time, Android asks whether pock8s may use the 
 pock8s reads it on the phone, without a network, and closes the camera at once. No picture is saved, and the
 scanner window shows blank in screenshots and in the preview of the recent apps, like every pock8s window. The
 review then begins with **Scanned. Close the QR code now.** Check the server of each context there: it is shown in
-full, never shortened, and it is where the scanned credentials will be sent. From there the import is the same as for
-a file.
+full, never shortened, a long one on several lines (a line may end after a dot), and it is where the scanned credentials will
+be sent. From there the import is the same as for a file.
 
 If you refuse the camera once, the screen says so; choose **Scan a QR code** again to be asked once more. After the
 second refusal Android no longer asks: the screen then offers **Open settings**, where you can allow the camera for

@@ -13,8 +13,9 @@ import io.github.johnnycube.pock8s.domain.model.SecretValue
  *   which the app may lock (with the lock time "Immediately" 700 ms after the picker comes to the front), so only the
  *   picked document's address waits, and the document is opened after the unlock. If the caller is gone by then (its
  *   coroutine cancelled), nothing is read; if the app locks before the read ends, what was read is dropped and the pick
- *   gives [PickResult.Cancelled]. It calls `reading` when it opens the document, so the screen can show that a read
- *   runs; a provider that does not deliver within a bound gives [PickFailure.UNREADABLE].
+ *   gives [PickFailure.INTERRUPTED], which the screen tells after the unlock. It calls `reading` when it opens the
+ *   document, so the screen can show that a read runs; a provider that does not deliver within a bound gives
+ *   [PickFailure.TIMED_OUT], and a pick while earlier reads still hang gives [PickFailure.BUSY].
  * - [scanQr] asks for the camera permission only now, when the user chose the QR code, over the import screen; opens
  *   the scanner only while the app is unlocked; scans on the device without any network; and returns the first QR
  *   code's text only while the app is unlocked. A code decoded at or after a lock is dropped.
@@ -56,6 +57,18 @@ enum class PickFailure {
     NOT_TEXT,
 
     UNREADABLE,
+
+    /** The app that holds the file did not deliver it within the bound: what it delivered so far was zeroed. */
+    TIMED_OUT,
+
+    /**
+     * The file was not opened: earlier picks whose providers never answered still hold every read the app allows, until
+     * those providers answer or the app's process ends. Not "unreadable": nothing is wrong with this file.
+     */
+    BUSY,
+
+    /** The app locked while the file was read: what was read is zeroed, and the user opens it again. */
+    INTERRUPTED,
 
     /** Refused; Android asks again next time. */
     CAMERA_DENIED,

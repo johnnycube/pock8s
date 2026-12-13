@@ -77,7 +77,7 @@ fun EmptyState(
 
 /**
  * An [EmptyState] that takes a whole pane: centred in it while it fits, scrolled when it does not (twice the font size
- * on a phone in landscape). The scrolling also lets a pull to refresh around it start.
+ * on a phone in landscape). The scrolling also lets a pull to refresh around it start. [announced] is passed on.
  */
 @Composable
 fun EmptyPane(
@@ -94,7 +94,7 @@ fun EmptyPane(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
-            EmptyState(icon, title, body, action = action)
+            EmptyState(icon, title, body, announced = announced, action = action)
         }
     }
 }

@@ -11,7 +11,9 @@ import androidx.activity.ComponentActivity
 import androidx.test.core.app.ApplicationProvider
 import io.github.johnnycube.pock8s.app.lock.LockState
 import io.github.johnnycube.pock8s.app.platform.DocumentReader
+import io.github.johnnycube.pock8s.feature.clusters.PickFailure
 import io.github.johnnycube.pock8s.feature.clusters.PickResult
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -19,6 +21,8 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -32,6 +36,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
 
 /**
  * The file picker is another app: while it is in front, pock8s is in the background and may lock, with the lock time
@@ -52,10 +57,23 @@ class FilePickTest {
     private var opens = 0
     /** What the provider does while it opens the document: the test can lock the app there. */
     private var whileOpening: () -> Unit = {}
-    private val reader = DocumentReader { _: Uri ->
+    /** The arrays each opened stream was given to fill, so a test sees that the very bytes read are zero afterwards. */
+    private val given = mutableListOf<MutableList<ByteArray>>()
+
+    /** What escaped a read into the reader's scope; on a phone that ends the app. */
+    private val uncaught = mutableListOf<Throwable>()
+    private val reader = DocumentReader(
+        context = Dispatchers.IO + CoroutineExceptionHandler { _, failure -> synchronized(uncaught) { uncaught += failure } },
+    ) { _: Uri ->
         opens++
         whileOpening()
-        ByteArrayInputStream(text.encodeToByteArray()) as InputStream
+        val arrays = mutableListOf<ByteArray>().also { synchronized(given) { given += it } }
+        object : ByteArrayInputStream(text.encodeToByteArray()) {
+            override fun read(b: ByteArray, off: Int, len: Int): Int {
+                synchronized(arrays) { if (arrays.none { it === b }) arrays += b }
+                return super.read(b, off, len)
+            }
+        } as InputStream
     }
     private val pickers = AndroidKubeconfigPickers(application, lock, reader).also { it.attach(controller.get()) }
     private val scope = CoroutineScope(Dispatchers.Main)
@@ -120,15 +138,37 @@ class FilePickTest {
         assertEquals(1, opens)
     }
 
-    /** The gate passed, then the app locked while the provider was still delivering: nothing reaches the locked app. */
+    /**
+     * The gate passed, then the app locked while the provider was still delivering (the breach the reviews planted: a
+     * read that finished behind the lock was handed over). Nothing reaches the locked app, what was read is zero, and the
+     * import is told that a lock cut the read off, which it says after the unlock.
+     */
     @Test
-    fun `a file whose read ends after a lock is not handed over`() {
+    fun `a file whose read ends after a lock is not handed over, and its bytes are zeroed`() {
         whileOpening = { lock.value = LockState.Locked() }
         val result = pick()
         answer(file)
         idleUntil { result.isCompleted }
-        assertEquals(PickResult.Cancelled, result.getCompleted())
+        assertEquals(PickResult.Failed(PickFailure.INTERRUPTED), result.getCompleted())
         assertEquals(1, opens)
+        // The lock may win before the provider's thread is done: the read is abandoned, and zeroes what it finishes.
+        val arrays = synchronized(given) { given.single() }
+        idleUntil { synchronized(arrays) { arrays.all { array -> array.all { it == 0.toByte() } } } }
+        synchronized(arrays) { arrays.toList() }.forEach { array ->
+            assertTrue(array.all { it == 0.toByte() }, "the read kept the kubeconfig behind the lock")
+        }
+    }
+
+    /** A provider that throws across Binder is a file that cannot be read, not a crash of the app: nothing escapes. */
+    @Test
+    fun `a provider that throws gives an unreadable file`() {
+        whileOpening = { throw IllegalStateException() }
+        val result = pick()
+        answer(file)
+        idleUntil { result.isCompleted }
+        assertEquals(PickResult.Failed(PickFailure.UNREADABLE), result.getCompleted())
+        runBlocking { withTimeout(10_000) { reader.settle() } }
+        assertEquals(emptyList(), synchronized(uncaught) { uncaught.toList() }, "escaped the read")
     }
 
     /** "Reading" shows from the moment the document is opened, after the unlock, not while the app is locked. */

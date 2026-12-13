@@ -122,6 +122,30 @@ class ClustersUiTest {
         }
     }
 
+    /** A file that did not arrive, one a lock cut off and one beyond the reads allowed at once each say so, in words. */
+    @Test
+    fun `a file read that did not end says why`() {
+        listOf(
+            PickFailure.TIMED_OUT to "The file did not arrive within 30 seconds",
+            PickFailure.INTERRUPTED to "pock8s locked while the file was read",
+            PickFailure.BUSY to "Two files opened earlier have not arrived yet",
+        ).forEach { (failure, words) ->
+            val harness = ClustersHarness()
+            harness.pickers.file = PickResult.Failed(failure)
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+            val viewModel = harness.add(scope)
+            try {
+                ScreenshotMatrix.render(compact, content = { LiveAdd(viewModel) }) {
+                    onNodeWithTag(AddTags.source(SourceKind.FILE)).performClick()
+                    waitForIdle()
+                    onNodeWithText(words, substring = true).assertIsDisplayed()
+                }
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
     /**
      * The server is the whole host, not cut at a name's length. That it wraps instead of being elided, at twice the font
      * size on 320 dp too, the `add-review-scanned` goldens show: the text's own semantics carry the whole host either way.

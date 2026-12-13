@@ -1599,8 +1599,11 @@ class WriteGateArchitectureTest {
             "java.lang.ref.WeakReference",
             "java.net.InetAddress", "java.net.Socket", "java.net.UnknownHostException",
             "java.nio.ByteBuffer",
+            // A picked file is decoded into a buffer the reader's decoder owns and zeroes, a malformed byte included (U1,
+            // as poctos's P1).
+            "java.nio.CharBuffer",
             "java.nio.channels.FileChannel",
-            "java.nio.charset.CharacterCodingException", "java.nio.charset.CodingErrorAction",
+            "java.nio.charset.CodingErrorAction",
             "java.nio.file.Files", "java.nio.file.StandardCopyOption", "java.nio.file.StandardOpenOption",
             "java.security.GeneralSecurityException", "java.security.InvalidAlgorithmParameterException", "java.security.Key",
             "java.security.KeyFactory", "java.security.KeyStore", "java.security.KeyStoreException", "java.security.MessageDigest",

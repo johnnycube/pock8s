@@ -85,6 +85,7 @@ fun UntrustedText(
  *
  * Whole within [maxLength], which by default holds a permission made of the longest names Kubernetes allows. The cap
  * of a name ([UntrustedString.DEFAULT_MAX_LENGTH]) would cut a permission with a long API group in a long namespace.
+ * [softBreakAfter] as in [UntrustedText]: where a server wraps, a line may end after a dot of its host.
  */
 @Composable
 fun WholeUntrustedText(
@@ -94,6 +95,7 @@ fun WholeUntrustedText(
     color: Color = Color.Unspecified,
     maxLength: Int = WHOLE_MAX_LENGTH,
     breakAtSpacesOnly: Boolean = false,
+    softBreakAfter: String = "",
 ) {
     UntrustedText(
         value,
@@ -103,6 +105,7 @@ fun WholeUntrustedText(
         maxLength = maxLength,
         maxLines = Int.MAX_VALUE,
         overflow = TextOverflow.Clip,
+        softBreakAfter = softBreakAfter,
         breakAtSpacesOnly = breakAtSpacesOnly,
     )
 }

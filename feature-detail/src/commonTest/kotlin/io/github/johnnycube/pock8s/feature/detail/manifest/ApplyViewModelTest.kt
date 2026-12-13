@@ -97,6 +97,12 @@ class ApplyViewModelTest {
 
         vm.onIntent(ApplyIntent.OpenFile(Picker(FilePick.Failed(FilePickFailure.UNREADABLE))))
         assertEquals(ApplyNotice.FileUnreadable, vm.now.notice)
+        vm.onIntent(ApplyIntent.OpenFile(Picker(FilePick.Failed(FilePickFailure.TIMED_OUT))))
+        assertEquals(ApplyNotice.FileTimedOut, vm.now.notice)
+        vm.onIntent(ApplyIntent.OpenFile(Picker(FilePick.Failed(FilePickFailure.BUSY))))
+        assertEquals(ApplyNotice.FileBusy, vm.now.notice)
+        vm.onIntent(ApplyIntent.OpenFile(Picker(FilePick.Failed(FilePickFailure.INTERRUPTED))))
+        assertEquals(ApplyNotice.FileInterrupted, vm.now.notice)
         vm.onIntent(ApplyIntent.OpenFile(Picker(FilePick.Refused(TextRefusal.NOT_UTF8))))
         assertEquals(ApplyNotice.Refused(TextRefusal.NOT_UTF8), vm.now.notice)
         assertNull(vm.editor)

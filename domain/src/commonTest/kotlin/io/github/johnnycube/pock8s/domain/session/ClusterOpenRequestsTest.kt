@@ -47,6 +47,75 @@ class ClusterOpenRequestsTest {
         assertTrue(assertNotNull(requests.current()).askFirst, "unlocked in the background: no unlock was given for it")
     }
 
+    /**
+     * Review N1 of S5: a request brought a locked pock8s to the front, and the user went away without unlocking. On the
+     * return the unlock is not given for it: it asks first. A request that asks already, or none, stays as it is.
+     */
+    @Test
+    fun aTripToTheBackgroundBeforeTheUnlockMakesItAsk() {
+        requests.wentToBackground()
+        assertNull(requests.current(), "nothing waits")
+        requests.offer(request("https://a.example"), inFront = false)
+        requests.wentToBackground()
+        time.advanceBy(20.seconds)
+        requests.unlocked()
+        val pending = assertNotNull(requests.current(), "it still waits, within its minute")
+        assertTrue(pending.askFirst, "the user left without unlocking for it")
+        assertEquals(request("https://a.example"), pending.request)
+    }
+
+    /** The background moves the signal, so a shell that holds the old request claims nothing and takes the new one. */
+    @Test
+    fun theTripToTheBackgroundIsSignalledAndTheOldRequestCannotBeClaimed() = runTest {
+        requests.offer(request("https://a.example"), inFront = false)
+        requests.unlocked()
+        val held = assertNotNull(requests.current())
+        assertFalse(held.askFirst)
+        val version = requests.signals.first().version
+        requests.wentToBackground()
+        assertTrue(requests.signals.first().version > version)
+        assertFalse(requests.claim(held), "the request that would have opened unasked")
+        assertTrue(assertNotNull(requests.current()).askFirst)
+        val asking = assertNotNull(requests.current())
+        requests.wentToBackground()
+        assertSame(asking, requests.current(), "a request that asks already is left as it is")
+    }
+
+    /**
+     * U1 review: the lock that follows the trip to the background (Immediately, or the return's check) reports a time
+     * older than the request, which keeps it. It keeps asking: the mark of the trip is the request's for good.
+     */
+    @Test
+    fun aLockAfterTheTripKeepsTheRequestAsking() {
+        val lockedAt = time.markNow()
+        requests.lockBegan(lockedAt)
+        time.advanceBy(5.seconds)
+        requests.offer(request("https://a.example"), inFront = false)
+        requests.wentToBackground()
+        requests.lockBegan(lockedAt)
+        time.advanceBy(10.seconds)
+        requests.lockBegan(lockedAt)
+        requests.unlocked()
+        assertTrue(assertNotNull(requests.current(), "a lock older than the request keeps it").askFirst)
+    }
+
+    /** A newer request that arrives while the app is away brought it back itself: the trip before it is not its own. */
+    @Test
+    fun aNewerRequestAfterTheTripIsNotMarkedByIt() {
+        val lockedAt = time.markNow()
+        requests.lockBegan(lockedAt)
+        time.advanceBy(5.seconds)
+        requests.offer(request("https://a.example"), inFront = false)
+        requests.wentToBackground()
+        time.advanceBy(5.seconds)
+        requests.offer(request("https://b.example"), inFront = false)
+        requests.lockBegan(lockedAt)
+        requests.unlocked()
+        val pending = assertNotNull(requests.current())
+        assertEquals(request("https://b.example"), pending.request)
+        assertFalse(pending.askFirst, "it brought the locked app to the front, and the user unlocked for it")
+    }
+
     @Test
     fun theNewestWins() {
         requests.offer(request("https://a.example"), inFront = true)

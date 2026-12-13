@@ -4,10 +4,15 @@ import android.app.Application
 import android.net.Uri
 import android.os.Build
 import androidx.test.core.app.ApplicationProvider
+import io.github.johnnycube.pock8s.app.clusters.AndroidKubeconfigPickers
+import io.github.johnnycube.pock8s.app.lock.LockState
+import io.github.johnnycube.pock8s.feature.clusters.PickFailure
+import io.github.johnnycube.pock8s.feature.clusters.PickResult
 import io.github.johnnycube.pock8s.ui.input.FilePick
 import io.github.johnnycube.pock8s.ui.input.FilePickFailure
 import io.github.johnnycube.pock8s.ui.input.TextIntake
 import io.github.johnnycube.pock8s.ui.input.TextRefusal
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
@@ -26,10 +31,15 @@ import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.FilterInputStream
 import java.io.InputStream
+import java.nio.CharBuffer
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
 
 /**
  * The manifest's Open file on Android (M4-8 A4a): the bounds and rules of [TextIntake] on a picked document's bytes, the
@@ -64,7 +74,7 @@ class TextFilePickerTest {
     }
 
     private fun picker(documents: Documents, unlocked: Boolean = true) =
-        AndroidTextFilePicker(DocumentReader(documents::open), flowOf(unlocked))
+        AndroidTextFilePicker(DocumentReader(open = documents::open), flowOf(unlocked))
 
     private fun pick(bytes: ByteArray): FilePick = runBlocking { picker(Documents(bytes)).read(uri) }
 
@@ -99,8 +109,95 @@ class TextFilePickerTest {
             FilePick.Failed(FilePickFailure.UNREADABLE),
             runBlocking { AndroidTextFilePicker(reader, flowOf(true)).read(uri) },
         )
-        val throwing = DocumentReader { throw SecurityException("revoked") }
-        assertEquals(FilePick.Failed(FilePickFailure.UNREADABLE), runBlocking { AndroidTextFilePicker(throwing, flowOf(true)).read(uri) })
+    }
+
+    /**
+     * A provider that throws, in opening or in reading, is a file that cannot be read, not a crash: nothing escapes the
+     * read into the reader's scope, where on a phone it ends the app (U1 review: without the handler this test passed
+     * with the catch removed).
+     */
+    @Test
+    fun aProviderThatThrowsIsUnreadableAndNothingEscapes() = runBlocking {
+        val escaped = mutableListOf<Throwable>()
+        val watched = Dispatchers.IO + CoroutineExceptionHandler { _, failure -> synchronized(escaped) { escaped += failure } }
+        listOf<() -> RuntimeException>({ SecurityException() }, { IllegalStateException() }, { NullPointerException() }).forEach { failure ->
+            val opening = DocumentReader(context = watched) { throw failure() }
+            val reading = DocumentReader(context = watched) {
+                object : InputStream() {
+                    override fun read(): Int = throw failure()
+                }
+            }
+            listOf(opening, reading).forEach { reader ->
+                assertEquals(FilePick.Failed(FilePickFailure.UNREADABLE), withTimeout(10_000) { AndroidTextFilePicker(reader, flowOf(true)).read(uri) })
+                withTimeout(10_000) { reader.settle() }
+            }
+        }
+        assertEquals(emptyList(), synchronized(escaped) { escaped.toList() }, "escaped the read")
+    }
+
+    /**
+     * The cap of reads at once is the app's: two reads of the import that hang leave the manifest's Open file busy, and
+     * the other way round (U1 review: the graph built a reader per picker, four hanging reads in all).
+     */
+    @Test
+    fun theReadsAtOnceAreCountedAcrossBothPickers() = runBlocking {
+        val release = CountDownLatch(1)
+        val opening = AtomicInteger()
+        val reader = DocumentReader(10.minutes) { _ ->
+            opening.incrementAndGet()
+            release.await()
+            null
+        }
+        val manifest = AndroidTextFilePicker(reader, flowOf(true))
+        val kubeconfig = AndroidKubeconfigPickers(application, MutableStateFlow<LockState>(LockState.Unlocked), reader)
+        try {
+            val hanging = List(DocumentReader.READS_AT_ONCE) { async(Dispatchers.Default) { kubeconfig.read(uri) } }
+            withTimeout(10_000) {
+                while (opening.get() < DocumentReader.READS_AT_ONCE) delay(10)
+            }
+            assertEquals(FilePick.Failed(FilePickFailure.BUSY), withTimeout(10_000) { manifest.read(uri) })
+            assertEquals(PickResult.Failed(PickFailure.BUSY), withTimeout(10_000) { kubeconfig.read(uri) })
+            hanging.forEach { it.cancelAndJoin() }
+        } finally {
+            release.countDown()
+        }
+        withTimeout(10_000) { reader.settle() }
+    }
+
+    /** The manifest's Open file gets the reader's own answers: no answer in time, and too many reads that hang. */
+    @Test
+    fun aProviderThatHangsTimesOutAndTooManyAreBusy() = runBlocking {
+        val release = CountDownLatch(1)
+        val reader = DocumentReader(100.milliseconds) { _ ->
+            release.await()
+            null
+        }
+        val picker = AndroidTextFilePicker(reader, flowOf(true))
+        try {
+            repeat(DocumentReader.READS_AT_ONCE) {
+                assertEquals(FilePick.Failed(FilePickFailure.TIMED_OUT), withTimeout(10_000) { picker.read(uri) })
+            }
+            assertEquals(FilePick.Failed(FilePickFailure.BUSY), withTimeout(10_000) { picker.read(uri) })
+        } finally {
+            release.countDown()
+        }
+    }
+
+    /** Whatever the check gives, the bytes it was handed and the decoder's characters are zeroed. */
+    @Test
+    fun theBytesAndTheCharactersOfAManifestAreZeroedOnceDecoded() {
+        val secret = "kind: Secret\nstringData:\n  password: c2VjcmV0LXZhbHVl\n".encodeToByteArray()
+        listOf(
+            secret to true,
+            secret + byteArrayOf(0xC3.toByte(), 0x28) to false,
+            secret + byteArrayOf(0x00) to false,
+            ByteArray(TextIntake.MAX_BYTES + TextIntake.BOM_BYTES + 1) { 'a'.code.toByte() } to false,
+        ).forEach { (bytes, accepted) ->
+            val chars = CharBuffer.allocate(bytes.size)
+            assertEquals(accepted, manifestFromBytes(bytes, chars) is FilePick.Picked, "result of ${bytes.size} bytes")
+            assertTrue(bytes.all { it == 0.toByte() }, "bytes of ${bytes.size} left after decoding")
+            assertTrue(chars.array().all { it == Char(0) }, "the characters of ${bytes.size} bytes kept the text")
+        }
     }
 
     /** Read through the real content resolver: nothing copied into the app's storage, no permission persisted. */
@@ -120,7 +217,7 @@ class TextFilePickerTest {
     fun aDocumentPickedWhileLockedIsOpenedOnlyAfterTheUnlock() = runBlocking {
         val documents = Documents("kind: ConfigMap\n".encodeToByteArray())
         val unlocked = MutableStateFlow(false)
-        val picker = AndroidTextFilePicker(DocumentReader(documents::open), unlocked)
+        val picker = AndroidTextFilePicker(DocumentReader(open = documents::open), unlocked)
         val read = async(Dispatchers.Default) { picker.read(uri) }
         delay(300)
         assertEquals(0, documents.opens, "nothing of the file while the app is locked")
@@ -137,7 +234,7 @@ class TextFilePickerTest {
     fun withTheScreenGoneNothingIsRead() = runBlocking {
         val documents = Documents("kind: ConfigMap\n".encodeToByteArray())
         val unlocked = MutableStateFlow(false)
-        val picker = AndroidTextFilePicker(DocumentReader(documents::open), unlocked)
+        val picker = AndroidTextFilePicker(DocumentReader(open = documents::open), unlocked)
         val read = async(Dispatchers.Default) { picker.read(uri) }
         delay(300)
         read.cancelAndJoin()
@@ -148,7 +245,10 @@ class TextFilePickerTest {
         assertEquals(0, documents.opens)
     }
 
-    /** The gate passed, then the app locked while the provider delivered: the text is dropped, not handed to the locked app. */
+    /**
+     * The gate passed, then the app locked while the provider delivered: the text is dropped, not handed to the locked
+     * app, and the screen is told that a lock cut the read off.
+     */
     @Test
     fun aDocumentWhoseReadEndsAfterALockIsNotHandedOver() = runBlocking {
         val unlocked = MutableStateFlow(true)
@@ -156,7 +256,7 @@ class TextFilePickerTest {
             unlocked.value = false
             ByteArrayInputStream("kind: ConfigMap\n".encodeToByteArray())
         }
-        assertEquals(FilePick.Cancelled, withTimeout(10_000) { AndroidTextFilePicker(reader, unlocked).read(uri) })
+        assertEquals(FilePick.Failed(FilePickFailure.INTERRUPTED), withTimeout(10_000) { AndroidTextFilePicker(reader, unlocked).read(uri) })
     }
 
     private fun appFiles(): Set<String> = listOfNotNull(application.filesDir, application.cacheDir, application.noBackupFilesDir)

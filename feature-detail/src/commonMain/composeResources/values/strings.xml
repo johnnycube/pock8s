@@ -321,6 +321,9 @@
     <string name="apply_refused_control">Not opened: the text holds control characters, so it is not a manifest.</string>
     <string name="apply_file_unreadable">The file could not be read.</string>
     <string name="apply_file_unavailable">No app to open a file is available.</string>
+    <string name="apply_file_timed_out">The file did not arrive within 30 seconds. The app that holds it may be offline. Try again, or save the file on the phone first.</string>
+    <string name="apply_file_busy">Two files opened earlier have not arrived yet, and pock8s reads no more until they do. Paste the text, or close pock8s completely (stop a running port-forward, then swipe pock8s away from the recent apps) and open it again.</string>
+    <string name="apply_file_interrupted">pock8s locked while the file was read and dropped what it had read. Open the file again.</string>
     <string name="apply_dismiss">Dismiss</string>
     <string name="apply_go_to_line">Open line %1$d</string>
     <string name="apply_go_to_object">Open object %1$d</string>

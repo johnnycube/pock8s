@@ -216,6 +216,12 @@ class AddClusterViewModelTest {
         assertEquals(AddNotice.NotKubeconfig, viewModel.state.value.notice)
         viewModel.onIntent(AddClusterIntent.Picked(SourceKind.QR, PickResult.Failed(PickFailure.CAMERA_DENIED)))
         assertEquals(AddNotice.CameraDenied, viewModel.state.value.notice)
+        viewModel.onIntent(AddClusterIntent.Picked(SourceKind.FILE, PickResult.Failed(PickFailure.TIMED_OUT)))
+        assertEquals(AddNotice.FileTimedOut, viewModel.state.value.notice)
+        viewModel.onIntent(AddClusterIntent.Picked(SourceKind.FILE, PickResult.Failed(PickFailure.BUSY)))
+        assertEquals(AddNotice.FileBusy, viewModel.state.value.notice)
+        viewModel.onIntent(AddClusterIntent.Picked(SourceKind.FILE, PickResult.Failed(PickFailure.INTERRUPTED)))
+        assertEquals(AddNotice.FileInterrupted, viewModel.state.value.notice)
         viewModel.onIntent(AddClusterIntent.Picked(SourceKind.FILE, PickResult.Cancelled))
         assertEquals(AddStep.CHOOSE, viewModel.state.value.step)
     }
@@ -369,6 +375,33 @@ class AddClusterViewModelTest {
         assertEquals(AddStep.CHOOSE, viewModel.state.value.step)
         assertEquals(AddNotice.ReviewLost, viewModel.state.value.notice)
         assertFalse(viewModel.state.value.busy)
+    }
+
+    /**
+     * The second gate: what the pickers hand back while the vault is locked reaches no state, neither a kubeconfig nor
+     * a failure (the breach poctos's review planted removed the outer gate, and a non-text result reached the locked
+     * screen). Only the notice that a lock cut a read off passes, to be read after the unlock.
+     */
+    @Test
+    fun `nothing the pickers hand back reaches a locked import but the lock's own notice`() = addTest { harness, viewModel ->
+        harness.file(Fixtures.tokenContext("lab"))
+        harness.vault.lock()
+        listOf(
+            PickResult.Failed(PickFailure.UNREADABLE),
+            PickResult.Failed(PickFailure.TIMED_OUT),
+            PickResult.Failed(PickFailure.BUSY),
+            PickResult.Failed(PickFailure.CAMERA_DENIED),
+            PickResult.Picked(ClustersHarness.FILE_TEXT),
+        ).forEach { result ->
+            harness.pickers.file = result
+            viewModel.onIntent(AddClusterIntent.Choose(SourceKind.FILE))
+            assertNull(viewModel.state.value.notice, "$result reached the locked import")
+            assertNull(viewModel.state.value.review)
+        }
+        assertTrue(harness.reader.reads.isEmpty(), "a kubeconfig was read behind the lock")
+        harness.pickers.file = PickResult.Failed(PickFailure.INTERRUPTED)
+        viewModel.onIntent(AddClusterIntent.Choose(SourceKind.FILE))
+        assertEquals(AddNotice.FileInterrupted, viewModel.state.value.notice)
     }
 
     /** A provider that delivers slowly: the screen says that it reads, and no second source opens meanwhile. */

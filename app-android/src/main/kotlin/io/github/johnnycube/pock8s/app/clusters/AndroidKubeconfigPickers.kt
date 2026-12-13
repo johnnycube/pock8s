@@ -32,6 +32,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withContext
 import java.lang.ref.WeakReference
+import java.nio.CharBuffer
 
 /** What the camera permission request gave. The same four answers as poctos's. */
 enum class CameraAnswer {
@@ -87,7 +88,8 @@ internal fun cameraAnswer(granted: Boolean, rationale: Boolean, deniedBefore: Bo
 class AndroidKubeconfigPickers(
     private val application: Application,
     private val lockState: StateFlow<LockState>,
-    private val reader: DocumentReader = DocumentReader(application.contentResolver),
+    /** The app's one reader, shared with the manifest's Open file, so its cap holds for the app. */
+    internal val reader: DocumentReader,
     /** The platform's answer; a parameter because Robolectric answers it from its own permission state, not the test's. */
     private val askAgain: (Activity) -> Boolean = { it.shouldShowRequestPermissionRationale(Manifest.permission.CAMERA) },
 ) : KubeconfigPickers,
@@ -145,14 +147,17 @@ class AndroidKubeconfigPickers(
 
     /**
      * Reads the document at [uri] once the app is unlocked, and hands it over only if the app is still unlocked when the
-     * read ends: the shared read, with the same lock rules as the manifest's.
+     * read ends: the shared read, with the same lock rules as the manifest's. The bytes are zeroed once decoded, whatever
+     * the decoding gave ([kubeconfigFromBytes]).
      */
     internal suspend fun read(uri: Uri, reading: () -> Unit = {}): PickResult =
         when (val read = reader.read(uri, MAX_BYTES, lockState.map { it == LockState.Unlocked }, reading)) {
             DocumentReader.Read.Unreadable -> PickResult.Failed(PickFailure.UNREADABLE)
-            // Read across a lock: zeroed by the reader, and nothing is said to the locked app.
-            DocumentReader.Read.Locked -> PickResult.Cancelled
-            is DocumentReader.Read.Bytes -> kubeconfigFromBytes(read.bytes).also { read.bytes.fill(0) }
+            DocumentReader.Read.TimedOut -> PickResult.Failed(PickFailure.TIMED_OUT)
+            DocumentReader.Read.Busy -> PickResult.Failed(PickFailure.BUSY)
+            // Read across a lock: zeroed by the reader. The import says so after the unlock, never what was read.
+            DocumentReader.Read.Locked -> PickResult.Failed(PickFailure.INTERRUPTED)
+            is DocumentReader.Read.Bytes -> kubeconfigFromBytes(read.bytes)
         }
 
     /**
@@ -285,12 +290,20 @@ class AndroidKubeconfigPickers(
 /** A kubeconfig is ASCII in practice; four bytes per character is the most UTF-8 can need. */
 internal const val MAX_BYTES = KubeconfigLimits.MAX_CHARS * 4
 
-/** The bytes of a picked file: at most [MAX_BYTES], strict UTF-8, then the text rules. */
-internal fun kubeconfigFromBytes(bytes: ByteArray): PickResult {
-    if (bytes.size > MAX_BYTES) return PickResult.Failed(PickFailure.TOO_LARGE)
-    // Malformed UTF-8 is binary data, not a kubeconfig.
-    val text = DocumentReader.strictUtf8(bytes) ?: return PickResult.Failed(PickFailure.NOT_TEXT)
-    return kubeconfigFromText(text)
+/**
+ * The bytes of a picked file: at most [MAX_BYTES], strict UTF-8, then the text rules. It takes the bytes over and zeroes
+ * them whatever it gives, so no caller can forget to; the decoder zeroes its own characters ([chars], a parameter for
+ * the tests, which hold the very buffer). The String itself cannot be zeroed.
+ */
+internal fun kubeconfigFromBytes(bytes: ByteArray, chars: CharBuffer? = null): PickResult {
+    try {
+        if (bytes.size > MAX_BYTES) return PickResult.Failed(PickFailure.TOO_LARGE)
+        // Malformed UTF-8 is binary data, not a kubeconfig.
+        val text = DocumentReader.strictUtf8(bytes, chars ?: CharBuffer.allocate(bytes.size)) ?: return PickResult.Failed(PickFailure.NOT_TEXT)
+        return kubeconfigFromText(text)
+    } finally {
+        bytes.fill(0)
+    }
 }
 
 /** Scanned or decoded text, held to the same limits as pasted text. */

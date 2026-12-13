@@ -123,6 +123,8 @@ class AppLock(
     private val onLockBegins: (dueAt: ComparableTimeMark) -> Unit = {},
     /** Told when an unlock succeeded and the app shows its content. */
     private val onUnlocked: () -> Unit = {},
+    /** Told on every trip to the background: a waiting request of another app asks first from then on. */
+    private val onBackgrounded: () -> Unit = {},
 ) : LockSignals {
     private val mutableState = MutableStateFlow<LockState>(LockState.Locked())
     val state: StateFlow<LockState> = mutableState.asStateFlow()
@@ -205,6 +207,7 @@ class AppLock(
         // Spec, "Production guard rails": a write window never outlives the app's trip to the background, even a short
         // one that keeps the app unlocked, and also not during a login in the browser.
         writeWindow.closeAll()
+        onBackgrounded()
         backgroundSince = timeSource.markNow()
         startTimer()
     }

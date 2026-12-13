@@ -13,6 +13,7 @@ import org.robolectric.annotation.Config
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertSame
+import kotlin.test.assertTrue
 
 /**
  * Through the real graph: the app keeps one holder of another app's request, and the app lock drops it. A plain
@@ -38,5 +39,15 @@ class ClusterOpenWiringTest {
         graph.appLock.lockNow()
         requests.unlocked()
         assertNull(requests.current())
+    }
+
+    /** Review N1 of S5 through the graph: the app lock tells the holder of every trip to the background. */
+    @Test
+    fun `the app lock tells the holder that the app went to the background`() {
+        val requests = graph.clusterOpenRequests
+        requests.offer(request, inFront = false)
+        graph.appLock.onBackground()
+        requests.unlocked()
+        assertTrue(assertNotNull(requests.current()).askFirst, "the trip to the background did not reach the request")
     }
 }

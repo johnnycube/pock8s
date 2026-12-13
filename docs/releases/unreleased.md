@@ -24,14 +24,15 @@
 - Another app can now ask pock8s to open one of your clusters by the address of its Kubernetes API server. poctos 0.5
   does this with **Open in pock8s**. When the request brings a locked pock8s to the front, one matching cluster opens
   after your unlock and a bar says that another app asked; several give you the choice, and none says so and does
-  nothing else. Every other request asks first, and so does every request while an edit, a manifest, a shell, a
-  port-forward, a cluster's settings, a sign-in or adding a cluster is open. Nothing opens while pock8s is not on the
-  screen. Addresses of the phone itself (`localhost`, `127.0.0.1`, `::1`) are not read. The guide's page "Open from
+  nothing else. If you leave pock8s without unlocking, the request asks first when you come back and unlock. Every
+  other request asks first, and so does every request while an edit, a manifest, a shell, a port-forward, a cluster's
+  settings, a sign-in or adding a cluster is open. Nothing opens while pock8s is not on the screen. Addresses of the phone itself (`localhost`, `127.0.0.1`, `::1`) are not read. The guide's page "Open from
   another app" says how.
 - **Security:** this adds a third exported component, `OpenClusterActivity`. It needs no permission, takes no web links,
   reads one list of `https://` addresses and nothing else, sets no result, and keeps the request in memory for at most
-  a minute; a lock drops it. It reads the addresses with a class loader that loads nothing, so no object of the other
-  app is built in pock8s. It can do no more than the launcher: bring pock8s to the front behind its lock. The release
+  a minute; a lock drops it. It reads the addresses with a class loader that loads nothing, so pock8s builds no object
+  of the other app itself; that Android builds none before pock8s reads the intent is still to be confirmed on a
+  device. It can do no more than the launcher: bring pock8s to the front behind its lock. The release
   manifest check now also refuses links (`BROWSABLE`) on any component but the sign-in link.
 - Not yet tried on a device or together with poctos.
 
@@ -103,13 +104,23 @@
 - A kubeconfig file picked while pock8s was locked, for example with the lock time **Immediately**, is now read after
   you unlock, not behind the lock screen.
 - A quick second tap on a source no longer opens a second picker or scanner.
-- If pock8s locks while a picked file is still being read, for a kubeconfig or a manifest, what was read is dropped
-  instead of being handed over behind the lock screen. **Add a cluster** says "Reading" while the file arrives, and a
-  file that has not arrived after 30 seconds counts as unreadable instead of holding the screen.
-- The import's review shows each context's server in full, on as many lines as it takes; a long address was cut
-  short before.
+- If pock8s locks while a picked file is still being read, for a kubeconfig or a manifest, the read ends at once and
+  what was read is dropped instead of being handed over behind the lock screen; after you unlock, the screen says so.
+  **Add a cluster** says "Reading" while the file arrives. A file that has not arrived after 30 seconds is given up, and
+  the screen says that it did not arrive instead of holding the screen.
+- pock8s waits for at most two files at once. If two files opened earlier never arrive, because the app that holds
+  them does not answer, pock8s opens no more until they do and says so. Paste the text instead, or close pock8s
+  completely: stop a running port-forward, then swipe pock8s away from the recent apps.
+- An app that holds a file and fails while pock8s reads it no longer crashes pock8s: the file counts as unreadable.
+- The bytes of a picked file, and the characters pock8s decodes them into, are overwritten in memory once it is read,
+  also when the file is refused or the read is cut off. Not overwritten: the text of a file once decoded, whether it is
+  accepted or refused afterwards by the kubeconfig's or the manifest's rules, and for a manifest the copy of that text
+  pock8s encodes to count its bytes. They stay in memory until the system reuses it.
+- The import's review shows each context's server in full, on as many lines as it takes, and a line may end after a
+  dot of the host; a long address was cut short before.
 - Once you allow the camera, an earlier refusal is forgotten: if you take the permission back later, or a one-time
   permission runs out, a refusal counts as a first one again.
 - **Security:** no new permission, component or flag. The scanner, which was already there and not exported, now has a
   secure window set by itself, closes when it stops, and opens only while the import waits and the app is unlocked.
-- Not yet tried with a camera: the sizes that read were measured on rendered pictures, not on a phone.
+- Not yet tried with a camera: the sizes that read were measured on rendered pictures, not on a phone. The file
+  reads were tested against simulated providers that hang, throw or deliver late, not yet against a real one.

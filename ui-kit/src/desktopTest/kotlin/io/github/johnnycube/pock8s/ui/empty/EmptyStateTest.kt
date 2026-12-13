@@ -5,6 +5,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -32,6 +33,30 @@ import kotlin.test.assertTrue
 @OptIn(ExperimentalTestApi::class)
 class EmptyStateTest {
     private val compact = ScreenshotVariant(ScreenshotSize.COMPACT, ScreenshotTheme.DARK)
+
+    /**
+     * An empty state that answers what the user did is announced once it shows, politely, as one live region with its
+     * heading; any other is not, so a list that empties by itself does not interrupt. The pane passes it on (it took the
+     * parameter and dropped it, P1 review), as poctos's does.
+     */
+    @Test
+    fun onlyAnAnnouncedEmptyStateIsALiveRegion() {
+        listOf(true, false).forEach { announced ->
+            ScreenshotMatrix.render(compact, content = { _ ->
+                EmptyPane(Pock8sIcons.Kind, "Outcome unknown", "Look at the object before you try again.", announced = announced)
+            }) {
+                val text = onNodeWithTag(EmptyStateTags.TEXT).fetchSemanticsNode().config
+                assertEquals(if (announced) LiveRegionMode.Polite else null, text.getOrNull(SemanticsProperties.LiveRegion))
+                assertTrue(text.contains(SemanticsProperties.Heading))
+            }
+            ScreenshotMatrix.render(compact, content = { _ ->
+                EmptyState(Pock8sIcons.Kind, "Outcome unknown", "Look at the object before you try again.", announced = announced)
+            }) {
+                val text = onNodeWithTag(EmptyStateTags.TEXT).fetchSemanticsNode().config
+                assertEquals(if (announced) LiveRegionMode.Polite else null, text.getOrNull(SemanticsProperties.LiveRegion))
+            }
+        }
+    }
 
     /** TalkBack reads the title and the sentence as one heading; the icon says nothing, the action is a stop of its own. */
     @Test

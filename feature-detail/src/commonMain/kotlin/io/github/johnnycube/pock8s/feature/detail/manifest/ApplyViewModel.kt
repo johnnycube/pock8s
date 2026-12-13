@@ -359,6 +359,9 @@ class ApplyViewModel(
                         notice = when (pick.reason) {
                             FilePickFailure.UNREADABLE -> ApplyNotice.FileUnreadable
                             FilePickFailure.UNAVAILABLE -> ApplyNotice.FileUnavailable
+                            FilePickFailure.TIMED_OUT -> ApplyNotice.FileTimedOut
+                            FilePickFailure.BUSY -> ApplyNotice.FileBusy
+                            FilePickFailure.INTERRUPTED -> ApplyNotice.FileInterrupted
                         },
                     )
                 }

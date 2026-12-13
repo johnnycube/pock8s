@@ -51,9 +51,9 @@ import kotlinx.coroutines.launch
  * recreated screen or a restarted process keeps what the user typed and chose; a review lost with the process says so.
  *
  * The file and the QR code come from [pickers], which hand over a text only while the app is unlocked: a file picked
- * across a lock is read after the unlock, a code scanned at a lock is dropped. A reading of the text that ends after
- * the vault locked is dropped here too, so no review of it waits behind the lock screen. One pick or scan runs at a
- * time ([sources]).
+ * across a lock is read after the unlock, a code scanned at a lock is dropped. What they hand back reaches the state
+ * only while the vault is unlocked, a second gate; a reading of the text that ends after the vault locked is dropped
+ * here too, so no review of it waits behind the lock screen. One pick or scan runs at a time ([sources]).
  */
 class AddClusterViewModel(
     private val savedState: SavedStateHandle,
@@ -207,6 +207,10 @@ class AddClusterViewModel(
     }
 
     private fun picked(source: SourceKind, result: PickResult) {
+        // A second gate after the pickers': what they hand back reaches this state only while the vault is unlocked, as
+        // poctos's import takes it only inside `WhileUnlocked`. The notice that a lock cut a read off holds nothing of
+        // the file and is what a lock gives, so it passes, to be read after the unlock.
+        if (vaultLocked && result != PickResult.Failed(PickFailure.INTERRUPTED)) return
         when (result) {
             PickResult.Cancelled -> Unit
             is PickResult.Failed -> update { it.copy(notice = noticeOf(result.reason)) }
@@ -218,6 +222,9 @@ class AddClusterViewModel(
         PickFailure.TOO_LARGE -> AddNotice.TooLarge
         PickFailure.NOT_TEXT -> AddNotice.NotText
         PickFailure.UNREADABLE -> AddNotice.Unreadable
+        PickFailure.TIMED_OUT -> AddNotice.FileTimedOut
+        PickFailure.BUSY -> AddNotice.FileBusy
+        PickFailure.INTERRUPTED -> AddNotice.FileInterrupted
         PickFailure.CAMERA_DENIED -> AddNotice.CameraDenied
         PickFailure.CAMERA_SETTINGS -> AddNotice.CameraSettings
         PickFailure.CAMERA_UNAVAILABLE -> AddNotice.CameraUnavailable

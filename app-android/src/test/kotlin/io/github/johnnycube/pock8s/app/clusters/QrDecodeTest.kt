@@ -16,6 +16,7 @@ import java.nio.ByteBuffer
 import java.util.Base64
 import java.util.Random
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
@@ -148,6 +149,27 @@ class QrDecodeTest {
         for (y in 0 until matrix.height) {
             for (x in 0 until matrix.width) assertFalse(matrix[x, y], "the binarised frame stayed at $x,$y")
         }
+    }
+
+    /**
+     * Counted as the encoder counts, without an encoded copy (as poctos counts). A lone surrogate, which no decoded code
+     * holds, counts as the three bytes of a replacement character, more than the JVM's encoder writes for it ('?'), so
+     * the count never lets a text through that the encoder would refuse.
+     */
+    @Test
+    fun `the size in UTF-8 is counted as an encoder counts it`() {
+        listOf("", "apiVersion: v1", "ä", "€", "😀", "aä€😀z".repeat(50)).forEach { text ->
+            assertEquals(text.encodeToByteArray().size, QrFrameDecoder.utf8Size(text), text)
+        }
+        assertEquals(5, QrFrameDecoder.utf8Size("a\uD800b"))
+        assertEquals(3, QrFrameDecoder.utf8Size("\uDC00"))
+    }
+
+    /** A frame whose rows do not fit is refused with an exception that carries no text. */
+    @Test
+    fun `a frame of a wrong geometry is refused without a message`() {
+        val refused = assertFailsWith<IllegalArgumentException> { QrFrameDecoder().decode(ByteBuffer.wrap(ByteArray(100)), 5, 10, 10) }
+        assertNull(refused.message)
     }
 
     @Test

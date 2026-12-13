@@ -70,6 +70,9 @@ import io.github.johnnycube.pock8s.feature.detail.generated.apply_close_list
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_cluster_scoped
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_default_namespace
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_dismiss
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_file_busy
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_file_interrupted
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_file_timed_out
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_file_unavailable
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_file_unreadable
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_from_default
@@ -401,6 +404,9 @@ private fun Notice(notice: ApplyNotice, onIntent: (ApplyIntent) -> Unit) {
         }
         ApplyNotice.FileUnreadable -> stringResource(Res.string.apply_file_unreadable)
         ApplyNotice.FileUnavailable -> stringResource(Res.string.apply_file_unavailable)
+        ApplyNotice.FileTimedOut -> stringResource(Res.string.apply_file_timed_out)
+        ApplyNotice.FileBusy -> stringResource(Res.string.apply_file_busy)
+        ApplyNotice.FileInterrupted -> stringResource(Res.string.apply_file_interrupted)
         is ApplyNotice.ServerFieldsRemoved -> stringResource(Res.string.apply_removed, notice.runs)
         is ApplyNotice.RemoveFailed -> stringResource(Res.string.apply_remove_failed)
     }

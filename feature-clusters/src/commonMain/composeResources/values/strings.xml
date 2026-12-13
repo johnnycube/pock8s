@@ -58,6 +58,9 @@
     <string name="notice_too_large">The kubeconfig is larger than 512 KB.</string>
     <string name="notice_not_text">This is not a text file.</string>
     <string name="notice_unreadable">The file could not be read.</string>
+    <string name="notice_file_timed_out">The file did not arrive within 30 seconds. The app that holds it may be offline. Try again, or save the file on the phone first.</string>
+    <string name="notice_file_busy">Two files opened earlier have not arrived yet, and pock8s reads no more until they do. Paste the text, or close pock8s completely (stop a running port-forward, then swipe pock8s away from the recent apps) and open it again.</string>
+    <string name="notice_file_interrupted">pock8s locked while the file was read and dropped what it had read. Open the file again.</string>
     <!-- Why a scan gave no kubeconfig, worded as poctos's. Never quotes what was scanned. -->
     <string name="notice_camera_denied">Camera access was denied. Choose Scan a QR code again to be asked once more, or use another source.</string>
     <string name="notice_camera_settings">Android no longer asks for camera access for pock8s. Allow the camera in the app’s settings, or use another source.</string>

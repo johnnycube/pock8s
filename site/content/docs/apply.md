@@ -34,8 +34,11 @@ The screen starts with three buttons and no text field:
   text, the screen says so.
 - **Open file** opens Android's file picker. pock8s reads the file you pick once and keeps no copy and no lasting
   permission to it. A file picked while the app is locked is read after you unlock, not before; if pock8s locks while
-  the file is still being read, what was read is dropped. A file that has not arrived after 30 seconds counts as
-  unreadable. A file picked just before Android ended pock8s in the background is not opened: pick it again.
+  the file is still being read, what was read is dropped, and after you unlock the screen says so: open the file
+  again. A file that has not arrived after 30 seconds is given up, and the screen says that it did not arrive. pock8s
+  waits for at most two files at once: if two files opened earlier never arrived, it opens no more until they do, and
+  says so. Paste the text instead, or close pock8s completely: stop a running port-forward, then swipe pock8s away from
+  the recent apps, and open it again. A file the app that holds it refuses to give counts as unreadable. A file picked just before Android ended pock8s in the background is not opened: pick it again.
 - **Start empty** opens an empty document to type into.
 
 A text larger than 512 KiB, one that is not UTF-8, or one with control characters other than tab and line breaks is
