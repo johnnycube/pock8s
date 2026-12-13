@@ -95,8 +95,11 @@ it sends, and into a local, append-only action log you can export. The command p
   sensitive copy, up to 256 Ki characters. See [Show a Secret's value](/docs/secret-values/).
 - Copied YAML and log lines, and text you select and copy yourself, are flagged as sensitive: on Android 13 and newer
   the clipboard preview hides them, and keyboards that honour the flag keep them out of their history. pock8s clears
-  them from the clipboard after 60 seconds and on lock if they are still there, and when you come back to pock8s if you
-  were away at that moment, also after pock8s was ended. Names and commands are copied as plain text. Every copy
+  them from the clipboard after 60 seconds and on lock if they are still there. Android lets pock8s look at the
+  clipboard only while pock8s is in front, and pock8s clears only its own copy, so a clear that falls due while you
+  are away happens when you come back to pock8s, also after pock8s was ended. A screen turned off while pock8s's own
+  window has the focus, with none of its menus or dialogs and no screen saver over it, clears the copy at once. A
+  keyboard's own clipboard history is outside pock8s's reach. Names and commands are copied as plain text. Every copy
   but a Secret's value leaves out terminal control codes, so pasting a log line into a terminal cannot run an escape
   sequence; a Secret's value is copied exactly, and its row says first when it holds such codes. The menu of
   selected text offers no other app (Translate and the like) and no smart selection, so selected text stays in pock8s

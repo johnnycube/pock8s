@@ -7,7 +7,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import io.github.johnnycube.pock8s.domain.model.ManifestProblem
 import io.github.johnnycube.pock8s.domain.model.ManifestSealing
+import io.github.johnnycube.pock8s.domain.model.ObjectPath
 import io.github.johnnycube.pock8s.feature.detail.compactLight
+import io.github.johnnycube.pock8s.feature.detail.reveal.revealCopyTag
 import io.github.johnnycube.pock8s.feature.detail.uiTest
 import io.github.johnnycube.pock8s.ui.clipboard.LocalTextCopier
 import io.github.johnnycube.pock8s.ui.clipboard.TextCopier
@@ -154,5 +156,26 @@ class ApplyClipboardTest {
         val calls = Regex("""\b(println|print|Log\.[a-z]+|logger|Logger|Napier|System\.out|System\.err|printStackTrace|console)\b""")
         val found = sources.flatMap { file -> file.readLines().filter { calls.containsMatchIn(it) }.map { "${file.name}: ${it.trim()}" } }
         assertEquals(emptyList(), found)
+    }
+
+    /**
+     * Second device walk: Copy below a shown sealed value said nothing. It says when the clipboard clears the value, as
+     * Copy on a Secret's overview does, and that nothing was copied when the system refused the copy.
+     */
+    @Test
+    fun copyOfASealedValueSaysWhenTheClipboardClearsItOrThatItWasRefused() = uiTest(compactLight) {
+        val live = ApplyFixtures.sealedRevealed()
+        setContent { Themed(compactLight) { live.Screen() } }
+        val copy = revealCopyTag(ObjectPath.of("data", "password"))
+        onNodeWithTag(copy, useUnmergedTree = true).performClick()
+        waitForIdle()
+        assertEquals(1, live.copies.size)
+        onNodeWithText("Copied. pock8s clears it from the clipboard after 60 seconds", substring = true).assertExists()
+
+        live.copyTaken = false
+        onNodeWithTag(copy, useUnmergedTree = true).performClick()
+        waitForIdle()
+        onNodeWithText("The value could not be copied. The clipboard is as it was.").assertExists()
+        onNodeWithText("Copied. pock8s clears it", substring = true).assertDoesNotExist()
     }
 }

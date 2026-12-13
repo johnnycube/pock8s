@@ -484,8 +484,12 @@ internal object SecretSealing {
         return if (placeholder) listOf(Kind.SEALED_VALUE_PLACEHOLDER) else emptyList()
     }
 
-    /** A value that looks like a template's placeholder, whole: `${…}`, `$(…)`, `{{…}}`, `<…>`, `%{…}`, `__…__`. */
-    private val PLACEHOLDER = Regex("""^\s*(\$\{[^}]*}|\$\([^)]*\)|\{\{.*}}|<[^<>]+>|%\{[^}]*}|__[A-Za-z0-9_.-]+__)\s*$""", RegexOption.DOT_MATCHES_ALL)
+    /**
+     * A value that looks like a template's placeholder, whole: `${…}`, `$(…)`, `{{…}}`, `<…>`, `%{…}`, `__…__`. Every brace
+     * is escaped: Android's regex engine (ICU) refuses a bare `}` that the JDK's takes as a literal, and this object would
+     * fail to load on a device (`AndroidRegexArchitectureTest`).
+     */
+    private val PLACEHOLDER = Regex("""^\s*(\$\{[^\}]*\}|\$\([^)]*\)|\{\{.*\}\}|<[^<>]+>|%\{[^\}]*\}|__[A-Za-z0-9_.-]+__)\s*$""", RegexOption.DOT_MATCHES_ALL)
 
     /** A text that cannot be read: refused with the reader's own problem, at its line, when it may hold a Secret. */
     private fun unreadable(raw: String, problem: ManifestProblem): Result = if (mayHold(raw)) Result.Refused(problem) else Result.Unchanged

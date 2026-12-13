@@ -373,4 +373,10 @@ sealed interface ApplyNotice {
 
     /** A paste into the editor was not taken: the text changed while its values were sealed. */
     data object PasteOvertaken : ApplyNotice
+
+    /** A shown sealed value was copied, marked sensitive: when the clipboard clears it, as after a Secret's Copy. */
+    data object ValueCopied : ApplyNotice
+
+    /** The system refused the copy of a shown sealed value (too large); the clipboard is as it was. */
+    data object ValueNotCopied : ApplyNotice
 }

@@ -38,12 +38,15 @@ class LockTriggers(
     private val signals: LockSignals,
     clocks: DeviceClocks = AndroidDeviceClocks,
     private val screen: ScreenState = AndroidScreenState(context),
+    /** Told first of every screen-off, inside the broadcast, while the system still holds the device awake for it. */
+    private val onScreenOff: () -> Unit = {},
 ) : DefaultLifecycleObserver {
     private val sleep = SleepWatch(clocks)
 
     private val screenOff = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             if (intent.action != Intent.ACTION_SCREEN_OFF) return
+            onScreenOff()
             if (!signals.unlocked && screen.isInteractive()) return
             // No wait for a refresh in flight: the device may suspend right after the screen went off (M2-8).
             signals.lockNow(waitForRefreshes = false)

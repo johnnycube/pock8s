@@ -134,7 +134,10 @@ class ResolvePaletteCommand(private val guard: ActionGuard) {
             is PaletteCommand.Navigate -> navigate(command.destination, context, input)
             is PaletteCommand.Verb -> verb(command.verb, context)
             is PaletteCommand.Search -> PaletteResolution.Search(command.text)
-            is PaletteCommand.Invalid -> PaletteResolution.Invalid(command.input, command.reason)
+            // A verb that never runs from the palette says where it starts, whatever its arguments (`scale` alone, D5).
+            is PaletteCommand.Invalid ->
+                command.verb?.let { verb -> outsidePalette(verb)?.let { PaletteResolution.NotAvailable(verb, it) } }
+                    ?: PaletteResolution.Invalid(command.input, command.reason)
             is PaletteCommand.InvalidSelector -> PaletteResolution.InvalidSelector(command.problem)
         }
     }
@@ -200,16 +203,23 @@ class ResolvePaletteCommand(private val guard: ActionGuard) {
         } ?: PaletteResolution.Invalid(input, "No cluster to apply a manifest to")
     }
 
+    /** Why [verb] does not run from the palette's line, or null for the reads that do. */
+    private fun outsidePalette(verb: PaletteVerb): Unavailable? = when (verb) {
+        PaletteVerb.YAML, PaletteVerb.DESCRIBE, PaletteVerb.LOGS -> null
+        PaletteVerb.SHELL, PaletteVerb.PORT_FORWARD -> Unavailable.SESSION_NOT_IN_PALETTE
+        PaletteVerb.RECONCILE -> Unavailable.NOT_BUILT_YET
+        PaletteVerb.SUSPEND, PaletteVerb.RESUME -> Unavailable.CRON_JOBS_ONLY
+        PaletteVerb.RESTART, PaletteVerb.SCALE, PaletteVerb.CORDON, PaletteVerb.UNCORDON, PaletteVerb.DELETE,
+        -> Unavailable.WRITE_NOT_IN_PALETTE
+    }
+
     private fun verb(verb: PaletteVerb, context: PaletteContext): PaletteResolution {
+        outsidePalette(verb)?.let { return PaletteResolution.NotAvailable(verb, it) }
         val tab = when (verb) {
             PaletteVerb.YAML -> DetailTab.YAML
             PaletteVerb.DESCRIBE -> DetailTab.OVERVIEW
             PaletteVerb.LOGS -> return logs(verb, context)
-            PaletteVerb.SHELL, PaletteVerb.PORT_FORWARD -> return PaletteResolution.NotAvailable(verb, Unavailable.SESSION_NOT_IN_PALETTE)
-            PaletteVerb.RECONCILE -> return PaletteResolution.NotAvailable(verb, Unavailable.NOT_BUILT_YET)
-            PaletteVerb.SUSPEND, PaletteVerb.RESUME -> return PaletteResolution.NotAvailable(verb, Unavailable.CRON_JOBS_ONLY)
-            PaletteVerb.RESTART, PaletteVerb.SCALE, PaletteVerb.CORDON, PaletteVerb.UNCORDON, PaletteVerb.DELETE,
-            -> return PaletteResolution.NotAvailable(verb, Unavailable.WRITE_NOT_IN_PALETTE)
+            else -> error("${verb.name} does not run from the palette")
         }
         val selection = context.selection ?: return PaletteResolution.NotAvailable(verb, Unavailable.NEEDS_SELECTION)
         val cluster = context.browse?.cluster?.id ?: return PaletteResolution.NotAvailable(verb, Unavailable.NEEDS_SELECTION)

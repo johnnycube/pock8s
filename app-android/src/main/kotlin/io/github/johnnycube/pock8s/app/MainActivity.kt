@@ -42,6 +42,22 @@ class MainActivity : FragmentActivity() {
         }
     }
 
+    /**
+     * The window has focus: only now does Android let the app read the clipboard and see whether a sensitive copy is still
+     * its own, so a clear that had to wait (its 60 seconds ran out or the app locked while another window had focus, or
+     * while Android froze the app in the background) runs here, first, locked or not. Not `onResume` or `onStart`: the
+     * app may be resumed behind the system's prompt or another window that holds the focus.
+     *
+     * A focus lost goes to the clipboard too: with the screen going off, it is the last moment the app knows its copy is
+     * still on the clipboard, and the copy goes now (`SensitiveClipboard.onFocusLost`). The callback arrives at once:
+     * the app is in front, so Android does not freeze it.
+     */
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        val clipboard = (application as Pock8sApplication).graph.clipboard
+        if (hasFocus) clipboard.onReadable() else clipboard.onFocusLost()
+        super.onWindowFocusChanged(hasFocus)
+    }
+
     /** The system bar icons in the theme's contrast, with the platform's default scrims, and the window background. */
     private fun applyWindowColors(colors: Pock8sColors) {
         val dark = colors.isDark

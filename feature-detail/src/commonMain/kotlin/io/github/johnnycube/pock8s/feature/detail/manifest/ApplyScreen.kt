@@ -39,11 +39,17 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -53,13 +59,16 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.johnnycube.pock8s.domain.model.ManifestProblem
 import io.github.johnnycube.pock8s.domain.model.NamespaceChoices
+import io.github.johnnycube.pock8s.domain.model.ObjectPath
 import io.github.johnnycube.pock8s.domain.status.HealthState
 import io.github.johnnycube.pock8s.feature.detail.edit.DiscardDraftDialog
 import io.github.johnnycube.pock8s.feature.detail.generated.Res
@@ -109,6 +118,8 @@ import io.github.johnnycube.pock8s.feature.detail.generated.apply_open_settings
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_other_namespace
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_paste
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_paste_overtaken
+import io.github.johnnycube.pock8s.feature.detail.generated.copied_value
+import io.github.johnnycube.pock8s.feature.detail.generated.value_not_copied
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_position
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_previous
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_problem_body_too_large
@@ -169,7 +180,11 @@ import io.github.johnnycube.pock8s.feature.detail.generated.apply_replace_title
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_seal_failed
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_sealed_body
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_sealed_masked
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_sealed_collapsed
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_sealed_expanded
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_sealed_title
+import io.github.johnnycube.pock8s.feature.detail.generated.collapse
+import io.github.johnnycube.pock8s.feature.detail.generated.expand
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_show_objects
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_start_body
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_start_empty
@@ -214,12 +229,19 @@ import io.github.johnnycube.pock8s.ui.text.UntrustedText
 import io.github.johnnycube.pock8s.ui.text.WholeUntrustedText
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import org.jetbrains.compose.resources.stringResource
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 
 internal const val APPLY_TARGET_TAG = "apply-target"
 internal const val APPLY_NAMESPACE_TAG = "apply-namespace"
 internal const val APPLY_OBJECT_TAG = "apply-object"
 internal const val APPLY_CURRENT_TAG = "apply-current"
 internal const val APPLY_SEALED_TAG = "apply-sealed"
+internal const val APPLY_SEALED_HEADER_TAG = "apply-sealed-header"
+
+/** The line of a sealed value's key in the panel. It names the key's path, never a value. */
+internal fun applySealedKeyTag(path: ObjectPath): String =
+    "apply-sealed-key:" + path.steps.joinToString(".") { (it as? ObjectPath.Step.Key)?.name ?: "?" }
 internal const val APPLY_SEAL_DROPPED_TAG = "apply-seal-dropped"
 internal const val APPLY_READING_FILE_TAG = "apply-reading-file"
 internal const val APPLY_CLEAR_CLIPBOARD_TAG = "apply-clear-clipboard"
@@ -238,6 +260,19 @@ private val EXPANDED_WIDTH = 840.dp
 private val LIST_PANE_WIDTH = 320.dp
 private val EDITOR_MAX_WIDTH = 900.dp
 private const val MAX_PROBLEMS = 50
+
+/**
+ * The share of the height beside the editor the sealed values' panel takes at most (second device walk): a third at the
+ * normal font size, a quarter at twice the size, whose editor's own search and buttons are twice as high too.
+ */
+private fun sealedShare(fontScale: Float): Float = 1f / (2f + fontScale.coerceAtLeast(1f))
+
+/**
+ * Lower than this times the font scale, the panel starts folded: the height below the object line on a phone with the
+ * keyboard open, and a phone's whole height at twice the font size, where the editor's own search and buttons leave no
+ * line beside an open panel.
+ */
+private val SEALED_FOLD_BELOW = 480.dp
 
 /**
  * The apply screen up to "ready for review" (M4-8 A4a; design 2.3): the target strip on top, then the start's three
@@ -455,6 +490,8 @@ private fun Notice(notice: ApplyNotice, onIntent: (ApplyIntent) -> Unit) {
         is ApplyNotice.SealFailed -> stringResource(Res.string.apply_seal_failed)
         ApplyNotice.ValueTyped -> stringResource(Res.string.apply_value_typed)
         ApplyNotice.PasteOvertaken -> stringResource(Res.string.apply_paste_overtaken)
+        ApplyNotice.ValueCopied -> stringResource(Res.string.copied_value)
+        ApplyNotice.ValueNotCopied -> stringResource(Res.string.value_not_copied)
     }
     Surface(color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -500,18 +537,17 @@ private fun Start(notStored: Boolean, onPaste: () -> Unit, onOpenFile: () -> Uni
 
 @Composable
 private fun Compact(state: ApplyState, editor: YamlEditor?, onIntent: (ApplyIntent) -> Unit, onCopySecret: (String) -> Boolean) {
-    Box(Modifier.fillMaxSize()) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val room = maxHeight
         Column(Modifier.fillMaxSize()) {
             ReadingBar(state, onIntent)
             val current = state.selected?.let { state.objects.getOrNull(it) }
             if (current != null) CurrentObject(state, current, onIntent)
             // The review replaces the editor and its problems; the line above still names the object.
             if (state.step == ApplyStep.Objects) Problems(state, current, editor, onIntent, Modifier.heightIn(max = 180.dp))
-            // The panel takes what it needs, up to half of the height it shares with the editor, so its values and its
-            // explanation stay in view at twice the font size too, a shown value included (A6 re-review, item 8).
-            if (state.step == ApplyStep.Objects) {
-                SealedValuesPanel(state, current, onIntent, onCopySecret, Modifier.weight(1f, fill = false))
-            }
+            // The panel takes what it needs, up to a third of the height it shares with the editor, and folds to its
+            // header when that height is low, as with the keyboard open: the editor keeps the rest (second device walk).
+            if (state.step == ApplyStep.Objects) SealedValuesPanel(state, current, onIntent, onCopySecret, room = room)
             Work(state, editor, onIntent, Modifier.weight(1f))
         }
         if (state.listOpen && state.objects.isNotEmpty() && state.step == ApplyStep.Objects) {
@@ -522,17 +558,20 @@ private fun Compact(state: ApplyState, editor: YamlEditor?, onIntent: (ApplyInte
 
 @Composable
 private fun Medium(state: ApplyState, editor: YamlEditor?, onIntent: (ApplyIntent) -> Unit, onCopySecret: (String) -> Boolean) {
-    Column(Modifier.fillMaxSize()) {
-        ReadingBar(state, onIntent)
-        if (state.objects.isNotEmpty()) {
-            ListHeader(state, onIntent)
-            if (state.listOpen) ObjectList(state, onIntent, Modifier.heightIn(max = 240.dp))
-            HorizontalDivider()
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val room = maxHeight
+        Column(Modifier.fillMaxSize()) {
+            ReadingBar(state, onIntent)
+            if (state.objects.isNotEmpty()) {
+                ListHeader(state, onIntent)
+                if (state.listOpen) ObjectList(state, onIntent, Modifier.heightIn(max = 240.dp))
+                HorizontalDivider()
+            }
+            val current = state.selected?.let { state.objects.getOrNull(it) }
+            if (state.step == ApplyStep.Objects) Problems(state, current, editor, onIntent, Modifier.heightIn(max = 200.dp), named = true)
+            if (state.step == ApplyStep.Objects) SealedValuesPanel(state, current, onIntent, onCopySecret, room = room)
+            Work(state, editor, onIntent, Modifier.weight(1f))
         }
-        val current = state.selected?.let { state.objects.getOrNull(it) }
-        if (state.step == ApplyStep.Objects) Problems(state, current, editor, onIntent, Modifier.heightIn(max = 200.dp), named = true)
-        if (state.step == ApplyStep.Objects) SealedValuesPanel(state, current, onIntent, onCopySecret, Modifier.heightIn(max = 240.dp))
-        Work(state, editor, onIntent, Modifier.weight(1f))
     }
 }
 
@@ -553,7 +592,10 @@ private fun Expanded(state: ApplyState, editor: YamlEditor?, onIntent: (ApplyInt
             }
             val current = state.selected?.let { state.objects.getOrNull(it) }
             Problems(state, current, editor, onIntent, Modifier.weight(1f, fill = false), named = true)
-            if (state.step == ApplyStep.Objects) SealedValuesPanel(state, current, onIntent, onCopySecret, Modifier.weight(1f, fill = false))
+            if (state.step == ApplyStep.Objects) {
+                // The list's pane holds no editor: the panel may take what the pane has left.
+                SealedValuesPanel(state, current, onIntent, onCopySecret, room = null, modifier = Modifier.weight(1f, fill = false))
+            }
         }
         Box(Modifier.fillMaxHeight().width(1.dp).background(Pock8sTheme.colors.line))
         Column(Modifier.weight(1f).fillMaxHeight()) {
@@ -665,6 +707,13 @@ internal fun ClearClipboardOffer(refused: Boolean, onClearClipboard: () -> Boole
  * fresh verification of this manifest's Secret when no reveal is open. A shown value is drawn inline below its line by
  * the reveal's own parts, as on a Secret's overview: untrusted text, password semantics and sensitive data, never
  * selectable, Copy only on its tap. The values come from the seal, never from the cluster.
+ *
+ * Beside the editor ([room] the height they share) the panel takes at most [sealedShare] of it and starts folded to its
+ * header below [SEALED_FOLD_BELOW] times the font scale (second device walk: with the keyboard open, or at twice the
+ * font size, it left the editor no line). The header says the count and whether the panel is open, and a tap opens or
+ * folds it; the choice holds until the height crosses the fold again. Below the header everything scrolls, the
+ * explanation last. A value shown is scrolled into view as it appears with as much above it as fits, the reveal's bar
+ * with Hide all included, and never further than its key's line, so the value is always seen with its name.
  */
 @Composable
 private fun SealedValuesPanel(
@@ -672,30 +721,49 @@ private fun SealedValuesPanel(
     current: ManifestObject?,
     onIntent: (ApplyIntent) -> Unit,
     onCopySecret: (String) -> Boolean,
+    room: Dp?,
     modifier: Modifier = Modifier,
 ) {
     val rows = current?.sealedValues.orEmpty()
     if (rows.isEmpty()) return
     val reveal = state.reveal
     val mono = Pock8sTheme.type.monoSmall
-    // The explanation stands below the scrolled values, never scrolled away: at 320 dp and twice the font size the values
-    // scroll and it stays in view (A6 re-review, item 8).
-    Column(modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).testTag(APPLY_SEALED_TAG)) {
+    val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+    val startsOpen = room == null || room >= SEALED_FOLD_BELOW * fontScale
+    var choice by rememberSaveable(startsOpen) { mutableStateOf<Boolean?>(null) }
+    val open = choice ?: startsOpen
+    val share = sealedShare(fontScale)
+    val bounded = if (room != null && open) Modifier.heightIn(max = room * share) else Modifier
+    Column(modifier.then(bounded).fillMaxWidth().testTag(APPLY_SEALED_TAG)) {
+        SealedHeader(rows.size, open, onToggle = { choice = !open })
+        if (!open) return@Column
+        val scroll = rememberScrollState()
+        // Where each key's line starts and each shown value ends in the scrolled content, for the newest value's scroll.
+        val keyTops = remember { mutableStateMapOf<ObjectPath, Int>() }
+        val valueEnds = remember { mutableStateMapOf<ObjectPath, Int>() }
+        val shownPaths = reveal.shown.keys
+        LaunchedEffect(shownPaths) {
+            val newest = shownPaths.lastOrNull() ?: return@LaunchedEffect
+            val target = snapshotFlow {
+                val top = keyTops[newest]
+                val end = valueEnds[newest]
+                if (top == null || end == null || scroll.viewportSize == 0) null else minOf(top, maxOf(0, end - scroll.viewportSize))
+            }.filterNotNull().first()
+            scroll.scrollTo(target)
+        }
         Column(
-            Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(rememberScrollState()),
+            Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(scroll)
+                .padding(start = 16.dp, end = 16.dp, bottom = 4.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            Text(
-                stringResource(Res.string.apply_sealed_title, rows.size),
-                style = MaterialTheme.typography.titleSmall,
-                modifier = Modifier.semantics { heading() },
-            )
             if (reveal.phase != RevealPhase.Closed || reveal.notice != null) {
                 RevealBar(reveal, current?.name.orEmpty(), onHide = { onIntent(ApplyIntent.HideSealed) })
             }
             for (row in rows) {
                 FlowRow(
-                    Modifier.fillMaxWidth(),
+                    Modifier.fillMaxWidth()
+                        .onPlaced { keyTops[row.path] = it.positionInParent().y.toInt() }
+                        .testTag(applySealedKeyTag(row.path)),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -718,23 +786,50 @@ private fun SealedValuesPanel(
                     )
                 }
                 reveal.shown[row.path]?.let { shown ->
-                    ShownValueBlock(
-                        row.path,
-                        row.key,
-                        shown,
-                        onCopy = { onCopySecret(it) },
-                        onToggleBase64 = { onIntent(ApplyIntent.ToggleSealedBase64(row.path)) },
-                    )
+                    Box(Modifier.onPlaced { valueEnds[row.path] = it.positionInParent().y.toInt() + it.size.height }) {
+                        ShownValueBlock(
+                            row.path,
+                            row.key,
+                            shown,
+                            // The copy says when the clipboard clears it, or that it was refused, as on a Secret's overview.
+                            onCopy = { onIntent(ApplyIntent.SealedValueCopied(onCopySecret(it))) },
+                            onToggleBase64 = { onIntent(ApplyIntent.ToggleSealedBase64(row.path)) },
+                        )
+                    }
                 }
                 reveal.problems[row.path]?.let { problem -> ValueProblemText(row.path, problem) }
             }
+            Text(
+                stringResource(Res.string.apply_sealed_body),
+                Modifier.padding(top = 2.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color = Pock8sTheme.colors.textMuted,
+            )
         }
-        Text(
-            stringResource(Res.string.apply_sealed_body),
-            Modifier.padding(top = 2.dp),
-            style = MaterialTheme.typography.bodySmall,
-            color = Pock8sTheme.colors.textMuted,
-        )
+    }
+}
+
+/** "Sealed values (2)" and a chevron: one line that opens and folds the panel, and says which it is. */
+@Composable
+private fun SealedHeader(count: Int, open: Boolean, onToggle: () -> Unit) {
+    val title = stringResource(Res.string.apply_sealed_title, count)
+    val action = stringResource(if (open) Res.string.collapse else Res.string.expand, title)
+    val stateText = stringResource(if (open) Res.string.apply_sealed_expanded else Res.string.apply_sealed_collapsed)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clickable(role = Role.Button, onClickLabel = action, onClick = onToggle)
+            .semantics {
+                heading()
+                stateDescription = stateText
+            }
+            .padding(start = 16.dp, end = 8.dp)
+            .testTag(APPLY_SEALED_HEADER_TAG),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+        Icon(if (open) Pock8sIcons.ChevronUp else Pock8sIcons.ChevronDown, contentDescription = null)
     }
 }
 

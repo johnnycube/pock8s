@@ -81,7 +81,8 @@ sealed interface PaletteCommand {
     /** Plain text that is neither a kind nor a verb searches object names in the active scope. */
     data class Search(val text: String) : PaletteCommand
 
-    data class Invalid(val input: String, val reason: String) : PaletteCommand
+    /** A line that cannot run; [verb] when it starts with a verb's word and only its arguments are wrong or missing. */
+    data class Invalid(val input: String, val reason: String, val verb: PaletteVerb? = null) : PaletteCommand
 
     /** A label selector the line cannot send, with the reason; nothing of the line runs. */
     data class InvalidSelector(val input: String, val problem: SelectorProblem) : PaletteCommand
@@ -150,10 +151,10 @@ class PaletteParser(private val isKind: (String) -> Boolean) {
     private fun verb(verb: PaletteVerb, rest: List<String>, input: String): PaletteCommand = when {
         verb.takesArgument && rest.size == 1 -> argument(verb, rest.single())
             ?.let { PaletteCommand.Verb(verb, it) }
-            ?: PaletteCommand.Invalid(input, invalidArgument(verb))
-        verb.takesArgument -> PaletteCommand.Invalid(input, "${verb.words.first()} needs exactly one argument")
+            ?: PaletteCommand.Invalid(input, invalidArgument(verb), verb)
+        verb.takesArgument -> PaletteCommand.Invalid(input, "${verb.words.first()} needs exactly one argument", verb)
         rest.isEmpty() -> PaletteCommand.Verb(verb)
-        else -> PaletteCommand.Invalid(input, "${verb.words.first()} takes no argument")
+        else -> PaletteCommand.Invalid(input, "${verb.words.first()} takes no argument", verb)
     }
 
     private fun argument(verb: PaletteVerb, word: String): VerbArgument? = when (verb) {

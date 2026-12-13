@@ -54,6 +54,9 @@ class AndroidClipboardPort internal constructor(
 
     override fun clear() = clipboard.clearPrimaryClip()
 
+    /** The same call: Android lets an app clear the clipboard without focus, only reading needs it. */
+    override fun clearUnseen() = clipboard.clearPrimaryClip()
+
     override fun onChanged(listener: () -> Unit) {
         clipboard.addPrimaryClipChangedListener { listener() }
     }

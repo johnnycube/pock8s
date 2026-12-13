@@ -113,6 +113,34 @@ class ResolvePaletteCommandTest {
         )
     }
 
+    /**
+     * Device walk D5: `scale` alone said "Not a kind or command". A verb that never runs from the palette says where it
+     * starts whatever its arguments, missing, wrong or extra; a read with a wrong argument stays invalid.
+     */
+    @Test
+    fun aVerbThatNeverRunsFromThePaletteSaysSoWhateverItsArguments() {
+        val write = Unavailable.WRITE_NOT_IN_PALETTE
+        listOf(
+            "scale" to PaletteVerb.SCALE,
+            "scale x" to PaletteVerb.SCALE,
+            "scale 1 2" to PaletteVerb.SCALE,
+            "scale 99999" to PaletteVerb.SCALE,
+            "delete web" to PaletteVerb.DELETE,
+            "restart x" to PaletteVerb.RESTART,
+            "cordon n" to PaletteVerb.CORDON,
+            "uncordon n" to PaletteVerb.UNCORDON,
+        ).forEach { (line, verb) -> assertEquals(PaletteResolution.NotAvailable(verb, write), resolve(line, context), line) }
+        assertEquals(PaletteResolution.NotAvailable(PaletteVerb.SHELL, Unavailable.SESSION_NOT_IN_PALETTE), resolve("sh pod", context))
+        assertEquals(
+            PaletteResolution.NotAvailable(PaletteVerb.PORT_FORWARD, Unavailable.SESSION_NOT_IN_PALETTE),
+            resolve("pf x", context),
+        )
+        assertEquals(PaletteResolution.NotAvailable(PaletteVerb.RECONCILE, Unavailable.NOT_BUILT_YET), resolve("reconcile x", context))
+        assertEquals(PaletteResolution.NotAvailable(PaletteVerb.SUSPEND, Unavailable.CRON_JOBS_ONLY), resolve("suspend x", context))
+        assertIs<PaletteResolution.Invalid>(resolve("logs x", context))
+        assertIs<PaletteResolution.Invalid>(resolve("yaml x", context))
+    }
+
     /** `apply` opens the apply screen on the dock's cluster and namespace; all namespaces give it no default. */
     @Test
     fun applyOpensTheApplyScreenForTheActiveClusterAndNamespace() {

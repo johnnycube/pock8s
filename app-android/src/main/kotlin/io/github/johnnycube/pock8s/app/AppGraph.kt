@@ -13,6 +13,7 @@ import io.github.johnnycube.pock8s.app.clipboard.AndroidClipboardPort
 import io.github.johnnycube.pock8s.app.clipboard.SensitiveClipboard
 import io.github.johnnycube.pock8s.app.clusters.AndroidKubeconfigPickers
 import io.github.johnnycube.pock8s.app.clusters.CustomTabsLoginBrowser
+import io.github.johnnycube.pock8s.app.lock.AndroidScreenState
 import io.github.johnnycube.pock8s.app.lock.AppLock
 import io.github.johnnycube.pock8s.app.lock.LockState
 import io.github.johnnycube.pock8s.app.lock.screenOnAndDeviceUnlocked
@@ -823,8 +824,16 @@ interface AppGraph {
 
     @Provides
     @SingleIn(AppScope::class)
-    fun provideSensitiveClipboard(application: Application, scope: CoroutineScope): SensitiveClipboard =
-        SensitiveClipboard(AndroidClipboardPort(application), scope)
+    fun provideSensitiveClipboard(
+        application: Application,
+        scope: CoroutineScope,
+        timeSource: TimeSource.WithComparableMarks,
+    ): SensitiveClipboard = SensitiveClipboard(
+        AndroidClipboardPort(application),
+        scope,
+        timeSource,
+        interactive = AndroidScreenState(application)::isInteractive,
+    )
 
     @Provides
     @SingleIn(AppScope::class)

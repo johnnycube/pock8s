@@ -1,6 +1,8 @@
 package io.github.johnnycube.pock8s.feature.detail.manifest
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -63,6 +65,18 @@ class ApplyScreenshotTest {
 
     @Test
     fun sealedRevealedLargeFont() = ScreenshotMatrix.captureLargeFont("apply-sealed-revealed", height = 2000) {
+        remember { ApplyFixtures.sealedRevealed() }.Screen()
+    }
+
+    /** Second device walk: a phone with the keyboard open (its height left blank); the panel folds to its header. */
+    @Test
+    fun sealedKeyboard() = ScreenshotMatrix.capture("apply-sealed-keyboard", sizes = listOf(ScreenshotSize.COMPACT)) {
+        Box(Modifier.fillMaxSize().padding(bottom = KEYBOARD)) { remember { ApplyFixtures.sealed() }.Screen() }
+    }
+
+    /** Second device walk: twice the font size in a phone's height, a value shown; the editor keeps its lines. */
+    @Test
+    fun sealedRevealedPhoneLargeFont() = ScreenshotMatrix.captureLargeFont("apply-sealed-revealed-phone", height = 860) {
         remember { ApplyFixtures.sealedRevealed() }.Screen()
     }
 
@@ -153,5 +167,8 @@ class ApplyScreenshotTest {
         val LISTED = NamespaceChoices(
             listOf("default", "kube-system", "shop", "team-a"), NamespaceSource.LISTED, null, null, emptyList(), emptyList(), manualEntry = false,
         )
+
+        /** A phone's keyboard with its suggestion strip, in dp. */
+        val KEYBOARD = 320.dp
     }
 }

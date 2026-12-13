@@ -120,6 +120,8 @@ class PaletteUiTest {
             "sh" to "Start a shell from a pod's detail",
             "pf 8080" to "Start a port-forward from a pod or a service",
             "restart" to "Start them from a row's actions or the object's detail",
+            // Device walk D5: a write verb without its argument.
+            "scale" to "Start them from a row's actions or the object's detail",
         ).forEach { (line, where) ->
             onNodeWithTag(PaletteTags.INPUT).performTextClearance()
             onNodeWithTag(PaletteTags.INPUT).performTextInput(line)

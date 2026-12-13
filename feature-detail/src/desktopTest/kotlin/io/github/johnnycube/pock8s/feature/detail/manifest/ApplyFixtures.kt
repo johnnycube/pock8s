@@ -52,6 +52,10 @@ object ApplyFixtures {
         /** How often the screen asked for the clipboard: only a tap on Paste may. */
         var clipboardReads = 0
 
+        /** What Copy below a shown sealed value hands the clipboard, and whether the clipboard takes it. */
+        val copies = mutableListOf<String>()
+        var copyTaken = true
+
         val editor: SectionYamlEditor get() = viewModel.editor as SectionYamlEditor
 
         fun paste(text: String) = viewModel.onIntent(ApplyIntent.Paste(text))
@@ -68,6 +72,7 @@ object ApplyFixtures {
                     viewModel.onIntent(ApplyIntent.Paste(clipboard))
                 },
                 onOpenFile = {},
+                onCopySecret = { copies += it; copyTaken },
             )
         }
     }

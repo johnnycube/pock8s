@@ -54,13 +54,16 @@ run and the apply send. The editor, its undo, the problems, the diff, the review
 screen keeps never hold one. Every object whose `kind` is `Secret` is sealed, in a multi-document text and in the
 items of any list, at any depth (`kind: List`, `SecretList`, a list inside a list).
 
-- **Seeing a value.** Under the object, **Sealed values** lists each key with its length. **Show** asks for your
+- **Seeing a value.** Under the object, **Sealed values** lists each key with its length. The list takes at most a
+  third of the height beside the editor; with the keyboard open, or with large text, it starts folded to its title,
+  which you tap to open or fold it. A value you show is scrolled into view with its key's name; **Hide all** is above
+  it in the list. **Show** asks for your
   fingerprint, face or screen lock; the prompt says it is the manifest's Secret ("Show values of Secret db from the
   manifest"). It then shows that one value, inline, as on a [Secret's overview](../secret-values/): each value by its
-  own tap, Copy only on its tap, hidden again at Hide all, the lock, the background, a change of the text, when you
-  leave the screen by any way (Back, the palette, the dock, another cluster) and after two minutes. The security log
-  records that values of the Secret were shown, with its namespace and name and "(from a manifest)". Nothing is read
-  from the cluster for it.
+  own tap, Copy only on its tap, with the same note on when the clipboard clears it, hidden again at Hide all, the
+  lock, the background, a change of the text, when you leave the screen by any way (Back, the palette, the dock,
+  another cluster) and after two minutes. The security log records that values of the Secret were shown, with its
+  namespace and name and "(from a manifest)". Nothing is read from the cluster for it.
 - **The lock.** When pock8s locks, the sealed values are dropped, and so is everything that held them put back: a
   review on screen, the question for a write window with its dry run, and a conflict go, and the screen says the
   values were dropped. The text stays with its chips, but the objects that held values can no longer be reviewed: paste

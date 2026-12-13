@@ -134,9 +134,15 @@ class LockDeviceTest {
     private fun launchAndUnlock() {
         launch()
         // The lock screen prompts by itself; with only a PIN enrolled the system shows its credential screen, which
-        // takes key events whether it is a PIN pad (API 37) or a text field.
+        // takes key events whether it is a PIN pad (API 37) or a text field. With a fingerprint enrolled too, the prompt
+        // first offers the fingerprint and a "Use PIN" button.
         assertTrue(device.wait(Until.hasObject(By.text(PROMPT_TITLE)), TIMEOUT), "the unlock prompt")
         assertFalse(device.hasObject(content()), "content behind the prompt")
+        device.findObject(By.text(USE_PIN))?.let {
+            it.click()
+            device.waitForIdle()
+            Thread.sleep(1_000)
+        }
         shell("input text $PIN")
         shell("input keyevent KEYCODE_ENTER")
         waitFor { graph.appLock.state.value == LockState.Unlocked }
@@ -164,6 +170,7 @@ class LockDeviceTest {
         const val PIN = "1111"
         const val LOCK_TEXT = "pock8s is locked"
         const val PROMPT_TITLE = "Unlock pock8s"
+        const val USE_PIN = "Use PIN"
         const val TIMEOUT = 15_000L
     }
 }

@@ -60,7 +60,8 @@ pod and the container, never cut short. **Actions** at its end holds **Copy scre
 ## Copy and paste
 
 - **Copy screen** copies the lines on screen. pock8s treats them as possibly secret: they are hidden from the clipboard
-  preview and taken off the clipboard after 60 seconds, as a copied log line is.
+  preview and taken off the clipboard after 60 seconds, as a copied log line is, see
+  [The clipboard](../app-lock/#the-clipboard).
 - **Paste** puts the clipboard into the shell. Text the keyboard puts in at once, such as a clipboard suggestion, a
   screen reader's Paste or dictation, goes the same way when it holds a line break or a control character. Control
   characters are removed first, so a paste cannot press keys of its own. When the text has more than one line, pock8s

@@ -306,4 +306,6 @@ dependencies {
     androidTestImplementation(libs.androidx.test.core)
     androidTestImplementation(libs.androidx.test.uiautomator)
     androidTestImplementation(libs.kotlinx.coroutines.test)
+    // RegexDeviceTest renders a descriptor's template on the device's regex engine; the app ships no descriptor pack yet.
+    androidTestImplementation(project(":descriptors"))
 }

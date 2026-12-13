@@ -49,7 +49,8 @@
   every value, and a countdown shows how long is left. The same on production and lab clusters.
 - **Copy** copies the whole value exactly, control and invisible characters included (the row says so first:
   zero-width characters and characters that change the direction of text count too), only when you tap it, marked
-  sensitive and cleared after 60 seconds and on lock. A value over 256 Ki characters says "Too large to copy". The
+  sensitive and cleared after 60 seconds and on lock (see "The clipboard" below for what cannot be promised). A value
+  over 256 Ki characters says "Too large to copy". The
   page draws at most 16,384 characters of a value and says so. When the page shows a newer version of the Secret, the
   values shown before it are hidden and their rows say to show them again.
 - **Security:** the security log records one line per reveal with the Secret's namespace and name, never a key or a
@@ -60,6 +61,28 @@
   permission, network destination or exported component. A copy the system refuses (too large) no longer ends the app.
 - Not yet tried on a device: the system's prompt, the blocked screenshots while a value is shown, the clipboard's
   sensitive flag and TalkBack.
+
+## The clipboard
+
+- **Security:** a sensitive copy could stay on the clipboard after you came back to pock8s. If its 60 seconds ran out,
+  or pock8s locked, while you were in another app, pock8s was to clear it when you came back; that clear did not always
+  run. On an emulator, a Secret's value was copied and pock8s left for 30 seconds: the value was still there 102
+  seconds after the copy, and after a lock and an unlock. pock8s 0.1.4 to 0.3.0 have this for copied YAML, log lines
+  and selected text.
+- Now pock8s clears such a copy the moment its window is in front again, before anything else, also while pock8s is
+  still locked. The 60 seconds count while Android holds pock8s frozen in the background and while the phone sleeps.
+- What cannot be promised: Android lets pock8s look at the clipboard only while pock8s is in front, and pock8s clears
+  only its own copy, so a clear that falls due while you are away happens when you come back. Until then the copy
+  stays. A keyboard that keeps its own clipboard history is outside pock8s's reach. The notice after **Copy** on a
+  Secret's value now says when the value is cleared.
+- Only pock8s's own copy is cleared: what you copied since, in pock8s or in another app, stays.
+- **Screen off.** A copy, then the power key while pock8s is in front: the copy stayed until pock8s was in front again,
+  also when you unlocked the phone into another app, since Android does not let pock8s look at the clipboard once the
+  screen is off. Now pock8s clears it as the screen goes off, without looking: until that moment Android told it of
+  every change of the clipboard. If pock8s was not in front when the screen went off, or one of its menus or dialogs or a
+  screen saver was over it, the copy still waits for your return.
+- Checked on an emulator: a copy left for another app is cleared within 2 seconds of the return, another app's copy
+  stays. Not yet tried on an emulator or a device: the clear at screen-off.
 
 ## Apply a manifest
 
@@ -91,9 +114,11 @@
   the editor's text or its undo; the diff, the review, the action log and what the screen keeps never hold a value,
   and the action log keeps no hash for a Secret. Secrets in any list are sealed too. **Sealed values** under the
   object lists each key with its length; **Show** asks for your fingerprint, face or screen lock for this manifest's
-  Secret and shows one value per tap, as on a Secret's overview, reading nothing from the cluster; leaving the screen
-  by any way hides it. The lock drops the values and any review that held them, and the screen says to paste or open
-  the manifest again. After a paste that held values, or one not taken, pock8s offers once to clear the clipboard,
+  Secret and shows one value per tap, as on a Secret's overview, reading nothing from the cluster; its **Copy** says
+  when the clipboard clears the value, as there; leaving the screen by any way hides it. **Sealed values** takes at most
+  a third of the height beside the editor (a quarter with twice the font size) and starts folded to its title with the
+  keyboard open or with large text, so the editor keeps its lines; a value you show is scrolled into view with its
+  name. The lock drops the values and any review that held them, and the screen says to paste or open the manifest again. After a paste that held values, or one not taken, pock8s offers once to clear the clipboard,
   until the clipboard changes. A value cannot be typed: a character typed into one stands in the editor and its undo
   for about half a second, until the next reading takes it out again. A value that also stands outside its Secret, or
   as its own key or the Secret's name, is pointed out where it stands. A text that may hold a Secret (the word
@@ -105,7 +130,8 @@
 - **Security:** a warning over a Secret that exists is now hidden whole, and a refusal of a write to one keeps the
   field paths only in the API server's own answers (`Secret "<name>" is invalid: `, `Apply failed with `), since a
   policy or webhook can quote a stored value in either.
-- The screen has not been seen on a device yet.
+- Checked on an emulator: manifests reviewed and applied end to end. Not yet tried on an emulator or a device: the
+  folding **Sealed values** panel.
 
 ## Refusals by admission
 
@@ -161,5 +187,6 @@
   not available in this release: `sh`, `pf` with a port, `scale`, `restart`, `cordon`, `uncordon` and `delete` say
   that they do not run from the palette and where to start them; `suspend` and `resume` say that only a CronJob's row
   and detail offer them, and where a Deployment's **Resume rollout** is; `reconcile` says that it is not available
-  yet. `pf` alone still opens your port-forwards.
+  yet, also without their argument or with a wrong one (`scale` alone said "Not a kind or command"). `pf` alone still
+  opens your port-forwards.
 - A manifest that is not taken says "Not taken." the same way whatever the reason.

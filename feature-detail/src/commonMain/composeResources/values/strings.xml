@@ -429,6 +429,8 @@
     <string name="apply_clear_clipboard">Clear the clipboard</string>
     <string name="apply_keep_clipboard">Keep it</string>
     <string name="apply_sealed_title">Sealed values (%1$d)</string>
+    <string name="apply_sealed_expanded">Expanded</string>
+    <string name="apply_sealed_collapsed">Collapsed</string>
     <string name="apply_sealed_body">Sealed when the text came in: they go into what is sent and nowhere else. Show asks for your fingerprint or screen lock.</string>
     <string name="apply_sealed_masked">‹masked, %1$d characters›</string>
     <string name="apply_problem_sealed_placeholder">A Secret's value looks like a template placeholder. Applied as it is, the Secret holds the placeholder.</string>
@@ -479,5 +481,5 @@
     <string name="reveal_kib">%1$s KiB</string>
     <string name="reveal_mib">%1$s MiB</string>
     <string name="value_not_copied">The value could not be copied. The clipboard is as it was.</string>
-    <string name="copied_value">Value copied, marked sensitive: pock8s clears it from the clipboard after 60 seconds and when the app locks.</string>
+    <string name="copied_value">Copied. pock8s clears it from the clipboard after 60 seconds or at the lock; if you are in another app then, when you come back.</string>
 </resources>

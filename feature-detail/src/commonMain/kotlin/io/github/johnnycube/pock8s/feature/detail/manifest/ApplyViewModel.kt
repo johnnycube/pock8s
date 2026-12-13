@@ -155,6 +155,9 @@ sealed interface ApplyIntent {
 
     data object DismissNotice : ApplyIntent
 
+    /** Copy below a shown sealed value was tapped; [copied] false when the system refused the copy. */
+    data class SealedValueCopied(val copied: Boolean) : ApplyIntent
+
     /**
      * Replace from clipboard or Replace from file, in the Objects step's menu: with text in the editor the screen asks
      * first; the confirmation's tap then reads the source (Paste or OpenFile) and the new text goes through the intake.
@@ -417,6 +420,9 @@ class ApplyViewModel(
                 mutable.update { it.copy(listOpen = intent.open) }
             }
             ApplyIntent.DismissNotice -> mutable.update { it.copy(notice = null) }
+            is ApplyIntent.SealedValueCopied -> mutable.update {
+                it.copy(notice = if (intent.copied) ApplyNotice.ValueCopied else ApplyNotice.ValueNotCopied)
+            }
             ApplyIntent.Leave -> when {
                 // Back from the review, the window's question or the conflict returns to the text, as on the edit screen.
                 // Back during the check ends it (review L7); an apply on its way cannot be called back.

@@ -36,7 +36,8 @@ class Pock8sApplication :
         keepSelectionsInTheApp()
         // The vault's prompt needs the resumed activity; the lock needs to hear about background, screen off and keyguard.
         registerActivityLifecycleCallbacks(graph.foregroundActivities)
-        LockTriggers(this, graph.appLock).register()
+        // The clipboard hears the screen-off first: a copy of the app it knows to be its own goes before the lock begins.
+        LockTriggers(this, graph.appLock, onScreenOff = graph.clipboard::onScreenOff).register()
         // After the lock's triggers: on the way to the background the window closes first, then forwards nobody sees stop.
         forwardHost = PortForwardHost(this, graph.portForwards, graph.notificationAccess, clusterCodes { graph.clusterRepository })
         forwardHost.register()

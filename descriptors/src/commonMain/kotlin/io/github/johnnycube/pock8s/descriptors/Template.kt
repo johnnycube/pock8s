@@ -74,7 +74,8 @@ object JsonPointer {
 }
 
 internal object Templates {
-    private val placeholder = Regex("\\{\\{\\s*([A-Za-z0-9_.-]*)\\s*}}")
+    /** `{{ name }}`, both braces escaped: Android's regex engine (ICU) refuses a bare `}` (`AndroidRegexArchitectureTest`). */
+    private val placeholder = Regex("\\{\\{\\s*([A-Za-z0-9_.-]*)\\s*\\}\\}")
 
     /** Throws when a string uses a variable outside [TemplateVariable] or a malformed placeholder. */
     fun checkValue(text: String, where: String) {

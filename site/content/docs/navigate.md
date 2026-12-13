@@ -86,8 +86,8 @@ spaces where a selector needs them. If the selector is not valid, the palette sa
 do, and Enter sends nothing; a screen reader reads the reason when you press Enter. A pinned or recent line that no
 longer runs is put into the palette's line instead, with its reason.
 
-Write verbs such as `scale`, `restart` or `delete` are recognised, but the palette runs none of them: it says that they
-do not run from the palette and where to start them, from a row's actions or the detail
+Write verbs such as `scale`, `restart` or `delete` are recognised, but the palette runs none of them: it says, with or
+without an argument, that they do not run from the palette and where to start them, from a row's actions or the detail
 ([Standard actions](../actions/)). The same for `sh` and for `pf` with a port: start a [shell](../terminal/) from a
 pod's detail, a [port-forward](../port-forward/) from a pod or a service. `suspend` and `resume` say that you suspend
 and resume a CronJob from its row's actions or its detail, and a Deployment's rollout with its own action
