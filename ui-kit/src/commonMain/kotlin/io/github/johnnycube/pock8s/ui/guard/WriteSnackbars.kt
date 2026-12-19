@@ -15,7 +15,6 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -27,6 +26,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.github.johnnycube.pock8s.domain.model.Environment
 import io.github.johnnycube.pock8s.domain.status.HealthState
+import io.github.johnnycube.pock8s.ui.chips.TextAction
 import io.github.johnnycube.pock8s.ui.environment.EnvironmentSwatch
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
 import io.github.johnnycube.pock8s.ui.resources.Res
@@ -84,7 +84,7 @@ fun DelayedWriteSnackbar(
                     liveRegion = LiveRegionMode.Polite
                 },
             )
-            TextButton(onClick = onCancel) { Text(stringResource(Res.string.guard_snackbar_cancel)) }
+            TextAction(onClick = onCancel) { Text(stringResource(Res.string.guard_snackbar_cancel)) }
         }
         val fraction = if (total <= Duration.ZERO) 0f else (remaining / total).toFloat().coerceIn(0f, 1f)
         LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
@@ -97,7 +97,7 @@ fun UndoSnackbar(message: String, onUndo: () -> Unit, modifier: Modifier = Modif
     SnackbarFrame(modifier) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             WholeUntrustedText(message, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-            TextButton(onClick = onUndo) { Text(stringResource(Res.string.guard_snackbar_undo)) }
+            TextAction(onClick = onUndo) { Text(stringResource(Res.string.guard_snackbar_undo)) }
         }
     }
 }
@@ -129,8 +129,8 @@ fun UnknownOutcomeSnackbar(
         // What the request may have made, such as a run now's Job: named, so the user looks for it before trying again.
         detail?.let { WholeUntrustedText(it, style = MaterialTheme.typography.bodyMedium) }
         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
-            TextButton(onClick = onDismiss) { Text(stringResource(Res.string.guard_unknown_dismiss)) }
-            TextButton(onClick = onCheck) { Text(stringResource(Res.string.guard_unknown_check)) }
+            TextAction(onClick = onDismiss) { Text(stringResource(Res.string.guard_unknown_dismiss)) }
+            TextAction(onClick = onCheck) { Text(stringResource(Res.string.guard_unknown_check)) }
         }
     }
 }
@@ -165,7 +165,7 @@ fun ReadOnlyNotice(target: WriteTarget, minutes: Int, onOpenWindow: () -> Unit, 
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            TextButton(onClick = onCancel) { Text(stringResource(Res.string.guard_snackbar_cancel)) }
+            TextAction(onClick = onCancel) { Text(stringResource(Res.string.guard_snackbar_cancel)) }
             Button(onClick = onOpenWindow) { Text(stringResource(Res.string.guard_open_window)) }
         }
     }

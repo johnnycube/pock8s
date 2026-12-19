@@ -1,5 +1,6 @@
 package io.github.johnnycube.pock8s.feature.portforward
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,7 +19,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,6 +43,7 @@ import io.github.johnnycube.pock8s.feature.portforward.generated.tray_running_fo
 import io.github.johnnycube.pock8s.feature.portforward.generated.tray_stop
 import io.github.johnnycube.pock8s.feature.portforward.generated.tray_title
 import io.github.johnnycube.pock8s.feature.portforward.generated.tray_via
+import io.github.johnnycube.pock8s.ui.chips.TextAction
 import io.github.johnnycube.pock8s.ui.environment.EnvironmentSwatch
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
@@ -76,7 +77,7 @@ fun ActivityScreen(
             style = MaterialTheme.typography.titleMedium,
             modifier = Modifier.padding(horizontal = horizontal, vertical = 12.dp).semantics { heading() },
         )
-        HorizontalDivider()
+        HorizontalDivider(color = Pock8sTheme.colors.line)
         LazyColumn(
             Modifier.fillMaxSize(),
             contentPadding = PaddingValues(horizontal = horizontal, vertical = 12.dp),
@@ -113,7 +114,7 @@ private fun NotificationNotice(state: ActivityScreenState, onIntent: (ActivityIn
 @Composable
 private fun ForwardCard(row: ForwardRow, onIntent: (ActivityIntent) -> Unit, onCopy: (String) -> Unit, onOpen: (String) -> Unit) {
     val word = stateWord(row.state)
-    OutlinedCard(Modifier.widthIn(max = 720.dp).fillMaxWidth()) {
+    OutlinedCard(Modifier.widthIn(max = 720.dp).fillMaxWidth(), border = BorderStroke(1.dp, Pock8sTheme.colors.line)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 row.environment?.let { EnvironmentSwatch(it) }
@@ -168,7 +169,7 @@ private fun ForwardCard(row: ForwardRow, onIntent: (ActivityIntent) -> Unit, onC
                         Text(stringResource(Res.string.tray_stop))
                     }
                 } else {
-                    TextButton(onClick = { onIntent(ActivityIntent.Dismiss(row.id)) }, modifier = Modifier.testTag(dismissTag(row.id))) {
+                    TextAction(onClick = { onIntent(ActivityIntent.Dismiss(row.id)) }, modifier = Modifier.testTag(dismissTag(row.id))) {
                         Text(stringResource(Res.string.tray_dismiss))
                     }
                 }

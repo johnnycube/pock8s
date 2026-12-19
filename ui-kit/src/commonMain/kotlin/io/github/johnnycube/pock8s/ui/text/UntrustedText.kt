@@ -39,11 +39,11 @@ private const val SUPPLEMENTARY = 0x10000
 /**
  * The one renderer for strings from a cluster or a file (decision 0001). The value is isolated with FSI…PDI so a
  * right-to-left name cannot reorder the row around it, invisible and control characters show as `‹U+XXXX›` markers in
- * the accent tint, the length is capped with a visible count of what was cut, and the text is never a link.
+ * a tint of ink, the length is capped with a visible count of what was cut, and the text is never a link.
  *
  * Screen readers and tests see the visible text without the isolation marks.
  *
- * [highlights] are ranges of [value] that matched a search, drawn in the accent colour and a heavier weight, so a match
+ * [highlights] are ranges of [value] that matched a search, drawn in ink and a heavier weight, so a match
  * reads without colour alone. They index the raw string; an escaped character counts as its own width.
  *
  * [highlight] marks its matches within plain runs, for a filter the user typed, on a tinted background; a match never
@@ -128,10 +128,10 @@ fun UntrustedText(
     onTextLayout: (TextLayoutResult) -> Unit = {},
 ) {
     val colors = Pock8sTheme.colors
-    val escapeStyle = Pock8sTheme.type.monoSmall.toSpanStyle().copy(color = colors.textMuted, background = colors.escapeBackground)
-    val highlightStyle = SpanStyle(color = colors.accent, fontWeight = FontWeight.SemiBold)
+    val escapeStyle = Pock8sTheme.type.monoSmall.toSpanStyle().copy(color = colors.text, background = colors.escapeBackground)
+    val highlightStyle = SpanStyle(color = colors.text, fontWeight = FontWeight.SemiBold)
     val omittedText = if (value.omitted > 0) pluralStringResource(Res.plurals.untrusted_omitted, value.omitted, value.omitted) else null
-    val matchStyle = SpanStyle(background = colors.accent.copy(alpha = MATCH_ALPHA))
+    val matchStyle = SpanStyle(background = colors.matchTint)
     val rendered = remember(
         value, escapeStyle, omittedText, highlights, highlightStyle, highlight, matchStyle, softBreakAfter, breakAtSpacesOnly,
     ) {
@@ -150,7 +150,6 @@ fun UntrustedText(
     )
 }
 
-private const val MATCH_ALPHA = 0.32f
 
 internal fun render(
     value: UntrustedString,

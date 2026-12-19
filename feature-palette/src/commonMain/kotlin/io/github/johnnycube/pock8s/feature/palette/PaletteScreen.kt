@@ -26,11 +26,10 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -114,7 +113,9 @@ import io.github.johnnycube.pock8s.ui.access.CommandText
 import io.github.johnnycube.pock8s.ui.access.CopyCheckLabel
 import io.github.johnnycube.pock8s.ui.access.missingPermissionText
 import io.github.johnnycube.pock8s.ui.chips.IconAction
+import io.github.johnnycube.pock8s.ui.chips.RowAction
 import io.github.johnnycube.pock8s.ui.chips.TokenKey
+import io.github.johnnycube.pock8s.ui.chips.selectedRow
 import io.github.johnnycube.pock8s.ui.environment.EnvironmentSwatch
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
 import io.github.johnnycube.pock8s.ui.input.PrivateKeyboard
@@ -131,8 +132,6 @@ import io.github.johnnycube.pock8s.ui.theme.Dimensions
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
-
-private const val HIGHLIGHT_ALPHA = 0.14f
 
 /** The token of the all-namespaces row: the grammar's own word, not text to translate. */
 private const val ALL_NAMESPACES = "-A"
@@ -318,8 +317,8 @@ private fun PaletteRowItem(row: PaletteRow, highlighted: Boolean, onIntent: (Pal
             .fillMaxWidth()
             .heightIn(min = 52.dp)
             .testTag(PaletteTags.row(row))
-            // Enter runs this row: a tint of the accent, plus the selected state for screen readers.
-            .background(if (highlighted) colors.accent.copy(alpha = HIGHLIGHT_ALPHA) else Color.Transparent)
+            // Enter runs this row: a tint and a bar of the accent, plus the selected state for screen readers.
+            .selectedRow(highlighted)
             .semantics(mergeDescendants = true) {
                 selected = highlighted
                 if (complete != null) {
@@ -353,9 +352,10 @@ private fun PaletteRowItem(row: PaletteRow, highlighted: Boolean, onIntent: (Pal
                     val command = (row.preview as? Preview.Denied)?.missing?.kubectl()
                     when {
                         row.runnable -> PinToggle(row.input, row.pinned, onIntent)
-                        command != null -> TextButton(
+                        command != null -> RowAction(
                             onClick = { onCopy(command) },
                             modifier = Modifier.testTag(PaletteTags.COPY),
+                            onSelectedRow = highlighted,
                         ) { CopyCheckLabel(short = true) }
                         else -> NoAction()
                     }
@@ -429,7 +429,8 @@ private fun PaletteRowContent(row: PaletteRow, modifier: Modifier) {
                                 selectorProblemText(preview.problem),
                                 modifier = Modifier.testTag(PaletteTags.SELECTOR_PROBLEM).then(live),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.error,
+                                // Ink: red on the tint of the marked row is below 4.5:1. The sign before it says refused.
+                                color = Pock8sTheme.colors.text,
                                 maxLines = SELECTOR_PROBLEM_MAX_LINES,
                             )
                         }
@@ -452,7 +453,7 @@ private fun PaletteRowContent(row: PaletteRow, modifier: Modifier) {
                     color = if (row.restricted) colors.textMuted else Color.Unspecified,
                     highlights = row.match?.ranges.orEmpty(),
                 )
-                if (row.shortNames.isNotEmpty()) Text(row.shortNames.joinToString(" "), style = type.monoSmall, color = colors.accent)
+                if (row.shortNames.isNotEmpty()) Text(row.shortNames.joinToString(" "), style = type.monoSmall, color = colors.textMuted)
                 if (row.restricted) {
                     Text(
                         stringResource(Res.string.palette_restricted),
@@ -464,7 +465,7 @@ private fun PaletteRowContent(row: PaletteRow, modifier: Modifier) {
                 if (row.group.isNotEmpty()) UntrustedText(row.group, style = type.monoSmall, color = colors.textMuted)
             }
             is PaletteRow.Choice -> {
-                Icon(Pock8sIcons.Kind, contentDescription = null, tint = colors.accent, modifier = Modifier.size(20.dp))
+                Icon(Pock8sIcons.Kind, contentDescription = null, tint = colors.textMuted, modifier = Modifier.size(20.dp))
                 UntrustedText(row.qualifiedName, style = type.mono)
             }
             is PaletteRow.Namespace -> {
@@ -474,13 +475,13 @@ private fun PaletteRowContent(row: PaletteRow, modifier: Modifier) {
             }
             is PaletteRow.AllNamespaces -> {
                 Icon(Pock8sIcons.Namespace, contentDescription = null, tint = colors.textMuted, modifier = Modifier.size(20.dp))
-                Text(ALL_NAMESPACES, style = type.mono, color = colors.accent)
+                Text(ALL_NAMESPACES, style = type.mono)
                 val all = stringResource(Res.string.palette_all_namespaces)
                 Text(all, style = MaterialTheme.typography.bodyMedium, color = colors.textMuted)
                 if (row.current) CurrentTag()
             }
             is PaletteRow.NamespacePicker -> {
-                Icon(Pock8sIcons.ChevronRight, contentDescription = null, tint = colors.accent, modifier = Modifier.size(20.dp))
+                Icon(Pock8sIcons.ChevronRight, contentDescription = null, tint = colors.textMuted, modifier = Modifier.size(20.dp))
                 Text(stringResource(Res.string.palette_namespace_picker), style = MaterialTheme.typography.bodyMedium)
             }
             is PaletteRow.Cluster -> {
@@ -526,7 +527,7 @@ private fun PaletteRowContent(row: PaletteRow, modifier: Modifier) {
                 }
             }
             is PaletteRow.Pin -> {
-                Icon(Pock8sIcons.StarFilled, contentDescription = null, tint = colors.accent, modifier = Modifier.size(18.dp))
+                Icon(Pock8sIcons.StarFilled, contentDescription = null, tint = colors.text, modifier = Modifier.size(18.dp))
                 UntrustedText(row.input, style = type.mono)
             }
             is PaletteRow.Recent -> {
@@ -540,13 +541,13 @@ private fun PaletteRowContent(row: PaletteRow, modifier: Modifier) {
 /** The cluster code is the user's own, checked to `[A-Z0-9]{2,4}`, so it needs no untrusted rendering. */
 @Composable
 private fun highlighted(text: String, ranges: List<IntRange>): AnnotatedString {
-    val accent = Pock8sTheme.colors.accent
-    return remember(text, ranges, accent) {
+    val ink = Pock8sTheme.colors.text
+    return remember(text, ranges, ink) {
         buildAnnotatedString {
             append(text)
             ranges.forEach { range ->
                 val end = minOf(range.last + 1, text.length)
-                if (range.first < end) addStyle(SpanStyle(color = accent, fontWeight = FontWeight.SemiBold), range.first, end)
+                if (range.first < end) addStyle(SpanStyle(color = ink, fontWeight = FontWeight.SemiBold), range.first, end)
             }
         }
     }
@@ -563,7 +564,7 @@ private fun PinToggle(line: String, pinned: Boolean, onIntent: (PaletteIntent) -
         if (pinned) Pock8sIcons.StarFilled else Pock8sIcons.Star,
         stringResource(if (pinned) Res.string.palette_unpin else Res.string.palette_pin, line),
         onClick = { onIntent(PaletteIntent.Pin(line, !pinned)) },
-        tint = if (pinned) Pock8sTheme.colors.accent else Pock8sTheme.colors.textMuted,
+        tint = if (pinned) Pock8sTheme.colors.text else Pock8sTheme.colors.textMuted,
     )
 }
 
@@ -596,7 +597,7 @@ private fun CommandInput(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Text(":", style = Pock8sTheme.type.command, color = colors.accent)
+        Text(":", style = Pock8sTheme.type.command, color = colors.textMuted)
         Box(Modifier.weight(1f)) {
             if (text.isEmpty()) Text(hint, style = MaterialTheme.typography.bodyLarge, color = colors.textMuted)
             // Kinds, names and namespaces: technical text the keyboard is asked not to suggest from or learn (PrivateKeyboard).

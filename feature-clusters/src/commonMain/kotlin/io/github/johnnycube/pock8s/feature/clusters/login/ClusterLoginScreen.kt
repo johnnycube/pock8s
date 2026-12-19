@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -61,6 +60,7 @@ import io.github.johnnycube.pock8s.feature.clusters.resources.login_status_requi
 import io.github.johnnycube.pock8s.feature.clusters.resources.login_title
 import io.github.johnnycube.pock8s.feature.clusters.resources.login_waiting
 import io.github.johnnycube.pock8s.feature.clusters.resources.login_waiting_app_link
+import io.github.johnnycube.pock8s.ui.chips.TextAction
 import io.github.johnnycube.pock8s.ui.environment.EnvironmentTag
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
@@ -158,7 +158,7 @@ private fun Consent(identity: ClusterIdentity, busy: Boolean, onIntent: (Cluster
                 busy = busy,
                 modifier = Modifier.testTag(LoginTags.ALLOW),
             )
-            TextButton(
+            TextAction(
                 onClick = { onIntent(ClusterLoginIntent.DenyServer) },
                 modifier = Modifier.heightIn(min = Dimensions.MinTouchTarget).testTag(LoginTags.DENY),
             ) { Text(stringResource(Res.string.login_deny)) }

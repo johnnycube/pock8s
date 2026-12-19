@@ -18,7 +18,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,6 +41,7 @@ import io.github.johnnycube.pock8s.feature.settings.generated.licences_loading
 import io.github.johnnycube.pock8s.feature.settings.generated.licences_title
 import io.github.johnnycube.pock8s.feature.settings.generated.licences_unavailable
 import io.github.johnnycube.pock8s.feature.settings.generated.retry
+import io.github.johnnycube.pock8s.ui.chips.TextAction
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
 import io.github.johnnycube.pock8s.ui.theme.Dimensions
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
@@ -138,7 +138,7 @@ private fun EntryRow(entry: LicenceEntry, isSelected: Boolean, onIntent: (Licenc
 
 @Composable
 internal fun RetryButton(onClick: () -> Unit) {
-    TextButton(onClick = onClick, modifier = Modifier.heightIn(min = Dimensions.MinTouchTarget).testTag(LicencesTags.RETRY)) {
+    TextAction(onClick = onClick, modifier = Modifier.heightIn(min = Dimensions.MinTouchTarget).testTag(LicencesTags.RETRY)) {
         Text(stringResource(Res.string.retry))
     }
 }

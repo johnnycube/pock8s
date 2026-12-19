@@ -14,7 +14,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AssistChip
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.InputChipDefaults
@@ -22,7 +21,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,6 +50,8 @@ import io.github.johnnycube.pock8s.feature.resources.generated.filter_route_chip
 import io.github.johnnycube.pock8s.feature.resources.generated.filter_text_chip
 import io.github.johnnycube.pock8s.feature.resources.generated.filter_text_chip_inverse
 import io.github.johnnycube.pock8s.feature.resources.generated.filter_warnings
+import io.github.johnnycube.pock8s.ui.chips.TextAction
+import io.github.johnnycube.pock8s.ui.chips.ToggleChip
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
 import io.github.johnnycube.pock8s.ui.input.PrivateKeyboard
 import io.github.johnnycube.pock8s.ui.labels.selectorProblemText
@@ -67,8 +67,6 @@ internal const val LABEL_FILTER_CHIP_TAG = "list-label-filter"
 private const val LABEL_FLAG = "-l"
 private const val LABEL_MAX_LENGTH = 1024
 private const val PROBLEM_MAX_LINES = 4
-private const val CHIP_TINT = 0.14f
-
 /**
  * The filter field and the chip row under the header (spec, "Lists and drill-down": quick filter chips, then every
  * active filter as a removable chip). The drill's selector is a plain chip without remove: it is the route.
@@ -114,12 +112,12 @@ internal fun FilterBar(filter: FilterModel, onIntent: (ListIntent) -> Unit, modi
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            FilterChip(
+            ToggleChip(
                 selected = QuickFilter.FAILING in filter.quick,
                 onClick = { onIntent(ListIntent.ToggleQuickFilter(QuickFilter.FAILING)) },
                 label = { Text(stringResource(Res.string.filter_failing, filter.failing)) },
             )
-            FilterChip(
+            ToggleChip(
                 selected = QuickFilter.WARNINGS in filter.quick,
                 onClick = { onIntent(ListIntent.ToggleQuickFilter(QuickFilter.WARNINGS)) },
                 label = { Text(stringResource(Res.string.filter_warnings, filter.warnings)) },
@@ -135,7 +133,7 @@ internal fun FilterBar(filter: FilterModel, onIntent: (ListIntent) -> Unit, modi
                 RemovableChip(label) { onIntent(ListIntent.RemoveTextFilter) }
             }
             if (filter.active) {
-                TextButton(onClick = { onIntent(ListIntent.ClearFilters) }) { Text(stringResource(Res.string.filter_clear)) }
+                TextAction(onClick = { onIntent(ListIntent.ClearFilters) }) { Text(stringResource(Res.string.filter_clear)) }
             }
         }
     }
@@ -152,8 +150,8 @@ private fun LabelFilterChip(selector: LabelSelector, onRemove: () -> Unit) {
     Surface(
         onClick = onRemove,
         shape = RoundedCornerShape(8.dp),
-        border = BorderStroke(1.dp, colors.accent),
-        color = colors.accent.copy(alpha = CHIP_TINT),
+        border = BorderStroke(2.dp, colors.accent),
+        color = colors.selectedChip,
         contentColor = colors.text,
         modifier = Modifier
             .padding(top = 4.dp)
@@ -171,7 +169,7 @@ private fun LabelFilterChip(selector: LabelSelector, onRemove: () -> Unit) {
             // The flag stays on the selector's first line when it wraps; the remove icon stays in the middle.
             verticalAlignment = Alignment.Top,
         ) {
-            Text(LABEL_FLAG, style = Pock8sTheme.type.mono, color = colors.accent)
+            Text(LABEL_FLAG, style = Pock8sTheme.type.mono)
             UntrustedText(
                 selector.text,
                 modifier = Modifier.weight(1f, fill = false),
@@ -202,6 +200,12 @@ private fun RemovableChip(label: String, onRemove: () -> Unit) {
         onClick = onRemove,
         label = { UntrustedText(label) },
         trailingIcon = { Icon(Pock8sIcons.Close, contentDescription = null, modifier = Modifier.size(InputChipDefaults.IconSize)) },
+        border = InputChipDefaults.inputChipBorder(
+            enabled = true,
+            selected = true,
+            selectedBorderColor = Pock8sTheme.colors.accent,
+            selectedBorderWidth = 2.dp,
+        ),
         modifier = Modifier.semantics { contentDescription = description },
     )
 }

@@ -111,7 +111,8 @@ internal fun TwoLineRow(row: RowModel, drills: Boolean, selected: Boolean, callb
                 UntrustedText(
                     row.reason ?: statusWord(row.health),
                     style = MaterialTheme.typography.bodySmall,
-                    color = Pock8sTheme.colors.status(row.health),
+                    // On the tint of the selected row a status colour falls under 4.5:1; the glyph beside it keeps the colour.
+                    color = if (selected) Pock8sTheme.colors.text else Pock8sTheme.colors.status(row.health),
                 )
                 if (row.secondary.isNotEmpty()) {
                     UntrustedText(
@@ -188,7 +189,7 @@ private fun RowScope.HeaderCell(
             .padding(horizontal = 6.dp),
         contentAlignment = if (numeric) Alignment.CenterEnd else Alignment.CenterStart,
     ) {
-        val color = if (active) Pock8sTheme.colors.accent else Pock8sTheme.colors.textMuted
+        val color = if (active) Pock8sTheme.colors.text else Pock8sTheme.colors.textMuted
         Row(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(2.dp, if (numeric) Alignment.End else Alignment.Start),

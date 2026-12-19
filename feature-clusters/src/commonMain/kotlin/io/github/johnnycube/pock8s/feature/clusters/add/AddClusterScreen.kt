@@ -213,7 +213,7 @@ private fun SourceCard(source: Source, enabled: Boolean, modifier: Modifier, onC
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
     ) {
         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            Icon(source.icon, contentDescription = null, tint = colors.accent, modifier = Modifier.size(24.dp))
+            Icon(source.icon, contentDescription = null, tint = colors.textMuted, modifier = Modifier.size(24.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(stringResource(source.title), style = MaterialTheme.typography.titleMedium)
                 Text(stringResource(source.body), style = MaterialTheme.typography.bodySmall, color = colors.textMuted)

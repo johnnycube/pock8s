@@ -206,7 +206,7 @@ private fun KeyFace(
         Modifier
             .defaultMinSize(minWidth = 40.dp, minHeight = 44.dp)
             .clip(shape)
-            .border(1.dp, if (highlighted) colors.accent else colors.line, shape)
+            .border(1.dp, if (highlighted) colors.accent else colors.outline, shape)
             .then(modifier)
             .semantics {
                 contentDescription = name

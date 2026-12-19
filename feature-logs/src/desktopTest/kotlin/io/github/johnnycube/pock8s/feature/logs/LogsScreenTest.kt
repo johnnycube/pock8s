@@ -1,9 +1,11 @@
 package io.github.johnnycube.pock8s.feature.logs
 
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -11,6 +13,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -23,6 +26,9 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.width
 import io.github.johnnycube.pock8s.domain.model.LogLine
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.ui.activity.ACTIVITY_BAR_TAG
@@ -78,6 +84,34 @@ class LogsScreenTest {
             setContent { Themed(compactLight) { LogsScreen(LogsFixtures.waiting(), onIntent = {}) } }
             onNodeWithTag(ACTIVITY_BAR_TAG).assertDoesNotExist()
             onNodeWithText("Waiting for the container to start").assertIsDisplayed()
+        }
+    }
+
+    /**
+     * A source that reconnects says so in a word on its chip, and the log below does not move for it: the chip gets
+     * wider, never higher, also at twice the font size. A screen reader hears the word once, as the chip's state.
+     */
+    @Test
+    fun aReconnectingSourceSaysSoWithoutMovingTheLog() = listOf(1f, 2f).forEach { fontScale ->
+        uiTest(compactLight) {
+            var state by mutableStateOf(LogsFixtures.lines())
+            setContent {
+                val density = LocalDensity.current
+                CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale)) {
+                    Themed(compactLight) { LogsScreen(state, onIntent = {}) }
+                }
+            }
+            val chip = sourceTag(LogsFixtures.a)
+            val before = onNodeWithTag(chip).getUnclippedBoundsInRoot()
+            state = LogsFixtures.reconnecting()
+            waitForIdle()
+            val after = onNodeWithTag(chip).getUnclippedBoundsInRoot()
+            onNodeWithTag(chip)
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Reconnecting"))
+                .assert(hasText("Reconnecting", substring = true).not())
+            assertEquals(before.top, after.top, "top at $fontScale")
+            assertEquals(before.bottom, after.bottom, "bottom at $fontScale")
+            assertTrue(after.width > before.width + 40.dp, "room for the word at $fontScale: $before, $after")
         }
     }
 

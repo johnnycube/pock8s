@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -58,6 +57,7 @@ import io.github.johnnycube.pock8s.feature.detail.yaml.MaskedTokens
 import io.github.johnnycube.pock8s.feature.detail.yaml.YamlHighlighter
 import io.github.johnnycube.pock8s.feature.detail.yaml.render
 import io.github.johnnycube.pock8s.feature.detail.yaml.tokenStyles
+import io.github.johnnycube.pock8s.ui.chips.ToggleChip
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
@@ -112,18 +112,18 @@ internal fun ownersText(owners: List<FieldOwner>): String? = owners.takeIf { it.
 @Composable
 internal fun DiffViewChooser(view: DiffView, wide: Boolean, onChoose: (DiffView) -> Unit) {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        FilterChip(
+        ToggleChip(
             view == DiffView.LIST,
             onClick = { onChoose(DiffView.LIST) },
             label = { Text(stringResource(Res.string.edit_view_list)) },
         )
-        FilterChip(
+        ToggleChip(
             view == DiffView.UNIFIED || (view == DiffView.SIDE_BY_SIDE && !wide),
             onClick = { onChoose(DiffView.UNIFIED) },
             label = { Text(stringResource(Res.string.edit_view_unified)) },
         )
         if (wide) {
-            FilterChip(
+            ToggleChip(
                 view == DiffView.SIDE_BY_SIDE,
                 onClick = { onChoose(DiffView.SIDE_BY_SIDE) },
                 label = { Text(stringResource(Res.string.edit_view_side)) },
@@ -181,8 +181,8 @@ internal fun BeforeAfter(before: String, after: String) {
 private fun rememberDiffLine(text: String): AnnotatedString {
     val styles = tokenStyles()
     val colors = Pock8sTheme.colors
-    val escape = Pock8sTheme.type.monoSmall.toSpanStyle().copy(color = colors.textMuted, background = colors.escapeBackground)
-    val maskedStyle = SpanStyle(color = colors.textMuted, background = colors.escapeBackground, fontStyle = FontStyle.Italic)
+    val escape = Pock8sTheme.type.monoSmall.toSpanStyle().copy(color = colors.text, background = colors.escapeBackground)
+    val maskedStyle = SpanStyle(color = colors.text, background = colors.escapeBackground, fontStyle = FontStyle.Italic)
     val parsed = remember(text) { MaskedLabel.parse(text) }
     val masked = when {
         parsed == null -> null
@@ -308,8 +308,8 @@ private fun Gutter(number: Int?, digits: Int) {
 private fun signOf(line: DiffLine): Pair<String, Color> {
     val colors = Pock8sTheme.colors
     return when (line) {
-        is DiffLine.Removed -> "-" to colors.status(HealthState.FAILED).copy(alpha = TINT)
-        is DiffLine.Added -> "+" to colors.status(HealthState.HEALTHY).copy(alpha = TINT)
+        is DiffLine.Removed -> "-" to colors.lineTint(HealthState.FAILED)
+        is DiffLine.Added -> "+" to colors.lineTint(HealthState.HEALTHY)
         else -> " " to Color.Transparent
     }
 }
@@ -332,5 +332,3 @@ private fun textOf(line: DiffLine): String = when (line) {
     is DiffLine.Added -> line.text
     is DiffLine.Skipped -> ""
 }
-
-private const val TINT = 0.16f

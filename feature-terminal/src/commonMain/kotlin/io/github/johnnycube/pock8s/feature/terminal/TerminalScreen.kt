@@ -21,7 +21,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -85,6 +84,7 @@ import io.github.johnnycube.pock8s.feature.terminal.generated.state_failed
 import io.github.johnnycube.pock8s.feature.terminal.generated.state_needs_window
 import io.github.johnnycube.pock8s.feature.terminal.generated.state_planning
 import io.github.johnnycube.pock8s.feature.terminal.generated.state_running
+import io.github.johnnycube.pock8s.ui.chips.TextAction
 import io.github.johnnycube.pock8s.ui.environment.EnvironmentSwatch
 import io.github.johnnycube.pock8s.ui.failure.failureText
 import io.github.johnnycube.pock8s.ui.guard.ReadOnlyNotice
@@ -149,7 +149,7 @@ fun TerminalScreen(
         Box(Modifier.weight(1f).fillMaxWidth()) {
             TerminalSurface(frame, state.fontSize, onIntent, Modifier.fillMaxSize(), acceptsInput = running)
             if (frame.scrolledBack > 0) {
-                TextButton(
+                TextAction(
                     onClick = { onIntent(TerminalIntent.ScrollToBottom) },
                     modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp).testTag(BOTTOM_TAG),
                 ) { Text(stringResource(Res.string.jump_to_bottom)) }
@@ -221,7 +221,7 @@ private fun ActionsMenu(
     var open by remember { mutableStateOf(false) }
     val description = stringResource(Res.string.actions_description)
     Box {
-        TextButton(
+        TextAction(
             onClick = { open = true },
             modifier = Modifier.testTag(ACTIONS_TAG).semantics { contentDescription = description },
         ) {
@@ -311,7 +311,7 @@ private fun Overlay(state: TerminalScreenState, onIntent: (TerminalIntent) -> Un
                     horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    TextButton(onClick = { onIntent(TerminalIntent.Leave) }) { Text(stringResource(Res.string.leave)) }
+                    TextAction(onClick = { onIntent(TerminalIntent.Leave) }) { Text(stringResource(Res.string.leave)) }
                     Button(onClick = { onIntent(TerminalIntent.Reconnect) }, modifier = Modifier.testTag(RECONNECT_TAG)) {
                         Text(stringResource(Res.string.reconnect))
                     }
@@ -349,7 +349,7 @@ private fun Overlay(state: TerminalScreenState, onIntent: (TerminalIntent) -> Un
                     horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    TextButton(onClick = { onIntent(TerminalIntent.CancelPaste) }) { Text(stringResource(Res.string.paste_cancel)) }
+                    TextAction(onClick = { onIntent(TerminalIntent.CancelPaste) }) { Text(stringResource(Res.string.paste_cancel)) }
                     OutlinedButton(onClick = { onIntent(TerminalIntent.SendPaste) }, modifier = Modifier.testTag(PASTE_SEND_TAG)) {
                         Text(stringResource(Res.string.paste_send))
                     }
@@ -363,7 +363,7 @@ private fun Overlay(state: TerminalScreenState, onIntent: (TerminalIntent) -> Un
                     Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
                     style = MaterialTheme.typography.bodyMedium,
                 )
-                TextButton(onClick = { onIntent(TerminalIntent.DismissClipboardNotice) }) { Text(stringResource(Res.string.dismiss)) }
+                TextAction(onClick = { onIntent(TerminalIntent.DismissClipboardNotice) }) { Text(stringResource(Res.string.dismiss)) }
             }
         }
     }

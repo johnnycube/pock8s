@@ -50,7 +50,7 @@ class SettingsScreenTest {
 
     private val themeSpoken = mapOf(
         ThemeChoice.SYSTEM to ("System" to "Dark or light, as Android is set"),
-        ThemeChoice.DARK to ("Dark" to "Slate grey background"),
+        ThemeChoice.DARK to ("Dark" to "Dark grey background"),
         ThemeChoice.LIGHT to ("Light" to "Light background, for daylight"),
         ThemeChoice.TRUE_BLACK to ("True black" to "Black background, for OLED screens"),
     )

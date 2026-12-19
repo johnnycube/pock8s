@@ -121,7 +121,7 @@ fun LockScreen(
         ) {
             Surface(shape = CircleShape, color = colors.raised, border = BorderStroke(1.dp, colors.line), modifier = Modifier.size(64.dp)) {
                 Box(contentAlignment = Alignment.Center) {
-                    Icon(Pock8sIcons.Lock, contentDescription = null, tint = colors.accent, modifier = Modifier.size(30.dp))
+                    Icon(Pock8sIcons.Lock, contentDescription = null, tint = colors.text, modifier = Modifier.size(30.dp))
                 }
             }
             Text(

@@ -24,7 +24,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
@@ -45,6 +44,7 @@ import io.github.johnnycube.pock8s.domain.guard.Friction
 import io.github.johnnycube.pock8s.domain.guard.Propagation
 import io.github.johnnycube.pock8s.domain.usecase.write.ActionFacts
 import io.github.johnnycube.pock8s.domain.usecase.write.PrepareAction
+import io.github.johnnycube.pock8s.ui.chips.TextAction
 import io.github.johnnycube.pock8s.ui.failure.failureText
 import io.github.johnnycube.pock8s.ui.failure.saysNothingChanged
 import io.github.johnnycube.pock8s.ui.guard.DelayedWriteSnackbar
@@ -378,7 +378,7 @@ private fun InputFrame(step: ActionStep, onEvent: (ActionEvent) -> Unit, nextEna
         UntrustedText(step.ref.label, style = Pock8sTheme.type.mono, maxLength = 253, maxLines = 3)
         content()
         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
-            TextButton(onClick = { onEvent(ActionEvent.Cancel) }) { Text(stringResource(Res.string.guard_cancel)) }
+            TextAction(onClick = { onEvent(ActionEvent.Cancel) }) { Text(stringResource(Res.string.guard_cancel)) }
             Button(onClick = { onEvent(ActionEvent.Next) }, enabled = nextEnabled) { Text(stringResource(Res.string.std_next)) }
         }
     }
@@ -482,7 +482,7 @@ private fun MessageSnackbar(message: String, onDismiss: () -> Unit, modifier: Mo
                 WholeUntrustedText(message, style = MaterialTheme.typography.bodyMedium)
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = onDismiss) { Text(stringResource(Res.string.std_dismiss)) }
+                TextAction(onClick = onDismiss) { Text(stringResource(Res.string.std_dismiss)) }
             }
         }
     }

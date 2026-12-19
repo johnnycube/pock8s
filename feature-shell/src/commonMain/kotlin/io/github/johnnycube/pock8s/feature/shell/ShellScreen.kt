@@ -19,7 +19,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -56,6 +55,7 @@ import io.github.johnnycube.pock8s.feature.shell.resources.shell_notice_write_wi
 import io.github.johnnycube.pock8s.navigation.Route
 import io.github.johnnycube.pock8s.ui.activity.LocalPaneHandoff
 import io.github.johnnycube.pock8s.ui.activity.PaneHandoff
+import io.github.johnnycube.pock8s.ui.chips.TextAction
 import io.github.johnnycube.pock8s.ui.context.ClusterBadge
 import io.github.johnnycube.pock8s.ui.context.ContextBarActions
 import io.github.johnnycube.pock8s.ui.context.ContextBreadcrumb
@@ -223,7 +223,7 @@ private fun NoticeBar(notice: ShellNotice?, onIntent: (ShellIntent) -> Unit) {
     Surface(color = Pock8sTheme.colors.raised, modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }) {
         Row(Modifier.padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(text), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f).padding(vertical = 8.dp))
-            TextButton(onClick = { onIntent(ShellIntent.DismissNotice) }, modifier = Modifier.heightIn(min = 48.dp)) {
+            TextAction(onClick = { onIntent(ShellIntent.DismissNotice) }, modifier = Modifier.heightIn(min = 48.dp)) {
                 Text(stringResource(Res.string.shell_dismiss))
             }
         }
@@ -256,7 +256,7 @@ private fun OpenedByRequestBar(cluster: ClusterBadge?, onIntent: (ShellIntent) -
                     )
                 }
             }
-            TextButton(onClick = { onIntent(ShellIntent.DismissNotice) }, modifier = Modifier.heightIn(min = 48.dp)) {
+            TextAction(onClick = { onIntent(ShellIntent.DismissNotice) }, modifier = Modifier.heightIn(min = 48.dp)) {
                 Text(stringResource(Res.string.shell_dismiss))
             }
         }

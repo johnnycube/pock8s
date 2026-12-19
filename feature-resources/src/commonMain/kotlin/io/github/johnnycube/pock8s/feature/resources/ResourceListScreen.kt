@@ -24,7 +24,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -82,6 +81,7 @@ import io.github.johnnycube.pock8s.ui.activity.SkeletonLine
 import io.github.johnnycube.pock8s.ui.activity.rememberActivityShown
 import io.github.johnnycube.pock8s.ui.activity.rememberRetryHold
 import io.github.johnnycube.pock8s.ui.chips.IconAction
+import io.github.johnnycube.pock8s.ui.chips.TextAction
 import io.github.johnnycube.pock8s.ui.clipboard.rememberCopyText
 import io.github.johnnycube.pock8s.ui.empty.EmptyPane
 import io.github.johnnycube.pock8s.ui.failure.FailureAction
@@ -172,7 +172,7 @@ fun ResourceListScreen(
                 previous = previous,
             )
             if (paneAvailable) {
-                VerticalDivider()
+                VerticalDivider(color = Pock8sTheme.colors.line)
                 Box(Modifier.weight(1f).fillMaxSize().testTag(DETAIL_PANE_TAG)) {
                     if (selection != null) {
                         detailPane(selection) { onSelect(null) }
@@ -229,7 +229,7 @@ private fun ListPane(
         // The skeleton or the stale rows carry the description for screen readers, so the bar does not repeat it.
         val describedBelow = syncingEmpty && held == null && (stale != null || shown)
         ActivityBar(activity != null, if (describedBelow) null else description, shown = shown)
-        HorizontalDivider()
+        HorizontalDivider(color = Pock8sTheme.colors.line)
         val scope = scopeLabel(state.scope)
         // One branch for a failure and for the same failure while its Retry runs, so the button stays in place and keeps
         // its focus when the retry starts.
@@ -348,7 +348,7 @@ private fun SortMenu(state: ResourceListState, onIntent: (ListIntent) -> Unit) {
     var open by remember { mutableStateOf(false) }
     val keys = BuiltInSortKeys + state.columns.filter { it.priority == 0 }.map(::sortKeyOf).filter { it !in BuiltInSortKeys }
     Box {
-        TextButton(onClick = { open = true }) {
+        TextAction(onClick = { open = true }) {
             Text(stringResource(Res.string.sort_label, sortName(state.sort.key)))
             SortDirectionIcon(
                 state.sort.descending,
@@ -394,7 +394,7 @@ internal fun Rows(
     Column(Modifier.fillMaxSize()) {
         if (presentation is Presentation.Table) {
             TableHeader(state.columns, visible, state.sort, state.drills, onSort = { onIntent(ListIntent.SortBy(it)) })
-            HorizontalDivider()
+            HorizontalDivider(color = Pock8sTheme.colors.line)
         }
         LazyColumn(
             state = listState,
@@ -433,7 +433,7 @@ internal fun Rows(
                             style = MaterialTheme.typography.bodyMedium,
                             color = Pock8sTheme.colors.textMuted,
                         )
-                        TextButton(onClick = { onIntent(ListIntent.ClearFilters) }) { Text(stringResource(Res.string.filter_clear)) }
+                        TextAction(onClick = { onIntent(ListIntent.ClearFilters) }) { Text(stringResource(Res.string.filter_clear)) }
                     }
                 }
             }
@@ -528,8 +528,8 @@ private fun MessageBar(message: ListMessage, onIntent: (ListIntent) -> Unit, mod
                 )
                 ListMessage.NameCopied -> Text(stringResource(Res.string.name_copied), Modifier.weight(1f).padding(vertical = 12.dp))
             }
-            TextButton(onClick = { onIntent(ListIntent.DismissMessage) }) {
-                Text(stringResource(Res.string.dismiss), color = Pock8sTheme.colors.accent)
+            TextAction(onClick = { onIntent(ListIntent.DismissMessage) }) {
+                Text(stringResource(Res.string.dismiss))
             }
         }
     }

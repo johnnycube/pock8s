@@ -82,7 +82,9 @@ class PaletteScreenshotTest {
     ): PaletteState {
         // What `CheckPaletteVerb` and `ObserveKinds` make of the role's rules review in the namespace in view.
         val denied = if (role != null && selection != null && line == "logs") {
-            (role.rules.check(ActionPermissions.LOGS, "shop") as? AccessAnswer.Denied)?.let { mapOf(PaletteVerb.LOGS to it.missing) }
+            (role.rules.check(ActionPermissions.LOGS, "shop") as? AccessAnswer.Denied)
+                // The permission cache fills in whom it was denied to; with that the row offers Copy check.
+                ?.let { mapOf(PaletteVerb.LOGS to it.missing.copy(subject = role.subject)) }
         } else {
             null
         }

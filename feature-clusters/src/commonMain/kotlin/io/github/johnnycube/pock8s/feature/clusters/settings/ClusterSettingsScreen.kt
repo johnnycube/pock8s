@@ -14,7 +14,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -76,6 +75,7 @@ import io.github.johnnycube.pock8s.feature.clusters.resources.settings_server
 import io.github.johnnycube.pock8s.feature.clusters.resources.settings_server_name
 import io.github.johnnycube.pock8s.feature.clusters.resources.settings_tls
 import io.github.johnnycube.pock8s.feature.clusters.resources.settings_title
+import io.github.johnnycube.pock8s.ui.chips.TextAction
 import io.github.johnnycube.pock8s.ui.environment.EnvironmentTag
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
@@ -281,7 +281,7 @@ private fun RemoveConfirmation(cluster: ClusterSummary, busy: Boolean, onIntent:
             }
             Text(stringResource(Res.string.settings_remove_body), style = MaterialTheme.typography.bodyMedium)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
-                TextButton(
+                TextAction(
                     onClick = { onIntent(ClusterSettingsIntent.CancelRemove) },
                     modifier = Modifier.heightIn(min = Dimensions.MinTouchTarget).testTag(SettingsTags.KEEP),
                 ) { Text(stringResource(Res.string.settings_remove_keep)) }

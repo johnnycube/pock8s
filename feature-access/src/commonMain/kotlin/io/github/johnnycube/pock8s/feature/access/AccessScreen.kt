@@ -126,7 +126,7 @@ fun AccessScreen(
         // On the header's hairline, taking no height. Placeholders or dimmed rules below carry the description instead.
         val describedBelow = loading && held == null && shown
         ActivityBar(loading, if (describedBelow) null else description, shown = shown)
-        HorizontalDivider()
+        HorizontalDivider(color = Pock8sTheme.colors.line)
         // One branch with or without a retry running, so Retry keeps its place and its focus.
         val failure = held?.failure ?: (state.phase as? AccessPhase.Failed)?.failure?.takeIf { state.content == AccessContent.Failed }
         when {
@@ -202,7 +202,7 @@ private fun Rules(state: AccessScreenState, listState: LazyListState, table: Boo
         itemsIndexed(state.rows, key = { index, _ -> index }, contentType = { _, _ -> "rule" }) { index, row ->
             val modifier = Modifier.fillMaxWidth().testTag(accessRowTag(index)).semantics(mergeDescendants = true) {}
             if (table) TableRow(row, modifier, horizontal) else TwoLineRow(row, modifier, horizontal)
-            HorizontalDivider(Modifier.padding(start = horizontal))
+            HorizontalDivider(Modifier.padding(start = horizontal), color = Pock8sTheme.colors.line)
         }
         item(key = "rest", contentType = "rest") { Rest(state, horizontal) }
     }
@@ -242,7 +242,7 @@ private fun Identity(state: AccessScreenState, horizontal: Dp) {
             }
         }
     }
-    HorizontalDivider()
+    HorizontalDivider(color = Pock8sTheme.colors.line)
 }
 
 /** Spec, "RBAC-aware UI": an incomplete rules review shows as unknown, never as a shorter list that looks complete. */
@@ -262,7 +262,7 @@ private fun Incomplete(reason: String?, horizontal: Dp) {
             }
         }
     }
-    HorizontalDivider()
+    HorizontalDivider(color = Pock8sTheme.colors.line)
 }
 
 /** What the list says about everything it does not name. */
@@ -364,7 +364,7 @@ internal fun TableHeader(horizontal: Dp) {
                 Text(stringResource(Res.string.column_names), Modifier.weight(NAME_WEIGHT), style = style, color = color)
                 Text(stringResource(Res.string.column_verbs), Modifier.weight(VERB_WEIGHT), style = style, color = color)
             }
-            HorizontalDivider()
+            HorizontalDivider(color = Pock8sTheme.colors.line)
         }
     }
 }

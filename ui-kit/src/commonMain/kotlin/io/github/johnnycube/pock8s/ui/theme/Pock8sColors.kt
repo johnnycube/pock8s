@@ -13,9 +13,12 @@ import io.github.johnnycube.pock8s.domain.status.HealthState
 enum class ThemeVariant { DARK, TRUE_BLACK, LIGHT }
 
 /**
- * Every colour the app uses, by meaning. Chrome is a quiet blue-grey slate; colour is reserved for what it means:
- * status, environment and focus. The accent is violet on purpose, because green, blue, amber, red and grey are all
- * taken by the six health states, and an accent that looks like a status would lie.
+ * Every colour the app uses, by meaning. Chrome is grey without a tint; colour is reserved for what it means: status,
+ * environment, and the [accent], Kubernetes blue, the app's one hue of its own. That blue is close to the blue of
+ * "in progress", so it is used sparingly and always with a shape: a filled button, the bar of a selected row, the edge
+ * of a selected chip, the focus, the cursor, selected text, progress and the marks of an edit. Headings, links, field
+ * names and plain icons are ink. A text action is ink and underlined (`TextAction`), an action in a row has an edge
+ * (`RowAction`).
  */
 @Immutable
 class Pock8sColors(
@@ -26,26 +29,63 @@ class Pock8sColors(
     val surface: Color,
     /** Dock, rail, breadcrumb, sheets: the chrome that floats above content. */
     val raised: Color,
-    /** Hairlines between rows and around chips. */
+    /** Hairlines between rows and around cards. Decoration: never the only edge of a control. */
     val line: Color,
+    /**
+     * The edge of a control: chips, fields, outlined buttons. At least 3:1 on canvas, surface and raised, but not on
+     * [selected]: a control on a selected row has the [accent] as its edge.
+     */
+    val outline: Color,
     val text: Color,
     val textMuted: Color,
-    /** Focus, the command button, the selected row. Never a status. */
+    /** Filled buttons, the selected and the switched-on mark, focus, cursor, progress. Never a status, a link or a heading. */
     val accent: Color,
     val onAccent: Color,
-    /** Tint under escaped characters of untrusted text, so an escape never passes for the real text. */
+    /** Tint of a selected row or tile. A status glyph keeps 3:1 on it and text 4.5:1; a status word on it is ink. */
+    val selected: Color,
+    /** Tint of a selected chip, a step stronger than [selected] because a chip is small. Only [text] is written on it. */
+    val selectedChip: Color,
+    /** Label on a button filled with the failed colour. */
+    val onFailed: Color,
+    /** Tint of ink under escaped characters of untrusted text, so an escape never passes for the real text. */
     val escapeBackground: Color,
     val scrim: Color,
     private val status: Map<HealthState, Color>,
     private val environments: Map<Environment, Color>,
+    private val sources: List<Color>,
 ) {
     /** Glyph colour of a health state. The glyph shape and the word carry the meaning; colour only speeds it up. */
     fun status(state: HealthState): Color = status.getValue(state)
+
+    /**
+     * Tint behind a whole line of YAML or of a diff: an error or a removed line, a warning, an added line. Ink and muted
+     * ink keep 4.5:1 on it over canvas and surface; a status colour does not, so none is written on it.
+     */
+    fun lineTint(state: HealthState): Color = status(state).copy(alpha = LINE_TINT)
+
+    /** Tint under what a filter matched in a line of text. [text] is written on it. */
+    val matchTint: Color get() = accent.copy(alpha = MATCH_TINT)
+
+    /** The same tint for a line that an edit changed. */
+    val editedLineTint: Color get() = accent.copy(alpha = LINE_TINT)
+
+    /**
+     * Mark of a log source, by order of appearance. It names a source, never a state, so the hues keep away from the
+     * status colours where they can. Only a mark of 3:1: the source's tag beside it is ink.
+     */
+    fun source(index: Int): Color = sources[index.mod(sources.size)]
+
+    /** Tint under the tag of a source. [text] is written on it. */
+    fun sourceTint(index: Int): Color = source(index).copy(alpha = SOURCE_TINT)
 
     /** Colour of an environment. Always shown with its pattern and name (see `EnvironmentBand`), never alone. */
     fun environment(environment: Environment): Color = environments.getValue(environment)
 
     companion object {
+        private const val LINE_TINT = 0.16f
+        private const val MATCH_TINT = 0.32f
+        private const val SOURCE_TINT = 0.18f
+
         fun of(variant: ThemeVariant): Pock8sColors = when (variant) {
             ThemeVariant.DARK -> Dark
             ThemeVariant.TRUE_BLACK -> TrueBlack
@@ -68,54 +108,79 @@ class Pock8sColors(
             Environment.LAB to Color(0xFFC8B88A),
         )
 
-        val Dark: Pock8sColors = Pock8sColors(
-            isDark = true,
-            canvas = Color(0xFF151B20),
-            surface = Color(0xFF1A2228),
-            raised = Color(0xFF212B33),
-            line = Color(0xFF34414B),
-            text = Color(0xFFE4EAEE),
-            textMuted = Color(0xFF97A5AF),
-            accent = Color(0xFFB9A4FF),
-            onAccent = Color(0xFF1D1440),
-            escapeBackground = Color(0x33B9A4FF),
-            scrim = Color(0x99070A0C),
-            status = darkStatus,
-            environments = darkEnvironments,
+        private val darkSources = listOf(
+            Color(0xFF7FD4E8),
+            Color(0xFFE89AD8),
+            Color(0xFFA4AEFF),
+            Color(0xFFE3C17F),
+            Color(0xFF8EDDC0),
+            Color(0xFFF0A585),
+            Color(0xFFC3DC7F),
+            Color(0xFFD2B3F2),
         )
 
-        /** Same hues as [Dark] on pure black, for OLED panels. Raised chrome keeps a faint lift so edges stay visible. */
+        val Dark: Pock8sColors = Pock8sColors(
+            isDark = true,
+            canvas = Color(0xFF191919),
+            surface = Color(0xFF202020),
+            raised = Color(0xFF292929),
+            line = Color(0xFF3D3D3D),
+            outline = Color(0xFF7A7A7A),
+            text = Color(0xFFEAEAEA),
+            textMuted = Color(0xFFA6A6A6),
+            accent = Color(0xFF8FA8FF),
+            onAccent = Color(0xFF0B1A4A),
+            selected = Color(0x248FA8FF),
+            selectedChip = Color(0x3D8FA8FF),
+            onFailed = Color(0xFF191919),
+            escapeBackground = Color(0x33EAEAEA),
+            scrim = Color(0x99080808),
+            status = darkStatus,
+            environments = darkEnvironments,
+            sources = darkSources,
+        )
+
+        /** Same colours as [Dark] on pure black, for OLED panels. Raised chrome keeps a faint lift so edges stay visible. */
         val TrueBlack: Pock8sColors = Pock8sColors(
             isDark = true,
             canvas = Color(0xFF000000),
             surface = Color(0xFF000000),
-            raised = Color(0xFF0F1316),
-            line = Color(0xFF29323A),
-            text = Color(0xFFE4EAEE),
-            textMuted = Color(0xFF97A5AF),
-            accent = Color(0xFFB9A4FF),
-            onAccent = Color(0xFF1D1440),
-            escapeBackground = Color(0x40B9A4FF),
+            raised = Color(0xFF121212),
+            line = Color(0xFF303030),
+            outline = Color(0xFF7A7A7A),
+            text = Color(0xFFEAEAEA),
+            textMuted = Color(0xFFA6A6A6),
+            accent = Color(0xFF8FA8FF),
+            onAccent = Color(0xFF0B1A4A),
+            selected = Color(0x248FA8FF),
+            selectedChip = Color(0x3D8FA8FF),
+            onFailed = Color(0xFF191919),
+            escapeBackground = Color(0x40EAEAEA),
             scrim = Color(0xB3000000),
             status = darkStatus,
             environments = darkEnvironments,
+            sources = darkSources,
         )
 
-        /** Cool paper, not cream. Status and environment hues are darkened to keep 4.5:1 against white. */
+        /** A grey page, a step off white. Status hues are darkened to keep 4.5:1 against white and against the canvas. */
         val Light: Pock8sColors = Pock8sColors(
             isDark = false,
-            canvas = Color(0xFFEDF1F3),
+            canvas = Color(0xFFF2F2F2),
             surface = Color(0xFFFFFFFF),
-            raised = Color(0xFFF7F9FA),
-            line = Color(0xFFC9D3D9),
-            text = Color(0xFF172027),
-            textMuted = Color(0xFF52606A),
-            accent = Color(0xFF5B3FD0),
+            raised = Color(0xFFFAFAFA),
+            line = Color(0xFFD4D4D4),
+            outline = Color(0xFF878787),
+            text = Color(0xFF1B1B1B),
+            textMuted = Color(0xFF5C5C5C),
+            accent = Color(0xFF2B55CC),
             onAccent = Color(0xFFFFFFFF),
-            escapeBackground = Color(0x265B3FD0),
-            scrim = Color(0x66172027),
+            selected = Color(0x172B55CC),
+            selectedChip = Color(0x2B2B55CC),
+            onFailed = Color(0xFFFFFFFF),
+            escapeBackground = Color(0x261B1B1B),
+            scrim = Color(0x661B1B1B),
             status = mapOf(
-                HealthState.HEALTHY to Color(0xFF1B7F50),
+                HealthState.HEALTHY to Color(0xFF157B4D),
                 HealthState.PROGRESSING to Color(0xFF2264B0),
                 HealthState.WARNING to Color(0xFF8F5F00),
                 HealthState.FAILED to Color(0xFFC0332A),
@@ -127,6 +192,16 @@ class Pock8sColors(
                 Environment.STAGING to Color(0xFFB4560C),
                 Environment.DEVELOPMENT to Color(0xFF0D7D72),
                 Environment.LAB to Color(0xFF7D6B3E),
+            ),
+            sources = listOf(
+                Color(0xFF006E86),
+                Color(0xFFA2307C),
+                Color(0xFF3D4DBA),
+                Color(0xFF765700),
+                Color(0xFF1C7458),
+                Color(0xFFAA471C),
+                Color(0xFF4B6900),
+                Color(0xFF7540AA),
             ),
         )
     }

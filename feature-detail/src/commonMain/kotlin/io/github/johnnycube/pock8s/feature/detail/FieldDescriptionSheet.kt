@@ -40,6 +40,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.johnnycube.pock8s.domain.model.FieldDescription
@@ -249,9 +250,14 @@ private fun Step(label: String, action: String, name: String, modifier: Modifier
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(Pock8sIcons.ChevronUp, contentDescription = null, tint = Pock8sTheme.colors.accent, modifier = Modifier.size(18.dp))
+        Icon(Pock8sIcons.ChevronUp, contentDescription = null, tint = Pock8sTheme.colors.textMuted, modifier = Modifier.size(18.dp))
         Text(label, style = MaterialTheme.typography.labelMedium, color = Pock8sTheme.colors.textMuted)
-        UntrustedText(name, style = Pock8sTheme.type.mono, color = Pock8sTheme.colors.accent, maxLength = LITERAL_LENGTH)
+        UntrustedText(
+            name,
+            style = Pock8sTheme.type.mono.copy(textDecoration = TextDecoration.Underline),
+            color = Pock8sTheme.colors.text,
+            maxLength = LITERAL_LENGTH,
+        )
     }
 }
 

@@ -21,7 +21,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -31,8 +30,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -86,6 +83,7 @@ import io.github.johnnycube.pock8s.ui.activity.SkeletonBlock
 import io.github.johnnycube.pock8s.ui.activity.SkeletonLine
 import io.github.johnnycube.pock8s.ui.activity.rememberActivityShown
 import io.github.johnnycube.pock8s.ui.chips.IconAction
+import io.github.johnnycube.pock8s.ui.chips.selectedRow
 import io.github.johnnycube.pock8s.ui.context.ContextSlot
 import io.github.johnnycube.pock8s.ui.context.countdown
 import io.github.johnnycube.pock8s.ui.environment.EnvironmentSwatch
@@ -171,7 +169,7 @@ fun PickerOverlay(content: PickerContent, layoutClass: LayoutClass, onIntent: (S
                             .padding(horizontal = 20.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(Pock8sIcons.Add, contentDescription = null, modifier = Modifier.size(18.dp), tint = Pock8sTheme.colors.accent)
+                        Icon(Pock8sIcons.Add, contentDescription = null, modifier = Modifier.size(18.dp), tint = Pock8sTheme.colors.textMuted)
                         Text(
                             stringResource(Res.string.picker_use_namespace, manual.name),
                             style = Pock8sTheme.type.mono,
@@ -262,7 +260,7 @@ private fun AddClusterRow(onClick: () -> Unit) {
             .padding(horizontal = 20.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(Pock8sIcons.Add, contentDescription = null, modifier = Modifier.size(18.dp), tint = Pock8sTheme.colors.accent)
+        Icon(Pock8sIcons.Add, contentDescription = null, modifier = Modifier.size(18.dp), tint = Pock8sTheme.colors.textMuted)
         Text(
             stringResource(Res.string.picker_add_cluster),
             style = MaterialTheme.typography.bodyLarge,
@@ -285,7 +283,7 @@ private fun MyAccessRow(namespace: String, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Icon(Pock8sIcons.Key, contentDescription = null, modifier = Modifier.size(18.dp), tint = Pock8sTheme.colors.accent)
+        Icon(Pock8sIcons.Key, contentDescription = null, modifier = Modifier.size(18.dp), tint = Pock8sTheme.colors.textMuted)
         Text(stringResource(Res.string.picker_my_access), style = MaterialTheme.typography.bodyLarge)
         UntrustedText(namespace, Modifier.weight(1f), style = Pock8sTheme.type.monoSmall, color = Pock8sTheme.colors.textMuted)
         Icon(Pock8sIcons.ChevronRight, contentDescription = null, tint = Pock8sTheme.colors.textMuted)
@@ -314,7 +312,7 @@ private fun WriteWindowItem(window: WriteWindowRow, onClick: () -> Unit) {
             if (open == null) Pock8sIcons.Lock else Pock8sIcons.LockOpen,
             contentDescription = null,
             modifier = Modifier.size(18.dp),
-            tint = Pock8sTheme.colors.accent,
+            tint = Pock8sTheme.colors.textMuted,
         )
         Column(Modifier.weight(1f)) {
             Text(
@@ -430,8 +428,8 @@ private fun PickerRowItem(row: PickerRow, section: SectionKind, onSelect: () -> 
                 role = Role.Button,
                 onClick = onSelect,
             )
-            // The current value is marked by an accent edge and by the selected state, not by colour alone.
-            .drawBehind { if (row.selected) drawRect(colors.accent, size = Size(4.dp.toPx(), size.height)) },
+            // The current value has the tint and the bar of every selected row, and says the selected state.
+            .selectedRow(row.selected),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(
@@ -471,7 +469,7 @@ private fun PickerRowItem(row: PickerRow, section: SectionKind, onSelect: () -> 
                     if (row.favourite) Pock8sIcons.StarFilled else Pock8sIcons.Star,
                     description,
                     onClick = { onFavourite(!row.favourite) },
-                    tint = if (row.favourite) colors.accent else colors.textMuted,
+                    tint = if (row.favourite) colors.text else colors.textMuted,
                 )
             }
         }
@@ -498,7 +496,6 @@ private fun SearchField(slot: ContextSlot, query: String, onChange: (String) -> 
             leadingIcon = { Icon(Pock8sIcons.Search, contentDescription = null) },
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go, autoCorrectEnabled = false),
             keyboardActions = KeyboardActions(onGo = { onDone() }),
-            colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = Pock8sTheme.colors.line),
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp).testTag(PickerTags.SEARCH),
         )
     }

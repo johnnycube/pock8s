@@ -189,7 +189,7 @@ internal object LogsFixtures {
     }
 
     /** One source dropped its connection and reconnects on its own while the others stream. */
-    fun reconnecting(): LogsScreenState = lines(sources = sources(b = SourceCondition.RECONNECTING, failure = null))
+    fun reconnecting(): LogsScreenState = lines(sources = sources(a = SourceCondition.RECONNECTING))
 
     private fun empty(
         phase: LogPhase = LogPhase.Following,

@@ -1,9 +1,19 @@
 package io.github.johnnycube.pock8s.feature.logs
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.unit.Density
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotMatrix
+import io.github.johnnycube.pock8s.ui.testing.ScreenshotSize
 import kotlin.test.Test
 
 /** Every state of the log viewer at compact, medium and expanded width in light and dark (CONTRIBUTING.md, testing rules). */
+@OptIn(ExperimentalTestApi::class)
 class LogsScreenshotTest {
     private fun capture(name: String, state: LogsScreenState) = ScreenshotMatrix.capture(name) { LogsScreen(state, onIntent = {}) }
 
@@ -42,6 +52,20 @@ class LogsScreenshotTest {
 
     @Test
     fun reconnecting() = capture("logs-reconnecting", LogsFixtures.reconnecting())
+
+    /** At large text the chips are wider than a phone, as without the word; the row is scrolled to the one that reconnects. */
+    @Test
+    fun reconnectingLargeFont() = ScreenshotMatrix.capture(
+        "logs-reconnecting-large-font",
+        sizes = listOf(ScreenshotSize.COMPACT),
+        interact = {
+            onNode(hasScrollToIndexAction() and hasAnyDescendant(hasTestTag(sourceTag(LogsFixtures.a)))).performScrollToIndex(1)
+        },
+    ) {
+        CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, ScreenshotMatrix.LARGE_FONT_SCALE)) {
+            LogsScreen(LogsFixtures.reconnecting(), onIntent = {})
+        }
+    }
 
     @Test
     fun noLines() = capture("logs-no-lines", LogsFixtures.noLines())

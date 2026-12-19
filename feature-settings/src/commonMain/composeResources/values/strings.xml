@@ -9,7 +9,7 @@
     <string name="theme_system">System</string>
     <string name="theme_system_meaning">Dark or light, as Android is set</string>
     <string name="theme_dark">Dark</string>
-    <string name="theme_dark_meaning">Slate grey background</string>
+    <string name="theme_dark_meaning">Dark grey background</string>
     <string name="theme_light">Light</string>
     <string name="theme_light_meaning">Light background, for daylight</string>
     <string name="theme_true_black">True black</string>

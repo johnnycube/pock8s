@@ -24,8 +24,8 @@ FONT = Path(__file__).parent / "../ui-kit/src/commonMain/composeResources/font/a
 
 # The app's theme (ui-kit Pock8sColors): textMuted and accent, light and dark.
 THEMES = {
-    "light": {"muted": "#52606A", "accent": "#5B3FD0"},
-    "dark": {"muted": "#97A5AF", "accent": "#B9A4FF"},
+    "light": {"muted": "#5C5C5C", "accent": "#2B55CC"},
+    "dark": {"muted": "#A6A6A6", "accent": "#8FA8FF"},
 }
 
 EM = 100.0  # wordmark font size in SVG units

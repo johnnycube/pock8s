@@ -65,7 +65,7 @@ internal fun OverviewSkeleton(layout: LayoutClass, description: String) {
             if (maxWidth >= TWO_COLUMNS) {
                 Row(Modifier.fillMaxSize()) {
                     SkeletonColumn(Modifier.weight(0.45f), horizontal) { SummarySkeleton() }
-                    VerticalDivider()
+                    VerticalDivider(color = Pock8sTheme.colors.line)
                     SkeletonColumn(Modifier.weight(0.55f), horizontal) { TreeSkeleton(lines = 16) }
                 }
             } else {
@@ -102,7 +102,7 @@ private fun ColumnScope.SummarySkeleton() {
                 SkeletonLine(MaterialTheme.typography.labelLarge, Modifier.padding(horizontal = 12.dp).width(width))
             }
         }
-        HorizontalDivider(Modifier.padding(top = 8.dp))
+        HorizontalDivider(Modifier.padding(top = 8.dp), color = Pock8sTheme.colors.line)
     }
     SectionSkeleton()
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -176,7 +176,7 @@ internal fun YamlSkeleton(description: String) {
             Row(Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 SkeletonLine(MaterialTheme.typography.bodySmall, Modifier.width(64.dp))
             }
-            HorizontalDivider()
+            HorizontalDivider(color = Pock8sTheme.colors.line)
             Spacer(Modifier.height(4.dp))
             repeat(24) { index ->
                 val depth = TREE_DEPTHS[index % TREE_DEPTHS.size]

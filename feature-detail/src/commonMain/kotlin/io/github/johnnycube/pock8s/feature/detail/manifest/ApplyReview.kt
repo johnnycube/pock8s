@@ -24,7 +24,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,6 +40,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.johnnycube.pock8s.domain.edit.ControlNotice
@@ -118,6 +118,7 @@ import io.github.johnnycube.pock8s.feature.detail.generated.edit_server_changed
 import io.github.johnnycube.pock8s.feature.detail.generated.edit_warnings
 import io.github.johnnycube.pock8s.feature.detail.generated.edit_warnings_truncated
 import io.github.johnnycube.pock8s.feature.detail.generated.edit_window_not_opened
+import io.github.johnnycube.pock8s.ui.chips.TextAction
 import io.github.johnnycube.pock8s.ui.empty.EmptyState
 import io.github.johnnycube.pock8s.ui.failure.failureText
 import io.github.johnnycube.pock8s.ui.failure.missingPermission
@@ -223,7 +224,7 @@ internal fun Modifier.applyEscape(state: ApplyState, sheet: Boolean, onIntent: (
 @Composable
 private fun ReviewBar(state: ApplyState, onIntent: (ApplyIntent) -> Unit) {
     val current = state.selected?.let { state.objects.getOrNull(it) } ?: return
-    HorizontalDivider()
+    HorizontalDivider(color = Pock8sTheme.colors.line)
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.End) {
         val label = stringResource(Res.string.apply_review_label, current.kind.orEmpty(), spoken(current.name.orEmpty()))
         Button(
@@ -262,7 +263,7 @@ private fun Review(state: ApplyState, step: ApplyStep.Review, onIntent: (ApplyIn
             cancelLabel = stringResource(Res.string.edit_keep_editing),
             lead = {
                 state.message?.let { message ->
-                    Surface(color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.fillMaxWidth()) {
+                    Surface(color = Pock8sTheme.colors.raised, modifier = Modifier.fillMaxWidth()) {
                         Text(editMessageText(message), Modifier.padding(16.dp, 8.dp), style = MaterialTheme.typography.bodyMedium)
                     }
                 }
@@ -375,13 +376,13 @@ private fun ConflictView(step: ApplyStep.Conflict, onIntent: (ApplyIntent) -> Un
             Text(stringResource(Res.string.apply_leave_hint), style = MaterialTheme.typography.bodySmall, color = Pock8sTheme.colors.textMuted)
             Text(stringResource(Res.string.apply_force_hint), style = MaterialTheme.typography.bodySmall, color = Pock8sTheme.colors.textMuted)
         }
-        HorizontalDivider()
+        HorizontalDivider(color = Pock8sTheme.colors.line)
         FlowRow(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            TextButton(onClick = { onIntent(ApplyIntent.BackToEditor) }, enabled = !step.leaving, modifier = Modifier.heightIn(min = 48.dp)) {
+            TextAction(onClick = { onIntent(ApplyIntent.BackToEditor) }, enabled = !step.leaving, modifier = Modifier.heightIn(min = 48.dp)) {
                 Text(stringResource(Res.string.edit_keep_editing))
             }
             OutlinedButton(
@@ -414,7 +415,7 @@ private fun OutcomeView(state: ApplyState, outcome: ObjectOutcome, onIntent: (Ap
         ObjectOutcome.Kind.LEAVE_FAILED,
         ObjectOutcome.Kind.UNKNOWN,
     )
-    val colour = if (refusal) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.secondaryContainer
+    val colour = if (refusal) MaterialTheme.colorScheme.errorContainer else Pock8sTheme.colors.raised
     Surface(color = colour, modifier = Modifier.fillMaxWidth().heightIn(max = maxHeight).testTag(APPLY_OUTCOME_TAG)) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp, 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             OutcomeWords(outcome)
@@ -427,17 +428,17 @@ private fun OutcomeView(state: ApplyState, outcome: ObjectOutcome, onIntent: (Ap
             val next = nextToReview(state, outcome)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (outcome.previewAgain) {
-                    TextButton(onClick = { onIntent(ApplyIntent.Review) }, enabled = state.canReview, modifier = Modifier.heightIn(min = 48.dp)) {
+                    TextAction(onClick = { onIntent(ApplyIntent.Review) }, enabled = state.canReview, modifier = Modifier.heightIn(min = 48.dp)) {
                         Text(stringResource(Res.string.apply_preview_again))
                     }
                 }
                 outcome.namespaceDocument?.takeIf { outcome.kind == ObjectOutcome.Kind.NAMESPACE_MISSING }?.let { document ->
-                    TextButton(onClick = { onIntent(ApplyIntent.Select(document)) }, modifier = Modifier.heightIn(min = 48.dp)) {
+                    TextAction(onClick = { onIntent(ApplyIntent.Select(document)) }, modifier = Modifier.heightIn(min = 48.dp)) {
                         Text(stringResource(Res.string.apply_go_to_object, document + 1))
                     }
                 }
                 if (next != null) {
-                    TextButton(onClick = { onIntent(ApplyIntent.Select(next)) }, modifier = Modifier.heightIn(min = 48.dp)) {
+                    TextAction(onClick = { onIntent(ApplyIntent.Select(next)) }, modifier = Modifier.heightIn(min = 48.dp)) {
                         Text(stringResource(Res.string.apply_review_next))
                     }
                 }
@@ -534,8 +535,7 @@ private fun CauseRow(located: LocatedCause, onIntent: (ApplyIntent) -> Unit) {
         ) {
             WholeUntrustedText(
                 stringResource(Res.string.apply_go_to_line, line) + " · " + text,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.primary,
+                style = MaterialTheme.typography.bodySmall.copy(textDecoration = TextDecoration.Underline),
             )
         }
     }

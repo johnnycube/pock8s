@@ -13,13 +13,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -72,6 +70,8 @@ import io.github.johnnycube.pock8s.ui.access.CopyCheckLabel
 import io.github.johnnycube.pock8s.ui.activity.ActivityBar
 import io.github.johnnycube.pock8s.ui.activity.rememberActivityShown
 import io.github.johnnycube.pock8s.ui.activity.rememberRetryHold
+import io.github.johnnycube.pock8s.ui.chips.TextAction
+import io.github.johnnycube.pock8s.ui.chips.ToggleChip
 import io.github.johnnycube.pock8s.ui.empty.EmptyPane
 import io.github.johnnycube.pock8s.ui.failure.FailureAction
 import io.github.johnnycube.pock8s.ui.failure.failureText
@@ -144,14 +144,14 @@ fun EventsScreen(
                         Modifier.weight(1f).padding(start = 8.dp),
                         style = MaterialTheme.typography.bodySmall,
                     )
-                    TextButton(onClick = { onIntent(EventsIntent.Retry) }) { Text(stringResource(Res.string.retry)) }
+                    TextAction(onClick = { onIntent(EventsIntent.Retry) }) { Text(stringResource(Res.string.retry)) }
                 }
             }
         }
         // On the header's hairline, taking no height. A skeleton or stale rows below carry the description instead.
         val describedBelow = syncing && held == null && (stale != null || shown)
         ActivityBar(activity != null, if (describedBelow) null else description, shown = shown)
-        HorizontalDivider()
+        HorizontalDivider(color = Pock8sTheme.colors.line)
         when {
             held != null -> Failure(held, retry, resolve, retrying = true, horizontal)
             stale != null -> StaleEvents(stale, table, horizontal, description.orEmpty())
@@ -233,13 +233,13 @@ private fun Header(state: EventsScreenState, onIntent: (EventsIntent) -> Unit, h
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(
+            ToggleChip(
                 selected = state.warningsOnly,
                 onClick = { onIntent(EventsIntent.ToggleWarnings) },
                 label = { Text(stringResource(Res.string.warnings_only, state.warnings)) },
                 leadingIcon = { StatusGlyph(HealthState.WARNING, size = 16.dp) },
             )
-            FilterChip(
+            ToggleChip(
                 selected = state.grouped,
                 onClick = { onIntent(EventsIntent.ToggleGrouped) },
                 label = { Text(stringResource(Res.string.grouped)) },
@@ -289,7 +289,7 @@ internal fun Rows(
                     .clickable(onClickLabel = open) { onIntent(EventsIntent.OpenInvolved(row.involved)) }
                     .testTag(eventRowTag(row.key))
                 if (table) TableRow(row, state.now, modifier, horizontal) else TwoLineRow(row, state.now, modifier, horizontal)
-                HorizontalDivider(Modifier.padding(start = horizontal))
+                HorizontalDivider(Modifier.padding(start = horizontal), color = Pock8sTheme.colors.line)
             }
         }
     }
@@ -332,7 +332,7 @@ private fun TwoLineRow(row: EventRow, now: Instant, modifier: Modifier, horizont
                 if (row.count > 1) Text(stringResource(Res.string.count, row.count), style = MaterialTheme.typography.labelMedium)
                 Text(lastSeen(row, now), style = MaterialTheme.typography.labelMedium, color = Pock8sTheme.colors.textMuted)
             }
-            UntrustedText(row.involved.label, style = MaterialTheme.typography.bodySmall, color = Pock8sTheme.colors.accent)
+            UntrustedText(row.involved.label, style = MaterialTheme.typography.bodySmall, color = Pock8sTheme.colors.textMuted)
             ExpandableUntrustedText(
                 row.message,
                 collapsedLines = 2,
@@ -359,7 +359,7 @@ internal fun TableHeader(horizontal: Dp) {
         Text(stringResource(Res.string.column_last_seen), Modifier.width(SeenWidth), style = style, color = color)
         Text(stringResource(Res.string.column_message), Modifier.weight(2.4f), style = style, color = color)
     }
-    HorizontalDivider()
+    HorizontalDivider(color = Pock8sTheme.colors.line)
 }
 
 @Composable
@@ -371,7 +371,7 @@ private fun TableRow(row: EventRow, now: Instant, modifier: Modifier, horizontal
         verticalAlignment = Alignment.CenterVertically,
     ) {
         StatusBadge(row.type.health(), Modifier.width(TypeWidth), reason = row.type.word(), style = style)
-        UntrustedText(row.involved.label, Modifier.weight(1.2f), style = style, color = Pock8sTheme.colors.accent)
+        UntrustedText(row.involved.label, Modifier.weight(1.2f), style = style)
         UntrustedText(row.reason, Modifier.weight(0.9f), style = style.copy(fontWeight = FontWeight.Medium))
         Text(
             if (row.count > 1) stringResource(Res.string.count, row.count) else "",

@@ -17,7 +17,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -47,6 +46,7 @@ import io.github.johnnycube.pock8s.feature.shell.resources.open_cluster_open_nam
 import io.github.johnnycube.pock8s.feature.shell.resources.open_cluster_question_body
 import io.github.johnnycube.pock8s.feature.shell.resources.open_cluster_question_title
 import io.github.johnnycube.pock8s.feature.shell.resources.open_cluster_stay
+import io.github.johnnycube.pock8s.ui.chips.TextAction
 import io.github.johnnycube.pock8s.ui.environment.EnvironmentTag
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.overlay.Overlay
@@ -221,5 +221,5 @@ private fun Actions(prompt: OpenClusterPrompt, act: (ShellIntent) -> Unit) {
 
 @Composable
 private fun Dismiss(label: String, onClick: () -> Unit) {
-    TextButton(onClick = onClick, modifier = Modifier.heightIn(min = 48.dp).testTag(OpenClusterTags.STAY)) { Text(label) }
+    TextAction(onClick = onClick, modifier = Modifier.heightIn(min = 48.dp).testTag(OpenClusterTags.STAY)) { Text(label) }
 }

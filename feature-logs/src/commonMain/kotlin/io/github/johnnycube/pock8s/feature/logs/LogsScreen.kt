@@ -17,7 +17,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -25,7 +24,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -100,6 +98,8 @@ import io.github.johnnycube.pock8s.ui.access.CopyCheckLabel
 import io.github.johnnycube.pock8s.ui.activity.ActivityBar
 import io.github.johnnycube.pock8s.ui.activity.rememberActivityShown
 import io.github.johnnycube.pock8s.ui.chips.IconAction
+import io.github.johnnycube.pock8s.ui.chips.TextAction
+import io.github.johnnycube.pock8s.ui.chips.ToggleChip
 import io.github.johnnycube.pock8s.ui.failure.FailureAction
 import io.github.johnnycube.pock8s.ui.failure.failureText
 import io.github.johnnycube.pock8s.ui.failure.kubectl
@@ -170,11 +170,11 @@ fun LogsScreen(
             if (state.multiSource && !pane) SourceChips(state, onIntent, horizontal)
             // On the hairline under the header, taking no height. Placeholder lines carry the description themselves.
             ActivityBar(activity != null, if (skeleton) null else description, shown = shown)
-            HorizontalDivider()
+            HorizontalDivider(color = Pock8sTheme.colors.line)
             Row(Modifier.fillMaxSize()) {
                 if (pane) {
                     SourcePane(state, onIntent, Modifier.width(SourcePaneWidth).fillMaxHeight())
-                    VerticalDivider()
+                    VerticalDivider(color = Pock8sTheme.colors.line)
                 }
                 Column(Modifier.weight(1f).fillMaxHeight()) {
                     Banners(state, onIntent, pane, horizontal)
@@ -240,23 +240,23 @@ private fun Toolbar(
     onCopy: (String) -> Unit,
 ) {
     val toggles: @Composable () -> Unit = {
-        FilterChip(
+        ToggleChip(
             selected = wrap,
             onClick = { onIntent(LogsIntent.ToggleWrap(wrap)) },
             label = { Text(stringResource(Res.string.wrap)) },
         )
-        FilterChip(
+        ToggleChip(
             selected = state.timestamps,
             onClick = { onIntent(LogsIntent.ToggleTimestamps) },
             label = { Text(stringResource(Res.string.timestamps)) },
         )
-        FilterChip(
+        ToggleChip(
             selected = state.previous,
             onClick = { onIntent(LogsIntent.TogglePrevious) },
             label = { Text(stringResource(Res.string.previous)) },
         )
         val copyDescription = stringResource(Res.string.copy_visible_description)
-        TextButton(
+        TextAction(
             onClick = { onCopy(LogFormat.copy(state.rows, sources = state.multiSource, timestamps = state.timestamps)) },
             enabled = state.lineRows > 0,
             modifier = Modifier.semantics { contentDescription = copyDescription },
@@ -322,7 +322,7 @@ private fun BannerAction(failure: LogFailure?, onIntent: (LogsIntent) -> Unit) {
     if (kube?.resolution != null) {
         FailureAction(kube, onRetry = { onIntent(LogsIntent.Retry) }, onResolve = { onIntent(LogsIntent.Resolve) })
     } else {
-        TextButton(onClick = { onIntent(LogsIntent.Retry) }) { Text(stringResource(Res.string.retry)) }
+        TextAction(onClick = { onIntent(LogsIntent.Retry) }) { Text(stringResource(Res.string.retry)) }
     }
 }
 
@@ -347,7 +347,7 @@ private fun Banners(state: LogsScreenState, onIntent: (LogsIntent) -> Unit, pane
     }
     if (state.overCap > 0) {
         Banner(HealthState.SUSPENDED, stringResource(Res.string.banner_over_cap, state.followed, state.sources.size), horizontal) {
-            if (!pane) TextButton(onClick = { onIntent(LogsIntent.OpenSources) }) { Text(stringResource(Res.string.banner_choose)) }
+            if (!pane) TextAction(onClick = { onIntent(LogsIntent.OpenSources) }) { Text(stringResource(Res.string.banner_choose)) }
         }
     }
     if (state.notice == LogsNotice.CapReached) {
@@ -373,7 +373,7 @@ private fun Banner(health: HealthState, text: String, horizontal: Dp, action: @C
             action()
         }
     }
-    HorizontalDivider()
+    HorizontalDivider(color = Pock8sTheme.colors.line)
 }
 
 @Composable
@@ -437,7 +437,7 @@ private fun Body(
                 if (command != null) {
                     OutlinedButton(onClick = { onCopy(command) }) { CopyCheckLabel() }
                 }
-                TextButton(onClick = { onIntent(LogsIntent.Retry) }) { Text(stringResource(Res.string.retry)) }
+                TextAction(onClick = { onIntent(LogsIntent.Retry) }) { Text(stringResource(Res.string.retry)) }
             }
         }
         LogsContent.NO_PREVIOUS -> Block(horizontal) {
@@ -461,7 +461,7 @@ private fun Body(
             Text(stringResource(Res.string.previous_not_yet_body))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { onIntent(LogsIntent.Retry) }) { Text(stringResource(Res.string.retry)) }
-                TextButton(onClick = { onIntent(LogsIntent.TogglePrevious) }) { Text(stringResource(Res.string.show_current)) }
+                TextAction(onClick = { onIntent(LogsIntent.TogglePrevious) }) { Text(stringResource(Res.string.show_current)) }
             }
         }
         LogsContent.CONNECTION_LOST ->

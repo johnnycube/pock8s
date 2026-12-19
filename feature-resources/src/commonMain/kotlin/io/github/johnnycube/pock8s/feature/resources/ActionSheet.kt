@@ -12,7 +12,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,6 +44,7 @@ import io.github.johnnycube.pock8s.ui.access.CopyCheckLabel
 import io.github.johnnycube.pock8s.ui.access.missingPermissionText
 import io.github.johnnycube.pock8s.ui.action.standardActionTitle
 import io.github.johnnycube.pock8s.ui.activity.ActivityBar
+import io.github.johnnycube.pock8s.ui.chips.RowAction
 import io.github.johnnycube.pock8s.ui.clipboard.rememberCopyText
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.overlay.Overlay
@@ -112,7 +112,7 @@ internal fun ActionSheet(sheet: ActionSheetModel, layout: LayoutClass, onIntent:
                 }
                 StatusBadge(sheet.row.health, reason = sheet.row.reason, style = MaterialTheme.typography.bodySmall)
             }
-            HorizontalDivider(Modifier.padding(vertical = 4.dp))
+            HorizontalDivider(Modifier.padding(vertical = 4.dp), color = Pock8sTheme.colors.line)
             SheetItem(Res.string.details) { onIntent(ListIntent.Read(key, ReadAction.DETAILS)) }
             if (sheet.drill) SheetItem(drillWords(ref.kind).first) { onIntent(ListIntent.Read(key, ReadAction.DRILL)) }
             sheet.logs?.let { logs -> LogsItem(logs, copy) { onIntent(ListIntent.Read(key, ReadAction.LOGS)) } }
@@ -135,11 +135,11 @@ internal fun ActionSheet(sheet: ActionSheetModel, layout: LayoutClass, onIntent:
                     onIntent(ListIntent.DismissActions)
                 }
             }
-            HorizontalDivider(Modifier.padding(vertical = 4.dp))
+            HorizontalDivider(Modifier.padding(vertical = 4.dp), color = Pock8sTheme.colors.line)
             val act = { action: StandardAction? -> onIntent(ListIntent.Act(key, action)) }
             sheet.writes.filter { it.action != StandardAction.DELETE }.forEach { WriteItem(it, copy, act) }
             sheet.writes.filter { it.action == StandardAction.DELETE }.forEach {
-                HorizontalDivider(Modifier.padding(vertical = 4.dp))
+                HorizontalDivider(Modifier.padding(vertical = 4.dp), color = Pock8sTheme.colors.line)
                 WriteItem(it, copy, act)
             }
         }
@@ -192,7 +192,7 @@ private fun LogsItem(logs: LogsActionModel, copy: (String) -> Unit, onClick: () 
             .heightIn(min = 48.dp)
             .clickable(enabled = false, role = Role.Button) {}
             .semantics(mergeDescendants = true) { stateDescription = missing }
-            .padding(start = 20.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+            .padding(start = 20.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -205,7 +205,7 @@ private fun LogsItem(logs: LogsActionModel, copy: (String) -> Unit, onClick: () 
             // Never cut: this line is what the user sends to an admin.
             WholeUntrustedText(missing, style = MaterialTheme.typography.bodySmall, color = Pock8sTheme.colors.textMuted)
         }
-        permission.kubectl()?.let { command -> TextButton(onClick = { copy(command) }) { CopyCheckLabel(short = true) } }
+        permission.kubectl()?.let { command -> RowAction(onClick = { copy(command) }) { CopyCheckLabel(short = true) } }
     }
 }
 
@@ -228,7 +228,7 @@ private fun WriteItem(action: WriteActionModel, copy: (String) -> Unit, onAct: (
             .heightIn(min = 48.dp)
             .clickable(enabled = enabled, role = Role.Button) { onAct(standard) }
             .semantics(mergeDescendants = true) { if (!enabled) stateDescription = reason }
-            .padding(start = 20.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+            .padding(start = 20.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -247,7 +247,7 @@ private fun WriteItem(action: WriteActionModel, copy: (String) -> Unit, onAct: (
             }
         }
         action.missing?.kubectl()?.let { command ->
-            TextButton(onClick = { copy(command) }) { CopyCheckLabel(short = true) }
+            RowAction(onClick = { copy(command) }) { CopyCheckLabel(short = true) }
         }
     }
 }

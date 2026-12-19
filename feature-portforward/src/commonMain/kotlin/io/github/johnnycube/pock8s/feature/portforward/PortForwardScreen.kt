@@ -21,7 +21,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -65,6 +64,8 @@ import io.github.johnnycube.pock8s.ui.access.CopyCheckLabel
 import io.github.johnnycube.pock8s.ui.access.missingPermissionText
 import io.github.johnnycube.pock8s.ui.activity.ActivityBar
 import io.github.johnnycube.pock8s.ui.activity.ButtonProgress
+import io.github.johnnycube.pock8s.ui.chips.RowAction
+import io.github.johnnycube.pock8s.ui.chips.TextAction
 import io.github.johnnycube.pock8s.ui.guard.ReadOnlyNotice
 import io.github.johnnycube.pock8s.ui.guard.WriteConfirmation
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
@@ -109,7 +110,7 @@ fun PortForwardScreen(
         }
         val loading = state.choices == ChoicesState.Loading
         ActivityBar(loading, if (loading) stringResource(Res.string.start_resolving) else null)
-        HorizontalDivider()
+        HorizontalDivider(color = Pock8sTheme.colors.line)
         Column(
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = horizontal, vertical = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -216,13 +217,13 @@ private fun Ready(
                 Text(stringResource(Res.string.start_missing_permission), style = MaterialTheme.typography.labelMedium)
                 WholeUntrustedText(missingPermissionText(access.missing), style = MaterialTheme.typography.bodySmall)
             }
-            access.missing.kubectl()?.let { command -> TextButton(onClick = { onCopy(command) }) { CopyCheckLabel(short = true) } }
+            access.missing.kubectl()?.let { command -> RowAction(onClick = { onCopy(command) }) { CopyCheckLabel(short = true) } }
         }
         AccessState.Unknown -> Unit
     }
     if (step is StartStep.Failed) Failure(startFailureText(step.failure), onIntent, retry = false)
     FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
-        TextButton(onClick = { onIntent(PortForwardIntent.Back) }) { Text(stringResource(Res.string.start_back)) }
+        TextAction(onClick = { onIntent(PortForwardIntent.Back) }) { Text(stringResource(Res.string.start_back)) }
         val busy = step == StartStep.Planning || step == StartStep.Connecting
         Button(
             onClick = { onIntent(PortForwardIntent.Start) },
@@ -301,7 +302,7 @@ private fun Started(step: StartStep.Started, onIntent: (PortForwardIntent) -> Un
                         Text(stringResource(Res.string.tray_stop))
                     }
                 }
-                TextButton(onClick = { onIntent(PortForwardIntent.ShowActivity) }) { Text(stringResource(Res.string.start_show_activity)) }
+                TextAction(onClick = { onIntent(PortForwardIntent.ShowActivity) }) { Text(stringResource(Res.string.start_show_activity)) }
             }
         }
     }
@@ -316,7 +317,7 @@ private fun Failure(text: String, onIntent: (PortForwardIntent) -> Unit, retry: 
         }
         if (retry) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(onClick = { onIntent(PortForwardIntent.Back) }) { Text(stringResource(Res.string.start_back)) }
+                TextAction(onClick = { onIntent(PortForwardIntent.Back) }) { Text(stringResource(Res.string.start_back)) }
                 OutlinedButton(onClick = { onIntent(PortForwardIntent.Retry) }) { Text(stringResource(Res.string.start_again)) }
             }
         }

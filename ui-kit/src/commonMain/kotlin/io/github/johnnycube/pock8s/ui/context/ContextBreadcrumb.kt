@@ -110,7 +110,7 @@ private fun CommandField(onClick: () -> Unit) {
     Surface(
         shape = RoundedCornerShape(10.dp),
         color = colors.surface,
-        border = BorderStroke(1.dp, colors.line),
+        border = BorderStroke(1.dp, colors.outline),
         contentColor = colors.textMuted,
         modifier = Modifier
             .padding(start = 8.dp)
@@ -126,7 +126,7 @@ private fun CommandField(onClick: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(":", style = Pock8sTheme.type.code, color = colors.accent)
+            Text(":", style = Pock8sTheme.type.code, color = colors.text)
             Text(
                 stringResource(Res.string.context_command_hint),
                 style = MaterialTheme.typography.bodySmall,

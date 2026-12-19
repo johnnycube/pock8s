@@ -1,9 +1,10 @@
 # pock8s logo
 
-A rounded heptagon holding an "8" drawn as one continuous loop that passes over itself, with a green dot on it.
+A blue circle holding an "8" drawn as one continuous loop that passes over itself, with a green dot on it.
 
-- The **heptagon** has seven sides, a nod to the seven spokes of the Kubernetes helm. It deliberately does not copy the
-  helm wheel, which is a trademark of the Linux Foundation.
+- The **circle** goes with the round loops of the 8. It is no wheel and has no corners on purpose: the blue is close to
+  Kubernetes' own, and a blue shape with seven sides would be taken for the Kubernetes logo, a trademark of the Linux
+  Foundation. Up to 0.4.1 the mark was violet and had such a shape.
 - The **8** is the 8 of pock8s and k8s, drawn as a control loop: Kubernetes reconciles the actual state of a cluster
   towards the desired one, again and again. The strand that crosses over the other makes it one continuous loop.
 - The **dot** is a pod travelling on the loop, in the app's "healthy" green.
@@ -16,9 +17,9 @@ files.
 
 | File | Use |
 | --- | --- |
-| `pock8s-icon.svg` | App icon style: the mark on the dark rounded tile. Store listings, Obtainium, the repository avatar |
+| `pock8s-icon.svg` | App icon style: the loop on a rounded blue tile, without the circle. Store listings, Obtainium, the repository avatar |
 | `pock8s-icon-debug.svg` | The same in amber, for debug builds |
-| `pock8s-mark.svg` | The mark alone on a transparent background, cropped to the heptagon. Website header, README, documents |
+| `pock8s-mark.svg` | The mark alone on a transparent background, cropped to the circle. Website header, README, documents |
 | `pock8s-mark-mono.svg` | One colour (`currentColor`), loop and pod cut out. Monochrome places such as a mask icon |
 | `pock8s-wordmark.svg`, `pock8s-wordmark-dark.svg` | The name, two-tone, for light and for dark backgrounds |
 | `pock8s-lockup.svg`, `pock8s-lockup-dark.svg` | Mark and wordmark side by side. README header, website navbar |
@@ -34,29 +35,33 @@ Android:
 
 - `app-android/src/main/res/mipmap-anydpi/ic_launcher.xml` and `ic_launcher_round.xml`: the adaptive icon
   (minSdk 30, so no raster mipmaps).
-- `drawable/ic_launcher_background.xml`: the dark tile.
-- `drawable/ic_launcher_foreground.xml`: the mark inside the 66 dp safe zone.
-- `drawable/ic_launcher_monochrome.xml`: the loop and pod only, for themed icons on Android 13 and later.
-- `app-android/src/debug/res/drawable/ic_launcher_foreground.xml` overrides the foreground with the amber mark, so a
-  debug build is never mistaken for the release.
+- `drawable/ic_launcher_background.xml`: the blue, over the whole layer. A circle on a tile of another colour would be a
+  ring under a round launcher mask and a disc in a frame under a square one.
+- `drawable/ic_launcher_foreground.xml`: the loop and the pod inside the 66 dp safe zone. The gap at the crossing is cut
+  out, not painted, so it fits the background also while a launcher moves the two layers.
+- `drawable/ic_launcher_monochrome.xml`: the loop and the pod in one colour, for themed icons on Android 13 and later.
+- `app-android/src/debug/res/drawable/ic_launcher_background.xml` overrides the background with amber, so a debug build
+  is never mistaken for the release.
+
+The system's splash screen shows the launcher icon; there is no picture of its own for it.
 
 ## Name and wordmark
 
 The name is lowercase wherever it is typed: app label, repository, package, website, docs. The wordmark shows the
 family instead: the prefix "poc" (pocket) in the muted text colour, the app's own part in the accent colour. pock8s
 is poc**k8s**; its Talos sibling poctos is poc**tos** and uses the same `wordmark.py` with its own suffix and mark.
-The colours are the app's theme: muted `#52606A` and accent `#5B3FD0` on light backgrounds, `#97A5AF` and `#B9A4FF`
+The colours are the app's theme: muted `#5C5C5C` and accent `#2B55CC` on light backgrounds, `#A6A6A6` and `#8FA8FF`
 on dark ones. The letters are outlines of Atkinson Hyperlegible Next Bold, so the SVGs need no font.
 
 ## Colours
 
 | Name | Value | Where |
 | --- | --- | --- |
-| Violet, light end | `#D2C4FF` | heptagon gradient |
-| Violet, dark end | `#7656EE` | heptagon gradient |
+| Blue, light end | `#AFC0FF` | gradient of the circle and the tile |
+| Blue, dark end | `#3D66E6` | gradient of the circle and the tile |
 | Ink | `#141A24` | the loop |
 | Pod green | `#4FC48C` | the dot, the app's `HealthState.HEALTHY` |
-| Tile | `#252E3E` to `#0F131A` | radial background |
+| Grey | `#292929` to `#191919` | ground of the social preview, the app's dark greys |
 | Amber | `#F6D58E` to `#D9922B` | debug builds |
 
 ## Regenerate
@@ -75,7 +80,7 @@ cd branding
 magick -background none pock8s-icon.svg -resize 1024x1024 png/pock8s-icon-1024.png
 magick -background none pock8s-icon.svg -resize 512x512 png/pock8s-icon-512.png
 magick -background none pock8s-mark.svg -resize 512x512 png/pock8s-mark-512.png
-magick -background '#0F131A' pock8s-icon.svg -resize 180x180 -flatten png/apple-touch-icon.png
+sed 's/ rx="[^"]*"//' pock8s-icon.svg | magick -background none svg:- -resize 180x180 -alpha off png/apple-touch-icon.png
 for s in 16 32 48; do magick -background none pock8s-mark.svg -resize ${s}x${s} /tmp/fav$s.png; done
 magick /tmp/fav16.png /tmp/fav32.png /tmp/fav48.png png/favicon.ico
 magick -background none pock8s-mark.svg -resize 16x16 png/favicon-16x16.png
@@ -91,10 +96,10 @@ cd branding
 F=../ui-kit/src/commonMain/composeResources/font
 magick -background none -density 300 pock8s-mark.svg -resize 400x400 /tmp/sp-mark.png
 magick -background none -density 600 pock8s-wordmark-dark.svg -resize x150 /tmp/sp-word.png
-magick -size 1280x640 radial-gradient:'#252E3E'-'#0F131A' \
+magick -size 1280x640 radial-gradient:'#292929'-'#191919' \
   /tmp/sp-mark.png -geometry +130+120 -composite /tmp/sp-word.png -geometry +586+150 -composite -density 72 \
-  -font $F/atkinson_next_semibold.ttf -pointsize 44 -fill '#B9A4FF' -annotate +600+380 'Kubernetes in your pocket' \
-  -font $F/atkinson_next_regular.ttf -pointsize 30 -fill '#97A5AF' \
+  -font $F/atkinson_next_semibold.ttf -pointsize 44 -fill '#8FA8FF' -annotate +600+380 'Kubernetes in your pocket' \
+  -font $F/atkinson_next_regular.ttf -pointsize 30 -fill '#A6A6A6' \
   -annotate +600+445 'k9s speed  ·  every CRD  ·  secure by default' png/social-preview.png
 ```
 

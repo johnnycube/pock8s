@@ -32,7 +32,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -145,6 +144,7 @@ import io.github.johnnycube.pock8s.feature.detail.generated.edit_window_closed
 import io.github.johnnycube.pock8s.feature.detail.generated.edit_window_not_opened
 import io.github.johnnycube.pock8s.feature.detail.yaml.YamlEditor
 import io.github.johnnycube.pock8s.ui.chips.IconAction
+import io.github.johnnycube.pock8s.ui.chips.TextAction
 import io.github.johnnycube.pock8s.ui.empty.EmptyState
 import io.github.johnnycube.pock8s.ui.failure.failureText
 import io.github.johnnycube.pock8s.ui.guard.DiffConfirmation
@@ -186,7 +186,7 @@ fun EditScreen(state: EditState, editor: YamlEditor?, onIntent: (EditIntent) -> 
 private fun EditColumn(state: EditState, editor: YamlEditor?, typing: Boolean, onIntent: (EditIntent) -> Unit) {
     Column(Modifier.fillMaxSize()) {
         TopBar(state, typing, onIntent)
-        HorizontalDivider()
+        HorizontalDivider(color = Pock8sTheme.colors.line)
         state.message?.let { Message(it) }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (val step = state.step) {
@@ -307,7 +307,7 @@ internal fun EditNoticeRow(notice: EditNotice) {
 
 @Composable
 private fun Message(message: EditMessage) {
-    Surface(color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.fillMaxWidth()) {
+    Surface(color = Pock8sTheme.colors.raised, modifier = Modifier.fillMaxWidth()) {
         Text(editMessageText(message), Modifier.padding(16.dp, 8.dp), style = MaterialTheme.typography.bodyMedium)
     }
 }
@@ -340,14 +340,14 @@ internal fun editMessageText(message: EditMessage): String {
 private fun Editing(state: EditState, step: EditStep.Editing, editor: YamlEditor?, typing: Boolean, onIntent: (EditIntent) -> Unit) {
     Column(Modifier.fillMaxSize()) {
         if (state.message == EditMessage.STALE_AT_PREPARE) {
-            TextButton(onClick = { onIntent(EditIntent.OpenCurrent) }, modifier = Modifier.padding(horizontal = 8.dp)) {
+            TextAction(onClick = { onIntent(EditIntent.OpenCurrent) }, modifier = Modifier.padding(horizontal = 8.dp)) {
                 Text(stringResource(Res.string.edit_open_current))
             }
         }
         Problems(step, collapsed = typing, onLine = { line -> editor?.edit(line - 1) })
         val review = { onIntent(EditIntent.Review) }
         editor?.Content(Modifier.weight(1f).reviewShortcut(onReview = review))
-        HorizontalDivider()
+        HorizontalDivider(color = Pock8sTheme.colors.line)
         Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.End) {
             Button(onClick = review) { Text(stringResource(Res.string.edit_review)) }
         }
@@ -670,7 +670,7 @@ private fun ConflictView(step: EditStep.Conflict, onIntent: (EditIntent) -> Unit
             }
         }
         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            TextButton(onClick = { onIntent(EditIntent.CancelConflict) }) { Text(stringResource(Res.string.edit_keep_editing)) }
+            TextAction(onClick = { onIntent(EditIntent.CancelConflict) }) { Text(stringResource(Res.string.edit_keep_editing)) }
         }
     }
 }

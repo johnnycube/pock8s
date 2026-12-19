@@ -10,6 +10,21 @@
 A Kubernetes admin app for people who love k9s and want the same speed on a phone.
 Android first, then iOS, desktop and web. Kotlin Multiplatform, Compose Multiplatform.
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="feature-shell/screenshots/home-mixed/compact-dark.png">
+    <img src="feature-shell/screenshots/home-mixed/compact-light.png" width="250" alt="Home on a phone: what needs attention in all clusters in one list, and below it the clusters PRD, STG and LAB with health, version and ready nodes">
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="feature-detail/screenshots/detail-deployment/compact-dark.png">
+    <img src="feature-detail/screenshots/detail-deployment/compact-light.png" width="250" alt="The deployment api on a phone: its actions, metadata, conditions and labels">
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="feature-resources/screenshots/list-pods/compact-dark.png">
+    <img src="feature-resources/screenshots/list-pods/compact-light.png" width="250" alt="A list of pods on a phone: each with its status as a glyph and a word, its restarts and its age, above it a filter">
+  </picture>
+</p>
+
 ## Status: 0.4.1
 
 0.4.1 is the tenth release, a patch of 0.4.0. It changes a cluster only inside a write window: standard actions, YAML

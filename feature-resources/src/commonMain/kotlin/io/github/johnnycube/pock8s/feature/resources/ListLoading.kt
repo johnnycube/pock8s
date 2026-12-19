@@ -67,7 +67,7 @@ internal fun ListSkeleton(table: Boolean, description: String, modifier: Modifie
         Column(Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true).align(Alignment.TopStart)) {
             if (table) {
                 Box(Modifier.fillMaxWidth().height(40.dp))
-                HorizontalDivider()
+                HorizontalDivider(color = Pock8sTheme.colors.line)
                 repeat(SKELETON_ROWS) { TableSkeletonRow(it) }
             } else {
                 repeat(SKELETON_ROWS) { TwoLineSkeletonRow(it) }

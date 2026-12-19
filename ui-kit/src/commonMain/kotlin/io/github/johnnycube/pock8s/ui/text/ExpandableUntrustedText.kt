@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.johnnycube.pock8s.ui.resources.Res
@@ -71,8 +72,8 @@ fun ExpandableUntrustedText(
                     .minimumInteractiveComponentSize()
                     .clickable(role = Role.Button) { expanded = !expanded }
                     .padding(vertical = 4.dp),
-                style = MaterialTheme.typography.labelMedium,
-                color = Pock8sTheme.colors.accent,
+                style = MaterialTheme.typography.labelMedium.copy(textDecoration = TextDecoration.Underline),
+                color = Pock8sTheme.colors.text,
             )
         }
     }

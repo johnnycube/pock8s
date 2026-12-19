@@ -29,7 +29,6 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -82,6 +81,7 @@ import io.github.johnnycube.pock8s.feature.settings.generated.theme_system
 import io.github.johnnycube.pock8s.feature.settings.generated.theme_system_meaning
 import io.github.johnnycube.pock8s.feature.settings.generated.theme_true_black
 import io.github.johnnycube.pock8s.feature.settings.generated.theme_true_black_meaning
+import io.github.johnnycube.pock8s.ui.chips.TextAction
 import io.github.johnnycube.pock8s.ui.failure.failureText
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
@@ -366,7 +366,7 @@ private fun Notice(text: String, onDismiss: () -> Unit, done: Boolean = false) {
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 6.dp),
             )
-            TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = Dimensions.MinTouchTarget)) {
+            TextAction(onClick = onDismiss, modifier = Modifier.heightIn(min = Dimensions.MinTouchTarget)) {
                 Text(stringResource(Res.string.dismiss))
             }
         }

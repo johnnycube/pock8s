@@ -68,8 +68,8 @@ fun rememberActivityShown(active: Boolean): Boolean {
  * anything. Place it right before a header's divider, and it runs on the hairline.
  *
  * [active] is the raw state ("a request runs"); [shown] is the gated one, see [rememberActivityShown]. Pass the pane's
- * own [shown] when skeletons or button progress appear with the bar. It fades in and out, in the accent colour, which no
- * status uses, so it never reads as health.
+ * own [shown] when skeletons or button progress appear with the bar. It fades in and out, in the accent colour. A
+ * status always has a glyph and a word, so a moving line never reads as health.
  *
  * Screen readers get an indeterminate progress node with [description] ("Loading pods in shop", "Reconnecting to lab"),
  * announced politely once when it appears and never focused. Pass null when another element on screen (a skeleton)

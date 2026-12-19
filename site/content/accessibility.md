@@ -20,6 +20,11 @@ This is about pock8s {{< version >}}.
   A row of a resource list has named actions for its details and its action sheet. Loading indicators have a
   description.
 - **Touch targets.** The design system sets 48 dp as the smallest touch target.
+- **Contrast.** Text has at least 4.5:1 against its background, also on a selected row, a selected chip and the tinted
+  lines of a diff, and the edge of a chip, a text field or an outlined button at least 3:1. A test measures a list of
+  colour pairs in the three themes; what is known to fall short is named below. A selected row also has a bar at its
+  edge, and a selected chip a thicker edge.
+- **Actions without colour.** A text action is underlined, and an action inside a row has an edge.
 - **Reduced motion.** With animations turned off in Android, the activity bar and the spinner stand still and stay
   visible.
 - **Themes.** System (follows Android's dark theme setting), dark, light and true black, chosen in
@@ -50,12 +55,10 @@ These are known from reading the code and from measuring the colours. Contrast i
   environment.
 - **Keyboard focus is hard to see.** The focused element has no outline, only a faint tint with 1.3:1 against what
   is around it.
-- **Selection is shown by a tint only.** The selected row of a list, the highlighted row of the palette and a
-  selected filter chip differ from their neighbours by 1.2:1 to 1.9:1.
-- **Borders.** The border of chips, text fields and outlined buttons has 1.4:1 to 1.7:1 against its background.
-- **Text on a selected row.** On the selected row of a resource list, the red reason of a failed object has
-  4.0:1. Muted text has 4.3:1 on the highlighted row of the palette and 4.2:1 on the selected cluster in the rail.
 - **The production band.** Its stripes have 2.9:1 against their own ground.
+- **The hint on a button you hold.** The small line under the action's name has between 3.7:1 and 4.4:1 in the dark and
+  the light theme. The name itself has more than 7:1 until the fill runs under it.
+- **A cluster that did not answer.** Its row on Home is dimmed: the small text has 2.7:1 in light and 3.6:1 in dark.
 
 ### Not checked yet
 

@@ -23,7 +23,7 @@ are kept on the phone. Below them is the [action log](../write-safety/#the-actio
 | Theme | What you get |
 | --- | --- |
 | System | Dark or light, as Android's dark theme is set. The default |
-| Dark | Slate grey background |
+| Dark | Dark grey background |
 | Light | Light background, for daylight |
 | True black | Black background, for OLED screens |
 

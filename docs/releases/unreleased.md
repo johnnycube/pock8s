@@ -2,3 +2,22 @@
   Draft for the next release. Rename to v<version>.md when the release is cut; the site and the release workflow read
   only v*.md.
 -->
+
+## Colours
+
+- **Neutral greys and Kubernetes blue.** The blue-grey background and the violet are gone. pock8s is grey without a
+  tint, with one blue of its own; poctos gets the same greys with petrol.
+- The blue is used sparingly, so it is not taken for the blue of "in progress": on the main button of a screen, the `:`
+  button, what is selected, the focus, the cursor and progress. Headings, links, field names and icons are now plain
+  text colour.
+- Text actions such as **Show all**, **Manage** and **Dismiss** are underlined. Actions inside a row, such as
+  **Copy check** and **Show**, have an edge.
+- Chips, text fields and outlined buttons have a clearer edge, at least 3:1. A selected row has a bar at its edge, and
+  a selected chip a thicker edge.
+- The cluster, namespace and kind you are in has the same tint and bar in its picker.
+- Booleans in YAML and in the overview are plain text colour, not amber or red: a value is neither a warning nor a
+  failure. The tag of a log source is plain text colour beside a bar in the colour of the source.
+- A log source that reconnects says **Reconnecting** on its chip.
+- **Discard** in the question before a draft is lost is a red button.
+- **A new logo and app icon.** The 8 and its green dot stay. They now stand on a blue circle instead of a violet shape
+  with seven sides, and the app icon is blue to its edge.

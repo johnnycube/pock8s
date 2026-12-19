@@ -222,7 +222,7 @@ private fun IssueLine(issue: ImportIssue) {
     ) }
 }
 
-/** "Scanned. Close the QR code now.", framed in the accent colour, as poctos shows it above its contexts. */
+/** "Scanned. Close the QR code now.", in a frame, as poctos shows it above its contexts. */
 @Composable
 private fun ScannedLine() {
     val colors = Pock8sTheme.colors
@@ -230,7 +230,7 @@ private fun ScannedLine() {
         shape = RoundedCornerShape(12.dp),
         color = colors.raised,
         contentColor = colors.text,
-        border = BorderStroke(1.dp, colors.accent),
+        border = BorderStroke(1.dp, colors.outline),
         modifier = Modifier.fillMaxWidth().testTag(AddTags.SCANNED),
     ) {
         Row(
@@ -238,7 +238,7 @@ private fun ScannedLine() {
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(Pock8sIcons.QrCode, contentDescription = null, tint = colors.accent, modifier = Modifier.size(20.dp))
+            Icon(Pock8sIcons.QrCode, contentDescription = null, tint = colors.textMuted, modifier = Modifier.size(20.dp))
             Text(stringResource(Res.string.review_scanned), style = MaterialTheme.typography.titleSmall)
         }
     }

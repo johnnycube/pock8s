@@ -34,7 +34,6 @@ import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -70,6 +69,7 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -178,6 +178,8 @@ import io.github.johnnycube.pock8s.ui.activity.outlineKeptWhileBusy
 import io.github.johnnycube.pock8s.ui.activity.rememberActivityShown
 import io.github.johnnycube.pock8s.ui.activity.rememberRetryHold
 import io.github.johnnycube.pock8s.ui.chips.IconAction
+import io.github.johnnycube.pock8s.ui.chips.RowAction
+import io.github.johnnycube.pock8s.ui.chips.TextAction
 import io.github.johnnycube.pock8s.ui.clipboard.WhenSensitiveCopyGone
 import io.github.johnnycube.pock8s.ui.failure.FailureAction
 import io.github.johnnycube.pock8s.ui.failure.failureText
@@ -342,12 +344,19 @@ private fun DetailContent(
     Column(Modifier.fillMaxSize()) {
         Header(state, onBack, onClose)
         if (state.tabs.size > 1) {
-            PrimaryScrollableTabRow(selectedTabIndex = state.tabs.indexOf(state.tab).coerceAtLeast(0), edgePadding = 8.dp) {
+            PrimaryScrollableTabRow(
+                selectedTabIndex = state.tabs.indexOf(state.tab).coerceAtLeast(0),
+                edgePadding = 8.dp,
+                divider = { HorizontalDivider(color = Pock8sTheme.colors.line) },
+            ) {
                 state.tabs.forEach { tab ->
                     Tab(
                         selected = tab == state.tab,
                         onClick = { onIntent(DetailIntent.SelectTab(tab)) },
                         text = { Text(stringResource(tab.title())) },
+                        // The mark under the tab is the accent; the words are ink.
+                        selectedContentColor = Pock8sTheme.colors.text,
+                        unselectedContentColor = Pock8sTheme.colors.textMuted,
                     )
                 }
             }
@@ -421,10 +430,10 @@ private fun PhaseBanner(state: DetailState, phase: DetailPhase, retry: () -> Uni
             StatusGlyph(if (phase is DetailPhase.Deleted) HealthState.SUSPENDED else HealthState.UNKNOWN, size = 16.dp)
             Text(text, Modifier.weight(1f).padding(start = 8.dp), style = MaterialTheme.typography.bodySmall)
             if (phase is DetailPhase.Unreachable) {
-                TextButton(
+                TextAction(
                     // Enabled while it retries, so a focus on it is kept; a tap then does nothing.
                     onClick = { if (!retrying) retry() },
-                    colors = ButtonDefaults.textButtonColors().keptWhileBusy(retrying),
+                    busy = retrying,
                 ) { ButtonProgress(retrying) { Text(stringResource(Res.string.retry)) } }
             }
         }
@@ -580,7 +589,7 @@ private fun Overview(
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                     content = summary,
                 )
-                VerticalDivider()
+                VerticalDivider(color = Pock8sTheme.colors.line)
                 LazyColumn(
                     Modifier.weight(0.55f).fillMaxSize().testTag(TREES_TAG),
                     view.trees,
@@ -694,7 +703,7 @@ private fun SectionTitle(text: String) {
         text,
         modifier = Modifier.padding(top = 16.dp, bottom = 4.dp).semantics { heading() },
         style = MaterialTheme.typography.titleSmall,
-        color = Pock8sTheme.colors.accent,
+        color = Pock8sTheme.colors.text,
     )
 }
 
@@ -717,10 +726,10 @@ private fun Toggle(text: String, open: Boolean, onToggle: () -> Unit) {
         Icon(
             if (open) Pock8sIcons.ChevronDown else Pock8sIcons.ChevronRight,
             contentDescription = null,
-            tint = Pock8sTheme.colors.accent,
+            tint = Pock8sTheme.colors.textMuted,
             modifier = Modifier.padding(end = 6.dp).size(18.dp),
         )
-        Text(text, style = MaterialTheme.typography.titleSmall, color = Pock8sTheme.colors.accent)
+        Text(text, style = MaterialTheme.typography.titleSmall, color = Pock8sTheme.colors.text)
     }
 }
 
@@ -787,7 +796,7 @@ private fun Metadata(state: DetailState, overview: OverviewModel, describe: (Fie
 private fun OwnerChain(owners: List<ObjectRef>, self: ObjectRef, onIntent: (DetailIntent) -> Unit) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.Center) {
         owners.forEach { owner ->
-            TextButton(onClick = { onIntent(DetailIntent.OpenOwner(owner)) }) { UntrustedText(owner.label) }
+            TextAction(onClick = { onIntent(DetailIntent.OpenOwner(owner)) }) { UntrustedText(owner.label) }
             Text("›", Modifier.align(Alignment.CenterVertically), color = Pock8sTheme.colors.textMuted)
         }
         UntrustedText(self.label, Modifier.align(Alignment.CenterVertically), color = Pock8sTheme.colors.textMuted)
@@ -856,7 +865,7 @@ private fun TreeRow(
             itemVerticalAlignment = Alignment.CenterVertically,
         ) {
             FoldMarker(null, mono, Pock8sTheme.colors.textMuted)
-            UntrustedText(line.key, style = mono, color = Pock8sTheme.colors.accent)
+            UntrustedText(line.key, style = mono.copy(fontWeight = FontWeight.SemiBold))
             HiddenValue((line.value as TreeValue.Hidden).length)
             RevealToggle(
                 path,
@@ -895,7 +904,7 @@ private fun TreeLineRow(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         FoldMarker(if (branch == null) null else collapsed, mono, Pock8sTheme.colors.textMuted)
-        UntrustedText(line.key, style = mono, color = Pock8sTheme.colors.accent)
+        UntrustedText(line.key, style = mono.copy(fontWeight = FontWeight.SemiBold))
         when (val value = line.value) {
             is TreeValue.Branch -> Text(
                 pluralStringResource(if (value.list) Res.plurals.branch_list else Res.plurals.branch_map, value.size, value.size),
@@ -907,12 +916,13 @@ private fun TreeLineRow(
                 value.text,
                 collapsedLines = 6,
                 modifier = Modifier.weight(1f),
-                style = mono,
-                color = when (value.kind) {
-                    ScalarKind.TEXT -> Pock8sTheme.colors.text
-                    ScalarKind.NUMBER -> Pock8sTheme.colors.textMuted
-                    ScalarKind.BOOLEAN, ScalarKind.NULL -> Pock8sTheme.colors.status(HealthState.FAILED)
+                // As the YAML tab draws them: told by weight and style. Red would read as failed.
+                style = when (value.kind) {
+                    ScalarKind.BOOLEAN -> mono.copy(fontWeight = FontWeight.SemiBold)
+                    ScalarKind.NULL -> mono.copy(fontStyle = FontStyle.Italic)
+                    ScalarKind.TEXT, ScalarKind.NUMBER -> mono
                 },
+                color = if (value.kind == ScalarKind.NUMBER) Pock8sTheme.colors.textMuted else Pock8sTheme.colors.text,
                 maxLength = MESSAGE_LENGTH,
             )
         }
@@ -1006,7 +1016,7 @@ private fun ActionsBlock(state: DetailState, onIntent: (DetailIntent) -> Unit, o
                 }
             }
         }
-        HorizontalDivider(Modifier.padding(top = 8.dp))
+        HorizontalDivider(Modifier.padding(top = 8.dp), color = Pock8sTheme.colors.line)
     }
 }
 
@@ -1049,7 +1059,7 @@ private fun MissingPermission(actions: String, missing: String, command: String?
             // The namespace is the cluster's text. Never cut: this line is what the user sends to an admin.
             WholeUntrustedText(missing, style = MaterialTheme.typography.bodySmall)
         }
-        if (command != null) TextButton(onClick = { onCopy(command) }) { CopyCheckLabel(short = true) }
+        if (command != null) RowAction(onClick = { onCopy(command) }) { CopyCheckLabel(short = true) }
     }
 }
 
@@ -1300,8 +1310,8 @@ private fun MessageBar(message: DetailMessage, onIntent: (DetailIntent) -> Unit)
     Surface(color = Pock8sTheme.colors.raised, modifier = Modifier.fillMaxWidth().widthIn(max = 600.dp)) {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(text, Modifier.weight(1f).semantics { contentDescription = text }, color = Pock8sTheme.colors.text)
-            TextButton(onClick = { onIntent(DetailIntent.DismissMessage) }) {
-                Text(stringResource(Res.string.dismiss), color = Pock8sTheme.colors.accent)
+            TextAction(onClick = { onIntent(DetailIntent.DismissMessage) }) {
+                Text(stringResource(Res.string.dismiss))
             }
         }
     }

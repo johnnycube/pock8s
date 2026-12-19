@@ -18,14 +18,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -110,6 +107,8 @@ import io.github.johnnycube.pock8s.feature.clusters.resources.violation_invalid_
 import io.github.johnnycube.pock8s.feature.clusters.resources.violation_invalid_namespace
 import io.github.johnnycube.pock8s.feature.clusters.resources.violation_production_insecure
 import io.github.johnnycube.pock8s.feature.clusters.resources.violation_scheme_mismatch
+import io.github.johnnycube.pock8s.ui.chips.TextAction
+import io.github.johnnycube.pock8s.ui.chips.ToggleChip
 import io.github.johnnycube.pock8s.ui.environment.EnvironmentSwatch
 import io.github.johnnycube.pock8s.ui.environment.environmentName
 import io.github.johnnycube.pock8s.ui.failure.localNetworkText
@@ -237,7 +236,7 @@ fun NoticeCard(
                     )
                     if (actionLabel != null && onAction != null) {
                         // The label starts under the text: a text button pads its label by the text's own inset.
-                        TextButton(
+                        TextAction(
                             onClick = onAction,
                             modifier = Modifier.heightIn(min = Dimensions.MinTouchTarget).testTag(ClusterTags.NOTICE_ACTION),
                         ) { Text(actionLabel) }
@@ -250,7 +249,7 @@ fun NoticeCard(
                 // Dismiss goes under the text at a large font on a phone, where beside it the text broke after every syllable.
                 ActionBesideOrBelow(
                     action = {
-                        TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = Dimensions.MinTouchTarget)) {
+                        TextAction(onClick = onDismiss, modifier = Modifier.heightIn(min = Dimensions.MinTouchTarget)) {
                             Text(stringResource(Res.string.dismiss))
                         }
                     },
@@ -312,13 +311,12 @@ fun FingerprintBlock(label: String, fingerprint: CaFingerprint, modifier: Modifi
 fun EnvironmentChoice(selected: Environment, onSelect: (Environment) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
     FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Environment.entries.forEach { environment ->
-            FilterChip(
+            ToggleChip(
                 selected = environment == selected,
                 onClick = { onSelect(environment) },
                 enabled = enabled,
                 label = { Text(environmentName(environment)) },
                 leadingIcon = { EnvironmentSwatch(environment, size = 10.dp) },
-                colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Pock8sTheme.colors.raised),
                 modifier = Modifier.heightIn(min = Dimensions.MinTouchTarget).testTag(ClusterTags.environment(environment)),
             )
         }
@@ -338,12 +336,11 @@ fun <T> ChoiceChips(
 ) {
     FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         options.forEach { option ->
-            FilterChip(
+            ToggleChip(
                 selected = option == selected,
                 onClick = { onSelect(option) },
                 enabled = enabled(option),
                 label = { Text(label(option)) },
-                colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Pock8sTheme.colors.raised),
                 modifier = Modifier.heightIn(min = Dimensions.MinTouchTarget).testTag(tag(option)),
             )
         }

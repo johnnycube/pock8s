@@ -37,17 +37,16 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onPlaced
@@ -65,6 +64,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
@@ -225,6 +225,8 @@ import io.github.johnnycube.pock8s.feature.detail.reveal.ValueProblemText
 import io.github.johnnycube.pock8s.feature.detail.reveal.hiddenSpoken
 import io.github.johnnycube.pock8s.feature.detail.yaml.YamlEditor
 import io.github.johnnycube.pock8s.ui.chips.IconAction
+import io.github.johnnycube.pock8s.ui.chips.TextAction
+import io.github.johnnycube.pock8s.ui.chips.selectedRow
 import io.github.johnnycube.pock8s.ui.clipboard.LocalTextCopier
 import io.github.johnnycube.pock8s.ui.clipboard.WhenSensitiveCopyGone
 import io.github.johnnycube.pock8s.ui.empty.EmptyState
@@ -333,7 +335,7 @@ fun ApplyScreen(
             TopBar(state, editor, onIntent, onPaste, onOpenFile)
             if (!typing) {
                 TargetStrip(state, showNamespace = layout != Layout.EXPANDED || !state.inObjects, onIntent)
-                HorizontalDivider()
+                HorizontalDivider(color = Pock8sTheme.colors.line)
             }
             state.notice?.let { Notice(it, onIntent) }
             if (state.sealDropped) SealDropped()
@@ -362,12 +364,12 @@ fun ApplyScreen(
             title = { Text(stringResource(Res.string.apply_replace_title)) },
             text = { Text(stringResource(Res.string.apply_replace_body)) },
             confirmButton = {
-                TextButton(onClick = if (source == ReplaceSource.CLIPBOARD) onPaste else onOpenFile) {
+                TextAction(onClick = if (source == ReplaceSource.CLIPBOARD) onPaste else onOpenFile) {
                     Text(stringResource(Res.string.apply_replace))
                 }
             },
             dismissButton = {
-                TextButton(onClick = { onIntent(ApplyIntent.KeepEditing) }) { Text(stringResource(Res.string.edit_keep_editing)) }
+                TextAction(onClick = { onIntent(ApplyIntent.KeepEditing) }) { Text(stringResource(Res.string.edit_keep_editing)) }
             },
         )
     }
@@ -525,7 +527,7 @@ private fun Notice(notice: ApplyNotice, onIntent: (ApplyIntent) -> Unit) {
         ApplyNotice.ValueCopied -> stringResource(Res.string.copied_value)
         ApplyNotice.ValueNotCopied -> stringResource(Res.string.value_not_copied)
     }
-    Surface(color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.fillMaxWidth()) {
+    Surface(color = Pock8sTheme.colors.raised, modifier = Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(text, Modifier.weight(1f).padding(16.dp, 8.dp), style = MaterialTheme.typography.bodyMedium)
             IconAction(Pock8sIcons.Close, stringResource(Res.string.apply_dismiss), onClick = { onIntent(ApplyIntent.DismissNotice) })
@@ -557,7 +559,7 @@ private fun Start(notStored: Boolean, onPaste: () -> Unit, onOpenFile: () -> Uni
                     }
                     // The action log, not a reconstruction, says which objects were applied before (design 8).
                     if (notStored) {
-                        TextButton(onClick = { onIntent(ApplyIntent.OpenSettings) }, modifier = Modifier.heightIn(min = 48.dp)) {
+                        TextAction(onClick = { onIntent(ApplyIntent.OpenSettings) }, modifier = Modifier.heightIn(min = 48.dp)) {
                             Text(stringResource(Res.string.apply_open_settings))
                         }
                     }
@@ -611,7 +613,7 @@ private fun Medium(
             if (state.objects.isNotEmpty()) {
                 ListHeader(state, onIntent)
                 if (state.listOpen) ObjectList(state, onIntent, Modifier.heightIn(max = 240.dp))
-                HorizontalDivider()
+                HorizontalDivider(color = Pock8sTheme.colors.line)
             }
             val current = state.selected?.let { state.objects.getOrNull(it) }
             if (state.step == ApplyStep.Objects) Problems(state, current, editor, onIntent, Modifier.heightIn(max = 200.dp), named = true)
@@ -628,7 +630,7 @@ private fun Expanded(state: ApplyState, editor: YamlEditor?, onIntent: (ApplyInt
     Row(Modifier.fillMaxSize()) {
         Column(Modifier.width(LIST_PANE_WIDTH).fillMaxHeight()) {
             NamespaceButton(state, onIntent, Modifier.fillMaxWidth())
-            HorizontalDivider()
+            HorizontalDivider(color = Pock8sTheme.colors.line)
             if (state.objects.isNotEmpty()) {
                 Text(
                     stringResource(Res.string.apply_objects, state.objects.size),
@@ -636,7 +638,7 @@ private fun Expanded(state: ApplyState, editor: YamlEditor?, onIntent: (ApplyInt
                     modifier = Modifier.padding(16.dp, 8.dp).semantics { heading() },
                 )
                 ObjectList(state, onIntent, Modifier.weight(1f, fill = false))
-                HorizontalDivider()
+                HorizontalDivider(color = Pock8sTheme.colors.line)
             }
             val current = state.selected?.let { state.objects.getOrNull(it) }
             Problems(state, current, editor, onIntent, Modifier.weight(1f, fill = false), named = true)
@@ -670,7 +672,7 @@ private fun ReadingBar(state: ApplyState, onIntent: (ApplyIntent) -> Unit) {
                     Text(stringResource(Res.string.apply_read_failed), style = MaterialTheme.typography.bodyMedium)
                     state.readFailure?.let { WholeUntrustedText(failureText(it), style = MaterialTheme.typography.bodySmall) }
                 }
-                TextButton(onClick = { onIntent(ApplyIntent.Retry) }, modifier = Modifier.heightIn(min = 48.dp)) {
+                TextAction(onClick = { onIntent(ApplyIntent.Retry) }, modifier = Modifier.heightIn(min = 48.dp)) {
                     Text(stringResource(Res.string.apply_try_again))
                 }
             }
@@ -725,7 +727,7 @@ private fun SealDropped() {
 internal fun ClearClipboardOffer(refused: Boolean, onClearClipboard: () -> Boolean, onIntent: (ApplyIntent) -> Unit) {
     val copier = LocalTextCopier.current
     LaunchedEffect(copier) { copier?.clipboardChanges?.collect { onIntent(ApplyIntent.DismissClearClipboard) } }
-    Surface(color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.fillMaxWidth().testTag(APPLY_CLEAR_CLIPBOARD_TAG)) {
+    Surface(color = Pock8sTheme.colors.raised, modifier = Modifier.fillMaxWidth().testTag(APPLY_CLEAR_CLIPBOARD_TAG)) {
         FlowRow(
             Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -736,14 +738,14 @@ internal fun ClearClipboardOffer(refused: Boolean, onClearClipboard: () -> Boole
                 Modifier.padding(vertical = 8.dp),
                 style = MaterialTheme.typography.bodyMedium,
             )
-            TextButton(
+            TextAction(
                 onClick = {
                     onClearClipboard()
                     onIntent(ApplyIntent.DismissClearClipboard)
                 },
                 modifier = Modifier.heightIn(min = 48.dp),
             ) { Text(stringResource(Res.string.apply_clear_clipboard)) }
-            TextButton(onClick = { onIntent(ApplyIntent.DismissClearClipboard) }, modifier = Modifier.heightIn(min = 48.dp)) {
+            TextAction(onClick = { onIntent(ApplyIntent.DismissClearClipboard) }, modifier = Modifier.heightIn(min = 48.dp)) {
                 Text(stringResource(Res.string.apply_keep_clipboard))
             }
         }
@@ -859,7 +861,7 @@ private fun SealedValuesPanel(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
-                    UntrustedText(row.key, style = mono, color = Pock8sTheme.colors.accent, maxLength = 253)
+                    UntrustedText(row.key, style = mono.copy(fontWeight = FontWeight.SemiBold), maxLength = 253)
                     if (shown == null) {
                         val spoken = hiddenSpoken(row.length)
                         Text(
@@ -975,7 +977,7 @@ private fun CurrentObject(state: ApplyState, current: ManifestObject, onIntent: 
         ObjectSummary(state, current, Modifier.weight(1f))
         Icon(Pock8sIcons.ChevronUp, contentDescription = null)
     }
-    HorizontalDivider()
+    HorizontalDivider(color = Pock8sTheme.colors.line)
 }
 
 /** The list as a sheet over the editor, on a phone: the rows, Previous and Next, and Close. */
@@ -1037,7 +1039,8 @@ private fun ObjectRow(state: ApplyState, position: Int, onIntent: (ApplyIntent) 
         Modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
-            .background(if (selected) Pock8sTheme.colors.accent.copy(alpha = 0.12f) else Pock8sTheme.colors.surface)
+            .background(Pock8sTheme.colors.surface)
+            .selectedRow(selected)
             .testTag(APPLY_OBJECT_TAG)
             .clickable(role = Role.Button) { onIntent(ApplyIntent.Select(position)) }
             .clearAndSetSemantics {
@@ -1350,7 +1353,7 @@ private fun NamespacePicker(state: ApplyState, onIntent: (ApplyIntent) -> Unit) 
         text = { NamespacePickerContent(state, onIntent) },
         confirmButton = {},
         dismissButton = {
-            TextButton(onClick = { onIntent(ApplyIntent.ChooseNamespace(false)) }) { Text(stringResource(Res.string.apply_cancel)) }
+            TextAction(onClick = { onIntent(ApplyIntent.ChooseNamespace(false)) }) { Text(stringResource(Res.string.apply_cancel)) }
         },
     )
 }

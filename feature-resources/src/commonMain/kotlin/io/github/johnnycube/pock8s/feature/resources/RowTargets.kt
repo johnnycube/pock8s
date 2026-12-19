@@ -13,19 +13,18 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import io.github.johnnycube.pock8s.ui.chips.selectedRow
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
 import io.github.johnnycube.pock8s.ui.input.onSecondaryClick
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
@@ -58,12 +57,11 @@ internal fun RowTargets(
 ) {
     val currentActions by rememberUpdatedState(onActions)
     val currentInfo by rememberUpdatedState(onInfo)
-    val background = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent
     Row(
         modifier
             .fillMaxWidth()
             .height(height)
-            .background(background)
+            .selectedRow(selected)
             .semantics {
                 customActions = listOf(
                     CustomAccessibilityAction(detailsLabel) { currentInfo(); true },

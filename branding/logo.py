@@ -1,8 +1,11 @@
 """Generates every pock8s logo asset from one geometry, so the app icon, the site and the repository never drift.
 
-The mark: a rounded heptagon (seven sides, a nod to the Kubernetes helm without copying its trademarked wheel) holding
-an "8" drawn as one continuous loop that passes over itself, the control loop that reconciles a cluster, with a green
-dot travelling on it: a pod in the app's own "healthy" colour.
+The mark: a blue circle holding an "8" drawn as one continuous loop that passes over itself, the control loop that
+reconciles a cluster, with a green dot travelling on it: a pod in the app's own "healthy" colour. A circle, because it
+goes with the round loops and because a blue shape with seven sides would be taken for the Kubernetes logo.
+
+The app icon has no circle: the blue fills the whole tile, and the loop stands on it. A circle on a tile would be a ring
+of another colour under a round launcher mask.
 
 Run from this directory: python3 logo.py <out-dir> <android-res-dir> <android-debug-res-dir>
 """
@@ -11,22 +14,15 @@ import os
 import sys
 
 # ---- geometry, in a 1024 x 1024 design space ------------------------------------------------------------------------
-CX, CY = 512.0, 530.0          # circumcentre of the heptagon, a little below the middle for optical balance
-HEPT_R, HEPT_ROUND = 330.0, 80.0  # circumradius; the outline stroke that rounds the corners
+CX, CY = 512.0, 530.0          # centre of the circle and of the loop
+PLATE_R = 366.0                 # radius of the circle
 R1, R2, S = 100.0, 118.0, 0.84  # top and bottom loop radii; sine of the half angle at the crossing
 STROKE, HALO = 70.0, 26.0       # loop width; gap around the strand that passes over
 DOT_AT, DOT_R, DOT_RING = 0.62, 42.0, 18.0
 
-VIOLET_TOP, VIOLET_BOTTOM = "#D2C4FF", "#7656EE"
+BLUE_TOP, BLUE_BOTTOM = "#AFC0FF", "#3D66E6"
 AMBER_TOP, AMBER_BOTTOM = "#F6D58E", "#D9922B"  # debug builds
 INK, POD = "#141A24", "#4FC48C"
-BG_CENTER, BG_EDGE = "#252E3E", "#0F131A"
-
-
-def heptagon():
-    pts = [(CX + HEPT_R * math.cos(math.radians(-90 + i * 360 / 7)), CY + HEPT_R * math.sin(math.radians(-90 + i * 360 / 7)))
-           for i in range(7)]
-    return "M" + " L".join(f"{x:.2f},{y:.2f}" for x, y in pts) + " Z"
 
 
 d1, d2 = R1 / S, R2 / S
@@ -80,34 +76,34 @@ POD_AT = point_on_loop(DOT_AT)
 
 
 # ---- SVG --------------------------------------------------------------------------------------------------------------
-def svg_mark(top=VIOLET_TOP, bottom=VIOLET_BOTTOM, tile=False, size=1024):
-    grad = (f'<linearGradient id="hx" gradientUnits="userSpaceOnUse" x1="{CX-120:.0f}" y1="{CY-370:.0f}" '
+TILE_SCALE = 1.18  # on the tile, without the circle, the loop may be larger
+BOX = PLATE_R + 4  # without the tile the view is cropped to the circle, so the mark fills its box on a page
+CROP = f"{CX - BOX:.0f} {CY - BOX:.0f} {2 * BOX:.0f} {2 * BOX:.0f}"
+
+
+def svg_mark(top=BLUE_TOP, bottom=BLUE_BOTTOM, tile=False, size=1024):
+    grad = (f'<linearGradient id="pl" gradientUnits="userSpaceOnUse" x1="{CX-120:.0f}" y1="{CY-370:.0f}" '
             f'x2="{CX+150:.0f}" y2="{CY+330:.0f}"><stop offset="0" stop-color="{top}"/><stop offset="1" stop-color="{bottom}"/>'
             '</linearGradient>')
-    bg = (f'<radialGradient id="bg" cx="50%" cy="35%" r="80%"><stop offset="0" stop-color="{BG_CENTER}"/>'
-          f'<stop offset="1" stop-color="{BG_EDGE}"/></radialGradient>')
-    body = []
-    if tile:
-        body.append('<rect width="1024" height="1024" rx="224" fill="url(#bg)"/>')
-    body += [
-        f'<path d="{heptagon()}" fill="url(#hx)" stroke="url(#hx)" stroke-width="{HEPT_ROUND:.0f}" stroke-linejoin="round"/>',
+    plate = (f'<rect x="{CX - 512 / TILE_SCALE:.2f}" y="{CY - 512 / TILE_SCALE:.2f}" width="{1024 / TILE_SCALE:.2f}" '
+             f'height="{1024 / TILE_SCALE:.2f}" rx="{224 / TILE_SCALE:.2f}" fill="url(#pl)"/>' if tile else
+             f'<circle cx="{CX:.0f}" cy="{CY:.0f}" r="{PLATE_R:.0f}" fill="url(#pl)"/>')
+    body = [
+        plate,
         f'<path d="{LOOP}" fill="none" stroke="{INK}" stroke-width="{STROKE:.0f}" stroke-linejoin="round"/>',
-        f'<path d="{OVER}" fill="none" stroke="url(#hx)" stroke-width="{STROKE + 2 * HALO:.0f}"/>',
+        f'<path d="{OVER}" fill="none" stroke="url(#pl)" stroke-width="{STROKE + 2 * HALO:.0f}"/>',
         f'<path d="{OVER}" fill="none" stroke="{INK}" stroke-width="{STROKE:.0f}" stroke-linecap="round"/>',
         f'<circle cx="{POD_AT[0]:.2f}" cy="{POD_AT[1]:.2f}" r="{DOT_R:.0f}" fill="{POD}" stroke="{INK}" stroke-width="{DOT_RING:.0f}"/>',
     ]
-    # Without the tile, crop the view to the heptagon so the mark fills its box on a page.
-    vb = "0 0 1024 1024" if tile else f"{CX - HEPT_R - HEPT_ROUND/2 - 4:.0f} {CY - HEPT_R - HEPT_ROUND/2 - 4:.0f} " \
-                                       f"{2 * (HEPT_R + HEPT_ROUND/2 + 4):.0f} {2 * (HEPT_R + HEPT_ROUND/2 + 4):.0f}"
+    vb = (f"{CX - 512 / TILE_SCALE:.2f} {CY - 512 / TILE_SCALE:.2f} {1024 / TILE_SCALE:.2f} {1024 / TILE_SCALE:.2f}" if tile else CROP)
     return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{vb}" width="{size}" height="{size}">'
-            f'<title>pock8s</title><defs>{grad}{bg}</defs>' + "".join(body) + "</svg>\n")
+            f'<title>pock8s</title><defs>{grad}</defs>' + "".join(body) + "</svg>\n")
 
 
 def svg_mono():
-    """One colour (currentColor): the heptagon with the loop and the pod cut out, for favicons and monochrome places."""
-    vb = f"{CX - HEPT_R - HEPT_ROUND/2 - 4:.0f} {CY - HEPT_R - HEPT_ROUND/2 - 4:.0f} {2 * (HEPT_R + HEPT_ROUND/2 + 4):.0f} {2 * (HEPT_R + HEPT_ROUND/2 + 4):.0f}"
-    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{vb}"><title>pock8s</title><defs><mask id="m">'
-            f'<path d="{heptagon()}" fill="#fff" stroke="#fff" stroke-width="{HEPT_ROUND:.0f}" stroke-linejoin="round"/>'
+    """One colour (currentColor): the circle with the loop and the pod cut out, for favicons and monochrome places."""
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{CROP}"><title>pock8s</title><defs><mask id="m">'
+            f'<circle cx="{CX:.0f}" cy="{CY:.0f}" r="{PLATE_R:.0f}" fill="#fff"/>'
             f'<path d="{LOOP}" fill="none" stroke="#000" stroke-width="{STROKE:.0f}" stroke-linejoin="round"/>'
             f'<path d="{OVER}" fill="none" stroke="#fff" stroke-width="{STROKE + 2 * HALO:.0f}"/>'
             f'<path d="{OVER}" fill="none" stroke="#000" stroke-width="{STROKE:.0f}" stroke-linecap="round"/>'
@@ -116,60 +112,74 @@ def svg_mono():
             f'</mask></defs><rect x="0" y="0" width="1024" height="1024" fill="currentColor" mask="url(#m)"/></svg>\n')
 
 
-# ---- Android adaptive icon (108 x 108 dp, safe zone a 66 dp circle) --------------------------------------------------
-# The heptagon's outer extent (circumradius plus half the rounding stroke) is scaled to 27.5 dp around the centre, leaving a ring of the dark tile inside the launcher mask.
-EXTENT = HEPT_R + HEPT_ROUND / 2
-SCALE = 27.5 / EXTENT
+# ---- Android adaptive icon (108 x 108 dp, of which a launcher mask shows 72, safe zone a 66 dp circle) ---------------
+# The loop has the same share of the visible 72 dp as of the tile of the SVG icon.
+SCALE = 72 * TILE_SCALE / 1024
 TX, TY = 54 - CX * SCALE, 54 - CY * SCALE
 VD_HEAD = ('<?xml version="1.0" encoding="utf-8"?>\n'
            '<!-- Generated by branding/logo.py. Do not edit by hand. -->\n'
-           '<vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt"\n'
+           '<vector xmlns:android="http://schemas.android.com/apk/res/android"{aapt}\n'
            '    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">\n')
+AAPT = ' xmlns:aapt="http://schemas.android.com/aapt"'
+GROUP = (f'    <group android:scaleX="{SCALE:.6f}" android:scaleY="{SCALE:.6f}" '
+         f'android:translateX="{TX:.4f}" android:translateY="{TY:.4f}">\n')
 
 
-def vd_gradient(attr, top, bottom):
-    return (f'        <aapt:attr name="{attr}">\n'
-            f'            <gradient android:type="linear" android:startX="{CX-120:.0f}" android:startY="{CY-370:.0f}" '
-            f'android:endX="{CX+150:.0f}" android:endY="{CY+330:.0f}">\n'
-            f'                <item android:offset="0" android:color="{top}"/>\n'
-            f'                <item android:offset="1" android:color="{bottom}"/>\n'
-            f'            </gradient>\n        </aapt:attr>\n')
+def around_the_crossing():
+    """Everything but the gap beside the strand that passes over, as one clip path: the whole square one way round and
+    the gap the other way, so the winding there is zero. The loop can then lie on any background, also while a launcher
+    moves the two layers against each other."""
+    (x1, y1), (x2, y2) = BL, TR
+    n = math.hypot(x2 - x1, y2 - y1)
+    w = STROKE / 2 + HALO
+    nx, ny = -(y2 - y1) / n * w, (x2 - x1) / n * w
+    band = [(x1 + nx, y1 + ny), (x2 + nx, y2 + ny), (x2 - nx, y2 - ny), (x1 - nx, y1 - ny)]
+    area = sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(band, band[1:] + band[:1]))
+    if area > 0:  # the square below runs clockwise on the screen, which is a positive area with y down
+        band.reverse()
+    return "M0,0 L1024,0 L1024,1024 L0,1024 Z M" + " L".join(f(p) for p in band) + " Z"
 
 
-def vd_foreground(top, bottom):
-    pod = (f"M{POD_AT[0]-DOT_R:.2f},{POD_AT[1]:.2f} a{DOT_R:.2f},{DOT_R:.2f} 0 1 0 {2*DOT_R:.2f},0 "
-           f"a{DOT_R:.2f},{DOT_R:.2f} 0 1 0 {-2*DOT_R:.2f},0 Z")
-    g = f'    <group android:scaleX="{SCALE:.6f}" android:scaleY="{SCALE:.6f}" android:translateX="{TX:.4f}" android:translateY="{TY:.4f}">\n'
-    return (VD_HEAD + g +
-            f'        <path android:pathData="{heptagon()}" android:strokeWidth="{HEPT_ROUND:.0f}" android:strokeLineJoin="round">\n'
-            + vd_gradient("android:fillColor", top, bottom) + vd_gradient("android:strokeColor", top, bottom) + '        </path>\n'
-            f'        <path android:pathData="{LOOP}" android:strokeColor="{INK}" android:strokeWidth="{STROKE:.0f}" android:strokeLineJoin="round"/>\n'
-            f'        <path android:pathData="{OVER}" android:strokeWidth="{STROKE + 2*HALO:.0f}">\n'
-            + vd_gradient("android:strokeColor", top, bottom) + '        </path>\n'
+def pod_circle(r):
+    return (f"M{POD_AT[0]-r:.2f},{POD_AT[1]:.2f} a{r:.2f},{r:.2f} 0 1 0 {2*r:.2f},0 "
+            f"a{r:.2f},{r:.2f} 0 1 0 {-2*r:.2f},0 Z")
+
+
+def vd_foreground():
+    return (VD_HEAD.format(aapt="") + GROUP +
+            '        <group>\n'
+            f'            <clip-path android:pathData="{around_the_crossing()}"/>\n'
+            f'            <path android:pathData="{LOOP}" android:strokeColor="{INK}" android:strokeWidth="{STROKE:.0f}" android:strokeLineJoin="round"/>\n'
+            '        </group>\n'
             f'        <path android:pathData="{OVER}" android:strokeColor="{INK}" android:strokeWidth="{STROKE:.0f}" android:strokeLineCap="round"/>\n'
-            f'        <path android:pathData="{pod}" android:fillColor="{POD}" android:strokeColor="{INK}" android:strokeWidth="{DOT_RING:.0f}"/>\n'
+            f'        <path android:pathData="{pod_circle(DOT_R)}" android:fillColor="{POD}" android:strokeColor="{INK}" android:strokeWidth="{DOT_RING:.0f}"/>\n'
             '    </group>\n</vector>\n')
 
 
 def vd_monochrome():
-    """Themed icons (Android 13+) tint one alpha layer: the loop and the pod only, the heptagon would turn into a blob."""
-    pod = (f"M{POD_AT[0]-DOT_R:.2f},{POD_AT[1]:.2f} a{DOT_R:.2f},{DOT_R:.2f} 0 1 0 {2*DOT_R:.2f},0 "
-           f"a{DOT_R:.2f},{DOT_R:.2f} 0 1 0 {-2*DOT_R:.2f},0 Z")
-    s = SCALE * 1.18  # without the heptagon the loop may use more of the safe zone
-    tx, ty = 54 - CX * s, 54 - CY * s
-    return (VD_HEAD + f'    <group android:scaleX="{s:.6f}" android:scaleY="{s:.6f}" android:translateX="{tx:.4f}" android:translateY="{ty:.4f}">\n'
-            f'        <path android:pathData="{LOOP}" android:strokeColor="#FFFFFFFF" android:strokeWidth="{STROKE:.0f}" android:strokeLineJoin="round"/>\n'
-            f'        <path android:pathData="{pod}" android:fillColor="#FFFFFFFF"/>\n'
+    """Themed icons (Android 13+) tint one alpha layer: the loop and the pod, with the pod's ring cut out as a gap."""
+    ring = DOT_R + DOT_RING / 2
+    around_the_pod = (f" M{POD_AT[0]-ring:.2f},{POD_AT[1]:.2f} a{ring:.2f},{ring:.2f} 0 1 0 {2*ring:.2f},0 "
+                      f"a{ring:.2f},{ring:.2f} 0 1 0 {-2*ring:.2f},0 Z")
+    return (VD_HEAD.format(aapt="") + GROUP +
+            '        <group>\n'
+            f'            <clip-path android:pathData="{around_the_crossing()}{around_the_pod}"/>\n'
+            f'            <path android:pathData="{LOOP}" android:strokeColor="#FFFFFFFF" android:strokeWidth="{STROKE:.0f}" android:strokeLineJoin="round"/>\n'
+            '        </group>\n'
+            f'        <path android:pathData="{OVER}" android:strokeColor="#FFFFFFFF" android:strokeWidth="{STROKE:.0f}" android:strokeLineCap="round"/>\n'
+            f'        <path android:pathData="{pod_circle(DOT_R - DOT_RING / 2)}" android:fillColor="#FFFFFFFF"/>\n'
             '    </group>\n</vector>\n')
 
 
-def vd_background():
-    return (VD_HEAD +
+def vd_background(top, bottom):
+    """The gradient of the plate, in the place it has under the loop, over the whole layer."""
+    x1, y1, x2, y2 = (CX - 120) * SCALE + TX, (CY - 370) * SCALE + TY, (CX + 150) * SCALE + TX, (CY + 330) * SCALE + TY
+    return (VD_HEAD.format(aapt=AAPT) +
             '    <path android:pathData="M0,0 L108,0 L108,108 L0,108 Z">\n'
             '        <aapt:attr name="android:fillColor">\n'
-            '            <gradient android:type="radial" android:centerX="54" android:centerY="38" android:gradientRadius="86">\n'
-            f'                <item android:offset="0" android:color="{BG_CENTER}"/>\n'
-            f'                <item android:offset="1" android:color="{BG_EDGE}"/>\n'
+            f'            <gradient android:type="linear" android:startX="{x1:.2f}" android:startY="{y1:.2f}" android:endX="{x2:.2f}" android:endY="{y2:.2f}">\n'
+            f'                <item android:offset="0" android:color="{top}"/>\n'
+            f'                <item android:offset="1" android:color="{bottom}"/>\n'
             '            </gradient>\n        </aapt:attr>\n    </path>\n</vector>\n')
 
 
@@ -193,9 +203,9 @@ if __name__ == "__main__":
     write(f"{out}/pock8s-mark.svg", svg_mark(size=512))
     write(f"{out}/pock8s-mark-mono.svg", svg_mono())
     write(f"{out}/pock8s-icon-debug.svg", svg_mark(AMBER_TOP, AMBER_BOTTOM, tile=True))
-    write(f"{res}/drawable/ic_launcher_foreground.xml", vd_foreground(VIOLET_TOP, VIOLET_BOTTOM))
-    write(f"{res}/drawable/ic_launcher_background.xml", vd_background())
+    write(f"{res}/drawable/ic_launcher_foreground.xml", vd_foreground())
+    write(f"{res}/drawable/ic_launcher_background.xml", vd_background(BLUE_TOP, BLUE_BOTTOM))
     write(f"{res}/drawable/ic_launcher_monochrome.xml", vd_monochrome())
     write(f"{res}/mipmap-anydpi/ic_launcher.xml", ADAPTIVE)
     write(f"{res}/mipmap-anydpi/ic_launcher_round.xml", ADAPTIVE)
-    write(f"{debug_res}/drawable/ic_launcher_foreground.xml", vd_foreground(AMBER_TOP, AMBER_BOTTOM))
+    write(f"{debug_res}/drawable/ic_launcher_background.xml", vd_background(AMBER_TOP, AMBER_BOTTOM))

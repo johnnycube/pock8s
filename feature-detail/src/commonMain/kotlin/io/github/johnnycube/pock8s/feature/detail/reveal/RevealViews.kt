@@ -11,7 +11,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -70,6 +69,7 @@ import io.github.johnnycube.pock8s.feature.detail.generated.reveal_text
 import io.github.johnnycube.pock8s.feature.detail.generated.reveal_values_shown
 import io.github.johnnycube.pock8s.feature.detail.generated.reveal_verifying
 import io.github.johnnycube.pock8s.ui.activity.ButtonProgress
+import io.github.johnnycube.pock8s.ui.chips.RowAction
 import io.github.johnnycube.pock8s.ui.failure.failureText
 import io.github.johnnycube.pock8s.ui.clipboard.SECRET_COPY_LIMIT
 import io.github.johnnycube.pock8s.ui.text.UntrustedString
@@ -197,15 +197,15 @@ internal fun RevealToggle(
     if (shown && !hideUnderValue) return
     if (shown) {
         val label = stringResource(Res.string.reveal_hide_label)
-        TextButton(onClick = onHide, modifier = Modifier.heightIn(min = 48.dp).semantics { onClick(label) { onHide(); true } }) {
+        RowAction(onClick = onHide, modifier = Modifier.semantics { onClick(label) { onHide(); true } }) {
             Text(stringResource(Res.string.reveal_hide))
         }
     } else {
         val label = stringResource(Res.string.reveal_show_label, UntrustedString.of(key).visibleText)
-        TextButton(
+        RowAction(
             onClick = onShow,
             enabled = reveal.phase != RevealPhase.Verifying && !reading,
-            modifier = Modifier.heightIn(min = 48.dp).testTag(revealShowTag(path)).semantics { onClick(label) { onShow(); true } },
+            modifier = Modifier.testTag(revealShowTag(path)).semantics { onClick(label) { onShow(); true } },
         ) { ButtonProgress(reading) { Text(stringResource(Res.string.reveal_show)) } }
     }
 }
@@ -290,16 +290,16 @@ internal fun ShownValueBlock(
                     Unit
                 }
                 if (text.copyable) {
-                    TextButton(
+                    RowAction(
                         onClick = copy,
-                        modifier = Modifier.heightIn(min = 48.dp).testTag(revealCopyTag(path)).semantics { onClick(copyLabel) { copy(); true } },
+                        modifier = Modifier.testTag(revealCopyTag(path)).semantics { onClick(copyLabel) { copy(); true } },
                     ) { Text(stringResource(Res.string.reveal_copy)) }
                 }
                 if (!text.binary && !text.empty && shown.value.encoding == RevealedValue.Encoding.BASE64) {
                     val toggleLabel = stringResource(if (text.base64) Res.string.reveal_as_text_label else Res.string.reveal_as_base64_label, name)
-                    TextButton(
+                    RowAction(
                         onClick = onToggleBase64,
-                        modifier = Modifier.heightIn(min = 48.dp).testTag(revealBase64Tag(path)).semantics {
+                        modifier = Modifier.testTag(revealBase64Tag(path)).semantics {
                             onClick(toggleLabel) { onToggleBase64(); true }
                         },
                     ) { Text(stringResource(if (text.base64) Res.string.reveal_as_text else Res.string.reveal_as_base64)) }

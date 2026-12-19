@@ -144,8 +144,8 @@ private fun RailTile(
     val colors = Pock8sTheme.colors
     Surface(
         shape = RoundedCornerShape(10.dp),
-        color = if (active) colors.accent.copy(alpha = 0.16f) else Color.Transparent,
-        border = if (active) BorderStroke(2.dp, colors.accent) else BorderStroke(1.dp, colors.line),
+        color = if (active) colors.selected else Color.Transparent,
+        border = if (active) BorderStroke(2.dp, colors.accent) else BorderStroke(1.dp, colors.outline),
         contentColor = colors.text,
         modifier = modifier
             .width(Dimensions.RailWidth - 16.dp)

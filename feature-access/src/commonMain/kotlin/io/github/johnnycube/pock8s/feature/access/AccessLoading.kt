@@ -41,12 +41,12 @@ internal fun AccessSkeleton(table: Boolean, horizontal: Dp, description: String)
                 SkeletonLine(MaterialTheme.typography.labelMedium, Modifier.fillMaxWidth(LABEL_WIDTH))
                 SkeletonLine(Pock8sTheme.type.mono, Modifier.fillMaxWidth(USER_WIDTH))
             }
-            HorizontalDivider()
+            HorizontalDivider(color = Pock8sTheme.colors.line)
             // The columns are fixed, so the real header stands above the placeholders.
             if (table) TableHeader(horizontal)
             repeat(SKELETON_ROWS) { index ->
                 if (table) TableSkeletonRow(index, horizontal) else TwoLineSkeletonRow(index, horizontal)
-                HorizontalDivider(Modifier.padding(start = horizontal))
+                HorizontalDivider(Modifier.padding(start = horizontal), color = Pock8sTheme.colors.line)
             }
         }
     }

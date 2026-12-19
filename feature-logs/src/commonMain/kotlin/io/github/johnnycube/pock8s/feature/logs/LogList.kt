@@ -36,7 +36,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -284,16 +286,26 @@ private fun FollowPill(newLines: Int, onClick: () -> Unit, modifier: Modifier) {
 }
 
 private val TagWidth = 24.dp
+private val TagBar = 3.dp
 
-/** The two-character tag of a source on its colour. The characters carry the identity; the colour only speeds it up. */
+/**
+ * The two-character tag of a source, in ink, on a tint of its colour with a bar of it at the edge. The characters carry
+ * the identity; the colour only speeds it up, and as text it was too faint on a selected chip in light.
+ */
 @Composable
 internal fun SourceTagBox(style: SourceStyle, modifier: Modifier = Modifier) {
-    val colour = SourcePalette.of(style.colour, Pock8sTheme.colors)
+    val colors = Pock8sTheme.colors
+    val mark = colors.source(style.colour)
     Box(
-        modifier.widthIn(min = TagWidth).background(colour.copy(alpha = 0.18f), RoundedCornerShape(4.dp)).padding(horizontal = 3.dp),
+        modifier
+            .widthIn(min = TagWidth)
+            .clip(RoundedCornerShape(4.dp))
+            .background(colors.sourceTint(style.colour))
+            .drawBehind { drawRect(mark, size = Size(TagBar.toPx(), size.height)) }
+            .padding(start = TagBar + 3.dp, end = 3.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(style.tag, style = Pock8sTheme.type.monoSmall.copy(fontWeight = FontWeight.SemiBold), color = colour, maxLines = 1)
+        Text(style.tag, style = Pock8sTheme.type.monoSmall.copy(fontWeight = FontWeight.SemiBold), color = colors.text, maxLines = 1)
     }
 }
 

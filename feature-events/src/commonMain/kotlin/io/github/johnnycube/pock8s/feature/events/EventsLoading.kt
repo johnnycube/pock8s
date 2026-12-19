@@ -32,6 +32,7 @@ import io.github.johnnycube.pock8s.ui.activity.Skeleton
 import io.github.johnnycube.pock8s.ui.activity.SkeletonBlock
 import io.github.johnnycube.pock8s.ui.activity.SkeletonLine
 import io.github.johnnycube.pock8s.ui.activity.StaleContent
+import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import org.jetbrains.compose.resources.stringResource
 
 internal const val EVENTS_SKELETON_TAG = "events-skeleton"
@@ -65,7 +66,7 @@ internal fun EventsSkeleton(table: Boolean, horizontal: Dp, description: String)
             if (table) TableHeader(horizontal)
             repeat(SKELETON_ROWS) { index ->
                 if (table) TableSkeletonRow(index, horizontal) else TwoLineSkeletonRow(index, horizontal)
-                HorizontalDivider(Modifier.padding(start = horizontal))
+                HorizontalDivider(Modifier.padding(start = horizontal), color = Pock8sTheme.colors.line)
             }
         }
     }

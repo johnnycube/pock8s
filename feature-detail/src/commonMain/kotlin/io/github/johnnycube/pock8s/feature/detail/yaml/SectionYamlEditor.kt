@@ -28,7 +28,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -99,6 +98,7 @@ import io.github.johnnycube.pock8s.feature.detail.generated.yaml_no_matches
 import io.github.johnnycube.pock8s.feature.detail.generated.yaml_previous
 import io.github.johnnycube.pock8s.feature.detail.generated.yaml_search
 import io.github.johnnycube.pock8s.ui.chips.IconAction
+import io.github.johnnycube.pock8s.ui.chips.TextAction
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
 import io.github.johnnycube.pock8s.ui.input.PrivateKeyboard
 import io.github.johnnycube.pock8s.ui.text.UntrustedString
@@ -469,8 +469,8 @@ class SectionYamlEditor(
     override fun Content(modifier: Modifier) {
         val styles = tokenStyles()
         val colors = Pock8sTheme.colors
-        val escape = Pock8sTheme.type.monoSmall.toSpanStyle().copy(color = colors.textMuted, background = colors.escapeBackground)
-        val chipStyle = SpanStyle(color = colors.textMuted, background = colors.escapeBackground, fontStyle = FontStyle.Italic)
+        val escape = Pock8sTheme.type.monoSmall.toSpanStyle().copy(color = colors.text, background = colors.escapeBackground)
+        val chipStyle = SpanStyle(color = colors.text, background = colors.escapeBackground, fontStyle = FontStyle.Italic)
         val label = stringResource(Res.string.editor_masked)
         val chip = remember(label, chipStyle) { MaskedChip(label, chipStyle) }
         val lock = remember(colors.textMuted) { maskedLock(colors.textMuted) }
@@ -500,7 +500,7 @@ class SectionYamlEditor(
 
         Column(modifier.fillMaxSize().onPreviewKeyEvent(::onKey)) {
             Toolbar(matches)
-            HorizontalDivider()
+            HorizontalDivider(color = Pock8sTheme.colors.line)
             if (open == null) Notice(stringResource(Res.string.editor_tap_hint))
             val visible = remember(doc, collapsed) { doc.visibleLines(collapsed) }
             val before = if (open == null) visible else visible.filter { it < open.first }.toIntArray()
@@ -511,7 +511,7 @@ class SectionYamlEditor(
             // A line where lines were removed carries a sign before its number: the gutter grows by one cell for it.
             val digits = (doc.lineCount + maxOf(shift, 0)).toString().length + if (removals.isEmpty()) 0 else 1
             val marked = remember(diagnostics) { diagnostics.associate { it.line - 1 to it.blocking } }
-            val highlight = MaterialTheme.colorScheme.primaryContainer
+            val highlight = Pock8sTheme.colors.selected
 
             val opened = if (open == null) 0 else 1
             val lineHeight = with(LocalDensity.current) { lineStyle.lineHeight.toPx().coerceAtLeast(1f) }
@@ -567,9 +567,9 @@ class SectionYamlEditor(
                             fold = if (foldEnd == null) null else folded,
                             folded = if (folded && foldEnd != null) stringResource(Res.string.yaml_folded, foldEnd - line) else null,
                             background = when {
-                                marked[shown] == true -> colors.status(HealthState.FAILED).copy(alpha = MARK_ALPHA)
-                                marked[shown] == false -> colors.status(HealthState.WARNING).copy(alpha = MARK_ALPHA)
-                                shown in removals -> colors.accent.copy(alpha = MARK_ALPHA)
+                                marked[shown] == true -> colors.lineTint(HealthState.FAILED)
+                                marked[shown] == false -> colors.lineTint(HealthState.WARNING)
+                                shown in removals -> colors.editedLineTint
                                 currentMatch?.line == shown -> highlight
                                 else -> Color.Transparent
                             },
@@ -630,12 +630,12 @@ class SectionYamlEditor(
         }
         // Wraps rather than pushing Undo and Redo out of the window with large text on a phone.
         FlowRow(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.End) {
-            TextButton(onClick = { collapsed = document.foldStarts() }) { Text(stringResource(Res.string.yaml_collapse_all)) }
-            TextButton(onClick = { collapsed = emptySet() }) { Text(stringResource(Res.string.yaml_expand_all)) }
-            TextButton(onClick = ::undo, enabled = canUndo) { Text(stringResource(Res.string.editor_undo)) }
-            TextButton(onClick = ::redo, enabled = canRedo) { Text(stringResource(Res.string.editor_redo)) }
+            TextAction(onClick = { collapsed = document.foldStarts() }) { Text(stringResource(Res.string.yaml_collapse_all)) }
+            TextAction(onClick = { collapsed = emptySet() }) { Text(stringResource(Res.string.yaml_expand_all)) }
+            TextAction(onClick = ::undo, enabled = canUndo) { Text(stringResource(Res.string.editor_undo)) }
+            TextAction(onClick = ::redo, enabled = canRedo) { Text(stringResource(Res.string.editor_redo)) }
             // A whole document stays open; a block closes into the document.
-            if (section != null && !wholeEditable) TextButton(onClick = ::commit) { Text(stringResource(Res.string.editor_done)) }
+            if (section != null && !wholeEditable) TextAction(onClick = ::commit) { Text(stringResource(Res.string.editor_done)) }
         }
     }
 
@@ -679,7 +679,7 @@ class SectionYamlEditor(
                 (top / lineHeight).toInt() / PAGE
             }
         }
-        val escape = style.toSpanStyle().copy(color = colors.textMuted, background = colors.escapeBackground)
+        val escape = style.toSpanStyle().copy(color = colors.text, background = colors.escapeBackground)
         val transformation = remember(open, page, styles, chipStyle, escape) {
             SectionHighlight(page * PAGE - WINDOW, page * PAGE + PAGE + WINDOW, styles, chipStyle, escape)
         }
@@ -826,7 +826,6 @@ class SectionYamlEditor(
         const val PAGE = 50
         const val WINDOW = 100
 
-        const val MARK_ALPHA = 0.18f
 
         /** Lines shown above a line revealed inside the open block. */
         const val REVEAL_CONTEXT = 2

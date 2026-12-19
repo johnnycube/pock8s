@@ -13,7 +13,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -22,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -34,6 +34,7 @@ import io.github.johnnycube.pock8s.feature.logs.generated.banner_cap_reached
 import io.github.johnnycube.pock8s.feature.logs.generated.source_init
 import io.github.johnnycube.pock8s.feature.logs.generated.sources
 import io.github.johnnycube.pock8s.feature.logs.generated.sources_following
+import io.github.johnnycube.pock8s.ui.chips.ToggleChip
 import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
 import io.github.johnnycube.pock8s.ui.overlay.Overlay
 import io.github.johnnycube.pock8s.ui.overlay.OverlayPlacement
@@ -52,7 +53,8 @@ private const val NAME_LENGTH = 96
 
 /**
  * One chip per source above the log on compact and medium windows. A tap shows or hides the source; the state glyph
- * appears whenever the source is not simply streaming, and its word is the chip's state description.
+ * appears whenever the source is not simply streaming, and its word is the chip's state description. A source that
+ * reconnects also shows the word: nothing else in view names it, and its glyph alone told it by shape and colour.
  */
 @Composable
 internal fun SourceChips(state: LogsScreenState, onIntent: (LogsIntent) -> Unit, horizontal: Dp) {
@@ -71,18 +73,36 @@ internal fun SourceChips(state: LogsScreenState, onIntent: (LogsIntent) -> Unit,
         }
         items(state.sources, key = { it.source.label }) { item ->
             val word = item.condition.word()
-            FilterChip(
+            ToggleChip(
                 selected = item.checked,
                 onClick = { onIntent(LogsIntent.ToggleSource(item.source)) },
                 label = { UntrustedText(item.label, maxLength = NAME_LENGTH) },
                 leadingIcon = { SourceTagBox(item.style) },
                 trailingIcon = if (item.condition != SourceCondition.STREAMING) {
-                    { StatusGlyph(item.condition.health(), size = 14.dp) }
+                    { ChipCondition(item.condition, word) }
                 } else {
                     null
                 },
                 modifier = Modifier.testTag(sourceTag(item.source)).semantics { stateDescription = word },
             )
+        }
+    }
+}
+
+/**
+ * On the label's line, so the chip gets wider but not higher and the log below stays where it is; the chips before it
+ * keep their place. Without semantics: the chip's state description says the word already.
+ */
+@Composable
+private fun ChipCondition(condition: SourceCondition, word: String) {
+    Row(
+        Modifier.clearAndSetSemantics {},
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        StatusGlyph(condition.health(), size = 14.dp)
+        if (condition == SourceCondition.RECONNECTING) {
+            Text(word, style = MaterialTheme.typography.bodySmall, color = Pock8sTheme.colors.text, maxLines = 1)
         }
     }
 }
@@ -99,7 +119,7 @@ internal fun SourcePane(state: LogsScreenState, onIntent: (LogsIntent) -> Unit, 
             )
             Following(state)
         }
-        HorizontalDivider()
+        HorizontalDivider(color = Pock8sTheme.colors.line)
         SourceList(state, onIntent)
     }
 }

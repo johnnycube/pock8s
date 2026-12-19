@@ -24,7 +24,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -55,7 +54,6 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
-import io.github.johnnycube.pock8s.domain.status.HealthState
 import io.github.johnnycube.pock8s.feature.detail.FoldMarker
 import io.github.johnnycube.pock8s.feature.detail.generated.Res
 import io.github.johnnycube.pock8s.feature.detail.generated.yaml_collapse_all
@@ -69,6 +67,7 @@ import io.github.johnnycube.pock8s.feature.detail.generated.yaml_no_matches
 import io.github.johnnycube.pock8s.feature.detail.generated.yaml_previous
 import io.github.johnnycube.pock8s.feature.detail.generated.yaml_search
 import io.github.johnnycube.pock8s.ui.chips.IconAction
+import io.github.johnnycube.pock8s.ui.chips.TextAction
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
 import io.github.johnnycube.pock8s.ui.input.PrivateKeyboard
 import io.github.johnnycube.pock8s.ui.text.UntrustedString
@@ -141,19 +140,21 @@ fun rememberYamlViewerState(): YamlViewerState {
 }
 
 /**
- * Colours of the token kinds. Keys carry the accent and values stay in the text colour, so the structure reads first;
- * numbers, booleans and nulls borrow two status hues only as a tint, and every kind also differs in weight or style.
+ * Colours of the token kinds. Keys are ink in a heavier weight, so the structure reads first; strings and numbers are
+ * ink, and a string that looks like a number keeps its quotes. No kind takes the blue of "in progress", because the
+ * object's state stands above the YAML. Booleans and nulls are ink too and differ in weight or style: the amber of a warning
+ * was too faint on the tint of a diff line, a mark or a search hit, and a value is no warning.
  */
 @Composable
 internal fun tokenStyles(): Map<YamlTokenKind, SpanStyle> {
     val colors = Pock8sTheme.colors
     return remember(colors) {
         mapOf(
-            YamlTokenKind.KEY to SpanStyle(color = colors.accent),
+            YamlTokenKind.KEY to SpanStyle(color = colors.text, fontWeight = FontWeight.SemiBold),
             YamlTokenKind.STRING to SpanStyle(color = colors.text),
-            YamlTokenKind.NUMBER to SpanStyle(color = colors.status(HealthState.PROGRESSING)),
-            YamlTokenKind.BOOLEAN to SpanStyle(color = colors.status(HealthState.WARNING), fontWeight = FontWeight.SemiBold),
-            YamlTokenKind.NULL to SpanStyle(color = colors.status(HealthState.WARNING), fontStyle = FontStyle.Italic),
+            YamlTokenKind.NUMBER to SpanStyle(color = colors.text),
+            YamlTokenKind.BOOLEAN to SpanStyle(color = colors.text, fontWeight = FontWeight.SemiBold),
+            YamlTokenKind.NULL to SpanStyle(color = colors.text, fontStyle = FontStyle.Italic),
             YamlTokenKind.COMMENT to SpanStyle(color = colors.textMuted, fontStyle = FontStyle.Italic),
             YamlTokenKind.PUNCTUATION to SpanStyle(color = colors.textMuted),
             YamlTokenKind.META to SpanStyle(color = colors.textMuted, fontStyle = FontStyle.Italic),
@@ -177,14 +178,14 @@ fun YamlViewer(
 ) {
     val styles = tokenStyles()
     val escape = Pock8sTheme.type.monoSmall.toSpanStyle().copy(
-        color = Pock8sTheme.colors.textMuted,
+        color = Pock8sTheme.colors.text,
         background = Pock8sTheme.colors.escapeBackground,
     )
     val matches = remember(document, state.query) { document.search(state.query) }
     val visible = remember(document, state.collapsed) { document.visibleLines(state.collapsed) }
     val currentLine = matches.getOrNull(state.current)?.line
     val gutterDigits = document.lineCount.toString().length
-    val highlight = MaterialTheme.colorScheme.primaryContainer
+    val highlight = Pock8sTheme.colors.selected
 
     LaunchedEffect(currentLine, visible) {
         val line = currentLine ?: return@LaunchedEffect
@@ -240,11 +241,11 @@ fun YamlViewer(
                 style = MaterialTheme.typography.bodySmall,
                 color = Pock8sTheme.colors.textMuted,
             )
-            TextButton(onClick = { state.collapsed = document.foldStarts() }) { Text(stringResource(Res.string.yaml_collapse_all)) }
-            TextButton(onClick = { state.collapsed = emptySet() }) { Text(stringResource(Res.string.yaml_expand_all)) }
-            TextButton(onClick = onCopy) { Text(stringResource(Res.string.yaml_copy)) }
+            TextAction(onClick = { state.collapsed = document.foldStarts() }) { Text(stringResource(Res.string.yaml_collapse_all)) }
+            TextAction(onClick = { state.collapsed = emptySet() }) { Text(stringResource(Res.string.yaml_expand_all)) }
+            TextAction(onClick = onCopy) { Text(stringResource(Res.string.yaml_copy)) }
         }
-        HorizontalDivider()
+        HorizontalDivider(color = Pock8sTheme.colors.line)
         val lineStyle = Pock8sTheme.type.monoSmall
         LazyColumn(Modifier.fillMaxSize().testTag(YAML_LIST_TAG), state = state.listState) {
             items(count = visible.size, key = { visible[it] }, contentType = { "line" }) { position ->

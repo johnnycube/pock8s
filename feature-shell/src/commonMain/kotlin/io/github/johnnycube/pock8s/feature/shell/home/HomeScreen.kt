@@ -34,7 +34,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.pullToRefresh
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
@@ -129,6 +128,8 @@ import io.github.johnnycube.pock8s.feature.shell.resources.home_writable
 import io.github.johnnycube.pock8s.navigation.Route
 import io.github.johnnycube.pock8s.ui.activity.ActivityBar
 import io.github.johnnycube.pock8s.ui.activity.ButtonProgress
+import io.github.johnnycube.pock8s.ui.chips.RowAction
+import io.github.johnnycube.pock8s.ui.chips.TextAction
 import io.github.johnnycube.pock8s.ui.context.ClusterBadge
 import io.github.johnnycube.pock8s.ui.environment.EnvironmentSwatch
 import io.github.johnnycube.pock8s.ui.environment.EnvironmentTag
@@ -232,7 +233,7 @@ private fun LazyListScope.attention(
             }
         }
         if (feed.size > FEED_COLLAPSED_ROWS) item(key = "attention-more") {
-            TextButton(
+            TextAction(
                 onClick = { onHomeIntent(HomeIntent.ShowAll(!home.feedExpanded)) },
                 modifier = Modifier.padding(start = 8.dp).heightIn(min = Dimensions.MinTouchTarget).testTag(HomeTags.SHOW_ALL),
             ) {
@@ -398,11 +399,11 @@ private fun TitleRow(onIntent: (ShellIntent) -> Unit) {
         // stays first, on Manage's line, so it is in the same place at every width and font size.
         FlowRow(itemVerticalAlignment = Alignment.CenterVertically) {
             SettingsGear(onClick = { onIntent(ShellIntent.Navigate(Route.Settings)) })
-            TextButton(
+            TextAction(
                 onClick = { onIntent(ShellIntent.Navigate(Route.Clusters)) },
                 modifier = Modifier.heightIn(min = Dimensions.MinTouchTarget).testTag(HomeTags.MANAGE),
             ) { Text(stringResource(Res.string.home_manage)) }
-            TextButton(
+            TextAction(
                 onClick = { onIntent(ShellIntent.Navigate(Route.ImportCluster)) },
                 modifier = Modifier.heightIn(min = Dimensions.MinTouchTarget).testTag(HomeTags.ADD),
             ) {
@@ -415,11 +416,11 @@ private fun TitleRow(onIntent: (ShellIntent) -> Unit) {
 
 /**
  * The app's settings from Home, with clusters and without, at every width; the rail keeps its own
- * button. A 48 dp target named "Settings", in [tint] (the accent of the buttons beside it in the title row), with a
+ * button. A 48 dp target named "Settings", in [tint] (the ink of the actions beside it in the title row), with a
  * ring when it has keyboard or switch focus: the ripple's focus tint alone is too faint to find.
  */
 @Composable
-private fun SettingsGear(onClick: () -> Unit, tint: Color = Pock8sTheme.colors.accent) {
+private fun SettingsGear(onClick: () -> Unit, tint: Color = Pock8sTheme.colors.text) {
     val label = stringResource(Res.string.home_settings)
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
@@ -572,7 +573,7 @@ private fun NameLine(name: String, pinned: Boolean, active: Boolean) {
         UntrustedText(name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f, fill = false))
         if (pinned) PinMark()
         if (active) {
-            Text(stringResource(Res.string.home_active), style = MaterialTheme.typography.labelSmall, color = Pock8sTheme.colors.accent)
+            Text(stringResource(Res.string.home_active), style = MaterialTheme.typography.labelSmall, color = Pock8sTheme.colors.textMuted)
         }
     }
 }
@@ -709,10 +710,9 @@ private fun Resolve(
         FailureResolution.SERVER_TRUST -> stringResource(Res.string.home_review_server) to Route.ServerTrust(cluster)
         FailureResolution.LOCAL_NETWORK, null -> return
     }
-    TextButton(
+    RowAction(
         onClick = { onIntent(ShellIntent.Navigate(route)) },
-        contentPadding = PaddingValues(horizontal = 8.dp),
-        modifier = modifier.heightIn(min = Dimensions.MinTouchTarget).testTag(HomeTags.resolve(code)),
+        modifier = modifier.testTag(HomeTags.resolve(code)),
     ) { Text(label) }
 }
 

@@ -12,6 +12,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.unit.dp
 import io.github.johnnycube.pock8s.domain.model.ThemeChoice
 import io.github.johnnycube.pock8s.domain.status.HealthState
@@ -67,29 +69,51 @@ private val Pock8sShapes = Shapes(
     extraLarge = RoundedCornerShape(28.dp),
 )
 
+/**
+ * Every role a Material component of the app can reach is set from the app's tokens, so none falls back to Material's
+ * baseline purple. Both outline roles are [Pock8sColors.outline], because Material draws its buttons and chips with the
+ * variant: a divider therefore names [Pock8sColors.line] itself.
+ */
 private fun Pock8sColors.toColorScheme(): ColorScheme {
     val base = if (isDark) darkColorScheme() else lightColorScheme()
+    val failed = status(HealthState.FAILED)
+    val chip = selectedChip.compositeOver(canvas)
     return base.copy(
         primary = accent,
         onPrimary = onAccent,
-        primaryContainer = accent.copy(alpha = 0.18f),
+        primaryContainer = selected.compositeOver(canvas),
         onPrimaryContainer = text,
+        inversePrimary = accent,
         secondary = textMuted,
         onSecondary = canvas,
+        secondaryContainer = chip,
+        onSecondaryContainer = text,
+        tertiary = accent,
+        onTertiary = onAccent,
+        tertiaryContainer = chip,
+        onTertiaryContainer = text,
         background = canvas,
         onBackground = text,
         surface = surface,
         onSurface = text,
         surfaceVariant = raised,
         onSurfaceVariant = textMuted,
+        surfaceTint = Color.Transparent,
+        inverseSurface = text,
+        inverseOnSurface = canvas,
+        surfaceBright = raised,
+        surfaceDim = canvas,
         surfaceContainerLowest = canvas,
         surfaceContainerLow = surface,
         surfaceContainer = raised,
         surfaceContainerHigh = raised,
         surfaceContainerHighest = raised,
-        outline = line,
-        outlineVariant = line,
-        error = status(HealthState.FAILED),
+        outline = outline,
+        outlineVariant = outline,
+        error = failed,
+        onError = onFailed,
+        errorContainer = failed.copy(alpha = 0.18f).compositeOver(canvas),
+        onErrorContainer = text,
         scrim = scrim,
     )
 }

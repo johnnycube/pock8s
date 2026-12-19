@@ -32,8 +32,9 @@ Pods that join or leave a workload are added or removed while you watch, with a 
 The view follows new lines. Scroll up to pause: a pill counts the new lines that arrived, and **Follow** jumps back
 to the newest line. The buffer keeps the last 5,000 lines.
 
-If a stream breaks, pock8s reconnects by itself and marks the gap in the log. When you leave the screen, the streams
-stop a few seconds later; when you come back, they resume with a marker and a fresh tail.
+If a stream breaks, pock8s reconnects by itself and marks the gap in the log. Meanwhile the chip of that
+source says **Reconnecting**. When you leave the screen, the streams stop a few seconds later; when you come back, they
+resume with a marker and a fresh tail.
 
 ## Toolbar
 

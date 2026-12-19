@@ -85,8 +85,8 @@ internal object PreviewText {
     @Composable
     fun tint(preview: Preview): Color = when (preview) {
         is Preview.NotAvailable, is Preview.Invalid, is Preview.InvalidSelector, is Preview.Denied -> Pock8sTheme.colors.textMuted
-        is Preview.GoTo -> if (preview.restricted) Pock8sTheme.colors.textMuted else Pock8sTheme.colors.accent
-        else -> Pock8sTheme.colors.accent
+        is Preview.GoTo -> if (preview.restricted) Pock8sTheme.colors.textMuted else Pock8sTheme.colors.text
+        else -> Pock8sTheme.colors.text
     }
 
     @Composable

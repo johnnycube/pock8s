@@ -24,7 +24,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
@@ -47,6 +46,7 @@ import io.github.johnnycube.pock8s.domain.guard.Confirmation
 import io.github.johnnycube.pock8s.domain.guard.DryRunReceipt
 import io.github.johnnycube.pock8s.domain.guard.Friction
 import io.github.johnnycube.pock8s.domain.status.HealthState
+import io.github.johnnycube.pock8s.ui.chips.TextAction
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
 import io.github.johnnycube.pock8s.ui.input.PrivateKeyboard
 import io.github.johnnycube.pock8s.ui.resources.Res
@@ -146,7 +146,7 @@ fun WriteConfirmation(
             verticalArrangement = Arrangement.spacedBy(8.dp),
             itemVerticalAlignment = Alignment.CenterVertically,
         ) {
-            TextButton(onClick = onCancel) { Text(stringResource(Res.string.guard_cancel)) }
+            TextAction(onClick = onCancel) { Text(stringResource(Res.string.guard_cancel)) }
             if (onDryRun != null) OutlinedButton(onClick = onDryRun) { Text(stringResource(Res.string.guard_dry_run)) }
             when (friction) {
                 is Friction.ConfirmSheet -> if (friction.holdToConfirm) {
@@ -221,7 +221,7 @@ fun DiffConfirmation(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                     itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
-                    TextButton(onClick = onCancel) { Text(cancel) }
+                    TextAction(onClick = onCancel) { Text(cancel) }
                     if (friction is Friction.DiffConfirm) {
                         if (friction.holdToConfirm) {
                             HoldToConfirmButton(
@@ -313,7 +313,7 @@ private fun TypedConfirmation(
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            TextButton(onClick = onCancel) { Text(cancel ?: stringResource(Res.string.guard_cancel)) }
+            TextAction(onClick = onCancel) { Text(cancel ?: stringResource(Res.string.guard_cancel)) }
             if (onDryRun != null) OutlinedButton(onClick = onDryRun) { Text(stringResource(Res.string.guard_dry_run)) }
             ActionButton(action, destructive, enabled = open && friction.text.isNotBlank() && typed == friction.text) {
                 onConfirm(Confirmation.Typed(typed, receipt))
