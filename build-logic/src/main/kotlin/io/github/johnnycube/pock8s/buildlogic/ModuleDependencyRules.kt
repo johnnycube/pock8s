@@ -3,7 +3,7 @@ package io.github.johnnycube.pock8s.buildlogic
 import java.io.Serializable
 
 /**
- * The layer a module belongs to. The dependency rule of the app (CONTRIBUTING.md, "Architecture rules") is stated per
+ * The layer a module belongs to. The dependency rule of the app (CONTRIBUTING.md, "Modules") is stated per
  * layer, so every module must map to exactly one kind before its dependencies can be judged.
  */
 enum class ModuleKind {
@@ -127,7 +127,7 @@ object ModuleDependencyRules {
         ModuleKind.TERMINAL_CORE to listOf("org.jetbrains.kotlin:kotlin-stdlib"),
     )
 
-    /** Only the Kubernetes gateway adapter knows the client library (CONTRIBUTING.md, "Architecture rules"). */
+    /** Only the Kubernetes gateway adapter knows the client library (CONTRIBUTING.md, "Modules"). */
     private const val KUBE_KMP_PREFIX = "kube-kmp"
 
     /**

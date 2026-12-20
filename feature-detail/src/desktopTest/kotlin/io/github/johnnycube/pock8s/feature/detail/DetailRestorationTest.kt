@@ -29,7 +29,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-/** Rotation and process death keep folds, open sections, search and scroll (CONTRIBUTING.md, testing rules). */
+/** Rotation and process death keep folds, open sections, search and scroll (CONTRIBUTING.md, "Tests"). */
 @OptIn(ExperimentalTestApi::class)
 class DetailRestorationTest {
     @Test

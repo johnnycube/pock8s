@@ -247,7 +247,7 @@ class LogsScreenTest {
         assertEquals("orders-7d9c8-x2k4q/orders INFO  [http] GET /api/orders?page=2 200 12ms", lines.first())
     }
 
-    /** Rotation keeps the scroll position of a paused log and the typed filter (CONTRIBUTING.md, testing rules). */
+    /** Rotation keeps the scroll position of a paused log and the typed filter (CONTRIBUTING.md, "Tests"). */
     @Test
     fun recreationKeepsScrollAndFilter() = uiTest(mediumLight) {
         val restoration = RecreationTester(this)

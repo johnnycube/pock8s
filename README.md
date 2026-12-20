@@ -105,8 +105,9 @@ What it does not do yet:
 - No iOS, desktop or web app yet; the shared modules compile for iOS, but there is no app for it.
 - No Play Store or F-Droid listing. The APK is attached to each GitHub Release. F-Droid follows once the repository is public.
 
-The road to 1.0, version by version, is in [docs/ROADMAP.md](docs/ROADMAP.md); `docs/spec.md` and the maintainer's task list
-hold the design and the tasks.
+The road to 1.0, version by version, is in [docs/ROADMAP.md](docs/ROADMAP.md).
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) says on one page how the app is put together, `docs/spec.md` and
+the maintainer's task list hold the design and the tasks.
 
 ## Requirements
 
@@ -129,8 +130,8 @@ side by side; the app builds the library from `../kube-kmp`. With JDK 27 and the
 ./gradlew :app-android:assembleDebug     debug APK with demo clusters
 ```
 
-`CONTRIBUTING.md` describes the modules and the rules of the code base, `docs/RELEASING.md` how a release is built and
-signed.
+[CONTRIBUTING.md](CONTRIBUTING.md) says how to send a change and describes the modules and the rules of the code base,
+[docs/RELEASING.md](docs/RELEASING.md) how a release is built, signed and checked.
 
 ## Security
 

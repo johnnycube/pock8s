@@ -7,7 +7,7 @@ import io.github.johnnycube.pock8s.ui.testing.ScreenshotMatrix
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotSize
 import kotlin.test.Test
 
-/** Every event stream state at compact, medium and expanded width in light and dark (CONTRIBUTING.md, testing rules). */
+/** Every event stream state at compact, medium and expanded width in light and dark (CONTRIBUTING.md, "Tests"). */
 class EventsScreenshotTest {
     @Test
     fun grouped() = ScreenshotMatrix.capture("events-grouped") { EventsScreen(EventsFixtures.ready(), onIntent = {}) }

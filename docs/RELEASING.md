@@ -57,7 +57,7 @@ What a build that names `releaseApk` does with the settings (`ReleaseSigning` in
   unsigned APK when signing was asked for.
 
 `releaseApk` copies the signed APK to `app-android/build/outputs/release/pock8s-<version>.apk` and writes
-`pock8s-<version>.apk.sha256` beside it. The packaging step leaves the same signed APK in
+`pock8s-<version>.apk.sha256` and `pock8s-<version>.cdx.json` ("The SBOM") beside it. The packaging step leaves the same signed APK in
 `app-android/build/outputs/apk/release/`, until the next build of the release variant replaces it with the unsigned
 one.
 
@@ -90,7 +90,7 @@ workflow creates or prints them.
 
 | Secret | Content | Used by |
 | --- | --- | --- |
-| `KUBE_KMP_DEPLOY_KEY` | private half of a read-only deploy key of johnnycube/kube-kmp | `ci.yml`, `release.yml` |
+| `KUBE_KMP_DEPLOY_KEY` | private half of a read-only deploy key of johnnycube/kube-kmp | `ci.yml`, `release.yml`, `verify-release.yml`, `vulnerabilities.yml` |
 | `RELEASE_KEYSTORE_BASE64` | `release.jks`, base64 | `release.yml` |
 | `RELEASE_KEYSTORE_PASSWORD` | the store and key password | `release.yml` |
 
@@ -147,19 +147,47 @@ private repositories need a paid GitHub plan).
    `./gradlew build` without the key, so tests, screenshots and lint gate the release. Then it writes the keystore
    and password into `$RUNNER_TEMP` (mode 0600), runs `:app-android:releaseApk`, and removes both files and stops
    the Gradle daemon, also when a step failed. Before anything is published it verifies that there is exactly one APK
-   named `pock8s-<version>.apk`, its checksum, that the only signer is the certificate above (hard-coded in the
+   named `pock8s-<version>.apk`, its checksum, that its SBOM is there, that the only signer is the certificate above (hard-coded in the
    workflow), that v2 and v3 signatures are present, and that the package is `io.github.johnnycube.pock8s` with the
    tag's `versionName`. It uses no Gradle cache. The publish job, the only one with `contents: write`, gets the APK as
    an artifact and runs `gh release create --verify-tag` with the notes file: not a draft and not a prerelease,
-   because Obtainium skips prereleases by default, and with the APK as the only `.apk` asset.
+   because Obtainium skips prereleases by default, and with the APK as the only `.apk` asset. The attest job then
+   attests the APK and the SBOM, once the repository is public ("What is attested").
 
 5. **Check the published release:** download the APK and run the commands of "Verify" below. Optionally publish a
    release of the library too, for the kube-kmp tag in `.github/kube-kmp-ref` if step 2 made a new one. For pock8s
    0.1.5: `gh release create v0.2.0 --repo johnnycube/kube-kmp --notes "Built into pock8s 0.1.5."`
 
+6. **Build it again and compare:** `gh workflow run verify-release.yml -f tag=v0.1.0` ("Reproduce a release").
+
 A run that failed for a reason outside the code (a missing secret, a network error) can be repeated with
 `gh workflow run release.yml -f tag=v0.1.0`, as long as no release exists for the tag. A fix in the code needs a new
 version; a tag is never moved.
+
+### The SBOM
+
+`pock8s-<version>.cdx.json` lists in CycloneDX what the release APK is built from: every library with its version, the
+checksum of its file and its licence, the kube-kmp it was built with, and the fonts. Scanners read it, and so does the
+workflow "Vulnerabilities". `./gradlew writeSbom` writes it, the same for the same source. It comes from the classpath
+Gradle resolved, and the licences from the index of the licences screen, so there is no second list to keep. R8 leaves
+out code that nothing calls, so little of a library may be left in the APK.
+
+Two checks of every build hold it: `verifyLicenceIndex` (each library is on the licences screen, and its own POM names
+that licence) and `verifySbom` (each library that names itself in the APK, as AndroidX does, is in the list with that
+version). Releases up to 0.4.1 have no such file.
+
+### What is attested
+
+`release.yml` builds the published APK, so GitHub can say, signed, which workflow built it from which commit. The job
+`attest` does that for the APK and the SBOM after the release is published. It is the only job that may sign such a
+statement, and it runs nothing of this repository. GitHub attests for a private repository only in its Enterprise plan, so
+the job is skipped while this one is private, and it has not run yet. Then anybody can check a download:
+
+```
+gh attestation verify pock8s-1.0.0.apk --repo johnnycube/pock8s --signer-workflow johnnycube/pock8s/.github/workflows/release.yml
+```
+
+It says where the APK was built, not that it holds what the source gives. That is the next section.
 
 ### Verify
 
@@ -182,10 +210,51 @@ aapt2 dump badging pock8s-0.1.0.apk | head -1
   refuse its software-only Keystore, so the app stops at the lock screen there ("Unlock failed"). That still shows
   that the minified app starts; `adb logcat` must show no crash.
 
+### Reproduce a release
+
+Anyone who can read both repositories can build the APK of a release from its source and compare it with the published
+one, byte for byte, all but the signature. The build needs no key. What it needs:
+
+| What | Version | Pinned in |
+| --- | --- | --- |
+| JDK | Eclipse Temurin 27.0.1.1+4 | `mise.toml`, with its checksum in `mise.lock`; CI takes the same |
+| Android SDK | platform `android-37.2`, build tools `37.0.0` | `gradle/libs.versions.toml` |
+| Gradle, plugins, libraries | as the source says | the wrapper's checksum and `gradle/verification-metadata.xml` |
+| kube-kmp | the tag in `.github/kube-kmp-ref`, checked out beside pock8s | the tagged commit of pock8s |
+
+```
+V=1.0.0
+git clone --branch "v$V" https://github.com/johnnycube/pock8s
+git clone --branch "$(cat pock8s/.github/kube-kmp-ref)" https://github.com/johnnycube/kube-kmp
+cd pock8s
+./gradlew --no-build-cache :app-android:assembleRelease
+tools/compare-apks.py "<the downloaded>/pock8s-$V.apk" .
+```
+
+The last line must print `IDENTICAL apart from the signature`. `tools/compare-apks.py` (Python 3, nothing else) takes two
+APKs, or a checkout with one release APK built in it, and otherwise names each file that differs: in content,
+compression, time, mode, order or alignment. It leaves out the signing block, the zeros that align it and the offset it
+moves, and refuses a signing block that holds anything but signatures. It does not check who signed: that is
+`apksigner verify` under "Verify". Compare the unsigned APK as the build wrote it: `apksigner sign` aligns every file
+anew.
+
+What depends on the machine: the zlib of the JDK that runs Gradle, with which the Android Gradle plugin compresses (Temurin
+has the classic one, other builds of the JDK may not), and the packages of the Android SDK, which Gradle does not check.
+Nothing else of the machine may enter the APK. The Android Gradle plugin used to write the commit into
+`META-INF/version-control-info.textproto`, or an error in a git worktree or a source archive; the build leaves that file
+out after 0.4.1.
+
+`.github/workflows/verify-release.yml` does the same on a runner, started by hand with the name of a tag: it builds the
+unsigned APK with the JDK of the tag's `mise.toml` and without any cache, downloads the APK of the GitHub Release, checks
+its checksum and that the release key alone signed it, and compares the two, and then the published SBOM with the one it
+writes. It may only read, signs nothing and publishes nothing. It has not run yet. Releases up to 0.4.1 were built with the
+Temurin 27 that `setup-java` chose that day and have no SBOM; whether they can be matched was not tried.
+
 ### Fallback: build and publish locally
 
 If CI cannot release, the owner's machine can, with both repositories checked out side by side, the app at its tag
-and kube-kmp at the tag in `.github/kube-kmp-ref`, JDK 27 and the Android SDK (platform 37.2, build tools 37.0.0):
+and kube-kmp at the tag in `.github/kube-kmp-ref`, the JDK of `mise.toml` and the Android SDK (platform 37.2, build tools 37.0.0).
+Such a release has no attestation, as no workflow built it:
 
 ```
 git checkout --detach v0.1.0
@@ -193,7 +262,7 @@ git -C ../kube-kmp checkout --detach "$(cat .github/kube-kmp-ref)"
 ./gradlew clean build :app-android:releaseApk
 cd app-android/build/outputs/release    # then run the commands of "Verify"
 gh release create v0.1.0 --repo johnnycube/pock8s --title "pock8s 0.1.0" --verify-tag \
-  --notes-file ../../../../docs/releases/v0.1.0.md pock8s-0.1.0.apk pock8s-0.1.0.apk.sha256
+  --notes-file ../../../../docs/releases/v0.1.0.md pock8s-0.1.0.apk pock8s-0.1.0.apk.sha256 pock8s-0.1.0.cdx.json
 ```
 
 The key comes from `~/keys/pock8s`; `releaseApk` fails if it is not there. Name the task in full, as above:
@@ -207,12 +276,12 @@ release; a code is never reused, because Android refuses to install a lower one 
 
 ## CI
 
-`.github/workflows/ci.yml` runs `./gradlew build` on Linux for every push to `main`, every pull request and on
-demand. It never signs: the release APK it builds is unsigned. It checks out this repository and johnnycube/kube-kmp
+`.github/workflows/ci.yml` runs `./gradlew build detektCheck` on Linux for every push to `main`, every pull request and on
+demand, and in a job of its own the hooks of `.pre-commit-config.yaml` and a search of the history for secrets. It never signs: the release APK it builds is unsigned. It checks out this repository and johnnycube/kube-kmp
 side by side, because the app includes the library from `../kube-kmp`. The library ref is `main` unless the manual
 run's `kube-kmp-ref` input names a branch, tag or commit; the job summary records the library commit.
 
-kube-kmp is private, and a workflow's own token cannot read another private repository, so both workflows check it
+kube-kmp is private, and a workflow's own token cannot read another private repository, so the workflows check it
 out with the read-only deploy key `KUBE_KMP_DEPLOY_KEY`. Without the secret their first step fails and says so. Pull
 requests from forks and Dependabot do not receive Actions secrets; if Dependabot is enabled, add the deploy key as a
 Dependabot secret of the same name. The repositories stay private (owner, 8 December 2026). Should kube-kmp ever
@@ -220,8 +289,12 @@ become public, delete the secret, the deploy key and the `ssh-key` lines. A fine
 limited to johnnycube/kube-kmp with "Contents: read" works too (as `token:` instead of `ssh-key:`), but it is tied to
 a person and expires; the deploy key is preferred.
 
-Both workflows run on Linux only. Their permissions are `contents: read` (the release's publish job alone gets
-`contents: write`), every action is pinned to a commit with its release in a comment, checkouts do not persist
+`vulnerabilities.yml` looks up what the app ships and what its build uses, on pull requests and each week
+(`CONTRIBUTING.md`, "Dependencies"). `codeql.yml` reads the workflows and scripts, once the repository is public.
+
+All workflows run on Linux only. Their permissions are `contents: read`; the release's publish job alone gets
+`contents: write`, its attest job the two permissions of an attestation, and CodeQL the one to write its results. Every action is pinned to a commit with its release in a comment, checkouts do not persist
 credentials, and `setup-gradle` validates both wrapper jars. Gradle checks every dependency against
-`gradle/verification-metadata.xml` (see `CONTRIBUTING.md`). On failure, test reports, lint reports and the screenshot
+`gradle/verification-metadata.xml` (see `CONTRIBUTING.md`,
+"Dependencies"). On failure, test reports, lint reports and the screenshot
 differences are uploaded as the `reports` artifact.

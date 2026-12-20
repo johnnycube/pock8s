@@ -10,7 +10,7 @@ import kotlin.test.assertTrue
 import kotlin.test.fail
 
 /**
- * The domain's half of "no code path may bypass `ActionGuard`" (CONTRIBUTING.md, product rules), checked on the sources.
+ * The domain's half of "no code path may bypass `ActionGuard`" (CONTRIBUTING.md, "Product rules"), checked on the sources.
  *
  * The guarantee is the app's one write authority: every ticket names the guard that minted it, and the write channel
  * refuses a ticket of any other guard (`WriteTicket.issuedBy`, then `WriteTicket.takeSend`; `data-kube-writes` holds the

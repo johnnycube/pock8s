@@ -13,7 +13,7 @@ import io.github.johnnycube.pock8s.ui.testing.ScreenshotSize
 import kotlinx.coroutines.CompletableDeferred
 import kotlin.test.Test
 
-/** The detail's tabs and states at compact, medium and expanded width in light and dark (CONTRIBUTING.md, testing rules). */
+/** The detail's tabs and states at compact, medium and expanded width in light and dark (CONTRIBUTING.md, "Tests"). */
 class DetailScreenshotTest {
     @Test
     fun deploymentOverview() = ScreenshotMatrix.capture("detail-deployment") {

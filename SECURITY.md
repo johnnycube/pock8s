@@ -18,7 +18,7 @@ A useful report contains:
   another app on the device, or physical access to an unlocked or locked device),
 - the impact, and steps or a test that reproduce it.
 
-You will get an acknowledgement within seven days. Fixes are developed in a private fork of the advisory and
+I answer as soon as I can. Fixes are developed in a private fork of the advisory and
 published together with the advisory once a fixed release is available. Reporters are credited unless they
 prefer otherwise.
 
@@ -33,7 +33,9 @@ Only the latest release receives security fixes. The app is at 0.x: there are no
 
 Release APKs are attached to the GitHub Releases of this repository with their SHA-256. The release workflow
 (`.github/workflows/release.yml`) builds each one from its tag and publishes it only after checking that it is signed
-by the release key. Every release is signed with the same key; its certificate's SHA-256 fingerprint is
+by the release key. With the APK comes the list of what it is built from (SBOM), after 0.4.1. How to build the APK of a
+release again and compare it is in [docs/RELEASING.md](docs/RELEASING.md), "Reproduce a release". Every
+release is signed with the same key; its certificate's SHA-256 fingerprint is
 
 ```
 EA:CA:20:7A:7A:F7:B7:1D:02:79:74:80:7C:2C:44:AC:34:63:B6:6C:8B:4D:6F:98:3B:1B:14:D5:33:60:05:E7

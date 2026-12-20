@@ -32,7 +32,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 /**
- * Rotation, resizing and split screen recreate the composition (CONTRIBUTING.md, "Testing rules"). The half-filled form and
+ * Rotation, resizing and split screen recreate the composition (CONTRIBUTING.md, "Tests"). The half-filled form and
  * the review's choices live in the ViewModel and its saved state, so a recreated screen shows them unchanged.
  */
 @OptIn(ExperimentalTestApi::class)

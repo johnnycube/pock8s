@@ -59,7 +59,7 @@ class ListAcceptanceTest {
 
     /**
      * Rotation, resizing and split screen recreate the composition while the ViewModel stays: scroll position, the
-     * pane selection and the filter must come back (CONTRIBUTING.md, testing rules).
+     * pane selection and the filter must come back (CONTRIBUTING.md, "Tests").
      */
     @Test
     fun scrollSelectionAndFilterSurviveRecreation() = uiTest(mediumLight) {

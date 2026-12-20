@@ -24,7 +24,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 /**
- * Rotation, resizing and split screen recreate the composition (CONTRIBUTING.md, "Testing rules"). The half-typed picker
+ * Rotation, resizing and split screen recreate the composition (CONTRIBUTING.md, "Tests"). The half-typed picker
  * query is saveable UI state; the open picker and the stack live in the ViewModel's saved state.
  */
 @OptIn(ExperimentalTestApi::class)

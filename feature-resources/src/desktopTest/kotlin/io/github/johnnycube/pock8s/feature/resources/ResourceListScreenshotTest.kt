@@ -25,7 +25,7 @@ import io.github.johnnycube.pock8s.ui.testing.ScreenshotMatrix
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotSize
 import kotlin.test.Test
 
-/** Every list state at compact, medium and expanded width in light and dark (CONTRIBUTING.md, testing rules). */
+/** Every list state at compact, medium and expanded width in light and dark (CONTRIBUTING.md, "Tests"). */
 class ResourceListScreenshotTest {
     @Test
     fun podsWithoutPane() = ScreenshotMatrix.capture("list-pods") { ListFixtures.Screen(ListFixtures.ready(), withPane = false) }

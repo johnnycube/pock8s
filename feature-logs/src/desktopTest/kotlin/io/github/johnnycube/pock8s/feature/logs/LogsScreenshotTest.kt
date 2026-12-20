@@ -12,7 +12,7 @@ import io.github.johnnycube.pock8s.ui.testing.ScreenshotMatrix
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotSize
 import kotlin.test.Test
 
-/** Every state of the log viewer at compact, medium and expanded width in light and dark (CONTRIBUTING.md, testing rules). */
+/** Every state of the log viewer at compact, medium and expanded width in light and dark (CONTRIBUTING.md, "Tests"). */
 @OptIn(ExperimentalTestApi::class)
 class LogsScreenshotTest {
     private fun capture(name: String, state: LogsScreenState) = ScreenshotMatrix.capture(name) { LogsScreen(state, onIntent = {}) }

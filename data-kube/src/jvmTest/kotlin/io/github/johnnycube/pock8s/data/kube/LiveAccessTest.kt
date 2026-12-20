@@ -82,7 +82,7 @@ import kotlin.time.Duration.Companion.seconds
  * which is deleted at the end.
  *
  * Not run in CI: there is no cluster there, so the test is skipped. It is run by hand against the throwaway k3d
- * cluster (CONTRIBUTING.md, "Build and test").
+ * cluster (CONTRIBUTING.md, "Live tests").
  */
 class LiveAccessTest {
     private val path = System.getenv("POCK8S_IT_KUBECONFIG").orEmpty()

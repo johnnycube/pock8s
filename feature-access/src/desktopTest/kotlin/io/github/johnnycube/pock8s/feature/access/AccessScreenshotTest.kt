@@ -7,7 +7,7 @@ import kotlin.test.Test
 
 /**
  * My Access for the three roles of the acceptance tests (backlog M4-3) and its other states, at compact, medium and
- * expanded width in light and dark (CONTRIBUTING.md, testing rules).
+ * expanded width in light and dark (CONTRIBUTING.md, "Tests").
  */
 class AccessScreenshotTest {
     private val compactAndExpanded = listOf(ScreenshotSize.COMPACT, ScreenshotSize.EXPANDED)
