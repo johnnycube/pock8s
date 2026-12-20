@@ -200,14 +200,18 @@ class DefaultClusterSessions(
         if (auth is AuthRef.Unsupported) return Outcome.Failure(KubeFailure.CredentialUnsupported(auth.reason))
         if (auth.sendsCredentials && vault.state.value == VaultState.Locked) return Outcome.Failure(KubeFailure.VaultLocked)
         if (auth is AuthRef.Oidc) {
-            val allowed = consent.allowed(auth.identity).any { it.covers(config.endpoint) }
-            if (!allowed) {
-                val others = clusters.observeAll().first().count { it.id != config.id && it.auth == auth }
-                return Outcome.Failure(KubeFailure.ConsentRequired(auth.identity, config.endpoint.origin, others))
-            }
+            if (!covers(auth, config)) return consentRequired(auth, config)
         }
         checkLocalNetwork(config.endpoint.origin)?.let { return Outcome.Failure(it) }
         return pinOnFirstUse(config)
+    }
+
+    private suspend fun covers(auth: AuthRef.Oidc, config: ClusterConfig): Boolean =
+        consent.allowed(auth.identity).any { it.covers(config.endpoint) }
+
+    private suspend fun consentRequired(auth: AuthRef.Oidc, config: ClusterConfig): Outcome.Failure {
+        val others = clusters.observeAll().first().count { it.id != config.id && it.auth == auth }
+        return Outcome.Failure(KubeFailure.ConsentRequired(auth.identity, config.endpoint.origin, others))
     }
 
     private suspend fun pinOnFirstUse(config: ClusterConfig): Outcome<ClusterConfig> {
@@ -220,9 +224,13 @@ class DefaultClusterSessions(
         val fingerprint = result.caFingerprint ?: return Outcome.Success(config)
         val pinned = config.copy(endpoint = config.endpoint.withPin(fingerprint))
         clusters.save(pinned)
-        val auth = config.auth
-        if (auth is AuthRef.Oidc) consent.allow(auth.identity, ServerBinding(config.endpoint.origin, fingerprint))
         log.tryRecord(SecurityEvent(clock.now(), SecurityEventKind.CA_PINNED, config.id, fingerprint.display))
+        val auth = config.auth
+        if (auth is AuthRef.Oidc) {
+            // A cluster that shares the login may have bound the consent to another CA: the user decides, not the first probe.
+            if (!covers(auth, pinned)) return consentRequired(auth, pinned)
+            consent.allow(auth.identity, ServerBinding(config.endpoint.origin, fingerprint))
+        }
         return Outcome.Success(pinned)
     }
 

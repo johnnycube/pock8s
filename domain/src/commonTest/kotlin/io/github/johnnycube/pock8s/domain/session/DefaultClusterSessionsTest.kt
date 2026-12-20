@@ -119,6 +119,18 @@ class DefaultClusterSessionsTest {
         assertEquals(listOf(SecurityEventKind.CA_PINNED), log.events.map { it.kind })
     }
 
+    /** Shared by another cluster, the consent is bound to its CA: what the first probe finds here is another server. */
+    @Test
+    fun theFirstConnectionNeverMovesAConsentToAnotherCa() = runTest {
+        val identity = IdentityId("i1")
+        val config = add("lab", endpoint = Fixtures.endpoint(), auth = AuthRef.Oidc(identity))
+        val bound = ServerBinding(config.endpoint.origin, CaFingerprint("cc".repeat(32)))
+        consent.allow(identity, bound)
+        repeat(2) { assertIs<KubeFailure.ConsentRequired>(assertIs<Outcome.Failure>(sessions.open(config.id)).failure) }
+        assertEquals(setOf(bound), consent.allowed(identity))
+        assertEquals(pin, clusters[config.id]?.endpoint?.pin, "the user allows the server with this CA")
+    }
+
     @Test
     fun aFailingLogDoesNotKeepTheFirstConnectionFromOpening() = runTest {
         val config = add("lab", endpoint = Fixtures.endpoint())

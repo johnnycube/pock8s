@@ -43,5 +43,7 @@
   be read or the security log cannot be written.
 - Importing a cluster that shares a login while the last cluster of that login is being removed no longer leaves the new
   cluster without a login.
+- A cluster that shares a login for a server the login was already allowed for no longer loosens that: when the server shows
+  another certificate authority than before, pock8s asks again.
 - Confirming a certificate authority and allowing a server fail with a message when the security log cannot be written.
   Before, the app closed.
