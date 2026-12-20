@@ -1,0 +1,2 @@
+# Vulnerabilities accepted in what the app ships (the list of `./gradlew writeSbom`): none. An entry ends, and is then looked at again.
+# Accept one only when the code at fault is not in the APK or cannot be reached, and say how that was seen.
