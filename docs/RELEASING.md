@@ -254,15 +254,26 @@ moves, and refuses a signing block that holds anything but signatures. It does n
 `apksigner verify` under "Verify". Compare the unsigned APK as the build wrote it: `apksigner sign` aligns every file
 anew.
 
-What depends on the machine: the zlib of the JDK that runs Gradle, with which the Android Gradle plugin compresses (Temurin
-has the classic one, other builds of the JDK may not), and the packages of the Android SDK, which Gradle does not check.
+What must be the same, beside the source of both repositories:
+
+- **The build of the JDK that runs Gradle, not only its version.** The Android Gradle plugin compresses with the JDK's zlib.
+  Temurin brings the classic one; Homebrew's and others take the system's, often zlib-ng, which packs the same bytes another
+  way. `JAVA_HOME` must be the Temurin of the table: `mise exec -- ./gradlew ...` sees to it.
+- The packages of the Android SDK in the table, which Gradle does not check.
+
+With another zlib `compare-apks.py` names `assets/dexopt/baseline.prof` and `.profm` as different in content, as they are
+compressed inside, and other files as compressed differently, which can move the alignment of those behind them. The code and
+the resources are the same then, but the APK is not.
+
 Nothing else of the machine may enter the APK. The Android Gradle plugin used to write the commit into
 `META-INF/version-control-info.textproto`, or an error in a git worktree or a source archive; the build leaves that file
 out after 0.4.1.
 
 Tried on 20 December 2026, on one computer, with the code after 0.4.1: two checkouts in different folders, built without the
-build cache, gave the same unsigned APK byte for byte, and the same SBOM. Not tried: a second computer, and a published APK
-against one built from its tag.
+build cache, gave the same unsigned APK byte for byte, and the same SBOM. With Homebrew's JDK 27.0.1.1, which has zlib-ng, 52 of
+the 499 files differed from a build with Temurin: 50 in their compression and the two profiles. Unpacked all 52 are equal, and
+Temurin's content packed again with the other zlib gives the other APK's bytes. Not tried: a second computer, and a published
+APK against one built from its tag.
 
 `.github/workflows/verify-release.yml` does the same on a runner, started by hand with the name of a tag: it builds the
 unsigned APK with the JDK of the tag's `mise.toml` and without any cache, downloads the APK of the GitHub Release, checks
