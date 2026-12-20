@@ -361,9 +361,9 @@ val fencePlatformRoots = run {
     val local = rootDir.resolve("local.properties").takeIf { it.isFile }
         ?.let { file -> java.util.Properties().apply { file.reader().use(::load) }.getProperty("sdk.dir") }
     val sdk = (local ?: System.getenv("ANDROID_HOME") ?: System.getenv("ANDROID_SDK_ROOT"))?.let(::File)
-    konan.listFiles { file ->
-        file.name.startsWith("kotlin-native-prebuilt-") && file.name.endsWith("-${fenceKotlin.get()}")
-    }.orEmpty().toList() +
+    // By name and not by what is there: the first build of a computer downloads the distribution after this is read.
+    listOf("linux-x86_64", "macos-aarch64", "macos-x86_64", "windows-x86_64")
+        .map { konan.resolve("kotlin-native-prebuilt-$it-${fenceKotlin.get()}") } +
         listOfNotNull(sdk?.resolve("platforms"), sdk?.resolve("build-tools"))
 }.map { it.absolutePath }
 val moduleFolders = subprojects.associate { it.name to it.projectDir.absolutePath }
