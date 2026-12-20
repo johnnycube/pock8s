@@ -1,3 +1,21 @@
-# Licence texts are kept byte for byte, line ends included.
+# Text is LF in every checkout, whatever the machine's setting.
+* text=auto eol=lf
+
+# Kept byte for byte: Gradle's start script for Windows has its own line ends, and so has what the website takes from others. A
+# licence text is never changed; the app ships its texts as they came.
+*.bat -text
+LICENSE* -text
 ui-kit/licenses/** -text
 app-android/licenses/** -text
+site/licenses/** -text
+site/static/fonts/*.txt -text
+site/_vendor/** -text
+site/assets/vendor/** -text
+
+*.jar binary
+*.png binary
+*.ico binary
+*.ttf binary
+*.gz binary
+*.bin binary
+*.db binary
