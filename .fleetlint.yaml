@@ -1,0 +1,64 @@
+# .fleetlint.yaml: https://github.com/fleetlint/fleetlint
+version: 1
+extends:
+  - fleetlint:recommended
+facts:
+  tier: 1
+  artifacts:   # what the release publishes, as detected at init
+    - kind: android-app
+      workflows: [.github/workflows/release.yml]
+    - kind: release-files
+      workflows: [.github/workflows/release.yml]
+scopes:   # each directory is checked as a project of the stacks listed, as detected at init
+  - path: .
+    stacks: [kotlin]
+  - path: app-android
+    stacks: [kotlin]
+  - path: data-db
+    stacks: [kotlin]
+  - path: data-kube
+    stacks: [kotlin]
+  - path: data-kube-writes
+    stacks: [kotlin]
+  - path: data-vault
+    stacks: [kotlin]
+  - path: descriptors
+    stacks: [kotlin]
+  - path: domain
+    stacks: [kotlin]
+  - path: domain-testing
+    stacks: [kotlin]
+  - path: feature-access
+    stacks: [kotlin]
+  - path: feature-clusters
+    stacks: [kotlin]
+  - path: feature-detail
+    stacks: [kotlin]
+  - path: feature-events
+    stacks: [kotlin]
+  - path: feature-logs
+    stacks: [kotlin]
+  - path: feature-palette
+    stacks: [kotlin]
+  - path: feature-portforward
+    stacks: [kotlin]
+  - path: feature-resources
+    stacks: [kotlin]
+  - path: feature-settings
+    stacks: [kotlin]
+  - path: feature-shell
+    stacks: [kotlin]
+  - path: feature-terminal
+    stacks: [kotlin]
+  - path: navigation
+    stacks: [kotlin]
+  - path: terminal-core
+    stacks: [kotlin]
+  - path: ui-kit
+    stacks: [kotlin]
+  - path: ui-testing
+    stacks: [kotlin]
+# discovered: forge=github visibility=unknown tier=1 (configured) layout=workspace release=yes taskrunner=gradle container=none
+# The stacks and artifacts listed above are what fleetlint checks: the lists replace detection, and `fleetlint check`
+# notes what detection finds beyond them. Everything else is re-detected on every run; pin tier or visibility under
+# `facts:` when detection is wrong.
