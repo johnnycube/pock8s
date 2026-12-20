@@ -117,7 +117,7 @@ class ClustersHarness(val oidc: OidcLogin = FakeOidcLogin(), root: Route = Route
         renameCluster = RenameCluster(clusters),
         changeClusterSafety = ChangeClusterSafety(clusters, authorize, FakeSha256, sessions),
         reauthenticate = Reauthenticate(prompt),
-        removeCluster = RemoveCluster(clusters, identities, consent, vault, sessions, navigation, oidc, time, log, idlePortForwards()),
+        removeCluster = RemoveCluster(clusters, store, sessions, navigation, oidc, time, log, idlePortForwards()),
         observeVaultState = ObserveVaultState(vault),
         requestLocalNetworkAccess = RequestLocalNetworkAccess(localNetwork, sessions, clusters),
         changeLoginRedirect = ChangeLoginRedirect(clusters, log, time),

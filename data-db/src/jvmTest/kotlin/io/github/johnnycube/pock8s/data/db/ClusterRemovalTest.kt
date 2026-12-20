@@ -22,6 +22,7 @@ import io.github.johnnycube.pock8s.domain.testing.FakeOidcLogin
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.TestTime
 import io.github.johnnycube.pock8s.domain.testing.idlePortForwards
+import io.github.johnnycube.pock8s.domain.usecase.cluster.ClusterStore
 import io.github.johnnycube.pock8s.domain.usecase.cluster.RemoveCluster
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -48,7 +49,8 @@ class ClusterRemovalTest {
     private val vault = FakeCredentialVault()
     private val sessions = FakeClusterSessions()
     private val oidc = FakeOidcLogin()
-    private val remove = RemoveCluster(clusters, identities, consent, vault, sessions, navigation, oidc, time, log, idlePortForwards())
+    private val store = ClusterStore(clusters, identities, consent, vault)
+    private val remove = RemoveCluster(clusters, store, sessions, navigation, oidc, time, log, idlePortForwards())
 
     private val identity = OidcIdentity(IdentityId("idp-lab"), "https://dex.lab.example.com", "pock8s", listOf("openid"))
     private val lab = Fixtures.cluster(id = "lab", auth = AuthRef.Oidc(identity.id))

@@ -286,6 +286,7 @@ interface AppGraph {
     /** Keeps a new cluster and its credential together; the graph test checks that the import and the sweep share it. */
     val clusterStore: ClusterStore
     val importKubeconfig: ImportKubeconfig
+    val removeCluster: RemoveCluster
     val navigationStateStore: NavigationStateStore
 
     /** For the login link activity, which hands the app link's callback URL to the waiting login. */

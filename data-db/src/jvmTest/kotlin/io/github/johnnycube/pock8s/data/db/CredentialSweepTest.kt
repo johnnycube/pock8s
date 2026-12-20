@@ -1,5 +1,6 @@
 package io.github.johnnycube.pock8s.data.db
 
+import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import io.github.johnnycube.pock8s.domain.model.AuthRef
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.IdentityId
@@ -12,7 +13,12 @@ import io.github.johnnycube.pock8s.domain.model.VaultSecret
 import io.github.johnnycube.pock8s.domain.testing.FakeCredentialVault
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.usecase.cluster.ClusterStore
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.StandardCopyOption
+import java.util.Properties
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -59,5 +65,43 @@ class CredentialSweepTest {
         assertIs<Outcome.Failure>(store(db.database).store(cluster, mapOf(clientSecret to secret), login))
         assertEquals(0, db.rows("cluster") + db.rows("identity") + db.rows("identity_server_binding"))
         assertEquals(emptySet(), vault.refs())
+    }
+
+    /** The database of every released version, with a cluster whose identity is lost and an identity whose cluster is. */
+    @Test
+    fun `the sweep after an update takes only what no cluster names, and nothing while a table cannot be read`() = runTest {
+        for (version in 1L..4L) {
+            val file = Files.createTempFile("pock8s-v$version-", ".db")
+            try {
+                Files.copy(Path.of("src/commonMain/sqldelight/databases/$version.db"), file, StandardCopyOption.REPLACE_EXISTING)
+                JdbcSqliteDriver("jdbc:sqlite:$file", Properties().apply { setProperty("foreign_keys", "true") }).use { driver ->
+                    TestDatabase.insertReleasedCluster(driver, id = "lab")
+                    TestDatabase.insertReleasedCluster(driver, id = "sso", identity = "dex")
+                    TestDatabase.insertReleasedCluster(driver, id = "lost", identity = "row-lost")
+                    for (id in listOf("dex", "unnamed")) {
+                        driver.execute(null, "INSERT INTO identity VALUES ('$id', 'https://$id', 'c', 'openid', 'LOOPBACK', 'LOGIN', 1)", 0)
+                    }
+                    Pock8sDatabase.Schema.migrate(driver, version, Pock8sDatabase.Schema.version)
+                    val used = listOf("cluster/lab/token", "identity/dex/client_secret", "identity/row-lost/oidc_tokens").map(::VaultRef)
+                    val unused = listOf("cluster/left/token", "identity/unnamed/oidc_tokens").map(::VaultRef)
+                    (used + unused).forEach { vault.put(it, secret) }
+                    val database = Pock8sDatabase(driver)
+
+                    driver.execute(null, "PRAGMA legacy_alter_table = ON", 0)
+                    for (table in listOf("cluster", "identity")) {
+                        driver.execute(null, "ALTER TABLE $table RENAME TO hidden", 0)
+                        store(database).removeLeftBehind()
+                        assertEquals((used + unused).toSet(), vault.refs(), "version $version without $table")
+                        driver.execute(null, "ALTER TABLE hidden RENAME TO $table", 0)
+                    }
+                    store(database).removeLeftBehind()
+                    assertEquals(used.toSet(), vault.refs(), "version $version")
+                    val identities = SqlIdentityRepository(database, EmptyCoroutineContext).observeAll().first()
+                    assertEquals(listOf("dex"), identities.map { it.id.value })
+                }
+            } finally {
+                Files.deleteIfExists(file)
+            }
+        }
     }
 }

@@ -21,6 +21,7 @@ import io.github.johnnycube.pock8s.domain.model.SecurityEventKind
 import io.github.johnnycube.pock8s.domain.model.ServerBinding
 import io.github.johnnycube.pock8s.domain.model.VaultRef
 import io.github.johnnycube.pock8s.domain.model.VaultSecret
+import io.github.johnnycube.pock8s.domain.port.ClusterRepository
 import io.github.johnnycube.pock8s.domain.port.OidcLogin
 import io.github.johnnycube.pock8s.domain.session.PendingLogins
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterRepository
@@ -34,12 +35,17 @@ import io.github.johnnycube.pock8s.domain.testing.FakeSecurityLog
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.TestTime
 import io.github.johnnycube.pock8s.domain.testing.idlePortForwards
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
 
 private val login = OidcIdentity(IdentityId("i1"), "https://login.example.com", "kubernetes", listOf("openid"))
 
@@ -65,7 +71,8 @@ class RemoveClusterTest {
     private val oidc = FakeOidcLogin()
     private val log = FakeSecurityLog()
     private val forwards = idlePortForwards()
-    private val remove = RemoveCluster(clusters, identities, consent, vault, sessions, navigation, oidc, TestTime(), log, forwards)
+    private val store = ClusterStore(clusters, identities, consent, vault)
+    private val remove = RemoveCluster(clusters, store, sessions, navigation, oidc, TestTime(), log, forwards)
 
     /** A forward reaches the pod with the cluster's credentials, which the removal deletes: it stops first (M5-4). */
     @Test
@@ -127,6 +134,73 @@ class RemoveClusterTest {
         assertTrue(consent.allowed(login.id).isEmpty())
         assertTrue(VaultRef.forIdentity(login.id, VaultRef.Purpose.OIDC_TOKENS) in vault.deleted)
         assertEquals(listOf(SecurityEventKind.IDENTITY_REMOVED, SecurityEventKind.CLUSTER_REMOVED), log.events.map { it.kind })
+    }
+
+    /**
+     * The provider answers the logout slowly, and an import shares the login meanwhile. It does not wait, and keeps the login:
+     * the removal looks again, under the lock.
+     */
+    @Test
+    fun anImportThatSharesTheLoginDuringTheLogoutKeepsIt() = runTest {
+        val answer = CompletableDeferred<Unit>()
+        val slow = object : OidcLogin by oidc {
+            override suspend fun logout(identity: IdentityId): Outcome<Unit> = Outcome.Success(answer.await())
+        }
+        val a = Fixtures.cluster(id = "a", name = "a", auth = AuthRef.Oidc(login.id))
+        val b = Fixtures.cluster(id = "b", name = "b", auth = AuthRef.Oidc(login.id))
+        val clientSecret = VaultRef.forIdentity(login.id, VaultRef.Purpose.CLIENT_SECRET)
+        vault.put(clientSecret, VaultSecret.ClientSecret(SecretValue("s")))
+        clusters.save(a)
+        consent.allow(login.id, ServerBinding(a.endpoint.origin))
+        launch { RemoveCluster(clusters, store, sessions, navigation, slow, TestTime(), log, forwards)(a.id) }
+        runCurrent()
+
+        val shared = ClusterStore.Login.Shared(login.id, ServerBinding(b.endpoint.origin))
+        assertEquals(Outcome.Success(Unit), withTimeout(1.seconds) { store.store(b, emptyMap(), shared) })
+        answer.complete(Unit)
+        runCurrent()
+        assertNull(clusters[a.id])
+        assertEquals(b, clusters[b.id])
+        assertEquals(login, identities[login.id])
+        assertEquals(setOf(b.endpoint.origin), consent.origins(login.id))
+        assertTrue(clientSecret in vault.entries)
+        assertEquals(listOf(SecurityEventKind.CLUSTER_REMOVED), log.events.map { it.kind })
+    }
+
+    /** The other way round: the import looked before the removal and stores after it. A row without its login must not come. */
+    @Test
+    fun anImportCannotShareALoginThatWasRemovedMeanwhile() = runTest {
+        val a = Fixtures.cluster(id = "a", name = "a", auth = AuthRef.Oidc(login.id))
+        clusters.save(a)
+        remove(a.id)
+        val b = Fixtures.cluster(id = "b", name = "b", auth = AuthRef.Oidc(login.id))
+        val shared = ClusterStore.Login.Shared(login.id, ServerBinding(b.endpoint.origin))
+        assertTrue(store.store(b, emptyMap(), shared) is Outcome.Failure)
+        assertTrue(clusters.clusters.value.isEmpty())
+        assertTrue(consent.allowed(login.id).isEmpty())
+    }
+
+    @Test
+    fun aDatabaseThatRefusesTheRemovalIsAFailureAndKeepsTheLogin() = runTest {
+        val a = Fixtures.cluster(id = "a", name = "a", auth = AuthRef.Oidc(login.id))
+        val broken = object : ClusterRepository by clusters {
+            override suspend fun remove(id: ClusterId) = error("disk full")
+        }
+        clusters.save(a)
+        val store = ClusterStore(broken, identities, consent, vault)
+        assertTrue(RemoveCluster(broken, store, sessions, navigation, oidc, TestTime(), log, forwards)(a.id) is Outcome.Failure)
+        assertEquals(login, identities[login.id])
+        assertTrue(log.events.isEmpty())
+    }
+
+    @Test
+    fun aFailingLogDoesNotEndTheRemoval() = runTest {
+        val a = Fixtures.cluster(id = "a", name = "a", auth = AuthRef.Oidc(login.id))
+        clusters.save(a)
+        log.failure = IllegalStateException("disk full")
+        assertEquals(Outcome.Success(Unit), remove(a.id))
+        assertNull(clusters[a.id])
+        assertNull(identities[login.id])
     }
 
     @Test
@@ -230,6 +304,28 @@ class LoginIdentityTest {
         LoginIdentity(identities, clusters, vault, watching, sessions, pending)(login.id, RedirectStyle.LOOPBACK)
         assertEquals(1, pendingDuringLogin)
         assertEquals(0, pending.count.value)
+    }
+
+    /** The sweep or a removal took the identity while the browser was open. */
+    @Test
+    fun aLoginOfAnIdentityThatIsGoneMeanwhileLeavesNoTokens() = runTest {
+        val tokens = VaultRef.forIdentity(login.id, VaultRef.Purpose.OIDC_TOKENS)
+        val slow = object : OidcLogin by oidc {
+            override suspend fun login(identity: OidcIdentity, redirect: RedirectStyle): Outcome<Unit> {
+                clusters.remove(lab.id)
+                ClusterStore(clusters, identities, FakeIdentityConsentStore(), vault).removeLeftBehind()
+                return vault.put(tokens, VaultSecret.OidcTokens(SecretValue("r"), null))
+            }
+
+            override suspend fun logout(identity: IdentityId): Outcome<Unit> {
+                vault.delete(tokens)
+                return Outcome.Success(Unit)
+            }
+        }
+        val result = LoginIdentity(identities, clusters, vault, slow, sessions, pending)(login.id, RedirectStyle.LOOPBACK)
+        assertTrue(result is Outcome.Failure)
+        assertTrue(vault.entries.isEmpty())
+        assertTrue(sessions.renewed.isEmpty())
     }
 
     @Test

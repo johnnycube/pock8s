@@ -37,6 +37,11 @@ class LoginIdentity(
         // Tokens go straight into the vault, so there is no point in a login the vault cannot store.
         if (vault.state.value == VaultState.Locked) return Outcome.Failure(KubeFailure.VaultLocked)
         val outcome = pending.during { oidc.login(identity, redirect) }
+        // Its last cluster was removed while the browser was open. The tokens must not outlive it.
+        if (outcome is Outcome.Success && identities.find(id) == null) {
+            oidc.logout(id)
+            return Outcome.Failure(KubeFailure.Unexpected("Unknown identity"))
+        }
         if (outcome is Outcome.Success) {
             sessions.renew(clusters.observeAll().first().filter { (it.auth as? AuthRef.Oidc)?.identity == id }.map { it.id })
         }

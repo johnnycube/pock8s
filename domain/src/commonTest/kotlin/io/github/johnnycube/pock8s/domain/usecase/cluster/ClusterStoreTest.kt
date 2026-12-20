@@ -14,6 +14,7 @@ import io.github.johnnycube.pock8s.domain.model.VaultRef
 import io.github.johnnycube.pock8s.domain.model.VaultSecret
 import io.github.johnnycube.pock8s.domain.port.ClusterRepository
 import io.github.johnnycube.pock8s.domain.port.CredentialVault
+import io.github.johnnycube.pock8s.domain.port.IdentityConsentStore
 import io.github.johnnycube.pock8s.domain.port.IdentityRepository
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterRepository
 import io.github.johnnycube.pock8s.domain.testing.FakeCredentialVault
@@ -23,9 +24,11 @@ import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.yield
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -54,6 +57,7 @@ class ClusterStoreTest {
         clusters: ClusterRepository = this.clusters,
         identities: IdentityRepository = this.identities,
         vault: CredentialVault = this.vault,
+        consent: IdentityConsentStore = this.consent,
     ) = ClusterStore(clusters, identities, consent, vault)
 
     private fun saving(save: suspend (ClusterConfig) -> Unit) = object : ClusterRepository by clusters {
@@ -178,7 +182,12 @@ class ClusterStoreTest {
         vault.entries[dexSecret] = secret
         val pinned = ServerBinding(lab.endpoint.origin, CaFingerprint("ab".repeat(32)))
         consent.allow(dex.id, pinned)
-        val store = store(saving { error("disk full") })
+        val store = store(
+            saving {
+                clusters.save(it)
+                error("disk full")
+            },
+        )
         for (binding in listOf(ServerBinding(oidc.endpoint.origin), ServerBinding(lab.endpoint.origin))) {
             assertIs<Outcome.Failure>(store.store(oidc, emptyMap(), ClusterStore.Login.Shared(dex.id, binding)))
             assertEquals(setOf(pinned), consent.allowed(dex.id))
@@ -207,10 +216,57 @@ class ClusterStoreTest {
         assertEquals(setOf(dexSecret) + foreign, vault.entries.keys.toSet())
     }
 
-    /** An identity without a cluster keeps its entries, and so does one that only a cluster still names. */
+    /** Reading the consent fails once, and the database works again for what takes the cluster back. */
+    @Test
+    fun aConsentThatCannotBeReadIsNotTakenFromTheOtherCluster() = runTest {
+        identities.save(dex)
+        val pinned = ServerBinding(lab.endpoint.origin, CaFingerprint("ab".repeat(32)))
+        consent.allow(dex.id, pinned)
+        val unread = object : IdentityConsentStore by consent {
+            override suspend fun allowed(identity: IdentityId): Set<ServerBinding> = error("busy")
+        }
+        val shared = ClusterStore.Login.Shared(dex.id, ServerBinding(lab.endpoint.origin))
+        assertIs<Outcome.Failure>(store(consent = unread).store(oidc, emptyMap(), shared))
+        assertEquals(setOf(pinned), consent.allowed(dex.id))
+        assertTrue(clusters.clusters.value.isEmpty())
+    }
+
+    /** The import knows no CA yet. The one the consent is bound to stays, or a server with another CA would get the login. */
+    @Test
+    fun sharingALoginForAServerItHasKeepsTheCaOfTheConsent() = runTest {
+        identities.save(dex)
+        val pinned = ServerBinding(oidc.endpoint.origin, CaFingerprint("ab".repeat(32)))
+        consent.allow(dex.id, pinned)
+        val shared = ClusterStore.Login.Shared(dex.id, ServerBinding(oidc.endpoint.origin))
+        assertEquals(Outcome.Success(Unit), store().store(oidc, emptyMap(), shared))
+        assertEquals(setOf(pinned), consent.allowed(dex.id))
+    }
+
+    /** A process that ended just before the cluster's row, or an import that 0.4.0 cancelled there. */
+    @Test
+    fun theSweepTakesAnIdentityNoClusterNamesWithItsSecrets() = runTest {
+        identities.save(dex)
+        consent.allow(dex.id, ServerBinding(lab.endpoint.origin))
+        listOf(dexSecret, dexTokens).forEach { vault.entries[it] = secret }
+        store().removeLeftBehind()
+        assertTrue(identities.identities.value.isEmpty())
+        assertTrue(consent.bindings.isEmpty())
+        assertTrue(vault.entries.isEmpty())
+    }
+
+    /** The identity goes also when the vault has nothing of it, as a public client's that nobody logged in with. */
+    @Test
+    fun theSweepTakesAnIdentityWithoutSecretsToo() = runTest {
+        identities.save(dex)
+        store().removeLeftBehind()
+        assertTrue(identities.identities.value.isEmpty())
+    }
+
+    /** An identity that a cluster names keeps its entries, also when its own row is lost. */
     @Test
     fun theSweepKeepsWhatAnIdentityOrAClusterUses() = runTest {
         identities.save(dex)
+        clusters.save(oidc)
         val unnamed = IdentityId("row-lost")
         clusters.save(lab)
         clusters.save(Fixtures.cluster("other", name = "other", auth = AuthRef.Oidc(unnamed)))
@@ -225,6 +281,7 @@ class ClusterStoreTest {
     fun aDatabaseThatCannotBeReadDeletesNothing() = runTest {
         vault.entries[labToken] = secret
         vault.entries[dexTokens] = secret
+        identities.save(dex)
         val noClusters = object : ClusterRepository by clusters {
             override fun observeAll(): Flow<List<ClusterConfig>> = flow { error("cannot open") }
         }
@@ -234,6 +291,7 @@ class ClusterStoreTest {
         store(noClusters).removeLeftBehind()
         store(identities = noIdentities).removeLeftBehind()
         assertEquals(setOf(labToken, dexTokens), vault.entries.keys.toSet())
+        assertEquals(dex, identities[dex.id])
     }
 
     /** An import from before the lock may still write its row while the next unlock sweeps. */
@@ -257,10 +315,35 @@ class ClusterStoreTest {
         assertEquals(lab, clusters[lab.id])
     }
 
+    /** A removal waits for an import that shares the login and has not written its row yet. */
+    @Test
+    fun aRemovalNeverTakesTheLoginOfAnImportBetweenItsParts() = runTest {
+        identities.save(dex)
+        clusters.save(oidc)
+        val second = Fixtures.cluster("second", name = "second", auth = AuthRef.Oidc(dex.id))
+        val saving = CompletableDeferred<Unit>()
+        val store = store(
+            saving {
+                saving.await()
+                clusters.save(it)
+            },
+        )
+        launch { store.store(second, emptyMap(), ClusterStore.Login.Shared(dex.id, ServerBinding(second.endpoint.origin))) }
+        runCurrent()
+        launch { assertEquals(Outcome.Success(false), store.remove(oidc)) }
+        runCurrent()
+        saving.complete(Unit)
+        runCurrent()
+        assertEquals(setOf(second.id), clusters.clusters.value.keys)
+        assertEquals(dex, identities[dex.id])
+        assertEquals(setOf(second.endpoint.origin), consent.origins(dex.id))
+    }
+
     /** A login or a refresh stores its tokens at any moment of the sweep, which holds no lock against them. */
     @Test
     fun theSweepNeverTakesTheTokensALoginStoresMeanwhile() = runTest {
         identities.save(dex)
+        clusters.save(oidc)
         vault.entries[labToken] = secret
         val before = object : CredentialVault by vault {
             override suspend fun refs(): Set<VaultRef> = vault.refs().also { vault.put(dexTokens, secret) }
@@ -275,6 +358,53 @@ class ClusterStoreTest {
             vault.entries.remove(dexTokens)
             store(vault = login).removeLeftBehind()
             assertEquals(setOf(dexTokens), vault.entries.keys.toSet())
+        }
+    }
+
+    /** The import of a login and the first tokens of it, at every moment of a sweep. */
+    @Test
+    fun theSweepNeverTakesALoginThatIsImportedMeanwhile() = runTest {
+        for (sweepAt in 0..12) {
+            for (importAt in 0..12) {
+                clusters.remove(oidc.id)
+                identities.remove(dex.id)
+                vault.entries.clear()
+                vault.entries[labToken] = secret
+                val store = ClusterStore(Yielding.of(clusters), Yielding.of(identities), consent, Yielding.of(vault))
+                launch {
+                    repeat(sweepAt) { yield() }
+                    store.removeLeftBehind()
+                }
+                launch {
+                    repeat(importAt) { yield() }
+                    store.store(oidc, mapOf(dexSecret to secret), newLogin)
+                    vault.put(dexTokens, secret)
+                }
+                runCurrent()
+                assertEquals(setOf(dexSecret, dexTokens), vault.entries.keys - labToken, "sweep at $sweepAt, import at $importAt")
+                assertEquals(dex, identities[dex.id])
+            }
+        }
+    }
+
+    /** Stores that let another coroutine in before every call, as the real ones do. */
+    private object Yielding {
+        fun of(clusters: ClusterRepository) = object : ClusterRepository by clusters {
+            override fun observeAll() = clusters.observeAll().onStart { yield() }
+
+            override suspend fun save(config: ClusterConfig) = yield().also { clusters.save(config) }
+        }
+
+        fun of(identities: IdentityRepository) = object : IdentityRepository by identities {
+            override fun observeAll() = identities.observeAll().onStart { yield() }
+
+            override suspend fun save(identity: OidcIdentity) = yield().also { identities.save(identity) }
+        }
+
+        fun of(vault: CredentialVault) = object : CredentialVault by vault {
+            override suspend fun put(ref: VaultRef, secret: VaultSecret): Outcome<Unit> = vault.put(ref, secret).also { yield() }
+
+            override suspend fun refs(): Set<VaultRef> = yield().let { vault.refs() }
         }
     }
 }

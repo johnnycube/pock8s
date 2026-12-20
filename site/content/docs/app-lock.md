@@ -8,7 +8,7 @@ pock8s keeps every credential in a vault and locks itself whenever you might not
 ## The vault
 
 - Tokens, client certificate keys and OIDC tokens live only in the vault, never in the database and never in logs.
-- After each unlock pock8s deletes credentials that no cluster and no login uses, such as those an interrupted import left.
+- After each unlock pock8s deletes logins and credentials that no cluster uses, such as those an interrupted import left.
 - The vault is encrypted with AES-256-GCM. Its key sits in the Android Keystore, in StrongBox when the phone has it,
   and can only be used after you authenticate with strong biometrics or the device credential (PIN, pattern or
   password).

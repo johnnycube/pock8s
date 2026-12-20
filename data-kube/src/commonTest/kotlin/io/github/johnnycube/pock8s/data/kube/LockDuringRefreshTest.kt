@@ -301,7 +301,7 @@ class LockDuringRefreshTest {
         val request = request(oidc.source(identity))
         runCurrent()
         assertEquals(listOf("refresh-1"), refreshesSent)
-        val store = ClusterStore(FakeClusterRepository(), identities, consent, vault)
+        val store = ClusterStore(FakeClusterRepository(listOf(cluster)), identities, consent, vault)
         store.removeLeftBehind()
         assertEquals("refresh-1", stored())
         assertEquals(null, vault.entries[left])
@@ -311,6 +311,24 @@ class LockDuringRefreshTest {
         assertIs<Credentials.Bearer>(request.await())
         store.removeLeftBehind()
         assertEquals("refresh-2", stored())
+    }
+
+    /** The same for an identity no cluster names any more: the refresh ends, and its tokens go with the next sweep. */
+    @Test
+    fun aRefreshOfAnIdentityTheSweepTookEndsAndItsTokensGoWithTheNextSweep() = runTest {
+        val oidc = runtime()
+        val request = request(oidc.source(identity))
+        runCurrent()
+        val store = ClusterStore(FakeClusterRepository(), identities, consent, vault)
+        store.removeLeftBehind()
+        assertEquals(null, stored())
+
+        providerAnswers.complete(Unit)
+        runCurrent()
+        request.await()
+        assertEquals("refresh-2", stored())
+        store.removeLeftBehind()
+        assertEquals(null, stored())
     }
 
     private companion object {
