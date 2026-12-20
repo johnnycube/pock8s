@@ -1837,10 +1837,6 @@ class WriteGateArchitectureTest {
         val ALIAS = Regex("""^\s*import\s+\S+\s+as\s|\btypealias\s""", RegexOption.MULTILINE)
 
         /**
-         * Whether a source makes a confirmation: `Confirmation.<kind>`, a reference, an import of one or an alias of
-         * the class, or a call of anything named like a kind (`Ok.Sheet()` after `import … as Ok`, `with(Confirmation)`).
-         */
-        /**
          * The `expect` and `actual` declarations of main code outside `domain` today, each as often as it occurs: the
          * database driver's lock, an `expect` class whose `actual`s are classes of their own, and the write channel's
          * port-forward factory, an `expect` function with its JVM `actual`, which no alias can make a confirmation of.
@@ -1946,6 +1942,10 @@ class WriteGateArchitectureTest {
         /** How many modifiers and annotations may stand before a declaration's keyword before the scan gives up reading it. */
         private const val MAX_MODIFIERS = 20
 
+        /**
+         * Whether a source makes a confirmation: `Confirmation.<kind>`, a reference, an import of one or an alias of
+         * the class, or a call of anything named like a kind (`Ok.Sheet()` after `import … as Ok`, `with(Confirmation)`).
+         */
         val CONFIRMATION_MADE = Regex(
             """\bConfirmation\s*\.\s*($CONFIRMATIONS)\b|::\s*($CONFIRMATIONS)\b|import\s+[\w.]*\bConfirmation\s*\.|""" +
                 """import\s+[\w.]*\bConfirmation\b[\w.]*\s+as\b|typealias\s+\w+\s*=\s*[\w.]*\bConfirmation\b|""" +
@@ -1954,6 +1954,18 @@ class WriteGateArchitectureTest {
 
         /** A dotted name with any whitespace around its dots, as the compiler reads it. */
         private fun dotted(name: String) = name.split('.').joinToString("""\s*\.\s*""")
+
+        /**
+         * The one class loader of main code (S5 review L1): it loads no class, so another app's extras build no object in
+         * pock8s; Serializable and Parcelable values fail to read instead. Only these lines of that file are allowed.
+         */
+        val ALLOWED_REFLECTION: Map<String, List<String>> = mapOf(
+            "app-android/src/main/kotlin/io/github/johnnycube/pock8s/app/clusters/RefuseEveryClass.kt" to listOf(
+                "internal fun Bundle.refusingEveryClass(): Bundle = apply { classLoader = NoClasses }",
+                "private object NoClasses : ClassLoader(null) {",
+                "    override fun loadClass(name: String?, resolve: Boolean): Class<*> = throw ClassNotFoundException()",
+            ),
+        )
 
         /**
          * Reflection, which reaches what `internal` hides; the same in pock8s and poctos:
@@ -1972,18 +1984,6 @@ class WriteGateArchitectureTest {
          * Allowed by name, for pock8s: its JSON helpers `Objects.fields` and `Fixtures.fields` and a selector's `fields`;
          * and an `Intent(…, X::class.java)` whose flags are added after the call (`LoginLinkActivity`).
          */
-        /**
-         * The one class loader of main code (S5 review L1): it loads no class, so another app's extras build no object in
-         * pock8s; Serializable and Parcelable values fail to read instead. Only these lines of that file are allowed.
-         */
-        val ALLOWED_REFLECTION: Map<String, List<String>> = mapOf(
-            "app-android/src/main/kotlin/io/github/johnnycube/pock8s/app/clusters/RefuseEveryClass.kt" to listOf(
-                "internal fun Bundle.refusingEveryClass(): Bundle = apply { classLoader = NoClasses }",
-                "private object NoClasses : ClassLoader(null) {",
-                "    override fun loadClass(name: String?, resolve: Boolean): Class<*> = throw ClassNotFoundException()",
-            ),
-        )
-
         val REFLECTION = Regex(
             listOf(
                 """\bClass\s*(\.|::)\s*forName\b|::\s*forName\b|\b(loadClass|defineClass)\b""",
@@ -2160,10 +2160,11 @@ class WriteGateArchitectureTest {
         val OPT_IN_FLAGS = listOf(
             // The test fixtures' marker, for the test compilations by their own names; and the write fence reading what
             // every compilation enables, for checkCompileClasspaths and the canary.
-            "build.gradle.kts: if (isTest(compilation)) compilerOptions.freeCompilerArgs.addAll(\"-opt-in=\$fenceFixtureMarker\", " +
-                "\"-opt-in=\$fenceConfirmationMarker\")",
-            "build.gradle.kts: silenced + options.freeCompilerArgs.get() + (options.optIn.get() + compilation.allKotlinSourceSets" +
-                ".flatMap { it.languageSettings.optInAnnotationsInUse }).map { \"-opt-in=\$it\" }",
+            "build.gradle.kts: val testOptIns = listOf(\"-opt-in=\$fenceFixtureMarker\", \"-opt-in=\$fenceConfirmationMarker\")",
+            "build.gradle.kts: if (isTest(compilation)) compilerOptions.freeCompilerArgs.addAll(testOptIns)",
+            "build.gradle.kts: val optIns = options.optIn.get() + " +
+                "compilation.allKotlinSourceSets.flatMap { it.languageSettings.optInAnnotationsInUse }",
+            "build.gradle.kts: silenced + options.freeCompilerArgs.get() + optIns.map { \"-opt-in=\$it\" }",
             "domain-testing/build.gradle.kts: compilerOptions.freeCompilerArgs.add(\"-opt-in=io.github.johnnycube.$APP.domain.guard.SecondWriteAuthority\")",
             // The confirmation sheet's module alone makes confirmations in main code (M4-7).
             "ui-kit/build.gradle.kts: compilerOptions.freeCompilerArgs.add(\"-opt-in=io.github.johnnycube.$APP.domain.guard.ConfirmationMaker\")",

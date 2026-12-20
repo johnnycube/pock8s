@@ -302,9 +302,8 @@ class FakeTokenRefreshes : TokenRefreshes {
     }
 }
 
-/** Records the URLs it was asked to open; [result] decides whether the browser "opened". */
 /**
- * The browser of a login. With [leavesApp] it behaves like Custom Tabs on a phone: opening the page takes the user out
+ * The browser of a login. It records the URLs it was asked to open; [result] decides whether the browser "opened". With [leavesApp] it behaves like Custom Tabs on a phone: opening the page takes the user out
  * of the app ([inApp] false) until the test calls [comeBack]; otherwise the user never leaves.
  */
 class FakeLoginBrowser(var result: Outcome<Unit> = Outcome.Success(Unit), private val leavesApp: Boolean = false) : LoginBrowser {

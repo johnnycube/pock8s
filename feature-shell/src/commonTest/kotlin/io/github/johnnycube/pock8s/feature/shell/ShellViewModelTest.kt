@@ -120,7 +120,7 @@ class ShellViewModelTest {
         }
 
     @Test
-    fun `a window that cannot open leaves the cluster read-only and says so while a dismissed prompt says nothing`() = shellTest { viewModel ->
+    fun `a window that cannot open leaves the cluster read-only and says so but a dismissed prompt is silent`() = shellTest { viewModel ->
         val prod = ShellHarness.PROD.id
         harness.prompt.cancel = true
         viewModel.onIntent(ShellIntent.OpenWriteWindow(prod))

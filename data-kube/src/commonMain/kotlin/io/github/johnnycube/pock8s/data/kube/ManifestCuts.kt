@@ -276,7 +276,7 @@ internal class ManifestCutter(text: String) {
             if (content.length < column || content.substring(0, column - 1).any { it != ' ' }) continue
             val rest = content.substring(column - 1)
             val found = when (val step = path.steps.last()) {
-                is Step.Key -> rest.startsWith(step.name) && rest.substring(step.name.length).trimStart(' ').startsWith(":") ||
+                is Step.Key -> (rest.startsWith(step.name) && rest.substring(step.name.length).trimStart(' ').startsWith(":")) ||
                     rest.startsWith("\"") || rest.startsWith("'")
                 is Step.Index -> rest.startsWith("- ") || rest == "-"
                 is Step.Item -> false

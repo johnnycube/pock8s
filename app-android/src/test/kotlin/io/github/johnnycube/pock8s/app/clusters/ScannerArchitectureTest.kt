@@ -408,17 +408,17 @@ class ScannerArchitectureTest {
         val TEXT_PICKER = File("src/main/kotlin/io/github/johnnycube/pock8s/app/platform/AndroidTextFilePicker.kt")
 
         /**
-         * The only spans a forbidden word may stand in, blanked before the scan: the open-cluster entry's way back, the
-         * launcher's intent for MainActivity, and its import exactly (no alias); and the pickers' MIME type for any type,
-         * the one string that holds a comment's opening. Everything else that names `ComponentName` or holds a comment's
-         * opening after code is refused.
-         */
-        /**
          * The end of an allowed line whose expression the next line does not continue: Kotlin carries a call on to a
          * line that starts with `.`, `?.`, `?:`, `&&`, `||` or `as`, so the toString spans are not blanked before one.
          */
         private const val LINE_ENDS = """$(?!\s*(?:\.|\?\.|\?:|&&|\|\||as\b))"""
 
+        /**
+         * The only spans a forbidden word may stand in, blanked before the scan: the open-cluster entry's way back, the
+         * launcher's intent for MainActivity, and its import exactly (no alias); and the pickers' MIME type for any type,
+         * the one string that holds a comment's opening. Everything else that names `ComponentName` or holds a comment's
+         * opening after code is refused.
+         */
         val ALLOWED_SPANS = listOf(
             Regex("""(?m)^import android\.content\.ComponentName$"""),
             Regex("""\bIntent\s*\.\s*makeMainActivity\s*\(\s*ComponentName\s*\(\s*this\s*,\s*MainActivity::class\.java\s*\)\s*\)"""),

@@ -77,7 +77,7 @@ class ForceManifestTest {
     fun aConflictAtTheSendOffersForceAsWell() = runTest {
         h.writes().result = { request ->
             when {
-                request.force || h.writes().sent.isEmpty() && h.writes().dryRuns.size == 1 ->
+                request.force || (h.writes().sent.isEmpty() && h.writes().dryRuns.size == 1) ->
                     WriteResult.Accepted(answer = WriteAnswer(tree(data = obj("mode" to text("slow"))), "8"))
                 else -> WriteResult.Failed(KubeFailure.Conflict(ConflictReason.FieldManagers(fields)))
             }

@@ -140,7 +140,7 @@ data class AccessRules(
         val slash = pattern.indexOf('/')
         val patternResource = if (slash < 0) pattern else pattern.substring(0, slash)
         val patternSubresource = if (slash < 0) null else pattern.substring(slash + 1)
-        return (patternResource == WILDCARD && patternSubresource != null || patternResource == query.resource) &&
+        return ((patternResource == WILDCARD && patternSubresource != null) || patternResource == query.resource) &&
             patternSubresource == query.subresource
     }
 

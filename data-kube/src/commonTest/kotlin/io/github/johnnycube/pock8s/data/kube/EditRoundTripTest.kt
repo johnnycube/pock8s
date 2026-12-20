@@ -61,7 +61,7 @@ class EditRoundTripTest {
             "0b101", "1_000", "1e3", "1.20", ".5", "+1", "-0", "2024-01-01", "2024-01-01T10:00:00Z", "12:30:45", "<<", "=", "*", "&a",
             "!tag", "%pct", "@at", "`tick", "#hash", "a #b", "- dash", "-", "? q", ": colon", "key: value", "a:b", "[x]", "{y}", "'single'",
             "\"double\"", "back\\slash", "multi\nline", "trailing\n", "trailing\n\n", "\nleading", "tab\there", "cr\rlf", "bell\u0007",
-            "bidi‮exe.txt", "zero​width", "bom﻿", "nbsp ", "emoji 🚀", "ü ß é", "⟪masked not a token", "⟪⟫",
+            "bidi‮exe.txt", "zero​width", "bom\uFEFF", "nbsp ", "emoji 🚀", "ü ß é", "⟪masked not a token", "⟪⟫",
             "x".repeat(300), "very long line ".repeat(40),
         )
         val data = buildJsonObject { tricky.forEachIndexed { index, value -> put("k$index", value) } }

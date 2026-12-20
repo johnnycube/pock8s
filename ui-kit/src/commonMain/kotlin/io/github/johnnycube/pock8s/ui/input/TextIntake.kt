@@ -13,7 +13,7 @@ object TextIntake {
     /** The byte order mark's three bytes in UTF-8, which a file may carry before its first line. */
     const val BOM_BYTES: Int = 3
 
-    private const val BOM: Char = '﻿'
+    private const val BOM: Char = '\uFEFF'
     private const val SPACE = 32
 
     fun check(text: String): TextCheck {

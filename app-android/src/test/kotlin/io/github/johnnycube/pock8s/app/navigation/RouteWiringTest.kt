@@ -150,7 +150,7 @@ class RouteWiringTest {
     }
 
     @Test
-    fun `after the process died a route that is still on the stack gets its saved state through the real holder and one that left gets none`() {
+    fun `after the process died a route still on the stack gets its saved state through the real holder and one that left gets none`() {
         val before = FakeProcess(null)
         var process by mutableStateOf(before)
         stack = DrillStack(Route.Home, listOf(first))

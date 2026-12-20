@@ -15,7 +15,7 @@ class SchemaTest {
     }
 
     @Test
-    fun `the schema has every table of v0_1, the summaries and login redirect of v0_2, the action log of v0_3 and nothing that holds credentials`() {
+    fun `the schema has the tables of v0_1, the summaries and login redirect of v0_2, the action log of v0_3 and no credentials`() {
         assertEquals(
             listOf(
                 "action_log", "cluster", "cluster_nav_state", "cluster_recent", "cluster_summary", "favourite", "global_favourite", "global_recent",

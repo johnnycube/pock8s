@@ -701,7 +701,6 @@ private fun ListHeader(state: ApplyState, onIntent: (ApplyIntent) -> Unit) {
     }
 }
 
-/** The lock dropped the sealed values (A6): said until another text comes in. */
 /** A picked file on its way from its provider, which may be slow or offline (U1). */
 @Composable
 private fun ReadingFile() {
@@ -711,6 +710,7 @@ private fun ReadingFile() {
     }
 }
 
+/** The lock dropped the sealed values (A6): said until another text comes in. */
 @Composable
 private fun SealDropped() {
     Surface(color = MaterialTheme.colorScheme.errorContainer, modifier = Modifier.fillMaxWidth().testTag(APPLY_SEAL_DROPPED_TAG)) {

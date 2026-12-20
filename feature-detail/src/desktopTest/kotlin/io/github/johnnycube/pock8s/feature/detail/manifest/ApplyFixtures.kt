@@ -61,8 +61,8 @@ object ApplyFixtures {
 
         fun paste(text: String) = viewModel.onIntent(ApplyIntent.Paste(text))
 
-        @Composable
         /** [keyboard]: the software keyboard's insets from the window's bottom; none on the desktop. */
+        @Composable
         fun Screen(keyboard: WindowInsets = WindowInsets(0, 0, 0, 0)) {
             val state by viewModel.state.collectAsState()
             ApplyScreen(

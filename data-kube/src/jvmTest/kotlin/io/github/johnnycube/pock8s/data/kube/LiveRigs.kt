@@ -75,7 +75,7 @@ internal class CapturingProxy(private val upstream: String, caPem: String) : Dis
     )
 
     private val arrived = Collections.synchronizedList(ArrayList<Write>())
-    private val REVIEWS = listOf("/apis/authorization.k8s.io/", "/apis/authentication.k8s.io/")
+    private val reviews = listOf("/apis/authorization.k8s.io/", "/apis/authentication.k8s.io/")
     private val warnings = Collections.synchronizedList(ArrayList<String>())
     private val canned = AtomicReference<Pair<Int, String>?>(null)
 
@@ -92,7 +92,7 @@ internal class CapturingProxy(private val upstream: String, caPem: String) : Dis
      * The writes that reached the proxy, without the reviews the session asks (who am I, what may I do): a `POST` of a
      * review stores nothing.
      */
-    fun writes(): List<Write> = synchronized(arrived) { arrived.filter { REVIEWS.none(it.path::startsWith) } }
+    fun writes(): List<Write> = synchronized(arrived) { arrived.filter { reviews.none(it.path::startsWith) } }
 
     /** Every `Warning` header the cluster sent, as it sent it: the test's view of what the channel must scrub. */
     fun warningsSeen(): List<String> = synchronized(warnings) { warnings.toList() }
@@ -153,7 +153,7 @@ internal class CapturingProxy(private val upstream: String, caPem: String) : Dis
             if (!write) {
                 afterGet.get()?.let { hook -> if (hook.first == path && afterGet.compareAndSet(hook, null)) hook.second() }
             }
-            if (write && REVIEWS.none(path::startsWith) && dropping.compareAndSet(true, false)) {
+            if (write && reviews.none(path::startsWith) && dropping.compareAndSet(true, false)) {
                 return response.onResponseStart(SocketEffect.CloseSocket()).build()
             }
             return response.build()

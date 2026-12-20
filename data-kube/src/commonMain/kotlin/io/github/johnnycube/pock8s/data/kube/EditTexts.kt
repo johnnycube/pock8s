@@ -157,11 +157,6 @@ internal object EditTexts {
     }
 
     /**
-     * The nonce of [base]'s opening, read from its own text at the paths its masked tree marks: the n-th masked value
-     * must be exactly the token number n, under one nonce. Null when the text does not hold them so: the base was not
-     * opened by this gateway, or its text was changed. A base without masked values has no nonce ([Opening.nonce] null).
-     */
-    /**
      * Whether [json], the text an opening shows, holds the token's marker anywhere but at a masked path: in a key, or
      * in a value the cluster wrote (S5).
      */
@@ -181,6 +176,11 @@ internal object EditTexts {
         false
     }
 
+    /**
+     * The nonce of [base]'s opening, read from its own text at the paths its masked tree marks: the n-th masked value
+     * must be exactly the token number n, under one nonce. Null when the text does not hold them so: the base was not
+     * opened by this gateway, or its text was changed. A base without masked values has no nonce ([Opening.nonce] null).
+     */
     fun opening(base: EditBase): Opening? {
         val masked = maskedValues(base.content)
         if (masked.isEmpty()) return Opening(null, masked)

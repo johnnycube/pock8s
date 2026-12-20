@@ -63,7 +63,7 @@ class ActionFlowTest {
         StandardFixtures.request(StandardAction.CORDON.verb, GroupKind.NODE, null, "node-1", StandardChange.Unschedulable(true))
 
     private class FakeSteps : ActionSteps {
-        var object_: ObjectState = ObjectState.Failed(KubeFailure.Timeout)
+        var objectState: ObjectState = ObjectState.Failed(KubeFailure.Timeout)
         var revisions: Outcome<List<RolloutRevision>> = Outcome.Success(emptyList())
         val prepared = mutableListOf<Pair<StandardAction, ActionInput>>()
         var preparation: (StandardAction, ActionInput) -> ActionPreparation = { _, _ -> ActionPreparation.Failed(KubeFailure.Timeout) }
@@ -74,7 +74,7 @@ class ActionFlowTest {
         var window: WindowAnswer = WindowAnswer.CANCELLED
         var previews = 0
 
-        override suspend fun read(cluster: ClusterId, ref: ObjectRef): ObjectState = object_
+        override suspend fun read(cluster: ClusterId, ref: ObjectRef): ObjectState = objectState
 
         override suspend fun history(cluster: ClusterId, ref: ObjectRef) = revisions
 
@@ -167,7 +167,7 @@ class ActionFlowTest {
             StandardChange.Metadata(MetadataField.LABELS, mapOf("a" to "b"), emptySet()),
         )
         val typed = Friction.TypedConfirmation(Friction.TypedConfirmation.Expected.OBJECT_NAME, "blue", false)
-        steps.object_ = ObjectState.Ready(detail(ObjectRef(labels.target, "shop", "blue")))
+        steps.objectState = ObjectState.Ready(detail(ObjectRef(labels.target, "shop", "blue")))
         steps.preparation = { action, _ -> ready(labels, action) }
         steps.plans += plan(labels, typed, RiskTier.T3_DESTRUCTIVE_WIDE)
         val forbidden = KubeFailure.Server(403, "no")
@@ -281,7 +281,7 @@ class ActionFlowTest {
         flow.start(node, StandardAction.CORDON)
         runCurrent()
 
-        steps.object_ = ObjectState.Ready(detail(web))
+        steps.objectState = ObjectState.Ready(detail(web))
         flow.start(web, StandardAction.SCALE)
         runCurrent()
         assertIs<ActionStep.ScaleInput>(flow.state.value.step)
@@ -352,7 +352,7 @@ class ActionFlowTest {
             StandardChange.Metadata(MetadataField.LABELS, mapOf("a" to "b"), emptySet()),
         )
         val typed = Friction.TypedConfirmation(Friction.TypedConfirmation.Expected.OBJECT_NAME, "blue", false)
-        steps.object_ = ObjectState.Ready(detail(ObjectRef(labels.target, "shop", "blue")))
+        steps.objectState = ObjectState.Ready(detail(ObjectRef(labels.target, "shop", "blue")))
         steps.preparation = { action, _ -> ready(labels, action) }
         steps.plans += plan(labels, typed, RiskTier.T3_DESTRUCTIVE_WIDE)
         steps.dryRun = WriteProgress.Finished(WriteResult.Lapsed)
@@ -385,7 +385,7 @@ class ActionFlowTest {
             StandardChange.Metadata(MetadataField.LABELS, mapOf("a" to "b"), emptySet()),
         )
         val typed = Friction.TypedConfirmation(Friction.TypedConfirmation.Expected.OBJECT_NAME, "blue", false)
-        steps.object_ = ObjectState.Ready(detail(ObjectRef(labels.target, "shop", "blue")))
+        steps.objectState = ObjectState.Ready(detail(ObjectRef(labels.target, "shop", "blue")))
         steps.preparation = { action, _ -> ready(labels, action) }
         steps.plans += plan(labels, typed, RiskTier.T3_DESTRUCTIVE_WIDE)
         steps.dryRun = WriteProgress.Finished(WriteResult.ServerChanged)
@@ -450,7 +450,7 @@ class ActionFlowTest {
     @Test
     fun scaleStartsAtTheCountReadAndRefusesACountOutOfRange() = runTest(timeout = 10.seconds) {
         val steps = FakeSteps()
-        steps.object_ = ObjectState.Ready(detail(web, replicas = "3"))
+        steps.objectState = ObjectState.Ready(detail(web, replicas = "3"))
         steps.preparation = { _, _ -> ActionPreparation.Failed(KubeFailure.Timeout) }
         val flow = flowOf(steps)
         flow.start(web, StandardAction.SCALE)
@@ -473,7 +473,7 @@ class ActionFlowTest {
     fun anEditWithALineThatIsNoChangeGoesBackToItsInput() = runTest(timeout = 10.seconds) {
         val steps = FakeSteps()
         val annotations = mapOf("note" to "x", SecretMasking.LAST_APPLIED to "{}")
-        steps.object_ = ObjectState.Ready(detail(web, annotations = annotations))
+        steps.objectState = ObjectState.Ready(detail(web, annotations = annotations))
         val refused = MetadataEdit.Refused(2, MetadataEdit.Problem.NOT_A_CHANGE)
         steps.preparation = { _, _ -> ActionPreparation.InvalidEdit(refused) }
         val flow = flowOf(steps)

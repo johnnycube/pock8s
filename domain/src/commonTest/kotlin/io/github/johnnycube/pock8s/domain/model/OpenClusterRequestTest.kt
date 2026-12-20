@@ -108,7 +108,7 @@ class OpenClusterRequestTest {
     fun controlsBidiAndNonAsciiAreRefused() {
         for (host in listOf(
             "k8s\u0000.example", "k8s\t.example", "k8s\n.example", "k8s\r.example", "k8s\u007f.example", "k8s\u0085.example",
-            "k8s‮.example", "k8s⁦.example", "k8s​.example", "k8s‏.example", "k8s﻿.example",
+            "k8s‮.example", "k8s⁦.example", "k8s​.example", "k8s‏.example", "k8s\uFEFF.example",
             // Look-alikes: a Cyrillic letter, a full-width letter, an ideographic full stop, the Kelvin sign, full-width digits.
             "k8ѕ.example", "ｋ8s.example", "k8s。example", "K8s.example", "１０.0.0.1", "bücher.example",
             "k8s example", "k8s_api.example", "-k8s.example", "k8s-.example", "k8s..example", ".k8s.example", "k8s.1", "127.1",

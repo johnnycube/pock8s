@@ -67,7 +67,7 @@ object ActionLogCsv {
 
     internal fun cell(value: String): String {
         val first = value.firstOrNull { !it.isWhitespace() && it !in HIDDEN_SPACES }
-        val formula = value.isNotEmpty() && value[0] in CONTROL_STARTS || first != null && first in FORMULA_STARTS
+        val formula = (value.isNotEmpty() && value[0] in CONTROL_STARTS) || (first != null && first in FORMULA_STARTS)
         val text = if (formula) "'$value" else value
         val quote = text.any { it == ',' || it == '"' || it == '\n' || it == '\r' }
         return if (quote) "\"" + text.replace("\"", "\"\"") + "\"" else text

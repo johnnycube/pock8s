@@ -23,7 +23,7 @@ object HttpCachePolicy {
         return when (segments[0]) {
             "api" -> segments.size <= 2
             "apis" -> segments.size <= 3
-            "openapi" -> segments.size == 2 && segments[1] in setOf("v2", "v3") || segments.size > 2 && segments[1] == "v3"
+            "openapi" -> (segments.size == 2 && segments[1] in setOf("v2", "v3")) || (segments.size > 2 && segments[1] == "v3")
             else -> false
         }
     }
