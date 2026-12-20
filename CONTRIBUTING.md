@@ -154,10 +154,14 @@ use: the root build file lists the few that are needed all the same. `writeSbom`
 ./gradlew writeSbom
 mise exec -- osv-scanner scan source --offline-vulnerabilities --download-offline-databases --no-resolve \
   --config app-android/osv-scanner.toml --lockfile app-android/build/outputs/sbom/pock8s-<version>.cdx.json
+mise exec -- grype sbom:app-android/build/outputs/sbom/pock8s-<version>.cdx.json --config app-android/grype.yaml --fail-on negligible
 ```
+
+Grype knows the C code in the native libraries. Its database takes some 4 GB; `GRYPE_DB_CACHE_DIR` and `TMPDIR` say where.
 
 A finding in what the app ships is fixed before the next release. Where R8 leaves the code at fault out of the APK, it may be accepted
 for a time in `app-android/osv-scanner.toml`; one in the build's own tools in `gradle/osv-scanner.toml`. Each has a reason and a date.
+One in SQLite or LibTomCrypt goes to `app-android/grype.yaml`, with the version it was looked at for.
 
 ### Workflows and releases
 
