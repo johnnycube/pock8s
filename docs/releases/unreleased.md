@@ -31,3 +31,9 @@
 
 - **Licences** has a row for libyuv, which is part of the camera library, with its BSD licence, and the row of SQLCipher says
   that it contains database code of Android, under the Apache License 2.0. Both were missing.
+  SQLCipher's row shows both of its notices.
+
+## Fixes
+
+- An import that is interrupted, for example by leaving the screen at that moment, no longer leaves a token or key in the
+  encrypted vault that no cluster uses.

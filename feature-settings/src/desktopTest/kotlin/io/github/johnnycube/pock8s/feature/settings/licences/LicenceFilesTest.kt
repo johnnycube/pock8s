@@ -30,7 +30,11 @@ class LicenceFilesTest {
         assertTrue("MPL-2.0.txt" in LicenceFiles.entry("okhttp").texts)
         assertTrue("Public Suffix List" in LicenceFiles.entry("okhttp").note)
         assertTrue("LibTomCrypt" in LicenceFiles.entry("sqlcipher").note)
-        assertTrue("Apache-2.0.txt" in LicenceFiles.entry("sqlcipher").texts, "SQLCipher has code of Android in it")
+        assertEquals(
+            listOf("SQLCipher-BSD-3-Clause.txt", "SQLCipherAndroid-BSD-3-Clause.txt", "Apache-2.0.txt"),
+            LicenceFiles.entry("sqlcipher").texts,
+            "the notice of its core, of its Android library and of the code of Android in it",
+        )
         assertEquals(listOf("libyuv-BSD-3-Clause.txt"), LicenceFiles.entry("libyuv").texts)
         assertTrue("JakartaInject-NOTICE.txt" in LicenceFiles.entries.first { "jakarta" in it.id || "inject" in it.id }.texts)
     }
