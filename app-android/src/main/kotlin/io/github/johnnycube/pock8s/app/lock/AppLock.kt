@@ -130,9 +130,17 @@ class AppLock(
      * focus, and a clipboard clear that was refused under it is tried again (`SensitiveClipboard.retryDueClear`).
      */
     private val onPromptClosed: () -> Unit = {},
+    /**
+     * Runs after every unlock, once the app shows; a lock cancels it. The vault then loses the credentials that an import the
+     * end of the process cut off left without a cluster (`ClusterStore.removeLeftBehind`).
+     */
+    private val afterUnlock: suspend () -> Unit = {},
 ) : LockSignals {
     private val mutableState = MutableStateFlow<LockState>(LockState.Locked())
     val state: StateFlow<LockState> = mutableState.asStateFlow()
+
+    /** Whether [action], a function of one certain object, is what follows an unlock; for the app's graph test. */
+    internal fun runsAfterUnlock(action: suspend () -> Unit): Boolean = afterUnlock == action
 
     override val unlocked: Boolean get() = mutableState.value == LockState.Unlocked
 
@@ -192,6 +200,7 @@ class AppLock(
                     mutableState.value = LockState.Unlocked
                     lockedSince = null
                     onUnlocked()
+                    afterUnlock()
                 }
             }
         }

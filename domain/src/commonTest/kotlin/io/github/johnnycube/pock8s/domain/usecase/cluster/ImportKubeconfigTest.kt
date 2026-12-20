@@ -1,15 +1,18 @@
 package io.github.johnnycube.pock8s.domain.usecase.cluster
 
 import io.github.johnnycube.pock8s.domain.model.AuthRef
+import io.github.johnnycube.pock8s.domain.model.ClusterConfig
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.ClusterViolation
 import io.github.johnnycube.pock8s.domain.model.ContextPreview
 import io.github.johnnycube.pock8s.domain.model.Environment
+import io.github.johnnycube.pock8s.domain.model.IdentityId
 import io.github.johnnycube.pock8s.domain.model.IdentityOrigin
 import io.github.johnnycube.pock8s.domain.model.ImportDecision
 import io.github.johnnycube.pock8s.domain.model.ImportRejection
 import io.github.johnnycube.pock8s.domain.model.ImportResult
 import io.github.johnnycube.pock8s.domain.model.ImportReview
+import io.github.johnnycube.pock8s.domain.model.ImportedCredential
 import io.github.johnnycube.pock8s.domain.model.InsecureOptIn
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.KubeconfigPreview
@@ -24,6 +27,7 @@ import io.github.johnnycube.pock8s.domain.model.TrustRoots
 import io.github.johnnycube.pock8s.domain.model.VaultRef
 import io.github.johnnycube.pock8s.domain.model.VaultSecret
 import io.github.johnnycube.pock8s.domain.model.WritePolicy
+import io.github.johnnycube.pock8s.domain.port.ClusterRepository
 import io.github.johnnycube.pock8s.domain.port.CredentialVault
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterRepository
 import io.github.johnnycube.pock8s.domain.testing.FakeCredentialVault
@@ -42,6 +46,7 @@ import kotlinx.coroutines.yield
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
@@ -51,7 +56,12 @@ class ImportKubeconfigTest {
     private val consent = FakeIdentityConsentStore()
     private val vault = FakeCredentialVault()
     private val log = FakeSecurityLog()
-    private val import = ImportKubeconfig(clusters, identities, consent, vault, SequentialIds("c"), TestTime(), log)
+    private val import = import()
+
+    private fun import(clusters: ClusterRepository = this.clusters, vault: CredentialVault = this.vault): ImportKubeconfig {
+        val store = ClusterStore(clusters, identities, consent, vault)
+        return ImportKubeconfig(clusters, identities, vault, store, SequentialIds("c"), TestTime(), log)
+    }
 
     private suspend fun review(vararg contexts: ContextPreview): ImportReview {
         val reader = FakeKubeconfigReader(Outcome.Success(KubeconfigPreview(contexts.toList())))
@@ -153,7 +163,7 @@ class ImportKubeconfigTest {
     @Test
     fun aCancelledImportLeavesNoCredentialWithoutItsCluster() = runTest {
         val cancelling = CancellingVault(vault)
-        val import = ImportKubeconfig(clusters, identities, consent, cancelling, SequentialIds("c"), TestTime(), log)
+        val import = import(vault = cancelling)
         val review = review(Fixtures.tokenContext("a"), Fixtures.tokenContext("b"))
         val importing = launch(start = CoroutineStart.LAZY) { import(review, listOf(decide("a"), decide("b"))) }
         cancelling.importing = importing
@@ -187,5 +197,74 @@ class ImportKubeconfigTest {
         assertEquals(1, sharedIdentities.size)
         assertEquals(2, consent.origins(sharedIdentities.single()).size)
         assertTrue(SecurityEventKind.SERVER_CONSENT_GRANTED in log.events.map { it.kind })
+    }
+
+    private fun withClientSecret(name: String) = Fixtures.oidcContext(name, "https://$name.example")
+        .copy(credential = ImportedCredential.Oidc(clientSecret = SecretValue("secret"), refreshToken = null, idToken = null))
+
+    private fun clientSecret(id: IdentityId) = VaultRef.forIdentity(id, VaultRef.Purpose.CLIENT_SECRET)
+
+    /** Refuses the row of the first cluster only, as a database that was busy for a moment. */
+    private inner class RefusesTheFirst : ClusterRepository by clusters {
+        private var refused = false
+
+        override suspend fun save(config: ClusterConfig) {
+            if (!refused) {
+                refused = true
+                error("disk full")
+            }
+            clusters.save(config)
+        }
+    }
+
+    @Test
+    fun aClusterNeverSharesTheLoginOfOneThatCouldNotBeStored() = runTest {
+        val review = review(withClientSecret("a"), withClientSecret("b"))
+        val decisions = listOf(decide("a", share = true), decide("b", share = true))
+        val result = (import(RefusesTheFirst())(review, decisions) as Outcome.Success).value
+        assertEquals(setOf("a"), result.rejected.keys)
+        val identity = (stored(result.imported.single()).auth as AuthRef.Oidc).identity
+        assertEquals(setOf(identity), identities.identities.value.keys, "the first one's identity is gone")
+        assertEquals(setOf(identity), consent.bindings.keys.toSet())
+        assertEquals(setOf(clientSecret(identity)), vault.entries.keys.toSet(), "and this one has its client secret")
+    }
+
+    @Test
+    fun aFailedSaveLeavesNoIdentityAndNoConsentBehind() = runTest {
+        val result = (import(RefusesTheFirst())(review(withClientSecret("a")), listOf(decide("a"))) as Outcome.Success).value
+        assertIs<ImportRejection.Failed>(result.rejected["a"])
+        assertTrue(identities.identities.value.isEmpty())
+        assertTrue(consent.bindings.isEmpty())
+        assertTrue(vault.entries.isEmpty())
+        assertTrue(log.events.isEmpty(), "nothing was imported or allowed")
+    }
+
+    /** The credential stays until the sweep after the next unlock; the import still says what came of each cluster. */
+    @Test
+    fun aVaultThatCannotDeleteDoesNotEndTheImport() = runTest {
+        val sticky = object : CredentialVault by vault {
+            override suspend fun delete(ref: VaultRef) = error("no space")
+        }
+        val review = review(Fixtures.tokenContext("a"), Fixtures.tokenContext("b"))
+        val result = (import(RefusesTheFirst(), sticky)(review, listOf(decide("a"), decide("b"))) as Outcome.Success).value
+        assertIs<ImportRejection.Failed>(result.rejected["a"])
+        assertEquals(1, result.imported.size)
+        ClusterStore(clusters, identities, consent, vault).removeLeftBehind()
+        assertEquals(stored(result.imported.single()).auth.vaultRefs, vault.entries.keys.toSet())
+    }
+
+    /** Up to 0.4.1 a failed import left such an identity in the database. */
+    @Test
+    fun aStoredLoginWhoseClientSecretIsGoneIsNotShared() = runTest {
+        val first = run(review(withClientSecret("a")), decide("a"))
+        val broken = (stored(first.imported.single()).auth as AuthRef.Oidc).identity
+        vault.entries.remove(clientSecret(broken))
+        val second = run(review(withClientSecret("b")), decide("b", share = true))
+        val fresh = (stored(second.imported.single()).auth as AuthRef.Oidc).identity
+        assertNotEquals(broken, fresh)
+        assertTrue(clientSecret(fresh) in vault.entries)
+
+        val third = run(review(withClientSecret("c")), decide("c", share = true))
+        assertEquals(AuthRef.Oidc(fresh), stored(third.imported.single()).auth, "a whole one is")
     }
 }

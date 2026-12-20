@@ -18,7 +18,6 @@ import io.github.johnnycube.pock8s.data.vault.KeystoreCredentialVault
 import io.github.johnnycube.pock8s.data.vault.KeystoreWrappingKey
 import io.github.johnnycube.pock8s.data.vault.SoftwareKeyPolicy
 import io.github.johnnycube.pock8s.data.vault.UserAuthenticator
-import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.model.SecretValue
@@ -51,7 +50,9 @@ class LockDeviceTest {
     private val device = UiDevice.getInstance(instrumentation)
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val graph get() = (context.applicationContext as Pock8sApplication).graph
-    private val token = VaultRef.forCluster(ClusterId("device-test"), VaultRef.Purpose.TOKEN)
+
+    /** Not named after a cluster: there is none, and the sweep after the unlock would delete it. */
+    private val token = VaultRef("device-test/token")
 
     @Before
     fun start() {

@@ -123,6 +123,7 @@ import io.github.johnnycube.pock8s.domain.usecase.cluster.AcceptCaChange
 import io.github.johnnycube.pock8s.domain.usecase.cluster.AddCluster
 import io.github.johnnycube.pock8s.domain.usecase.cluster.ChangeClusterSafety
 import io.github.johnnycube.pock8s.domain.usecase.cluster.ChangeLoginRedirect
+import io.github.johnnycube.pock8s.domain.usecase.cluster.ClusterStore
 import io.github.johnnycube.pock8s.domain.usecase.cluster.GrantServerConsent
 import io.github.johnnycube.pock8s.domain.usecase.cluster.ImportKubeconfig
 import io.github.johnnycube.pock8s.domain.usecase.cluster.LoginIdentity
@@ -279,6 +280,12 @@ interface AppGraph {
     val licencesUseCases: LicencesUseCases
     val appSettings: ObserveAppSettings
     val clusterRepository: ClusterRepository
+    val identityRepository: IdentityRepository
+    val identityConsentStore: IdentityConsentStore
+
+    /** Keeps a new cluster and its credential together; the graph test checks that the import and the sweep share it. */
+    val clusterStore: ClusterStore
+    val importKubeconfig: ImportKubeconfig
     val navigationStateStore: NavigationStateStore
 
     /** For the login link activity, which hands the app link's callback URL to the waiting login. */
@@ -891,6 +898,7 @@ interface AppGraph {
         settings: AppSettingsStore,
         application: Application,
         clusterOpens: ClusterOpenRequests,
+        clusterStore: ClusterStore,
     ): AppLock = AppLock(
         unlockApp,
         lockApp,
@@ -909,6 +917,7 @@ interface AppGraph {
         onUnlocked = clusterOpens::unlocked,
         onBackgrounded = clusterOpens::wentToBackground,
         onPromptClosed = clipboard::retryDueClear,
+        afterUnlock = clusterStore::removeLeftBehind,
     )
 }
 

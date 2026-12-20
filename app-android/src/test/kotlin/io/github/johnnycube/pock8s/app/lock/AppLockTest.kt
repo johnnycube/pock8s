@@ -50,7 +50,7 @@ class AppLockTest {
     private var promptsClosed = 0
     private val refreshes = FakeTokenRefreshes()
 
-    private fun TestScope.appLock(vault: CredentialVault = this@AppLockTest.vault) = AppLock(
+    private fun TestScope.appLock(vault: CredentialVault = this@AppLockTest.vault, afterUnlock: suspend () -> Unit = {}) = AppLock(
         unlockApp = UnlockApp(vault, sessions, refreshes),
         lockApp = LockApp(sessions, FakeConnectionPool(), vault, idlePortForwards(), writeWindow, refreshes),
         vaultState = vault.state,
@@ -60,6 +60,7 @@ class AppLockTest {
         onLock = { onLockCalls++ },
         pendingLogins = pendingLogins,
         onPromptClosed = { promptsClosed++ },
+        afterUnlock = afterUnlock,
     )
 
     private fun TestScope.unlocked(): AppLock = appLock().also {
@@ -677,5 +678,38 @@ class AppLockTest {
         assertEquals(61_000, currentTime)
         assertEquals(VaultState.Locked, vault.state.value)
         assertEquals(1, refreshes.abandoned)
+    }
+
+    /** The sweep of the vault (`ClusterStore.removeLeftBehind`): not after a cancelled prompt, and it ends with the next lock. */
+    @Test
+    fun `what follows an unlock runs once the app shows, and a lock ends it`() = runTest {
+        val states = mutableListOf<LockState>()
+        var ended = 0
+        lateinit var lock: AppLock
+        lock = appLock(
+            afterUnlock = {
+                states += lock.state.value
+                try {
+                    awaitCancellation()
+                } finally {
+                    ended++
+                }
+            },
+        )
+        vault.unlockResult = Outcome.Failure(KubeFailure.AuthenticationCancelled)
+        lock.unlock()
+        runCurrent()
+        assertEquals(0, states.size)
+
+        vault.unlockResult = Outcome.Success(Unit)
+        repeat(2) { before ->
+            lock.unlock()
+            runCurrent()
+            assertEquals(List<LockState>(before + 1) { LockState.Unlocked }, states)
+            assertEquals(before, ended)
+            lock.lockNow()
+            runCurrent()
+            assertEquals(before + 1, ended)
+        }
     }
 }

@@ -719,6 +719,8 @@ Every credential type implements the library's `CredentialSource` SPI in `kube-k
 - Known exec plugins are mapped to native credential sources: `kubectl oidc-login`, `aws eks get-token`, `gke-gcloud-auth-plugin`, `kubelogin` for Azure, and the legacy `auth-provider: oidc`. Until the cloud logins exist (after 1.0), the three cloud plugins are recognised and their users imported without a credential.
 - Unknown exec plugins cannot run on a phone. The import lists them and asks for a replacement credential.
 - Embedded secrets move straight into the vault. The imported file is not kept.
+- A cluster is imported whole or not at all (`ClusterStore`, as in poctos). The vault and the database share no transaction, so the order is: the secrets, a new identity with its consent, the cluster's row. When one of them fails, the rows go first, the cluster's before its identity's, and a secret only once no row names it; a login that other clusters share loses only the consent this cluster added. A later context of the same file shares a login only with a cluster that was stored, and a stored login whose client secret is missing is not shared.
+- What could not be taken back, or was left by a process that ended in between, goes after the next unlock: every entry of the vault whose cluster or identity has no row is deleted. The import and this sweep hold one lock. A login and a refresh need none, as they write only for an identity that has its row. If the database cannot be read, nothing is deleted. An identity without a cluster, which a process that ended just before the cluster's row leaves, is kept with its secrets; a later import may share it.
 
 ### Transport
 

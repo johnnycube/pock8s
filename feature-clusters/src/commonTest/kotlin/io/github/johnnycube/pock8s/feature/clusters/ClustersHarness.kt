@@ -42,6 +42,7 @@ import io.github.johnnycube.pock8s.domain.usecase.cluster.AddCluster
 import io.github.johnnycube.pock8s.domain.usecase.cluster.ChangeClusterSafety
 import io.github.johnnycube.pock8s.domain.usecase.cluster.ChangeLoginRedirect
 import io.github.johnnycube.pock8s.domain.usecase.cluster.CheckLocalNetwork
+import io.github.johnnycube.pock8s.domain.usecase.cluster.ClusterStore
 import io.github.johnnycube.pock8s.domain.usecase.cluster.GrantServerConsent
 import io.github.johnnycube.pock8s.domain.usecase.cluster.ImportKubeconfig
 import io.github.johnnycube.pock8s.domain.usecase.cluster.LoginIdentity
@@ -87,7 +88,8 @@ class ClustersHarness(val oidc: OidcLogin = FakeOidcLogin(), root: Route = Route
     val audit = FakeSecurityAuditLog()
     val navigator = TestNavigator(root)
 
-    private val import = ImportKubeconfig(clusters, identities, consent, vault, SequentialIds("c"), time, log)
+    private val store = ClusterStore(clusters, identities, consent, vault)
+    private val import = ImportKubeconfig(clusters, identities, vault, store, SequentialIds("c"), time, log)
     private val authorize = AuthorizeSecuritySettings(verifier, audit)
 
     val useCases = ClustersUseCases(

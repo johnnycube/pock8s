@@ -36,4 +36,6 @@
 ## Fixes
 
 - An import that is interrupted, for example by leaving the screen at that moment, no longer leaves a token or key in the
-  encrypted vault that no cluster uses.
+  encrypted vault that no cluster uses. What an earlier version left there is deleted after the next unlock.
+- When a cluster of an import cannot be stored, its login goes too. Before, the next cluster could share it and then had
+  no client secret. An import also no longer closes the app when the vault cannot delete an entry.

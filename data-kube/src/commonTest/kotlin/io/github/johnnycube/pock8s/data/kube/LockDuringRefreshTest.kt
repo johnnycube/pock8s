@@ -29,6 +29,7 @@ import io.github.johnnycube.pock8s.domain.testing.FakeLoginBrowser
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.TestWriteAuthority
 import io.github.johnnycube.pock8s.domain.testing.idlePortForwards
+import io.github.johnnycube.pock8s.domain.usecase.cluster.ClusterStore
 import io.github.johnnycube.pock8s.domain.usecase.lock.LockApp
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.MockEngineConfig
@@ -68,6 +69,7 @@ class LockDuringRefreshTest {
 
     /** Another login at the same provider (other scopes, so another session of the library). */
     private val other = OidcIdentity(IdentityId("i-2"), ISSUER, "kubernetes", listOf("openid"))
+    private val identities = FakeIdentityRepository(listOf(identity, other))
     private val vault = FakeCredentialVault()
     private val consent = FakeIdentityConsentStore()
     private val cluster: ClusterConfig = Fixtures.cluster(
@@ -118,7 +120,7 @@ class LockDuringRefreshTest {
         return OidcRuntime(
             engines = GatewayEngines(EngineFactory { engine }, plainHttp = null).engines,
             vault = vault,
-            identities = FakeIdentityRepository(listOf(identity, other)),
+            identities = identities,
             consent = consent,
             clusters = FakeClusterRepository(),
             browser = FakeLoginBrowser(),
@@ -288,6 +290,27 @@ class LockDuringRefreshTest {
         assertIs<Credentials.Bearer>(oidc.source(identity).credentials())
         assertEquals("refresh-2", stored())
         assertEquals(listOf("refresh-1"), refreshesSent)
+    }
+
+    /** The sweep after the unlock, while a refresh waits for its answer: the spent token and then the new one stay. */
+    @Test
+    fun theSweepAfterAnUnlockLeavesARefreshInFlightAlone() = runTest {
+        val left = VaultTokenStore.ref(IdentityId("left-behind"))
+        vault.entries[left] = VaultSecret.OidcTokens(SecretValue("orphan"), idToken = null)
+        val oidc = runtime()
+        val request = request(oidc.source(identity))
+        runCurrent()
+        assertEquals(listOf("refresh-1"), refreshesSent)
+        val store = ClusterStore(FakeClusterRepository(), identities, consent, vault)
+        store.removeLeftBehind()
+        assertEquals("refresh-1", stored())
+        assertEquals(null, vault.entries[left])
+
+        providerAnswers.complete(Unit)
+        runCurrent()
+        assertIs<Credentials.Bearer>(request.await())
+        store.removeLeftBehind()
+        assertEquals("refresh-2", stored())
     }
 
     private companion object {

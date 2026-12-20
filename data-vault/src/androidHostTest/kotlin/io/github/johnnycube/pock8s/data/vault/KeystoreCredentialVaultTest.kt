@@ -187,4 +187,19 @@ class KeystoreCredentialVaultTest {
         assertEquals(Outcome.Success(Unit), vault.put(certificate, secret))
         assertEquals("EC", clientKeys.keys.values.single().first.algorithm)
     }
+
+    @Test
+    fun `the entries are listed while locked, and a file that cannot be read has none`() = runTest {
+        val vault = vault()
+        assertEquals(emptySet(), vault.refs())
+        vault.unlock()
+        vault.put(token, VaultSecret.BearerToken(SecretValue("t")))
+        vault.put(oidc, VaultSecret.OidcTokens(SecretValue("r"), null))
+        vault.lock()
+        assertEquals(setOf(token, oidc), vault.refs())
+        vault.delete(token)
+        assertEquals(setOf(oidc), vault.refs())
+        file.writeBytes(byteArrayOf(1, 2, 3))
+        assertEquals(emptySet(), vault.refs())
+    }
 }

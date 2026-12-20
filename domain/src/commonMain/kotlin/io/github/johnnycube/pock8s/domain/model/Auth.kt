@@ -14,10 +14,25 @@ value class IdentityId(val value: String)
 value class VaultRef(val value: String) {
     enum class Purpose { TOKEN, CLIENT_CERTIFICATE, OIDC_TOKENS, CLIENT_SECRET }
 
-    companion object {
-        fun forCluster(id: ClusterId, purpose: Purpose): VaultRef = VaultRef("cluster/${id.value}/${purpose.name.lowercase()}")
+    /** Whether this is an entry [forCluster] or [forIdentity] names: the only ones `ClusterStore` may take for left behind. */
+    val hasOwner: Boolean
+        get() = (value.startsWith(CLUSTER) || value.startsWith(IDENTITY)) && Purpose.entries.any { value.endsWith(suffix(it)) }
 
-        fun forIdentity(id: IdentityId, purpose: Purpose): VaultRef = VaultRef("identity/${id.value}/${purpose.name.lowercase()}")
+    companion object {
+        private const val CLUSTER = "cluster/"
+        private const val IDENTITY = "identity/"
+
+        private fun suffix(purpose: Purpose) = "/${purpose.name.lowercase()}"
+
+        fun forCluster(id: ClusterId, purpose: Purpose): VaultRef = VaultRef(CLUSTER + id.value + suffix(purpose))
+
+        fun forIdentity(id: IdentityId, purpose: Purpose): VaultRef = VaultRef(IDENTITY + id.value + suffix(purpose))
+
+        /** Every entry the cluster may have. */
+        fun allOf(id: ClusterId): List<VaultRef> = Purpose.entries.map { forCluster(id, it) }
+
+        /** Every entry the identity may have. */
+        fun allOf(id: IdentityId): List<VaultRef> = Purpose.entries.map { forIdentity(id, it) }
     }
 }
 

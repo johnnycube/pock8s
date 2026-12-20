@@ -180,6 +180,16 @@ class KeystoreCredentialVault internal constructor(
         }
     }
 
+    override suspend fun refs(): Set<VaultRef> = mutex.withLock {
+        withContext(ioContext) {
+            try {
+                store.read().entries.keys.mapTo(mutableSetOf(), ::VaultRef)
+            } catch (_: IOException) {
+                emptySet()
+            }
+        }
+    }
+
     /** The mTLS identity of a client certificate entry. Needs the vault unlocked, like reading the entry. */
     suspend fun clientIdentity(ref: VaultRef): Outcome<KeystoreClientIdentity> {
         val certificate = when (val entry = get(ref)) {

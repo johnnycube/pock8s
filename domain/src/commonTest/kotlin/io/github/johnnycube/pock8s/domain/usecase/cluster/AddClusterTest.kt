@@ -43,7 +43,8 @@ class AddClusterTest {
     private val vault = FakeCredentialVault()
     private val log = FakeSecurityLog()
     private val time = TestTime()
-    private val import = ImportKubeconfig(clusters, identities, consent, vault, SequentialIds("c"), time, log)
+    private val store = ClusterStore(clusters, identities, consent, vault)
+    private val import = ImportKubeconfig(clusters, identities, vault, store, SequentialIds("c"), time, log)
     private val add = AddCluster(clusters, consent, import, time, log)
     private val pin = CaFingerprint("ab".repeat(32))
 
