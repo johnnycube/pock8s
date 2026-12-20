@@ -254,6 +254,10 @@ Nothing else of the machine may enter the APK. The Android Gradle plugin used to
 `META-INF/version-control-info.textproto`, or an error in a git worktree or a source archive; the build leaves that file
 out after 0.4.1.
 
+Tried on 20 December 2026, on one computer, with the code after 0.4.1: two checkouts in different folders, built without the
+build cache, gave the same unsigned APK byte for byte, and the same SBOM. Not tried: a second computer, and a published APK
+against one built from its tag.
+
 `.github/workflows/verify-release.yml` does the same on a runner, started by hand with the name of a tag: it builds the
 unsigned APK with the JDK of the tag's `mise.toml` and without any cache, downloads the APK of the GitHub Release, checks
 its checksum and that the release key alone signed it, and compares the two, and then the published SBOM with the one it
