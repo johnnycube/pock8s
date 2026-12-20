@@ -106,6 +106,7 @@ The login screen says "Login failed", where the login stopped, and what to do:
 
 | The screen says | What to do |
 | --- | --- |
+| The client secret of this login is missing | Remove the cluster and import it again. An earlier version of pock8s could lose the secret when an import failed. |
 | pock8s could not reach the identity provider | The browser did not open. Check the network and the issuer URL. |
 | Ports 8000 and 18000 are both in use | Close the app that uses them, then log in again. |
 | The browser did not hand the login back within 5 minutes | Log in again and finish the login in the browser. |

@@ -76,6 +76,7 @@ class OidcLoginTest {
         receivers: RedirectReceiverFactory = RedirectReceiverFactory { BrowserRedirect().also { loopbackOpened++ } },
         redirect: RedirectStyle = RedirectStyle.LOOPBACK,
         gateway: KubeGateway = gateway(receivers),
+        identity: OidcIdentity = this@OidcLoginTest.identity,
     ) = async { gateway.oidcLogin.login(identity, redirect) }
 
     private fun TestScope.gateway(receivers: RedirectReceiverFactory): KubeGateway {
@@ -218,6 +219,13 @@ class OidcLoginTest {
         browser.comeBack()
         assertEquals(Outcome.Failure(KubeFailure.LoginFailed(LoginStage.EXCHANGE_REFUSED, "invalid_grant")), login.await())
         assertEquals(null, storedTokens())
+    }
+
+    @Test
+    fun aLoginWhoseClientSecretIsMissingIsRefusedBeforeTheBrowserOpens() = runTest {
+        val login = login(identity = identity.copy(hasClientSecret = true))
+        assertEquals(Outcome.Failure(KubeFailure.LoginFailed(LoginStage.NO_CLIENT_SECRET)), login.await())
+        assertEquals(emptyList(), browser.opened)
     }
 
     @Test

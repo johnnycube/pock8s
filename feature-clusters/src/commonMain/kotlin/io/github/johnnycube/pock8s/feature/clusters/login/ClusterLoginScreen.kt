@@ -44,6 +44,7 @@ import io.github.johnnycube.pock8s.feature.clusters.resources.login_stage_exchan
 import io.github.johnnycube.pock8s.feature.clusters.resources.login_stage_exchange_unreachable
 import io.github.johnnycube.pock8s.feature.clusters.resources.login_stage_listener
 import io.github.johnnycube.pock8s.feature.clusters.resources.login_stage_no_app_link
+import io.github.johnnycube.pock8s.feature.clusters.resources.login_stage_no_client_secret
 import io.github.johnnycube.pock8s.feature.clusters.resources.login_stage_no_redirect
 import io.github.johnnycube.pock8s.feature.clusters.resources.login_stage_not_returned
 import io.github.johnnycube.pock8s.feature.clusters.resources.login_stage_provider
@@ -284,6 +285,7 @@ private const val STAGE_TEXT_MAX_LENGTH = 600
 internal fun loginStageText(failure: KubeFailure.LoginFailed): String {
     val error = failure.providerError ?: "error"
     return when (failure.stage) {
+        LoginStage.NO_CLIENT_SECRET -> stringResource(Res.string.login_stage_no_client_secret)
         LoginStage.PROVIDER -> stringResource(Res.string.login_stage_provider)
         LoginStage.LISTENER -> stringResource(Res.string.login_stage_listener)
         LoginStage.NO_REDIRECT -> stringResource(Res.string.login_stage_no_redirect)

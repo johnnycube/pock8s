@@ -372,6 +372,13 @@ internal class OidcRuntime(
 
     private suspend fun login(identity: OidcIdentity, redirect: RedirectStyle): Outcome<Unit> {
         val library = registered(identity) ?: return Outcome.Failure(KubeFailure.Unexpected("The identity's settings are not valid"))
+        if (identity.hasClientSecret) {
+            val secret = vault.get(VaultRef.forIdentity(identity.id, VaultRef.Purpose.CLIENT_SECRET))
+            // Said before the browser opens: without it the provider refuses the code at the very end.
+            if (secret is Outcome.Failure && secret.failure is KubeFailure.NotFound) {
+                return Outcome.Failure(KubeFailure.LoginFailed(LoginStage.NO_CLIENT_SECRET))
+            }
+        }
         val started = timeSource.markNow()
         return try {
             val result = flow.login(

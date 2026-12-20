@@ -240,6 +240,9 @@ class KubeFailureException(val failure: KubeFailure) : Exception(failure.toStrin
 
 /** Where an interactive login stopped ([KubeFailure.LoginFailed]), in the order of the login. */
 enum class LoginStage {
+    /** The vault has no client secret for a login that needs one. Nothing was opened. */
+    NO_CLIENT_SECRET,
+
     /** The identity provider could not be reached, or its discovery document is not valid. The browser did not open. */
     PROVIDER,
 

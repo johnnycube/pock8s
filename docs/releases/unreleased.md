@@ -41,6 +41,8 @@
 - When a cluster of an import cannot be stored, its login goes too. Before, the next cluster could share it and then had
   no client secret. An import also no longer closes the app when the vault cannot delete an entry, or when the database cannot
   be read or the security log cannot be written.
+- A login whose client secret is missing, as an earlier version could leave it, is not shared with a new cluster. Its own
+  cluster cannot log in: remove it and import it again. The login screen now says so before the browser opens.
 - Importing a cluster that shares a login while the last cluster of that login is being removed no longer leaves the new
   cluster without a login.
 - A cluster that shares a login for a server the login was already allowed for no longer loosens that: when the server shows

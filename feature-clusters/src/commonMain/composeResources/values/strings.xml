@@ -227,6 +227,7 @@
     <string name="login_lost_under_session">Android closed pock8s while a login was open in the browser, so that login may not have finished. The session above is the one in use.</string>
     <string name="login_status_lost">The login was interrupted because Android closed pock8s while the browser was open. Log in again.</string>
     <string name="login_relogin_failed">The new login failed: %1$s The old session is still in use.</string>
+    <string name="login_stage_no_client_secret">The client secret of this login is missing: remove the cluster and import it again.</string>
     <string name="login_stage_provider">pock8s could not reach the identity provider, or its configuration is not valid, so the browser did not open. Check the network and the provider, then log in again.</string>
     <string name="login_stage_listener">Ports 8000 and 18000 are both in use by another app, so the browser cannot hand the login back. Close that app, then log in again.</string>
     <string name="login_stage_no_app_link">pock8s was not opened through the pock8s link within 5 minutes. The identity provider may not allow the link as a redirect URI, or Android has not verified it. Allow the link at the provider or turn it off in the cluster’s settings, then log in again.</string>
