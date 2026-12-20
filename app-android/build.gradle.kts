@@ -1,10 +1,15 @@
 import com.android.build.api.artifact.SingleArtifact
 import io.github.johnnycube.pock8s.buildlogic.ApkLicences
 import io.github.johnnycube.pock8s.buildlogic.LicenceAssets
+import io.github.johnnycube.pock8s.buildlogic.Licences
 import io.github.johnnycube.pock8s.buildlogic.ReleaseSigning
+import io.github.johnnycube.pock8s.buildlogic.Sbom
 import io.github.johnnycube.pock8s.buildlogic.VerifyApkLicences
 import io.github.johnnycube.pock8s.buildlogic.VerifyLicenceIndex
 import io.github.johnnycube.pock8s.buildlogic.VerifyReleaseManifest
+import io.github.johnnycube.pock8s.buildlogic.VerifySbom
+import io.github.johnnycube.pock8s.buildlogic.WriteSbom
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
 import org.gradle.api.artifacts.component.ProjectComponentIdentifier
 import org.gradle.api.artifacts.result.ResolvedComponentResult
 import org.gradle.api.artifacts.result.ResolvedDependencyResult
@@ -151,6 +156,10 @@ androidComponents {
             licences.from(licenceSource)
             report.set(layout.buildDirectory.file("reports/release-licences.txt"))
         }
+        // What a build file names by its path, `files("x.jar")`, in the app or in any module: none may ship.
+        val namelessFiles = variant.runtimeConfiguration.incoming
+            .artifactView { componentFilter { it !is ModuleComponentIdentifier && it !is ProjectComponentIdentifier } }
+            .artifacts.resolvedArtifacts.map { Sbom.nameless(it) }
         // The screen lists what the index says, so the index is held against what the release APK is built from.
         val index = tasks.register<VerifyLicenceIndex>("verifyLicenceIndex") {
             group = "verification"
@@ -174,11 +183,39 @@ androidComponents {
                         .toSortedSet()
                 },
             )
+            pomLicences.set(
+                resolution.rootComponent.map {
+                    Licences.ofPoms(project, resolution.allComponents.map { it.id }.filterIsInstance<ModuleComponentIdentifier>())
+                },
+            )
+            nameless.set(namelessFiles)
             report.set(layout.buildDirectory.file("reports/licence-index.txt"))
         }
-        tasks.matching { it.name == "check" }.configureEach { dependsOn(verify, index) }
+        // What the release APK is built from, for its GitHub release and the vulnerability scan (docs/RELEASING.md, "The SBOM").
+        val classpath = variant.runtimeConfiguration.incoming
+        // Only what comes from a repository has a file to take the sum of; the modules of kube-kmp are not built for this.
+        val files = classpath.artifactView { componentFilter { it is ModuleComponentIdentifier } }.artifacts.resolvedArtifacts
+        val shipped = classpath.resolutionResult.rootComponent.zip(files) { root, artifacts -> Sbom.libraries(root, artifacts) }
+        tasks.register<WriteSbom>("writeSbom") {
+            group = "publishing"
+            description = "Lists what the release APK is built from, as CycloneDX."
+            versionName.set(variant.outputs.single().versionName)
+            libraries.set(shipped)
+            nameless.set(namelessFiles)
+            direct.set(classpath.resolutionResult.rootComponent.map { Sbom.direct(it) })
+            licences.from(licenceSource)
+            sbom.set(layout.buildDirectory.file("outputs/sbom/pock8s-${android.defaultConfig.versionName}.cdx.json"))
+        }
+        val verifySbom = tasks.register<VerifySbom>("verifySbom") {
+            group = "verification"
+            description = "Fails unless the list of writeSbom has every library that the release APK names, in its version."
+            apkDirectory.set(variant.artifacts.get(SingleArtifact.APK))
+            libraries.set(shipped)
+            report.set(layout.buildDirectory.file("reports/sbom.txt"))
+        }
+        tasks.matching { it.name == "check" }.configureEach { dependsOn(verify, index, verifySbom) }
         // What is published has passed the licence checks, also when nothing else of the invocation asks for them.
-        tasks.matching { it.name == ReleaseSigning.SIGNING_TASK }.configureEach { dependsOn(verify, index) }
+        tasks.matching { it.name == ReleaseSigning.SIGNING_TASK }.configureEach { dependsOn(verify, index, verifySbom) }
     }
 
     // When releaseApk was asked for, signing settings that are present but broken fail the release packaging with the
@@ -193,8 +230,8 @@ androidComponents {
 
     // The key and the task go together: a build that runs releaseApk without the key (under an abbreviated name, or
     // where there is none) or that read the key without running releaseApk stops before its first task
-    // (ReleaseSigning.refusal). The task cannot refuse by itself: without a signed APK its Sync has no source, and
-    // Gradle skips it as NO-SOURCE before any of its actions, successfully.
+    // (ReleaseSigning.refusal). The task would not refuse by itself: its Sync leaves the unsigned APK out
+    // and would copy the list of what the app is built from alone.
     gradle.taskGraph.whenReady {
         ReleaseSigning.refusal(releaseSigning, allTasks.map { it.path }, "${project.path}:${ReleaseSigning.SIGNING_TASK}")
             ?.let { throw GradleException(it) }
@@ -203,17 +240,18 @@ androidComponents {
     onVariants(selector().withBuildType("release")) { variant ->
         val apkName = "pock8s-${android.defaultConfig.versionName}.apk"
         val outputDir = layout.buildDirectory.dir("outputs/release")
-        // The file attached to the GitHub Release: app-android/build/outputs/release/pock8s-<version>.apk and its
-        // SHA-256 in sha256sum format.
+        // The files attached to the GitHub Release, in app-android/build/outputs/release: pock8s-<version>.apk, its SHA-256 in
+        // sha256sum format and the list of what it is built from.
         tasks.register<Sync>(ReleaseSigning.SIGNING_TASK) {
             group = "build"
-            description = "Copies the signed release APK to build/outputs/release/$apkName with its SHA-256."
+            description = "Copies the signed release APK to build/outputs/release/$apkName with its SHA-256 and its SBOM."
             from(variant.artifacts.get(SingleArtifact.APK)) {
                 include("*.apk")
                 // An unsigned build of the same variant may have left its APK in the directory.
                 exclude("*-unsigned.apk")
                 rename { apkName }
             }
+            from(tasks.named("writeSbom"))
             into(outputDir)
             doLast {
                 val apk = outputDir.get().file(apkName).asFile

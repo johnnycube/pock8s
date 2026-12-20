@@ -1,0 +1,128 @@
+package io.github.johnnycube.pock8s.buildlogic
+
+import groovy.json.JsonSlurper
+import org.gradle.api.GradleException
+import java.io.File
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+class SbomTest {
+    private val index = listOf(
+        LicenceIndex.Entry("pock8s", "app", emptyList(), emptyList(), "pock8s", "Apache License 2.0"),
+        LicenceIndex.Entry("mono", "fonts", emptyList(), emptyList(), "Atkinson Mono", "SIL OFL 1.1 and MIT"),
+        LicenceIndex.Entry("sqlcipher", "libraries", emptyList(), listOf("net.zetetic:*"), "SQLCipher", "BSD 3-Clause License"),
+        LicenceIndex.Entry(
+            "kube-kmp",
+            "libraries",
+            emptyList(),
+            listOf("io.github.johnnycube:kube-kmp-client"),
+            "kube-kmp",
+            "Apache License 2.0",
+        ),
+        LicenceIndex.Entry(
+            "protocol-files",
+            "protocol",
+            emptyList(),
+            emptyList(),
+            "Protocol files",
+            "Mozilla Public License 2.0",
+        ),
+    )
+    private val libraries = listOf(
+        ShippedLibrary("io.github.johnnycube:kube-kmp-client", "0.5.0", null, listOf("net.zetetic:sqlcipher-android")),
+        ShippedLibrary("net.zetetic:sqlcipher-android", "4.21.0", "ab12", emptyList()),
+    )
+
+    @Suppress("UNCHECKED_CAST")
+    private fun document() =
+        JsonSlurper().parseText(
+            Sbom.document("1.2.3", libraries, listOf("io.github.johnnycube:kube-kmp-client"), index),
+        ) as Map<String, Any>
+
+    @Test
+    fun `the list names every library with version, sum and licence, and what the index has beside them`() {
+        val components = (document()["components"] as List<*>).map { it as Map<*, *> }
+        assertEquals(listOf("kube-kmp-client", "sqlcipher-android", "Atkinson Mono", "Protocol files"), components.map { it["name"] })
+        val cipher = components[1]
+        assertEquals("pkg:maven/net.zetetic/sqlcipher-android@4.21.0", cipher["purl"])
+        assertEquals(listOf(mapOf("alg" to "SHA-256", "content" to "ab12")), cipher["hashes"])
+        assertEquals(listOf(mapOf("license" to mapOf("id" to "BSD-3-Clause"))), cipher["licenses"])
+        // Built from source: there is no file to take the sum of.
+        assertFalse("hashes" in components[0])
+        // The index says more than the name of a licence: its words, not an id.
+        assertEquals(listOf(mapOf("license" to mapOf("name" to "SIL OFL 1.1 and MIT"))), components[2]["licenses"])
+    }
+
+    @Test
+    fun `the list is that of the app's version and says what leads to what`() {
+        val document = document()
+        val app = (document["metadata"] as Map<*, *>)["component"] as Map<*, *>
+        assertEquals("1.2.3", app["version"])
+        val dependencies = (document["dependencies"] as List<*>).map { it as Map<*, *> }.associate { it["ref"] to it["dependsOn"] }
+        assertEquals(
+            listOf("pkg:maven/io.github.johnnycube/kube-kmp-client@0.5.0", "licence-index:mono", "licence-index:protocol-files"),
+            dependencies[app["bom-ref"]],
+        )
+        assertEquals(
+            listOf("pkg:maven/net.zetetic/sqlcipher-android@4.21.0"),
+            dependencies["pkg:maven/io.github.johnnycube/kube-kmp-client@0.5.0"],
+        )
+    }
+
+    @Test
+    fun `the versions an APK names are read, those of the coroutines too`() {
+        val apk = File.createTempFile("sbom", ".apk")
+        try {
+            ZipOutputStream(apk.outputStream()).use { zip ->
+                mapOf(
+                    "META-INF/androidx.core_core-ktx.version" to "1.18.0\n",
+                    "META-INF/kotlinx_coroutines_core.version" to "1.11.0",
+                    "META-INF/LICENSE.md" to "a text",
+                    "classes.dex" to "code",
+                ).forEach { (name, text) ->
+                    zip.putNextEntry(ZipEntry(name))
+                    zip.write(text.toByteArray())
+                    zip.closeEntry()
+                }
+            }
+            assertEquals(
+                mapOf("androidx.core:core-ktx" to "1.18.0", "org.jetbrains.kotlinx:kotlinx-coroutines-core" to "1.11.0"),
+                Sbom.versionsIn(apk),
+            )
+        } finally {
+            apk.delete()
+        }
+    }
+
+    @Test
+    fun `a library with code of another project has the licences of both entries`() {
+        val both =
+            index + LicenceIndex.Entry("other", "libraries", emptyList(), listOf("net.zetetic:*"), "Other", "Apache License 2.0")
+        val text = Sbom.document("1.2.3", libraries, emptyList(), both)
+        val cipher = ((JsonSlurper().parseText(text) as Map<*, *>)["components"] as List<*>).map { it as Map<*, *> }[1]
+        assertEquals(listOf("BSD-3-Clause", "Apache-2.0").map { mapOf("license" to mapOf("id" to it)) }, cipher["licenses"])
+    }
+
+    @Test
+    fun `a file that a build file names by its path is refused`() {
+        Sbom.refuse(emptyList())
+        assertTrue("x.jar" in assertFailsWith<GradleException> { Sbom.refuse(listOf("x.jar")) }.message.orEmpty())
+    }
+
+    @Test
+    fun `a library that the APK names and the list lacks, or has in another version, is reported`() {
+        assertEquals(emptyList(), Sbom.problems(mapOf("net.zetetic:sqlcipher-android" to "4.21.0"), libraries))
+        assertEquals(
+            listOf("The APK holds a:b, which the list lacks.", "The APK holds net.zetetic:sqlcipher-android 4.20.0, the list 4.21.0."),
+            Sbom.problems(mapOf("net.zetetic:sqlcipher-android" to "4.20.0", "a:b" to "1"), libraries),
+        )
+        // As androidx.arch.core:core-runtime 2.2.0 says it.
+        assertEquals(emptyList(), Sbom.problems(mapOf("net.zetetic:sqlcipher-android" to "task 'x' property 'version'"), libraries))
+        assertEquals(1, Sbom.problems(emptyMap(), libraries).size)
+    }
+}

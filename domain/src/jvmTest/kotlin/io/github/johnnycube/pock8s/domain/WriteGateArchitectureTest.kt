@@ -1760,8 +1760,8 @@ class WriteGateArchitectureTest {
             "app-android/build.gradle.kts: libraryNotice.from(rootProject.layout.projectDirectory.file(\"../kube-kmp/NOTICE\"))",
             // The app's verification tasks (manifest, licences, signing) run with check, assemble and the signing task.
             "app-android/build.gradle.kts: .configureEach { dependsOn(verify) }",
-            "app-android/build.gradle.kts: tasks.matching { it.name == \"check\" }.configureEach { dependsOn(verify, index) }",
-            "app-android/build.gradle.kts: tasks.matching { it.name == ReleaseSigning.SIGNING_TASK }.configureEach { dependsOn(verify, index) }",
+            "app-android/build.gradle.kts: tasks.matching { it.name == \"check\" }.configureEach { dependsOn(verify, index, verifySbom) }",
+            "app-android/build.gradle.kts: tasks.matching { it.name == ReleaseSigning.SIGNING_TASK }.configureEach { dependsOn(verify, index, verifySbom) }",
             "app-android/build.gradle.kts: tasks.matching { it.name == \"packageRelease\" }.configureEach { dependsOn(checkSigning) }",
             // The signing check refuses a release without its key once the task graph is known, in its own actions; it
             // switches no task off and touches no task of the check.

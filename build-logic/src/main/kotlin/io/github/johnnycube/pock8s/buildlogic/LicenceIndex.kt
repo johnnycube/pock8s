@@ -5,6 +5,8 @@ import org.gradle.api.DefaultTask
 import org.gradle.api.GradleException
 import org.gradle.api.file.ConfigurableFileCollection
 import org.gradle.api.file.RegularFileProperty
+import org.gradle.api.provider.ListProperty
+import org.gradle.api.provider.MapProperty
 import org.gradle.api.provider.SetProperty
 import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.InputFile
@@ -23,6 +25,7 @@ import java.io.File
  * - every module of the classpath is covered by an entry, so no library ships without its licence shown;
  * - every module pattern still matches a module, so the index does not keep what was dropped;
  * - every library entry has modules, every text named exists, and every text of the folders is named by an entry;
+ * - the licence that a library's POM names is one that pock8s allows and the one its entry names;
  * - kube-kmp, SQLCipher and OkHttp are listed;
  * - the app's notice is the `NOTICE` of the repository, and the notice of kube-kmp is the one of its repository.
  *
@@ -39,7 +42,15 @@ object LicenceIndex {
     /** A library of this project whose repository's `NOTICE` the index carries, by entry id. */
     val LIBRARY_NOTICES = mapOf("kube-kmp" to "kube-kmp-NOTICE.txt")
 
-    data class Entry(val id: String, val group: String, val texts: List<String>, val modules: List<String>)
+    /** [name] and [licence] are the words of the screen. */
+    data class Entry(
+        val id: String,
+        val group: String,
+        val texts: List<String>,
+        val modules: List<String>,
+        val name: String = id,
+        val licence: String = "",
+    )
 
     fun parse(json: String): List<Entry> {
         val root = JsonSlurper().parseText(json) as Map<*, *>
@@ -50,6 +61,8 @@ object LicenceIndex {
                 group = entry["group"] as String,
                 texts = (entry["texts"] as List<*>).map { it as String },
                 modules = (entry["modules"] as List<*>?).orEmpty().map { it as String },
+                name = entry["name"] as String,
+                licence = (entry["licence"] as String?).orEmpty(),
             )
         }
     }
@@ -65,6 +78,10 @@ object LicenceIndex {
             group == patternGroup
         }
     }
+
+    /** The [entries] that cover [module], `group:artifact`. */
+    fun covering(entries: List<Entry>, module: String): List<Entry> =
+        entries.filter { entry -> entry.modules.any { matches(it, module) } }
 
     /**
      * One line per disagreement; empty when the index, the classpath [modules] (`group:artifact`), the [texts] of the
@@ -96,6 +113,26 @@ object LicenceIndex {
         return problems
     }
 
+    /**
+     * One line per library whose POM names a licence that its entry does not, or that pock8s does not allow ([Licences]). A
+     * library with another project's code in it has two entries, as CameraX's camera-core has that of libyuv.
+     * [pomLicences] has the names of the licences in the POM of each module that comes from a repository.
+     */
+    fun licenceProblems(entries: List<Entry>, pomLicences: Map<String, List<String>>): List<String> =
+        pomLicences.toSortedMap().flatMap { (module, names) ->
+            val covering = covering(entries, module)
+            if (names.isEmpty()) return@flatMap listOf("The POM of $module names no licence.")
+            names.mapNotNull { name ->
+                val licence = Licences.BY_POM[name]
+                when {
+                    licence == null -> "$module is under \"$name\", which build-logic's Licences does not allow."
+                    covering.isNotEmpty() && covering.none { licence in it.licence } ->
+                        "$module is under the $licence, its entry ${covering.joinToString { "${it.id} says ${it.licence}" }}."
+                    else -> null
+                }
+            }
+        }
+
     private fun noticeProblems(entries: List<Entry>, texts: Map<String, ByteArray>, notices: Map<String, ByteArray?>): List<String> {
         val problems = mutableListOf<String>()
         val wanted = mapOf(APP_ID to APP_NOTICE) + LIBRARY_NOTICES
@@ -123,6 +160,14 @@ abstract class VerifyLicenceIndex : DefaultTask() {
     @get:Input
     abstract val modules: SetProperty<String>
 
+    /** The names of the licences in the POM of each of [modules] that comes from a repository ([Licences.ofPoms]). */
+    @get:Input
+    abstract val pomLicences: MapProperty<String, List<String>>
+
+    /** [Sbom.nameless]: has to be empty. */
+    @get:Input
+    abstract val nameless: ListProperty<String>
+
     /** The `NOTICE` of this repository, which `pock8s-NOTICE.txt` must equal. */
     @get:InputFile
     @get:PathSensitive(PathSensitivity.NONE)
@@ -138,6 +183,7 @@ abstract class VerifyLicenceIndex : DefaultTask() {
 
     @TaskAction
     fun verify() {
+        Sbom.refuse(nameless.get())
         val texts = ApkLicences.texts(licences.files.toList())
         val index = texts[LicenceIndex.FILE] ?: throw GradleException("${ApkLicences.LIBRARY_SOURCE}/${LicenceIndex.FILE} is missing.")
         val entries = LicenceIndex.parse(index.decodeToString())
@@ -145,7 +191,8 @@ abstract class VerifyLicenceIndex : DefaultTask() {
             LicenceIndex.APP_NOTICE to appNotice.get().asFile.readBytes(),
             LicenceIndex.LIBRARY_NOTICES.values.single() to libraryNotice.files.firstOrNull { it.isFile }?.readBytes(),
         )
-        val problems = LicenceIndex.problems(entries, modules.get(), texts, notices)
+        val problems = LicenceIndex.problems(entries, modules.get(), texts, notices) +
+            LicenceIndex.licenceProblems(entries, pomLicences.get())
         val reportFile: File = report.get().asFile
         reportFile.parentFile.mkdirs()
         reportFile.writeText(

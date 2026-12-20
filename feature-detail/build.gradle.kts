@@ -48,7 +48,6 @@ kotlin {
             implementation(project(":ui-kit"))
             implementation(libs.compose.components.resources)
             implementation(libs.lifecycle.viewmodel)
-            implementation(libs.lifecycle.viewmodel.compose)
             implementation(libs.lifecycle.viewmodel.savedstate)
             implementation(libs.lifecycle.runtime.compose)
         }
