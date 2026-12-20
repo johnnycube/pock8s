@@ -315,6 +315,8 @@ dependencies {
     implementation(libs.androidx.camera.lifecycle)
     implementation(libs.androidx.camera.view)
     implementation(libs.zxing.core)
+    // CameraX's API has Guava's ListenableFuture, and the version it asks for has a known fault (GHSA-xxph-c9ww-hj94).
+    constraints { implementation(libs.guava.android) }
     implementation(libs.androidx.lifecycle.process)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.lifecycle.viewmodel.compose)
