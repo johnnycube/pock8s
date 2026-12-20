@@ -54,4 +54,3 @@ with another, so an install from Play and an install from GitHub or F-Droid coul
 one to the other would mean uninstalling pock8s, which deletes its vault and your clusters. The export and import of
 0.7 carries your clusters and settings across. Credentials are in the export only if you choose so, and client
 certificate keys held by the Keystore cannot be exported: you import those certificates again.
-

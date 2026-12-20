@@ -1,0 +1,114 @@
+# The rules are those of gitleaks. Here is what they take for a secret and is none, in this version or an older one. Every exception
+# is the exact text of one finding in the named files, from its first character to its last: another key or password in its place
+# is found. Add a line only for a value that was made up for a test, and say what it is.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Keys made for the tests of the vault (TestPems.kt says how). Of the three RSA keys the first and the last line stand here, and how many are between: no other key has them"
+targetRules = ["private-key"]
+condition = "AND"
+paths = [
+    '''^data-vault/src/androidDeviceTest/kotlin/io/github/johnnycube/pock8s/data/vault/TestPems\.kt$''',
+    '''^data-vault/src/androidHostTest/kotlin/io/github/johnnycube/pock8s/data/vault/TestPems\.kt$''',
+]
+regexTarget = "match"
+regexes = [
+    '''^-----BEGIN EC PRIVATE KEY-----\nMHcCAQEEILgHc99vh3kvdCMBuZ5g/q7fRD1mROyYpfSjkhBJG8aToAoGCCqGSM49\nAwEHoUQDQgAEPOPfohyQfV/ev/epdIxdcB5\+xgbdomcHMwg\+ssTllMrMlyK4sI4A\n\+tKgPuVlx6/K9mgfQ0v7njes3Kalhu0Q/A==\n-----END EC PRIVATE KEY-----$''',
+    '''^-----BEGIN PRIVATE KEY-----\nMC4CAQAwBQYDK2VwBCIEIFOVRgne0JR7cwRIB1uzvEdtIPS/gpv4tds86RQwOESg\n-----END PRIVATE KEY-----$''',
+    '''^-----BEGIN PRIVATE KEY-----\nMIIEvgIBADANBgkqhkiG9w0BAQEFAASCBKgwggSkAgEAAoIBAQCKvDoFyxys5NYu\n[A-Za-z0-9+/\n]{780}[A-Za-z0-9+/\n]{780}/W4t9gJQs0o/eMeAefXeH4yR\n-----END PRIVATE KEY-----$''',
+    '''^-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEAqA3Vn2po9rWMX4tsqqp2eTnrhiEzDY9RN5gonReXEODugybm\n[A-Za-z0-9+/\n]{780}[A-Za-z0-9+/\n]{715}7GLhumWHS7iL6rXxAB6LhieYv741ee/fnDmru8u4s9IB0Or6R4Y4\n-----END RSA PRIVATE KEY-----$''',
+    '''^-----BEGIN RSA PRIVATE KEY-----\nMIIEpAIBAAKCAQEAirw6BcscrOTWLrKsUzdjnhaFV4VAjbHVSYidByL\+tuagkD9q\n[A-Za-z0-9+/\n]{780}[A-Za-z0-9+/\n]{715}Rp9YcbnhuWAhjhlNxsCRT6gxdhQKbf1uLfYCULNKP3jHgHn13h\+MkQ==\n-----END RSA PRIVATE KEY-----$''',
+]
+
+[[allowlists]]
+description = "Two lines of a test that name kinds of key, with no key in between"
+targetRules = ["private-key"]
+condition = "AND"
+paths = [
+    '''^data-vault/src/androidHostTest/kotlin/io/github/johnnycube/pock8s/data/vault/PemKeysTest\.kt$''',
+]
+regexTarget = "match"
+regexes = [
+    '''^-----BEGIN ENCRYPTED PRIVATE KEY-----\\nAAAA\\n-----END ENCRYPTED PRIVATE KEY-----",\n            "-----BEGIN EC PRIVATE KEY-----$''',
+]
+
+[[allowlists]]
+description = "Made-up values of Secrets in base64: supersecret, FAKE-password, FAKE-test-password, FAKE-rotated-test-password, new-secret and secret-value"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = [
+    '''^app-android/src/test/kotlin/io/github/johnnycube/pock8s/app/platform/TextFilePickerTest\.kt$''',
+    '''^data-kube-writes/src/commonTest/kotlin/io/github/johnnycube/pock8s/data/kube/writes/KubeWriteChannelsTest\.kt$''',
+    '''^data-kube/src/commonTest/kotlin/io/github/johnnycube/pock8s/data/kube/EditFixtures\.kt$''',
+    '''^data-kube/src/commonTest/kotlin/io/github/johnnycube/pock8s/data/kube/ManifestFixtures\.kt$''',
+    '''^data-kube/src/commonTest/kotlin/io/github/johnnycube/pock8s/data/kube/SecretSealingTest\.kt$''',
+    '''^data-kube/src/commonTest/kotlin/io/github/johnnycube/pock8s/data/kube/SecretValuePortTest\.kt$''',
+    '''^domain/src/commonTest/kotlin/io/github/johnnycube/pock8s/domain/usecase/manifest/SealedManifestTest\.kt$''',
+    '''^domain/src/commonTest/kotlin/io/github/johnnycube/pock8s/domain/usecase/reveal/RevealSecretValueTest\.kt$''',
+    '''^feature-detail/src/commonTest/kotlin/io/github/johnnycube/pock8s/feature/detail/reveal/DetailRevealTest\.kt$''',
+]
+regexTarget = "match"
+regexes = [
+    '''^PASSWORD = "RkFLRS1wYXNzd29yZA=="$''',
+    '''^PASSWORD = "c3VwZXJzZWNyZXQ="$''',
+    '''^PASSWORD_STORED = "RkFLRS10ZXN0LXBhc3N3b3Jk"$''',
+    '''^PASSWORD_VALUE = "c3VwZXJzZWNyZXQ="$''',
+    '''^SECRET_VALUE = "c3VwZXJzZWNyZXQ="$''',
+    '''^password = "RkFLRS1yb3RhdGVkLXRlc3QtcGFzc3dvcmQ="$''',
+    '''^password = "bmV3LXNlY3JldA=="$''',
+    '''^password = "c3VwZXJzZWNyZXQ="$''',
+    '''^password":"c3VwZXJzZWNyZXQ="$''',
+    '''^password: RkFLRS1wYXNzd29yZA==\\n$''',
+    '''^password: c2VjcmV0LXZhbHVl\\n$''',
+    '''^token":"c3VwZXJzZWNyZXQ="$''',
+]
+
+[[allowlists]]
+description = "A made-up token in base64: secret-token-for-a-cluster"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = [
+    '''^app-android/src/test/kotlin/io/github/johnnycube/pock8s/app/clusters/ClusterPlatformRulesTest\.kt$''',
+    '''^app-android/src/test/kotlin/io/github/johnnycube/pock8s/app/platform/DocumentReaderTest\.kt$''',
+]
+regexTarget = "match"
+regexes = [
+    '''^token: c2VjcmV0LXRva2VuLWZvci1hLWNsdXN0ZXI=\\n$''',
+]
+
+[[allowlists]]
+description = "The client secret in the example of the Kubernetes documentation"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = [
+    '''^data-kube/src/commonTest/kotlin/io/github/johnnycube/pock8s/data/kube/GoldenKubeconfigs\.kt$''',
+]
+regexTarget = "match"
+regexes = [
+    '''^client-secret: 1db158f6-177d-4d9c-8a8b-d36869918ec5$''',
+]
+
+[[allowlists]]
+description = "The first part of a token, which names the algorithm alone: what a copy of a log line must mark as sensitive"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = [
+    '''^app-android/src/test/kotlin/io/github/johnnycube/pock8s/app/clipboard/LineSheetCopyTest\.kt$''',
+]
+regexTarget = "match"
+regexes = [
+    '''^TOKEN = "eyJhbGciOiJIUzI1NiJ9"$''',
+]
+
+[[allowlists]]
+description = "The name of a pod"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = [
+    '''^domain/src/commonTest/kotlin/io/github/johnnycube/pock8s/domain/rbac/KubectlCommandTest\.kt$''',
+]
+regexTarget = "match"
+regexes = [
+    '''^api", "api-7d9f8-x2k4q"$''',
+]
