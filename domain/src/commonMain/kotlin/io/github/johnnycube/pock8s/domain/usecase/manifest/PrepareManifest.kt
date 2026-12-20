@@ -44,7 +44,11 @@ class PrepareManifest private constructor(private val sessions: ClusterSessions,
             return ManifestPreparation.Failed(KubeFailure.Unexpected(ReadManifest.OTHER_SEAL))
         }
         if (!document.ready) {
-            return ManifestPreparation.Invalid(document.problems.filter { it.kind.blocking }.ifEmpty { listOf(ManifestProblem(Kind.IDENTITY_MISSING)) })
+            return ManifestPreparation.Invalid(
+                document.problems.filter {
+                    it.kind.blocking
+                }.ifEmpty { listOf(ManifestProblem(Kind.IDENTITY_MISSING)) },
+            )
         }
         // Read on another cluster, or by no `ReadManifest`: its namespace and discovery are not this cluster's (review M2).
         if (document.cluster != cluster) return ManifestPreparation.Failed(KubeFailure.Unexpected(OTHER_CLUSTER))
@@ -53,7 +57,12 @@ class PrepareManifest private constructor(private val sessions: ClusterSessions,
             is Outcome.Failure -> return ManifestPreparation.Failed(opened.failure)
         }
         return when (val prepared = session.manifests.prepare(document, factory)) {
-            is ManifestPreparation.Ready -> check(prepared.manifest, document, checkNotNull(document.target), checkNotNull(document.apiVersion))
+            is ManifestPreparation.Ready -> check(
+                prepared.manifest,
+                document,
+                checkNotNull(document.target),
+                checkNotNull(document.apiVersion),
+            )
             else -> prepared
         }
     }
@@ -78,7 +87,11 @@ class PrepareManifest private constructor(private val sessions: ClusterSessions,
             if (content.at("metadata", "managedFields") != null) add(ManifestProblem(Kind.SERVER_FIELD, path = "metadata.managedFields"))
             if (content["status"] != null) add(ManifestProblem(Kind.SERVER_FIELD, path = "status"))
             if (TOKEN in manifest.body) add(ManifestProblem(Kind.MASKED_TOKEN))
-            if (manifest.body.length > MAX_BODY_BYTES || manifest.body.encodeToByteArray().size > MAX_BODY_BYTES) add(ManifestProblem(Kind.BODY_TOO_LARGE))
+            if (manifest.body.length > MAX_BODY_BYTES ||
+                manifest.body.encodeToByteArray().size > MAX_BODY_BYTES
+            ) {
+                add(ManifestProblem(Kind.BODY_TOO_LARGE))
+            }
         }
         return if (problems.isEmpty()) ManifestPreparation.Ready(manifest) else ManifestPreparation.Invalid(problems.distinct())
     }

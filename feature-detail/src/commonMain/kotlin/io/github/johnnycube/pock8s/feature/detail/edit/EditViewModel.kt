@@ -134,7 +134,9 @@ class EditViewModel(
     private val mutable = MutableStateFlow(
         EditState(
             ref,
-            diffView = savedState.get<String>(VIEW_KEY)?.let { saved -> DiffView.entries.firstOrNull { it.name == saved } } ?: DiffView.LIST,
+            diffView = savedState.get<String>(VIEW_KEY)?.let { saved ->
+                DiffView.entries.firstOrNull { it.name == saved }
+            } ?: DiffView.LIST,
         ),
     )
     val state: StateFlow<EditState> = mutable.asStateFlow()
@@ -152,7 +154,8 @@ class EditViewModel(
             useCases.observeClusters().collect { clusters ->
                 val profile = clusters.firstOrNull { it.profile.id == cluster }?.profile ?: return@collect
                 mutable.update {
-                    val target = WriteTarget(profile.code, profile.name, profile.environment, ref.namespace, ref.kind.kind, listOf(ref.name))
+                    val target =
+                        WriteTarget(profile.code, profile.name, profile.environment, ref.namespace, ref.kind.kind, listOf(ref.name))
                     it.copy(target = target)
                 }
             }
@@ -332,7 +335,10 @@ class EditViewModel(
                 EditStep.Editing(owners = owners, atSave = atSave)
             }
             reason == ConflictReason.Unlisted -> EditStep.Editing(ownersUnlisted = true, atSave = atSave)
-            failure is KubeFailure.Invalid && failure.causes.isNotEmpty() -> EditStep.Editing(causes = located(failure.causes), atSave = atSave)
+            failure is KubeFailure.Invalid && failure.causes.isNotEmpty() -> EditStep.Editing(
+                causes = located(failure.causes),
+                atSave = atSave,
+            )
             failure is KubeFailure.AdmissionDenied -> EditStep.Editing(causes = located(failure.causes), refusal = failure, atSave = atSave)
             else -> EditStep.Editing(refusal = failure, atSave = atSave)
         }

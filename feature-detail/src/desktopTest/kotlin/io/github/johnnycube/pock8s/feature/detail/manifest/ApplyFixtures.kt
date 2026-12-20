@@ -22,12 +22,12 @@ import io.github.johnnycube.pock8s.feature.detail.yaml.SectionYamlEditor
 import io.github.johnnycube.pock8s.feature.detail.yaml.YamlEditor
 import io.github.johnnycube.pock8s.feature.detail.yaml.YamlEditorFactory
 import io.github.johnnycube.pock8s.navigation.Route
-import kotlin.time.Duration
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
+import kotlin.time.Duration
 
 /** The apply screen's states, made by the real ViewModel over [ApplyCluster], with the real section editor; fixture text only. */
 object ApplyFixtures {
@@ -41,7 +41,13 @@ object ApplyFixtures {
         val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val viewModel: ApplyViewModel = server.useCases
             .viewModel(
-                ApplyArgs(server.cluster, namespace), navigator, savedState, YamlEditorFactory.Sections, Duration.ZERO, scope, Dispatchers.Unconfined,
+                ApplyArgs(server.cluster, namespace),
+                navigator,
+                savedState,
+                YamlEditorFactory.Sections,
+                Duration.ZERO,
+                scope,
+                Dispatchers.Unconfined,
                 // No countdown ticks: a golden shows the same seconds every run.
                 revealTicks = emptyFlow(),
             )
@@ -74,7 +80,10 @@ object ApplyFixtures {
                     viewModel.onIntent(ApplyIntent.Paste(clipboard))
                 },
                 onOpenFile = {},
-                onCopySecret = { copies += it; copyTaken },
+                onCopySecret = {
+                    copies += it
+                    copyTaken
+                },
                 keyboard = keyboard,
             )
         }
@@ -152,7 +161,8 @@ object ApplyFixtures {
     }
 
     const val SEALED_VALUE = "RkFLRS1leGFtcGxlLXBhc3N3b3Jk"
-    val SEALED_SECRET = "apiVersion: v1\nkind: Secret\nmetadata:\n  name: db\n  namespace: shop\ndata:\n  password: $SEALED_VALUE\ntype: Opaque\n"
+    val SEALED_SECRET = "apiVersion: v1\nkind: Secret\nmetadata:\n  name: db\n  namespace: shop\ndata:\n  password: $SEALED_VALUE\n" +
+        "type: Opaque\n"
 
     // The review (A4b) -----------------------------------------------------------------------------------------------
 
@@ -186,7 +196,13 @@ object ApplyFixtures {
         ApplyCluster().apply {
             store(WEB, ApplyCluster.TWO.substringBefore("---").replace("replicas: 2", "replicas: 1"))
             owners[WEB] = listOf(
-                FieldManagerConflict(".spec.replicas", "horizontal-pod-autoscaler", "Update", apiVersion = "autoscaling/v2", subresource = "scale"),
+                FieldManagerConflict(
+                    ".spec.replicas",
+                    "horizontal-pod-autoscaler",
+                    "Update",
+                    apiVersion = "autoscaling/v2",
+                    subresource = "scale",
+                ),
                 FieldManagerConflict(".metadata.labels.team", "argocd-controller", "Apply"),
             )
         },
@@ -281,7 +297,13 @@ object ApplyFixtures {
         objects = STATUSES.mapIndexed { index, status ->
             ManifestObject(
                 index = index,
-                kind = if (index % 3 == 0) "ConfigMap" else if (index % 3 == 1) "Deployment" else "Service",
+                kind = if (index % 3 == 0) {
+                    "ConfigMap"
+                } else if (index % 3 == 1) {
+                    "Deployment"
+                } else {
+                    "Service"
+                },
                 name = "app-$index",
                 namespace = if (index == 4) "other" else "shop",
                 fromDefault = index != 4,

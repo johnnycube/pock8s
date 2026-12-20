@@ -78,7 +78,13 @@ class RevealInteractionTest {
         val copies = mutableListOf<String>()
         setContent {
             val state by live.viewModel.state.collectAsState()
-            Themed(compactLight) { RevealFixtures.Screen(state, ScreenshotSize.COMPACT, live.viewModel::onIntent, onCopySecret = { copies += it; true }) }
+            Themed(compactLight) {
+                RevealFixtures.Screen(state, ScreenshotSize.COMPACT, live.viewModel::onIntent, onCopySecret = {
+                    copies +=
+                        it
+                    true
+                })
+            }
         }
         assertTrue(everyNode().none { password in it.spoken() }, "nothing shown before the verification")
 
@@ -100,7 +106,11 @@ class RevealInteractionTest {
         assertTrue(everyNode().none { password in (it.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString() ?: "") })
         val status = onNodeWithTag(REVEAL_STATUS_TAG, useUnmergedTree = true).fetchSemanticsNode()
         assertTrue(SemanticsProperties.LiveRegion in status.config, "the status is announced")
-        assertEquals("1 value shown", status.config[SemanticsProperties.Text].joinToString(), "announced: that a value is shown, never which")
+        assertEquals(
+            "1 value shown",
+            status.config[SemanticsProperties.Text].joinToString(),
+            "announced: that a value is shown, never which",
+        )
         assertTrue(copies.isEmpty(), "nothing on the clipboard without its own tap")
         assertTrue(everyNode().none { "FAKE-test-user" in it.spoken() }, "the other values stay hidden")
 
@@ -133,7 +143,11 @@ class RevealInteractionTest {
     @Test
     fun escHidesAndNoKeyShowsAValueWithoutThePrompt() = uiTest(compactLight) {
         val live = RevealFixtures.live()
-        live.harness.prompt = ReauthPrompt { purpose -> live.harness.prompted += purpose; Outcome.Failure(KubeFailure.AuthenticationCancelled) }
+        live.harness.prompt =
+            ReauthPrompt { purpose ->
+                live.harness.prompted += purpose
+                Outcome.Failure(KubeFailure.AuthenticationCancelled)
+            }
         setContent {
             val state by live.viewModel.state.collectAsState()
             Themed(compactLight) { RevealFixtures.Screen(state, ScreenshotSize.COMPACT, live.viewModel::onIntent) }
@@ -184,7 +198,10 @@ class RevealInteractionTest {
         assertTrue(everyNode().any { password in it.spoken() }, "still shown after the rotation")
         assertEquals(1, live.harness.prompted.size, "no second prompt")
         assertEquals(reads, live.harness.secretValues.reads.size, "no second read")
-        assertTrue(grant === live.viewModel.state.value.reveal.shown.getValue(RevealFixtures.PASSWORD).value, "the same value under the same grant")
+        assertTrue(
+            grant === live.viewModel.state.value.reveal.shown.getValue(RevealFixtures.PASSWORD).value,
+            "the same value under the same grant",
+        )
 
         live.harness.writeWindow.closeAll()
         waitForIdle()
@@ -201,7 +218,13 @@ class RevealInteractionTest {
         val copies = mutableListOf<String>()
         setContent {
             val state by live.viewModel.state.collectAsState()
-            Themed(compactLight) { RevealFixtures.Screen(state, ScreenshotSize.COMPACT, live.viewModel::onIntent, onCopySecret = { copies += it; true }) }
+            Themed(compactLight) {
+                RevealFixtures.Screen(state, ScreenshotSize.COMPACT, live.viewModel::onIntent, onCopySecret = {
+                    copies +=
+                        it
+                    true
+                })
+            }
         }
         val expected = mapOf(
             RevealFixtures.key("data", "pass\u202Eword") to ("FAKE-\u202Etest-reversed" to true),
@@ -215,7 +238,11 @@ class RevealInteractionTest {
             onNodeWithTag(revealShowTag(path), useUnmergedTree = true).performSemanticsAction(SemanticsActions.OnClick)
             waitForIdle()
             onNodeWithTag(OVERVIEW_TAG).performScrollToNode(hasTestTag(revealCopyTag(path)))
-            assertEquals(controls, onAllNodesWithTag(revealControlsTag(path), useUnmergedTree = true).fetchSemanticsNodes().size == 1, "said: $path")
+            assertEquals(
+                controls,
+                onAllNodesWithTag(revealControlsTag(path), useUnmergedTree = true).fetchSemanticsNodes().size == 1,
+                "said: $path",
+            )
             onNodeWithTag(revealCopyTag(path), useUnmergedTree = true).performSemanticsAction(SemanticsActions.OnClick)
             assertContentEquals(text.encodeToByteArray(), copies.last().encodeToByteArray(), "byte for byte: $path")
         }
@@ -258,7 +285,9 @@ class RevealInteractionTest {
         val live = RevealFixtures.live(mapOf(huge to RevealFixtures.b64("F".repeat(SECRET_COPY_LIMIT + 1))))
         setContent {
             val state by live.viewModel.state.collectAsState()
-            Themed(compactLight) { RevealFixtures.Screen(state, ScreenshotSize.COMPACT, live.viewModel::onIntent, onCopySecret = { error("no copy") }) }
+            Themed(compactLight) {
+                RevealFixtures.Screen(state, ScreenshotSize.COMPACT, live.viewModel::onIntent, onCopySecret = { error("no copy") })
+            }
         }
         onNodeWithTag(revealShowTag(huge), useUnmergedTree = true).performSemanticsAction(SemanticsActions.OnClick)
         waitForIdle()
@@ -327,11 +356,20 @@ class RevealInteractionTest {
         val path = RevealFixtures.large.keys.single()
         setContent {
             val state by live.viewModel.state.collectAsState()
-            Themed(compactLight) { RevealFixtures.Screen(state, ScreenshotSize.COMPACT, live.viewModel::onIntent, onCopySecret = { copies += it; true }) }
+            Themed(compactLight) {
+                RevealFixtures.Screen(state, ScreenshotSize.COMPACT, live.viewModel::onIntent, onCopySecret = {
+                    copies +=
+                        it
+                    true
+                })
+            }
         }
         onNodeWithTag(revealShowTag(path), useUnmergedTree = true).performClick()
         waitForIdle()
-        val drawn = everyNode().mapNotNull { it.config.getOrNull(SemanticsProperties.Text)?.joinToString() }.filter { "FAKE-test-bundle-line" in it }
+        val drawn = everyNode().mapNotNull { it.config.getOrNull(SemanticsProperties.Text)?.joinToString() }.filter {
+            "FAKE-test-bundle-line" in
+                it
+        }
         assertTrue(drawn.isNotEmpty() && drawn.all { it.length <= RevealedText.ON_SCREEN + 64 }, "at most 16 KiB drawn")
         onNodeWithTag(revealCopyTag(path), useUnmergedTree = true).performSemanticsAction(SemanticsActions.OnClick)
         assertEquals("FAKE-test-bundle-line\n".repeat(1200), copies.single(), "Copy takes the whole value")

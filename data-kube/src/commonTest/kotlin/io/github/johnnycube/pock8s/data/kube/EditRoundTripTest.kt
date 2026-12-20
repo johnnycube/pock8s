@@ -126,12 +126,15 @@ class EditRoundTripTest {
         buildJsonObject {
             put("apiVersion", "v1")
             put("kind", "ConfigMap")
-            put("metadata", buildJsonObject {
-                put("name", name)
-                put("namespace", "team-a")
-                put("uid", "uid-$name")
-                put("resourceVersion", "5")
-            })
+            put(
+                "metadata",
+                buildJsonObject {
+                    put("name", name)
+                    put("namespace", "team-a")
+                    put("uid", "uid-$name")
+                    put("resourceVersion", "5")
+                },
+            )
             put("data", data)
         },
     )

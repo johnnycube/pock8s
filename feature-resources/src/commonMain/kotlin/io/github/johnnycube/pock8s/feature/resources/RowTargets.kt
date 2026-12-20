@@ -64,8 +64,14 @@ internal fun RowTargets(
             .selectedRow(selected)
             .semantics {
                 customActions = listOf(
-                    CustomAccessibilityAction(detailsLabel) { currentInfo(); true },
-                    CustomAccessibilityAction(actionsLabel) { currentActions(); true },
+                    CustomAccessibilityAction(detailsLabel) {
+                        currentInfo()
+                        true
+                    },
+                    CustomAccessibilityAction(actionsLabel) {
+                        currentActions()
+                        true
+                    },
                 )
             }
             // The whole row is the body's target; the info zone below sits on top and takes its own taps first.

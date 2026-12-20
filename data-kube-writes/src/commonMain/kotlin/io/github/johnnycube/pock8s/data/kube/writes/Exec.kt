@@ -9,7 +9,6 @@ import io.github.johnnycube.kubekmp.core.ResourceRef
 import io.github.johnnycube.kubekmp.stream.ExecFailureReason
 import io.github.johnnycube.kubekmp.stream.ExecOptions
 import io.github.johnnycube.kubekmp.stream.ExecSession
-import io.github.johnnycube.kubekmp.stream.TerminalSize as KubeTerminalSize
 import io.github.johnnycube.kubekmp.stream.execFailureReason
 import io.github.johnnycube.kubekmp.writes.WriteKind
 import io.github.johnnycube.pock8s.domain.guard.ActionGuard
@@ -28,8 +27,6 @@ import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.model.TerminalSize
 import io.github.johnnycube.pock8s.domain.model.UnknownReason
 import io.github.johnnycube.pock8s.domain.port.ExecPort
-import kotlin.concurrent.Volatile
-import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -42,6 +39,9 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.concurrent.Volatile
+import kotlin.time.Duration.Companion.seconds
+import io.github.johnnycube.kubekmp.stream.TerminalSize as KubeTerminalSize
 
 /**
  * The only place in the app that opens an exec (`WritesArchitectureTest`). It opens what a [WriteTicket] carries and
@@ -202,7 +202,13 @@ internal class KubeExecPort(
         }
 
         private fun expected(target: ExecTarget, spec: ExecSpec): ExpectedWrite = ExpectedWrite(
-            WriteKind.EXEC, "", "v1", "pods", ExecRequests.SUBRESOURCE, target.pod.namespace, target.pod.name,
+            WriteKind.EXEC,
+            "",
+            "v1",
+            "pods",
+            ExecRequests.SUBRESOURCE,
+            target.pod.namespace,
+            target.pod.name,
             query = spec.command.map { "command" to it } + listOfNotNull(spec.container?.let { "container" to it }) +
                 listOf("stdin" to "true", "stdout" to "true", "tty" to "true"),
         )

@@ -75,7 +75,9 @@ fun ContextDock(state: ContextBarState, actions: ContextBarActions, modifier: Mo
 
 @Composable
 internal fun ActivityButton(count: Int, onClick: () -> Unit) {
-    BadgedBox(badge = { Badge(containerColor = Pock8sTheme.colors.text, contentColor = Pock8sTheme.colors.canvas) { Text(count.toString()) } }) {
+    BadgedBox(badge = {
+        Badge(containerColor = Pock8sTheme.colors.text, contentColor = Pock8sTheme.colors.canvas) { Text(count.toString()) }
+    }) {
         IconAction(Pock8sIcons.Activity, pluralStringResource(Res.plurals.context_activity, count, count), onClick)
     }
 }

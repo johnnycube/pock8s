@@ -77,7 +77,9 @@ class ThreeWayMergeTest {
     @Test
     fun theMergeCarriesTheirVersionAndStatus() {
         val theirs = deployment(
-            tolerations = list(obj("key" to text("a")), obj("key" to text("b"))), resourceVersion = "200", generation = 7,
+            tolerations = list(obj("key" to text("a")), obj("key" to text("b"))),
+            resourceVersion = "200",
+            generation = 7,
             status = obj("readyReplicas" to num(0)),
         )
         val mine = base.with(path("spec", "replicas"), num(3)).with(path("status", "readyReplicas"), num(9))
@@ -139,8 +141,15 @@ class ThreeWayMergeTest {
                     val expected = if (side == MergeSide.MINE) overlap.mine else overlap.theirs
                     assertTrue(Trees.same(expected, Trees.at(merged, overlap.path)), "run $run, $side at ${overlap.path.text}")
                 }
-                val outside = ObjectDiff.changes(base, mine, deploymentKeys, Noise(true)).filter { change -> overlaps.none { it.path.overlaps(change.path) } }
-                for (change in outside) assertTrue(Trees.same(change.after, Trees.at(merged, change.path)), "run $run, $side: ${change.path.text}")
+                val outside = ObjectDiff.changes(base, mine, deploymentKeys, Noise(true)).filter { change ->
+                    overlaps.none { it.path.overlaps(change.path) }
+                }
+                for (change in outside) {
+                    assertTrue(
+                        Trees.same(change.after, Trees.at(merged, change.path)),
+                        "run $run, $side: ${change.path.text}",
+                    )
+                }
             }
         }
     }
@@ -153,10 +162,17 @@ class ThreeWayMergeTest {
             val theirs = Edits.random(base, random, Side.THEIRS, Edits.SLOTS.filter { random.nextBoolean() })
             val mine = Edits.random(base, random, Side.MINE, Edits.SLOTS.filter { random.nextBoolean() })
             val overlaps = ThreeWayMerge.overlaps(base, theirs, mine, deploymentKeys, statusSubresource = true)
-            val outside = ObjectDiff.changes(base, theirs, deploymentKeys, Noise(true)).filter { change -> overlaps.none { it.path.overlaps(change.path) } }
+            val outside = ObjectDiff.changes(base, theirs, deploymentKeys, Noise(true)).filter { change ->
+                overlaps.none { it.path.overlaps(change.path) }
+            }
             for (side in MergeSide.entries) {
                 val merged = merge(theirs, mine) { side }.content
-                for (change in outside) assertTrue(Trees.same(change.after, Trees.at(merged, change.path)), "run $run, $side: ${change.path.text}")
+                for (change in outside) {
+                    assertTrue(
+                        Trees.same(change.after, Trees.at(merged, change.path)),
+                        "run $run, $side: ${change.path.text}",
+                    )
+                }
             }
         }
     }
@@ -200,7 +216,10 @@ class ThreeWayMergeTest {
             for (slot in slots) {
                 tree = when (slot) {
                     "replicas" -> tree.with(path("spec", "replicas"), num(random.nextInt(10, 99)))
-                    "label" -> tree.with(path("metadata", "labels", "app"), if (random.nextBoolean()) text("app-${random.nextInt(100)}") else null)
+                    "label" -> tree.with(
+                        path("metadata", "labels", "app"),
+                        if (random.nextBoolean()) text("app-${random.nextInt(100)}") else null,
+                    )
                     "newLabel" -> tree.with(path("metadata", "labels", "by-$tag"), text("v${random.nextInt(100)}"))
                     "webImage" -> tree.with(containers.item("name" to text("web")).key("image"), text("nginx:${random.nextInt(100)}"))
                     "log" -> if (random.nextBoolean()) {
@@ -209,7 +228,10 @@ class ThreeWayMergeTest {
                         tree.with(containers.item("name" to text("log")).key("image"), text("fluent:${random.nextInt(100)}"))
                     }
                     "addContainer" -> tree.with(containers.item("name" to text(tag)), container(tag, "$tag:${random.nextInt(9)}"))
-                    "tolerations" -> tree.with(path("spec", "template", "spec", "tolerations"), list(obj("key" to text("t${random.nextInt(100)}"))))
+                    "tolerations" -> tree.with(
+                        path("spec", "template", "spec", "tolerations"),
+                        list(obj("key" to text("t${random.nextInt(100)}"))),
+                    )
                     "annotations" -> tree.with(path("metadata", "annotations"), obj("by" to text(tag)))
                     else -> error(slot)
                 }
@@ -233,7 +255,14 @@ class ThreeWayMergeTest {
             is FieldNode.Fields -> FieldNode.Fields(node.entries.sortedBy { it.name }.map { Field(it.name, canonical(it.value)) })
             is FieldNode.Items -> FieldNode.Items(
                 node.values.map(::canonical).let { items ->
-                    if (items.all { it is FieldNode.Fields && it["name"] != null }) items.sortedBy { ((it as FieldNode.Fields)["name"] as FieldNode.Text).value } else items
+                    if (items.all {
+                            it is FieldNode.Fields && it["name"] != null
+                        }
+                    ) {
+                        items.sortedBy { ((it as FieldNode.Fields)["name"] as FieldNode.Text).value }
+                    } else {
+                        items
+                    }
                 },
             )
             else -> node

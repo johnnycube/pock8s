@@ -118,7 +118,9 @@ data class FieldOwnership(val byPath: Map<ObjectPath, List<FieldOwner>> = emptyM
     fun ownersOf(path: ObjectPath): List<FieldOwner> {
         val within = byPath.filterKeys { path.contains(it) }.values.flatten()
         val owners = within.ifEmpty {
-            generateSequence(path.parent) { it.parent }.firstNotNullOfOrNull { byPath[it]?.takeIf { owners -> owners.isNotEmpty() } }.orEmpty()
+            generateSequence(path.parent) {
+                it.parent
+            }.firstNotNullOfOrNull { byPath[it]?.takeIf { owners -> owners.isNotEmpty() } }.orEmpty()
         }
         return owners.distinctBy { Triple(it.manager, it.operation, it.subresource) }
     }
@@ -297,7 +299,10 @@ class EditFactory private constructor() {
         sealed: SealedValues? = null,
         sealedValues: List<SealedEntry> = emptyList(),
     ): ManifestDocument =
-        ManifestDocument.of(text, defaultNamespace, index, lines, apiVersion, target, namespaceFromDefault, problems, namespaceDocument, sealed, sealedValues)
+        ManifestDocument.of(
+            text, defaultNamespace, index, lines, apiVersion, target, namespaceFromDefault, problems, namespaceDocument, sealed,
+            sealedValues,
+        )
 
     /**
      * The value of token [number] of [sealed], for the gateway to check it (base64, a placeholder) and to put it back into

@@ -44,6 +44,8 @@ import io.github.johnnycube.pock8s.feature.shell.ShellIntent
 import io.github.johnnycube.pock8s.feature.shell.resources.Res
 import io.github.johnnycube.pock8s.feature.shell.resources.picker_add_cluster
 import io.github.johnnycube.pock8s.feature.shell.resources.picker_all_namespaces
+import io.github.johnnycube.pock8s.feature.shell.resources.picker_close_write_window
+import io.github.johnnycube.pock8s.feature.shell.resources.picker_close_write_window_detail
 import io.github.johnnycube.pock8s.feature.shell.resources.picker_cluster
 import io.github.johnnycube.pock8s.feature.shell.resources.picker_failed_groups
 import io.github.johnnycube.pock8s.feature.shell.resources.picker_favourite_add
@@ -51,11 +53,7 @@ import io.github.johnnycube.pock8s.feature.shell.resources.picker_favourite_remo
 import io.github.johnnycube.pock8s.feature.shell.resources.picker_kind
 import io.github.johnnycube.pock8s.feature.shell.resources.picker_loading_kinds
 import io.github.johnnycube.pock8s.feature.shell.resources.picker_loading_namespaces
-import io.github.johnnycube.pock8s.feature.shell.resources.picker_close_write_window
-import io.github.johnnycube.pock8s.feature.shell.resources.picker_close_write_window_detail
 import io.github.johnnycube.pock8s.feature.shell.resources.picker_my_access
-import io.github.johnnycube.pock8s.feature.shell.resources.picker_open_write_window
-import io.github.johnnycube.pock8s.feature.shell.resources.picker_open_write_window_detail
 import io.github.johnnycube.pock8s.feature.shell.resources.picker_namespace
 import io.github.johnnycube.pock8s.feature.shell.resources.picker_no_match
 import io.github.johnnycube.pock8s.feature.shell.resources.picker_not_allowed
@@ -63,6 +61,8 @@ import io.github.johnnycube.pock8s.feature.shell.resources.picker_notice_kinds_f
 import io.github.johnnycube.pock8s.feature.shell.resources.picker_notice_namespaces_fallback
 import io.github.johnnycube.pock8s.feature.shell.resources.picker_notice_namespaces_stale
 import io.github.johnnycube.pock8s.feature.shell.resources.picker_notice_rules_unknown
+import io.github.johnnycube.pock8s.feature.shell.resources.picker_open_write_window
+import io.github.johnnycube.pock8s.feature.shell.resources.picker_open_write_window_detail
 import io.github.johnnycube.pock8s.feature.shell.resources.picker_restricted
 import io.github.johnnycube.pock8s.feature.shell.resources.picker_restricted_hide
 import io.github.johnnycube.pock8s.feature.shell.resources.picker_restricted_open
@@ -169,7 +169,12 @@ fun PickerOverlay(content: PickerContent, layoutClass: LayoutClass, onIntent: (S
                             .padding(horizontal = 20.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(Pock8sIcons.Add, contentDescription = null, modifier = Modifier.size(18.dp), tint = Pock8sTheme.colors.textMuted)
+                        Icon(
+                            Pock8sIcons.Add,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                            tint = Pock8sTheme.colors.textMuted,
+                        )
                         Text(
                             stringResource(Res.string.picker_use_namespace, manual.name),
                             style = Pock8sTheme.type.mono,
@@ -189,7 +194,15 @@ fun PickerOverlay(content: PickerContent, layoutClass: LayoutClass, onIntent: (S
             if (window != null && query.isEmpty() && !content.loading) {
                 item(key = "write-window") {
                     WriteWindowItem(window) {
-                        onIntent(if (window.left == null) ShellIntent.OpenWriteWindow(window.cluster) else ShellIntent.CloseWriteWindow(window.cluster))
+                        onIntent(
+                            if (window.left ==
+                                null
+                            ) {
+                                ShellIntent.OpenWriteWindow(window.cluster)
+                            } else {
+                                ShellIntent.CloseWriteWindow(window.cluster)
+                            },
+                        )
                     }
                 }
             }
@@ -316,11 +329,26 @@ private fun WriteWindowItem(window: WriteWindowRow, onClick: () -> Unit) {
         )
         Column(Modifier.weight(1f)) {
             Text(
-                stringResource(if (open == null) Res.string.picker_open_write_window else Res.string.picker_close_write_window, window.code),
+                stringResource(
+                    if (open ==
+                        null
+                    ) {
+                        Res.string.picker_open_write_window
+                    } else {
+                        Res.string.picker_close_write_window
+                    },
+                    window.code,
+                ),
                 style = MaterialTheme.typography.bodyLarge,
             )
             Text(
-                if (open == null) stringResource(Res.string.picker_open_write_window_detail) else stringResource(Res.string.picker_close_write_window_detail, countdown(open)),
+                if (open ==
+                    null
+                ) {
+                    stringResource(Res.string.picker_open_write_window_detail)
+                } else {
+                    stringResource(Res.string.picker_close_write_window_detail, countdown(open))
+                },
                 style = MaterialTheme.typography.bodySmall,
                 color = Pock8sTheme.colors.textMuted,
             )
@@ -442,12 +470,14 @@ private fun PickerRowItem(row: PickerRow, section: SectionKind, onSelect: () -> 
                 Text(cluster.code, style = Pock8sTheme.type.code, modifier = Modifier.width(44.dp))
             }
             // Spec, "RBAC-aware UI": a restricted kind is dimmed with a lock.
-            if (row.restricted) Icon(
-                Pock8sIcons.Lock,
-                contentDescription = stringResource(Res.string.picker_not_allowed),
-                tint = colors.textMuted,
-                modifier = Modifier.size(16.dp),
-            )
+            if (row.restricted) {
+                Icon(
+                    Pock8sIcons.Lock,
+                    contentDescription = stringResource(Res.string.picker_not_allowed),
+                    tint = colors.textMuted,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
             Column(Modifier.weight(1f)) {
                 if (allNamespaces) {
                     Text(label, style = MaterialTheme.typography.bodyLarge, color = colors.text)

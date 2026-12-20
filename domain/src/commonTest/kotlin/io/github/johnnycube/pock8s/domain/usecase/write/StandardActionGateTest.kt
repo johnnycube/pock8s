@@ -127,8 +127,12 @@ class StandardActionGateTest {
     fun aReconcileNeverReachesThePort() = runTest(timeout = 10.seconds) {
         val rig = Rig(this)
         val reconcile = ActionRequest(
-            ActionVerb.RECONCILE, GroupKind("kustomize.toolkit.fluxcd.io", "Kustomization"), "flux-system", listOf("apps"),
-            patchType = PatchType.MERGE, body = """{"metadata":{"annotations":{"reconcile.fluxcd.io/requestedAt":"now"}}}""",
+            ActionVerb.RECONCILE,
+            GroupKind("kustomize.toolkit.fluxcd.io", "Kustomization"),
+            "flux-system",
+            listOf("apps"),
+            patchType = PatchType.MERGE,
+            body = """{"metadata":{"annotations":{"reconcile.fluxcd.io/requestedAt":"now"}}}""",
         )
         assertIs<WritePlan.Refused>(rig.plan(lab.id, reconcile))
         for (confirmation in listOf(Confirmation.Implicit(), Confirmation.Sheet(held = true), Confirmation.Typed("apps"))) {

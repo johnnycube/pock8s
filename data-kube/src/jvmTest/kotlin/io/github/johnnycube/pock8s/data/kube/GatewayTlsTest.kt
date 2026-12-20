@@ -1,9 +1,9 @@
 package io.github.johnnycube.pock8s.data.kube
 
-import io.github.johnnycube.pock8s.data.kube.writes.KubeWriteChannels
 import io.github.johnnycube.kubekmp.auth.http.LoopbackRedirectReceiver
 import io.github.johnnycube.kubekmp.transport.EngineFactory
 import io.github.johnnycube.kubekmp.transport.OkHttpEngineFactory
+import io.github.johnnycube.pock8s.data.kube.writes.KubeWriteChannels
 import io.github.johnnycube.pock8s.domain.model.AuthRef
 import io.github.johnnycube.pock8s.domain.model.CaFingerprint
 import io.github.johnnycube.pock8s.domain.model.ClusterConfig
@@ -14,8 +14,8 @@ import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.LoginStage
 import io.github.johnnycube.pock8s.domain.model.OidcIdentity
 import io.github.johnnycube.pock8s.domain.model.Outcome
-import io.github.johnnycube.pock8s.domain.model.RedirectStyle
 import io.github.johnnycube.pock8s.domain.model.ProbeResult
+import io.github.johnnycube.pock8s.domain.model.RedirectStyle
 import io.github.johnnycube.pock8s.domain.model.SecretValue
 import io.github.johnnycube.pock8s.domain.model.ServerBinding
 import io.github.johnnycube.pock8s.domain.model.TlsMode
@@ -60,7 +60,8 @@ import kotlin.time.Instant
 
 private const val VERSION = """{"major":"1","minor":"33","gitVersion":"v1.33.4+k3s1"}"""
 private const val ALLOWED = """{"apiVersion":"authorization.k8s.io/v1","kind":"SelfSubjectAccessReview","status":{"allowed":true}}"""
-private const val UNAUTHORIZED = """{"kind":"Status","apiVersion":"v1","status":"Failure","message":"Unauthorized","reason":"Unauthorized","code":401}"""
+private const val UNAUTHORIZED = """{"kind":"Status","apiVersion":"v1","status":"Failure","message":"Unauthorized",""" +
+    """"reason":"Unauthorized","code":401}"""
 
 private fun ca(name: String): HeldCertificate = HeldCertificate.Builder().certificateAuthority(1).commonName(name).ecdsa256().build()
 
@@ -367,4 +368,3 @@ class GatewayTlsTest {
         assertIs<Outcome.Failure>(result)
     }
 }
-

@@ -52,13 +52,21 @@ fun LicenceTextScreen(state: LicenceTextState, onIntent: (LicenceTextIntent) -> 
         }
         Box(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), contentAlignment = Alignment.TopCenter) {
             Column(
-                Modifier.widthIn(max = Dimensions.ProseMaxWidth).fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 32.dp)
+                Modifier.widthIn(
+                    max = Dimensions.ProseMaxWidth,
+                ).fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 32.dp)
                     .testTag(LicencesTags.TEXT),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 when (state) {
-                    LicenceTextState.Loading -> Text(stringResource(Res.string.licences_text_loading), style = MaterialTheme.typography.bodyMedium)
-                    LicenceTextState.Unknown -> Text(stringResource(Res.string.licences_text_unknown), style = MaterialTheme.typography.bodyMedium)
+                    LicenceTextState.Loading -> Text(
+                        stringResource(Res.string.licences_text_loading),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    LicenceTextState.Unknown -> Text(
+                        stringResource(Res.string.licences_text_unknown),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
                     LicenceTextState.Unavailable -> Column(Modifier.testTag(LicencesTags.UNAVAILABLE)) {
                         Text(stringResource(Res.string.licences_unavailable), style = MaterialTheme.typography.bodyMedium)
                         RetryButton { onIntent(LicenceTextIntent.Retry) }

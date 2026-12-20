@@ -77,7 +77,11 @@ class ResolvePortForwardChoicesTest {
                     "ports" to FieldNode.Items(
                         listOf(
                             fields("name" to text("http"), "port" to FieldNode.Numeric("80"), "targetPort" to text("web")),
-                            fields("name" to text("metrics"), "port" to FieldNode.Numeric("9100"), "targetPort" to FieldNode.Numeric("9090")),
+                            fields(
+                                "name" to text("metrics"),
+                                "port" to FieldNode.Numeric("9100"),
+                                "targetPort" to FieldNode.Numeric("9090"),
+                            ),
                             fields("name" to text("https"), "port" to FieldNode.Numeric("8443")),
                             fields("name" to text("gone"), "port" to FieldNode.Numeric("81"), "targetPort" to text("nothing")),
                         ),
@@ -110,7 +114,9 @@ class ResolvePortForwardChoicesTest {
         assertEquals(PortForwardChoices.Failed(PortForwardChoices.Reason.NoSelector), resolve(cluster, bare.ref))
 
         val service = ObjectDetail(
-            ObjectRef(GroupKind.SERVICE, "shop", "api"), "uid-svc", "1",
+            ObjectRef(GroupKind.SERVICE, "shop", "api"),
+            "uid-svc",
+            "1",
             content = fields("spec" to fields("selector" to fields("app" to text("api")))),
         )
         resources.obj(service.ref).value = ObjectState.Ready(service)

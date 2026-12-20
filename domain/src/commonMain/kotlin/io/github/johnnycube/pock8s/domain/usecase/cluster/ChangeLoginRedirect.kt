@@ -31,7 +31,14 @@ class ChangeLoginRedirect(
         if (config.auth !is AuthRef.Oidc) return Outcome.Failure(KubeFailure.Unexpected("The cluster does not sign in with OIDC"))
         if (config.loginRedirect == redirect) return Outcome.Success(Unit)
         try {
-            log.record(SecurityEvent(clock.now(), SecurityEventKind.LOGIN_REDIRECT_CHANGED, id, "${config.loginRedirect.name} -> ${redirect.name}"))
+            log.record(
+                SecurityEvent(
+                    clock.now(),
+                    SecurityEventKind.LOGIN_REDIRECT_CHANGED,
+                    id,
+                    "${config.loginRedirect.name} -> ${redirect.name}",
+                ),
+            )
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {

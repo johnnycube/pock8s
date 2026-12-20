@@ -168,7 +168,8 @@ sealed interface KubeFailure {
         val causes: List<InvalidCause> = emptyList(),
         val byWebhookOrPolicy: Boolean,
     ) : KubeFailure {
-        override fun toString(): String = "AdmissionDenied($code, ${causes.size} causes${if (byWebhookOrPolicy) "" else ", by the cluster"})"
+        override fun toString(): String =
+            "AdmissionDenied($code, ${causes.size} causes${if (byWebhookOrPolicy) "" else ", by the cluster"})"
     }
 
     /** Anything not covered above. [message] must not contain secrets. */

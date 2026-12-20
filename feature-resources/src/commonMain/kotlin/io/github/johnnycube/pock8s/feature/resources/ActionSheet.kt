@@ -146,7 +146,6 @@ internal fun ActionSheet(sheet: ActionSheetModel, layout: LayoutClass, onIntent:
     }
 }
 
-
 @Composable
 private fun SheetItem(label: StringResource, onClick: () -> Unit) {
     Text(

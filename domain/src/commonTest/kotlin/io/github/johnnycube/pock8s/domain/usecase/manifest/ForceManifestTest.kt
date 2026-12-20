@@ -29,14 +29,17 @@ import kotlin.test.assertTrue
 class ForceManifestTest {
     private val h = ManifestHarness()
     private val live = live()
-    private val manifest = prepared(document(), live, content = tree(data = obj("mode" to text("slow")), metadata = listOf("resourceVersion" to text("7"))))
+    private val manifest =
+        prepared(document(), live, content = tree(data = obj("mode" to text("slow")), metadata = listOf("resourceVersion" to text("7"))))
     private val fields = listOf(FieldManagerConflict(".data.mode", "kubectl-create", "Update", apiVersion = "v1"))
 
     /** The dry run conflicts unless it forces; a forced one stores the manifest's value. */
     private suspend fun conflict(): ManifestConflict {
         h.writes().result = { request ->
             if (request.force) {
-                WriteResult.Accepted(answer = WriteAnswer(tree(data = obj("mode" to text("slow")), metadata = listOf("uid" to text("u-1"))), "8"))
+                WriteResult.Accepted(
+                    answer = WriteAnswer(tree(data = obj("mode" to text("slow")), metadata = listOf("uid" to text("u-1"))), "8"),
+                )
             } else {
                 WriteResult.Failed(KubeFailure.Conflict(ConflictReason.FieldManagers(fields)))
             }
@@ -64,7 +67,10 @@ class ForceManifestTest {
     @Test
     fun theForcedApplyIsConfirmedByTheTypedNameWithItsReceipt() = runTest {
         val forced = assertIs<ManifestPreview.Ready>(h.force(h.lab.id, conflict()))
-        assertEquals(ManifestApplying.Ended(WriteProgress.Rejected(ActionGuard.DRY_RUN_AGAIN)), h.apply(h.lab.id, forced, Confirmation.Typed("settings")).last())
+        assertEquals(
+            ManifestApplying.Ended(WriteProgress.Rejected(ActionGuard.DRY_RUN_AGAIN)),
+            h.apply(h.lab.id, forced, Confirmation.Typed("settings")).last(),
+        )
         assertIs<ManifestApplying.Ended>(h.apply(h.lab.id, forced, Confirmation.DiffAccepted(forced.receipt)).last())
         assertTrue(h.writes().sent.isEmpty())
         assertIs<ManifestApplying.Applied>(h.apply(h.lab.id, forced, Confirmation.Typed("settings", forced.receipt)).last())
@@ -83,7 +89,9 @@ class ForceManifestTest {
             }
         }
         val ready = assertIs<ManifestPreview.Ready>(h.preview(h.lab.id, manifest))
-        val conflict = assertIs<ManifestApplying.Conflict>(h.apply(h.lab.id, ready, Confirmation.DiffAccepted(ready.receipt)).last()).conflict
+        val conflict = assertIs<ManifestApplying.Conflict>(
+            h.apply(h.lab.id, ready, Confirmation.DiffAccepted(ready.receipt)).last(),
+        ).conflict
         assertSame(manifest, conflict.manifest)
         assertEquals(fields, conflict.owned)
         assertTrue(assertIs<ManifestPreview.Ready>(h.force(h.lab.id, conflict)).forced)

@@ -477,7 +477,14 @@ class ActionFlow(
     ): ActionNotice = when (result) {
         is WriteResult.Accepted -> ActionNotice.Done(ref, action, facts, result.pending, undo)
         is WriteResult.Failed -> ActionNotice.Failed(ref, action, result.failure)
-        is WriteResult.Unknown -> ActionNotice.Unknown(ref, action, target, facts.jobName?.let { ObjectRef(GroupKind.JOB, ref.namespace, it) })
+        is WriteResult.Unknown -> ActionNotice.Unknown(
+            ref,
+            action,
+            target,
+            facts.jobName?.let {
+                ObjectRef(GroupKind.JOB, ref.namespace, it)
+            },
+        )
         WriteResult.TicketRefused, is WriteResult.Unsupported -> ActionNotice.NotSent(ref, action, NotSentReason.REFUSED)
         WriteResult.ServerChanged -> ActionNotice.NotSent(ref, action, NotSentReason.SERVER_CHANGED)
         WriteResult.Lapsed -> ActionNotice.NotSent(ref, action, NotSentReason.LAPSED)

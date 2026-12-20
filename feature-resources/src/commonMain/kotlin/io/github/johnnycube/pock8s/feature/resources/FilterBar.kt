@@ -67,6 +67,7 @@ internal const val LABEL_FILTER_CHIP_TAG = "list-label-filter"
 private const val LABEL_FLAG = "-l"
 private const val LABEL_MAX_LENGTH = 1024
 private const val PROBLEM_MAX_LINES = 4
+
 /**
  * The filter field and the chip row under the header (spec, "Lists and drill-down": quick filter chips, then every
  * active filter as a removable chip). The drill's selector is a plain chip without remove: it is the route.
@@ -160,7 +161,10 @@ private fun LabelFilterChip(selector: LabelSelector, onRemove: () -> Unit) {
             .clearAndSetSemantics {
                 contentDescription = description
                 role = Role.Button
-                onClick { onRemove(); true }
+                onClick {
+                    onRemove()
+                    true
+                }
             },
     ) {
         Row(

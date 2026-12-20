@@ -14,7 +14,6 @@ import io.github.johnnycube.pock8s.data.kube.KubeFixtures.podRow
 import io.github.johnnycube.pock8s.domain.model.CellValue
 import io.github.johnnycube.pock8s.domain.model.DiscoveryState
 import io.github.johnnycube.pock8s.domain.model.GroupKind
-import io.github.johnnycube.pock8s.domain.status.HealthState
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.ListState
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
@@ -22,6 +21,7 @@ import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.OwnerRef
 import io.github.johnnycube.pock8s.domain.model.Selectors
 import io.github.johnnycube.pock8s.domain.rbac.AccessQuery
+import io.github.johnnycube.pock8s.domain.status.HealthState
 import io.github.johnnycube.pock8s.domain.testing.FakeDiscoveryPort
 import io.github.johnnycube.pock8s.domain.testing.TestTime
 import kotlinx.coroutines.flow.first

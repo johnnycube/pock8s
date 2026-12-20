@@ -47,9 +47,11 @@ class FakeWritePortParityTest {
     fun theFakeDropsTheManagedFieldsAsTheChannelDoes() = runTest {
         val client = serving(lab).apply { put(CONFIG_MAPS_RESOURCE, live) }
         val authority = TestWriteAuthority(clusters = FakeClusterRepository(listOf(lab)))
-        val channel = writeChannel(lab.id, ClientHolder { client }, authority.guard, FakeDiscoveryPort(DiscoveryState.Ready(EditFixtures.CATALOG)))
+        val channel =
+            writeChannel(lab.id, ClientHolder { client }, authority.guard, FakeDiscoveryPort(DiscoveryState.Ready(EditFixtures.CATALOG)))
         val request = EditRequests.request(ActionVerb.APPLY, GroupKind.CONFIG_MAP, "team-a", "settings", body, force = true)
-        val real = checkNotNull(assertIs<WriteResult.Accepted>(channel.writes.send(authority.ticket(lab.id, request, dryRun = true))).answer)
+        val real =
+            checkNotNull(assertIs<WriteResult.Accepted>(channel.writes.send(authority.ticket(lab.id, request, dryRun = true))).answer)
         assertTrue(client.objects(CONFIG_MAPS_RESOURCE).single().raw.toString().contains("managedFields"), "the server holds them")
         assertNull(real.content.at("metadata", "managedFields"), "the channel drops them")
         assertTrue(real.managers.any { it.manager == "pock8s" }, "and names who manages the object")
@@ -61,7 +63,10 @@ class FakeWritePortParityTest {
                 if (field.name != "metadata") {
                     field
                 } else {
-                    Field("metadata", FieldNode.Fields(metadata.entries + Field("managedFields", FieldNode.Items(listOf(FieldNode.Text("kubectl"))))))
+                    Field(
+                        "metadata",
+                        FieldNode.Fields(metadata.entries + Field("managedFields", FieldNode.Items(listOf(FieldNode.Text("kubectl"))))),
+                    )
                 }
             },
         )

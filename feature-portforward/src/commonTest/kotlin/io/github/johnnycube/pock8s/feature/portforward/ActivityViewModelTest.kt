@@ -83,7 +83,10 @@ class ActivityViewModelTest {
         assertEquals(65.seconds, later.elapsed)
         assertEquals(30.minutes - 65.seconds, later.remaining)
         assertEquals(
-            PortForwardState.Active(41000, PortForwardTraffic(active = 1, accepted = 2, failed = 1, PortForwardConnectionFailure.PORT_NOT_LISTENING)),
+            PortForwardState.Active(
+                41000,
+                PortForwardTraffic(active = 1, accepted = 2, failed = 1, PortForwardConnectionFailure.PORT_NOT_LISTENING),
+            ),
             later.state,
         )
     }

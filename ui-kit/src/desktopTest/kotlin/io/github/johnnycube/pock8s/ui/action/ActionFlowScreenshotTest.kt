@@ -114,10 +114,17 @@ class ActionFlowScreenshotTest {
         val PROD = WriteTarget("PRD", "prod-eu-1", Environment.PRODUCTION, "shop", "Deployment", listOf("web"))
         val INVERSE = InverseAction(StandardAction.SCALE, ActionInput.Replicas(4))
         val SCALE_CONFIRM = ActionStep.Confirm(
-            WEB, StandardAction.SCALE, PROD, ActionFacts(StandardAction.SCALE, 4, 0), Friction.ConfirmSheet(holdToConfirm = true),
+            WEB,
+            StandardAction.SCALE,
+            PROD,
+            ActionFacts(StandardAction.SCALE, 4, 0),
+            Friction.ConfirmSheet(holdToConfirm = true),
         )
         val LABELS = ActionStep.MetadataInput(
-            WEB, StandardAction.EDIT_LABELS, "tier=web\nteam=shop checkout", mapOf("app" to "web", "team" to "shop"),
+            WEB,
+            StandardAction.EDIT_LABELS,
+            "tier=web\nteam=shop checkout",
+            mapOf("app" to "web", "team" to "shop"),
             MetadataEdit.Refused(2, MetadataEdit.Problem.LABEL_VALUE),
         )
         val UNDO = ActionStep.UndoInput(

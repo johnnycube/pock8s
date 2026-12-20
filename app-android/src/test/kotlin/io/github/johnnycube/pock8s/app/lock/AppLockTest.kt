@@ -18,11 +18,6 @@ import io.github.johnnycube.pock8s.domain.testing.TestWriteAuthority
 import io.github.johnnycube.pock8s.domain.testing.idlePortForwards
 import io.github.johnnycube.pock8s.domain.usecase.lock.LockApp
 import io.github.johnnycube.pock8s.domain.usecase.lock.UnlockApp
-import kotlin.test.assertEquals
-import kotlin.test.assertFalse
-import kotlin.test.assertTrue
-import kotlin.time.Duration.Companion.minutes
-import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
@@ -37,6 +32,11 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.yield
 import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 
 class AppLockTest {
     private val time = TestTime()
@@ -592,12 +592,12 @@ class AppLockTest {
         val order = mutableListOf<String>()
         val recording = object : CredentialVault by vault {
             override suspend fun lock() {
-                order += "vault locked at ${currentTime} ms"
+                order += "vault locked at $currentTime ms"
                 vault.lock()
             }
 
             override suspend fun unlock(): Outcome<Unit> {
-                order += "prompt at ${currentTime} ms"
+                order += "prompt at $currentTime ms"
                 return vault.unlock()
             }
         }

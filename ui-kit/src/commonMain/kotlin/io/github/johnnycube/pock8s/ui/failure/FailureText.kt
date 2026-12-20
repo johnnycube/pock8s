@@ -7,10 +7,10 @@ import io.github.johnnycube.pock8s.domain.model.LocalNetworkPermission
 import io.github.johnnycube.pock8s.ui.access.permissionText
 import io.github.johnnycube.pock8s.ui.resources.Res
 import io.github.johnnycube.pock8s.ui.resources.failure_admission_denied
-import io.github.johnnycube.pock8s.ui.resources.failure_cluster_refused
 import io.github.johnnycube.pock8s.ui.resources.failure_auth_cancelled
 import io.github.johnnycube.pock8s.ui.resources.failure_ca_changed
 import io.github.johnnycube.pock8s.ui.resources.failure_changed
+import io.github.johnnycube.pock8s.ui.resources.failure_cluster_refused
 import io.github.johnnycube.pock8s.ui.resources.failure_conflict_managers
 import io.github.johnnycube.pock8s.ui.resources.failure_conflict_stale
 import io.github.johnnycube.pock8s.ui.resources.failure_conflict_unlisted

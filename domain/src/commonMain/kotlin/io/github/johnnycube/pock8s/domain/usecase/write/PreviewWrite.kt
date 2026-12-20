@@ -1,11 +1,11 @@
 package io.github.johnnycube.pock8s.domain.usecase.write
 
 import dev.zacsweers.metro.Inject
-import io.github.johnnycube.pock8s.domain.guard.SecondWriteAuthority
 import io.github.johnnycube.pock8s.domain.guard.ActionGuard
 import io.github.johnnycube.pock8s.domain.guard.ActionRequest
 import io.github.johnnycube.pock8s.domain.guard.DryRunReceipt
 import io.github.johnnycube.pock8s.domain.guard.GuardDecision
+import io.github.johnnycube.pock8s.domain.guard.SecondWriteAuthority
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.Outcome
@@ -48,8 +48,10 @@ class PreviewWrite private constructor(
      * confirmation needs (M4-1). Internal: only the domain's edit use cases ask for it.
      */
     internal suspend fun dryRun(cluster: ClusterId, request: ActionRequest): DryRun {
-        val config = clusters.find(cluster) ?: return DryRun(WriteProgress.Finished(WriteResult.Failed(KubeFailure.UnknownCluster(cluster))))
-        val decision = guard.decide(request, cluster) ?: return DryRun(WriteProgress.Finished(WriteResult.Failed(KubeFailure.UnknownCluster(cluster))))
+        val config =
+            clusters.find(cluster) ?: return DryRun(WriteProgress.Finished(WriteResult.Failed(KubeFailure.UnknownCluster(cluster))))
+        val decision =
+            guard.decide(request, cluster) ?: return DryRun(WriteProgress.Finished(WriteResult.Failed(KubeFailure.UnknownCluster(cluster))))
         val tier = when (decision) {
             GuardDecision.RequiresWriteWindow -> return DryRun(WriteProgress.RequiresWriteWindow)
             is GuardDecision.Refused -> return DryRun(WriteProgress.Rejected(decision.reason))

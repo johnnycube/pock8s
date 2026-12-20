@@ -96,7 +96,8 @@ class ActionNoticeTextTest {
 
     @Composable
     private fun Notice(reason: NotSentReason) = Pock8sTheme(ThemeVariant.LIGHT) {
-        ActionFlowHost(ActionFlowState(notice = ActionNotice.NotSent(NODE, StandardAction.CORDON, reason)), LayoutClass.COMPACT, onEvent = {})
+        ActionFlowHost(ActionFlowState(notice = ActionNotice.NotSent(NODE, StandardAction.CORDON, reason)), LayoutClass.COMPACT, onEvent = {
+        })
     }
 
     private companion object {

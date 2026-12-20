@@ -97,7 +97,11 @@ class PreviewEdit(private val preview: PreviewWrite, private val plan: PlanWrite
     suspend operator fun invoke(cluster: ClusterId, edit: PreparedEdit): EditPreview {
         val base = edit.base
         val request = ActionRequest.edit(
-            ActionVerb.UPDATE, base.ref.kind, base.ref.namespace, base.ref.name, edit.body,
+            ActionVerb.UPDATE,
+            base.ref.kind,
+            base.ref.namespace,
+            base.ref.name,
+            edit.body,
             // The base's floor, and the one the domain keeps for this object at this version (review L1).
             minimumTier = floors.of(base),
         )
@@ -120,7 +124,15 @@ class PreviewEdit(private val preview: PreviewWrite, private val plan: PlanWrite
                 val answer = result.answer
                 // Masked in the write channel already; again here, so a channel that slipped cannot show a Secret value.
                 val stored = answer?.content?.let { SecretMasking.mask(it, SecretMasking.policyFor(base.ref.kind)) } ?: edit.content
-                val diff = ObjectDiff.of(base.content, edit.content, stored, base.ref.kind, base.listKeys, base.ownership, base.statusSubresource)
+                val diff = ObjectDiff.of(
+                    base.content,
+                    edit.content,
+                    stored,
+                    base.ref.kind,
+                    base.listKeys,
+                    base.ownership,
+                    base.statusSubresource,
+                )
                 EditPreview.Ready.of(
                     base, request, receipt, diff, answer?.warnings.orEmpty(), answer?.warningsTruncated == true, tier, friction,
                     fromServer = answer != null,

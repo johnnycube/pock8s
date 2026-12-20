@@ -314,26 +314,24 @@ private fun Message(message: EditMessage) {
 
 /** The words of a message, shared with the apply screen so a lapse or a confirmation not sent reads the same there. */
 @Composable
-internal fun editMessageText(message: EditMessage): String {
-    return when (message) {
-        EditMessage.UNCHANGED -> stringResource(Res.string.edit_unchanged)
-        EditMessage.NOT_FINISHED -> stringResource(Res.string.edit_not_finished)
-        EditMessage.SERVER_CHANGED -> stringResource(Res.string.edit_server_changed)
-        EditMessage.STALE_AT_PREPARE -> stringResource(Res.string.edit_stale_at_prepare)
-        EditMessage.LAPSED -> stringResource(Res.string.edit_lapsed)
-        EditMessage.NOT_SENT_EXPIRED -> stringResource(Res.string.edit_not_sent_expired)
-        EditMessage.NOT_SENT_LOCKED -> stringResource(Res.string.edit_not_sent_locked)
-        EditMessage.NOT_SENT_MISMATCH -> stringResource(Res.string.edit_not_sent_mismatch)
-        EditMessage.NOT_SENT_RISK_CHANGED -> stringResource(Res.string.edit_not_sent_risk)
-        EditMessage.NOT_SENT_STALE -> stringResource(Res.string.edit_not_sent_stale)
-        EditMessage.NOT_SENT_UNSUPPORTED -> stringResource(Res.string.edit_not_sent_unsupported)
-        EditMessage.DRY_RUN_AGAIN -> stringResource(Res.string.edit_dry_run_again)
-        EditMessage.WINDOW_CLOSED -> stringResource(Res.string.edit_window_closed)
-        EditMessage.WINDOW_NOT_OPENED -> stringResource(Res.string.edit_window_not_opened)
-        EditMessage.REBASED -> stringResource(Res.string.edit_rebased)
-        EditMessage.REBASED_MINE -> stringResource(Res.string.edit_rebased_mine)
-        EditMessage.REBASE_FAILED -> stringResource(Res.string.edit_rebase_failed)
-    }
+internal fun editMessageText(message: EditMessage): String = when (message) {
+    EditMessage.UNCHANGED -> stringResource(Res.string.edit_unchanged)
+    EditMessage.NOT_FINISHED -> stringResource(Res.string.edit_not_finished)
+    EditMessage.SERVER_CHANGED -> stringResource(Res.string.edit_server_changed)
+    EditMessage.STALE_AT_PREPARE -> stringResource(Res.string.edit_stale_at_prepare)
+    EditMessage.LAPSED -> stringResource(Res.string.edit_lapsed)
+    EditMessage.NOT_SENT_EXPIRED -> stringResource(Res.string.edit_not_sent_expired)
+    EditMessage.NOT_SENT_LOCKED -> stringResource(Res.string.edit_not_sent_locked)
+    EditMessage.NOT_SENT_MISMATCH -> stringResource(Res.string.edit_not_sent_mismatch)
+    EditMessage.NOT_SENT_RISK_CHANGED -> stringResource(Res.string.edit_not_sent_risk)
+    EditMessage.NOT_SENT_STALE -> stringResource(Res.string.edit_not_sent_stale)
+    EditMessage.NOT_SENT_UNSUPPORTED -> stringResource(Res.string.edit_not_sent_unsupported)
+    EditMessage.DRY_RUN_AGAIN -> stringResource(Res.string.edit_dry_run_again)
+    EditMessage.WINDOW_CLOSED -> stringResource(Res.string.edit_window_closed)
+    EditMessage.WINDOW_NOT_OPENED -> stringResource(Res.string.edit_window_not_opened)
+    EditMessage.REBASED -> stringResource(Res.string.edit_rebased)
+    EditMessage.REBASED_MINE -> stringResource(Res.string.edit_rebased_mine)
+    EditMessage.REBASE_FAILED -> stringResource(Res.string.edit_rebase_failed)
 }
 
 @Composable

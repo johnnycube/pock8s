@@ -100,11 +100,11 @@ import io.github.johnnycube.pock8s.ui.activity.rememberActivityShown
 import io.github.johnnycube.pock8s.ui.chips.IconAction
 import io.github.johnnycube.pock8s.ui.chips.TextAction
 import io.github.johnnycube.pock8s.ui.chips.ToggleChip
+import io.github.johnnycube.pock8s.ui.empty.EmptyPane
 import io.github.johnnycube.pock8s.ui.failure.FailureAction
 import io.github.johnnycube.pock8s.ui.failure.failureText
 import io.github.johnnycube.pock8s.ui.failure.kubectl
 import io.github.johnnycube.pock8s.ui.failure.missingPermission
-import io.github.johnnycube.pock8s.ui.empty.EmptyPane
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
 import io.github.johnnycube.pock8s.ui.input.PrivateKeyboard
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass

@@ -87,7 +87,10 @@ internal object DemoLogs {
         connection.open()
         if (!reconnect) {
             startup(now - 2.seconds * 86_400).forEach { (at, text) -> connection.line(text, at) }
-            connection.line("\u001B[32mINFO\u001B[0m  cache warmed: \u001B[1m1 204\u001B[0m keys in \u001B[33m412ms\u001B[0m", now - 120.seconds)
+            connection.line(
+                "\u001B[32mINFO\u001B[0m  cache warmed: \u001B[1m1 204\u001B[0m keys in \u001B[33m412ms\u001B[0m",
+                now - 120.seconds,
+            )
             JSON.forEachIndexed { index, text -> connection.line(text, now - (90 - index * 9).seconds) }
         }
         live(connection, every = 4.seconds) { index -> JSON[index % JSON.size] }

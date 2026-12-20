@@ -78,7 +78,11 @@ class EditCluster(val rig: EditRig = EditRig(), val cluster: ClusterId = rig.lab
 
     private fun publish() {
         edits.objects[ref] = rig.authority.edits.base(
-            ref, "apps/v1", UID, server.version.toString(), text(server.version, server.replicas, server.image),
+            ref,
+            "apps/v1",
+            UID,
+            server.version.toString(),
+            text(server.version, server.replicas, server.image),
             content(server.version, server.replicas, server.image, labels = labels),
             listKeys = KEYS,
         )
@@ -95,7 +99,12 @@ class EditCluster(val rig: EditRig = EditRig(), val cluster: ClusterId = rig.lab
         val version = base.resourceVersion.toInt()
         val colour = lines.any { it.trimStart().startsWith("colour:") }
         val hints = if (colour) listOf(EditProblem(EditProblem.Kind.UNKNOWN_FIELD, 9, 3)) else emptyList()
-        val prepared = rig.authority.edits.prepared(base, body(version, replicas, image), content(version, replicas, image, labels = labels), hints)
+        val prepared = rig.authority.edits.prepared(
+            base,
+            body(version, replicas, image),
+            content(version, replicas, image, labels = labels),
+            hints,
+        )
         return EditPreparation.Ready(prepared)
     }
 

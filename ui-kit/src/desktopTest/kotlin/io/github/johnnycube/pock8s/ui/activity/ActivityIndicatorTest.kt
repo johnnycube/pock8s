@@ -122,9 +122,11 @@ class ActivityIndicatorTest {
     }
 
     @Test
-    fun withAnimationsOffTheBarStillShowsAStaticSegment() = test(motion = object : MotionDurationScale {
-        override val scaleFactor: Float = 0f
-    }) {
+    fun withAnimationsOffTheBarStillShowsAStaticSegment() = test(
+        motion = object : MotionDurationScale {
+            override val scaleFactor: Float = 0f
+        },
+    ) {
         val accent = Pock8sColors.Dark.accent
         setContent {
             Themed(ActivityTiming(Duration.ZERO, Duration.ZERO, Duration.ZERO)) {

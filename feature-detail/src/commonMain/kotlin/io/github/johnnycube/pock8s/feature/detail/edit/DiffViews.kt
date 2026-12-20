@@ -191,9 +191,13 @@ private fun rememberDiffLine(text: String): AnnotatedString {
     }
     return remember(text, styles, escape, maskedStyle, masked) {
         val line = render(YamlHighlighter.highlight(listOf(parsed?.head ?: text)).single(), styles, escape)
-        if (masked == null) line else buildAnnotatedString {
-            append(line)
-            withStyle(maskedStyle) { append(masked) }
+        if (masked == null) {
+            line
+        } else {
+            buildAnnotatedString {
+                append(line)
+                withStyle(maskedStyle) { append(masked) }
+            }
         }
     }
 }

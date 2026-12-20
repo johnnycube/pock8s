@@ -49,8 +49,16 @@ class PrepareEdit private constructor(private val sessions: ClusterSessions) {
             if (edit.content.at("metadata", "resourceVersion") != FieldNode.Text(base.resourceVersion)) {
                 add(EditProblem(EditProblem.Kind.VERSION_CHANGED, path = "metadata.resourceVersion"))
             }
-            if (edit.content.at("metadata", "uid") != FieldNode.Text(base.uid)) add(EditProblem(EditProblem.Kind.VERSION_CHANGED, path = "metadata.uid"))
-            if (edit.content.at("metadata", "managedFields") != null) add(EditProblem(EditProblem.Kind.MANAGED_FIELDS, path = "metadata.managedFields"))
+            if (edit.content.at("metadata", "uid") !=
+                FieldNode.Text(base.uid)
+            ) {
+                add(EditProblem(EditProblem.Kind.VERSION_CHANGED, path = "metadata.uid"))
+            }
+            if (edit.content.at("metadata", "managedFields") !=
+                null
+            ) {
+                add(EditProblem(EditProblem.Kind.MANAGED_FIELDS, path = "metadata.managedFields"))
+            }
             if (TOKEN in edit.body) add(EditProblem(EditProblem.Kind.TOKEN_MISPLACED))
         }
         if (problems.isNotEmpty()) return EditPreparation.Invalid(problems)

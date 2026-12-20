@@ -23,11 +23,6 @@ import io.github.johnnycube.pock8s.domain.model.SealedValues
 import io.github.johnnycube.pock8s.domain.model.ServerFieldsRemoved
 import io.github.johnnycube.pock8s.domain.port.DiscoveryPort
 import io.github.johnnycube.pock8s.domain.port.ManifestPort
-import kotlin.coroutines.CoroutineContext
-import kotlin.time.ComparableTimeMark
-import kotlin.time.Duration
-import kotlin.time.Duration.Companion.seconds
-import kotlin.time.TimeSource
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -35,6 +30,11 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlin.coroutines.CoroutineContext
+import kotlin.time.ComparableTimeMark
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 
 /**
  * The read side of applying a manifest (M4-8 design, sections 3 and 4; step A2). It reads a pasted or opened text into
@@ -76,19 +76,37 @@ internal class KubeManifestPort(
     private var lastRefresh: ComparableTimeMark? = null
     private val refreshing = Mutex()
 
-    override suspend fun seal(text: String, factory: SealFactory, extending: SealedValues?, inEditor: Boolean): ManifestSealing = withContext(work) {
+    override suspend fun seal(
+        text: String,
+        factory: SealFactory,
+        extending: SealedValues?,
+        inEditor: Boolean,
+    ): ManifestSealing = withContext(
+        work,
+    ) {
         val nonce = extending?.nonce ?: EditTexts.hex(masking.random.next(EditTexts.NONCE_BYTES))
         when (val result = SecretSealing.seal(text, nonce, firstNumber = extending?.size ?: 0, inEditor = inEditor)) {
             SecretSealing.Result.Unchanged -> ManifestSealing.Sealed(text, null)
             is SecretSealing.Result.Sealed -> {
                 val made = if (extending != null) factory.extended(extending, result.values) else factory.sealed(nonce, result.values)
-                if (made == null) ManifestSealing.Refused(ManifestProblem(Kind.SEALED_VALUES_DROPPED)) else ManifestSealing.Sealed(result.text, made)
+                if (made ==
+                    null
+                ) {
+                    ManifestSealing.Refused(ManifestProblem(Kind.SEALED_VALUES_DROPPED))
+                } else {
+                    ManifestSealing.Sealed(result.text, made)
+                }
             }
             is SecretSealing.Result.Refused -> ManifestSealing.Refused(result.problem)
         }
     }
 
-    override suspend fun read(text: String, defaultNamespace: String?, sealed: SealedValues?, factory: EditFactory): Outcome<ManifestReading> {
+    override suspend fun read(
+        text: String,
+        defaultNamespace: String?,
+        sealed: SealedValues?,
+        factory: EditFactory,
+    ): Outcome<ManifestReading> {
         val objects = when (val split = split(text)) {
             is Split.Objects -> split.objects
             is Split.Refused -> return Outcome.Success(factory.manifestReading(text, defaultNamespace, emptyList(), listOf(split.problem)))
@@ -127,7 +145,12 @@ internal class KubeManifestPort(
      * stands in (the Secret's when it stands between documents): at most [REPEATS_SHOWN], the last of them with how many
      * more there are. Each names the Secret's document, never the value.
      */
-    private fun repeatsOf(text: String, checked: List<CheckedObject>, sealed: SealedValues, factory: EditFactory): Map<Int, List<ManifestProblem>> {
+    private fun repeatsOf(
+        text: String,
+        checked: List<CheckedObject>,
+        sealed: SealedValues,
+        factory: EditFactory,
+    ): Map<Int, List<ManifestProblem>> {
         val repeats = SecretSealing.repeats(ManifestTexts.withoutBom(text), sealed, factory)
         if (repeats.isEmpty()) return emptyMap()
         val secretOf = HashMap<Int, Int>()
@@ -196,7 +219,11 @@ internal class KubeManifestPort(
         // The channel refuses a body that is not its own canonical form; one that is cut or reads back otherwise is no
         // apply that can be sent (M4-1 2.3, S13). UTF-8 must carry every character as the diff shows it.
         val canonical = runCatching { KubeObject.parse(body) }.getOrNull()
-        if (canonical == null || canonical.truncated || canonical.raw.toString() != body) return not(ManifestPreparation.Failed(NOT_CANONICAL))
+        if (canonical == null || canonical.truncated ||
+            canonical.raw.toString() != body
+        ) {
+            return not(ManifestPreparation.Failed(NOT_CANONICAL))
+        }
         if (body.encodeToByteArray().decodeToString() != body) return not(ManifestPreparation.Failed(NOT_UTF8))
         if (body.encodeToByteArray().size > ManifestTexts.MAX_BODY_BYTES) {
             return not(ManifestPreparation.Invalid(listOf(ManifestTexts.problem(Kind.BODY_TOO_LARGE, mine.source))))
@@ -264,7 +291,9 @@ internal class KubeManifestPort(
             }
         }
         val left = cutter.objects.flatMap { obj ->
-            (obj.element as? JsonObject)?.let(ManifestChecks::serverFields).orEmpty().map { ManifestTexts.problem(Kind.SERVER_FIELD, obj, it) }
+            (obj.element as? JsonObject)?.let(ManifestChecks::serverFields).orEmpty().map {
+                ManifestTexts.problem(Kind.SERVER_FIELD, obj, it)
+            }
         }
         Outcome.Success(ServerFieldsRemoved(cutter.text, cutter.removed, left))
     }
@@ -294,7 +323,13 @@ internal class KubeManifestPort(
             is ManifestTexts.Decoded.Refused -> Split.Refused(decoded.problem)
             is ManifestTexts.Decoded.Stream -> {
                 val objects = ManifestTexts.objects(decoded)
-                if (objects.size > ManifestTexts.MAX_OBJECTS) Split.Refused(ManifestProblem(Kind.TOO_MANY_DOCUMENTS)) else Split.Objects(objects)
+                if (objects.size >
+                    ManifestTexts.MAX_OBJECTS
+                ) {
+                    Split.Refused(ManifestProblem(Kind.TOO_MANY_DOCUMENTS))
+                } else {
+                    Split.Objects(objects)
+                }
             }
         }
     }

@@ -28,12 +28,12 @@ import io.github.johnnycube.pock8s.domain.testing.FakeClusterRepository
 import io.github.johnnycube.pock8s.domain.testing.FakeDiscoveryPort
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.TestWriteAuthority
+import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
-import kotlinx.coroutines.test.runTest
 
 /**
  * The read gateway and the write channel mask with one key and take a fingerprint of the same thing (M4-1 design 3.5
@@ -76,7 +76,10 @@ class EditAnswerFingerprintsTest {
             val opened = EditTexts.maskedValues(sent.base.content)
             assertEquals(3, opened.size, "both values and the last-applied copy")
             assertEquals(opened, EditTexts.maskedValues(answer.content), "the same paths, lengths and fingerprints")
-            assertEquals(sent.rig.masking.fingerprints.of(PASSWORD), (answer.content.at("data", "password") as FieldNode.Masked).fingerprint)
+            assertEquals(
+                sent.rig.masking.fingerprints.of(PASSWORD),
+                (answer.content.at("data", "password") as FieldNode.Masked).fingerprint,
+            )
             assertNotEquals(
                 (answer.content.at("data", "password") as FieldNode.Masked).fingerprint,
                 (answer.content.at("data", "user") as FieldNode.Masked).fingerprint,

@@ -36,7 +36,7 @@ class HostileInputTest {
     fun `colour queries and DCS requests get no answer`() {
         terminal.write("$ESC]10;?\u0007$ESC]11;?\u0007$ESC]4;1;?\u0007")
         terminal.write("${ESC}P\$qm$ESC\\${ESC}P+q544e$ESC\\")
-        terminal.write("$CSI?1\$p${CSI}>q")
+        terminal.write("$CSI?1\$p$CSI>q")
         assertEquals(emptyList(), host.replies)
     }
 

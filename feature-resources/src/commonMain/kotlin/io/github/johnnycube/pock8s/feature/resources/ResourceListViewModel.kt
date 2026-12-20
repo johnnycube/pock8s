@@ -92,7 +92,14 @@ data class ResourceListArgs(
 
     companion object {
         fun of(route: Route.ResourceList, clusterLabel: String = route.cluster.value): ResourceListArgs = ResourceListArgs(
-            route.cluster, route.kind, route.scope, route.filter, route.fieldSelector, route.ownerUid, clusterLabel, route.labelFilter,
+            route.cluster,
+            route.kind,
+            route.scope,
+            route.filter,
+            route.fieldSelector,
+            route.ownerUid,
+            clusterLabel,
+            route.labelFilter,
         )
     }
 }
@@ -251,7 +258,11 @@ class ResourceListViewModel(
             is ListIntent.ApplyHere -> {
                 val sheet = ui.value.sheet
                 ui.update { it.copy(sheet = null) }
-                if (sheet != null && sheet.row.key == intent.key && sheet.applyHere) navigator.drill(Route.Apply(args.cluster, sheet.row.ref.name))
+                if (sheet != null && sheet.row.key == intent.key &&
+                    sheet.applyHere
+                ) {
+                    navigator.drill(Route.Apply(args.cluster, sheet.row.ref.name))
+                }
             }
         }
     }

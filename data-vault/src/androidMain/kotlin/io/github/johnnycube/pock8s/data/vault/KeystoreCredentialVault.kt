@@ -179,8 +179,9 @@ class KeystoreCredentialVault internal constructor(
     suspend fun clientIdentity(ref: VaultRef): Outcome<KeystoreClientIdentity> {
         val certificate = when (val entry = get(ref)) {
             is Outcome.Failure -> return Outcome.Failure(entry.failure)
-            is Outcome.Success -> entry.value as? VaultSecret.ClientCertificate
-                ?: return Outcome.Failure(KubeFailure.Unexpected("not a client certificate"))
+            is Outcome.Success ->
+                entry.value as? VaultSecret.ClientCertificate
+                    ?: return Outcome.Failure(KubeFailure.Unexpected("not a client certificate"))
         }
         val alias = ClientKeyAliases.of(ref)
         val chain = try {

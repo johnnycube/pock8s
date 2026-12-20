@@ -141,7 +141,12 @@ class StartPortForwardTest {
         assertEquals(RiskTier.T3_DESTRUCTIVE_WIDE, plan.tier)
         assertEquals(Friction.TypedConfirmation(Friction.TypedConfirmation.Expected.PORT, "8080", true), plan.friction)
 
-        for (wrong in listOf(Confirmation.Sheet(held = true), Confirmation.Typed("8081"), Confirmation.Typed("api-1"), Confirmation.Typed(""))) {
+        for (wrong in listOf(
+            Confirmation.Sheet(held = true),
+            Confirmation.Typed("8081"),
+            Confirmation.Typed("api-1"),
+            Confirmation.Typed(""),
+        )) {
             assertIs<PortForwardStart.Rejected>(h.forward(prod.id, wrong), wrong.toString())
         }
         assertTrue(h.port().sent.isEmpty())
@@ -209,7 +214,8 @@ class StartPortForwardTest {
         forward.connect()
         forward.disconnect(PortForwardConnectionFailure.PORT_NOT_LISTENING)
         runCurrent()
-        val traffic = PortForwardTraffic(active = 1, accepted = 2, failed = 1, lastFailure = PortForwardConnectionFailure.PORT_NOT_LISTENING)
+        val traffic =
+            PortForwardTraffic(active = 1, accepted = 2, failed = 1, lastFailure = PortForwardConnectionFailure.PORT_NOT_LISTENING)
         assertEquals(PortForwardState.Active(active.localPort, traffic), h.state(active.id))
     }
 
@@ -383,9 +389,12 @@ class StartPortForwardTest {
         }
         assertEquals(
             listOf(
-                "STARTED" to null, "FAILED" to "FORBIDDEN",
-                "STARTED" to null, "FAILED" to "POD_NOT_RUNNING",
-                "STARTED" to null, "FAILED" to "LOCAL_PORT_IN_USE",
+                "STARTED" to null,
+                "FAILED" to "FORBIDDEN",
+                "STARTED" to null,
+                "FAILED" to "POD_NOT_RUNNING",
+                "STARTED" to null,
+                "FAILED" to "LOCAL_PORT_IN_USE",
             ),
             h.log.entries.map { it.outcome.name to it.detail },
         )
@@ -396,7 +405,9 @@ class StartPortForwardTest {
     @Test
     fun atMostFiveForwardsRunAtOnce() = runTest(timeout = 20.seconds) {
         val h = Harness(this)
-        val started = (1..PortForwardLimits.MAX_RUNNING).map { assertIs<PortForwardStart.Active>(h.forward(lab.id, Confirmation.Implicit())) }
+        val started = (1..PortForwardLimits.MAX_RUNNING).map {
+            assertIs<PortForwardStart.Active>(h.forward(lab.id, Confirmation.Implicit()))
+        }
         assertEquals(PortForwardStart.Failed(PortForwardFailure.TooManyForwards), h.forward(lab.id, Confirmation.Implicit()))
         assertEquals(PortForwardLimits.MAX_RUNNING, h.port(lab.id).sent.size)
         assertEquals(PortForwardLimits.MAX_RUNNING * 2, h.log.entries.size, "the refused one was neither confirmed nor logged")

@@ -29,7 +29,10 @@ class RequestSecretRevealTest {
     private val authority = TestWriteAuthority(time, verifier, FakeSha256, FakeClusterRepository(listOf(prod)))
     private val db = ObjectRef(GroupKind.SECRET, "team-a", "db")
     private val asked = mutableListOf<ReauthPurpose>()
-    private val passes = ReauthPrompt { purpose -> asked += purpose; Outcome.Success(verifier.issue(purpose)) }
+    private val passes = ReauthPrompt { purpose ->
+        asked += purpose
+        Outcome.Success(verifier.issue(purpose))
+    }
 
     @Test
     fun thePromptNamesExactlyThisSecretAndItsUidAndTheRevealOpensRightAfter() = runTest {
@@ -60,7 +63,10 @@ class RequestSecretRevealTest {
 
     @Test
     fun aProofForAnotherSecretOpensNothing() = runTest {
-        val other = ReauthPrompt { Outcome.Success(verifier.issue(ReauthPurpose.RevealSecretValues(prod.id, db.copy(name = "api-keys"), "uid-db"))) }
+        val other =
+            ReauthPrompt {
+                Outcome.Success(verifier.issue(ReauthPurpose.RevealSecretValues(prod.id, db.copy(name = "api-keys"), "uid-db")))
+            }
         assertEquals(RevealRequest.ProofRejected, RequestSecretReveal(other, authority.openSecretReveal)(prod.id, db, "uid-db"))
     }
 
@@ -76,6 +82,9 @@ class RequestSecretRevealTest {
     @Test
     fun anUnknownClusterFails() = runTest {
         val gone = ClusterId("gone")
-        assertEquals(RevealRequest.Failed(KubeFailure.UnknownCluster(gone)), RequestSecretReveal(passes, authority.openSecretReveal)(gone, db, "uid-db"))
+        assertEquals(
+            RevealRequest.Failed(KubeFailure.UnknownCluster(gone)),
+            RequestSecretReveal(passes, authority.openSecretReveal)(gone, db, "uid-db"),
+        )
     }
 }

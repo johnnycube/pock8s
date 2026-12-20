@@ -50,26 +50,79 @@ object Fixtures {
     /** What discovery lists for these kinds on a real server: every one can be read, changed and deleted. */
     private val readVerbs = setOf("create", "delete", "deletecollection", "get", "list", "patch", "update", "watch")
 
-    val pods: ResourceType = ResourceType(gvk("", "v1", "Pod"), "pods", namespaced = true, verbs = readVerbs, singular = "pod",
-        shortNames = listOf("po"), categories = listOf("all"), subresources = setOf("log", "exec", "status"))
-    val services: ResourceType = ResourceType(gvk("", "v1", "Service"), "services", namespaced = true, verbs = readVerbs,
-        singular = "service", shortNames = listOf("svc"))
-    val namespaces: ResourceType = ResourceType(gvk("", "v1", "Namespace"), "namespaces", namespaced = false, verbs = readVerbs,
-        singular = "namespace", shortNames = listOf("ns"))
-    val nodes: ResourceType = ResourceType(gvk("", "v1", "Node"), "nodes", namespaced = false, verbs = readVerbs, singular = "node",
-        shortNames = listOf("no"))
+    val pods: ResourceType = ResourceType(
+        gvk("", "v1", "Pod"),
+        "pods",
+        namespaced = true,
+        verbs = readVerbs,
+        singular = "pod",
+        shortNames = listOf("po"),
+        categories = listOf("all"),
+        subresources = setOf("log", "exec", "status"),
+    )
+    val services: ResourceType = ResourceType(
+        gvk("", "v1", "Service"),
+        "services",
+        namespaced = true,
+        verbs = readVerbs,
+        singular = "service",
+        shortNames = listOf("svc"),
+    )
+    val namespaces: ResourceType = ResourceType(
+        gvk("", "v1", "Namespace"),
+        "namespaces",
+        namespaced = false,
+        verbs = readVerbs,
+        singular = "namespace",
+        shortNames = listOf("ns"),
+    )
+    val nodes: ResourceType = ResourceType(
+        gvk("", "v1", "Node"),
+        "nodes",
+        namespaced = false,
+        verbs = readVerbs,
+        singular = "node",
+        shortNames = listOf("no"),
+    )
     val secrets: ResourceType = ResourceType(gvk("", "v1", "Secret"), "secrets", namespaced = true, verbs = readVerbs, singular = "secret")
-    val events: ResourceType = ResourceType(gvk("", "v1", "Event"), "events", namespaced = true, verbs = readVerbs, singular = "event",
-        shortNames = listOf("ev"))
-    val deployments: ResourceType = ResourceType(gvk("apps", "v1", "Deployment"), "deployments", namespaced = true, verbs = readVerbs,
-        singular = "deployment", shortNames = listOf("deploy"), categories = listOf("all"), subresources = setOf("scale", "status"))
+    val events: ResourceType = ResourceType(
+        gvk("", "v1", "Event"),
+        "events",
+        namespaced = true,
+        verbs = readVerbs,
+        singular = "event",
+        shortNames = listOf("ev"),
+    )
+    val deployments: ResourceType = ResourceType(
+        gvk("apps", "v1", "Deployment"),
+        "deployments",
+        namespaced = true,
+        verbs = readVerbs,
+        singular = "deployment",
+        shortNames = listOf("deploy"),
+        categories = listOf("all"),
+        subresources = setOf("scale", "status"),
+    )
     val jobs: ResourceType = ResourceType(gvk("batch", "v1", "Job"), "jobs", namespaced = true, verbs = readVerbs, singular = "job")
-    val cronJobs: ResourceType = ResourceType(gvk("batch", "v1", "CronJob"), "cronjobs", namespaced = true, verbs = readVerbs,
-        singular = "cronjob", shortNames = listOf("cj"))
+    val cronJobs: ResourceType = ResourceType(
+        gvk("batch", "v1", "CronJob"),
+        "cronjobs",
+        namespaced = true,
+        verbs = readVerbs,
+        singular = "cronjob",
+        shortNames = listOf("cj"),
+    )
 
     /** An unknown CRD with a scale subresource and a short name nobody hard-coded. */
-    val widgets: ResourceType = ResourceType(gvk("example.com", "v1", "Widget"), "widgets", namespaced = true, verbs = readVerbs,
-        singular = "widget", shortNames = listOf("wd"), subresources = setOf("scale", "status"))
+    val widgets: ResourceType = ResourceType(
+        gvk("example.com", "v1", "Widget"),
+        "widgets",
+        namespaced = true,
+        verbs = readVerbs,
+        singular = "widget",
+        shortNames = listOf("wd"),
+        subresources = setOf("scale", "status"),
+    )
 
     /** The same CRD in an older, non-preferred version. */
     val widgetsV1beta1: ResourceType = widgets.copy(gvk = gvk("example.com", "v1beta1", "Widget"), preferred = false)

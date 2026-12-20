@@ -150,7 +150,6 @@ fun UntrustedText(
     )
 }
 
-
 internal fun render(
     value: UntrustedString,
     escapeStyle: SpanStyle,

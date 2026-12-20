@@ -299,7 +299,8 @@ internal fun kubeconfigFromBytes(bytes: ByteArray, chars: CharBuffer? = null): P
     try {
         if (bytes.size > MAX_BYTES) return PickResult.Failed(PickFailure.TOO_LARGE)
         // Malformed UTF-8 is binary data, not a kubeconfig.
-        val text = DocumentReader.strictUtf8(bytes, chars ?: CharBuffer.allocate(bytes.size)) ?: return PickResult.Failed(PickFailure.NOT_TEXT)
+        val text =
+            DocumentReader.strictUtf8(bytes, chars ?: CharBuffer.allocate(bytes.size)) ?: return PickResult.Failed(PickFailure.NOT_TEXT)
         return kubeconfigFromText(text)
     } finally {
         bytes.fill(0)

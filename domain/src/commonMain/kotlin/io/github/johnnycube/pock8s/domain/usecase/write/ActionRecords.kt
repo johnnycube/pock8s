@@ -120,7 +120,11 @@ internal class ActionRecord(
 
     fun entry(clock: Clock, result: WriteResult): ActionLogEntry = when (result) {
         is WriteResult.Accepted ->
-            entry(clock, if (result.pending) ActionOutcome.PENDING else ActionOutcome.SUCCEEDED, resultVersion = result.answer?.resourceVersion)
+            entry(
+                clock,
+                if (result.pending) ActionOutcome.PENDING else ActionOutcome.SUCCEEDED,
+                resultVersion = result.answer?.resourceVersion,
+            )
         is WriteResult.Failed -> entry(clock, ActionOutcome.FAILED, result.detail ?: detailOf(result.failure))
         is WriteResult.Unknown -> entry(clock, ActionOutcome.UNKNOWN, result.reason.name)
         WriteResult.TicketRefused -> entry(clock, ActionOutcome.REFUSED, "TICKET_REFUSED")
@@ -154,7 +158,8 @@ internal class ActionRecord(
                 ConflictReason.Unlisted -> "CONFLICT_UNLISTED"
             }
             is KubeFailure.Forbidden -> "FORBIDDEN"
-            is KubeFailure.AdmissionDenied -> if (failure.byWebhookOrPolicy) "ADMISSION_DENIED_${failure.code}" else "REFUSED_${failure.code}"
+            is KubeFailure.AdmissionDenied ->
+                if (failure.byWebhookOrPolicy) "ADMISSION_DENIED_${failure.code}" else "REFUSED_${failure.code}"
             is KubeFailure.NotFound -> "NOT_FOUND"
             is KubeFailure.Unreachable -> "UNREACHABLE"
             else -> failure::class.simpleName?.let(::screaming) ?: "FAILED"

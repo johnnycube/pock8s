@@ -103,7 +103,10 @@ class LogPortTest {
             failureOf(KubeFixtures.apiError(403, "Forbidden", "pods \"web-1\" is forbidden")),
         )
         assertEquals(LogFailure.WaitingToStart("ContainerCreating"), failureOf(FakeLogErrors.containerNotStarted("web-1", "nginx")))
-        assertEquals(LogFailure.WaitingToStart("PodInitializing"), failureOf(FakeLogErrors.containerNotStarted("web-1", "nginx", "PodInitializing")))
+        assertEquals(
+            LogFailure.WaitingToStart("PodInitializing"),
+            failureOf(FakeLogErrors.containerNotStarted("web-1", "nginx", "PodInitializing")),
+        )
         assertEquals(LogFailure.NoPreviousContainer, failureOf(FakeLogErrors.noPreviousContainer("web-1", "nginx"), previous = true))
         assertEquals(LogFailure.NotFound, failureOf(FakeLogErrors.unknownContainer("web-1", "nginx")))
         assertEquals(LogFailure.NotFound, failureOf(FakeLogErrors.podNotFound("web-1")))
@@ -206,7 +209,10 @@ class LogPortTest {
             // The 204: the server ends the stream at once, without a line.
             client.awaitLogStream().close()
             val failure = assertIs<LogEvent.Failed>(awaitItem()).failure
-            assertEquals(LogFailure.WaitingToStart("Unschedulable: 0/1 nodes are available: 1 node(s) didn't match Pod's node affinity/selector."), failure)
+            assertEquals(
+                LogFailure.WaitingToStart("Unschedulable: 0/1 nodes are available: 1 node(s) didn't match Pod's node affinity/selector."),
+                failure,
+            )
             awaitComplete()
         }
     }
@@ -237,12 +243,19 @@ class LogPortTest {
             object : ApiDocumentCache {
                 override suspend fun get(cluster: io.github.johnnycube.pock8s.domain.model.ClusterId, path: String): ApiDocument? = null
 
-                override suspend fun put(cluster: io.github.johnnycube.pock8s.domain.model.ClusterId, path: String, etag: String?, body: ByteArray) = Unit
+                override suspend fun put(
+                    cluster: io.github.johnnycube.pock8s.domain.model.ClusterId,
+                    path: String,
+                    etag: String?,
+                    body: ByteArray,
+                ) = Unit
             },
             io.github.johnnycube.pock8s.domain.testing.TestTime(),
             AuthContext.None,
             kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Job()),
-            io.github.johnnycube.pock8s.data.kube.writes.KubeWriteChannels.forTests(io.github.johnnycube.pock8s.domain.testing.TestWriteAuthority().guard),
+            io.github.johnnycube.pock8s.data.kube.writes.KubeWriteChannels.forTests(
+                io.github.johnnycube.pock8s.domain.testing.TestWriteAuthority().guard,
+            ),
             masking = KubeFixtures.editMasking(),
         )
         assertIs<KubeLogPort>(session.logs)

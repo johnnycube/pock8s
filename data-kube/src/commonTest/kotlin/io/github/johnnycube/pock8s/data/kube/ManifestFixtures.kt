@@ -27,7 +27,14 @@ import kotlin.time.TestTimeSource
 internal object ManifestFixtures {
     private val VERBS = setOf("get", "list", "watch", "create", "update", "patch", "delete")
 
-    val SERVICES = ResourceType(GroupVersionKind(GroupKind.SERVICE, "v1"), "services", namespaced = true, verbs = VERBS, subresources = setOf("status"))
+    val SERVICES =
+        ResourceType(
+            GroupVersionKind(GroupKind.SERVICE, "v1"),
+            "services",
+            namespaced = true,
+            verbs = VERBS,
+            subresources = setOf("status"),
+        )
     val NAMESPACES = ResourceType(GroupVersionKind(GroupKind.NAMESPACE, "v1"), "namespaces", namespaced = false, verbs = VERBS)
     val TOKEN_REVIEWS = ResourceType(
         GroupVersionKind(GroupKind("authentication.k8s.io", "TokenReview"), "v1"),
@@ -51,7 +58,10 @@ internal object ManifestFixtures {
         verbs = VERBS,
         subresources = setOf("status"),
     )
-    val AUTOSCALERS_V1 = AUTOSCALERS_V2.copy(gvk = GroupVersionKind(GroupKind("autoscaling", "HorizontalPodAutoscaler"), "v1"), preferred = false)
+    val AUTOSCALERS_V1 = AUTOSCALERS_V2.copy(
+        gvk = GroupVersionKind(GroupKind("autoscaling", "HorizontalPodAutoscaler"), "v1"),
+        preferred = false,
+    )
 
     val CATALOG = KindCatalog(EditFixtures.CATALOG.types + SERVICES + NAMESPACES + TOKEN_REVIEWS + CRDS + AUTOSCALERS_V2 + AUTOSCALERS_V1)
 
@@ -107,7 +117,9 @@ internal object ManifestFixtures {
             return assertIs<RenderedManifest.Body>(port.rendered(document, factory), "${document.problems}")
         }
 
-        suspend fun invalid(document: ManifestDocument): List<ManifestProblem> = assertIs<ManifestPreparation.Invalid>(prepare(document)).problems
+        suspend fun invalid(document: ManifestDocument): List<ManifestProblem> = assertIs<ManifestPreparation.Invalid>(
+            prepare(document),
+        ).problems
 
         suspend fun leave(document: ManifestDocument, vararg fields: String): FieldsLeft =
             assertIs<Outcome.Success<FieldsLeft>>(port.leave(document, fields.map { FieldManagerConflict(it, "other", "Apply") })).value

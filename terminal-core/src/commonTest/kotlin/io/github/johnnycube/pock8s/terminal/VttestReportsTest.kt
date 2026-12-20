@@ -34,7 +34,7 @@ class VttestReportsTest {
 
     @Test
     fun `cursor position reports are one-based also in the DEC form`() {
-        terminal.write(cup(3, 10) + "${CSI}6n" + "${CSI}?6n")
+        terminal.write(cup(3, 10) + "${CSI}6n" + "$CSI?6n")
         assertEquals(listOf("${CSI}3;10R", "$CSI?3;10R"), host.replies)
     }
 
@@ -52,7 +52,7 @@ class VttestReportsTest {
 
     @Test
     fun `unknown status requests are not answered`() {
-        terminal.write("${CSI}15n${CSI}?15n${CSI}99n")
+        terminal.write("${CSI}15n$CSI?15n${CSI}99n")
         assertEquals(emptyList(), host.replies)
     }
 }

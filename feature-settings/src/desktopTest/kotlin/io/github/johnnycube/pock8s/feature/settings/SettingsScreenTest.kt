@@ -33,10 +33,10 @@ import io.github.johnnycube.pock8s.ui.theme.Pock8sColors
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import io.github.johnnycube.pock8s.ui.theme.ThemeVariant
 import io.github.johnnycube.pock8s.ui.theme.themeVariantOf
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
-import kotlinx.coroutines.flow.MutableStateFlow
 
 class SettingsScreenTest {
     private val compactDark = ScreenshotVariant(ScreenshotSize.COMPACT, ScreenshotTheme.DARK)

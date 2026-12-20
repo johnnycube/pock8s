@@ -130,7 +130,7 @@ class AnsiParserTest {
     fun `DCS SOS PM and APC strings are skipped to ST`() {
         assertEquals(listOf("esc \\", "print x"), parse("${ESC}P1\$qm$ESC\\x"))
         assertEquals(listOf("esc \\", "print y"), parse("${ESC}_apc payload$ESC\\y"))
-        assertEquals(listOf("esc \\", "print z"), parse("${ESC}^pm$ESC\\z"))
+        assertEquals(listOf("esc \\", "print z"), parse("$ESC^pm$ESC\\z"))
         assertEquals(listOf("esc \\", "print w"), parse("${ESC}Xsos$ESC\\w"))
     }
 

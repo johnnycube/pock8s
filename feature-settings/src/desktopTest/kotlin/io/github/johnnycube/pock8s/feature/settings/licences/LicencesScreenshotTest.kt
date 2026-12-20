@@ -38,7 +38,14 @@ class LicencesScreenshotTest {
 
     @Test
     fun textMissing() = ScreenshotMatrix.capture("licences-text-missing", sizes = listOf(ScreenshotSize.COMPACT)) {
-        LicenceTextScreen(LicenceTextState.Ready(SampleEntries[1], listOf(LicenceBody("AtkinsonHyperlegibleNext-OFL.txt", null))), onIntent = {})
+        LicenceTextScreen(
+            LicenceTextState.Ready(
+                SampleEntries[1],
+                listOf(LicenceBody("AtkinsonHyperlegibleNext-OFL.txt", null)),
+            ),
+            onIntent = {
+            },
+        )
     }
 
     /** Font scale 2 at 320 dp: the list and the text wrap, nothing is cut. */
@@ -46,7 +53,9 @@ class LicencesScreenshotTest {
     fun largeFontList() = ScreenshotMatrix.captureLargeFont("licences", height = 2300) { LicencesScreen(sampleList(), onIntent = {}) }
 
     @Test
-    fun largeFontText() = ScreenshotMatrix.captureLargeFont("licences-text", height = 2400) { LicenceTextScreen(sampleText("okhttp"), onIntent = {}) }
+    fun largeFontText() = ScreenshotMatrix.captureLargeFont("licences-text", height = 2400) {
+        LicenceTextScreen(sampleText("okhttp"), onIntent = {})
+    }
 }
 
 @Composable

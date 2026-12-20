@@ -30,8 +30,6 @@ import io.github.johnnycube.pock8s.domain.model.PortForwardStopReason
 import io.github.johnnycube.pock8s.domain.model.PortForwardTarget
 import io.github.johnnycube.pock8s.domain.model.PortForwardTraffic
 import io.github.johnnycube.pock8s.domain.port.PortForwardPort
-import kotlin.concurrent.Volatile
-import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -44,6 +42,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.concurrent.Volatile
+import kotlin.time.Duration.Companion.seconds
 
 internal actual fun portForwardPort(cluster: ClusterId, connection: WriteConnection, guard: ActionGuard): PortForwardPort =
     KubePortForwardPort(cluster, connection, guard)
@@ -247,7 +247,13 @@ internal class KubePortForwardPort(
 
         /** Every connection's upgrade: the confirmed pod and its port, nothing else. */
         fun expected(target: PortForwardTarget, namespace: String) = ExpectedWrite(
-            WriteKind.PORT_FORWARD, "", "v1", "pods", PortForwardRequests.SUBRESOURCE, namespace, target.pod.name,
+            WriteKind.PORT_FORWARD,
+            "",
+            "v1",
+            "pods",
+            PortForwardRequests.SUBRESOURCE,
+            namespace,
+            target.pod.name,
             query = listOf("ports" to target.podPort.toString()),
         )
 

@@ -100,7 +100,13 @@ fun PortForwardScreen(
     val horizontal = if (LocalLayoutClass.current == LayoutClass.COMPACT) 16.dp else 24.dp
     Column(modifier.fillMaxSize()) {
         Column(Modifier.fillMaxWidth().padding(horizontal = horizontal, vertical = 8.dp)) {
-            Text(stringResource(Res.string.start_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
+            Text(
+                stringResource(Res.string.start_title),
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.semantics {
+                    heading()
+                },
+            )
             UntrustedText(
                 "${state.ref.namespace.orEmpty()} · ${state.ref.kind.kind} ${state.ref.name}",
                 style = MaterialTheme.typography.bodyMedium,
@@ -168,11 +174,21 @@ private fun Ready(
         if (choices.via != null) stringResource(Res.string.start_via, choices.via.name, pod) else stringResource(Res.string.start_pod, pod),
         style = MaterialTheme.typography.bodyMedium,
     )
-    Text(stringResource(Res.string.start_pod_ports), style = MaterialTheme.typography.labelLarge, modifier = Modifier.semantics { heading() })
+    Text(
+        stringResource(Res.string.start_pod_ports),
+        style = MaterialTheme.typography.labelLarge,
+        modifier = Modifier.semantics {
+            heading()
+        },
+    )
     val editable = step.idle
     Column(Modifier.selectableGroup()) {
         if (choices.ports.isEmpty()) {
-            Text(stringResource(Res.string.start_no_ports), style = MaterialTheme.typography.bodySmall, color = Pock8sTheme.colors.textMuted)
+            Text(
+                stringResource(Res.string.start_no_ports),
+                style = MaterialTheme.typography.bodySmall,
+                color = Pock8sTheme.colors.textMuted,
+            )
         }
         choices.ports.forEachIndexed { index, port ->
             PortRow(port, selected = state.selected == index, enabled = editable && port.forwardable, Modifier.testTag(portTag(index))) {
@@ -243,7 +259,12 @@ private fun Ready(
 @Composable
 private fun PortRow(port: PortChoice, selected: Boolean, enabled: Boolean, modifier: Modifier, onSelect: () -> Unit) {
     Row(
-        modifier.fillMaxWidth().selectable(selected, enabled = enabled, role = Role.RadioButton, onClick = onSelect).padding(vertical = 4.dp),
+        modifier.fillMaxWidth().selectable(
+            selected,
+            enabled = enabled,
+            role = Role.RadioButton,
+            onClick = onSelect,
+        ).padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         RadioButton(selected = selected, onClick = null, enabled = enabled)

@@ -6,8 +6,8 @@ import io.github.johnnycube.pock8s.domain.guard.ActionVerb
 import io.github.johnnycube.pock8s.domain.guard.Confirmation
 import io.github.johnnycube.pock8s.domain.guard.OpenWriteWindow
 import io.github.johnnycube.pock8s.domain.guard.PatchType
-import io.github.johnnycube.pock8s.domain.guard.Redemption
 import io.github.johnnycube.pock8s.domain.guard.ReauthPurpose
+import io.github.johnnycube.pock8s.domain.guard.Redemption
 import io.github.johnnycube.pock8s.domain.guard.RiskTier
 import io.github.johnnycube.pock8s.domain.guard.WriteTicket
 import io.github.johnnycube.pock8s.domain.guard.readDelete
@@ -67,8 +67,14 @@ class WriteGateTest {
     private val lab = Fixtures.cluster("lab", "homelab", "LAB", Environment.LAB, WritePolicy.OPEN)
 
     private val scale = ActionRequest(
-        ActionVerb.SCALE, GroupKind.DEPLOYMENT, "shop", listOf("api"), subresource = "scale", patchType = PatchType.MERGE,
-        body = """{"spec":{"replicas":3}}""", replicas = 3,
+        ActionVerb.SCALE,
+        GroupKind.DEPLOYMENT,
+        "shop",
+        listOf("api"),
+        subresource = "scale",
+        patchType = PatchType.MERGE,
+        body = """{"spec":{"replicas":3}}""",
+        replicas = 3,
     )
     private val deletePod = readDelete(GroupKind.POD, "shop", "api-1", controller = GroupKind.REPLICA_SET)
     private val deleteDeployment = ActionRequest(ActionVerb.DELETE, GroupKind.DEPLOYMENT, "shop", listOf("api"))
@@ -80,7 +86,13 @@ class WriteGateTest {
     }.map { verb ->
         val request = StandardFixtures.reviewed(verb) ?: when (verb) {
             ActionVerb.DELETE -> deleteDeployment
-            ActionVerb.APPLY, ActionVerb.CREATE, ActionVerb.UPDATE -> ActionRequest(verb, GroupKind.CONFIG_MAP, "shop", listOf("cfg"), body = "{}")
+            ActionVerb.APPLY, ActionVerb.CREATE, ActionVerb.UPDATE -> ActionRequest(
+                verb,
+                GroupKind.CONFIG_MAP,
+                "shop",
+                listOf("cfg"),
+                body = "{}",
+            )
             ActionVerb.PATCH -> ActionRequest(verb, GroupKind.DEPLOYMENT, "shop", listOf("api"), patchType = PatchType.MERGE, body = "{}")
             ActionVerb.EXEC -> ExecRequests.request(ExecTarget(ObjectRef(GroupKind.POD, "shop", "api-1"), "api"))
             ActionVerb.PORT_FORWARD -> ActionRequest(verb, GroupKind.POD, "shop", listOf("api-1"))
@@ -141,7 +153,10 @@ class WriteGateTest {
         // The same writes inside the window reach the cluster.
         h.openWindow()
         for ((request, confirmation) in everyWrite) {
-            assertIs<WriteProgress.Finished>(h.gate(prod.id, request, h.withReceipt(prod.id, request, confirmation)).last(), request.verb.name)
+            assertIs<WriteProgress.Finished>(
+                h.gate(prod.id, request, h.withReceipt(prod.id, request, confirmation)).last(),
+                request.verb.name,
+            )
         }
         val sendable = everyWrite.map { it.first }
         assertEquals(sendable, h.sent())
@@ -222,7 +237,11 @@ class WriteGateTest {
         val h = Harness(this)
         h.openWindow()
         // A new process builds a new graph: the window lives in memory only and starts closed.
-        val restarted = TestWriteAuthority(h.time, sha256 = FakeSha256, clusters = h.clusters).writeGate(h.clusters, h.sessions, h.log, h.clock, SequentialIds())
+        val restarted = TestWriteAuthority(
+            h.time,
+            sha256 = FakeSha256,
+            clusters = h.clusters,
+        ).writeGate(h.clusters, h.sessions, h.log, h.clock, SequentialIds())
         assertEquals(WriteProgress.RequiresWriteWindow, restarted(prod.id, scale, Confirmation.Sheet(held = true)).last())
         assertTrue(h.sent().isEmpty())
     }
@@ -373,7 +392,10 @@ class WriteGateTest {
     fun aSessionThatCannotOpenSendsNothingAndIsLogged() = runTest {
         val h = Harness(this)
         h.sessions.failures[lab.id] = KubeFailure.VaultLocked
-        assertEquals(WriteProgress.Finished(WriteResult.Failed(KubeFailure.VaultLocked)), h.gate(lab.id, scale, Confirmation.Implicit()).last())
+        assertEquals(
+            WriteProgress.Finished(WriteResult.Failed(KubeFailure.VaultLocked)),
+            h.gate(lab.id, scale, Confirmation.Implicit()).last(),
+        )
         assertEquals("VAULT_LOCKED", h.log.entries.single().detail)
     }
 

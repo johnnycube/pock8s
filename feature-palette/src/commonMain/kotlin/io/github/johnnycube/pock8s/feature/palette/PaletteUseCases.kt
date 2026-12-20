@@ -6,9 +6,9 @@ import io.github.johnnycube.pock8s.domain.usecase.browse.ObserveHistory
 import io.github.johnnycube.pock8s.domain.usecase.browse.ObservePaletteSuggestions
 import io.github.johnnycube.pock8s.domain.usecase.browse.RecordPaletteCommand
 import io.github.johnnycube.pock8s.domain.usecase.browse.ResolvePaletteCommand
+import io.github.johnnycube.pock8s.domain.usecase.browse.SaveListText
 import io.github.johnnycube.pock8s.domain.usecase.browse.SetFavourite
 import io.github.johnnycube.pock8s.domain.usecase.browse.SwitchCluster
-import io.github.johnnycube.pock8s.domain.usecase.browse.SaveListText
 import io.github.johnnycube.pock8s.domain.usecase.browse.SwitchKind
 import io.github.johnnycube.pock8s.domain.usecase.browse.SwitchNamespace
 import io.github.johnnycube.pock8s.domain.usecase.cluster.ObserveClusters

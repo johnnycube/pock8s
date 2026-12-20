@@ -100,7 +100,10 @@ class ChangeClusterSafetyTest {
 
         assertIs<SettingsDecision.Allowed>((change(prod.id, relax, verifier.issue(required.purpose)) as Outcome.Success).value)
         assertEquals(false, clusters[prod.id]?.profile?.execCountsAsWrite)
-        assertEquals(listOf<Pair<ClusterId, SecuritySettingChange>>(prod.id to SecuritySettingChange.ExecPolicyChange(countsAsWrite = false)), audit.entries)
+        assertEquals(
+            listOf<Pair<ClusterId, SecuritySettingChange>>(prod.id to SecuritySettingChange.ExecPolicyChange(countsAsWrite = false)),
+            audit.entries,
+        )
 
         // Back to the safe side needs nothing.
         assertIs<SettingsDecision.Allowed>((change(prod.id, SafetyChange(execCountsAsWrite = true)) as Outcome.Success).value)

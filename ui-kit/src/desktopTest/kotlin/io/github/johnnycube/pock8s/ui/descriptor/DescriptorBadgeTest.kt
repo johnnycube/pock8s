@@ -29,7 +29,13 @@ import kotlin.test.assertTrue
 class DescriptorBadgeTest {
     private val kustomization = GroupKind("kustomize.toolkit.fluxcd.io", "Kustomization")
 
-    private fun entry(origin: DescriptorOrigin, name: String, source: String, replaces: String? = null, versions: Set<String> = emptySet()) =
+    private fun entry(
+        origin: DescriptorOrigin,
+        name: String,
+        source: String,
+        replaces: String? = null,
+        versions: Set<String> = emptySet(),
+    ) =
         ComfortEntry(
             kind = kustomization,
             name = name,
@@ -55,7 +61,12 @@ class DescriptorBadgeTest {
             document = 0,
             name = "my-kustomization",
             kind = kustomization,
-            problem = DescriptorProblem(DescriptorProblem.Code.UNKNOWN_VALUE, "spec.columns[1].as", 12, listOf("text, status, flag, age, number")),
+            problem = DescriptorProblem(
+                DescriptorProblem.Code.UNKNOWN_VALUE,
+                "spec.columns[1].as",
+                12,
+                listOf("text, status, flag, age, number"),
+            ),
         ),
     )
     private val mismatch = KindComfort.Mismatch(
@@ -93,7 +104,10 @@ class DescriptorBadgeTest {
         }
         ScreenshotMatrix.render(compact, content = { _ -> DescriptorBadge(KindComfort.None) }) {
             val said = onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.Text), useUnmergedTree = true).fetchSemanticsNodes() +
-                onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.StateDescription), useUnmergedTree = true).fetchSemanticsNodes()
+                onAllNodes(
+                    SemanticsMatcher.keyIsDefined(SemanticsProperties.StateDescription),
+                    useUnmergedTree = true,
+                ).fetchSemanticsNodes()
             assertTrue(said.isEmpty(), "$said")
         }
     }
@@ -103,7 +117,9 @@ class DescriptorBadgeTest {
     fun aDescriptorNotInUseSaysTheGenericViewIsShown() {
         val compact = ScreenshotVariant(ScreenshotSize.COMPACT, ScreenshotTheme.LIGHT)
         val long = KindComfort.Broken(
-            broken.descriptor.copy(problem = DescriptorProblem(DescriptorProblem.Code.UNKNOWN_FIELD, "x".repeat(300), 1, listOf("y".repeat(300)))),
+            broken.descriptor.copy(
+                problem = DescriptorProblem(DescriptorProblem.Code.UNKNOWN_FIELD, "x".repeat(300), 1, listOf("y".repeat(300))),
+            ),
         )
         for (comfort in listOf(broken, mismatch, long)) {
             ScreenshotMatrix.render(compact, content = { _ -> DescriptorBadge(comfort) }) {
@@ -121,7 +137,15 @@ class DescriptorBadgeTest {
     @Test
     fun aProblemsWordsAreShownAsUntrustedText() {
         val hostile = KindComfort.Broken(
-            (broken.descriptor).copy(source = "evil\u202Eyaml.txt", problem = DescriptorProblem(DescriptorProblem.Code.MUST_BE_FOUND, "kind", 3, listOf("ResourceDescriptor", "is \u202Eunknown"))),
+            (broken.descriptor).copy(
+                source = "evil\u202Eyaml.txt",
+                problem = DescriptorProblem(
+                    DescriptorProblem.Code.MUST_BE_FOUND,
+                    "kind",
+                    3,
+                    listOf("ResourceDescriptor", "is \u202Eunknown"),
+                ),
+            ),
         )
         val compact = ScreenshotVariant(ScreenshotSize.COMPACT, ScreenshotTheme.LIGHT)
         ScreenshotMatrix.render(compact, content = { _ -> DescriptorBadge(hostile) }) {

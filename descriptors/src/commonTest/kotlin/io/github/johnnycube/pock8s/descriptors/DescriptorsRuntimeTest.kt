@@ -89,7 +89,10 @@ class DescriptorsRuntimeTest {
         val broken = widgetDescriptor("broken").replace("\"as\": \"number\"", "\"as\": \"colour\"")
         runtime.load(
             listOf(read("pack", widgetDescriptor()), read("pack", widgetDescriptor("second"), document = 1)),
-            listOf(read("mine.yaml", broken), SourcedTree.Unreadable("bad.yaml", DescriptorProblem(DescriptorProblem.Code.YAML_SYNTAX, line = 3))),
+            listOf(
+                read("mine.yaml", broken),
+                SourcedTree.Unreadable("bad.yaml", DescriptorProblem(DescriptorProblem.Code.YAML_SYNTAX, line = 3)),
+            ),
         )
         val catalog = runtime.catalog.value
         val brokenOne = catalog.broken.first { it.source == "mine.yaml" }
@@ -119,7 +122,10 @@ class DescriptorsRuntimeTest {
     /** A1 review, M3: a descriptor written for v1beta2 is not evaluated against what a cluster serves as v1. */
     @Test
     fun aDescriptorForOtherVersionsReadsAndPlansNothing() {
-        runtime.load(listOf(read("pack", widgetDescriptor().replace("\"kind\": \"Widget\"}", "\"kind\": \"Widget\", \"versions\": [\"v1beta2\"]}"))), emptyList())
+        runtime.load(
+            listOf(read("pack", widgetDescriptor().replace("\"kind\": \"Widget\"}", "\"kind\": \"Widget\", \"versions\": [\"v1beta2\"]}"))),
+            emptyList(),
+        )
         assertIs<KindComfort.Mismatch>(runtime.catalog.value.comfortFor(widget, "v1"))
         assertEquals(ComfortReading.Nothing, runtime.read(widget, "v1", widgetContent))
         assertEquals(emptySet(), runtime.keep(widget, "v1"))
@@ -128,7 +134,10 @@ class DescriptorsRuntimeTest {
         assertEquals(DescriptorPlan.Refused(PlanRefusal.OTHER_VERSION), runtime.plan(widget, "v1beta2", "pause", widgetContent, NOW))
         val current = content(widgetText.replace("example.com/v1", "example.com/v1beta2"))
         assertIs<DescriptorPlan.Planned>(runtime.plan(widget, "v1beta2", "pause", current, NOW))
-        assertEquals(DescriptorPlan.Refused(PlanRefusal.NO_DESCRIPTOR), runtime.plan(GroupKind("example.com", "Gadget"), "v1", "pause", widgetContent, NOW))
+        assertEquals(
+            DescriptorPlan.Refused(PlanRefusal.NO_DESCRIPTOR),
+            runtime.plan(GroupKind("example.com", "Gadget"), "v1", "pause", widgetContent, NOW),
+        )
     }
 
     @Test
@@ -146,7 +155,13 @@ class DescriptorsRuntimeTest {
     fun aListKeepsOnlyTheSubtreesThePathsRead() {
         runtime.load(listOf(read("pack", widgetDescriptor())), emptyList())
         assertEquals(
-            setOf(listOf("status", "phase"), listOf("spec", "size"), listOf("spec", "storageClass"), listOf("spec", "selector", "matchLabels"), listOf("spec", "paused")),
+            setOf(
+                listOf("status", "phase"),
+                listOf("spec", "size"),
+                listOf("spec", "storageClass"),
+                listOf("spec", "selector", "matchLabels"),
+                listOf("spec", "paused"),
+            ),
             runtime.keep(widget, "v1").map { path -> path.steps.map { (it as ObjectPath.Step.Key).name } }.toSet(),
         )
         assertEquals(emptySet(), runtime.keep(GroupKind.SECRET, "v1"))
@@ -212,7 +227,15 @@ class DescriptorsRuntimeTest {
     fun aMaskedValueReadsAsNothing() {
         runtime.load(listOf(read("pack", widgetDescriptor())), emptyList())
         val masked = FieldNode.Fields(
-            widgetContent.entries.map { if (it.name == "status") Field("status", FieldNode.Fields(listOf(Field("phase", FieldNode.Masked(7))))) else it },
+            widgetContent.entries.map {
+                if (it.name ==
+                    "status"
+                ) {
+                    Field("status", FieldNode.Fields(listOf(Field("phase", FieldNode.Masked(7)))))
+                } else {
+                    it
+                }
+            },
         )
         assertEquals(listOf("", "3"), runtime.read(widget, "v1", masked).cells)
     }

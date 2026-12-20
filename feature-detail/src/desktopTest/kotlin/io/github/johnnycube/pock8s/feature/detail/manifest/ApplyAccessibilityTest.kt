@@ -55,7 +55,8 @@ class ApplyAccessibilityTest {
             }
         }
         val spoken = descriptions(onAllNodesWithTag(APPLY_OBJECT_TAG).fetchSemanticsNodes())
-        val words = listOf("problems (2)", "not previewed", "new", "changes (3)", "no change", "applied", "conflict", "failed", "unknown, check it")
+        val words =
+            listOf("problems (2)", "not previewed", "new", "changes (3)", "no change", "applied", "conflict", "failed", "unknown, check it")
         assertEquals(words.size, spoken.size)
         // Each row's description ends with its status in words; "unknown, check it" holds a comma itself.
         spoken.zip(words).forEach { (description, word) -> assertTrue(description.endsWith(", $word"), description) }

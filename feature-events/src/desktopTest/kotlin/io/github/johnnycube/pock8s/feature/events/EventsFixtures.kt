@@ -40,11 +40,13 @@ object EventsFixtures {
     fun ready(events: List<KubeEvent> = EventsHarness.stream, warningsOnly: Boolean = false, grouped: Boolean = true): EventsScreenState =
         state(EventsState.Ready(events), warningsOnly, grouped)
 
-    fun unreachable(): EventsScreenState = state(EventsState.Unreachable(
-        EventsHarness.stream,
-        Fixtures.Now,
-        KubeFailure.Unreachable("no route to host"),
-    ))
+    fun unreachable(): EventsScreenState = state(
+        EventsState.Unreachable(
+            EventsHarness.stream,
+            Fixtures.Now,
+            KubeFailure.Unreachable("no route to host"),
+        ),
+    )
         .let { it.copy(now = Fixtures.Now + kotlin.time.Duration.parse("4m")) }
 
     fun forbidden(subject: AccessSubject? = Fixtures.ada): EventsScreenState =

@@ -79,7 +79,9 @@ class LicencesNavigationTest {
     }
 
     private fun lastWords(file: String): String =
-        LicenceFiles.files.first { it.name == file }.readLines().last { it.isNotBlank() }.trim().split(Regex("\\s+")).takeLast(4).joinToString(" ")
+        LicenceFiles.files.first {
+            it.name == file
+        }.readLines().last { it.isNotBlank() }.trim().split(Regex("\\s+")).takeLast(4).joinToString(" ")
 
     /** Every entry, on a phone and on a tablet: its row opens its texts, each under its file name, to the last words. */
     @Test
@@ -93,8 +95,12 @@ class LicencesNavigationTest {
                     waitForIdle()
                     assertEquals(Route.LicenceText(entry.id), navigator.stack.value.top)
                     for (file in entry.texts) {
-                        onNode(hasText(file) and isHeading and hasAnyAncestor(hasTestTag(LicencesTags.TEXT))).performScrollTo().assertIsDisplayed()
-                        onAllNodes(hasText(lastWords(file), substring = true) and hasAnyAncestor(hasTestTag(LicencesTags.TEXT)))[0].performScrollTo().assertIsDisplayed()
+                        onNode(
+                            hasText(file) and isHeading and hasAnyAncestor(hasTestTag(LicencesTags.TEXT)),
+                        ).performScrollTo().assertIsDisplayed()
+                        onAllNodes(
+                            hasText(lastWords(file), substring = true) and hasAnyAncestor(hasTestTag(LicencesTags.TEXT)),
+                        )[0].performScrollTo().assertIsDisplayed()
                     }
                     if (variant == phone) {
                         navigator.back()
@@ -139,7 +145,9 @@ class LicencesNavigationTest {
             waitForIdle()
             // The new text starts at the top: its first file name is on screen without scrolling.
             onNode(hasText(last.texts.first()) and isHeading).assertIsDisplayed()
-            onAllNodes(hasText(lastWords(last.texts.last()), substring = true) and hasAnyAncestor(hasTestTag(LicencesTags.TEXT)))[0].performScrollTo()
+            onAllNodes(
+                hasText(lastWords(last.texts.last()), substring = true) and hasAnyAncestor(hasTestTag(LicencesTags.TEXT)),
+            )[0].performScrollTo()
             navigator.back()
             waitForIdle()
             onNodeWithTag(LicencesTags.item(last.id)).assertIsDisplayed()

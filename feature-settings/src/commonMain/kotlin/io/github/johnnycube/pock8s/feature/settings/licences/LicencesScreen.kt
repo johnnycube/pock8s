@@ -21,12 +21,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.github.johnnycube.pock8s.feature.settings.generated.Res
@@ -78,8 +78,15 @@ fun LicencesScreen(state: LicencesState, onIntent: (LicencesIntent) -> Unit, mod
                 modifier = Modifier.semantics { heading() },
             )
         }
-        Box(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).testTag(LicencesTags.LIST), contentAlignment = Alignment.TopCenter) {
-            Column(Modifier.widthIn(max = Dimensions.ProseMaxWidth).fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 32.dp)) {
+        Box(
+            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).testTag(LicencesTags.LIST),
+            contentAlignment = Alignment.TopCenter,
+        ) {
+            Column(
+                Modifier.widthIn(
+                    max = Dimensions.ProseMaxWidth,
+                ).fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 32.dp),
+            ) {
                 Text(
                     stringResource(Res.string.licences_intro),
                     style = MaterialTheme.typography.bodyMedium,
@@ -132,7 +139,12 @@ private fun EntryRow(entry: LicenceEntry, isSelected: Boolean, onIntent: (Licenc
             if (entry.note.isNotBlank()) Text(entry.note, style = MaterialTheme.typography.bodyMedium, color = colors.textMuted)
             Text(entry.licence, style = MaterialTheme.typography.bodyMedium)
         }
-        Icon(Pock8sIcons.ChevronRight, contentDescription = null, tint = colors.textMuted, modifier = Modifier.padding(start = 8.dp).size(20.dp))
+        Icon(
+            Pock8sIcons.ChevronRight,
+            contentDescription = null,
+            tint = colors.textMuted,
+            modifier = Modifier.padding(start = 8.dp).size(20.dp),
+        )
     }
 }
 

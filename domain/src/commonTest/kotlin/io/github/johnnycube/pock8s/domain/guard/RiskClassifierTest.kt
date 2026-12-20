@@ -154,12 +154,21 @@ class RiskClassifierTest {
     @Test
     fun onlyAPodOfAReplicaSetStatefulSetOrDaemonSetIsASmallDelete() {
         for (controller in listOf(GroupKind.REPLICA_SET, GroupKind.STATEFUL_SET, GroupKind.DAEMON_SET)) {
-            assertEquals(RiskTier.T2_DESTRUCTIVE_SMALL, tier(readDelete(GroupKind.POD, "shop", "p", controller = controller)), "$controller")
+            assertEquals(
+                RiskTier.T2_DESTRUCTIVE_SMALL,
+                tier(readDelete(GroupKind.POD, "shop", "p", controller = controller)),
+                "$controller",
+            )
         }
         val others = listOf(
-            GroupKind("kubevirt.io", "VirtualMachineInstance"), GroupKind.JOB, GroupKind.NODE, GroupKind("argoproj.io", "Workflow"),
-            GroupKind("tekton.dev", "TaskRun"), GroupKind("sparkoperator.k8s.io", "SparkApplication"),
-            GroupKind("postgresql.cnpg.io", "Cluster"), GroupKind("", "ReplicationController"),
+            GroupKind("kubevirt.io", "VirtualMachineInstance"),
+            GroupKind.JOB,
+            GroupKind.NODE,
+            GroupKind("argoproj.io", "Workflow"),
+            GroupKind("tekton.dev", "TaskRun"),
+            GroupKind("sparkoperator.k8s.io", "SparkApplication"),
+            GroupKind("postgresql.cnpg.io", "Cluster"),
+            GroupKind("", "ReplicationController"),
         )
         for (controller in others) {
             assertEquals(RiskTier.T3_DESTRUCTIVE_WIDE, tier(readDelete(GroupKind.POD, "vms", "p", controller = controller)), "$controller")
@@ -240,7 +249,11 @@ class RiskClassifierTest {
             RiskClassifier.privilegeKinds,
         )
         for (kind in RiskClassifier.privilegeKinds) {
-            assertEquals(RiskTier.T3_DESTRUCTIVE_WIDE, RiskClassifier.editKindTier(kind, known = setOf(kind, GroupKind.CONFIG_MAP)), "$kind")
+            assertEquals(
+                RiskTier.T3_DESTRUCTIVE_WIDE,
+                RiskClassifier.editKindTier(kind, known = setOf(kind, GroupKind.CONFIG_MAP)),
+                "$kind",
+            )
         }
         assertEquals(RiskTier.T2_DESTRUCTIVE_SMALL, RiskClassifier.editKindTier(GroupKind.CONFIG_MAP, known = setOf(GroupKind.CONFIG_MAP)))
         assertEquals(RiskTier.T3_DESTRUCTIVE_WIDE, RiskClassifier.editKindTier(GroupKind.CONFIG_MAP, known = emptySet()))

@@ -60,7 +60,9 @@ internal suspend fun <T> WriteConnection.outcomeOf(subject: RequestSubject?, blo
  * What the user sees when kube-kmp's run-time fence refused to send a write (`KubeFenceRefusedException`): a fault of
  * the library, nothing went out, never tried again.
  */
-internal val LIBRARY_REFUSED: KubeFailure = KubeFailure.Unexpected("kube-kmp refused to send the request, a fault of the library; nothing was sent")
+internal val LIBRARY_REFUSED: KubeFailure = KubeFailure.Unexpected(
+    "kube-kmp refused to send the request, a fault of the library; nothing was sent",
+)
 
 /** The action log's word for [LIBRARY_REFUSED]. */
 internal const val LIBRARY_REFUSED_DETAIL = "LIBRARY_REFUSED"

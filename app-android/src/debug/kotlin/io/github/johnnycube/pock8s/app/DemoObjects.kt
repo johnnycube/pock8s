@@ -349,7 +349,8 @@ internal class DemoNamespace(private val namespace: String, private val now: Ins
         |status:
         |  replicas: ${replicas(app)}
         |  readyReplicas: ${if (app == "api") 1 else 0}
-        |""".trimMargin()
+        |
+        """.trimMargin()
     }
 
     private fun event(

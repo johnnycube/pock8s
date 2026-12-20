@@ -90,7 +90,9 @@ class ReadEditConflict private constructor(private val sessions: ClusterSessions
         val byThem = ObjectDiff.changes(base.content, theirs.content, keys, noise)
             .map { ConflictChange(it.path, it.before, it.after, theirs.ownership.ownersOf(it.path)) }
         val byMe = ObjectDiff.changes(base.content, mine.content, keys, noise)
-            .map { change -> ConflictChange(change.path, change.before, change.after, clean = overlaps.none { it.path.overlaps(change.path) }) }
+            .map { change ->
+                ConflictChange(change.path, change.before, change.after, clean = overlaps.none { it.path.overlaps(change.path) })
+            }
         return Outcome.Success(EditConflict.of(mine, theirs, byThem, byMe, overlaps, keys))
     }
 

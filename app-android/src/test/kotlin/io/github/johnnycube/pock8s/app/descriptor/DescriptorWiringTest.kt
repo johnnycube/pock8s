@@ -39,7 +39,10 @@ class DescriptorWiringTest {
         val broken = graph.descriptorRuntime.catalog.value.broken.single()
         // Rendered by ui-kit as "line 12: spec.columns[1].as: is unknown. Use text, status, flag, age, number"
         // (`DescriptorProblemTextTest` pins those words for this very problem).
-        assertEquals(DescriptorProblem(DescriptorProblem.Code.UNKNOWN_VALUE, "spec.columns[1].as", 12, listOf("text, status, flag, age, number")), broken.problem)
+        assertEquals(
+            DescriptorProblem(DescriptorProblem.Code.UNKNOWN_VALUE, "spec.columns[1].as", 12, listOf("text, status, flag, age, number")),
+            broken.problem,
+        )
         assertEquals("widget.yaml", broken.source)
         assertEquals("widget", broken.name)
     }
@@ -58,12 +61,20 @@ class DescriptorWiringTest {
             val yaml = "apiVersion: ${entry.kind.group}/v1\nkind: ${entry.kind.kind}\nmetadata:\n  name: a\n  namespace: flux\n"
             val content = assertIs<DescriptorTextReading.Read>(texts().read(yaml)).trees.single().content
             for (action in entry.actions) {
-                val planned = assertIs<DescriptorPlan.Planned>(graph.descriptorRuntime.plan(entry.kind, "v1", action.id, content, NOW), "${entry.name}/${action.id}")
+                val planned =
+                    assertIs<DescriptorPlan.Planned>(
+                        graph.descriptorRuntime.plan(entry.kind, "v1", action.id, content, NOW),
+                        "${entry.name}/${action.id}",
+                    )
                 assertEquals(ActionVerb.PATCH, planned.request.verb)
                 assertEquals(entry.kind, planned.request.target)
                 assertEquals(null, planned.preview.subresource)
                 // Flux kinds are custom kinds: their patches are wide until the pack's actions get a reviewed tier.
-                assertEquals(RiskTier.T3_DESTRUCTIVE_WIDE, RiskClassifier.classify(planned.request, production = true), "${entry.name}/${action.id}")
+                assertEquals(
+                    RiskTier.T3_DESTRUCTIVE_WIDE,
+                    RiskClassifier.classify(planned.request, production = true),
+                    "${entry.name}/${action.id}",
+                )
             }
         }
     }

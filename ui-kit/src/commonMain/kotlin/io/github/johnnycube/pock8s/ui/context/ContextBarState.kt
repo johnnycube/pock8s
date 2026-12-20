@@ -6,6 +6,7 @@ import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.Environment
 import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
+import io.github.johnnycube.pock8s.ui.environment.environmentName
 import io.github.johnnycube.pock8s.ui.resources.Res
 import io.github.johnnycube.pock8s.ui.resources.context_cluster_description
 import io.github.johnnycube.pock8s.ui.resources.context_cluster_insecure
@@ -16,7 +17,6 @@ import io.github.johnnycube.pock8s.ui.resources.context_namespace_all
 import io.github.johnnycube.pock8s.ui.resources.context_namespace_all_description
 import io.github.johnnycube.pock8s.ui.resources.context_namespace_cluster_scoped
 import io.github.johnnycube.pock8s.ui.resources.context_namespace_description
-import io.github.johnnycube.pock8s.ui.environment.environmentName
 import org.jetbrains.compose.resources.stringResource
 import kotlin.time.Duration
 
@@ -109,8 +109,11 @@ internal fun clusterDescription(cluster: ClusterBadge): String {
     val parts = buildList {
         add(environmentName(cluster.environment))
         val window = cluster.writeWindowLeft
-        if (window != null) add(stringResource(Res.string.context_cluster_write_window, countdown(window)))
-        else if (cluster.readOnly) add(stringResource(Res.string.context_cluster_read_only))
+        if (window != null) {
+            add(stringResource(Res.string.context_cluster_write_window, countdown(window)))
+        } else if (cluster.readOnly) {
+            add(stringResource(Res.string.context_cluster_read_only))
+        }
         if (cluster.insecure) add(stringResource(Res.string.context_cluster_insecure))
     }
     return stringResource(Res.string.context_cluster_description, "${cluster.code} ${cluster.name}", parts.joinToString(", "))

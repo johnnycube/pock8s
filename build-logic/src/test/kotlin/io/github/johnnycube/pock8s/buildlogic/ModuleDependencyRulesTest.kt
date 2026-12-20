@@ -126,13 +126,18 @@ class ModuleDependencyRulesTest {
         assertEquals(emptyList(), ModuleDependencyRules.violations(":terminal-core", emptyList()))
         assertEquals(
             emptyList(),
-            ModuleDependencyRules.violations(":terminal-core", listOf(external("commonTestImplementation", "org.jetbrains.kotlin:kotlin-test"))),
+            ModuleDependencyRules.violations(
+                ":terminal-core",
+                listOf(external("commonTestImplementation", "org.jetbrains.kotlin:kotlin-test")),
+            ),
         )
         assertEquals(1, ModuleDependencyRules.violations(":terminal-core", listOf(project("commonMainImplementation", ":domain"))).size)
         val coroutines = external("commonMainImplementation", "org.jetbrains.kotlinx:kotlinx-coroutines-core")
         assertEquals(1, ModuleDependencyRules.violations(":terminal-core", listOf(coroutines)).size)
         val users = listOf(":ui-kit", ":feature-terminal", ":app-android")
-        users.forEach { assertEquals(emptyList(), ModuleDependencyRules.violations(it, listOf(project("commonMainApi", ":terminal-core")))) }
+        users.forEach {
+            assertEquals(emptyList(), ModuleDependencyRules.violations(it, listOf(project("commonMainApi", ":terminal-core"))))
+        }
         listOf(":domain", ":data-kube", ":navigation").forEach {
             assertEquals(1, ModuleDependencyRules.violations(it, listOf(project("commonMainApi", ":terminal-core"))).size, it)
         }
@@ -163,8 +168,14 @@ class ModuleDependencyRulesTest {
 
     @Test
     fun `the write channel depends on the domain alone among the app's modules`() {
-        assertEquals(emptyList(), ModuleDependencyRules.violations(":data-kube-writes", listOf(project("commonMainImplementation", ":domain"))))
-        assertEquals(emptyList(), ModuleDependencyRules.violations(":data-kube-writes", listOf(project("jvmTestImplementation", ":domain-testing"))))
+        assertEquals(
+            emptyList(),
+            ModuleDependencyRules.violations(":data-kube-writes", listOf(project("commonMainImplementation", ":domain"))),
+        )
+        assertEquals(
+            emptyList(),
+            ModuleDependencyRules.violations(":data-kube-writes", listOf(project("jvmTestImplementation", ":domain-testing"))),
+        )
         listOf(":data-kube", ":data-db", ":ui-kit", ":navigation", ":feature-detail").forEach {
             assertEquals(1, ModuleDependencyRules.violations(":data-kube-writes", listOf(project("commonMainImplementation", it))).size, it)
         }
@@ -174,8 +185,19 @@ class ModuleDependencyRulesTest {
     fun `only the write channel declares the writes artifact, in no configuration of any other module`() {
         val writes = external("commonMainImplementation", "io.github.johnnycube:kube-kmp-writes")
         assertEquals(emptyList(), ModuleDependencyRules.violations(":data-kube-writes", listOf(writes)))
-        assertEquals(emptyList(), ModuleDependencyRules.violations(":data-kube-writes", listOf(external("jvmMainImplementation", "io.github.johnnycube:kube-kmp-client"))))
-        listOf("commonMainImplementation", "jvmTestImplementation", "commonTestImplementation", "jvmMainCompileOnly").forEach { configuration ->
+        assertEquals(
+            emptyList(),
+            ModuleDependencyRules.violations(
+                ":data-kube-writes",
+                listOf(external("jvmMainImplementation", "io.github.johnnycube:kube-kmp-client")),
+            ),
+        )
+        listOf(
+            "commonMainImplementation",
+            "jvmTestImplementation",
+            "commonTestImplementation",
+            "jvmMainCompileOnly",
+        ).forEach { configuration ->
             val violations = ModuleDependencyRules.violations(":data-kube", listOf(writes.copy(configuration = configuration)))
             assertEquals(1, violations.size, configuration)
             assertTrue("Only data-kube-writes may use kube-kmp's writes" in violations.single(), violations.single())

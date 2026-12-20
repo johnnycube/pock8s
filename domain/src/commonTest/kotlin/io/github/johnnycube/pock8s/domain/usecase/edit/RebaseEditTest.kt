@@ -38,7 +38,10 @@ class RebaseEditTest {
     private val base = base()
     private val theirs = base(deployment(replicas = 5, resourceVersion = "101"), resourceVersion = "101")
     private val image = containers.item("name" to text("web")).key("image")
-    private val mine = h.prepared(base, deployment(replicas = 3, containers = listOf(container("web", "nginx:1.27"), container("log", "fluent:2"))))
+    private val mine = h.prepared(
+        base,
+        deployment(replicas = 3, containers = listOf(container("web", "nginx:1.27"), container("log", "fluent:2"))),
+    )
 
     private suspend fun conflict(): EditConflict {
         h.edits().objects[WEB] = theirs
@@ -110,7 +113,10 @@ class RebaseEditTest {
             h.authority.editFloors.raise(other, RiskTier.T0_READ)
         }
         assertEquals("EditFloors(1)", h.authority.editFloors.toString())
-        assertEquals(RiskTier.T3_DESTRUCTIVE_WIDE, h.authority.editFloors.of(base(deployment(resourceVersion = "101"), resourceVersion = "101")))
+        assertEquals(
+            RiskTier.T3_DESTRUCTIVE_WIDE,
+            h.authority.editFloors.of(base(deployment(resourceVersion = "101"), resourceVersion = "101")),
+        )
         // Rebases on their side through the use case take no room either.
         repeat(3) { assertIs<RebaseOutcome.Rebased>(h.rebase(h.lab.id, conflict)) }
         assertEquals("EditFloors(1)", h.authority.editFloors.toString())
@@ -141,7 +147,8 @@ class RebaseEditTest {
     fun aMaskedValueOnlyAnOlderVersionHeldIsNeverKept() = runTest {
         val secret = ObjectRef(GroupKind.SECRET, "shop", "db")
         fun content(data: FieldNode.Fields?, version: String) = obj(
-            "apiVersion" to text("v1"), "kind" to text("Secret"),
+            "apiVersion" to text("v1"),
+            "kind" to text("Secret"),
             "metadata" to obj("name" to text("db"), "namespace" to text("shop"), "resourceVersion" to text(version)),
             *listOfNotNull(data?.let { "data" to it }).toTypedArray(),
         )

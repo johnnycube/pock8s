@@ -184,7 +184,9 @@ internal class ExpectedWrite(
             write.query.sortedBy { it.first } == query &&
             body.matches(write.contentType, write.body())
 
-    override fun toString(): String = "ExpectedWrite($kind ${group.ifEmpty { "core" }}/$version $resource ${namespace ?: "-"}/${name ?: "-"})"
+    override fun toString(): String = "ExpectedWrite($kind ${group.ifEmpty {
+        "core"
+    }}/$version $resource ${namespace ?: "-"}/${name ?: "-"})"
 
     private companion object {
         fun methodOf(kind: WriteKind): String = when (kind) {

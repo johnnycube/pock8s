@@ -179,9 +179,10 @@ class ResolvePaletteCommand(private val guard: ActionGuard) {
         if (command.all) return PaletteResolution.ChangeContext(ContextChange(namespace = NamespaceScope.All))
         return when (val target = command.target) {
             null, SwitchTarget.Pick -> PaletteResolution.OpenPicker(Picker.NAMESPACE)
-            SwitchTarget.Previous -> context.browse?.previousNamespace
-                ?.let { PaletteResolution.ChangeContext(ContextChange(namespace = it)) }
-                ?: PaletteResolution.Invalid(input, "No previous namespace")
+            SwitchTarget.Previous ->
+                context.browse?.previousNamespace
+                    ?.let { PaletteResolution.ChangeContext(ContextChange(namespace = it)) }
+                    ?: PaletteResolution.Invalid(input, "No previous namespace")
             is SwitchTarget.Named -> NamespaceScope.named(target.name)
                 ?.let { PaletteResolution.ChangeContext(ContextChange(namespace = it)) }
                 ?: PaletteResolution.Invalid(input, "Invalid namespace ${target.name}")

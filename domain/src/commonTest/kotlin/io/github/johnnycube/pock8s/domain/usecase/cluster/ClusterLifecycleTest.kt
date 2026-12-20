@@ -34,12 +34,12 @@ import io.github.johnnycube.pock8s.domain.testing.FakeSecurityLog
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.TestTime
 import io.github.johnnycube.pock8s.domain.testing.idlePortForwards
+import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
-import kotlinx.coroutines.test.runTest
 
 private val login = OidcIdentity(IdentityId("i1"), "https://login.example.com", "kubernetes", listOf("openid"))
 
@@ -147,7 +147,9 @@ class GrantServerConsentTest {
         clusters.save(cluster)
         val sibling = Fixtures.cluster(id = "b", name = "b", auth = AuthRef.Oidc(login.id), endpoint = pinned)
         clusters.save(sibling)
-        clusters.save(Fixtures.cluster(id = "c", name = "c", auth = AuthRef.Oidc(login.id), endpoint = Fixtures.endpoint("https://c.example")))
+        clusters.save(
+            Fixtures.cluster(id = "c", name = "c", auth = AuthRef.Oidc(login.id), endpoint = Fixtures.endpoint("https://c.example")),
+        )
         val sessions = FakeClusterSessions()
         val grant = GrantServerConsent(clusters, consent, TestTime(), log, sessions)
 
@@ -162,7 +164,8 @@ class GrantServerConsentTest {
     fun onlyOidcClustersHaveConsent() = runTest {
         val clusters = FakeClusterRepository(listOf(Fixtures.cluster()))
         val sessions = FakeClusterSessions()
-        val result = GrantServerConsent(clusters, FakeIdentityConsentStore(), TestTime(), FakeSecurityLog(), sessions)(Fixtures.cluster().id)
+        val result =
+            GrantServerConsent(clusters, FakeIdentityConsentStore(), TestTime(), FakeSecurityLog(), sessions)(Fixtures.cluster().id)
         assertTrue(result is Outcome.Failure)
         assertTrue(sessions.renewed.isEmpty())
     }

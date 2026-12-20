@@ -12,8 +12,8 @@ import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
-import kotlinx.serialization.SerializationException
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.descriptors.PrimitiveKind
 import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
 import kotlinx.serialization.descriptors.SerialDescriptor
@@ -169,7 +169,10 @@ private sealed interface LogTargetSurrogate {
 
     @Serializable
     @SerialName("pod")
-    data class Pod(@Serializable(with = ObjectRefSerializer::class) val pod: ObjectRef, val includeInit: Boolean = false) : LogTargetSurrogate
+    data class Pod(
+        @Serializable(with = ObjectRefSerializer::class) val pod: ObjectRef,
+        val includeInit: Boolean = false,
+    ) : LogTargetSurrogate
 
     @Serializable
     @SerialName("workload")

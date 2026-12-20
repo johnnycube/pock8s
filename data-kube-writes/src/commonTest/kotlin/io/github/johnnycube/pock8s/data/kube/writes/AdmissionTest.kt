@@ -45,7 +45,9 @@ class AdmissionTest {
 
     @Test
     fun onlyTheLeadingWordsMakeARefusalAdmissions() {
-        assertNull(Admission.denial(api(409, "Operation cannot be fulfilled on configmaps \"admission webhook\": the object has been modified")))
+        assertNull(
+            Admission.denial(api(409, "Operation cannot be fulfilled on configmaps \"admission webhook\": the object has been modified")),
+        )
         assertNull(Admission.denial(api(403, "configmaps \"s\" is forbidden: User \"admission webhook\" cannot patch resource")))
         assertNull(Admission.denial(api(409, " admission webhook \"w\" denied the request: x")))
     }
@@ -93,7 +95,10 @@ class AdmissionTest {
             assertNotNull(shown(bound)).message,
         )
         val unbound = "secrets \"db\" is forbidden: ValidatingAdmissionPolicy 'pw.example.com' denied request: old was x"
-        assertEquals("ValidatingAdmissionPolicy 'pw.example.com' denied request: ${SecretValues.HIDDEN_MESSAGE}", assertNotNull(shown(unbound)).message)
+        assertEquals(
+            "ValidatingAdmissionPolicy 'pw.example.com' denied request: ${SecretValues.HIDDEN_MESSAGE}",
+            assertNotNull(shown(unbound)).message,
+        )
         val podSecurity = "secrets \"db\" is forbidden: exceeded quota: secrets, requested: count/secrets=1, old value x"
         val quota = assertNotNull(shown(podSecurity))
         assertEquals(SecretValues.HIDDEN_MESSAGE, quota.message)

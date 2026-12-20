@@ -58,7 +58,10 @@ class EventsScreenshotTest {
     }
 
     @Test
-    fun loginRequired() = ScreenshotMatrix.capture("events-login-required", sizes = listOf(ScreenshotSize.COMPACT, ScreenshotSize.EXPANDED)) {
+    fun loginRequired() = ScreenshotMatrix.capture(
+        "events-login-required",
+        sizes = listOf(ScreenshotSize.COMPACT, ScreenshotSize.EXPANDED),
+    ) {
         EventsScreen(EventsFixtures.loginRequired(), onIntent = {})
     }
 }

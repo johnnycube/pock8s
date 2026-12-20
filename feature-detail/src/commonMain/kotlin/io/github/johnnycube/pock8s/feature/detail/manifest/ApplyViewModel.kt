@@ -68,8 +68,6 @@ import io.github.johnnycube.pock8s.ui.input.IntakeText
 import io.github.johnnycube.pock8s.ui.input.TextCheck
 import io.github.johnnycube.pock8s.ui.input.TextFilePicker
 import io.github.johnnycube.pock8s.ui.input.TextIntake
-import kotlin.time.Duration
-import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -85,6 +83,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * The use cases of the apply screen, provided by the app graph like the edit screen's. Every write goes through
@@ -251,7 +251,9 @@ class ApplyViewModel(
         ApplyState(
             defaultNamespace = if (savedState.contains(NAMESPACE_KEY)) savedState.get<String>(NAMESPACE_KEY) else args.namespace,
             listOpen = savedState.get<Boolean>(LIST_KEY) == true,
-            diffView = savedState.get<String>(VIEW_KEY)?.let { saved -> DiffView.entries.firstOrNull { it.name == saved } } ?: DiffView.LIST,
+            diffView = savedState.get<String>(VIEW_KEY)?.let { saved ->
+                DiffView.entries.firstOrNull { it.name == saved }
+            } ?: DiffView.LIST,
             step = if (savedState.get<Boolean>(OPEN_KEY) == true) ApplyStep.NotStored else ApplyStep.Start,
         ),
     )
@@ -945,7 +947,13 @@ class ApplyViewModel(
         mutable.update { state ->
             state.copy(
                 objects = state.objects.map { item ->
-                    if (item.index != index || item.status is ObjectStatus.Problems) item else item.copy(status = status ?: ObjectStatus.NotPreviewed)
+                    if (item.index != index ||
+                        item.status is ObjectStatus.Problems
+                    ) {
+                        item
+                    } else {
+                        item.copy(status = status ?: ObjectStatus.NotPreviewed)
+                    }
                 },
             )
         }
@@ -1013,7 +1021,9 @@ class ApplyViewModel(
                 status(index, if (preview.manifest.isNew) ObjectStatus.New else ObjectStatus.Changes(preview.diff.entries.size), document)
                 // A sealed value that also stands in clear outside its Secret is said at the review too (A6 review, item 3).
                 val repeats = document.problems.filter { it.kind == ManifestProblem.Kind.SEALED_VALUE_REPEATED }
-                mutable.update { it.copy(step = ApplyStep.Review(index, preview, diff, manifest.hints + repeats), outcome = null, message = null) }
+                mutable.update {
+                    it.copy(step = ApplyStep.Review(index, preview, diff, manifest.hints + repeats), outcome = null, message = null)
+                }
             }
             ManifestPreview.NoChange -> {
                 status(index, ObjectStatus.NoChange, document)
@@ -1072,7 +1082,16 @@ class ApplyViewModel(
             is KubeFailure.AdmissionDenied -> located(failure.causes, document)
             else -> emptyList()
         }
-        outcome(ObjectOutcome(index, kind, failure = failure, causes = causes, atApply = atApply, namespaceDocument = document.namespaceDocument))
+        outcome(
+            ObjectOutcome(
+                index,
+                kind,
+                failure = failure,
+                causes = causes,
+                atApply = atApply,
+                namespaceDocument = document.namespaceDocument,
+            ),
+        )
     }
 
     /** Each cause at its line of the whole text; a walk of the document, so off the main thread. */
@@ -1216,7 +1235,10 @@ class ApplyViewModel(
                     }
                 }
                 is Outcome.Failure -> mutable.update {
-                    it.copy(step = ApplyStep.Objects, outcome = ObjectOutcome(step.index, ObjectOutcome.Kind.LEAVE_FAILED, failure = left.failure))
+                    it.copy(
+                        step = ApplyStep.Objects,
+                        outcome = ObjectOutcome(step.index, ObjectOutcome.Kind.LEAVE_FAILED, failure = left.failure),
+                    )
                 }
             }
         }

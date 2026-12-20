@@ -443,17 +443,19 @@ class EditPortTest {
     @Test
     fun theSchemasAdviceIsPlacedOnTheTextAndNeverBlocks() = runTest {
         val unknown = ObjectPath.of("spec", "replicass")
-        val rig = Rig(schema = SchemaReader { _, obj ->
-            SchemaReading(
-                if ((obj["spec"] as JsonObject).containsKey("replicass")) {
-                    listOf(SchemaHint(unknown, SchemaHint.Kind.UNKNOWN_FIELD))
-                } else {
-                    emptyList()
-                },
-                emptyMap(),
-                truncated = false,
-            )
-        })
+        val rig = Rig(
+            schema = SchemaReader { _, obj ->
+                SchemaReading(
+                    if ((obj["spec"] as JsonObject).containsKey("replicass")) {
+                        listOf(SchemaHint(unknown, SchemaHint.Kind.UNKNOWN_FIELD))
+                    } else {
+                        emptyList()
+                    },
+                    emptyMap(),
+                    truncated = false,
+                )
+            },
+        )
         rig.client.put(DEPLOYMENTS_RESOURCE, EditFixtures.deployment())
         val base = rig.open(DEPLOYMENT_REF)
         val text = base.text.replace("replicas: 2\n  selector", "replicass: 2\n  selector")

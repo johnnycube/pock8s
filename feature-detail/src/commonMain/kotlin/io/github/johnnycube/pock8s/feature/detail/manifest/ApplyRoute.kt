@@ -17,6 +17,7 @@ import io.github.johnnycube.pock8s.ui.input.LocalTextFilePicker
 @Composable
 fun ApplyRoute(viewModel: ApplyViewModel, modifier: Modifier = Modifier) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+
     // The suspend Clipboard API has no common way to read text yet; the older manager reads it on every target.
     @Suppress("DEPRECATION")
     val clipboard = LocalClipboardManager.current

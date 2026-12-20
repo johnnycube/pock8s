@@ -1,6 +1,5 @@
 package io.github.johnnycube.pock8s.data.kube
 
-import io.github.johnnycube.pock8s.data.kube.writes.KubeWriteChannels
 import io.github.johnnycube.kubekmp.client.KubeClient
 import io.github.johnnycube.kubekmp.client.KubeEngines
 import io.github.johnnycube.kubekmp.client.ListOptions
@@ -13,6 +12,7 @@ import io.github.johnnycube.kubekmp.core.KubeObject
 import io.github.johnnycube.kubekmp.core.ResourceRef
 import io.github.johnnycube.kubekmp.transport.JvmClientIdentity
 import io.github.johnnycube.kubekmp.transport.NoCredentialSource
+import io.github.johnnycube.pock8s.data.kube.writes.KubeWriteChannels
 import io.github.johnnycube.pock8s.domain.action.ActionInput
 import io.github.johnnycube.pock8s.domain.action.StandardAction
 import io.github.johnnycube.pock8s.domain.guard.ActionRequest
@@ -53,11 +53,22 @@ import io.github.johnnycube.pock8s.domain.testing.FakeIdentityRepository
 import io.github.johnnycube.pock8s.domain.testing.FakeLoginBrowser
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.SequentialIds
+import io.github.johnnycube.pock8s.domain.testing.StandardFixtures
 import io.github.johnnycube.pock8s.domain.testing.TestWriteAuthority
 import io.github.johnnycube.pock8s.domain.usecase.write.ActionPreparation
 import io.github.johnnycube.pock8s.domain.usecase.write.PrepareAction
 import io.github.johnnycube.pock8s.domain.usecase.write.WriteGate
 import io.github.johnnycube.pock8s.domain.usecase.write.WriteProgress
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.last
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
+import org.junit.Assume.assumeTrue
 import java.io.File
 import java.security.KeyStore
 import java.security.MessageDigest
@@ -73,17 +84,6 @@ import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.minutes
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.last
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
-import kotlinx.coroutines.withTimeoutOrNull
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.jsonObject
-import org.junit.Assume.assumeTrue
-import io.github.johnnycube.pock8s.domain.testing.StandardFixtures
 
 /**
  * Each standard action (spec, "The standard actions") through the gate and the gateway against the throwaway k3d
@@ -103,7 +103,11 @@ class LiveStandardActionsTest {
     private val authority = TestWriteAuthority(sha256 = { MessageDigest.getInstance("SHA-256").digest(it) })
     private val gateway = KubeGateway.create(
         GatewayPorts(
-            FakeCredentialVault(), FakeIdentityRepository(), FakeIdentityConsentStore(), FakeClusterRepository(), FakeLoginBrowser(),
+            FakeCredentialVault(),
+            FakeIdentityRepository(),
+            FakeIdentityConsentStore(),
+            FakeClusterRepository(),
+            FakeLoginBrowser(),
         ),
         clientKeys = { _ -> keyManager?.let { Outcome.Success(ClientKeyManager("pock8s-it", it)) } ?: Outcome.Failure(MISSING) },
         channels = KubeWriteChannels.forTests(authority.guard),
@@ -166,8 +170,13 @@ class LiveStandardActionsTest {
             )
             val ref = VaultRef.forCluster(ClusterId("it"), VaultRef.Purpose.CLIENT_CERTIFICATE)
             val cluster = Fixtures.cluster(
-                id = "it", name = "lab-it", code = "LAB", environment = Environment.LAB, writePolicy = WritePolicy.OPEN,
-                endpoint = endpoint, auth = AuthRef.ClientCertificate(ref),
+                id = "it",
+                name = "lab-it",
+                code = "LAB",
+                environment = Environment.LAB,
+                writePolicy = WritePolicy.OPEN,
+                endpoint = endpoint,
+                auth = AuthRef.ClientCertificate(ref),
             )
             try {
                 val space = parse("""{"apiVersion":"v1","kind":"Namespace","metadata":{"name":"$namespace"}}""")
@@ -216,8 +225,14 @@ class LiveStandardActionsTest {
         val uid = requireNotNull(admin.get(DEPLOYMENTS.obj("web", namespace)).uid)
 
         val scale = ActionRequest(
-            ActionVerb.SCALE, GroupKind.DEPLOYMENT, namespace, listOf("web"), subresource = "scale", patchType = PatchType.MERGE,
-            body = """{"spec":{"replicas":0}}""", replicas = 0,
+            ActionVerb.SCALE,
+            GroupKind.DEPLOYMENT,
+            namespace,
+            listOf("web"),
+            subresource = "scale",
+            patchType = PatchType.MERGE,
+            body = """{"spec":{"replicas":0}}""",
+            replicas = 0,
         )
         assertEquals(WriteResult.Accepted(), send(scale, Confirmation.Implicit()))
         assertEquals(0L, admin.get(DEPLOYMENTS.obj("web", namespace)).long("spec", "replicas"))
@@ -282,13 +297,25 @@ class LiveStandardActionsTest {
         val uid = requireNotNull(admin.get(CRON_JOBS.obj("nightly", namespace)).uid)
         val resume =
             StandardFixtures.request(ActionVerb.RESUME, GroupKind.CRON_JOB, namespace, "nightly", StandardChange.Suspended(false))
-        val suspended = StandardFixtures.request(ActionVerb.SUSPEND, GroupKind.CRON_JOB, namespace, "nightly", StandardChange.Suspended(true))
+        val suspended = StandardFixtures.request(
+            ActionVerb.SUSPEND,
+            GroupKind.CRON_JOB,
+            namespace,
+            "nightly",
+            StandardChange.Suspended(true),
+        )
         assertEquals(WriteResult.Accepted(), send(resume, Confirmation.Implicit()))
         assertEquals(false, admin.get(CRON_JOBS.obj("nightly", namespace)).boolean("spec", "suspend"))
         assertEquals(WriteResult.Accepted(), send(suspended, Confirmation.Implicit()))
         assertEquals(true, admin.get(CRON_JOBS.obj("nightly", namespace)).boolean("spec", "suspend"))
 
-        val run = StandardFixtures.request(ActionVerb.RUN_NOW, GroupKind.CRON_JOB, namespace, "nightly", StandardChange.RunJob("nightly-manual-it001", uid))
+        val run = StandardFixtures.request(
+            ActionVerb.RUN_NOW,
+            GroupKind.CRON_JOB,
+            namespace,
+            "nightly",
+            StandardChange.RunJob("nightly-manual-it001", uid),
+        )
         assertEquals(WriteResult.Accepted(), dryRun(run))
         assertTrue(runCatching { admin.get(JOBS.obj("nightly-manual-it001", namespace)) }.isFailure, "a dry run creates nothing")
         assertEquals(WriteResult.Accepted(), send(run, Confirmation.Sheet(held = false)))

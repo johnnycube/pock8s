@@ -1,6 +1,5 @@
 package io.github.johnnycube.pock8s.domain.rbac
 
-
 /**
  * One line of `kubectl auth can-i --list`: a resource with the verbs allowed on it, or a non-resource URL.
  *

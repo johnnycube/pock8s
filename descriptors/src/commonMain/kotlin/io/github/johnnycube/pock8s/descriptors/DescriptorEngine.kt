@@ -75,7 +75,12 @@ object DescriptorEngine {
                 health = health(descriptor, obj, budget),
                 actionIds = availableActions(descriptor, obj, budget).map { it.id },
                 sections = descriptor.sections.map { section ->
-                    SectionReading(section.name, section.entries.map { SectionField(it.label, it.path.firstText(obj.tree, budget).orEmpty()) })
+                    SectionReading(
+                        section.name,
+                        section.entries.map {
+                            SectionField(it.label, it.path.firstText(obj.tree, budget).orEmpty())
+                        },
+                    )
                 },
             )
         } catch (_: OverBudget) {

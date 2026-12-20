@@ -3,7 +3,6 @@ package io.github.johnnycube.pock8s.data.kube
 import io.github.johnnycube.kubekmp.auth.oidc.ServerAllowList
 import io.github.johnnycube.kubekmp.auth.oidc.TokenSet
 import io.github.johnnycube.kubekmp.core.Secret
-import io.github.johnnycube.kubekmp.core.ServerOrigin as LibraryOrigin
 import io.github.johnnycube.kubekmp.transport.CredentialSource
 import io.github.johnnycube.kubekmp.transport.Credentials
 import io.github.johnnycube.pock8s.domain.model.CaFingerprint
@@ -30,6 +29,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.time.Instant
+import io.github.johnnycube.kubekmp.core.ServerOrigin as LibraryOrigin
 
 class OidcAdaptersTest {
     private val login = OidcIdentity(IdentityId("i-1"), "https://login.example.com/realms/ops", "kubernetes", listOf("openid", "email"))

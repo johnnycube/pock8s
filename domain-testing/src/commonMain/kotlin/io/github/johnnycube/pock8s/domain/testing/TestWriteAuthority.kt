@@ -34,10 +34,10 @@ import io.github.johnnycube.pock8s.domain.usecase.reveal.RevealSecretValue
 import io.github.johnnycube.pock8s.domain.usecase.write.PlanWrite
 import io.github.johnnycube.pock8s.domain.usecase.write.PreviewWrite
 import io.github.johnnycube.pock8s.domain.usecase.write.WriteGate
+import kotlinx.coroutines.CoroutineScope
 import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.TimeSource
-import kotlinx.coroutines.CoroutineScope
 
 /**
  * Marks the test fixture that builds a write authority of its own ([TestWriteAuthority]).

@@ -8,8 +8,8 @@ import io.github.johnnycube.pock8s.domain.model.OidcIdentity
 import io.github.johnnycube.pock8s.domain.model.ServerBinding
 import io.github.johnnycube.pock8s.domain.model.ServerOrigin
 import io.github.johnnycube.pock8s.domain.model.ServerScheme
-import io.github.johnnycube.pock8s.domain.testing.FakeIdentityConsentStore
 import io.github.johnnycube.pock8s.domain.port.IdentityConsentStore
+import io.github.johnnycube.pock8s.domain.testing.FakeIdentityConsentStore
 import kotlinx.coroutines.test.runTest
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.test.Test

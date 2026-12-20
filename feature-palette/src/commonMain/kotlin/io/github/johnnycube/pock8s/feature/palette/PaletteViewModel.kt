@@ -29,9 +29,9 @@ import io.github.johnnycube.pock8s.domain.usecase.browse.PaletteSuggestions
 import io.github.johnnycube.pock8s.domain.usecase.browse.Picker
 import io.github.johnnycube.pock8s.domain.usecase.browse.SuggestionRequest
 import io.github.johnnycube.pock8s.domain.usecase.browse.SuggestionStatus
-import io.github.johnnycube.pock8s.ui.context.ContextSlot
 import io.github.johnnycube.pock8s.navigation.Navigator
 import io.github.johnnycube.pock8s.navigation.Route
+import io.github.johnnycube.pock8s.ui.context.ContextSlot
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -161,7 +161,12 @@ class PaletteViewModel(
     }.onStart { emit(emptyList()) }
 
     val state: StateFlow<PaletteState> = combine(current, history, objects, notice, restricted) {
-            current, history, objects, notice, restricted ->
+            current,
+            history,
+            objects,
+            notice,
+            restricted,
+        ->
         val context = current.context
         PaletteState(
             input = current.line.text,

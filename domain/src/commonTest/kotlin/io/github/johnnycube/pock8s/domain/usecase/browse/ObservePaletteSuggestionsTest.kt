@@ -1,7 +1,7 @@
 package io.github.johnnycube.pock8s.domain.usecase.browse
 
-import app.cash.turbine.test
 import app.cash.turbine.ReceiveTurbine
+import app.cash.turbine.test
 import io.github.johnnycube.pock8s.domain.model.BrowseContext
 import io.github.johnnycube.pock8s.domain.model.ClusterConfig
 import io.github.johnnycube.pock8s.domain.model.GroupKind

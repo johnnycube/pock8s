@@ -73,7 +73,8 @@ class ChangeLoginRedirectTest {
 
     @Test
     fun theLoginScreenSeesTheClustersRedirect() = runTest {
-        val observe = ObserveClusterIdentity(clusters, FakeIdentityRepository(listOf(identity)), FakeIdentityConsentStore(), FakeOidcLogin())
+        val observe =
+            ObserveClusterIdentity(clusters, FakeIdentityRepository(listOf(identity)), FakeIdentityConsentStore(), FakeOidcLogin())
         assertEquals(RedirectStyle.LOOPBACK, observe(lab.id).first()?.redirect)
         change(lab.id, RedirectStyle.APP_LINK)
         assertEquals(RedirectStyle.APP_LINK, observe(lab.id).first()?.redirect)

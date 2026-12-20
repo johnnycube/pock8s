@@ -1,12 +1,11 @@
 package io.github.johnnycube.pock8s.data.kube
 
-import io.github.johnnycube.pock8s.domain.testing.Fixtures
-import io.github.johnnycube.pock8s.data.kube.writes.KubeWriteChannels
 import io.github.johnnycube.kubekmp.client.ServerVersion
 import io.github.johnnycube.kubekmp.core.GroupVersionResource
 import io.github.johnnycube.kubekmp.core.KubeObject
 import io.github.johnnycube.kubekmp.testing.FakeKubeClient
 import io.github.johnnycube.kubekmp.testing.Verb
+import io.github.johnnycube.pock8s.data.kube.writes.KubeWriteChannels
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.HealthSample
@@ -18,6 +17,7 @@ import io.github.johnnycube.pock8s.domain.rbac.AccessQuery
 import io.github.johnnycube.pock8s.domain.status.HealthRules
 import io.github.johnnycube.pock8s.domain.status.HealthState
 import io.github.johnnycube.pock8s.domain.status.HealthVerdict
+import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.TestTime
 import io.github.johnnycube.pock8s.domain.testing.TestWriteAuthority
 import kotlinx.coroutines.CoroutineScope
@@ -124,8 +124,13 @@ class SummaryPortTest {
     fun aNamespaceNarrowsNamespacedKindsOnly() = runTest {
         val client = FakeKubeClient().apply {
             put(pods, KubeFixtures.pod("web-1", namespace = "team-a"), KubeFixtures.pod("db-1", namespace = "team-b"))
-            put(nodes, obj("""{"apiVersion":"v1","kind":"Node","metadata":{"name":"n1"},"spec":{"unschedulable":true},
-                "status":{"conditions":[{"type":"Ready","status":"True","lastTransitionTime":"2026-12-01T00:00:00Z"}]}}"""))
+            put(
+                nodes,
+                obj(
+                    """{"apiVersion":"v1","kind":"Node","metadata":{"name":"n1"},"spec":{"unschedulable":true},
+                "status":{"conditions":[{"type":"Ready","status":"True","lastTransitionTime":"2026-12-01T00:00:00Z"}]}}""",
+                ),
+            )
         }
         val port = port(client)
 
@@ -151,12 +156,17 @@ class SummaryPortTest {
     @Test
     fun aWorkloadCarriesItsReplicasAndItsAvailability() = runTest {
         val client = FakeKubeClient().apply {
-            put(deployments, obj("""{"apiVersion":"apps/v1","kind":"Deployment","metadata":{"name":"api","namespace":"shop","generation":3},
+            put(
+                deployments,
+                obj(
+                    """{"apiVersion":"apps/v1","kind":"Deployment","metadata":{"name":"api","namespace":"shop","generation":3},
                 "spec":{"replicas":3},
                 "status":{"observedGeneration":3,"readyReplicas":1,"updatedReplicas":3,"availableReplicas":1,
                   "conditions":[{"type":"Available","status":"False","reason":"MinimumReplicasUnavailable",
                                  "lastTransitionTime":"2026-12-05T09:00:00Z"},
-                                {"type":"Progressing","status":"True","lastTransitionTime":"2026-12-05T09:30:00Z"}]}}"""))
+                                {"type":"Progressing","status":"True","lastTransitionTime":"2026-12-05T09:30:00Z"}]}}""",
+                ),
+            )
         }
         val deployment = port(client).sampleOf(GroupKind.DEPLOYMENT).objects.single()
         assertEquals(HealthVerdict(HealthState.PROGRESSING, "1/3 ready"), HealthRules.evaluate(deployment.input))

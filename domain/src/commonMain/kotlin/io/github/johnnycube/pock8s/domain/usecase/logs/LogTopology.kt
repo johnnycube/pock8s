@@ -135,7 +135,8 @@ internal object LogTopology {
                 when (state) {
                     is ListState.Syncing -> state.previous?.let { podsOf(it, template) } ?: Topology.Resolving
                     is ListState.Ready -> podsOf(state.table, template)
-                    is ListState.Unreachable -> state.stale?.let { podsOf(it, template) } ?: Topology.Failed(LogFailure.ConnectionLost(state.cause))
+                    is ListState.Unreachable -> state.stale?.let { podsOf(it, template) }
+                        ?: Topology.Failed(LogFailure.ConnectionLost(state.cause))
                     is ListState.Forbidden -> Topology.Failed(LogFailure.Forbidden(state.failure))
                     is ListState.Failed -> Topology.Failed(LogFailure.of(state.failure))
                 }
@@ -152,7 +153,11 @@ internal object LogTopology {
         return PodInfo(
             name = detail.ref.name,
             uid = detail.uid.ifEmpty { null },
-            containers = containers(detail.content["spec"] as? FieldNode.Fields, detail.content["status"] as? FieldNode.Fields, includeInit),
+            containers = containers(
+                detail.content["spec"] as? FieldNode.Fields,
+                detail.content["status"] as? FieldNode.Fields,
+                includeInit,
+            ),
             finished = phase == "Succeeded" || phase == "Failed",
         )
     }

@@ -35,11 +35,15 @@ internal object ShellBadges {
      */
     fun kind(kind: GroupKind, catalog: KindCatalog?): KindBadge {
         val type = catalog?.find(kind)
-        return if (type != null) kind(type) else KindBadge(
-            kind,
-            wellKnownShortNames[kind] ?: kind.kind.lowercase(),
-            kind.kind.lowercase() + "s",
-        )
+        return if (type != null) {
+            kind(type)
+        } else {
+            KindBadge(
+                kind,
+                wellKnownShortNames[kind] ?: kind.kind.lowercase(),
+                kind.kind.lowercase() + "s",
+            )
+        }
     }
 
     fun kind(type: ResourceType): KindBadge = KindBadge(type.groupKind, type.shortNames.firstOrNull() ?: type.plural, type.plural)

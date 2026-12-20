@@ -47,8 +47,14 @@ internal class CheckedObject(
 internal object ManifestChecks {
     /** The fields only the server writes (design 3.6), which a copy of `kubectl get -o yaml` carries. */
     val SERVER_METADATA: List<String> = listOf(
-        "managedFields", "uid", "resourceVersion", "generation", "creationTimestamp", "deletionTimestamp",
-        "deletionGracePeriodSeconds", "selfLink",
+        "managedFields",
+        "uid",
+        "resourceVersion",
+        "generation",
+        "creationTimestamp",
+        "deletionTimestamp",
+        "deletionGracePeriodSeconds",
+        "selfLink",
     )
 
     private val CRD = GroupKind.CUSTOM_RESOURCE_DEFINITION
@@ -64,7 +70,13 @@ internal object ManifestChecks {
         override fun toString(): String = "Seal"
     }
 
-    fun check(objects: List<ManifestObject>, catalog: KindCatalog, defaultNamespace: String?, sealed: SealedValues? = null, factory: EditFactory? = null): List<CheckedObject> {
+    fun check(
+        objects: List<ManifestObject>,
+        catalog: KindCatalog,
+        defaultNamespace: String?,
+        sealed: SealedValues? = null,
+        factory: EditFactory? = null,
+    ): List<CheckedObject> {
         val seen = HashMap<Triple<GroupKind, String?, String>, Int>()
         // Which of the Secrets with the same namespace and name each one is, as sealing counted them (A6 review, item 7).
         val counted = HashMap<Triple<String, String?, String?>, Int>()
@@ -88,7 +100,15 @@ internal object ManifestChecks {
                 checked
             } else {
                 val duplicate = ManifestTexts.problem(Kind.DUPLICATE_OBJECT, source, document = first)
-                CheckedObject(source, checked.apiVersion, checked.type, target, checked.namespaceFromDefault, listOf(duplicate) + checked.problems, checked.sealed)
+                CheckedObject(
+                    source,
+                    checked.apiVersion,
+                    checked.type,
+                    target,
+                    checked.namespaceFromDefault,
+                    listOf(duplicate) + checked.problems,
+                    checked.sealed,
+                )
             }
         }
     }
@@ -118,7 +138,13 @@ internal object ManifestChecks {
             problem(Kind.IDENTITY_MISSING, METADATA)
         } else if (name == null) {
             // Server-side apply needs a name; a generated one would be a create of its own (design 3.5).
-            if (metadata["name"] == null && metadata["generateName"] != null) problem(Kind.GENERATE_NAME, GENERATE_NAME) else problem(Kind.IDENTITY_MISSING, NAME)
+            if (metadata["name"] == null &&
+                metadata["generateName"] != null
+            ) {
+                problem(Kind.GENERATE_NAME, GENERATE_NAME)
+            } else {
+                problem(Kind.IDENTITY_MISSING, NAME)
+            }
         }
         val written = metadata?.get("namespace")
         val namespace = written?.let { ManifestTexts.text(it)?.takeIf(::wellFormed) }
@@ -170,7 +196,9 @@ internal object ManifestChecks {
                 }
             }
             for (entry in entries) {
-                SecretSealing.valueProblems(entry.path, entry.number, checkNotNull(seal).sealed, seal.factory).forEach { problem(it, entry.path) }
+                SecretSealing.valueProblems(entry.path, entry.number, checkNotNull(seal).sealed, seal.factory).forEach {
+                    problem(it, entry.path)
+                }
             }
             unsendable(root)?.let { problem(Kind.SYNTAX, it) }
         }
@@ -186,12 +214,21 @@ internal object ManifestChecks {
      * old name left in the text, belongs to that Secret (A6 re-review, item 4); one of [seal] elsewhere has moved;
      * anything else is a token of no seal.
      */
-    private fun token(root: JsonObject, path: ObjectPath, kind: GroupKind, owner: SealedOwner?, seal: Seal?, entries: MutableList<SealedEntry>): Kind? {
+    private fun token(
+        root: JsonObject,
+        path: ObjectPath,
+        kind: GroupKind,
+        owner: SealedOwner?,
+        seal: Seal?,
+        entries: MutableList<SealedEntry>,
+    ): Kind? {
         val value = (at(root, path) as? JsonPrimitive)?.takeIf { it.isString }?.content
         val (nonce, number) = value?.let(EditTexts::parseToken) ?: return Kind.MASKED_TOKEN
         if (seal == null || nonce != seal.sealed.nonce || number >= seal.sealed.size) return Kind.MASKED_TOKEN
         val sealedIn = seal.sealed.ownerOf(number)
-        if (kind != GroupKind.SECRET || seal.sealed.pathOf(number) != path || (sealedIn != null && sealedIn != owner) || !seal.used.add(number)) {
+        if (kind != GroupKind.SECRET || seal.sealed.pathOf(number) != path || (sealedIn != null && sealedIn != owner) ||
+            !seal.used.add(number)
+        ) {
             val renamed = kind == GroupKind.SECRET && seal.sealed.pathOf(number) == path && owner != null && sealedIn?.name != null &&
                 sealedIn !in seal.owners && (sealedIn.name != owner.name || sealedIn.namespace != owner.namespace)
             return if (renamed) Kind.SEALED_SECRET_RENAMED else Kind.SEALED_VALUE_MOVED
@@ -235,7 +272,11 @@ internal object ManifestChecks {
         val metadata = root["metadata"] as? JsonObject ?: return@buildList
         SERVER_METADATA.filter { it in metadata }.forEach { add(ObjectPath.of("metadata", it)) }
         val annotations = metadata["annotations"] as? JsonObject
-        if (annotations != null && SecretMasking.LAST_APPLIED in annotations) add(ObjectPath.of("metadata", "annotations", SecretMasking.LAST_APPLIED))
+        if (annotations != null &&
+            SecretMasking.LAST_APPLIED in annotations
+        ) {
+            add(ObjectPath.of("metadata", "annotations", SecretMasking.LAST_APPLIED))
+        }
     }
 
     /** Every key and text that holds a masked value's marker (design 3.7); a sealed value's token is judged by [token]. */

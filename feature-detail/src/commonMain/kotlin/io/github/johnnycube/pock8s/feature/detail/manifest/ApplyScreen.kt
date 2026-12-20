@@ -43,10 +43,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onPlaced
@@ -124,9 +124,6 @@ import io.github.johnnycube.pock8s.feature.detail.generated.apply_open_settings
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_other_namespace
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_paste
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_paste_overtaken
-import io.github.johnnycube.pock8s.feature.detail.generated.copied_value
-import io.github.johnnycube.pock8s.feature.detail.generated.reveal_hide_label
-import io.github.johnnycube.pock8s.feature.detail.generated.value_not_copied
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_position
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_previous
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_problem_body_too_large
@@ -186,13 +183,11 @@ import io.github.johnnycube.pock8s.feature.detail.generated.apply_replace_file
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_replace_title
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_seal_failed
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_sealed_body
-import io.github.johnnycube.pock8s.feature.detail.generated.apply_sealed_masked
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_sealed_collapsed
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_sealed_collapsed_shown
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_sealed_expanded
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_sealed_masked
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_sealed_title
-import io.github.johnnycube.pock8s.feature.detail.generated.collapse
-import io.github.johnnycube.pock8s.feature.detail.generated.expand
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_show_objects
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_start_body
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_start_empty
@@ -212,8 +207,13 @@ import io.github.johnnycube.pock8s.feature.detail.generated.apply_try_again
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_unnamed
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_unplaced
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_value_typed
+import io.github.johnnycube.pock8s.feature.detail.generated.collapse
+import io.github.johnnycube.pock8s.feature.detail.generated.copied_value
 import io.github.johnnycube.pock8s.feature.detail.generated.edit_keep_editing
 import io.github.johnnycube.pock8s.feature.detail.generated.editor_masked
+import io.github.johnnycube.pock8s.feature.detail.generated.expand
+import io.github.johnnycube.pock8s.feature.detail.generated.reveal_hide_label
+import io.github.johnnycube.pock8s.feature.detail.generated.value_not_copied
 import io.github.johnnycube.pock8s.feature.detail.keyboardOpen
 import io.github.johnnycube.pock8s.feature.detail.reveal.HideAllButton
 import io.github.johnnycube.pock8s.feature.detail.reveal.REVEAL_HIDE_TAG
@@ -242,9 +242,9 @@ import io.github.johnnycube.pock8s.ui.text.UntrustedString
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
 import io.github.johnnycube.pock8s.ui.text.WholeUntrustedText
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
-import org.jetbrains.compose.resources.stringResource
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import org.jetbrains.compose.resources.stringResource
 
 internal const val APPLY_TARGET_TAG = "apply-target"
 internal const val APPLY_NAMESPACE_TAG = "apply-namespace"
@@ -519,7 +519,10 @@ private fun Notice(notice: ApplyNotice, onIntent: (ApplyIntent) -> Unit) {
             val where = notice.problem.line?.let { " " + stringResource(Res.string.apply_line, it) }.orEmpty()
             // The reader's own problem: the text may hold a Secret and cannot be read, so nothing of it was taken.
             val unreadable = notice.problem.kind in UNREADABLE
-            stringResource(if (unreadable) Res.string.apply_not_taken_unreadable else Res.string.apply_not_taken, problemText(notice.problem) + where)
+            stringResource(
+                if (unreadable) Res.string.apply_not_taken_unreadable else Res.string.apply_not_taken,
+                problemText(notice.problem) + where,
+            )
         }
         is ApplyNotice.SealFailed -> stringResource(Res.string.apply_seal_failed)
         ApplyNotice.ValueTyped -> stringResource(Res.string.apply_value_typed)
@@ -714,7 +717,11 @@ private fun ReadingFile() {
 @Composable
 private fun SealDropped() {
     Surface(color = MaterialTheme.colorScheme.errorContainer, modifier = Modifier.fillMaxWidth().testTag(APPLY_SEAL_DROPPED_TAG)) {
-        Text(stringResource(Res.string.apply_problem_sealed_dropped), Modifier.padding(16.dp, 8.dp), style = MaterialTheme.typography.bodyMedium)
+        Text(
+            stringResource(Res.string.apply_problem_sealed_dropped),
+            Modifier.padding(16.dp, 8.dp),
+            style = MaterialTheme.typography.bodyMedium,
+        )
     }
 }
 
@@ -865,7 +872,8 @@ private fun SealedValuesPanel(
                     if (shown == null) {
                         val spoken = hiddenSpoken(row.length)
                         Text(
-                            row.length?.let { stringResource(Res.string.apply_sealed_masked, it) } ?: stringResource(Res.string.editor_masked),
+                            row.length?.let { stringResource(Res.string.apply_sealed_masked, it) }
+                                ?: stringResource(Res.string.editor_masked),
                             style = mono,
                             color = Pock8sTheme.colors.textMuted,
                             modifier = Modifier.clearAndSetSemantics { contentDescription = spoken },
@@ -1047,7 +1055,10 @@ private fun ObjectRow(state: ApplyState, position: Int, onIntent: (ApplyIntent) 
                 contentDescription = description
                 role = Role.Button
                 this.selected = selected
-                onClick { onIntent(ApplyIntent.Select(position)); true }
+                onClick {
+                    onIntent(ApplyIntent.Select(position))
+                    true
+                }
             }
             .padding(horizontal = 16.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1063,7 +1074,13 @@ private fun ObjectSummary(state: ApplyState, item: ManifestObject, modifier: Mod
     Column(modifier) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             val kind = item.kind ?: stringResource(Res.string.apply_no_kind)
-            UntrustedText(kind, style = MaterialTheme.typography.labelLarge, maxLength = 63, maxLines = Int.MAX_VALUE, overflow = TextOverflow.Clip)
+            UntrustedText(
+                kind,
+                style = MaterialTheme.typography.labelLarge,
+                maxLength = 63,
+                maxLines = Int.MAX_VALUE,
+                overflow = TextOverflow.Clip,
+            )
             UntrustedText(
                 item.name ?: stringResource(Res.string.apply_unnamed),
                 style = Pock8sTheme.type.mono,
@@ -1101,11 +1118,21 @@ private fun StatusWord(status: ObjectStatus) {
 @Composable
 private fun ObjectStatusGlyph(status: ObjectStatus) {
     when (status) {
-        ObjectStatus.New -> Icon(Pock8sIcons.Add, contentDescription = null, tint = Pock8sTheme.colors.text, modifier = Modifier.size(14.dp))
+        ObjectStatus.New -> Icon(
+            Pock8sIcons.Add,
+            contentDescription = null,
+            tint = Pock8sTheme.colors.text,
+            modifier = Modifier.size(14.dp),
+        )
         is ObjectStatus.Changes ->
             Icon(Pock8sIcons.Delta, contentDescription = null, tint = Pock8sTheme.colors.text, modifier = Modifier.size(14.dp))
         // Neither applied nor failed (review L1): its own sign, which none of the health shapes has.
-        ObjectStatus.Unknown -> Icon(Pock8sIcons.Info, contentDescription = null, tint = Pock8sTheme.colors.text, modifier = Modifier.size(14.dp))
+        ObjectStatus.Unknown -> Icon(
+            Pock8sIcons.Info,
+            contentDescription = null,
+            tint = Pock8sTheme.colors.text,
+            modifier = Modifier.size(14.dp),
+        )
         else -> StatusGlyph(statusHealth(status), size = 14.dp)
     }
 }
@@ -1232,7 +1259,12 @@ private fun ProblemRow(state: ApplyState, problem: ManifestProblem, onIntent: (A
     // A repeat names its Secret's document for the words; the tap goes to the line where the value stands.
     val repeat = problem.kind == ManifestProblem.Kind.SEALED_VALUE_REPEATED
     val secretName = if (repeat) problem.document?.let { document -> state.objects.firstOrNull { it.index == document }?.name } else null
-    val target = problem.document?.takeIf { !repeat }?.let { document -> state.objects.indexOfFirst { it.index == document }.takeIf { it >= 0 } }
+    val target = problem.document?.takeIf { !repeat }?.let { document ->
+        state.objects.indexOfFirst { it.index == document }.takeIf {
+            it >=
+                0
+        }
+    }
     // A problem that names another object is about that one ("apply that one first"): the tap goes there.
     val label = when {
         target != null -> stringResource(Res.string.apply_go_to_object, target + 1)
@@ -1251,7 +1283,11 @@ private fun ProblemRow(state: ApplyState, problem: ManifestProblem, onIntent: (A
             .then(
                 if (label != null) {
                     Modifier.clickable(role = Role.Button, onClickLabel = label) {
-                        if (target != null) onIntent(ApplyIntent.Select(target)) else if (line != null) onIntent(ApplyIntent.OpenLine(line))
+                        if (target != null) {
+                            onIntent(ApplyIntent.Select(target))
+                        } else if (line != null) {
+                            onIntent(ApplyIntent.OpenLine(line))
+                        }
                     }
                 } else {
                     Modifier
@@ -1422,4 +1458,3 @@ private fun PickerRow(label: String, namespace: String?, selected: Boolean, onIn
         )
     }
 }
-

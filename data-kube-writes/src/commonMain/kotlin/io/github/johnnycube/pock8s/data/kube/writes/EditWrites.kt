@@ -229,24 +229,24 @@ internal object EditAnswers {
         error.isConflict && error.fieldManagerConflicts.isNotEmpty() &&
             error.causes.size == error.fieldManagerConflicts.size && error.fieldManagerConflicts.all { it.field != null } ->
             KubeFailure.Conflict(
-            ConflictReason.FieldManagers(
-                error.fieldManagerConflicts.map {
-                    FieldManagerConflict(
-                        field = it.field,
-                        manager = it.manager,
-                        // The server names an apiVersion only for an owner that wrote with update or patch; one that
-                        // applied has none (kube-kmp's `FieldManagerConflict.apiVersion`). Unknown when the cause could not be read.
-                        operation = when {
-                            it.apiVersion != null -> "Update"
-                            it.manager != null -> "Apply"
-                            else -> null
-                        },
-                        subresource = it.subresource,
-                        apiVersion = it.apiVersion,
-                    )
-                },
-            ),
-        )
+                ConflictReason.FieldManagers(
+                    error.fieldManagerConflicts.map {
+                        FieldManagerConflict(
+                            field = it.field,
+                            manager = it.manager,
+                            // The server names an apiVersion only for an owner that wrote with update or patch; one that
+                            // applied has none (kube-kmp's `FieldManagerConflict.apiVersion`). Unknown when the cause could not be read.
+                            operation = when {
+                                it.apiVersion != null -> "Update"
+                                it.manager != null -> "Apply"
+                                else -> null
+                            },
+                            subresource = it.subresource,
+                            apiVersion = it.apiVersion,
+                        )
+                    },
+                ),
+            )
         error.isConflict && versioned -> KubeFailure.Conflict(ConflictReason.Stale)
         error.isConflict -> KubeFailure.Conflict(ConflictReason.Unlisted)
         verb == ActionVerb.APPLY && error.isApplySchemaError -> KubeFailure.Invalid(
@@ -568,7 +568,9 @@ internal class SecretValues private constructor(
 
         private val RBAC_VERB = Regex("^${FORBIDDEN}User \"(?:[^\"\\\\]|\\\\.)*\" cannot ([a-z]+) resource ")
 
-        private fun pattern(forms: List<String>): Regex? = forms.takeIf { it.isNotEmpty() }?.joinToString("|") { Regex.escape(it) }?.toRegex()
+        private fun pattern(forms: List<String>): Regex? = forms.takeIf {
+            it.isNotEmpty()
+        }?.joinToString("|") { Regex.escape(it) }?.toRegex()
 
         /** The values of [obj] when it is a Secret, or [kind] says it is one; nothing for any other kind. */
         fun of(obj: JsonObject, kind: GroupKind): SecretValues {
@@ -597,9 +599,18 @@ internal class SecretValues private constructor(
                 val path = (op["path"] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: continue
                 val value = op["value"] ?: continue
                 fun under(field: String) = path == "/$field" || path.startsWith("/$field/")
+
                 // A whole map, or one of its values.
                 fun valuesOf(element: JsonElement): List<String> =
-                    if (element is JsonObject) strings(element) else listOfNotNull((element as? JsonPrimitive)?.takeIf { it.isString }?.content)
+                    if (element is JsonObject) {
+                        strings(element)
+                    } else {
+                        listOfNotNull(
+                            (element as? JsonPrimitive)?.takeIf {
+                                it.isString
+                            }?.content,
+                        )
+                    }
                 when {
                     under("data") -> data += valuesOf(value)
                     under("stringData") -> stringData += valuesOf(value)

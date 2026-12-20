@@ -35,7 +35,10 @@ class SettingsScreenshotTest {
 
     /** The action log with entries, after an export was saved. */
     @Test
-    fun actionLogSaved() = ScreenshotMatrix.capture("settings-action-log", sizes = listOf(ScreenshotSize.COMPACT, ScreenshotSize.EXPANDED)) {
+    fun actionLogSaved() = ScreenshotMatrix.capture(
+        "settings-action-log",
+        sizes = listOf(ScreenshotSize.COMPACT, ScreenshotSize.EXPANDED),
+    ) {
         SampleSettings(SettingsState(actionLogSize = 42, exportNotice = ExportNotice.SAVED))
     }
 

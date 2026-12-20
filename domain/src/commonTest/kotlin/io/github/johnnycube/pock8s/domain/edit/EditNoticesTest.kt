@@ -14,7 +14,13 @@ class EditNoticesTest {
     private val ref = ObjectRef(GroupKind.REPLICA_SET, "shop", "web-7d9f")
 
     private fun base(metadata: FieldNode.Fields, ownership: FieldOwnership = FieldOwnership.NONE) = EditBase.of(
-        ref, "apps/v1", "u-1", "1", "", obj("metadata" to metadata), ownership,
+        ref,
+        "apps/v1",
+        "u-1",
+        "1",
+        "",
+        obj("metadata" to metadata),
+        ownership,
     )
 
     @Test

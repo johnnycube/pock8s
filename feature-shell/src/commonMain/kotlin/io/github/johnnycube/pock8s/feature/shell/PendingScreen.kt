@@ -15,8 +15,8 @@ import androidx.compose.ui.unit.dp
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.feature.shell.resources.Res
 import io.github.johnnycube.pock8s.feature.shell.resources.pending_access
-import io.github.johnnycube.pock8s.feature.shell.resources.pending_apply
 import io.github.johnnycube.pock8s.feature.shell.resources.pending_activity
+import io.github.johnnycube.pock8s.feature.shell.resources.pending_apply
 import io.github.johnnycube.pock8s.feature.shell.resources.pending_body
 import io.github.johnnycube.pock8s.feature.shell.resources.pending_clusters
 import io.github.johnnycube.pock8s.feature.shell.resources.pending_events

@@ -34,6 +34,7 @@ import io.github.johnnycube.pock8s.domain.model.LoginStage
 import io.github.johnnycube.pock8s.domain.model.OidcIdentity
 import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.model.RedirectStyle
+import io.github.johnnycube.pock8s.domain.model.SecretValue
 import io.github.johnnycube.pock8s.domain.model.ServerBinding
 import io.github.johnnycube.pock8s.domain.model.ServerOrigin
 import io.github.johnnycube.pock8s.domain.model.ServerScheme
@@ -41,7 +42,6 @@ import io.github.johnnycube.pock8s.domain.model.TlsMode
 import io.github.johnnycube.pock8s.domain.model.VaultRef
 import io.github.johnnycube.pock8s.domain.model.VaultSecret
 import io.github.johnnycube.pock8s.domain.model.VaultState
-import io.github.johnnycube.pock8s.domain.model.SecretValue
 import io.github.johnnycube.pock8s.domain.port.ClusterRepository
 import io.github.johnnycube.pock8s.domain.port.CredentialVault
 import io.github.johnnycube.pock8s.domain.port.IdentityConsentStore
@@ -337,7 +337,10 @@ internal class OidcRuntime(
             .mapNotNull { state -> if (state == VaultState.Locked) null else sessionOf(identity) }
             .distinctUntilChanged()
 
-        override suspend fun login(identity: OidcIdentity, redirect: RedirectStyle): Outcome<Unit> = this@OidcRuntime.login(identity, redirect)
+        override suspend fun login(identity: OidcIdentity, redirect: RedirectStyle): Outcome<Unit> = this@OidcRuntime.login(
+            identity,
+            redirect,
+        )
 
         override suspend fun logout(identity: IdentityId): Outcome<Unit> = this@OidcRuntime.logout(identity)
     }

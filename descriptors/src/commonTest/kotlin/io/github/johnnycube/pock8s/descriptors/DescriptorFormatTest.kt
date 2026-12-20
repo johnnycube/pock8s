@@ -94,7 +94,10 @@ class DescriptorFormatTest {
         assertEquals(lines.getValue("/spec/columns/1/as"), problem.line)
         assertEquals("spec.columns[1].as", problem.field)
         // The words are ui-kit's (`DescriptorProblemTextTest`); the code and its argument are the parser's.
-        assertEquals(DescriptorProblem(Code.UNKNOWN_VALUE, "spec.columns[1].as", problem.line, listOf("text, status, flag, age, number")), problem)
+        assertEquals(
+            DescriptorProblem(Code.UNKNOWN_VALUE, "spec.columns[1].as", problem.line, listOf("text, status, flag, age, number")),
+            problem,
+        )
     }
 
     @Test
@@ -119,7 +122,9 @@ class DescriptorFormatTest {
             listOf<Any>("spec", "actions", 1, "target") to "spec.actions[1].target",
         )
         for ((place, field) in places) {
-            val json = if (place.isEmpty()) JsonObject(everyKeyJson + ("colums" to JsonArray(emptyList()))) else {
+            val json = if (place.isEmpty()) {
+                JsonObject(everyKeyJson + ("colums" to JsonArray(emptyList())))
+            } else {
                 edited(place) { JsonObject((it as JsonObject) + ("colums" to JsonArray(emptyList()))) }
             }
             for (origin in DescriptorOrigin.entries) {
@@ -184,7 +189,14 @@ class DescriptorFormatTest {
         }
         for (value in listOf(JsonPrimitive(false), JsonPrimitive("false"))) {
             val loaded = assertIs<DescriptorLoadResult.Loaded>(
-                DescriptorLoader.load(treeOf(edited(listOf("spec", "health", "failed", "anyOf", 1, "exists")) { value }.toString()), DescriptorOrigin.BUILT_IN),
+                DescriptorLoader.load(
+                    treeOf(
+                        edited(listOf("spec", "health", "failed", "anyOf", 1, "exists")) {
+                            value
+                        }.toString(),
+                    ),
+                    DescriptorOrigin.BUILT_IN,
+                ),
             ).descriptor
             val exists = (loaded.health.first().condition as Condition.AnyOf).conditions[1] as Condition.Exists
             assertEquals(false, exists.expected)
@@ -193,11 +205,17 @@ class DescriptorFormatTest {
 
     @Test
     fun aConditionTakesExactlyOneOperator() {
-        val two = failed(edited(listOf("spec", "health", "healthy", "allOf", 0)) { JsonObject((it as JsonObject) + ("notEquals" to JsonPrimitive("x"))) })
+        val two =
+            failed(
+                edited(listOf("spec", "health", "healthy", "allOf", 0)) {
+                    JsonObject((it as JsonObject) + ("notEquals" to JsonPrimitive("x")))
+                },
+            )
         assertEquals("spec.health.healthy.allOf[0]", two.first.field)
         val none = failed(edited(listOf("spec", "health", "healthy")) { Json.parseToJsonElement("""{"path": ".a"}""") })
         assertEquals("spec.health.healthy", none.first.field)
-        val pathWithAll = failed(edited(listOf("spec", "health", "healthy")) { JsonObject((it as JsonObject) + ("path" to JsonPrimitive(".a"))) })
+        val pathWithAll =
+            failed(edited(listOf("spec", "health", "healthy")) { JsonObject((it as JsonObject) + ("path" to JsonPrimitive(".a"))) })
         assertEquals("spec.health.healthy.path", pathWithAll.first.field)
         val emptyAny = failed(edited(listOf("spec", "health", "failed", "anyOf")) { JsonArray(emptyList()) })
         assertEquals("spec.health.failed.anyOf", emptyAny.first.field)
@@ -206,7 +224,14 @@ class DescriptorFormatTest {
     @Test
     fun namesAreShortSingleLineAndVisible() {
         val fine = "x".repeat(Texts.MAX_NAME)
-        DescriptorLoader.load(treeOf(edited(listOf("spec", "columns", 1, "name")) { JsonPrimitive(fine) }.toString()), DescriptorOrigin.USER)
+        DescriptorLoader.load(
+            treeOf(
+                edited(listOf("spec", "columns", 1, "name")) {
+                    JsonPrimitive(fine)
+                }.toString(),
+            ),
+            DescriptorOrigin.USER,
+        )
             .let { assertIs<DescriptorLoadResult.Loaded>(it) }
         val bad = listOf(
             "x".repeat(Texts.MAX_NAME + 1) to Code.NAME_TOO_LONG,
@@ -264,13 +289,27 @@ class DescriptorFormatTest {
     @Test
     fun aFailedDocumentStillNamesItsKind() {
         val failed = assertIs<DescriptorLoadResult.Failed>(
-            DescriptorLoader.load(treeOf(edited(listOf("spec", "columns", 1, "as")) { JsonPrimitive("colour") }.toString()), DescriptorOrigin.USER),
+            DescriptorLoader.load(
+                treeOf(
+                    edited(listOf("spec", "columns", 1, "as")) {
+                        JsonPrimitive("colour")
+                    }.toString(),
+                ),
+                DescriptorOrigin.USER,
+            ),
         )
         assertEquals("widget", failed.name)
         assertEquals(GroupKind("example.com", "Widget"), failed.match)
         // A typo in spec, read after the match, keeps the kind as well.
         val typo = assertIs<DescriptorLoadResult.Failed>(
-            DescriptorLoader.load(treeOf(edited(listOf("spec")) { JsonObject((it as JsonObject) + ("colums" to JsonArray(emptyList()))) }.toString()), DescriptorOrigin.USER),
+            DescriptorLoader.load(
+                treeOf(
+                    edited(listOf("spec")) {
+                        JsonObject((it as JsonObject) + ("colums" to JsonArray(emptyList())))
+                    }.toString(),
+                ),
+                DescriptorOrigin.USER,
+            ),
         )
         assertEquals(GroupKind("example.com", "Widget"), typo.match)
     }
@@ -300,7 +339,10 @@ class DescriptorFormatTest {
             io.github.johnnycube.pock8s.domain.model.FieldNode.Fields(
                 listOf(
                     io.github.johnnycube.pock8s.domain.model.Field("m", io.github.johnnycube.pock8s.domain.model.FieldNode.Masked(8, "fp")),
-                    io.github.johnnycube.pock8s.domain.model.Field("n", io.github.johnnycube.pock8s.domain.model.FieldNode.Numeric("1,\"x\":2")),
+                    io.github.johnnycube.pock8s.domain.model.Field(
+                        "n",
+                        io.github.johnnycube.pock8s.domain.model.FieldNode.Numeric("1,\"x\":2"),
+                    ),
                 ),
             ),
             16,
@@ -308,20 +350,30 @@ class DescriptorFormatTest {
         // A literal that is not a JSON number cannot write raw JSON into a body.
         assertEquals("""{"m":null,"n":"1,\"x\":2"}""", masked.toString())
         for (number in listOf("0", "-1", "1.5e-3", "2E+10", "10")) assertTrue(FieldNodes.isJsonNumber(number), number)
-        for (text in listOf("", "-", "01", "1.", ".5", "1e", "NaN", "Infinity", "0x10", "1 ")) assertTrue(!FieldNodes.isJsonNumber(text), text)
+        for (text in listOf("", "-", "01", "1.", ".5", "1e", "NaN", "Infinity", "0x10", "1 ")) {
+            assertTrue(
+                !FieldNodes.isJsonNumber(text),
+                text,
+            )
+        }
     }
 
     @Test
     fun aTreeLargerOrDeeperThanTheLimitsIsRefusedWithoutACopy() {
         // An anchor bomb as the reader hands it over: one subtree, shared, repeated. The walk counts every repeat and stops.
-        var shared: io.github.johnnycube.pock8s.domain.model.FieldNode = io.github.johnnycube.pock8s.domain.model.FieldNode.Text("x".repeat(100))
+        var shared: io.github.johnnycube.pock8s.domain.model.FieldNode = io.github.johnnycube.pock8s.domain.model.FieldNode.Text(
+            "x".repeat(100),
+        )
         repeat(9) { shared = io.github.johnnycube.pock8s.domain.model.FieldNode.Items(List(10) { shared }) }
         val bomb = io.github.johnnycube.pock8s.domain.model.FieldNode.Fields(
             (everyKeyJson.entries.map { (k, v) -> io.github.johnnycube.pock8s.domain.model.Field(k, node(v)) }) +
                 io.github.johnnycube.pock8s.domain.model.Field("x", shared),
         )
         val tooLarge = assertIs<DescriptorLoadResult.Failed>(
-            DescriptorLoader.load(io.github.johnnycube.pock8s.domain.descriptor.DescriptorTree(bomb, mapOf("" to 1, "/x" to 30)), DescriptorOrigin.USER),
+            DescriptorLoader.load(
+                io.github.johnnycube.pock8s.domain.descriptor.DescriptorTree(bomb, mapOf("" to 1, "/x" to 30)),
+                DescriptorOrigin.USER,
+            ),
         )
         assertEquals(DescriptorProblem(Code.TOO_LARGE_READ, null, tooLarge.problem.line, listOf("64")), tooLarge.problem)
         assertNotNull(tooLarge.problem.line)
@@ -330,7 +382,9 @@ class DescriptorFormatTest {
         val tooDeep = assertIs<DescriptorLoadResult.Failed>(
             DescriptorLoader.load(
                 io.github.johnnycube.pock8s.domain.descriptor.DescriptorTree(
-                    io.github.johnnycube.pock8s.domain.model.FieldNode.Fields(listOf(io.github.johnnycube.pock8s.domain.model.Field("d", deep))),
+                    io.github.johnnycube.pock8s.domain.model.FieldNode.Fields(
+                        listOf(io.github.johnnycube.pock8s.domain.model.Field("d", deep)),
+                    ),
                 ),
                 DescriptorOrigin.USER,
             ),

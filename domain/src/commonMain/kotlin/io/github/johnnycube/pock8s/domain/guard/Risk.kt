@@ -164,7 +164,13 @@ data class ActionRequest private constructor(
         ): ActionRequest = ActionRequest(verb, target, namespace, names, subresource, patchType, body, replicas, minimumTier, null)
 
         /** A standard action's request on one object: only `PrepareAction` builds one (`WriteGateArchitectureTest`). */
-        internal fun standard(verb: ActionVerb, target: GroupKind, namespace: String?, name: String, change: StandardChange): ActionRequest =
+        internal fun standard(
+            verb: ActionVerb,
+            target: GroupKind,
+            namespace: String?,
+            name: String,
+            change: StandardChange,
+        ): ActionRequest =
             ActionRequest(verb, target, namespace, listOf(name), change = change)
 
         /**

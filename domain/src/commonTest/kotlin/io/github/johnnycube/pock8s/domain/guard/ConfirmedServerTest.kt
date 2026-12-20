@@ -59,7 +59,9 @@ class ConfirmedServerTest {
 
     @Test
     fun aStoredServerThatDoesNotParseAdmitsNothing() {
-        val broken = ConfirmedServer.of(Endpoint(Fixtures.endpoint().server.copy(basePath = "/a/../b"), TlsMode.Verified(TrustRoots.System)))
+        val broken = ConfirmedServer.of(
+            Endpoint(Fixtures.endpoint().server.copy(basePath = "/a/../b"), TlsMode.Verified(TrustRoots.System)),
+        )
         assertFalse(broken.admits("https://lab.example.com:6443/a/../b", null))
         assertFalse(ConfirmedServer.NOWHERE.admits("https://lab.example.com:6443", null))
     }
@@ -96,7 +98,12 @@ class ConfirmedServerTest {
     fun sameServerIsTheParsedAddressWhateverTheTrust() {
         val ca = TlsMode.Verified(TrustRoots.CustomCa("-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n"))
         assertTrue(server("https://API.example:443/").sameServer(server("https://api.example", ca)))
-        assertTrue(server("https://10.0.0.1:6443", TlsMode.Verified(TrustRoots.System, serverName = "a")).sameServer(server("https://10.0.0.1:6443")))
+        assertTrue(
+            server(
+                "https://10.0.0.1:6443",
+                TlsMode.Verified(TrustRoots.System, serverName = "a"),
+            ).sameServer(server("https://10.0.0.1:6443")),
+        )
         assertFalse(server("https://api.example").sameServer(server("https://api.example:6443")))
         assertFalse(server("https://api.example/k8s").sameServer(server("https://api.example")))
         assertFalse(ConfirmedServer.NOWHERE.sameServer(ConfirmedServer.NOWHERE))

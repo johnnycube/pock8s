@@ -198,7 +198,8 @@ class ReservedWordsTest {
         assertEquals(PaletteCommand.Navigate(Destination.ADD_CLUSTER), parser.parse("import"))
         assertEquals(PaletteCommand.Navigate(Destination.ACCESS), parser.parse("access"))
         assertEquals(PaletteCommand.Navigate(Destination.APPLY), parser.parse("apply"))
-        val words = listOf("ctx", "context", "ns", "namespace", "home", "activity", "settings", "access", "apply", "pf", "delete", "logs", "scale")
+        val words =
+            listOf("ctx", "context", "ns", "namespace", "home", "activity", "settings", "access", "apply", "pf", "delete", "logs", "scale")
         for (word in words) {
             assertTrue(word in PaletteParser.RESERVED_WORDS, word)
         }
@@ -285,4 +286,3 @@ class PinnedCommandTest {
         assertEquals(null, PaletteVerb.YAML.actionVerb)
     }
 }
-

@@ -205,7 +205,10 @@ class PrepareAction(
         // A custom kind's scale may map anywhere in its spec; only `spec.replicas` is known to be the count.
         val before = (detail.content.at("spec", "replicas") as? FieldNode.Numeric)?.literal?.toIntOrNull()
         val request = ActionRequest(
-            StandardAction.SCALE.verb, ref.kind, ref.namespace, listOf(ref.name),
+            StandardAction.SCALE.verb,
+            ref.kind,
+            ref.namespace,
+            listOf(ref.name),
             subresource = SCALE_SUBRESOURCE,
             patchType = PatchType.MERGE,
             body = """{"spec":{"replicas":$count}}""",

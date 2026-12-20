@@ -374,9 +374,13 @@ class ObservePaletteSuggestions(sessions: ClusterSessions, clusters: ClusterRepo
         val analysed = requests.map { request -> request to listingOf(request) }.stateIn(this)
         analysed.map { it.second }.distinctUntilChanged().collectLatest { listing ->
             // Null first, so the slot's own rows (`-A`, the picker) show at once instead of the previous slot's.
-            val choices: Flow<NamespaceChoices?> = if (listing == null) flowOf(null) else flow {
-                emit(null)
-                emitAll(namespaces(listing))
+            val choices: Flow<NamespaceChoices?> = if (listing == null) {
+                flowOf(null)
+            } else {
+                flow {
+                    emit(null)
+                    emitAll(namespaces(listing))
+                }
             }
             combine(analysed.filter { it.second == listing }, choices) { (request, _), namespaces ->
                 PaletteSuggestions.of(request, namespaces)

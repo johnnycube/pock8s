@@ -11,13 +11,13 @@ import io.github.johnnycube.pock8s.domain.model.SealedOwner
 import io.github.johnnycube.pock8s.domain.model.SealedValues
 import io.github.johnnycube.pock8s.domain.model.SecretMasking
 import io.github.johnnycube.pock8s.domain.model.SecretTexts
-import kotlin.io.encoding.Base64
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlin.io.encoding.Base64
 
 /**
  * A manifest's Secret values sealed at entry (M4-8 design 6.1, step A6): the gateway takes every value of a Secret's
@@ -125,7 +125,13 @@ internal object SecretSealing {
         val differs = differing(objects, sealed, nonce, firstNumber, placed) ?: return Result.Sealed(sealed, values)
         // Said at the first value of the object that read back otherwise, or at the text when the objects did not match.
         val at = placed.firstOrNull { it.first.top == differs }
-        return if (at == null) Result.Refused(ManifestProblem(Kind.SECRET_NOT_SEALABLE)) else refused(Kind.SECRET_NOT_SEALABLE, at.first.obj, at.second)
+        return if (at ==
+            null
+        ) {
+            Result.Refused(ManifestProblem(Kind.SECRET_NOT_SEALABLE))
+        } else {
+            refused(Kind.SECRET_NOT_SEALABLE, at.first.obj, at.second)
+        }
     }
 
     /**
@@ -346,12 +352,19 @@ internal object SecretSealing {
      * `firstNumber + n` for the n-th; else the index of the first object that reads otherwise, or -1 when the objects do
      * not match at all. One rebuild of each object, so the check grows with the text, not with its square.
      */
-    private fun differing(objects: List<ManifestObject>, sealed: String, nonce: String, firstNumber: Int, placed: List<Pair<Candidate, ObjectPath>>): Int? {
+    private fun differing(
+        objects: List<ManifestObject>,
+        sealed: String,
+        nonce: String,
+        firstNumber: Int,
+        placed: List<Pair<Candidate, ObjectPath>>,
+    ): Int? {
         val again = (ManifestTexts.decode(sealed) as? ManifestTexts.Decoded.Stream)?.let(ManifestTexts::objects) ?: return -1
         if (again.size != objects.size) return -1
         val byTop = HashMap<Int, MutableList<Pair<List<Any>, JsonElement>>>()
         placed.forEachIndexed { n, (candidate, path) ->
-            byTop.getOrPut(candidate.top) { mutableListOf() } += (candidate.steps + keys(path)) to JsonPrimitive(EditTexts.token(nonce, firstNumber + n))
+            byTop.getOrPut(candidate.top) { mutableListOf() } +=
+                (candidate.steps + keys(path)) to JsonPrimitive(EditTexts.token(nonce, firstNumber + n))
         }
         return objects.indices.firstOrNull { index ->
             val before = objects[index]
@@ -407,7 +420,13 @@ internal object SecretSealing {
         val replacements = ArrayList<Pair<List<Any>, JsonElement>>(entries.size)
         for (entry in entries) {
             val value = factory.unseal(sealed, entry.number) ?: return null
-            val element = if (value.quoted) JsonPrimitive(value.text) else runCatching { Json.parseToJsonElement(value.text) }.getOrNull() as? JsonPrimitive
+            val element = if (value.quoted) {
+                JsonPrimitive(value.text)
+            } else {
+                runCatching {
+                    Json.parseToJsonElement(value.text)
+                }.getOrNull() as? JsonPrimitive
+            }
             replacements += keys(entry.path) to (element ?: return null)
         }
         return replacedAll(root, replacements) as JsonObject
@@ -480,7 +499,8 @@ internal object SecretSealing {
         } else {
             null
         }
-        val placeholder = field != "metadata" && (PLACEHOLDER.containsMatchIn(value.text) || decoded?.let(PLACEHOLDER::containsMatchIn) == true)
+        val placeholder =
+            field != "metadata" && (PLACEHOLDER.containsMatchIn(value.text) || decoded?.let(PLACEHOLDER::containsMatchIn) == true)
         return if (placeholder) listOf(Kind.SEALED_VALUE_PLACEHOLDER) else emptyList()
     }
 
@@ -489,7 +509,8 @@ internal object SecretSealing {
      * is escaped: Android's regex engine (ICU) refuses a bare `}` that the JDK's takes as a literal, and this object would
      * fail to load on a device (`AndroidRegexArchitectureTest`).
      */
-    private val PLACEHOLDER = Regex("""^\s*(\$\{[^\}]*\}|\$\([^)]*\)|\{\{.*\}\}|<[^<>]+>|%\{[^\}]*\}|__[A-Za-z0-9_.-]+__)\s*$""", RegexOption.DOT_MATCHES_ALL)
+    private val PLACEHOLDER =
+        Regex("""^\s*(\$\{[^\}]*\}|\$\([^)]*\)|\{\{.*\}\}|<[^<>]+>|%\{[^\}]*\}|__[A-Za-z0-9_.-]+__)\s*$""", RegexOption.DOT_MATCHES_ALL)
 
     /** A text that cannot be read: refused with the reader's own problem, at its line, when it may hold a Secret. */
     private fun unreadable(raw: String, problem: ManifestProblem): Result = if (mayHold(raw)) Result.Refused(problem) else Result.Unchanged

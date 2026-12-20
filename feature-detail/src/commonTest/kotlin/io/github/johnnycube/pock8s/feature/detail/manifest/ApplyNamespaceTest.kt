@@ -38,7 +38,13 @@ class ApplyNamespaceTest {
     fun stop() = scope.cancel()
 
     private fun viewModel(): ApplyViewModel = server.useCases.viewModel(
-        ApplyArgs(server.cluster, "shop"), RecordingNavigator(Route.Home), SavedStateHandle(), editors, Duration.ZERO, scope, dispatcher,
+        ApplyArgs(server.cluster, "shop"),
+        RecordingNavigator(Route.Home),
+        SavedStateHandle(),
+        editors,
+        Duration.ZERO,
+        scope,
+        dispatcher,
     )
 
     private val ApplyViewModel.now: ApplyState get() = state.value
@@ -188,7 +194,13 @@ class ApplyNamespaceTest {
     fun aNewDefaultDuringTheWindowsPromptReviewsNothing() = runTest(dispatcher) {
         val prod = ApplyCluster { it.prod.id }
         val vm = prod.useCases.viewModel(
-            ApplyArgs(prod.cluster, "shop"), RecordingNavigator(Route.Home), SavedStateHandle(), editors, Duration.ZERO, scope, dispatcher,
+            ApplyArgs(prod.cluster, "shop"),
+            RecordingNavigator(Route.Home),
+            SavedStateHandle(),
+            editors,
+            Duration.ZERO,
+            scope,
+            dispatcher,
         )
         vm.onIntent(ApplyIntent.Paste(ApplyReviewTest.SETTINGS))
         vm.onIntent(ApplyIntent.Review)

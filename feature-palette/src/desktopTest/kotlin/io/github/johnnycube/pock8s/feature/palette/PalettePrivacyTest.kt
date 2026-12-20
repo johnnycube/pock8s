@@ -28,7 +28,9 @@ class PalettePrivacyTest {
                 val state by viewModel.state.collectAsState()
                 privacy.Provide { PaletteScreen(state, viewModel::onIntent, onCopy = {}) }
             }) {
-                onNode(hasTestTag(PaletteTags.INPUT) and hasAnyAncestor(hasTestTag(MarkingKeyboardPrivacy.PRIVATE_KEYBOARD_TAG))).assertExists()
+                onNode(
+                    hasTestTag(PaletteTags.INPUT) and hasAnyAncestor(hasTestTag(MarkingKeyboardPrivacy.PRIVATE_KEYBOARD_TAG)),
+                ).assertExists()
                 assertTrue(privacy.wrapped >= 1)
             }
         } finally {

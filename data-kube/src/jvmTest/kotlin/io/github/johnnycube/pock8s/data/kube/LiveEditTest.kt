@@ -476,9 +476,12 @@ class LiveEditTest {
         assertIs<WriteResult.Accepted>(rig.saved(lab, ready))
 
         val after = rig.opened(lab, ref)
-        assertEquals("busybox:1.37", rig.cluster.admin.get(DEPLOYMENTS.obj("web", rig.namespace)).raw.toString().let { raw ->
-            Regex("\"image\":\"([^\"]+)\"").find(raw)?.groupValues?.get(1)
-        })
+        assertEquals(
+            "busybox:1.37",
+            rig.cluster.admin.get(DEPLOYMENTS.obj("web", rig.namespace)).raw.toString().let { raw ->
+                Regex("\"image\":\"([^\"]+)\"").find(raw)?.groupValues?.get(1)
+            },
+        )
         val owners = after.ownership.ownersOf(image.path)
         assertTrue(owners.any { it.manager == "pock8s" && it.operation == "Update" }, "$owners")
         assertFalse(owners.any { it.manager == "kubectl-create" }, "an update takes over what it changed: $owners")
@@ -572,11 +575,15 @@ class LiveEditTest {
         val policies = listOf(
             policy("${rig.namespace}-cm", "configmaps", "!has(object.data) || !('warnme' in object.data)", "'pock8s-it: warnme is set'"),
             policy(
-                "${rig.namespace}-quote", "secrets", "!has(object.metadata.labels) || !('quote' in object.metadata.labels)",
+                "${rig.namespace}-quote",
+                "secrets",
+                "!has(object.metadata.labels) || !('quote' in object.metadata.labels)",
                 "'pock8s-it quotes: ' + string(object.data.password) + ' end'",
             ),
             policy(
-                "${rig.namespace}-deny", "secrets", "!has(object.metadata.labels) || !('deny' in object.metadata.labels)",
+                "${rig.namespace}-deny",
+                "secrets",
+                "!has(object.metadata.labels) || !('deny' in object.metadata.labels)",
                 "'pock8s-it denies: ' + string(object.data.password) + ' end'",
             ),
         )
@@ -674,7 +681,11 @@ class LiveEditTest {
         rig.configMap("owned", mapOf("created" to "kubectl"))
         adminWrites.serverSideApply(rig.namespace, configMapJson(rig.namespace, "owned", mapOf("other" to "theirs")), "pock8s-it-other")
         fun apply(data: String, force: Boolean = false, version: String? = null, name: String = "owned") = EditRequests.request(
-            ActionVerb.APPLY, GroupKind.CONFIG_MAP, rig.namespace, name, force = force,
+            ActionVerb.APPLY,
+            GroupKind.CONFIG_MAP,
+            rig.namespace,
+            name,
+            force = force,
             body = """{"apiVersion":"v1","kind":"ConfigMap","metadata":{"name":"$name","namespace":"${rig.namespace}"""" +
                 (version?.let { ""","resourceVersion":"$it"""" } ?: "") + """},"data":$data}""",
         )
@@ -710,8 +721,10 @@ class LiveEditTest {
         assertEquals(mapOf("created" to "kubectl", "other" to "theirs"), rig.data("owned"), "the forced dry run stores nothing")
         val took = assertIs<WriteResult.Accepted>(rig.sent(lab, forced))
         assertEquals(mapOf("created" to "pock8s", "other" to "pock8s"), rig.data("owned"))
-        assertEquals(listOf("dryRun" to "All", "fieldManager" to "pock8s", "fieldValidation" to "Strict", "force" to "true"),
-            rig.proxy.writes().first { it.query.contains("force" to "true") }.query.sortedBy { it.first })
+        assertEquals(
+            listOf("dryRun" to "All", "fieldManager" to "pock8s", "fieldValidation" to "Strict", "force" to "true"),
+            rig.proxy.writes().first { it.query.contains("force" to "true") }.query.sortedBy { it.first },
+        )
         assertEquals("application/apply-patch+yaml", rig.proxy.writes().last().contentType?.substringBefore(';'))
         assertContentEquals(forced.body!!.encodeToByteArray(), rig.proxy.writes().last().body, "the configuration as it is")
         val base = rig.opened(lab, ObjectRef(GroupKind.CONFIG_MAP, rig.namespace, "owned"))

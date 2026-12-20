@@ -1,6 +1,5 @@
 package io.github.johnnycube.pock8s.data.kube
 
-import io.github.johnnycube.pock8s.data.kube.writes.KubeWriteChannels
 import io.github.johnnycube.kubekmp.client.KubeClient
 import io.github.johnnycube.kubekmp.client.KubeEngines
 import io.github.johnnycube.kubekmp.client.platformDefault
@@ -10,6 +9,7 @@ import io.github.johnnycube.kubekmp.core.KubeObject
 import io.github.johnnycube.kubekmp.core.ResourceRef
 import io.github.johnnycube.kubekmp.transport.JvmClientIdentity
 import io.github.johnnycube.kubekmp.transport.NoCredentialSource
+import io.github.johnnycube.pock8s.data.kube.writes.KubeWriteChannels
 import io.github.johnnycube.pock8s.domain.guard.ActionVerb
 import io.github.johnnycube.pock8s.domain.model.AuthRef
 import io.github.johnnycube.pock8s.domain.model.ContextPreview

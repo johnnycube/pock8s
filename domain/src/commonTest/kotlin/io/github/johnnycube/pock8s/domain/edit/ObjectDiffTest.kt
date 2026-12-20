@@ -25,11 +25,21 @@ class ObjectDiffTest {
         val edited = deployment(containers = listOf(container("web", "nginx:1.27"), container("log", "fluent:2")))
         // The server stores it with a new resourceVersion and generation: noise, and a rollout.
         val stored = deployment(
-            containers = listOf(container("web", "nginx:1.27"), container("log", "fluent:2")), resourceVersion = "101", generation = 5,
+            containers = listOf(container("web", "nginx:1.27"), container("log", "fluent:2")),
+            resourceVersion = "101",
+            generation = 5,
         )
         val diff = diff(edited, stored)
         assertEquals(
-            listOf(DiffEntry(containers.item("name" to text("web")).key("image"), text("nginx:1.25"), text("nginx:1.27"), ChangeOrigin.YOURS, emptyList())),
+            listOf(
+                DiffEntry(
+                    containers.item("name" to text("web")).key("image"),
+                    text("nginx:1.25"),
+                    text("nginx:1.27"),
+                    ChangeOrigin.YOURS,
+                    emptyList(),
+                ),
+            ),
             diff.entries,
         )
         assertEquals("spec.template.spec.containers[web].image", diff.entries.single().path.text)
@@ -65,7 +75,8 @@ class ObjectDiffTest {
 
     @Test
     fun itemsOfAKeyedListMatchByKeyNotByPosition() {
-        val added = deployment(containers = listOf(container("web", "nginx:1.25"), container("log", "fluent:2"), container("proxy", "envoy:1")))
+        val added =
+            deployment(containers = listOf(container("web", "nginx:1.25"), container("log", "fluent:2"), container("proxy", "envoy:1")))
         assertEquals(
             listOf(containers.item("name" to text("proxy"))),
             diff(added).entries.map { it.path },
@@ -103,7 +114,14 @@ class ObjectDiffTest {
     @Test
     fun whatTheServerKeepsForItselfIsNoChange() {
         val noisy = deployment(resourceVersion = "999", generation = 9, status = obj("readyReplicas" to num(0))).let { tree ->
-            val metadata = (tree["metadata"] as FieldNode.Fields).let { obj(*(it.entries.map { f -> f.name to f.value } + ("managedFields" to list())).toTypedArray()) }
+            val metadata = (tree["metadata"] as FieldNode.Fields).let {
+                obj(
+                    *(
+                        it.entries.map { f -> f.name to f.value } +
+                            ("managedFields" to list())
+                        ).toTypedArray(),
+                )
+            }
             FieldNode.Fields(tree.entries.map { if (it.name == "metadata") it.copy(value = metadata) else it })
         }
         assertTrue(diff(noisy).isEmpty)
@@ -137,7 +155,8 @@ class ObjectDiffTest {
         assertEquals(listOf(kubectl), owners["spec.replicas"])
         // A container added as a whole has no owner yet; the enclosing value's owner is named instead.
         val withEnclosing = FieldOwnership(mapOf(containers to listOf(argo)))
-        val added = deployment(containers = listOf(container("web", "nginx:1.25"), container("log", "fluent:2"), container("proxy", "envoy:1")))
+        val added =
+            deployment(containers = listOf(container("web", "nginx:1.25"), container("log", "fluent:2"), container("proxy", "envoy:1")))
         assertEquals(listOf(argo), diff(added, ownership = withEnclosing).entries.single().owners)
     }
 
@@ -172,7 +191,8 @@ class ObjectDiffTest {
         "spec" to obj(
             "replicas" to num(2),
             "strategy" to obj("type" to text("RollingUpdate")),
-            "template" to obj("spec" to obj("containers" to list(container("web", "nginx:1.25", "imagePullPolicy" to text("IfNotPresent"))))),
+            "template" to
+                obj("spec" to obj("containers" to list(container("web", "nginx:1.25", "imagePullPolicy" to text("IfNotPresent"))))),
         ),
         "status" to obj(),
     )
@@ -220,7 +240,15 @@ class ObjectDiffTest {
         val stored = deployment(replicas = 3, resourceVersion = "101")
         val applied = FieldOwner("pock8s", "Apply")
         val ownership = FieldOwnership(mapOf(path("metadata", "labels", "tier") to listOf(applied)))
-        val diff = ObjectDiff.ofApply(live, configuration, stored, GroupKind.DEPLOYMENT, deploymentKeys, ownership, statusSubresource = true)
+        val diff = ObjectDiff.ofApply(
+            live,
+            configuration,
+            stored,
+            GroupKind.DEPLOYMENT,
+            deploymentKeys,
+            ownership,
+            statusSubresource = true,
+        )
         assertEquals(
             listOf(
                 DiffEntry(path("metadata", "labels", "tier"), text("front"), null, ChangeOrigin.NO_LONGER_APPLIED, listOf(applied)),
@@ -231,10 +259,32 @@ class ObjectDiffTest {
         // Nothing says pock8s applied it (no owner, or another manager's update): the server removed it (review L2).
         val kubectl = FieldOwner("kubectl-edit", "Update")
         for (owners in listOf(FieldOwnership.NONE, FieldOwnership(mapOf(path("metadata", "labels", "tier") to listOf(kubectl))))) {
-            val removed = ObjectDiff.ofApply(live, configuration, stored, GroupKind.DEPLOYMENT, deploymentKeys, owners, statusSubresource = true)
-            assertEquals(ChangeOrigin.REMOVED_BY_SERVER, removed.entries.single { it.path.text == "metadata.labels.tier" }.origin, "$owners")
+            val removed = ObjectDiff.ofApply(
+                live,
+                configuration,
+                stored,
+                GroupKind.DEPLOYMENT,
+                deploymentKeys,
+                owners,
+                statusSubresource = true,
+            )
+            assertEquals(
+                ChangeOrigin.REMOVED_BY_SERVER,
+                removed.entries.single {
+                    it.path.text == "metadata.labels.tier"
+                }.origin,
+                "$owners",
+            )
         }
-        assertTrue(ObjectDiff.ofApply(live, manifest(metadata = listOf("resourceVersion" to text("100"))), live, GroupKind.DEPLOYMENT, deploymentKeys).isEmpty)
+        assertTrue(
+            ObjectDiff.ofApply(
+                live,
+                manifest(metadata = listOf("resourceVersion" to text("100"))),
+                live,
+                GroupKind.DEPLOYMENT,
+                deploymentKeys,
+            ).isEmpty,
+        )
     }
 
     /**
@@ -251,7 +301,15 @@ class ObjectDiffTest {
         val tier = path("metadata", "labels", "tier")
         val ownership = FieldOwnership(mapOf(tier to listOf(updated, applied)))
         assertEquals(listOf(updated, applied), ownership.ownersOf(tier))
-        val diff = ObjectDiff.ofApply(live, configuration, stored, GroupKind.DEPLOYMENT, deploymentKeys, ownership, statusSubresource = true)
+        val diff = ObjectDiff.ofApply(
+            live,
+            configuration,
+            stored,
+            GroupKind.DEPLOYMENT,
+            deploymentKeys,
+            ownership,
+            statusSubresource = true,
+        )
         val entry = diff.entries.single { it.path == tier }
         assertEquals(ChangeOrigin.NO_LONGER_APPLIED, entry.origin)
         assertEquals(listOf(updated, applied), entry.owners)
@@ -270,7 +328,14 @@ class ObjectDiffTest {
         assertEquals(null, entry.before)
         assertEquals(null, entry.after)
         // And a value both set and the server changed.
-        val defaulted = ObjectDiff.ofApply(base, manifest(replicas = 3), deployment(replicas = 4), GroupKind.DEPLOYMENT, deploymentKeys, statusSubresource = true)
+        val defaulted = ObjectDiff.ofApply(
+            base,
+            manifest(replicas = 3),
+            deployment(replicas = 4),
+            GroupKind.DEPLOYMENT,
+            deploymentKeys,
+            statusSubresource = true,
+        )
         assertEquals(listOf(ChangeOrigin.YOURS_CHANGED_BY_SERVER), defaulted.entries.map { it.origin })
     }
 
@@ -282,14 +347,27 @@ class ObjectDiffTest {
         assertTrue(diff.entries.all { it.origin == ChangeOrigin.YOURS })
         // An empty object or list is one value.
         val empty = obj("spec" to obj("selector" to obj(), "args" to list()))
-        assertEquals(listOf("spec.selector", "spec.args"), ObjectDiff.ofApply(null, empty, empty, GroupKind.DEPLOYMENT).entries.map { it.path.text })
+        assertEquals(
+            listOf("spec.selector", "spec.args"),
+            ObjectDiff.ofApply(null, empty, empty, GroupKind.DEPLOYMENT).entries.map {
+                it.path.text
+            },
+        )
     }
 
     @Test
     fun anApplyNamesTheOwnersOfWhatItChanges() {
         val argo = FieldOwner("argocd-controller", "Apply")
         val ownership = FieldOwnership(mapOf(path("spec", "replicas") to listOf(argo)))
-        val diff = ObjectDiff.ofApply(base, manifest(replicas = 3), deployment(replicas = 3), GroupKind.DEPLOYMENT, deploymentKeys, ownership, true)
+        val diff = ObjectDiff.ofApply(
+            base,
+            manifest(replicas = 3),
+            deployment(replicas = 3),
+            GroupKind.DEPLOYMENT,
+            deploymentKeys,
+            ownership,
+            true,
+        )
         assertEquals(listOf(argo), diff.entries.single().owners)
     }
 }

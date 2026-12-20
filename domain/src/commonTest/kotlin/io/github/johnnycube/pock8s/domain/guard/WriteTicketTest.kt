@@ -145,7 +145,10 @@ class WriteTicketTest {
         // A Lab cluster behind a window, as every import starts: the setting applies there.
         val relaxed = prodCluster.copy(environment = Environment.LAB, execCountsAsWrite = false)
         assertEquals(GuardDecision.Proceed(RiskTier.T0_READ, Friction.None), guard.decide(exec, relaxed))
-        assertEquals(GuardDecision.Proceed(RiskTier.T0_READ, Friction.None), guard.decide(exec.revised(verb = ActionVerb.PORT_FORWARD), relaxed))
+        assertEquals(
+            GuardDecision.Proceed(RiskTier.T0_READ, Friction.None),
+            guard.decide(exec.revised(verb = ActionVerb.PORT_FORWARD), relaxed),
+        )
         // Still a ticket, without window and friction: the exec port takes nothing else.
         val permit = assertIs<ConfirmOutcome.Permitted>(guard.confirm(exec, relaxed, Confirmation.Implicit())).permit
         val ticket = assertIs<Redemption.Granted>(guard.redeem(permit, exec, relaxed)).ticket
@@ -253,7 +256,9 @@ class WriteTicketTest {
 
         val second = assertIs<ConfirmOutcome.Permitted>(guard.confirm(scale, labCluster, Confirmation.Implicit())).permit
         val again = checkNotNull(authority.clusters.find(labCluster.id))
-        authority.clusters.save(again.copy(endpoint = again.endpoint.copy(tls = TlsMode.Verified(TrustRoots.System, serverName = "api.internal"))))
+        authority.clusters.save(
+            again.copy(endpoint = again.endpoint.copy(tls = TlsMode.Verified(TrustRoots.System, serverName = "api.internal"))),
+        )
         assertEquals(Redemption.Refused(Redemption.Reason.RISK_CHANGED), guard.redeem(second, scale, labCluster.id))
 
         // Another CA for the same URL is another server too (A2 review L8).

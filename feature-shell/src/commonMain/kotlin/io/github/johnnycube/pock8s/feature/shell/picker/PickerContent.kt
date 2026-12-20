@@ -200,7 +200,15 @@ internal object PickerContents {
 
     /** Core kinds first, then built-in groups (`*.k8s.io` and the unqualified ones), then CRDs; by plural within. */
     private val kindOrder: Comparator<ResourceType> = compareBy<ResourceType>(
-        { if (it.group.isEmpty()) 0 else if (!it.group.contains('.') || it.group.endsWith(".k8s.io")) 1 else 2 },
+        {
+            if (it.group.isEmpty()) {
+                0
+            } else if (!it.group.contains('.') || it.group.endsWith(".k8s.io")) {
+                1
+            } else {
+                2
+            }
+        },
         { it.plural },
     )
 }

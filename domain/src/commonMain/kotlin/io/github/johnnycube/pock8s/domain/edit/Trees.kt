@@ -68,7 +68,17 @@ internal object Trees {
     private fun replaceChild(node: FieldNode, step: Step, value: FieldNode): FieldNode? = when {
         node is FieldNode.Fields && step is Step.Key ->
             FieldNode.Fields(node.entries.map { if (it.name == step.name) Field(it.name, value) else it })
-        node is FieldNode.Items && step is Step.Index -> FieldNode.Items(node.values.mapIndexed { index, item -> if (index == step.index) value else item })
+        node is FieldNode.Items && step is Step.Index -> FieldNode.Items(
+            node.values.mapIndexed { index, item ->
+                if (index ==
+                    step.index
+                ) {
+                    value
+                } else {
+                    item
+                }
+            },
+        )
         node is FieldNode.Items && step is Step.Item -> {
             val at = node.values.indexOfFirst { matches(it, step) }
             FieldNode.Items(node.values.mapIndexed { index, item -> if (index == at) value else item })
@@ -128,7 +138,9 @@ internal object Trees {
         a is FieldNode.Masked && b is FieldNode.Masked -> a.fingerprint != null && a.fingerprint == b.fingerprint
         a is FieldNode.Fields && b is FieldNode.Fields ->
             a.entries.size == b.entries.size && a.entries.all { field -> same(field.value, b[field.name]) }
-        a is FieldNode.Items && b is FieldNode.Items -> a.values.size == b.values.size && a.values.indices.all { same(a.values[it], b.values[it]) }
+        a is FieldNode.Items && b is FieldNode.Items ->
+            a.values.size == b.values.size &&
+                a.values.indices.all { same(a.values[it], b.values[it]) }
         else -> a == b
     }
 

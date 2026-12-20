@@ -33,13 +33,15 @@ class PreviewEditTest {
     private val edited = deployment(containers = listOf(container("web", "nginx:1.27"), container("log", "fluent:2")))
     private val stored = deployment(
         containers = listOf(container("web", "nginx:1.27", "imagePullPolicy" to text("IfNotPresent")), container("log", "fluent:2")),
-        resourceVersion = "101", generation = 5,
+        resourceVersion = "101",
+        generation = 5,
     )
 
     @Test
     fun theDryRunOfTheBodyGivesTheDiffTheWarningsAndTheReceipt() = runTest {
         val edit = h.prepared(base, edited)
-        h.writes().result = { WriteResult.Accepted(answer = WriteAnswer(stored, "101", listOf("spec.template: deprecated"), warningsTruncated = true)) }
+        h.writes().result =
+            { WriteResult.Accepted(answer = WriteAnswer(stored, "101", listOf("spec.template: deprecated"), warningsTruncated = true)) }
         val ready = assertIs<EditPreview.Ready>(h.preview(h.lab.id, edit))
         // Exactly the prepared bytes, as an update of the one object, went to the server as a dry run.
         assertEquals(listOf(ready.request), h.writes().dryRuns)
@@ -73,14 +75,16 @@ class PreviewEditTest {
     fun aSecretValueInTheAnswerIsMaskedAgain() = runTest {
         val secret = ObjectRef(GroupKind.SECRET, "shop", "db")
         fun content(labels: String) = obj(
-            "apiVersion" to text("v1"), "kind" to text("Secret"),
+            "apiVersion" to text("v1"),
+            "kind" to text("Secret"),
             "metadata" to obj("name" to text("db"), "namespace" to text("shop"), "labels" to obj("tier" to text(labels))),
             "data" to obj("password" to FieldNode.Masked(8, "f1")),
         )
         val secretBase = EditBase.of(secret, "v1", "u-9", "5", "yaml", content("a"))
         // A channel that slipped and sent the value back in clear.
         val leaked = obj(
-            "apiVersion" to text("v1"), "kind" to text("Secret"),
+            "apiVersion" to text("v1"),
+            "kind" to text("Secret"),
             "metadata" to obj("name" to text("db"), "namespace" to text("shop"), "labels" to obj("tier" to text("b"))),
             "data" to obj("password" to text("aHVudGVyMg==")),
         )
@@ -102,11 +106,17 @@ class PreviewEditTest {
             tree.entries.map { field ->
                 if (field.name != "metadata") return@map field
                 val metadata = field.value as FieldNode.Fields
-                Field("metadata", FieldNode.Fields(metadata.entries + Field("annotations", obj(SecretMasking.LAST_APPLIED to FieldNode.Masked(40, "f1")))))
+                Field(
+                    "metadata",
+                    FieldNode.Fields(
+                        metadata.entries + Field("annotations", obj(SecretMasking.LAST_APPLIED to FieldNode.Masked(40, "f1"))),
+                    ),
+                )
             },
         )
         val applied = base(annotated(deployment()))
-        h.writes().result = { WriteResult.Accepted(answer = WriteAnswer(annotated(deployment(replicas = 3, resourceVersion = "101")), "101")) }
+        h.writes().result =
+            { WriteResult.Accepted(answer = WriteAnswer(annotated(deployment(replicas = 3, resourceVersion = "101")), "101")) }
         val ready = assertIs<EditPreview.Ready>(h.preview(h.lab.id, h.prepared(applied, annotated(deployment(replicas = 3)))))
         assertEquals(listOf("spec.replicas" to ChangeOrigin.YOURS), ready.diff.entries.map { it.path.text to it.origin })
     }
@@ -129,7 +139,10 @@ class PreviewEditTest {
     @Test
     fun aDryRunWithoutAnAnswerDidNotFinish() = runTest {
         h.writes().result = { WriteResult.Unknown(UnknownReason.READ_TIMEOUT) }
-        assertEquals(EditPreview.NotFinished(WriteResult.Unknown(UnknownReason.READ_TIMEOUT)), h.preview(h.lab.id, h.prepared(base, edited)))
+        assertEquals(
+            EditPreview.NotFinished(WriteResult.Unknown(UnknownReason.READ_TIMEOUT)),
+            h.preview(h.lab.id, h.prepared(base, edited)),
+        )
         h.writes().result = { WriteResult.Unsupported(ActionVerb.UPDATE) }
         assertIs<EditPreview.NotFinished>(h.preview(h.lab.id, h.prepared(base, edited)))
     }

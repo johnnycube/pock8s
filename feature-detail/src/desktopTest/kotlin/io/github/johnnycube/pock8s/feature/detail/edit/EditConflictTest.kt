@@ -17,10 +17,10 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import io.github.johnnycube.pock8s.domain.model.InvalidCause
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
-import io.github.johnnycube.pock8s.ui.testing.Themed
 import io.github.johnnycube.pock8s.feature.detail.compactLight
 import io.github.johnnycube.pock8s.feature.detail.uiTest
 import io.github.johnnycube.pock8s.feature.detail.yaml.EDITOR_SECTION_TAG
+import io.github.johnnycube.pock8s.ui.testing.Themed
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs

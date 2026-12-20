@@ -66,24 +66,6 @@ import io.github.johnnycube.pock8s.domain.usecase.manifest.RemoveServerFields
 import io.github.johnnycube.pock8s.domain.usecase.write.PlanWrite
 import io.github.johnnycube.pock8s.domain.usecase.write.WritePlan
 import io.github.johnnycube.pock8s.domain.usecase.write.WriteProgress
-import java.io.File
-import java.net.InetAddress
-import java.security.MessageDigest
-import java.util.Collections
-import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicInteger
-import kotlin.io.encoding.Base64
-import kotlin.test.AfterTest
-import kotlin.test.Test
-import kotlin.test.assertContentEquals
-import kotlin.test.assertEquals
-import kotlin.test.assertFalse
-import kotlin.test.assertIs
-import kotlin.test.assertNotNull
-import kotlin.test.assertTrue
-import kotlin.test.fail
-import kotlin.time.Clock
-import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.last
@@ -102,6 +84,24 @@ import okhttp3.Protocol
 import okhttp3.tls.HandshakeCertificates
 import okhttp3.tls.HeldCertificate
 import org.junit.Assume.assumeTrue
+import java.io.File
+import java.net.InetAddress
+import java.security.MessageDigest
+import java.util.Collections
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.io.encoding.Base64
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertContentEquals
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
+import kotlin.test.fail
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.minutes
 
 /**
  * The apply of a manifest (M4-8 step A5) against the throwaway k3d cluster `pock8s-test` named by `POCK8S_IT_KUBECONFIG`,
@@ -283,7 +283,10 @@ class LiveManifestTest {
         suspend fun sealed(cluster: ClusterConfig, text: String, values: List<String>): ManifestReading {
             val sealing = assertIs<Outcome.Success<ManifestSealing>>(sealManifest(cluster.id, text), "seal").value
             val sealed = assertIs<ManifestSealing.Sealed>(sealing, "sealed")
-            val reading = assertIs<Outcome.Success<ManifestReading>>(readManifest(cluster.id, sealed.text, namespace, sealed.sealed), "read").value
+            val reading = assertIs<Outcome.Success<ManifestReading>>(
+                readManifest(cluster.id, sealed.text, namespace, sealed.sealed),
+                "read",
+            ).value
             val texts = listOf(sealed.text) + reading.documents.map { it.text } + reading.documents.map { "$it" } + "$reading"
             values.forEachIndexed { index, value -> assertTrue(texts.none { value in it }, "entered value $index in a text") }
             return reading
@@ -291,7 +294,10 @@ class LiveManifestTest {
 
         /** [text] sealed as the apply screen takes it in, without reading it: the text with tokens, and its seal. */
         suspend fun sealing(cluster: ClusterConfig, text: String): ManifestSealing.Sealed =
-            assertIs<ManifestSealing.Sealed>(assertIs<Outcome.Success<ManifestSealing>>(sealManifest(cluster.id, text), "seal").value, "sealed")
+            assertIs<ManifestSealing.Sealed>(
+                assertIs<Outcome.Success<ManifestSealing>>(sealManifest(cluster.id, text), "seal").value,
+                "sealed",
+            )
 
         /** [text], which holds the tokens of [seal], read with it, as the screen reads its editor's text. */
         suspend fun readSealed(cluster: ClusterConfig, text: String, seal: SealedValues?): ManifestReading =
@@ -860,7 +866,10 @@ class LiveManifestTest {
         val refuses = "!has(object.metadata.labels) || (!('quote' in object.metadata.labels) && " +
             "((has(request.dryRun) && request.dryRun) || !('quote-at-send' in object.metadata.labels)))"
         policy(
-            rig.namespace, "quote", "Forbidden", bound = true,
+            rig.namespace,
+            "quote",
+            "Forbidden",
+            bound = true,
             body = """{"apiVersion":"admissionregistration.k8s.io/v1","kind":"ValidatingAdmissionPolicy",""" +
                 """"metadata":{"name":"$name","labels":{${KubectlAdmin.itLabel(SUITE)}}},""" +
                 """"spec":{"failurePolicy":"Fail","matchConstraints":{"resourceRules":[{"apiGroups":[""],"apiVersions":["v1"],""" +
@@ -964,7 +973,8 @@ class LiveManifestTest {
         val copied = "pock8s-it-FAKE-sealed-annotation-55"
         val listed = "pock8s-it-FAKE-sealed-listed-31"
         val entered = (listOf(token, password, changed, taken, newline.trimEnd(), copied, listed) + blockLines)
-            .flatMap { listOf(it, Base64.encode(it.encodeToByteArray())) } + listOf(newline, block).map { Base64.encode(it.encodeToByteArray()) }
+            .flatMap { listOf(it, Base64.encode(it.encodeToByteArray())) } +
+            listOf(newline, block).map { Base64.encode(it.encodeToByteArray()) }
         val seen = mutableListOf<Any?>()
         fun secret(name: String, data: Map<String, String>, stringData: Map<String, String>) = buildString {
             append("apiVersion: v1\nkind: Secret\nmetadata:\n  name: $name\ntype: Opaque\n")

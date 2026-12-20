@@ -22,6 +22,7 @@ import io.github.johnnycube.pock8s.domain.model.RequestedServer
 import io.github.johnnycube.pock8s.domain.usecase.browse.ClusterTarget
 import io.github.johnnycube.pock8s.domain.usecase.browse.KindTarget
 import io.github.johnnycube.pock8s.domain.usecase.browse.NamespaceTarget
+import io.github.johnnycube.pock8s.domain.usecase.write.WindowRequest
 import io.github.johnnycube.pock8s.feature.shell.picker.PickerContent
 import io.github.johnnycube.pock8s.feature.shell.picker.PickerContents
 import io.github.johnnycube.pock8s.navigation.ClusterRoute
@@ -34,7 +35,6 @@ import io.github.johnnycube.pock8s.ui.context.ContextSlot
 import io.github.johnnycube.pock8s.ui.context.Crumb
 import io.github.johnnycube.pock8s.ui.context.KindBadge
 import io.github.johnnycube.pock8s.ui.context.RailState
-import io.github.johnnycube.pock8s.domain.usecase.write.WindowRequest
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -155,7 +155,12 @@ class ShellViewModel(
         combine(this, browse) { content, context -> content.copy(accessNamespace = context?.accessNamespace) }
 
     private val chrome: Flow<Chrome> = combine(browse, clustersAndWindows, kinds, kindHistory, navigatorImpl.stack) {
-            context, (all, open, running), kindsState, history, stack ->
+            context,
+            (all, open, running),
+            kindsState,
+            history,
+            stack,
+        ->
         chromeOf(context, all, open, (kindsState as? KindsState.Ready)?.catalog, history, stack, running)
     }
 
@@ -476,7 +481,9 @@ class ShellViewModel(
         )
         val badges = clusters.map { ShellBadges.cluster(it, windows[it.id]) }
         val rail = RailState(badges, railKinds(catalog, kindHistory, kind))
-        val rows = clusters.zip(badges) { config, badge -> ClusterRow(badge, config.endpoint.origin.toString(), active = config.id == active) }
+        val rows = clusters.zip(badges) { config, badge ->
+            ClusterRow(badge, config.endpoint.origin.toString(), active = config.id == active)
+        }
         return Chrome(bar, rail, rows, stack)
     }
 

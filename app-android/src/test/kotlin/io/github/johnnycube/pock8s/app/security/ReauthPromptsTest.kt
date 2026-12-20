@@ -35,14 +35,20 @@ class ReauthPromptsTest {
 
     @Test
     fun `a reveal's prompt names the Secret, its namespace and the cluster by name and code`(): Unit = runBlocking {
-        val prompt = prompts.promptFor(ReauthPurpose.RevealSecretValues(prod.id, ObjectRef(GroupKind.SECRET, "shop", "db-credentials"), "uid"))
+        val prompt = prompts.promptFor(
+            ReauthPurpose.RevealSecretValues(prod.id, ObjectRef(GroupKind.SECRET, "shop", "db-credentials"), "uid"),
+        )
         assertEquals("Show values of Secret db-credentials", prompt.title)
         assertEquals("In shop on prod-eu (PRD), for two minutes", prompt.subtitle)
     }
 
     @Test
     fun `a reveal of a manifest's sealed Secret says it is the manifest's`(): Unit = runBlocking {
-        val purpose = ReauthPurpose.RevealSecretValues(prod.id, ObjectRef(GroupKind.SECRET, "shop", "db"), SecretReveals.SEALED_UID + "0123")
+        val purpose = ReauthPurpose.RevealSecretValues(
+            prod.id,
+            ObjectRef(GroupKind.SECRET, "shop", "db"),
+            SecretReveals.SEALED_UID + "0123",
+        )
         val prompt = prompts.promptFor(purpose)
         assertEquals("Show values of Secret db from the manifest", prompt.title)
         assertEquals("In shop on prod-eu (PRD), for two minutes", prompt.subtitle)
@@ -69,7 +75,9 @@ class ReauthPromptsTest {
 
     @Test
     fun `a cluster the repository no longer has is named by its id`(): Unit = runBlocking {
-        val prompt = prompts.promptFor(ReauthPurpose.RevealSecretValues(ClusterId("gone"), ObjectRef(GroupKind.SECRET, "shop", "db"), "uid"))
+        val prompt = prompts.promptFor(
+            ReauthPurpose.RevealSecretValues(ClusterId("gone"), ObjectRef(GroupKind.SECRET, "shop", "db"), "uid"),
+        )
         assertEquals("In shop on gone, for two minutes", prompt.subtitle)
     }
 

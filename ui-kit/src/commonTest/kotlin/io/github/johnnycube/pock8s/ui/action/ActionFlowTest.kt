@@ -25,18 +25,12 @@ import io.github.johnnycube.pock8s.domain.model.SecretMasking
 import io.github.johnnycube.pock8s.domain.model.UnknownReason
 import io.github.johnnycube.pock8s.domain.model.WritePolicy
 import io.github.johnnycube.pock8s.domain.model.WriteResult
+import io.github.johnnycube.pock8s.domain.testing.StandardFixtures
 import io.github.johnnycube.pock8s.domain.usecase.write.ActionFacts
 import io.github.johnnycube.pock8s.domain.usecase.write.ActionPreparation
 import io.github.johnnycube.pock8s.domain.usecase.write.InverseAction
 import io.github.johnnycube.pock8s.domain.usecase.write.WritePlan
 import io.github.johnnycube.pock8s.domain.usecase.write.WriteProgress
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertIs
-import kotlin.test.assertNull
-import kotlin.test.assertTrue
-import kotlin.time.Duration
-import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -47,7 +41,13 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
-import io.github.johnnycube.pock8s.domain.testing.StandardFixtures
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * The steps of a standard action on screen against fake use cases: which confirmation goes to the gate for which
@@ -163,7 +163,10 @@ class ActionFlowTest {
     fun aT3ActionOpensItsTypedNameOnlyAfterTheServerAcceptedTheDryRun() = runTest(timeout = 10.seconds) {
         val steps = FakeSteps()
         val labels = StandardFixtures.request(
-            StandardAction.EDIT_LABELS.verb, GroupKind("example.com", "Gadget"), "shop", "blue",
+            StandardAction.EDIT_LABELS.verb,
+            GroupKind("example.com", "Gadget"),
+            "shop",
+            "blue",
             StandardChange.Metadata(MetadataField.LABELS, mapOf("a" to "b"), emptySet()),
         )
         val typed = Friction.TypedConfirmation(Friction.TypedConfirmation.Expected.OBJECT_NAME, "blue", false)
@@ -241,7 +244,10 @@ class ActionFlowTest {
         val steps = FakeSteps()
         val nightly = ObjectRef(GroupKind.CRON_JOB, "shop", "nightly")
         val run = StandardFixtures.request(
-            StandardAction.RUN_NOW.verb, GroupKind.CRON_JOB, "shop", "nightly",
+            StandardAction.RUN_NOW.verb,
+            GroupKind.CRON_JOB,
+            "shop",
+            "nightly",
             StandardChange.RunJob("nightly-manual-a1b2c", "uid-nightly"),
         )
         steps.preparation = { action, _ ->
@@ -348,7 +354,10 @@ class ActionFlowTest {
         flow.onEvent(ActionEvent.DismissNotice)
 
         val labels = StandardFixtures.request(
-            StandardAction.EDIT_LABELS.verb, GroupKind("example.com", "Gadget"), "shop", "blue",
+            StandardAction.EDIT_LABELS.verb,
+            GroupKind("example.com", "Gadget"),
+            "shop",
+            "blue",
             StandardChange.Metadata(MetadataField.LABELS, mapOf("a" to "b"), emptySet()),
         )
         val typed = Friction.TypedConfirmation(Friction.TypedConfirmation.Expected.OBJECT_NAME, "blue", false)
@@ -381,7 +390,10 @@ class ActionFlowTest {
         flow.onEvent(ActionEvent.DismissNotice)
 
         val labels = StandardFixtures.request(
-            StandardAction.EDIT_LABELS.verb, GroupKind("example.com", "Gadget"), "shop", "blue",
+            StandardAction.EDIT_LABELS.verb,
+            GroupKind("example.com", "Gadget"),
+            "shop",
+            "blue",
             StandardChange.Metadata(MetadataField.LABELS, mapOf("a" to "b"), emptySet()),
         )
         val typed = Friction.TypedConfirmation(Friction.TypedConfirmation.Expected.OBJECT_NAME, "blue", false)
@@ -510,7 +522,10 @@ class ActionFlowTest {
     fun aDeleteCountsDownAndCancelStopsIt() = runTest(timeout = 30.seconds) {
         val steps = FakeSteps()
         val delete = ActionRequest(
-            StandardAction.DELETE.verb, GroupKind.DEPLOYMENT, "shop", listOf("web"),
+            StandardAction.DELETE.verb,
+            GroupKind.DEPLOYMENT,
+            "shop",
+            listOf("web"),
         )
         steps.preparation = { action, _ -> ready(delete, action) }
         steps.plans += plan(delete, Friction.ConfirmSheet(holdToConfirm = false), RiskTier.T2_DESTRUCTIVE_SMALL, 5.seconds)

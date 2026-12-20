@@ -14,14 +14,14 @@ import io.github.johnnycube.pock8s.feature.detail.uiTest
 import io.github.johnnycube.pock8s.ui.clipboard.LocalTextCopier
 import io.github.johnnycube.pock8s.ui.clipboard.TextCopier
 import io.github.johnnycube.pock8s.ui.testing.Themed
-import java.io.File
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertTrue
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import java.io.File
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /**
  * The clipboard is read once, on the Paste button's tap, as the terminal reads it: never when the screen opens, comes

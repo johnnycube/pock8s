@@ -57,7 +57,11 @@ fun DescriptorBadge(comfort: KindComfort, modifier: Modifier = Modifier) {
             state = HealthState.WARNING,
             title = stringResource(Res.string.descriptor_mismatch),
             name = comfort.entry.name,
-            detail = stringResource(Res.string.descriptor_mismatch_detail, comfort.entry.versions.sorted().joinToString(", "), comfort.served),
+            detail = stringResource(
+                Res.string.descriptor_mismatch_detail,
+                comfort.entry.versions.sorted().joinToString(", "),
+                comfort.served,
+            ),
             source = comfort.entry.source,
             modifier = modifier,
         )
@@ -85,7 +89,11 @@ private fun Applied(entry: ComfortEntry, modifier: Modifier) {
             }
             entry.replacesBuiltIn?.let { replaced ->
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(stringResource(Res.string.descriptor_replaces), style = MaterialTheme.typography.labelSmall, color = Pock8sTheme.colors.textMuted)
+                    Text(
+                        stringResource(Res.string.descriptor_replaces),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Pock8sTheme.colors.textMuted,
+                    )
                     UntrustedText(replaced, style = MaterialTheme.typography.labelSmall, color = Pock8sTheme.colors.textMuted)
                 }
             }
@@ -115,7 +123,11 @@ private fun Problem(state: HealthState, title: String, name: String?, detail: St
                 overflow = TextOverflow.Ellipsis,
             )
             // Its own line, so no long problem can cut it off: the list below is the generic one (A1 review, L2).
-            Text(stringResource(Res.string.descriptor_generic_view), style = MaterialTheme.typography.bodySmall, color = Pock8sTheme.colors.text)
+            Text(
+                stringResource(Res.string.descriptor_generic_view),
+                style = MaterialTheme.typography.bodySmall,
+                color = Pock8sTheme.colors.text,
+            )
         }
     }
 }

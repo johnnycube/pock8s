@@ -98,7 +98,8 @@ object ExecRequests {
 
     private fun decode(body: String): ExecSpec? {
         val lines = body.split('\n')
-        val container = lines.first().takeIf { it.startsWith(CONTAINER) }?.removePrefix(CONTAINER)?.takeIf { it.isNotEmpty() } ?: return null
+        val container =
+            lines.first().takeIf { it.startsWith(CONTAINER) }?.removePrefix(CONTAINER)?.takeIf { it.isNotEmpty() } ?: return null
         val command = lines.drop(1).map { line -> if (line.startsWith(COMMAND)) line.removePrefix(COMMAND) else return null }
         if (command.isEmpty() || command.any { '\r' in it }) return null
         return ExecSpec(container, command)

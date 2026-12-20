@@ -66,7 +66,13 @@ class ScannerArchitectureTest {
         val names = sources.map { it.name }
         assertTrue(
             names.containsAll(
-                listOf("QrScanActivity.kt", "QrDecoding.kt", "AndroidKubeconfigPickers.kt", "DocumentReader.kt", "AndroidTextFilePicker.kt"),
+                listOf(
+                    "QrScanActivity.kt",
+                    "QrDecoding.kt",
+                    "AndroidKubeconfigPickers.kt",
+                    "DocumentReader.kt",
+                    "AndroidTextFilePicker.kt",
+                ),
             ),
             "scanned $names",
         )
@@ -472,7 +478,13 @@ class ScannerArchitectureTest {
          * `bundleOf` and its kin.
          */
         val FORBIDDEN_ANY_CASE = listOf(
-            "outputstream", "writer", "printstream", "filesdir", "cachedir", "datadir", "bundleof",
+            "outputstream",
+            "writer",
+            "printstream",
+            "filesdir",
+            "cachedir",
+            "datadir",
+            "bundleof",
         )
 
         /** Calls with at most two levels of parentheses inside, the forms a condition takes. */

@@ -23,7 +23,12 @@ import io.github.johnnycube.pock8s.domain.port.ClusterSessions
 class ReadManifest private constructor(private val sessions: ClusterSessions, private val seals: ManifestSeals) {
     private val factory = EditFactory.create()
 
-    suspend operator fun invoke(cluster: ClusterId, text: String, defaultNamespace: String?, sealed: SealedValues? = null): Outcome<ManifestReading> {
+    suspend operator fun invoke(
+        cluster: ClusterId,
+        text: String,
+        defaultNamespace: String?,
+        sealed: SealedValues? = null,
+    ): Outcome<ManifestReading> {
         // A seal of another authority puts nothing into a body; checked before the gateway sees it (A6 review, item 14).
         if (sealed != null && !sealed.sealedBy(seals)) return Outcome.Failure(KubeFailure.Unexpected(OTHER_SEAL))
         val session = when (val opened = sessions.open(cluster)) {
@@ -58,7 +63,8 @@ class ReadManifest private constructor(private val sessions: ClusterSessions, pr
     private fun owns(document: ManifestDocument, owner: SealedOwner?): Boolean {
         if (owner == null) return true
         val target = document.target ?: return false
-        return target.kind == GroupKind.SECRET && owner.name == target.name && (owner.namespace == null || owner.namespace == target.namespace)
+        return target.kind == GroupKind.SECRET && owner.name == target.name &&
+            (owner.namespace == null || owner.namespace == target.namespace)
     }
 
     companion object {

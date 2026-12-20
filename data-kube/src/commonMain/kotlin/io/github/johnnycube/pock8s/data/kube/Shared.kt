@@ -42,6 +42,7 @@ internal class SharedFlows<K : Any, T>(private val scope: CoroutineScope) {
  */
 internal class ClientHolder(private val open: suspend () -> KubeClient) {
     private val mutex = Mutex()
+
     @Volatile
     private var client: KubeClient? = null
 

@@ -90,7 +90,8 @@ class ApplyManifest(private val gate: WriteGate, private val sessions: ClusterSe
         failure is KubeFailure.Conflict && failure.reason == ConflictReason.Stale -> ManifestApplying.Stale
         failure is KubeFailure.Changed -> if (preview.manifest.isNew) ManifestApplying.ExistsNow else ManifestApplying.Stale
         // A new object has no owners: a conflict says someone created it since the preview (review M1).
-        failure is KubeFailure.Conflict && failure.reason is ConflictReason.FieldManagers && preview.manifest.isNew -> ManifestApplying.ExistsNow
+        failure is KubeFailure.Conflict && failure.reason is ConflictReason.FieldManagers && preview.manifest.isNew ->
+            ManifestApplying.ExistsNow
         failure is KubeFailure.Conflict && !preview.forced -> (failure.reason as? ConflictReason.FieldManagers)
             ?.let { (owned) -> owned.takeIf { it.isNotEmpty() } }
             ?.let { ManifestApplying.Conflict(ManifestConflict.of(preview.manifest, it)) }

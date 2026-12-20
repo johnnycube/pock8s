@@ -23,9 +23,9 @@ import io.github.johnnycube.pock8s.domain.testing.FakeDiscoveryPort
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.StandardFixtures
 import io.github.johnnycube.pock8s.domain.testing.TestWriteAuthority
+import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertIs
-import kotlinx.coroutines.test.runTest
 
 /**
  * A refused write to a Secret that exists hides the server's free text (M4-8 A3 review), so the refusal is judged on the
@@ -59,10 +59,18 @@ class SecretWriteRefusalsTest {
             fingerprints = rig.masking.fingerprints,
         ).writes
         val label = StandardFixtures.request(
-            ActionVerb.LABEL, GroupKind.SECRET, "team-a", "db", StandardChange.Metadata(MetadataField.LABELS, mapOf("tier" to "web"), emptySet()),
+            ActionVerb.LABEL,
+            GroupKind.SECRET,
+            "team-a",
+            "db",
+            StandardChange.Metadata(MetadataField.LABELS, mapOf("tier" to "web"), emptySet()),
         )
         val patch = ActionRequest(
-            ActionVerb.PATCH, GroupKind.SECRET, "team-a", listOf("db"), patchType = PatchType.MERGE,
+            ActionVerb.PATCH,
+            GroupKind.SECRET,
+            "team-a",
+            listOf("db"),
+            patchType = PatchType.MERGE,
             body = """{"metadata":{"labels":{"tier":"gold"}}}""",
         )
         val requests = listOf(

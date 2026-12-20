@@ -3,11 +3,11 @@ package io.github.johnnycube.pock8s.feature.clusters.settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -73,8 +73,8 @@ import io.github.johnnycube.pock8s.feature.clusters.resources.settings_remove_ti
 import io.github.johnnycube.pock8s.feature.clusters.resources.settings_save_name
 import io.github.johnnycube.pock8s.feature.clusters.resources.settings_server
 import io.github.johnnycube.pock8s.feature.clusters.resources.settings_server_name
-import io.github.johnnycube.pock8s.feature.clusters.resources.settings_tls
 import io.github.johnnycube.pock8s.feature.clusters.resources.settings_title
+import io.github.johnnycube.pock8s.feature.clusters.resources.settings_tls
 import io.github.johnnycube.pock8s.ui.chips.TextAction
 import io.github.johnnycube.pock8s.ui.environment.EnvironmentTag
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
@@ -119,8 +119,11 @@ private fun SettingsPage(state: ClusterSettingsState, onIntent: (ClusterSettings
             return@ClusterPage
         }
         state.notice?.let { notice ->
-            NoticeCard(noticeText(notice), if (notice == SettingsNotice.Saved) NoticeTone.INFO else NoticeTone.WARNING,
-                onDismiss = { onIntent(ClusterSettingsIntent.DismissNotice) })
+            NoticeCard(
+                noticeText(notice),
+                if (notice == SettingsNotice.Saved) NoticeTone.INFO else NoticeTone.WARNING,
+                onDismiss = { onIntent(ClusterSettingsIntent.DismissNotice) },
+            )
         }
         Columns(
             first = {
@@ -153,8 +156,11 @@ private fun SettingsPage(state: ClusterSettingsState, onIntent: (ClusterSettings
                 }
                 Section(stringResource(Res.string.settings_environment)) {
                     EnvironmentChoice(cluster.environment, { onIntent(ClusterSettingsIntent.SetEnvironment(it)) }, enabled = !state.busy)
-                    Text(stringResource(Res.string.settings_environment_hint), style = MaterialTheme.typography.bodySmall,
-                        color = Pock8sTheme.colors.textMuted)
+                    Text(
+                        stringResource(Res.string.settings_environment_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Pock8sTheme.colors.textMuted,
+                    )
                     // Spec, "Production guard rails": exec and port-forward count as writes unless turned off here.
                     LabelledCheckbox(
                         checked = cluster.execCountsAsWrite,
@@ -229,8 +235,11 @@ private fun IdentitySection(state: ClusterSettingsState, onIntent: (ClusterSetti
             )
             // The app's own address, to be copied into the provider's settings: never cut, at any font size.
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(stringResource(Res.string.settings_app_link_uri), style = MaterialTheme.typography.labelMedium,
-                    color = Pock8sTheme.colors.textMuted)
+                Text(
+                    stringResource(Res.string.settings_app_link_uri),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Pock8sTheme.colors.textMuted,
+                )
                 Text(RedirectStyle.APP_LINK_URI, style = Pock8sTheme.type.mono)
             }
         }

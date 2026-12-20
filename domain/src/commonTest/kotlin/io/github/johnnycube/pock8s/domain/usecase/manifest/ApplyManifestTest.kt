@@ -70,7 +70,14 @@ class ApplyManifestTest {
     fun anExistingObjectIsLoggedWithTheVersionItWasBasedOn() = runTest {
         answers(tree(data = obj("mode" to text("slow")), metadata = listOf("uid" to text("u-1"))))
         val live = live(resourceVersion = "7")
-        val ready = previewed(prepared(document(), live, content = tree(data = obj("mode" to text("slow")), metadata = listOf("resourceVersion" to text("7")))))
+        val ready =
+            previewed(
+                prepared(
+                    document(),
+                    live,
+                    content = tree(data = obj("mode" to text("slow")), metadata = listOf("resourceVersion" to text("7"))),
+                ),
+            )
         h.apply(h.lab.id, ready, Confirmation.DiffAccepted(ready.receipt)).last()
         assertEquals("sha256=${ready.receipt.bodyDigest} fields=1 rv=7→8", h.log.entries.last().detail)
     }
@@ -90,10 +97,16 @@ class ApplyManifestTest {
     fun withoutTheReceiptOfItsDryRunNothingIsSent() = runTest {
         answers()
         val ready = previewed(prepared(document()))
-        assertEquals(ManifestApplying.Ended(WriteProgress.Rejected(ActionGuard.DRY_RUN_AGAIN)), h.apply(h.lab.id, ready, Confirmation.DiffAccepted()).last())
+        assertEquals(
+            ManifestApplying.Ended(WriteProgress.Rejected(ActionGuard.DRY_RUN_AGAIN)),
+            h.apply(h.lab.id, ready, Confirmation.DiffAccepted()).last(),
+        )
         // Another manifest's receipt does not confirm this one.
         val other = previewed(prepared(document(SETTINGS.copy(name = "other")), content = tree(SETTINGS.copy(name = "other"))))
-        assertEquals(ManifestApplying.Ended(WriteProgress.Rejected(ActionGuard.DRY_RUN_AGAIN)), h.apply(h.lab.id, ready, Confirmation.DiffAccepted(other.receipt)).last())
+        assertEquals(
+            ManifestApplying.Ended(WriteProgress.Rejected(ActionGuard.DRY_RUN_AGAIN)),
+            h.apply(h.lab.id, ready, Confirmation.DiffAccepted(other.receipt)).last(),
+        )
         assertTrue(h.writes().sent.isEmpty())
     }
 
@@ -126,7 +139,8 @@ class ApplyManifestTest {
     fun anAppliedCrdIsNotedInTheClustersSession() = runTest {
         val crd = ObjectRef(GroupKind.CUSTOM_RESOURCE_DEFINITION, null, "widgets.example.com")
         answers(tree(crd, apiVersion = "apiextensions.k8s.io/v1"))
-        val ready = previewed(prepared(document(crd, "apiextensions.k8s.io/v1"), content = tree(crd, apiVersion = "apiextensions.k8s.io/v1")))
+        val ready =
+            previewed(prepared(document(crd, "apiextensions.k8s.io/v1"), content = tree(crd, apiVersion = "apiextensions.k8s.io/v1")))
         assertEquals(emptyList(), h.manifests().definitionsApplied, "a dry run notes nothing")
         assertIs<ManifestApplying.Applied>(h.apply(h.lab.id, ready, Confirmation.Typed(crd.name, ready.receipt)).last())
         assertEquals(listOf("widgets.example.com"), h.manifests().definitionsApplied)
@@ -139,7 +153,9 @@ class ApplyManifestTest {
             WriteResult.Failed(KubeFailure.Changed(crd)) to ManifestApplying.ExistsNow,
             WriteResult.Failed(KubeFailure.Conflict(ConflictReason.Stale)) to ManifestApplying.Stale,
             WriteResult.Lapsed to ManifestApplying.Ended(WriteProgress.Finished(WriteResult.Lapsed)),
-            WriteResult.Failed(KubeFailure.Conflict(ConflictReason.FieldManagers(listOf(FieldManagerConflict(".spec", "other", "Apply"))))) to
+            WriteResult.Failed(
+                KubeFailure.Conflict(ConflictReason.FieldManagers(listOf(FieldManagerConflict(".spec", "other", "Apply")))),
+            ) to
                 ManifestApplying.ExistsNow,
             WriteResult.Failed(KubeFailure.Unreachable()) to null,
         )
@@ -167,7 +183,14 @@ class ApplyManifestTest {
         h.writes().result = { WriteResult.Failed(KubeFailure.Changed(SETTINGS)) }
         assertEquals(ManifestApplying.ExistsNow, h.apply(h.lab.id, new, Confirmation.DiffAccepted(new.receipt)).last())
         answers(tree(data = obj("mode" to text("slow")), metadata = listOf("uid" to text("u-1"))))
-        val existing = previewed(prepared(document(), live(), content = tree(data = obj("mode" to text("slow")), metadata = listOf("resourceVersion" to text("7")))))
+        val existing =
+            previewed(
+                prepared(
+                    document(),
+                    live(),
+                    content = tree(data = obj("mode" to text("slow")), metadata = listOf("resourceVersion" to text("7"))),
+                ),
+            )
         h.writes().result = { WriteResult.Failed(KubeFailure.Conflict(ConflictReason.Stale)) }
         assertEquals(ManifestApplying.Stale, h.apply(h.lab.id, existing, Confirmation.DiffAccepted(existing.receipt)).last())
         h.writes().result = { WriteResult.Unknown(UnknownReason.READ_TIMEOUT) }

@@ -78,7 +78,11 @@ fun WriteTargetHeader(target: WriteTarget, modifier: Modifier = Modifier) {
             }
             UntrustedText(target.clusterName, style = MaterialTheme.typography.bodyMedium, maxLength = 63)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(stringResource(Res.string.guard_target_namespace), style = MaterialTheme.typography.labelMedium, color = colors.textMuted)
+                Text(
+                    stringResource(Res.string.guard_target_namespace),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = colors.textMuted,
+                )
                 val namespace = target.namespace
                 if (namespace != null) {
                     UntrustedText(namespace, style = Pock8sTheme.type.mono, maxLength = 63)
@@ -92,7 +96,10 @@ fun WriteTargetHeader(target: WriteTarget, modifier: Modifier = Modifier) {
                 when (target.names.size) {
                     0 -> Unit
                     1 -> UntrustedText(target.names.single(), style = Pock8sTheme.type.mono, maxLength = 253, maxLines = 4)
-                    else -> Text(stringResource(Res.string.guard_target_objects, target.names.size), style = MaterialTheme.typography.bodyMedium)
+                    else -> Text(
+                        stringResource(Res.string.guard_target_objects, target.names.size),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
                 }
             }
             if (target.names.size > 1) {

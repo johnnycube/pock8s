@@ -184,6 +184,7 @@ class FakeSchemaPort : SchemaPort {
         val gvk = fields.entries.firstOrNull { it.key.first == kind }?.value?.gvk
             ?: return Outcome.Success(FieldLookup.Unavailable(SchemaUnavailable.NotPublished(GroupVersionKind(kind, "v1"))))
         val known = fields.keys.filter { it.first == kind }.map { it.second }
+
         // A parent of a described field is in the schema too, described or not.
         fun leads(parent: FieldPath) = parent.isEmpty || described(kind, parent) != null ||
             known.any { it.startsWith(parent.text + ".") || it.startsWith(parent.text + "[") }

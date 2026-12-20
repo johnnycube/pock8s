@@ -142,8 +142,14 @@ class LogsViewModelTest {
     fun hidingASourceStopsItAndHidesItsLinesUntilItIsShownAgain() = runTest(dispatcher) {
         harness.workloadWithPods("api-a", "api-b")
         val viewModel = logs(LogsHarness.workload)
-        port.latest(source("api-a")).apply { open(); line("a1", at(1)) }
-        port.latest(source("api-b")).apply { open(); line("b1", at(1)) }
+        port.latest(source("api-a")).apply {
+            open()
+            line("a1", at(1))
+        }
+        port.latest(source("api-b")).apply {
+            open()
+            line("b1", at(1))
+        }
         settle()
 
         viewModel.onIntent(LogsIntent.ToggleSource(source("api-b")))
@@ -184,7 +190,10 @@ class LogsViewModelTest {
     @Test
     fun scrollingAwayPausesAndCountsNewLinesUntilFollowResumes() = runTest(dispatcher) {
         val viewModel = logs()
-        port.latest(source()).apply { open(); lines("one", "two") }
+        port.latest(source()).apply {
+            open()
+            lines("one", "two")
+        }
         settle()
 
         viewModel.onIntent(LogsIntent.Pause)
@@ -202,7 +211,10 @@ class LogsViewModelTest {
     @Test
     fun timestampsAreDisplayOnly() = runTest(dispatcher) {
         val viewModel = logs()
-        port.latest(source()).apply { open(); line("one", at(1)) }
+        port.latest(source()).apply {
+            open()
+            line("one", at(1))
+        }
         settle()
 
         viewModel.onIntent(LogsIntent.ToggleTimestamps)
@@ -216,7 +228,10 @@ class LogsViewModelTest {
     @Test
     fun previousReadsTheTerminatedContainerFromAnEmptyBuffer() = runTest(dispatcher) {
         val viewModel = logs()
-        port.latest(source()).apply { open(); line("current", at(5)) }
+        port.latest(source()).apply {
+            open()
+            line("current", at(5))
+        }
         settle()
 
         viewModel.onIntent(LogsIntent.TogglePrevious)
@@ -277,7 +292,10 @@ class LogsViewModelTest {
     fun theBackgroundStopsTheStreamsAndTheReturnResumesThem() = runTest(dispatcher) {
         val viewModel = harness.viewModel(dispatcher)
         val screen = show(viewModel)
-        port.latest(source()).apply { open(); line("before", at(1)) }
+        port.latest(source()).apply {
+            open()
+            line("before", at(1))
+        }
         settle()
 
         screen.cancel()
@@ -289,7 +307,11 @@ class LogsViewModelTest {
         val connection = port.latest(source())
         assertEquals(LogSince.At(at(1)), connection.request.since)
         assertEquals(LogOptions.DEFAULT_TAIL_LINES, connection.request.tailLines)
-        connection.apply { open(); line("before", at(1)); line("after", at(7)) }
+        connection.apply {
+            open()
+            line("before", at(1))
+            line("after", at(7))
+        }
         settle()
 
         assertEquals(listOf("before", "after"), viewModel.texts())
@@ -329,7 +351,10 @@ class LogsViewModelTest {
         settle()
         assertEquals(2, port.connections.size)
         assertEquals(LogsContent.LOADING, viewModel.state.value.content)
-        port.latest(source()).apply { open(); line("granted") }
+        port.latest(source()).apply {
+            open()
+            line("granted")
+        }
         settle()
         assertEquals(listOf("granted"), viewModel.texts())
         assertTrue(viewModel.state.value.rows.any { it is LogRow.Marker && it.marker == LogMarker.Reconnected })
@@ -365,7 +390,10 @@ class LogsViewModelTest {
         settle()
         assertEquals(2, port.connections.size)
         assertEquals(LogsContent.PREVIOUS_NOT_YET, viewModel.state.value.content, "no blink to loading during an attempt")
-        port.latest(source()).apply { line("panic: nil map", at(1)); end() }
+        port.latest(source()).apply {
+            line("panic: nil map", at(1))
+            end()
+        }
         settle()
 
         assertEquals(LogsContent.LINES, viewModel.state.value.content)
@@ -437,7 +465,10 @@ class LogsViewModelTest {
     @Test
     fun theLineSheetKeepsItsLineWhenTheRingMovesOn() = runTest(dispatcher) {
         val viewModel = logs(limits = LogLimits(bufferLines = 3))
-        port.latest(source()).apply { open(); line("{\"msg\":\"first\"}", at(1)) }
+        port.latest(source()).apply {
+            open()
+            line("{\"msg\":\"first\"}", at(1))
+        }
         settle()
 
         viewModel.onIntent(LogsIntent.OpenLine(viewModel.state.value.rows.single().key))
@@ -456,7 +487,10 @@ class LogsViewModelTest {
         harness.workloadWithPods("api-a", "api-b")
         val savedState = SavedStateHandle()
         val first = logs(LogsHarness.workload, savedState = savedState)
-        port.latest(source("api-a")).apply { open(); line("secret=hunter2", at(1)) }
+        port.latest(source("api-a")).apply {
+            open()
+            line("secret=hunter2", at(1))
+        }
         settle()
         first.onIntent(LogsIntent.FilterChanged("hunter"))
         first.onIntent(LogsIntent.ToggleTimestamps)

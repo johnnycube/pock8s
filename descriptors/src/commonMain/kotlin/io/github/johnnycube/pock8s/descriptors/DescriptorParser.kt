@@ -25,7 +25,16 @@ internal class DescriptorException(val field: String?, val why: Why, val line: I
  * (`/spec/columns/1/as`), by which the text's lines are found. A key from the file is shown through [Texts.quote].
  */
 internal class At private constructor(val field: String?, val pointer: String) {
-    fun key(name: String): At = At(if (field == null) Texts.quote(name) else "$field.${Texts.quote(name)}", "$pointer/${JsonPointer.escape(name)}")
+    fun key(name: String): At = At(
+        if (field ==
+            null
+        ) {
+            Texts.quote(name)
+        } else {
+            "$field.${Texts.quote(name)}"
+        },
+        "$pointer/${JsonPointer.escape(name)}",
+    )
 
     fun index(index: Int): At = At("${field.orEmpty()}[$index]", "$pointer/$index")
 
@@ -54,7 +63,13 @@ internal class DescriptorParser(private val lines: Map<String, Int> = emptyMap()
         checkDepth(root)
         val apiVersion = root.text("apiVersion", At.ROOT)
         if (apiVersion != API_VERSION) {
-            if (apiVersion == null) fail(At.ROOT.key("apiVersion"), Code.MUST_BE, API_VERSION) else fail(At.ROOT.key("apiVersion"), Code.MUST_BE_FOUND, API_VERSION, Texts.quote(apiVersion))
+            if (apiVersion ==
+                null
+            ) {
+                fail(At.ROOT.key("apiVersion"), Code.MUST_BE, API_VERSION)
+            } else {
+                fail(At.ROOT.key("apiVersion"), Code.MUST_BE_FOUND, API_VERSION, Texts.quote(apiVersion))
+            }
         }
         if (root.text("kind", At.ROOT) != KIND) fail(At.ROOT.key("kind"), Code.MUST_BE, KIND)
         val metadataAt = At.ROOT.key("metadata")
@@ -298,10 +313,12 @@ internal class DescriptorParser(private val lines: Map<String, Int> = emptyMap()
         val call = json.mapping("call", at) ?: fail(callAt, Code.REQUIRED)
         keys(call, callAt, DescriptorKeys.CALL)
         val verb = call.text("verb", callAt)?.let { value ->
-            ApiCallSpec.Verb.entries.firstOrNull { it.name.lowercase() == value } ?: fail(callAt.key("verb"), Code.UNKNOWN_VALUE, "patch, create, delete")
+            ApiCallSpec.Verb.entries.firstOrNull { it.name.lowercase() == value }
+                ?: fail(callAt.key("verb"), Code.UNKNOWN_VALUE, "patch, create, delete")
         } ?: fail(callAt.key("verb"), Code.REQUIRED)
         val patchType = call.text("type", callAt)?.let { value ->
-            PatchType.entries.firstOrNull { it.name.lowercase() == value } ?: fail(callAt.key("type"), Code.UNKNOWN_VALUE, "merge, json, strategic")
+            PatchType.entries.firstOrNull { it.name.lowercase() == value }
+                ?: fail(callAt.key("type"), Code.UNKNOWN_VALUE, "merge, json, strategic")
         }
         if (verb == ApiCallSpec.Verb.PATCH && patchType == null) fail(callAt.key("type"), Code.REQUIRED_FOR, "patch")
         if (verb != ApiCallSpec.Verb.PATCH && patchType != null) fail(callAt.key("type"), Code.ONLY_FOR_PATCH)

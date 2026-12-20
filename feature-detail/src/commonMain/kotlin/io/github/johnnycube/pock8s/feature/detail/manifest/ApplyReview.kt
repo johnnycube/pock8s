@@ -152,12 +152,21 @@ private const val OUTCOME_SHARE = 0.5f
  * conflict, its apply or its unknown outcome. Ctrl+Enter reviews, as on the edit screen.
  */
 @Composable
-internal fun Work(state: ApplyState, editor: io.github.johnnycube.pock8s.feature.detail.yaml.YamlEditor?, onIntent: (ApplyIntent) -> Unit, modifier: Modifier = Modifier) {
+internal fun Work(
+    state: ApplyState,
+    editor: io.github.johnnycube.pock8s.feature.detail.yaml.YamlEditor?,
+    onIntent: (ApplyIntent) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     Box(modifier) {
         when (val step = state.step) {
             is ApplyStep.Checking -> Column(Modifier.fillMaxSize()) {
                 LinearProgressIndicator(Modifier.fillMaxWidth())
-                Text(stringResource(Res.string.apply_checking_object), Modifier.padding(16.dp, 8.dp), style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    stringResource(Res.string.apply_checking_object),
+                    Modifier.padding(16.dp, 8.dp),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
                 editor?.Content(Modifier.weight(1f).reviewShortcut(onReview = null))
             }
             is ApplyStep.NeedsWindow -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
@@ -176,7 +185,10 @@ internal fun Work(state: ApplyState, editor: io.github.johnnycube.pock8s.feature
                 LinearProgressIndicator(Modifier.fillMaxWidth())
                 Text(stringResource(Res.string.apply_applying), Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium)
             }
-            is ApplyStep.Unknown -> Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), contentAlignment = Alignment.TopCenter) {
+            is ApplyStep.Unknown -> Box(
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+                contentAlignment = Alignment.TopCenter,
+            ) {
                 // The list's sign for an unknown outcome, and announced: the answer to the user's Apply (re-review nits).
                 EmptyState(
                     Pock8sIcons.Info,
@@ -204,12 +216,18 @@ internal fun Work(state: ApplyState, editor: io.github.johnnycube.pock8s.feature
 }
 
 /** Esc in a review, the window's question or a conflict goes back to the text; with the list's sheet open, closes it. */
-internal fun Modifier.applyEscape(state: ApplyState, sheet: Boolean, onIntent: (ApplyIntent) -> Unit): Modifier = onPreviewKeyEvent { event ->
+internal fun Modifier.applyEscape(
+    state: ApplyState,
+    sheet: Boolean,
+    onIntent: (ApplyIntent) -> Unit,
+): Modifier = onPreviewKeyEvent { event ->
     if (event.key != Key.Escape || event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
     val step = state.step
     when {
         sheet && state.listOpen && step == ApplyStep.Objects -> true.also { onIntent(ApplyIntent.ShowList(false)) }
-        step is ApplyStep.Review || step is ApplyStep.NeedsWindow || step is ApplyStep.Conflict -> true.also { onIntent(ApplyIntent.BackToEditor) }
+        step is ApplyStep.Review || step is ApplyStep.NeedsWindow || step is ApplyStep.Conflict -> true.also {
+            onIntent(ApplyIntent.BackToEditor)
+        }
         else -> false
     }
 }.onKeyEvent { event ->
@@ -268,7 +286,9 @@ private fun Review(state: ApplyState, step: ApplyStep.Review, onIntent: (ApplyIn
                     }
                 }
                 if (step.windowClosed) {
-                    ReadOnlyNotice(target, WINDOW_MINUTES, onOpenWindow = { onIntent(ApplyIntent.OpenWindow) }, onCancel = { onIntent(ApplyIntent.BackToEditor) })
+                    ReadOnlyNotice(target, WINDOW_MINUTES, onOpenWindow = {
+                        onIntent(ApplyIntent.OpenWindow)
+                    }, onCancel = { onIntent(ApplyIntent.BackToEditor) })
                 }
             },
         ) {
@@ -292,10 +312,19 @@ private fun Review(state: ApplyState, step: ApplyStep.Review, onIntent: (ApplyIn
             if (preview.warnings.isNotEmpty()) {
                 Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(stringResource(Res.string.edit_warnings), style = MaterialTheme.typography.titleSmall, color = colors.status(HealthState.WARNING))
+                        Text(
+                            stringResource(Res.string.edit_warnings),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = colors.status(HealthState.WARNING),
+                        )
                         // Text from the cluster: untrusted, never logged.
                         preview.warnings.forEach { WholeUntrustedText(it, style = MaterialTheme.typography.bodySmall) }
-                        if (preview.warningsTruncated) Text(stringResource(Res.string.edit_warnings_truncated), style = MaterialTheme.typography.bodySmall)
+                        if (preview.warningsTruncated) {
+                            Text(
+                                stringResource(Res.string.edit_warnings_truncated),
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
                     }
                 }
             }
@@ -311,7 +340,11 @@ private fun Review(state: ApplyState, step: ApplyStep.Review, onIntent: (ApplyIn
             }
             if (preview.diff.startsRollout) Text(stringResource(Res.string.edit_rollout), style = MaterialTheme.typography.bodyMedium)
             if (!preview.fromServer) {
-                Text(stringResource(Res.string.apply_review_not_from_server), style = MaterialTheme.typography.bodySmall, color = colors.textMuted)
+                Text(
+                    stringResource(Res.string.apply_review_not_from_server),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.textMuted,
+                )
             }
             DiffViewChooser(state.diffView, wide) { onIntent(ApplyIntent.ShowDiff(it)) }
             when {
@@ -334,7 +367,12 @@ private fun ControlNoticeRow(notice: ControlNotice) {
         ControlNotice.CLUSTER_WIDE_GRANT -> stringResource(Res.string.apply_control_grant)
     }
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Top) {
-        Icon(Pock8sIcons.Info, contentDescription = null, tint = Pock8sTheme.colors.status(HealthState.WARNING), modifier = Modifier.size(18.dp))
+        Icon(
+            Pock8sIcons.Info,
+            contentDescription = null,
+            tint = Pock8sTheme.colors.status(HealthState.WARNING),
+            modifier = Modifier.size(18.dp),
+        )
         Text(text, style = MaterialTheme.typography.bodyMedium)
     }
 }
@@ -349,8 +387,16 @@ private fun OwnedField(owned: FieldManagerConflict) {
         owned.subresource,
     ).joinToString(", ")
     Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
-        UntrustedText(owned.field ?: stringResource(Res.string.apply_conflict_unknown_field), style = Pock8sTheme.type.monoSmall, maxLines = 3)
-        WholeUntrustedText(stringResource(Res.string.apply_conflict_owner, manager), style = MaterialTheme.typography.bodySmall, color = Pock8sTheme.colors.textMuted)
+        UntrustedText(
+            owned.field ?: stringResource(Res.string.apply_conflict_unknown_field),
+            style = Pock8sTheme.type.monoSmall,
+            maxLines = 3,
+        )
+        WholeUntrustedText(
+            stringResource(Res.string.apply_conflict_owner, manager),
+            style = MaterialTheme.typography.bodySmall,
+            color = Pock8sTheme.colors.textMuted,
+        )
     }
 }
 
@@ -373,8 +419,16 @@ private fun ConflictView(step: ApplyStep.Conflict, onIntent: (ApplyIntent) -> Un
             )
             Text(stringResource(Res.string.apply_conflict_body), style = MaterialTheme.typography.bodyMedium)
             step.owned.take(MAX_ROWS).forEach { OwnedField(it) }
-            Text(stringResource(Res.string.apply_leave_hint), style = MaterialTheme.typography.bodySmall, color = Pock8sTheme.colors.textMuted)
-            Text(stringResource(Res.string.apply_force_hint), style = MaterialTheme.typography.bodySmall, color = Pock8sTheme.colors.textMuted)
+            Text(
+                stringResource(Res.string.apply_leave_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = Pock8sTheme.colors.textMuted,
+            )
+            Text(
+                stringResource(Res.string.apply_force_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = Pock8sTheme.colors.textMuted,
+            )
         }
         HorizontalDivider(color = Pock8sTheme.colors.line)
         FlowRow(
@@ -382,7 +436,9 @@ private fun ConflictView(step: ApplyStep.Conflict, onIntent: (ApplyIntent) -> Un
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            TextAction(onClick = { onIntent(ApplyIntent.BackToEditor) }, enabled = !step.leaving, modifier = Modifier.heightIn(min = 48.dp)) {
+            TextAction(onClick = {
+                onIntent(ApplyIntent.BackToEditor)
+            }, enabled = !step.leaving, modifier = Modifier.heightIn(min = 48.dp)) {
                 Text(stringResource(Res.string.edit_keep_editing))
             }
             OutlinedButton(
@@ -428,7 +484,9 @@ private fun OutcomeView(state: ApplyState, outcome: ObjectOutcome, onIntent: (Ap
             val next = nextToReview(state, outcome)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (outcome.previewAgain) {
-                    TextAction(onClick = { onIntent(ApplyIntent.Review) }, enabled = state.canReview, modifier = Modifier.heightIn(min = 48.dp)) {
+                    TextAction(onClick = {
+                        onIntent(ApplyIntent.Review)
+                    }, enabled = state.canReview, modifier = Modifier.heightIn(min = 48.dp)) {
                         Text(stringResource(Res.string.apply_preview_again))
                     }
                 }
@@ -474,7 +532,11 @@ private fun OutcomeWords(outcome: ObjectOutcome) {
         ObjectOutcome.Kind.NOT_FINISHED -> Text(stringResource(Res.string.edit_not_finished), style = body, modifier = announced)
         ObjectOutcome.Kind.DRY_RUN_AGAIN -> Text(stringResource(Res.string.apply_dry_run_again), style = body, modifier = announced)
         ObjectOutcome.Kind.SERVER_CHANGED -> Text(stringResource(Res.string.edit_server_changed), style = body, modifier = announced)
-        ObjectOutcome.Kind.NOT_SENT_UNSUPPORTED -> Text(stringResource(Res.string.edit_not_sent_unsupported), style = body, modifier = announced)
+        ObjectOutcome.Kind.NOT_SENT_UNSUPPORTED -> Text(
+            stringResource(Res.string.edit_not_sent_unsupported),
+            style = body,
+            modifier = announced,
+        )
         ObjectOutcome.Kind.WINDOW_NOT_OPENED -> Text(stringResource(Res.string.edit_window_not_opened), style = body, modifier = announced)
         ObjectOutcome.Kind.REFUSED -> {
             Text(
@@ -484,7 +546,11 @@ private fun OutcomeWords(outcome: ObjectOutcome) {
             )
             outcome.failure?.let { WholeUntrustedText(failureText(it), style = body) }
         }
-        ObjectOutcome.Kind.INVALID -> Text(stringResource(Res.string.apply_invalid), style = MaterialTheme.typography.titleSmall, modifier = announced)
+        ObjectOutcome.Kind.INVALID -> Text(
+            stringResource(Res.string.apply_invalid),
+            style = MaterialTheme.typography.titleSmall,
+            modifier = announced,
+        )
         ObjectOutcome.Kind.REJECTED -> {
             Text(stringResource(Res.string.edit_rejected), style = MaterialTheme.typography.titleSmall, modifier = announced)
             outcome.rejected?.let { WholeUntrustedText(it, style = body) }
@@ -507,7 +573,12 @@ private fun OutcomeWords(outcome: ObjectOutcome) {
         }
         ObjectOutcome.Kind.FIELDS_LEFT -> {
             Text(stringResource(Res.string.apply_fields_left), style = body, modifier = announced)
-            if (outcome.unplacedFields.isNotEmpty()) Text(stringResource(Res.string.apply_fields_unplaced), style = MaterialTheme.typography.titleSmall)
+            if (outcome.unplacedFields.isNotEmpty()) {
+                Text(
+                    stringResource(Res.string.apply_fields_unplaced),
+                    style = MaterialTheme.typography.titleSmall,
+                )
+            }
         }
         ObjectOutcome.Kind.LEAVE_FAILED -> Text(stringResource(Res.string.apply_leave_failed), style = body, modifier = announced)
         ObjectOutcome.Kind.UNKNOWN -> {

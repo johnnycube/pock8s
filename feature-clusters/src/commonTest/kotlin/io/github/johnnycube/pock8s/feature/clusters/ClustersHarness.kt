@@ -148,16 +148,28 @@ class ClustersHarness(val oidc: OidcLogin = FakeOidcLogin(), root: Route = Route
         /** One context of every kind the import knows: token, client certificate, OIDC, skip-verify and anonymous http. */
         val fiveContexts: List<ContextPreview> = listOf(
             Fixtures.tokenContext("prod-eu", server = "https://prod-eu.example.com:6443"),
-            context("staging", "https://staging.example.com:6443", AuthPreview.ClientCertificate,
-                ImportedCredential.ClientCertificate("-----BEGIN CERTIFICATE-----", SecretValue("key-of-staging"))),
+            context(
+                "staging",
+                "https://staging.example.com:6443",
+                AuthPreview.ClientCertificate,
+                ImportedCredential.ClientCertificate("-----BEGIN CERTIFICATE-----", SecretValue("key-of-staging")),
+            ),
             Fixtures.oidcContext("dev", "https://dev.example.com:6443"),
             context(
-                "homelab", "https://192.168.1.10:6443", AuthPreview.Token, ImportedCredential.Token(SecretValue("token-of-homelab")),
-                TlsPreview(TlsPreviewMode.INSECURE_SKIP_VERIFY), listOf(ImportIssue.InsecureSkipVerify),
+                "homelab",
+                "https://192.168.1.10:6443",
+                AuthPreview.Token,
+                ImportedCredential.Token(SecretValue("token-of-homelab")),
+                TlsPreview(TlsPreviewMode.INSECURE_SKIP_VERIFY),
+                listOf(ImportIssue.InsecureSkipVerify),
             ),
             context(
-                "proxy", "http://10.0.0.5:8001", AuthPreview.Anonymous, null,
-                TlsPreview(TlsPreviewMode.PLAIN_HTTP), listOf(ImportIssue.PlainHttp),
+                "proxy",
+                "http://10.0.0.5:8001",
+                AuthPreview.Anonymous,
+                null,
+                TlsPreview(TlsPreviewMode.PLAIN_HTTP),
+                listOf(ImportIssue.PlainHttp),
             ),
         )
 

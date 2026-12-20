@@ -111,7 +111,9 @@ class AddClusterViewModelTest {
             Fixtures.tokenContext("lab"),
             Fixtures.tokenContext("sso", issues = listOf(ImportIssue.FileReference("token-file"))),
             ClustersHarness.context(
-                "leaky", "http://10.0.0.9:8080", io.github.johnnycube.pock8s.domain.model.AuthPreview.Token,
+                "leaky",
+                "http://10.0.0.9:8080",
+                io.github.johnnycube.pock8s.domain.model.AuthPreview.Token,
                 io.github.johnnycube.pock8s.domain.model.ImportedCredential.Token(SecretValue("t")),
                 io.github.johnnycube.pock8s.domain.model.TlsPreview(io.github.johnnycube.pock8s.domain.model.TlsPreviewMode.PLAIN_HTTP),
                 listOf(ImportIssue.PlainHttp),

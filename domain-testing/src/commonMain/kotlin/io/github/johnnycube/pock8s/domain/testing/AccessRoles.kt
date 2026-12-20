@@ -1,8 +1,8 @@
 package io.github.johnnycube.pock8s.domain.testing
 
 import io.github.johnnycube.pock8s.domain.rbac.AccessAnswer
-import io.github.johnnycube.pock8s.domain.rbac.AccessQuery
 import io.github.johnnycube.pock8s.domain.rbac.AccessIdentity
+import io.github.johnnycube.pock8s.domain.rbac.AccessQuery
 import io.github.johnnycube.pock8s.domain.rbac.AccessRules
 import io.github.johnnycube.pock8s.domain.rbac.AccessSubject
 import io.github.johnnycube.pock8s.domain.rbac.NonResourceRule

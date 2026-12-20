@@ -82,13 +82,6 @@ import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.SecretMasking
 import io.github.johnnycube.pock8s.domain.status.HealthState
-import io.github.johnnycube.pock8s.feature.detail.reveal.RevealBar
-import io.github.johnnycube.pock8s.feature.detail.reveal.RevealModel
-import io.github.johnnycube.pock8s.feature.detail.reveal.RevealPhase
-import io.github.johnnycube.pock8s.feature.detail.reveal.RevealToggle
-import io.github.johnnycube.pock8s.feature.detail.reveal.ShownValueBlock
-import io.github.johnnycube.pock8s.feature.detail.reveal.ValueProblemText
-import io.github.johnnycube.pock8s.feature.detail.reveal.hiddenSpoken
 import io.github.johnnycube.pock8s.feature.detail.generated.Res
 import io.github.johnnycube.pock8s.feature.detail.generated.action_checking
 import io.github.johnnycube.pock8s.feature.detail.generated.action_containers
@@ -96,11 +89,11 @@ import io.github.johnnycube.pock8s.feature.detail.generated.action_copy_name
 import io.github.johnnycube.pock8s.feature.detail.generated.action_edit
 import io.github.johnnycube.pock8s.feature.detail.generated.action_jobs
 import io.github.johnnycube.pock8s.feature.detail.generated.action_logs
-import io.github.johnnycube.pock8s.feature.detail.generated.action_port_forward
-import io.github.johnnycube.pock8s.feature.detail.generated.action_shell
 import io.github.johnnycube.pock8s.feature.detail.generated.action_missing_permission
 import io.github.johnnycube.pock8s.feature.detail.generated.action_namespace
 import io.github.johnnycube.pock8s.feature.detail.generated.action_pods
+import io.github.johnnycube.pock8s.feature.detail.generated.action_port_forward
+import io.github.johnnycube.pock8s.feature.detail.generated.action_shell
 import io.github.johnnycube.pock8s.feature.detail.generated.back
 import io.github.johnnycube.pock8s.feature.detail.generated.branch_list
 import io.github.johnnycube.pock8s.feature.detail.generated.branch_map
@@ -109,14 +102,13 @@ import io.github.johnnycube.pock8s.feature.detail.generated.collapse
 import io.github.johnnycube.pock8s.feature.detail.generated.container_ephemeral
 import io.github.johnnycube.pock8s.feature.detail.generated.container_init
 import io.github.johnnycube.pock8s.feature.detail.generated.container_logs
-import io.github.johnnycube.pock8s.feature.detail.generated.container_shell
 import io.github.johnnycube.pock8s.feature.detail.generated.container_not_ready
 import io.github.johnnycube.pock8s.feature.detail.generated.container_ready
 import io.github.johnnycube.pock8s.feature.detail.generated.container_restarts
+import io.github.johnnycube.pock8s.feature.detail.generated.container_shell
 import io.github.johnnycube.pock8s.feature.detail.generated.copied
-import io.github.johnnycube.pock8s.feature.detail.generated.copied_value
-import io.github.johnnycube.pock8s.feature.detail.generated.value_not_copied
 import io.github.johnnycube.pock8s.feature.detail.generated.copied_sensitive
+import io.github.johnnycube.pock8s.feature.detail.generated.copied_value
 import io.github.johnnycube.pock8s.feature.detail.generated.deleted_banner
 import io.github.johnnycube.pock8s.feature.detail.generated.deleted_gone
 import io.github.johnnycube.pock8s.feature.detail.generated.dismiss
@@ -161,8 +153,16 @@ import io.github.johnnycube.pock8s.feature.detail.generated.tab_events
 import io.github.johnnycube.pock8s.feature.detail.generated.tab_overview
 import io.github.johnnycube.pock8s.feature.detail.generated.tab_yaml
 import io.github.johnnycube.pock8s.feature.detail.generated.unreachable_banner
+import io.github.johnnycube.pock8s.feature.detail.generated.value_not_copied
 import io.github.johnnycube.pock8s.feature.detail.generated.writes_note
 import io.github.johnnycube.pock8s.feature.detail.generated.yaml_failed
+import io.github.johnnycube.pock8s.feature.detail.reveal.RevealBar
+import io.github.johnnycube.pock8s.feature.detail.reveal.RevealModel
+import io.github.johnnycube.pock8s.feature.detail.reveal.RevealPhase
+import io.github.johnnycube.pock8s.feature.detail.reveal.RevealToggle
+import io.github.johnnycube.pock8s.feature.detail.reveal.ShownValueBlock
+import io.github.johnnycube.pock8s.feature.detail.reveal.ValueProblemText
+import io.github.johnnycube.pock8s.feature.detail.reveal.hiddenSpoken
 import io.github.johnnycube.pock8s.feature.detail.yaml.YamlViewer
 import io.github.johnnycube.pock8s.feature.detail.yaml.YamlViewerState
 import io.github.johnnycube.pock8s.feature.detail.yaml.rememberYamlViewerState
@@ -197,10 +197,10 @@ import io.github.johnnycube.pock8s.ui.text.UntrustedText
 import io.github.johnnycube.pock8s.ui.text.WholeUntrustedText
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import io.github.johnnycube.pock8s.ui.time.formatAge
-import kotlin.time.Instant
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
+import kotlin.time.Instant
 
 const val DETAIL_TAG = "detail"
 internal const val OVERVIEW_TAG = "detail-overview"
@@ -648,7 +648,16 @@ private fun Modifier.describes(name: String, tap: Pair<String, () -> Unit>? = nu
             val plain = !event.isCtrlPressed && !event.isMetaPressed && !event.isAltPressed
             (plain && event.key == Key.D).also { if (it && event.type == KeyEventType.KeyDown) onDescribe() }
         }
-        .semantics { if (tap != null) customActions = listOf(CustomAccessibilityAction(label) { onDescribe(); true }) }
+        .semantics {
+            if (tap != null) {
+                customActions = listOf(
+                    CustomAccessibilityAction(label) {
+                        onDescribe()
+                        true
+                    },
+                )
+            }
+        }
 }
 
 /**
@@ -877,7 +886,9 @@ private fun TreeRow(
         }
         val indent = Modifier.padding(start = (line.depth * 16 + 20).dp, bottom = 4.dp)
         model.shown[path]?.let { shown ->
-            ShownValueBlock(path, line.key, shown, reveals.onCopy, onToggleBase64 = { reveals.onIntent(DetailIntent.ToggleBase64(path)) }, indent)
+            ShownValueBlock(path, line.key, shown, reveals.onCopy, onToggleBase64 = {
+                reveals.onIntent(DetailIntent.ToggleBase64(path))
+            }, indent)
         }
         model.problems[path]?.let { problem -> Box(indent) { ValueProblemText(path, problem) } }
     }
@@ -1025,7 +1036,12 @@ private const val DISABLED_ALPHA = 0.38f
 
 /** A write of the detail; one it may not run stays visible, disabled, with the reason as its spoken state. */
 @Composable
-private fun WriteButton(write: WriteActionModel, onIntent: (DetailIntent) -> Unit, modifier: Modifier = Modifier, destructive: Boolean = false) {
+private fun WriteButton(
+    write: WriteActionModel,
+    onIntent: (DetailIntent) -> Unit,
+    modifier: Modifier = Modifier,
+    destructive: Boolean = false,
+) {
     val standard = write.action
     val reason = when {
         !write.checked -> stringResource(Res.string.action_checking)
@@ -1138,10 +1154,12 @@ private fun ContainersTab(
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Muted(stringResource(if (container.ready) Res.string.container_ready else Res.string.container_not_ready))
                         Muted(pluralStringResource(Res.plurals.container_restarts, container.restarts, container.restarts))
-                        if (container.ports.isNotEmpty()) UntrustedText(
-                            container.ports.joinToString(", "),
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
+                        if (container.ports.isNotEmpty()) {
+                            UntrustedText(
+                                container.ports.joinToString(", "),
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                        }
                     }
                 }
             }
@@ -1277,7 +1295,9 @@ private fun YamlEditRow(edit: WriteActionModel, onIntent: (DetailIntent) -> Unit
         if (stacked) {
             Column {
                 button()
-                reason?.let { WholeUntrustedText(it, modifier = Modifier.padding(bottom = 4.dp), style = MaterialTheme.typography.bodySmall) }
+                reason?.let {
+                    WholeUntrustedText(it, modifier = Modifier.padding(bottom = 4.dp), style = MaterialTheme.typography.bodySmall)
+                }
             }
         } else {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

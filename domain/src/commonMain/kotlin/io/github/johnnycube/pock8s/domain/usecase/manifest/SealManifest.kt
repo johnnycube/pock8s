@@ -48,14 +48,19 @@ class SealManifest private constructor(private val sessions: ClusterSessions, pr
         val right = when {
             sealed == null -> sealing.text == text
             !(sealed.sealedBy(seals) && sealed.holds() && sealed.size > 0 && NONCE.matches(sealed.nonce)) -> false
-            base == null -> "$MARKER${sealed.nonce}" !in text &&
-                (0 until sealed.size).all { count(sealing.text, "$MARKER${sealed.nonce}:$it$END") == 1 } &&
-                count(sealing.text, "$MARKER${sealed.nonce}:") == sealed.size
+            base == null ->
+                "$MARKER${sealed.nonce}" !in text &&
+                    (0 until sealed.size).all { count(sealing.text, "$MARKER${sealed.nonce}:$it$END") == 1 } &&
+                    count(sealing.text, "$MARKER${sealed.nonce}:") == sealed.size
             // An extension: the same nonce, the base's tokens as they stood, each new one exactly once.
-            else -> sealed !== base && sealed.nonce == base.nonce && sealed.size > base.size &&
-                (0 until base.size).all { count(sealing.text, "$MARKER${sealed.nonce}:$it$END") == count(text, "$MARKER${sealed.nonce}:$it$END") } &&
-                (base.size until sealed.size).all { count(sealing.text, "$MARKER${sealed.nonce}:$it$END") == 1 } &&
-                count(sealing.text, "$MARKER${sealed.nonce}:") == count(text, "$MARKER${sealed.nonce}:") + sealed.size - base.size
+            else ->
+                sealed !== base && sealed.nonce == base.nonce && sealed.size > base.size &&
+                    (0 until base.size).all {
+                        count(sealing.text, "$MARKER${sealed.nonce}:$it$END") ==
+                            count(text, "$MARKER${sealed.nonce}:$it$END")
+                    } &&
+                    (base.size until sealed.size).all { count(sealing.text, "$MARKER${sealed.nonce}:$it$END") == 1 } &&
+                    count(sealing.text, "$MARKER${sealed.nonce}:") == count(text, "$MARKER${sealed.nonce}:") + sealed.size - base.size
         }
         if (!right) {
             if (sealed !== base) sealed?.drop()

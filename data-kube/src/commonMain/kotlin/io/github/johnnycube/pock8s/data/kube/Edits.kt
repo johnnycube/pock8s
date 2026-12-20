@@ -91,17 +91,19 @@ internal class KubeEditPort(
             withContext(work) {
                 val entries = ManagedFields.of(obj)
                 val keys = EditOwnership.listKeys(obj, entries, schemaKeys)
-                Outcome.Success(factory.base(
-                    ref = Objects.ref(ref.kind, obj),
-                    apiVersion = obj.apiVersion.orEmpty(),
-                    uid = uid,
-                    resourceVersion = version,
-                    text = text,
-                    content = content,
-                    ownership = EditOwnership.ownership(obj, entries, keys),
-                    listKeys = keys,
-                    statusSubresource = STATUS in type.subresources,
-                ))
+                Outcome.Success(
+                    factory.base(
+                        ref = Objects.ref(ref.kind, obj),
+                        apiVersion = obj.apiVersion.orEmpty(),
+                        uid = uid,
+                        resourceVersion = version,
+                        text = text,
+                        content = content,
+                        ownership = EditOwnership.ownership(obj, entries, keys),
+                        listKeys = keys,
+                        statusSubresource = STATUS in type.subresources,
+                    ),
+                )
             }
         }.flatMap { it }
     }

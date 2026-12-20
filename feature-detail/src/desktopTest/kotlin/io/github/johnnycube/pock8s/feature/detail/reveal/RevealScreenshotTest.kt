@@ -81,7 +81,8 @@ class RevealScreenshotTest {
     private fun large() = RevealFixtures.revealed(RevealFixtures.large.keys.toList(), RevealFixtures.large)
 
     private fun changed(): DetailState {
-        val stored = RevealFixtures.values + (RevealFixtures.PASSWORD to RevealFixtures.b64("FAKE-rotated-test-password")) - RevealFixtures.USER
+        val stored =
+            RevealFixtures.values + (RevealFixtures.PASSWORD to RevealFixtures.b64("FAKE-rotated-test-password")) - RevealFixtures.USER
         return RevealFixtures.revealed(listOf(RevealFixtures.PASSWORD, RevealFixtures.USER), stored, page = RevealFixtures.values)
     }
 

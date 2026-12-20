@@ -10,7 +10,8 @@ class ComfortCatalogTest {
     private val widget = GroupKind("example.com", "Widget")
     private val builtIn = ComfortEntry(widget, "widget", DescriptorOrigin.BUILT_IN, "pack-0")
     private val user = ComfortEntry(widget, "my-widget", DescriptorOrigin.USER, "my.yaml", replacesBuiltIn = "widget")
-    private val problem = DescriptorProblem(DescriptorProblem.Code.UNKNOWN_VALUE, "spec.columns[1].as", 12, listOf("text, status, flag, age, number"))
+    private val problem =
+        DescriptorProblem(DescriptorProblem.Code.UNKNOWN_VALUE, "spec.columns[1].as", 12, listOf("text, status, flag, age, number"))
 
     private fun broken(origin: DescriptorOrigin) = BrokenDescriptor(origin, "x.yaml", 0, "w", widget, problem)
 

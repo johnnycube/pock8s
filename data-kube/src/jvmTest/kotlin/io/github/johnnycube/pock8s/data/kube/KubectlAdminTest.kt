@@ -1,11 +1,11 @@
 package io.github.johnnycube.pock8s.data.kube
 
+import kotlinx.coroutines.runBlocking
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
-import kotlinx.coroutines.runBlocking
 
 /**
  * The live tests' admin writes only to a cluster on this computer (B1 review): before its first kubectl call it reads the
@@ -42,7 +42,10 @@ class KubectlAdminTest {
     @Test
     fun anotherHostIsRefusedBeforeAnyKubectlCall() {
         val elsewhere = listOf(
-            "https://10.0.0.5:6443", "https://k8s.example.com:6443", "https://127.0.0.1.example.com:6443", "https://192.168.1.10",
+            "https://10.0.0.5:6443",
+            "https://k8s.example.com:6443",
+            "https://127.0.0.1.example.com:6443",
+            "https://192.168.1.10",
         )
         for (server in elsewhere) {
             val refused = assertFailsWith<IllegalStateException>(server) { KubectlAdmin.requireLoopback(kubeconfig(server), CONTEXT) }

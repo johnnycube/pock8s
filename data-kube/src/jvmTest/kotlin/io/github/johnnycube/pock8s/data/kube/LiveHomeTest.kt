@@ -1,6 +1,5 @@
 package io.github.johnnycube.pock8s.data.kube
 
-import io.github.johnnycube.pock8s.data.kube.writes.KubeWriteChannels
 import io.github.johnnycube.kubekmp.client.KubeClient
 import io.github.johnnycube.kubekmp.client.KubeEngines
 import io.github.johnnycube.kubekmp.client.platformDefault
@@ -10,6 +9,7 @@ import io.github.johnnycube.kubekmp.core.KubeObject
 import io.github.johnnycube.kubekmp.core.ResourceRef
 import io.github.johnnycube.kubekmp.transport.JvmClientIdentity
 import io.github.johnnycube.kubekmp.transport.NoCredentialSource
+import io.github.johnnycube.pock8s.data.kube.writes.KubeWriteChannels
 import io.github.johnnycube.pock8s.domain.model.AuthRef
 import io.github.johnnycube.pock8s.domain.model.CaFingerprint
 import io.github.johnnycube.pock8s.domain.model.ClusterConfig
@@ -424,6 +424,7 @@ class LiveHomeTest {
 
         /** Timers of the JVM and of the test are not the same clock to the millisecond. */
         val SLACK = 100.milliseconds
+
         /** A pin of a CA this cluster does not have: what Home meets after the cluster's CA was replaced. */
         val OTHER_CA = CaFingerprint("ab".repeat(32))
         val LOOPBACK: InetAddress = InetAddress.getLoopbackAddress()

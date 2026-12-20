@@ -62,7 +62,7 @@ internal object TerminalFixtures {
     fun vi(columns: Int, rows: Int): TerminalFrame {
         val text = StringBuilder("\u001b[?1049h\u001b[H\u001b[2J")
         text.append("apiVersion: v1\r\nkind: ConfigMap\r\nmetadata:\r\n  name: app-config\r\n")
-        for (row in 5 until rows) text.append("\u001b[${row};1H\u001b[34m~\u001b[0m")
+        for (row in 5 until rows) text.append("\u001b[$row;1H\u001b[34m~\u001b[0m")
         text.append("\u001b[$rows;1H\u001b[1m-- INSERT --\u001b[0m\u001b[4;17H")
         return frameOf(columns, rows, text.toString())
     }

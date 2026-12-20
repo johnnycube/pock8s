@@ -59,7 +59,10 @@ class ApplyReviewTest {
         return review()
     }
 
-    private fun accept(review: ApplyStep.Review, held: Boolean = false): Confirmation = Confirmation.DiffAccepted(review.preview.receipt, held = held)
+    private fun accept(review: ApplyStep.Review, held: Boolean = false): Confirmation = Confirmation.DiffAccepted(
+        review.preview.receipt,
+        held = held,
+    )
 
     private val settings = ObjectRef(GroupKind.CONFIG_MAP, "shop", "settings")
 
@@ -224,7 +227,8 @@ class ApplyReviewTest {
     @Test
     fun leavingTheFieldsTakesThemOutOfTheTextAndReviewsWithoutForce() = runTest(dispatcher) {
         server.store(settings, SETTINGS.replace("mode: fast", "mode: old"))
-        server.owners[settings] = listOf(FieldManagerConflict(".data.mode", "helm", "Apply"), FieldManagerConflict(".data.x", "helm", "Apply"))
+        server.owners[settings] =
+            listOf(FieldManagerConflict(".data.mode", "helm", "Apply"), FieldManagerConflict(".data.x", "helm", "Apply"))
         val vm = viewModel()
         vm.onIntent(ApplyIntent.Paste(SETTINGS + "  colour: red\n"))
         vm.onIntent(ApplyIntent.Review)

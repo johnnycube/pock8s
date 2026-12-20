@@ -28,7 +28,10 @@ class ManifestHostileTextTest {
 
     /** Every text a reading, its documents and their problems show, which must not quote the manifest. */
     private fun ManifestReading.shown(): String =
-        (listOf(toString()) + problems.map { it.toString() } + documents.flatMap { d -> listOf(d.toString()) + d.problems.map { it.toString() } })
+        (
+            listOf(toString()) + problems.map { it.toString() } +
+                documents.flatMap { d -> listOf(d.toString()) + d.problems.map { it.toString() } }
+            )
             .joinToString("\n")
 
     @Test
@@ -66,7 +69,9 @@ class ManifestHostileTextTest {
     @Test
     fun aBillionLaughsIsRefusedByTheReadersAliasBound() = runTest {
         val laughs = buildString {
-            append("apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: lol\ndata:\n  a0: &a0 [\"lol\", \"lol\", \"lol\", \"lol\", \"lol\", \"lol\", \"lol\", \"lol\", \"lol\"]\n")
+            append(
+                "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: lol\ndata:\n  a0: &a0 [\"lol\", \"lol\", \"lol\", \"lol\", \"lol\", \"lol\", \"lol\", \"lol\", \"lol\"]\n",
+            )
             for (i in 1..9) append("  a$i: &a$i [" + List(9) { "*a${i - 1}" }.joinToString(", ") + "]\n")
         }
         assertEquals(Kind.TOO_COMPLEX, Rig().read(laughs).only().kind)

@@ -150,7 +150,18 @@ fun HoldToConfirmButton(
                 style = MaterialTheme.typography.labelLarge.copy(textAlign = TextAlign.Center),
                 color = if (progress.value > 0.5f) onFill else colors.text,
             )
-            Text(hint, style = MaterialTheme.typography.labelSmall, color = if (progress.value > 0.5f) onFill else colors.textMuted, textAlign = TextAlign.Center)
+            Text(
+                hint,
+                style = MaterialTheme.typography.labelSmall,
+                color = if (progress.value >
+                    0.5f
+                ) {
+                    onFill
+                } else {
+                    colors.textMuted
+                },
+                textAlign = TextAlign.Center,
+            )
         }
     }
 }

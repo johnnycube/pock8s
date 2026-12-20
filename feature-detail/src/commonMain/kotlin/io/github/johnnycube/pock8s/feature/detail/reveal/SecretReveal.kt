@@ -13,13 +13,13 @@ import io.github.johnnycube.pock8s.domain.usecase.reveal.RevealRequest
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -200,7 +200,19 @@ internal class SecretRevealSession(
 
     /** Draw the value at [path] as stored (base64) or decoded. */
     fun toggleBase64(path: ObjectPath) {
-        model.update { it.copy(shown = it.shown.mapValues { (at, shown) -> if (at == path) shown.copy(base64 = !shown.base64) else shown }) }
+        model.update {
+            it.copy(
+                shown = it.shown.mapValues { (at, shown) ->
+                    if (at ==
+                        path
+                    ) {
+                        shown.copy(base64 = !shown.base64)
+                    } else {
+                        shown
+                    }
+                },
+            )
+        }
     }
 
     /**
@@ -237,7 +249,8 @@ internal class SecretRevealSession(
     private fun opened(granted: RevealGrant, first: ObjectPath) {
         grant = granted
         verification = null
-        model.value = RevealModel(phase = RevealPhase.Open, secondsLeft = secondsOf(granted.remaining()), announcement = RevealAnnouncement.OPENED)
+        model.value =
+            RevealModel(phase = RevealPhase.Open, secondsLeft = secondsOf(granted.remaining()), announcement = RevealAnnouncement.OPENED)
         watch = scope.launch {
             launch {
                 ticks.collect {
@@ -265,7 +278,10 @@ internal class SecretRevealSession(
             when (answer) {
                 is SecretValueRead.Shown -> if (granted.holds()) {
                     model.update {
-                        it.copy(shown = it.shown + (path to ShownValue(answer.value, changed = differs(answer.value))), announcement = RevealAnnouncement.VALUE_SHOWN)
+                        it.copy(
+                            shown = it.shown + (path to ShownValue(answer.value, changed = differs(answer.value))),
+                            announcement = RevealAnnouncement.VALUE_SHOWN,
+                        )
                     }
                 }
                 SecretValueRead.Ended -> end(RevealNotice.Ended(granted.endReason() ?: RevealEnd.HIDDEN))

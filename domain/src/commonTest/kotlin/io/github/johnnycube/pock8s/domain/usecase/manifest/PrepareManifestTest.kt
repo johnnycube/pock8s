@@ -92,7 +92,10 @@ class PrepareManifestTest {
         )
         for ((path, content) in fields) {
             h.preparesAs { prepared(it, content = content) }
-            assertEquals(listOf(ManifestProblem(Kind.SERVER_FIELD, path = path)), assertIs<ManifestPreparation.Invalid>(h.prepare(h.lab.id, document)).problems)
+            assertEquals(
+                listOf(ManifestProblem(Kind.SERVER_FIELD, path = path)),
+                assertIs<ManifestPreparation.Invalid>(h.prepare(h.lab.id, document)).problems,
+            )
         }
         h.preparesAs { prepared(it, body = """{"data":{"a":"⟪masked:n1:0⟫"}}""") }
         assertEquals(listOf(Kind.MASKED_TOKEN), problems())
@@ -106,7 +109,12 @@ class PrepareManifestTest {
         val hint = ManifestProblem(Kind.UNKNOWN_FIELD, line = 5)
         val withProblems = document(problems = listOf(unknown, hint))
         assertEquals(ManifestPreparation.Invalid(listOf(unknown)), h.prepare(h.lab.id, withProblems))
-        assertEquals(listOf(Kind.IDENTITY_MISSING), assertIs<ManifestPreparation.Invalid>(h.prepare(h.lab.id, document(target = null))).problems.map { it.kind })
+        assertEquals(
+            listOf(Kind.IDENTITY_MISSING),
+            assertIs<ManifestPreparation.Invalid>(h.prepare(h.lab.id, document(target = null))).problems.map {
+                it.kind
+            },
+        )
         assertTrue(h.manifests().prepares.isEmpty(), "nothing was read for them")
         // A hint alone does not stop it.
         h.preparesAs { prepared(it) }

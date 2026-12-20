@@ -115,7 +115,12 @@ internal object RevealFixtures {
      * the trees start their own column.
      */
     @Composable
-    fun Screen(state: DetailState, size: ScreenshotSize, onIntent: (DetailIntent) -> Unit = {}, onCopySecret: (String) -> Boolean = { true }) {
+    fun Screen(
+        state: DetailState,
+        size: ScreenshotSize,
+        onIntent: (DetailIntent) -> Unit = {},
+        onCopySecret: (String) -> Boolean = { true },
+    ) {
         val twoColumns = size == ScreenshotSize.EXPANDED
         val yaml = rememberYamlViewerState()
         val view = remember { DetailViewState(LazyListState(if (twoColumns) 0 else SUMMARY_ITEMS), LazyListState(0), yaml) }

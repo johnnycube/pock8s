@@ -148,13 +148,25 @@ object SecretMasking {
         return FieldNode.Fields(
             // A value masked already keeps its fingerprint, as in [maskValues]: masking twice (the gateway, then the edit's
             // preview) must not make an unchanged `last-applied-configuration` look changed.
-            fields.entries.map { if (it.name in policy.maskedAnnotations && it.value !is FieldNode.Masked) Field(it.name, FieldNode.Masked()) else it },
+            fields.entries.map {
+                if (it.name in policy.maskedAnnotations &&
+                    it.value !is FieldNode.Masked
+                ) {
+                    Field(it.name, FieldNode.Masked())
+                } else {
+                    it
+                }
+            },
         )
     }
 
     /** Keeps the keys of a Secret visible, as `kubectl describe` does, and hides every value. */
     private fun maskValues(node: FieldNode): FieldNode = when (node) {
-        is FieldNode.Fields -> FieldNode.Fields(node.entries.map { if (it.value is FieldNode.Masked) it else Field(it.name, FieldNode.Masked(lengthOf(it.value))) })
+        is FieldNode.Fields -> FieldNode.Fields(
+            node.entries.map {
+                if (it.value is FieldNode.Masked) it else Field(it.name, FieldNode.Masked(lengthOf(it.value)))
+            },
+        )
         is FieldNode.Masked -> node
         else -> FieldNode.Masked()
     }

@@ -37,7 +37,6 @@ import io.github.johnnycube.pock8s.domain.model.UnknownReason
 import io.github.johnnycube.pock8s.domain.model.WriteResult
 import io.github.johnnycube.pock8s.domain.port.DiscoveryPort
 import io.github.johnnycube.pock8s.domain.port.WritePort
-import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -48,6 +47,7 @@ import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * The only place in the app that changes a cluster (`WritesArchitectureTest`). It sends what a [WriteTicket] carries
@@ -130,7 +130,11 @@ internal class KubeWritePort(
         }
         val options = StandardPatches.deleteOptions(read, ticket.dryRun)
         val expected = expected(
-            WriteKind.DELETE, type, request.namespace, name, query = dryRunQuery(ticket),
+            WriteKind.DELETE,
+            type,
+            request.namespace,
+            name,
+            query = dryRunQuery(ticket),
             body = ExpectedBody.Exactly(JSON, StandardPatches.deleteBody(read, ticket.dryRun).toString()),
         )
         val values = if (request.target == GroupKind.SECRET) SecretValues.NONE.overStored() else SecretValues.NONE
@@ -201,7 +205,12 @@ internal class KubeWritePort(
      * CronJob recreated under the same name since the confirmation (another uid) gets nothing. The read is not the
      * write: when it fails, nothing went out.
      */
-    private suspend fun runNow(ticket: WriteTicket, type: ResourceType, request: ActionRequest, change: StandardChange.RunJob): WriteResult {
+    private suspend fun runNow(
+        ticket: WriteTicket,
+        type: ResourceType,
+        request: ActionRequest,
+        change: StandardChange.RunJob,
+    ): WriteResult {
         val name = request.names.single()
         val namespace = request.namespace ?: return WriteResult.Unsupported(request.verb)
         val jobs = when (val resolved = prepare(GroupKind.JOB)) {
@@ -217,7 +226,11 @@ internal class KubeWritePort(
         val jobRef = ObjectRef(GroupKind.JOB, namespace, change.jobName)
         val subject = RequestSubject("create", jobs.group, jobs.plural, namespace, change.jobName, ref = jobRef)
         val expected = expected(
-            WriteKind.CREATE, jobs, namespace, name = null, query = writeQuery(ticket),
+            WriteKind.CREATE,
+            jobs,
+            namespace,
+            name = null,
+            query = writeQuery(ticket),
             body = ExpectedBody.Exactly(JSON, job.raw.toString()),
         )
         return write(ticket, subject, expected) { writer ->
@@ -325,7 +338,11 @@ internal class KubeWritePort(
         if (!sameKind || !sameName || !sameNamespace) return WriteResult.Failed(KubeFailure.InvalidName(obj.name.orEmpty()))
         val collection = request.namespace?.let { resourceRef(type).inNamespace(it) } ?: resourceRef(type).clusterWide()
         val expected = expected(
-            WriteKind.CREATE, type, request.namespace, name = null, query = writeQuery(ticket),
+            WriteKind.CREATE,
+            type,
+            request.namespace,
+            name = null,
+            query = writeQuery(ticket),
             body = ExpectedBody.Exactly(JSON, obj.raw.toString()),
         )
         val values = SecretValues.of(obj.raw, request.target)
@@ -389,7 +406,12 @@ internal class KubeWritePort(
         } else {
             val forced = if (request.force) listOf("force" to "true") else emptyList()
             val expected = expected(
-                WriteKind.PATCH, type, request.namespace, name, query = query + forced, body = ExpectedBody.Exactly(APPLY_PATCH, body),
+                WriteKind.PATCH,
+                type,
+                request.namespace,
+                name,
+                query = query + forced,
+                body = ExpectedBody.Exactly(APPLY_PATCH, body),
             )
             write(ticket, subject("patch", type, request, name), expected) { writer ->
                 answered(request, obj) { writer.patch(target, Patch.Apply(body, FIELD_MANAGER, request.force), PatchOptions(options)) }
@@ -567,7 +589,12 @@ internal class KubeWritePort(
 
     private fun subject(verb: String, type: ResourceType, request: ActionRequest, name: String?, subresource: String? = null) =
         RequestSubject(
-            verb, type.group, type.plural, request.namespace, name, subresource,
+            verb,
+            type.group,
+            type.plural,
+            request.namespace,
+            name,
+            subresource,
             ref = name?.let { ObjectRef(request.target, request.namespace, it) },
         )
 

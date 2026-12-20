@@ -23,6 +23,13 @@ class LeaveFieldsToOwners(private val sessions: ClusterSessions) {
         val left = session.manifests.leave(conflict.manifest.document, conflict.owned)
         val done = (left as? Outcome.Success)?.value ?: return left
         // The gateway lists only fields of this conflict, so the screen names no owner the server did not name.
-        return if (done.unplaced.all { it in conflict.owned }) left else Outcome.Failure(KubeFailure.Unexpected("The fields left are not the conflict's"))
+        return if (done.unplaced.all {
+                it in conflict.owned
+            }
+        ) {
+            left
+        } else {
+            Outcome.Failure(KubeFailure.Unexpected("The fields left are not the conflict's"))
+        }
     }
 }

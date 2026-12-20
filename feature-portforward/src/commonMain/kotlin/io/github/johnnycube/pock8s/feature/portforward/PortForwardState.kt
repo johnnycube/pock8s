@@ -6,10 +6,10 @@ import io.github.johnnycube.pock8s.domain.guard.Confirmation
 import io.github.johnnycube.pock8s.domain.guard.Friction
 import io.github.johnnycube.pock8s.domain.guard.Redemption
 import io.github.johnnycube.pock8s.domain.model.Environment
+import io.github.johnnycube.pock8s.domain.model.NotificationPermission
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.PortForwardFailure
 import io.github.johnnycube.pock8s.domain.model.PortForwardTarget
-import io.github.johnnycube.pock8s.domain.model.NotificationPermission
 import io.github.johnnycube.pock8s.domain.rbac.MissingPermission
 import io.github.johnnycube.pock8s.domain.usecase.portforward.PortChoice
 import io.github.johnnycube.pock8s.domain.usecase.portforward.PortForwardChoices

@@ -15,6 +15,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.test.core.app.ApplicationProvider
 import io.github.johnnycube.pock8s.domain.guard.Confirmation
 import io.github.johnnycube.pock8s.domain.model.EditPreparation
 import io.github.johnnycube.pock8s.domain.model.Field
@@ -40,14 +41,13 @@ import io.github.johnnycube.pock8s.navigation.Route
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.isActive
-import java.time.Duration
-import androidx.test.core.app.ApplicationProvider
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.time.Duration
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
@@ -78,7 +78,13 @@ class EditRouteTest {
     private val navigator = TestNavigator(DrillStack(Route.Home, listOf(detail, edit)))
     private val editors = DraftEditor.Factory()
     private val useCases = EditUseCases(
-        rig.openEdit, rig.prepareEdit, rig.previewEdit, rig.applyEdit, rig.readEditConflict, rig.rebaseEdit, rig.requestWriteWindow,
+        rig.openEdit,
+        rig.prepareEdit,
+        rig.previewEdit,
+        rig.applyEdit,
+        rig.readEditConflict,
+        rig.rebaseEdit,
+        rig.requestWriteWindow,
         rig.observeClusters,
     )
     private var shown: EditViewModel? = null

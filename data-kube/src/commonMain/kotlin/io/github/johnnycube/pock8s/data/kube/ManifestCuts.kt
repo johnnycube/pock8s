@@ -245,7 +245,13 @@ internal class ManifestCutter(text: String) {
                 .associate { (name, value) -> name to without(value, cuts, path + Step.Key(name)) },
         )
         is JsonArray -> JsonArray(
-            node.withIndex().filter { path + Step.Index(it.index) !in cuts }.map { (index, value) -> without(value, cuts, path + Step.Index(index)) },
+            node.withIndex().filter { path + Step.Index(it.index) !in cuts }.map { (index, value) ->
+                without(
+                    value,
+                    cuts,
+                    path + Step.Index(index),
+                )
+            },
         )
         else -> node
     }
@@ -338,7 +344,10 @@ internal class ManifestCutter(text: String) {
          * default namespace, a different object.
          */
         private val KEPT = setOf(
-            ObjectPath.of("apiVersion"), ObjectPath.of("kind"), ObjectPath.of("metadata"), ObjectPath.of("metadata", "name"),
+            ObjectPath.of("apiVersion"),
+            ObjectPath.of("kind"),
+            ObjectPath.of("metadata"),
+            ObjectPath.of("metadata", "name"),
             ObjectPath.of("metadata", "namespace"),
         )
     }

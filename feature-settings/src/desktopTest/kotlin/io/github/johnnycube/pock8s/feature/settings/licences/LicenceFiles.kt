@@ -30,22 +30,52 @@ internal object LicenceFiles {
 
 /** A fixed list for the goldens: they should not change with every dependency the real index gains. */
 internal val SampleEntries = listOf(
-    LicenceEntry("pock8s", LicenceGroup.APP, "pock8s", "Apache License 2.0", "The app itself.", listOf("Apache-2.0.txt", "pock8s-NOTICE.txt")),
     LicenceEntry(
-        "atkinson-next", LicenceGroup.FONTS, "Atkinson Hyperlegible Next", "SIL Open Font License 1.1", "The text face of the app.",
+        "pock8s",
+        LicenceGroup.APP,
+        "pock8s",
+        "Apache License 2.0",
+        "The app itself.",
+        listOf("Apache-2.0.txt", "pock8s-NOTICE.txt"),
+    ),
+    LicenceEntry(
+        "atkinson-next",
+        LicenceGroup.FONTS,
+        "Atkinson Hyperlegible Next",
+        "SIL Open Font License 1.1",
+        "The text face of the app.",
         listOf("AtkinsonHyperlegibleNext-OFL.txt"),
     ),
     LicenceEntry(
-        "atkinson-mono", LicenceGroup.FONTS, "Atkinson Hyperlegible Mono", "SIL Open Font License 1.1",
-        "The monospace face of names, YAML and logs.", listOf("AtkinsonHyperlegibleMono-OFL.txt"),
+        "atkinson-mono",
+        LicenceGroup.FONTS,
+        "Atkinson Hyperlegible Mono",
+        "SIL Open Font License 1.1",
+        "The monospace face of names, YAML and logs.",
+        listOf("AtkinsonHyperlegibleMono-OFL.txt"),
     ),
-    LicenceEntry("kotlin", LicenceGroup.LIBRARIES, "Kotlin and kotlinx", "Apache License 2.0", "The language runtime and coroutines.", listOf("Apache-2.0.txt")),
     LicenceEntry(
-        "okhttp", LicenceGroup.LIBRARIES, "OkHttp and Okio", "Apache License 2.0; Public Suffix List: Mozilla Public License 2.0",
-        "HTTP and I/O. OkHttp carries the Public Suffix List.", listOf("Apache-2.0.txt", "MPL-2.0.txt"),
+        "kotlin",
+        LicenceGroup.LIBRARIES,
+        "Kotlin and kotlinx",
+        "Apache License 2.0",
+        "The language runtime and coroutines.",
+        listOf("Apache-2.0.txt"),
     ),
     LicenceEntry(
-        "sqlcipher", LicenceGroup.LIBRARIES, "SQLCipher for Android", "BSD 3-Clause License", "Encrypts the local database.",
+        "okhttp",
+        LicenceGroup.LIBRARIES,
+        "OkHttp and Okio",
+        "Apache License 2.0; Public Suffix List: Mozilla Public License 2.0",
+        "HTTP and I/O. OkHttp carries the Public Suffix List.",
+        listOf("Apache-2.0.txt", "MPL-2.0.txt"),
+    ),
+    LicenceEntry(
+        "sqlcipher",
+        LicenceGroup.LIBRARIES,
+        "SQLCipher for Android",
+        "BSD 3-Clause License",
+        "Encrypts the local database.",
         listOf("SQLCipher-BSD-3-Clause.txt"),
     ),
 )
@@ -54,5 +84,10 @@ internal fun sampleList(selected: String? = null) = LicencesState(LicenceList.Re
 
 internal fun sampleText(id: String): LicenceTextState {
     val entry = SampleEntries.first { it.id == id }
-    return LicenceTextState.Ready(entry, entry.texts.map { LicenceBody(it, LicenceFiles.files.first { file -> file.name == it }.readText()) })
+    return LicenceTextState.Ready(
+        entry,
+        entry.texts.map {
+            LicenceBody(it, LicenceFiles.files.first { file -> file.name == it }.readText())
+        },
+    )
 }

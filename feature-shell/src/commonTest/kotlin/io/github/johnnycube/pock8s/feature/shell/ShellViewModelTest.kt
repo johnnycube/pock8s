@@ -30,6 +30,13 @@ import io.github.johnnycube.pock8s.feature.shell.picker.WriteWindowRow
 import io.github.johnnycube.pock8s.navigation.DrillStack
 import io.github.johnnycube.pock8s.navigation.Route
 import io.github.johnnycube.pock8s.ui.context.ContextSlot
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.last
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -38,13 +45,6 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.minutes
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.last
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
-import kotlinx.coroutines.test.advanceTimeBy
-import kotlinx.coroutines.test.runTest
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ShellViewModelTest {
@@ -78,7 +78,8 @@ class ShellViewModelTest {
         val authority = TestWriteAuthority(harness.time, sha256 = FakeSha256, clusters = harness.repository)
         val gate = authority.writeGate(harness.repository, harness.sessions, FakeActionLogStore(), TestTime(), SequentialIds())
         val target = PortForwardTarget(ObjectRef(GroupKind.POD, "default", "api-1"), 8080)
-        val active = assertIs<PortForwardStart.Active>(StartPortForward(gate, harness.forwards)(lab, target, Confirmation.Implicit()).last())
+        val active =
+            assertIs<PortForwardStart.Active>(StartPortForward(gate, harness.forwards)(lab, target, Confirmation.Implicit()).last())
         assertEquals(1, viewModel.state.value.bar.activityCount)
         StopPortForward(harness.forwards)(active.id)
         assertEquals(0, viewModel.state.value.bar.activityCount)
@@ -229,7 +230,15 @@ class ShellViewModelTest {
         assertTrue(rows.single { it.label == "pods" }.selected)
         val groups = rows.map { it.detail.orEmpty() }
         assertEquals(
-            groups.sortedBy { if (it.isEmpty()) 0 else if (it.contains('.')) 2 else 1 },
+            groups.sortedBy {
+                if (it.isEmpty()) {
+                    0
+                } else if (it.contains('.')) {
+                    2
+                } else {
+                    1
+                }
+            },
             groups,
             "core, then built-in groups, then CRDs",
         )
@@ -525,5 +534,4 @@ class ShellViewModelTest {
         viewModel.onIntent(ShellIntent.ToggleFavourite(ContextSlot.CLUSTER, "staging", favourite = false))
         assertTrue(assertNotNull(viewModel.state.value.picker).sections.none { it.kind == SectionKind.FAVOURITES })
     }
-
 }

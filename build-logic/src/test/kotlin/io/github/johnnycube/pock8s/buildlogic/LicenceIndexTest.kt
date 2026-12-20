@@ -17,14 +17,22 @@ class LicenceIndexTest {
     """.trimIndent()
     private val entries = LicenceIndex.parse(json)
     private val modules = setOf(
-        "io.github.johnnycube:kube-kmp-core", "io.github.johnnycube:kube-kmp-client", "net.zetetic:sqlcipher-android",
-        "com.squareup.okhttp3:okhttp", "com.squareup.okio:okio", "androidx.core:core",
+        "io.github.johnnycube:kube-kmp-core",
+        "io.github.johnnycube:kube-kmp-client",
+        "net.zetetic:sqlcipher-android",
+        "com.squareup.okhttp3:okhttp",
+        "com.squareup.okio:okio",
+        "androidx.core:core",
     )
     private val app = "pock8s\nCopyright\n".toByteArray()
     private val kube = "kube-kmp\nCopyright\n".toByteArray()
     private val texts = mapOf(
-        "Apache-2.0.txt" to "a".toByteArray(), "MPL-2.0.txt" to "m".toByteArray(), "SQLCipher.txt" to "s".toByteArray(),
-        "pock8s-NOTICE.txt" to app, "kube-kmp-NOTICE.txt" to kube, "index.json" to json.toByteArray(),
+        "Apache-2.0.txt" to "a".toByteArray(),
+        "MPL-2.0.txt" to "m".toByteArray(),
+        "SQLCipher.txt" to "s".toByteArray(),
+        "pock8s-NOTICE.txt" to app,
+        "kube-kmp-NOTICE.txt" to kube,
+        "index.json" to json.toByteArray(),
     )
     private val notices = mapOf("pock8s-NOTICE.txt" to app, "kube-kmp-NOTICE.txt" to kube)
 
@@ -61,7 +69,11 @@ class LicenceIndexTest {
 
     @Test
     fun `a library without an entry, a stale pattern, a missing text and an unnamed text are each reported`() {
-        val result = problems(modules = modules + "org.new:lib" - "net.zetetic:sqlcipher-android", texts = texts - "SQLCipher.txt" + ("Orphan.txt" to ByteArray(0)))
+        val result = problems(
+            modules = modules + "org.new:lib" - "net.zetetic:sqlcipher-android",
+            texts =
+            texts - "SQLCipher.txt" + ("Orphan.txt" to ByteArray(0)),
+        )
         assertEquals(
             listOf(
                 "Entry sqlcipher names SQLCipher.txt, which is in no licence folder.",
@@ -76,7 +88,13 @@ class LicenceIndexTest {
     @Test
     fun `kube-kmp, SQLCipher and OkHttp must be listed`() {
         val without = entries.filter { it.id == "androidx" || it.id == "pock8s" }
-        val missing = problems(without, setOf("androidx.core:core"), mapOf("Apache-2.0.txt" to ByteArray(0), "pock8s-NOTICE.txt" to app)).filter { it.endsWith("is missing.") }
+        val missing = problems(
+            without,
+            setOf("androidx.core:core"),
+            mapOf("Apache-2.0.txt" to ByteArray(0), "pock8s-NOTICE.txt" to app),
+        ).filter {
+            it.endsWith("is missing.")
+        }
         assertEquals(LicenceIndex.REQUIRED.map { "Entry $it is missing." }, missing)
     }
 

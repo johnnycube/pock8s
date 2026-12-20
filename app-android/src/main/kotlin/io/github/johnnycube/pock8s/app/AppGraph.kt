@@ -210,15 +210,15 @@ import io.github.johnnycube.pock8s.feature.shell.ShellUseCases
 import io.github.johnnycube.pock8s.feature.shell.home.HomeUseCases
 import io.github.johnnycube.pock8s.feature.terminal.TerminalUseCases
 import io.github.johnnycube.pock8s.ui.action.StandardActionUseCases
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.map
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.UUID
 import kotlin.time.Clock
 import kotlin.time.TimeSource
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.flow.map
 
 /**
  * Singletons of the app: clocks, guard, the persistence, vault and gateway adapters behind the domain's ports, the app
@@ -481,7 +481,13 @@ interface AppGraph {
         writeGate: WriteGate,
         requestWriteWindow: RequestWriteWindow,
     ): StandardActionUseCases = StandardActionUseCases(
-        observeObject, readRolloutHistory, prepareAction, planWrite, previewWrite, writeGate, requestWriteWindow,
+        observeObject,
+        readRolloutHistory,
+        prepareAction,
+        planWrite,
+        previewWrite,
+        writeGate,
+        requestWriteWindow,
     )
 
     /** One for the app: the palette's `/text` reaches the list on screen through it. */
@@ -602,7 +608,14 @@ interface AppGraph {
         actionLogFiles: AndroidActionLogFiles,
         clock: Clock,
     ): SettingsUseCases = SettingsUseCases(
-        observeAppSettings, changeTheme, changeLockTimeout, reauthenticate, observeActionLogSize, exportActionLog, actionLogFiles, clock,
+        observeAppSettings,
+        changeTheme,
+        changeLockTimeout,
+        reauthenticate,
+        observeActionLogSize,
+        exportActionLog,
+        actionLogFiles,
+        clock,
     )
 
     @Provides

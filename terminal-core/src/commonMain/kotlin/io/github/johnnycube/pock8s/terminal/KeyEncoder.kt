@@ -14,10 +14,32 @@ data class InputModes(
 
 /** A key that is not a character: the key row's and a hardware keyboard's. */
 enum class TerminalKey {
-    Enter, Tab, Backspace, Escape,
-    Up, Down, Left, Right,
-    Home, End, PageUp, PageDown, Insert, Delete,
-    F1, F2, F3, F4, F5, F6, F7, F8, F9, F10, F11, F12,
+    Enter,
+    Tab,
+    Backspace,
+    Escape,
+    Up,
+    Down,
+    Left,
+    Right,
+    Home,
+    End,
+    PageUp,
+    PageDown,
+    Insert,
+    Delete,
+    F1,
+    F2,
+    F3,
+    F4,
+    F5,
+    F6,
+    F7,
+    F8,
+    F9,
+    F10,
+    F11,
+    F12,
 }
 
 /** Modifiers held with a key. The key row's sticky Ctrl and Alt end up here. */

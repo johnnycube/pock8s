@@ -83,7 +83,8 @@ data class ApplyState(
 ) {
     /** "Remove the server's fields" is offered: a server's field stands in the text, per the reading of it as it is. */
     val serverFieldsFound: Boolean
-        get() = reading == Reading.CURRENT && objects.any { it.problems.any { problem -> problem.kind == ManifestProblem.Kind.SERVER_FIELD } }
+        get() = reading == Reading.CURRENT &&
+            objects.any { it.problems.any { problem -> problem.kind == ManifestProblem.Kind.SERVER_FIELD } }
 
     /** The editor and the object list are on screen, or a review of one of the objects. */
     val inObjects: Boolean get() = step != ApplyStep.Start && step != ApplyStep.NotStored
@@ -255,7 +256,8 @@ class ObjectOutcome(
 
     /** Whether "Preview again" follows the words: the object or its receipt changed, and a new dry run is the way on. */
     val previewAgain: Boolean
-        get() = kind in setOf(Kind.STALE, Kind.EXISTS_NOW, Kind.UNLISTED, Kind.NOT_FINISHED, Kind.DRY_RUN_AGAIN, Kind.SERVER_CHANGED, Kind.FIELDS_LEFT)
+        get() = kind in
+            setOf(Kind.STALE, Kind.EXISTS_NOW, Kind.UNLISTED, Kind.NOT_FINISHED, Kind.DRY_RUN_AGAIN, Kind.SERVER_CHANGED, Kind.FIELDS_LEFT)
 
     override fun toString(): String =
         "ObjectOutcome(#$index, $kind, ${causes.size} causes, ${problems.size} problems, ${unplacedFields.size} unplaced" +

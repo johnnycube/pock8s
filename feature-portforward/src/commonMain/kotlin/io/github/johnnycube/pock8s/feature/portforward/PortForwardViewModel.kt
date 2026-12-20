@@ -71,7 +71,9 @@ class PortForwardViewModel(
     fun onIntent(intent: PortForwardIntent) {
         when (intent) {
             is PortForwardIntent.SelectPort -> edit { it.copy(selected = intent.index) }
-            is PortForwardIntent.CustomPort -> edit { it.copy(customPort = intent.text.filter(Char::isDigit).take(PORT_DIGITS), selected = null) }
+            is PortForwardIntent.CustomPort -> edit {
+                it.copy(customPort = intent.text.filter(Char::isDigit).take(PORT_DIGITS), selected = null)
+            }
             is PortForwardIntent.LocalPort -> edit { it.copy(localPort = intent.text.filter(Char::isDigit).take(PORT_DIGITS)) }
             PortForwardIntent.Start -> plan()
             is PortForwardIntent.Confirm -> {
@@ -141,7 +143,9 @@ class PortForwardViewModel(
                     if (implicit != null) {
                         start(forward, implicit)
                     } else {
-                        mutableState.update { it.copy(step = StartStep.Confirm(WriteTarget.of(plan.cluster, plan.request), plan.friction, forward)) }
+                        mutableState.update {
+                            it.copy(step = StartStep.Confirm(WriteTarget.of(plan.cluster, plan.request), plan.friction, forward))
+                        }
                     }
                 }
                 is WritePlan.NeedsWriteWindow ->

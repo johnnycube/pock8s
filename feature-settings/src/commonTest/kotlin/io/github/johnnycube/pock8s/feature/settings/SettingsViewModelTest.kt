@@ -58,7 +58,10 @@ class SettingsViewModelTest {
     private val actions = FakeActionLogStore()
     private val saved = mutableListOf<Pair<String, String>>()
     private var saveResult = SaveResult.SAVED
-    private val files = ActionLogFiles { name, csv -> saved += name to csv; saveResult }
+    private val files = ActionLogFiles { name, csv ->
+        saved += name to csv
+        saveResult
+    }
 
     @BeforeTest
     fun setUp() = Dispatchers.setMain(dispatcher)
@@ -149,7 +152,11 @@ class SettingsViewModelTest {
     @Test
     fun `a proof that does not count changes nothing and says so`() = runTest(dispatcher) {
         // A proof the verifier never issued: what a prompt for another change would give.
-        val forged = ReauthPrompt { purpose -> Outcome.Success(object : ReauthProof { override val purpose = purpose }) }
+        val forged = ReauthPrompt { purpose ->
+            Outcome.Success(object : ReauthProof {
+                override val purpose = purpose
+            })
+        }
         val settings = settings(forged)
         settings.onIntent(SettingsIntent.SetLockTimeout(LockTimeout.MINUTES_5))
         assertEquals(SettingsNotice.Refused, settings.state.value.notice)

@@ -124,13 +124,18 @@ class ThroughputTest {
                 val line = terminal.line(row)
                 for (column in 0 until line.columns) {
                     val marks = line.combiningMarks(column)
-                    if (line.codePoint(column) == 'a'.code && marks?.singleOrNull() == 0x301) marked++
-                    else if (line.codePoint(column) != 0 || marks != null) wrong++
+                    if (line.codePoint(column) == 'a'.code && marks?.singleOrNull() == 0x301) {
+                        marked++
+                    } else if (line.codePoint(column) != 0 || marks != null) {
+                        wrong++
+                    }
                 }
             }
         }
         val renderMs = (System.nanoTime() - started) / 1_000_000
-        println("terminal-core: fully marked ${columns}x${TerminalLimits.MAX_ROWS}, $lines lines: reflow $reflowMs ms, 4 reads of the screen's marks $renderMs ms")
+        println(
+            "terminal-core: fully marked ${columns}x${TerminalLimits.MAX_ROWS}, $lines lines: reflow $reflowMs ms, 4 reads of the screen's marks $renderMs ms",
+        )
         assertEquals(0, wrong, "every character keeps its one mark")
         // The output is one long line, so every row but the last is full.
         assertTrue(marked >= 4 * (terminal.rows - 1) * (columns - 1), "$marked marked cells")

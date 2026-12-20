@@ -18,8 +18,12 @@ class RemoveServerFieldsTest {
     @Test
     fun theGatewayTakesTheServersFieldsOutOfTheTextAndNothingIsSent() = runTest {
         val asked = mutableListOf<String>()
-        val removed = ServerFieldsRemoved(TEXT, removed = listOf(4..5), unplaced = listOf(ManifestProblem(Kind.SERVER_FIELD, 9, 3, "status")))
-        h.manifests().serverFieldsRemoved = { asked += it; Outcome.Success(removed) }
+        val removed =
+            ServerFieldsRemoved(TEXT, removed = listOf(4..5), unplaced = listOf(ManifestProblem(Kind.SERVER_FIELD, 9, 3, "status")))
+        h.manifests().serverFieldsRemoved = {
+            asked += it
+            Outcome.Success(removed)
+        }
         assertEquals<Outcome<ServerFieldsRemoved>>(Outcome.Success(removed), h.removeServerFields(h.lab.id, "uid: x\n$TEXT"))
         assertEquals(listOf("uid: x\n$TEXT"), asked)
         assertTrue(h.writes().sent.isEmpty() && h.writes().dryRuns.isEmpty(), "nothing is sent")
@@ -28,7 +32,8 @@ class RemoveServerFieldsTest {
     /** The screen offers the unplaced fields for removal by hand: a gateway that lists another problem is not believed. */
     @Test
     fun aGatewayThatListsAnotherProblemAsUnplacedIsNotBelieved() = runTest {
-        h.manifests().serverFieldsRemoved = { Outcome.Success(ServerFieldsRemoved(it, emptyList(), listOf(ManifestProblem(Kind.SYNTAX, 1, 1)))) }
+        h.manifests().serverFieldsRemoved =
+            { Outcome.Success(ServerFieldsRemoved(it, emptyList(), listOf(ManifestProblem(Kind.SYNTAX, 1, 1)))) }
         assertIs<Outcome.Failure>(h.removeServerFields(h.lab.id, TEXT))
     }
 

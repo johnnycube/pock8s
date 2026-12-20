@@ -118,7 +118,12 @@ fun UnknownOutcomeSnackbar(
 ) {
     SnackbarFrame(modifier) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Pock8sIcons.Info, contentDescription = null, modifier = Modifier.size(20.dp), tint = Pock8sTheme.colors.status(HealthState.UNKNOWN))
+            Icon(
+                Pock8sIcons.Info,
+                contentDescription = null,
+                modifier = Modifier.size(20.dp),
+                tint = Pock8sTheme.colors.status(HealthState.UNKNOWN),
+            )
             Text(
                 stringResource(Res.string.guard_unknown_outcome),
                 style = MaterialTheme.typography.bodyMedium,

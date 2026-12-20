@@ -29,7 +29,15 @@ internal object FieldTree {
     }
 
     /** [keys]: the keys from the object's root to [node], while every step is a key and the root's kind is known. */
-    private fun add(out: MutableList<TreeLine>, key: String, node: FieldNode, parent: String, depth: Int, kind: GroupKind?, keys: List<String>?) {
+    private fun add(
+        out: MutableList<TreeLine>,
+        key: String,
+        node: FieldNode,
+        parent: String,
+        depth: Int,
+        kind: GroupKind?,
+        keys: List<String>?,
+    ) {
         val id = if (parent.isEmpty()) key else "$parent.$key"
         when (node) {
             is FieldNode.Fields -> {

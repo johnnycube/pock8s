@@ -42,11 +42,19 @@ sealed interface RebaseOutcome {
  */
 @Inject
 class RebaseEdit private constructor(private val sessions: ClusterSessions, private val floors: EditFloors) {
-    suspend operator fun invoke(cluster: ClusterId, conflict: EditConflict, choices: Map<ObjectPath, MergeSide> = emptyMap()): RebaseOutcome {
+    suspend operator fun invoke(
+        cluster: ClusterId,
+        conflict: EditConflict,
+        choices: Map<ObjectPath, MergeSide> = emptyMap(),
+    ): RebaseOutcome {
         val base = conflict.mine.base
         val theirs = conflict.theirs
         val merged = ThreeWayMerge.merge(
-            base.content, theirs.content, conflict.mine.content, conflict.keys, base.statusSubresource || theirs.statusSubresource,
+            base.content,
+            theirs.content,
+            conflict.mine.content,
+            conflict.keys,
+            base.statusSubresource || theirs.statusSubresource,
         ) { path -> choices[path] ?: MergeSide.THEIRS }
         val foreign = Trees.masked(merged.content).filter { (path, value) ->
             val now = Trees.at(theirs.content, path) as? FieldNode.Masked

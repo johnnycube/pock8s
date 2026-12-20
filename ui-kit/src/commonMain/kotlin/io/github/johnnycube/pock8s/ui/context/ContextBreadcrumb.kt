@@ -52,7 +52,10 @@ fun ContextBreadcrumb(state: ContextBarState, actions: ContextBarActions, modifi
     Surface(
         color = colors.raised,
         contentColor = colors.text,
-        modifier = modifier.fillMaxWidth().semantics { isTraversalGroup = true; paneTitle = title },
+        modifier = modifier.fillMaxWidth().semantics {
+            isTraversalGroup = true
+            paneTitle = title
+        },
     ) {
         Column {
             val cluster = state.cluster

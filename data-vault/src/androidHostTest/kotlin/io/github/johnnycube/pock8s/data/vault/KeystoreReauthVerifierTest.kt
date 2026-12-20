@@ -77,7 +77,11 @@ class KeystoreReauthVerifierTest {
         val revoked = proof(openProd)
         verifier.revokeAll()
         assertNull(verifier.ageOf(revoked))
-        assertNull(verifier.ageOf(object : ReauthProof { override val purpose: ReauthPurpose = openProd }))
+        assertNull(
+            verifier.ageOf(object : ReauthProof {
+                override val purpose: ReauthPurpose = openProd
+            }),
+        )
     }
 
     @Test

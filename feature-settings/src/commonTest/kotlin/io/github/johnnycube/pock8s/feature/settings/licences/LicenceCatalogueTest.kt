@@ -35,7 +35,9 @@ class LicenceCatalogueTest {
         assertNull(LicenceCatalogue.parse("not json"))
         assertNull(LicenceCatalogue.parse("{}"))
         assertNull(LicenceCatalogue.parse("""{"entries": [{"id": "x"}]}"""))
-        assertNull(LicenceCatalogue.parse("""{"entries": [{"id": "x", "group": "other", "name": "X", "licence": "L", "texts": ["a.txt"]}]}"""))
+        assertNull(
+            LicenceCatalogue.parse("""{"entries": [{"id": "x", "group": "other", "name": "X", "licence": "L", "texts": ["a.txt"]}]}"""),
+        )
         assertNull(LicenceCatalogue.parse("""{"entries": [{"id": "x", "group": "fonts", "name": "X", "licence": "L", "texts": []}]}"""))
     }
 
@@ -49,7 +51,8 @@ class LicenceCatalogueTest {
 
     @Test
     fun `a text that is missing is null instead of a failure`() = runTest {
-        val catalogue = LicenceCatalogue(ReadLicenceFile(FakeLicenceTexts(mutableMapOf("index.json" to index, "Apache-2.0.txt" to "Apache"))))
+        val catalogue =
+            LicenceCatalogue(ReadLicenceFile(FakeLicenceTexts(mutableMapOf("index.json" to index, "Apache-2.0.txt" to "Apache"))))
         val okhttp = catalogue.entries()!!.first { it.id == "okhttp" }
         assertEquals(listOf(LicenceBody("Apache-2.0.txt", "Apache"), LicenceBody("MPL-2.0.txt", null)), catalogue.bodies(okhttp))
     }

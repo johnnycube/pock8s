@@ -436,7 +436,11 @@ class Terminal(
     private fun setMode(params: CsiParams, prefix: Int, on: Boolean) {
         for (index in 0 until maxOf(params.count, 1)) {
             val mode = params.raw(index)
-            if (prefix == '?'.code) setPrivateMode(mode, on) else if (prefix == 0) setAnsiMode(mode, on)
+            if (prefix == '?'.code) {
+                setPrivateMode(mode, on)
+            } else if (prefix == 0) {
+                setAnsiMode(mode, on)
+            }
         }
     }
 

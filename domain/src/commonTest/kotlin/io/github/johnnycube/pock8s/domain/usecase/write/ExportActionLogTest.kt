@@ -41,8 +41,10 @@ class ExportActionLogTest {
         log.append(scale.copy(outcome = ActionOutcome.CANCELLED))
         assertEquals(
             "time,attempt,cluster,code,environment,identity,verb,group,kind,namespace,objects,subresource,tier,dry_run,result,detail\r\n" +
-                "2026-12-08T09:30:00Z,a-1,prod,PRD,PRODUCTION,ada@example.com,DELETE,,Pod,shop,api-1,,T2_DESTRUCTIVE_SMALL,false,SUCCEEDED,\r\n" +
-                "2026-12-08T09:30:00Z,a-2,prod,PRD,PRODUCTION,ada@example.com,SCALE,apps,Deployment,shop,api,,T2_DESTRUCTIVE_SMALL,false,STARTED,\r\n" +
+                "2026-12-08T09:30:00Z,a-1,prod,PRD,PRODUCTION,ada@example.com,DELETE,,Pod,shop,api-1,,T2_DESTRUCTIVE_SMALL,false," +
+                "SUCCEEDED,\r\n" +
+                "2026-12-08T09:30:00Z,a-2,prod,PRD,PRODUCTION,ada@example.com,SCALE,apps,Deployment,shop,api,,T2_DESTRUCTIVE_SMALL,false," +
+                "STARTED,\r\n" +
                 "2026-12-08T09:30:00Z,a-2,prod,PRD,PRODUCTION,ada@example.com,SCALE,apps,Deployment,shop,api,,T2_DESTRUCTIVE_SMALL,false,CANCELLED,\r\n",
             ExportActionLog(log)(),
         )

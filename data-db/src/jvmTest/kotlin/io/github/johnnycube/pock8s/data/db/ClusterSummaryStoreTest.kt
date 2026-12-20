@@ -64,8 +64,14 @@ class ClusterSummaryStoreTest {
         ).value
         assertEquals(
             listOf(
-                "cluster_id" to "TEXT", "checked_at" to "INTEGER", "server_version" to "TEXT", "nodes_ready" to "INTEGER",
-                "nodes_total" to "INTEGER", "failed" to "INTEGER", "warnings" to "INTEGER", "partial" to "INTEGER",
+                "cluster_id" to "TEXT",
+                "checked_at" to "INTEGER",
+                "server_version" to "TEXT",
+                "nodes_ready" to "INTEGER",
+                "nodes_total" to "INTEGER",
+                "failed" to "INTEGER",
+                "warnings" to "INTEGER",
+                "partial" to "INTEGER",
             ),
             columns,
             "text from the cluster is the version only; a new text column needs the storage rules of the spec read again",

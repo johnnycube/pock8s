@@ -215,7 +215,8 @@ class ManifestDocument private constructor(
 ) {
     /** This document, read on [cluster]. */
     internal fun boundTo(cluster: ClusterId): ManifestDocument = ManifestDocument(
-        text, defaultNamespace, index, lines, apiVersion, target, namespaceFromDefault, problems, namespaceDocument, sealed, sealedValues, cluster,
+        text, defaultNamespace, index, lines, apiVersion, target, namespaceFromDefault, problems, namespaceDocument, sealed, sealedValues,
+        cluster,
     )
 
     /**
@@ -263,10 +264,17 @@ class ManifestReading private constructor(
     override fun toString(): String = "ManifestReading(${text.length} chars, ${documents.size} documents, ${problems.size} problems)"
 
     /** This reading with each document bound to [cluster] (review M2). */
-    internal fun boundTo(cluster: ClusterId): ManifestReading = ManifestReading(text, defaultNamespace, documents.map { it.boundTo(cluster) }, problems)
+    internal fun boundTo(
+        cluster: ClusterId,
+    ): ManifestReading = ManifestReading(text, defaultNamespace, documents.map { it.boundTo(cluster) }, problems)
 
     internal companion object {
-        fun of(text: String, defaultNamespace: String?, documents: List<ManifestDocument>, problems: List<ManifestProblem>): ManifestReading =
+        fun of(
+            text: String,
+            defaultNamespace: String?,
+            documents: List<ManifestDocument>,
+            problems: List<ManifestProblem>,
+        ): ManifestReading =
             ManifestReading(text, defaultNamespace, documents, problems)
     }
 }

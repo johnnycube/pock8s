@@ -1,10 +1,10 @@
 package io.github.johnnycube.pock8s.data.kube
 
-import io.github.johnnycube.pock8s.data.kube.writes.KubeWriteChannels
 import io.github.johnnycube.kubekmp.core.GroupVersionResource
 import io.github.johnnycube.kubekmp.core.ResourceRef
 import io.github.johnnycube.kubekmp.testing.FakePortForwardErrors
 import io.github.johnnycube.kubekmp.testing.Verb
+import io.github.johnnycube.pock8s.data.kube.writes.KubeWriteChannels
 import io.github.johnnycube.pock8s.domain.forward.PortForwardEntry
 import io.github.johnnycube.pock8s.domain.forward.PortForwardState
 import io.github.johnnycube.pock8s.domain.forward.PortForwards
@@ -101,7 +101,10 @@ class PortForwardPortTest {
         val start = StartPortForward(gate, forwards)
 
         suspend fun awaitState(id: String, predicate: (PortForwardState) -> Boolean): PortForwardEntry =
-            withTimeout(10.seconds) { forwards.entries.first { all -> all.any { it.id == id && predicate(it.state) } } }.single { it.id == id }
+            withTimeout(10.seconds) { forwards.entries.first { all -> all.any { it.id == id && predicate(it.state) } } }.single {
+                it.id ==
+                    id
+            }
 
         override fun close() {
             forwards.stopAll(PortForwardStopReason.USER)
@@ -111,11 +114,22 @@ class PortForwardPortTest {
 
     private fun running(phase: String = "Running") = KubeFixtures.pod("web-1", phase = phase)
 
-    private suspend fun Rig.forward(target: PortForwardTarget = PortForwardTarget(pod, 8080), cluster: ClusterId = lab.id): PortForwardStart =
+    private suspend fun Rig.forward(
+        target: PortForwardTarget = PortForwardTarget(
+            pod,
+            8080,
+        ),
+        cluster: ClusterId = lab.id,
+    ): PortForwardStart =
         withTimeout(10.seconds) { start(cluster, target, Confirmation.Implicit()).last() }
 
     private suspend fun connect(port: Int, address: InetAddress = InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1))): Socket =
-        withContext(Dispatchers.IO) { Socket().apply { connect(InetSocketAddress(address, port), 2_000); soTimeout = 5_000 } }
+        withContext(Dispatchers.IO) {
+            Socket().apply {
+                connect(InetSocketAddress(address, port), 2_000)
+                soTimeout = 5_000
+            }
+        }
 
     @Test
     fun aForwardCarriesALocalConnectionToTheConfirmedPort(): Unit = runBlocking {
@@ -126,7 +140,12 @@ class PortForwardPortTest {
             assertEquals(listOf(ActionOutcome.STARTED, ActionOutcome.SUCCEEDED), rig.log.entries.map { it.outcome })
 
             connect(active.localPort).use { socket ->
-                withContext(Dispatchers.IO) { socket.getOutputStream().apply { write("ping".encodeToByteArray()); flush() } }
+                withContext(Dispatchers.IO) {
+                    socket.getOutputStream().apply {
+                        write("ping".encodeToByteArray())
+                        flush()
+                    }
+                }
                 val remote = withTimeout(10.seconds) { rig.client.awaitPortForward() }
                 assertEquals(kubePod, remote.pod)
                 assertEquals(8080, remote.port)
@@ -301,7 +320,11 @@ class PortForwardPortTest {
         val authority = TestWriteAuthority()
         val gateway = KubeGateway.create(
             GatewayPorts(
-                FakeCredentialVault(), FakeIdentityRepository(), FakeIdentityConsentStore(), FakeClusterRepository(), FakeLoginBrowser(),
+                FakeCredentialVault(),
+                FakeIdentityRepository(),
+                FakeIdentityConsentStore(),
+                FakeClusterRepository(),
+                FakeLoginBrowser(),
             ),
             clientKeys = { _ -> Outcome.Failure(KubeFailure.NotFound(null)) },
             channels = KubeWriteChannels.forTests(authority.guard),

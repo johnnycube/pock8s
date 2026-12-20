@@ -13,13 +13,13 @@ import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import androidx.compose.ui.unit.Density
 import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.ThresholdValidator
-import io.github.takahirom.roborazzi.captureRoboImage
 import io.github.johnnycube.pock8s.ui.activity.ActivityTiming
 import io.github.johnnycube.pock8s.ui.activity.LocalActivityTiming
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.layout.ProvideLayoutClass
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import io.github.johnnycube.pock8s.ui.theme.ThemeVariant
+import io.github.takahirom.roborazzi.captureRoboImage
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 

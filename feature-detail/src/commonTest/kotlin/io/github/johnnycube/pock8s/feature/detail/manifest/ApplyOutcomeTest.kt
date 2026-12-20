@@ -36,7 +36,13 @@ class ApplyOutcomeTest {
     fun stop() = scope.cancel()
 
     private fun viewModel(): ApplyViewModel = server.useCases.viewModel(
-        ApplyArgs(server.cluster, "shop"), navigator, SavedStateHandle(), editors, Duration.ZERO, scope, dispatcher,
+        ApplyArgs(server.cluster, "shop"),
+        navigator,
+        SavedStateHandle(),
+        editors,
+        Duration.ZERO,
+        scope,
+        dispatcher,
     )
 
     private val ApplyViewModel.now: ApplyState get() = state.value

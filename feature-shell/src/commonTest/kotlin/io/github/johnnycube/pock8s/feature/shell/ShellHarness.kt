@@ -36,8 +36,8 @@ import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveKinds
 import io.github.johnnycube.pock8s.domain.usecase.write.CloseWriteWindow
 import io.github.johnnycube.pock8s.domain.usecase.write.ObserveWriteWindows
 import io.github.johnnycube.pock8s.domain.usecase.write.RequestWriteWindow
-import kotlin.time.TestTimeSource
 import kotlinx.coroutines.CoroutineScope
+import kotlin.time.TestTimeSource
 
 /**
  * The shell over the domain-testing fakes: three clusters (production, staging, lab), the fixture catalog with its

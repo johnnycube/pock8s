@@ -27,7 +27,8 @@ class ApplyEditTest {
     private val body = """{"apiVersion":"apps/v1","kind":"Deployment","spec":{"replicas":3}}"""
 
     private suspend fun previewed(): EditPreview.Ready {
-        h.writes().result = { request -> WriteResult.Accepted(answer = WriteAnswer(deployment(replicas = 3), if (request.body == body) "101" else null)) }
+        h.writes().result =
+            { request -> WriteResult.Accepted(answer = WriteAnswer(deployment(replicas = 3), if (request.body == body) "101" else null)) }
         return assertIs(h.preview(h.lab.id, h.prepared(base(), deployment(replicas = 3), body)))
     }
 
@@ -60,13 +61,17 @@ class ApplyEditTest {
     fun aSecretsEditIsLoggedWithoutAHash() = runTest {
         val secret = ObjectRef(GroupKind.SECRET, "shop", "db")
         fun content(tier: String) = obj(
-            "apiVersion" to text("v1"), "kind" to text("Secret"),
+            "apiVersion" to text("v1"),
+            "kind" to text("Secret"),
             "metadata" to obj("name" to text("db"), "namespace" to text("shop"), "labels" to obj("tier" to text(tier))),
             "data" to obj("password" to FieldNode.Masked(8, "f1")),
         )
         val secretBase = EditBase.of(secret, "v1", "u-9", "5", "yaml", content("a"))
         h.writes().result = { WriteResult.Accepted(answer = WriteAnswer(content("b"), "6")) }
-        val ready = assertIs<EditPreview.Ready>(h.preview(h.lab.id, h.prepared(secretBase, content("b"), """{"data":{"password":"aHVudGVyMg=="}}""")))
+        val ready =
+            assertIs<EditPreview.Ready>(
+                h.preview(h.lab.id, h.prepared(secretBase, content("b"), """{"data":{"password":"aHVudGVyMg=="}}""")),
+            )
         assertIs<WriteProgress.Finished>(h.apply(h.lab.id, ready, Confirmation.Typed("db", ready.receipt)).last())
         assertEquals(listOf(null, "fields=1 rv=5", "fields=1 rv=5→6"), h.log.entries.map { it.detail })
         h.log.entries.forEach { entry -> assertTrue("sha256" !in entry.toString() && "aHVudGVyMg" !in entry.toString(), "$entry") }
@@ -83,10 +88,16 @@ class ApplyEditTest {
     fun aLockOrTenMinutesNeedANewDryRun() = runTest {
         val ready = previewed()
         h.authority.window.closeAll()
-        assertEquals(WriteProgress.Rejected(ActionGuard.DRY_RUN_AGAIN), h.apply(h.lab.id, ready, Confirmation.DiffAccepted(ready.receipt)).last())
+        assertEquals(
+            WriteProgress.Rejected(ActionGuard.DRY_RUN_AGAIN),
+            h.apply(h.lab.id, ready, Confirmation.DiffAccepted(ready.receipt)).last(),
+        )
         val again = previewed()
         h.time.advanceBy(11.minutes)
-        assertEquals(WriteProgress.Rejected(ActionGuard.DRY_RUN_AGAIN), h.apply(h.lab.id, again, Confirmation.DiffAccepted(again.receipt)).last())
+        assertEquals(
+            WriteProgress.Rejected(ActionGuard.DRY_RUN_AGAIN),
+            h.apply(h.lab.id, again, Confirmation.DiffAccepted(again.receipt)).last(),
+        )
         assertTrue(h.writes().sent.isEmpty())
     }
 

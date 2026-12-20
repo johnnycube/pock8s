@@ -206,10 +206,12 @@ internal fun StatusLine(status: IdentityStatus) {
     Row(Modifier.testTag(LoginTags.STATUS)) {
         when (status) {
             is IdentityStatus.LoggedIn -> IconLine(Pock8sIcons.Key, colors.status(HealthState.HEALTHY)) {
-                val text = status.account?.let { stringResource(
-                    Res.string.login_status_in_as,
-                    it,
-                ) } ?: stringResource(Res.string.login_status_in)
+                val text = status.account?.let {
+                    stringResource(
+                        Res.string.login_status_in_as,
+                        it,
+                    )
+                } ?: stringResource(Res.string.login_status_in)
                 UntrustedText(text, style = MaterialTheme.typography.bodyLarge, maxLines = 2)
             }
             IdentityStatus.LoginRequired -> IconLine(Pock8sIcons.Lock, colors.status(HealthState.WARNING)) {

@@ -30,7 +30,8 @@ class PortForwardScreenshotTest {
         PortChoice(9090, "metrics", "api", "TCP"),
         PortChoice(53, "dns", "dns-cache", "UDP"),
     )
-    private val ready = PortForwardScreenState(ref = pod, choices = ChoicesState.Ready(pod, null, ports), selected = 0, access = AccessState.Unknown)
+    private val ready =
+        PortForwardScreenState(ref = pod, choices = ChoicesState.Ready(pod, null, ports), selected = 0, access = AccessState.Unknown)
 
     private fun start(name: String, state: PortForwardScreenState, height: Int? = null) =
         ScreenshotMatrix.capture(name, height = height) { PortForwardScreen(state, onIntent = {}) }
@@ -43,7 +44,11 @@ class PortForwardScreenshotTest {
         "portforward-service",
         PortForwardScreenState(
             ref = service,
-            choices = ChoicesState.Ready(pod, service, listOf(PortChoice(8443, "https", null, "TCP", 443), PortChoice(null, "grpc", null, "TCP", 9000))),
+            choices = ChoicesState.Ready(
+                pod,
+                service,
+                listOf(PortChoice(8443, "https", null, "TCP", 443), PortChoice(null, "grpc", null, "TCP", 9000)),
+            ),
             selected = 0,
             access = AccessState.Unknown,
         ),
@@ -79,7 +84,9 @@ class PortForwardScreenshotTest {
     @Test
     fun active() = start(
         "portforward-active",
-        ready.copy(step = StartStep.Started("pf-1", 8080, "http://127.0.0.1:41873", PortForwardState.Active(41873, PortForwardTraffic(2, 5)))),
+        ready.copy(
+            step = StartStep.Started("pf-1", 8080, "http://127.0.0.1:41873", PortForwardState.Active(41873, PortForwardTraffic(2, 5))),
+        ),
     )
 
     @Test
@@ -146,5 +153,7 @@ class PortForwardScreenshotTest {
     )
 
     @Test
-    fun trayLargeFont() = ScreenshotMatrix.captureLargeFont("activity-forwards") { ActivityScreen(ActivityScreenState(trayRows.take(2)), onIntent = {}) }
+    fun trayLargeFont() = ScreenshotMatrix.captureLargeFont("activity-forwards") {
+        ActivityScreen(ActivityScreenState(trayRows.take(2)), onIntent = {})
+    }
 }

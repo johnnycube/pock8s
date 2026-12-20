@@ -50,8 +50,8 @@ import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveKinds
 import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveObject
 import io.github.johnnycube.pock8s.domain.usecase.reveal.RequestSecretReveal
 import io.github.johnnycube.pock8s.domain.usecase.reveal.RevealSecretValue
-import io.github.johnnycube.pock8s.feature.detail.reveal.SecretRevealSession
 import io.github.johnnycube.pock8s.feature.detail.reveal.RevealModel
+import io.github.johnnycube.pock8s.feature.detail.reveal.SecretRevealSession
 import io.github.johnnycube.pock8s.feature.detail.yaml.YamlDocument
 import io.github.johnnycube.pock8s.navigation.FailurePrompt
 import io.github.johnnycube.pock8s.navigation.Navigator
@@ -178,7 +178,9 @@ class DetailViewModel(
      * when the screen is left ([revealedAt]) or the ViewModel is cleared, and by itself at the lock, the background and
      * after two minutes.
      */
-    private val reveal: SecretRevealSession? = if (ref.kind == GroupKind.SECRET && requestSecretReveal != null && revealSecretValue != null) {
+    private val reveal: SecretRevealSession? = if (ref.kind == GroupKind.SECRET && requestSecretReveal != null &&
+        revealSecretValue != null
+    ) {
         SecretRevealSession(
             args.cluster,
             ref,
@@ -282,7 +284,12 @@ class DetailViewModel(
     private val timed: Flow<Pair<Instant, ActionFlowState>> = combine(ages, actionFlow.state, ::Pair)
 
     val state: StateFlow<DetailState> = combine(core, owners, combine(tab, revealState, ::Pair), extras, timed) {
-            core, owners, (tab, reveal), extras, (now, action) ->
+            core,
+            owners,
+            (tab, reveal),
+            extras,
+            (now, action),
+        ->
         DetailState(
             ref = ref,
             cluster = args.clusterLabel,
@@ -376,7 +383,15 @@ class DetailViewModel(
             is DetailIntent.ToggleBase64 -> reveal?.toggleBase64(intent.path)
             DetailIntent.ValueCopied -> message.value = DetailMessage.CopiedValue
             DetailIntent.ValueNotCopied -> message.value = DetailMessage.ValueNotCopied
-            DetailIntent.CopyCleared -> message.update { if (it == DetailMessage.CopiedValue || it == DetailMessage.CopiedSensitive) null else it }
+            DetailIntent.CopyCleared -> message.update {
+                if (it == DetailMessage.CopiedValue ||
+                    it == DetailMessage.CopiedSensitive
+                ) {
+                    null
+                } else {
+                    it
+                }
+            }
             is DetailIntent.FilterByLabel -> {
                 val scope = ref.namespace?.let { NamespaceScope.Named(it) } ?: NamespaceScope.ClusterWide
                 // A filter on the list, not the list itself: Back drops it first and stays on the list. The server checked
@@ -518,8 +533,18 @@ class DetailViewModel(
         val forwarding = portForwardAction()
         // A re-check keeps what is shown until the new answers are in, so nothing flickers.
         if (actions.value == DetailActions()) {
-            actions.value = DetailActions(drillWordOf(found), logs, ordered(writes.map { (action, _) -> WriteActionModel(action, checked = false) }), shell)
-                .copy(forwarding = forwarding)
+            actions.value =
+                DetailActions(
+                    drillWordOf(found),
+                    logs,
+                    ordered(
+                        writes.map { (action, _) ->
+                            WriteActionModel(action, checked = false)
+                        },
+                    ),
+                    shell,
+                )
+                    .copy(forwarding = forwarding)
         }
         suspend fun missing(query: AccessQuery) = (access.check(ref.namespace, query) as? AccessAnswer.Denied)?.missing
         // At once, not one after another: on a cluster whose rules review is incomplete each is a review of its own.
@@ -669,5 +694,3 @@ internal object Conditions {
         }
     }
 }
-
-

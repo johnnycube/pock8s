@@ -27,7 +27,15 @@ internal object Texts {
                 return@buildString
             }
             val (codePoint, size) = codePointAt(text, index)
-            if (hides(codePoint)) append("U+").append(codePoint.toString(16).uppercase().padStart(4, '0')) else append(text, index, index + size)
+            if (hides(codePoint)) {
+                append("U+").append(codePoint.toString(16).uppercase().padStart(4, '0'))
+            } else {
+                append(
+                    text,
+                    index,
+                    index + size,
+                )
+            }
             index += size
             taken++
         }

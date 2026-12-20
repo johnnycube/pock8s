@@ -15,6 +15,7 @@ import io.github.johnnycube.pock8s.ui.clipboard.rememberCopySensitiveText
 fun TerminalRoute(viewModel: TerminalViewModel, modifier: Modifier = Modifier) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val frame by viewModel.frame.collectAsStateWithLifecycle()
+
     // The suspend Clipboard API has no common way to read text yet; the older manager reads it on every target.
     @Suppress("DEPRECATION")
     val clipboard = LocalClipboardManager.current

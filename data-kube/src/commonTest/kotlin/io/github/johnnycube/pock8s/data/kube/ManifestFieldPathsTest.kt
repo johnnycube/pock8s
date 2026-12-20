@@ -74,13 +74,17 @@ class ManifestFieldPathsTest {
         assertEquals(path("metadata", "labels", "app.kubernetes.io/name"), resolve(".metadata.labels.app.kubernetes.io/name"))
         assertEquals(path("metadata", "labels", "app"), resolve(".metadata.labels.app"))
         assertEquals(path("spec", "containers", 1, "args"), resolve(""".spec.containers[name="proxy"].args"""))
-        assertEquals(path("spec", "containers", 0, "ports", 1), resolve(""".spec.containers[name="web"].ports[containerPort=80,protocol="UDP"]"""))
+        assertEquals(
+            path("spec", "containers", 0, "ports", 1),
+            resolve(""".spec.containers[name="web"].ports[containerPort=80,protocol="UDP"]"""),
+        )
         assertEquals(path("spec", "containers", 1, "args", 0), resolve(""".spec.containers[name="proxy"].args[="-v"]"""))
         assertEquals(path("spec", "containers", 1, "args", 1), resolve(""".spec.containers[1].args[1]"""))
         // Names no value, or more than one: none.
         for (field in listOf(
             ".spec.replicas", ".spec.containers[name=\"db\"]", ".spec.containers[name=\"web\"].ports[containerPort=80]",
-            ".spec.containers[7]", ".spec.containers[name=web]", "spec.containers", "", ".metadata.labels.app.", ".spec.containers[name=\"web\"",
+            ".spec.containers[7]", ".spec.containers[name=web]", "spec.containers", "", ".metadata.labels.app.",
+            ".spec.containers[name=\"web\"",
             ".metadata.labels.app" + ".x".repeat(10_000),
         )) {
             assertNull(resolve(field), field)
@@ -131,14 +135,23 @@ class ManifestFieldPathsTest {
             // In a flow list.
             FieldManagerConflict(".spec.template.spec.finalizers[=\"a\"]", "other", "Apply"),
             // The first field of an item stands on the line of its `-`.
-            FieldManagerConflict(".spec.template.spec.containers[name=\"web\"].ports[containerPort=80,protocol=\"TCP\"].containerPort", "other", "Apply"),
+            FieldManagerConflict(
+                ".spec.template.spec.containers[name=\"web\"].ports[containerPort=80,protocol=\"TCP\"].containerPort",
+                "other",
+                "Apply",
+            ),
             // Not in the manifest, and no path at all.
             FieldManagerConflict(".spec.paused", "other", "Apply"),
             FieldManagerConflict(null, null),
             // The identity never goes.
             FieldManagerConflict(".metadata.name", "other", "Apply"),
         )
-        val left = assertIs<Outcome.Success<FieldsLeft>>(rig.port.leave(document, conflicts + FieldManagerConflict(".spec.replicas", "other", "Apply"))).value
+        val left = assertIs<Outcome.Success<FieldsLeft>>(
+            rig.port.leave(
+                document,
+                conflicts + FieldManagerConflict(".spec.replicas", "other", "Apply"),
+            ),
+        ).value
         assertEquals(conflicts, left.unplaced)
         assertEquals(listOf(11..11), left.removed)
     }
@@ -146,7 +159,8 @@ class ManifestFieldPathsTest {
     @Test
     fun severalManagersOfOneFieldAreOneCut() = runTest {
         val rig = Rig()
-        val both = listOf(FieldManagerConflict(".spec.replicas", "hpa", "Update"), FieldManagerConflict(".spec.replicas", "argocd", "Apply"))
+        val both =
+            listOf(FieldManagerConflict(".spec.replicas", "hpa", "Update"), FieldManagerConflict(".spec.replicas", "argocd", "Apply"))
         val left = assertIs<Outcome.Success<FieldsLeft>>(rig.port.leave(rig.document(deployment), both)).value
         assertEquals(listOf(11..11), left.removed)
         assertEquals(emptyList(), left.unplaced)
@@ -155,8 +169,10 @@ class ManifestFieldPathsTest {
     @Test
     fun theDocumentOfAListOrOfASecondDocumentIsCutInItsPlaceWithItsLineEnds() = runTest {
         val rig = Rig()
-        val text = ("apiVersion: v1\nkind: List\nitems:\n- apiVersion: v1\n  kind: ConfigMap\n  metadata:\n    name: a\n  data:\n    x: \"1\"\n" +
-            "    y: \"2\"\n---\napiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: b\ndata:\n  x: \"1\"\n  y: \"2\"\n").replace("\n", "\r\n")
+        val text = (
+            "apiVersion: v1\nkind: List\nitems:\n- apiVersion: v1\n  kind: ConfigMap\n  metadata:\n    name: a\n  data:\n    x: \"1\"\n" +
+                "    y: \"2\"\n---\napiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: b\ndata:\n  x: \"1\"\n  y: \"2\"\n"
+            ).replace("\n", "\r\n")
         val reading = rig.read(text)
         val item = rig.leave(reading.documents[0], ".data.y")
         assertEquals(listOf(10..10), item.removed)
@@ -169,9 +185,20 @@ class ManifestFieldPathsTest {
     @Test
     fun aDocumentTheTextNoLongerHoldsIsAFailure() = runTest {
         val rig = Rig()
-        val document = rig.document("apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: a\n---\napiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: b\n", index = 1)
+        val document = rig.document(
+            "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: a\n---\napiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: b\n",
+            index = 1,
+        )
         assertEquals(1, document.index)
-        val other = rig.factory.manifestDocument("apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: a\n", "team-a", 1, 1..4, "v1", document.target, true)
+        val other = rig.factory.manifestDocument(
+            "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: a\n",
+            "team-a",
+            1,
+            1..4,
+            "v1",
+            document.target,
+            true,
+        )
         assertEquals(KubeManifestPort.NOT_THE_DOCUMENT, (rig.port.leave(other, emptyList()) as Outcome.Failure).failure)
         val broken = rig.factory.manifestDocument("a: [\n", "team-a", 0, 1..1, "v1", document.target, true)
         assertEquals(KubeManifestPort.NOT_A_MANIFEST, (rig.port.leave(broken, emptyList()) as Outcome.Failure).failure)
@@ -185,7 +212,8 @@ class ManifestFieldPathsTest {
     @Test
     fun aCutTheTextWouldReadOtherwiseIsNotKept() = runTest {
         val rig = Rig()
-        val text = "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: settings\n  <<: {uid: from-merge}\n  uid: written\ndata:\n  mode: fast\n"
+        val text = "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: settings\n  <<: {uid: from-merge}\n  uid: written\ndata:\n" +
+            "  mode: fast\n"
         val removed = rig.withoutServerFields(text)
         assertEquals(text, removed.text)
         assertEquals(emptyList(), removed.removed)
@@ -218,7 +246,8 @@ class ManifestFieldPathsTest {
     @Test
     fun theNamespaceIsNeverLeftToItsOwners() = runTest {
         val rig = Rig()
-        val text = "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: settings\n  namespace: shop\n  labels:\n    app: web\ndata:\n  mode: fast\n"
+        val text = "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: settings\n  namespace: shop\n  labels:\n    app: web\ndata:\n" +
+            "  mode: fast\n"
         val document = rig.document(text)
         for (field in listOf(".metadata.namespace", ".metadata.name", ".metadata", ".kind", ".apiVersion")) {
             val left = rig.leave(document, field)
@@ -234,7 +263,8 @@ class ManifestFieldPathsTest {
     /** A text that refuses cut after cut is read again a bounded number of times (review M3), then nothing more is cut. */
     @Test
     fun theCutterReadsTheTextAgainAtMostTwentyFourTimes() {
-        val text = "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: settings\n  <<: {uid: from-merge}\n  uid: written\ndata:\n  mode: fast\n"
+        val text = "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: settings\n  <<: {uid: from-merge}\n  uid: written\ndata:\n" +
+            "  mode: fast\n"
         val uid = ObjectPath.of("metadata", "uid")
         val mode = ObjectPath.of("data", "mode")
         val cutter = ManifestCutter(text)

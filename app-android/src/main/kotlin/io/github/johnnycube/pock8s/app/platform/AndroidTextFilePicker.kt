@@ -91,7 +91,8 @@ class AndroidTextFilePicker(internal val reader: DocumentReader, private val unl
 internal fun manifestFromBytes(bytes: ByteArray, chars: CharBuffer? = null): FilePick {
     try {
         if (bytes.size > TextIntake.MAX_BYTES + TextIntake.BOM_BYTES) return FilePick.Refused(TextRefusal.TOO_LARGE)
-        val text = DocumentReader.strictUtf8(bytes, chars ?: CharBuffer.allocate(bytes.size)) ?: return FilePick.Refused(TextRefusal.NOT_UTF8)
+        val text =
+            DocumentReader.strictUtf8(bytes, chars ?: CharBuffer.allocate(bytes.size)) ?: return FilePick.Refused(TextRefusal.NOT_UTF8)
         return when (val check = TextIntake.check(text)) {
             is TextCheck.Accepted -> FilePick.Picked(check.text)
             is TextCheck.Refused -> FilePick.Refused(check.reason)

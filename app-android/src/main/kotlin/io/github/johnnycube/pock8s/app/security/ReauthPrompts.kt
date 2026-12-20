@@ -31,10 +31,21 @@ internal class ReauthPrompts(private val context: Context, private val clusters:
         is ReauthPurpose.RevealSecretValues -> AuthPrompt(
             // A manifest's sealed Secret (A6): the values are the text the user entered, not the cluster's object.
             title = context.getString(
-                if (purpose.uid.startsWith(SecretReveals.SEALED_UID)) R.string.prompt_reveal_manifest_title else R.string.prompt_reveal_title,
+                if (purpose.uid.startsWith(
+                        SecretReveals.SEALED_UID,
+                    )
+                ) {
+                    R.string.prompt_reveal_manifest_title
+                } else {
+                    R.string.prompt_reveal_title
+                },
                 plain(purpose.ref.name),
             ),
-            subtitle = context.getString(R.string.prompt_reveal_subtitle, plain(purpose.ref.namespace.orEmpty()), clusterNamed(purpose.cluster)),
+            subtitle = context.getString(
+                R.string.prompt_reveal_subtitle,
+                plain(purpose.ref.namespace.orEmpty()),
+                clusterNamed(purpose.cluster),
+            ),
         )
     }
 

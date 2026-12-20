@@ -118,7 +118,13 @@ class ManifestRoundTripTest {
         val manifest = buildJsonObject {
             put("apiVersion", "v1")
             put("kind", "ConfigMap")
-            put("metadata", buildJsonObject { put("name", "tricky"); put("namespace", "team-a") })
+            put(
+                "metadata",
+                buildJsonObject {
+                    put("name", "tricky")
+                    put("namespace", "team-a")
+                },
+            )
             put("data", data)
         }
         val text = KubeYaml.encode(manifest)

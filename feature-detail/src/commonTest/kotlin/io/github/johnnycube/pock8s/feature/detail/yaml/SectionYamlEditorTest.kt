@@ -127,7 +127,8 @@ class SectionYamlEditorTest {
      */
     @Test
     fun removedLinesAreOneUndoableChangeWithTheirPlacesMarked() {
-        val before = "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: a\n  uid: x\n  resourceVersion: \"3\"\ndata:\n  k: v\nstatus:\n  x: 1\n"
+        val before = "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: a\n  uid: x\n  resourceVersion: \"3\"\ndata:\n  k: v\nstatus:\n" +
+            "  x: 1\n"
         val after = "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: a\ndata:\n  k: v\n"
         val editor = SectionYamlEditor(before, { changes++ }, limits.copy(sectionLines = 150, sectionChars = 4000))
         editor.diagnostics = listOf(YamlDiagnostic(5))

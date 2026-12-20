@@ -35,9 +35,9 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlin.time.Clock
 import kotlin.time.Instant
-import kotlinx.coroutines.launch
 
 data class EventsArgs(val cluster: ClusterId, val scope: NamespaceScope, val clusterLabel: String = cluster.value) {
     companion object {

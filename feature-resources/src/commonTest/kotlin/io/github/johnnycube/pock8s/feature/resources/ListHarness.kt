@@ -189,8 +189,14 @@ class ListHarness(val time: TestTime = TestTime()) {
         val shop: NamespaceScope.Named = NamespaceScope.Named("shop")
 
         /** A leaf kind: no drill rule, no info zone. */
-        val configMaps: ResourceType = ResourceType(Fixtures.gvk("", "v1", "ConfigMap"), "configmaps", namespaced = true,
-            verbs = setOf("delete", "get", "list", "patch", "update", "watch"), singular = "configmap", shortNames = listOf("cm"))
+        val configMaps: ResourceType = ResourceType(
+            Fixtures.gvk("", "v1", "ConfigMap"),
+            "configmaps",
+            namespaced = true,
+            verbs = setOf("delete", "get", "list", "patch", "update", "watch"),
+            singular = "configmap",
+            shortNames = listOf("cm"),
+        )
 
         val deploymentColumns: List<TableColumn> = listOf(
             TableColumn("Name", "string"),
@@ -229,8 +235,13 @@ class ListHarness(val time: TestTime = TestTime()) {
             listOf(TableColumn("Name", "string"), TableColumn("Data", "integer"), TableColumn("Age", "string")),
             names.map { name ->
                 val ref = ObjectRef(GroupKind.CONFIG_MAP, "shop", name)
-                ResourceRow(RowKey.of("uid-cm-$name", ref), ref, "uid-cm-$name",
-                    listOf(CellValue.Text(name), CellValue.Integer(2), CellValue.Text("3d")), HealthVerdict(HealthState.HEALTHY))
+                ResourceRow(
+                    RowKey.of("uid-cm-$name", ref),
+                    ref,
+                    "uid-cm-$name",
+                    listOf(CellValue.Text(name), CellValue.Integer(2), CellValue.Text("3d")),
+                    HealthVerdict(HealthState.HEALTHY),
+                )
             },
         )
 

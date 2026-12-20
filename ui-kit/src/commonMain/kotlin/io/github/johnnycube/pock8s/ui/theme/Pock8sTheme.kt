@@ -51,10 +51,12 @@ fun themeVariantOf(choice: ThemeChoice, systemDark: Boolean): ThemeVariant = whe
 
 object Pock8sTheme {
     val colors: Pock8sColors
-        @Composable @ReadOnlyComposable get() = LocalPock8sColors.current
+        @Composable @ReadOnlyComposable
+        get() = LocalPock8sColors.current
 
     val type: Pock8sType
-        @Composable @ReadOnlyComposable get() = LocalPock8sType.current
+        @Composable @ReadOnlyComposable
+        get() = LocalPock8sType.current
 }
 
 /**

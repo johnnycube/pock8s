@@ -31,7 +31,13 @@ class RequestSealedReveal(private val prompt: ReauthPrompt, private val openSeal
         val proof = when (val answer = prompt.authenticate(purpose)) {
             is Outcome.Success -> answer.value
             is Outcome.Failure ->
-                return if (answer.failure == KubeFailure.AuthenticationCancelled) RevealRequest.Cancelled else RevealRequest.Failed(answer.failure)
+                return if (answer.failure ==
+                    KubeFailure.AuthenticationCancelled
+                ) {
+                    RevealRequest.Cancelled
+                } else {
+                    RevealRequest.Failed(answer.failure)
+                }
         }
         return when (val opened = openSealedReveal(document, proof)) {
             is RevealOpening.Opened -> RevealRequest.Opened(opened.grant)

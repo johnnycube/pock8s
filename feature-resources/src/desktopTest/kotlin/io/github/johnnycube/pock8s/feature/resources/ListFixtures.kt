@@ -102,6 +102,7 @@ object ListFixtures {
      */
     fun withSheetOf(role: AccessRole, state: ResourceListState = deployments()): ResourceListState {
         val row = state.rows.first()
+
         // As the permission cache answers: the denial says whom it was made to, for the command an admin pastes.
         fun missing(query: AccessQuery) =
             (role.rules.check(query, row.ref.namespace) as? AccessAnswer.Denied)?.missing?.copy(subject = role.subject)

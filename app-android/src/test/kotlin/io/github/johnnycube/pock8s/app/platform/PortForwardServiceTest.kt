@@ -85,7 +85,10 @@ class PortForwardServiceTest {
         )
         assertFalse("no other app may start or bind it", info.exported)
         assertEquals(ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE, info.foregroundServiceType)
-        val requested = application.packageManager.getPackageInfo(application.packageName, PackageManager.GET_PERMISSIONS).requestedPermissions.orEmpty()
+        val requested = application.packageManager.getPackageInfo(
+            application.packageName,
+            PackageManager.GET_PERMISSIONS,
+        ).requestedPermissions.orEmpty()
         assertTrue(Manifest.permission.FOREGROUND_SERVICE_SPECIAL_USE in requested)
         assertTrue(Manifest.permission.POST_NOTIFICATIONS in requested)
     }
@@ -116,7 +119,9 @@ class PortForwardServiceTest {
         val channel = application.getSystemService(NotificationManager::class.java).getNotificationChannel(ForwardNotifications.CHANNEL)
         assertEquals(NotificationManager.IMPORTANCE_LOW, channel.importance)
 
-        controller.withIntent(Intent(application, PortForwardService::class.java).setAction(PortForwardService.ACTION_STOP_ALL)).startCommand(0, 2)
+        controller.withIntent(
+            Intent(application, PortForwardService::class.java).setAction(PortForwardService.ACTION_STOP_ALL),
+        ).startCommand(0, 2)
         eventually { shadowOf(service).isStoppedBySelf }
         assertTrue(forwards.entries.value.all { (it.state as? PortForwardState.Stopped)?.reason == PortForwardStopReason.USER })
         // M5-4 review L4: Stop takes the notification away instead of drawing it for no forward, which `build` refuses.

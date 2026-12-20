@@ -57,15 +57,6 @@ import io.github.johnnycube.pock8s.navigation.DrillStack
 import io.github.johnnycube.pock8s.navigation.Navigator
 import io.github.johnnycube.pock8s.navigation.Route
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
-import java.time.Duration
-import kotlin.test.assertEquals
-import kotlin.test.assertFalse
-import kotlin.test.assertIs
-import kotlin.test.assertNotSame
-import kotlin.test.assertNull
-import kotlin.test.assertSame
-import kotlin.test.assertTrue
-import kotlin.time.Duration.Companion.ZERO
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -78,6 +69,15 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.time.Duration
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertNotSame
+import kotlin.test.assertNull
+import kotlin.test.assertSame
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.ZERO
 
 /**
  * The apply screen (M4-8 A4b) on the app's own route scopes, through the app's own [ApplyBranch] as `Pock8sApp` hosts it: Back from a review returns to the
@@ -333,12 +333,16 @@ class ApplyRouteTest {
             |  mode: fast
             |
         """.trimMargin()
-        const val BODY = """{"apiVersion":"v1","kind":"ConfigMap","metadata":{"name":"settings","namespace":"shop"},"data":{"mode":"fast"}}"""
+        const val BODY = """{"apiVersion":"v1","kind":"ConfigMap","metadata":{"name":"settings","namespace":"shop"},""" +
+            """"data":{"mode":"fast"}}"""
         val CONTENT = FieldNode.Fields(
             listOf(
                 Field("apiVersion", FieldNode.Text("v1")),
                 Field("kind", FieldNode.Text("ConfigMap")),
-                Field("metadata", FieldNode.Fields(listOf(Field("name", FieldNode.Text("settings")), Field("namespace", FieldNode.Text("shop"))))),
+                Field(
+                    "metadata",
+                    FieldNode.Fields(listOf(Field("name", FieldNode.Text("settings")), Field("namespace", FieldNode.Text("shop")))),
+                ),
                 Field("data", FieldNode.Fields(listOf(Field("mode", FieldNode.Text("fast"))))),
             ),
         )

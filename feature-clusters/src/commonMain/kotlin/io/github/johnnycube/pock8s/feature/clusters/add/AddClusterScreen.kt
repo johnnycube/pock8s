@@ -185,11 +185,13 @@ private fun ChooseSource(busy: Boolean, onIntent: (AddClusterIntent) -> Unit) {
     val perRow = if (wideLayout()) 2 else 1
     sources.chunked(perRow).forEach { row ->
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            row.forEach { source -> SourceCard(
-                source,
-                enabled = !busy,
-                Modifier.weight(1f),
-            ) { onIntent(AddClusterIntent.Choose(source.kind)) } }
+            row.forEach { source ->
+                SourceCard(
+                    source,
+                    enabled = !busy,
+                    Modifier.weight(1f),
+                ) { onIntent(AddClusterIntent.Choose(source.kind)) }
+            }
         }
     }
 }

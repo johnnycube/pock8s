@@ -51,7 +51,8 @@ internal class KubeSecretValuePort(
         if (grant.cluster != cluster || endpoint?.let(grant::reaches) != true) return SecretValueRead.Refused
         if (grant.ref.kind != GroupKind.SECRET || RevealPaths.encodingAt(grant.ref.kind, path) == null) return SecretValueRead.NotCovered
         val type = when (val ready = discovery.catalog().first { it !is DiscoveryState.Loading }) {
-            is DiscoveryState.Ready -> ready.catalog.find(GroupKind.SECRET) ?: return SecretValueRead.Failed(KubeFailure.UnknownKind("Secret"))
+            is DiscoveryState.Ready -> ready.catalog.find(GroupKind.SECRET)
+                ?: return SecretValueRead.Failed(KubeFailure.UnknownKind("Secret"))
             is DiscoveryState.Failed -> return SecretValueRead.Failed(ready.failure)
             DiscoveryState.Loading -> return SecretValueRead.Failed(KubeFailure.UnknownKind("Secret"))
         }
@@ -59,7 +60,11 @@ internal class KubeSecretValuePort(
         val subject = RequestSubject("get", type.group, type.plural, ref.namespace, ref.name, ref = ref)
         // Asked again right before the request: a lock, the background or Hide while discovery answered sends nothing.
         if (!grant.holds()) return SecretValueRead.Ended
-        val obj = when (val read = outcomeOf(subject, auth) { holder.get().get(KubeResourcePort.resourceRef(type).obj(ref.name, ref.namespace)) }) {
+        val obj = when (
+            val read = outcomeOf(subject, auth) {
+                holder.get().get(KubeResourcePort.resourceRef(type).obj(ref.name, ref.namespace))
+            }
+        ) {
             is Outcome.Success -> read.value
             is Outcome.Failure -> return SecretValueRead.Failed(read.failure)
         }

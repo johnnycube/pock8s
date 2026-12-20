@@ -140,10 +140,14 @@ class ApplyScreenshotTest {
     fun failedRead() = ScreenshotMatrix.capture("apply-failed-read") { remember { ApplyFixtures.failedRead() }.Screen() }
 
     @Test
-    fun reviewLargeFont() = ScreenshotMatrix.captureLargeFont("apply-review-large-font") { remember { ApplyFixtures.reviewGrant() }.Screen() }
+    fun reviewLargeFont() = ScreenshotMatrix.captureLargeFont("apply-review-large-font") {
+        remember { ApplyFixtures.reviewGrant() }.Screen()
+    }
 
     @Test
-    fun conflictLargeFont() = ScreenshotMatrix.captureLargeFont("apply-conflict-large-font") { remember { ApplyFixtures.conflict() }.Screen() }
+    fun conflictLargeFont() = ScreenshotMatrix.captureLargeFont("apply-conflict-large-font") {
+        remember { ApplyFixtures.conflict() }.Screen()
+    }
 
     @Test
     fun refusedLargeFont() = ScreenshotMatrix.captureLargeFont("apply-refused-large-font") { remember { ApplyFixtures.refused() }.Screen() }
@@ -172,7 +176,9 @@ class ApplyScreenshotTest {
         ScreenshotMatrix.capture("apply-namespace-picker-invalid", sizes = listOf(ScreenshotSize.COMPACT), height = 640) {
             val live = remember { ApplyFixtures.picker() }
             val state by live.viewModel.state.collectAsState()
-            Column(Modifier.padding(24.dp)) { NamespacePickerContent(state.copy(namespaces = LISTED), onIntent = {}, initialFilter = "Team_A") }
+            Column(Modifier.padding(24.dp)) {
+                NamespacePickerContent(state.copy(namespaces = LISTED), onIntent = {}, initialFilter = "Team_A")
+            }
         }
 
     /** The screen above the shell's dock, as on a phone; the keyboard's insets count from the window's bottom. */
@@ -187,7 +193,13 @@ class ApplyScreenshotTest {
     private companion object {
         /** The namespaces a cluster lists, the default's among them. */
         val LISTED = NamespaceChoices(
-            listOf("default", "kube-system", "shop", "team-a"), NamespaceSource.LISTED, null, null, emptyList(), emptyList(), manualEntry = false,
+            listOf("default", "kube-system", "shop", "team-a"),
+            NamespaceSource.LISTED,
+            null,
+            null,
+            emptyList(),
+            emptyList(),
+            manualEntry = false,
         )
 
         /** A phone's keyboard with its suggestion strip, in dp. */

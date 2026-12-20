@@ -20,6 +20,10 @@ import io.github.johnnycube.pock8s.domain.testing.EditRig
 import io.github.johnnycube.pock8s.feature.detail.RecordingNavigator
 import io.github.johnnycube.pock8s.feature.detail.yaml.YamlDiagnostic
 import io.github.johnnycube.pock8s.navigation.Route
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runTest
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -28,10 +32,6 @@ import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.minutes
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
-import kotlinx.coroutines.test.runTest
 
 /** The edit screen's steps over the domain's use cases and a fake cluster (M4-1 design 3.2, 3.6 to 3.12): each step and each failure. */
 class EditViewModelTest {
@@ -80,7 +80,12 @@ class EditViewModelTest {
         draft.replace("replicas: 2", "replicas: 3")
         val review = vm.review()
         val preview = review.preview
-        assertEquals(listOf("spec.replicas", "spec.template.spec.containers[web].imagePullPolicy"), preview.diff.entries.map { it.path.text })
+        assertEquals(
+            listOf("spec.replicas", "spec.template.spec.containers[web].imagePullPolicy"),
+            preview.diff.entries.map {
+                it.path.text
+            },
+        )
         assertEquals(listOf(ChangeOrigin.YOURS, ChangeOrigin.SERVER), preview.diff.entries.map { it.origin })
         assertEquals(server.warnings, preview.warnings)
         assertTrue(preview.receipt.issuedBy(server.rig.authority.guard))
@@ -520,7 +525,13 @@ class EditViewModelTest {
 
     companion object {
         fun useCases(rig: EditRig): EditUseCases = EditUseCases(
-            rig.openEdit, rig.prepareEdit, rig.previewEdit, rig.applyEdit, rig.readEditConflict, rig.rebaseEdit, rig.requestWriteWindow,
+            rig.openEdit,
+            rig.prepareEdit,
+            rig.previewEdit,
+            rig.applyEdit,
+            rig.readEditConflict,
+            rig.rebaseEdit,
+            rig.requestWriteWindow,
             rig.observeClusters,
         )
     }

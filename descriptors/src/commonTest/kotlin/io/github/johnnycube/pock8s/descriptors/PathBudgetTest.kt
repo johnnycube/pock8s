@@ -96,7 +96,13 @@ class VisitBudgetTest {
     @Test
     fun nestedWildcardsAndFiltersCannotEscapeTheBudget() {
         fun level(depth: Int): kotlinx.serialization.json.JsonElement =
-            if (depth == 0) JsonPrimitive("x") else JsonArray(List(20) { JsonObject(mapOf("a" to level(depth - 1), "t" to JsonPrimitive("y"))) })
+            if (depth ==
+                0
+            ) {
+                JsonPrimitive("x")
+            } else {
+                JsonArray(List(20) { JsonObject(mapOf("a" to level(depth - 1), "t" to JsonPrimitive("y"))) })
+            }
         val deep = JsonObject(mapOf("a" to level(4)))
         val budget = VisitBudget()
         assertFailsWith<OverBudget> { JsonPath.parse(""".a[*].a[*].a[*].a[?(@.t=="z")].a""").evaluate(deep, budget) }

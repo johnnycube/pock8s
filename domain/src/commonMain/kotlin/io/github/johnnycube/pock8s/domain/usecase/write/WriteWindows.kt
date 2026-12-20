@@ -47,7 +47,13 @@ class RequestWriteWindow(
         val proof = when (val answer = prompt.authenticate(ReauthPurpose.OpenWriteWindow(cluster))) {
             is Outcome.Success -> answer.value
             is Outcome.Failure ->
-                return if (answer.failure == KubeFailure.AuthenticationCancelled) WindowRequest.Cancelled else WindowRequest.Failed(answer.failure)
+                return if (answer.failure ==
+                    KubeFailure.AuthenticationCancelled
+                ) {
+                    WindowRequest.Cancelled
+                } else {
+                    WindowRequest.Failed(answer.failure)
+                }
         }
         return when (val opened = openWriteWindow(cluster, proof)) {
             is OpenWriteWindow.Result.Opened -> WindowRequest.Opened(opened.window)

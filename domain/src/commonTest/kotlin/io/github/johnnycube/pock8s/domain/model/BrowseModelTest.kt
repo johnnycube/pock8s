@@ -146,7 +146,14 @@ class BrowseModelTest {
     fun maskingAgainKeepsTheFingerprints() {
         val once = FieldNode.Fields(
             listOf(
-                Field("metadata", FieldNode.Fields(listOf(Field("annotations", FieldNode.Fields(listOf(Field(SecretMasking.LAST_APPLIED, FieldNode.Masked(40, "f1")))))))),
+                Field(
+                    "metadata",
+                    FieldNode.Fields(
+                        listOf(
+                            Field("annotations", FieldNode.Fields(listOf(Field(SecretMasking.LAST_APPLIED, FieldNode.Masked(40, "f1"))))),
+                        ),
+                    ),
+                ),
                 Field("data", FieldNode.Fields(listOf(Field("password", FieldNode.Masked(8, "f2"))))),
             ),
         )

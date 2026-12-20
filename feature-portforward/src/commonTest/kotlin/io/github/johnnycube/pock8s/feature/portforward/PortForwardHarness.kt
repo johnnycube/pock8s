@@ -105,7 +105,8 @@ class PortForwardHarness(time: TimeSource.WithComparableMarks, context: Coroutin
 
     /** The user may read pods but not forward to them. */
     fun deny(cluster: ClusterId = lab) {
-        sessions.session(cluster).access.rules["shop"] = AccessRules(rules = listOf(ResourceRule(setOf("get", "list"), setOf(""), setOf("pods"))))
+        sessions.session(cluster).access.rules["shop"] =
+            AccessRules(rules = listOf(ResourceRule(setOf("get", "list"), setOf(""), setOf("pods"))))
     }
 
     fun route(cluster: ClusterId = lab, ref: ObjectRef = pod): Route.PortForward = Route.PortForward(cluster, ref)
@@ -129,7 +130,9 @@ class PortForwardHarness(time: TimeSource.WithComparableMarks, context: Coroutin
             content = fields(
                 "spec" to fields(
                     "containers" to FieldNode.Items(
-                        listOf(fields("name" to text("api"), "ports" to FieldNode.Items(listOf(port(8080, "http"), port(53, "dns", "UDP"))))),
+                        listOf(
+                            fields("name" to text("api"), "ports" to FieldNode.Items(listOf(port(8080, "http"), port(53, "dns", "UDP")))),
+                        ),
                     ),
                 ),
             ),
@@ -143,7 +146,9 @@ class PortForwardHarness(time: TimeSource.WithComparableMarks, context: Coroutin
                 "spec" to fields(
                     "selector" to fields("app" to text("api")),
                     "ports" to FieldNode.Items(
-                        listOf(fields("name" to text("https"), "port" to FieldNode.Numeric("443"), "targetPort" to FieldNode.Numeric("8443"))),
+                        listOf(
+                            fields("name" to text("https"), "port" to FieldNode.Numeric("443"), "targetPort" to FieldNode.Numeric("8443")),
+                        ),
                     ),
                 ),
             ),

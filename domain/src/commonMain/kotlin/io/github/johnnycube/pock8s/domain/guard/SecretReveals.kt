@@ -11,8 +11,8 @@ import io.github.johnnycube.pock8s.domain.model.ObjectPath
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.RevealFactory
 import io.github.johnnycube.pock8s.domain.model.RevealPaths
-import io.github.johnnycube.pock8s.domain.model.SealedValues
 import io.github.johnnycube.pock8s.domain.model.RevealedValue
+import io.github.johnnycube.pock8s.domain.model.SealedValues
 import io.github.johnnycube.pock8s.domain.port.ClusterRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -82,7 +82,9 @@ class SecretReveals private constructor(
     internal suspend fun open(cluster: ClusterId, ref: ObjectRef, uid: String, proof: ReauthProof): RevealOpening {
         // Only a Secret is revealed: the purpose names one, and the gateway reads nothing else. A uid of a manifest's
         // sealed values opens only through [openSealed].
-        if (ref.kind != GroupKind.SECRET || ref.namespace.isNullOrEmpty() || ref.name.isEmpty() || uid.isEmpty() || uid.startsWith(SEALED_UID)) {
+        if (ref.kind != GroupKind.SECRET || ref.namespace.isNullOrEmpty() || ref.name.isEmpty() || uid.isEmpty() ||
+            uid.startsWith(SEALED_UID)
+        ) {
             return RevealOpening.NotASecret
         }
         return opened(cluster, ref, uid, proof, sealed = null, numbers = emptyMap())
@@ -100,7 +102,9 @@ class SecretReveals private constructor(
         val ref = document.target ?: return RevealOpening.NotASecret
         val sealed = document.sealed ?: return RevealOpening.NotASecret
         val numbers = document.sealedValues.filter { RevealPaths.encodingAt(ref.kind, it.path) != null }.associate { it.path to it.number }
-        if (ref.kind != GroupKind.SECRET || document.apiVersion != "v1" || ref.namespace.isNullOrEmpty() || ref.name.isEmpty() || numbers.isEmpty()) {
+        if (ref.kind != GroupKind.SECRET || document.apiVersion != "v1" || ref.namespace.isNullOrEmpty() || ref.name.isEmpty() ||
+            numbers.isEmpty()
+        ) {
             return RevealOpening.NotASecret
         }
         if (!sealed.holds()) return RevealOpening.Interrupted

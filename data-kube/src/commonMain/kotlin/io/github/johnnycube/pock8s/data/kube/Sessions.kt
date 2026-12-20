@@ -23,6 +23,7 @@ import io.github.johnnycube.pock8s.domain.port.CredentialVault
 import io.github.johnnycube.pock8s.domain.port.DiscoveryPort
 import io.github.johnnycube.pock8s.domain.port.EditPort
 import io.github.johnnycube.pock8s.domain.port.EventPort
+import io.github.johnnycube.pock8s.domain.port.ExecPort
 import io.github.johnnycube.pock8s.domain.port.LogPort
 import io.github.johnnycube.pock8s.domain.port.ManagedClusterSession
 import io.github.johnnycube.pock8s.domain.port.ManifestPort
@@ -31,7 +32,6 @@ import io.github.johnnycube.pock8s.domain.port.ResourcePort
 import io.github.johnnycube.pock8s.domain.port.SchemaPort
 import io.github.johnnycube.pock8s.domain.port.SecretValuePort
 import io.github.johnnycube.pock8s.domain.port.SummaryPort
-import io.github.johnnycube.pock8s.domain.port.ExecPort
 import io.github.johnnycube.pock8s.domain.port.WritePort
 import io.github.johnnycube.pock8s.domain.rbac.AccessCache
 import io.github.johnnycube.pock8s.domain.rbac.AccessIdentity
@@ -102,7 +102,8 @@ internal class KubeClusterSessionFactory(
         val holder = ClientHolder { open(config, failures) }
         val scope = CoroutineScope(SupervisorJob() + context)
         return KubeClusterSession(
-            config.id, holder, cache, clock, auth, scope, channels, timeSource, masking = masking, reveals = reveals, endpoint = config.endpoint,
+            config.id, holder, cache, clock, auth, scope, channels, timeSource, masking = masking, reveals = reveals,
+            endpoint = config.endpoint,
         )
     }
 
@@ -175,8 +176,14 @@ internal class KubeClusterSession(
     private val editPort = KubeEditPort(holder, discovery, schemas, masking, auth, parsing)
     override val edits: EditPort = editPort
     override val manifests: ManifestPort = KubeManifestPort(discovery, editPort, masking, parsing, timeSource)
-    override val secretValues: SecretValuePort = KubeSecretValuePort(clusterId, holder, discovery, masking.fingerprints, auth, reveals, endpoint)
-    private val channel: KubeWriteChannel = channels.forCluster(clusterId, KubeWriteConnection(holder, auth), discovery, masking.fingerprints)
+    override val secretValues: SecretValuePort =
+        KubeSecretValuePort(clusterId, holder, discovery, masking.fingerprints, auth, reveals, endpoint)
+    private val channel: KubeWriteChannel = channels.forCluster(
+        clusterId,
+        KubeWriteConnection(holder, auth),
+        discovery,
+        masking.fingerprints,
+    )
     override val writes: WritePort = channel.writes
     override val exec: ExecPort = channel.exec
     override val portForward: PortForwardPort = channel.portForward

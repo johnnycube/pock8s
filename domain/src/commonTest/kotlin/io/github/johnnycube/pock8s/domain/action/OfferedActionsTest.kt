@@ -21,8 +21,13 @@ class OfferedActionsTest {
     fun eachKindOffersItsActionsInTheSheetOrder() {
         assertEquals(
             listOf(
-                StandardAction.SCALE, StandardAction.RESTART, StandardAction.PAUSE_ROLLOUT, StandardAction.UNDO_ROLLOUT,
-                StandardAction.EDIT_LABELS, StandardAction.EDIT_ANNOTATIONS, StandardAction.DELETE,
+                StandardAction.SCALE,
+                StandardAction.RESTART,
+                StandardAction.PAUSE_ROLLOUT,
+                StandardAction.UNDO_ROLLOUT,
+                StandardAction.EDIT_LABELS,
+                StandardAction.EDIT_ANNOTATIONS,
+                StandardAction.DELETE,
             ),
             actions(Fixtures.deploymentDetail(), Fixtures.deployments),
         )

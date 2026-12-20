@@ -69,7 +69,10 @@ class DescriptorTextsTest {
     fun theTreeIsTheDomainsTree() {
         val content = read("a: 10000000000000000000001\nb: [x, true, null]\nc: {d: '1'}\n").single().content
         assertEquals(FieldNode.Numeric("10000000000000000000001"), content.entries[0].value)
-        assertEquals(listOf(FieldNode.Text("x"), FieldNode.Bool(true), FieldNode.Null), (content.entries[1].value as FieldNode.Items).values)
+        assertEquals(
+            listOf(FieldNode.Text("x"), FieldNode.Bool(true), FieldNode.Null),
+            (content.entries[1].value as FieldNode.Items).values,
+        )
         assertEquals(FieldNode.Text("1"), (content.entries[2].value as FieldNode.Fields).entries.single().value)
     }
 
@@ -111,7 +114,9 @@ class DescriptorTextsTest {
             append("a: &a [x, x, x, x, x, x, x, x, x, x]\n")
             for (level in 'b'..'i') {
                 val previous = level - 1
-                append("$level: &$level [*$previous, *$previous, *$previous, *$previous, *$previous, *$previous, *$previous, *$previous, *$previous, *$previous]\n")
+                append(
+                    "$level: &$level [*$previous, *$previous, *$previous, *$previous, *$previous, *$previous, *$previous, *$previous, *$previous, *$previous]\n",
+                )
             }
         }
         val refused = assertIs<DescriptorTextReading.Refused>(texts.read(bomb)).problem

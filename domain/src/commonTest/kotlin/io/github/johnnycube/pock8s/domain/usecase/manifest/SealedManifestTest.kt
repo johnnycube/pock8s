@@ -22,6 +22,7 @@ import io.github.johnnycube.pock8s.domain.model.SecretValueRead
 import io.github.johnnycube.pock8s.domain.model.SecurityEventKind
 import io.github.johnnycube.pock8s.domain.testing.FakeSecurityLog
 import io.github.johnnycube.pock8s.domain.testing.TestWriteAuthority
+import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -29,7 +30,6 @@ import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
-import kotlinx.coroutines.test.runTest
 
 /**
  * A manifest's Secret values sealed at entry (M4-8 design 6.1 and 6.3, step A6): the domain takes only a seal of its own
@@ -53,7 +53,11 @@ class SealedManifestTest {
     private fun sealedText(nonce: String = NONCE) = TEXT.replace(PASSWORD_VALUE, token(nonce, 0)).replace(TOKEN_VALUE, token(nonce, 1))
 
     /** Reads [text] with [sealed] through the fake gateway, which hands back one Secret document carrying both tokens. */
-    private suspend fun read(sealed: SealedValues?, entries: List<SealedEntry> = ENTRIES, text: String = sealedText()): Outcome<ManifestReading> {
+    private suspend fun read(
+        sealed: SealedValues?,
+        entries: List<SealedEntry> = ENTRIES,
+        text: String = sealedText(),
+    ): Outcome<ManifestReading> {
         harness.manifests().reading = { t, ns ->
             val document = authority.edits.manifestDocument(t, ns, 0, 1..8, "v1", db, false, sealed = sealed, sealedValues = entries)
             Outcome.Success(authority.edits.manifestReading(t, ns, listOf(document)))
@@ -74,14 +78,16 @@ class SealedManifestTest {
         for (text in listOf(
             "kind: Secret", "kind: SECRET\n", "kind: \"Secret\"", "kind: 'secret'", "{kind: Secret}", "[Secret]", "{\"kind\":Secret}",
             "kind: !!str Secret", "kind: &k Secret", "kind: |-\n  Secret\n", "kind: Secret # a comment", "kind: ſecret", "kind:\tSecret",
-            "Secret", " sEcReT ", "kind: Secret,", "kind: Secret:", "kind: Secret#", "kind: (Secret)", "kind: Secret\u00A0", "kind: Secret\u200B",
+            "Secret", " sEcReT ", "kind: Secret,", "kind: Secret:", "kind: Secret#", "kind: (Secret)", "kind: Secret\u00A0",
+            "kind: Secret\u200B",
             "name: db\\x2d", "a: \"\\x53ecret\"",
         )) {
             assertTrue(SecretTexts.mayHold(text), text)
         }
         for (text in listOf(
             "secretKeyRef: {name: db, key: password}", "secretName: tls", "imagePullSecrets:\n- name: reg", "name: db-secret",
-            "name: secret-db", "name: my_secret", "name: secret.yaml", "path: /etc/secret/", "path: secret/x", "kind: Secrets", "kind: Secret1",
+            "name: secret-db", "name: my_secret", "name: secret.yaml", "path: /etc/secret/", "path: secret/x", "kind: Secrets",
+            "kind: Secret1",
             "kind: 2Secret", "kind: SecretList", "kind: Secrett", "image: nginx", "kind: Ѕecret", "kind: Ｓecret", "",
         )) {
             assertFalse(SecretTexts.mayHold(text), text)
@@ -199,7 +205,9 @@ class SealedManifestTest {
         val reads = harness.manifests().readSeals.size
         assertIs<Outcome.Failure>(read(foreign))
         assertEquals(reads, harness.manifests().readSeals.size, "the gateway never saw it")
-        val forged = authority.edits.manifestDocument(sealedText(), "team-a", 0, 1..8, "v1", db, false, sealed = foreign, sealedValues = ENTRIES)
+        val forged = authority.edits.manifestDocument(
+            sealedText(), "team-a", 0, 1..8, "v1", db, false, sealed = foreign, sealedValues = ENTRIES,
+        )
         assertIs<ManifestPreparation.Failed>(harness.prepare(harness.lab.id, forged))
         assertTrue(harness.manifests().prepares.isEmpty())
     }
@@ -226,9 +234,11 @@ class SealedManifestTest {
         val base = sealed()
         val withPaste = sealedText() + "  extra: ${token(NONCE, 2)}\n"
         val added = SealFactory.Value(ObjectPath.of("stringData", "extra"), "FAKE-extra", quoted = true)
-        harness.manifests().sealingInEditor = { _, factory, screens -> ManifestSealing.Sealed(withPaste, factory.extended(checkNotNull(screens), listOf(added))) }
+        harness.manifests().sealingInEditor =
+            { _, factory, screens -> ManifestSealing.Sealed(withPaste, factory.extended(checkNotNull(screens), listOf(added))) }
         val pasted = sealedText() + "  extra: FAKE-extra\n"
-        val sealing = assertIs<ManifestSealing.Sealed>(assertIs<Outcome.Success<ManifestSealing>>(seal.inEditor(harness.lab.id, pasted, base)).value)
+        val sealing =
+            assertIs<ManifestSealing.Sealed>(assertIs<Outcome.Success<ManifestSealing>>(seal.inEditor(harness.lab.id, pasted, base)).value)
         val extended = checkNotNull(sealing.sealed)
         assertEquals(NONCE, extended.nonce)
         assertEquals(3, extended.size)
@@ -236,7 +246,9 @@ class SealedManifestTest {
         // What the domain refuses: a new nonce, a token of the base moved or dropped, the base's own handle, a dropped base.
         val wrong = mapOf<String, (SealFactory, SealedValues) -> ManifestSealing>(
             "a fresh nonce" to { f, _ -> ManifestSealing.Sealed(withPaste, f.sealed(OTHER_NONCE, listOf(added))) },
-            "a base token gone" to { f, b -> ManifestSealing.Sealed(withPaste.replace(token(NONCE, 0), "x"), f.extended(b, listOf(added))) },
+            "a base token gone" to { f, b ->
+                ManifestSealing.Sealed(withPaste.replace(token(NONCE, 0), "x"), f.extended(b, listOf(added)))
+            },
             "the new token twice" to { f, b -> ManifestSealing.Sealed("$withPaste# ${token(NONCE, 2)}\n", f.extended(b, listOf(added))) },
             "the base handed back" to { _, b -> ManifestSealing.Sealed(withPaste, b) },
         )
@@ -245,7 +257,8 @@ class SealedManifestTest {
             assertIs<Outcome.Failure>(seal.inEditor(harness.lab.id, pasted, base), case)
         }
         base.drop()
-        val dropped = assertIs<ManifestSealing.Refused>(assertIs<Outcome.Success<ManifestSealing>>(seal.inEditor(harness.lab.id, pasted, base)).value)
+        val dropped =
+            assertIs<ManifestSealing.Refused>(assertIs<Outcome.Success<ManifestSealing>>(seal.inEditor(harness.lab.id, pasted, base)).value)
         assertEquals(ManifestProblem.Kind.SEALED_VALUES_DROPPED, dropped.problem.kind)
     }
 
@@ -280,7 +293,12 @@ class SealedManifestTest {
         val proofs = mapOf(
             "a Secret's on the cluster" to ReauthPurpose.RevealSecretValues(harness.lab.id, db, "uid-db"),
             "another import's" to ReauthPurpose.RevealSecretValues(harness.lab.id, db, SecretReveals.SEALED_UID + OTHER_NONCE),
-            "another Secret's" to ReauthPurpose.RevealSecretValues(harness.lab.id, ObjectRef(GroupKind.SECRET, "team-a", "web"), SecretReveals.sealedUid(values)),
+            "another Secret's" to
+                ReauthPurpose.RevealSecretValues(
+                    harness.lab.id,
+                    ObjectRef(GroupKind.SECRET, "team-a", "web"),
+                    SecretReveals.sealedUid(values),
+                ),
             "a write window's" to ReauthPurpose.OpenWriteWindow(harness.lab.id),
         )
         for ((case, purpose) in proofs) {

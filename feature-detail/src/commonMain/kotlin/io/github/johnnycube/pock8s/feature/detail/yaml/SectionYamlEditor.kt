@@ -40,10 +40,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
@@ -825,7 +825,6 @@ class SectionYamlEditor(
         /** Lines of the open block styled around the viewport, in pages (A0: pages of 50 lines, 100 lines either side). */
         const val PAGE = 50
         const val WINDOW = 100
-
 
         /** Lines shown above a line revealed inside the open block. */
         const val REVEAL_CONTEXT = 2

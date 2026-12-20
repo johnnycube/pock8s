@@ -120,9 +120,11 @@ class EditInteractionTest {
         onNodeWithTag(EDITOR_SECTION_TAG).fetchSemanticsNode().config.getOrElseNullable(SemanticsProperties.Focused) { null } == true
 
     /** The reviewer's Deployment, which names a Secret, with a Secret after it, so the guard holds every insertion. */
-    private val deployment = "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: web\nspec:\n  template:\n    spec:\n      containers:\n" +
-        "      - name: web\n        image: nginx\n        env:\n        - name: PW\n          valueFrom:\n            secretKeyRef: {name: db, key: password}\n" +
-        "---\napiVersion: v1\nkind: Secret\nmetadata:\n  name: db\n"
+    private val deployment =
+        "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: web\nspec:\n  template:\n    spec:\n      containers:\n" +
+            "      - name: web\n        image: nginx\n        env:\n        - name: PW\n          valueFrom:\n" +
+            "            secretKeyRef: {name: db, key: password}\n" +
+            "---\napiVersion: v1\nkind: Secret\nmetadata:\n  name: db\n"
 
     /** A guard that holds what may hold a Secret and puts what it held back in as the screen does, counting each. */
     private class Taking(private val editor: SectionYamlEditor) : InsertionGuard {

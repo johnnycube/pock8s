@@ -28,6 +28,7 @@ object Pock8sIcons {
     val History: ImageVector by lazy { outline("history", "M4.6 13 A7.5 7.5 0 1 0 6.7 6.7", "M4.5 4.2 V8.4 H8.7", "M12 8 V12.2 L15 14") }
     val Refresh: ImageVector by lazy { outline("refresh", "M19.4 13 A7.5 7.5 0 1 1 17.3 6.7", "M19.5 4.2 V8.4 H15.3") }
     val Activity: ImageVector by lazy { outline("activity", "M3 12 H7 L9.5 6 L14 18 L16.5 12 H21") }
+
     /** Three sliders: values set by hand, as in the manual entry of a cluster. Not the app's settings, see [Settings]. */
     val Sliders: ImageVector by lazy { outline("sliders", "M4 7 H13", "M17 7 H20", "M15 5 V9", "M4 17 H7", "M11 17 H20", "M9 15 V19") }
 
@@ -59,6 +60,7 @@ object Pock8sIcons {
 
     /** More actions of a screen, in a menu. */
     val More: ImageVector by lazy { outline("more", "M12 5.4 V5.6", "M12 11.9 V12.1", "M12 18.4 V18.6") }
+
     /** The info zone of a list row: opens the detail. */
     val Info: ImageVector by lazy {
         outline("info", "M12 3.8 A8.2 8.2 0 1 0 12 20.2 A8.2 8.2 0 1 0 12 3.8 Z", "M12 11 V16.5", "M12 7.6 V7.7")
@@ -86,10 +88,11 @@ object Pock8sIcons {
     /** Eight teeth between radii 6.7 and 8.9 around the centre, the root joined by arcs. */
     private const val GEAR =
         "M10.27 5.53 L10.61 3.21 L13.39 3.21 L13.73 5.53 A6.7 6.7 0 0 1 15.35 6.2 L17.23 4.8 L19.2 6.77 L17.8 8.65 " +
-        "A6.7 6.7 0 0 1 18.47 10.27 L20.79 10.61 L20.79 13.39 L18.47 13.73 A6.7 6.7 0 0 1 17.8 15.35 L19.2 17.23 L17.23 19.2 L15.35 17.8 " +
-        "A6.7 6.7 0 0 1 13.73 18.47 L13.39 20.79 L10.61 20.79 L10.27 18.47 A6.7 6.7 0 0 1 8.65 17.8 L6.77 19.2 L4.8 17.23 L6.2 15.35 " +
-        "A6.7 6.7 0 0 1 5.53 13.73 L3.21 13.39 L3.21 10.61 L5.53 10.27 A6.7 6.7 0 0 1 6.2 8.65 L4.8 6.77 L6.77 4.8 L8.65 6.2 " +
-        "A6.7 6.7 0 0 1 10.27 5.53 Z"
+            "A6.7 6.7 0 0 1 18.47 10.27 L20.79 10.61 L20.79 13.39 L18.47 13.73 A6.7 6.7 0 0 1 17.8 15.35 L19.2 17.23 L17.23 19.2 L15.35 " +
+            "17.8 " +
+            "A6.7 6.7 0 0 1 13.73 18.47 L13.39 20.79 L10.61 20.79 L10.27 18.47 A6.7 6.7 0 0 1 8.65 17.8 L6.77 19.2 L4.8 17.23 L6.2 15.35 " +
+            "A6.7 6.7 0 0 1 5.53 13.73 L3.21 13.39 L3.21 10.61 L5.53 10.27 A6.7 6.7 0 0 1 6.2 8.65 L4.8 6.77 L6.77 4.8 L8.65 6.2 " +
+            "A6.7 6.7 0 0 1 10.27 5.53 Z"
 
     private const val STAR = "M12 3.5 L14.6 9 L20.5 9.6 L16 13.6 L17.3 19.5 L12 16.5 L6.7 19.5 L8 13.6 L3.5 9.6 L9.4 9 Z"
 

@@ -2,9 +2,9 @@ package io.github.johnnycube.pock8s.data.kube
 
 import io.github.johnnycube.kubekmp.transport.EngineFactory
 import io.github.johnnycube.kubekmp.transport.EngineSpec
+import io.github.johnnycube.kubekmp.transport.Timeouts
 import io.github.johnnycube.kubekmp.transport.TlsConfig
 import io.github.johnnycube.kubekmp.transport.TlsTrust
-import io.github.johnnycube.kubekmp.transport.Timeouts
 import io.github.johnnycube.kubekmp.transport.TransportLimits
 import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.engine.mock.MockEngine
@@ -22,7 +22,11 @@ class GatewayEnginesTest {
     private val created = mutableListOf<HttpClientEngine>()
     private val factory = EngineFactory<HttpClientEngine> { MockEngine { respondOk() }.also { created += it } }
 
-    private fun spec(serverName: String?): EngineSpec = EngineSpec(TlsConfig(TlsTrust.SystemRoots, serverName), Timeouts(), TransportLimits())
+    private fun spec(serverName: String?): EngineSpec = EngineSpec(
+        TlsConfig(TlsTrust.SystemRoots, serverName),
+        Timeouts(),
+        TransportLimits(),
+    )
 
     private val HttpClientEngine.open: Boolean get() = coroutineContext.isActive
 
@@ -64,7 +68,17 @@ class GatewayEnginesTest {
         }
         val engines = mutableListOf<HttpClientEngine>()
         val gateway = GatewayEngines(
-            EngineFactory { spec -> (if (spec.tls.serverName == "a.example") failing else MockEngine { respondOk() }).also { engines += it } },
+            EngineFactory { spec ->
+                (
+                    if (spec.tls.serverName ==
+                        "a.example"
+                    ) {
+                        failing
+                    } else {
+                        MockEngine { respondOk() }
+                    }
+                    ).also { engines += it }
+            },
             plainHttp = null,
         )
         gateway.engines.tls.engineFor(spec("a.example"))

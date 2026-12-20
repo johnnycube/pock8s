@@ -165,7 +165,6 @@ data class KindCatalog(
      */
     fun find(kind: GroupKind): ResourceType? =
         types.firstOrNull { it.groupKind == kind && it.preferred } ?: types.firstOrNull { it.groupKind == kind }
-
 }
 
 /** Discovery of one cluster. A cached catalog is served first and replaced when the refresh arrives. */

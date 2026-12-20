@@ -38,7 +38,8 @@ object ControlNotices {
     private const val ADMISSION = "admissionregistration.k8s.io"
     private const val RBAC = "rbac.authorization.k8s.io"
 
-    private val WEBHOOKS = setOf(GroupKind(ADMISSION, "MutatingWebhookConfiguration"), GroupKind(ADMISSION, "ValidatingWebhookConfiguration"))
+    private val WEBHOOKS =
+        setOf(GroupKind(ADMISSION, "MutatingWebhookConfiguration"), GroupKind(ADMISSION, "ValidatingWebhookConfiguration"))
     private val POLICIES = setOf(
         GroupKind(ADMISSION, "ValidatingAdmissionPolicy"),
         GroupKind(ADMISSION, "ValidatingAdmissionPolicyBinding"),

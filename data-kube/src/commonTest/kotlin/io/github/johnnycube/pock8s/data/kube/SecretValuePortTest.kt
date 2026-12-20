@@ -159,7 +159,11 @@ class SecretValuePortTest {
     @Test
     fun aGrantForAnotherClusterOrServerSendsNothing() = runTest {
         assertEquals(SecretValueRead.Refused, read(grant(cluster = lab.id), port = port(cluster = prod.id, endpoint = prod.endpoint)))
-        assertEquals(SecretValueRead.Refused, read(grant(cluster = lab.id), port = port(cluster = lab.id, endpoint = prod.endpoint)), "the registration's server changed")
+        assertEquals(
+            SecretValueRead.Refused,
+            read(grant(cluster = lab.id), port = port(cluster = lab.id, endpoint = prod.endpoint)),
+            "the registration's server changed",
+        )
         assertEquals(0, gets())
     }
 
@@ -216,7 +220,9 @@ class SecretValuePortTest {
 
     @Test
     fun theValueCarriesTheFingerprintTheEditorsMaskShows() = runTest {
-        val base = assertIs<Outcome.Success<io.github.johnnycube.pock8s.domain.model.EditBase>>(editPort().open(SECRET_REF, app.edits)).value
+        val base = assertIs<Outcome.Success<io.github.johnnycube.pock8s.domain.model.EditBase>>(
+            editPort().open(SECRET_REF, app.edits),
+        ).value
         val mask = assertIs<FieldNode.Masked>(base.content.at("data", "password"))
         val value = assertIs<SecretValueRead.Shown>(read(grant())).value
         assertFalse(value.differsFrom(mask))
@@ -259,7 +265,9 @@ class SecretValuePortTest {
         val yaml = assertIs<Outcome.Success<String>>(resourcePort(this).yaml(SECRET_REF, MaskingPolicy(emptySet(), emptySet()))).value
         listOf(PASSWORD, USER, APPLIED_MARK).forEach { assertFalse(it in yaml, "YAML view: $yaml") }
 
-        val base = assertIs<Outcome.Success<io.github.johnnycube.pock8s.domain.model.EditBase>>(editPort().open(SECRET_REF, app.edits)).value
+        val base = assertIs<Outcome.Success<io.github.johnnycube.pock8s.domain.model.EditBase>>(
+            editPort().open(SECRET_REF, app.edits),
+        ).value
         listOf(PASSWORD, USER, APPLIED_MARK).forEach { assertFalse(it in base.text, "editor: ${base.text}") }
         assertFalse(PASSWORD in base.content.toString())
 

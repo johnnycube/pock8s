@@ -25,15 +25,6 @@ import io.github.johnnycube.pock8s.ui.input.FilePick
 import io.github.johnnycube.pock8s.ui.input.TextCheck
 import io.github.johnnycube.pock8s.ui.input.TextFilePicker
 import io.github.johnnycube.pock8s.ui.input.TextIntake
-import kotlin.test.AfterTest
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertFalse
-import kotlin.test.assertIs
-import kotlin.test.assertNull
-import kotlin.test.assertTrue
-import kotlin.time.Duration.Companion.milliseconds
-import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.cancel
@@ -43,6 +34,15 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runTest
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * A Secret's values sealed when the manifest enters the apply screen (M4-8 A6): the editor, the state, saved state and the
@@ -73,7 +73,16 @@ class ApplySealedTest {
     }
 
     private fun viewModel(savedState: SavedStateHandle = SavedStateHandle()): ApplyViewModel =
-        server.useCases.viewModel(ApplyArgs(server.cluster, "shop"), navigator, savedState, editors, DEBOUNCE, scope, dispatcher, revealTicks = emptyFlow())
+        server.useCases.viewModel(
+            ApplyArgs(server.cluster, "shop"),
+            navigator,
+            savedState,
+            editors,
+            DEBOUNCE,
+            scope,
+            dispatcher,
+            revealTicks = emptyFlow(),
+        )
 
     private val draft: TextEditor get() = editors.last!!
     private val ApplyViewModel.now: ApplyState get() = state.value
@@ -110,7 +119,9 @@ class ApplySealedTest {
         assertTrue(server.reads.isEmpty())
         // An opened file the same.
         val picker = object : TextFilePicker {
-            override suspend fun pick(reading: () -> Unit): FilePick = FilePick.Picked((TextIntake.check(SECRET) as TextCheck.Accepted).text)
+            override suspend fun pick(
+                reading: () -> Unit,
+            ): FilePick = FilePick.Picked((TextIntake.check(SECRET) as TextCheck.Accepted).text)
         }
         vm.onIntent(ApplyIntent.OpenFile(picker))
         assertNull(editors.last)
@@ -180,7 +191,10 @@ class ApplySealedTest {
         vm.assertDroppedAtTheLock()
         server.vault.unlock()
         var asked = 0
-        server.rig.reauth = { asked++; Outcome.Failure(KubeFailure.AuthenticationCancelled) }
+        server.rig.reauth = {
+            asked++
+            Outcome.Failure(KubeFailure.AuthenticationCancelled)
+        }
         vm.onIntent(ApplyIntent.OpenWindow)
         assertEquals(0, asked, "no window asked for a dry run the lock dropped")
         assertTrue(server.writes.dryRuns.isEmpty())
@@ -193,7 +207,10 @@ class ApplySealedTest {
         vm.onIntent(ApplyIntent.Review)
         val answer = CompletableDeferred<Outcome<ReauthProof>>()
         val prompt = server.rig.reauth
-        server.rig.reauth = { purpose -> answer.await(); prompt(purpose) }
+        server.rig.reauth = { purpose ->
+            answer.await()
+            prompt(purpose)
+        }
         vm.onIntent(ApplyIntent.OpenWindow)
         server.vault.lock()
         vm.assertDroppedAtTheLock()
@@ -268,7 +285,10 @@ class ApplySealedTest {
         val vm = pasted()
         val asked = mutableListOf<ReauthPurpose>()
         val prompt = server.rig.reauth
-        server.rig.reauth = { purpose -> asked += purpose; prompt(purpose) }
+        server.rig.reauth = { purpose ->
+            asked += purpose
+            prompt(purpose)
+        }
         vm.onIntent(ApplyIntent.ShowSealed(PASSWORD))
         val seal = checkNotNull(server.port.readSeals.last())
         val purpose = assertIs<ReauthPurpose.RevealSecretValues>(asked.single())
@@ -336,9 +356,21 @@ class ApplySealedTest {
             } else {
                 val first = screens?.size ?: 0
                 var sealedText = text
-                fresh.forEachIndexed { at, (_, value) -> sealedText = sealedText.replace(value, "⟪masked:${ApplyCluster.NONCE}:${first + at}⟫") }
+                fresh.forEachIndexed { at, (_, value) ->
+                    sealedText =
+                        sealedText.replace(value, "⟪masked:${ApplyCluster.NONCE}:${first + at}⟫")
+                }
                 val added = fresh.map { (path, value) -> SealFactory.Value(path, value, quoted = true) }
-                ManifestSealing.Sealed(sealedText, if (screens == null) factory.sealed(ApplyCluster.NONCE, added) else factory.extended(screens, added))
+                ManifestSealing.Sealed(
+                    sealedText,
+                    if (screens ==
+                        null
+                    ) {
+                        factory.sealed(ApplyCluster.NONCE, added)
+                    } else {
+                        factory.extended(screens, added)
+                    },
+                )
             }
         }
     }
@@ -407,7 +439,13 @@ class ApplySealedTest {
         server.port.sealingInEditor = { text, factory, screens ->
             draft.type(draft.text + "# typed meanwhile\n")
             val added = listOf(SealFactory.Value(ObjectPath.of("data", "extra"), EXTRA, quoted = true))
-            ManifestSealing.Sealed(text.replace(EXTRA, "⟪masked:${ApplyCluster.NONCE}:1⟫"), factory.extended(screens!!, added).also { made = it })
+            ManifestSealing.Sealed(
+                text.replace(EXTRA, "⟪masked:${ApplyCluster.NONCE}:1⟫"),
+                factory.extended(screens!!, added).also {
+                    made =
+                        it
+                },
+            )
         }
         draft.paste(draft.text + "  extra: $EXTRA\n")
         assertEquals(ApplyNotice.PasteOvertaken, vm.now.notice)
@@ -422,7 +460,14 @@ class ApplySealedTest {
         advanceTimeBy(DEBOUNCE * 2)
         // The gateway's reading finds a value in clear in the Secret for the text with the typed character.
         server.duringRead = {
-            server.problems = if ("x: 1" in draft.text) mapOf(0 to listOf(ManifestProblem(ManifestProblem.Kind.SECRET_VALUES, 7, 6, "data.x"))) else emptyMap()
+            server.problems =
+                if ("x: 1" in
+                    draft.text
+                ) {
+                    mapOf(0 to listOf(ManifestProblem(ManifestProblem.Kind.SECRET_VALUES, 7, 6, "data.x")))
+                } else {
+                    emptyMap()
+                }
         }
         draft.type(before + "  x: 1\n")
         advanceTimeBy(DEBOUNCE * 2)
@@ -448,7 +493,8 @@ class ApplySealedTest {
         server.duringRead = {
             val text = draft.text
             server.textProblems = if ("broken: [" in text) listOf(ManifestProblem(ManifestProblem.Kind.SYNTAX, 9, 10)) else emptyList()
-            server.problems = if ("x: 1" in text) mapOf(0 to listOf(ManifestProblem(ManifestProblem.Kind.SECRET_VALUES, 7, 6, "data.x"))) else emptyMap()
+            server.problems =
+                if ("x: 1" in text) mapOf(0 to listOf(ManifestProblem(ManifestProblem.Kind.SECRET_VALUES, 7, 6, "data.x"))) else emptyMap()
         }
         draft.type(before + "  x: 1\nbroken: [\n")
         advanceTimeBy(DEBOUNCE * 2)

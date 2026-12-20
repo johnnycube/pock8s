@@ -284,11 +284,13 @@ private fun ActivityPanel(count: Int, onIntent: (ShellIntent) -> Unit) {
         ) {
             Icon(Pock8sIcons.Activity, contentDescription = null, tint = colors.textMuted, modifier = Modifier.size(18.dp))
             Text(stringResource(Res.string.shell_activity), style = MaterialTheme.typography.labelLarge)
-            if (count == 0) Text(
-                stringResource(Res.string.shell_activity_none),
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.textMuted,
-            )
+            if (count == 0) {
+                Text(
+                    stringResource(Res.string.shell_activity_none),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.textMuted,
+                )
+            }
         }
     }
 }

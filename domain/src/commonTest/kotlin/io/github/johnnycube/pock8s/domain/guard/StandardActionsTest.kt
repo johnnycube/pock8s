@@ -42,8 +42,13 @@ class StandardActionsTest {
     fun theTiersAndConfirmationsOfTheStandardActions() {
         val holdOnProduction = Friction.ConfirmSheet(holdToConfirm = true)
         val t1 = listOf(
-            ActionVerb.RESTART, ActionVerb.PAUSE_ROLLOUT, ActionVerb.RESUME_ROLLOUT, ActionVerb.CORDON, ActionVerb.UNCORDON,
-            ActionVerb.SUSPEND, ActionVerb.RESUME,
+            ActionVerb.RESTART,
+            ActionVerb.PAUSE_ROLLOUT,
+            ActionVerb.RESUME_ROLLOUT,
+            ActionVerb.CORDON,
+            ActionVerb.UNCORDON,
+            ActionVerb.SUSPEND,
+            ActionVerb.RESUME,
         )
         val t2 = listOf(ActionVerb.UNDO_ROLLOUT, ActionVerb.RUN_NOW, ActionVerb.LABEL, ActionVerb.ANNOTATE)
         window.openNow(prodCluster.id)
@@ -71,7 +76,11 @@ class StandardActionsTest {
         // The descriptor engine's annotation patch, sent under the reconcile verb to get T1: refused.
         for (kind in listOf(kustomization, GroupKind.DEPLOYMENT)) {
             val reconcile = ActionRequest(
-                ActionVerb.RECONCILE, kind, "flux-system", listOf("apps"), patchType = PatchType.MERGE,
+                ActionVerb.RECONCILE,
+                kind,
+                "flux-system",
+                listOf("apps"),
+                patchType = PatchType.MERGE,
                 body = """{"metadata":{"annotations":{"reconcile.fluxcd.io/requestedAt":"now"}}}""",
             )
             assertIs<GuardDecision.Refused>(guard.decide(reconcile, labCluster), kind.toString())
@@ -84,7 +93,11 @@ class StandardActionsTest {
             ActionRequest(ActionVerb.SUSPEND, kustomization, "flux-system", listOf("apps")).revised(change = StandardChange.Suspended(true))
         assertIs<GuardDecision.Refused>(guard.decide(asSuspend, labCluster), "the suspend row is for CronJobs only")
         val asPatch = ActionRequest(
-            ActionVerb.PATCH, kustomization, "flux-system", listOf("apps"), patchType = PatchType.MERGE,
+            ActionVerb.PATCH,
+            kustomization,
+            "flux-system",
+            listOf("apps"),
+            patchType = PatchType.MERGE,
             body = """{"spec":{"suspend":true}}""",
         )
         assertEquals(RiskTier.T3_DESTRUCTIVE_WIDE, (guard.decide(asPatch, labCluster) as GuardDecision.Proceed).tier)

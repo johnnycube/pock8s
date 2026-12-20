@@ -34,7 +34,10 @@ class LoginLinkTest {
     private fun browsable(url: String) = Intent(Intent.ACTION_VIEW, Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE)
 
     private fun routesToTheApp(url: String): Boolean =
-        context.packageManager.queryIntentActivities(browsable(url), PackageManager.MATCH_ALL).any { it.activityInfo.name == activity.className }
+        context.packageManager.queryIntentActivities(browsable(url), PackageManager.MATCH_ALL).any {
+            it.activityInfo.name ==
+                activity.className
+        }
 
     @Test
     fun `android routes exactly the callback address of the pock8s site to the activity`() {
@@ -67,7 +70,10 @@ class LoginLinkTest {
     @Test
     fun `only the URL of a VIEW intent is handed on`() {
         val handed = mutableListOf<String>()
-        val handoff = LoginLinkHandoff { handed += it; true }
+        val handoff = LoginLinkHandoff {
+            handed += it
+            true
+        }
         val url = "https://pock8s.johanneskueber.com/oidc/callback?code=c&state=s"
 
         assertTrue(handoff.handOff(Intent(Intent.ACTION_VIEW, Uri.parse(url))))

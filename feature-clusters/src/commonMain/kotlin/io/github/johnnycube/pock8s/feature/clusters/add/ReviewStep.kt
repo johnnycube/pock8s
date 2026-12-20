@@ -117,14 +117,21 @@ private fun ContextFacts(row: ReviewRow) {
         // Whole and wrapped, never shortened: for a scanned kubeconfig this line is the only check of where its credentials
         // go, and an ellipsis hides the end of a host (a look-alike of a known name). Where it wraps, a line may end after a
         // dot of the host.
-        WholeUntrustedText(row.server, Modifier.testTag(AddTags.server(row.contextName)), style = Pock8sTheme.type.mono, softBreakAfter = ".")
+        WholeUntrustedText(
+            row.server,
+            Modifier.testTag(AddTags.server(row.contextName)),
+            style = Pock8sTheme.type.mono,
+            softBreakAfter = ".",
+        )
         Text(authPreviewText(row.auth), style = MaterialTheme.typography.bodyMedium)
         Text(tlsPreviewText(row.tls), style = MaterialTheme.typography.bodyMedium, color = muted)
-        row.namespace?.let { Text(
-            stringResource(Res.string.review_namespace, it),
-            style = MaterialTheme.typography.bodySmall,
-            color = muted,
-        ) }
+        row.namespace?.let {
+            Text(
+                stringResource(Res.string.review_namespace, it),
+                style = MaterialTheme.typography.bodySmall,
+                color = muted,
+            )
+        }
         row.notes.forEach { IssueLine(it) }
     }
 }
@@ -171,7 +178,10 @@ private fun Choices(row: ReviewRow, onIntent: (AddClusterIntent) -> Unit) {
     if (!choice.selected) return
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         FormField(
-            choice.name, { onIntent(AddClusterIntent.Rename(context, it)) }, stringResource(Res.string.review_name), AddTags.name(context),
+            choice.name,
+            { onIntent(AddClusterIntent.Rename(context, it)) },
+            stringResource(Res.string.review_name),
+            AddTags.name(context),
             modifier = Modifier.weight(1f),
             error = when {
                 ChoiceError.BLANK_NAME in row.errors -> stringResource(Res.string.review_choice_blank_name)
@@ -180,7 +190,10 @@ private fun Choices(row: ReviewRow, onIntent: (AddClusterIntent) -> Unit) {
             },
         )
         FormField(
-            choice.code, { onIntent(AddClusterIntent.Recode(context, it)) }, stringResource(Res.string.review_code), AddTags.code(context),
+            choice.code,
+            { onIntent(AddClusterIntent.Recode(context, it)) },
+            stringResource(Res.string.review_code),
+            AddTags.code(context),
             modifier = Modifier.width(if (wideLayout()) 120.dp else 96.dp),
             error = if (ChoiceError.INVALID_CODE in row.errors) stringResource(Res.string.review_choice_code) else null,
             mono = true,
@@ -214,12 +227,14 @@ private fun IssueLine(issue: ImportIssue) {
         IssueSeverity.NEEDS_OPT_IN -> Pock8sIcons.Insecure to colors.status(HealthState.WARNING)
         IssueSeverity.INFO -> Pock8sIcons.Activity to colors.textMuted
     }
-    IconLine(icon, tint) { UntrustedText(
-        issueText(issue),
-        style = MaterialTheme.typography.bodySmall,
-        maxLines = 4,
-        allowLineBreaks = false,
-    ) }
+    IconLine(icon, tint) {
+        UntrustedText(
+            issueText(issue),
+            style = MaterialTheme.typography.bodySmall,
+            maxLines = 4,
+            allowLineBreaks = false,
+        )
+    }
 }
 
 /** "Scanned. Close the QR code now.", in a frame, as poctos shows it above its contexts. */

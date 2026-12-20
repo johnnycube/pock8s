@@ -132,7 +132,8 @@ class WriteTicket private constructor(
             server: ConfirmedServer,
             sessionEndsBy: ComparableTimeMark,
         ): WriteTicket = WriteTicket(
-            cluster, request, dryRun, expiresAt, authority = this, lockEpoch, windowSession, server, writeWindow.lockGeneration, sessionEndsBy,
+            cluster, request, dryRun, expiresAt, authority = this, lockEpoch, windowSession, server, writeWindow.lockGeneration,
+            sessionEndsBy,
         )
     }
 }

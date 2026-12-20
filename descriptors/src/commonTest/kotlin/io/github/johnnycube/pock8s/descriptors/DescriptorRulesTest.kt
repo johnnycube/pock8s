@@ -83,7 +83,13 @@ class ImportedDescriptorsTest {
         for ((group, kind) in spellings) {
             val match = """{"group": "$group", "kind": "$kind"}"""
             // A padded group is no DNS name and refused as such (A1 review, M2); every other spelling as a Secret.
-            val expected = if (group.isBlank() || group.trim() == group) "spec.match" to Code.SECRET_MATCH else "spec.match.group" to Code.NOT_GROUP
+            val expected = if (group.isBlank() ||
+                group.trim() == group
+            ) {
+                "spec.match" to Code.SECRET_MATCH
+            } else {
+                "spec.match.group" to Code.NOT_GROUP
+            }
             for (origin in DescriptorOrigin.entries) {
                 val refused = problem(widget("", match), origin)
                 assertEquals(expected, refused.field to refused.code, match)
@@ -309,7 +315,8 @@ class ActionClassificationTest {
                 match = """{"group": "", "kind": "ConfigMap"}""",
             ),
         )
-        val configMap = ObjectDocument(json("""{"apiVersion": "v1", "kind": "ConfigMap", "metadata": {"name": "c", "namespace": "shop"}}"""))
+        val configMap =
+            ObjectDocument(json("""{"apiVersion": "v1", "kind": "ConfigMap", "metadata": {"name": "c", "namespace": "shop"}}"""))
         val unblock = planned(core, "unblock", configMap)
         assertEquals(RiskTier.T3_DESTRUCTIVE_WIDE, unblock.request.minimumTier)
         assertEquals(RiskTier.T3_DESTRUCTIVE_WIDE, tier(unblock))
@@ -325,7 +332,10 @@ class ActionClassificationTest {
             ),
         )
         assertEquals(PlanResult.Refused(PlanRefusal.OTHER_VERSION), DescriptorEngine.plan(d, d.actions.single(), widgetObject, NOW))
-        val current = ObjectDocument(json("""{"apiVersion": "example.com/v1beta2", "kind": "Widget", "metadata": {"name": "w", "namespace": "shop"}}"""))
+        val current =
+            ObjectDocument(
+                json("""{"apiVersion": "example.com/v1beta2", "kind": "Widget", "metadata": {"name": "w", "namespace": "shop"}}"""),
+            )
         assertIs<PlanResult.Planned>(DescriptorEngine.plan(d, d.actions.single(), current, NOW))
     }
 
@@ -447,7 +457,10 @@ class ApprovalFingerprintTest {
     fun theHashGoesThroughThePort() {
         val d = loaded(widget(actions(action)))
         val seen = mutableListOf<String>()
-        val sha = Sha256 { input -> seen += input.decodeToString(); byteArrayOf(0x0f, 0xa0.toByte()) }
+        val sha = Sha256 { input ->
+            seen += input.decodeToString()
+            byteArrayOf(0x0f, 0xa0.toByte())
+        }
         assertEquals("0fa0", ActionFingerprint.sha256(d, d.actions.single(), sha))
         assertEquals(listOf(ActionFingerprint.canonical(d, d.actions.single())), seen)
     }

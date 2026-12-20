@@ -287,7 +287,12 @@ class WriteConfirmationTest {
         assertEquals(Confirmation.Implicit(), confirmationWithoutSheet(Friction.None))
         assertEquals(Confirmation.Implicit(), confirmationWithoutSheet(Friction.UndoSnackbar))
         val typed = Friction.TypedConfirmation(Friction.TypedConfirmation.Expected.OBJECT_NAME, "web-1", false)
-        listOf(Friction.ConfirmSheet(holdToConfirm = false), Friction.ConfirmSheet(holdToConfirm = true), Friction.DiffConfirm(holdToConfirm = false), typed)
+        listOf(
+            Friction.ConfirmSheet(holdToConfirm = false),
+            Friction.ConfirmSheet(holdToConfirm = true),
+            Friction.DiffConfirm(holdToConfirm = false),
+            typed,
+        )
             .forEach { assertEquals(null, confirmationWithoutSheet(it), it.toString()) }
     }
 
@@ -297,6 +302,5 @@ class WriteConfirmationTest {
         /** Reads "Delete pod exe.txt" when the override is applied; the pod is named `txt.exe` plus a zero width space. */
         const val TRICKY = "Delete pod \u202Etxt.exe\u200B"
         const val TRICKY_SHOWN = "Delete pod ‹U+202E›txt.exe‹U+200B›"
-
     }
 }

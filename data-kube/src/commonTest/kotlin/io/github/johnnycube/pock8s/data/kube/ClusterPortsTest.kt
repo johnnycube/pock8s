@@ -41,13 +41,6 @@ import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.TestTime
 import io.github.johnnycube.pock8s.domain.testing.TestWriteAuthority
 import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveKinds
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
-import kotlin.test.assertIs
-import kotlin.test.assertNull
-import kotlin.test.assertTrue
-import kotlin.time.Instant
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -57,6 +50,13 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.time.Instant
 
 private const val CORE = """
 {"kind":"APIGroupDiscoveryList","apiVersion":"apidiscovery.k8s.io/v2","items":[
@@ -344,8 +344,15 @@ class ClusterPortsTest {
         )
         val loginRequired = KubeException.Unauthenticated(UnauthenticatedReason.LOGIN_REQUIRED)
         assertEquals(KubeFailure.LoginRequired(identity), KubeFailures.of(loginRequired, auth = oidc))
-        val consent = KubeFailure.ConsentRequired(identity, io.github.johnnycube.pock8s.domain.model.ServerOrigin(
-            io.github.johnnycube.pock8s.domain.model.ServerScheme.HTTPS, "lab.example.com", 6443), 1)
+        val consent = KubeFailure.ConsentRequired(
+            identity,
+            io.github.johnnycube.pock8s.domain.model.ServerOrigin(
+                io.github.johnnycube.pock8s.domain.model.ServerScheme.HTTPS,
+                "lab.example.com",
+                6443,
+            ),
+            1,
+        )
         assertEquals(consent, KubeFailures.of(loginRequired, auth = oidc.copy(credentialFailure = { consent })))
         val unavailable = KubeException.Unauthenticated(UnauthenticatedReason.CREDENTIALS_UNAVAILABLE)
         assertEquals(KubeFailure.VaultLocked, KubeFailures.of(unavailable))

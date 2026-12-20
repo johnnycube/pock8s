@@ -252,4 +252,3 @@ private fun errorText(error: ManualError): String = stringResource(
         ManualError.HOMELAB_NOT_ACKNOWLEDGED -> Res.string.error_homelab_ack
     },
 )
-

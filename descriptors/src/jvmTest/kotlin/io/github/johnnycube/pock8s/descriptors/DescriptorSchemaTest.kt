@@ -39,7 +39,13 @@ class DescriptorSchemaTest {
         assertEquals(Texts.MAX_NAME.toString(), name.getValue("maxLength").jsonPrimitive.content)
         val path = defs.getValue("path") as JsonObject
         assertEquals(DescriptorLimits.MAX_PATH_LENGTH.toString(), path.getValue("maxLength").jsonPrimitive.content)
-        val apiVersion = ((defs.getValue("descriptor") as JsonObject).getValue("properties") as JsonObject).getValue("apiVersion") as JsonObject
+        val apiVersion = (
+            (
+                defs.getValue(
+                    "descriptor",
+                ) as JsonObject
+                ).getValue("properties") as JsonObject
+            ).getValue("apiVersion") as JsonObject
         assertEquals(DescriptorParser.API_VERSION, apiVersion.getValue("const").jsonPrimitive.content)
     }
 }

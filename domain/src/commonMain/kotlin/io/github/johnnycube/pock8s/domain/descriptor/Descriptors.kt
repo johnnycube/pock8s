@@ -359,8 +359,9 @@ class CallPreview private constructor(
     val patchType: PatchType?,
     val body: String?,
 ) {
-    override fun equals(other: Any?): Boolean = other is CallPreview && listOf(verb, target, namespace, name, subresource, patchType, body) ==
-        listOf(other.verb, other.target, other.namespace, other.name, other.subresource, other.patchType, other.body)
+    override fun equals(other: Any?): Boolean =
+        other is CallPreview && listOf(verb, target, namespace, name, subresource, patchType, body) ==
+            listOf(other.verb, other.target, other.namespace, other.name, other.subresource, other.patchType, other.body)
 
     override fun hashCode(): Int = listOf(verb, target, namespace, name, subresource, patchType, body).hashCode()
 

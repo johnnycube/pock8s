@@ -232,18 +232,20 @@ private fun LazyListScope.attention(
                 onIntent(ShellIntent.OpenObject(row.item.cluster, row.item.ref))
             }
         }
-        if (feed.size > FEED_COLLAPSED_ROWS) item(key = "attention-more") {
-            TextAction(
-                onClick = { onHomeIntent(HomeIntent.ShowAll(!home.feedExpanded)) },
-                modifier = Modifier.padding(start = 8.dp).heightIn(min = Dimensions.MinTouchTarget).testTag(HomeTags.SHOW_ALL),
-            ) {
-                Text(
-                    if (home.feedExpanded) {
-                        stringResource(Res.string.home_attention_show_fewer)
-                    } else {
-                        stringResource(Res.string.home_attention_show_all, feed.size)
-                    },
-                )
+        if (feed.size > FEED_COLLAPSED_ROWS) {
+            item(key = "attention-more") {
+                TextAction(
+                    onClick = { onHomeIntent(HomeIntent.ShowAll(!home.feedExpanded)) },
+                    modifier = Modifier.padding(start = 8.dp).heightIn(min = Dimensions.MinTouchTarget).testTag(HomeTags.SHOW_ALL),
+                ) {
+                    Text(
+                        if (home.feedExpanded) {
+                            stringResource(Res.string.home_attention_show_fewer)
+                        } else {
+                            stringResource(Res.string.home_attention_show_all, feed.size)
+                        },
+                    )
+                }
             }
         }
     }
@@ -359,12 +361,14 @@ private fun FeedLine(
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     UntrustedText(reason, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f, fill = false))
                     val tail = listOfNotNull(item.ref.namespace, since, asOf)
-                    if (tail.isNotEmpty()) UntrustedText(
-                        tail.joinToString(" · ", prefix = "· "),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.textMuted,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
+                    if (tail.isNotEmpty()) {
+                        UntrustedText(
+                            tail.joinToString(" · ", prefix = "· "),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.textMuted,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                    }
                 }
             }
             ClusterCode(badge)
@@ -740,10 +744,12 @@ private fun AccessMarks(row: ClusterRow, iconsOnly: Boolean = false) {
         tint = colors.textMuted,
         modifier = Modifier.size(16.dp),
     )
-    if (!iconsOnly) Text(
-        if (row.badge.readOnly) readOnly else stringResource(Res.string.home_writable),
-        style = MaterialTheme.typography.bodySmall,
-    )
+    if (!iconsOnly) {
+        Text(
+            if (row.badge.readOnly) readOnly else stringResource(Res.string.home_writable),
+            style = MaterialTheme.typography.bodySmall,
+        )
+    }
     if (row.badge.insecure) {
         Icon(
             Pock8sIcons.Insecure,
@@ -807,4 +813,3 @@ private fun EmptyHomeContent(onIntent: (ShellIntent) -> Unit, modifier: Modifier
 
 /** Rows of a cluster that did not answer the latest check: still readable, visibly not current. */
 private const val STALE_ALPHA = 0.62f
-

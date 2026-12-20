@@ -155,7 +155,9 @@ class LiveRevealTest {
         /** A service account of this namespace with [rules] in a Role of its own, and a token of it. */
         suspend fun account(name: String, rules: String): String {
             admin.applyAny("""{"apiVersion":"v1","kind":"ServiceAccount","metadata":{"name":"$name","namespace":"$namespace"}}""")
-            admin.applyAny("""{"apiVersion":"$RBAC/v1","kind":"Role","metadata":{"name":"$name","namespace":"$namespace"},"rules":$rules}""")
+            admin.applyAny(
+                """{"apiVersion":"$RBAC/v1","kind":"Role","metadata":{"name":"$name","namespace":"$namespace"},"rules":$rules}""",
+            )
             admin.applyAny(
                 """{"apiVersion":"$RBAC/v1","kind":"RoleBinding","metadata":{"name":"$name","namespace":"$namespace"},""" +
                     """"roleRef":{"apiGroup":"$RBAC","kind":"Role","name":"$name"},""" +
@@ -244,7 +246,10 @@ class LiveRevealTest {
         val foreign = rig.open(cluster, "db", uid, on = other)
 
         assertIs<SecretValueRead.Refused>(rig.reveal(foreign, PASSWORD), "this authority's use case")
-        assertIs<SecretValueRead.Refused>(other.revealSecretValue(rig.sessions, FakeSecurityLog(), Clock.System)(foreign, PASSWORD), "the gateway")
+        assertIs<SecretValueRead.Refused>(
+            other.revealSecretValue(rig.sessions, FakeSecurityLog(), Clock.System)(foreign, PASSWORD),
+            "the gateway",
+        )
         assertTrue(rig.secretGets("db").isEmpty(), "no GET of the Secret reached the cluster: ${rig.proxy.requests()}")
     }
 

@@ -20,7 +20,10 @@ class ReadManifestTest {
         val reading = ManifestReading.of(TEXT, "shop", listOf(document(cluster = null), document(index = 1, cluster = null)), emptyList())
         val asked = mutableListOf<Pair<String, String?>>()
         for (cluster in listOf(h.lab.id, h.prod.id)) {
-            h.manifests(cluster).reading = { text, namespace -> asked += text to namespace; Outcome.Success(reading) }
+            h.manifests(cluster).reading = { text, namespace ->
+                asked += text to namespace
+                Outcome.Success(reading)
+            }
             val read = assertIs<Outcome.Success<ManifestReading>>(h.read(cluster, TEXT, "shop")).value
             assertEquals(TEXT, read.text)
             assertEquals(listOf(0, 1), read.documents.map { it.index })

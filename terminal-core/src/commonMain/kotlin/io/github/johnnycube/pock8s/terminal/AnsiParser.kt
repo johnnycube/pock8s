@@ -117,7 +117,11 @@ internal class AnsiParser(private val handler: ParserHandler) {
             CSI_ENTRY -> csiEntry(cp)
             CSI_PARAM -> csiParam(cp)
             CSI_INTERMEDIATE -> csiIntermediate(cp)
-            CSI_IGNORE -> if (isC0(cp)) handler.execute(cp) else if (cp in 0x40..0x7E) state = GROUND
+            CSI_IGNORE -> if (isC0(cp)) {
+                handler.execute(cp)
+            } else if (cp in 0x40..0x7E) {
+                state = GROUND
+            }
             DCS_ENTRY -> dcsEntry(cp)
             DCS_PARAM -> dcsParam(cp)
             DCS_INTERMEDIATE -> dcsIntermediate(cp)

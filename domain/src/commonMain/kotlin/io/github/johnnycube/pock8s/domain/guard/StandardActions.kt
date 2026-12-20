@@ -103,7 +103,9 @@ object StandardActions {
     }
 
     val ROWS: List<Row> = listOf(
-        Row.of(ActionVerb.RESTART, setOf(GroupKind.DEPLOYMENT, GroupKind.STATEFUL_SET, GroupKind.DAEMON_SET)) { it is StandardChange.Restart },
+        Row.of(ActionVerb.RESTART, setOf(GroupKind.DEPLOYMENT, GroupKind.STATEFUL_SET, GroupKind.DAEMON_SET)) {
+            it is StandardChange.Restart
+        },
         Row.of(ActionVerb.PAUSE_ROLLOUT, setOf(GroupKind.DEPLOYMENT)) { it == StandardChange.Paused(true) },
         Row.of(ActionVerb.RESUME_ROLLOUT, setOf(GroupKind.DEPLOYMENT)) { it == StandardChange.Paused(false) },
         Row.of(ActionVerb.UNDO_ROLLOUT, setOf(GroupKind.DEPLOYMENT)) { it is StandardChange.UndoTo },

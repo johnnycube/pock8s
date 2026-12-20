@@ -5,12 +5,12 @@ import io.github.johnnycube.pock8s.domain.edit.list
 import io.github.johnnycube.pock8s.domain.edit.num
 import io.github.johnnycube.pock8s.domain.edit.obj
 import io.github.johnnycube.pock8s.domain.edit.text
+import io.github.johnnycube.pock8s.domain.model.ConflictReason
 import io.github.johnnycube.pock8s.domain.model.EditPreparation
 import io.github.johnnycube.pock8s.domain.model.EditProblem
 import io.github.johnnycube.pock8s.domain.model.Field
 import io.github.johnnycube.pock8s.domain.model.FieldNode
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
-import io.github.johnnycube.pock8s.domain.model.ConflictReason
 import io.github.johnnycube.pock8s.domain.usecase.edit.EditHarness.Companion.base
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -25,7 +25,17 @@ class PrepareEditTest {
 
     private fun FieldNode.Fields.set(vararg path: String, value: FieldNode): FieldNode.Fields {
         if (path.size == 1) return FieldNode.Fields(entries.filter { it.name != path[0] } + Field(path[0], value))
-        return FieldNode.Fields(entries.map { if (it.name == path[0]) Field(it.name, (it.value as FieldNode.Fields).set(*path.drop(1).toTypedArray(), value = value)) else it })
+        return FieldNode.Fields(
+            entries.map {
+                if (it.name ==
+                    path[0]
+                ) {
+                    Field(it.name, (it.value as FieldNode.Fields).set(*path.drop(1).toTypedArray(), value = value))
+                } else {
+                    it
+                }
+            },
+        )
     }
 
     @Test
@@ -63,7 +73,17 @@ class PrepareEditTest {
     @Test
     fun anEditKeepsTheVersionAndTheUidItWasOpenedAt() = runTest {
         fun FieldNode.Fields.without(vararg path: String): FieldNode.Fields =
-            FieldNode.Fields(entries.map { if (it.name == path[0]) Field(it.name, FieldNode.Fields((it.value as FieldNode.Fields).entries.filter { f -> f.name != path[1] })) else it })
+            FieldNode.Fields(
+                entries.map {
+                    if (it.name ==
+                        path[0]
+                    ) {
+                        Field(it.name, FieldNode.Fields((it.value as FieldNode.Fields).entries.filter { f -> f.name != path[1] }))
+                    } else {
+                        it
+                    }
+                },
+            )
         val version = EditProblem(EditProblem.Kind.VERSION_CHANGED, path = "metadata.resourceVersion")
         val uid = EditProblem(EditProblem.Kind.VERSION_CHANGED, path = "metadata.uid")
         val cases = mapOf(

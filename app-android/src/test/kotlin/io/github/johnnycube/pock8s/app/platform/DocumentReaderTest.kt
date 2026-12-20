@@ -279,7 +279,9 @@ class DocumentReaderTest {
         val reader = DocumentReader(context = watched) { _ -> breaking }
         assertEquals(DocumentReader.Read.Unreadable, withTimeout(10_000) { reader.read(uri, LIMIT, flowOf(true)) })
         withTimeout(10_000) { reader.settle() }
-        synchronized(given) { given.toList() }.forEach { array -> assertTrue(array.all { it == 0.toByte() }, "the partial read kept the text") }
+        synchronized(given) {
+            given.toList()
+        }.forEach { array -> assertTrue(array.all { it == 0.toByte() }, "the partial read kept the text") }
         assertNothingEscaped()
     }
 

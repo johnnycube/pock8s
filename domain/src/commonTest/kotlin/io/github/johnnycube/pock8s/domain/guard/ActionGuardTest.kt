@@ -124,8 +124,14 @@ class ActionGuardDecisionTest {
     fun onProductionAScaleToZeroAsksForTheNameAndAScaleToOneForTheHold() {
         val production = labCluster.copy(environment = Environment.PRODUCTION, writePolicy = WritePolicy.OPEN)
         fun scale(n: Int) = ActionRequest(
-            ActionVerb.SCALE, GroupKind.DEPLOYMENT, "shop", listOf("web"), subresource = "scale", patchType = PatchType.MERGE,
-            body = """{"spec":{"replicas":$n}}""", replicas = n,
+            ActionVerb.SCALE,
+            GroupKind.DEPLOYMENT,
+            "shop",
+            listOf("web"),
+            subresource = "scale",
+            patchType = PatchType.MERGE,
+            body = """{"spec":{"replicas":$n}}""",
+            replicas = n,
         )
         val zero = assertIs<GuardDecision.Proceed>(guard.decide(scale(0), production))
         val one = assertIs<GuardDecision.Proceed>(guard.decide(scale(1), production))
@@ -138,7 +144,14 @@ class ActionGuardDecisionTest {
         val deployment = GroupKind("apps", "Deployment")
         val scaleBody = """{"spec":{"replicas":2}}"""
         fun scale(body: String?, replicas: Int? = 2, type: PatchType? = PatchType.MERGE) = ActionRequest(
-            ActionVerb.SCALE, deployment, "shop", listOf("api"), subresource = "scale", patchType = type, body = body, replicas = replicas,
+            ActionVerb.SCALE,
+            deployment,
+            "shop",
+            listOf("api"),
+            subresource = "scale",
+            patchType = type,
+            body = body,
+            replicas = replicas,
         )
         assertIs<GuardDecision.Proceed>(guard.decide(scale(scaleBody), labCluster))
         // The body is what the server gets; the count is what the tier is made of. They must agree.
@@ -237,7 +250,8 @@ class GuardPermitTest {
     private val scale = ActionRequest(ActionVerb.SCALE, GroupKind("apps", "Deployment"), "shop", listOf("api"), replicas = 3)
     private val deleteDeployment = ActionRequest(ActionVerb.DELETE, GroupKind("apps", "Deployment"), "shop", listOf("api"))
     private val deletePod = readDelete(GroupKind.POD, "shop", "api-1", controller = GroupKind.REPLICA_SET)
-    private val create = ActionRequest(ActionVerb.CREATE, GroupKind("", "ConfigMap"), "shop", listOf("cfg"), body = """{"data":{"a":"1"}}""")
+    private val create =
+        ActionRequest(ActionVerb.CREATE, GroupKind("", "ConfigMap"), "shop", listOf("cfg"), body = """{"data":{"a":"1"}}""")
 
     private suspend fun permit(request: ActionRequest, cluster: ClusterProfile, confirmation: Confirmation): GuardPermit =
         assertIs<ConfirmOutcome.Permitted>(guard.confirm(request, cluster, confirmation)).permit

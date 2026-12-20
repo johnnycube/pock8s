@@ -89,7 +89,12 @@ class PreviewManifestTest {
         val flux = FieldOwner("kustomize-controller", "Apply")
         val ownership = FieldOwnership(mapOf(ObjectPath.of("data", "mode") to listOf(flux)))
         val live = live(ownership = ownership)
-        val changed = prepared(document(), live, content = tree(data = obj("mode" to text("slow")), metadata = listOf("resourceVersion" to text("7"))))
+        val changed =
+            prepared(
+                document(),
+                live,
+                content = tree(data = obj("mode" to text("slow")), metadata = listOf("resourceVersion" to text("7"))),
+            )
         answers(tree(data = obj("mode" to text("slow")), metadata = listOf("uid" to text("u-1"), "resourceVersion" to text("7"))))
         val ready = assertIs<ManifestPreview.Ready>(h.preview(h.lab.id, changed))
         val entry = ready.diff.entries.single()
@@ -110,7 +115,12 @@ class PreviewManifestTest {
     /** The tiers of the design's table 5.1 and the notices of the kinds that control the cluster. */
     @Test
     fun eachKindGetsItsTierAndTheKindsThatControlTheClusterANotice() = runTest {
-        fun ref(group: String, kind: String, namespace: String? = null, name: String = "x") = ObjectRef(GroupKind(group, kind), namespace, name)
+        fun ref(
+            group: String,
+            kind: String,
+            namespace: String? = null,
+            name: String = "x",
+        ) = ObjectRef(GroupKind(group, kind), namespace, name)
         val typed = { name: String -> Friction.TypedConfirmation(Friction.TypedConfirmation.Expected.OBJECT_NAME, name, false) }
         val cases = listOf(
             Triple(ref("apps", "Deployment", "shop"), RiskTier.T2_DESTRUCTIVE_SMALL, null),
@@ -126,11 +136,31 @@ class PreviewManifestTest {
             Triple(ref("apiextensions.k8s.io", "CustomResourceDefinition"), RiskTier.T3_DESTRUCTIVE_WIDE, null),
             Triple(ref("rbac.authorization.k8s.io", "ClusterRole"), RiskTier.T3_DESTRUCTIVE_WIDE, ControlNotice.CLUSTER_WIDE_GRANT),
             Triple(ref("rbac.authorization.k8s.io", "ClusterRoleBinding"), RiskTier.T3_DESTRUCTIVE_WIDE, ControlNotice.CLUSTER_WIDE_GRANT),
-            Triple(ref("admissionregistration.k8s.io", "MutatingWebhookConfiguration"), RiskTier.T3_DESTRUCTIVE_WIDE, ControlNotice.WEBHOOK),
-            Triple(ref("admissionregistration.k8s.io", "ValidatingWebhookConfiguration"), RiskTier.T3_DESTRUCTIVE_WIDE, ControlNotice.WEBHOOK),
-            Triple(ref("admissionregistration.k8s.io", "ValidatingAdmissionPolicy"), RiskTier.T3_DESTRUCTIVE_WIDE, ControlNotice.ADMISSION_POLICY),
-            Triple(ref("admissionregistration.k8s.io", "ValidatingAdmissionPolicyBinding"), RiskTier.T3_DESTRUCTIVE_WIDE, ControlNotice.ADMISSION_POLICY),
-            Triple(ref("admissionregistration.k8s.io", "MutatingAdmissionPolicy"), RiskTier.T3_DESTRUCTIVE_WIDE, ControlNotice.ADMISSION_POLICY),
+            Triple(
+                ref("admissionregistration.k8s.io", "MutatingWebhookConfiguration"),
+                RiskTier.T3_DESTRUCTIVE_WIDE,
+                ControlNotice.WEBHOOK,
+            ),
+            Triple(
+                ref("admissionregistration.k8s.io", "ValidatingWebhookConfiguration"),
+                RiskTier.T3_DESTRUCTIVE_WIDE,
+                ControlNotice.WEBHOOK,
+            ),
+            Triple(
+                ref("admissionregistration.k8s.io", "ValidatingAdmissionPolicy"),
+                RiskTier.T3_DESTRUCTIVE_WIDE,
+                ControlNotice.ADMISSION_POLICY,
+            ),
+            Triple(
+                ref("admissionregistration.k8s.io", "ValidatingAdmissionPolicyBinding"),
+                RiskTier.T3_DESTRUCTIVE_WIDE,
+                ControlNotice.ADMISSION_POLICY,
+            ),
+            Triple(
+                ref("admissionregistration.k8s.io", "MutatingAdmissionPolicy"),
+                RiskTier.T3_DESTRUCTIVE_WIDE,
+                ControlNotice.ADMISSION_POLICY,
+            ),
             Triple(ref("apiregistration.k8s.io", "APIService"), RiskTier.T3_DESTRUCTIVE_WIDE, ControlNotice.API_SERVICE),
         )
         for ((target, tier, notice) in cases) {
@@ -141,7 +171,8 @@ class PreviewManifestTest {
         }
         // A new CRD defines a kind; one over an existing CRD changes what every object of the kind is.
         val crd = ref("apiextensions.k8s.io", "CustomResourceDefinition")
-        val existing = prepared(document(crd), live(crd, content = tree(crd)), content = tree(crd, metadata = listOf("resourceVersion" to text("7"))))
+        val existing =
+            prepared(document(crd), live(crd, content = tree(crd)), content = tree(crd, metadata = listOf("resourceVersion" to text("7"))))
         answers(tree(crd, data = obj("mode" to text("other"))))
         assertEquals(ControlNotice.CUSTOM_RESOURCE_DEFINITION, assertIs<ManifestPreview.Ready>(h.preview(h.lab.id, existing)).control)
     }

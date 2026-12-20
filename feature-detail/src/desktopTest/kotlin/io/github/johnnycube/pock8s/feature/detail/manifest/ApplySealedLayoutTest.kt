@@ -119,7 +119,10 @@ class ApplySealedLayoutTest {
         val keyboardTop = ScreenshotSize.COMPACT.height - KEYBOARD.value
         val review = onNodeWithText("Review").fetchSemanticsNode().boundsInRoot
         assertTrue(review.bottom / density.density <= keyboardTop, "Review above the keyboard: ${review.bottom / density.density}")
-        assertTrue(review.bottom / density.density >= keyboardTop - BAND, "no blank band above the keyboard: ${review.bottom / density.density}")
+        assertTrue(
+            review.bottom / density.density >= keyboardTop - BAND,
+            "no blank band above the keyboard: ${review.bottom / density.density}",
+        )
         // Review of S9, F4: folded, the header still says a value is shown while the grant runs, and Hide all stays in it.
         header().assert(says(COLLAPSED_ONE_SHOWN))
         // Folded, Hide all is the lock icon: its name is all a screen reader has of it.

@@ -55,8 +55,10 @@ class FilePickTest {
     private val file: Uri = Uri.parse("content://documents/kubeconfig")
     private val text = "apiVersion: v1\nkind: Config\n"
     private var opens = 0
+
     /** What the provider does while it opens the document: the test can lock the app there. */
     private var whileOpening: () -> Unit = {}
+
     /** The arrays each opened stream was given to fill, so a test sees that the very bytes read are zero afterwards. */
     private val given = mutableListOf<MutableList<ByteArray>>()
 

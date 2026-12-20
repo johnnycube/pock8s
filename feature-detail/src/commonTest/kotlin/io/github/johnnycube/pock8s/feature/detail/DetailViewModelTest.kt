@@ -47,6 +47,16 @@ import io.github.johnnycube.pock8s.navigation.Route
 import io.github.johnnycube.pock8s.ui.action.ActionEvent
 import io.github.johnnycube.pock8s.ui.action.ActionNotice
 import io.github.johnnycube.pock8s.ui.action.ActionStep
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -58,16 +68,6 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
-import kotlinx.coroutines.test.advanceTimeBy
-import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.test.setMain
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class DetailViewModelTest {
@@ -378,7 +378,14 @@ class DetailViewModelTest {
     @Test
     fun anObjectWhoseNameOrNamespaceIsNotPlainGetsNoCommandToCopy() = runTest(dispatcher) {
         val hostile = listOf(
-            "x;id", "a b $(id) `id`", "q'uote", "-rf", "--server=https:evil.example", "line\nbreak", "ctrl\u0003c", "caf\u00e9",
+            "x;id",
+            "a b $(id) `id`",
+            "q'uote",
+            "-rf",
+            "--server=https:evil.example",
+            "line\nbreak",
+            "ctrl\u0003c",
+            "caf\u00e9",
         )
         fun commands(ref: ObjectRef, subject: AccessSubject? = Fixtures.ada): List<String?> {
             val access = DetailAccess { namespace, query -> AccessAnswer.Denied(MissingPermission(query, namespace, subject)) }
@@ -450,7 +457,12 @@ class DetailViewModelTest {
         harness.session.actAs(AccessRoles.clusterAdmin, "shop")
         harness.session.accessCache.invalidateAll()
 
-        val writes = listOf(StandardAction.EDIT_LABELS, StandardAction.EDIT_ANNOTATIONS, null, StandardAction.DELETE).map(::WriteActionModel)
+        val writes = listOf(
+            StandardAction.EDIT_LABELS,
+            StandardAction.EDIT_ANNOTATIONS,
+            null,
+            StandardAction.DELETE,
+        ).map(::WriteActionModel)
         assertEquals(
             DetailActions(DrillWord.CONTAINERS, LogsActionModel(), writes, ShellActionModel(), PortForwardActionModel()),
             viewModel.state.value.actions,
@@ -656,7 +668,8 @@ class DetailViewModelTest {
 
         harness.obj(deployment).value = ObjectState.Unreachable(deploymentDetail, harness.time.now(), KubeFailure.Unreachable("no route"))
         assertEquals(DetailActivity.RECONNECTING, viewModel.state.value.activity)
-        harness.obj(deployment).value = ObjectState.Unreachable(deploymentDetail, harness.time.now(), KubeFailure.Timeout, reconnecting = false)
+        harness.obj(deployment).value =
+            ObjectState.Unreachable(deploymentDetail, harness.time.now(), KubeFailure.Timeout, reconnecting = false)
         assertNull(viewModel.state.value.activity, "a watch that gave up waits for Retry")
     }
 
@@ -692,6 +705,7 @@ class DetailViewModelTest {
         assertEquals(1, harness.localNetwork.requests)
         assertTrue(harness.navigator.drilled.isEmpty())
     }
+
     /** Acceptance M4-2 from the detail: scale starts from the count the object has now; cancel leaves it untouched. */
     @Test
     fun scaleFromTheDetailStartsAtTheCurrentCountAndCancelSendsNothing() = runTest(dispatcher) {

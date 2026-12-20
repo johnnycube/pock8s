@@ -138,17 +138,30 @@ object DetailFixtures {
     val widgetSchema: List<FieldDescription> = Fixtures.widgets.gvk.let { gvk ->
         listOf(
             FieldDescription(
-                gvk, FieldPath(), FieldPosition.PROPERTY,
-                type = "object", description = "Widget is built by the example operator.",
+                gvk,
+                FieldPath(),
+                FieldPosition.PROPERTY,
+                type = "object",
+                description = "Widget is built by the example operator.",
             ),
             FieldDescription(
-                gvk, SchemaFixtures.path("spec"), FieldPosition.PROPERTY,
-                type = "object", required = true, preservesUnknownFields = true, description = "What the widget should be.",
+                gvk,
+                SchemaFixtures.path("spec"),
+                FieldPosition.PROPERTY,
+                type = "object",
+                required = true,
+                preservesUnknownFields = true,
+                description = "What the widget should be.",
             ),
             FieldDescription(
-                gvk, SchemaFixtures.path("spec.mode"), FieldPosition.PROPERTY,
-                type = "string", enumValues = listOf("Fast", "Careful", "Fast, Careful", "\u202EluferaC"), default = "\"Careful\"",
-                immutable = true, description = HOSTILE_DESCRIPTION,
+                gvk,
+                SchemaFixtures.path("spec.mode"),
+                FieldPosition.PROPERTY,
+                type = "string",
+                enumValues = listOf("Fast", "Careful", "Fast, Careful", "\u202EluferaC"),
+                default = "\"Careful\"",
+                immutable = true,
+                description = HOSTILE_DESCRIPTION,
             ),
         )
     }
@@ -204,10 +217,21 @@ object DetailFixtures {
         obj(deployment).value = ObjectState.Ready(deploymentDetail)
         session.events.stream(NamespaceScope.Named("shop"), deployment).value = EventsState.Ready(
             listOf(
-                Fixtures.event("FailedCreate", deployment, EventType.WARNING, count = 4, lastSeen = Fixtures.Now - 2.minutes,
-                    message = "Error creating: pods \"api-7d9c-\" is forbidden: exceeded quota: compute, requested: cpu=500m"),
-                Fixtures.event("ScalingReplicaSet", deployment, count = 2, lastSeen = Fixtures.Now - 9.minutes,
-                    message = "Scaled up replica set api-7d9c to 3"),
+                Fixtures.event(
+                    "FailedCreate",
+                    deployment,
+                    EventType.WARNING,
+                    count = 4,
+                    lastSeen = Fixtures.Now - 2.minutes,
+                    message = "Error creating: pods \"api-7d9c-\" is forbidden: exceeded quota: compute, requested: cpu=500m",
+                ),
+                Fixtures.event(
+                    "ScalingReplicaSet",
+                    deployment,
+                    count = 2,
+                    lastSeen = Fixtures.Now - 9.minutes,
+                    message = "Scaled up replica set api-7d9c to 3",
+                ),
             ),
         )
     }

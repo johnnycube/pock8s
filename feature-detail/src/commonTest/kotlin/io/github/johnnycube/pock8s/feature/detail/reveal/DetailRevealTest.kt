@@ -84,7 +84,14 @@ class DetailRevealTest {
         detail: ObjectDetail? = secretDetail(),
     ): DetailViewModel {
         val scope = CoroutineScope(backgroundScope.coroutineContext + SupervisorJob(backgroundScope.coroutineContext.job))
-        val viewModel = harness.viewModel(ref, dispatcher, DetailArgs(harness.cluster, ref), savedState = savedState, scope = scope, revealTicks = ticks)
+        val viewModel = harness.viewModel(
+            ref,
+            dispatcher,
+            DetailArgs(harness.cluster, ref),
+            savedState = savedState,
+            scope = scope,
+            revealTicks = ticks,
+        )
         backgroundScope.launch(dispatcher) { viewModel.state.collect {} }
         if (detail != null) harness.obj(ref).value = ObjectState.Ready(detail)
         return viewModel
@@ -92,7 +99,9 @@ class DetailRevealTest {
 
     private val DetailViewModel.reveal: RevealModel get() = state.value.reveal
 
-    private fun DetailViewModel.shownText(path: ObjectPath): String? = reveal.shown[path]?.let { RevealedText.of(it.value, it.base64)?.shown }
+    private fun DetailViewModel.shownText(path: ObjectPath): String? = reveal.shown[path]?.let {
+        RevealedText.of(it.value, it.base64)?.shown
+    }
 
     @Test
     fun oneVerificationForExactlyThisSecretThenOneValuePerTap() = runTest(dispatcher) {
@@ -279,7 +288,12 @@ class DetailRevealTest {
         val state = viewModel.state.value
         assertTrue(SECRETS.none { it in state.toString() }, "no value in the state's toString")
         val overview = assertNotNull(state.overview)
-        assertTrue(overview.other.filter { it.depth == 1 }.all { it.value is TreeValue.Hidden }, "the tree stays masked; values are drawn beside it")
+        assertTrue(
+            overview.other.filter {
+                it.depth == 1
+            }.all { it.value is TreeValue.Hidden },
+            "the tree stays masked; values are drawn beside it",
+        )
         // The YAML view and the editor read through their own masked paths, which a reveal does not touch. The YAML tab
         // ends the reveal, and its text is the masked one.
         viewModel.onIntent(DetailIntent.SelectTab(DetailTab.YAML))
@@ -374,7 +388,8 @@ class DetailRevealTest {
         assertStale(viewModel, USER)
 
         viewModel.onIntent(DetailIntent.ShowValue(USER))
-        harness.obj(DetailHarness.secret).value = ObjectState.Ready(secretDetail(version = "10", name = "db").copy(labels = mapOf("a" to "b")))
+        harness.obj(DetailHarness.secret).value =
+            ObjectState.Ready(secretDetail(version = "10", name = "db").copy(labels = mapOf("a" to "b")))
         assertNotNull(viewModel.reveal.shown[USER], "the same version again is not a change of the Secret")
         viewModel.onIntent(DetailIntent.HideValues)
     }
@@ -388,7 +403,10 @@ class DetailRevealTest {
         // The two minutes pass on the clock; the watcher, which waits on the dispatcher, has not run yet.
         harness.time.advanceBy(121.seconds)
         val prompt = CompletableDeferred<Unit>()
-        harness.prompt = ReauthPrompt { prompt.await(); Outcome.Failure(KubeFailure.AuthenticationCancelled) }
+        harness.prompt = ReauthPrompt {
+            prompt.await()
+            Outcome.Failure(KubeFailure.AuthenticationCancelled)
+        }
 
         viewModel.onIntent(DetailIntent.ShowValue(USER))
 

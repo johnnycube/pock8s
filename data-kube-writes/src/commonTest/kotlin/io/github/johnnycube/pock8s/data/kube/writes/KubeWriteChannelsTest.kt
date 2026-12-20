@@ -1,6 +1,5 @@
 package io.github.johnnycube.pock8s.data.kube.writes
 
-import io.github.johnnycube.kubekmp.core.FieldManagerConflict as LibraryConflict
 import io.github.johnnycube.kubekmp.core.GroupVersionResource
 import io.github.johnnycube.kubekmp.core.KubeClientClosedException
 import io.github.johnnycube.kubekmp.core.KubeException
@@ -9,9 +8,9 @@ import io.github.johnnycube.kubekmp.core.KubeObject
 import io.github.johnnycube.kubekmp.core.KubeStatus
 import io.github.johnnycube.kubekmp.core.StatusCause
 import io.github.johnnycube.kubekmp.core.StatusDetails
-import io.github.johnnycube.kubekmp.core.UnauthenticatedReason
 import io.github.johnnycube.kubekmp.core.TimeoutPhase
 import io.github.johnnycube.kubekmp.core.TransportFailure
+import io.github.johnnycube.kubekmp.core.UnauthenticatedReason
 import io.github.johnnycube.kubekmp.crypto.PlatformCrypto
 import io.github.johnnycube.kubekmp.testing.FakeKubeClient
 import io.github.johnnycube.kubekmp.testing.FakeWriteErrors
@@ -70,6 +69,13 @@ import io.github.johnnycube.pock8s.domain.testing.StandardFixtures
 import io.github.johnnycube.pock8s.domain.testing.TestTime
 import io.github.johnnycube.pock8s.domain.testing.TestWriteAuthority
 import io.github.johnnycube.pock8s.domain.usecase.write.WriteProgress
+import kotlinx.coroutines.flow.last
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlin.io.encoding.Base64
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
@@ -80,13 +86,7 @@ import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TestTimeSource
-import kotlinx.coroutines.flow.last
-import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.runTest
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
+import io.github.johnnycube.kubekmp.core.FieldManagerConflict as LibraryConflict
 
 /** A discovery that knows pods, as a session's would. */
 private fun ready() = FakeDiscoveryPort(DiscoveryState.Ready(KubeWriteChannelsTest.CATALOG))
@@ -101,15 +101,32 @@ private fun ready() = FakeDiscoveryPort(DiscoveryState.Ready(KubeWriteChannelsTe
  * `PortForwardChannelTest`.
  */
 class KubeWriteChannelsTest {
-    private val lab = Fixtures.cluster("lab", "homelab", "LAB", Environment.LAB, WritePolicy.OPEN, Fixtures.endpoint("https://lab.example.com:6443"))
+    private val lab = Fixtures.cluster(
+        "lab",
+        "homelab",
+        "LAB",
+        Environment.LAB,
+        WritePolicy.OPEN,
+        Fixtures.endpoint("https://lab.example.com:6443"),
+    )
     private val prod = Fixtures.cluster(
-        "prod", "prod-eu", "PRD", Environment.PRODUCTION, WritePolicy.WRITE_WINDOW, Fixtures.endpoint("https://prod.example.com:6443"),
+        "prod",
+        "prod-eu",
+        "PRD",
+        Environment.PRODUCTION,
+        WritePolicy.WRITE_WINDOW,
+        Fixtures.endpoint("https://prod.example.com:6443"),
     )
     private val withCa = lab.copy(endpoint = lab.endpoint.copy(tls = TlsMode.Verified(TrustRoots.CustomCa(pem(CA_ONE)))))
     private val pods = GroupVersionResource("", "v1", "pods")
     private val delete = ActionRequest(ActionVerb.DELETE, GroupKind.POD, "team-a", listOf("web-1"))
     private val label = ActionRequest(
-        ActionVerb.PATCH, GroupKind.POD, "team-a", listOf("web-1"), patchType = PatchType.MERGE, body = """{"metadata":{"labels":{"a":"b"}}}""",
+        ActionVerb.PATCH,
+        GroupKind.POD,
+        "team-a",
+        listOf("web-1"),
+        patchType = PatchType.MERGE,
+        body = """{"metadata":{"labels":{"a":"b"}}}""",
     )
     private val shell = ExecRequests.request(ExecTarget(ObjectRef(GroupKind.POD, "team-a", "web-1"), "web"))
     private val forward = PortForwardRequests.request(PortForwardTarget(ObjectRef(GroupKind.POD, "team-a", "web-1"), 8080))
@@ -329,7 +346,9 @@ class KubeWriteChannelsTest {
             "precondition" to {
                 it.altered(body = deleteBody.replace("}", ""","preconditions":{"uid":"uid-other"}}""").encodeToByteArray())
             },
-            "grace period in the body" to { it.altered(body = deleteBody.replace("}", ""","gracePeriodSeconds":0}""").encodeToByteArray()) },
+            "grace period in the body" to {
+                it.altered(body = deleteBody.replace("}", ""","gracePeriodSeconds":0}""").encodeToByteArray())
+            },
             "a space" to { it.altered(body = deleteBody.replace(",", ", ").encodeToByteArray()) },
             "content type" to { it.altered(contentType = "application/yaml") },
             "no body" to { it.altered(contentType = null, body = null) },
@@ -360,7 +379,8 @@ class KubeWriteChannelsTest {
         val rig = Rig(listOf(lab))
         val (_, channel) = rig.channel(lab)
         val alterations: List<Pair<String, (OutgoingWrite) -> OutgoingWrite>> = listOf(
-            "command" to { it.altered(query = it.query.map { (k, v) -> if (k == "command" && v == "/bin/sh") k to "/bin/bash" else k to v }) },
+            "command" to
+                { it.altered(query = it.query.map { (k, v) -> if (k == "command" && v == "/bin/sh") k to "/bin/bash" else k to v }) },
             "command order" to {
                 val words = it.query.filter { (k, _) -> k == "command" }.reversed()
                 it.altered(query = words + it.query.filterNot { (k, _) -> k == "command" })
@@ -371,12 +391,22 @@ class KubeWriteChannelsTest {
         )
         alterations.forEach { (field, alter) ->
             rig.client.alter = alter
-            assertEquals(ExecOpening.TicketRefused, channel.exec.open(rig.authority.ticket(lab.id, shell), TerminalSize(80, 24), this), field)
+            assertEquals(
+                ExecOpening.TicketRefused,
+                channel.exec.open(rig.authority.ticket(lab.id, shell), TerminalSize(80, 24), this),
+                field,
+            )
         }
         assertTrue(rig.fake.openedExecs.isEmpty())
         val query = rig.client.asked.first().query
         assertEquals(ExecRequests.SHELL, query.filter { (k, _) -> k == "command" }.map { it.second })
-        assertEquals(listOf("container" to "web", "stdin" to "true", "stdout" to "true", "tty" to "true"), query.filterNot { (k, _) -> k == "command" })
+        assertEquals(
+            listOf("container" to "web", "stdin" to "true", "stdout" to "true", "tty" to "true"),
+            query.filterNot { (k, _) ->
+                k ==
+                    "command"
+            },
+        )
     }
 
     /**
@@ -1131,7 +1161,10 @@ class KubeWriteChannelsTest {
 
         val refused = KubeException.Api(
             KubeStatus(
-                code = 422, status = "Failure", reason = "Invalid", message = "Secret \"db\" is invalid: data.password: supersecret",
+                code = 422,
+                status = "Failure",
+                reason = "Invalid",
+                message = "Secret \"db\" is invalid: data.password: supersecret",
                 details = StatusDetails(
                     causes = listOf(
                         StatusCause("FieldValueInvalid", "not tok-123", "y"),
@@ -1147,7 +1180,9 @@ class KubeWriteChannelsTest {
         assertEquals("FieldValueInvalid", scrubbed.causes.first().reason, "the server's own reasons stay as they are")
         assertEquals(hidden, scrubbed.causes.last().reason, "any other reason is the server's text too")
         val fielded = values.scrubbed(
-            KubeException.Api(KubeStatus(code = 422, details = StatusDetails(causes = listOf(StatusCause("FieldValueInvalid", "m", "tok-123"))))),
+            KubeException.Api(
+                KubeStatus(code = 422, details = StatusDetails(causes = listOf(StatusCause("FieldValueInvalid", "m", "tok-123")))),
+            ),
         )
         assertEquals(hidden, fielded.causes.single().field, "a field is the server's text too")
         assertFalse("supersecret" in scrubbed.message.orEmpty(), "the exception's own message is the scrubbed status's")
@@ -1263,7 +1298,8 @@ class KubeWriteChannelsTest {
         val (_, channel) = rig.channel(lab)
         for (dryRun in listOf(true, false)) {
             val current = rig.fake.objects(configMaps).single().resourceVersion
-            val answer = checkNotNull(assertIs<WriteResult.Accepted>(channel.sent(rig, apply(settings(current, """{"size":"s"}""")), dryRun)).answer)
+            val answer =
+                checkNotNull(assertIs<WriteResult.Accepted>(channel.sent(rig, apply(settings(current, """{"size":"s"}""")), dryRun)).answer)
             assertEquals(null, answer.content.at("metadata", "managedFields"), "the content still has no managedFields")
             assertTrue(AnswerManager("kubectl-create", "Update") in answer.managers, "$dryRun: ${answer.managers}")
             assertTrue(answer.managers.any { it.manager == "pock8s" }, "$dryRun: ${answer.managers}")
@@ -1577,7 +1613,10 @@ class KubeWriteChannelsTest {
         val invalid = assertIs<KubeFailure.Invalid>(assertIs<WriteResult.Failed>(channel.sent(rig, request)).failure)
         assertHidden(invalid.causes.single().message, "a 422 cause")
 
-        rig.fake.failNext(Verb.PATCH, KubeException.Api(KubeStatus(code = 400, status = "Failure", reason = "BadRequest", message = "denied: $echo")))
+        rig.fake.failNext(
+            Verb.PATCH,
+            KubeException.Api(KubeStatus(code = 400, status = "Failure", reason = "BadRequest", message = "denied: $echo")),
+        )
         val server = assertIs<KubeFailure.Server>(assertIs<WriteResult.Failed>(channel.sent(rig, request)).failure)
         assertHidden(server.message, "a status message")
         assertTrue(rig.fake.objects(secrets).isEmpty())
@@ -1601,7 +1640,10 @@ class KubeWriteChannelsTest {
         val hidden = SecretValues.HIDDEN
         fun refusal() = KubeException.Api(
             KubeStatus(
-                code = 422, status = "Failure", reason = "Invalid", message = echo,
+                code = 422,
+                status = "Failure",
+                reason = "Invalid",
+                message = echo,
                 details = StatusDetails(causes = listOf(StatusCause("FieldValueForbidden", echo, "data[$token][$password]"))),
             ),
         )
@@ -1633,7 +1675,8 @@ class KubeWriteChannelsTest {
         }
 
         // The control: a ConfigMap's create keeps the server's words.
-        val configMap = """{"apiVersion":"v1","kind":"ConfigMap","metadata":{"name":"db","namespace":"team-a"},"data":{"password":"$password"}}"""
+        val configMap = """{"apiVersion":"v1","kind":"ConfigMap","metadata":{"name":"db","namespace":"team-a"},""" +
+            """"data":{"password":"$password"}}"""
         rig.fake.failNext(Verb.CREATE, refusal())
         val kept = channel.sent(rig, ActionRequest(ActionVerb.CREATE, GroupKind.CONFIG_MAP, "team-a", listOf("db"), body = configMap))
         assertTrue(password in checkNotNull(text(kept, "a ConfigMap")))
@@ -1716,7 +1759,10 @@ class KubeWriteChannelsTest {
                 for ((sent, shown) in texts) {
                     val refusal = KubeException.Api(
                         KubeStatus(
-                            code = 400, status = "Failure", reason = "BadRequest", message = sent,
+                            code = 400,
+                            status = "Failure",
+                            reason = "BadRequest",
+                            message = sent,
                             details = StatusDetails(
                                 causes = listOf(
                                     StatusCause("FieldValueForbidden", sent, "data.apikey"),
@@ -1790,7 +1836,10 @@ class KubeWriteChannelsTest {
         fun apply(version: String?) = EditRequests.request(ActionVerb.APPLY, GroupKind.SECRET, "team-a", "db", body(version))
         fun invalid(message: String, field: String) = KubeException.Api(
             KubeStatus(
-                code = 422, status = "Failure", reason = "Invalid", message = message,
+                code = 422,
+                status = "Failure",
+                reason = "Invalid",
+                message = message,
                 details = StatusDetails(causes = listOf(StatusCause("FieldValueInvalid", "no", field))),
             ),
         )
@@ -1812,7 +1861,10 @@ class KubeWriteChannelsTest {
                     val denied = assertIs<KubeFailure.AdmissionDenied>(failed.failure, denial)
                     assertEquals(422, denied.code)
                     val unexplained = denial.endsWith("without explanation")
-                    assertTrue(if (unexplained) denied.message == denial else denied.message.endsWith(SecretValues.HIDDEN_MESSAGE), denied.message)
+                    assertTrue(
+                        if (unexplained) denied.message == denial else denied.message.endsWith(SecretValues.HIDDEN_MESSAGE),
+                        denied.message,
+                    )
                     val cause = denied.causes.single()
                     assertEquals(InvalidCause(null, "FieldValueInvalid", SecretValues.HIDDEN_MESSAGE), cause, denial)
                     assertFalse(stored in "$failed ${failed.failure} $cause ${denied.message}", denial)
@@ -1857,7 +1909,10 @@ class KubeWriteChannelsTest {
             """"resourceVersion":"7"},"data":{"password":"bmV3LXBhc3N3b3Jk"}}"""
         fun refusal(message: String?) = KubeException.Api(
             KubeStatus(
-                code = 422, status = "Failure", reason = "Invalid", message = message,
+                code = 422,
+                status = "Failure",
+                reason = "Invalid",
+                message = message,
                 details = StatusDetails(causes = listOf(StatusCause("FieldValueInvalid", "no", "data.p=$stored"))),
             ),
         )
@@ -1872,7 +1927,10 @@ class KubeWriteChannelsTest {
             "",
             null,
         )
-        val edits = listOf(Verb.UPDATE to update(body, GroupKind.SECRET, "db"), Verb.PATCH to EditRequests.request(ActionVerb.APPLY, GroupKind.SECRET, "team-a", "db", body))
+        val edits = listOf(
+            Verb.UPDATE to update(body, GroupKind.SECRET, "db"),
+            Verb.PATCH to EditRequests.request(ActionVerb.APPLY, GroupKind.SECRET, "team-a", "db", body),
+        )
         for ((verb, request) in edits) {
             for (message in kept + dropped) {
                 rig.fake.failNext(verb, refusal(message))
@@ -1885,7 +1943,14 @@ class KubeWriteChannelsTest {
             }
         }
         // A create carries every value there is: its fields stay, scrubbed of them.
-        val create = ActionRequest(ActionVerb.CREATE, GroupKind.SECRET, "team-a", listOf("db"), body = body.replace(""","uid":"uid-db","resourceVersion":"7"""", ""))
+        val create =
+            ActionRequest(
+                ActionVerb.CREATE,
+                GroupKind.SECRET,
+                "team-a",
+                listOf("db"),
+                body = body.replace(""","uid":"uid-db","resourceVersion":"7"""", ""),
+            )
         rig.fake.failNext(Verb.CREATE, refusal("Error from server: no"))
         assertEquals(listOf("data.p=$stored"), fieldsOf(assertIs<WriteResult.Failed>(channel.sent(rig, create)).failure, "create"))
     }
@@ -1912,13 +1977,15 @@ class KubeWriteChannelsTest {
         rig.fake.put(
             secrets,
             KubeObject.parse(
-                """{"apiVersion":"v1","kind":"Secret","metadata":{"name":"db","namespace":"team-a","uid":"uid-db","resourceVersion":"7"},""" +
+                """{"apiVersion":"v1","kind":"Secret","metadata":{"name":"db","namespace":"team-a","uid":"uid-db",""" +
+                    """"resourceVersion":"7"},""" +
                     """"data":{"password":"${Base64.encode(storedOnly.encodeToByteArray())}"}}""",
             ),
         )
         val (_, channel) = rig.channel(lab)
-        fun body(name: String, version: String?) = """{"apiVersion":"v1","kind":"Secret","metadata":{"name":"$name","namespace":"team-a"""" +
-            version?.let { ""","uid":"uid-db","resourceVersion":"$it"""" }.orEmpty() + """},"data":{"password":"$sent"}}"""
+        fun body(name: String, version: String?) =
+            """{"apiVersion":"v1","kind":"Secret","metadata":{"name":"$name","namespace":"team-a"""" +
+                version?.let { ""","uid":"uid-db","resourceVersion":"$it"""" }.orEmpty() + """},"data":{"password":"$sent"}}"""
         val warnings = listOf("old value was $storedOnly", "policy p.example.com: rotate soon")
         rig.fake.warnings(Verb.PATCH, warnings)
         rig.fake.warnings(Verb.UPDATE, warnings)
@@ -1932,12 +1999,19 @@ class KubeWriteChannelsTest {
         // The controls: a new Secret's apply keeps the scrubbed words, and another kind all of them.
         val fresh = checkNotNull(
             assertIs<WriteResult.Accepted>(
-                channel.sent(rig, EditRequests.request(ActionVerb.APPLY, GroupKind.SECRET, "team-a", "fresh", body("fresh", null)), dryRun = true),
+                channel.sent(
+                    rig,
+                    EditRequests.request(ActionVerb.APPLY, GroupKind.SECRET, "team-a", "fresh", body("fresh", null)),
+                    dryRun = true,
+                ),
             ).answer,
         )
         assertEquals(warnings, fresh.warnings)
         rig.seedSettings()
-        val other = checkNotNull(assertIs<WriteResult.Accepted>(channel.sent(rig, update(settings(data = """{"mode":"off"}""")), dryRun = true)).answer)
+        val other =
+            checkNotNull(
+                assertIs<WriteResult.Accepted>(channel.sent(rig, update(settings(data = """{"mode":"off"}""")), dryRun = true)).answer,
+            )
         assertEquals(warnings, other.warnings)
     }
 
@@ -2006,12 +2080,16 @@ class KubeWriteChannelsTest {
         val (_, channel) = rig.channel(lab, words = ::serverWords)
         val current = checkNotNull(rig.fake.objects(configMaps).single().resourceVersion)
         val webhook = "admission webhook \"guard.example.com\" denied the request: mode must be on"
-        val policy = "configmaps \"settings\" is forbidden: ValidatingAdmissionPolicy 'mode.example.com' with binding 'b' denied request: no"
+        val policy = "configmaps \"settings\" is forbidden: ValidatingAdmissionPolicy 'mode.example.com' with binding 'b' denied " +
+            "request: no"
         val owners = listOf(StatusCause("FieldManagerConflict", "conflict with \"argocd\"", ".data.mode"))
         val field = listOf(StatusCause("FieldValueInvalid", "must be on", "data.mode"))
         fun refusal(code: Int, message: String, causes: List<StatusCause> = emptyList()) = KubeException.Api(
             KubeStatus(
-                code = code, status = "Failure", reason = if (code == 409) "Conflict" else null, message = message,
+                code = code,
+                status = "Failure",
+                reason = if (code == 409) "Conflict" else null,
+                message = message,
                 details = causes.takeIf { it.isNotEmpty() }?.let { StatusDetails(causes = it) },
             ),
         )
@@ -2019,9 +2097,15 @@ class KubeWriteChannelsTest {
             Verb.UPDATE to update(settings(current, """{"mode":"off"}""")),
             Verb.PATCH to apply(settings(current, """{"mode":"off"}""")),
             Verb.PATCH to applyFresh(),
-            Verb.CREATE to ActionRequest(ActionVerb.CREATE, GroupKind.CONFIG_MAP, "team-a", listOf("made"), body = fresh().replace("fresh", "made")),
+            Verb.CREATE to
+                ActionRequest(ActionVerb.CREATE, GroupKind.CONFIG_MAP, "team-a", listOf("made"), body = fresh().replace("fresh", "made")),
             Verb.PATCH to ActionRequest(
-                ActionVerb.PATCH, GroupKind.CONFIG_MAP, "team-a", listOf("settings"), patchType = PatchType.MERGE, body = """{"data":{"a":"b"}}""",
+                ActionVerb.PATCH,
+                GroupKind.CONFIG_MAP,
+                "team-a",
+                listOf("settings"),
+                patchType = PatchType.MERGE,
+                body = """{"data":{"a":"b"}}""",
             ),
             Verb.DELETE to ActionRequest(ActionVerb.DELETE, GroupKind.CONFIG_MAP, "team-a", listOf("settings")),
         )
@@ -2048,7 +2132,8 @@ class KubeWriteChannelsTest {
         val secret = """{"apiVersion":"v1","kind":"Secret","metadata":{"name":"db","namespace":"team-a"},"stringData":{"p":"$password"}}"""
         rig.fake.failNext(Verb.PATCH, refusal(409, "admission webhook \"w.example.com\" denied the request: $password is weak", owners))
         val secretApply = EditRequests.request(ActionVerb.APPLY, GroupKind.SECRET, "team-a", "db", secret)
-        val denied = assertIs<KubeFailure.AdmissionDenied>(assertIs<WriteResult.Failed>(channel.sent(rig, secretApply, dryRun = true)).failure)
+        val denied =
+            assertIs<KubeFailure.AdmissionDenied>(assertIs<WriteResult.Failed>(channel.sent(rig, secretApply, dryRun = true)).failure)
         assertEquals("admission webhook \"w.example.com\" denied the request: ${SecretValues.HIDDEN} is weak", denied.message)
         assertFalse(password in "$denied ${denied.message} ${denied.causes}")
 
@@ -2272,11 +2357,15 @@ class KubeWriteChannelsTest {
     fun aRefusalOfAnExistingSecretIsJudgedBeforeItsTextIsHidden() = runTest {
         val rig = Rig(listOf(lab))
         val (_, channel) = rig.channel(lab, words = ::serverWords)
-        val body = """{"apiVersion":"v1","kind":"Secret","metadata":{"name":"db","namespace":"team-a","uid":"uid-db","resourceVersion":"7"},""" +
-            """"data":{"password":"bmV3LXBhc3N3b3Jk"}}"""
+        val body =
+            """{"apiVersion":"v1","kind":"Secret","metadata":{"name":"db","namespace":"team-a","uid":"uid-db","resourceVersion":"7"},""" +
+                """"data":{"password":"bmV3LXBhc3N3b3Jk"}}"""
         val apply = EditRequests.request(ActionVerb.APPLY, GroupKind.SECRET, "team-a", "db", body)
-        fun forbidden(message: String) = KubeException.Api(KubeStatus(code = 403, status = "Failure", reason = "Forbidden", message = message))
-        val rbac = "secrets \"db\" is forbidden: User \"ada\" cannot patch resource \"secrets\" in API group \"\" in the namespace \"team-a\""
+        fun forbidden(
+            message: String,
+        ) = KubeException.Api(KubeStatus(code = 403, status = "Failure", reason = "Forbidden", message = message))
+        val rbac = "secrets \"db\" is forbidden: User \"ada\" cannot patch resource \"secrets\" in API group \"\" in the namespace " +
+            "\"team-a\""
         for (dryRun in listOf(true, false)) {
             for (message in listOf(rbac, "")) {
                 rig.fake.failNext(Verb.PATCH, forbidden(message))

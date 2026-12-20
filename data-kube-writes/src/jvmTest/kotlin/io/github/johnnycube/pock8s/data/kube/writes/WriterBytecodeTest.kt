@@ -53,7 +53,10 @@ class WriterBytecodeTest {
     private fun calls(): List<Triple<ClassModel, MethodModel, Int>> = classes.flatMap { model ->
         model.methods().flatMap { method ->
             method.instructions().withIndex()
-                .filter { (_, it) -> it is InvokeInstruction && it.owner().asInternalName().startsWith(KUBE_KMP) && it.name().stringValue().startsWith("writer") }
+                .filter { (_, it) ->
+                    it is InvokeInstruction && it.owner().asInternalName().startsWith(KUBE_KMP) &&
+                        it.name().stringValue().startsWith("writer")
+                }
                 .map { (index, _) -> Triple(model, method, index) }
         }
     }
@@ -100,7 +103,12 @@ class WriterBytecodeTest {
     fun theTicketCheckIsTheOnlyCheckAndFinal() {
         val implementing = classes.flatMap { model -> model.interfaces().map { model.name() to it.asInternalName() } }
         assertEquals(listOf(TICKET_CHECK to SEND_CHECK), implementing.filter { (_, it) -> it == SEND_CHECK })
-        assertEquals(emptyList(), classes.filter { it.superclass().map { s -> s.asInternalName() == TICKET_CHECK }.orElse(false) }.map { it.name() })
+        assertEquals(
+            emptyList(),
+            classes.filter {
+                it.superclass().map { s -> s.asInternalName() == TICKET_CHECK }.orElse(false)
+            }.map { it.name() },
+        )
         val check = classes.single { it.name() == TICKET_CHECK }
         assertTrue(AccessFlag.FINAL in check.flags().flags(), "final")
         val constructors = check.methods().filter { it.methodName().stringValue() == "<init>" }.map { it.methodType().stringValue() }
@@ -124,8 +132,10 @@ class WriterBytecodeTest {
                     val where = "${model.name()}.${method.methodName().stringValue()}"
                     when {
                         instruction is InvokeDynamicInstruction &&
-                            instruction.typeSymbol().returnType().descriptorString() == "L$SEND_CHECK;" -> "$where: a lambda made a SendCheck"
-                        instruction is FieldInstruction && instruction.owner().asInternalName() in setOf(SEND_CHECK, "$SEND_CHECK\$Companion") ->
+                            instruction.typeSymbol().returnType().descriptorString() == "L$SEND_CHECK;" ->
+                            "$where: a lambda made a SendCheck"
+                        instruction is FieldInstruction &&
+                            instruction.owner().asInternalName() in setOf(SEND_CHECK, "$SEND_CHECK\$Companion") ->
                             "$where: reads ${instruction.name().stringValue()}"
                         instruction is InvokeInstruction && instruction.owner().asInternalName() == "$SEND_CHECK\$Companion" ->
                             "$where: calls ${instruction.name().stringValue()}"
@@ -155,13 +165,28 @@ class WriterBytecodeTest {
         // class and member it lists say the rest.
         val generic = publicDeclarations(text).flatMap { (owner, members) ->
             val model = classes.single { it.name() == owner }
-            val own = listOfNotNull(model.findAttribute(Attributes.signature()).map { "$owner: ${it.signature().stringValue()}" }.orElse(null))
+            val own =
+                listOfNotNull(model.findAttribute(Attributes.signature()).map { "$owner: ${it.signature().stringValue()}" }.orElse(null))
             own + model.methods().filter { "${it.methodName().stringValue()} ${it.methodType().stringValue()}" in members }
-                .mapNotNull { m -> m.findAttribute(Attributes.signature()).map { "$owner.${m.methodName().stringValue()}: ${it.signature().stringValue()}" }.orElse(null) } +
+                .mapNotNull { m ->
+                    m.findAttribute(Attributes.signature()).map {
+                        "$owner.${m.methodName().stringValue()}: ${it.signature().stringValue()}"
+                    }.orElse(null)
+                } +
                 model.fields().filter { "field ${it.fieldName().stringValue()} ${it.fieldType().stringValue()}" in members }
-                    .mapNotNull { f -> f.findAttribute(Attributes.signature()).map { "$owner.${f.fieldName().stringValue()}: ${it.signature().stringValue()}" }.orElse(null) }
+                    .mapNotNull { f ->
+                        f.findAttribute(Attributes.signature()).map {
+                            "$owner.${f.fieldName().stringValue()}: ${it.signature().stringValue()}"
+                        }.orElse(null)
+                    }
         }
-        assertEquals(emptyList(), generic.filter { namesOf(it).isNotEmpty() }, "generic signatures of public declarations name the writes artifact")
+        assertEquals(
+            emptyList(),
+            generic.filter {
+                namesOf(it).isNotEmpty()
+            },
+            "generic signatures of public declarations name the writes artifact",
+        )
     }
 
     /** The classes of the dump, each with its members as `name descriptor` and its fields as `field name descriptor`. */

@@ -98,7 +98,10 @@ class DryRunReceiptTest {
         // The same registration pointed at another server since the dry run: what the diff showed is another cluster.
         val stored = assertNotNull(clusters.find(labCluster.id))
         clusters.save(stored.copy(endpoint = Fixtures.endpoint("https://elsewhere.example.com:6443")))
-        assertEquals(ConfirmOutcome.Rejected(ActionGuard.DRY_RUN_AGAIN), guard.confirm(update, labCluster.id, Confirmation.DiffAccepted(receipt)))
+        assertEquals(
+            ConfirmOutcome.Rejected(ActionGuard.DRY_RUN_AGAIN),
+            guard.confirm(update, labCluster.id, Confirmation.DiffAccepted(receipt)),
+        )
     }
 
     @Test
@@ -126,12 +129,18 @@ class DryRunReceiptTest {
     @Test
     fun aCreateIsConfirmedOnlyOnTheReceiptOfItsDryRun() = runTest {
         val create = ActionRequest(ActionVerb.CREATE, GroupKind.CONFIG_MAP, "shop", listOf("cfg"), body = body)
-        assertEquals(GuardDecision.Proceed(RiskTier.T2_DESTRUCTIVE_SMALL, Friction.DiffConfirm(holdToConfirm = false)), guard.decide(create, labCluster))
+        assertEquals(
+            GuardDecision.Proceed(RiskTier.T2_DESTRUCTIVE_SMALL, Friction.DiffConfirm(holdToConfirm = false)),
+            guard.decide(create, labCluster),
+        )
         assertEquals(ConfirmOutcome.Rejected(ActionGuard.DRY_RUN_AGAIN), confirm(create, Confirmation.DiffAccepted()))
         assertEquals(ConfirmOutcome.Rejected(ActionGuard.DRY_RUN_AGAIN), confirm(create, Confirmation.DiffAccepted(guard.receipt(update))))
         val receipt = guard.receipt(create)
         assertIs<ConfirmOutcome.Permitted>(confirm(create, Confirmation.DiffAccepted(receipt)))
-        assertEquals(ConfirmOutcome.Rejected(ActionGuard.DRY_RUN_AGAIN), confirm(create.revised(body = "{}"), Confirmation.DiffAccepted(receipt)))
+        assertEquals(
+            ConfirmOutcome.Rejected(ActionGuard.DRY_RUN_AGAIN),
+            confirm(create.revised(body = "{}"), Confirmation.DiffAccepted(receipt)),
+        )
         // Wide: the name is typed, with the receipt.
         val wide = ActionRequest(ActionVerb.CREATE, GroupKind.NAMESPACE, null, listOf("shop-2"), body = """{"kind":"Namespace"}""")
         assertEquals(ConfirmOutcome.Rejected(ActionGuard.DRY_RUN_AGAIN), confirm(wide, Confirmation.Typed("shop-2")))
@@ -174,7 +183,10 @@ class DryRunReceiptTest {
         assertIs<ConfirmOutcome.Permitted>(confirm(update, Confirmation.DiffAccepted(receipt, held = true), prodCluster))
         window.closeAll()
         window.openNow(prodCluster.id)
-        assertEquals(ConfirmOutcome.Rejected(ActionGuard.DRY_RUN_AGAIN), confirm(update, Confirmation.DiffAccepted(receipt, held = true), prodCluster))
+        assertEquals(
+            ConfirmOutcome.Rejected(ActionGuard.DRY_RUN_AGAIN),
+            confirm(update, Confirmation.DiffAccepted(receipt, held = true), prodCluster),
+        )
     }
 
     @Test
@@ -208,7 +220,19 @@ class DryRunReceiptTest {
         val forced = apply.revised(force = true)
         assertEquals(RiskTier.T3_DESTRUCTIVE_WIDE, (guard.decide(forced, labCluster) as GuardDecision.Proceed).tier)
         assertIs<GuardDecision.Refused>(guard.decide(update.revised(force = true), labCluster))
-        assertIs<GuardDecision.Refused>(guard.decide(ActionRequest(ActionVerb.PATCH, GroupKind.CONFIG_MAP, "shop", listOf("cfg"), body = "{}", patchType = PatchType.MERGE).revised(force = true), labCluster))
+        assertIs<GuardDecision.Refused>(
+            guard.decide(
+                ActionRequest(
+                    ActionVerb.PATCH,
+                    GroupKind.CONFIG_MAP,
+                    "shop",
+                    listOf("cfg"),
+                    body = "{}",
+                    patchType = PatchType.MERGE,
+                ).revised(force = true),
+                labCluster,
+            ),
+        )
         // The permit binds it: a forced apply is not redeemed for the plain one, nor the reverse.
         val permit = assertIs<ConfirmOutcome.Permitted>(confirm(forced, Confirmation.Typed("cfg", guard.receipt(forced)))).permit
         assertEquals(Redemption.Refused(Redemption.Reason.MISMATCH), guard.redeem(permit, apply, labCluster))

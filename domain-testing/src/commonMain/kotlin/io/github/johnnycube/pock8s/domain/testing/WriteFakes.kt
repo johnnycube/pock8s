@@ -51,7 +51,13 @@ class FakeWritePort : WritePort {
         if (metadata["managedFields"] == null) return result
         val content = FieldNode.Fields(
             answer.content.entries.map { field ->
-                if (field.name != "metadata") field else Field(field.name, FieldNode.Fields(metadata.entries.filter { it.name != "managedFields" }))
+                if (field.name !=
+                    "metadata"
+                ) {
+                    field
+                } else {
+                    Field(field.name, FieldNode.Fields(metadata.entries.filter { it.name != "managedFields" }))
+                }
             },
         )
         return result.copy(answer = answer.copy(content = content))

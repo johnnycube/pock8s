@@ -33,8 +33,11 @@ class ReadEditConflictTest {
 
     @Test
     fun theViewListsTheirChangesWithOwnersMineAndTheOverlaps() = runTest {
-        val theirs = base(deployment(replicas = 5, resourceVersion = "101"), resourceVersion = "101",
-            ownership = FieldOwnership(mapOf(path("spec", "replicas") to listOf(hpa))))
+        val theirs = base(
+            deployment(replicas = 5, resourceVersion = "101"),
+            resourceVersion = "101",
+            ownership = FieldOwnership(mapOf(path("spec", "replicas") to listOf(hpa))),
+        )
         h.edits().objects[WEB] = theirs
         val conflict = assertIs<Outcome.Success<EditConflict>>(h.readConflict(h.lab.id, mine(replicas = 3))).value
         assertEquals(listOf(ConflictChange(path("spec", "replicas"), num(2), num(5), listOf(hpa))), conflict.theirChanges)

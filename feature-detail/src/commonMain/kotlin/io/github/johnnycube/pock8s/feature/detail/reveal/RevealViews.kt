@@ -36,6 +36,7 @@ import io.github.johnnycube.pock8s.feature.detail.generated.reveal_binary
 import io.github.johnnycube.pock8s.feature.detail.generated.reveal_bytes
 import io.github.johnnycube.pock8s.feature.detail.generated.reveal_cancelled
 import io.github.johnnycube.pock8s.feature.detail.generated.reveal_changed
+import io.github.johnnycube.pock8s.feature.detail.generated.reveal_controls
 import io.github.johnnycube.pock8s.feature.detail.generated.reveal_copy
 import io.github.johnnycube.pock8s.feature.detail.generated.reveal_copy_label
 import io.github.johnnycube.pock8s.feature.detail.generated.reveal_countdown
@@ -57,21 +58,20 @@ import io.github.johnnycube.pock8s.feature.detail.generated.reveal_not_recorded
 import io.github.johnnycube.pock8s.feature.detail.generated.reveal_not_shown
 import io.github.johnnycube.pock8s.feature.detail.generated.reveal_open
 import io.github.johnnycube.pock8s.feature.detail.generated.reveal_part
-import io.github.johnnycube.pock8s.feature.detail.generated.reveal_stale
-import io.github.johnnycube.pock8s.feature.detail.generated.reveal_controls
-import io.github.johnnycube.pock8s.feature.detail.generated.reveal_too_large
 import io.github.johnnycube.pock8s.feature.detail.generated.reveal_part_copy
 import io.github.johnnycube.pock8s.feature.detail.generated.reveal_replaced
 import io.github.johnnycube.pock8s.feature.detail.generated.reveal_show
 import io.github.johnnycube.pock8s.feature.detail.generated.reveal_show_label
+import io.github.johnnycube.pock8s.feature.detail.generated.reveal_stale
 import io.github.johnnycube.pock8s.feature.detail.generated.reveal_stored
 import io.github.johnnycube.pock8s.feature.detail.generated.reveal_text
+import io.github.johnnycube.pock8s.feature.detail.generated.reveal_too_large
 import io.github.johnnycube.pock8s.feature.detail.generated.reveal_values_shown
 import io.github.johnnycube.pock8s.feature.detail.generated.reveal_verifying
 import io.github.johnnycube.pock8s.ui.activity.ButtonProgress
 import io.github.johnnycube.pock8s.ui.chips.RowAction
-import io.github.johnnycube.pock8s.ui.failure.failureText
 import io.github.johnnycube.pock8s.ui.clipboard.SECRET_COPY_LIMIT
+import io.github.johnnycube.pock8s.ui.failure.failureText
 import io.github.johnnycube.pock8s.ui.text.UntrustedString
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
@@ -156,7 +156,12 @@ internal fun HideAllButton(
     val hideLabel = stringResource(Res.string.reveal_hide_label)
     OutlinedButton(
         onClick = onHide,
-        modifier = modifier.heightIn(min = 48.dp).testTag(REVEAL_HIDE_TAG).semantics { onClick(hideLabel) { onHide(); true } },
+        modifier = modifier.heightIn(min = 48.dp).testTag(REVEAL_HIDE_TAG).semantics {
+            onClick(hideLabel) {
+                onHide()
+                true
+            }
+        },
         contentPadding = contentPadding,
     ) { Text(stringResource(Res.string.reveal_hide)) }
 }
@@ -197,7 +202,15 @@ internal fun RevealToggle(
     if (shown && !hideUnderValue) return
     if (shown) {
         val label = stringResource(Res.string.reveal_hide_label)
-        RowAction(onClick = onHide, modifier = Modifier.semantics { onClick(label) { onHide(); true } }) {
+        RowAction(
+            onClick = onHide,
+            modifier = Modifier.semantics {
+                onClick(label) {
+                    onHide()
+                    true
+                }
+            },
+        ) {
             Text(stringResource(Res.string.reveal_hide))
         }
     } else {
@@ -205,7 +218,12 @@ internal fun RevealToggle(
         RowAction(
             onClick = onShow,
             enabled = reveal.phase != RevealPhase.Verifying && !reading,
-            modifier = Modifier.testTag(revealShowTag(path)).semantics { onClick(label) { onShow(); true } },
+            modifier = Modifier.testTag(revealShowTag(path)).semantics {
+                onClick(label) {
+                    onShow()
+                    true
+                }
+            },
         ) { ButtonProgress(reading) { Text(stringResource(Res.string.reveal_show)) } }
     }
 }
@@ -292,15 +310,24 @@ internal fun ShownValueBlock(
                 if (text.copyable) {
                     RowAction(
                         onClick = copy,
-                        modifier = Modifier.testTag(revealCopyTag(path)).semantics { onClick(copyLabel) { copy(); true } },
+                        modifier = Modifier.testTag(revealCopyTag(path)).semantics {
+                            onClick(copyLabel) {
+                                copy()
+                                true
+                            }
+                        },
                     ) { Text(stringResource(Res.string.reveal_copy)) }
                 }
                 if (!text.binary && !text.empty && shown.value.encoding == RevealedValue.Encoding.BASE64) {
-                    val toggleLabel = stringResource(if (text.base64) Res.string.reveal_as_text_label else Res.string.reveal_as_base64_label, name)
+                    val toggleLabel =
+                        stringResource(if (text.base64) Res.string.reveal_as_text_label else Res.string.reveal_as_base64_label, name)
                     RowAction(
                         onClick = onToggleBase64,
                         modifier = Modifier.testTag(revealBase64Tag(path)).semantics {
-                            onClick(toggleLabel) { onToggleBase64(); true }
+                            onClick(toggleLabel) {
+                                onToggleBase64()
+                                true
+                            }
                         },
                     ) { Text(stringResource(if (text.base64) Res.string.reveal_as_text else Res.string.reveal_as_base64)) }
                 }

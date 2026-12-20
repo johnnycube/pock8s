@@ -459,7 +459,15 @@ class ActionGuard private constructor(
         if (decision.tier == RiskTier.T0_READ && request.verb.isRead) return null
         val gated = behindWindow(request, cluster) && decision.tier != RiskTier.T0_READ
         val session = if (gated) writeWindow.current(cluster.id)?.session ?: return null else null
-        return mint(cluster.id, request, dryRun = true, writeWindow.lockEpoch, session, ConfirmedServer.of(config.endpoint), timeSource.markNow())
+        return mint(
+            cluster.id,
+            request,
+            dryRun = true,
+            writeWindow.lockEpoch,
+            session,
+            ConfirmedServer.of(config.endpoint),
+            timeSource.markNow(),
+        )
     }
 
     /**
@@ -532,7 +540,13 @@ class ActionGuard private constructor(
         confirmedAt: ComparableTimeMark,
     ): WriteTicket = with(WriteTicket) {
         issueTicket(
-            cluster, request, dryRun, timeSource.markNow() + TICKET_LIFETIME, lockEpoch, windowSession, server,
+            cluster,
+            request,
+            dryRun,
+            timeSource.markNow() + TICKET_LIFETIME,
+            lockEpoch,
+            windowSession,
+            server,
             confirmedAt + PortForwardLimits.maxDuration,
         )
     }

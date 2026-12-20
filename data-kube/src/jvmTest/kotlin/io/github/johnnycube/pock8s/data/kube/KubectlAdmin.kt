@@ -33,7 +33,10 @@ internal class KubectlAdmin(private val kubeconfig: String, private val context:
 
     /** Deletes [target] without waiting; one that is gone already is no failure. */
     suspend fun delete(target: ObjectRef) {
-        val ran = kubectl(listOf("delete", typeOf(target.resource.resource), target.name, "--ignore-not-found", "--wait=false") + namespaceOf(target))
+        val ran =
+            kubectl(
+                listOf("delete", typeOf(target.resource.resource), target.name, "--ignore-not-found", "--wait=false") + namespaceOf(target),
+            )
         check(ran.exit == 0) { "kubectl delete ${typeOf(target.resource.resource)} ${target.name} failed: ${ran.error}" }
     }
 
@@ -44,7 +47,8 @@ internal class KubectlAdmin(private val kubeconfig: String, private val context:
             "application/json-patch+json" -> "json"
             else -> error("kubectl patch has no type for ${patch.contentType}")
         }
-        val ran = kubectl(listOf("patch", typeOf(target.resource.resource), target.name, "--type", type, "-p", patch.body) + namespaceOf(target))
+        val ran =
+            kubectl(listOf("patch", typeOf(target.resource.resource), target.name, "--type", type, "-p", patch.body) + namespaceOf(target))
         check(ran.exit == 0) { "kubectl patch ${typeOf(target.resource.resource)} ${target.name} failed: ${ran.error}" }
     }
 
@@ -129,7 +133,9 @@ internal class KubectlAdmin(private val kubeconfig: String, private val context:
     private fun namespaceOf(target: ObjectRef) = target.namespace?.let { listOf("--namespace", it) }.orEmpty()
 
     /** `configmaps`, `deployments.apps`: the resource kubectl resolves to the server's preferred version. */
-    private fun typeOf(resource: GroupVersionResource) = if (resource.group.isEmpty()) resource.resource else "${resource.resource}.${resource.group}"
+    private fun typeOf(
+        resource: GroupVersionResource,
+    ) = if (resource.group.isEmpty()) resource.resource else "${resource.resource}.${resource.group}"
 
     class Ran(val exit: Int, val error: String, val output: String = "")
 

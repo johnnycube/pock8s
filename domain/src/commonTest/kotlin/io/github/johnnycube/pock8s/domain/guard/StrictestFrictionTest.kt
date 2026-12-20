@@ -38,7 +38,12 @@ class StrictestFrictionTest {
         tls: TlsMode = TlsMode.Verified(TrustRoots.System),
     ) {
         authority.clusters.save(
-            Fixtures.cluster(id = id.value, environment = environment, writePolicy = writePolicy, endpoint = Fixtures.endpoint(server, tls)),
+            Fixtures.cluster(
+                id = id.value,
+                environment = environment,
+                writePolicy = writePolicy,
+                endpoint = Fixtures.endpoint(server, tls),
+            ),
         )
     }
 
@@ -92,7 +97,11 @@ class StrictestFrictionTest {
     fun aShellCountsAsAWriteIfItDoesOnAnyRegistrationOfTheServer() = runTest {
         register(admin, "https://api.example.com:6443", Environment.STAGING, WritePolicy.OPEN)
         register(view, "https://api.example.com:6443", Environment.LAB, WritePolicy.OPEN)
-        authority.clusters.save(checkNotNull(authority.clusters.find(view)).let { it.copy(profile = it.profile.copy(execCountsAsWrite = false)) })
+        authority.clusters.save(
+            checkNotNull(authority.clusters.find(view)).let {
+                it.copy(profile = it.profile.copy(execCountsAsWrite = false))
+            },
+        )
         val shell = execRequest()
         // On its own, the view's shell would be a read (T0); its sibling counts a shell as a write.
         assertIs<GuardDecision.Proceed>(guard.decide(shell, view)).also { assertEquals(RiskTier.T1_REVERSIBLE, it.tier) }

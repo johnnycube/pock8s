@@ -43,9 +43,20 @@ class SecretRevealsTest {
     private val reveals = authority.secretReveals
     private val db = ObjectRef(GroupKind.SECRET, "team-a", "db")
 
-    private fun purpose(cluster: ClusterId = lab.id, ref: ObjectRef = db, uid: String = UID) = ReauthPurpose.RevealSecretValues(cluster, ref, uid)
+    private fun purpose(cluster: ClusterId = lab.id, ref: ObjectRef = db, uid: String = UID) = ReauthPurpose.RevealSecretValues(
+        cluster,
+        ref,
+        uid,
+    )
 
-    private suspend fun open(cluster: ClusterId = lab.id, ref: ObjectRef = db, uid: String = UID, proof: ReauthProof = verifier.issue(purpose(cluster, ref, uid))) =
+    private suspend fun open(
+        cluster: ClusterId = lab.id,
+        ref: ObjectRef = db,
+        uid: String = UID,
+        proof: ReauthProof = verifier.issue(
+            purpose(cluster, ref, uid),
+        ),
+    ) =
         reveals.open(cluster, ref, uid, proof)
 
     private suspend fun grant(cluster: ClusterId = lab.id): RevealGrant = assertIs<RevealOpening.Opened>(open(cluster)).grant
@@ -77,13 +88,19 @@ class SecretRevealsTest {
             Fixtures.endpoint(server = "https://lab.example.com:7443"),
         )
         changed.forEach { assertFalse(grant.reaches(it), "$it") }
-        assertTrue(grant.reaches(lab.endpoint.withPin(CaFingerprint("aa".repeat(32)))), "the CA pin of trust on first use is left out, as for a ticket")
+        assertTrue(
+            grant.reaches(lab.endpoint.withPin(CaFingerprint("aa".repeat(32)))),
+            "the CA pin of trust on first use is left out, as for a ticket",
+        )
     }
 
     @Test
     fun aRegistrationWhoseServerDoesNotParseReachesNothing() = runTest {
         // Review of R1, N4: two servers that do not parse are both "no address"; equal, they must not count as the same.
-        val broken = Fixtures.cluster("odd", endpoint = Endpoint(Fixtures.endpoint().server.copy(basePath = "/a/../b"), TlsMode.Verified(TrustRoots.System)))
+        val broken = Fixtures.cluster(
+            "odd",
+            endpoint = Endpoint(Fixtures.endpoint().server.copy(basePath = "/a/../b"), TlsMode.Verified(TrustRoots.System)),
+        )
         val local = TestWriteAuthority(time, verifier, FakeSha256, FakeClusterRepository(listOf(broken)))
         val proof = verifier.issue(ReauthPurpose.RevealSecretValues(broken.id, db, UID))
         val grant = assertIs<RevealOpening.Opened>(local.secretReveals.open(broken.id, db, UID, proof)).grant
@@ -252,7 +269,9 @@ class SecretRevealsTest {
         // Review of R1, L2: no screen asks; the authority's watcher wipes the values all the same.
         val watched = TestWriteAuthority(time, verifier, FakeSha256, FakeClusterRepository(listOf(lab)), revealScope = backgroundScope)
         val path = ObjectPath(listOf(ObjectPath.Step.Key("data"), ObjectPath.Step.Key("password")))
-        suspend fun opened(): RevealGrant = assertIs<RevealOpening.Opened>(watched.openSecretReveal(lab.id, db, UID, verifier.issue(purpose()))).grant
+        suspend fun opened(): RevealGrant = assertIs<RevealOpening.Opened>(
+            watched.openSecretReveal(lab.id, db, UID, verifier.issue(purpose())),
+        ).grant
 
         val byLock = opened()
         val locked = watched.reveals.value(byLock, path, "c3VwZXJzZWNyZXQ=", "fp")!!

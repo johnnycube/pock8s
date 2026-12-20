@@ -28,7 +28,10 @@ class FakeManifestPort : ManifestPort {
     /** The seal of every read, in order. */
     val readSeals: MutableList<SealedValues?> = mutableListOf()
     var prepared: (ManifestDocument) -> ManifestPreparation = { ManifestPreparation.Failed(KubeFailure.Unexpected("not scripted")) }
-    var left: (ManifestDocument, List<FieldManagerConflict>) -> Outcome<FieldsLeft> = { _, _ -> Outcome.Failure(KubeFailure.Unexpected("not scripted")) }
+    var left: (
+        ManifestDocument,
+        List<FieldManagerConflict>,
+    ) -> Outcome<FieldsLeft> = { _, _ -> Outcome.Failure(KubeFailure.Unexpected("not scripted")) }
     var serverFieldsRemoved: (String) -> Outcome<ServerFieldsRemoved> = { Outcome.Failure(KubeFailure.Unexpected("not scripted")) }
 
     /** The name of every CRD whose apply was noted ([definitionApplied]), in order. */
@@ -58,7 +61,12 @@ class FakeManifestPort : ManifestPort {
             sealing(text, factory)
         }
 
-    override suspend fun read(text: String, defaultNamespace: String?, sealed: SealedValues?, factory: EditFactory): Outcome<ManifestReading> {
+    override suspend fun read(
+        text: String,
+        defaultNamespace: String?,
+        sealed: SealedValues?,
+        factory: EditFactory,
+    ): Outcome<ManifestReading> {
         readSeals += sealed
         return reading(text, defaultNamespace)
     }

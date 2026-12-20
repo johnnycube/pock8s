@@ -84,7 +84,12 @@ interface ManifestPort {
         override suspend fun seal(text: String, factory: SealFactory, extending: SealedValues?, inEditor: Boolean): ManifestSealing =
             ManifestSealing.Refused(ManifestProblem(ManifestProblem.Kind.SECRET_NOT_SEALABLE))
 
-        override suspend fun read(text: String, defaultNamespace: String?, sealed: SealedValues?, factory: EditFactory): Outcome<ManifestReading> =
+        override suspend fun read(
+            text: String,
+            defaultNamespace: String?,
+            sealed: SealedValues?,
+            factory: EditFactory,
+        ): Outcome<ManifestReading> =
             failure
 
         override suspend fun prepare(document: ManifestDocument, factory: EditFactory): ManifestPreparation =

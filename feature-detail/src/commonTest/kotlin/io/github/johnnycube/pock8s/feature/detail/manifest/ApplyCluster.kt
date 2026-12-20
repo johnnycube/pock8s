@@ -107,7 +107,10 @@ class ApplyCluster(clusterId: (EditRig) -> ClusterId = { it.lab.id }) {
             if (value !in text) {
                 ManifestSealing.Sealed(text, null)
             } else {
-                ManifestSealing.Sealed(text.replace(value, "⟪masked:$nonce:0⟫"), factory.sealed(nonce, listOf(SealFactory.Value(path, value, quoted = true))))
+                ManifestSealing.Sealed(
+                    text.replace(value, "⟪masked:$nonce:0⟫"),
+                    factory.sealed(nonce, listOf(SealFactory.Value(path, value, quoted = true))),
+                )
             }
         }
         sealedEntries = mapOf(0 to listOf(SealedEntry(0, path)))
@@ -165,13 +168,19 @@ class ApplyCluster(clusterId: (EditRig) -> ClusterId = { it.lab.id }) {
 
     private fun prepare(document: ManifestDocument): ManifestPreparation {
         val ref = document.target ?: return ManifestPreparation.Invalid(listOf(ManifestProblem(ManifestProblem.Kind.IDENTITY_MISSING)))
-        val text = unsealed?.takeIf { document.sealed?.holds() == true }?.let { (token, value) -> document.text.replace(token, value) } ?: document.text
+        val text =
+            unsealed?.takeIf { document.sealed?.holds() == true }?.let { (token, value) -> document.text.replace(token, value) }
+                ?: document.text
         val lines = text.removeSuffix("\n").split('\n').subList(document.lines.first - 1, document.lines.last)
         val stored = objects[ref]
         val content = withMetadata(Yaml.parse(lines), ref.namespace, stored?.version)
         val live = stored?.let {
             rig.authority.edits.base(
-                ref, document.apiVersion!!, "u-${ref.name}", it.version.toString(), lines.joinToString("\n"),
+                ref,
+                document.apiVersion!!,
+                "u-${ref.name}",
+                it.version.toString(),
+                lines.joinToString("\n"),
                 withMetadata(it.content, ref.namespace, it.version, uid = "u-${ref.name}"),
             )
         }
@@ -213,7 +222,8 @@ class ApplyCluster(clusterId: (EditRig) -> ClusterId = { it.lab.id }) {
 
     private fun defaulted(content: FieldNode.Fields): FieldNode.Fields {
         if (defaults.isEmpty()) return content
-        val data = (content["data"] as? FieldNode.Fields)?.entries.orEmpty() + defaults.map { (key, value) -> Field(key, FieldNode.Text(value)) }
+        val data =
+            (content["data"] as? FieldNode.Fields)?.entries.orEmpty() + defaults.map { (key, value) -> Field(key, FieldNode.Text(value)) }
         val entries = content.entries.filter { it.name != "data" } + Field("data", FieldNode.Fields(data))
         return FieldNode.Fields(entries)
     }
@@ -226,7 +236,14 @@ class ApplyCluster(clusterId: (EditRig) -> ClusterId = { it.lab.id }) {
         val parts = split(text)
         // The Namespace documents of the text, by name: a document in one of them points at it (design 4.3).
         val namespaces = parts.mapIndexedNotNull { index, (_, body) ->
-            if (body.any { it == "kind: Namespace" }) body.firstOrNull { it.startsWith("  name: ") }?.substringAfter(": ")?.let { it to index } else null
+            if (body.any { it == "kind: Namespace" }) {
+                body.firstOrNull { it.startsWith("  name: ") }?.substringAfter(": ")?.let {
+                    it to
+                        index
+                }
+            } else {
+                null
+            }
         }.toMap()
         val documents = parts.mapIndexed { index, (lines, body) -> document(text, namespace, index, lines, body, namespaces) }
         return rig.authority.edits.manifestReading(text, namespace, documents)

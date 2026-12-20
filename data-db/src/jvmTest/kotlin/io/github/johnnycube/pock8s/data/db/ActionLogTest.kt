@@ -41,7 +41,13 @@ class ActionLogTest {
     fun `an entry reads back as it was written`() = runTest {
         log.append(entry)
         val second = entry.copy(
-            attempt = "a-2", names = emptyList(), namespace = null, identity = null, dryRun = true, outcome = ActionOutcome.SUCCEEDED, detail = null,
+            attempt = "a-2",
+            names = emptyList(),
+            namespace = null,
+            identity = null,
+            dryRun = true,
+            outcome = ActionOutcome.SUCCEEDED,
+            detail = null,
         )
         val started = entry.copy(attempt = "a-3", outcome = ActionOutcome.STARTED, detail = null)
         val unknown = entry.copy(attempt = "a-3", outcome = ActionOutcome.UNKNOWN, detail = "READ_TIMEOUT")
@@ -98,7 +104,8 @@ class ActionLogTest {
     }
 
     private fun row(attempt: String, outcome: String) =
-        "INSERT INTO action_log (at, attempt, cluster_id, cluster_code, cluster_name, environment, verb, target_group, target_kind, names, " +
+        "INSERT INTO action_log (at, attempt, cluster_id, cluster_code, cluster_name, environment, verb, target_group, target_kind, " +
+            "names, " +
             "tier, dry_run, outcome) VALUES (0, '$attempt', 'x', 'X', 'x', 'LAB', 'DELETE', '', 'Pod', 'a', 'T2_DESTRUCTIVE_SMALL', 0, '$outcome')"
 
     @Test

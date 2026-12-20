@@ -39,7 +39,10 @@ class SecretSealingTest {
         SecretSealing.Result.Unchanged -> fail("unchanged:\n$text")
     }
 
-    private fun refused(text: String): ManifestProblem = assertIs<SecretSealing.Result.Refused>(SecretSealing.seal(text, NONCE), text).problem
+    private fun refused(text: String): ManifestProblem = assertIs<SecretSealing.Result.Refused>(
+        SecretSealing.seal(text, NONCE),
+        text,
+    ).problem
 
     private fun token(n: Int) = EditTexts.token(NONCE, n)
 
@@ -167,7 +170,8 @@ class SecretSealingTest {
     @Test
     fun theLastAppliedCopyIsSealedToo() {
         val copy = """{"apiVersion":"v1","data":{"k":"RkFLRS1jb3B5"},"kind":"Secret"}"""
-        val text = "apiVersion: v1\nkind: Secret\nmetadata:\n  name: db\n  annotations:\n    kubectl.kubernetes.io/last-applied-configuration: '$copy'\n"
+        val text = "apiVersion: v1\nkind: Secret\nmetadata:\n  name: db\n  annotations:\n" +
+            "    kubectl.kubernetes.io/last-applied-configuration: '$copy'\n"
         val result = sealed(text)
         assertEquals(listOf(copy), result.values.map { it.text })
         assertFalse("RkFLRS1jb3B5" in result.text)
@@ -183,8 +187,16 @@ class SecretSealingTest {
             Triple("a merge key", "${head}stringData:\n  <<: {a: FAKE-merged}\n", Kind.SECRET_VALUE_REFERENCED),
             Triple("data that is no mapping", "${head}data: RkFLRQ==\n", Kind.SECRET_VALUE_NOT_PLAIN),
             Triple("a value that is no scalar", "${head}stringData:\n  a: [FAKE]\n", Kind.SECRET_VALUE_NOT_PLAIN),
-            Triple("a value holding the marker", "${head}stringData:\n  a: \"x ⟪masked:0123456789abcdef0123456789abcdef:0⟫\"\n", Kind.SECRET_VALUE_HOLDS_MARKER),
-            Triple("a token of another import", "${head}stringData:\n  a: \"⟪masked:0123456789abcdef0123456789abcdef:0⟫\"\n", Kind.SECRET_VALUE_HOLDS_MARKER),
+            Triple(
+                "a value holding the marker",
+                "${head}stringData:\n  a: \"x ⟪masked:0123456789abcdef0123456789abcdef:0⟫\"\n",
+                Kind.SECRET_VALUE_HOLDS_MARKER,
+            ),
+            Triple(
+                "a token of another import",
+                "${head}stringData:\n  a: \"⟪masked:0123456789abcdef0123456789abcdef:0⟫\"\n",
+                Kind.SECRET_VALUE_HOLDS_MARKER,
+            ),
         )
         for ((case, text, kind) in cases) {
             val problem = refused(text)
@@ -192,13 +204,18 @@ class SecretSealingTest {
             assertEquals(if (case == "data that is no mapping") 5 else 6, problem.line, case)
             assertFalse("FAKE" in problem.toString(), case)
         }
-        assertEquals(ManifestProblem(Kind.SECRET_VALUE_REFERENCED, 6, 6, "stringData.a"), refused("${head}stringData:\n  a: !!str FAKE-tagged\n"))
+        assertEquals(
+            ManifestProblem(Kind.SECRET_VALUE_REFERENCED, 6, 6, "stringData.a"),
+            refused("${head}stringData:\n  a: !!str FAKE-tagged\n"),
+        )
     }
 
     @Test
     fun aValueThatAlsoStandsElsewhereIsSealedInItsSecretAndTheRestStaysAsWritten() {
-        val text = "apiVersion: v1\nkind: Secret\nmetadata:\n  name: db\nstringData:\n  user: postgres\n  a: FAKE-in-comment\n# was FAKE-in-comment\n" +
-            "---\napiVersion: v1\nkind: Pod\nmetadata:\n  name: p\nspec:\n  containers:\n  - name: db\n    image: postgres:16\n"
+        val text =
+            "apiVersion: v1\nkind: Secret\nmetadata:\n  name: db\nstringData:\n  user: postgres\n  a: FAKE-in-comment\n" +
+                "# was FAKE-in-comment\n" +
+                "---\napiVersion: v1\nkind: Pod\nmetadata:\n  name: p\nspec:\n  containers:\n  - name: db\n    image: postgres:16\n"
         val result = sealed(text)
         assertEquals(listOf("postgres", "FAKE-in-comment"), result.values.map { it.text })
         assertTrue("# was FAKE-in-comment\n" in result.text && "image: postgres:16" in result.text, "what the user wrote outside stays")
@@ -236,9 +253,12 @@ class SecretSealingTest {
         }
         assertEquals(SecretSealing.Result.Unchanged, SecretSealing.seal("apiVersion: v1\nkind: ConfigMap\ndata: {{ x }}\n", NONCE))
         // Too large with a Secret in it: refused as too large; too many documents too.
-        val large = "apiVersion: v1\nkind: Secret\nmetadata:\n  name: db\nstringData:\n  a: " + "x".repeat(ManifestTexts.MAX_TEXT_BYTES) + "\n"
+        val large =
+            "apiVersion: v1\nkind: Secret\nmetadata:\n  name: db\nstringData:\n  a: " + "x".repeat(ManifestTexts.MAX_TEXT_BYTES) + "\n"
         assertEquals(Kind.TOO_LARGE, refused(large).kind)
-        val many = (0..ManifestTexts.MAX_OBJECTS).joinToString("---\n") { "apiVersion: v1\nkind: Secret\nmetadata:\n  name: s$it\nstringData:\n  a: FAKE-$it\n" }
+        val many = (0..ManifestTexts.MAX_OBJECTS).joinToString("---\n") {
+            "apiVersion: v1\nkind: Secret\nmetadata:\n  name: s$it\nstringData:\n  a: FAKE-$it\n"
+        }
         assertEquals(Kind.TOO_MANY_DOCUMENTS, refused(many).kind)
     }
 
@@ -254,7 +274,9 @@ class SecretSealingTest {
         { kind -> "apiVersion: v1\nkind: $kind\nmetadata:\n  name: db\nstringData:\n  a: FAKE-value\n" },
         { kind -> "{apiVersion: v1, kind: $kind, metadata: {name: db}, stringData: {a: FAKE-value}}\n" },
         { kind -> "{\"apiVersion\":\"v1\",\"kind\":$kind,\"metadata\":{\"name\":\"db\"},\"stringData\":{\"a\":\"FAKE-value\"}}" },
-        { kind -> "apiVersion: v1\nkind: List\nitems:\n- apiVersion: v1\n  kind: $kind\n  metadata: {name: db}\n  stringData: {a: FAKE-value}\n" },
+        { kind ->
+            "apiVersion: v1\nkind: List\nitems:\n- apiVersion: v1\n  kind: $kind\n  metadata: {name: db}\n  stringData: {a: FAKE-value}\n"
+        },
     )
 
     /**
@@ -264,14 +286,30 @@ class SecretSealingTest {
      */
     @Test
     fun noCharacterBesideTheKindMakesASecretTheRuleMisses() {
-        val beside = (0x20..0x7E).map { it.toChar() } + listOf('\t', '\n', '\r', '\u0085', '\u00A0', '\u2028', '\u2029', '\uFEFF', '\u200B', '\u3000', 'ſ', 'é', '\u0301', '\u0663')
+        val beside =
+            (0x20..0x7E).map { it.toChar() } +
+                listOf('\t', '\n', '\r', '\u0085', '\u00A0', '\u2028', '\u2029', '\uFEFF', '\u200B', '\u3000', 'ſ', 'é', '\u0301', '\u0663')
         var taken = 0
         for ((form, document) in documents.withIndex()) {
             for (c in beside) {
-                for (kind in listOf("${c}Secret", "Secret$c", "$c${c}Secret", "Secret$c$c", "\"${c}Secret\"", "\"Secret$c\"", "'${c}Secret'", "'Secret$c'")) {
+                for (kind in listOf(
+                    "${c}Secret",
+                    "Secret$c",
+                    "$c${c}Secret",
+                    "Secret$c$c",
+                    "\"${c}Secret\"",
+                    "\"Secret$c\"",
+                    "'${c}Secret'",
+                    "'Secret$c'",
+                )) {
                     val text = document(kind)
                     if (takenAsSecret(text) && "kind: List" !in text) taken++
-                    assertCaught(text, "document $form, kind ${kind.map { if (it.code in 0x21..0x7E) it.toString() else "U+" + it.code.toString(16).uppercase().padStart(4, '0') }.joinToString("")}")
+                    assertCaught(
+                        text,
+                        "document $form, kind ${kind.map {
+                            if (it.code in 0x21..0x7E) it.toString() else "U+" + it.code.toString(16).uppercase().padStart(4, '0')
+                        }.joinToString("")}",
+                    )
                 }
             }
         }
@@ -295,8 +333,10 @@ class SecretSealingTest {
         val head = "apiVersion: v1\n"
         val tail = "metadata:\n  name: db\nstringData:\n  a: FAKE-value\n"
         val secret = listOf(
-            "kind: !!str Secret\n", "kind: !<tag:yaml.org,2002:str> Secret\n", "kind: &k Secret\n", "kind: |\n  Secret\n", "kind: |-\n  Secret\n",
-            "kind: >\n  Secret\n", "kind: >-\n\n  Secret\n", "kind: Secret # a comment\n", "kind: # a comment\n  Secret\n", "kind: \"Secret\" # c\n",
+            "kind: !!str Secret\n", "kind: !<tag:yaml.org,2002:str> Secret\n", "kind: &k Secret\n", "kind: |\n  Secret\n",
+            "kind: |-\n  Secret\n",
+            "kind: >\n  Secret\n", "kind: >-\n\n  Secret\n", "kind: Secret # a comment\n", "kind: # a comment\n  Secret\n",
+            "kind: \"Secret\" # c\n",
             "kind:\n  Secret\n", "kind: \"Secr\\x65t\"\n", "kind: \"\\u0053ecret\"\n", "kind: \"Sec\\\n  ret\"\n", "kind: \" Secret\\t\"\n",
             "kind: ſecret\n", "kind: SECRET\n", "kind:\tSecret\n", "? kind\n: Secret\n", "\"kind\": Secret\n",
         )
@@ -319,7 +359,8 @@ class SecretSealingTest {
         // Not a Secret to the gateway, nor to the server, and not caught: a scalar on two lines joins with a space, a
         // binary tag is no text to the reader, and look-alikes are other letters.
         val other = listOf(
-            "kind: Sec\n  ret\n", "kind: \"Sec\n  ret\"\n", "kind: !!binary U2VjcmV0\n", "kind: Ѕecret\n", "kind: Ｓecret\n", "kind: Seсret\n",
+            "kind: Sec\n  ret\n", "kind: \"Sec\n  ret\"\n", "kind: !!binary U2VjcmV0\n", "kind: Ѕecret\n", "kind: Ｓecret\n",
+            "kind: Seсret\n",
             "kind: Secret-\n", "kind: Secret.\n", "kind: x-Secret\n",
         )
         for (kind in other) {
@@ -348,7 +389,7 @@ class SecretSealingTest {
             "apiVersion: v1\nkind: # c\n  Secret\nmetadata:\n  name: a\nstringData:\n  p: $value\nbad: [\n",
             "apiVersion: v1\nkind: Secret\nmetadata:\n\tname: a\nstringData:\n  p: $value\n",
             "${probe}stringData:\n  p: \"$value \u27EAmasked:\"\n  q: other-value-123\n",
-            "${probe}  annotations:\n    kubectl.kubernetes.io/last-applied-configuration: '{\"stringData\":{\"p\":\"$value\",\"q\":\"\u27EAmasked:x\"}}'\nstringData:\n  p: $value\n",
+            "$probe  annotations:\n    kubectl.kubernetes.io/last-applied-configuration: '{\"stringData\":{\"p\":\"$value\",\"q\":\"\u27EAmasked:x\"}}'\nstringData:\n  p: $value\n",
             "\uFEFF${probe.replace("\n", "\r\n")}stringData:\r\n  p: |\r\n    $value\r\n    line2\r\n",
             "${probe}stringData:\n  p: |+\n    $value\n\n\n  q: x\n",
             "${probe}stringData:\n  p: |2-\n      $value\n     x\n  q: y\n",
@@ -413,7 +454,9 @@ class SecretSealingTest {
 
     @Test
     fun theCapHoldsWithSecrets() {
-        val hundred = (0 until ManifestTexts.MAX_OBJECTS).joinToString("---\n") { "apiVersion: v1\nkind: Secret\nmetadata:\n  name: s$it\nstringData:\n  a: FAKE-value-$it\n" }
+        val hundred = (0 until ManifestTexts.MAX_OBJECTS).joinToString("---\n") {
+            "apiVersion: v1\nkind: Secret\nmetadata:\n  name: s$it\nstringData:\n  a: FAKE-value-$it\n"
+        }
         val result = sealed(hundred)
         assertEquals(ManifestTexts.MAX_OBJECTS, result.values.size)
         assertFalse("FAKE-value-" in result.text)
@@ -450,7 +493,8 @@ class SecretSealingTest {
         assertEquals(emptyList(), document.problems)
         assertEquals(
             listOf(
-                SealedEntry(0, ObjectPath.of("data", "password")), SealedEntry(1, ObjectPath.of("stringData", "token")),
+                SealedEntry(0, ObjectPath.of("data", "password")),
+                SealedEntry(1, ObjectPath.of("stringData", "token")),
                 SealedEntry(2, ObjectPath.of("stringData", "pin")),
             ),
             document.sealedValues,
@@ -485,7 +529,10 @@ class SecretSealingTest {
         val other = sealing.text.replace(sealed.nonce, "fedcba9876543210fedcba9876543210")
         assertEquals(setOf(Kind.MASKED_TOKEN), rig.readSealed(other, sealed).documents.single().problems.map { it.kind }.toSet())
         val typed = sealing.text.replace(password, "dHlwZWQ=")
-        assertEquals(listOf(ManifestProblem(Kind.SECRET_VALUES, 6, 13, "data.password")), rig.readSealed(typed, sealed).documents.single().problems)
+        assertEquals(
+            listOf(ManifestProblem(Kind.SECRET_VALUES, 6, 13, "data.password")),
+            rig.readSealed(typed, sealed).documents.single().problems,
+        )
         // Read without its seal: every token is one of no seal.
         assertEquals(setOf(Kind.MASKED_TOKEN), rig.readSealed(sealing.text, null).documents.single().problems.map { it.kind }.toSet())
     }
@@ -512,7 +559,13 @@ class SecretSealingTest {
         assertEquals("two", said.secret)
         assertEquals("data.password", said.path)
         val moved = sealing.text.replace("name: two\n", "name: two\n  namespace: other\n")
-        assertEquals(listOf(Kind.SEALED_SECRET_RENAMED to "two"), rig.readSealed(moved, sealed).documents[1].problems.map { it.kind to it.secret })
+        assertEquals(
+            listOf(Kind.SEALED_SECRET_RENAMED to "two"),
+            rig.readSealed(moved, sealed).documents[1].problems.map {
+                it.kind to
+                    it.secret
+            },
+        )
         // A copy of a Secret that is still in the text, renamed: its tokens were copied, not renamed.
         val copied = sealing.text + "---\n" + sealing.text.substringAfter("---\n").replace("name: two", "name: copy")
         val copy = rig.readSealed(copied, sealed).documents[2].problems.single()
@@ -525,19 +578,30 @@ class SecretSealingTest {
     @Test
     fun aValueThatStandsElsewhereInEitherEncodingIsAHintWhereItStands() = runTest {
         val rig = Rig()
-        val text = "apiVersion: v1\nkind: Secret\nmetadata:\n  name: db\ndata:\n  password: RkFLRS1wYXNzd29yZA==\nstringData:\n  user: postgres-admin\n" +
-            "---\napiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: c\ndata:\n  # FAKE-password\n  copy: RkFLRS1wYXNzd29yZA==\n" +
-            "  user: postgres-admin\n  encoded: cG9zdGdyZXMtYWRtaW4=\n"
+        val text =
+            "apiVersion: v1\nkind: Secret\nmetadata:\n  name: db\ndata:\n  password: RkFLRS1wYXNzd29yZA==\nstringData:\n" +
+                "  user: postgres-admin\n" +
+                "---\napiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: c\ndata:\n  # FAKE-password\n  copy: RkFLRS1wYXNzd29yZA==\n" +
+                "  user: postgres-admin\n  encoded: cG9zdGdyZXMtYWRtaW4=\n"
         val sealing = rig.seal(text)
         val reading = rig.readSealed(sealing.text, sealing.sealed)
         val hints = reading.documents.flatMap { it.problems }.filter { it.kind == Kind.SEALED_VALUE_REPEATED }
         assertEquals(listOf(15, 16, 17, 18), hints.map { it.line }, "decoded, as written, as written, as base64")
         assertTrue(hints.all { it.document == 0 && it.count == null }, "each names the Secret")
-        assertTrue(reading.documents[1].problems.all { it.kind == Kind.SEALED_VALUE_REPEATED }, "the hints stand in the document where the value stands")
+        assertTrue(
+            reading.documents[1].problems.all {
+                it.kind == Kind.SEALED_VALUE_REPEATED
+            },
+            "the hints stand in the document where the value stands",
+        )
         assertTrue(reading.documents[0].ready && !hints.any { it.kind.blocking })
         hints.forEach { assertFalse("FAKE" in "$it" || "postgres" in "$it") }
         // Capped: the last one shown says how many more.
-        val many = sealing.text + (0 until 30).joinToString("", prefix = "---\napiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: d\ndata:\n") { "  k$it: postgres-admin\n" }
+        val many =
+            sealing.text +
+                (0 until 30).joinToString("", prefix = "---\napiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: d\ndata:\n") {
+                    "  k$it: postgres-admin\n"
+                }
         val capped = rig.readSealed(many, sealing.sealed).documents.flatMap { it.problems }.filter { it.kind == Kind.SEALED_VALUE_REPEATED }
         assertEquals(KubeManifestPort.REPEATS_SHOWN, capped.size)
         assertEquals(capped.size + 0, capped.count { it.document == 0 })
@@ -579,8 +643,9 @@ class SecretSealingTest {
             "number: 0012",
         )
         val stringData = forms.joinToString("") { "  $it\n" }
-        val text = "apiVersion: v1\nkind: Secret\nmetadata:\n  name: db\ndata:\n  padded: RkE=\n  unpadded: RkFLRQ==\nstringData:\n$stringData" +
-            "type: Opaque\n"
+        val text =
+            "apiVersion: v1\nkind: Secret\nmetadata:\n  name: db\ndata:\n  padded: RkE=\n  unpadded: RkFLRQ==\nstringData:\n$stringData" +
+                "type: Opaque\n"
         val entered = ((KubeYaml.decodeAllWithPositions(text, ManifestTexts.LIMITS).single().element) as JsonObject)
         val sealing = rig.seal(text)
         val document = rig.readSealed(sealing.text, sealing.sealed).documents.single()
@@ -617,11 +682,17 @@ class SecretSealingTest {
     @Test
     fun aValueThatIsNoBase64OrLooksLikeAPlaceholderIsSaid() = runTest {
         val rig = Rig()
-        val text = "apiVersion: v1\nkind: Secret\nmetadata:\n  name: db\ndata:\n  a: not base64!\n  b: JHtQQVNTV09SRH0=\nstringData:\n  c: \"{{ .Values.c }}\"\n  d: <your-token>\n"
+        val text = "apiVersion: v1\nkind: Secret\nmetadata:\n  name: db\ndata:\n  a: not base64!\n  b: JHtQQVNTV09SRH0=\nstringData:\n" +
+            "  c: \"{{ .Values.c }}\"\n  d: <your-token>\n"
         val sealing = rig.seal(text)
         val document = rig.readSealed(sealing.text, sealing.sealed).documents.single()
         assertEquals(
-            listOf(Kind.SEALED_VALUE_NOT_BASE64, Kind.SEALED_VALUE_PLACEHOLDER, Kind.SEALED_VALUE_PLACEHOLDER, Kind.SEALED_VALUE_PLACEHOLDER),
+            listOf(
+                Kind.SEALED_VALUE_NOT_BASE64,
+                Kind.SEALED_VALUE_PLACEHOLDER,
+                Kind.SEALED_VALUE_PLACEHOLDER,
+                Kind.SEALED_VALUE_PLACEHOLDER,
+            ),
             document.problems.map { it.kind },
         )
         assertEquals(listOf("data.a", "data.b", "stringData.c", "stringData.d"), document.problems.map { it.path })
@@ -650,7 +721,8 @@ class SecretSealingTest {
         // The same text with the seal of another import: its tokens are none of that seal's.
         val again = rig.seal(SECRET)
         val forged = rig.factory.manifestDocument(
-            document.text, document.defaultNamespace, 0, document.lines, document.apiVersion, document.target, document.namespaceFromDefault,
+            document.text, document.defaultNamespace, 0, document.lines, document.apiVersion, document.target,
+            document.namespaceFromDefault,
             sealed = again.sealed, sealedValues = document.sealedValues,
         )
         assertIs<ManifestPreparation.Invalid>(rig.prepare(forged))

@@ -74,7 +74,10 @@ class EventsHarness(val time: TestTime = TestTime()) {
         scope: NamespaceScope = shop,
         savedState: SavedStateHandle = SavedStateHandle(),
         viewModelScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
-    ): EventsViewModel = EventsUseCases(ObserveEvents(sessions, time), RequestLocalNetworkAccess(localNetwork, sessions, clusters)).viewModel(
+    ): EventsViewModel = EventsUseCases(
+        ObserveEvents(sessions, time),
+        RequestLocalNetworkAccess(localNetwork, sessions, clusters),
+    ).viewModel(
         args = EventsArgs(cluster, scope, clusterLabel = "LAB"),
         navigator = navigator,
         savedState = savedState,
@@ -92,16 +95,47 @@ class EventsHarness(val time: TestTime = TestTime()) {
 
         /** A realistic stream: a crash loop repeated on one pod, a scale event, a probe failure and an image pull. */
         val stream: List<KubeEvent> = listOf(
-            Fixtures.event("BackOff", pod, EventType.WARNING, count = 12, lastSeen = Fixtures.Now - 20.seconds,
-                message = "Back-off restarting failed container api in pod api-7d9c-x1_shop", key = "e1"),
-            Fixtures.event("BackOff", pod, EventType.WARNING, count = 3, lastSeen = Fixtures.Now - 4.minutes,
-                message = "Back-off restarting failed container api", key = "e2"),
-            Fixtures.event("Unhealthy", otherPod, EventType.WARNING, count = 2, lastSeen = Fixtures.Now - 2.minutes,
-                message = "Readiness probe failed: HTTP probe failed with statuscode: 503", key = "e3"),
-            Fixtures.event("ScalingReplicaSet", deployment, lastSeen = Fixtures.Now - 6.minutes,
-                message = "Scaled up replica set api-7d9c to 3", key = "e4"),
-            Fixtures.event("Pulled", otherPod, lastSeen = Fixtures.Now - 11.minutes,
-                message = "Container image \"registry.example.com/web:2.0.1\" already present on machine", key = "e5"),
+            Fixtures.event(
+                "BackOff",
+                pod,
+                EventType.WARNING,
+                count = 12,
+                lastSeen = Fixtures.Now - 20.seconds,
+                message = "Back-off restarting failed container api in pod api-7d9c-x1_shop",
+                key = "e1",
+            ),
+            Fixtures.event(
+                "BackOff",
+                pod,
+                EventType.WARNING,
+                count = 3,
+                lastSeen = Fixtures.Now - 4.minutes,
+                message = "Back-off restarting failed container api",
+                key = "e2",
+            ),
+            Fixtures.event(
+                "Unhealthy",
+                otherPod,
+                EventType.WARNING,
+                count = 2,
+                lastSeen = Fixtures.Now - 2.minutes,
+                message = "Readiness probe failed: HTTP probe failed with statuscode: 503",
+                key = "e3",
+            ),
+            Fixtures.event(
+                "ScalingReplicaSet",
+                deployment,
+                lastSeen = Fixtures.Now - 6.minutes,
+                message = "Scaled up replica set api-7d9c to 3",
+                key = "e4",
+            ),
+            Fixtures.event(
+                "Pulled",
+                otherPod,
+                lastSeen = Fixtures.Now - 11.minutes,
+                message = "Container image \"registry.example.com/web:2.0.1\" already present on machine",
+                key = "e5",
+            ),
         )
 
         /** [count] events over [objects] pods, for scrolling and restoration. */

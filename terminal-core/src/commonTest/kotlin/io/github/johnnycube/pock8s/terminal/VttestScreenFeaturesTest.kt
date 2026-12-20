@@ -127,8 +127,8 @@ class VttestScreenFeaturesTest {
     @Test
     fun `DECSC and DECRC save and restore the place the pen and the character set`() {
         val terminal = Terminal(80, 24)
-        terminal.write(cup(5, 10) + "${CSI}1;31m" + "${ESC}(0" + "${ESC}7")
-        terminal.write(cup(20, 1) + "${CSI}0m" + "${ESC}(B" + "plain")
+        terminal.write(cup(5, 10) + "${CSI}1;31m" + "$ESC(0" + "${ESC}7")
+        terminal.write(cup(20, 1) + "${CSI}0m" + "$ESC(B" + "plain")
         terminal.write("${ESC}8" + "q")
 
         assertEquals(0x2500, terminal.line(4).codePoint(9), "line drawing set restored")

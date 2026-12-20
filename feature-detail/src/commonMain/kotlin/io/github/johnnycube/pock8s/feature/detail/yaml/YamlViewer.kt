@@ -17,8 +17,8 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -218,11 +218,15 @@ fun YamlViewer(
             }
             if (state.query.isNotEmpty()) {
                 Text(
-                    if (matches.isEmpty()) stringResource(Res.string.yaml_no_matches) else stringResource(
-                        Res.string.yaml_matches,
-                        state.current + 1,
-                        matches.size,
-                    ),
+                    if (matches.isEmpty()) {
+                        stringResource(Res.string.yaml_no_matches)
+                    } else {
+                        stringResource(
+                            Res.string.yaml_matches,
+                            state.current + 1,
+                            matches.size,
+                        )
+                    },
                     modifier = Modifier.padding(horizontal = 8.dp),
                     style = MaterialTheme.typography.bodySmall,
                 )
@@ -293,7 +297,13 @@ internal fun YamlLineRow(
             .fillMaxWidth()
             .background(background)
             .then(
-                if (onToggle != null) Modifier.clickable(role = Role.Button, onClickLabel = onToggleLabel, onClick = onToggle) else Modifier,
+                if (onToggle !=
+                    null
+                ) {
+                    Modifier.clickable(role = Role.Button, onClickLabel = onToggleLabel, onClick = onToggle)
+                } else {
+                    Modifier
+                },
             )
             .padding(end = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),

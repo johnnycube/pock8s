@@ -35,7 +35,8 @@ import kotlin.time.TimeSource
 class PortForwardsStopTest {
     private val job = SupervisorJob()
     private val forwards = PortForwards(TimeSource.Monotonic, Dispatchers.Default + job)
-    private val target = PortForwardTarget(ObjectRef(GroupKind.POD, "shop", "web-0"), podPort = 8080, localPort = PortForwardTarget.ANY_LOCAL_PORT)
+    private val target =
+        PortForwardTarget(ObjectRef(GroupKind.POD, "shop", "web-0"), podPort = 8080, localPort = PortForwardTarget.ANY_LOCAL_PORT)
 
     @AfterTest
     fun stop() {

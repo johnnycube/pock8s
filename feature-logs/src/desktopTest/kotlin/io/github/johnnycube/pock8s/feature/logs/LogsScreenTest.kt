@@ -131,7 +131,9 @@ class LogsScreenTest {
             .assert(hasText("Pock8s tries again every few seconds for 2 minutes."))
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Progressing"))
         onNode(hasText("The container crashed moments ago", substring = true)).assertIsDisplayed()
-        onNode(hasText("the current log is the one that crashed: Show the current log to read it now.", substring = true)).assertIsDisplayed()
+        onNode(
+            hasText("the current log is the one that crashed: Show the current log to read it now.", substring = true),
+        ).assertIsDisplayed()
         onNodeWithTag(ACTIVITY_BAR_TAG).assertDoesNotExist()
 
         onNodeWithText("Retry").performClick()
@@ -216,7 +218,9 @@ class LogsScreenTest {
         val copied = mutableListOf<String>()
         val plain = mutableListOf<String>()
         val state = LogsFixtures.lineSheet()
-        setContent { Themed(compactLight) { LogsScreen(state, onIntent = {}, onCopy = { plain += it }, onCopySensitive = { copied += it }) } }
+        setContent {
+            Themed(compactLight) { LogsScreen(state, onIntent = {}, onCopy = { plain += it }, onCopySensitive = { copied += it }) }
+        }
 
         onNode(hasText("\"order\": \"A-1042\"", substring = true)).assertIsDisplayed()
         onNodeWithText("Copy JSON").performClick()
@@ -231,7 +235,9 @@ class LogsScreenTest {
         val copied = mutableListOf<String>()
         val plain = mutableListOf<String>()
         val state = LogsFixtures.lines()
-        setContent { Themed(compactLight) { LogsScreen(state, onIntent = {}, onCopy = { plain += it }, onCopySensitive = { copied += it }) } }
+        setContent {
+            Themed(compactLight) { LogsScreen(state, onIntent = {}, onCopy = { plain += it }, onCopySensitive = { copied += it }) }
+        }
 
         onNodeWithText("Copy").performClick()
         assertEquals(emptyList(), plain)

@@ -100,7 +100,15 @@ class DescriptorsRuntime : DescriptorRuntime {
     override fun plan(kind: GroupKind, servedVersion: String, actionId: String, content: FieldNode.Fields, now: Instant): DescriptorPlan {
         val loaded = state.value
         val descriptor = inUse(kind, servedVersion)
-            ?: return DescriptorPlan.Refused(if (loaded.catalog.forKind(kind) == null) PlanRefusal.NO_DESCRIPTOR else PlanRefusal.NOT_IN_USE)
+            ?: return DescriptorPlan.Refused(
+                if (loaded.catalog.forKind(kind) ==
+                    null
+                ) {
+                    PlanRefusal.NO_DESCRIPTOR
+                } else {
+                    PlanRefusal.NOT_IN_USE
+                },
+            )
         // Only a built-in descriptor has actions: an imported one's are inert and not in this list.
         val action = descriptor.actions.firstOrNull { it.id == actionId } ?: return DescriptorPlan.Refused(PlanRefusal.NO_SUCH_ACTION)
         val obj = ObjectDocument.of(content, kind) ?: return DescriptorPlan.Refused(PlanRefusal.OBJECT_UNREADABLE)
@@ -126,5 +134,4 @@ class DescriptorsRuntime : DescriptorRuntime {
             inertActions = descriptor.inertActions.map { InertActionView(it.id, it.call) },
         )
     }
-
 }

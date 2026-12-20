@@ -82,7 +82,8 @@ class FollowLogsTest {
         limits: LogLimits = LogLimits(),
     ): Collector {
         val collector = Collector()
-        collector.job = backgroundScope.launch { followLogs(cluster, target, options, choice, resume, limits).collect { collector.states += it } }
+        collector.job =
+            backgroundScope.launch { followLogs(cluster, target, options, choice, resume, limits).collect { collector.states += it } }
         settle()
         return collector
     }
@@ -171,7 +172,10 @@ class FollowLogsTest {
         val logs = follow(LogTarget.Container(podA, "api"))
 
         assertEquals(LogPhase.Following, logs.latest.phase)
-        assertEquals(LogRequest(follow = true, previous = false, tailLines = LogOptions.DEFAULT_TAIL_LINES), port.latest(source("api-a")).request)
+        assertEquals(
+            LogRequest(follow = true, previous = false, tailLines = LogOptions.DEFAULT_TAIL_LINES),
+            port.latest(source("api-a")).request,
+        )
         port.latest(source("api-a")).open()
         settle()
         assertEquals(LogSourceState.Streaming, logs.status(source("api-a")).state)
@@ -188,7 +192,8 @@ class FollowLogsTest {
 
     @Test
     fun sourcesOverTheCapAreCountedAndTheUserCanSwapThemIn() = runTest {
-        session.resources.obj(podA).value = ObjectState.Ready(LogFixtures.pod("api-a", containers = listOf("api", "proxy", "log", "metrics")))
+        session.resources.obj(podA).value =
+            ObjectState.Ready(LogFixtures.pod("api-a", containers = listOf("api", "proxy", "log", "metrics")))
         val choice = MutableStateFlow(LogSourceChoice())
         val logs = follow(LogTarget.Pod(podA), choice = choice, limits = LogLimits(maxSources = 2))
 
@@ -428,7 +433,10 @@ class FollowLogsTest {
 
         advanceTimeBy(limits.notYetRetry)
         settle()
-        port.latest(source("api-a")).apply { open(); end() }
+        port.latest(source("api-a")).apply {
+            open()
+            end()
+        }
         settle()
         assertEquals(LogSourceState.Complete, logs.status(source("api-a")).state, "a clean end still ends the wait")
     }

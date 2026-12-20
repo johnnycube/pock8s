@@ -56,7 +56,8 @@ class AndroidClipboardTest {
     fun aClipThePlatformRefusesIsAnswerNotACrash() {
         system.setPrimaryClip(ClipData.newPlainText("notes", "shopping list"))
         // What Android throws for a clip larger than the Binder buffer (Robolectric enforces no buffer).
-        val refusing = AndroidClipboardPort(application) { _, _ -> throw RuntimeException(TransactionTooLargeException("data parcel size")) }
+        val refusing =
+            AndroidClipboardPort(application) { _, _ -> throw RuntimeException(TransactionTooLargeException("data parcel size")) }
         assertFalse(refusing.put("FAKE-test-too-large", sensitive = true, marker = "m-9"))
         assertEquals("shopping list", text())
     }

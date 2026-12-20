@@ -24,7 +24,13 @@ class ObjectDocument internal constructor(json: JsonObject, listedAs: GroupKind?
     val version: String? = (json["apiVersion"] as? JsonPrimitive)?.content?.substringAfterLast('/')
 
     /** Metadata only when either the object says it is a Secret or the list it came from does; nested Secrets alike. */
-    internal val tree: JsonObject = if (groupKind == GroupKind.SECRET || listedAs == GroupKind.SECRET) metadataOnly(json) else withoutSecrets(json) as JsonObject
+    internal val tree: JsonObject = if (groupKind == GroupKind.SECRET ||
+        listedAs == GroupKind.SECRET
+    ) {
+        metadataOnly(json)
+    } else {
+        withoutSecrets(json) as JsonObject
+    }
 
     private val metadata: JsonObject? get() = tree["metadata"] as? JsonObject
 

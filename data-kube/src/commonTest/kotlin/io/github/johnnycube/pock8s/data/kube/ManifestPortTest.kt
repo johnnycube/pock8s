@@ -109,8 +109,15 @@ class ManifestPortTest {
         """.trimIndent() + "\n"
         val documents = Rig().read(text).documents
         assertEquals(listOf(4..7, 8..10, 11..13, 15..18), documents.map { it.lines })
-        assertEquals(listOf(emptyList(), listOf(Kind.IDENTITY_MISSING, Kind.NESTED_LIST), listOf(Kind.IDENTITY_MISSING, Kind.LIST_KIND), emptyList()),
-            documents.map { d -> d.problems.map { it.kind } })
+        assertEquals(
+            listOf(
+                emptyList(),
+                listOf(Kind.IDENTITY_MISSING, Kind.NESTED_LIST),
+                listOf(Kind.IDENTITY_MISSING, Kind.LIST_KIND),
+                emptyList(),
+            ),
+            documents.map { d -> d.problems.map { it.kind } },
+        )
         assertEquals(ManifestProblem(Kind.NESTED_LIST, 9, 9, "kind"), documents[1].problems.single { it.kind == Kind.NESTED_LIST })
         val list = Rig().read("apiVersion: v1\nkind: PodList\nitems: []\n").documents.single()
         assertEquals(listOf(Kind.IDENTITY_MISSING, Kind.LIST_KIND), list.problems.map { it.kind })
@@ -120,7 +127,12 @@ class ManifestPortTest {
     fun theSameObjectTwiceIsRefusedAtTheSecondNamingTheFirst() = runTest {
         val explicit = CONFIG_MAP.replace("  name: settings\n", "  name: settings\n  namespace: team-a\n")
         val documents = Rig().read("$CONFIG_MAP---\n${CONFIG_MAP.replace("settings", "other")}---\n$explicit").documents
-        assertEquals(listOf(emptyList(), emptyList(), listOf(ManifestProblem(Kind.DUPLICATE_OBJECT, 15, 1, document = 0))), documents.map { it.problems })
+        assertEquals(
+            listOf(emptyList(), emptyList(), listOf(ManifestProblem(Kind.DUPLICATE_OBJECT, 15, 1, document = 0))),
+            documents.map {
+                it.problems
+            },
+        )
         // In another namespace it is another object.
         assertTrue(Rig().read("$CONFIG_MAP---\n${explicit.replace("team-a", "shop")}").documents.all { it.ready })
     }
@@ -134,9 +146,18 @@ class ManifestPortTest {
             listOf(ManifestProblem(Kind.IDENTITY_MISSING, 1, 1, "apiVersion")),
             rig.document(CONFIG_MAP.replace("apiVersion: v1\n", "")).problems,
         )
-        assertEquals(listOf(ManifestProblem(Kind.IDENTITY_MISSING, 4, 9, "metadata.name")), rig.document(CONFIG_MAP.replace("name: settings", "name: 42")).problems)
-        assertEquals(listOf(ManifestProblem(Kind.IDENTITY_MISSING, 4, 9, "metadata.name")), rig.document(CONFIG_MAP.replace("name: settings", "name: \" settings\"")).problems)
-        assertEquals(listOf(ManifestProblem(Kind.IDENTITY_MISSING, 4, 9, "metadata.name")), rig.document(CONFIG_MAP.replace("name: settings", "name: \"\"")).problems)
+        assertEquals(
+            listOf(ManifestProblem(Kind.IDENTITY_MISSING, 4, 9, "metadata.name")),
+            rig.document(CONFIG_MAP.replace("name: settings", "name: 42")).problems,
+        )
+        assertEquals(
+            listOf(ManifestProblem(Kind.IDENTITY_MISSING, 4, 9, "metadata.name")),
+            rig.document(CONFIG_MAP.replace("name: settings", "name: \" settings\"")).problems,
+        )
+        assertEquals(
+            listOf(ManifestProblem(Kind.IDENTITY_MISSING, 4, 9, "metadata.name")),
+            rig.document(CONFIG_MAP.replace("name: settings", "name: \"\"")).problems,
+        )
         val generated = rig.document(CONFIG_MAP.replace("name: settings", "generateName: settings-"))
         assertEquals(listOf(ManifestProblem(Kind.GENERATE_NAME, 4, 17, "metadata.generateName")), generated.problems)
         assertNull(generated.target)
@@ -148,13 +169,21 @@ class ManifestPortTest {
     @Test
     fun theKindMustBeServedAtTheManifestsOwnVersionAndListPatch() = runTest {
         val rig = Rig()
-        assertEquals(listOf(ManifestProblem(Kind.UNKNOWN_KIND, 2, 7, "kind")), rig.document(CONFIG_MAP.replace("kind: ConfigMap", "kind: Widget")).problems)
+        assertEquals(
+            listOf(ManifestProblem(Kind.UNKNOWN_KIND, 2, 7, "kind")),
+            rig.document(CONFIG_MAP.replace("kind: ConfigMap", "kind: Widget")).problems,
+        )
         // Discovery serves `apps/v1`, not `Apps/v1` or `apps/v2`, and `v1` is not `core/v1`.
         for (apiVersion in listOf("Apps/v1", "apps/v2")) {
             val text = "apiVersion: \"$apiVersion\"\nkind: Deployment\nmetadata:\n  name: web\n"
             assertEquals(listOf(Kind.UNKNOWN_KIND), rig.document(text).problems.map { it.kind }, apiVersion)
         }
-        assertEquals(listOf(Kind.UNKNOWN_KIND), rig.document(CONFIG_MAP.replace("apiVersion: v1", "apiVersion: core/v1")).problems.map { it.kind })
+        assertEquals(
+            listOf(Kind.UNKNOWN_KIND),
+            rig.document(CONFIG_MAP.replace("apiVersion: v1", "apiVersion: core/v1")).problems.map {
+                it.kind
+            },
+        )
         // Space around it is no version at all: the server would not read it as one.
         assertEquals(
             listOf(ManifestProblem(Kind.IDENTITY_MISSING, 1, 13, "apiVersion")),
@@ -327,7 +356,10 @@ class ManifestPortTest {
         val filled = rig.document(CONFIG_MAP)
         assertEquals(settings, filled.target)
         assertTrue(filled.namespaceFromDefault)
-        assertEquals(listOf(ManifestProblem(Kind.NAMESPACE_MISSING, 4, 3, "metadata")), rig.document(CONFIG_MAP, defaultNamespace = null).problems)
+        assertEquals(
+            listOf(ManifestProblem(Kind.NAMESPACE_MISSING, 4, 3, "metadata")),
+            rig.document(CONFIG_MAP, defaultNamespace = null).problems,
+        )
         val namespace = "apiVersion: v1\nkind: Namespace\nmetadata:\n  name: shop\n"
         val cluster = rig.document(namespace)
         assertEquals(ObjectRef(GroupKind.NAMESPACE, null, "shop"), cluster.target)
@@ -474,17 +506,23 @@ class ManifestPortTest {
     @Test
     fun aSecretsTypedValuesAreRefused() = runTest {
         val rig = Rig()
-        val text = "apiVersion: v1\nkind: Secret\nmetadata:\n  name: db\ndata:\n  password: $SECRET_VALUE\nstringData:\n  token: plain\ntype: Opaque\n"
+        val text = "apiVersion: v1\nkind: Secret\nmetadata:\n  name: db\ndata:\n  password: $SECRET_VALUE\nstringData:\n  token: plain\n" +
+            "type: Opaque\n"
         val document = rig.document(text)
         assertEquals(
-            listOf(ManifestProblem(Kind.SECRET_VALUES, 6, 13, "data.password"), ManifestProblem(Kind.SECRET_VALUES, 8, 10, "stringData.token")),
+            listOf(
+                ManifestProblem(Kind.SECRET_VALUES, 6, 13, "data.password"),
+                ManifestProblem(Kind.SECRET_VALUES, 8, 10, "stringData.token"),
+            ),
             document.problems,
         )
         assertIs<ManifestPreparation.Invalid>(rig.prepare(document))
         assertTrue(rig.client.calls.isEmpty(), "nothing is read for it")
         assertEquals(listOf(Kind.SECRET_VALUES), rig.document("apiVersion: v1\nkind: Secret\nmetadata:\n  name: db\ndata: x\n").kinds())
         // A Secret without values (labels, type) is applied like any other object.
-        val empty = rig.ready("apiVersion: v1\nkind: Secret\nmetadata:\n  name: db\n  labels:\n    team: payments\ndata: {}\ntype: Opaque\n")
+        val empty = rig.ready(
+            "apiVersion: v1\nkind: Secret\nmetadata:\n  name: db\n  labels:\n    team: payments\ndata: {}\ntype: Opaque\n",
+        )
         assertFalse(SECRET_VALUE in empty.body)
         assertTrue(rig.ready("apiVersion: v1\nkind: Secret\nmetadata:\n  name: db\nstringData: null\n").manifest.isNew)
     }
@@ -500,7 +538,10 @@ class ManifestPortTest {
         val document = rig.document(CONFIG_MAP)
         assertEquals(read, rig.client.calls.size, "reading the text reads no object")
         val rendered = assertIs<RenderedManifest.Body>(rig.port.rendered(document, rig.factory))
-        assertEquals("""{"apiVersion":"v1","kind":"ConfigMap","metadata":{"name":"settings","namespace":"team-a"},"data":{"mode":"fast"}}""", rendered.body)
+        assertEquals(
+            """{"apiVersion":"v1","kind":"ConfigMap","metadata":{"name":"settings","namespace":"team-a"},"data":{"mode":"fast"}}""",
+            rendered.body,
+        )
         val manifest = rendered.manifest
         assertTrue(manifest.isNew)
         assertNull(manifest.live)
@@ -543,7 +584,8 @@ class ManifestPortTest {
     fun theVersionGoesAfterTheNamespaceTheManifestNames() = runTest {
         val rig = Rig()
         rig.client.put(CONFIG_MAPS_RESOURCE, live("9", namespace = "shop"))
-        val text = "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  labels: {a: b}\n  namespace: shop\n  name: settings\ndata:\n  mode: fast\n"
+        val text = "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  labels: {a: b}\n  namespace: shop\n  name: settings\ndata:\n" +
+            "  mode: fast\n"
         assertEquals(
             """{"apiVersion":"v1","kind":"ConfigMap","metadata":{"labels":{"a":"b"},"namespace":"shop","name":"settings","resourceVersion":"9"},"data":{"mode":"fast"}}""",
             rig.ready(text).body,
@@ -583,7 +625,9 @@ class ManifestPortTest {
     fun theLiveBaseIsMaskedWithTheEditPortsFingerprints() = runTest {
         val rig = Rig()
         rig.client.put(SECRETS_RESOURCE, EditFixtures.secret())
-        val manifest = rig.ready("apiVersion: v1\nkind: Secret\nmetadata:\n  name: db\n  labels:\n    team: billing\ntype: Opaque\n").manifest
+        val manifest = rig.ready(
+            "apiVersion: v1\nkind: Secret\nmetadata:\n  name: db\n  labels:\n    team: billing\ntype: Opaque\n",
+        ).manifest
         val base = checkNotNull(manifest.live)
         val password = assertIs<FieldNode.Masked>(base.content.at("data", "password"))
         assertEquals(rig.masking.fingerprints.of(EditFixtures.PASSWORD), password.fingerprint)
@@ -605,7 +649,14 @@ class ManifestPortTest {
     fun aDocumentThatDoesNotMatchItsTextIsRefusedAsChanged() = runTest {
         val rig = Rig()
         val read = rig.document(CONFIG_MAP)
-        fun of(namespace: String = "team-a", index: Int = 0, lines: IntRange = read.lines, apiVersion: String = "v1", target: ObjectRef? = read.target, fromDefault: Boolean = true) =
+        fun of(
+            namespace: String = "team-a",
+            index: Int = 0,
+            lines: IntRange = read.lines,
+            apiVersion: String = "v1",
+            target: ObjectRef? = read.target,
+            fromDefault: Boolean = true,
+        ) =
             rig.factory.manifestDocument(CONFIG_MAP, namespace, index, lines, apiVersion, target, fromDefault)
         val changed = listOf(
             of(target = ObjectRef(GroupKind.CONFIG_MAP, "team-a", "other")),

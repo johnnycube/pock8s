@@ -31,7 +31,10 @@ class LeaveFieldsToOwnersTest {
         val conflict = conflict()
         val asked = mutableListOf<Pair<Any, List<FieldManagerConflict>>>()
         val left = FieldsLeft("apiVersion: v1\n", removed = listOf(6..6), unplaced = listOf(size))
-        h.manifests().left = { document, fields -> asked += document to fields; Outcome.Success(left) }
+        h.manifests().left = { document, fields ->
+            asked += document to fields
+            Outcome.Success(left)
+        }
         assertEquals<Outcome<FieldsLeft>>(Outcome.Success(left), h.leave(h.lab.id, conflict))
         assertSame(conflict.manifest.document, asked.single().first)
         assertEquals(listOf(mode, size), asked.single().second)

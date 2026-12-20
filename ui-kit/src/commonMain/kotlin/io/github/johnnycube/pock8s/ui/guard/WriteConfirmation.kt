@@ -155,7 +155,9 @@ fun WriteConfirmation(
                     ActionButton(action, destructive) { onConfirm(Confirmation.Sheet(held = false)) }
                 }
                 is Friction.DiffConfirm -> if (friction.holdToConfirm) {
-                    HoldToConfirmButton(action, onConfirmed = { onConfirm(Confirmation.DiffAccepted(held = true)) }, destructive = destructive)
+                    HoldToConfirmButton(action, onConfirmed = {
+                        onConfirm(Confirmation.DiffAccepted(held = true))
+                    }, destructive = destructive)
                 } else {
                     ActionButton(action, destructive) { onConfirm(Confirmation.DiffAccepted()) }
                 }
@@ -346,7 +348,10 @@ fun DryRunPreview(state: DryRunState, modifier: Modifier = Modifier) {
     ) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             when (state) {
-                DryRunState.Running -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                DryRunState.Running -> Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
                     Text(stringResource(Res.string.guard_dry_run_running), style = MaterialTheme.typography.bodyMedium)
                 }
@@ -359,11 +364,20 @@ fun DryRunPreview(state: DryRunState, modifier: Modifier = Modifier) {
                         WholeUntrustedText(stringResource(Res.string.guard_dry_run_count, kind, count), style = Pock8sTheme.type.mono)
                     }
                 }
-                is DryRunState.Refused -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                is DryRunState.Refused -> Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     Icon(Pock8sIcons.Blocked, contentDescription = null, Modifier.size(16.dp), tint = colors.status(HealthState.FAILED))
-                    WholeUntrustedText(stringResource(Res.string.guard_dry_run_refused, state.reason), style = MaterialTheme.typography.bodyMedium)
+                    WholeUntrustedText(
+                        stringResource(Res.string.guard_dry_run_refused, state.reason),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
                 }
-                DryRunState.Unanswered -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                DryRunState.Unanswered -> Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     Icon(Pock8sIcons.Info, contentDescription = null, Modifier.size(16.dp), tint = colors.status(HealthState.UNKNOWN))
                     Text(stringResource(Res.string.guard_dry_run_unanswered), style = MaterialTheme.typography.bodyMedium)
                 }

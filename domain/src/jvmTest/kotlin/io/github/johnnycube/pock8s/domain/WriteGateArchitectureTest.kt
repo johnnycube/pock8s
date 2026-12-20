@@ -95,7 +95,10 @@ class WriteGateArchitectureTest {
         )
         assertEquals(1, EDIT_USE.findAll(sources.getValue("guard/Risk.kt")).count(), "Risk.kt only declares it")
         assertEquals(setOf("usecase/manifest/PreviewManifest.kt"), filesMatching(SETS_FORCE) - REQUEST_FILES)
-        assertEquals(setOf("usecase/manifest/PreviewManifest.kt", "usecase/manifest/ForceManifest.kt"), filesMatching(Regex("""\bforcedDryRun\b""")))
+        assertEquals(
+            setOf("usecase/manifest/PreviewManifest.kt", "usecase/manifest/ForceManifest.kt"),
+            filesMatching(Regex("""\bforcedDryRun\b""")),
+        )
         assertEquals(setOf("usecase/manifest/PreviewManifest.kt"), filesMatching(Regex("""\bdryRunManifest\b""")))
         assertEquals(
             setOf("usecase/manifest/PreviewManifest.kt", "usecase/manifest/ApplyManifest.kt"),
@@ -118,7 +121,14 @@ class WriteGateArchitectureTest {
             "Ready" to "usecase/manifest/PreviewManifest.kt",
         )
         for ((type, file) in homes) {
-            assertEquals(emptySet(), filesMatching(Regex("""\bdata\s+class\s+$type\b""")).filter { it.startsWith("usecase/manifest/") || it == file }.toSet(), type)
+            assertEquals(
+                emptySet(),
+                filesMatching(Regex("""\bdata\s+class\s+$type\b""")).filter {
+                    it.startsWith("usecase/manifest/") ||
+                        it == file
+                }.toSet(),
+                type,
+            )
             assertTrue(Regex("""\bclass\s+$type\s+private\s+constructor\b""").containsMatchIn(sources.getValue(file)), type)
         }
         assertTrue(Regex("""\bdata\s+class\s+Ready\b""").containsMatchIn(code("data class Ready(val a: Int)")))
@@ -135,7 +145,10 @@ class WriteGateArchitectureTest {
         assertEquals(setOf(REVEALS), filesMatching(mints("RevealGrant")))
         assertEquals(setOf(REVEALS), filesMatching(issues("RevealGrant")))
         assertEquals(setOf(REVEAL_MODEL), filesMatching(mints("RevealedValue")))
-        assertEquals(setOf(REVEAL_MODEL), filesMatching(Regex("""\bRevealedValue\s*\.\s*(Companion\s*\.\s*)?of\b|\bwith\s*\(\s*RevealedValue\b""")))
+        assertEquals(
+            setOf(REVEAL_MODEL),
+            filesMatching(Regex("""\bRevealedValue\s*\.\s*(Companion\s*\.\s*)?of\b|\bwith\s*\(\s*RevealedValue\b""")),
+        )
         // The authority makes its one factory; the use case only hands it on (review of R1, L5).
         assertEquals(setOf(REVEAL_MODEL, REVEALS), filesMatching(REVEAL_FACTORY_MADE))
         assertEquals(setOf(REVEALS, REVEAL_USE_CASE, SEALED_REVEAL_USE_CASE), filesMatching(Regex("""\bvalueFactory\b""")))
@@ -147,9 +160,16 @@ class WriteGateArchitectureTest {
         assertTrue(OPENS.containsMatchIn(code("reveals.open(cluster, ref, uid, proof)")))
         assertFalse(OPENS.containsMatchIn(code("sessions.open(grant.cluster)")))
         // The scans see the shapes they are for.
-        listOf("val f = RevealFactory.create()", "val f = RevealFactory . Companion . create()", "val f = ::RevealFactory", "val f = RevealFactory()")
+        listOf(
+            "val f = RevealFactory.create()",
+            "val f = RevealFactory . Companion . create()",
+            "val f = ::RevealFactory",
+            "val f = RevealFactory()",
+        )
             .forEach { assertTrue(REVEAL_FACTORY_MADE.containsMatchIn(code(it)), it) }
-        listOf("fun a(f: RevealFactory) = f", "val c = \"RevealFactory.create()\"").forEach { assertFalse(REVEAL_FACTORY_MADE.containsMatchIn(code(it)), it) }
+        listOf("fun a(f: RevealFactory) = f", "val c = \"RevealFactory.create()\"").forEach {
+            assertFalse(REVEAL_FACTORY_MADE.containsMatchIn(code(it)), it)
+        }
         listOf("session.secretValues.read(g, p, f)", "with(session) { secretValues }", "session::secretValues")
             .forEach { assertTrue(SECRET_VALUES.containsMatchIn(code(it)), it) }
         assertFalse(SECRET_VALUES.containsMatchIn(code("val secretValues: SecretValuePort get() = SecretValuePort.Unavailable")))
@@ -177,8 +197,14 @@ class WriteGateArchitectureTest {
     @Test
     fun onlyTheSealAuthoritySealsAndOnlyTheDomainReadsASealedValue() {
         // The authority seals (`SealedValues.of`, the one call outside the model file); nothing else makes one.
-        assertEquals(setOf(SEAL_MODEL, SEALS), filesMatching(Regex("""\bSealedValues\s*\(|\bSealedValues\s*\.\s*(Companion\s*\.\s*)?of\b""")))
-        assertEquals(setOf(SEAL_MODEL, SEALS), filesMatching(Regex("""\bSealFactory\s*(\.\s*(Companion\s*\.\s*)?create\b|\()|::\s*SealFactory\b""")))
+        assertEquals(
+            setOf(SEAL_MODEL, SEALS),
+            filesMatching(Regex("""\bSealedValues\s*\(|\bSealedValues\s*\.\s*(Companion\s*\.\s*)?of\b""")),
+        )
+        assertEquals(
+            setOf(SEAL_MODEL, SEALS),
+            filesMatching(Regex("""\bSealFactory\s*(\.\s*(Companion\s*\.\s*)?create\b|\()|::\s*SealFactory\b""")),
+        )
         assertEquals(setOf(SEALS, "usecase/manifest/SealManifest.kt"), filesMatching(Regex("""\bsealFactory\b""")))
         assertEquals(setOf("model/Edit.kt", SEALED_REVEAL_USE_CASE), filesMatching(Regex("""\.\s*value\s*\(\s*number\b""")))
     }
@@ -187,8 +213,13 @@ class WriteGateArchitectureTest {
     @Test
     fun theRevealCapabilitiesAreNoDataClasses() {
         val homes = mapOf(
-            "RevealGrant" to REVEALS, "SecretReveals" to REVEALS, "RevealedValue" to REVEAL_MODEL, "RevealFactory" to REVEAL_MODEL,
-            "SealedValues" to SEAL_MODEL, "SealFactory" to SEAL_MODEL, "ManifestSeals" to SEALS,
+            "RevealGrant" to REVEALS,
+            "SecretReveals" to REVEALS,
+            "RevealedValue" to REVEAL_MODEL,
+            "RevealFactory" to REVEAL_MODEL,
+            "SealedValues" to SEAL_MODEL,
+            "SealFactory" to SEAL_MODEL,
+            "ManifestSeals" to SEALS,
         )
         for ((type, file) in homes) {
             assertEquals(emptySet(), filesMatching(Regex("""\bdata\s+class\s+$type\b""")), type)
@@ -286,7 +317,9 @@ class WriteGateArchitectureTest {
         val forwardPort = port.substringAfter("interface PortForwardPort")
         val functions = Regex("""fun\s+\w+\(([^)]*)\)""").findAll(forwardPort).map { it.groupValues[1] }.toList()
         assertTrue(functions.isNotEmpty())
-        functions.forEach { parameters -> assertTrue("WriteTicket" in parameters, "PortForwardPort function without a ticket: ($parameters)") }
+        functions.forEach { parameters ->
+            assertTrue("WriteTicket" in parameters, "PortForwardPort function without a ticket: ($parameters)")
+        }
     }
 
     /**
@@ -405,7 +438,9 @@ class WriteGateArchitectureTest {
             "fun a(session: ClusterSession) = session.`exec`",
             "fun a(session: ClusterSession) = session::exec",
         ).forEach { assertTrue(EXEC.containsMatchIn(code(it)), it) }
-        listOf("override val exec = port", "/** session.exec */ val text = \"exec\"").forEach { assertFalse(EXEC.containsMatchIn(code(it)), it) }
+        listOf("override val exec = port", "/** session.exec */ val text = \"exec\"").forEach {
+            assertFalse(EXEC.containsMatchIn(code(it)), it)
+        }
     }
 
     @Test
@@ -655,7 +690,10 @@ class WriteGateArchitectureTest {
         val naming = ShippedSources.files(repository, setOf("kt", "kts", "properties"), tests = true)
             .filter { MARKERS.containsMatchIn(it.readText()) }
             .map { it.relativeTo(repository).invariantSeparatorsPath }
-            .filterNot { path -> MARKER_HOMES.any { path.startsWith(it) } || path == "domain/src/jvmTest/kotlin/io/github/johnnycube/$APP/domain/WriteGateArchitectureTest.kt" }
+            .filterNot { path ->
+                MARKER_HOMES.any { path.startsWith(it) } ||
+                    path == "domain/src/jvmTest/kotlin/io/github/johnnycube/$APP/domain/WriteGateArchitectureTest.kt"
+            }
             .toList()
         assertEquals(emptyList(), naming)
     }
@@ -673,7 +711,10 @@ class WriteGateArchitectureTest {
         val naming = ShippedSources.files(repository, setOf("kt", "kts", "properties"), tests = true)
             .filter { CONFIRMATION_MARKER_NAMED.containsMatchIn(it.readText()) }
             .map { it.relativeTo(repository).invariantSeparatorsPath }
-            .filterNot { it in CONFIRMATION_MARKER_HOMES || it == "domain/src/jvmTest/kotlin/io/github/johnnycube/$APP/domain/WriteGateArchitectureTest.kt" }
+            .filterNot {
+                it in CONFIRMATION_MARKER_HOMES ||
+                    it == "domain/src/jvmTest/kotlin/io/github/johnnycube/$APP/domain/WriteGateArchitectureTest.kt"
+            }
             .toSet()
         assertEquals(emptySet(), naming)
         CONFIRMATION_MARKER_HOMES.forEach { home ->
@@ -705,7 +746,10 @@ class WriteGateArchitectureTest {
         val naming = ShippedSources.files(repository, setOf("kt", "kts", "properties"), tests = true)
             .filter { Regex("""\b$WRITE_MARKER\b""").containsMatchIn(it.readText()) }
             .map { it.relativeTo(repository).invariantSeparatorsPath }
-            .filterNot { it in WRITE_MARKER_HOMES || it == "domain/src/jvmTest/kotlin/io/github/johnnycube/$APP/domain/WriteGateArchitectureTest.kt" }
+            .filterNot {
+                it in WRITE_MARKER_HOMES ||
+                    it == "domain/src/jvmTest/kotlin/io/github/johnnycube/$APP/domain/WriteGateArchitectureTest.kt"
+            }
             .toList()
         assertEquals(emptyList(), naming)
         assertTrue(WRITE_MARKER in repository.resolve("build.gradle.kts").readText(), "the root build file hands the marker to the check")
@@ -814,9 +858,17 @@ class WriteGateArchitectureTest {
     @Test
     fun theGatewaysNameOnlyTheAllowedPackages() {
         val repository = module.canonicalFile.parentFile
-        val scanned = mainSources(repository, except = emptySet()).filter { it.relativeTo(repository).invariantSeparatorsPath.substringBefore('/') in GATEWAY_MODULES }.toList()
+        val scanned = mainSources(repository, except = emptySet()).filter {
+            it.relativeTo(repository).invariantSeparatorsPath.substringBefore('/') in
+                GATEWAY_MODULES
+        }.toList()
         assertTrue(scanned.size > 2, "scanned ${scanned.size} files of the gateways")
-        val named = scanned.flatMap { file -> gatewayNames(code(file.readText())).map { it to file.relativeTo(repository).invariantSeparatorsPath } }
+        val named = scanned.flatMap { file ->
+            gatewayNames(code(file.readText())).map {
+                it to
+                    file.relativeTo(repository).invariantSeparatorsPath
+            }
+        }
             .groupBy({ it.first }, { it.second })
         assertEquals(emptyMap(), named.filterKeys { !allowedInGateway(it) }, "names outside the gateways' list")
         assertEquals(emptyList(), GATEWAY_NAMES.filter { entry -> named.keys.none { allowedBy(entry, it) } }, "allowed, but no longer used")
@@ -1575,7 +1627,8 @@ class WriteGateArchitectureTest {
         const val SEAL_MODEL = "model/Seal.kt"
 
         /** The domain's factory of revealed values made: its constructor, a reference, or its internal `create`. */
-        val REVEAL_FACTORY_MADE = Regex("""\bRevealFactory\s*(\.\s*(Companion\s*\.\s*)?create\b|\()|::\s*RevealFactory\b|\bwith\s*\(\s*RevealFactory\b""")
+        val REVEAL_FACTORY_MADE =
+            Regex("""\bRevealFactory\s*(\.\s*(Companion\s*\.\s*)?create\b|\()|::\s*RevealFactory\b|\bwith\s*\(\s*RevealFactory\b""")
 
         /** The session's unmasked read by name; its declaration (`val secretValues`) does not count. */
         val SECRET_VALUES = Regex("""(?<!val )\bsecretValues\b""")
@@ -1665,6 +1718,7 @@ class WriteGateArchitectureTest {
 
         /** Each type the graph alone builds, and the modules that declare and use it, which the scan leaves out. */
         val GATEWAY_TYPES = mapOf(GATEWAY to GATEWAY_MODULES, WRITE_CHANNEL to setOf("data-kube-writes"))
+
         /**
          * The graph's lines that build them: the gateway by its factory; the write channel by Metro, from its private
          * `@Inject` constructor, so the graph names it only as a type (A2 review L2).
@@ -1885,6 +1939,7 @@ class WriteGateArchitectureTest {
                 while (at < code.length && (code[at].isLetterOrDigit() || code[at] == '_')) at++
                 return code.substring(start, at)
             }
+
             // Past a balanced bracket or parenthesis that starts at [at]; false if it never closes.
             fun skipBalanced(): Boolean {
                 var depth = 0
@@ -2112,7 +2167,8 @@ class WriteGateArchitectureTest {
         }
 
         /** The top-level package names a library on a gateway's classpath starts with, by import or fully qualified. */
-        private val QUALIFIED = Regex("""(?<!\.\s{0,20})\b(io|okhttp3|okio|com|org|net|dev|kotlinx|kotlin|android|androidx)(\s*\.\s*\w+)+(\s*\.\s*\*)?""")
+        private val QUALIFIED =
+            Regex("""(?<!\.\s{0,20})\b(io|okhttp3|okio|com|org|net|dev|kotlinx|kotlin|android|androidx)(\s*\.\s*\w+)+(\s*\.\s*\*)?""")
 
         private val IMPORT = Regex("""^\s*import\s+(\w+(\s*\.\s*\w+)*(\s*\.\s*\*)?)""", RegexOption.MULTILINE)
 
@@ -2127,7 +2183,9 @@ class WriteGateArchitectureTest {
                 return (if (type < 0) parts else parts.take(type + 1)).joinToString(".")
             }
             val imports = IMPORT.findAll(code).map { name(it.groupValues[1]) }
-            val body = code.lines().filterNot { it.trimStart().startsWith("import ") || it.trimStart().startsWith("package ") }.joinToString("\n")
+            val body = code.lines().filterNot {
+                it.trimStart().startsWith("import ") || it.trimStart().startsWith("package ")
+            }.joinToString("\n")
             return (imports + QUALIFIED.findAll(body).map { name(it.value) })
                 .filterNot { it.startsWith("java.") || it.startsWith("javax.") || it.startsWith("com.sun.") }
                 .toSet()
@@ -2195,7 +2253,8 @@ class WriteGateArchitectureTest {
         val MARKERS = Regex("""\b(SecondWriteAuthority|WriteAuthorityFixture)\b""")
 
         /** Where [MARKERS] may be named: the domain and `domain-testing` (sources and build file) and the root build file. */
-        val MARKER_HOMES = listOf("domain/src/commonMain/", "domain-testing/src/commonMain/", "domain-testing/build.gradle.kts", "build.gradle.kts")
+        val MARKER_HOMES =
+            listOf("domain/src/commonMain/", "domain-testing/src/commonMain/", "domain-testing/build.gradle.kts", "build.gradle.kts")
 
         /** In the root build file only, once: every Kotlin compilation fails on a suppressed error. */
         const val ERROR_SUPPRESSION_IS_AN_ERROR = "\"-Xwarning-level=ERROR_SUPPRESSION:error\""
@@ -2262,7 +2321,8 @@ class WriteGateArchitectureTest {
 
         /** A backticked `Suppress` in the code, a string template's included, but not in a comment or a string. */
         private fun backtickedSuppress(text: String): Boolean =
-            BACKTICKED_SUPPRESS.containsMatchIn(text) && BACKTICKED_MARK in KotlinSource.code(text.replace(BACKTICKED_SUPPRESS, BACKTICKED_MARK))
+            BACKTICKED_SUPPRESS.containsMatchIn(text) &&
+                BACKTICKED_MARK in KotlinSource.code(text.replace(BACKTICKED_SUPPRESS, BACKTICKED_MARK))
 
         /** A `Suppress` in [code] that is not the start of `@Suppress(` or `@file:Suppress(`. */
         private fun otherSuppress(code: String): Boolean = SUPPRESS_TOKEN.findAll(code).any { token ->

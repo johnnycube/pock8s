@@ -1,12 +1,12 @@
 package io.github.johnnycube.pock8s.data.kube
 
-import io.github.johnnycube.pock8s.data.kube.writes.KubeWriteChannels
 import io.github.johnnycube.kubekmp.auth.http.RedirectPortUnavailableException
 import io.github.johnnycube.kubekmp.auth.http.RedirectReceiver
 import io.github.johnnycube.kubekmp.auth.http.RedirectReceiverFactory
 import io.github.johnnycube.kubekmp.auth.http.RedirectTimeoutException
 import io.github.johnnycube.kubekmp.auth.oidc.CallbackResult
 import io.github.johnnycube.kubekmp.transport.EngineFactory
+import io.github.johnnycube.pock8s.data.kube.writes.KubeWriteChannels
 import io.github.johnnycube.pock8s.domain.model.IdentityId
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.LoginStage
@@ -342,7 +342,8 @@ class OidcLoginTest {
             val claims = """{"iss":"$ISSUER","sub":"alice","aud":"kubernetes","exp":${NOW + 600},"iat":$NOW,""" +
                 """"nonce":"$nonce","email":"alice@example.com"}"""
             val idToken = "$header.${url.encode(claims.encodeToByteArray())}.c2ln"
-            return """{"id_token":"$idToken","refresh_token":"refresh-1","access_token":"access-1","token_type":"bearer","expires_in":600}"""
+            return """{"id_token":"$idToken","refresh_token":"refresh-1","access_token":"access-1","token_type":"bearer",""" +
+                """"expires_in":600}"""
         }
     }
 }

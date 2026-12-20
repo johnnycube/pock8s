@@ -43,12 +43,6 @@ import io.github.johnnycube.pock8s.ui.testing.ScreenshotSize
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotTheme
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotVariant
 import io.github.johnnycube.pock8s.ui.testing.Themed
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertTrue
-import kotlin.time.Duration.Companion.milliseconds
-import kotlin.time.Duration.Companion.minutes
-import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -56,6 +50,12 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 
 /** What a tap on Home does (backlog M7-1), and what Home keeps when the window is recreated or a detail is opened over it. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -63,7 +63,11 @@ class HomeUiTest {
     private val shell = HomeSamples.shell()
 
     /** Confirm review L3: the name says what the button is; a click label repeating it reads "double-tap to Settings". */
-    private val noClickLabel = SemanticsMatcher("no click label") { node -> node.config.getOrElseNullable(SemanticsActions.OnClick) { null }?.label == null }
+    private val noClickLabel =
+        SemanticsMatcher("no click label") { node ->
+            node.config.getOrElseNullable(SemanticsActions.OnClick) { null }?.label ==
+                null
+        }
 
     private fun home(
         state: HomeState,
@@ -168,7 +172,7 @@ class HomeUiTest {
                     .assertHeightIsAtLeast(48.dp)
                     .assert(hasContentDescription("Settings"))
                     .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
-                .assert(noClickLabel)
+                    .assert(noClickLabel)
                     .getUnclippedBoundsInRoot()
                 val import = onNodeWithTag(HomeTags.IMPORT).assertIsDisplayed().getUnclippedBoundsInRoot()
                 assertTrue(gear.bottom <= import.top, "$case: the button is above Import, not beside or over it")

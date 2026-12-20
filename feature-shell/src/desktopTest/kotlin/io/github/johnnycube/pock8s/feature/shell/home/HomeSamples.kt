@@ -11,6 +11,7 @@ import io.github.johnnycube.pock8s.domain.model.LastKnownSummary
 import io.github.johnnycube.pock8s.domain.model.NodeCount
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.SummaryGap
+import io.github.johnnycube.pock8s.domain.rbac.AccessQuery
 import io.github.johnnycube.pock8s.domain.status.HealthState
 import io.github.johnnycube.pock8s.domain.status.HealthVerdict
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
@@ -21,7 +22,6 @@ import io.github.johnnycube.pock8s.feature.shell.ShellState
 import io.github.johnnycube.pock8s.feature.shell.home.HomeHarness.Companion.LAB
 import io.github.johnnycube.pock8s.feature.shell.home.HomeHarness.Companion.PROD
 import io.github.johnnycube.pock8s.feature.shell.home.HomeHarness.Companion.STAGING
-import io.github.johnnycube.pock8s.domain.rbac.AccessQuery
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds

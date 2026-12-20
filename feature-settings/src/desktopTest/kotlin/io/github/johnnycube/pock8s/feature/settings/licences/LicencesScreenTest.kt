@@ -90,7 +90,9 @@ class LicencesScreenTest {
     @Test
     fun aPackageWithoutAnIndexOffersRetry() {
         val intents = mutableListOf<LicencesIntent>()
-        ScreenshotMatrix.render(compact, content = { LicencesScreen(LicencesState(LicenceList.Unavailable), onIntent = { intents += it }) }) {
+        ScreenshotMatrix.render(compact, content = {
+            LicencesScreen(LicencesState(LicenceList.Unavailable), onIntent = { intents += it })
+        }) {
             onNodeWithTag(LicencesTags.UNAVAILABLE).assertIsDisplayed()
             onNode(hasText("Reinstalling pock8s restores it.", substring = true)).assertIsDisplayed()
             onNodeWithTag(LicencesTags.RETRY).assertHeightIsAtLeast(48.dp).performClick()

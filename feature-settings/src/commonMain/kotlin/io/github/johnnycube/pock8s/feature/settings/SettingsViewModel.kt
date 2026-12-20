@@ -45,8 +45,23 @@ class SettingsViewModel(
     private val local = MutableStateFlow(Local())
     private val settings = useCases.observeAppSettings()
 
-    val state: StateFlow<SettingsState> = combine(settings, local, useCases.observeActionLogSize().onStart { emit(0) }) { settings, local, size ->
-        SettingsState(settings.theme, settings.lockTimeout, local.busy, local.notice, local.themeNotice, size, local.exporting, local.exportNotice)
+    val state: StateFlow<SettingsState> = combine(
+        settings,
+        local,
+        useCases.observeActionLogSize().onStart {
+            emit(0)
+        },
+    ) { settings, local, size ->
+        SettingsState(
+            settings.theme,
+            settings.lockTimeout,
+            local.busy,
+            local.notice,
+            local.themeNotice,
+            size,
+            local.exporting,
+            local.exportNotice,
+        )
     }.stateIn(scope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), initialState())
 
     private fun initialState(): SettingsState = settings.value.let { SettingsState(theme = it.theme, lockTimeout = it.lockTimeout) }

@@ -109,7 +109,13 @@ data class ObjectDiff(
                 DiffEntry(change.path, change.before, change.after, origin, ownership.ownersOf(change.path))
             } + byUser.filter { mine -> byServer.none { it.path.overlaps(mine.path) } }.map { ignored ->
                 // The user changed it and the result did not: the server will ignore or undo the edit.
-                DiffEntry(ignored.path, ignored.before, Trees.at(result, ignored.path), ChangeOrigin.YOURS_CHANGED_BY_SERVER, ownership.ownersOf(ignored.path))
+                DiffEntry(
+                    ignored.path,
+                    ignored.before,
+                    Trees.at(result, ignored.path),
+                    ChangeOrigin.YOURS_CHANGED_BY_SERVER,
+                    ownership.ownersOf(ignored.path),
+                )
             }
             return ObjectDiff(entries, kind in ROLLOUT_KINDS && generation(result) > generation(base))
         }
@@ -138,7 +144,15 @@ data class ObjectDiff(
                 val mine = Trees.at(configuration, change.path)
                 val origin = when {
                     mine == null && change.after != null -> ChangeOrigin.SERVER
-                    mine == null -> if (appliedByPock8s(ownership, change.path)) ChangeOrigin.NO_LONGER_APPLIED else ChangeOrigin.REMOVED_BY_SERVER
+                    mine == null -> if (appliedByPock8s(
+                            ownership,
+                            change.path,
+                        )
+                    ) {
+                        ChangeOrigin.NO_LONGER_APPLIED
+                    } else {
+                        ChangeOrigin.REMOVED_BY_SERVER
+                    }
                     Trees.same(mine, change.after) -> ChangeOrigin.YOURS
                     else -> ChangeOrigin.YOURS_CHANGED_BY_SERVER
                 }
@@ -146,10 +160,16 @@ data class ObjectDiff(
             }
             // A value the manifest sets and the result does not hold: the server will ignore or undo it.
             val ignored = leaves(ObjectChange(ObjectPath.ROOT, null, configuration), keys, noise)
-                .filter { mine -> !mine.path.isRoot && !Trees.same(mine.after, Trees.at(result, mine.path)) && byServer.none { it.path.overlaps(mine.path) } }
+                .filter { mine ->
+                    !mine.path.isRoot && !Trees.same(mine.after, Trees.at(result, mine.path)) &&
+                        byServer.none { it.path.overlaps(mine.path) }
+                }
                 .map { mine ->
                     DiffEntry(
-                        mine.path, Trees.at(base, mine.path), Trees.at(result, mine.path), ChangeOrigin.YOURS_CHANGED_BY_SERVER,
+                        mine.path,
+                        Trees.at(base, mine.path),
+                        Trees.at(result, mine.path),
+                        ChangeOrigin.YOURS_CHANGED_BY_SERVER,
                         ownership.ownersOf(mine.path),
                     )
                 }
@@ -170,7 +190,8 @@ data class ObjectDiff(
             if (change.before != null || added == null) return listOf(change)
             val steps: List<Step> = when (added) {
                 is FieldNode.Fields -> added.entries.map { Step.Key(it.name) }
-                is FieldNode.Items -> keys.at(change.path.field)?.let { Trees.keyedSteps(added, it) } ?: added.values.indices.map { Step.Index(it) }
+                is FieldNode.Items -> keys.at(change.path.field)?.let { Trees.keyedSteps(added, it) }
+                    ?: added.values.indices.map { Step.Index(it) }
                 else -> return listOf(change)
             }
             if (steps.isEmpty()) return listOf(change)
@@ -188,7 +209,14 @@ data class ObjectDiff(
         fun changes(base: FieldNode, other: FieldNode, keys: ListKeys, noise: Noise): List<ObjectChange> =
             mutableListOf<ObjectChange>().also { compare(base, other, ObjectPath.ROOT, keys, noise, it) }
 
-        private fun compare(base: FieldNode, other: FieldNode, path: ObjectPath, keys: ListKeys, noise: Noise, into: MutableList<ObjectChange>) {
+        private fun compare(
+            base: FieldNode,
+            other: FieldNode,
+            path: ObjectPath,
+            keys: ListKeys,
+            noise: Noise,
+            into: MutableList<ObjectChange>,
+        ) {
             if (Trees.same(base, other)) return
             when {
                 base is FieldNode.Fields && other is FieldNode.Fields -> {
@@ -211,7 +239,14 @@ data class ObjectDiff(
             }
         }
 
-        private fun pair(before: FieldNode?, after: FieldNode?, path: ObjectPath, keys: ListKeys, noise: Noise, into: MutableList<ObjectChange>) {
+        private fun pair(
+            before: FieldNode?,
+            after: FieldNode?,
+            path: ObjectPath,
+            keys: ListKeys,
+            noise: Noise,
+            into: MutableList<ObjectChange>,
+        ) {
             when {
                 before == null && after == null -> Unit
                 before == null || after == null -> into += ObjectChange(path, before, after)

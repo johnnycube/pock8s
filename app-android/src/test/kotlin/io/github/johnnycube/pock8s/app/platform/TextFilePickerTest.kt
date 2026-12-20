@@ -120,7 +120,9 @@ class TextFilePickerTest {
     fun aProviderThatThrowsIsUnreadableAndNothingEscapes() = runBlocking {
         val escaped = mutableListOf<Throwable>()
         val watched = Dispatchers.IO + CoroutineExceptionHandler { _, failure -> synchronized(escaped) { escaped += failure } }
-        listOf<() -> RuntimeException>({ SecurityException() }, { IllegalStateException() }, { NullPointerException() }).forEach { failure ->
+        listOf<() -> RuntimeException>({
+            SecurityException()
+        }, { IllegalStateException() }, { NullPointerException() }).forEach { failure ->
             val opening = DocumentReader(context = watched) { throw failure() }
             val reading = DocumentReader(context = watched) {
                 object : InputStream() {
@@ -128,7 +130,12 @@ class TextFilePickerTest {
                 }
             }
             listOf(opening, reading).forEach { reader ->
-                assertEquals(FilePick.Failed(FilePickFailure.UNREADABLE), withTimeout(10_000) { AndroidTextFilePicker(reader, flowOf(true)).read(uri) })
+                assertEquals(
+                    FilePick.Failed(FilePickFailure.UNREADABLE),
+                    withTimeout(10_000) {
+                        AndroidTextFilePicker(reader, flowOf(true)).read(uri)
+                    },
+                )
                 withTimeout(10_000) { reader.settle() }
             }
         }
@@ -256,7 +263,12 @@ class TextFilePickerTest {
             unlocked.value = false
             ByteArrayInputStream("kind: ConfigMap\n".encodeToByteArray())
         }
-        assertEquals(FilePick.Failed(FilePickFailure.INTERRUPTED), withTimeout(10_000) { AndroidTextFilePicker(reader, unlocked).read(uri) })
+        assertEquals(
+            FilePick.Failed(FilePickFailure.INTERRUPTED),
+            withTimeout(10_000) {
+                AndroidTextFilePicker(reader, unlocked).read(uri)
+            },
+        )
     }
 
     private fun appFiles(): Set<String> = listOfNotNull(application.filesDir, application.cacheDir, application.noBackupFilesDir)

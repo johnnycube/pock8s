@@ -154,7 +154,14 @@ class GlanceTest {
         listOf("own", "live").forEach { add(it) }
         sessions.open(ClusterId("live"))
         val release = CompletableDeferred<Unit>()
-        val reads = listOf("own", "live").map { id -> async { sessions.glance(ClusterId(id)) { release.await(); "half a summary" } } }
+        val reads = listOf("own", "live").map { id ->
+            async {
+                sessions.glance(ClusterId(id)) {
+                    release.await()
+                    "half a summary"
+                }
+            }
+        }
         runCurrent()
 
         sessions.disposeAll()
@@ -170,7 +177,12 @@ class GlanceTest {
         sessions.open(ClusterId("evicted"))
         val release = CompletableDeferred<Unit>()
         val reads = listOf("renewed", "evicted", "other").map { id ->
-            async { sessions.glance(ClusterId(id)) { release.await(); id } }
+            async {
+                sessions.glance(ClusterId(id)) {
+                    release.await()
+                    id
+                }
+            }
         }
         runCurrent()
 

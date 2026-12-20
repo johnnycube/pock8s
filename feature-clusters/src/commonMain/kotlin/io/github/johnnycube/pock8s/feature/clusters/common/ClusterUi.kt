@@ -59,6 +59,7 @@ import io.github.johnnycube.pock8s.feature.clusters.resources.auth_provider
 import io.github.johnnycube.pock8s.feature.clusters.resources.auth_token
 import io.github.johnnycube.pock8s.feature.clusters.resources.auth_unsupported
 import io.github.johnnycube.pock8s.feature.clusters.resources.back
+import io.github.johnnycube.pock8s.feature.clusters.resources.cluster_gone
 import io.github.johnnycube.pock8s.feature.clusters.resources.dismiss
 import io.github.johnnycube.pock8s.feature.clusters.resources.failure_ca_changed
 import io.github.johnnycube.pock8s.feature.clusters.resources.failure_cancelled
@@ -71,7 +72,6 @@ import io.github.johnnycube.pock8s.feature.clusters.resources.failure_unauthoriz
 import io.github.johnnycube.pock8s.feature.clusters.resources.failure_unexpected
 import io.github.johnnycube.pock8s.feature.clusters.resources.failure_unreachable
 import io.github.johnnycube.pock8s.feature.clusters.resources.failure_vault_locked
-import io.github.johnnycube.pock8s.feature.clusters.resources.cluster_gone
 import io.github.johnnycube.pock8s.feature.clusters.resources.issue_auth_unsupported
 import io.github.johnnycube.pock8s.feature.clusters.resources.issue_cloud_parameter
 import io.github.johnnycube.pock8s.feature.clusters.resources.issue_credentials_http
@@ -107,15 +107,15 @@ import io.github.johnnycube.pock8s.feature.clusters.resources.violation_invalid_
 import io.github.johnnycube.pock8s.feature.clusters.resources.violation_invalid_namespace
 import io.github.johnnycube.pock8s.feature.clusters.resources.violation_production_insecure
 import io.github.johnnycube.pock8s.feature.clusters.resources.violation_scheme_mismatch
+import io.github.johnnycube.pock8s.ui.activity.ActivityBar
+import io.github.johnnycube.pock8s.ui.activity.ButtonProgress
+import io.github.johnnycube.pock8s.ui.activity.keptWhileBusy
 import io.github.johnnycube.pock8s.ui.chips.TextAction
 import io.github.johnnycube.pock8s.ui.chips.ToggleChip
 import io.github.johnnycube.pock8s.ui.environment.EnvironmentSwatch
 import io.github.johnnycube.pock8s.ui.environment.environmentName
 import io.github.johnnycube.pock8s.ui.failure.localNetworkText
 import io.github.johnnycube.pock8s.ui.failure.tooManyRequestsText
-import io.github.johnnycube.pock8s.ui.activity.ActivityBar
-import io.github.johnnycube.pock8s.ui.activity.ButtonProgress
-import io.github.johnnycube.pock8s.ui.activity.keptWhileBusy
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
 import io.github.johnnycube.pock8s.ui.layout.ActionBesideOrBelow
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass

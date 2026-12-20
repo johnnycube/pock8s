@@ -55,14 +55,20 @@ class JsonPath private constructor(val expression: String, private val steps: Li
     /** All values the path selects, in document order. Missing fields select nothing. */
     internal fun evaluate(root: JsonElement, budget: VisitBudget = VisitBudget()): List<JsonElement> {
         val found = mutableListOf<JsonElement>()
-        walk(root, 0, budget) { found += it; false }
+        walk(root, 0, budget) {
+            found += it
+            false
+        }
         return found
     }
 
     /** The first value the path selects; the walk stops there. */
     internal fun first(root: JsonElement, budget: VisitBudget = VisitBudget()): JsonElement? {
         var found: JsonElement? = null
-        walk(root, 0, budget) { found = it; true }
+        walk(root, 0, budget) {
+            found = it
+            true
+        }
         return found
     }
 
@@ -158,7 +164,13 @@ class JsonPath private constructor(val expression: String, private val steps: Li
             return steps
         }
 
-        private fun shown(char: Char): String = if (char.code in 0x21..0x7E) "'$char'" else "U+" + char.code.toString(16).uppercase().padStart(4, '0')
+        private fun shown(char: Char): String = if (char.code in
+            0x21..0x7E
+        ) {
+            "'$char'"
+        } else {
+            "U+" + char.code.toString(16).uppercase().padStart(4, '0')
+        }
 
         private fun readKey(text: String, start: Int, steps: MutableList<Step>): Int {
             val key = StringBuilder()
@@ -189,7 +201,8 @@ class JsonPath private constructor(val expression: String, private val steps: Li
                     parseFilter(body.substring(2, body.length - 1))
                 }
                 body.startsWith("?") -> throw JsonPathException(Code.PATH_FILTER_FORM)
-                body.length >= 2 && (body[0] == '\'' || body[0] == '"') && body.last() == body[0] && body.indexOf(body[0], 1) == body.length - 1 ->
+                body.length >= 2 && (body[0] == '\'' || body[0] == '"') && body.last() == body[0] &&
+                    body.indexOf(body[0], 1) == body.length - 1 ->
                     Step.Key(body.substring(1, body.length - 1))
                 isInteger(body) -> Step.Index(body.toInt())
                 else -> throw JsonPathException(Code.PATH_SELECTOR)

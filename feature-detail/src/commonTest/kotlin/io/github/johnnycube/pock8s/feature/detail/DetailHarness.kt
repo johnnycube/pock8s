@@ -55,8 +55,8 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOf
@@ -113,7 +113,10 @@ class DetailHarness(val time: TestTime = TestTime()) {
      * otherwise, and records what it was asked for; the port takes only this authority's grants.
      */
     val prompted: MutableList<ReauthPurpose> = mutableListOf()
-    var prompt: ReauthPrompt = ReauthPrompt { purpose -> prompted += purpose; Outcome.Success(verifier.issue(purpose)) }
+    var prompt: ReauthPrompt = ReauthPrompt { purpose ->
+        prompted += purpose
+        Outcome.Success(verifier.issue(purpose))
+    }
     val securityLog: FakeSecurityLog = FakeSecurityLog()
     val secretValues: FakeSecretValuePort = session.secretValues.apply { reveals = authority.secretReveals }
     private val requestSecretReveal = RequestSecretReveal({ purpose -> prompt.authenticate(purpose) }, authority.openSecretReveal)
@@ -158,7 +161,16 @@ class DetailHarness(val time: TestTime = TestTime()) {
         val ages = flowOf(time.now())
         // Without an answer of its own the detail asks the session's permission cache, as the app does.
         if (access == null) {
-            useCases.viewModel(args, navigator, savedState, clock = time, ages = ages, computation = computation, scope = scope, revealTicks = revealTicks)
+            useCases.viewModel(
+                args,
+                navigator,
+                savedState,
+                clock = time,
+                ages = ages,
+                computation = computation,
+                scope = scope,
+                revealTicks = revealTicks,
+            )
         } else {
             useCases.viewModel(args, navigator, savedState, access, time, ages, computation, scope, revealTicks)
         }
@@ -207,10 +219,14 @@ class DetailHarness(val time: TestTime = TestTime()) {
                             fields(
                                 "name" to text("api"),
                                 "image" to text("registry.example.com/api:1.4.2"),
-                                "ports" to FieldNode.Items(listOf(fields(
-                                    "name" to text("http"),
-                                    "containerPort" to FieldNode.Numeric("8080"),
-                                ))),
+                                "ports" to FieldNode.Items(
+                                    listOf(
+                                        fields(
+                                            "name" to text("http"),
+                                            "containerPort" to FieldNode.Numeric("8080"),
+                                        ),
+                                    ),
+                                ),
                             ),
                             fields("name" to text("sidecar"), "image" to text("envoy:1.30")),
                         ),
@@ -223,10 +239,12 @@ class DetailHarness(val time: TestTime = TestTime()) {
                                 "name" to text("migrate"),
                                 "ready" to FieldNode.Bool(false),
                                 "restartCount" to FieldNode.Numeric("0"),
-                                "state" to fields("terminated" to fields(
-                                    "exitCode" to FieldNode.Numeric("0"),
-                                    "reason" to text("Completed"),
-                                )),
+                                "state" to fields(
+                                    "terminated" to fields(
+                                        "exitCode" to FieldNode.Numeric("0"),
+                                        "reason" to text("Completed"),
+                                    ),
+                                ),
                             ),
                         ),
                     ),

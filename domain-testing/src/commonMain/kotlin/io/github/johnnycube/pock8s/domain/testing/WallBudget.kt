@@ -43,7 +43,9 @@ object WallBudget {
     ) {
         val ratio = measured / maxOf(reference, 1.milliseconds)
         println("BUDGET $what: reference=$reference measured=$measured ratio=${ratio.toInt()} limit=${maxRatio.toInt()}")
-        check(ratio <= maxRatio) { "$what: $measured is ${ratio.toInt()} times the $reference of the small input (limit ${maxRatio.toInt()})" }
+        check(ratio <= maxRatio) {
+            "$what: $measured is ${ratio.toInt()} times the $reference of the small input (limit ${maxRatio.toInt()})"
+        }
         check(measured < ceiling) { "$what took $measured, over the ceiling of $ceiling" }
     }
 }

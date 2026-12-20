@@ -73,4 +73,3 @@ tasks.withType<Test>().configureEach {
 compose.resources {
     packageOfResClass = "io.github.johnnycube.pock8s.feature.resources.generated"
 }
-

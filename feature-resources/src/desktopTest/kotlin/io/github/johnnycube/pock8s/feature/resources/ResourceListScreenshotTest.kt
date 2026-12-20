@@ -99,10 +99,12 @@ class ResourceListScreenshotTest {
     @Test
     fun filteredWithCounterRow() = ScreenshotMatrix.capture("list-filtered", sizes = listOf(ScreenshotSize.COMPACT)) {
         ListFixtures.Screen(
-            ListFixtures.ready(prefs = ListPrefs(
-                text = ListFilter.Text("api"),
-                sort = SortOrder(SortKey.Column("Restarts"), descending = true),
-            )),
+            ListFixtures.ready(
+                prefs = ListPrefs(
+                    text = ListFilter.Text("api"),
+                    sort = SortOrder(SortKey.Column("Restarts"), descending = true),
+                ),
+            ),
             withPane = false,
         )
     }

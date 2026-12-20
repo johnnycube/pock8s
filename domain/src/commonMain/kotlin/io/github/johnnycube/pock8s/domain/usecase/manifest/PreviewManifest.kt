@@ -95,7 +95,8 @@ sealed interface ManifestPreview {
                 notices: List<EditNotice>,
                 takesOver: List<FieldManagerConflict>,
             ): Ready = Ready(
-                manifest, request, receipt, diff, warnings, warningsTruncated, tier, friction, fromServer, stored, control, notices, takesOver,
+                manifest, request, receipt, diff, warnings, warningsTruncated, tier, friction, fromServer, stored, control, notices,
+                takesOver,
             )
         }
     }
@@ -154,7 +155,12 @@ internal const val FIELD_MANAGER = "pock8s"
 internal const val OTHER_CLUSTER = "The manifest was prepared for another cluster; prepare it again here"
 
 /** The dry run of [manifest] as [PreviewManifest] runs it: no `force`. */
-internal suspend fun dryRunManifest(preview: PreviewWrite, plan: PlanWrite, cluster: ClusterId, manifest: PreparedManifest): ManifestPreview =
+internal suspend fun dryRunManifest(
+    preview: PreviewWrite,
+    plan: PlanWrite,
+    cluster: ClusterId,
+    manifest: PreparedManifest,
+): ManifestPreview =
     dryRun(preview, plan, cluster, manifest, conflict = null)
 
 /**
@@ -179,7 +185,15 @@ private suspend fun dryRun(
     if (manifest.cluster != cluster) return ManifestPreview.Rejected(OTHER_CLUSTER)
     val ref = manifest.ref
     val force = conflict != null
-    val request = ActionRequest.edit(ActionVerb.APPLY, ref.kind, ref.namespace, ref.name, manifest.body, minimumTier = RiskTier.T0_READ, force = force)
+    val request = ActionRequest.edit(
+        ActionVerb.APPLY,
+        ref.kind,
+        ref.namespace,
+        ref.name,
+        manifest.body,
+        minimumTier = RiskTier.T0_READ,
+        force = force,
+    )
     val (tier, friction) = when (val planned = plan(cluster, request)) {
         is WritePlan.Ready -> planned.tier to planned.friction
         is WritePlan.NeedsWriteWindow -> return ManifestPreview.RequiresWriteWindow
@@ -206,7 +220,12 @@ private suspend fun dryRun(
             val stored = answer?.content?.let { SecretMasking.mask(it, SecretMasking.policyFor(ref.kind)) } ?: manifest.content
             val keys = ListKeys(manifest.listKeys.byList + live?.listKeys?.byList.orEmpty())
             val diff = ObjectDiff.ofApply(
-                live?.content, manifest.content, stored, ref.kind, keys, live?.ownership ?: FieldOwnership.NONE,
+                live?.content,
+                manifest.content,
+                stored,
+                ref.kind,
+                keys,
+                live?.ownership ?: FieldOwnership.NONE,
                 manifest.statusSubresource || live?.statusSubresource == true,
             )
             if (diff.isEmpty) return ManifestPreview.NoChange

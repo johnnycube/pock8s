@@ -1,7 +1,7 @@
 package io.github.johnnycube.pock8s.feature.detail
 
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.Key
@@ -49,18 +49,18 @@ import io.github.johnnycube.pock8s.feature.detail.yaml.YamlViewer
 import io.github.johnnycube.pock8s.feature.detail.yaml.yamlLineTag
 import io.github.johnnycube.pock8s.ui.activity.ACTIVITY_BAR_TAG
 import io.github.johnnycube.pock8s.ui.activity.BUTTON_PROGRESS_TAG
+import io.github.johnnycube.pock8s.ui.clipboard.LocalTextCopier
+import io.github.johnnycube.pock8s.ui.clipboard.TextCopier
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotMatrix
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotSize
 import io.github.johnnycube.pock8s.ui.testing.Themed
 import io.github.johnnycube.pock8s.ui.text.EXPANDABLE_TEXT_TAG
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.time.Duration
-import io.github.johnnycube.pock8s.ui.clipboard.LocalTextCopier
-import io.github.johnnycube.pock8s.ui.clipboard.TextCopier
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
 
 @OptIn(ExperimentalTestApi::class)
 class DetailInteractionTest {
@@ -219,7 +219,9 @@ class DetailInteractionTest {
     @Test
     fun theYamlTabsEditYamlOpensTheEditByTapAndByKey() = uiTest(compactLight) {
         val intents = mutableListOf<DetailIntent>()
-        setContent { Themed(compactLight) { DetailFixtures.Screen(DetailFixtures.deploymentYaml(), ScreenshotSize.COMPACT) { intents += it } } }
+        setContent {
+            Themed(compactLight) { DetailFixtures.Screen(DetailFixtures.deploymentYaml(), ScreenshotSize.COMPACT) { intents += it } }
+        }
 
         val edit = onNodeWithTag(YAML_EDIT_TAG)
         edit.assertIsDisplayed().assertIsEnabled().assert(hasContentDescription("Edit YAML"))
@@ -234,7 +236,9 @@ class DetailInteractionTest {
     /** Denied as on the overview: visible, disabled, with the permission it needs beside it and as its spoken state. */
     @Test
     fun theYamlTabsEditYamlIsDisabledAndSaysWhy() = uiTest(compactLight) {
-        setContent { Themed(compactLight) { DetailFixtures.Screen(DetailFixtures.deploymentYamlAs(AccessRoles.narrow), ScreenshotSize.COMPACT) } }
+        setContent {
+            Themed(compactLight) { DetailFixtures.Screen(DetailFixtures.deploymentYamlAs(AccessRoles.narrow), ScreenshotSize.COMPACT) }
+        }
 
         onNodeWithTag(YAML_EDIT_TAG).assertIsDisplayed().assertIsNotEnabled()
             .assert(stateContains("needs update on deployments.apps in namespace shop"))
@@ -271,7 +275,20 @@ class DetailInteractionTest {
         onNodeWithTag(YAML_LIST_TAG).performScrollToIndex(LINE_SCROLLED_TO)
         waitForIdle()
         // The cluster's answer to the access review changes the action, as after a refresh; the YAML stays where it was.
-        state = state.copy(actions = state.actions.copy(writes = state.actions.writes.map { if (it.action == null) it.copy(checked = false) else it }))
+        state =
+            state.copy(
+                actions = state.actions.copy(
+                    writes = state.actions.writes.map {
+                        if (it.action ==
+                            null
+                        ) {
+                            it.copy(checked = false)
+                        } else {
+                            it
+                        }
+                    },
+                ),
+            )
         waitForIdle()
         onNodeWithTag(YAML_EDIT_TAG).assertIsNotEnabled()
         onNodeWithTag(YAML_SEARCH_TAG).assert(hasText("data"))
@@ -297,7 +314,9 @@ class DetailInteractionTest {
             }
         }
         waitForIdle()
-        val reason = onNode(hasText("No permission: needs update on deployments.apps in namespace shop") and hasAnyAncestor(hasTestTag(YAML_EDIT_ROW_TAG)))
+        val reason = onNode(
+            hasText("No permission: needs update on deployments.apps in namespace shop") and hasAnyAncestor(hasTestTag(YAML_EDIT_ROW_TAG)),
+        )
             .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
         val button = onNodeWithTag(YAML_EDIT_TAG).fetchSemanticsNode().boundsInRoot
         assertTrue(reason.top >= button.bottom, "the reason under the button: ${reason.top} below ${button.bottom}")
@@ -459,7 +478,10 @@ class DetailInteractionTest {
         var state by mutableStateOf(DetailFixtures.deploymentYaml())
         setContent {
             Themed(compactLight) {
-                DetailFixtures.Screen(state, ScreenshotSize.COMPACT, onCopy = { plain += it }, onCopySensitive = { sensitive += it }) { intents += it }
+                DetailFixtures.Screen(state, ScreenshotSize.COMPACT, onCopy = { plain += it }, onCopySensitive = { sensitive += it }) {
+                    intents +=
+                        it
+                }
             }
         }
 
@@ -494,7 +516,12 @@ class DetailInteractionTest {
         var state by mutableStateOf(DetailFixtures.deploymentYaml { onIntent(DetailIntent.CopiedSensitive) })
         setContent {
             Themed(compactLight) {
-                CompositionLocalProvider(LocalTextCopier provides copier) { DetailFixtures.Screen(state, ScreenshotSize.COMPACT) { intents += it } }
+                CompositionLocalProvider(LocalTextCopier provides copier) {
+                    DetailFixtures.Screen(state, ScreenshotSize.COMPACT) {
+                        intents +=
+                            it
+                    }
+                }
             }
         }
         onNodeWithText("Copied. pock8s clears it from the clipboard after 60 seconds.").assertIsDisplayed()

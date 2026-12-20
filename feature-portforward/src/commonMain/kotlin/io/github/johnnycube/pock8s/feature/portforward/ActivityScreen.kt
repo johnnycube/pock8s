@@ -90,7 +90,11 @@ fun ActivityScreen(
             if (state.rows.isEmpty()) {
                 item(key = "empty") {
                     Box(Modifier.widthIn(max = 720.dp).fillMaxWidth()) {
-                        Text(stringResource(Res.string.tray_empty), style = MaterialTheme.typography.bodyMedium, color = Pock8sTheme.colors.textMuted)
+                        Text(
+                            stringResource(Res.string.tray_empty),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Pock8sTheme.colors.textMuted,
+                        )
                     }
                 }
             }
@@ -126,13 +130,22 @@ private fun ForwardCard(row: ForwardRow, onIntent: (ActivityIntent) -> Unit, onC
                     maxLines = 2,
                 )
             }
-            row.via?.let { UntrustedText(stringResource(Res.string.tray_via, it), style = MaterialTheme.typography.bodySmall, color = Pock8sTheme.colors.textMuted) }
+            row.via?.let {
+                UntrustedText(
+                    stringResource(Res.string.tray_via, it),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Pock8sTheme.colors.textMuted,
+                )
+            }
             val local = when (val state = row.state) {
                 is PortForwardState.Active -> state.localPort.toString()
                 is PortForwardState.Stopped -> state.localPort?.toString()
                 else -> null
             } ?: if (row.requestedLocalPort == 0) stringResource(Res.string.tray_auto_port) else row.requestedLocalPort.toString()
-            Text(stringResource(Res.string.tray_ports, row.podPort, row.url ?: "127.0.0.1:$local"), style = MaterialTheme.typography.bodyMedium)
+            Text(
+                stringResource(Res.string.tray_ports, row.podPort, row.url ?: "127.0.0.1:$local"),
+                style = MaterialTheme.typography.bodyMedium,
+            )
             Row(
                 Modifier.semantics(mergeDescendants = true) { stateDescription = word },
                 verticalAlignment = Alignment.CenterVertically,

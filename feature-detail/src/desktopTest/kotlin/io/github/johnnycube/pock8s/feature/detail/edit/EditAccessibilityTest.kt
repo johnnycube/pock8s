@@ -198,8 +198,10 @@ class EditAccessibilityTest {
         val notice = onNodeWithTag(EDITOR_TOO_LONG_TAG).fetchSemanticsNode().config[SemanticsProperties.Text].single().text
         assertTrue(notice.startsWith("Line 2 is longer than one block may be (12 KiB)"), notice)
         assertTrue("kubectl edit" in notice, notice)
-        assertTrue(onNodeWithTag(EDITOR_TOO_LONG_TAG).fetchSemanticsNode().boundsInRoot.bottom <=
-            onNodeWithTag(editorLineTag(1)).fetchSemanticsNode().boundsInRoot.top + 1f)
+        assertTrue(
+            onNodeWithTag(EDITOR_TOO_LONG_TAG).fetchSemanticsNode().boundsInRoot.bottom <=
+                onNodeWithTag(editorLineTag(1)).fetchSemanticsNode().boundsInRoot.top + 1f,
+        )
     }
 
     /** On a phone, typing folds the target, the notices and the problems, and the text gets the room. */

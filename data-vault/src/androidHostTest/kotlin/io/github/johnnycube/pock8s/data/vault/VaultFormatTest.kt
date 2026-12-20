@@ -112,8 +112,9 @@ class VaultFormatTest {
     private fun describe(secret: StoredSecret): String = when (secret) {
         is StoredSecret.Token -> "token ${secret.token}"
         is StoredSecret.ClientCertificate -> "cert ${secret.certificatePem} ${secret.keyAlias}"
-        is StoredSecret.OidcTokens -> "oidc ${secret.refreshToken} ${secret.idToken} ${secret.accessToken} ${secret.expiresAt} " +
-            "${secret.obtainedAt} ${secret.needsReauthentication} ${secret.account}"
+        is StoredSecret.OidcTokens ->
+            "oidc ${secret.refreshToken} ${secret.idToken} ${secret.accessToken} ${secret.expiresAt} " +
+                "${secret.obtainedAt} ${secret.needsReauthentication} ${secret.account}"
         is StoredSecret.ClientSecret -> "client secret ${secret.value}"
     }
 }

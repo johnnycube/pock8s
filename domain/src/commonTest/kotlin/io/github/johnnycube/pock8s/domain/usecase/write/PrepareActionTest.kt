@@ -33,6 +33,9 @@ import io.github.johnnycube.pock8s.domain.testing.Fixtures.fields
 import io.github.johnnycube.pock8s.domain.testing.SequentialIds
 import io.github.johnnycube.pock8s.domain.testing.TestTime
 import io.github.johnnycube.pock8s.domain.testing.TestWriteAuthority
+import kotlinx.coroutines.async
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -40,9 +43,6 @@ import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
-import kotlinx.coroutines.async
-import kotlinx.coroutines.test.advanceTimeBy
-import kotlinx.coroutines.test.runTest
 
 class PrepareActionTest {
     private val cluster = Fixtures.cluster().id
@@ -76,8 +76,14 @@ class PrepareActionTest {
         val prepared = ready(deploymentRef, StandardAction.SCALE, ActionInput.Replicas(5))
         assertEquals(
             ActionRequest(
-                ActionVerb.SCALE, GroupKind.DEPLOYMENT, "shop", listOf("api"), subresource = "scale", patchType = PatchType.MERGE,
-                body = """{"spec":{"replicas":5}}""", replicas = 5,
+                ActionVerb.SCALE,
+                GroupKind.DEPLOYMENT,
+                "shop",
+                listOf("api"),
+                subresource = "scale",
+                patchType = PatchType.MERGE,
+                body = """{"spec":{"replicas":5}}""",
+                replicas = 5,
             ),
             prepared.request,
         )

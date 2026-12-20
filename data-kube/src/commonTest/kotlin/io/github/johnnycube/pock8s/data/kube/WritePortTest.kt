@@ -42,12 +42,6 @@ import io.github.johnnycube.pock8s.domain.testing.TestWriteAuthority
 import io.github.johnnycube.pock8s.domain.usecase.write.PreviewWrite
 import io.github.johnnycube.pock8s.domain.usecase.write.WriteGate
 import io.github.johnnycube.pock8s.domain.usecase.write.WriteProgress
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertFalse
-import kotlin.test.assertIs
-import kotlin.test.assertTrue
-import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
@@ -56,6 +50,12 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * The gateway's write adapter behind the domain's gate, against the library's fake client: what a confirmed write
@@ -115,7 +115,10 @@ class WritePortTest {
         val gate = second.writeGate(second.clusters, sessions, FakeActionLogStore(), TestTime(), SequentialIds())
         assertEquals(WriteProgress.Finished(WriteResult.TicketRefused), gate(prod.id, deletePod, Confirmation.Typed("web-1")).last())
 
-        val lowered = FakeClusterRepository(listOf(prod.copy(profile = prod.profile.copy(environment = Environment.LAB, writePolicy = WritePolicy.OPEN))))
+        val lowered =
+            FakeClusterRepository(
+                listOf(prod.copy(profile = prod.profile.copy(environment = Environment.LAB, writePolicy = WritePolicy.OPEN))),
+            )
         val rogue = rig.authority.writeGate(lowered, rig.sessions, FakeActionLogStore(), TestTime(), SequentialIds())
         assertEquals(WriteProgress.RequiresWriteWindow, rogue(prod.id, deletePod, Confirmation.Sheet(held = false)).last())
         assertTrue(rig.writes.isEmpty())
@@ -266,7 +269,11 @@ class WritePortTest {
             throw KubeClientClosedException(maybeSent = true)
         }
         val label = ActionRequest(
-            ActionVerb.PATCH, GroupKind.POD, "team-a", listOf("web-1"), patchType = PatchType.MERGE,
+            ActionVerb.PATCH,
+            GroupKind.POD,
+            "team-a",
+            listOf("web-1"),
+            patchType = PatchType.MERGE,
             body = """{"metadata":{"labels":{"tier":"gold"}}}""",
         )
         assertEquals(
@@ -296,7 +303,11 @@ class WritePortTest {
         val rig = Rig(this, lab, prod)
         rig.client.put(pods, pod("web-1"))
         val label = ActionRequest(
-            ActionVerb.PATCH, GroupKind.POD, "team-a", listOf("web-1"), patchType = PatchType.MERGE,
+            ActionVerb.PATCH,
+            GroupKind.POD,
+            "team-a",
+            listOf("web-1"),
+            patchType = PatchType.MERGE,
             body = """{"metadata":{"labels":{"tier":"gold"}}}""",
         )
         assertEquals(WriteProgress.Finished(WriteResult.Accepted()), rig.gate(lab.id, label, Confirmation.Sheet(held = false)).last())
@@ -331,7 +342,10 @@ class WritePortTest {
         val rig = Rig(this, lab, prod)
         // A shell has a port of its own (`KubeExecPort`); this one does not open it.
         val exec = ExecRequests.request(ExecTarget(ObjectRef(GroupKind.POD, "team-a", "web-1"), "web"))
-        assertEquals(WriteProgress.Finished(WriteResult.Unsupported(ActionVerb.EXEC)), rig.gate(lab.id, exec, Confirmation.Implicit()).last())
+        assertEquals(
+            WriteProgress.Finished(WriteResult.Unsupported(ActionVerb.EXEC)),
+            rig.gate(lab.id, exec, Confirmation.Implicit()).last(),
+        )
         val bulk = ActionRequest(ActionVerb.DELETE, GroupKind.POD, "team-a", listOf("web-1", "web-2"))
         assertEquals(
             WriteProgress.Finished(WriteResult.Unsupported(ActionVerb.DELETE)),

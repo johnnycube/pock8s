@@ -30,6 +30,7 @@ object ActionPermissions {
      */
     fun of(verb: ActionVerb, type: ResourceType, name: String? = null): AccessQuery {
         fun onObject(query: AccessQuery) = name?.let(query::named) ?: query
+
         // The pod itself when the action is offered on one, else pods this object leads to and nobody has listed yet.
         fun onPods(podVerb: String, subresource: String) = when {
             type.groupKind == GroupKind.POD && name != null -> AccessQuery(podVerb, GroupKind.CORE_GROUP, "pods", subresource, name)

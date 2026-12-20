@@ -31,25 +31,20 @@ import io.github.johnnycube.pock8s.domain.model.ResourceType
 import io.github.johnnycube.pock8s.domain.model.UnknownReason
 import io.github.johnnycube.pock8s.domain.model.WritePolicy
 import io.github.johnnycube.pock8s.domain.model.WriteResult
+import io.github.johnnycube.pock8s.domain.port.DiscoveryPort
 import io.github.johnnycube.pock8s.domain.testing.FakeActionLogStore
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterRepository
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterSessions
-import io.github.johnnycube.pock8s.domain.port.DiscoveryPort
 import io.github.johnnycube.pock8s.domain.testing.FakeDiscoveryPort
 import io.github.johnnycube.pock8s.domain.testing.FakeSha256
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.SequentialIds
+import io.github.johnnycube.pock8s.domain.testing.StandardFixtures
 import io.github.johnnycube.pock8s.domain.testing.TestTime
 import io.github.johnnycube.pock8s.domain.testing.TestWriteAuthority
 import io.github.johnnycube.pock8s.domain.usecase.write.ActionPreparation
 import io.github.johnnycube.pock8s.domain.usecase.write.PrepareAction
 import io.github.johnnycube.pock8s.domain.usecase.write.WriteProgress
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertFalse
-import kotlin.test.assertNull
-import kotlin.test.assertTrue
-import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.last
@@ -60,7 +55,12 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import io.github.johnnycube.pock8s.domain.testing.StandardFixtures
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * What each standard action puts on the wire (spec, "The standard actions"), through the gate and the write adapter,
@@ -264,7 +264,13 @@ class StandardActionsWriteTest {
         assertEquals(changed, rig.send(delete, Confirmation.Sheet(held = false)))
         rig.client.put(pods, pod(uid = "uid-recreated"))
         assertEquals(changed, rig.send(delete, Confirmation.Sheet(held = false)))
-        rig.client.put(pods, pod(uid = "uid-api-1", owner = """{"apiVersion":"kubevirt.io/v1","kind":"VirtualMachineInstance","name":"db","uid":"u","controller":true}"""))
+        rig.client.put(
+            pods,
+            pod(
+                uid = "uid-api-1",
+                owner = """{"apiVersion":"kubevirt.io/v1","kind":"VirtualMachineInstance","name":"db","uid":"u","controller":true}""",
+            ),
+        )
         assertEquals(changed, rig.send(delete, Confirmation.Sheet(held = false)))
         assertTrue(rig.writes.isEmpty())
 
@@ -417,7 +423,10 @@ class StandardActionsWriteTest {
         val webhook = "jobs.batch \"nightly-manual-a1b2c\" is forbidden: admission webhook \"jobs.example.com\" denied the request: no"
         val quota = "jobs.batch \"nightly-manual-a1b2c\" is forbidden: exceeded quota: jobs, requested: count/jobs.batch=1"
         for ((message, byWebhook) in listOf(webhook to true, quota to false)) {
-            rig.client.failNext(Verb.CREATE, KubeException.Api(KubeStatus(code = 403, status = "Failure", reason = "Forbidden", message = message)))
+            rig.client.failNext(
+                Verb.CREATE,
+                KubeException.Api(KubeStatus(code = 403, status = "Failure", reason = "Forbidden", message = message)),
+            )
             assertEquals(
                 WriteResult.Failed(KubeFailure.AdmissionDenied(403, message, byWebhookOrPolicy = byWebhook)),
                 rig.send(runNow, Confirmation.Sheet(held = false)),
@@ -425,7 +434,10 @@ class StandardActionsWriteTest {
             )
         }
         val rbac = "jobs.batch is forbidden: User \"ada\" cannot create resource \"jobs\" in API group \"batch\" in the namespace \"shop\""
-        rig.client.failNext(Verb.CREATE, KubeException.Api(KubeStatus(code = 403, status = "Failure", reason = "Forbidden", message = rbac)))
+        rig.client.failNext(
+            Verb.CREATE,
+            KubeException.Api(KubeStatus(code = 403, status = "Failure", reason = "Forbidden", message = rbac)),
+        )
         val failed = rig.send(runNow, Confirmation.Sheet(held = false))
         assertTrue(failed is WriteResult.Failed && failed.failure is KubeFailure.Forbidden, "$failed")
     }
@@ -452,8 +464,14 @@ class StandardActionsWriteTest {
         val rig = Rig(this)
         rig.client.put(deployments, deployment)
         val scale = ActionRequest(
-            ActionVerb.SCALE, GroupKind.DEPLOYMENT, "shop", listOf("api"), subresource = "scale", patchType = PatchType.MERGE,
-            body = """{"spec":{"replicas":0}}""", replicas = 0,
+            ActionVerb.SCALE,
+            GroupKind.DEPLOYMENT,
+            "shop",
+            listOf("api"),
+            subresource = "scale",
+            patchType = PatchType.MERGE,
+            body = """{"spec":{"replicas":0}}""",
+            replicas = 0,
         )
         assertEquals(WriteResult.Accepted(), rig.send(scale))
         val call = rig.writes.single()

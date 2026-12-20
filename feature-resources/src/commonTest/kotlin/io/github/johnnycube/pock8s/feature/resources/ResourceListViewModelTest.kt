@@ -8,8 +8,8 @@ import io.github.johnnycube.pock8s.domain.model.DetailTab
 import io.github.johnnycube.pock8s.domain.model.Field
 import io.github.johnnycube.pock8s.domain.model.FieldNode
 import io.github.johnnycube.pock8s.domain.model.GroupKind
-import io.github.johnnycube.pock8s.domain.model.KindCatalog
 import io.github.johnnycube.pock8s.domain.model.IdentityId
+import io.github.johnnycube.pock8s.domain.model.KindCatalog
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.LabelSelector
 import io.github.johnnycube.pock8s.domain.model.ListFilter
@@ -44,6 +44,15 @@ import io.github.johnnycube.pock8s.navigation.Route
 import io.github.johnnycube.pock8s.ui.action.ActionEvent
 import io.github.johnnycube.pock8s.ui.action.ActionNotice
 import io.github.johnnycube.pock8s.ui.action.ActionStep
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -54,15 +63,6 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.minutes
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
-import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.test.setMain
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ResourceListViewModelTest {
@@ -76,10 +76,14 @@ class ResourceListViewModelTest {
     fun tearDown() = Dispatchers.resetMain()
 
     private fun TestScope.listOf(kind: GroupKind = GroupKind.POD, args: ResourceListArgs? = null): ResourceListViewModel {
-        val viewModel = if (args == null) harness.viewModel(kind, computation = dispatcher) else harness.viewModel(
-            computation = dispatcher,
-            args = args,
-        )
+        val viewModel = if (args == null) {
+            harness.viewModel(kind, computation = dispatcher)
+        } else {
+            harness.viewModel(
+                computation = dispatcher,
+                args = args,
+            )
+        }
         backgroundScope.launch(dispatcher) { viewModel.state.collect {} }
         return viewModel
     }
@@ -576,11 +580,15 @@ class ResourceListViewModelTest {
 
     @Test
     fun actionSheetListsWritesDisabledWithTheMissingPermission() = runTest(dispatcher) {
-        harness.session.access.rules["shop"] = AccessRules(listOf(ResourceRule(
-            setOf("get", "list", "watch", "patch", "update"),
-            setOf("apps"),
-            setOf("deployments"),
-        )))
+        harness.session.access.rules["shop"] = AccessRules(
+            listOf(
+                ResourceRule(
+                    setOf("get", "list", "watch", "patch", "update"),
+                    setOf("apps"),
+                    setOf("deployments"),
+                ),
+            ),
+        )
         harness.session.access.subject = Fixtures.ada
         val viewModel = listOf(GroupKind.DEPLOYMENT)
         harness.table(GroupKind.DEPLOYMENT).value = ListState.Ready(ListHarness.deploymentTable(ListHarness.deploymentRow("api")))
@@ -648,7 +656,14 @@ class ResourceListViewModelTest {
     @Test
     fun anObjectWhoseNameIsNotPlainGetsNoCommandToCopy() = runTest(dispatcher) {
         val hostile = listOf(
-            "x;id", "a b $(id) `id`", "q'uote", "-rf", "--server=https:evil.example", "line\nbreak", "ctrl\u0003c", "caf\u00e9",
+            "x;id",
+            "a b $(id) `id`",
+            "q'uote",
+            "-rf",
+            "--server=https:evil.example",
+            "line\nbreak",
+            "ctrl\u0003c",
+            "caf\u00e9",
         )
         harness.session.actAs(AccessRoles.narrow, "shop")
         val viewModel = listOf(GroupKind.DEPLOYMENT)
@@ -728,7 +743,12 @@ class ResourceListViewModelTest {
         harness.session.access.rules["shop"] = AccessRules(
             listOf(
                 ResourceRule(setOf("get", "list", "watch"), setOf(""), setOf("configmaps", "pods")),
-                ResourceRule(setOf("get", "delete", "patch", "update"), setOf(""), setOf("configmaps"), resourceNames = setOf("app-config")),
+                ResourceRule(
+                    setOf("get", "delete", "patch", "update"),
+                    setOf(""),
+                    setOf("configmaps"),
+                    resourceNames = setOf("app-config"),
+                ),
                 ResourceRule(setOf("get"), setOf(""), setOf("pods/log"), resourceNames = setOf("db-0")),
             ),
         )
@@ -986,12 +1006,14 @@ class ResourceListViewModelTest {
         assertEquals(ListContent.Rows, viewModel.state.value.content)
         assertTrue(seen.none { it is ListContent.Failed }, "no failure between lock and unlock: $seen")
     }
+
     /** A deployment read as paused offers resume, not pause: the object picks the side of the toggle. */
     @Test
     fun aPausedDeploymentOffersResumeAndNotPause() = runTest(dispatcher) {
         val viewModel = listOf(GroupKind.DEPLOYMENT)
         harness.table(GroupKind.DEPLOYMENT).value = ListState.Ready(ListHarness.deploymentTable(ListHarness.deploymentRow("api")))
-        harness.session.resources.obj(ObjectRef(GroupKind.DEPLOYMENT, "shop", "api")).value = ObjectState.Ready(paused(Fixtures.deploymentDetail()))
+        harness.session.resources.obj(ObjectRef(GroupKind.DEPLOYMENT, "shop", "api")).value =
+            ObjectState.Ready(paused(Fixtures.deploymentDetail()))
 
         viewModel.onIntent(ListIntent.ShowActions(viewModel.state.value.rows.single().key))
 
@@ -1112,7 +1134,13 @@ class ResourceListViewModelTest {
         content = FieldNode.Fields(
             detail.content.entries.map { field ->
                 val spec = field.value as? FieldNode.Fields
-                if (field.name != "spec" || spec == null) field else Field("spec", FieldNode.Fields(spec.entries + Field("paused", FieldNode.Bool(true))))
+                if (field.name != "spec" ||
+                    spec == null
+                ) {
+                    field
+                } else {
+                    Field("spec", FieldNode.Fields(spec.entries + Field("paused", FieldNode.Bool(true))))
+                }
             },
         ),
     )

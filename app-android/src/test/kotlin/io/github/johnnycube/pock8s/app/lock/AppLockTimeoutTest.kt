@@ -25,11 +25,6 @@ import io.github.johnnycube.pock8s.domain.testing.TestWriteAuthority
 import io.github.johnnycube.pock8s.domain.testing.idlePortForwards
 import io.github.johnnycube.pock8s.domain.usecase.lock.LockApp
 import io.github.johnnycube.pock8s.domain.usecase.lock.UnlockApp
-import kotlin.test.assertEquals
-import kotlin.test.assertIs
-import kotlin.time.Duration.Companion.milliseconds
-import kotlin.time.Duration.Companion.minutes
-import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -45,6 +40,11 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * The background timeout as a setting (M2-2): every choice on both paths, the timer while the app stays away and the
@@ -191,7 +191,14 @@ class AppLockTimeoutTest {
         registry.runCurrent()
         assertEquals(LockState.Unlocked, app.lock.state.value, "the lock's timer has not fired")
         for (id in listOf(back, away)) {
-            assertEquals(PortForwardStopReason.LOCKED, (app.forwards.entries.value.single { it.id == id }.state as PortForwardState.Stopped).reason)
+            assertEquals(
+                PortForwardStopReason.LOCKED,
+                (
+                    app.forwards.entries.value.single {
+                        it.id == id
+                    }.state as PortForwardState.Stopped
+                    ).reason,
+            )
         }
     }
 

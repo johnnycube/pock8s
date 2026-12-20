@@ -30,10 +30,19 @@ internal object FieldNodes {
         return when (node) {
             is FieldNode.Fields -> JsonObject(
                 LinkedHashMap<String, JsonElement>(node.entries.size).apply {
-                    for (field in node.entries) put(field.name, convert(field.value, depth + 1, maxDepth, "$pointer/${JsonPointer.escape(field.name)}"))
+                    for (field in node.entries) {
+                        put(
+                            field.name,
+                            convert(field.value, depth + 1, maxDepth, "$pointer/${JsonPointer.escape(field.name)}"),
+                        )
+                    }
                 },
             )
-            is FieldNode.Items -> JsonArray(node.values.mapIndexed { index, value -> convert(value, depth + 1, maxDepth, "$pointer/$index") })
+            is FieldNode.Items -> JsonArray(
+                node.values.mapIndexed { index, value ->
+                    convert(value, depth + 1, maxDepth, "$pointer/$index")
+                },
+            )
             is FieldNode.Text -> JsonPrimitive(node.value)
             is FieldNode.Numeric -> if (isJsonNumber(node.literal)) JsonUnquotedLiteral(node.literal) else JsonPrimitive(node.literal)
             is FieldNode.Bool -> JsonPrimitive(node.value)
@@ -82,7 +91,11 @@ internal object FieldNodes {
         }
         if (index < text.length && text[index] == '-') index++
         if (index >= text.length) return false
-        if (text[index] == '0') index++ else if (digits() == 0) return false
+        if (text[index] == '0') {
+            index++
+        } else if (digits() == 0) {
+            return false
+        }
         if (index < text.length && text[index] == '.') {
             index++
             if (digits() == 0) return false

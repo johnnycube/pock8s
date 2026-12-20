@@ -54,7 +54,9 @@ data class ConfirmedServer private constructor(
     /** Whether [other] names the same server, by parsed address; nothing is the same as a server that does not parse. */
     internal fun sameServer(other: ConfirmedServer): Boolean = address != null && address == other.address
 
-    override fun toString(): String = "ConfirmedServer(${address?.url ?: "none"}${tlsServerName?.let { ", tls-server-name $it" }.orEmpty()})"
+    override fun toString(): String = "ConfirmedServer(${address?.url ?: "none"}${tlsServerName?.let {
+        ", tls-server-name $it"
+    }.orEmpty()})"
 
     internal companion object {
         /** What a request to [endpoint] is compared with. The address is parsed again, so both sides read alike. */

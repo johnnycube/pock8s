@@ -6,12 +6,12 @@ import io.github.johnnycube.kubekmp.core.KubeFenceRefusedException
 import io.github.johnnycube.kubekmp.core.Sha256Fingerprint
 import io.github.johnnycube.kubekmp.core.TransportFailure
 import io.github.johnnycube.kubekmp.core.UnauthenticatedReason
-import io.github.johnnycube.pock8s.data.kube.writes.RequestSubject as ChannelRequestSubject
 import io.github.johnnycube.pock8s.domain.model.CaFingerprint
 import io.github.johnnycube.pock8s.domain.model.IdentityId
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.Outcome
 import kotlin.coroutines.cancellation.CancellationException
+import io.github.johnnycube.pock8s.data.kube.writes.RequestSubject as ChannelRequestSubject
 
 /**
  * The domain's exception for a [KubeFailure], under the name this module has always used: thrown by
@@ -49,7 +49,9 @@ internal data class AuthContext(
  */
 internal object KubeFailures {
     /** A read kube-kmp's fence refused; the write channel has its own word for a write (`LIBRARY_REFUSED`). */
-    val FENCE_REFUSED: KubeFailure = KubeFailure.Unexpected("kube-kmp refused to send the request, a fault of the library; nothing was sent")
+    val FENCE_REFUSED: KubeFailure = KubeFailure.Unexpected(
+        "kube-kmp refused to send the request, a fault of the library; nothing was sent",
+    )
 
     fun of(error: Throwable, subject: RequestSubject? = null, auth: AuthContext = AuthContext.None): KubeFailure {
         if (error is CancellationException) throw error

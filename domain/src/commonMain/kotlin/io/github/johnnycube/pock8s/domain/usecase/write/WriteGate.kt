@@ -1,7 +1,6 @@
 package io.github.johnnycube.pock8s.domain.usecase.write
 
 import dev.zacsweers.metro.Inject
-import io.github.johnnycube.pock8s.domain.guard.SecondWriteAuthority
 import io.github.johnnycube.pock8s.domain.guard.ActionGuard
 import io.github.johnnycube.pock8s.domain.guard.ActionRequest
 import io.github.johnnycube.pock8s.domain.guard.ConfirmOutcome
@@ -9,6 +8,7 @@ import io.github.johnnycube.pock8s.domain.guard.Confirmation
 import io.github.johnnycube.pock8s.domain.guard.GuardPermit
 import io.github.johnnycube.pock8s.domain.guard.Redemption
 import io.github.johnnycube.pock8s.domain.guard.RiskTier
+import io.github.johnnycube.pock8s.domain.guard.SecondWriteAuthority
 import io.github.johnnycube.pock8s.domain.guard.WriteTicket
 import io.github.johnnycube.pock8s.domain.model.ActionOutcome
 import io.github.johnnycube.pock8s.domain.model.ClusterId
@@ -134,7 +134,13 @@ class WriteGate private constructor(
             is ConfirmOutcome.Rejected -> return@flow emit(WriteProgress.Rejected(confirmed.reason))
         }
         val record = ActionRecord(
-            config, request, permit.tier, dryRun = false, attempt = ids.newId(), bodyDigest = guard.bodyDigest(request), edit = edit,
+            config,
+            request,
+            permit.tier,
+            dryRun = false,
+            attempt = ids.newId(),
+            bodyDigest = guard.bodyDigest(request),
+            edit = edit,
         )
         // Set once the outcome is settled or the request is on its way: from then on a cancel changes nothing.
         var settled = false

@@ -39,7 +39,9 @@ class PickerPrivacyTest {
             }) {
                 open()
                 waitForIdle()
-                onNode(hasTestTag(PickerTags.SEARCH) and hasAnyAncestor(hasTestTag(MarkingKeyboardPrivacy.PRIVATE_KEYBOARD_TAG))).assertExists()
+                onNode(
+                    hasTestTag(PickerTags.SEARCH) and hasAnyAncestor(hasTestTag(MarkingKeyboardPrivacy.PRIVATE_KEYBOARD_TAG)),
+                ).assertExists()
             }
         } finally {
             scope.cancel()

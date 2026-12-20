@@ -30,12 +30,6 @@ import io.github.johnnycube.pock8s.domain.testing.TestTime
 import io.github.johnnycube.pock8s.domain.testing.TestWriteAuthority
 import io.github.johnnycube.pock8s.domain.usecase.exec.ExecProgress
 import io.github.johnnycube.pock8s.domain.usecase.exec.OpenExecSession
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertFalse
-import kotlin.test.assertIs
-import kotlin.test.assertTrue
-import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -48,6 +42,12 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * The exec adapter behind the domain's gate, at the moments around the upgrade that need the writer's hooks
@@ -102,7 +102,8 @@ class ExecChannelTest {
     fun aSessionThatClosesWhileTheUpgradeIsOutIsUnknown() = runTest(timeout = 20.seconds) {
         val rig = Rig(this, lab)
         rig.client.afterUpgrade = { closedDuringTheCall(rig.connection) }
-        val result = withTimeout(5.seconds) { rig.open(lab.id, target, TerminalSize(80, 24), Confirmation.Implicit(), rig.shellScope).last() }
+        val result =
+            withTimeout(5.seconds) { rig.open(lab.id, target, TerminalSize(80, 24), Confirmation.Implicit(), rig.shellScope).last() }
         assertEquals(ExecProgress.Failed(ExecFailure.Kube(KubeFailure.SessionClosed)), result)
         assertEquals(listOf(ActionOutcome.STARTED, ActionOutcome.UNKNOWN), rig.log.entries.map { it.outcome })
     }
@@ -116,7 +117,8 @@ class ExecChannelTest {
     fun anotherIllegalStateAfterTheUpgradeIsUnknown() = runTest(timeout = 20.seconds) {
         val rig = Rig(this, lab)
         rig.client.afterUpgrade = { throw IllegalStateException("something else") }
-        val result = withTimeout(5.seconds) { rig.open(lab.id, target, TerminalSize(80, 24), Confirmation.Implicit(), rig.shellScope).last() }
+        val result =
+            withTimeout(5.seconds) { rig.open(lab.id, target, TerminalSize(80, 24), Confirmation.Implicit(), rig.shellScope).last() }
         assertIs<ExecProgress.Failed>(result)
         assertEquals(
             listOf(ActionOutcome.STARTED to null, ActionOutcome.UNKNOWN to UnknownReason.SENDER_ERROR.name),
@@ -160,10 +162,16 @@ class ExecChannelTest {
             rig.window.closeAll()
             write
         }
-        val result = withTimeout(5.seconds) { rig.open(lab.id, target, TerminalSize(80, 24), Confirmation.Implicit(), rig.shellScope).last() }
+        val result =
+            withTimeout(5.seconds) { rig.open(lab.id, target, TerminalSize(80, 24), Confirmation.Implicit(), rig.shellScope).last() }
         assertEquals(ExecProgress.Failed(ExecFailure.Lapsed), result)
         assertEquals(true, rig.client.fake.openedExecs.isEmpty())
-        assertEquals(listOf(ActionOutcome.STARTED to null, ActionOutcome.REFUSED to "LAPSED"), rig.log.entries.map { it.outcome to it.detail })
+        assertEquals(
+            listOf(ActionOutcome.STARTED to null, ActionOutcome.REFUSED to "LAPSED"),
+            rig.log.entries.map {
+                it.outcome to it.detail
+            },
+        )
     }
 
     /**
@@ -194,8 +202,10 @@ class ExecChannelTest {
         assertTrue(rig.client.fake.openedExecs.isEmpty())
         assertEquals(
             listOf(
-                ActionOutcome.STARTED to null, ActionOutcome.FAILED to "UNREACHABLE",
-                ActionOutcome.STARTED to null, ActionOutcome.FAILED to "SERVER_501",
+                ActionOutcome.STARTED to null,
+                ActionOutcome.FAILED to "UNREACHABLE",
+                ActionOutcome.STARTED to null,
+                ActionOutcome.FAILED to "SERVER_501",
             ),
             rig.log.entries.map { it.outcome to it.detail },
         )

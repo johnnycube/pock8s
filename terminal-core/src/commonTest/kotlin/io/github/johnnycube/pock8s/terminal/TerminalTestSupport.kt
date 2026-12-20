@@ -97,7 +97,10 @@ internal fun Terminal.checkInvariants(scrollbackCapacity: Int = TerminalLimits.D
         for (column in 0 until line.columns) {
             val style = line.style(column)
             if (style.isWide) {
-                assertTrue(column + 1 < line.columns && line.style(column + 1).isWideContinuation, "wide head without tail at $index:$column")
+                assertTrue(
+                    column + 1 < line.columns && line.style(column + 1).isWideContinuation,
+                    "wide head without tail at $index:$column",
+                )
             }
             if (style.isWideContinuation) {
                 assertTrue(column > 0 && line.style(column - 1).isWide, "wide tail without head at $index:$column")

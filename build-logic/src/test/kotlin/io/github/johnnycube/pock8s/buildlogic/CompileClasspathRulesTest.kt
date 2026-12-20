@@ -21,10 +21,12 @@ class CompileClasspathRulesTest {
     private val client = ResolvedModule("io.github.johnnycube:kube-kmp-client", null, null, listOf("jvmApiElements-published"), emptyList())
 
     /** kube-kmp's writes artifact as the included build substitutes it: a project of another build, same coordinates. */
-    private val substitutedWrites = ResolvedModule("io.github.johnnycube:kube-kmp-writes", ":kube-kmp", ":kube-kmp-writes", listOf("jvmApiElements"), emptyList())
+    private val substitutedWrites =
+        ResolvedModule("io.github.johnnycube:kube-kmp-writes", ":kube-kmp", ":kube-kmp-writes", listOf("jvmApiElements"), emptyList())
 
     private val domainJar = "/repo/domain/build/libs/domain-jvm.jar"
-    private val clientJar = "/home/u/.gradle/caches/modules-2/files-2.1/io.github.johnnycube/kube-kmp-client/0.2.0/x/kube-kmp-client-jvm-0.2.0.jar"
+    private val clientJar = "/home/u/.gradle/caches/modules-2/files-2.1/io.github.johnnycube/kube-kmp-client/0.2.0/x/" +
+        "kube-kmp-client-jvm-0.2.0.jar"
 
     private fun compilation(
         name: String = "jvm/main",
@@ -32,7 +34,8 @@ class CompileClasspathRulesTest {
         modules: List<ResolvedModule> = listOf(project("domain"), client),
         files: List<String> = listOf(domainJar, clientJar),
         arguments: List<String> = listOf(flag),
-        artifacts: List<ResolvedArtifact> = listOf(artifact(domainJar, "domain"), library(clientJar, "io.github.johnnycube:kube-kmp-client")),
+        artifacts: List<ResolvedArtifact> =
+            listOf(artifact(domainJar, "domain"), library(clientJar, "io.github.johnnycube:kube-kmp-client")),
     ) = CompilationClasspath(name, main, modules, files, arguments, artifacts)
 
     private val context = FenceContext(
@@ -46,12 +49,20 @@ class CompileClasspathRulesTest {
         confirmationModule = "ui-kit",
         suppressionFlag = flag,
         mainOutputs = mapOf(
-            "domain" to listOf(File("/repo/domain/build/classes/kotlin/jvm/main"), File("/repo/domain/build/classes/kotlin/metadata/commonMain")),
+            "domain" to
+                listOf(File("/repo/domain/build/classes/kotlin/jvm/main"), File("/repo/domain/build/classes/kotlin/metadata/commonMain")),
             "data-kube" to listOf(File("/repo/data-kube/build/classes/kotlin/jvm/main")),
             "feature-a" to listOf(File("/repo/feature-a/build/classes/kotlin/metadata/commonMain")),
         ),
-        mainArchives = mapOf("domain" to listOf(File(domainJar)), "domain-testing" to listOf(File("/repo/domain-testing/build/libs/domain-testing-jvm.jar"))),
-        platformRoots = listOf(File("/home/u/.konan/kotlin-native-prebuilt-linux-x86_64-2.5.0"), File("/home/u/Sdk/platforms"), File("/home/u/Sdk/build-tools")),
+        mainArchives = mapOf(
+            "domain" to listOf(File(domainJar)),
+            "domain-testing" to listOf(File("/repo/domain-testing/build/libs/domain-testing-jvm.jar")),
+        ),
+        platformRoots = listOf(
+            File("/home/u/.konan/kotlin-native-prebuilt-linux-x86_64-2.5.0"),
+            File("/home/u/Sdk/platforms"),
+            File("/home/u/Sdk/build-tools"),
+        ),
         mainVariants = setOf("jvmApiElements", "jvmRuntimeElements", "androidApiElements", "metadataApiElements"),
         holdsWrites = { it.name == "renamed.jar" || it.path.endsWith("/plain/classes") },
     )
@@ -64,7 +75,8 @@ class CompileClasspathRulesTest {
         assertEquals(emptyList(), violations("data-kube", compilation()))
         // A test compilation reads its own main output and the test fixtures, and gets the fixtures' marker.
         val test = compilation(
-            name = "jvm/test", main = false,
+            name = "jvm/test",
+            main = false,
             modules = listOf(project("domain"), project("domain-testing"), client),
             files = listOf("/repo/data-kube/build/classes/kotlin/jvm/main", "/repo/domain-testing/build/libs/domain-testing-jvm.jar"),
             arguments = listOf(flag, "-opt-in=app.testing.FixtureMarker"),
@@ -83,7 +95,8 @@ class CompileClasspathRulesTest {
             artifacts = emptyList(),
         )
         assertEquals(emptyList(), violations("feature-a", metadata))
-        val classesJar = "/repo/feature-a/build/intermediates/compile_library_classes_jar/androidMain/bundleAndroidMainClassesToCompileJar/classes.jar"
+        val classesJar = "/repo/feature-a/build/intermediates/compile_library_classes_jar/androidMain/" +
+            "bundleAndroidMainClassesToCompileJar/classes.jar"
         val app = compilation(
             name = "android/debug",
             modules = listOf(project("feature-a", "androidApiElements"), project("domain-testing")),
@@ -96,12 +109,17 @@ class CompileClasspathRulesTest {
     @Test
     fun `every compilation gets the suppression flag and no argument the fence does not know`() {
         assertEquals(listOf("jvm/main does not get $flag"), violations("data-kube", compilation(arguments = listOf("-opt-in=a.B"))))
-        assertEquals(listOf("jvm/test does not get $flag"), violations("data-kube", compilation(name = "jvm/test", main = false, arguments = emptyList())))
+        assertEquals(
+            listOf("jvm/test does not get $flag"),
+            violations("data-kube", compilation(name = "jvm/test", main = false, arguments = emptyList())),
+        )
         listOf("-Xsome-level=QUIET:warning", "-Xsome-level=OTHER:error", "-nowarn", "-Xunknown").forEach { other ->
             val found = violations("data-kube", compilation(arguments = listOf(flag, other)))
             assertEquals(listOf("jvm/main gets $other, which the fence does not know: it might lower $flag"), found, other)
         }
-        CompileClasspathRules.ARGUMENTS.forEach { assertEquals(emptyList(), violations("data-kube", compilation(arguments = listOf(flag, it))), it) }
+        CompileClasspathRules.ARGUMENTS.forEach {
+            assertEquals(emptyList(), violations("data-kube", compilation(arguments = listOf(flag, it))), it)
+        }
     }
 
     @Test
@@ -110,13 +128,23 @@ class CompileClasspathRulesTest {
         assertEquals(emptyList(), violations("data-kube-writes", withWrites))
         val found = violations("data-kube", withWrites)
         assertEquals(1, found.size, "$found")
-        assertTrue("resolves the writes artifact (io.github.johnnycube:kube-kmp-writes, project :kube-kmp-writes of build :kube-kmp)" in found.single(), found.single())
+        assertTrue(
+            "resolves the writes artifact (io.github.johnnycube:kube-kmp-writes, project :kube-kmp-writes of build :kube-kmp)" in
+                found.single(),
+            found.single(),
+        )
         // From a repository, as a platform artifact, as a project of an included build under another group, or as a
         // renamed project that substitutes what the dependents requested (review L1).
-        val published = ResolvedModule("io.github.johnnycube:kube-kmp-writes-jvm", null, null, listOf("jvmApiElements-published"), emptyList())
+        val published =
+            ResolvedModule("io.github.johnnycube:kube-kmp-writes-jvm", null, null, listOf("jvmApiElements-published"), emptyList())
         val renamed = ResolvedModule("org.example:writes", ":lib", ":kube-kmp-writes", listOf("jvmApiElements"), emptyList())
         val substitutedByARenamedProject = ResolvedModule(
-            "io.github.johnnycube:w", ":lib", ":w", listOf("jvmApiElements"), emptyList(), listOf("io.github.johnnycube:kube-kmp-writes:0.3.0"),
+            "io.github.johnnycube:w",
+            ":lib",
+            ":w",
+            listOf("jvmApiElements"),
+            emptyList(),
+            listOf("io.github.johnnycube:kube-kmp-writes:0.3.0"),
         )
         listOf(published, renamed, substitutedByARenamedProject).forEach {
             assertEquals(1, violations("feature-a", compilation(modules = listOf(project("domain"), it))).size, "$it")
@@ -194,7 +222,11 @@ class CompileClasspathRulesTest {
             "/repo/data-kube/build/intermediates/compile_r_class_jar/debugUnitTest/R.jar",
         ).forEach { file ->
             val found = violations("data-kube", compilation(files = listOf(domainJar, clientJar, file)))
-            assertEquals(listOf("jvm/main compiles against $file, which is no resolved artifact and no main output of a module it depends on"), found, file)
+            assertEquals(
+                listOf("jvm/main compiles against $file, which is no resolved artifact and no main output of a module it depends on"),
+                found,
+                file,
+            )
             // A test compilation may read it.
             assertEquals(emptyList(), violations("data-kube", compilation(name = "jvm/test", main = false, files = listOf(file))), file)
         }
@@ -213,16 +245,30 @@ class CompileClasspathRulesTest {
      */
     @Test
     fun `a project's extra artifact on its main variant explains nothing`() {
-        listOf("/repo/domain/build/classes/kotlin/jvm/test", "/repo/domain/build/libs/domain-test.jar", "/repo/domain/build/libs/extra.jar").forEach { extra ->
+        listOf(
+            "/repo/domain/build/classes/kotlin/jvm/test",
+            "/repo/domain/build/libs/domain-test.jar",
+            "/repo/domain/build/libs/extra.jar",
+        ).forEach { extra ->
             val found = violations(
                 "data-kube",
                 compilation(files = listOf(domainJar, clientJar, extra), artifacts = compilation().artifacts + artifact(extra, "domain")),
             )
-            assertEquals(listOf("jvm/main compiles against $extra, which is no resolved artifact and no main output of a module it depends on"), found, extra)
+            assertEquals(
+                listOf("jvm/main compiles against $extra, which is no resolved artifact and no main output of a module it depends on"),
+                found,
+                extra,
+            )
         }
         val included = "/kube-kmp/kube-kmp-client/build/libs/kube-kmp-client-jvm.jar"
         val fromIncluded = ResolvedArtifact(included, ":kube-kmp :kube-kmp-client", ":kube-kmp", ":kube-kmp-client", "jvmApiElements")
-        assertEquals(emptyList(), violations("data-kube", compilation(files = listOf(domainJar, included), artifacts = listOf(artifact(domainJar, "domain"), fromIncluded))))
+        assertEquals(
+            emptyList(),
+            violations(
+                "data-kube",
+                compilation(files = listOf(domainJar, included), artifacts = listOf(artifact(domainJar, "domain"), fromIncluded)),
+            ),
+        )
     }
 
     /** A1 review pass 3: of a platform's folders, only its libraries explain a file, not anything put beside them. */
@@ -268,7 +314,10 @@ class CompileClasspathRulesTest {
     fun `gradle's caches explain only resolved artifacts and what transforms made of them`() {
         val copied = "/home/u/.gradle/caches/9.9.3/transforms/0123/transformed/helpers.jar"
         val found = violations("data-kube", compilation(files = listOf(domainJar, clientJar, copied)))
-        assertEquals(listOf("jvm/main compiles against $copied, which is no resolved artifact and no main output of a module it depends on"), found)
+        assertEquals(
+            listOf("jvm/main compiles against $copied, which is no resolved artifact and no main output of a module it depends on"),
+            found,
+        )
         val transformed = "/home/u/.gradle/caches/9.9.3/transforms/4567/transformed/material3-api.jar"
         val android = compilation(
             files = listOf(domainJar, clientJar, transformed),
@@ -276,10 +325,16 @@ class CompileClasspathRulesTest {
         )
         assertEquals(emptyList(), violations("data-kube", android))
         // An artifact's variant as Gradle displays it: the configuration counts, a bare project names none.
-        val displayed = compilation(artifacts = listOf(artifact(domainJar, "domain", "configuration ':domain:jvmApiElements' variant 'classes'")))
+        val displayed =
+            compilation(artifacts = listOf(artifact(domainJar, "domain", "configuration ':domain:jvmApiElements' variant 'classes'")))
         assertEquals(emptyList(), violations("data-kube", displayed.copy(files = listOf(domainJar))))
         val packed = "/kube-kmp/kube-kmp-client/build/libs/kube-kmp-client-jvm.jar"
-        val bare = compilation(artifacts = listOf(ResolvedArtifact(packed, ":kube-kmp :kube-kmp-client", ":kube-kmp", ":kube-kmp-client", "project ':kube-kmp-client'")))
+        val bare =
+            compilation(
+                artifacts = listOf(
+                    ResolvedArtifact(packed, ":kube-kmp :kube-kmp-client", ":kube-kmp", ":kube-kmp-client", "project ':kube-kmp-client'"),
+                ),
+            )
         assertEquals(1, violations("data-kube", bare.copy(files = listOf(packed))).size)
         // A project's artifact of a variant that is not a main one explains nothing.
         val helpers = "/repo/domain/build/libs/helpers.jar"
@@ -325,7 +380,13 @@ class CompileClasspathRulesTest {
             assertEquals(null, GatewayTargetRules.violation(":data-kube", ModuleKind.DATA_KUBE, target, type))
             assertEquals(null, GatewayTargetRules.violation(":data-kube-writes", ModuleKind.DATA_KUBE_WRITES, target, type))
         }
-        listOf("iosArm64" to "native", "linuxX64" to "native", "android" to "androidJvm", "js" to "js", "wasmJs" to "wasm").forEach { (target, type) ->
+        listOf(
+            "iosArm64" to "native",
+            "linuxX64" to "native",
+            "android" to "androidJvm",
+            "js" to "js",
+            "wasmJs" to "wasm",
+        ).forEach { (target, type) ->
             assertTrue(GatewayTargetRules.violation(":data-kube", ModuleKind.DATA_KUBE, target, type)!!.contains("'$target'"), target)
             assertTrue(GatewayTargetRules.violation(":data-kube-writes", ModuleKind.DATA_KUBE_WRITES, target, type) != null, target)
             assertEquals(null, GatewayTargetRules.violation(":domain", ModuleKind.DOMAIN, target, type), target)
