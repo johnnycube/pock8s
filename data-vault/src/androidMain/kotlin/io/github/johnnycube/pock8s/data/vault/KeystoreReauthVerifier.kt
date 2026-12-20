@@ -48,7 +48,8 @@ class KeystoreReauthVerifier(
             withContext(ioContext) { vaultKey.encryptCipher() }
         } catch (_: WrappingKeyInvalidatedException) {
             return Outcome.Failure(KubeFailure.VaultKeyInvalidated)
-        } catch (e: GeneralSecurityException) {
+        } catch (@Suppress("SwallowedException") e: GeneralSecurityException) {
+            // detekt: the keystore refused, and the caller can do nothing with how.
             return Outcome.Failure(KubeFailure.Unexpected("the keystore refused the vault key"))
         }
         val unlocked = when (val result = authenticator.authenticate(promptFor(purpose), cipher)) {

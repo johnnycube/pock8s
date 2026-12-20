@@ -47,6 +47,8 @@ internal class RefreshGate : TokenRefreshes {
             if (current.stopped) return RefreshResult.TransientFailure(null)
             if (state.compareAndSet(current, current.copy(inFlight = current.inFlight + key))) break
         }
+        // detekt: the cancellation goes on, once the refresh no longer counts as in flight.
+        @Suppress("SuspendFunSwallowedCancellation")
         val result = try {
             delegate.refresh(identity, refreshToken)
         } catch (error: Throwable) {
@@ -74,6 +76,8 @@ internal class RefreshGate : TokenRefreshes {
     override fun stop() = state.update { it.copy(stopped = true) }
 
     override suspend fun awaitInFlight() {
+        // detekt: the cancellation goes on, once nothing counts as in flight any more.
+        @Suppress("SuspendFunSwallowedCancellation")
         try {
             state.first { it.inFlight.isEmpty() }
         } catch (cancellation: CancellationException) {

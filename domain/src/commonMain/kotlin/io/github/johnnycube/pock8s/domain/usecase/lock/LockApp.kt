@@ -61,6 +61,8 @@ class LockApp(
             }
         } finally {
             try {
+                // detekt: a cancelled lock does not wait, on purpose, and the vault locks below in every case.
+                @Suppress("SuspendFunInFinallySection")
                 if (waitForRefreshes) awaitRefreshes() else refreshes.abandon()
             } finally {
                 withContext(NonCancellable) { vault.lock() }

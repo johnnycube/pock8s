@@ -39,7 +39,11 @@ import io.github.johnnycube.pock8s.domain.port.IdGenerator
 import io.github.johnnycube.pock8s.domain.port.IdentityConsentStore
 import io.github.johnnycube.pock8s.domain.port.IdentityRepository
 import io.github.johnnycube.pock8s.domain.port.SecurityLog
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Clock
 import kotlin.time.Instant
@@ -78,7 +82,10 @@ class ImportKubeconfig(
         val rejected = linkedMapOf<String, ImportRejection>()
         for (decision in decisions) {
             val candidate = review.candidates.firstOrNull { it.context.contextName == decision.contextName }
-            when (val step = importOne(candidate, decision, batch)) {
+            // Each cluster whole or not at all: a cancelled import ends before the next one. Half of one would leave a credential
+            // in the vault that no cluster names, as the vault's own delete is cancelled with its caller.
+            currentCoroutineContext().ensureActive()
+            when (val step = withContext(NonCancellable) { importOne(candidate, decision, batch) }) {
                 is Step.Imported -> imported += step.id
                 is Step.Rejected -> rejected[decision.contextName] = step.rejection
             }
@@ -121,6 +128,8 @@ class ImportKubeconfig(
         if (violations.isNotEmpty()) return reject(ImportRejection.Invalid(violations))
 
         val written = mutableListOf<VaultRef>()
+        // detekt: called inside NonCancellable, so a cancellation here is a store's own, and goes on once this is taken back.
+        @Suppress("SuspendFunSwallowedCancellation")
         try {
             for ((ref, secret) in plan.secrets) {
                 when (val put = vault.put(ref, secret)) {

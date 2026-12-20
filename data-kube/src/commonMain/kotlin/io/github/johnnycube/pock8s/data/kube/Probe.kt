@@ -13,6 +13,8 @@ import io.github.johnnycube.pock8s.domain.model.ProbeResult
 import io.github.johnnycube.pock8s.domain.model.TlsMode
 import io.github.johnnycube.pock8s.domain.model.map
 import io.github.johnnycube.pock8s.domain.port.ConnectionProbe
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import kotlin.coroutines.cancellation.CancellationException
 
 /**
@@ -60,7 +62,8 @@ internal class KubeConnectionProbe(private val connections: Connections) : Conne
             return Outcome.Failure(KubeFailures.of(error))
         } finally {
             client.close()
-            connections.evict(endpoint, impossible)
+            // Even when the probe was cancelled: the engine would otherwise stay in the pool until the next lock.
+            withContext(NonCancellable) { connections.evict(endpoint, impossible) }
         }
     }
 

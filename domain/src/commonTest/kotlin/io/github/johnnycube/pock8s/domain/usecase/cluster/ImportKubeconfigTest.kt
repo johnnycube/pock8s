@@ -24,6 +24,7 @@ import io.github.johnnycube.pock8s.domain.model.TrustRoots
 import io.github.johnnycube.pock8s.domain.model.VaultRef
 import io.github.johnnycube.pock8s.domain.model.VaultSecret
 import io.github.johnnycube.pock8s.domain.model.WritePolicy
+import io.github.johnnycube.pock8s.domain.port.CredentialVault
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterRepository
 import io.github.johnnycube.pock8s.domain.testing.FakeCredentialVault
 import io.github.johnnycube.pock8s.domain.testing.FakeIdentityConsentStore
@@ -33,7 +34,11 @@ import io.github.johnnycube.pock8s.domain.testing.FakeSecurityLog
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.SequentialIds
 import io.github.johnnycube.pock8s.domain.testing.TestTime
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.yield
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -125,6 +130,38 @@ class ImportKubeconfigTest {
         assertIs<ImportRejection.Failed>(result.rejected["lab"])
         assertTrue(clusters.clusters.value.isEmpty())
         assertTrue(vault.entries.isEmpty())
+    }
+
+    /** A vault that gives way as the app's does, so its caller's cancellation shows in it; the first put cancels [importing]. */
+    private class CancellingVault(private val vault: FakeCredentialVault) : CredentialVault by vault {
+        var importing: Job? = null
+
+        override suspend fun put(ref: VaultRef, secret: VaultSecret): Outcome<Unit> {
+            yield()
+            return vault.put(ref, secret).also {
+                importing?.cancel()
+                yield()
+            }
+        }
+
+        override suspend fun delete(ref: VaultRef) {
+            yield()
+            vault.delete(ref)
+        }
+    }
+
+    @Test
+    fun aCancelledImportLeavesNoCredentialWithoutItsCluster() = runTest {
+        val cancelling = CancellingVault(vault)
+        val import = ImportKubeconfig(clusters, identities, consent, cancelling, SequentialIds("c"), TestTime(), log)
+        val review = review(Fixtures.tokenContext("a"), Fixtures.tokenContext("b"))
+        val importing = launch(start = CoroutineStart.LAZY) { import(review, listOf(decide("a"), decide("b"))) }
+        cancelling.importing = importing
+        importing.join()
+        assertTrue(importing.isCancelled)
+        val named = clusters.clusters.value.values.map { assertIs<AuthRef.Token>(it.auth).vault }
+        assertEquals(named.toSet(), vault.entries.keys.toSet())
+        assertEquals(1, named.size, "the first cluster is whole, the second was not begun")
     }
 
     @Test

@@ -111,7 +111,8 @@ class KeystoreCredentialVault internal constructor(
             Outcome.Failure(keyFailure(e))
         } catch (e: ProviderException) {
             Outcome.Failure(keyFailure(e))
-        } catch (e: IOException) {
+        } catch (@Suppress("SwallowedException") e: IOException) {
+            // detekt: the failure says what happened; the text names a file of the app.
             Outcome.Failure(KubeFailure.Unexpected("the vault file cannot be written"))
         }
     }
@@ -129,7 +130,8 @@ class KeystoreCredentialVault internal constructor(
                 stored(ref, secret)
             } catch (e: UnsupportedClientKeyException) {
                 return@withContext Outcome.Failure(KubeFailure.InvalidKubeconfig(e.message ?: "unsupported client key"))
-            } catch (e: GeneralSecurityException) {
+            } catch (@Suppress("SwallowedException") e: GeneralSecurityException) {
+                // detekt: the text of the provider may say something of the key.
                 return@withContext Outcome.Failure(KubeFailure.Unexpected("the client key cannot be stored in the keystore"))
             }
             val plaintext = SecretCodec.encode(stored)
@@ -138,7 +140,8 @@ class KeystoreCredentialVault internal constructor(
                 store.write(document.with(ref.value, Aead.seal(key, plaintext, VaultAad.entry(ref))))
                 if (stored !is StoredSecret.ClientCertificate) clientKeys.delete(ClientKeyAliases.of(ref))
                 Outcome.Success(Unit)
-            } catch (e: IOException) {
+            } catch (@Suppress("SwallowedException") e: IOException) {
+                // detekt: the failure says what happened; the text names a file of the app.
                 if (stored is StoredSecret.ClientCertificate) clientKeys.delete(stored.keyAlias)
                 Outcome.Failure(KubeFailure.Unexpected("the vault file cannot be written"))
             } finally {
@@ -154,12 +157,14 @@ class KeystoreCredentialVault internal constructor(
             val sealed = document.entries[ref.value] ?: return@withContext Outcome.Failure(KubeFailure.NotFound(null))
             val plaintext = try {
                 Aead.open(key, sealed, VaultAad.entry(ref))
-            } catch (e: GeneralSecurityException) {
+            } catch (@Suppress("SwallowedException") e: GeneralSecurityException) {
+                // detekt: the entry does not open, and how it failed is for nobody to read.
                 return@withContext Outcome.Failure(KubeFailure.Unexpected("a vault entry failed authentication"))
             }
             try {
                 Outcome.Success(secret(SecretCodec.decode(plaintext)))
-            } catch (e: IllegalArgumentException) {
+            } catch (@Suppress("SwallowedException") e: IllegalArgumentException) {
+                // detekt: the text of the decoder may quote the secret.
                 Outcome.Failure(KubeFailure.Unexpected("a vault entry cannot be read"))
             } finally {
                 plaintext.fill(0)
@@ -186,7 +191,8 @@ class KeystoreCredentialVault internal constructor(
         val alias = ClientKeyAliases.of(ref)
         val chain = try {
             PemKeys.certificates(certificate.certificatePem)
-        } catch (e: GeneralSecurityException) {
+        } catch (@Suppress("SwallowedException") e: GeneralSecurityException) {
+            // detekt: the text of the parser may quote the certificate.
             return Outcome.Failure(KubeFailure.InvalidKubeconfig("the client certificate cannot be read"))
         }
         if (withContext(ioContext) { clientKeys.privateKey(alias) } == null) return Outcome.Failure(KubeFailure.VaultKeyInvalidated)

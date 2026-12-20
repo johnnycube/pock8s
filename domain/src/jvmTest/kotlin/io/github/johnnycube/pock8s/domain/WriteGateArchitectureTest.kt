@@ -665,6 +665,7 @@ class WriteGateArchitectureTest {
             "@Suppress(\"MagicNumber\", \"CyclomaticComplexMethod\",)",
             "@file:Suppress(\"MagicNumber\")",
             "@Suppress(\"SuspendFunSwallowedCancellation\")",
+            "@Suppress(\"SuspendFunInFinallySection\")",
             "catch (@Suppress(\"SwallowedException\") e: Exception)",
             "@Suppress(\"UNCHECKED_CAST\", \"JVM_DEFAULT_IN_JVM6_TARGET\")",
             "val invisible = true",
@@ -2300,7 +2301,13 @@ class WriteGateArchitectureTest {
          * case, is the name of a compiler diagnostic: they have no underscore.
          */
         private val OTHER_TOOLS_NAMES =
-            setOf("MagicNumber", "CyclomaticComplexMethod", "SuspendFunSwallowedCancellation", "SwallowedException")
+            setOf(
+                "MagicNumber",
+                "CyclomaticComplexMethod",
+                "SuspendFunSwallowedCancellation",
+                "SwallowedException",
+                "SuspendFunInFinallySection",
+            )
                 .map { "\"$it\"" }
                 .toSet()
 

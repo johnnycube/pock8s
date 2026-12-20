@@ -1,17 +1,16 @@
 # The rules of `./gradlew detektCheck`: only what is listed here runs. They look for faults. How code looks is ktlint's, how
 # long or nested it is the review's, and what is deprecated the compiler says. The same rules as in kube-kmp.
 #
-# detekt-baseline.xml beside it has the findings that are no faults. Those of 20 December 2026 are cancellations that a suspend
-# function catches, tidies up after and throws again; two waits in a `finally` that the lock or the end of a probe may cut short;
-# failures that become a plain answer on purpose without their cause, whose text may quote a key, a credential or a row; a secret
-# whose hash is the same for all, so that it gives nothing away, and a highlight that compares more than it hashes; a frame whose
-# shape the scanner refuses without a message; `!!` behind a check of the same value, or on a property of another module, where
-# the compiler needs it and detekt, which reads all modules as one, does not; two casts of a value whose kind was checked before;
-# and three names without a use that detekt sees: one used in an anonymous object, one only by the debug build's twin, and the
-# signal of a loop that only waits for the next. A new finding is fixed. One that is no fault goes there with
+# detekt-baseline.xml beside it has the findings that are no faults: failures outside the vault that become a plain answer without
+# their cause; a secret whose hash is the same for all, so that it gives nothing away, and a highlight that compares more than it
+# hashes; a frame whose shape the scanner refuses without a message; `!!` behind a check of the same value, or on a property of
+# another module, where the compiler needs it and detekt, which reads all modules as one, does not; two casts of a value whose kind
+# was checked before; and three names without a use that detekt sees: one used in an anonymous object, one only by the debug build's
+# twin, and the signal of a loop that only waits for the next. A new finding is fixed. One that is no fault goes there with
 # `./gradlew detektCheck --args=--create-baseline`, and the commit says why. But an entry there holds for a whole class and would hide
-# the next fault of its kind. So in the code that sends writes (data-kube-writes, and WriteGate and ActionRecords in domain) the
-# place itself has a @Suppress and the reason, and the baseline names none of it.
+# the next fault of its kind. So a cancellation that a suspend function tells apart on purpose, and a failure that is told without
+# its cause, whose text may quote a key, have a @Suppress at the place, and the reason: above all in the code that sends writes and in
+# what handles credentials, sessions, the vault and the lock. The baseline names none of these.
 #
 # detekt reads the code of all modules as one and says that this makes compiler errors, some 5,500. Nearly all are the generated
 # texts (`Res`), which are internal to their modules. The rest are generated code (`R`, the serializers), the marker that a call

@@ -6,16 +6,7 @@
     <ID>CastNullableToNonNullableType:ManifestChecks.kt:ManifestChecks$as</ID>
     <ID>EqualsWithHashCodeUseSameFields:Auth.kt:SecretValue</ID>
     <ID>EqualsWithHashCodeUseSameFields:SectionYamlEditor.kt:SectionHighlight : OutputTransformation</ID>
-    <ID>SuspendFunInFinallySection:LockApp.kt:LockApp$awaitRefreshes</ID>
-    <ID>SuspendFunInFinallySection:Probe.kt:KubeConnectionProbe$evict</ID>
-    <ID>SuspendFunSwallowedCancellation:ImportKubeconfig.kt:ImportKubeconfig$catch (cancellation: CancellationException) { cleanUp(written) throw cancellation }</ID>
-    <ID>SuspendFunSwallowedCancellation:RefreshGate.kt:RefreshGate$catch (cancellation: CancellationException) { abandon() throw cancellation }</ID>
-    <ID>SuspendFunSwallowedCancellation:RefreshGate.kt:RefreshGate$catch (error: Throwable) { settled(key) throw error }</ID>
     <ID>SwallowedException:DescriptorLoader.kt:DescriptorLoader$problem: Throwable</ID>
-    <ID>SwallowedException:KeystoreCredentialVault.kt:KeystoreCredentialVault$e: GeneralSecurityException</ID>
-    <ID>SwallowedException:KeystoreCredentialVault.kt:KeystoreCredentialVault$e: IOException</ID>
-    <ID>SwallowedException:KeystoreCredentialVault.kt:KeystoreCredentialVault$e: IllegalArgumentException</ID>
-    <ID>SwallowedException:KeystoreReauthVerifier.kt:KeystoreReauthVerifier$e: GeneralSecurityException</ID>
     <ID>SwallowedException:Logs.kt:KubeLogPort$error: Exception</ID>
     <ID>ThrowingExceptionsWithoutMessageOrCause:QrDecoding.kt:QrFrameDecoder$IllegalArgumentException()</ID>
     <ID>UnnecessaryNotNullOperator:ApplyScreen.kt:problem.column!!</ID>
