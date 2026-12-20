@@ -122,6 +122,17 @@ class StandardActionsTest {
         for ((shape, request) in shapes) assertIs<GuardDecision.Refused>(guard.decide(request, labCluster), shape)
     }
 
+    /** Every verb with the change of every other one: a cordon that says uncordon would be confirmed as what it is not. */
+    @Test
+    fun noVerbOfTheTableCarriesTheChangeOfAnother() {
+        for (row in StandardActions.ROWS) {
+            for (other in StandardActions.ROWS.filter { it.verb != row.verb }) {
+                val request = reviewed(row.verb).revised(change = reviewed(other.verb).change)
+                assertIs<GuardDecision.Refused>(guard.decide(request, labCluster), "${row.verb} with the change of ${other.verb}")
+            }
+        }
+    }
+
     @Test
     fun onlyTheVerbsOfTheTableCarryAChange() {
         val change = StandardChange.Restart("2026-12-08T10:00:00Z")
