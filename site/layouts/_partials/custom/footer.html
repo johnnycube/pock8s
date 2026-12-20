@@ -1,11 +1,12 @@
 {{- /*
-  Footer: licence, then every part of the site, the source and the imprint. The links repeat the navbar on purpose:
-  on a small screen the navbar's menu needs JavaScript, the footer does not. The list has no bullets, so role="list"
-  keeps it a list for every screen reader.
+  Footer: licence, the line that the app is unofficial (params.independent in hugo.yaml), then every part of the site, the
+  source and the imprint. The links repeat the navbar on purpose: on a small screen the navbar's menu needs JavaScript,
+  the footer does not. The list has no bullets, so role="list" keeps it a list for every screen reader.
 */ -}}
 {{- $repo := site.Params.repoURL -}}
 <div class="poc-footer">
   <p>{{ site.Title }} is licensed under the <a href="{{ "licenses/Apache-2.0.txt" | relURL }}">Apache License 2.0</a>. The source will be published once the main features are stable.</p>
+  <p>{{ site.Params.independent }}</p>
   <nav aria-label="Footer">
     <ul role="list">
       <li><a href="{{ "docs/" | relURL }}">Guide</a></li>

@@ -10,6 +10,14 @@
 A Kubernetes admin app for people who love k9s and want the same speed on a phone.
 Android first, then iOS, desktop and web. Kotlin Multiplatform, Compose Multiplatform.
 
+> [!WARNING]
+> pock8s can change and delete things in real clusters. You are responsible for what you do with it. Try it on a
+> non-production cluster first, and use read-only credentials unless you need more. pock8s is provided as is,
+> without warranty. It is developed with the best intentions and with security in mind, but no guarantees are
+> given.
+
+pock8s is an unofficial app. It is not affiliated with or endorsed by the Kubernetes project.
+
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="feature-shell/screenshots/home-mixed/compact-dark.png">

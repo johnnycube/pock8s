@@ -51,3 +51,8 @@ signing and the build's supply chain (Gradle wrapper, dependency verification, C
 Out of scope: vulnerabilities in Android, Kubernetes, OIDC providers or third-party dependencies themselves.
 Report those upstream, but do tell us if pock8s uses a dependency in a way that makes it exploitable. Attacks
 that need root access to the device or a debuggable build are out of scope too.
+
+## Warranty
+
+pock8s is provided as is, without warranty. It is developed with the best intentions and with security in mind, but
+no guarantees are given.

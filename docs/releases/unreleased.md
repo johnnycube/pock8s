@@ -21,3 +21,8 @@
 - **Discard** in the question before a draft is lost is a red button.
 - **A new logo and app icon.** The 8 and its green dot stay. They now stand on a blue circle instead of a violet shape
   with seven sides, and the app icon is blue to its edge.
+
+## Documentation
+
+- The README and the website say what pock8s can do to a cluster, that you are responsible for it, that pock8s is provided as
+  is, without guarantees, and that it is unofficial.

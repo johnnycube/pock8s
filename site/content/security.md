@@ -4,8 +4,9 @@ description: The security model of pock8s and how to report a vulnerability.
 toc: true
 ---
 
-pock8s holds cluster credentials, OIDC tokens and TLS trust decisions on a phone. A lost or borrowed phone must not
-give access to any cluster. Every protection below is on from the first launch; you do not have to turn anything on.
+pock8s holds cluster credentials, OIDC tokens and TLS trust decisions on a phone. This page says what pock8s does
+to keep a lost or borrowed phone from giving access to a cluster, and where that ends. Every protection below is on from
+the first launch; you do not have to turn anything on.
 
 ## Credentials
 
@@ -165,3 +166,8 @@ signing and the build's supply chain.
 Out of scope: vulnerabilities in Android, Kubernetes, OIDC providers or third-party dependencies themselves. Report
 those upstream, but do tell the project if pock8s uses a dependency in a way that makes it exploitable. Attacks that
 need root access to the device or a debuggable build are out of scope too.
+
+## Warranty
+
+pock8s is provided as is, without warranty. It is developed with the best intentions and with security in mind, but
+no guarantees are given.

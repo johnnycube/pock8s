@@ -82,6 +82,11 @@ params:
 
   description: A Kubernetes admin app for Android with k9s-style navigation. Read-only until you open a write window.
 
+  # The warning, on the home page, and the line that pock8s is unofficial, in the footer. Both also stand in the README, and
+  # the warning's last two sentences in SECURITY.md and on the security and licences pages: change them together.
+  warning: "pock8s can change and delete things in real clusters. You are responsible for what you do with it. Try it on a non-production cluster first, and use read-only credentials unless you need more. pock8s is provided as is, without warranty. It is developed with the best intentions and with security in mind, but no guarantees are given."
+  independent: "pock8s is an unofficial app. It is not affiliated with or endorsed by the Kubernetes project."
+
   # The imprint page, one for the websites of pock8s and poctos. The footer links to it.
   imprintURL: "https://johanneskueber.com/imprint/"
 
