@@ -49,12 +49,15 @@ internal val SEND_TIMEOUT: Duration = 180.seconds
  */
 internal suspend fun boundedSend(send: suspend () -> WriteResult): WriteResult =
     withTimeoutOrNull(SEND_TIMEOUT) {
+        // detekt: ensureActive() throws the caller's cancellation again, before anything else.
+        @Suppress("SuspendFunSwallowedCancellation")
         try {
             send()
-        } catch (cancellation: CancellationException) {
+        } catch (@Suppress("SwallowedException") cancellation: CancellationException) {
             currentCoroutineContext().ensureActive()
             WriteResult.Unknown(UnknownReason.SESSION_CLOSED)
-        } catch (error: Exception) {
+        } catch (@Suppress("SwallowedException") error: Exception) {
+            // detekt: an exception's text may quote the request, so the log gets the reason alone.
             WriteResult.Unknown(UnknownReason.SENDER_ERROR)
         }
     } ?: WriteResult.Unknown(UnknownReason.NO_ANSWER)

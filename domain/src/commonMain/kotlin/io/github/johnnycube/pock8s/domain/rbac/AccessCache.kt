@@ -116,7 +116,7 @@ class AccessCache(
             }
             if (rulesAnswer != AccessAnswer.Unknown) return rulesAnswer
             // A grant by name for objects whose names are not known: a review without a name would say no, wrongly.
-            if (entry.rules?.grantsSomeName(query) == true) return AccessAnswer.Unknown
+            if (entry.rules.grantsSomeName(query)) return AccessAnswer.Unknown
         }
         return preciseFor(PreciseKey(scope, query))
     }

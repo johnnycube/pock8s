@@ -374,7 +374,6 @@ private fun Problems(step: EditStep.Editing, collapsed: Boolean, onLine: (Int) -
     val any = step.problems.isNotEmpty() || step.causes.isNotEmpty() || step.owners.isNotEmpty() || step.ownersUnlisted ||
         step.refusal != null || step.rejected != null
     if (!any) return
-    val colors = Pock8sTheme.colors
     if (collapsed && (step.problems.isNotEmpty() || step.causes.isNotEmpty())) {
         val more = step.problems.size + step.causes.size - 1
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp).testTag(EDIT_PROBLEMS_FOLDED_TAG)) {

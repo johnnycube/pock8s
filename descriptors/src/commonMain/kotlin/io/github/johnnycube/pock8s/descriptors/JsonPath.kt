@@ -121,7 +121,6 @@ class JsonPath private constructor(val expression: String, private val steps: Li
 
     companion object {
         private const val EQUALS = "=="
-        private const val NOT_EQUALS = "!="
 
         fun parse(expression: String): JsonPath {
             var text = expression.trim()

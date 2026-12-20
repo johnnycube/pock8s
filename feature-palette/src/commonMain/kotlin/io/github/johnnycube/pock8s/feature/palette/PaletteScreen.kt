@@ -308,7 +308,6 @@ private fun SectionHeader(text: StringResource, notice: PaletteNotice?) {
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun PaletteRowItem(row: PaletteRow, highlighted: Boolean, onIntent: (PaletteIntent) -> Unit, onCopy: (String) -> Unit) {
-    val colors = Pock8sTheme.colors
     val enabled = (row as? PaletteRow.Command)?.runnable ?: true
     val insertLabel = stringResource(Res.string.palette_insert)
     val complete: (() -> Unit)? = if (row.edit != null) ({ onIntent(PaletteIntent.Complete(row)) }) else null
@@ -613,7 +612,7 @@ private fun CommandInput(
                     cursorBrush = SolidColor(colors.accent),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go, autoCorrectEnabled = false),
                     keyboardActions = KeyboardActions(onGo = { onRun() }),
-                    visualTransformation = if (showGhost) GhostText(ghost.orEmpty(), caret, ghostStyle) else VisualTransformation.None,
+                    visualTransformation = if (showGhost) GhostText(ghost, caret, ghostStyle) else VisualTransformation.None,
                     modifier = Modifier
                         .fillMaxWidth()
                         .focusRequester(focus)

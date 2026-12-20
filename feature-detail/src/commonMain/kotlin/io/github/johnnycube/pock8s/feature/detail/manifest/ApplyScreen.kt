@@ -587,7 +587,7 @@ private fun Compact(
             val current = state.selected?.let { state.objects.getOrNull(it) }
             if (current != null && !keyboardOpen) CurrentObject(state, current, onIntent)
             // The review replaces the editor and its problems; the line above still names the object.
-            if (state.step == ApplyStep.Objects) Problems(state, current, editor, onIntent, Modifier.heightIn(max = 180.dp))
+            if (state.step == ApplyStep.Objects) Problems(state, current, onIntent, Modifier.heightIn(max = 180.dp))
             // The panel takes what it needs, up to a third of the height it shares with the editor, and folds to its
             // header when that height is low; with the keyboard open it yields: the editor keeps the rest (device walks).
             if (state.step == ApplyStep.Objects) {
@@ -619,7 +619,7 @@ private fun Medium(
                 HorizontalDivider(color = Pock8sTheme.colors.line)
             }
             val current = state.selected?.let { state.objects.getOrNull(it) }
-            if (state.step == ApplyStep.Objects) Problems(state, current, editor, onIntent, Modifier.heightIn(max = 200.dp), named = true)
+            if (state.step == ApplyStep.Objects) Problems(state, current, onIntent, Modifier.heightIn(max = 200.dp), named = true)
             if (state.step == ApplyStep.Objects) {
                 SealedValuesPanel(state, current, onIntent, onCopySecret, room = room, keyboardOpen = keyboardOpen)
             }
@@ -644,7 +644,7 @@ private fun Expanded(state: ApplyState, editor: YamlEditor?, onIntent: (ApplyInt
                 HorizontalDivider(color = Pock8sTheme.colors.line)
             }
             val current = state.selected?.let { state.objects.getOrNull(it) }
-            Problems(state, current, editor, onIntent, Modifier.weight(1f, fill = false), named = true)
+            Problems(state, current, onIntent, Modifier.weight(1f, fill = false), named = true)
             if (state.step == ApplyStep.Objects) {
                 // The list's pane holds no editor: the panel may take what the pane has left.
                 SealedValuesPanel(state, current, onIntent, onCopySecret, room = null, modifier = Modifier.weight(1f, fill = false))
@@ -1204,7 +1204,6 @@ internal fun pickerNames(choices: NamespaceChoices?, typed: String): List<String
 private fun Problems(
     state: ApplyState,
     current: ManifestObject?,
-    editor: YamlEditor?,
     onIntent: (ApplyIntent) -> Unit,
     modifier: Modifier = Modifier,
     /** Say whose problems these are: where the object is not named right above them (medium and expanded). */

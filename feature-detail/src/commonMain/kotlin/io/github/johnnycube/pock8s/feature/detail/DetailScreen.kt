@@ -372,7 +372,7 @@ private fun DetailContent(
                 overview == null && (held != null || state.phase != DetailPhase.Loading) ->
                     Unavailable(state, held ?: state.phase, onCopy, retry, resolve, retrying = held != null)
                 overview == null -> if (shown) OverviewSkeleton(layout, description.orEmpty())
-                state.tab == DetailTab.OVERVIEW -> Overview(state, overview, layout, onIntent, onCopy, onCopySensitive, onCopySecret, view)
+                state.tab == DetailTab.OVERVIEW -> Overview(state, overview, layout, onIntent, onCopy, onCopySecret, view)
                 state.tab == DetailTab.CONTAINERS -> ContainersTab(state.containers, state.actions.logs, state.actions.shell, onIntent)
                 state.tab == DetailTab.EVENTS -> EventsTab(state.events, state.now, shown, description.orEmpty())
                 state.tab == DetailTab.YAML -> YamlTab(
@@ -508,7 +508,6 @@ private fun Overview(
     layout: LayoutClass,
     onIntent: (DetailIntent) -> Unit,
     onCopy: (String) -> Unit,
-    onCopySensitive: (String) -> Unit,
     onCopySecret: (String) -> Boolean,
     view: DetailViewState,
 ) {

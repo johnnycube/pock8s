@@ -75,7 +75,7 @@ data class LogsArgs(
 @OptIn(ExperimentalCoroutinesApi::class)
 class LogsViewModel(
     private val args: LogsArgs,
-    private val followLogs: FollowLogs,
+    followLogs: FollowLogs,
     private val requestLocalNetworkAccess: RequestLocalNetworkAccess,
     private val navigator: Navigator,
     private val savedState: SavedStateHandle = SavedStateHandle(),

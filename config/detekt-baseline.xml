@@ -1,0 +1,40 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>CastNullableToNonNullableType:LogsScreen.kt:as</ID>
+    <ID>CastNullableToNonNullableType:ManifestChecks.kt:ManifestChecks$as</ID>
+    <ID>EqualsWithHashCodeUseSameFields:Auth.kt:SecretValue</ID>
+    <ID>EqualsWithHashCodeUseSameFields:SectionYamlEditor.kt:SectionHighlight : OutputTransformation</ID>
+    <ID>SuspendFunInFinallySection:LockApp.kt:LockApp$awaitRefreshes</ID>
+    <ID>SuspendFunInFinallySection:Probe.kt:KubeConnectionProbe$evict</ID>
+    <ID>SuspendFunSwallowedCancellation:ImportKubeconfig.kt:ImportKubeconfig$catch (cancellation: CancellationException) { cleanUp(written) throw cancellation }</ID>
+    <ID>SuspendFunSwallowedCancellation:RefreshGate.kt:RefreshGate$catch (cancellation: CancellationException) { abandon() throw cancellation }</ID>
+    <ID>SuspendFunSwallowedCancellation:RefreshGate.kt:RefreshGate$catch (error: Throwable) { settled(key) throw error }</ID>
+    <ID>SwallowedException:DescriptorLoader.kt:DescriptorLoader$problem: Throwable</ID>
+    <ID>SwallowedException:KeystoreCredentialVault.kt:KeystoreCredentialVault$e: GeneralSecurityException</ID>
+    <ID>SwallowedException:KeystoreCredentialVault.kt:KeystoreCredentialVault$e: IOException</ID>
+    <ID>SwallowedException:KeystoreCredentialVault.kt:KeystoreCredentialVault$e: IllegalArgumentException</ID>
+    <ID>SwallowedException:KeystoreReauthVerifier.kt:KeystoreReauthVerifier$e: GeneralSecurityException</ID>
+    <ID>SwallowedException:Logs.kt:KubeLogPort$error: Exception</ID>
+    <ID>ThrowingExceptionsWithoutMessageOrCause:QrDecoding.kt:QrFrameDecoder$IllegalArgumentException()</ID>
+    <ID>UnnecessaryNotNullOperator:ApplyScreen.kt:problem.column!!</ID>
+    <ID>UnnecessaryNotNullOperator:ApplyScreen.kt:problem.count!!</ID>
+    <ID>UnnecessaryNotNullOperator:EditScreen.kt:problem.column!!</ID>
+    <ID>UnnecessaryNotNullOperator:EditScreen.kt:problem.line!!</ID>
+    <ID>UnnecessaryNotNullOperator:PaletteRows.kt:PaletteRows$change.namespace!!</ID>
+    <ID>UnsafeCallOnNullableType:DescriptorParser.kt:DescriptorParser$target!!</ID>
+    <ID>UnsafeCallOnNullableType:PaletteCommand.kt:PaletteParser$ports[0]!!</ID>
+    <ID>UnsafeCallOnNullableType:PaletteCommand.kt:PaletteParser$ports[1]!!</ID>
+    <ID>UnsafeCallOnNullableType:PaletteCommand.kt:PaletteParser$verbFor(first)!!</ID>
+    <ID>UnsafeCallOnNullableType:ScreenBuffer.kt:ScreenBuffer$history[(historyStart + index) % history.size]!!</ID>
+    <ID>UnsafeCallOnNullableType:ScreenBuffer.kt:ScreenBuffer$history[index]!!</ID>
+    <ID>UnsafeCallOnNullableType:ScreenBuffer.kt:ScreenBuffer$scratch[i]!!</ID>
+    <ID>UnsafeCallOnNullableType:Terminal.kt:Terminal$altSaved!!</ID>
+    <ID>UnsafeCallOnNullableType:Terminal.kt:Terminal$mainSaved!!</ID>
+    <ID>UnsafeCallOnNullableType:TerminalLine.kt:TerminalLine$marks!!</ID>
+    <ID>UnusedParameter:BuildVariant.kt:BuildVariant$application: Pock8sApplication</ID>
+    <ID>UnusedPrivateProperty:LockTriggers.kt:LockTriggers$val</ID>
+    <ID>UnusedVariable:FollowLogs.kt:LogFollow$signal</ID>
+  </CurrentIssues>
+</SmellBaseline>

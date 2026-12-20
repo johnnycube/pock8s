@@ -121,7 +121,7 @@ data class ResourceListArgs(
 @OptIn(ExperimentalCoroutinesApi::class)
 class ResourceListViewModel(
     private val args: ResourceListArgs,
-    private val observeResourceList: ObserveResourceList,
+    observeResourceList: ObserveResourceList,
     private val observeListPrefs: ObserveListPrefs,
     private val saveListPrefs: SaveListPrefs,
     observeListTextChanges: ObserveListTextChanges,
@@ -133,7 +133,7 @@ class ResourceListViewModel(
     private val access: ActionAccess = ActionAccess.Unknown,
     clock: Clock = Clock.System,
     ages: Flow<Instant> = ageTicker(clock),
-    private val computation: CoroutineDispatcher = Dispatchers.Default,
+    computation: CoroutineDispatcher = Dispatchers.Default,
     scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
 ) : ViewModel(scope) {
     private data class Ui(

@@ -43,7 +43,7 @@ data class AccessArgs(val cluster: ClusterId, val namespace: String, val cluster
 @OptIn(ExperimentalCoroutinesApi::class)
 class AccessViewModel(
     private val args: AccessArgs,
-    private val observeAccess: ObserveAccess,
+    observeAccess: ObserveAccess,
     private val invalidateAccess: InvalidateAccess,
     private val requestLocalNetworkAccess: RequestLocalNetworkAccess,
     private val navigator: Navigator,

@@ -83,6 +83,8 @@ internal class KubeExecPort(
         shell.job = job
         // The scope may end before the session's coroutine starts or before the server answers; the answer comes anyway.
         job.invokeOnCompletion { shell.finish(ExecEnd.Closed(ExecCloseReason.USER)) }
+        // detekt: the cancellation goes on, after what was opened is closed.
+        @Suppress("SuspendFunSwallowedCancellation")
         return try {
             shell.opened.await()
         } catch (cancelled: CancellationException) {
@@ -129,6 +131,8 @@ internal class KubeExecPort(
         }
 
         suspend fun run(client: KubeClient, target: ExecTarget, spec: ExecSpec, size: TerminalSize, ticket: WriteTicket) {
+            // detekt: the cancellation goes on, after the end is told.
+            @Suppress("SuspendFunSwallowedCancellation")
             try {
                 coroutineScope {
                     val sessionClosed = launch {
@@ -166,9 +170,9 @@ internal class KubeExecPort(
             } catch (cancelled: CancellationException) {
                 finish(ExecEnd.Closed(ExecCloseReason.USER))
                 throw cancelled
-            } catch (notSent: KubeException.NotSent) {
+            } catch (@Suppress("SwallowedException") notSent: KubeException.NotSent) {
                 // Certain: no upgrade went out. Another server is said as such; else the ticket lapsed or the upgrade
-                // was not the confirmed one, and the shell was not opened.
+                // was not the confirmed one, and the shell was not opened. detekt: the check says why, the exception no more.
                 refused(
                     when (armed?.check?.refusal) {
                         TicketCheck.Refusal.SERVER -> ExecOpening.Failed(ExecFailure.ServerChanged)
@@ -187,8 +191,9 @@ internal class KubeExecPort(
                 } else {
                     refused(ExecOpening.Failed(ExecFailure.Kube(KubeFailure.SessionClosed)))
                 }
-            } catch (fault: KubeFenceRefusedException) {
-                // kube-kmp's run-time fence refused the call: a fault of the library, nothing was sent.
+            } catch (@Suppress("SwallowedException") fault: KubeFenceRefusedException) {
+                // kube-kmp's run-time fence refused the call: a fault of the library, nothing was sent. detekt: its text is for the
+                // library's developers.
                 refused(ExecOpening.Failed(ExecFailure.Kube(LIBRARY_REFUSED)))
             } catch (fault: IllegalStateException) {
                 // Neither of kube-kmp's typed faults: nothing in it says whether the upgrade left. Once it was handed to
@@ -209,7 +214,7 @@ internal class KubeExecPort(
             ExecRequests.SUBRESOURCE,
             target.pod.namespace,
             target.pod.name,
-            query = spec.command.map { "command" to it } + listOfNotNull(spec.container?.let { "container" to it }) +
+            query = spec.command.map { "command" to it } + listOf("container" to spec.container) +
                 listOf("stdin" to "true", "stdout" to "true", "tty" to "true"),
         )
 

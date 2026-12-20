@@ -328,7 +328,8 @@ internal class KubeWritePort(
         // Read before the request, so a body that is not an object is a failure and not an answer that cannot be read.
         val obj = try {
             KubeObject.parse(checkNotNull(request.body))
-        } catch (invalid: KubeException.Decode) {
+        } catch (@Suppress("SwallowedException") invalid: KubeException.Decode) {
+            // detekt: the parser's message may quote the body, which may hold a Secret.
             return WriteResult.Failed(KubeFailure.Unexpected("The object to create is not a JSON object"))
         }
         // The guard confirmed a kind and a name; a body that creates something else is not what was confirmed.
@@ -471,7 +472,7 @@ internal class KubeWritePort(
             request.verb == ActionVerb.APPLY && SecretValues.rbacVerb(refused) == CREATE -> subject.copy(verb = CREATE, name = null)
             SecretValues.escalation(refused) && subject.group == RBAC_GROUP && subject.resource in ROLES -> subject.copy(verb = ESCALATE)
             SecretValues.escalation(refused) && subject.group == RBAC_GROUP && subject.resource in BINDINGS -> boundRole(subject, sent)
-            missingNamespace -> subject.copy(ref = ObjectRef(GroupKind.NAMESPACE, null, checkNotNull(namespace)))
+            missingNamespace -> subject.copy(ref = ObjectRef(GroupKind.NAMESPACE, null, namespace))
             else -> subject
         }
     }
@@ -525,9 +526,12 @@ internal class KubeWritePort(
         // ticket once more right before each attempt leaves.
         if (!ticket.stillAllowed()) return WriteResult.Lapsed
         val armed = client.writerFor(ticket, expected)
+        // detekt: ensureActive() throws the caller's cancellation again, before anything else.
+        @Suppress("SuspendFunSwallowedCancellation")
         return try {
             block(armed.writer)
-        } catch (notSent: KubeException.NotSent) {
+        } catch (@Suppress("SwallowedException") notSent: KubeException.NotSent) {
+            // detekt: the check says why, the exception no more.
             when (armed.check.refusal) {
                 TicketCheck.Refusal.SERVER -> WriteResult.ServerChanged
                 TicketCheck.Refusal.LAPSED -> WriteResult.Lapsed
@@ -536,7 +540,7 @@ internal class KubeWritePort(
                 // A mismatch, or a check that threw (kube-kmp ends the call as NotSent then, with nothing noted).
                 TicketCheck.Refusal.MISMATCH, null -> WriteResult.TicketRefused
             }
-        } catch (cancellation: CancellationException) {
+        } catch (@Suppress("SwallowedException") cancellation: CancellationException) {
             // The gate sends without interruption, so a cancellation of our own rethrows here. Any other one came from
             // inside the call while the gate ran on: the request may have left. (kube-kmp's client reports its own close
             // under the call as KubeClientClosedException, below.)
@@ -547,10 +551,12 @@ internal class KubeWritePort(
             // a full lock while that handshake hangs is maybeSent too, though nothing left. kube-kmp cannot tell them
             // apart there and does not guess, so neither does pock8s: unknown (poctos A4's LOCK_APP case, 10 December 2026).
             if (closed.maybeSent) WriteResult.Unknown(UnknownReason.SESSION_CLOSED) else WriteResult.Failed(KubeFailure.SessionClosed)
-        } catch (fault: KubeFenceRefusedException) {
+        } catch (@Suppress("SwallowedException") fault: KubeFenceRefusedException) {
+            // detekt: its text is for the library's developers, LIBRARY_REFUSED_DETAIL says what the log needs.
             WriteResult.Failed(LIBRARY_REFUSED, LIBRARY_REFUSED_DETAIL)
-        } catch (fault: IllegalStateException) {
-            // Neither of kube-kmp's typed faults: nothing says whether the request left, so it may have (as poctos).
+        } catch (@Suppress("SwallowedException") fault: IllegalStateException) {
+            // Neither of kube-kmp's typed faults: nothing says whether the request left, so it may have (as poctos). detekt: what it
+            // says is no outcome, and SENDER_ERROR tells the user to check.
             WriteResult.Unknown(UnknownReason.SENDER_ERROR)
         } catch (denied: Admission.Refused) {
             WriteResult.Failed(denied.failure)

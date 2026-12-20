@@ -120,7 +120,7 @@ internal class KubeManifestPort(
             // The Namespace of the same text the object stands in: a dry run's "namespace not found" then names it.
             val namespace = one.target?.namespace
             val namespaceDocument = namespace?.let { name ->
-                checked.indexOfFirst { it.apiVersion == "v1" && it.target?.kind == GroupKind.NAMESPACE && it.target?.name == name }
+                checked.indexOfFirst { it.apiVersion == "v1" && it.target?.kind == GroupKind.NAMESPACE && it.target.name == name }
                     .takeIf { it >= 0 }
             }
             factory.manifestDocument(

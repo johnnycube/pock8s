@@ -94,6 +94,8 @@ internal class KubePortForwardPort(
         forward.job = job
         // The scope may end before the forward's coroutine starts; the opening is answered anyway.
         job.invokeOnCompletion { forward.finish(PortForwardEnd.Stopped(PortForwardStopReason.USER)) }
+        // detekt: the cancellation goes on, after what was opened is closed.
+        @Suppress("SuspendFunSwallowedCancellation")
         return try {
             forward.opened.await()
         } catch (cancelled: CancellationException) {
@@ -149,6 +151,8 @@ internal class KubePortForwardPort(
         suspend fun run(client: KubeClient, ticket: WriteTicket, target: PortForwardTarget, namespace: String) {
             // The writer and its check, once built: the check says why it refused a connection.
             var armed: Armed? = null
+            // detekt: the cancellation goes on, after the end is told.
+            @Suppress("SuspendFunSwallowedCancellation")
             try {
                 coroutineScope {
                     val sessionClosed = launch {
@@ -181,7 +185,8 @@ internal class KubePortForwardPort(
                 throw cancelled
             } catch (bind: LocalBindException) {
                 finish(PortForwardEnd.Failed(bindFailure(bind, target.localPort)))
-            } catch (notSent: KubeException.NotSent) {
+            } catch (@Suppress("SwallowedException") notSent: KubeException.NotSent) {
+                // detekt: the check says why, the exception no more.
                 // A connection the check refused, certain and not sent; kube-kmp ends the whole forward on any refusal.
                 // Another server is said as such. RETRY is defence only: kube-kmp 0.5.0 opens each connection once and
                 // counts a failed connect as a failed connection while the forward runs on, so it cannot occur today;
@@ -195,11 +200,13 @@ internal class KubePortForwardPort(
                         else -> PortForwardEnd.Stopped(PortForwardStopReason.LOCKED)
                     },
                 )
-            } catch (closed: KubeClientClosedException) {
-                // The session closed the client, before a connection or under one: the forward stops as the session.
+            } catch (@Suppress("SwallowedException") closed: KubeClientClosedException) {
+                // The session closed the client, before a connection or under one: the forward stops as the session. detekt: that is
+                // the whole reason.
                 finish(PortForwardEnd.Stopped(PortForwardStopReason.SESSION_CLOSED))
-            } catch (fault: KubeFenceRefusedException) {
-                // kube-kmp's run-time fence refused the call: a fault of the library, nothing was sent.
+            } catch (@Suppress("SwallowedException") fault: KubeFenceRefusedException) {
+                // kube-kmp's run-time fence refused the call: a fault of the library, nothing was sent. detekt: its text is for the
+                // library's developers.
                 finish(PortForwardEnd.Failed(PortForwardFailure.Kube(LIBRARY_REFUSED)))
             } catch (error: Exception) {
                 // A client closed under the forward fails it with a transport error; the session's end is the reason.

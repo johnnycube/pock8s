@@ -133,8 +133,8 @@ fun interface DetailAccess {
 @OptIn(ExperimentalCoroutinesApi::class)
 class DetailViewModel(
     private val args: DetailArgs,
-    private val observeObject: ObserveObject,
-    private val observeEvents: ObserveEvents,
+    observeObject: ObserveObject,
+    observeEvents: ObserveEvents,
     private val getObjectYaml: GetObjectYaml,
     private val observeKinds: ObserveKinds,
     private val resolveDrill: ResolveDrill,

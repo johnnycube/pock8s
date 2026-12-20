@@ -144,6 +144,8 @@ class WriteGate private constructor(
         )
         // Set once the outcome is settled or the request is on its way: from then on a cancel changes nothing.
         var settled = false
+        // detekt: the cancellation goes on, but the log gets its row first.
+        @Suppress("SuspendFunSwallowedCancellation")
         try {
             emit(WriteProgress.Confirmed(permit.tier, guard.untilSendable(permit)))
             val session = when (val opened = sessions.open(cluster)) {

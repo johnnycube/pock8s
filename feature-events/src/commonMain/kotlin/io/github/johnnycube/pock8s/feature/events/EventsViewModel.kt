@@ -59,7 +59,7 @@ data class EventsArgs(val cluster: ClusterId, val scope: NamespaceScope, val clu
 @OptIn(ExperimentalCoroutinesApi::class)
 class EventsViewModel(
     private val args: EventsArgs,
-    private val observeEvents: ObserveEvents,
+    observeEvents: ObserveEvents,
     private val requestLocalNetworkAccess: RequestLocalNetworkAccess,
     private val navigator: Navigator,
     private val savedState: SavedStateHandle = SavedStateHandle(),

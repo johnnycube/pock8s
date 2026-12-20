@@ -456,8 +456,6 @@ internal class OidcRuntime(
         }
     }
 
-    private fun TokenSet.expiry(): Instant? = expiresAtEpochSeconds.takeIf { it > 0 }?.let(Instant::fromEpochSeconds)
-
     private fun registered(identity: OidcIdentity): io.github.johnnycube.kubekmp.auth.oidc.OidcIdentity? = try {
         keys.register(identity)
     } catch (_: IllegalArgumentException) {

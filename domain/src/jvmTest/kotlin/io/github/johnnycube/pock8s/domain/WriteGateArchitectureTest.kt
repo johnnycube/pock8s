@@ -653,6 +653,8 @@ class WriteGateArchitectureTest {
             "@Suppress(\"unchecked_cast\")",
             "@Suppress(\"Deprecation\")",
             "@Suppress(\"magicNumber\")",
+            "@Suppress(\"swallowedException\")",
+            "@Suppress(\"SwallowedException\", \"opt_in_usage_error\")",
             "@Suppress(\"\"\"DEPRECATION\"\"\")",
             "@Suppress(\"\\u0049NVISIBLE_REFERENCE\")",
             "freeCompilerArgs.add(\"-xwarning-level=error_suppression:warning\")",
@@ -662,6 +664,8 @@ class WriteGateArchitectureTest {
             "@Suppress(\"DEPRECATION\")",
             "@Suppress(\"MagicNumber\", \"CyclomaticComplexMethod\",)",
             "@file:Suppress(\"MagicNumber\")",
+            "@Suppress(\"SuspendFunSwallowedCancellation\")",
+            "catch (@Suppress(\"SwallowedException\") e: Exception)",
             "@Suppress(\"UNCHECKED_CAST\", \"JVM_DEFAULT_IN_JVM6_TARGET\")",
             "val invisible = true",
             "enum class ChoiceError { OPT_IN_MISSING }",
@@ -2295,7 +2299,10 @@ class WriteGateArchitectureTest {
          * Names of other tools' rules, which the compiler ignores; each spelled exactly as here. None of them, in any
          * case, is the name of a compiler diagnostic: they have no underscore.
          */
-        private val OTHER_TOOLS_NAMES = setOf("MagicNumber", "CyclomaticComplexMethod").map { "\"$it\"" }.toSet()
+        private val OTHER_TOOLS_NAMES =
+            setOf("MagicNumber", "CyclomaticComplexMethod", "SuspendFunSwallowedCancellation", "SwallowedException")
+                .map { "\"$it\"" }
+                .toSet()
 
         private fun plainName(argument: String): Boolean =
             (PLAIN_NAME.matches(argument) || argument.trim() in OTHER_TOOLS_NAMES) &&
