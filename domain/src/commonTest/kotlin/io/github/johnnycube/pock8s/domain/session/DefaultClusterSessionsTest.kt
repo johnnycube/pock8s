@@ -120,6 +120,13 @@ class DefaultClusterSessionsTest {
     }
 
     @Test
+    fun aFailingLogDoesNotKeepTheFirstConnectionFromOpening() = runTest {
+        val config = add("lab", endpoint = Fixtures.endpoint())
+        log.failure = IllegalStateException("disk full")
+        assertIs<Outcome.Success<*>>(sessions.open(config.id))
+    }
+
+    @Test
     fun aFailedProbeOpensNothing() = runTest {
         val config = add("a", Fixtures.endpoint())
         probe.default = Outcome.Failure(KubeFailure.TlsUntrusted(null))

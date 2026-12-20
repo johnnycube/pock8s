@@ -1,6 +1,7 @@
 package io.github.johnnycube.pock8s.domain.usecase.cluster
 
 import dev.zacsweers.metro.Inject
+import io.github.johnnycube.pock8s.domain.guard.tryRecord
 import io.github.johnnycube.pock8s.domain.model.AuthPreview
 import io.github.johnnycube.pock8s.domain.model.AuthRef
 import io.github.johnnycube.pock8s.domain.model.ClusterConfig
@@ -88,7 +89,13 @@ class ImportKubeconfig(
         if (chosen.any { it.context.credential != null } && vault.state.value == VaultState.Locked) {
             return Outcome.Failure(KubeFailure.VaultLocked)
         }
-        val batch = Batch(clusters.observeAll().first().map { it.name.lowercase() }.toMutableSet())
+        val batch = try {
+            Batch(clusters.observeAll().first().map { it.name.lowercase() }.toMutableSet())
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (failure: Exception) {
+            return Outcome.Failure(KubeFailure.Unexpected("Import failed: ${failure::class.simpleName}"))
+        }
         val imported = mutableListOf<ClusterId>()
         val rejected = linkedMapOf<String, ImportRejection>()
         for (decision in decisions) {
@@ -154,12 +161,12 @@ class ImportKubeconfig(
             // Only now: no later context may use an identity that was taken back.
             is ClusterStore.Login.New -> batch.add(login.identity)
             is ClusterStore.Login.Shared ->
-                log.record(SecurityEvent(now, SecurityEventKind.SERVER_CONSENT_GRANTED, id, endpoint.origin.toString()))
+                log.tryRecord(SecurityEvent(now, SecurityEventKind.SERVER_CONSENT_GRANTED, id, endpoint.origin.toString()))
             null -> Unit
         }
-        log.record(SecurityEvent(now, SecurityEventKind.CLUSTER_IMPORTED, id, "context ${context.contextName}"))
+        log.tryRecord(SecurityEvent(now, SecurityEventKind.CLUSTER_IMPORTED, id, "context ${context.contextName}"))
         if (endpoint.tls.isInsecure) {
-            log.record(SecurityEvent(now, SecurityEventKind.INSECURE_TLS_ACCEPTED, id, endpoint.tls::class.simpleName.orEmpty()))
+            log.tryRecord(SecurityEvent(now, SecurityEventKind.INSECURE_TLS_ACCEPTED, id, endpoint.tls::class.simpleName.orEmpty()))
         }
         return Step.Imported(id)
     }

@@ -1,6 +1,7 @@
 package io.github.johnnycube.pock8s.domain.usecase.cluster
 
 import dev.zacsweers.metro.Inject
+import io.github.johnnycube.pock8s.domain.guard.tryRecord
 import io.github.johnnycube.pock8s.domain.model.AuthPreview
 import io.github.johnnycube.pock8s.domain.model.AuthRef
 import io.github.johnnycube.pock8s.domain.model.CaFingerprint
@@ -71,7 +72,7 @@ class AddCluster(
         if (pin == null) return
         val auth = config.auth
         if (auth is AuthRef.Oidc) consent.allow(auth.identity, ServerBinding(config.endpoint.origin, pin))
-        log.record(SecurityEvent(clock.now(), SecurityEventKind.CA_PINNED, id, "${pin.display} (entered by hand)"))
+        log.tryRecord(SecurityEvent(clock.now(), SecurityEventKind.CA_PINNED, id, "${pin.display} (entered by hand)"))
     }
 
     private fun contextOf(draft: ClusterDraft): ContextPreview {

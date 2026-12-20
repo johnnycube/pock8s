@@ -3,6 +3,7 @@ package io.github.johnnycube.pock8s.domain.session
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
+import io.github.johnnycube.pock8s.domain.guard.tryRecord
 import io.github.johnnycube.pock8s.domain.model.AuthRef
 import io.github.johnnycube.pock8s.domain.model.ClusterConfig
 import io.github.johnnycube.pock8s.domain.model.ClusterId
@@ -221,7 +222,7 @@ class DefaultClusterSessions(
         clusters.save(pinned)
         val auth = config.auth
         if (auth is AuthRef.Oidc) consent.allow(auth.identity, ServerBinding(config.endpoint.origin, fingerprint))
-        log.record(SecurityEvent(clock.now(), SecurityEventKind.CA_PINNED, config.id, fingerprint.display))
+        log.tryRecord(SecurityEvent(clock.now(), SecurityEventKind.CA_PINNED, config.id, fingerprint.display))
         return Outcome.Success(pinned)
     }
 

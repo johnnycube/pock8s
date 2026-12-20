@@ -40,6 +40,8 @@ import io.github.johnnycube.pock8s.domain.testing.SequentialIds
 import io.github.johnnycube.pock8s.domain.testing.TestTime
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.yield
@@ -251,6 +253,24 @@ class ImportKubeconfigTest {
         assertEquals(1, result.imported.size)
         ClusterStore(clusters, identities, consent, vault).removeLeftBehind()
         assertEquals(stored(result.imported.single()).auth.vaultRefs, vault.entries.keys.toSet())
+    }
+
+    @Test
+    fun aFailingLogDoesNotEndTheImport() = runTest {
+        log.failure = IllegalStateException("disk full")
+        val result = run(review(withClientSecret("a"), withClientSecret("b")), decide("a"), decide("b", share = true))
+        assertEquals(2, result.imported.size)
+        assertEquals(result.imported.toSet(), clusters.clusters.value.keys)
+    }
+
+    @Test
+    fun aDatabaseThatCannotBeReadIsAFailure() = runTest {
+        val review = review(Fixtures.tokenContext("a"))
+        val broken = object : ClusterRepository by clusters {
+            override fun observeAll(): Flow<List<ClusterConfig>> = flow { error("cannot open") }
+        }
+        assertIs<Outcome.Failure>(import(broken)(review, listOf(decide("a"))))
+        assertTrue(vault.entries.isEmpty())
     }
 
     /** Up to 0.4.1 a failed import left such an identity in the database. */

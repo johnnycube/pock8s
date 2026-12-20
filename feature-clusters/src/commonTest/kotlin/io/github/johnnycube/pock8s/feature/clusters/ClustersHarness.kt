@@ -16,6 +16,7 @@ import io.github.johnnycube.pock8s.domain.model.SecretValue
 import io.github.johnnycube.pock8s.domain.model.ServerAddress
 import io.github.johnnycube.pock8s.domain.model.TlsPreview
 import io.github.johnnycube.pock8s.domain.model.TlsPreviewMode
+import io.github.johnnycube.pock8s.domain.port.ClusterRepository
 import io.github.johnnycube.pock8s.domain.port.OidcLogin
 import io.github.johnnycube.pock8s.domain.session.PendingLogins
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterRepository
@@ -66,9 +67,12 @@ import io.github.johnnycube.pock8s.navigation.Navigator
 import io.github.johnnycube.pock8s.navigation.Route
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 
 /** The cluster screens over the domain-testing fakes and the real use cases. */
 class ClustersHarness(val oidc: OidcLogin = FakeOidcLogin(), root: Route = Route.ImportCluster) {
@@ -88,12 +92,19 @@ class ClustersHarness(val oidc: OidcLogin = FakeOidcLogin(), root: Route = Route
     val audit = FakeSecurityAuditLog()
     val navigator = TestNavigator(root)
 
+    /** While true, every new read of the clusters fails, as of a database that does not open. */
+    var clustersUnreadable = false
+    private val readClusters = object : ClusterRepository by clusters {
+        override fun observeAll(): Flow<List<ClusterConfig>> =
+            flow { if (clustersUnreadable) error("cannot open") else emitAll(clusters.observeAll()) }
+    }
+
     private val store = ClusterStore(clusters, identities, consent, vault)
-    private val import = ImportKubeconfig(clusters, identities, vault, store, SequentialIds("c"), time, log)
+    private val import = ImportKubeconfig(readClusters, identities, vault, store, SequentialIds("c"), time, log)
     private val authorize = AuthorizeSecuritySettings(verifier, audit)
 
     val useCases = ClustersUseCases(
-        observeClusters = ObserveClusters(clusters),
+        observeClusters = ObserveClusters(readClusters),
         previewKubeconfig = PreviewKubeconfig(reader, clusters, identities),
         importKubeconfig = import,
         addCluster = AddCluster(clusters, consent, import, time, log),

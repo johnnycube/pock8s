@@ -1,6 +1,7 @@
 package io.github.johnnycube.pock8s.domain.usecase.cluster
 
 import dev.zacsweers.metro.Inject
+import io.github.johnnycube.pock8s.domain.guard.tryRecord
 import io.github.johnnycube.pock8s.domain.model.AuthRef
 import io.github.johnnycube.pock8s.domain.model.CaFingerprint
 import io.github.johnnycube.pock8s.domain.model.ClusterId
@@ -38,12 +39,15 @@ class PinServerCa(
         val current = config.endpoint.pin
         if (current == fingerprint) return Outcome.Success(Unit)
         if (current != null) return Outcome.Failure(KubeFailure.CaChanged(current, fingerprint))
+        // Logged before it is saved, as ChangeLoginRedirect does: trust that cannot be logged is not given.
+        if (!log.tryRecord(SecurityEvent(clock.now(), SecurityEventKind.CA_PINNED, id, "${fingerprint.display} (confirmed)"))) {
+            return Outcome.Failure(KubeFailure.Unexpected("The change could not be written to the security log"))
+        }
         clusters.save(config.copy(endpoint = config.endpoint.withPin(fingerprint)))
         val auth = config.auth
         if (auth is AuthRef.Oidc && consent.allowed(auth.identity).any { it.origin == config.endpoint.origin }) {
             consent.allow(auth.identity, ServerBinding(config.endpoint.origin, fingerprint))
         }
-        log.record(SecurityEvent(clock.now(), SecurityEventKind.CA_PINNED, id, "${fingerprint.display} (confirmed)"))
         sessions.renew(listOf(id))
         return Outcome.Success(Unit)
     }

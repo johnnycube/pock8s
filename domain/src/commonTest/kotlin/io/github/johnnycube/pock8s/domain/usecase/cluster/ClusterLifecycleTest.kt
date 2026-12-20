@@ -160,6 +160,17 @@ class GrantServerConsentTest {
         assertEquals(Outcome.Failure(KubeFailure.UnknownCluster(ClusterId("x"))), grant(ClusterId("x")))
     }
 
+    /** Trust that cannot be logged is not given, and the screen says so instead of the app closing. */
+    @Test
+    fun aConsentThatCannotBeLoggedIsNotGiven() = runTest {
+        val cluster = Fixtures.cluster(auth = AuthRef.Oidc(login.id))
+        val consent = FakeIdentityConsentStore()
+        val log = FakeSecurityLog().apply { failure = IllegalStateException("disk full") }
+        val grant = GrantServerConsent(FakeClusterRepository(listOf(cluster)), consent, TestTime(), log, FakeClusterSessions())
+        assertTrue(grant(cluster.id) is Outcome.Failure)
+        assertTrue(consent.allowed(login.id).isEmpty())
+    }
+
     @Test
     fun onlyOidcClustersHaveConsent() = runTest {
         val clusters = FakeClusterRepository(listOf(Fixtures.cluster()))

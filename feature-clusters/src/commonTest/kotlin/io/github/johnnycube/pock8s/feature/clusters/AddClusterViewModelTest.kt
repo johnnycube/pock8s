@@ -22,7 +22,11 @@ import io.github.johnnycube.pock8s.feature.clusters.add.ReviewRow
 import io.github.johnnycube.pock8s.feature.clusters.add.SourceKind
 import io.github.johnnycube.pock8s.navigation.Route
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineExceptionHandler
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -83,6 +87,44 @@ class AddClusterViewModelTest {
         assertEquals(AddStep.DONE, viewModel.state.value.step)
         assertEquals(5, viewModel.state.value.result.filterIsInstance<ResultRow.Imported>().size)
         assertNull(viewModel.state.value.review)
+    }
+
+    /** What escapes a coroutine of the screen ends the app. */
+    private fun withoutCrash(harness: ClustersHarness, block: (AddClusterViewModel) -> Unit) = runTest(UnconfinedTestDispatcher()) {
+        val escaped = mutableListOf<Throwable>()
+        val handler = CoroutineExceptionHandler { _, failure -> escaped += failure }
+        val scope = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(testScheduler) + handler)
+        val viewModel = harness.add(scope)
+        scope.launch { viewModel.state.collect {} }
+        block(viewModel)
+        scope.cancel()
+        assertEquals(emptyList(), escaped)
+    }
+
+    @Test
+    fun `a security log that cannot be written does not end the import`() {
+        val harness = ClustersHarness()
+        withoutCrash(harness) { viewModel ->
+            harness.file(Fixtures.tokenContext("a"), Fixtures.tokenContext("b"))
+            viewModel.load()
+            harness.log.failure = IllegalStateException("disk full")
+            viewModel.onIntent(AddClusterIntent.Import)
+            assertEquals(AddStep.DONE, viewModel.state.value.step)
+            assertEquals(2, harness.clusters.clusters.value.size)
+        }
+    }
+
+    @Test
+    fun `clusters that cannot be read are a failure of the import and not the end of the app`() {
+        val harness = ClustersHarness()
+        withoutCrash(harness) { viewModel ->
+            harness.file(Fixtures.tokenContext("a"))
+            viewModel.load()
+            harness.clustersUnreadable = true
+            viewModel.onIntent(AddClusterIntent.Import)
+            assertIs<AddNotice.Failed>(viewModel.state.value.notice)
+            assertFalse(viewModel.state.value.busy)
+        }
     }
 
     @Test

@@ -31,6 +31,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -85,7 +86,10 @@ class AddClusterViewModel(
     /** The vault's last state, as this ViewModel heard it. */
     private var vaultLocked = false
 
-    val state: StateFlow<AddClusterState> = combine(model, useCases.observeClusters().onStart { emit(emptyList()) }) { model, clusters ->
+    /** Only for the hint that a name is taken. A database that cannot be read must not end the app: the import reports it. */
+    private val clusters = useCases.observeClusters().catch { emit(emptyList()) }
+
+    val state: StateFlow<AddClusterState> = combine(model, clusters.onStart { emit(emptyList()) }) { model, clusters ->
         AddClusterState(
             step = model.step,
             source = model.source,
@@ -290,7 +294,7 @@ class AddClusterViewModel(
         if (current.busy) return
         update { it.copy(busy = true, notice = null) }
         viewModelScope.launch {
-            val reviewState = ReviewRows.build(review, current.choices, names(useCases.observeClusters().first()))
+            val reviewState = ReviewRows.build(review, current.choices, names(clusters.first()))
             if (!reviewState.canImport) return@launch update { it.copy(busy = false) }
             when (val outcome = useCases.importKubeconfig(review, ReviewRows.decisions(reviewState))) {
                 is Outcome.Failure -> update { it.copy(busy = false, notice = AddNotice.Failed(outcome.failure)) }

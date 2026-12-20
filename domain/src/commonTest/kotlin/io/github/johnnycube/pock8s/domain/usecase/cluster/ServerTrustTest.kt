@@ -126,6 +126,15 @@ class PinServerCaTest {
     }
 
     @Test
+    fun aPinThatCannotBeLoggedIsNotSet() = runTest {
+        val lab = Fixtures.cluster()
+        clusters.save(lab)
+        log.failure = IllegalStateException("disk full")
+        assertIs<KubeFailure.Unexpected>(pinCa(lab.id, first).failureOrNull())
+        assertEquals(lab, clusters[lab.id])
+    }
+
+    @Test
     fun aDifferentPinIsNeverOverwrittenHere() = runTest {
         val lab = Fixtures.cluster(endpoint = Fixtures.endpoint(tls = TlsMode.Verified(TrustRoots.System, pin = first)))
         clusters.save(lab)
