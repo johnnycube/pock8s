@@ -1,0 +1,204 @@
+name: Verify a release
+
+# Builds the unsigned APK of a release tag and compares it with the APK of the GitHub Release, byte for byte but the
+# signature (docs/RELEASING.md, "Reproduce a release"), and the list of what the app is built from with the published one. It
+# signs and publishes nothing and gets no signing key: release.yml does both. Started by hand only.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag to build and compare, for example v1.0.0
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ inputs.tag }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+# Actions are pinned by commit, with the release in a comment, as in ci.yml.
+
+jobs:
+  verify:
+    name: Build the tag and compare
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      # The certificate of the release key (docs/RELEASING.md). The comparison leaves the signature out, so who signed is
+      # checked by itself.
+      EXPECTED_SIGNER_SHA256: 'EA:CA:20:7A:7A:F7:B7:1D:02:79:74:80:7C:2C:44:AC:34:63:B6:6C:8B:4D:6F:98:3B:1B:14:D5:33:60:05:E7'
+      BUILD_TOOLS: '37.0.0'
+    steps:
+      - name: Check the tag's name
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Release tags look like v1.2.3, got '$TAG'."
+            exit 1
+          fi
+
+      # The comparison itself comes from the commit the run started on: an old tag may have none.
+      - name: Check out the comparison
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: tool
+          # With the files of the top folder, mise.toml and mise.lock among them.
+          sparse-checkout: tools
+          persist-credentials: false
+
+      - name: Check out pock8s at the tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+          path: pock8s
+          persist-credentials: false
+
+      # The release was built against the kube-kmp tag named in .github/kube-kmp-ref of the tagged commit.
+      - name: Read the kube-kmp tag
+        id: kubekmp
+        run: |
+          file=pock8s/.github/kube-kmp-ref
+          mapfile -t lines < "$file"
+          if [[ "${#lines[@]}" != 1 || ! "${lines[0]}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::$file must hold one kube-kmp release tag like v1.2.3 and nothing else."
+            exit 1
+          fi
+          echo "ref=${lines[0]}" >> "$GITHUB_OUTPUT"
+
+      # refs/tags/ makes the checkout fail if the name is not a tag of kube-kmp.
+      - name: Check out kube-kmp at its tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: johnnycube/kube-kmp
+          ref: refs/tags/${{ steps.kubekmp.outputs.ref }}
+          path: kube-kmp
+          # Needed while kube-kmp is private. Empty without the secret: then the workflow's own token reads the public one.
+          ssh-key: ${{ secrets.KUBE_KMP_DEPLOY_KEY }}
+          persist-credentials: false
+
+      # The JDK is the one the release was built with, as its mise.toml names it: its zlib shows in the APK. Releases up to
+      # 0.4.1 have no such file and get the JDK of the commit the run started on.
+      - name: Choose the JDK
+        id: jdk
+        run: if [[ -f pock8s/mise.lock ]]; then echo 'of=pock8s'; else echo 'of=tool'; fi >> "$GITHUB_OUTPUT"
+
+      # Checked against its sum in mise.lock. No cache, as for Gradle.
+      - name: Set up the JDK
+        uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        with:
+          version: 2026.12.0
+          sha256: b917962e5d89fb23b9b7ae313bcae836b8270f52a8627b2c62451bb36db0615c
+          working_directory: ${{ steps.jdk.outputs.of }}
+          install_args: java
+          cache: false
+
+      - name: Install Android SDK packages
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-37.2" "build-tools;$BUILD_TOOLS" | tail -n 5
+
+      # No Gradle cache: nothing that another run wrote can reach the APK.
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          cache-disabled: true
+          validate-wrappers: true
+
+      # As in ci.yml, which says why.
+      - name: Fit the build into the runner
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost "$AGENT_TOOLSDIRECTORY/CodeQL"
+          gradle_home="${GRADLE_USER_HOME:-$HOME/.gradle}"
+          mkdir -p "$gradle_home"
+          {
+            echo 'org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g -XX:+ExitOnOutOfMemoryError -Dfile.encoding=UTF-8'
+            echo 'kotlin.compiler.execution.strategy=in-process'
+            echo 'org.gradle.workers.max=2'
+          } >> "$gradle_home/gradle.properties"
+
+      - name: Build the unsigned APK
+        working-directory: pock8s
+        timeout-minutes: 40
+        run: ./gradlew --no-build-cache :app-android:assembleRelease --stacktrace
+
+      - name: Compare with the published APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag }}
+          KUBE_KMP_REF: ${{ steps.kubekmp.outputs.ref }}
+        run: |
+          {
+            echo "## $TAG"
+            echo
+            echo "pock8s at $(git -C pock8s rev-parse HEAD), kube-kmp $KUBE_KMP_REF at $(git -C kube-kmp rev-parse HEAD)"
+            echo
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          # Only a plain 404 means that there is no release; any other failure ends the run.
+          if ! gh api "repos/$GH_REPO/releases/tags/$TAG" > /dev/null 2> "$RUNNER_TEMP/release.txt"; then
+            if grep -q 'HTTP 404' "$RUNNER_TEMP/release.txt"; then
+              echo "There is no release for $TAG yet: the APK was built and compared with nothing." | tee -a "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            cat "$RUNNER_TEMP/release.txt"
+            echo "::error::GitHub did not say whether there is a release for $TAG."
+            exit 1
+          fi
+
+          apk="pock8s-${TAG#v}.apk"
+          mkdir published
+          gh release download "$TAG" --dir published --pattern "$apk" --pattern "$apk.sha256"
+          (cd published && sha256sum -c "$apk.sha256")
+
+          failed=0
+          expected="$(tr -d ':' <<< "$EXPECTED_SIGNER_SHA256" | tr 'A-F' 'a-f')"
+          "$ANDROID_HOME/build-tools/$BUILD_TOOLS/apksigner" verify --verbose --print-certs "published/$apk" > "$RUNNER_TEMP/apksigner.txt"
+          # Every signer of every scheme must be the release key.
+          mapfile -t signers < <(grep -E '^(Signer #[0-9]+|V[0-9.]+ Signer): certificate SHA-256 digest: ' "$RUNNER_TEMP/apksigner.txt" | sed 's/.*digest: //' | sort -u)
+          if [[ "${#signers[@]}" == 1 && "${signers[0]}" == "$expected" ]]; then
+            echo "The published APK is signed by the release key alone." | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::error::The published APK is not signed by the release key $EXPECTED_SIGNER_SHA256 alone."
+            echo "**The published APK is not signed by the release key alone.**" >> "$GITHUB_STEP_SUMMARY"
+            failed=1
+          fi
+
+          if ! python3 tool/tools/compare-apks.py "published/$apk" pock8s > "$RUNNER_TEMP/compare.txt" 2>&1; then
+            echo "::error::The published APK is not the one this build gives, or could not be compared."
+            failed=1
+          fi
+          cat "$RUNNER_TEMP/compare.txt"
+          {
+            echo
+            echo '```'
+            cat "$RUNNER_TEMP/compare.txt"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$failed"
+
+      # The list of what the app is built from (SBOM). The release holds no signature of it: that it is the one of this source is
+      # shown here. Releases up to 0.4.1 have none.
+      - name: Compare the published list of what the app is built from
+        if: ${{ !cancelled() && hashFiles('pock8s/build-logic/src/main/kotlin/**/Sbom.kt') != '' }}
+        working-directory: pock8s
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          ./gradlew --no-build-cache :app-android:writeSbom
+          if ! gh api "repos/$GH_REPO/releases/tags/$TAG" > /dev/null 2>&1; then
+            echo "There is no release for $TAG yet: the list was written and compared with nothing." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          list="pock8s-${TAG#v}.cdx.json"
+          gh release download "$TAG" --dir ../published --pattern "$list"
+          cmp "../published/$list" "app-android/build/outputs/sbom/$list"
+          echo "The published list of what the app is built from is the one of this source." | tee -a "$GITHUB_STEP_SUMMARY"
