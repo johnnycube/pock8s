@@ -1,0 +1,5 @@
+# Commits that only change the form of the code. GitHub reads this file by itself; locally:
+# git config blame.ignoreRevsFile .git-blame-ignore-revs
+
+# ktlint --format over the whole repository
+433e6a6ca1e6c62f9073727e2a6c5b9979875b4c
