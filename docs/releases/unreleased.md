@@ -26,3 +26,8 @@
 
 - The README and the website say what pock8s can do to a cluster, that you are responsible for it, that pock8s is provided as
   is, without guarantees, and that it is unofficial.
+
+## Licences
+
+- **Licences** has a row for libyuv, which is part of the camera library, with its BSD licence, and the row of SQLCipher says
+  that it contains database code of Android, under the Apache License 2.0. Both were missing.

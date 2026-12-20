@@ -21,7 +21,8 @@ another row and its text replaces the first. The list keeps its place when a tex
 - **Fonts**: Atkinson Hyperlegible Next for text, and Atkinson Hyperlegible Mono for names, YAML and logs.
 - **Libraries**: the open-source libraries that are in the app, among them kube-kmp, SQLCipher, OkHttp, Ktor and Compose
   Multiplatform. Where a library brings a notice, it is shown with its licence. OkHttp carries the Public Suffix List, which
-  is under the Mozilla Public License 2.0; that text is listed with it.
+  is under the Mozilla Public License 2.0; that text is listed with it. libyuv, which is part of the
+  camera library, has its own row.
 
 Each row says the name, what the part is for, and its licence. A tap opens the full text. An entry with several texts shows
 them one after the other, each under its file name.
