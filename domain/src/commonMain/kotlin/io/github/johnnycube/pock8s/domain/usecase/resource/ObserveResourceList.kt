@@ -4,10 +4,12 @@ import dev.zacsweers.metro.Inject
 import io.github.johnnycube.pock8s.domain.guard.ActionVerb
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.DiscoveryState
+import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.ListQuery
 import io.github.johnnycube.pock8s.domain.model.ListState
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
+import io.github.johnnycube.pock8s.domain.model.ObjectPath
 import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.model.ResourceTable
 import io.github.johnnycube.pock8s.domain.model.ResourceType
@@ -40,8 +42,9 @@ class ObserveResourceList(
     private val sessions: ClusterSessions,
     private val clock: Clock,
 ) {
+    /** [keep] is what a descriptor reads of each row (`ObserveDescribedList`); a Secret's rows keep nothing. */
     @OptIn(ExperimentalCoroutinesApi::class)
-    operator fun invoke(cluster: ClusterId, query: ListQuery): Flow<ListState> =
+    operator fun invoke(cluster: ClusterId, query: ListQuery, keep: Set<ObjectPath> = emptySet()): Flow<ListState> =
         sessions.flowIn<ListState>(cluster, { ListState.Failed(it) }) { session ->
             session.discovery.catalog()
                 .map { discovery -> resolve(discovery, query) }
@@ -53,7 +56,8 @@ class ObserveResourceList(
                         is Outcome.Success -> {
                             val type = resolved.value
                             val scope = NamespaceScope.effective(type, query.scope)
-                            session.resources.watchTable(type, scope, query.selectors).forgettingDenialOnSuccess(
+                            val kept = if (type.groupKind == GroupKind.SECRET) emptySet() else keep
+                            session.resources.watchTable(type, scope, query.selectors, kept).forgettingDenialOnSuccess(
                                 session,
                                 (scope as? NamespaceScope.Named)?.name,
                                 ActionPermissions.of(ActionVerb.LIST, type),

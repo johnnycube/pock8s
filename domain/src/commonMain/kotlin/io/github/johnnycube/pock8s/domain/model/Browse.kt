@@ -125,7 +125,7 @@ object RowView {
             // Oldest first ascending, as kubectl sorts by creation timestamp.
             SortKey.Age -> compareBy(nullsLast()) { it.createdAt }
             SortKey.Health -> compareByDescending<ResourceRow> { it.health.state.severity }.thenBy { it.ref.name }
-            is SortKey.Column -> Comparator { a, b -> compareCells(table.cell(a, key.name), table.cell(b, key.name)) }
+            is SortKey.Column -> Comparator { a, b -> cellOrder.compare(table.cell(a, key.name), table.cell(b, key.name)) }
         }
         return rows.sortedWith(if (order.descending) comparator.reversed() else comparator)
     }
@@ -142,16 +142,47 @@ object RowView {
         }
     }
 
-    private fun compareCells(a: CellValue, b: CellValue): Int = when {
-        a is CellValue.Missing && b is CellValue.Missing -> 0
-        a is CellValue.Missing -> 1
-        b is CellValue.Missing -> -1
-        a is CellValue.Integer && b is CellValue.Integer -> a.value.compareTo(b.value)
-        a is CellValue.Decimal && b is CellValue.Decimal -> a.value.compareTo(b.value)
-        a is CellValue.Integer && b is CellValue.Decimal -> a.value.toDouble().compareTo(b.value)
-        a is CellValue.Decimal && b is CellValue.Integer -> a.value.compareTo(b.value.toDouble())
-        else -> a.display.compareTo(b.display, ignoreCase = true)
+    /**
+     * The order of a column's cells: by kind first (numbers, times, flags, text, missing), then within the kind. A
+     * descriptor's number column may hold "1Gi" beside numbers; comparing a mixed pair as text while numbers compare as
+     * numbers is not transitive, and the sort then throws (A2 review M1). Numbers compare exactly, an integer beyond a
+     * double's precision included.
+     */
+    internal val cellOrder: Comparator<CellValue> = Comparator { a, b ->
+        val byKind = rank(a).compareTo(rank(b))
+        if (byKind != 0) return@Comparator byKind
+        when {
+            a is CellValue.Integer && b is CellValue.Integer -> a.value.compareTo(b.value)
+            a is CellValue.Decimal && b is CellValue.Decimal -> a.value.compareTo(b.value)
+            a is CellValue.Integer && b is CellValue.Decimal -> compareExactly(a.value, b.value)
+            a is CellValue.Decimal && b is CellValue.Integer -> -compareExactly(b.value, a.value)
+            a is CellValue.Time && b is CellValue.Time -> a.value.compareTo(b.value)
+            a is CellValue.Flag && b is CellValue.Flag -> a.value.compareTo(b.value)
+            a is CellValue.Text && b is CellValue.Text -> a.value.compareTo(b.value, ignoreCase = true).takeIf { it != 0 }
+                ?: a.value.compareTo(b.value)
+            else -> 0
+        }
     }
+
+    private fun rank(cell: CellValue): Int = when (cell) {
+        is CellValue.Integer, is CellValue.Decimal -> 0
+        is CellValue.Time -> 1
+        is CellValue.Flag -> 2
+        is CellValue.Text -> 3
+        CellValue.Missing -> 4
+    }
+
+    /** [whole] against [decimal] without rounding [whole] to a double; NaN sorts after every number, as `Double` does. */
+    private fun compareExactly(whole: Long, decimal: Double): Int = when {
+        decimal.isNaN() || decimal >= TWO_TO_63 -> -1
+        decimal < -TWO_TO_63 -> 1
+        else -> {
+            val truncated = decimal.toLong()
+            if (whole != truncated) whole.compareTo(truncated) else 0.0.compareTo(decimal - truncated.toDouble())
+        }
+    }
+
+    private const val TWO_TO_63: Double = 9.223372036854775807E18
 }
 
 /** Tabs of the detail view. A drill to a pod's containers opens [CONTAINERS]. */

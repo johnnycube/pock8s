@@ -14,6 +14,7 @@ import io.github.johnnycube.pock8s.domain.rbac.ResourceRule
 import io.github.johnnycube.pock8s.domain.testing.AccessRole
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterRepository
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterSessions
+import io.github.johnnycube.pock8s.domain.testing.FakeDescriptorRuntime
 import io.github.johnnycube.pock8s.domain.testing.FakeNavigationStateStore
 import io.github.johnnycube.pock8s.domain.testing.FakeSha256
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
@@ -35,6 +36,7 @@ import io.github.johnnycube.pock8s.domain.usecase.browse.SwitchCluster
 import io.github.johnnycube.pock8s.domain.usecase.browse.SwitchKind
 import io.github.johnnycube.pock8s.domain.usecase.browse.SwitchNamespace
 import io.github.johnnycube.pock8s.domain.usecase.cluster.ObserveClusters
+import io.github.johnnycube.pock8s.domain.usecase.descriptor.ObserveKindAliases
 import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveKinds
 import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveResourceList
 import io.github.johnnycube.pock8s.navigation.DrillStack
@@ -63,6 +65,9 @@ class PaletteHarness(catalog: KindCatalog = Fixtures.catalog) {
     val sessions = FakeClusterSessions()
     val navigator = TestNavigator()
 
+    /** The app's descriptors: none loaded until a test publishes a catalog. */
+    val descriptors = FakeDescriptorRuntime()
+
     val useCases = PaletteUseCases(
         resolve = ResolvePaletteCommand(TestWriteAuthority(sha256 = FakeSha256).guard),
         checkVerb = CheckPaletteVerb(CheckAccess(sessions)),
@@ -78,6 +83,7 @@ class PaletteHarness(catalog: KindCatalog = Fixtures.catalog) {
         switchNamespace = SwitchNamespace(navigation),
         switchKind = SwitchKind(navigation),
         saveListText = SaveListText(navigation, ListTextChanges()),
+        observeKindAliases = ObserveKindAliases(sessions, descriptors),
     )
 
     init {

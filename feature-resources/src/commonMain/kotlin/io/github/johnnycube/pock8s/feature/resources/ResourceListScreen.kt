@@ -38,11 +38,15 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import io.github.johnnycube.pock8s.domain.descriptor.KindComfort
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.SortKey
+import io.github.johnnycube.pock8s.domain.model.TableColumn
 import io.github.johnnycube.pock8s.domain.status.HealthState
 import io.github.johnnycube.pock8s.feature.resources.generated.Res
+import io.github.johnnycube.pock8s.feature.resources.generated.descriptor_unread
+import io.github.johnnycube.pock8s.feature.resources.generated.descriptors_not_loaded
 import io.github.johnnycube.pock8s.feature.resources.generated.detail_nothing_to_open_empty
 import io.github.johnnycube.pock8s.feature.resources.generated.detail_nothing_to_open_failed
 import io.github.johnnycube.pock8s.feature.resources.generated.detail_nothing_to_open_title
@@ -70,6 +74,7 @@ import io.github.johnnycube.pock8s.feature.resources.generated.sort_ascending
 import io.github.johnnycube.pock8s.feature.resources.generated.sort_descending
 import io.github.johnnycube.pock8s.feature.resources.generated.sort_health
 import io.github.johnnycube.pock8s.feature.resources.generated.sort_label
+import io.github.johnnycube.pock8s.feature.resources.generated.sort_lost
 import io.github.johnnycube.pock8s.feature.resources.generated.sort_name
 import io.github.johnnycube.pock8s.feature.resources.generated.unreachable_banner
 import io.github.johnnycube.pock8s.feature.resources.generated.unreachable_title
@@ -83,6 +88,7 @@ import io.github.johnnycube.pock8s.ui.activity.rememberRetryHold
 import io.github.johnnycube.pock8s.ui.chips.IconAction
 import io.github.johnnycube.pock8s.ui.chips.TextAction
 import io.github.johnnycube.pock8s.ui.clipboard.rememberCopyText
+import io.github.johnnycube.pock8s.ui.descriptor.DescriptorBadge
 import io.github.johnnycube.pock8s.ui.empty.EmptyPane
 import io.github.johnnycube.pock8s.ui.failure.FailureAction
 import io.github.johnnycube.pock8s.ui.failure.failureText
@@ -98,6 +104,7 @@ import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import io.github.johnnycube.pock8s.ui.time.formatAge
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
+import kotlin.time.Instant
 
 internal const val LIST_TAG = "resource-list"
 internal const val DETAIL_PANE_TAG = "detail-pane"
@@ -110,6 +117,19 @@ internal const val DETAIL_PLACEHOLDER_TAG = "detail-placeholder"
 
 /** The empty list: nothing exists, a selector leaves nothing, or the filters hide every row. */
 internal const val LIST_EMPTY_TAG = "list-empty"
+
+/** The descriptor at work on the kind, and the row of one that is not used (broken, other versions). */
+internal const val DESCRIPTOR_BADGE_TAG = "descriptor-badge"
+internal const val DESCRIPTOR_BANNER_TAG = "descriptor-banner"
+
+/** The counter of rows the descriptor could not read. */
+internal const val UNREAD_COUNTER_TAG = "descriptor-unread"
+
+/** The notice that the descriptors could not be loaded. */
+internal const val DESCRIPTORS_NOT_LOADED_TAG = "descriptors-not-loaded"
+
+/** The notice that the saved sort's column is gone. */
+internal const val SORT_LOST_TAG = "sort-lost"
 
 /** The detail shown beside the list on medium and expanded windows. The app fills it with the detail feature. */
 typealias DetailPane = @Composable (ref: ObjectRef, onClose: () -> Unit) -> Unit
@@ -223,6 +243,7 @@ private fun ListPane(
     Column(modifier.fillMaxSize()) {
         ListHeader(state, onIntent, showSortMenu = presentation == Presentation.TwoLine, countPending = syncingEmpty, shown = shown)
         FilterBar(state.filter, onIntent)
+        DescriptorStrip(state.comfort)
         (state.phase as? ListPhase.Unreachable)?.takeIf { state.totalRows > 0 }?.let { phase ->
             Banner(HealthState.UNKNOWN, stringResource(Res.string.unreachable_banner, formatAge(phase.since, state.now)))
         }
@@ -349,7 +370,7 @@ private fun SortMenu(state: ResourceListState, onIntent: (ListIntent) -> Unit) {
     val keys = BuiltInSortKeys + state.columns.filter { it.priority == 0 }.map(::sortKeyOf).filter { it !in BuiltInSortKeys }
     Box {
         TextAction(onClick = { open = true }) {
-            Text(stringResource(Res.string.sort_label, sortName(state.sort.key)))
+            SortText(state.sort.key, stringResource(Res.string.sort_label, sortName(state.sort.key, state.columns)))
             SortDirectionIcon(
                 state.sort.descending,
                 contentDescription = stringResource(if (state.sort.descending) Res.string.sort_descending else Res.string.sort_ascending),
@@ -359,7 +380,7 @@ private fun SortMenu(state: ResourceListState, onIntent: (ListIntent) -> Unit) {
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             keys.forEach { key ->
-                DropdownMenuItem(text = { Text(sortName(key)) }, onClick = {
+                DropdownMenuItem(text = { SortText(key, sortName(key, state.columns)) }, onClick = {
                     open = false
                     onIntent(ListIntent.SortBy(key))
                 })
@@ -368,12 +389,19 @@ private fun SortMenu(state: ResourceListState, onIntent: (ListIntent) -> Unit) {
     }
 }
 
+/** A column's name is the cluster's or a descriptor's text, so it goes through [UntrustedText]; our own words do not. */
 @Composable
-private fun sortName(key: SortKey): String = when (key) {
+private fun SortText(key: SortKey, text: String) {
+    if (key is SortKey.Column) UntrustedText(text, color = LocalContentColor.current) else Text(text)
+}
+
+/** A column's sort is named by its header, so a descriptor's column reads as its name, not as its key. */
+@Composable
+private fun sortName(key: SortKey, columns: List<ColumnModel>): String = when (key) {
     SortKey.Name -> stringResource(Res.string.sort_name)
     SortKey.Age -> stringResource(Res.string.sort_age)
     SortKey.Health -> stringResource(Res.string.sort_health)
-    is SortKey.Column -> key.name
+    is SortKey.Column -> columns.firstOrNull { it.key == key.name }?.name ?: TableColumn.nameOf(key.name)
 }
 
 @Composable
@@ -417,7 +445,27 @@ internal fun Rows(
                 val selected = row.ref == selection
                 when (presentation) {
                     Presentation.TwoLine -> TwoLineRow(row, state.drills, selected, callbacks)
-                    is Presentation.Table -> TableRow(row, state.columns, visible, state.drills, selected, callbacks)
+                    // Only a row with an age cell of a descriptor follows the clock; the others skip the tick.
+                    is Presentation.Table -> TableRow(
+                        row,
+                        state.columns,
+                        visible,
+                        state.drills,
+                        selected,
+                        callbacks,
+                        now = if (row.times.isEmpty()) Instant.DISTANT_PAST else state.now,
+                    )
+                }
+            }
+            if (state.unread > 0) {
+                item(key = "unread-counter", contentType = "counter") {
+                    // Nothing is hidden silently: rows the descriptor could not read are counted (0.5 design, section 3).
+                    Text(
+                        pluralStringResource(Res.plurals.descriptor_unread, state.unread, state.unread),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp).testTag(UNREAD_COUNTER_TAG),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Pock8sTheme.colors.textMuted,
+                    )
                 }
             }
             if (state.hiddenByFilter > 0) {
@@ -438,6 +486,28 @@ internal fun Rows(
                 }
             }
         }
+    }
+}
+
+/**
+ * The descriptor at work on the kind, named under the filter (0.5 design, section 3); for a broken or mismatched one a
+ * banner row with its problem and the words that the generic list follows. Whatever the list's state, so the generic
+ * list never shows without that row (M6-2's acceptance test). Nothing for a kind without a descriptor.
+ */
+@Composable
+private fun DescriptorStrip(comfort: KindComfort) {
+    when (comfort) {
+        KindComfort.None -> Unit
+        is KindComfort.Applied -> DescriptorBadge(
+            comfort,
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).testTag(DESCRIPTOR_BADGE_TAG),
+        )
+        is KindComfort.Broken, is KindComfort.Mismatch -> DescriptorBadge(
+            comfort,
+            Modifier.fillMaxWidth().background(
+                Pock8sTheme.colors.raised,
+            ).padding(horizontal = 16.dp, vertical = 8.dp).testTag(DESCRIPTOR_BANNER_TAG),
+        )
     }
 }
 
@@ -527,6 +597,17 @@ private fun MessageBar(message: ListMessage, onIntent: (ListIntent) -> Unit, mod
                     overflow = TextOverflow.Ellipsis,
                 )
                 ListMessage.NameCopied -> Text(stringResource(Res.string.name_copied), Modifier.weight(1f).padding(vertical = 12.dp))
+                ListMessage.DescriptorsNotLoaded -> Text(
+                    stringResource(Res.string.descriptors_not_loaded),
+                    Modifier.weight(1f).padding(vertical = 12.dp).testTag(DESCRIPTORS_NOT_LOADED_TAG),
+                )
+                is ListMessage.SortLost -> UntrustedText(
+                    stringResource(Res.string.sort_lost, message.column),
+                    modifier = Modifier.weight(1f).padding(vertical = 12.dp).testTag(SORT_LOST_TAG),
+                    allowLineBreaks = true,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
             TextAction(onClick = { onIntent(ListIntent.DismissMessage) }) {
                 Text(stringResource(Res.string.dismiss))

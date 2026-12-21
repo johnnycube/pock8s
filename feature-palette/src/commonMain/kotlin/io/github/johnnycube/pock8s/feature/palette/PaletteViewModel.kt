@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import io.github.johnnycube.pock8s.domain.model.BrowseContext
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.ContextChange
+import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.HistoryType
 import io.github.johnnycube.pock8s.domain.model.KindCatalog
 import io.github.johnnycube.pock8s.domain.model.KindsState
@@ -113,13 +114,21 @@ class PaletteViewModel(
         cluster?.let { useCases.observeHistory(it, HistoryType.COMMAND) } ?: flowOf(PickerHistory())
     }.onStart { emit(PickerHistory()) }
 
+    /** Descriptor aliases of the active cluster's kinds (M6-2); none until its catalog and the descriptors are loaded. */
+    private val aliases: Flow<Map<GroupKind, Set<String>>> = browse.map {
+        it?.cluster?.id
+    }.distinctUntilChanged().flatMapLatest { cluster ->
+        cluster?.let { useCases.observeKindAliases(it) } ?: flowOf(emptyMap())
+    }.onStart { emit(emptyMap()) }
+
     private val context: Flow<PaletteContext> = combine(
         browse,
         catalog,
         useCases.observeClusters().onStart { emit(emptyList()) },
         navigator.stack,
-    ) { browse, catalog, clusters, stack ->
-        PaletteContext(browse, catalog, clusters, selection = (stack.top as? Route.Detail)?.ref)
+        aliases,
+    ) { browse, catalog, clusters, stack, aliases ->
+        PaletteContext(browse, catalog, clusters, selection = (stack.top as? Route.Detail)?.ref, aliases = aliases)
     }.shareIn(scope, sharing, replay = 1)
 
     private val suggestions: Flow<PaletteSuggestions> = useCases.suggest(

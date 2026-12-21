@@ -14,6 +14,11 @@ import io.github.johnnycube.pock8s.domain.descriptor.KindComfort
 import io.github.johnnycube.pock8s.domain.guard.ActionVerb
 import io.github.johnnycube.pock8s.domain.guard.RiskClassifier
 import io.github.johnnycube.pock8s.domain.guard.RiskTier
+import io.github.johnnycube.pock8s.domain.model.FieldNode
+import io.github.johnnycube.pock8s.domain.model.GroupKind
+import io.github.johnnycube.pock8s.domain.model.KeptFields
+import io.github.johnnycube.pock8s.domain.model.ObjectPath
+import io.github.johnnycube.pock8s.domain.status.HealthState
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -21,6 +26,7 @@ import org.robolectric.annotation.Config
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertSame
+import kotlin.test.assertTrue
 import kotlin.time.Instant
 
 /**
@@ -77,6 +83,57 @@ class DescriptorWiringTest {
                 )
             }
         }
+    }
+
+    /**
+     * M6-2: Flux's printer columns already have a Ready; the pack's status column takes its place on line one and the
+     * server's moves to the wide set, so a list does not show two of them.
+     */
+    @Test
+    fun `the flux pack's ready column replaces the server's`() {
+        graph.loadDescriptors()
+        for (entry in graph.descriptorRuntime.catalog.value.entries) {
+            val ready = entry.columns.first()
+            assertEquals("Ready" to "Ready", ready.name to ready.replaces, entry.name)
+            assertEquals(io.github.johnnycube.pock8s.domain.descriptor.CellFormat.STATUS, ready.format)
+        }
+    }
+
+    /**
+     * A2 re-review, H1: a list row keeps only what the pack's columns and health read. A Kustomization with 300 objects in
+     * its inventory stays under the row's node cap and shows its Ready, Revision and Suspended, and its health.
+     */
+    @Test
+    fun `a kustomization with a large inventory keeps its columns and health`() {
+        graph.loadDescriptors()
+        val runtime = graph.descriptorRuntime
+        val kustomization = GroupKind("kustomize.toolkit.fluxcd.io", "Kustomization")
+        val keep = runtime.keep(kustomization, "v1")
+        assertEquals(
+            setOf("status.conditions", "status.lastAppliedRevision", "spec.suspend"),
+            keep.map { path -> path.steps.joinToString(".") { (it as ObjectPath.Step.Key).name } }.toSet(),
+        )
+        val entries = (1..300).joinToString("") { "\n      - {id: apps_web-${it}_apps_Deployment, v: v1}" }
+        val yaml = """
+            apiVersion: kustomize.toolkit.fluxcd.io/v1
+            kind: Kustomization
+            metadata: {name: apps, namespace: flux-system}
+            spec: {suspend: false, path: ./apps}
+            status:
+              lastAppliedRevision: main@sha1:abc
+              conditions:
+                - {type: Ready, status: "True", reason: ReconciliationSucceeded}
+              inventory:
+                entries:
+        """.trimIndent() + entries + "\n"
+        val content = assertIs<FieldNode.Fields>(assertIs<DescriptorTextReading.Read>(texts().read(yaml)).trees.single().content)
+        assertTrue(KeptFields.nodes(content) > KeptFields.MAX_NODES, "the whole object is past the cap")
+        val kept = KeptFields.of(content, keep)
+        assertTrue(KeptFields.nodes(kept) <= KeptFields.MAX_NODES, "the kept part is not")
+        val reading = runtime.read(kustomization, "v1", kept)
+        assertEquals(listOf("True", "main@sha1:abc", "false"), reading.cells)
+        assertEquals(HealthState.HEALTHY, reading.health)
+        assertEquals(false, reading.overBudget)
     }
 
     @Test

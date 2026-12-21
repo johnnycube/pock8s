@@ -2,6 +2,7 @@ package io.github.johnnycube.pock8s.feature.resources
 
 import androidx.compose.runtime.Immutable
 import io.github.johnnycube.pock8s.domain.action.StandardAction
+import io.github.johnnycube.pock8s.domain.descriptor.KindComfort
 import io.github.johnnycube.pock8s.domain.model.FilterLine
 import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
@@ -46,6 +47,17 @@ data class ResourceListState(
     val message: ListMessage? = null,
     /** Short code or name of the cluster, for "Reconnecting to lab". */
     val cluster: String = "",
+    /**
+     * What a descriptor does for the kind (M6-2): the badge names the one at work; a broken or mismatched one is a row above
+     * the generic list, which never shows without it.
+     */
+    val comfort: KindComfort = KindComfort.None,
+    /** Rows of the table the descriptor could not read: a counter row at the end, nothing hidden silently. */
+    val unread: Int = 0,
+    /** The saved sort's column, which this table does not have: sorted by name instead, and said so ([ListMessage.SortLost]). */
+    val lostSort: String? = null,
+    /** The app's descriptors could not be loaded, so the list shows the server's columns only ([ListMessage.DescriptorsNotLoaded]). */
+    val descriptorsFailed: Boolean = false,
 ) {
     /** Rows that the text or quick filters hide. Shown as a counter row: nothing is hidden silently. */
     val hiddenByFilter: Int get() = totalRows - rows.size
@@ -108,10 +120,22 @@ sealed interface ListContent {
     data class Failed(val failure: KubeFailure) : ListContent
 }
 
-/** One server column. [priority] above 0 is shown on expanded layouts only, like `kubectl get -o wide`. */
+/**
+ * One column: the server's, or one a descriptor added after them ([descriptor]). [priority] above 0 is shown on expanded
+ * layouts only, like `kubectl get -o wide`. [name] is what the header shows, cluster or descriptor text; [key] what sorts
+ * it (`descriptor:<name>` for a descriptor's, so a saved sort never takes one for the other).
+ */
 @Immutable
-data class ColumnModel(val name: String, val priority: Int, val numeric: Boolean) {
-    val sortKey: SortKey get() = SortKey.Column(name)
+data class ColumnModel(
+    val name: String,
+    val priority: Int,
+    val numeric: Boolean,
+    val key: String = name,
+    val descriptor: Boolean = false,
+    /** A server column a descriptor column replaces: that column's name. It is kept in the wide set, marked. */
+    val replacedBy: String? = null,
+) {
+    val sortKey: SortKey get() = SortKey.Column(key)
 }
 
 /**
@@ -130,6 +154,8 @@ data class RowModel(
     /** Line two after the reason: restarts, age, node. */
     val secondary: List<String>,
     val cells: List<String>,
+    /** Cells that are points in time (a descriptor's `age` column), by column index: shown as an age that ticks. */
+    val times: Map<Int, Instant> = emptyMap(),
 )
 
 @Immutable
@@ -205,6 +231,12 @@ sealed interface ListMessage {
     data class DrillFailed(val failure: KubeFailure) : ListMessage
 
     data object NameCopied : ListMessage
+
+    /** The saved sort's column is not in this list (a descriptor gone or changed): sorted by name, said once. */
+    data class SortLost(val column: String) : ListMessage
+
+    /** The descriptors could not be loaded: said once per list, so the generic columns are not taken for all there is. */
+    data object DescriptorsNotLoaded : ListMessage
 }
 
 sealed interface ListIntent {

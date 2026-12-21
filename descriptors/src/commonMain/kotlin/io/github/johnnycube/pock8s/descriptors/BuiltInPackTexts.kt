@@ -25,7 +25,7 @@ internal object BuiltInPackTexts {
                 "  aliases: [ks]\n" +
                 "  drill: { inventory: .status.inventory.entries }\n" +
                 "  columns:\n" +
-                "    - { name: Ready, path: '.status.conditions[?(@.type==\"Ready\")].status', as: status }\n" +
+                "    - { name: Ready, path: '.status.conditions[?(@.type==\"Ready\")].status', as: status, replaces: Ready }\n" +
                 "    - { name: Revision, path: .status.lastAppliedRevision }\n" +
                 "    - { name: Suspended, path: .spec.suspend, as: flag }\n" +
                 "  health:\n" +
@@ -64,7 +64,7 @@ internal object BuiltInPackTexts {
                 "  aliases: [hr]\n" +
                 "  drill: managedObjects\n" +
                 "  columns:\n" +
-                "    - { name: Ready, path: '.status.conditions[?(@.type==\"Ready\")].status', as: status }\n" +
+                "    - { name: Ready, path: '.status.conditions[?(@.type==\"Ready\")].status', as: status, replaces: Ready }\n" +
                 "    - { name: Chart, path: .spec.chart.spec.chart }\n" +
                 "    - { name: Version, path: .spec.chart.spec.version }\n" +
                 "    - { name: Suspended, path: .spec.suspend, as: flag }\n" +
@@ -102,7 +102,7 @@ internal object BuiltInPackTexts {
                 "  match: { group: source.toolkit.fluxcd.io, kind: GitRepository }\n" +
                 "  aliases: [gitrepo]\n" +
                 "  columns:\n" +
-                "    - { name: Ready, path: '.status.conditions[?(@.type==\"Ready\")].status', as: status }\n" +
+                "    - { name: Ready, path: '.status.conditions[?(@.type==\"Ready\")].status', as: status, replaces: Ready }\n" +
                 "    - { name: URL, path: .spec.url }\n" +
                 "    - { name: Revision, path: .status.artifact.revision }\n" +
                 "    - { name: Suspended, path: .spec.suspend, as: flag }\n" +

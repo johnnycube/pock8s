@@ -1,14 +1,20 @@
 package io.github.johnnycube.pock8s.feature.resources
 
+import io.github.johnnycube.pock8s.domain.descriptor.CellFormat
+import io.github.johnnycube.pock8s.domain.model.CellValue
+import io.github.johnnycube.pock8s.domain.model.ColumnSource
 import io.github.johnnycube.pock8s.domain.model.ListPrefs
 import io.github.johnnycube.pock8s.domain.model.RowView
 import io.github.johnnycube.pock8s.domain.model.SortKey
 import io.github.johnnycube.pock8s.domain.model.SortOrder
+import io.github.johnnycube.pock8s.domain.model.TableColumn
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.WallBudget
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
 
 class RowModelsTest {
     @Test
@@ -57,5 +63,49 @@ class RowModelsTest {
         val elapsed = cost(5_000)
 
         WallBudget.assertScalesLikeReference("filter, sort and build of 5,000 rows", reference, elapsed, maxRatio = 25.0)
+    }
+
+    /** A descriptor column named like a server column it does not replace gets a suffix: neither is dropped. */
+    @Test
+    fun aDescriptorColumnThatClashesWithAServerColumnIsToldApart() {
+        val table = Fixtures.widgetTable(Fixtures.widgetRow("a")).let { table ->
+            table.copy(
+                columns = table.columns + TableColumn("age", "string", source = ColumnSource.DESCRIPTOR, cellFormat = CellFormat.AGE),
+            )
+        }
+        val columns = RowModels.columns(table)
+        assertEquals(listOf("Name", "Ready", "Age", "age (2)"), columns.map { it.name })
+        assertEquals("descriptor:age", columns.last().key)
+    }
+
+    /** An age from a descriptor is kept as a time, so it follows the clock and stays off line two's texts. */
+    @Test
+    fun aDescriptorAgeIsATimeAndAStatusCellIsItsWordOnly() {
+        val synced = Fixtures.Now - 3.minutes
+        val table = Fixtures.widgetTable(
+            Fixtures.widgetRow("a").let { it.copy(cells = it.cells + listOf(CellValue.Time(synced), CellValue.Text("Unknown"))) },
+        ).let { table ->
+            table.copy(
+                columns = table.columns + listOf(
+                    TableColumn("Synced", "string", source = ColumnSource.DESCRIPTOR, cellFormat = CellFormat.AGE),
+                    TableColumn("Healthy", "string", source = ColumnSource.DESCRIPTOR, cellFormat = CellFormat.STATUS),
+                ),
+            )
+        }
+        val row = RowModels.build(table, table.rows).single()
+        assertEquals(mapOf(3 to synced), row.times)
+        // A2 review L1: whether True is good depends on the condition (Stalled=True is not), so a cell has no glyph.
+        assertEquals("Unknown", row.cells[4])
+        assertEquals("True", row.primary, "the server's own column on line one stays bare")
+        assertTrue(row.secondary.none { it.contains("Z") }, "no raw timestamp on line two: ${row.secondary}")
+    }
+
+    /** A2 review L4: a name spoken in a state description is cleaned and capped as `UntrustedText` draws it. */
+    @Test
+    fun aSpokenNameIsCleanedAndCapped() {
+        assertEquals("Ready", spokenName("Ready"))
+        assertEquals("a‹U+202E›b", spokenName("a\u202Eb"))
+        assertEquals("a‹U+0007›b", spokenName("a\u0007b"))
+        assertEquals("x".repeat(40) + "…", spokenName("x".repeat(100)))
     }
 }

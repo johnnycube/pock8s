@@ -141,6 +141,8 @@ import io.github.johnnycube.pock8s.domain.usecase.cluster.RemoveCluster
 import io.github.johnnycube.pock8s.domain.usecase.cluster.RenameCluster
 import io.github.johnnycube.pock8s.domain.usecase.cluster.RequestLocalNetworkAccess
 import io.github.johnnycube.pock8s.domain.usecase.descriptor.LoadDescriptors
+import io.github.johnnycube.pock8s.domain.usecase.descriptor.ObserveDescribedList
+import io.github.johnnycube.pock8s.domain.usecase.descriptor.ObserveKindAliases
 import io.github.johnnycube.pock8s.domain.usecase.descriptor.ObserveKindComfort
 import io.github.johnnycube.pock8s.domain.usecase.edit.ApplyEdit
 import io.github.johnnycube.pock8s.domain.usecase.edit.OpenEdit
@@ -308,8 +310,8 @@ interface AppGraph {
     val previewWrite: PreviewWrite
 
     /**
-     * Descriptors (M6-1): the one runtime holds the catalog of the built-in packs and the user's files; nothing loads it
-     * at start yet, and no screen reads it (0.5 design, A2 and A3 do).
+     * Descriptors (M6-1): the one runtime holds the catalog of the built-in packs and the user's files. The application
+     * loads it at start off the main thread (`DescriptorStartup`); the list reads it through `ObserveDescribedList` (M6-2).
      */
     val loadDescriptors: LoadDescriptors
     val observeKindComfort: ObserveKindComfort
@@ -373,9 +375,10 @@ interface AppGraph {
         switchNamespace: SwitchNamespace,
         switchKind: SwitchKind,
         saveListText: SaveListText,
+        observeKindAliases: ObserveKindAliases,
     ): PaletteUseCases = PaletteUseCases(
         resolve, checkVerb, suggest, observeBrowseContext, observeClusters, observeKinds, observeResourceList, observeHistory,
-        recordCommand, setFavourite, switchCluster, switchNamespace, switchKind, saveListText,
+        recordCommand, setFavourite, switchCluster, switchNamespace, switchKind, saveListText, observeKindAliases,
     )
 
     @Provides
@@ -464,7 +467,7 @@ interface AppGraph {
 
     @Provides
     fun provideResourceListUseCases(
-        observeResourceList: ObserveResourceList,
+        observeDescribedList: ObserveDescribedList,
         observeListPrefs: ObserveListPrefs,
         saveListPrefs: SaveListPrefs,
         observeListTextChanges: ObserveListTextChanges,
@@ -474,7 +477,7 @@ interface AppGraph {
         checkAccess: CheckAccess,
         standardActions: StandardActionUseCases,
     ): ResourceListUseCases = ResourceListUseCases(
-        observeResourceList, observeListPrefs, saveListPrefs, observeListTextChanges, resolveDrill, switchNamespace,
+        observeDescribedList, observeListPrefs, saveListPrefs, observeListTextChanges, resolveDrill, switchNamespace,
         requestLocalNetworkAccess, checkAccess, standardActions,
     )
 

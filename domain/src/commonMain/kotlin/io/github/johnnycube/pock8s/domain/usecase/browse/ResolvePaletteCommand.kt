@@ -9,6 +9,7 @@ import io.github.johnnycube.pock8s.domain.model.BrowseContext
 import io.github.johnnycube.pock8s.domain.model.ClusterConfig
 import io.github.johnnycube.pock8s.domain.model.ContextChange
 import io.github.johnnycube.pock8s.domain.model.DetailTab
+import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.KindCatalog
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.LabelSelector
@@ -40,6 +41,8 @@ data class PaletteContext(
     val clusters: List<ClusterConfig>,
     val selection: ObjectRef? = null,
     val denied: Map<PaletteVerb, MissingPermission> = emptyMap(),
+    /** Descriptor aliases of kinds the cluster serves with their descriptor applied (`ObserveKindAliases`, M6-2). */
+    val aliases: Map<GroupKind, Set<String>> = emptyMap(),
 )
 
 enum class Picker { CLUSTER, NAMESPACE, KIND }
@@ -123,7 +126,7 @@ sealed interface PaletteResolution {
 class ResolvePaletteCommand(private val guard: ActionGuard) {
     operator fun invoke(input: String, context: PaletteContext): PaletteResolution {
         val catalog = context.catalog
-        val index = catalog?.kindIndex()
+        val index = catalog?.kindIndex(context.aliases)
         val parser = PaletteParser { word -> index?.isKind(word) == true }
         return when (val command = parser.parse(input)) {
             PaletteCommand.Empty -> PaletteResolution.Empty
@@ -144,7 +147,7 @@ class ResolvePaletteCommand(private val guard: ActionGuard) {
 
     private fun goToKind(command: PaletteCommand.GoToKind, context: PaletteContext, index: KindIndex?, input: String): PaletteResolution {
         val catalog = context.catalog ?: return PaletteResolution.Invalid(input, "Unknown kind ${command.kind}")
-        val type = when (val resolved = catalog.resolveName(command.kind, index ?: catalog.kindIndex())) {
+        val type = when (val resolved = catalog.resolveName(command.kind, index ?: catalog.kindIndex(context.aliases))) {
             is Outcome.Success -> resolved.value
             is Outcome.Failure -> return when (val failure = resolved.failure) {
                 is KubeFailure.AmbiguousKind -> PaletteResolution.ChooseKind(command.kind, failure.choices)

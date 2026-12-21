@@ -211,17 +211,25 @@ interface DescriptorRuntime {
     fun load(packs: List<SourcedTree>, user: List<SourcedTree>)
 
     /**
-     * The subtrees a list of [kind] must keep in its rows for the descriptor's paths: the leading keys of each path, so
-     * `.status.conditions[?(@.type=="Ready")].status` keeps `status.conditions`. Empty for a core Secret and whenever
+     * A load that did not finish: the catalog stays what it was, counted as a load and marked [ComfortCatalog.loadFailed],
+     * so a list stops waiting for it and says why it shows the server's columns only (A2 review L6).
+     */
+    fun loadFailed()
+
+    /**
+     * The subtrees a list of [kind] must keep in its rows for the paths of the descriptor's columns and health rules: the
+     * leading keys of each path, so `.status.conditions[?(@.type=="Ready")].status` keeps `status.conditions`. A drill's
+     * entries, sections and actions are a detail's and are not kept. Empty for a core Secret and whenever
      * [ComfortCatalog.comfortFor] does not apply a descriptor to [kind] served at [servedVersion] (A1 review, M3: the
      * badge's verdict is the runtime's, so a broken or mismatched descriptor reads and runs nothing).
      */
     fun keep(kind: GroupKind, servedVersion: String): Set<ObjectPath>
 
     /**
-     * Applies the descriptor of [kind] to one object's [content]: cells, health, the actions offered, the sections. A
-     * core Secret is read as its metadata only, without the last-applied annotation. A reading that ran past the node
-     * budget is [ComfortReading.overBudget] with empty values; nothing a descriptor contains can throw out of here.
+     * Applies the descriptor of [kind] to one list row's [content]: its cells and health, read from the subtrees [keep]
+     * names; no actions or sections, which a detail reads. A core Secret is read as its metadata only, without the
+     * last-applied annotation. A reading that ran past the node budget is [ComfortReading.overBudget] with empty values;
+     * nothing a descriptor contains can throw out of here.
      * [ComfortReading.Nothing] unless the descriptor applies at [servedVersion].
      */
     fun read(kind: GroupKind, servedVersion: String, content: FieldNode.Fields): ComfortReading
@@ -297,7 +305,17 @@ data class ComfortCatalog(
     val entries: List<ComfortEntry> = emptyList(),
     val broken: List<BrokenDescriptor> = emptyList(),
     val conflicts: List<ComfortConflict> = emptyList(),
+    /**
+     * Counts the loads, from 1; 0 before the first. Two loads are never equal, so a change no entry shows (a health rule)
+     * still reaches every list, whose memo of readings it drops, and a screen can tell "nothing loaded yet" from "no
+     * descriptor" ([loaded]).
+     */
+    val revision: Int = 0,
+    /** The last load did not finish; the entries are those of the load before it, none at start. */
+    val loadFailed: Boolean = false,
 ) {
+    val loaded: Boolean get() = revision > 0
+
     /**
      * The comfort of [kind] where the cluster serves it in [servedVersion], its preferred version. User over built-in
      * over generic, as for loaded descriptors; a broken user descriptor is not skipped for the built-in one, because the

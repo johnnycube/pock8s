@@ -2,6 +2,7 @@ package io.github.johnnycube.pock8s.descriptors
 
 import io.github.johnnycube.pock8s.domain.model.FieldNode
 import io.github.johnnycube.pock8s.domain.model.GroupKind
+import io.github.johnnycube.pock8s.domain.model.SecretTexts
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -24,12 +25,12 @@ class ObjectDocument internal constructor(json: JsonObject, listedAs: GroupKind?
     val version: String? = (json["apiVersion"] as? JsonPrimitive)?.content?.substringAfterLast('/')
 
     /** Metadata only when either the object says it is a Secret or the list it came from does; nested Secrets alike. */
-    internal val tree: JsonObject = if (groupKind == GroupKind.SECRET ||
+    internal val tree: JsonObject = if (isCoreSecret(json) ||
         listedAs == GroupKind.SECRET
     ) {
         metadataOnly(json)
     } else {
-        withoutSecrets(json) as JsonObject
+        withoutNestedSecrets(json)
     }
 
     private val metadata: JsonObject? get() = tree["metadata"] as? JsonObject
@@ -68,9 +69,35 @@ class ObjectDocument internal constructor(json: JsonObject, listedAs: GroupKind?
             return if (apiVersion == null || kind == null) null else GroupKind.fromApiVersion(apiVersion, kind)
         }
 
-        /** [element] with every core Secret inside it reduced to its metadata; the same instance when it holds none. */
+        /**
+         * Whether [obj]'s `kind` is `Secret` as the gateway's sealing compares it (`SecretSealing.isSecret`): in any case,
+         * with space around it (`kind: secret` is one, A2 brief from A1's review). [obj] is a core Secret when it names
+         * no group, so a custom kind called Secret in its own group keeps its fields at the top.
+         */
+        private fun namesSecret(obj: JsonObject): Boolean {
+            val kind = (obj["kind"] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return false
+            return kind.trim().map(SecretTexts::fold).joinToString("") == "secret"
+        }
+
+        private fun isCoreSecret(obj: JsonObject): Boolean {
+            if (!namesSecret(obj)) return false
+            val apiVersion = (obj["apiVersion"] as? JsonPrimitive)?.content?.trim() ?: return true
+            val slash = apiVersion.indexOf('/')
+            return slash < 0 || apiVersion.substring(0, slash).map(SecretTexts::fold).joinToString("").let { it == "" || it == "core" }
+        }
+
+        /** [root]'s fields with every Secret inside them reduced to its metadata; [root] itself was judged by [isCoreSecret]. */
+        private fun withoutNestedSecrets(root: JsonObject): JsonObject {
+            val children = root.mapValues { withoutSecrets(it.value) }
+            return if (children.all { (key, value) -> value === root[key] }) root else JsonObject(children)
+        }
+
+        /**
+         * [element] with every Secret inside it reduced to its metadata; the same instance when it holds none. Inside
+         * another object any group counts, as in the sealing of a manifest: a nested object has no descriptor of its own.
+         */
         private fun withoutSecrets(element: JsonElement): JsonElement = when (element) {
-            is JsonObject -> if (groupKindOf(element) == GroupKind.SECRET) {
+            is JsonObject -> if (namesSecret(element)) {
                 metadataOnly(element)
             } else {
                 val children = element.mapValues { withoutSecrets(it.value) }

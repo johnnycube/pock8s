@@ -202,6 +202,46 @@ object Fixtures {
 
     fun podTable(vararg rows: ResourceRow): ResourceTable = ResourceTable(pods, podColumns, rows.toList())
 
+    /** A CRD's printer columns as the server sends them: no descriptor in sight. */
+    val widgetColumns: List<TableColumn> = listOf(
+        TableColumn("Name", "string"),
+        TableColumn("Ready", "string"),
+        TableColumn("Age", "string"),
+    )
+
+    /**
+     * A widget's row as a list that keeps `spec` and `status` has it: [size] and [phase] in its kept part, [resourceVersion]
+     * telling the memo whether it changed.
+     */
+    fun widgetRow(
+        name: String,
+        namespace: String = "shop",
+        size: Int = 1,
+        phase: String = "Running",
+        resourceVersion: String = "1",
+        state: HealthState = HealthState.UNKNOWN,
+        ready: String = "True",
+    ): ResourceRow {
+        val ref = ObjectRef(widgets.groupKind, namespace, name)
+        return ResourceRow(
+            key = RowKey.of("uid-widget-$namespace-$name", ref),
+            ref = ref,
+            uid = "uid-widget-$namespace-$name",
+            cells = listOf(CellValue.Text(name), CellValue.Text(ready), CellValue.Text("5m")),
+            health = HealthVerdict(state),
+            createdAt = Now,
+            resourceVersion = resourceVersion,
+            kept = fields(
+                "apiVersion" to FieldNode.Text("example.com/v1"),
+                "kind" to FieldNode.Text("Widget"),
+                "spec" to fields("size" to FieldNode.Numeric("$size")),
+                "status" to fields("phase" to FieldNode.Text(phase)),
+            ),
+        )
+    }
+
+    fun widgetTable(vararg rows: ResourceRow): ResourceTable = ResourceTable(widgets, widgetColumns, rows.toList())
+
     fun namespaceTable(vararg names: String): ResourceTable = ResourceTable(
         namespaces,
         listOf(TableColumn("Name", "string"), TableColumn("Status", "string")),

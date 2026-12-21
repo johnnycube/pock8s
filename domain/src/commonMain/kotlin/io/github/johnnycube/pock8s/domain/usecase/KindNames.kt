@@ -1,5 +1,6 @@
 package io.github.johnnycube.pock8s.domain.usecase
 
+import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.KindCatalog
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.Outcome
@@ -13,8 +14,8 @@ import io.github.johnnycube.pock8s.domain.palette.KindResolution
  * kind goes through it, so the palette, the kind picker and deep links agree on what `po` means: core wins a clash,
  * a clash between other groups is ambiguous. Descriptor and user aliases join through [aliases].
  */
-internal fun KindCatalog.kindIndex(aliases: Map<ResourceType, Set<String>> = emptyMap()): KindIndex =
-    KindIndex(preferred.map { KindEntry(it.groupKind, it.plural, it.shortNames.toSet(), aliases[it].orEmpty()) })
+internal fun KindCatalog.kindIndex(aliases: Map<GroupKind, Set<String>> = emptyMap()): KindIndex =
+    KindIndex(preferred.map { KindEntry(it.groupKind, it.plural, it.shortNames.toSet(), aliases[it.groupKind].orEmpty()) })
 
 internal fun KindCatalog.resolveName(input: String, index: KindIndex = kindIndex()): Outcome<ResourceType> =
     when (val resolution = index.resolve(input)) {

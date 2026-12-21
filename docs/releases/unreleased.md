@@ -3,6 +3,13 @@
   only v*.md.
 -->
 
+## Added
+
+- **Descriptor columns in lists.** A kind with a descriptor, such as Flux's kinds, shows the descriptor's columns after
+  the server's, sorted as numbers or ages where they are, with its name under the filter field. A broken descriptor,
+  or one written for other versions, leaves the server's list under a row that names the problem. Descriptor aliases
+  work in the palette. Not yet tried on an emulator or a device.
+
 ## Colours
 
 - **Neutral greys and Kubernetes blue.** The blue-grey background and the violet are gone. pock8s is grey without a

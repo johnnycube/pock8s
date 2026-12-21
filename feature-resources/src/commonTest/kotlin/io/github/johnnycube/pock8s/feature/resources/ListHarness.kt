@@ -23,6 +23,7 @@ import io.github.johnnycube.pock8s.domain.status.HealthVerdict
 import io.github.johnnycube.pock8s.domain.testing.FakeActionLogStore
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterRepository
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterSessions
+import io.github.johnnycube.pock8s.domain.testing.FakeDescriptorRuntime
 import io.github.johnnycube.pock8s.domain.testing.FakeLocalNetworkAccess
 import io.github.johnnycube.pock8s.domain.testing.FakeNavigationStateStore
 import io.github.johnnycube.pock8s.domain.testing.FakeReauthProofVerifier
@@ -40,6 +41,7 @@ import io.github.johnnycube.pock8s.domain.usecase.browse.SaveListPrefs
 import io.github.johnnycube.pock8s.domain.usecase.browse.SaveListText
 import io.github.johnnycube.pock8s.domain.usecase.browse.SwitchNamespace
 import io.github.johnnycube.pock8s.domain.usecase.cluster.RequestLocalNetworkAccess
+import io.github.johnnycube.pock8s.domain.usecase.descriptor.ObserveDescribedList
 import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveObject
 import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveResourceList
 import io.github.johnnycube.pock8s.domain.usecase.write.PlanWrite
@@ -130,6 +132,9 @@ class ListHarness(val time: TestTime = TestTime()) {
         }
     }
     val navigator: RecordingNavigator = RecordingNavigator()
+
+    /** The app's descriptors: none loaded until a test publishes a catalog. */
+    val descriptors: FakeDescriptorRuntime = FakeDescriptorRuntime()
     val localNetwork: FakeLocalNetworkAccess = FakeLocalNetworkAccess()
     val clusters: FakeClusterRepository = FakeClusterRepository(listOf(Fixtures.cluster(id = "lab")))
     private val checkAccess = CheckAccess(sessions)
@@ -167,7 +172,7 @@ class ListHarness(val time: TestTime = TestTime()) {
         viewModelScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
         access: ActionAccess? = null,
     ): ResourceListViewModel = ResourceListUseCases(
-        observeResourceList = ObserveResourceList(sessions, time),
+        observeDescribedList = ObserveDescribedList(sessions, descriptors, ObserveResourceList(sessions, time)),
         observeListPrefs = ObserveListPrefs(store),
         saveListPrefs = SaveListPrefs(saves),
         observeListTextChanges = ObserveListTextChanges(textChanges),

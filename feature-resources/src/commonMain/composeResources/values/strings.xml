@@ -75,4 +75,12 @@
     <string name="detail_nothing_to_open_title">No object to open</string>
     <string name="detail_nothing_to_open_empty">The list shows no object, so there is none to open here.</string>
     <string name="detail_nothing_to_open_failed">The list could not be read. Once it loads, tap the info icon of a row to see the object here.</string>
+    <plurals name="descriptor_unread">
+        <item quantity="one">%1$d row could not be read by the descriptor. Its descriptor columns are empty and its health is the generic one.</item>
+        <item quantity="other">%1$d rows could not be read by the descriptor. Their descriptor columns are empty and their health is the generic one.</item>
+    </plurals>
+    <string name="header_from_descriptor">Column from the descriptor</string>
+    <string name="header_replaced">Replaced by the descriptor's column %1$s</string>
+    <string name="descriptors_not_loaded">Descriptors could not be loaded, so this list shows the server's columns only.</string>
+    <string name="sort_lost">This list has no column %1$s any more, so it is sorted by name.</string>
 </resources>

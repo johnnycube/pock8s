@@ -88,7 +88,30 @@ object DescriptorEngine {
         }
     }
 
-    /** The subtrees of an object the descriptor's paths read: each path's leading keys. */
+    /**
+     * What a list row shows of [obj]: its cells and health under one [VisitBudget], nothing of the actions or sections,
+     * which only a detail reads. Past the budget the reading is empty and says so.
+     */
+    fun readRow(descriptor: ResourceDescriptor, obj: ObjectDocument): ComfortReading {
+        val budget = VisitBudget()
+        return try {
+            ComfortReading(cells = cells(descriptor, obj, budget), health = health(descriptor, obj, budget))
+        } catch (_: OverBudget) {
+            ComfortReading(overBudget = true)
+        }
+    }
+
+    /**
+     * The subtrees of an object a list row reads: the leading keys of the columns' and the health rules' paths. A drill's
+     * entries, a section's or an action's paths are not among them: a Flux Kustomization's inventory alone would take a
+     * row past [io.github.johnnycube.pock8s.domain.model.KeptFields.MAX_NODES] and leave it without its Ready column.
+     */
+    fun rowPaths(descriptor: ResourceDescriptor): Set<List<String>> = buildList {
+        descriptor.columns.forEach { add(it.path) }
+        descriptor.health.forEach { addAll(it.condition.paths) }
+    }.map { it.leadingKeys }.toSet()
+
+    /** The subtrees of an object all of the descriptor's paths read, a detail's included: each path's leading keys. */
     fun keptPaths(descriptor: ResourceDescriptor): Set<List<String>> = buildList {
         descriptor.columns.forEach { add(it.path) }
         descriptor.health.forEach { addAll(it.condition.paths) }

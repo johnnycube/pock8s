@@ -9,6 +9,7 @@ import io.github.johnnycube.pock8s.domain.model.HealthSample
 import io.github.johnnycube.pock8s.domain.model.ListState
 import io.github.johnnycube.pock8s.domain.model.MaskingPolicy
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
+import io.github.johnnycube.pock8s.domain.model.ObjectPath
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.ObjectState
 import io.github.johnnycube.pock8s.domain.model.Outcome
@@ -41,8 +42,16 @@ interface ResourcePort {
      * Live Table of [type] (`kubectl get -w` with `includeObject=Object`, slimmed on receipt). [scope] is already
      * effective: [NamespaceScope.ClusterWide] for cluster-scoped types. Rows carry health computed with
      * `HealthRules` from a `HealthInput` the adapter projects from each included object.
+     *
+     * [keep] names the subtrees a descriptor reads: each row then carries them in [ResourceRow.kept] (with `apiVersion`
+     * and `kind`, [KeptFields]), or [ResourceRow.keptTooLarge]. A Secret's rows never keep anything, whatever [keep] says.
      */
-    fun watchTable(type: ResourceType, scope: NamespaceScope, selectors: Selectors = Selectors.None): Flow<ListState>
+    fun watchTable(
+        type: ResourceType,
+        scope: NamespaceScope,
+        selectors: Selectors = Selectors.None,
+        keep: Set<ObjectPath> = emptySet(),
+    ): Flow<ListState>
 
     /** Live object for the detail view. The use case applies `SecretMasking` on top of the adapter's own masking. */
     fun observe(ref: ObjectRef): Flow<ObjectState>

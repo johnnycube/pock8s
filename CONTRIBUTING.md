@@ -91,6 +91,8 @@ differences are in `<module>/build/outputs/roborazzi`. After an intended change,
 (`./gradlew :ui-kit:recordRoborazziDesktop`, or `recordRoborazziDesktop` for all), look at every changed image, and commit them with
 the code. A module gets screenshots with the plugin `io.github.takahirom.roborazzi`, `implementation(project(":ui-testing"))` in
 `desktopTest` and `ScreenshotMatrix.capture("name") { Screen(state, onIntent = {}) }`.
+A golden lets 0.2 % of its pixels differ (`ScreenshotMatrix.CHANGE_THRESHOLD`), so a changed word or mark can pass it: assert such
+text as a node in a UI test, as `DescriptorSemanticsTest` does for a status word and a column header's mark.
 
 ### On an emulator
 
@@ -182,7 +184,7 @@ Gradle plugin, of Kotlin or of a code generator, compare two builds of different
 | `domain` | Model, ports, use cases, and the rules of the writes. Pure Kotlin: no platform code, no YAML, no JSON | coroutines, the Metro runtime |
 | `domain-testing` | Hand-written fakes of every port, `TestTime`, fixtures, `EditRig` (the edit use cases on fake sessions, for screen tests). Tests and debug only | `domain` |
 | `navigation` | Serializable `Route`, `DrillStack`, `Navigator` | `domain`, kotlinx.serialization |
-| `descriptors` | The descriptor model, parser, JSONPath subset and engine, the built-in packs (`packs/`) and the published schema (`schema/`). It reads no YAML: `data-kube` hands it trees with lines | `domain`, kotlinx.serialization JSON |
+| `descriptors` | The descriptor model, parser, JSONPath subset and engine, the built-in packs (`packs/`) and the published schema (`schema/`). It reads no YAML: `data-kube` hands it trees with lines. The app loads the packs at start, off the main thread (`DescriptorStartup`). A list row keeps of its object only the subtrees the paths of the descriptor's columns and health rules start with (`KeptFields.plan` in `domain`), never a Secret's, and the engine reads only those | `domain`, kotlinx.serialization JSON |
 | `terminal-core` | The terminal emulator: UTF-8 decoder, ANSI parser, screen and scrollback, key and paste encoder | nothing |
 | `data-db` | The encrypted database: clusters, identities, consent, navigation state, the logs, the discovery cache | `domain` |
 | `data-vault` | Android only: the vault on the Keystore, client certificate keys, the key of the database, the biometric prompt and its proofs | `domain` |

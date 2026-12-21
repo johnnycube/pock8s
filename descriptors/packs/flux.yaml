@@ -18,7 +18,7 @@ spec:
   aliases: [ks]
   drill: { inventory: .status.inventory.entries }
   columns:
-    - { name: Ready, path: '.status.conditions[?(@.type=="Ready")].status', as: status }
+    - { name: Ready, path: '.status.conditions[?(@.type=="Ready")].status', as: status, replaces: Ready }
     - { name: Revision, path: .status.lastAppliedRevision }
     - { name: Suspended, path: .spec.suspend, as: flag }
   health:
@@ -57,7 +57,7 @@ spec:
   aliases: [hr]
   drill: managedObjects
   columns:
-    - { name: Ready, path: '.status.conditions[?(@.type=="Ready")].status', as: status }
+    - { name: Ready, path: '.status.conditions[?(@.type=="Ready")].status', as: status, replaces: Ready }
     - { name: Chart, path: .spec.chart.spec.chart }
     - { name: Version, path: .spec.chart.spec.version }
     - { name: Suspended, path: .spec.suspend, as: flag }
@@ -95,7 +95,7 @@ spec:
   match: { group: source.toolkit.fluxcd.io, kind: GitRepository }
   aliases: [gitrepo]
   columns:
-    - { name: Ready, path: '.status.conditions[?(@.type=="Ready")].status', as: status }
+    - { name: Ready, path: '.status.conditions[?(@.type=="Ready")].status', as: status, replaces: Ready }
     - { name: URL, path: .spec.url }
     - { name: Revision, path: .status.artifact.revision }
     - { name: Suspended, path: .spec.suspend, as: flag }

@@ -1,6 +1,9 @@
 package io.github.johnnycube.pock8s.feature.palette
 
 import androidx.lifecycle.SavedStateHandle
+import io.github.johnnycube.pock8s.domain.descriptor.ComfortCatalog
+import io.github.johnnycube.pock8s.domain.descriptor.ComfortEntry
+import io.github.johnnycube.pock8s.domain.descriptor.DescriptorOrigin
 import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.HistoryType
 import io.github.johnnycube.pock8s.domain.model.KindCatalog
@@ -83,6 +86,23 @@ class PaletteViewModelTest {
     @Test fun `deploy goes to deployments`() = assertGoesTo("deploy", GroupKind.DEPLOYMENT, "deployments")
 
     @Test fun `a CRD short name goes to the CRD`() = assertGoesTo("wd", GroupKind("example.com", "Widget"), "widgets")
+
+    /** M6-2: a descriptor's alias joins the kind index once the descriptors are loaded; a core kind keeps its words. */
+    @Test
+    fun `a descriptor alias goes to its kind and core keeps po`() = paletteTest(
+        PaletteHarness().apply {
+            val widget = GroupKind("example.com", "Widget")
+            descriptors.publish(
+                ComfortCatalog(
+                    listOf(ComfortEntry(widget, "widget", DescriptorOrigin.BUILT_IN, "pack", aliases = listOf("wdg", "po"))),
+                    revision = 1,
+                ),
+            )
+        },
+    ) { _, run ->
+        assertEquals(GroupKind("example.com", "Widget"), assertIs<Preview.GoTo>(run.type("wdg")?.preview).kind)
+        assertEquals(GroupKind.POD, assertIs<Preview.GoTo>(run.type("po")?.preview).kind)
+    }
 
     @Test
     fun `a kind with a namespace and a filter sets both and opens the filtered list`() = paletteTest { harness, run ->

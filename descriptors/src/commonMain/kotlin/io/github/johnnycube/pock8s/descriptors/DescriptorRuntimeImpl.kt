@@ -17,6 +17,7 @@ import io.github.johnnycube.pock8s.domain.descriptor.PlanRefusal
 import io.github.johnnycube.pock8s.domain.descriptor.SourcedTree
 import io.github.johnnycube.pock8s.domain.model.FieldNode
 import io.github.johnnycube.pock8s.domain.model.GroupKind
+import io.github.johnnycube.pock8s.domain.model.KeptFields
 import io.github.johnnycube.pock8s.domain.model.ObjectPath
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -30,7 +31,12 @@ import kotlin.time.Instant
  * [DescriptorCatalog] and hands out only domain data: no descriptor type, path or JSON leaves this module.
  */
 class DescriptorsRuntime : DescriptorRuntime {
-    private class Loaded(val catalog: DescriptorCatalog, val comfort: ComfortCatalog)
+    /** [kept] holds each descriptor's kept paths, worked out once per load rather than once per row. */
+    private class Loaded(
+        val catalog: DescriptorCatalog,
+        val comfort: ComfortCatalog,
+        val kept: Map<ResourceDescriptor, Set<ObjectPath>> = emptyMap(),
+    )
 
     private val state = MutableStateFlow(Loaded(DescriptorCatalog(emptyList(), emptyList()), ComfortCatalog.Empty))
     private val comfortState = MutableStateFlow(ComfortCatalog.Empty)
@@ -59,8 +65,16 @@ class DescriptorsRuntime : DescriptorRuntime {
             entries = catalog.entries.map { entry(it, sources.getValue(it.descriptor)) },
             broken = broken,
             conflicts = catalog.conflicts.map { ComfortConflict(it.match, it.name, it.origin, sources.getValue(it)) },
+            revision = state.value.comfort.revision + 1,
         )
-        state.value = Loaded(catalog, comfort)
+        state.value = Loaded(catalog, comfort, catalog.entries.associate { it.descriptor to keptPathsOf(it.descriptor) })
+        comfortState.value = comfort
+    }
+
+    override fun loadFailed() {
+        val loaded = state.value
+        val comfort = loaded.comfort.copy(revision = loaded.comfort.revision + 1, loadFailed = true)
+        state.value = Loaded(loaded.catalog, comfort, loaded.kept)
         comfortState.value = comfort
     }
 
@@ -77,7 +91,14 @@ class DescriptorsRuntime : DescriptorRuntime {
     override fun keep(kind: GroupKind, servedVersion: String): Set<ObjectPath> {
         if (kind == GroupKind.SECRET) return emptySet()
         val descriptor = inUse(kind, servedVersion) ?: return emptySet()
-        val prefixes = DescriptorEngine.keptPaths(descriptor)
+        return keptPaths(descriptor)
+    }
+
+    private fun keptPaths(descriptor: ResourceDescriptor): Set<ObjectPath> = state.value.kept[descriptor] ?: keptPathsOf(descriptor)
+
+    private fun keptPathsOf(descriptor: ResourceDescriptor): Set<ObjectPath> {
+        // A list row keeps what its cells and health read, never a drill's entries or a detail's paths (A2 re-review, H1).
+        val prefixes = DescriptorEngine.rowPaths(descriptor)
         // A prefix inside another kept prefix adds nothing.
         return prefixes.filter { prefix -> prefixes.none { other -> other.size < prefix.size && prefix.subList(0, other.size) == other } }
             .map { keys -> ObjectPath(keys.map { ObjectPath.Step.Key(it) }) }
@@ -86,9 +107,13 @@ class DescriptorsRuntime : DescriptorRuntime {
 
     override fun read(kind: GroupKind, servedVersion: String, content: FieldNode.Fields): ComfortReading {
         val descriptor = inUse(kind, servedVersion) ?: return ComfortReading.Nothing
+        // An object that says it is of a version the paths were not written for (a stale row) is not read (A1 review).
+        val own = (content["apiVersion"] as? FieldNode.Text)?.value?.substringAfterLast('/')
+        if (descriptor.versions.isNotEmpty() && own != null && own !in descriptor.versions) return ComfortReading.Nothing
         return try {
-            val obj = ObjectDocument.of(content, kind) ?: return ComfortReading(overBudget = true)
-            DescriptorEngine.read(descriptor, obj)
+            // Only what the paths read is converted: the conversion runs outside the visit budget (A1 review).
+            val obj = ObjectDocument.of(KeptFields.of(content, keptPaths(descriptor)), kind) ?: return ComfortReading(overBudget = true)
+            DescriptorEngine.readRow(descriptor, obj)
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (_: Exception) {

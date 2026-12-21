@@ -29,6 +29,7 @@ import io.github.johnnycube.pock8s.domain.model.SelectorProblem
 import io.github.johnnycube.pock8s.domain.model.Selectors
 import io.github.johnnycube.pock8s.domain.model.SortKey
 import io.github.johnnycube.pock8s.domain.model.SortOrder
+import io.github.johnnycube.pock8s.domain.model.TableColumn
 import io.github.johnnycube.pock8s.domain.rbac.AccessAnswer
 import io.github.johnnycube.pock8s.domain.rbac.AccessQuery
 import io.github.johnnycube.pock8s.domain.rbac.ActionPermissions
@@ -41,7 +42,8 @@ import io.github.johnnycube.pock8s.domain.usecase.browse.ResolveDrill
 import io.github.johnnycube.pock8s.domain.usecase.browse.SaveListPrefs
 import io.github.johnnycube.pock8s.domain.usecase.browse.SwitchNamespace
 import io.github.johnnycube.pock8s.domain.usecase.cluster.RequestLocalNetworkAccess
-import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveResourceList
+import io.github.johnnycube.pock8s.domain.usecase.descriptor.DescribedList
+import io.github.johnnycube.pock8s.domain.usecase.descriptor.ObserveDescribedList
 import io.github.johnnycube.pock8s.navigation.DrillStack
 import io.github.johnnycube.pock8s.navigation.FailurePrompt
 import io.github.johnnycube.pock8s.navigation.Navigator
@@ -121,7 +123,7 @@ data class ResourceListArgs(
 @OptIn(ExperimentalCoroutinesApi::class)
 class ResourceListViewModel(
     private val args: ResourceListArgs,
-    observeResourceList: ObserveResourceList,
+    observeDescribedList: ObserveDescribedList,
     private val observeListPrefs: ObserveListPrefs,
     private val saveListPrefs: SaveListPrefs,
     observeListTextChanges: ObserveListTextChanges,
@@ -141,6 +143,10 @@ class ResourceListViewModel(
         val sheet: ActionSheetModel? = null,
         val message: ListMessage? = null,
         val problem: SelectorProblem? = null,
+        /** The notice of a lost sort was dismissed: it is said once per list. */
+        val lostSortSeen: Boolean = false,
+        /** The notice that the descriptors could not be loaded was dismissed: also once per list. */
+        val descriptorsFailedSeen: Boolean = false,
     )
 
     private val prefs: StateFlow<ListPrefs?> =
@@ -177,9 +183,10 @@ class ResourceListViewModel(
 
     private val routeSelector: String? = (args.filter as? ListFilter.Label)?.selector
 
-    private val listStates: Flow<ListState> = retries.flatMapLatest {
+    /** The list with its descriptor's comfort, read on [computation] like everything else per watch event. */
+    private val listStates: Flow<DescribedList> = retries.flatMapLatest {
         val labels = listOfNotNull(routeSelector, args.labelFilter?.text).joinToString(",").ifEmpty { null }
-        observeResourceList(args.cluster, ListQuery(args.kind, args.scope, Selectors(labels, args.fieldSelector), args.ownerUid))
+        observeDescribedList(args.cluster, ListQuery(args.kind, args.scope, Selectors(labels, args.fieldSelector), args.ownerUid))
     }
 
     private val core: Flow<ResourceListState> = combine(listStates, prefs.filterNotNull(), routeText, hold) { list, prefs, text, held ->
@@ -191,7 +198,7 @@ class ResourceListViewModel(
             now = now,
             sheet = ui.sheet,
             action = action,
-            message = ui.message,
+            message = ui.message ?: notice(core, ui),
             filter = core.filter.copy(draft = ui.draft ?: core.filter.draft, selectorProblem = ui.problem),
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), initialState())
@@ -253,7 +260,17 @@ class ResourceListViewModel(
             is ListIntent.HoldOrder -> hold.value = intent.held
             ListIntent.Retry -> retries.update { it + 1 }
             ListIntent.Resolve -> (state.value.phase as? ListPhase.Failed)?.let { resolve(it.failure) }
-            ListIntent.DismissMessage -> ui.update { it.copy(message = null) }
+            ListIntent.DismissMessage -> {
+                val shown = state.value.message
+                ui.update {
+                    it.copy(
+                        message = null,
+                        lostSortSeen = it.lostSortSeen || (it.message == null && shown is ListMessage.SortLost),
+                        descriptorsFailedSeen =
+                        it.descriptorsFailedSeen || (it.message == null && shown == ListMessage.DescriptorsNotLoaded),
+                    )
+                }
+            }
             ListIntent.ApplyYaml -> navigator.drill(Route.Apply(args.cluster, (args.scope as? NamespaceScope.Named)?.name))
             is ListIntent.ApplyHere -> {
                 val sheet = ui.value.sheet
@@ -299,7 +316,8 @@ class ResourceListViewModel(
         cluster = args.clusterLabel,
     )
 
-    private fun build(list: ListState, prefs: ListPrefs, routeText: ListFilter.Text?, held: Boolean): ResourceListState {
+    private fun build(described: DescribedList, prefs: ListPrefs, routeText: ListFilter.Text?, held: Boolean): ResourceListState {
+        val list = described.state
         val (phase, shown, refreshing) = when (list) {
             is ListState.Syncing -> Triple(ListPhase.Syncing, list.previous, list.previous != null)
             is ListState.Ready -> Triple(ListPhase.Ready, list.table, false)
@@ -309,7 +327,15 @@ class ResourceListViewModel(
         }
         table.value = shown
         val text = routeText ?: prefs.text
-        val visible = shown?.let { RowView.apply(it, prefs.copy(text = text)) }.orEmpty()
+        // A saved sort by a column this table lacks sorts by name and says so (0.5 design, section 3). Judged on any table
+        // shown, a syncing or stale one too, so the order and the note do not flicker while the list reconnects (A2
+        // re-review, item 4); only once the descriptors are loaded, so a column that is only late is not called lost.
+        val sortKey = prefs.sort.key
+        val lost = (sortKey as? SortKey.Column)?.takeIf {
+            described.catalogLoaded && shown != null && shown.columnIndex(it.name) < 0
+        }
+        val sort = if (lost != null) SortOrder() else prefs.sort
+        val visible = shown?.let { RowView.apply(it, prefs.copy(text = text, sort = sort)) }.orEmpty()
         var rows = shown?.let { RowModels.build(it, visible) }.orEmpty()
         if (held) rows = RowOrder.hold(heldKeys, rows)
         heldKeys = rows.map { it.key }
@@ -322,7 +348,7 @@ class ResourceListViewModel(
             columns = shown?.let(RowModels::columns).orEmpty(),
             rows = rows,
             totalRows = shown?.rows?.size ?: 0,
-            sort = prefs.sort,
+            sort = sort,
             filter = FilterModel(
                 draft = draftOf(text),
                 text = text?.pattern,
@@ -336,8 +362,17 @@ class ResourceListViewModel(
             ),
             drills = type?.let { DrillRules.hasInfoZone(DrillRules.resolve(it.group, it.kind, hasScaleSelector = it.hasScale)) } ?: false,
             cluster = args.clusterLabel,
+            comfort = described.comfort,
+            unread = described.unread,
+            lostSort = lost?.name?.let(TableColumn::nameOf),
+            descriptorsFailed = described.catalogFailed,
         )
     }
+
+    /** The list's own notices, one at a time and each once: a lost sort first, then descriptors that did not load. */
+    private fun notice(core: ResourceListState, ui: Ui): ListMessage? =
+        core.lostSort?.takeUnless { ui.lostSortSeen }?.let(ListMessage::SortLost)
+            ?: ListMessage.DescriptorsNotLoaded.takeIf { core.descriptorsFailed && !ui.descriptorsFailedSeen }
 
     private fun draftOf(text: ListFilter.Text?): String = text?.let { if (it.inverse) "!${it.pattern}" else it.pattern }.orEmpty()
 

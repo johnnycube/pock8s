@@ -10,6 +10,7 @@ import io.github.johnnycube.pock8s.app.clusters.LoginLinkReceiver
 import io.github.johnnycube.pock8s.app.clusters.OpenClusterReceiver
 import io.github.johnnycube.pock8s.app.clusters.QrDecoded
 import io.github.johnnycube.pock8s.app.clusters.QrScanHost
+import io.github.johnnycube.pock8s.app.descriptor.DescriptorStartup
 import io.github.johnnycube.pock8s.app.lock.LockTriggers
 import io.github.johnnycube.pock8s.app.platform.PortForwardHost
 import io.github.johnnycube.pock8s.app.platform.clusterCodes
@@ -48,6 +49,8 @@ class Pock8sApplication :
         forwardHost = PortForwardHost(this, graph.portForwards, graph.notificationAccess, clusterCodes { graph.clusterRepository })
         forwardHost.register()
         BuildVariant.onCreate(this)
+        // The descriptor packs parse off the main thread; the first screen does not wait for them.
+        DescriptorStartup(graph.loadDescriptors, graph.appScope).start()
     }
 
     override fun receiveLoginLink(url: String): Boolean = graph.kubeGateway.receiveLoginRedirect(url)

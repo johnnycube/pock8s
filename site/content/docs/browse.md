@@ -18,9 +18,28 @@ included. Lists update live while you look at them.
 Every row has a status glyph with a word next to it. The six states are Ready, Progressing, Warning, Failed,
 Suspended and Unknown; each has its own shape, so the status never depends on colour alone.
 
+### Descriptor columns
+
+Some kinds come with a descriptor, a small file that describes the kind. pock8s ships one for Flux. A descriptor never
+takes the server's columns away; it adds its own after them:
+
+- **The descriptor's name** stands under the filter field, with where it comes from.
+- **Its columns** follow the server's, each header marked with the descriptor icon. A descriptor column that replaces
+  a server column of the same name (Flux's **Ready**) puts the server's one among the wide columns, in italics, so a
+  table shows both on a wide screen and a phone shows the descriptor's. Numbers sort as numbers and ages as ages. On a
+  phone, a descriptor's status column on the first line of a row carries its name, as in **Ready: True**.
+- **Rows it could not read**, for example because an object is too large to read, keep their place with empty
+  descriptor columns and the server's status; a line at the end of the list counts them.
+- **A broken descriptor**, or one written for other versions than the cluster serves, is not used. A row above the
+  list says so and names the problem, and the list under it is the server's own.
+
+When the list is sorted by a column that is no longer there, for example after a descriptor was replaced, it is sorted
+by name and a note at the bottom of the screen says so. Your saved sort is kept, so it comes back with the column. If
+the descriptors could not be loaded at all, a note there says so too, and lists show the server's columns only.
+
 ### Sort
 
-On a phone the **Sort** control above the list sorts by name, age or status. Sort, the text filter and the **Failing**
+On a phone the **Sort** control above the list sorts by name, age or status, and by a descriptor's main columns. Sort, the text filter and the **Failing**
 and **Warnings** chips are kept per kind and cluster, also after a restart.
 
 ### Filter

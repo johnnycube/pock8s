@@ -127,6 +127,7 @@ class VisitBudgetTest {
         val reading = DescriptorEngine.read(descriptor, ObjectDocument(wide))
         assertTrue(reading.overBudget)
         assertEquals(emptyList(), reading.cells, "nothing half read")
+        assertTrue(DescriptorEngine.readRow(descriptor, ObjectDocument(wide)).overBudget, "a row's reading alike")
         val small = ObjectDocument(json("""{"items": [{"k": "a", "n": 9999}]}"""))
         val fine = DescriptorEngine.read(descriptor, small)
         assertEquals(listOf("a", "a"), fine.cells)

@@ -7,7 +7,7 @@ import io.github.johnnycube.pock8s.domain.usecase.browse.ResolveDrill
 import io.github.johnnycube.pock8s.domain.usecase.browse.SaveListPrefs
 import io.github.johnnycube.pock8s.domain.usecase.browse.SwitchNamespace
 import io.github.johnnycube.pock8s.domain.usecase.cluster.RequestLocalNetworkAccess
-import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveResourceList
+import io.github.johnnycube.pock8s.domain.usecase.descriptor.ObserveDescribedList
 import io.github.johnnycube.pock8s.navigation.Navigator
 import io.github.johnnycube.pock8s.ui.action.ActionSteps
 import io.github.johnnycube.pock8s.ui.time.ageTicker
@@ -24,7 +24,8 @@ import kotlin.time.Instant
  * per route is one call. The route's arguments and the shell's navigator are not in the graph; they come per call.
  */
 class ResourceListUseCases(
-    val observeResourceList: ObserveResourceList,
+    /** The generic list with its kind's descriptor applied (M6-2). */
+    val observeDescribedList: ObserveDescribedList,
     val observeListPrefs: ObserveListPrefs,
     val saveListPrefs: SaveListPrefs,
     /** The palette's `/text` for the list on screen. */
@@ -45,7 +46,7 @@ class ResourceListUseCases(
         computation: CoroutineDispatcher = Dispatchers.Default,
         scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
     ): ResourceListViewModel = ResourceListViewModel(
-        args, observeResourceList, observeListPrefs, saveListPrefs, observeListTextChanges, resolveDrill, switchNamespace,
+        args, observeDescribedList, observeListPrefs, saveListPrefs, observeListTextChanges, resolveDrill, switchNamespace,
         requestLocalNetworkAccess, navigator, standardActions, access, clock, ages, computation, scope,
     )
 }

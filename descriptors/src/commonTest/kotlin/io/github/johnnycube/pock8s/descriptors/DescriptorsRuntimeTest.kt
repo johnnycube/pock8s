@@ -71,6 +71,33 @@ class DescriptorsRuntimeTest {
         assertEquals(KindComfort.Applied(entry), runtime.catalog.value.comfortFor(widget, "v1"))
     }
 
+    /** A reload is seen even when no entry changed (a health rule), so lists drop the readings they hold. */
+    @Test
+    fun everyLoadIsANewRevision() {
+        assertEquals(false, runtime.catalog.value.loaded)
+        runtime.load(listOf(read("pack", widgetDescriptor())), emptyList())
+        val first = runtime.catalog.value
+        runtime.load(listOf(read("pack", widgetDescriptor().replace("\"Running\"", "\"Up\""))), emptyList())
+        val second = runtime.catalog.value
+        assertEquals(first.entries, second.entries)
+        assertEquals(listOf(1, 2), listOf(first.revision, second.revision))
+        assertTrue(second.loaded && first != second)
+    }
+
+    /** A2 review L6: a failed load keeps what was loaded, counts as a load and says it failed; the next load clears it. */
+    @Test
+    fun aFailedLoadKeepsTheCatalogAndIsMarked() {
+        runtime.load(listOf(read("pack", widgetDescriptor())), emptyList())
+        val before = runtime.catalog.value
+        runtime.loadFailed()
+        val failed = runtime.catalog.value
+        assertEquals(before.entries, failed.entries)
+        assertEquals(2, failed.revision)
+        assertTrue(failed.loadFailed)
+        runtime.load(listOf(read("pack", widgetDescriptor())), emptyList())
+        assertEquals(false, runtime.catalog.value.loadFailed)
+    }
+
     @Test
     fun aUserDescriptorReplacesTheBuiltInAndItsActionsAreInert() {
         runtime.load(listOf(read("pack", widgetDescriptor())), listOf(read("mine.yaml", widgetDescriptor("my-widget"))))
@@ -141,26 +168,28 @@ class DescriptorsRuntimeTest {
     }
 
     @Test
-    fun readingGivesCellsHealthActionsAndSections() {
+    fun aRowReadingGivesCellsAndHealthOnly() {
         runtime.load(listOf(read("pack", widgetDescriptor())), emptyList())
         val reading = runtime.read(widget, "v1", widgetContent)
         assertEquals(listOf("Running", "3"), reading.cells)
         assertEquals(HealthState.HEALTHY, reading.health)
-        assertEquals(listOf("pause"), reading.actionIds)
-        assertEquals("fast", reading.sections.single().entries.single().value)
+        // Actions and sections are a detail's (A2 re-review, H1): a row neither keeps nor reads their paths.
+        assertEquals(emptyList(), reading.actionIds)
+        assertEquals(emptyList(), reading.sections)
+        val whole = DescriptorEngine.read(descriptorOf(widgetDescriptor()), ObjectDocument.parse(widgetText)!!)
+        assertEquals(listOf("pause"), whole.actionIds)
+        assertEquals("fast", whole.sections.single().entries.single().value)
         assertEquals(emptyList(), runtime.read(GroupKind("example.com", "Gadget"), "v1", widgetContent).cells)
     }
 
     @Test
-    fun aListKeepsOnlyTheSubtreesThePathsRead() {
+    fun aListKeepsOnlyTheSubtreesItsColumnsAndHealthRead() {
         runtime.load(listOf(read("pack", widgetDescriptor())), emptyList())
+        // Not the section's storageClass, the drill's selector or the action's paused (A2 re-review, H1).
         assertEquals(
             setOf(
                 listOf("status", "phase"),
                 listOf("spec", "size"),
-                listOf("spec", "storageClass"),
-                listOf("spec", "selector", "matchLabels"),
-                listOf("spec", "paused"),
             ),
             runtime.keep(widget, "v1").map { path -> path.steps.map { (it as ObjectPath.Step.Key).name } }.toSet(),
         )
@@ -223,6 +252,75 @@ class DescriptorsRuntimeTest {
         assertEquals("visible", JsonPath.parse(".items[0].data.k").firstText(document.tree))
     }
 
+    /** A2 brief, from A1's review: `kind: secret` is a Secret too, compared as the gateway's sealing compares it. */
+    @Test
+    fun aSecretSpelledInAnyCaseIsReadAsItsMetadataOnly() {
+        for (spelling in listOf("secret", "SECRET", " Secret ", "sEcReT")) {
+            for (apiVersion in listOf("v1", "core/v1", null)) {
+                val version = apiVersion?.let { "\"apiVersion\": \"$it\"," }.orEmpty()
+                val top = content("""{$version "kind": "$spelling", "metadata": {"name": "db"}, "data": {"p": "aHVudGVyMg=="}}""")
+                val text = ObjectDocument.of(top, widget)!!.tree.toString()
+                assertTrue("aHVudGVyMg" !in text, "$spelling $apiVersion: $text")
+            }
+            val nested = content(
+                """{"apiVersion": "example.com/v1", "kind": "Widget", "metadata": {"name": "w"},
+                    "spec": {"inner": {"apiVersion": "other.io/v1", "kind": "$spelling", "stringData": {"t": "hunter2"}}}}""",
+            )
+            val text = ObjectDocument.of(nested, widget)!!.tree.toString()
+            assertTrue("hunter2" !in text, "$spelling nested: $text")
+        }
+        // A custom kind that happens to be called Secret, in its own group, keeps its fields at the top.
+        val custom =
+            content("""{"apiVersion": "vault.example.com/v1", "kind": "Secret", "metadata": {"name": "v"}, "spec": {"path": "kv/a"}}""")
+        assertEquals(
+            "kv/a",
+            JsonPath.parse(".spec.path").firstText(ObjectDocument.of(custom, GroupKind("vault.example.com", "Secret"))!!.tree),
+        )
+    }
+
+    /** A2 brief, from A1's review: a row that still says another version than the descriptor's is not read. */
+    @Test
+    fun anObjectOfAVersionTheDescriptorWasNotWrittenForIsNotRead() {
+        runtime.load(
+            listOf(read("pack", widgetDescriptor().replace("\"kind\": \"Widget\"}", "\"kind\": \"Widget\", \"versions\": [\"v1beta2\"]}"))),
+            emptyList(),
+        )
+        assertEquals(ComfortReading.Nothing, runtime.read(widget, "v1beta2", widgetContent))
+        val current = content(widgetText.replace("example.com/v1", "example.com/v1beta2"))
+        assertEquals(listOf("Running", "3"), runtime.read(widget, "v1beta2", current).cells)
+        // A row without its apiVersion is read: the list was asked for the served version.
+        val bare = FieldNode.Fields(widgetContent.entries.filter { it.name != "apiVersion" })
+        assertEquals(listOf("Running", "3"), runtime.read(widget, "v1beta2", bare).cells)
+    }
+
+    /**
+     * A2 brief, from A1's review: only the subtrees the paths read are converted. A spec nested deeper than the conversion
+     * takes would make the whole object unreadable; outside the kept paths it does not matter.
+     */
+    @Test
+    fun onlyTheKeptSubtreesAreConvertedForAReading() {
+        runtime.load(listOf(read("pack", widgetDescriptor())), emptyList())
+        var deep: FieldNode = FieldNode.Text("bottom")
+        repeat(400) { deep = FieldNode.Fields(listOf(Field("x", deep))) }
+        val withJunk = FieldNode.Fields(widgetContent.entries + Field("junk", deep))
+        val reading = runtime.read(widget, "v1", withJunk)
+        assertEquals(false, reading.overBudget)
+        assertEquals(listOf("Running", "3"), reading.cells)
+        // The same depth inside a kept subtree is still refused, not followed.
+        val keptDeep = FieldNode.Fields(
+            widgetContent.entries.map {
+                if (it.name ==
+                    "status"
+                ) {
+                    Field("status", FieldNode.Fields(listOf(Field("phase", deep))))
+                } else {
+                    it
+                }
+            },
+        )
+        assertEquals(true, runtime.read(widget, "v1", keptDeep).overBudget)
+    }
+
     @Test
     fun aMaskedValueReadsAsNothing() {
         runtime.load(listOf(read("pack", widgetDescriptor())), emptyList())
@@ -239,6 +337,9 @@ class DescriptorsRuntimeTest {
         )
         assertEquals(listOf("", "3"), runtime.read(widget, "v1", masked).cells)
     }
+
+    private fun descriptorOf(text: String): ResourceDescriptor =
+        assertIs<DescriptorLoadResult.Loaded>(DescriptorLoader.load(treeOf(text), DescriptorOrigin.BUILT_IN)).descriptor
 
     private companion object {
         val NOW: Instant = Instant.parse("2026-12-13T10:00:00Z")

@@ -62,6 +62,9 @@ class FakeDescriptorRuntime(initial: ComfortCatalog = ComfortCatalog.Empty) : De
     var catalogAfterLoad: ComfortCatalog? = null
     val kept: MutableMap<GroupKind, Set<ObjectPath>> = mutableMapOf()
     val readings: MutableMap<GroupKind, ComfortReading> = mutableMapOf()
+
+    /** Reads each object's content when set, in place of [readings]: a test whose rows read differently. */
+    var reader: ((GroupKind, FieldNode.Fields) -> ComfortReading)? = null
     val plans: MutableMap<Pair<GroupKind, String>, DescriptorPlan> = mutableMapOf()
     var readCount: Int = 0
         private set
@@ -74,7 +77,15 @@ class FakeDescriptorRuntime(initial: ComfortCatalog = ComfortCatalog.Empty) : De
 
     override fun load(packs: List<SourcedTree>, user: List<SourcedTree>) {
         loads += Load(packs, user)
+        loadThrows?.let { throw it }
         catalogAfterLoad?.let(::publish)
+    }
+
+    /** Thrown by the next [load], as an engine that fails on a text would. */
+    var loadThrows: Exception? = null
+
+    override fun loadFailed() {
+        state.value = state.value.copy(revision = state.value.revision + 1, loadFailed = true)
     }
 
     /**
@@ -88,7 +99,8 @@ class FakeDescriptorRuntime(initial: ComfortCatalog = ComfortCatalog.Empty) : De
 
     override fun read(kind: GroupKind, servedVersion: String, content: FieldNode.Fields): ComfortReading {
         readCount++
-        return if (inUse(kind, servedVersion)) readings[kind] ?: ComfortReading.Nothing else ComfortReading.Nothing
+        if (!inUse(kind, servedVersion)) return ComfortReading.Nothing
+        return reader?.invoke(kind, content) ?: readings[kind] ?: ComfortReading.Nothing
     }
 
     override fun plan(kind: GroupKind, servedVersion: String, actionId: String, content: FieldNode.Fields, now: Instant): DescriptorPlan {

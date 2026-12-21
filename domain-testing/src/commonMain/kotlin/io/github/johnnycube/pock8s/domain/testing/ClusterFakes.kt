@@ -15,6 +15,7 @@ import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.ListState
 import io.github.johnnycube.pock8s.domain.model.MaskingPolicy
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
+import io.github.johnnycube.pock8s.domain.model.ObjectPath
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.ObjectState
 import io.github.johnnycube.pock8s.domain.model.Outcome
@@ -75,6 +76,9 @@ class FakeResourcePort : ResourcePort {
     private val tables = mutableMapOf<TableKey, MutableStateFlow<ListState>>()
     private val objects = mutableMapOf<ObjectRef, MutableStateFlow<ObjectState>>()
     val watchRequests: MutableList<TableKey> = mutableListOf()
+
+    /** What each watch asked to keep, in the order of [watchRequests]. */
+    val watchKeeps: MutableList<Set<ObjectPath>> = mutableListOf()
     val observeRequests: MutableList<ObjectRef> = mutableListOf()
     val yamls: MutableMap<ObjectRef, Outcome<String>> = mutableMapOf()
     val yamlMasking: MutableList<MaskingPolicy> = mutableListOf()
@@ -85,8 +89,14 @@ class FakeResourcePort : ResourcePort {
 
     fun obj(ref: ObjectRef): MutableStateFlow<ObjectState> = objects.getOrPut(ref) { MutableStateFlow(ObjectState.Loading) }
 
-    override fun watchTable(type: ResourceType, scope: NamespaceScope, selectors: Selectors): Flow<ListState> = flow {
+    override fun watchTable(
+        type: ResourceType,
+        scope: NamespaceScope,
+        selectors: Selectors,
+        keep: Set<ObjectPath>,
+    ): Flow<ListState> = flow {
         watchRequests += TableKey(type.groupKind, scope, selectors)
+        watchKeeps += keep
         emitAll(table(type.groupKind, scope, selectors))
     }
 

@@ -11,17 +11,28 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import io.github.johnnycube.pock8s.domain.action.OfferedActions
 import io.github.johnnycube.pock8s.domain.action.StandardAction
+import io.github.johnnycube.pock8s.domain.descriptor.BrokenDescriptor
+import io.github.johnnycube.pock8s.domain.descriptor.CellFormat
+import io.github.johnnycube.pock8s.domain.descriptor.ComfortColumn
+import io.github.johnnycube.pock8s.domain.descriptor.ComfortEntry
+import io.github.johnnycube.pock8s.domain.descriptor.DescriptorOrigin
+import io.github.johnnycube.pock8s.domain.descriptor.DescriptorProblem
+import io.github.johnnycube.pock8s.domain.descriptor.KindComfort
 import io.github.johnnycube.pock8s.domain.guard.ActionVerb
+import io.github.johnnycube.pock8s.domain.model.CellValue
+import io.github.johnnycube.pock8s.domain.model.ColumnSource
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.ListPrefs
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.model.ResourceTable
 import io.github.johnnycube.pock8s.domain.model.RowView
+import io.github.johnnycube.pock8s.domain.model.TableColumn
 import io.github.johnnycube.pock8s.domain.rbac.AccessAnswer
 import io.github.johnnycube.pock8s.domain.rbac.AccessQuery
 import io.github.johnnycube.pock8s.domain.rbac.ActionPermissions
 import io.github.johnnycube.pock8s.domain.rbac.MissingPermission
 import io.github.johnnycube.pock8s.domain.status.HealthState
+import io.github.johnnycube.pock8s.domain.status.HealthVerdict
 import io.github.johnnycube.pock8s.domain.testing.AccessRole
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
@@ -72,6 +83,80 @@ object ListFixtures {
             ListHarness.deploymentRow("web"),
         ),
     )
+
+    /** The widget descriptor of the descriptor goldens: a status column that replaces the server's Ready, a number, an age. */
+    val widgetEntry: ComfortEntry = ComfortEntry(
+        Fixtures.widgets.groupKind,
+        "widget-pack",
+        DescriptorOrigin.BUILT_IN,
+        "flux pack",
+        columns = listOf(
+            ComfortColumn("Ready", CellFormat.STATUS, replaces = "Ready", primary = true),
+            ComfortColumn("Size", CellFormat.NUMBER),
+            ComfortColumn("Synced", CellFormat.AGE),
+        ),
+    )
+
+    /**
+     * Widgets as `ObserveDescribedList` hands them over with [widgetEntry] applied: the server's columns, its Ready moved
+     * to the wide set, then the descriptor's typed cells and its health. Built by hand, as the domain's description is
+     * its own; `ObserveDescribedListTest` holds that one to the same shape.
+     */
+    fun describedWidgets(): ResourceTable {
+        val columns = Fixtures.widgetColumns.map { if (it.name == "Ready") it.copy(priority = 1, replacedBy = "Ready") else it } + listOf(
+            TableColumn("Ready", "string", source = ColumnSource.DESCRIPTOR, primary = true, cellFormat = CellFormat.STATUS),
+            TableColumn("Size", "number", source = ColumnSource.DESCRIPTOR, cellFormat = CellFormat.NUMBER),
+            TableColumn("Synced", "string", source = ColumnSource.DESCRIPTOR, cellFormat = CellFormat.AGE),
+        )
+        fun row(name: String, ready: String, size: CellValue, synced: CellValue, state: HealthState, reason: String? = null) =
+            Fixtures.widgetRow(name, ready = ready).let { row ->
+                row.copy(cells = row.cells + listOf(CellValue.Text(ready), size, synced), health = HealthVerdict(state, reason))
+            }
+        return ResourceTable(
+            Fixtures.widgets,
+            columns,
+            listOf(
+                row("blue", "True", CellValue.Integer(3), CellValue.Time(now - 4.minutes), HealthState.HEALTHY),
+                row("green", "False", CellValue.Integer(12), CellValue.Time(now - 2.minutes), HealthState.FAILED, "ReconcileFailed"),
+                row("red-‮evil‬", "Unknown", CellValue.Decimal(1.5), CellValue.Missing, HealthState.PROGRESSING),
+                row("yellow", "", CellValue.Missing, CellValue.Missing, HealthState.SUSPENDED),
+            ),
+        )
+    }
+
+    fun described(
+        comfort: KindComfort = KindComfort.Applied(
+            widgetEntry,
+        ),
+        unread: Int = 0,
+        prefs: ListPrefs = ListPrefs(),
+    ): ResourceListState =
+        ready(
+            if (comfort is KindComfort.Applied) describedWidgets() else Fixtures.widgetTable(*genericWidgets()),
+            prefs = prefs,
+            drills = false,
+        )
+            .copy(comfort = comfort, unread = unread)
+
+    /** The same widgets as the server lists them, for a descriptor that is not used. */
+    fun genericWidgets() = arrayOf(
+        Fixtures.widgetRow("blue", state = HealthState.HEALTHY),
+        Fixtures.widgetRow("green", ready = "False", state = HealthState.FAILED),
+        Fixtures.widgetRow("red", ready = "Unknown"),
+    )
+
+    val brokenWidget: KindComfort.Broken = KindComfort.Broken(
+        BrokenDescriptor(
+            DescriptorOrigin.USER,
+            "widgets.yaml",
+            0,
+            "my-widgets",
+            Fixtures.widgets.groupKind,
+            DescriptorProblem(DescriptorProblem.Code.UNKNOWN_VALUE, "spec.columns[1].as", 12, listOf("text, status, flag, age, number")),
+        ),
+    )
+
+    val mismatchedWidget: KindComfort.Mismatch = KindComfort.Mismatch(widgetEntry.copy(versions = setOf("v1beta2")), "v1")
 
     fun unreachable(): ResourceListState = ready().copy(phase = ListPhase.Unreachable(now - 3.minutes, KubeFailure.Unreachable("no route")))
 

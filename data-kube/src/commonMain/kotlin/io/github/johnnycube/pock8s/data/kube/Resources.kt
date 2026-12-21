@@ -11,6 +11,7 @@ import io.github.johnnycube.kubekmp.core.CollectionRef
 import io.github.johnnycube.kubekmp.core.GroupVersionResource
 import io.github.johnnycube.kubekmp.core.KubeObject
 import io.github.johnnycube.kubekmp.core.ResourceRef
+import io.github.johnnycube.kubekmp.core.TableRow
 import io.github.johnnycube.kubekmp.yaml.KubeYaml
 import io.github.johnnycube.pock8s.domain.model.DiscoveryState
 import io.github.johnnycube.pock8s.domain.model.FieldNode
@@ -20,6 +21,7 @@ import io.github.johnnycube.pock8s.domain.model.ListState
 import io.github.johnnycube.pock8s.domain.model.MaskingPolicy
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.model.ObjectDetail
+import io.github.johnnycube.pock8s.domain.model.ObjectPath
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.ObjectState
 import io.github.johnnycube.pock8s.domain.model.Outcome
@@ -54,15 +56,25 @@ internal class KubeResourcePort(
     scope: CoroutineScope,
     private val informerOptions: InformerOptions = InformerOptions(),
 ) : ResourcePort {
-    private data class TableKey(val type: ResourceType, val scope: NamespaceScope, val selectors: Selectors)
+    private data class WatchKey(val type: ResourceType, val scope: NamespaceScope, val selectors: Selectors)
 
+    private data class TableKey(val watch: WatchKey, val keep: Set<ObjectPath>)
+
+    /**
+     * One informer per collection and selectors, whatever its watchers keep (A2 review M2): the palette's preview and the
+     * list of the same kind, or a list whose descriptor arrived after it opened, share one LIST and one WATCH. Each keep
+     * set builds its own rows over those phases, shared by the watchers that ask for the same.
+     */
+    private val informers = SharedFlows<WatchKey, Phase<TableRow>>(scope)
     private val tables = SharedFlows<TableKey, ListState>(scope)
     private val objects = SharedFlows<ObjectRef, ObjectState>(scope)
 
-    override fun watchTable(type: ResourceType, scope: NamespaceScope, selectors: Selectors): Flow<ListState> =
-        tables.get(TableKey(type, scope, selectors)) { tableStates(type, scope, selectors) }
+    override fun watchTable(type: ResourceType, scope: NamespaceScope, selectors: Selectors, keep: Set<ObjectPath>): Flow<ListState> =
+        WatchKey(type, scope, selectors).let { watch ->
+            tables.get(TableKey(watch, keep)) { Tables.states(informers.get(watch) { tablePhases(type, scope, selectors) }, type, keep) }
+        }
 
-    private fun tableStates(type: ResourceType, scope: NamespaceScope, selectors: Selectors): Flow<ListState> = flow {
+    private fun tablePhases(type: ResourceType, scope: NamespaceScope, selectors: Selectors): Flow<Phase<TableRow>> = flow {
         val subject = RequestSubject("list", type.group, type.plural, (scope as? NamespaceScope.Named)?.name)
         val phases = try {
             val client = holder.get()
@@ -80,7 +92,7 @@ internal class KubeResourcePort(
         } catch (error: Exception) {
             Phases.failed(KubeFailures.of(error, subject, auth))
         }
-        emitAll(Tables.states(phases, type))
+        emitAll(phases)
     }
 
     override fun observe(ref: ObjectRef): Flow<ObjectState> = objects.get(ref) { objectStates(ref) }

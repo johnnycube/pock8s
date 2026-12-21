@@ -140,7 +140,7 @@ data class PaletteSuggestions(
         /** Ranks suggestions for [request]. Pure; [namespaces] is the target cluster's listing, null while unknown. */
         fun of(request: SuggestionRequest, namespaces: NamespaceChoices? = null): PaletteSuggestions {
             val catalog = request.context.catalog
-            val index = catalog?.kindIndex()
+            val index = catalog?.kindIndex(request.context.aliases)
             val slot = slotOf(request, catalog, index)
             val base = PaletteSuggestions(request.input, request.caret, slot)
             return when (slot) {
@@ -161,7 +161,7 @@ data class PaletteSuggestions(
         internal fun slotOf(
             request: SuggestionRequest,
             catalog: KindCatalog? = request.context.catalog,
-            index: KindIndex? = catalog?.kindIndex(),
+            index: KindIndex? = catalog?.kindIndex(request.context.aliases),
         ): PaletteSlot = PaletteSlots.at(request.input, request.caret) { word -> kindScope(word, catalog, index) }
 
         /** The cluster whose namespaces a namespace slot offers: the line's `@context`, else the active one. */

@@ -25,6 +25,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -43,6 +44,8 @@ import io.github.johnnycube.pock8s.feature.resources.generated.drill_hint_pods
 import io.github.johnnycube.pock8s.feature.resources.generated.drill_jobs
 import io.github.johnnycube.pock8s.feature.resources.generated.drill_namespace
 import io.github.johnnycube.pock8s.feature.resources.generated.drill_pods
+import io.github.johnnycube.pock8s.feature.resources.generated.header_from_descriptor
+import io.github.johnnycube.pock8s.feature.resources.generated.header_replaced
 import io.github.johnnycube.pock8s.feature.resources.generated.header_status
 import io.github.johnnycube.pock8s.feature.resources.generated.sort_ascending
 import io.github.johnnycube.pock8s.feature.resources.generated.sort_descending
@@ -51,10 +54,13 @@ import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
 import io.github.johnnycube.pock8s.ui.status.StatusBadge
 import io.github.johnnycube.pock8s.ui.status.StatusGlyph
 import io.github.johnnycube.pock8s.ui.status.statusWord
+import io.github.johnnycube.pock8s.ui.text.UntrustedString
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
+import io.github.johnnycube.pock8s.ui.time.formatAge
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
+import kotlin.time.Instant
 
 /** Callbacks of one row, created once per list so rows can skip recomposition. */
 internal class RowCallbacks(
@@ -133,8 +139,12 @@ private fun weightOf(column: ColumnModel): Float = when {
     else -> 1.2f
 }
 
-/** The Age column from the server is text (`14d`); sorting it means sorting by creation time. */
+/**
+ * The Age column from the server is text (`14d`); sorting it means sorting by creation time. A descriptor's column sorts
+ * by its own typed cells, whatever its name.
+ */
 internal fun sortKeyOf(column: ColumnModel): SortKey = when {
+    column.descriptor -> column.sortKey
     column.name.equals("name", ignoreCase = true) -> SortKey.Name
     column.name.equals("age", ignoreCase = true) -> SortKey.Age
     else -> column.sortKey
@@ -159,10 +169,35 @@ internal fun TableHeader(
         HeaderCell(stringResource(Res.string.header_status), SortKey.Health, sort, onSort, Modifier.weight(StatusWeight))
         visible.forEach { index ->
             val column = columns[index]
-            HeaderCell(column.name, sortKeyOf(column), sort, onSort, Modifier.weight(weightOf(column)), column.numeric)
+            val marker = when {
+                column.descriptor -> stringResource(Res.string.header_from_descriptor)
+                column.replacedBy != null -> stringResource(Res.string.header_replaced, spokenName(column.replacedBy))
+                else -> null
+            }
+            HeaderCell(
+                column.name,
+                sortKeyOf(column),
+                sort,
+                onSort,
+                Modifier.weight(weightOf(column)),
+                column.numeric,
+                marker,
+                muted =
+                column.replacedBy != null,
+            )
         }
     }
 }
+
+/**
+ * A column name from a cluster or a descriptor as it may be spoken in a state description, which `UntrustedText` does
+ * not draw: capped as a descriptor's names are, with bidi and control characters spelled out as on screen (A2 review L4).
+ */
+internal fun spokenName(name: String): String =
+    UntrustedString.of(name, maxLength = SPOKEN_NAME_LIMIT).let { if (it.omitted > 0) it.visibleText + "…" else it.visibleText }
+
+/** A descriptor's column names are at most 40 characters; a server's may be longer, and are cut here. */
+private const val SPOKEN_NAME_LIMIT = 40
 
 @Composable
 private fun RowScope.HeaderCell(
@@ -172,6 +207,9 @@ private fun RowScope.HeaderCell(
     onSort: (SortKey) -> Unit,
     modifier: Modifier,
     numeric: Boolean = false,
+    /** Where a column comes from when it is not simply the server's: said in words, and marked with the descriptor's icon. */
+    marker: String? = null,
+    muted: Boolean = false,
 ) {
     val active = sort.key == key
     val state = stringResource(
@@ -185,7 +223,7 @@ private fun RowScope.HeaderCell(
         modifier
             .fillMaxHeight()
             .clickable(role = Role.Button) { onSort(key) }
-            .semantics { stateDescription = state }
+            .semantics { stateDescription = if (marker == null) state else "$state, $marker" }
             .padding(horizontal = 6.dp),
         contentAlignment = if (numeric) Alignment.CenterEnd else Alignment.CenterStart,
     ) {
@@ -195,7 +233,24 @@ private fun RowScope.HeaderCell(
             horizontalArrangement = Arrangement.spacedBy(2.dp, if (numeric) Alignment.End else Alignment.Start),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            UntrustedText(name, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.labelLarge, color = color)
+            // The descriptor's icon, as on its badge; the words are in the state description, so the icon is not alone.
+            if (marker !=
+                null
+            ) {
+                Icon(Pock8sIcons.Kind, contentDescription = null, tint = Pock8sTheme.colors.textMuted, modifier = Modifier.size(14.dp))
+            }
+            UntrustedText(
+                name,
+                Modifier.weight(1f, fill = false),
+                style = if (muted) {
+                    MaterialTheme.typography.labelLarge.copy(
+                        fontStyle = FontStyle.Italic,
+                    )
+                } else {
+                    MaterialTheme.typography.labelLarge
+                },
+                color = color,
+            )
             // The state description already says the direction; the chevron shows it without relying on the colour.
             if (active) SortDirectionIcon(sort.descending, contentDescription = null, tint = color)
         }
@@ -221,6 +276,7 @@ internal fun TableRow(
     selected: Boolean,
     callbacks: RowCallbacks,
     modifier: Modifier = Modifier,
+    now: Instant = Instant.DISTANT_PAST,
 ) {
     val (_, drillHint) = drillWords(row.ref.kind)
     RowTargets(
@@ -244,19 +300,21 @@ internal fun TableRow(
         )
         visible.forEach { index ->
             val column = columns[index]
-            val isName = column.name.equals("name", ignoreCase = true)
+            val isName = !column.descriptor && column.name.equals("name", ignoreCase = true)
             Box(
                 Modifier.weight(weightOf(column)).padding(horizontal = 6.dp),
                 contentAlignment = if (column.numeric) Alignment.CenterEnd else Alignment.CenterStart,
             ) {
-                UntrustedText(
-                    if (isName) row.ref.name else row.cells.getOrElse(index) { "" },
-                    style = if (isName) {
-                        Pock8sTheme.type.mono
-                    } else {
-                        MaterialTheme.typography.bodyMedium
-                    },
-                )
+                val time = row.times[index]
+                val text = when {
+                    isName -> row.ref.name
+                    time != null -> formatAge(time, now)
+                    else -> row.cells.getOrElse(index) { "" }
+                }
+                val style = if (isName) Pock8sTheme.type.mono else MaterialTheme.typography.bodyMedium
+                // A descriptor's status column shows its word only: whether True is good depends on the condition
+                // (`Stalled=True` is not), and the row's own glyph already says the state (A2 review L1).
+                UntrustedText(text, style = style)
             }
         }
     }
