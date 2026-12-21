@@ -1303,7 +1303,7 @@ class WriteGateArchitectureTest {
             "Part(etcd.members) { members -> }",
             "val f = Objects.fields(obj.raw)",
             "content = Fixtures.fields(\"metadata\" to Fixtures.fields(\"name\" to Fixtures.text(name)))",
-            "val options = informerOptions.copy(labelSelector = selectors.labels, fieldSelector = selectors.fields)",
+            "val options = informerOptions.selecting(labelSelector = selectors.labels, fieldSelector = selectors.fields)",
             "startActivity(\n    Intent(this, MainActivity::class.java)\n        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),\n)",
             "val fields = listOf(entry).map { it.encodeToByteArray() }",
             "if (text.none(::isUnsafe)) return text",

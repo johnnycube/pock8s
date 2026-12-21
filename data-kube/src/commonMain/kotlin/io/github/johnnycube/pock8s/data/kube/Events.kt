@@ -49,7 +49,7 @@ internal class KubeEventPort(
             val client = holder.get()
             val target = if (namespace != null) EVENTS.inNamespace(namespace) else EVENTS.allNamespaces()
             val selector = involved?.let { "involvedObject.kind=${it.kind.kind},involvedObject.name=${it.name}" }
-            Phases.of(client.informer(target, informerOptions.copy(fieldSelector = selector)).snapshots, clock, subject, auth)
+            Phases.of(client.informer(target, informerOptions.selecting(fieldSelector = selector)).snapshots, clock, subject, auth)
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (error: Exception) {

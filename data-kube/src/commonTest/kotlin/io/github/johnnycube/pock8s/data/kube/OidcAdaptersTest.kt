@@ -99,7 +99,15 @@ class OidcAdaptersTest {
         )
         store.save(key, tokens)
         store.rememberAccount(login.id, "ada@example.com")
-        store.save(key, tokens.copy(idToken = Secret("id-2"), expiresAtEpochSeconds = 1_796_003_600))
+        val refreshed = TokenSet(
+            Secret("id-2"),
+            tokens.refreshToken,
+            expiresAtEpochSeconds = 1_796_003_600,
+            obtainedAtEpochSeconds = tokens.obtainedAtEpochSeconds,
+            accessToken = tokens.accessToken,
+            needsReauthentication = tokens.needsReauthentication,
+        )
+        store.save(key, refreshed)
         val stored = vault.entries.getValue(VaultTokenStore.ref(login.id)) as VaultSecret.OidcTokens
         assertEquals("ada@example.com", stored.account)
         assertEquals(SecretValue("id-2"), stored.idToken)

@@ -33,7 +33,16 @@ internal object ManifestTexts {
      * they start, empty ones too, so a stream of more than [MAX_OBJECTS] documents stops the reader early. Alias expansion
      * stays bounded by the library (100,000 values), depth by the JSON reader's 256.
      */
-    val LIMITS: YamlLimits = YamlLimits.Manifests.copy(maxInputChars = MAX_TEXT_BYTES, maxDocuments = MAX_OBJECTS)
+    val LIMITS: YamlLimits = YamlLimits.Manifests.let { library ->
+        YamlLimits(
+            maxInputChars = MAX_TEXT_BYTES,
+            maxDepth = library.maxDepth,
+            maxNodes = library.maxNodes,
+            maxAliasExpandedNodes = library.maxAliasExpandedNodes,
+            maxDocuments = MAX_OBJECTS,
+            maxKeyChars = library.maxKeyChars,
+        )
+    }
 
     /**
      * The most JSON all objects of a text may come to once their aliases are expanded. A text without aliases comes to

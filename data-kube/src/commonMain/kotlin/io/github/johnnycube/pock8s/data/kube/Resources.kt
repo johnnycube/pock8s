@@ -67,7 +67,7 @@ internal class KubeResourcePort(
         val phases = try {
             val client = holder.get()
             val target = collection(type, scope)
-            val options = informerOptions.copy(labelSelector = selectors.labels, fieldSelector = selectors.fields)
+            val options = informerOptions.selecting(labelSelector = selectors.labels, fieldSelector = selectors.fields)
             // Secrets are listed from Table data only (decision 0001); every other kind carries its object for health.
             val informer = if (type.groupKind == GroupKind.SECRET) {
                 Informer(MetadataTableSource(client, target), TableRowIdentity, options)
@@ -97,7 +97,7 @@ internal class KubeResourcePort(
         val phases = try {
             val client = holder.get()
             val target = collection(type, ref.namespace?.let(NamespaceScope::Named) ?: NamespaceScope.ClusterWide)
-            val informer = client.informer(target, informerOptions.copy(fieldSelector = "metadata.name=${ref.name}"))
+            val informer = client.informer(target, informerOptions.selecting(fieldSelector = "metadata.name=${ref.name}"))
             Phases.of(informer.snapshots, clock, subject, auth)
         } catch (cancellation: CancellationException) {
             throw cancellation

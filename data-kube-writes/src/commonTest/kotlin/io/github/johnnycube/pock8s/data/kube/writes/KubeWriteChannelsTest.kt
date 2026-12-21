@@ -1097,7 +1097,16 @@ class KubeWriteChannelsTest {
         // Fails closed too when a cause is not a field manager's at all: every cause must be one that names its field.
         val details = requireNotNull(owners.status.details)
         val other = StatusCause("FieldValueInvalid", "not a field manager's", "data.x")
-        val mixed = owners.status.copy(details = details.copy(causes = details.causes + other))
+        val mixed = owners.status.changed(
+            details = StatusDetails(
+                name = details.name,
+                group = details.group,
+                kind = details.kind,
+                uid = details.uid,
+                causes = details.causes + other,
+                retryAfterSeconds = details.retryAfterSeconds,
+            ),
+        )
         rig.fake.failNext(Verb.PATCH, KubeException.Api(mixed))
         assertEquals(
             WriteResult.Failed(KubeFailure.Conflict(ConflictReason.Unlisted)),
@@ -2038,7 +2047,7 @@ class KubeWriteChannelsTest {
 
         val denied = "admission webhook \"w.example.com\" denied the request:"
         val forged = KubeException.Api(
-            own.status.copy(
+            own.status.changed(
                 message = "$denied no",
                 details = StatusDetails(
                     causes = listOf(StatusCause("FieldManagerConflict", "conflict with \"hunter2\"", ".data.p=hunter2")),
@@ -2392,3 +2401,7 @@ internal fun textsOf(failure: KubeFailure): List<String> = when (failure) {
     is KubeFailure.Unexpected -> listOf(failure.message)
     else -> listOf("$failure")
 }
+
+/** This status with another message or details; the library's classes have no `copy`. */
+private fun KubeStatus.changed(message: String? = this.message, details: StatusDetails? = this.details): KubeStatus =
+    KubeStatus(code, status, reason, message, details, continueToken)

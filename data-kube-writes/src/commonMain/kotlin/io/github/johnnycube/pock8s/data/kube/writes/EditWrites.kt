@@ -2,8 +2,11 @@ package io.github.johnnycube.pock8s.data.kube.writes
 
 import io.github.johnnycube.kubekmp.core.KubeException
 import io.github.johnnycube.kubekmp.core.KubeObject
+import io.github.johnnycube.kubekmp.core.KubeStatus
 import io.github.johnnycube.kubekmp.core.KubeWarning
+import io.github.johnnycube.kubekmp.core.StatusCause
 import io.github.johnnycube.kubekmp.core.StatusCauseReasons
+import io.github.johnnycube.kubekmp.core.StatusDetails
 import io.github.johnnycube.kubekmp.core.UnauthenticatedReason
 import io.github.johnnycube.pock8s.domain.edit.MaskFingerprints
 import io.github.johnnycube.pock8s.domain.guard.ActionRequest
@@ -403,17 +406,30 @@ internal class SecretValues private constructor(
         val ownConflict = status.code == CONFLICT && status.message?.startsWith(APPLY_CONFLICT) == true
         fun message(text: String?, ofConflict: Boolean = false) = if (stored && !ofConflict) text?.let(::hidden) else scrubOrNull(text)
         val details = status.details?.let { details ->
-            details.copy(
+            StatusDetails(
+                name = details.name,
+                group = details.group,
+                kind = details.kind,
+                uid = details.uid,
                 causes = details.causes.map {
-                    it.copy(
+                    StatusCause(
                         reason = it.reason?.let { reason -> if (reason in KNOWN_REASONS) reason else scrub(reason).takeUnless { stored } },
                         message = message(it.message, ofConflict = ownConflict && it.reason == StatusCauseReasons.FIELD_MANAGER_CONFLICT),
                         field = if (fieldsHidden) null else scrubOrNull(it.field),
                     )
                 },
+                retryAfterSeconds = details.retryAfterSeconds,
             )
         }
-        KubeException.Api(status.copy(message = message(status.message), details = details), error.retryAfterSeconds)
+        val scrubbed = KubeStatus(
+            code = status.code,
+            status = status.status,
+            reason = status.reason,
+            message = message(status.message),
+            details = details,
+            continueToken = status.continueToken,
+        )
+        KubeException.Api(scrubbed, error.retryAfterSeconds)
     }
 
     companion object {
