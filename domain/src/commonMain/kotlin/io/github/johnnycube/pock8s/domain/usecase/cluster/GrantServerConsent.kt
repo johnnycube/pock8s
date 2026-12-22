@@ -38,7 +38,7 @@ class GrantServerConsent(
         }
         consent.allow(auth.identity, ServerBinding.of(config.endpoint))
         val covered = clusters.observeAll().first().filter { it.auth == auth && it.endpoint.origin == config.endpoint.origin }
-        sessions.renew(covered.map { it.id } + id)
+        sessions.renew(covered.map { it.id } + id, resolved = true)
         return Outcome.Success(Unit)
     }
 }

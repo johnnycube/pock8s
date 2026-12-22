@@ -82,8 +82,8 @@ class RefreshClusterSummaries(
         val outcome = coroutineScope {
             val reached = CompletableDeferred<Unit>()
             val reading = async {
-                // Home pins on first contact as it did before the search came (M7-1); the search never does (M7-2).
-                sessions.glance(id, pinFirstContact = true) { session ->
+                // A glance never pins: an unpinned cluster is "Not trusted yet" until the user pins it on First connection.
+                sessions.glance(id) { session ->
                     val asked = timeSource.markNow()
                     when (val version = session.summary.serverVersion()) {
                         is Outcome.Failure -> version
@@ -95,7 +95,7 @@ class RefreshClusterSummaries(
                     }
                 }
             }
-            // Covers the gate too: the first contact with a cluster probes its certificate before anything else.
+            // Covers the gate too: a session of the glance's own is built before anything is read.
             val watchdog = launch {
                 delay(policy.reachTimeout)
                 if (!reached.isCompleted) reading.cancel()

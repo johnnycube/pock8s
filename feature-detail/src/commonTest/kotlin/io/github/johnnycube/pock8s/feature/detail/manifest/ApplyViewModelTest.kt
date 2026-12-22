@@ -1,6 +1,8 @@
 package io.github.johnnycube.pock8s.feature.detail.manifest
 
 import androidx.lifecycle.SavedStateHandle
+import io.github.johnnycube.pock8s.domain.model.ClusterId
+import io.github.johnnycube.pock8s.domain.model.IdentityId
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.ManifestProblem
 import io.github.johnnycube.pock8s.domain.model.NamespaceChoices
@@ -329,6 +331,117 @@ class ApplyViewModelTest {
         assertEquals(Reading.CURRENT, vm.now.reading)
         assertNull(vm.now.readFailure)
         assertEquals(2, vm.now.objects.size)
+    }
+
+    /** The palette opens Apply for the active cluster: one never pinned opens First connection, as a list does. */
+    @Test
+    fun aClusterNeverPinnedOpensItsFirstConnection() = runTest(dispatcher) {
+        val untrusted = KubeFailure.TlsUntrusted(notPinnedYet = true)
+        navigator.navigate(Route.Apply(server.cluster, "shop"))
+        server.rig.sessions.failures[server.cluster] = untrusted
+        val vm = viewModel()
+        vm.onIntent(ApplyIntent.Paste(ApplyCluster.TWO))
+        assertEquals(ApplyNotice.SealFailed(untrusted), vm.now.notice)
+        assertEquals(listOf<Route>(Route.ServerTrust(server.cluster)), navigator.drilled)
+
+        // Back without the pin: the paste again does not drill once more, and the notice's button opens it.
+        navigator.back()
+        vm.onIntent(ApplyIntent.Paste(ApplyCluster.TWO))
+        assertEquals(1, navigator.drilled.size)
+        vm.onIntent(ApplyIntent.Resolve(untrusted))
+        assertEquals(listOf<Route>(Route.ServerTrust(server.cluster), Route.ServerTrust(server.cluster)), navigator.drilled)
+    }
+
+    @Test
+    fun aReadThatNeedsTheLoginOpensIt() = runTest(dispatcher) {
+        val expired = KubeFailure.LoginRequired(IdentityId("i1"))
+        navigator.navigate(Route.Apply(server.cluster, "shop"))
+        server.port.reading = { _, _ -> Outcome.Failure(expired) }
+        val vm = viewModel()
+        vm.onIntent(ApplyIntent.Paste(ApplyCluster.TWO))
+        assertEquals(expired, vm.now.readFailure)
+        assertEquals(listOf<Route>(Route.ClusterLogin(server.cluster)), navigator.drilled)
+    }
+
+    /**
+     * The login done, the cluster is renewed and the login screen goes back to Apply: the text is read again by itself,
+     * with no failure and no Log in left on screen (re-review N1).
+     */
+    @Test
+    fun theLoginRenewsTheClusterAndTheTextIsReadAgain() = runTest(dispatcher) {
+        val expired = KubeFailure.LoginRequired(IdentityId("i1"))
+        navigator.navigate(Route.Apply(server.cluster, "shop"))
+        server.port.reading = { _, _ -> Outcome.Failure(expired) }
+        val vm = viewModel()
+        vm.onIntent(ApplyIntent.Paste(ApplyCluster.TWO))
+        assertEquals(Reading.FAILED, vm.now.reading)
+
+        server.renew()
+        navigator.back()
+        assertEquals(Reading.CURRENT, vm.now.reading)
+        assertNull(vm.now.readFailure)
+        assertEquals(2, vm.now.objects.size)
+        assertEquals(listOf<Route>(Route.ClusterLogin(server.cluster)), navigator.drilled)
+    }
+
+    /** Another cluster's renewal is not this one's: the failure stays, and nothing is read again. */
+    @Test
+    fun anotherClustersRenewalReadsNothing() = runTest(dispatcher) {
+        val expired = KubeFailure.LoginRequired(IdentityId("i1"))
+        server.port.reading = { _, _ -> Outcome.Failure(expired) }
+        val vm = viewModel()
+        vm.onIntent(ApplyIntent.Paste(ApplyCluster.TWO))
+        val reads = server.reads.size
+        server.rig.sessions.renew(listOf(ClusterId("other")))
+        assertEquals(reads, server.reads.size)
+        assertEquals(expired, vm.now.readFailure)
+    }
+
+    /**
+     * The pin after a paste that could not be sealed: the paste was not taken and is not taken now, so the notice says to
+     * paste again and no longer offers Review server, which would open a screen already done with (re-review N1).
+     */
+    @Test
+    fun aPinAfterAFailedSealAsksForThePasteAgain() = runTest(dispatcher) {
+        val untrusted = KubeFailure.TlsUntrusted(notPinnedYet = true)
+        navigator.navigate(Route.Apply(server.cluster, "shop"))
+        server.rig.sessions.failures[server.cluster] = untrusted
+        val vm = viewModel()
+        vm.onIntent(ApplyIntent.Paste(ApplyCluster.TWO))
+        assertEquals(ApplyNotice.SealFailed(untrusted), vm.now.notice)
+
+        server.rig.sessions.failures.remove(server.cluster)
+        server.renew()
+        navigator.back()
+        assertEquals(ApplyNotice.PasteAgain, vm.now.notice)
+        assertEquals(ApplyStep.Start, vm.now.step)
+        vm.onIntent(ApplyIntent.Paste(ApplyCluster.TWO))
+        assertNull(vm.now.notice)
+        assertEquals(Reading.CURRENT, vm.now.reading)
+    }
+
+    /**
+     * Only a renewal that resolved the failure asks for the paste again: after a lock, an unlock or changed connection
+     * settings the server may still be untrusted, and the notice keeps its way to the trust screen.
+     */
+    @Test
+    fun aLockAnUnlockOrChangedSettingsKeepAFailedSealsWayToItsScreen() = runTest(dispatcher) {
+        val untrusted = KubeFailure.TlsUntrusted(notPinnedYet = true)
+        server.rig.sessions.failures[server.cluster] = untrusted
+        val vm = viewModel()
+        vm.onIntent(ApplyIntent.Paste(ApplyCluster.TWO))
+        assertEquals(ApplyNotice.SealFailed(untrusted), vm.now.notice)
+
+        server.rig.sessions.disposeAll()
+        assertEquals(ApplyNotice.SealFailed(untrusted), vm.now.notice, "a lock")
+        server.rig.sessions.resume()
+        assertEquals(ApplyNotice.SealFailed(untrusted), vm.now.notice, "an unlock")
+        server.renew(resolved = false)
+        assertEquals(ApplyNotice.SealFailed(untrusted), vm.now.notice, "changed connection settings")
+
+        server.rig.sessions.failures.remove(server.cluster)
+        server.renew()
+        assertEquals(ApplyNotice.PasteAgain, vm.now.notice, "the pin")
     }
 
     @Test

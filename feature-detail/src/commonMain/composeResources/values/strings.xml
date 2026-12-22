@@ -30,9 +30,15 @@
     <string name="action_port_forward">Port-forward</string>
     <string name="action_edit">Edit YAML</string>
     <string name="action_checking">Checking the permission</string>
+    <string name="action_unavailable">Not available</string>
     <string name="pack_actions_from">From the %1$s</string>
     <string name="pack_actions_note">Each shows its exact call and runs a dry run before it can be confirmed.</string>
     <string name="action_missing_permission">No permission: %1$s</string>
+    <string name="action_not_checked">Permission not checked: %1$s</string>
+    <string name="hint_not_allowed">%1$s is not allowed</string>
+    <string name="hint_not_checked">%1$s is not available</string>
+    <string name="hint_not_checked_body">The cluster could not say whether you may. pock8s does not run it on the chance; ask again later, or ask your cluster admin.</string>
+    <string name="hint_pack_action">%1$s from the %2$s</string>
     <string name="writes_note">A reversible action off production runs at once and offers Undo; every other action asks first, and Edit YAML shows the server's diff before it saves.</string>
     <string name="section_health">Health</string>
     <string name="section_metadata">Metadata</string>
@@ -439,6 +445,7 @@
     <string name="apply_value_typed">A Secret's value cannot be typed. Paste it or open the file.</string>
     <string name="apply_paste_overtaken">The paste was not taken: the text changed while its Secret values were sealed. Paste again.</string>
     <string name="apply_seal_failed">The text could not be checked for a Secret's values: the cluster's session did not open. Nothing was taken.</string>
+    <string name="apply_paste_again">Nothing of the last text was taken. Paste or open it again.</string>
     <string name="apply_clipboard_holds">The clipboard still holds the Secret's values you pasted.</string>
     <string name="apply_clipboard_holds_refused">The clipboard still holds the text you pasted, which may hold a Secret's values.</string>
     <string name="apply_clear_clipboard">Clear the clipboard</string>

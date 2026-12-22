@@ -42,7 +42,6 @@ import io.github.johnnycube.pock8s.domain.testing.FakeIdentityRepository
 import io.github.johnnycube.pock8s.domain.testing.FakeLocalNetworkAccess
 import io.github.johnnycube.pock8s.domain.testing.FakeLoginBrowser
 import io.github.johnnycube.pock8s.domain.testing.FakeNavigationStateStore
-import io.github.johnnycube.pock8s.domain.testing.FakeSecurityLog
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.TestWriteAuthority
 import io.github.johnnycube.pock8s.domain.usecase.cluster.CheckLocalNetwork
@@ -66,6 +65,7 @@ import java.net.SocketTimeoutException
 import java.nio.channels.SocketChannel
 import java.security.KeyStore
 import java.util.Base64
+import java.util.concurrent.atomic.AtomicInteger
 import javax.net.ssl.KeyManagerFactory
 import javax.net.ssl.X509KeyManager
 import kotlin.concurrent.thread
@@ -88,13 +88,16 @@ import kotlin.time.TimeSource
  * the real gateway and a real API server (the throwaway k3d cluster named by `POCK8S_IT_KUBECONFIG`; skipped when it
  * is unset), next to three servers that are away, each in its own way:
  *
- * - `closed`: a port nothing listens on, so the connection is refused at once. Not pinned yet, so the gate's
- *   first-contact probe is what fails.
+ * - `closed`: a port nothing listens on, so the connection is refused at once. Pinned: Home never contacts a
+ *   cluster that is not pinned yet (owner decision, 22 December 2026), so the request itself is what fails.
  * - `silent`: a socket that accepts the connection and never says a word, so the TLS handshake waits.
  * - `blackhole`: a listening socket whose accept queue is full, so the kernel drops every SYN and the connection
  *   attempt itself waits. On loopback this is what a firewall that drops packets looks like from a phone.
  * - `changed`: the k3d cluster itself, pinned to another CA, as after a CA rotation. The handshake fails on the pin
  *   before any request is sent, and Home reports the trust state instead of reading.
+ * - `unpinned` and `watched`: never pinned, the k3d cluster itself and a socket that counts every connection made to it.
+ *   Home contacts neither (owner decision, 22 December 2026): both are "Not trusted yet" at once, the socket saw no
+ *   connection, and no CA is pinned.
  *
  * Home's clusters are four views of the one k3d cluster: three as the cluster admin, which hold the three live
  * sessions the user works in, and one as a service account that may only view one namespace.
@@ -128,8 +131,12 @@ class LiveHomeTest {
     private val store = FakeClusterSummaryStore()
     private val policy = SummaryPolicy.Default
     private val sessions = DefaultClusterSessions(
-        gateway.sessionFactory, clusters, FakeIdentityConsentStore(), vault, gateway.connectionProbe, FakeSecurityLog(), Clock.System,
-        TimeSource.Monotonic, CheckLocalNetwork(FakeLocalNetworkAccess()),
+        gateway.sessionFactory,
+        clusters,
+        FakeIdentityConsentStore(),
+        vault,
+        TimeSource.Monotonic,
+        CheckLocalNetwork(FakeLocalNetworkAccess()),
     )
     private val refresh = RefreshClusterSummaries(sessions, clusters, navigation, store, Clock.System, TimeSource.Monotonic, policy)
     private val held = mutableListOf<AutoCloseable>()
@@ -173,12 +180,15 @@ class LiveHomeTest {
             val admins = listOf("work-1", "work-2", "work-3").map { save(it, endpoint, certificate(it)) }
             val viewer = save("viewer", endpoint, token("viewer", token(admin)))
             navigation.saveClusterState(viewer.id, ClusterNavState(namespace = NamespaceScope.Named(namespace)))
-            val closed = save("closed", away(closedPort(), endpoint, pinned = false), certificate("closed"))
-            val silent = save("silent", away(silentPort(), endpoint, pinned = true), certificate("silent"))
-            val blackhole = save("blackhole", away(blackholePort(), endpoint, pinned = true), certificate("blackhole"))
+            val closed = save("closed", away(closedPort(), endpoint), certificate("closed"))
+            val silent = save("silent", away(silentPort(), endpoint), certificate("silent"))
+            val blackhole = save("blackhole", away(blackholePort(), endpoint), certificate("blackhole"))
             val changed = save("changed", endpoint.withPin(OTHER_CA), certificate("changed"))
+            val unpinned = save("unpinned", endpoint.withPin(null), certificate("unpinned"))
+            val contacts = AtomicInteger()
+            val watched = save("watched", away(countingPort(contacts), endpoint).withPin(null), certificate("watched"))
             val working = admins.map { (sessions.open(it.id) as Outcome.Success).value }
-            val all = admins + viewer + closed + silent + blackhole + changed
+            val all = admins + viewer + closed + silent + blackhole + changed + unpinned + watched
 
             val started = TimeSource.Monotonic.markNow()
             val arrived = mutableListOf<Pair<SummaryResult, Duration>>()
@@ -201,6 +211,14 @@ class LiveHomeTest {
             val (untrusted, untrustedAfter) = byId.getValue(changed.id)
             assertEquals(Outcome.Failure(KubeFailure.CaChanged(OTHER_CA, requireNotNull(endpoint.pin))), untrusted)
             assertTrue(untrustedAfter < policy.reachTimeout, "changed took $untrustedAfter")
+            // Never pinned: not trusted yet, at once, with no connection made and no CA pinned.
+            for (cluster in listOf(unpinned, watched)) {
+                val (outcome, after) = byId.getValue(cluster.id)
+                assertEquals(Outcome.Failure(KubeFailure.TlsUntrusted(notPinnedYet = true)), outcome, cluster.name)
+                assertTrue(after < policy.reachTimeout, "${cluster.name} took $after")
+                assertNull(clusters.find(cluster.id)?.endpoint?.pin, "${cluster.name}: Home pinned no CA")
+            }
+            assertEquals(0, contacts.get(), "Home made no connection to a server never pinned")
             // Given up at the reach timeout: not earlier, and not at the ten seconds the transport would wait.
             for (cluster in listOf(silent, blackhole)) {
                 val (outcome, after) = byId.getValue(cluster.id)
@@ -241,7 +259,7 @@ class LiveHomeTest {
             )
             assertTrue(partial.gaps.filterIsInstance<SummaryGap.NamespaceOnly>().all { it.namespace == namespace })
             assertTrue(store.summaries.value.getValue(viewer.id).partial)
-            val away = listOf(closed, silent, blackhole, changed)
+            val away = listOf(closed, silent, blackhole, changed, unpinned, watched)
             assertTrue(away.none { it.id in store.summaries.value }, "nothing kept of a cluster that is away")
 
             // Locked: nothing is asked, and it does not take a timeout to say so.
@@ -275,10 +293,10 @@ class LiveHomeTest {
     private suspend fun save(id: String, endpoint: Endpoint, auth: AuthRef): ClusterConfig =
         Fixtures.cluster(id = id, name = id, endpoint = endpoint, auth = auth).also { clusters.save(it) }
 
-    /** The k3d cluster's trust settings on a port of this computer where no API server answers. */
-    private fun away(port: Int, like: Endpoint, pinned: Boolean): Endpoint {
+    /** The k3d cluster's trust settings and pin on a port of this computer where no API server answers. */
+    private fun away(port: Int, like: Endpoint): Endpoint {
         val address = (ServerAddress.parse("https://127.0.0.1:$port") as ServerAddress.Parsed.Valid).address
-        return Endpoint(address, like.tls).let { if (pinned) it.withPin(like.pin) else it }
+        return Endpoint(address, like.tls).withPin(like.pin)
     }
 
     private fun closedPort(): Int = ServerSocket(0, 1, LOOPBACK).use { it.localPort }
@@ -290,6 +308,23 @@ class LiveHomeTest {
         thread(isDaemon = true, name = "silent-server") {
             try {
                 while (true) held += server.accept()
+            } catch (_: IOException) {
+                // Closed at the end of the test.
+            }
+        }
+        return server.localPort
+    }
+
+    /** Accepts every connection, counts it in [contacts] and closes it. */
+    private fun countingPort(contacts: AtomicInteger): Int {
+        val server = ServerSocket(0, BACKLOG, LOOPBACK)
+        held += server
+        thread(isDaemon = true, name = "counting-server") {
+            try {
+                while (true) {
+                    server.accept().close()
+                    contacts.incrementAndGet()
+                }
             } catch (_: IOException) {
                 // Closed at the end of the test.
             }

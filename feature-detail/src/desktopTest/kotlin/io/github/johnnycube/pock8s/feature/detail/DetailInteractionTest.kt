@@ -11,6 +11,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
@@ -28,6 +29,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
@@ -47,6 +49,7 @@ import io.github.johnnycube.pock8s.feature.detail.yaml.YamlDocument
 import io.github.johnnycube.pock8s.feature.detail.yaml.YamlSamples
 import io.github.johnnycube.pock8s.feature.detail.yaml.YamlViewer
 import io.github.johnnycube.pock8s.feature.detail.yaml.yamlLineTag
+import io.github.johnnycube.pock8s.ui.action.PackEvent
 import io.github.johnnycube.pock8s.ui.activity.ACTIVITY_BAR_TAG
 import io.github.johnnycube.pock8s.ui.activity.BUTTON_PROGRESS_TAG
 import io.github.johnnycube.pock8s.ui.clipboard.LocalTextCopier
@@ -67,6 +70,14 @@ class DetailInteractionTest {
     private fun stateContains(text: String) = SemanticsMatcher("stateDescription contains '$text'") {
         it.config.getOrNull(SemanticsProperties.StateDescription)?.contains(text) == true
     }
+
+    /**
+     * A greyed-out action whose tap opens its hint: a screen reader hears "Not available", and its double tap still
+     * clicks. Android offers no click on a node marked disabled, so it is not marked so.
+     */
+    private fun SemanticsNodeInteraction.assertUnavailable(): SemanticsNodeInteraction = assert(stateContains("Not available"))
+        .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.Disabled))
+        .assert(SemanticsMatcher.keyIsDefined(SemanticsActions.OnClick))
 
     /** A controller message longer than its row folds to four lines and opens in full with "Show all". */
     @Test
@@ -92,8 +103,10 @@ class DetailInteractionTest {
         val writes = hasAnyAncestor(hasTestTag(WRITE_ACTIONS_TAG))
 
         val delete = onNode(hasText("Delete") and writes)
-        delete.assertIsDisplayed().assertIsNotEnabled()
+        delete.assertIsDisplayed().assertUnavailable()
         delete.assert(stateContains("needs delete on deployments.apps in namespace shop"))
+        delete.performClick()
+        assertEquals(DetailIntent.Explain(HintedAction.Write(StandardAction.DELETE)), intents.last(), "a tap asks why, never deletes")
         onNode(hasText("Edit YAML") and writes).assertIsEnabled().performClick()
         assertEquals(DetailIntent.Edit, intents.last())
         onNode(hasText("Restart") and writes).assertIsEnabled().performClick()
@@ -131,12 +144,71 @@ class DetailInteractionTest {
         assertEquals(listOf<DetailIntent>(DetailIntent.OpenShell(), DetailIntent.OpenShell("api")), intents)
     }
 
+    /**
+     * Owner decision of 22 December 2026: a pack's action it may not run is greyed out, and a tap asks for its hint, never
+     * its start. The hint names the call's permission, copies the check for an admin and closes; one the cluster could not
+     * check says so.
+     */
+    @Test
+    fun aGreyedPackActionAsksForItsHintAndTheHintNamesThePermission() = uiTest(compactLight) {
+        val intents = mutableListOf<DetailIntent>()
+        val copied = mutableListOf<String>()
+        var state by mutableStateOf(DetailFixtures.packActionsBlocked())
+        setContent {
+            Themed(compactLight) { DetailFixtures.Screen(state, ScreenshotSize.COMPACT, onCopy = { copied += it }) { intents += it } }
+        }
+
+        onNodeWithTag(packActionTag("suspend")).performScrollTo().assertUnavailable()
+            .assert(stateContains("needs patch on widgets.example.com in namespace shop"))
+            .performClick()
+        onNodeWithTag(packActionTag("reconcile")).assertUnavailable().assert(stateContains("Permission not checked")).performClick()
+        onNodeWithTag(packActionTag("resume")).assertIsEnabled().performClick()
+        assertEquals(
+            listOf<DetailIntent>(
+                DetailIntent.Explain(HintedAction.Pack("suspend", "Suspend")),
+                DetailIntent.Explain(HintedAction.Pack("reconcile", "Reconcile")),
+                DetailIntent.Pack(PackEvent.Start("resume", "Resume")),
+            ),
+            intents,
+        )
+
+        state = DetailFixtures.packActionsBlocked(hinted = "suspend")
+        waitForIdle()
+        val hint = hasAnyAncestor(hasTestTag(ACTION_HINT_TAG))
+        onNodeWithTag(ACTION_HINT_TAG).performScrollTo().assertIsDisplayed()
+        onNode(hasText("Suspend from the Flux pack is not allowed") and hint).assertExists()
+        onNode(hasText("No permission: needs patch on widgets.example.com in namespace shop") and hint).assertExists()
+        onNode(hasText("Copy check", substring = true) and hint).performClick()
+        assertEquals(listOf("kubectl auth can-i patch widgets.example.com/blue -n shop --as=ada@example.com --as-group=platform"), copied)
+        onNodeWithTag(ACTION_HINT_CLOSE_TAG).performClick()
+        assertEquals(DetailIntent.DismissHint, intents.last())
+
+        state = DetailFixtures.packActionsBlocked(hinted = "reconcile")
+        waitForIdle()
+        onNode(hasText("Reconcile from the Flux pack is not available") and hint).assertExists()
+        onNode(hasText("The cluster could not say whether you may", substring = true) and hint).assertExists()
+    }
+
+    /** The standard actions answer a tap the same way: a denied one asks for its hint, not its action. */
+    @Test
+    fun aDeniedStandardActionAsksForItsHint() = uiTest(compactLight) {
+        val intents = mutableListOf<DetailIntent>()
+        setContent {
+            Themed(compactLight) { DetailFixtures.Screen(DetailFixtures.logsDenied(), ScreenshotSize.COMPACT) { intents += it } }
+        }
+        onNodeWithTag(LOGS_ACTION_TAG).performClick()
+        assertEquals(listOf<DetailIntent>(DetailIntent.Explain(HintedAction.Logs)), intents)
+        // A screen reader's double tap is the click action, which a node marked disabled would not offer.
+        onNodeWithTag(LOGS_ACTION_TAG).performSemanticsAction(SemanticsActions.OnClick)
+        assertEquals(listOf<DetailIntent>(DetailIntent.Explain(HintedAction.Logs), DetailIntent.Explain(HintedAction.Logs)), intents)
+    }
+
     @Test
     fun aDeniedShellIsVisibleDisabledAndSaysWhy() = uiTest(compactLight) {
         var state by mutableStateOf(DetailFixtures.shellDenied())
         setContent { Themed(compactLight) { DetailFixtures.Screen(state, ScreenshotSize.COMPACT) } }
 
-        onNodeWithTag(SHELL_ACTION_TAG).assertIsDisplayed().assertIsNotEnabled()
+        onNodeWithTag(SHELL_ACTION_TAG).assertIsDisplayed().assertUnavailable()
         onNodeWithTag(SHELL_ACTION_TAG).assert(stateContains("pods/exec"))
         state = DetailFixtures.shellDenied(DetailTab.CONTAINERS)
         waitForIdle()
@@ -148,7 +220,7 @@ class DetailInteractionTest {
         var state by mutableStateOf(DetailFixtures.logsDenied())
         setContent { Themed(compactLight) { DetailFixtures.Screen(state, ScreenshotSize.COMPACT) } }
 
-        onNodeWithTag(LOGS_ACTION_TAG).assertIsDisplayed().assertIsNotEnabled()
+        onNodeWithTag(LOGS_ACTION_TAG).assertIsDisplayed().assertUnavailable()
             .assert(stateContains("needs get on pods/log in namespace shop"))
         state = DetailFixtures.logsDenied(DetailTab.CONTAINERS)
         waitForIdle()
@@ -168,7 +240,7 @@ class DetailInteractionTest {
             }
         }
 
-        onNodeWithTag(LOGS_ACTION_TAG).assertIsNotEnabled().assert(stateContains("needs get on pods/log in namespace shop"))
+        onNodeWithTag(LOGS_ACTION_TAG).assertUnavailable().assert(stateContains("needs get on pods/log in namespace shop"))
         val writes = hasAnyAncestor(hasTestTag(WRITE_ACTIONS_TAG))
         onNode(hasText("Scale") and writes).assertIsEnabled().assert(!stateContains("needs"))
         onNode(hasText("Restart") and writes).assert(stateContains("needs patch on deployments.apps in namespace shop"))
@@ -240,7 +312,7 @@ class DetailInteractionTest {
             Themed(compactLight) { DetailFixtures.Screen(DetailFixtures.deploymentYamlAs(AccessRoles.narrow), ScreenshotSize.COMPACT) }
         }
 
-        onNodeWithTag(YAML_EDIT_TAG).assertIsDisplayed().assertIsNotEnabled()
+        onNodeWithTag(YAML_EDIT_TAG).assertIsDisplayed().assertUnavailable()
             .assert(stateContains("needs update on deployments.apps in namespace shop"))
         val row = hasAnyAncestor(hasTestTag(YAML_EDIT_ROW_TAG))
         onNode(hasText("No permission: needs update on deployments.apps in namespace shop") and row).assertIsDisplayed()

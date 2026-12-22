@@ -115,6 +115,26 @@ class PaletteSearchTest {
         assertEquals(listOf<PaletteEffect>(PaletteEffect.Close), run.effects)
     }
 
+    /** Owner decision, 22 December 2026: a CA is pinned only on the trust screen, which a tap on the row opens. */
+    @Test
+    fun `a cluster never pinned is not trusted yet and only a tap opens its server trust`() = searchTest { run ->
+        val unpinned = Fixtures.endpoint("https://fresh.example.com:6443")
+        val fresh = Fixtures.cluster(id = "fresh", name = "fresh", code = "FRS", endpoint = unpinned)
+        run.harness.repository.save(fresh)
+        val before = run.harness.navigator.stack.value
+
+        search(run, "api")
+        val row = run.results().single { it.cluster.id == fresh.id }
+
+        assertEquals(SearchStatus.NOT_TRUSTED_YET, row.status)
+        assertEquals(before, run.harness.navigator.stack.value, "the search opened no screen")
+        assertTrue(fresh.id !in run.harness.sessions.glanced, "the cluster was not contacted")
+
+        run.viewModel.onIntent(PaletteIntent.Run(row))
+        runCurrent()
+        assertEquals(Route.ServerTrust(fresh.id), run.harness.navigator.stack.value.top)
+    }
+
     @Test
     fun `a dead and a forbidden cluster say so beside the one that answers`() = searchTest { run ->
         run.harness.sessions.session(run.harness.prod.id).summary.silent = true

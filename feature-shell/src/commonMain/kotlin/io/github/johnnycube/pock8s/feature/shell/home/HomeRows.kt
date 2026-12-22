@@ -37,6 +37,9 @@ sealed interface HealthWord {
 
     data object CertificateUntrusted : HealthWord
 
+    /** No CA pin yet, so Home did not contact the cluster: the user pins it on "First connection", from a tap. */
+    data object NotTrustedYet : HealthWord
+
     data object LocalNetwork : HealthWord
 
     /** The account may read nothing Home needs: the cluster refused its version, or every one of the lists. */
@@ -130,7 +133,7 @@ data class ClusterHealth(
             KubeFailure.Timeout -> HealthWord.TimedOut
             is KubeFailure.LoginRequired, is KubeFailure.ConsentRequired -> HealthWord.LoginNeeded
             is KubeFailure.CaChanged -> HealthWord.CertificateChanged
-            is KubeFailure.TlsUntrusted -> HealthWord.CertificateUntrusted
+            is KubeFailure.TlsUntrusted -> if (failure.notPinnedYet) HealthWord.NotTrustedYet else HealthWord.CertificateUntrusted
             is KubeFailure.LocalNetworkDenied -> HealthWord.LocalNetwork
             is KubeFailure.Forbidden -> HealthWord.NoAccess
             else -> HealthWord.Failed(failure)

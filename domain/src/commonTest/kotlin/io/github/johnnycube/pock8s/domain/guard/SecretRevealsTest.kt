@@ -90,7 +90,7 @@ class SecretRevealsTest {
         changed.forEach { assertFalse(grant.reaches(it), "$it") }
         assertTrue(
             grant.reaches(lab.endpoint.withPin(CaFingerprint("aa".repeat(32)))),
-            "the CA pin of trust on first use is left out, as for a ticket",
+            "the CA pin is left out, as for a ticket",
         )
     }
 

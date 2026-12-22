@@ -370,6 +370,13 @@ sealed interface ApplyNotice {
     /** The text could not be sealed (the cluster's session did not open); it never reached the editor. */
     data class SealFailed(val failure: KubeFailure) : ApplyNotice
 
+    /**
+     * A [SealFailed] after a pin, a login or a consent renewed the cluster (not a lock, an unlock or changed connection
+     * settings, after which the failure may stand): the text was not taken then and is not taken now, so the user
+     * pastes or opens it again. Its way to the trust or login screen would open a screen already done with.
+     */
+    data object PasteAgain : ApplyNotice
+
     /** A character typed into a Secret's value was taken out again (A6 review, item 5): values come in by paste or file. */
     data object ValueTyped : ApplyNotice
 

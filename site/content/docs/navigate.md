@@ -113,8 +113,8 @@ every cluster you added, and shows a row per cluster with what it found there:
   **No permission to list**;
 - a cluster that needs you to sign in says **Sign in to search this cluster**. The search never opens a login page by
   itself: tap **Sign in** to log in, then search again. **Review server** works the same way;
-- a cluster you added but never opened says **Review server**: the search does not contact a server whose certificate
-  you have not confirmed yet. Tap it to check and trust the server, as on the first connection.
+- a cluster you added but never opened says **Not trusted yet**: the search does not contact a server whose certificate
+  you have not confirmed yet. Tap **Review server** to check and trust the server on **First connection**.
 
 Typing on matches the names again without asking the clusters, and names read in the last 30 seconds are used again;
 Enter opens a single hit once every cluster has answered. Switching back to **This cluster** or closing the

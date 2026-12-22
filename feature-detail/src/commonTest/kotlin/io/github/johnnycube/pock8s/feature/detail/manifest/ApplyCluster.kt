@@ -31,6 +31,7 @@ import io.github.johnnycube.pock8s.domain.testing.FakeSecurityLog
 import io.github.johnnycube.pock8s.domain.testing.FakeWritePort
 import io.github.johnnycube.pock8s.domain.testing.SequentialIds
 import io.github.johnnycube.pock8s.domain.usecase.browse.ObserveNamespaces
+import io.github.johnnycube.pock8s.domain.usecase.cluster.ObserveSessionRenewals
 import io.github.johnnycube.pock8s.domain.usecase.cluster.ObserveVaultState
 import io.github.johnnycube.pock8s.domain.usecase.manifest.ApplyManifest
 import io.github.johnnycube.pock8s.domain.usecase.manifest.LeaveFieldsToOwners
@@ -122,12 +123,23 @@ class ApplyCluster(clusterId: (EditRig) -> ClusterId = { it.lab.id }) {
     /** Runs inside a read, before it answers: a test changes the text here, as a user typing while the read runs. */
     var duringRead: () -> Unit = {}
 
+    /** The gateway's read of this fake: each document's kind, name and namespace. */
+    private val read: (String, String?) -> Outcome<ManifestReading> = { text, namespace ->
+        reads += text to namespace
+        duringRead()
+        Outcome.Success(reading(text, namespace))
+    }
+
     init {
-        port.reading = { text, namespace ->
-            reads += text to namespace
-            duringRead()
-            Outcome.Success(reading(text, namespace))
+        // The session a renewal opens answers the same (re-review N1).
+        rig.sessions.scriptNew = { session ->
+            if (session.clusterId == cluster) {
+                session.manifests.reading = read
+                session.manifests.prepared = ::prepare
+                session.writes.result = ::answer
+            }
         }
+        port.reading = read
     }
 
     private val previewWrite = rig.authority.previewWrite(rig.clusters, rig.sessions, rig.log, rig.time, SequentialIds("dry"))
@@ -139,6 +151,7 @@ class ApplyCluster(clusterId: (EditRig) -> ClusterId = { it.lab.id }) {
         rig.observeClusters,
         ObserveNamespaces(rig.sessions, rig.clusters, FakeNavigationStateStore()),
         ObserveVaultState(vault),
+        ObserveSessionRenewals(rig.sessions),
         rig.authority.prepareManifest(rig.sessions),
         PreviewManifest(previewWrite, plan),
         rig.authority.forceManifest(previewWrite, plan),
@@ -154,6 +167,12 @@ class ApplyCluster(clusterId: (EditRig) -> ClusterId = { it.lab.id }) {
         port.prepared = ::prepare
         writes.result = ::answer
     }
+
+    /**
+     * A pin or a login renews the cluster ([resolved]), or changed connection settings do: its session closes, and the new
+     * one answers as this fake does from the start.
+     */
+    suspend fun renew(resolved: Boolean = true) = rig.sessions.renew(listOf(cluster), resolved)
 
     /** Someone else stores [ref] as [text] says, as `kubectl apply` would: a new version, written by [manager]. */
     fun store(ref: ObjectRef, text: String, manager: String = "kubectl-client-side-apply") {

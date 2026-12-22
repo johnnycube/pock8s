@@ -65,16 +65,20 @@ the cluster took to answer and how long ago it answered. On a tablet these are c
 | Unreachable, No answer in time | the cluster did not answer; the row keeps its last answer, greyed, with its age |
 | Login needed | your OIDC login expired; tap **Log in** |
 | Server certificate changed | the server shows another CA than the one you pinned; tap **Review server** |
+| Not trusted yet | you have not confirmed this server's certificate yet, so Home did not contact it; tap **Review server** to compare its fingerprint and pin it on **First connection** |
 | Local network access needed | Android 17 needs your permission first, see [Local network access](../local-network/) |
 | Not checked | Home has not asked this cluster yet |
 
 A cluster that does not answer never holds up the others: each one is given up after four seconds, and the others
 show as soon as they answer.
 
-pock8s never opens a browser to log in or accepts a new certificate by itself. **Log in** and **Review server** open
-the same screens as anywhere else in the app, and only when you tap them.
+pock8s never opens a browser to log in or accepts a new certificate by itself, and Home never trusts a server you have
+not confirmed: it does not even contact it. **Log in** and **Review server** open the same screens as anywhere else in
+the app, and only when you tap them.
 
 {{< screenshot src="feature-shell/home-login/expanded-light.png" alt="Home on a tablet: PRD needs a login and offers Log in, STG shows a changed server certificate and offers Review server, LAB is healthy" caption="A login and a changed certificate on a tablet" >}}
+
+{{< screenshot src="feature-shell/home-not-trusted-yet/compact-light.png" alt="Home on a phone: PRD and STG are healthy, LAB says Not trusted yet and offers Review server" caption="A cluster whose server you have not confirmed yet" >}}
 
 ### Partial answers
 

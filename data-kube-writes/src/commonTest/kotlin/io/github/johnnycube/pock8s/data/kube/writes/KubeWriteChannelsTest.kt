@@ -236,7 +236,7 @@ class KubeWriteChannelsTest {
         val (_, channel) = rig.channel(withCa)
         rig.fake.trust = ConnectionTrust(TrustKind.CUSTOM_CA, listOf(sha256(CA_ONE)))
         assertEquals(WriteResult.Accepted(pending = false), channel.writes.send(rig.authority.ticket(lab.id, delete)))
-        // The CA pin of trust on first use is not compared: the first connection may set it after the confirmation.
+        // The CA pin is not compared: only the trust screen sets it, and the transport checks it on every connection.
         rig.fake.put(pods, pod("web-1"))
         rig.fake.trust = ConnectionTrust(TrustKind.CUSTOM_CA, listOf(sha256(CA_ONE)), setOf(sha256(CA_TWO)))
         assertEquals(WriteResult.Accepted(pending = false), channel.writes.send(rig.authority.ticket(lab.id, delete)))

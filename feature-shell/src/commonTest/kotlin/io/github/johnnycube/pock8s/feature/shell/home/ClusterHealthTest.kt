@@ -100,6 +100,11 @@ class ClusterHealthTest {
             Triple(changed.state, changed.word, changed.resolution),
         )
 
+        val unpinned = ClusterHealth.of(ClusterStatus(failure = KubeFailure.TlsUntrusted(notPinnedYet = true)))
+        assertEquals(HealthWord.NotTrustedYet to FailureResolution.SERVER_TRUST, unpinned.word to unpinned.resolution)
+        val unverified = ClusterHealth.of(ClusterStatus(failure = KubeFailure.TlsUntrusted()))
+        assertEquals(HealthWord.CertificateUntrusted, unverified.word, "a chain that does not verify is another matter")
+
         val origin = (ServerAddress.parse("https://192.168.1.10:6443") as ServerAddress.Parsed.Valid).address.origin
         val local = ClusterHealth.of(ClusterStatus(failure = KubeFailure.LocalNetworkDenied(origin, LocalNetworkPermission.DENIED)))
         assertEquals(HealthWord.LocalNetwork, local.word)

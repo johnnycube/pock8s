@@ -18,6 +18,7 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
@@ -127,6 +128,17 @@ class HomeUiTest {
                 shell,
                 "$size",
             )
+        }
+    }
+
+    /** A cluster never pinned says "Not trusted yet" and opens its server trust on a tap, never by itself. */
+    @Test
+    fun `a cluster not trusted yet opens its server trust on a tap only`() = ScreenshotSize.entries.forEach { size ->
+        home(HomeSamples.notTrustedYet, size) { shell, _ ->
+            assertEquals(emptyList(), shell, "$size: no screen opens by itself")
+            onNodeWithText("Not trusted yet", substring = true).assertExists()
+            onNodeWithTag(HomeTags.resolve("LAB")).performClick()
+            assertEquals(listOf<ShellIntent>(ShellIntent.Navigate(Route.ServerTrust(LAB))), shell, "$size")
         }
     }
 

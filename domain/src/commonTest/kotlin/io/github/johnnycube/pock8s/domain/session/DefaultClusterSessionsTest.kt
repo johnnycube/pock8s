@@ -9,26 +9,18 @@ import io.github.johnnycube.pock8s.domain.model.IdentityId
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.LocalNetworkPermission
 import io.github.johnnycube.pock8s.domain.model.Outcome
-import io.github.johnnycube.pock8s.domain.model.ProbeResult
-import io.github.johnnycube.pock8s.domain.model.SecurityEventKind
 import io.github.johnnycube.pock8s.domain.model.ServerBinding
 import io.github.johnnycube.pock8s.domain.model.SessionPolicy
 import io.github.johnnycube.pock8s.domain.model.TlsMode
 import io.github.johnnycube.pock8s.domain.model.UnsupportedAuth
-import io.github.johnnycube.pock8s.domain.port.LocalNetworkAccess
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterRepository
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterSessionFactory
-import io.github.johnnycube.pock8s.domain.testing.FakeConnectionProbe
 import io.github.johnnycube.pock8s.domain.testing.FakeCredentialVault
 import io.github.johnnycube.pock8s.domain.testing.FakeIdentityConsentStore
 import io.github.johnnycube.pock8s.domain.testing.FakeLocalNetworkAccess
-import io.github.johnnycube.pock8s.domain.testing.FakeSecurityLog
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.TestTime
 import io.github.johnnycube.pock8s.domain.usecase.cluster.CheckLocalNetwork
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -44,11 +36,15 @@ class DefaultClusterSessionsTest {
     private val clusters = FakeClusterRepository()
     private val consent = FakeIdentityConsentStore()
     private val vault = FakeCredentialVault()
-    private val probe = FakeConnectionProbe(Outcome.Success(ProbeResult(pin)))
-    private val log = FakeSecurityLog()
     private val localNetwork = FakeLocalNetworkAccess()
     private val sessions = DefaultClusterSessions(
-        factory, clusters, consent, vault, probe, log, time, time, CheckLocalNetwork(localNetwork), SessionPolicy(3, 5.minutes),
+        factory,
+        clusters,
+        consent,
+        vault,
+        time,
+        CheckLocalNetwork(localNetwork),
+        SessionPolicy(3, 5.minutes),
     )
 
     private suspend fun add(id: String, endpoint: Endpoint = Fixtures.endpoint().withPin(pin), auth: AuthRef? = null): ClusterConfig {
@@ -108,85 +104,47 @@ class DefaultClusterSessionsTest {
         assertIs<Outcome.Success<*>>(sessions.open(a.id))
     }
 
+    /**
+     * Owner decision of 22 December 2026: a server is trusted only on the trust screen. An open of a cluster with verified
+     * TLS and no pin fails before anything connects: no pin saved, no consent moved, no session built. Nothing in the gate
+     * can pin: it has no probe and no security log.
+     */
     @Test
-    fun theFirstConnectionPinsTheCaBeforeAnyCredentialIsUsed() = runTest {
-        val identity = IdentityId("i1")
-        val config = add("a", Fixtures.endpoint(), AuthRef.Oidc(identity))
-        consent.allow(identity, ServerBinding(config.endpoint.origin))
-
-        assertIs<Outcome.Success<*>>(sessions.open(config.id))
-        assertEquals(listOf(config.endpoint), probe.probes)
-        assertEquals(pin, clusters[config.id]?.endpoint?.pin)
-        assertEquals(pin, factory.configs.single().endpoint.pin)
-        assertEquals(setOf(ServerBinding(config.endpoint.origin, pin)), consent.allowed(identity))
-        assertEquals(listOf(SecurityEventKind.CA_PINNED), log.events.map { it.kind })
-    }
-
-    /** Shared by another cluster, the consent is bound to its CA: what the first probe finds here is another server. */
-    @Test
-    fun theFirstConnectionNeverMovesAConsentToAnotherCa() = runTest {
-        val identity = IdentityId("i1")
-        val config = add("lab", endpoint = Fixtures.endpoint(), auth = AuthRef.Oidc(identity))
-        val bound = ServerBinding(config.endpoint.origin, CaFingerprint("cc".repeat(32)))
-        consent.allow(identity, bound)
-        repeat(2) { assertIs<KubeFailure.ConsentRequired>(assertIs<Outcome.Failure>(sessions.open(config.id)).failure) }
-        assertEquals(setOf(bound), consent.allowed(identity))
-        assertEquals(pin, clusters[config.id]?.endpoint?.pin, "the user allows the server with this CA")
-    }
-
-    /** A glance is a read the user did not start: unless its caller asks for it, it never meets a new server's CA. */
-    @Test
-    fun aGlancePinsNothingUnlessItsCallerAsksForIt() = runTest {
+    fun anOpenNeverPinsAFirstCa() = runTest {
         val identity = IdentityId("i1")
         val config = add("a", Fixtures.endpoint(), AuthRef.Oidc(identity))
         consent.allow(identity, ServerBinding(config.endpoint.origin))
         val before = consent.allowed(identity)
 
-        assertEquals(Outcome.Failure(KubeFailure.TlsUntrusted()), sessions.glance(config.id) { "read" })
-        assertTrue(probe.probes.isEmpty(), "nothing connected")
+        repeat(2) { assertEquals(Outcome.Failure(KubeFailure.TlsUntrusted(notPinnedYet = true)), sessions.open(config.id)) }
         assertEquals(config, clusters[config.id], "no pin saved")
-        assertTrue(log.events.isEmpty(), "no CA_PINNED")
         assertEquals(before, consent.allowed(identity), "the consent is as it was")
-        assertTrue(factory.created.isEmpty())
-
-        assertEquals(Outcome.Success("read"), sessions.glance(config.id, pinFirstContact = true) { "read" })
-        assertEquals(pin, clusters[config.id]?.endpoint?.pin)
+        assertTrue(factory.created.isEmpty(), "no session, so no credential was used")
+        assertTrue(sessions.live.value.isEmpty())
     }
 
-    /** Pin, audit line and consent are one step: a cancel after the probe leaves all three or none. */
+    /** A glance is a read the user did not start: it never meets a new server's CA either. */
     @Test
-    fun aCancelWhilePinningLeavesNoPinWithoutItsAuditOrConsent() = runTest {
+    fun aGlanceNeverPinsAFirstCa() = runTest {
         val identity = IdentityId("i1")
         val config = add("a", Fixtures.endpoint(), AuthRef.Oidc(identity))
         consent.allow(identity, ServerBinding(config.endpoint.origin))
-        val writing = CompletableDeferred<Unit>()
-        log.duringRecord = { writing.await() }
+        val before = consent.allowed(identity)
 
-        val opening = launch { sessions.open(config.id) }
-        runCurrent()
-        assertEquals(pin, clusters[config.id]?.endpoint?.pin, "pinned, the audit line is being written")
-        opening.cancel()
-        writing.complete(Unit)
-        opening.join()
-
-        assertEquals(listOf(SecurityEventKind.CA_PINNED), log.events.map { it.kind })
-        assertEquals(setOf(ServerBinding(config.endpoint.origin, pin)), consent.allowed(identity), "the consent moved with the pin")
-    }
-
-    @Test
-    fun aFailingLogDoesNotKeepTheFirstConnectionFromOpening() = runTest {
-        val config = add("lab", endpoint = Fixtures.endpoint())
-        log.failure = IllegalStateException("disk full")
-        assertIs<Outcome.Success<*>>(sessions.open(config.id))
-    }
-
-    @Test
-    fun aFailedProbeOpensNothing() = runTest {
-        val config = add("a", Fixtures.endpoint())
-        probe.default = Outcome.Failure(KubeFailure.TlsUntrusted(null))
-        assertEquals(Outcome.Failure(KubeFailure.TlsUntrusted(null)), sessions.open(config.id))
+        assertEquals(Outcome.Failure(KubeFailure.TlsUntrusted(notPinnedYet = true)), sessions.glance(config.id) { "read" })
+        assertEquals(config, clusters[config.id], "no pin saved")
+        assertEquals(before, consent.allowed(identity), "the consent is as it was")
         assertTrue(factory.created.isEmpty())
-        // Insecure modes have nothing to pin and skip the probe.
+    }
+
+    /** Once pinned on the trust screen, the cluster opens with its pin; insecure modes have nothing to pin. */
+    @Test
+    fun aPinnedClusterAndTheInsecureModesOpen() = runTest {
+        val config = add("a", Fixtures.endpoint())
+        assertIs<Outcome.Failure>(sessions.open(config.id))
+        clusters.save(config.copy(endpoint = config.endpoint.withPin(pin)))
+        assertIs<Outcome.Success<*>>(sessions.open(config.id))
+        assertEquals(pin, factory.configs.single().endpoint.pin)
         val insecure = add("b", Fixtures.endpoint(tls = TlsMode.InsecureSkipVerify(Fixtures.Now)))
         assertIs<Outcome.Success<*>>(sessions.open(insecure.id))
     }
@@ -250,7 +208,6 @@ class DefaultClusterSessionsTest {
         val lab = add("lab", Fixtures.endpoint("https://192.168.10.100:6443"))
         val failure = sessions.open(lab.id).failureOrNull()
         assertEquals(KubeFailure.LocalNetworkDenied(lab.endpoint.origin, LocalNetworkPermission.NOT_ASKED), failure)
-        assertTrue(probe.probes.isEmpty())
         assertTrue(factory.created.isEmpty())
     }
 
@@ -272,29 +229,5 @@ class DefaultClusterSessionsTest {
         assertIs<Outcome.Success<*>>(sessions.open(lab.id))
         assertEquals(0, localNetwork.requests)
         assertTrue(localNetwork.lookups.isEmpty())
-    }
-
-    @Test
-    fun aTimedOutFirstProbeToALanNameIsReportedAsTheBlockedLocalNetwork() = runTest {
-        // The name does not resolve during the check, then resolves to the LAN for the connection, which times out.
-        val flaky = object : LocalNetworkAccess by FakeLocalNetworkAccess(LocalNetworkPermission.NOT_ASKED) {
-            var lookups = 0
-
-            override suspend fun isOnLocalNetwork(host: String): Boolean = lookups++ > 0
-        }
-        val gated = DefaultClusterSessions(factory, clusters, consent, vault, probe, log, time, time, CheckLocalNetwork(flaky))
-        val config = add("a", Fixtures.endpoint("https://k3s.home.arpa:6443"))
-        probe.default = Outcome.Failure(KubeFailure.Timeout)
-        val denied = KubeFailure.LocalNetworkDenied(config.endpoint.origin, LocalNetworkPermission.NOT_ASKED)
-        assertEquals(denied, gated.open(config.id).failureOrNull())
-        assertEquals(1, probe.probes.size)
-    }
-
-    @Test
-    fun aTimeoutOfAClusterOffTheLanStaysATimeout() = runTest {
-        localNetwork.permission = LocalNetworkPermission.NOT_ASKED
-        val config = add("a", Fixtures.endpoint("https://k3s.example.com:6443"))
-        probe.default = Outcome.Failure(KubeFailure.Timeout)
-        assertEquals(KubeFailure.Timeout, sessions.open(config.id).failureOrNull())
     }
 }

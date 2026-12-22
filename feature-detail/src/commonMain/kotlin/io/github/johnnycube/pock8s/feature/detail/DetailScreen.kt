@@ -62,11 +62,13 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontStyle
@@ -91,9 +93,11 @@ import io.github.johnnycube.pock8s.feature.detail.generated.action_jobs
 import io.github.johnnycube.pock8s.feature.detail.generated.action_logs
 import io.github.johnnycube.pock8s.feature.detail.generated.action_missing_permission
 import io.github.johnnycube.pock8s.feature.detail.generated.action_namespace
+import io.github.johnnycube.pock8s.feature.detail.generated.action_not_checked
 import io.github.johnnycube.pock8s.feature.detail.generated.action_pods
 import io.github.johnnycube.pock8s.feature.detail.generated.action_port_forward
 import io.github.johnnycube.pock8s.feature.detail.generated.action_shell
+import io.github.johnnycube.pock8s.feature.detail.generated.action_unavailable
 import io.github.johnnycube.pock8s.feature.detail.generated.back
 import io.github.johnnycube.pock8s.feature.detail.generated.branch_list
 import io.github.johnnycube.pock8s.feature.detail.generated.branch_map
@@ -127,6 +131,10 @@ import io.github.johnnycube.pock8s.feature.detail.generated.forbidden_counter
 import io.github.johnnycube.pock8s.feature.detail.generated.forbidden_title
 import io.github.johnnycube.pock8s.feature.detail.generated.hidden_value
 import io.github.johnnycube.pock8s.feature.detail.generated.hidden_value_length
+import io.github.johnnycube.pock8s.feature.detail.generated.hint_not_allowed
+import io.github.johnnycube.pock8s.feature.detail.generated.hint_not_checked
+import io.github.johnnycube.pock8s.feature.detail.generated.hint_not_checked_body
+import io.github.johnnycube.pock8s.feature.detail.generated.hint_pack_action
 import io.github.johnnycube.pock8s.feature.detail.generated.label_filter
 import io.github.johnnycube.pock8s.feature.detail.generated.logs_missing_permission
 import io.github.johnnycube.pock8s.feature.detail.generated.meta_age
@@ -171,6 +179,7 @@ import io.github.johnnycube.pock8s.feature.detail.yaml.rememberYamlViewerState
 import io.github.johnnycube.pock8s.ui.access.CommandText
 import io.github.johnnycube.pock8s.ui.access.CopyCheckLabel
 import io.github.johnnycube.pock8s.ui.access.missingPermissionText
+import io.github.johnnycube.pock8s.ui.access.permissionText
 import io.github.johnnycube.pock8s.ui.action.ActionFlowHost
 import io.github.johnnycube.pock8s.ui.action.PackActionHost
 import io.github.johnnycube.pock8s.ui.action.PackEvent
@@ -218,6 +227,10 @@ internal const val WRITE_ACTIONS_TAG = "detail-writes"
 
 /** The pack's actions of the detail (0.5 step A4b). */
 internal const val PACK_ACTIONS_TAG = "detail-pack-actions"
+internal const val ACTION_HINT_TAG = "detail-action-hint"
+internal const val ACTION_HINT_CLOSE_TAG = "detail-action-hint-close"
+
+internal fun packActionTag(id: String) = "detail-pack-action-$id"
 internal const val MISSING_PERMISSION_TAG = "detail-missing-permission"
 internal const val YAML_EDIT_ROW_TAG = "detail-yaml-edit-row"
 internal const val YAML_EDIT_TAG = "detail-yaml-edit"
@@ -949,8 +962,8 @@ private fun TreeLineRow(
 }
 
 /**
- * The detail's actions: the same read and write actions as the list's sheet. A write the cluster denies, and the YAML
- * edit, which is not built yet, stay visible and disabled with the reason (product rule).
+ * The detail's actions: the same read and write actions as the list's sheet. An action the cluster denies stays visible,
+ * greyed out with the reason (product rule); a tap on it opens the hint that says why, and starts nothing.
  */
 @Composable
 private fun ActionsBlock(state: DetailState, onIntent: (DetailIntent) -> Unit, onCopy: (String) -> Unit) {
@@ -960,28 +973,31 @@ private fun ActionsBlock(state: DetailState, onIntent: (DetailIntent) -> Unit, o
                 OutlinedButton(onClick = { onIntent(DetailIntent.Drill) }) { Text(stringResource(drill.title())) }
             }
             state.actions.logs?.let { logs ->
-                val denied = logs.missing?.let { stringResource(Res.string.logs_missing_permission, missingPermissionText(it)) }
-                OutlinedButton(
+                ActionButton(
+                    stringResource(Res.string.action_logs),
+                    blocked = logs.missing?.let { ActionBlock(it) },
                     onClick = { onIntent(DetailIntent.OpenLogs()) },
-                    enabled = logs.enabled,
-                    modifier = Modifier.testTag(LOGS_ACTION_TAG).semantics { denied?.let { stateDescription = it } },
-                ) { Text(stringResource(Res.string.action_logs)) }
+                    onExplain = { onIntent(DetailIntent.Explain(HintedAction.Logs)) },
+                    modifier = Modifier.testTag(LOGS_ACTION_TAG),
+                )
             }
             state.actions.shell?.let { shell ->
-                val denied = shell.missing?.let { stringResource(Res.string.logs_missing_permission, missingPermissionText(it)) }
-                OutlinedButton(
+                ActionButton(
+                    stringResource(Res.string.action_shell),
+                    blocked = shell.missing?.let { ActionBlock(it) },
                     onClick = { onIntent(DetailIntent.OpenShell()) },
-                    enabled = shell.enabled,
-                    modifier = Modifier.testTag(SHELL_ACTION_TAG).semantics { denied?.let { stateDescription = it } },
-                ) { Text(stringResource(Res.string.action_shell)) }
+                    onExplain = { onIntent(DetailIntent.Explain(HintedAction.Shell)) },
+                    modifier = Modifier.testTag(SHELL_ACTION_TAG),
+                )
             }
             state.actions.forwarding?.let { forward ->
-                val denied = forward.missing?.let { stringResource(Res.string.logs_missing_permission, missingPermissionText(it)) }
-                OutlinedButton(
+                ActionButton(
+                    stringResource(Res.string.action_port_forward),
+                    blocked = forward.missing?.let { ActionBlock(it) },
                     onClick = { onIntent(DetailIntent.OpenPortForward) },
-                    enabled = forward.enabled,
-                    modifier = Modifier.testTag(PORT_FORWARD_ACTION_TAG).semantics { denied?.let { stateDescription = it } },
-                ) { Text(stringResource(Res.string.action_port_forward)) }
+                    onExplain = { onIntent(DetailIntent.Explain(HintedAction.PortForward)) },
+                    modifier = Modifier.testTag(PORT_FORWARD_ACTION_TAG),
+                )
             }
             OutlinedButton(onClick = {
                 onCopy(state.ref.name)
@@ -1036,13 +1052,15 @@ private fun ActionsBlock(state: DetailState, onIntent: (DetailIntent) -> Unit, o
             }
         }
         PackActions(state.packActions, onIntent)
+        state.hint?.let { hint -> Hint(hint, state.packActions.pack, onIntent, onCopy) }
         HorizontalDivider(Modifier.padding(top = 8.dp), color = Pock8sTheme.colors.line)
     }
 }
 
 /**
- * A built-in pack's actions, after the standard ones, under "From the Flux pack" (0.5 design, section 5). Only the ones
- * the cluster allows are here; each opens the confirmation with its exact call, and nothing runs before the dry run.
+ * A built-in pack's actions, after the standard ones, under "From the Flux pack" (0.5 design, section 5). An allowed one
+ * opens the confirmation with its exact call, and nothing runs before the dry run. One the cluster denies, or whose
+ * permission could not be checked, is greyed out: a tap opens the hint, never the confirmation.
  */
 @Composable
 private fun PackActions(model: PackActionsModel, onIntent: (DetailIntent) -> Unit) {
@@ -1056,7 +1074,13 @@ private fun PackActions(model: PackActionsModel, onIntent: (DetailIntent) -> Uni
         )
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             model.actions.forEach { action ->
-                OutlinedButton(onClick = { onIntent(DetailIntent.Pack(PackEvent.Start(action.id, action.label))) }) { Text(action.label) }
+                ActionButton(
+                    action.label,
+                    blocked = action.blocked,
+                    onClick = { onIntent(DetailIntent.Pack(PackEvent.Start(action.id, action.label))) },
+                    onExplain = { onIntent(DetailIntent.Explain(HintedAction.Pack(action.id, action.label))) },
+                    modifier = Modifier.testTag(packActionTag(action.id)),
+                )
             }
         }
         Muted(stringResource(Res.string.pack_actions_note))
@@ -1066,7 +1090,10 @@ private fun PackActions(model: PackActionsModel, onIntent: (DetailIntent) -> Uni
 /** Material's alpha of a disabled control's outline. */
 private const val DISABLED_ALPHA = 0.38f
 
-/** A write of the detail; one it may not run stays visible, disabled, with the reason as its spoken state. */
+/**
+ * A write of the detail. One the cluster denies stays visible and greyed out, with the reason as its spoken state, and a
+ * tap opens the hint; one still being checked is disabled until the cluster answered (M4-2 review L6).
+ */
 @Composable
 private fun WriteButton(
     write: WriteActionModel,
@@ -1075,41 +1102,144 @@ private fun WriteButton(
     destructive: Boolean = false,
 ) {
     val standard = write.action
-    val reason = when {
-        !write.checked -> stringResource(Res.string.action_checking)
-        else -> null
-    }
-    val missing = write.missing?.let { stringResource(Res.string.action_missing_permission, missingPermissionText(it)) }
-    val denied = listOfNotNull(reason, missing).joinToString(". ")
-    val failure = Pock8sTheme.colors.status(HealthState.FAILED)
-    OutlinedButton(
+    ActionButton(
+        writeTitle(standard),
+        blocked = write.missing?.let { ActionBlock(it) },
         onClick = { onIntent(standard?.let { DetailIntent.Act(it) } ?: DetailIntent.Edit) },
-        enabled = write.enabled,
-        modifier = modifier.semantics { if (!write.enabled) stateDescription = denied },
-        colors = if (destructive) ButtonDefaults.outlinedButtonColors(contentColor = failure) else ButtonDefaults.outlinedButtonColors(),
-        border = if (destructive) {
-            BorderStroke(1.dp, failure.copy(alpha = if (write.enabled) 1f else DISABLED_ALPHA))
-        } else {
-            ButtonDefaults.outlinedButtonBorder(write.enabled)
-        },
-    ) { Text(writeTitle(standard)) }
+        onExplain = { onIntent(DetailIntent.Explain(HintedAction.Write(standard))) },
+        modifier = modifier,
+        checking = !write.checked,
+        destructive = destructive,
+    )
 }
 
+/**
+ * An action button of the detail. A [blocked] one is greyed out as a disabled one, but a tap still reaches it and opens
+ * the hint ([onExplain]) instead of running it: owner decision of 22 December 2026, "greyed out, and a tap says that it
+ * needs permissions". A screen reader hears "Not available" and the reason as its state, and a double tap opens the hint
+ * too: it is not marked disabled, since Android offers no click on a disabled node. One still [checking] is disabled and
+ * does nothing.
+ */
+@Composable
+private fun ActionButton(
+    label: String,
+    blocked: ActionBlock?,
+    onClick: () -> Unit,
+    onExplain: () -> Unit,
+    modifier: Modifier = Modifier,
+    checking: Boolean = false,
+    destructive: Boolean = false,
+) {
+    val greyed = blocked != null || checking
+    val reason = listOfNotNull(
+        if (checking) stringResource(Res.string.action_checking) else null,
+        if (blocked != null && !checking) stringResource(Res.string.action_unavailable) else null,
+        blocked?.let { blockText(it) },
+    ).joinToString(". ")
+    val failure = Pock8sTheme.colors.status(HealthState.FAILED)
+    val defaults = ButtonDefaults.outlinedButtonColors()
+    val colors = when {
+        greyed -> defaults.copy(contentColor = defaults.disabledContentColor)
+        destructive -> ButtonDefaults.outlinedButtonColors(contentColor = failure)
+        else -> defaults
+    }
+    OutlinedButton(
+        onClick = { if (blocked != null) onExplain() else onClick() },
+        // Disabled only while checking; a blocked one stays tappable, also for a screen reader, for its hint.
+        enabled = !checking,
+        modifier = modifier.semantics {
+            if (greyed) stateDescription = reason
+        },
+        colors = colors,
+        border = if (destructive) {
+            BorderStroke(1.dp, failure.copy(alpha = if (greyed) DISABLED_ALPHA else 1f))
+        } else {
+            ButtonDefaults.outlinedButtonBorder(!greyed)
+        },
+    ) { Text(label) }
+}
+
+/** "No permission: needs patch on …", or, when the cluster could not say, that the permission could not be checked. */
+@Composable
+private fun blockText(block: ActionBlock): String = if (block.checked) {
+    stringResource(Res.string.action_missing_permission, missingPermissionText(block.permission))
+} else {
+    stringResource(Res.string.action_not_checked, permissionText(block.permission.query, block.permission.namespace))
+}
+
+/**
+ * The hint a tap on a greyed-out action opens, below the actions: the action, the permission it needs in the words of
+ * every screen (verb, resource and namespace of its call), and the check to copy for an admin when there is one. It is
+ * announced as it opens. Nothing starts from here.
+ */
+@Composable
+private fun Hint(hint: ActionHint, pack: String?, onIntent: (DetailIntent) -> Unit, onCopy: (String) -> Unit) {
+    val action = when (val target = hint.action) {
+        is HintedAction.Write -> writeTitle(target.action)
+        HintedAction.Logs -> stringResource(Res.string.action_logs)
+        HintedAction.Shell -> stringResource(Res.string.action_shell)
+        HintedAction.PortForward -> stringResource(Res.string.action_port_forward)
+        // "Suspend from the Flux pack", the pack named as its heading names it.
+        is HintedAction.Pack -> pack?.let { name ->
+            stringResource(Res.string.hint_pack_action, target.label, name.replaceFirstChar { it.uppercaseChar() })
+        } ?: target.label
+    }
+    val title = stringResource(if (hint.block.checked) Res.string.hint_not_allowed else Res.string.hint_not_checked, action)
+    val command = hint.block.permission.kubectl()
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        border = BorderStroke(1.dp, Pock8sTheme.colors.line),
+        modifier = Modifier.fillMaxWidth().padding(top = 8.dp).testTag(ACTION_HINT_TAG).semantics { liveRegion = LiveRegionMode.Polite },
+    ) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            // The label of a pack's action and the namespace are text from elsewhere.
+            WholeUntrustedText(title, style = MaterialTheme.typography.labelMedium)
+            WholeUntrustedText(blockText(hint.block), style = MaterialTheme.typography.bodySmall)
+            if (!hint.block.checked) Muted(stringResource(Res.string.hint_not_checked_body))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
+                if (command != null) RowAction(onClick = { onCopy(command) }) { CopyCheckLabel(short = true) }
+                RowAction(onClick = { onIntent(DetailIntent.DismissHint) }, modifier = Modifier.testTag(ACTION_HINT_CLOSE_TAG)) {
+                    Text(stringResource(Res.string.close))
+                }
+            }
+        }
+    }
+}
+
+/**
+ * A denied action's line: the action, the permission it needs and Copy check. At the normal font size Copy check stands
+ * beside the text; with large text it stands under it, so the line keeps its whole words (beside it at twice the font
+ * size on 320 dp the line broke mid-word into ten narrow lines).
+ */
 @Composable
 private fun MissingPermission(actions: String, missing: String, command: String?, onCopy: (String) -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().testTag(MISSING_PERMISSION_TAG),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Column(Modifier.weight(1f)) {
+    val text = @Composable { modifier: Modifier ->
+        Column(modifier) {
             Text(actions, style = MaterialTheme.typography.labelMedium)
             // The namespace is the cluster's text. Never cut: this line is what the user sends to an admin.
             WholeUntrustedText(missing, style = MaterialTheme.typography.bodySmall)
         }
-        if (command != null) RowAction(onClick = { onCopy(command) }) { CopyCheckLabel(short = true) }
+    }
+    val copy = @Composable { if (command != null) RowAction(onClick = { onCopy(command) }) { CopyCheckLabel(short = true) } }
+    if (LocalDensity.current.fontScale > MISSING_PERMISSION_BESIDE_MAX_FONT_SCALE) {
+        Column(Modifier.fillMaxWidth().testTag(MISSING_PERMISSION_TAG)) {
+            text(Modifier.fillMaxWidth())
+            copy()
+        }
+    } else {
+        Row(
+            Modifier.fillMaxWidth().testTag(MISSING_PERMISSION_TAG),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            text(Modifier.weight(1f))
+            copy()
+        }
     }
 }
+
+/** Above this font scale Copy check stands under a denied action's line. */
+private const val MISSING_PERMISSION_BESIDE_MAX_FONT_SCALE = 1.3f
 
 private fun DrillWord.title(): StringResource = when (this) {
     DrillWord.PODS -> Res.string.action_pods

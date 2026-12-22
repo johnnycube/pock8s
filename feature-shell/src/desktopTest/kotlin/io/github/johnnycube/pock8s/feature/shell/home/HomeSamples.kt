@@ -124,6 +124,18 @@ internal object HomeSamples {
         ),
     )
 
+    /**
+     * Lab was added and never pinned: Home did not contact it (owner decision, 22 December 2026) and offers the review
+     * of its server, where the user pins it on "First connection".
+     */
+    val notTrustedYet: HomeState = state(
+        mapOf(
+            PROD to ClusterStatus(summary = summary("v1.34.2", NodeCount(12, 12), latency = 41)),
+            STAGING to ClusterStatus(summary = summary("v1.34.1", NodeCount(4, 4), latency = 52)),
+            LAB to ClusterStatus(failure = KubeFailure.TlsUntrusted(notPinnedYet = true)),
+        ),
+    )
+
     private fun forbidden(group: String, resource: String, namespace: String? = null) =
         KubeFailure.Forbidden(AccessQuery("list", group, resource), namespace)
 

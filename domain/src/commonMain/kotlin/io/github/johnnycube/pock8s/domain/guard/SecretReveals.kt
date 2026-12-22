@@ -324,7 +324,7 @@ class RevealGrant private constructor(
      * Whether a session built for [endpoint] goes to the server the registration named when the grant was issued, with
      * the same trust: address, TLS server name, and how TLS is verified (the system roots, the kubeconfig's CA bundle, no
      * verification, plain HTTP), compared as the write channel compares a ticket's server. A registration whose server or
-     * trust changed since reads nothing under it. The CA pin of trust on first use is left out, as for a ticket. A server
+     * trust changed since reads nothing under it. The CA pin is left out, as for a ticket. A server
      * address that does not parse reaches nothing, also when the session's does not parse either (review of R1, N4).
      */
     fun reaches(endpoint: Endpoint): Boolean = server.address != null && server == ConfirmedServer.of(endpoint)

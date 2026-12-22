@@ -440,7 +440,7 @@ class PaletteViewModel(
     private suspend fun resolve(row: PaletteRow.ClusterResult) {
         val route = when (row.status) {
             SearchStatus.SIGN_IN -> Route.ClusterLogin(row.cluster.id)
-            SearchStatus.REVIEW_SERVER -> Route.ServerTrust(row.cluster.id)
+            SearchStatus.REVIEW_SERVER, SearchStatus.NOT_TRUSTED_YET -> Route.ServerTrust(row.cluster.id)
             else -> return
         }
         navigator.drill(route)

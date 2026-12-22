@@ -32,7 +32,6 @@ import io.github.johnnycube.pock8s.domain.testing.FakeIdentityRepository
 import io.github.johnnycube.pock8s.domain.testing.FakeLocalNetworkAccess
 import io.github.johnnycube.pock8s.domain.testing.FakeLoginBrowser
 import io.github.johnnycube.pock8s.domain.testing.FakeNavigationStateStore
-import io.github.johnnycube.pock8s.domain.testing.FakeSecurityLog
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.TestWriteAuthority
 import io.github.johnnycube.pock8s.domain.usecase.cluster.CheckLocalNetwork
@@ -49,7 +48,6 @@ import kotlin.test.assertEquals
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.test.fail
-import kotlin.time.Clock
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
@@ -61,7 +59,7 @@ import kotlin.time.TimeSource
  *
  * - `nobody`: the third cluster as a service account without any binding: every list refused, "No permission".
  * - `closed`: a port nothing listens on: "Not reachable", given up at once.
- * - `unpinned`: the second cluster's server, never pinned: "Review server", and its CA stays unpinned.
+ * - `unpinned`: the second cluster's server, never pinned: "Not trusted yet", and its CA stays unpinned.
  * - `oidc`: the first cluster's server for an OIDC identity that is allowed there but has never logged in: "Sign in".
  *   No browser opens ([FakeLoginBrowser] stays untouched), and no session is created for it.
  *
@@ -85,8 +83,12 @@ class LiveSearchTest {
         reveals = TestWriteAuthority().secretReveals,
     )
     private val sessions = DefaultClusterSessions(
-        gateway.sessionFactory, clusters, consent, vault, gateway.connectionProbe, FakeSecurityLog(), Clock.System,
-        TimeSource.Monotonic, CheckLocalNetwork(FakeLocalNetworkAccess()),
+        gateway.sessionFactory,
+        clusters,
+        consent,
+        vault,
+        TimeSource.Monotonic,
+        CheckLocalNetwork(FakeLocalNetworkAccess()),
     )
     private val policy = SearchPolicy.Default
     private val search = SearchAcrossClusters(sessions, clusters, FakeNavigationStateStore(), TimeSource.Monotonic, policy)
@@ -148,8 +150,11 @@ class LiveSearchTest {
         val signIn = rows.getValue(oidc.id)
         assertEquals(SearchStatus.SIGN_IN, signIn.status, "${signIn.failure}")
         assertTrue(browser.opened.isEmpty(), "no login page was opened")
-        assertEquals(SearchStatus.REVIEW_SERVER, rows.getValue(unpinned.id).status)
+        assertEquals(SearchStatus.NOT_TRUSTED_YET, rows.getValue(unpinned.id).status)
         assertEquals(null, clusters.find(unpinned.id)?.endpoint?.pin, "the search pinned no CA")
+        // Opening it pins nothing either: only the trust screen does (owner decision of 22 December 2026).
+        assertEquals(Outcome.Failure(KubeFailure.TlsUntrusted(notPinnedYet = true)), sessions.open(unpinned.id))
+        assertEquals(null, clusters.find(unpinned.id)?.endpoint?.pin, "the open pinned no CA")
 
         // The live session the user works in was borrowed, not replaced, and nothing else became live.
         assertEquals(listOf(found[0].id), sessions.live.value.map { it.clusterId })

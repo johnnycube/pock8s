@@ -45,8 +45,9 @@ internal class Armed(val writer: KubeWriter, val check: TicketCheck)
  *   `Spki` parser and digest ([BoundTrust]); it never takes the library's list as the confirmed one. Any disagreement
  *   is another server (`SERVER_CHANGED`): another CA, an added or missing certificate, another order, no verification,
  *   plain HTTP, a block of the bundle that the engine's TLS stack reads and `Spki` does not (or the other way round),
- *   and a kind the library cannot name (`UNKNOWN`, for an engine kube-kmp did not build). The CA pins of trust on first
- *   use are left out, as the guard leaves them out (`ConfirmedServer`);
+ *   and a kind the library cannot name (`UNKNOWN`, for an engine kube-kmp did not build). The CA pin is left out, as
+ *   the guard leaves it out (`ConfirmedServer`): only the trust screen sets it, and the transport checks it on every
+ *   connection;
  * - kind, method, group, version, resource, subresource, namespace and name;
  * - the whole query (`dryRun=All` exactly for a dry-run ticket, the field manager, the command and container of a shell,
  *   the port of a forward, and nothing else: an added `force=true` or `gracePeriodSeconds=0` is a mismatch), compared

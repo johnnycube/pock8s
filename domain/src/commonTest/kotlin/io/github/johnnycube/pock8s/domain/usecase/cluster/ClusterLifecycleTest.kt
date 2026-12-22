@@ -231,6 +231,7 @@ class GrantServerConsentTest {
         assertEquals(setOf(ServerBinding.of(pinned)), consent.allowed(login.id))
         assertEquals(listOf(SecurityEventKind.SERVER_CONSENT_GRANTED), log.events.map { it.kind })
         assertEquals(setOf(cluster.id, sibling.id), sessions.renewed.toSet(), "the clusters the consent covers get past the gate")
+        assertEquals(1, sessions.revisions.value.resolutionsOf(cluster.id), "a consent resolves")
         assertEquals(Outcome.Failure(KubeFailure.UnknownCluster(ClusterId("x"))), grant(ClusterId("x")))
     }
 
@@ -285,6 +286,7 @@ class LoginIdentityTest {
     fun aLoginRenewsTheClustersOfTheIdentitySoTheirScreensRecover() = runTest {
         loginIdentity(login.id, RedirectStyle.LOOPBACK)
         assertEquals(listOf(lab.id), sessions.renewed)
+        assertEquals(1, sessions.revisions.value.resolutionsOf(lab.id), "a login resolves")
 
         sessions.renewed.clear()
         oidc.loginResult = Outcome.Failure(KubeFailure.Timeout)

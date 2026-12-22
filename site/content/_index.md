@@ -163,7 +163,7 @@ security:
       5 minutes at most, when the screen turns off and when the device locks. Locking ends every cluster session and cancels its running requests.
   - term: Server trust
     text: >-
-      For a cluster that verifies TLS, the CA is pinned on first use, before any credential is sent. CAs installed
+      For a cluster that verifies TLS, the CA is pinned only after you compared its fingerprint, before any credential is sent. CAs installed
       by you or a device administrator are never trusted.
   - term: Production
     text: >-

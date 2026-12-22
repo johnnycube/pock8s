@@ -121,6 +121,7 @@
     <string name="home_health_login">Login needed</string>
     <string name="home_health_ca_changed">Server certificate changed</string>
     <string name="home_health_untrusted">Server certificate not trusted</string>
+    <string name="home_health_not_trusted_yet">Not trusted yet</string>
     <string name="home_health_local_network">Local network access needed</string>
     <string name="home_health_no_access">No access</string>
     <string name="home_health_lists_not_read">Lists could not be read</string>

@@ -3,8 +3,10 @@ package io.github.johnnycube.pock8s.feature.clusters
 import io.github.johnnycube.pock8s.domain.guard.ReauthPurpose
 import io.github.johnnycube.pock8s.domain.model.CaFingerprint
 import io.github.johnnycube.pock8s.domain.model.ClusterConfig
+import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.LocalNetworkPermission
+import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.model.ProbeResult
 import io.github.johnnycube.pock8s.domain.model.TlsMode
@@ -15,6 +17,7 @@ import io.github.johnnycube.pock8s.feature.clusters.trust.ServerTrustIntent
 import io.github.johnnycube.pock8s.feature.clusters.trust.ServerTrustViewModel
 import io.github.johnnycube.pock8s.feature.clusters.trust.TrustNotice
 import io.github.johnnycube.pock8s.feature.clusters.trust.TrustPhase
+import io.github.johnnycube.pock8s.navigation.Route
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
@@ -65,6 +68,34 @@ class ServerTrustViewModelTest {
 
             assertEquals(first, harness.stored().endpoint.pin)
             assertEquals(TrustVerdict.MATCHES_PIN, viewModel.verdict())
+            assertEquals(TrustNotice.PINNED, viewModel.state.value.notice)
+        }
+
+    /** Owner decision of 22 December 2026: a list that met the unpinned cluster opened this screen; after the pin it is back. */
+    @Test
+    fun `a first pin returns to the cluster screen that opened the trust screen`() =
+        trustTest(null, Outcome.Success(ProbeResult(first))) { harness, viewModel ->
+            val list = Route.ResourceList(lab, GroupKind.POD, NamespaceScope.All)
+            harness.navigator.reset(Route.Home)
+            harness.navigator.drill(list)
+            harness.navigator.drill(Route.ServerTrust(lab))
+
+            viewModel.onIntent(ServerTrustIntent.Pin)
+
+            assertEquals(first, harness.stored().endpoint.pin)
+            assertEquals(list, harness.navigator.stack.value.top)
+        }
+
+    @Test
+    fun `a first pin from the cluster's settings stays on the trust screen with its notice`() =
+        trustTest(null, Outcome.Success(ProbeResult(first))) { harness, viewModel ->
+            harness.navigator.reset(Route.Home)
+            harness.navigator.drill(Route.ClusterSettings(lab))
+            harness.navigator.drill(Route.ServerTrust(lab))
+
+            viewModel.onIntent(ServerTrustIntent.Pin)
+
+            assertEquals(Route.ServerTrust(lab), harness.navigator.stack.value.top)
             assertEquals(TrustNotice.PINNED, viewModel.state.value.notice)
         }
 

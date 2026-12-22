@@ -6,17 +6,13 @@ import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.ListQuery
 import io.github.johnnycube.pock8s.domain.model.ListState
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
-import io.github.johnnycube.pock8s.domain.model.Outcome
-import io.github.johnnycube.pock8s.domain.model.ProbeResult
 import io.github.johnnycube.pock8s.domain.session.DefaultClusterSessions
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterRepository
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterSessionFactory
 import io.github.johnnycube.pock8s.domain.testing.FakeConnectionPool
-import io.github.johnnycube.pock8s.domain.testing.FakeConnectionProbe
 import io.github.johnnycube.pock8s.domain.testing.FakeCredentialVault
 import io.github.johnnycube.pock8s.domain.testing.FakeIdentityConsentStore
 import io.github.johnnycube.pock8s.domain.testing.FakeLocalNetworkAccess
-import io.github.johnnycube.pock8s.domain.testing.FakeSecurityLog
 import io.github.johnnycube.pock8s.domain.testing.FakeTokenRefreshes
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.TestTime
@@ -49,9 +45,6 @@ class LockRecoveryTest {
         FakeClusterRepository(listOf(cluster)),
         FakeIdentityConsentStore(),
         vault,
-        FakeConnectionProbe(Outcome.Success(ProbeResult(null))),
-        FakeSecurityLog(),
-        time,
         time,
         CheckLocalNetwork(FakeLocalNetworkAccess()),
     )

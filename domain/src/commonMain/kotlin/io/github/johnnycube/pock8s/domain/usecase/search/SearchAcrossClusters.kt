@@ -58,7 +58,7 @@ import kotlin.time.TimeSource
  * vault, ends as [ClusterNames.Failed] with that failure, and the palette offers the way out as a row; nothing here
  * can open a login or a browser, because nothing here can reach one: the only door to a cluster is `glance`, which
  * fails before a credential is used. It never pins a CA either: a cluster with verified TLS and no pin yet ends as
- * `TlsUntrusted` before any glance, and the glance itself refuses a first-contact pin, so the user meets a new server
+ * `TlsUntrusted` before any glance, and the glance itself never pins, so the user meets a new server
  * on the "First connection" screen, from a tap, and not in a search from whatever network the phone is on.
  *
  * Bounds come from [SearchPolicy]: `/version` within its reach timeout, then one page of names per kind. A kind refused
@@ -126,13 +126,13 @@ class SearchAcrossClusters(
         val config = clusters.find(id) ?: return ClusterNames.Failed(id, KubeFailure.UnknownCluster(id))
         // First contact pins a CA: that is for the user to do, on the "First connection" screen.
         val tls = config.endpoint.tls
-        if (tls is TlsMode.Verified && tls.pin == null) return ClusterNames.Failed(id, KubeFailure.TlsUntrusted())
+        if (tls is TlsMode.Verified && tls.pin == null) return ClusterNames.Failed(id, KubeFailure.TlsUntrusted(notPinnedYet = true))
         val revision = sessions.revisions.value.of(id)
         val namespace = fallbackNamespace(config)
         val outcome = coroutineScope {
             val reached = CompletableDeferred<Unit>()
             val reading = async {
-                sessions.glance(id, pinFirstContact = false) { session ->
+                sessions.glance(id) { session ->
                     when (val version = session.summary.serverVersion()) {
                         is Outcome.Failure -> ClusterNames.Failed(id, version.failure)
                         is Outcome.Success -> {

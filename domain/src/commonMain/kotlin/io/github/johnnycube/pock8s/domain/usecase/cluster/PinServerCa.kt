@@ -15,15 +15,22 @@ import io.github.johnnycube.pock8s.domain.port.ClusterRepository
 import io.github.johnnycube.pock8s.domain.port.ClusterSessions
 import io.github.johnnycube.pock8s.domain.port.IdentityConsentStore
 import io.github.johnnycube.pock8s.domain.port.SecurityLog
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import kotlin.time.Clock
 
 /**
- * Trust on first use, confirmed: the user compared the fingerprint from [ProbeServer] and pins it. Only a cluster without
+ * The first pin of a server, on the trust screen's "First connection": the user compared the fingerprint from
+ * [ProbeServer] and pins it. Nothing else pins a first CA (owner decision, 22 December 2026): the session gate refuses
+ * a cluster without one. Only a cluster without
  * a pin can be pinned here; replacing a pin is a trust change that needs re-authentication, so a different fingerprint
  * fails with [KubeFailure.CaChanged] and the screen moves to [AcceptCaChange].
  *
- * Like the session gate's pinning, it binds an OIDC consent for this server to the CA, so a later server with another CA
- * needs consent again. The cluster is renewed, so its screens connect with the new pin without a retry.
+ * It binds an OIDC consent for this server that names no CA yet to this one, so a later server with another CA needs
+ * consent again. A consent already bound to another CA, by a cluster that shares the login, is left as it is: the
+ * cluster then asks for consent on its login screen, and the first pin never moves a consent to another server. The
+ * cluster is renewed, so its screens connect with the new pin without a retry. The log line, the pin, the consent and
+ * the renewal are one step that a cancel cannot cut in half.
  */
 @Inject
 class PinServerCa(
@@ -39,16 +46,21 @@ class PinServerCa(
         val current = config.endpoint.pin
         if (current == fingerprint) return Outcome.Success(Unit)
         if (current != null) return Outcome.Failure(KubeFailure.CaChanged(current, fingerprint))
-        // Logged before it is saved, as ChangeLoginRedirect does: trust that cannot be logged is not given.
-        if (!log.tryRecord(SecurityEvent(clock.now(), SecurityEventKind.CA_PINNED, id, "${fingerprint.display} (confirmed)"))) {
-            return Outcome.Failure(KubeFailure.Unexpected("The change could not be written to the security log"))
+        // One step that a cancel (Back while it is written) cannot cut in half: no CA_PINNED line without its pin, no pin
+        // whose consent still names no CA, and the cluster's screens renewed with it.
+        return withContext(NonCancellable) {
+            // Logged before it is saved, as ChangeLoginRedirect does: trust that cannot be logged is not given.
+            if (!log.tryRecord(SecurityEvent(clock.now(), SecurityEventKind.CA_PINNED, id, "${fingerprint.display} (confirmed)"))) {
+                return@withContext Outcome.Failure(KubeFailure.Unexpected("The change could not be written to the security log"))
+            }
+            clusters.save(config.copy(endpoint = config.endpoint.withPin(fingerprint)))
+            val auth = config.auth
+            val origin = config.endpoint.origin
+            if (auth is AuthRef.Oidc && consent.allowed(auth.identity).any { it.origin == origin && it.caFingerprint == null }) {
+                consent.allow(auth.identity, ServerBinding(config.endpoint.origin, fingerprint))
+            }
+            sessions.renew(listOf(id), resolved = true)
+            Outcome.Success(Unit)
         }
-        clusters.save(config.copy(endpoint = config.endpoint.withPin(fingerprint)))
-        val auth = config.auth
-        if (auth is AuthRef.Oidc && consent.allowed(auth.identity).any { it.origin == config.endpoint.origin }) {
-            consent.allow(auth.identity, ServerBinding(config.endpoint.origin, fingerprint))
-        }
-        sessions.renew(listOf(id))
-        return Outcome.Success(Unit)
     }
 }

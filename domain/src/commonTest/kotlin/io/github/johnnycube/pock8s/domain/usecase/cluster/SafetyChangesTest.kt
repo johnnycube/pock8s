@@ -127,6 +127,7 @@ class ChangeClusterSafetyTest {
         )
         change(lab.id, custom, verifier.issue(required.purpose))
         assertEquals(listOf(lab.id), sessions.renewed)
+        assertEquals(0, sessions.revisions.value.resolutionsOf(lab.id), "changed connection settings resolve nothing")
     }
 
     @Test
@@ -161,6 +162,7 @@ class AcceptCaChangeTest {
         assertEquals(newPin, clusters[cluster.id]?.endpoint?.pin)
         assertEquals(setOf(ServerBinding(cluster.endpoint.origin, newPin)), consent.allowed(identity))
         assertEquals(listOf(cluster.id), sessions.renewed)
+        assertEquals(1, sessions.revisions.value.resolutionsOf(cluster.id), "an accepted CA resolves")
         assertEquals<List<Pair<ClusterId, SecuritySettingChange>>>(
             listOf(cluster.id to SecuritySettingChange.PinChange(pin.sha256Hex, newPin.sha256Hex)),
             audit.entries,

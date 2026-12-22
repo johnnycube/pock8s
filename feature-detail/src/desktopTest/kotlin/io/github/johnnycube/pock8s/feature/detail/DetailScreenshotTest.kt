@@ -44,6 +44,26 @@ class DetailScreenshotTest {
         DetailFixtures.Screen(DetailFixtures.yoursWidget(), it.size)
     }
 
+    /** Owner decision of 22 December 2026: a pack's action it may not run is greyed out; a tap opens why. */
+    @Test
+    fun packActionDeniedWithItsHint() = ScreenshotMatrix.capture(
+        "detail-pack-action-denied",
+        sizes = listOf(ScreenshotSize.COMPACT, ScreenshotSize.EXPANDED),
+        height = 1400,
+    ) { DetailFixtures.Screen(DetailFixtures.packActionsBlocked(hinted = "suspend"), it.size) }
+
+    @Test
+    fun packActionNotCheckedWithItsHint() = ScreenshotMatrix.capture(
+        "detail-pack-action-unknown",
+        sizes = listOf(ScreenshotSize.COMPACT),
+        height = 1400,
+    ) { DetailFixtures.Screen(DetailFixtures.packActionsBlocked(hinted = "reconcile"), it.size) }
+
+    @Test
+    fun packActionDeniedWithItsHintLargeFont() = ScreenshotMatrix.captureLargeFont("detail-pack-action-denied", height = 2600) {
+        DetailFixtures.Screen(DetailFixtures.packActionsBlocked(hinted = "suspend"), ScreenshotSize.COMPACT)
+    }
+
     @Test
     fun descriptorOverviewLargeFont() = ScreenshotMatrix.captureLargeFont("detail-descriptor", height = 3200) {
         DetailFixtures.Screen(DetailFixtures.describedWidget(), ScreenshotSize.COMPACT)

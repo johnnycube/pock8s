@@ -102,6 +102,7 @@ import io.github.johnnycube.pock8s.feature.palette.resources.palette_result_foun
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_result_locked
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_result_more
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_result_none
+import io.github.johnnycube.pock8s.feature.palette.resources.palette_result_not_trusted_yet
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_result_partial
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_result_review_server
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_result_searching
@@ -452,7 +453,7 @@ private fun PaletteRowItem(row: PaletteRow, highlighted: Boolean, onIntent: (Pal
 private fun ResolveButton(row: PaletteRow.ClusterResult, highlighted: Boolean, onIntent: (PaletteIntent) -> Unit) {
     val label = when (row.status) {
         SearchStatus.SIGN_IN -> Res.string.palette_sign_in
-        SearchStatus.REVIEW_SERVER -> Res.string.palette_review_server
+        SearchStatus.REVIEW_SERVER, SearchStatus.NOT_TRUSTED_YET -> Res.string.palette_review_server
         else -> return NoAction()
     }
     RowAction(
@@ -665,6 +666,7 @@ private fun resultText(row: PaletteRow.ClusterResult): String {
             SearchStatus.FORBIDDEN -> add(stringResource(Res.string.palette_result_forbidden))
             SearchStatus.SIGN_IN -> add(stringResource(Res.string.palette_result_sign_in))
             SearchStatus.REVIEW_SERVER -> add(stringResource(Res.string.palette_result_review_server))
+            SearchStatus.NOT_TRUSTED_YET -> add(stringResource(Res.string.palette_result_not_trusted_yet))
             SearchStatus.LOCKED -> add(stringResource(Res.string.palette_result_locked))
             SearchStatus.UNREACHABLE -> add(stringResource(Res.string.palette_result_unreachable))
         }

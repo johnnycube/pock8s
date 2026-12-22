@@ -110,28 +110,75 @@ class DetailPackActionTest {
     private fun typed(text: String) = Confirmation.Typed(text)
 
     @Test
-    fun anAllowedActionIsOfferedAndADeniedOneIsNot() = runTest(dispatcher) {
+    fun anAllowedActionIsOfferedEnabled() = runTest(dispatcher) {
         rig()
         val allowed = detail()
         assertEquals(PackActionsModel("flux pack", listOf(PackActionModel("suspend", "Suspend"))), allowed.state.value.packActions)
         // Asked as its call goes out: patch on the widget by name, in the object's namespace. Resume's `when` does not hold.
         assertTrue(("shop" to suspendQuery) in asked)
+        allowed.onIntent(DetailIntent.Explain(HintedAction.Pack("suspend", "Suspend")))
+        assertEquals(null, allowed.state.value.hint, "an action that may run has no hint")
+    }
 
-        val denied = detail { AccessAnswer.Denied(MissingPermission(it, "shop")) }
-        assertEquals(PackActionsModel(), denied.state.value.packActions)
-        // A start the detail does not offer does nothing.
+    /**
+     * Owner decision of 22 December 2026: a denied action is offered greyed out with the permission its call lacks. A tap
+     * opens the hint that names it, and starts nothing: no confirmation, no dry run.
+     */
+    @Test
+    fun aDeniedActionIsOfferedDisabledAndATapShowsItsPermissionAndNeverStarts() = runTest(dispatcher) {
+        rig()
+        val missing = MissingPermission(suspendQuery, "shop")
+        val denied = detail { AccessAnswer.Denied(missing) }
+        val block = ActionBlock(missing)
+        assertEquals(PackActionsModel("flux pack", listOf(PackActionModel("suspend", "Suspend", block))), denied.state.value.packActions)
+        assertFalse(denied.state.value.packActions.actions.single().enabled)
+
+        denied.onIntent(DetailIntent.Explain(HintedAction.Pack("suspend", "Suspend")))
+        assertEquals(ActionHint(HintedAction.Pack("suspend", "Suspend"), block), denied.state.value.hint)
+        // A start sent all the same, as a stale or forged intent would, does nothing either.
         denied.start()
         assertEquals(null, denied.state.value.packAction.step)
         assertTrue(harness.session.writes.dryRuns.isEmpty())
+        assertTrue(harness.session.writes.tickets.isEmpty())
+
+        denied.onIntent(DetailIntent.DismissHint)
+        assertEquals(null, denied.state.value.hint)
     }
 
-    /** While the cluster has not said whether the call is allowed, the action is not offered, and a start does nothing. */
+    /** The hint follows what the cluster allows now: granted later, the action is enabled and the card goes for good. */
     @Test
-    fun anActionWhosePermissionIsUnknownIsHidden() = runTest(dispatcher) {
+    fun aHintGoesWhenTheActionBecomesAllowed() = runTest(dispatcher) {
+        rig()
+        val missing = MissingPermission(suspendQuery, "shop")
+        var answer: AccessAnswer = AccessAnswer.Denied(missing)
+        val viewModel = detail { answer }
+        viewModel.onIntent(DetailIntent.Explain(HintedAction.Pack("suspend", "Suspend")))
+        assertEquals(ActionHint(HintedAction.Pack("suspend", "Suspend"), ActionBlock(missing)), viewModel.state.value.hint)
+
+        // An admin grants patch; a 403 or a refresh elsewhere forgets the cached answers and the offer is asked again.
+        answer = AccessAnswer.Allowed
+        harness.session.accessCache.invalidateAll()
+        assertTrue(viewModel.state.value.packActions.actions.single().enabled)
+        assertEquals(null, viewModel.state.value.hint)
+
+        // Denied again: no card comes back by itself, only a new tap opens one.
+        answer = AccessAnswer.Denied(missing)
+        harness.session.accessCache.invalidateAll()
+        assertFalse(viewModel.state.value.packActions.actions.single().enabled)
+        assertEquals(null, viewModel.state.value.hint)
+    }
+
+    /** One whose permission the review cannot answer is greyed out too, and its hint says it could not be checked. */
+    @Test
+    fun anActionWhosePermissionIsUnknownIsOfferedDisabledAndNeverStarts() = runTest(dispatcher) {
         rig()
         val unknown = detail { AccessAnswer.Unknown }
         assertTrue(("shop" to suspendQuery) in asked, "it was asked")
-        assertEquals(PackActionsModel(), unknown.state.value.packActions)
+        val block = ActionBlock(MissingPermission(suspendQuery, "shop"), checked = false)
+        assertEquals(PackActionsModel("flux pack", listOf(PackActionModel("suspend", "Suspend", block))), unknown.state.value.packActions)
+
+        unknown.onIntent(DetailIntent.Explain(HintedAction.Pack("suspend", "Suspend")))
+        assertEquals(ActionHint(HintedAction.Pack("suspend", "Suspend"), block), unknown.state.value.hint)
         unknown.start()
         assertEquals(null, unknown.state.value.packAction.step)
         assertTrue(harness.session.writes.dryRuns.isEmpty())

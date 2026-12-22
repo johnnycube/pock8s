@@ -136,6 +136,7 @@ import io.github.johnnycube.pock8s.domain.usecase.cluster.LoginIdentity
 import io.github.johnnycube.pock8s.domain.usecase.cluster.ObserveClusterIdentity
 import io.github.johnnycube.pock8s.domain.usecase.cluster.ObserveClusterOpens
 import io.github.johnnycube.pock8s.domain.usecase.cluster.ObserveClusters
+import io.github.johnnycube.pock8s.domain.usecase.cluster.ObserveSessionRenewals
 import io.github.johnnycube.pock8s.domain.usecase.cluster.ObserveVaultState
 import io.github.johnnycube.pock8s.domain.usecase.cluster.OpenRequestedCluster
 import io.github.johnnycube.pock8s.domain.usecase.cluster.PinCluster
@@ -644,6 +645,7 @@ interface AppGraph {
         observeClusters: ObserveClusters,
         observeNamespaces: ObserveNamespaces,
         observeVaultState: ObserveVaultState,
+        observeSessionRenewals: ObserveSessionRenewals,
         prepareManifest: PrepareManifest,
         previewManifest: PreviewManifest,
         forceManifest: ForceManifest,
@@ -654,7 +656,7 @@ interface AppGraph {
         requestSealedReveal: RequestSealedReveal,
         revealSealedValue: RevealSealedValue,
     ): ApplyUseCases = ApplyUseCases(
-        readManifest, removeServerFields, observeClusters, observeNamespaces, observeVaultState,
+        readManifest, removeServerFields, observeClusters, observeNamespaces, observeVaultState, observeSessionRenewals,
         prepareManifest, previewManifest, forceManifest, leaveFieldsToOwners, applyManifest, requestWriteWindow,
         sealManifest, requestSealedReveal, revealSealedValue,
     )

@@ -21,6 +21,9 @@ import io.github.johnnycube.pock8s.domain.testing.FakeLocalNetworkAccess
 import io.github.johnnycube.pock8s.domain.testing.FakeSecurityLog
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.TestTime
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -123,6 +126,44 @@ class PinServerCaTest {
         assertEquals(setOf(ServerBinding(lab.endpoint.origin, first)), consent.allowed(identity))
         assertEquals(listOf(SecurityEventKind.CA_PINNED), log.events.map { it.kind })
         assertEquals(listOf(lab.id), sessions.renewed, "the cluster's screens connect with the new pin by themselves")
+        assertEquals(1, sessions.revisions.value.resolutionsOf(lab.id), "a pin resolves")
+    }
+
+    /** Shared by another cluster, the consent is bound to its CA: the first pin here does not move it to another server. */
+    @Test
+    fun theFirstPinNeverMovesAConsentToAnotherCa() = runTest {
+        val identity = IdentityId("i1")
+        val lab = Fixtures.cluster(auth = AuthRef.Oidc(identity))
+        clusters.save(lab)
+        val bound = ServerBinding(lab.endpoint.origin, CaFingerprint("cc".repeat(32)))
+        consent.allow(identity, bound)
+
+        assertEquals(Outcome.Success(Unit), pinCa(lab.id, first))
+
+        assertEquals(first, clusters[lab.id]?.endpoint?.pin, "the user pinned what they compared")
+        assertEquals(setOf(bound), consent.allowed(identity), "the login asks for consent with this CA")
+    }
+
+    /** Back on the trust screen while the pin is written: the pin, its CA_PINNED line, the consent and the renewal all land. */
+    @Test
+    fun aCancelWhilePinningLeavesNoPinWithoutItsAuditOrConsent() = runTest {
+        val identity = IdentityId("i1")
+        val lab = Fixtures.cluster(auth = AuthRef.Oidc(identity))
+        clusters.save(lab)
+        consent.allow(identity, ServerBinding(lab.endpoint.origin))
+        val writing = CompletableDeferred<Unit>()
+        log.duringRecord = { writing.await() }
+
+        val pinning = launch { pinCa(lab.id, first) }
+        runCurrent()
+        pinning.cancel()
+        writing.complete(Unit)
+        pinning.join()
+
+        assertEquals(listOf(SecurityEventKind.CA_PINNED), log.events.map { it.kind })
+        assertEquals(first, clusters[lab.id]?.endpoint?.pin)
+        assertEquals(setOf(ServerBinding(lab.endpoint.origin, first)), consent.allowed(identity), "the consent moved with the pin")
+        assertEquals(listOf(lab.id), sessions.renewed)
     }
 
     @Test

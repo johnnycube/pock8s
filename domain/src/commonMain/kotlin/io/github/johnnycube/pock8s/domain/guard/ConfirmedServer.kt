@@ -27,8 +27,8 @@ import io.github.johnnycube.pock8s.domain.model.TrustRoots
  * verifies the server with another CA, an added certificate or no verification at all sends nothing. The domain holds
  * the PEM, not the digests: it has no PEM parser, and the channel computes the confirmed side from it with kube-kmp's
  * `Spki`. Any disagreement between the two sides, a bundle block the engine's TLS stack reads and `Spki` does not
- * included, or a trust the library cannot name (`UNKNOWN`), refuses the write as `SERVER_CHANGED`. The CA pin of trust
- * on first use is left out: the first connection sets it, which may fall between the confirmation and the send.
+ * included, or a trust the library cannot name (`UNKNOWN`), refuses the write as `SERVER_CHANGED`. The CA pin is left
+ * out: only the trust screen sets it (`PinServerCa`, `AcceptCaChange`), and the transport checks it on every connection.
  *
  * Only the server is bound, not the identity: two registrations of one server pass the same comparison, so every write
  * gets the strictest friction of the registrations of its server (backlog M9-8, [sameServer]).

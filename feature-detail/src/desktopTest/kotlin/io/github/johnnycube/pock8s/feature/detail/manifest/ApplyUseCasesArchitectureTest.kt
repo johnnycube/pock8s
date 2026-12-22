@@ -2,6 +2,7 @@ package io.github.johnnycube.pock8s.feature.detail.manifest
 
 import io.github.johnnycube.pock8s.domain.usecase.browse.ObserveNamespaces
 import io.github.johnnycube.pock8s.domain.usecase.cluster.ObserveClusters
+import io.github.johnnycube.pock8s.domain.usecase.cluster.ObserveSessionRenewals
 import io.github.johnnycube.pock8s.domain.usecase.cluster.ObserveVaultState
 import io.github.johnnycube.pock8s.domain.usecase.manifest.ApplyManifest
 import io.github.johnnycube.pock8s.domain.usecase.manifest.ForceManifest
@@ -31,6 +32,7 @@ class ApplyUseCasesArchitectureTest {
         ObserveClusters::class.java,
         ObserveNamespaces::class.java,
         ObserveVaultState::class.java,
+        ObserveSessionRenewals::class.java,
         PrepareManifest::class.java,
         PreviewManifest::class.java,
         ForceManifest::class.java,

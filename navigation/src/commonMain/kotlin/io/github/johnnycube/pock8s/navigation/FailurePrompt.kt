@@ -20,17 +20,22 @@ class FailurePrompt(private val navigator: Navigator) {
     fun failed(cluster: ClusterId, failure: KubeFailure) {
         val route = Route.resolving(cluster, failure) ?: return
         if (route == prompted) return
-        val top = navigator.stack.value.top
-        val showsCluster = top is Route.ResourceList || top is Route.Detail || top is Route.Events || top is Route.Logs ||
-            top is Route.Access || top is Route.Terminal || top is Route.PortForward || top is Route.Edit ||
-            top is Route.Apply || top is Route.HelmReleases || top is Route.HelmRelease
-        val onScreen = showsCluster && (top as ClusterRoute).cluster == cluster
-        if (!onScreen) return
+        if (!showsCluster(navigator.stack.value.top, cluster)) return
         prompted = route
         navigator.drill(route)
     }
 
     fun recovered() {
         prompted = null
+    }
+
+    companion object {
+        /** Whether [route] is a screen of [cluster] that opens the screen resolving its failure, the ones that drill. */
+        fun showsCluster(route: Route, cluster: ClusterId): Boolean {
+            val drills = route is Route.ResourceList || route is Route.Detail || route is Route.Events || route is Route.Logs ||
+                route is Route.Access || route is Route.Terminal || route is Route.PortForward || route is Route.Edit ||
+                route is Route.Apply || route is Route.HelmReleases || route is Route.HelmRelease
+            return drills && (route as ClusterRoute).cluster == cluster
+        }
     }
 }

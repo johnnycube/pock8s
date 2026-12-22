@@ -29,6 +29,7 @@ import io.github.johnnycube.pock8s.domain.model.VaultState
 import io.github.johnnycube.pock8s.domain.model.WriteResult
 import io.github.johnnycube.pock8s.domain.usecase.browse.ObserveNamespaces
 import io.github.johnnycube.pock8s.domain.usecase.cluster.ObserveClusters
+import io.github.johnnycube.pock8s.domain.usecase.cluster.ObserveSessionRenewals
 import io.github.johnnycube.pock8s.domain.usecase.cluster.ObserveVaultState
 import io.github.johnnycube.pock8s.domain.usecase.manifest.ApplyManifest
 import io.github.johnnycube.pock8s.domain.usecase.manifest.ForceManifest
@@ -60,6 +61,7 @@ import io.github.johnnycube.pock8s.feature.detail.yaml.YamlDiagnostic
 import io.github.johnnycube.pock8s.feature.detail.yaml.YamlEditor
 import io.github.johnnycube.pock8s.feature.detail.yaml.YamlEditorFactory
 import io.github.johnnycube.pock8s.feature.detail.yaml.YamlMatch
+import io.github.johnnycube.pock8s.navigation.FailurePrompt
 import io.github.johnnycube.pock8s.navigation.Navigator
 import io.github.johnnycube.pock8s.navigation.Route
 import io.github.johnnycube.pock8s.ui.input.FilePick
@@ -97,6 +99,8 @@ class ApplyUseCases(
     val observeClusters: ObserveClusters,
     val observeNamespaces: ObserveNamespaces,
     val observeVaultState: ObserveVaultState,
+    /** A pin, a login or a consent renewed the cluster: a failed read reads again (re-review N1). */
+    val observeSessionRenewals: ObserveSessionRenewals,
     val prepareManifest: PrepareManifest,
     val previewManifest: PreviewManifest,
     val forceManifest: ForceManifest,
@@ -145,6 +149,9 @@ sealed interface ApplyIntent {
 
     /** Reads the text again after a failed read. */
     data object Retry : ApplyIntent
+
+    /** "Review server" or "Log in" under a failure only the user can resolve: opens that screen. */
+    data class Resolve(val failure: KubeFailure) : ApplyIntent
 
     data class ChooseNamespace(val open: Boolean) : ApplyIntent
 
@@ -323,6 +330,12 @@ class ApplyViewModel(
      */
     private val statuses = HashMap<String, ObjectStatus>()
 
+    /**
+     * A failure only the user can resolve (a server never pinned, a login that ran out) opens its screen once, as on the
+     * other cluster screens; after the pin or the login the trust screen comes back here.
+     */
+    private val prompt = FailurePrompt(navigator)
+
     init {
         viewModelScope.launch {
             useCases.observeClusters().collect { clusters ->
@@ -336,6 +349,19 @@ class ApplyViewModel(
             navigator.stack.collect { stack ->
                 val at = revealedAt ?: return@collect
                 if (stack.top != at) endReveal()
+            }
+        }
+        // A pin, a login or a consent renewed the cluster, mostly on the screen this one opened for a failure: a failed
+        // read reads again, as the other cluster screens open again by themselves, and a paste that could not be sealed
+        // no longer offers that screen (re-review N1). Only such a resolution does the latter: after a lock, an unlock or
+        // changed connection settings the failure may stand, and its way to the trust or login screen with it. A lock
+        // and an unlock move it too; the vault's own collector below handles those, and a read waits for the unlock.
+        viewModelScope.launch {
+            useCases.observeSessionRenewals(cluster).collect { renewal ->
+                if (renewal.resolved && state.value.notice is ApplyNotice.SealFailed) {
+                    mutable.update { it.copy(notice = ApplyNotice.PasteAgain) }
+                }
+                if (state.value.reading == Reading.FAILED && vault.value == VaultState.Unlocked) read(Duration.ZERO)
             }
         }
         viewModelScope.launch {
@@ -418,6 +444,7 @@ class ApplyViewModel(
             is ApplyIntent.OpenLine -> editor?.edit(intent.line - 1)
             ApplyIntent.RemoveServerFields -> removeServerFields()
             ApplyIntent.Retry -> if (editor != null) read(Duration.ZERO)
+            is ApplyIntent.Resolve -> Route.resolving(cluster, intent.failure)?.let(navigator::drill)
             is ApplyIntent.ChooseNamespace -> chooseNamespace(intent.open)
             is ApplyIntent.SetNamespace -> setNamespace(intent.namespace)
             is ApplyIntent.ShowList -> {
@@ -592,7 +619,10 @@ class ApplyViewModel(
                     }
                     is ManifestSealing.Refused -> refusedPaste(pasted, ApplyNotice.NotSealable(sealing.problem))
                 }
-                is Outcome.Failure -> refusedPaste(pasted && SecretTexts.mayHold(text.value), ApplyNotice.SealFailed(outcome.failure))
+                is Outcome.Failure -> {
+                    refusedPaste(pasted && SecretTexts.mayHold(text.value), ApplyNotice.SealFailed(outcome.failure))
+                    prompt.failed(cluster, outcome.failure)
+                }
             }
         }
     }
@@ -682,7 +712,11 @@ class ApplyViewModel(
                     editor.change(sealing.text)
                 }
                 is ManifestSealing.Refused -> refusedPaste(true, ApplyNotice.NotSealable(sealing.problem))
-                null -> mutable.update { it.copy(notice = ApplyNotice.SealFailed((outcome as Outcome.Failure).failure)) }
+                null -> {
+                    val failure = (outcome as Outcome.Failure).failure
+                    mutable.update { it.copy(notice = ApplyNotice.SealFailed(failure)) }
+                    prompt.failed(cluster, failure)
+                }
             }
         }
     }
@@ -744,8 +778,14 @@ class ApplyViewModel(
             // A newer text or default overtook it, or the app locked while it ran: its answer is not the text's.
             if (editor.text != text || state.value.defaultNamespace != namespace || vault.value != VaultState.Unlocked) return@launch
             when (result) {
-                is Outcome.Success -> show(result.value)
-                is Outcome.Failure -> mutable.update { it.copy(reading = Reading.FAILED, readFailure = result.failure) }
+                is Outcome.Success -> {
+                    prompt.recovered()
+                    show(result.value)
+                }
+                is Outcome.Failure -> {
+                    mutable.update { it.copy(reading = Reading.FAILED, readFailure = result.failure) }
+                    prompt.failed(cluster, result.failure)
+                }
             }
         }
         readJob = job
@@ -1068,6 +1108,7 @@ class ApplyViewModel(
             return
         }
         status(index, ObjectStatus.Failed, document)
+        prompt.failed(cluster, failure)
         val kind = when {
             // The gateway's read for the diff, or the channel's check that a new object is still new (review L4).
             failure is KubeFailure.Forbidden && failure.query.verb == "get" ->

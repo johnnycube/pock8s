@@ -951,6 +951,16 @@ class ResourceListViewModelTest {
         assertEquals(listOf<Route>(Route.ServerTrust(harness.cluster)), harness.navigator.drilled)
     }
 
+    /** Owner decision of 22 December 2026: the session gate refuses a cluster never pinned, and the list opens its First connection. */
+    @Test
+    fun aClusterNeverPinnedOpensItsFirstConnection() = runTest(dispatcher) {
+        harness.navigator.navigate(listRoute)
+        harness.sessions.failures[harness.cluster] = KubeFailure.TlsUntrusted(notPinnedYet = true)
+        val viewModel = listOf()
+        assertEquals(listOf<Route>(Route.ServerTrust(harness.cluster)), harness.navigator.drilled)
+        assertEquals(ListContent.Failed(KubeFailure.TlsUntrusted(notPinnedYet = true)), viewModel.state.value.content)
+    }
+
     private val lanDenied = KubeFailure.LocalNetworkDenied(
         ServerOrigin(ServerScheme.HTTPS, "192.168.10.100", 6443),
         LocalNetworkPermission.NOT_ASKED,

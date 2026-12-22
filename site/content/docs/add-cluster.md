@@ -108,8 +108,10 @@ contacts the server without credentials and shows:
 Compare the fingerprint with the one from your cluster admin or your own records. Tap **Pin this CA** only if they
 match. If you enter a fingerprint by hand when you add the cluster, the CA is pinned at once.
 
-If you start browsing before you pinned it, pock8s pins the CA it sees on the first connection, before it sends any
-credential.
+pock8s never pins a CA by itself. If you open a cluster you have not pinned yet, it sends nothing and shows
+**First connection** with the fingerprint instead; after **Pin this CA**, pock8s takes you back to the cluster screen
+you came from and the cluster connects. Apply does the same when you paste a manifest: a manifest already in the
+editor is checked again by itself, and a paste that was not taken has to be pasted again, since nothing of it was kept. Home and the search say **Not trusted yet** for such a cluster and do not contact it.
 
 From then on, a server that presents another CA is blocked. The app opens the server review and shows the pinned and
 the presented fingerprint. If nobody told you about a new CA, someone may be intercepting the connection: keep the

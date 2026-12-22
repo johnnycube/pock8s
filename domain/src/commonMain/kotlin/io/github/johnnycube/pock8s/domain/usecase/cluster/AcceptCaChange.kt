@@ -46,7 +46,7 @@ class AcceptCaChange(
         if (auth is AuthRef.Oidc && consent.allowed(auth.identity).any { it.origin == config.endpoint.origin }) {
             consent.allow(auth.identity, ServerBinding(config.endpoint.origin, presented))
         }
-        sessions.renew(listOf(id))
+        sessions.renew(listOf(id), resolved = true)
         return Outcome.Success(decision)
     }
 }

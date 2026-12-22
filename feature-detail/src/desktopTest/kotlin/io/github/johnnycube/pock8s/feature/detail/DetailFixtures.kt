@@ -201,6 +201,26 @@ object DetailFixtures {
     /** A widget whose user descriptor is broken: the banner over the generic detail. */
     fun brokenDescriptorWidget(): DetailState = state(DetailHarness.widget) { with(DescriptorDetails) { broken() } }
 
+    /** The pack's Suspend is denied to ada, and whether Reconcile is allowed the cluster could not say (A4b, owner 2026-12-22). */
+    val suspendDenied = ActionBlock(
+        MissingPermission(AccessQuery("patch", "example.com", "widgets", name = "blue"), "shop", Fixtures.ada),
+    )
+    val reconcileUnknown =
+        ActionBlock(MissingPermission(AccessQuery("patch", "example.com", "widgets", name = "blue"), "shop"), checked = false)
+
+    /** A widget with the Flux pack's actions greyed out, and the hint of [hinted] open when it is not null. */
+    fun packActionsBlocked(hinted: String? = null): DetailState = widgetOverview().let { state ->
+        val actions = listOf(
+            PackActionModel("suspend", "Suspend", suspendDenied),
+            PackActionModel("reconcile", "Reconcile", reconcileUnknown),
+            PackActionModel("resume", "Resume"),
+        )
+        val hint = actions.firstOrNull {
+            it.id == hinted
+        }?.let { ActionHint(HintedAction.Pack(it.id, it.label), requireNotNull(it.blocked)) }
+        state.copy(packActions = PackActionsModel("flux pack", actions), hint = hint)
+    }
+
     fun podOverview(tab: DetailTab = DetailTab.OVERVIEW): DetailState = state(pod, tab) {
         obj(replicaSet).value = ObjectState.Ready(replicaSetDetail)
         obj(deployment).value = ObjectState.Ready(deploymentDetail)

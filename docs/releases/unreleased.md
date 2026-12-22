@@ -24,7 +24,10 @@
   request or a Secret. An action sends nothing once its
   object was deleted and created again under the same name, or after the app locked since its preview. Actions of descriptors you import never run.
 - **Actions from the Flux pack.** An object's detail lists its pack's actions under **From the Flux pack**, only those
-  for its current state and only when the cluster allows their call. The confirmation shows the call in a **Call**
+  for its current state. One the cluster does not allow, or whose permission it could not check, is greyed out, and a
+  tap says which permission its call needs, with **Copy check**; it never runs from there. A screen reader says
+  **Not available** and the reason, and a double tap opens the same hint. A denied standard action of the detail
+  answers a tap the same way. When the cluster allows the action later, the hint closes. The confirmation shows the call in a **Call**
   block: verb, kind, object, namespace, content type and the body exactly as sent. The button opens only after the
   server accepted the call as a dry run; after a lock, the background or 10 minutes pock8s asks for the dry run again.
   Flux's actions always ask for the typed name. The action log and its CSV export name the pack and action of each
@@ -110,3 +113,10 @@
   another certificate authority than before, pock8s asks again.
 - Confirming a certificate authority and allowing a server fail with a message when the security log cannot be written.
   Before, the app closed.
+- pock8s no longer trusts a server by itself. Before, the first connection to a cluster you had not pinned yet, from
+  Home or from opening the cluster, pinned the certificate authority it saw without showing it to you. Now nothing
+  connects to such a cluster: opening it shows **First connection**, where you compare the fingerprint and pin it, and
+  Home and the search say **Not trusted yet** with **Review server**. After you pin, pock8s returns to the cluster
+  screen that opened the trust screen. Pinning no longer moves a login's consent to a server with another certificate authority.
+- With large text, the line under the detail's actions that names a missing permission keeps whole words: **Copy
+  check** moves under it. Before, the line broke in the middle of words.

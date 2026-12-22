@@ -30,12 +30,10 @@ import io.github.johnnycube.pock8s.domain.testing.FakeClusterRepository
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterSession
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterSessionFactory
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterSummaryStore
-import io.github.johnnycube.pock8s.domain.testing.FakeConnectionProbe
 import io.github.johnnycube.pock8s.domain.testing.FakeCredentialVault
 import io.github.johnnycube.pock8s.domain.testing.FakeIdentityConsentStore
 import io.github.johnnycube.pock8s.domain.testing.FakeLocalNetworkAccess
 import io.github.johnnycube.pock8s.domain.testing.FakeNavigationStateStore
-import io.github.johnnycube.pock8s.domain.testing.FakeSecurityLog
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.SchemaFixtures
 import io.github.johnnycube.pock8s.domain.testing.TestTime
@@ -63,9 +61,6 @@ class DemoClustersTest {
         clusters = clusters,
         consent = FakeIdentityConsentStore(),
         vault = FakeCredentialVault(),
-        probe = FakeConnectionProbe(),
-        log = FakeSecurityLog(),
-        clock = time,
         timeSource = time,
         checkLocalNetwork = CheckLocalNetwork(FakeLocalNetworkAccess()),
     )

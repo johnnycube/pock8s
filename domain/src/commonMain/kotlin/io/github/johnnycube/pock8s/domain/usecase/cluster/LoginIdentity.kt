@@ -43,7 +43,8 @@ class LoginIdentity(
             return Outcome.Failure(KubeFailure.Unexpected("Unknown identity"))
         }
         if (outcome is Outcome.Success) {
-            sessions.renew(clusters.observeAll().first().filter { (it.auth as? AuthRef.Oidc)?.identity == id }.map { it.id })
+            val signedIn = clusters.observeAll().first().filter { (it.auth as? AuthRef.Oidc)?.identity == id }.map { it.id }
+            sessions.renew(signedIn, resolved = true)
         }
         return outcome
     }

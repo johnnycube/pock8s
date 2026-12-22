@@ -87,8 +87,12 @@ sealed interface KubeFailure {
      */
     data class LocalNetworkDenied(val server: ServerOrigin, val permission: LocalNetworkPermission) : KubeFailure
 
-    /** The certificate chain does not verify against the cluster's trust roots. [presented] is shown for comparison. */
-    data class TlsUntrusted(val presented: CaFingerprint? = null) : KubeFailure
+    /**
+     * The certificate chain does not verify against the cluster's trust roots. [presented] is shown for comparison.
+     * [notPinnedYet]: nothing was contacted, because the cluster has verified TLS and no CA pin yet, and only the trust
+     * screen pins one. The user meets the server on its "First connection"; rows say "Not trusted yet".
+     */
+    data class TlsUntrusted(val presented: CaFingerprint? = null, val notPinnedYet: Boolean = false) : KubeFailure
 
     /** The CA differs from the pinned one. The connection stays blocked until the user confirms after re-authentication. */
     data class CaChanged(val pinned: CaFingerprint, val presented: CaFingerprint) : KubeFailure

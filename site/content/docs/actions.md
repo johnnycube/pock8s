@@ -37,7 +37,10 @@ While pock8s asks the cluster what you may do, the actions are listed but disabl
 `No permission: needs patch on deployments.apps in namespace shop`, and a button that copies the `kubectl auth can-i`
 check for your admin ([Access and permissions](../browse/#access-and-permissions)). Scale asks for `patch` on the
 `scale` subresource, Run now for `create` on jobs, Delete for `delete`, and every other action for `patch` on the
-object. These checks only spare you a refusal: the cluster decides.
+object. These checks only spare you a refusal: the cluster decides. In an object's detail, a tap on a greyed-out action
+opens the same reason below the actions, with **Copy check** and **Close**. A screen reader says **Not available** and
+the reason for such an action, and a double tap opens the hint. The hint closes by itself once the cluster allows the
+action.
 
 ## Before anything is sent
 
@@ -113,9 +116,12 @@ Every write you confirmed and every dry run is recorded in the [action log](../w
 A kind with a built-in descriptor, such as Flux's Kustomization, can bring actions of its own, for example **Suspend**
 or **Resume**. They are listed in the object's detail under **From the Flux pack**, below the standard actions. pock8s
 lists an action only when the object is in the state it is for (a suspended Kustomization offers **Resume**, not
-**Suspend**) and only when the cluster says you may make its call; one you may not, or whose permission is not known
-yet, is not listed. Actions of a descriptor you imported are never listed: they never run
+**Suspend**). One the cluster does not let you make, or whose permission it could not check, is greyed out: tap it to
+read why, with the verb, resource and namespace its call needs and **Copy check** for your admin. It never runs from
+there; one that could not be checked is not tried on the chance. Actions of a descriptor you imported are never listed: they never run
 ([descriptors](../descriptors/)). Pack actions are not in a row's menu yet; that comes after 1.0.
+
+{{< screenshot src="feature-detail/detail-pack-action-denied/compact-light.png" alt="The detail of a widget: under From the Flux pack, Suspend and Reconcile greyed out and Resume enabled; below, the hint Suspend from the Flux pack is not allowed, No permission: needs patch on widgets.example.com in namespace shop, with Copy check and Close" caption="A pack action you may not run, after a tap" >}}
 
 When you tap one, pock8s reads the object again, builds the call once and shows it in the **Call** block of the
 confirmation: the verb, the kind with its group, the object, the namespace or **cluster-wide**, a subresource, the

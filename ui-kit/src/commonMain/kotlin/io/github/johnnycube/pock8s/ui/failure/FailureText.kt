@@ -25,6 +25,7 @@ import io.github.johnnycube.pock8s.ui.resources.failure_login_failed
 import io.github.johnnycube.pock8s.ui.resources.failure_login_required
 import io.github.johnnycube.pock8s.ui.resources.failure_not_found
 import io.github.johnnycube.pock8s.ui.resources.failure_not_sent_unreachable
+import io.github.johnnycube.pock8s.ui.resources.failure_not_trusted_yet
 import io.github.johnnycube.pock8s.ui.resources.failure_server
 import io.github.johnnycube.pock8s.ui.resources.failure_session_closed
 import io.github.johnnycube.pock8s.ui.resources.failure_sign_in_renewed
@@ -61,7 +62,7 @@ fun failureText(failure: KubeFailure): String = when (failure) {
         stringResource(if (failure.nothingSent) Res.string.failure_not_sent_unreachable else Res.string.failure_unreachable)
     KubeFailure.Timeout -> stringResource(Res.string.failure_timeout)
     is KubeFailure.LocalNetworkDenied -> localNetworkText(failure)
-    is KubeFailure.TlsUntrusted -> stringResource(Res.string.failure_tls)
+    is KubeFailure.TlsUntrusted -> stringResource(if (failure.notPinnedYet) Res.string.failure_not_trusted_yet else Res.string.failure_tls)
     is KubeFailure.CaChanged -> stringResource(Res.string.failure_ca_changed)
     is KubeFailure.ConsentRequired -> stringResource(Res.string.failure_consent)
     is KubeFailure.CredentialUnsupported -> stringResource(Res.string.failure_credential_unsupported)

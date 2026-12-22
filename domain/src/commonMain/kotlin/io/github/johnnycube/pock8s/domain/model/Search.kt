@@ -142,8 +142,14 @@ enum class SearchStatus {
     /** A login is needed. The search never starts one: the row offers it, and only a tap opens the login. */
     SIGN_IN,
 
-    /** The server's certificate needs the user's review. */
+    /** The server's certificate needs the user's review: it changed since the pin, or it does not verify. */
     REVIEW_SERVER,
+
+    /**
+     * The cluster has no CA pin yet, so the search did not contact it: "Not trusted yet". A tap opens the server trust
+     * screen, where the user pins it on "First connection".
+     */
+    NOT_TRUSTED_YET,
 
     /** The app locked while it searched. */
     LOCKED,
@@ -211,6 +217,7 @@ data class ClusterHits(
             is ClusterNames.Failed -> when {
                 names.failure == KubeFailure.VaultLocked -> SearchStatus.LOCKED
                 names.failure.resolution == FailureResolution.LOGIN -> SearchStatus.SIGN_IN
+                (names.failure as? KubeFailure.TlsUntrusted)?.notPinnedYet == true -> SearchStatus.NOT_TRUSTED_YET
                 names.failure.resolution == FailureResolution.SERVER_TRUST -> SearchStatus.REVIEW_SERVER
                 names.failure is KubeFailure.Forbidden -> SearchStatus.FORBIDDEN
                 else -> SearchStatus.UNREACHABLE

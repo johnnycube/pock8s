@@ -46,7 +46,7 @@ What it does:
 
 - **Import clusters** from a kubeconfig file, pasted text, a QR code or manual entry. A review screen shows
   every context, its findings and what is kept before anything is saved or any network call is made. The
-  server's certificate is checked and pinned on first use; a changed CA blocks the connection.
+  server's certificate is pinned only after you compared its fingerprint; a changed CA blocks the connection.
 - **Credentials:** bearer tokens, client certificates (the private key becomes a non-exportable Keystore key)
   and OIDC login with PKCE through a Custom Tab and a loopback redirect or, opt-in per cluster, an app link, with
   refresh.

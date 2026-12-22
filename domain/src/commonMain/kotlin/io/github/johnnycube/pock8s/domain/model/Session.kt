@@ -36,12 +36,25 @@ data class SessionLru(val entries: List<Entry> = emptyList()) {
  * Counters that move whenever the sessions of a cluster must be opened again: [all] on every lock and unlock, [clusters]
  * when one cluster is renewed (a login, a consent, a new or accepted CA pin, changed connection settings). Observers
  * open again whenever [of] their cluster changes, which is how screens recover from those without a retry.
+ *
+ * [resolutions] moves with [clusters] only for a renewal that resolved a failure of the cluster: a login, a consent, a
+ * new or accepted CA pin. Neither a lock, an unlock nor changed connection settings move it.
  */
-data class SessionRevisions(val all: Long = 0, val clusters: Map<ClusterId, Long> = emptyMap()) {
+data class SessionRevisions(
+    val all: Long = 0,
+    val clusters: Map<ClusterId, Long> = emptyMap(),
+    val resolutions: Map<ClusterId, Long> = emptyMap(),
+) {
     /** Both counters only grow, so their sum changes whenever either of them moves. */
     fun of(id: ClusterId): Long = all + (clusters[id] ?: 0)
 
-    fun renewed(ids: Collection<ClusterId>): SessionRevisions = copy(clusters = clusters + ids.associateWith { (clusters[it] ?: 0) + 1 })
+    /** How often a login, a consent or a pin resolved a failure of [id]; only grows. */
+    fun resolutionsOf(id: ClusterId): Long = resolutions[id] ?: 0
+
+    fun renewed(ids: Collection<ClusterId>, resolved: Boolean = false): SessionRevisions = copy(
+        clusters = clusters + ids.associateWith { (clusters[it] ?: 0) + 1 },
+        resolutions = if (resolved) resolutions + ids.associateWith { (resolutions[it] ?: 0) + 1 } else resolutions,
+    )
 
     fun renewedAll(): SessionRevisions = copy(all = all + 1)
 }

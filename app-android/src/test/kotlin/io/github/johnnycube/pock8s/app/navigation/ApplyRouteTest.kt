@@ -36,6 +36,7 @@ import io.github.johnnycube.pock8s.domain.testing.FakeNavigationStateStore
 import io.github.johnnycube.pock8s.domain.testing.FakeSecurityLog
 import io.github.johnnycube.pock8s.domain.testing.SequentialIds
 import io.github.johnnycube.pock8s.domain.usecase.browse.ObserveNamespaces
+import io.github.johnnycube.pock8s.domain.usecase.cluster.ObserveSessionRenewals
 import io.github.johnnycube.pock8s.domain.usecase.cluster.ObserveVaultState
 import io.github.johnnycube.pock8s.domain.usecase.manifest.ApplyManifest
 import io.github.johnnycube.pock8s.domain.usecase.manifest.LeaveFieldsToOwners
@@ -111,6 +112,7 @@ class ApplyRouteTest {
         rig.observeClusters,
         ObserveNamespaces(rig.sessions, rig.clusters, FakeNavigationStateStore()),
         ObserveVaultState(FakeCredentialVault()),
+        ObserveSessionRenewals(rig.sessions),
         rig.authority.prepareManifest(rig.sessions),
         PreviewManifest(previewWrite, plan),
         rig.authority.forceManifest(previewWrite, plan),

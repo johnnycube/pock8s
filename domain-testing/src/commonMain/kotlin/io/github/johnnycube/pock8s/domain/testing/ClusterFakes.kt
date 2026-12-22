@@ -301,8 +301,6 @@ class FakeClusterSessions(
     val opened: MutableList<ClusterId> = mutableListOf()
     val glanced: MutableList<ClusterId> = mutableListOf()
 
-    /** The glances that allowed a first-contact pin. */
-    val pinningGlances: MutableList<ClusterId> = mutableListOf()
     val disposed: MutableList<ClusterId> = mutableListOf()
     val renewed: MutableList<ClusterId> = mutableListOf()
     var disposeAllCount: Int = 0
@@ -314,7 +312,13 @@ class FakeClusterSessions(
     var suspended: Boolean = false
         private set
 
-    fun session(id: ClusterId): FakeClusterSession = sessions.getOrPut(id) { FakeClusterSession(id, timeSource) }
+    /**
+     * Scripts each new session as it is made, the one a renewal opens included: a screen that opens it again at the
+     * renewal finds it answering before the test could script it.
+     */
+    var scriptNew: (FakeClusterSession) -> Unit = {}
+
+    fun session(id: ClusterId): FakeClusterSession = sessions.getOrPut(id) { FakeClusterSession(id, timeSource).also(scriptNew) }
 
     override suspend fun open(id: ClusterId): Outcome<ClusterSession> = mutex.withLock {
         opened += id
@@ -330,9 +334,8 @@ class FakeClusterSessions(
      * The scripted session of [id], whether it is live or not, and without making it live: [glanced] records the
      * read, [opened] and [live] stay as they are. Fails like [open].
      */
-    override suspend fun <T> glance(id: ClusterId, pinFirstContact: Boolean, block: suspend (ClusterSession) -> T): Outcome<T> {
+    override suspend fun <T> glance(id: ClusterId, block: suspend (ClusterSession) -> T): Outcome<T> {
         glanced += id
-        if (pinFirstContact) pinningGlances += id
         if (suspended) return Outcome.Failure(KubeFailure.VaultLocked)
         failures[id]?.let { return Outcome.Failure(it) }
         return Outcome.Success(block(session(id)))
@@ -343,9 +346,9 @@ class FakeClusterSessions(
         close(listOf(id))
     }
 
-    override suspend fun renew(ids: Collection<ClusterId>) = mutex.withLock {
+    override suspend fun renew(ids: Collection<ClusterId>, resolved: Boolean) = mutex.withLock {
         renewed += ids
-        mutableRevisions.value = mutableRevisions.value.renewed(ids)
+        mutableRevisions.value = mutableRevisions.value.renewed(ids, resolved)
         close(ids)
     }
 

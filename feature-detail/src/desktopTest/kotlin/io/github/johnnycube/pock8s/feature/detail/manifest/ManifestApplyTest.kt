@@ -13,8 +13,10 @@ import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.InvalidCause
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
+import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.feature.detail.compactLight
 import io.github.johnnycube.pock8s.feature.detail.uiTest
+import io.github.johnnycube.pock8s.navigation.Route
 import io.github.johnnycube.pock8s.ui.guard.TYPED_CONFIRMATION_TAG
 import io.github.johnnycube.pock8s.ui.testing.Themed
 import kotlin.test.Test
@@ -33,6 +35,30 @@ class ManifestApplyTest {
 
     private fun androidx.compose.ui.test.ComposeUiTest.applyButton(name: String = "settings"): SemanticsNodeInteraction =
         onNode(hasText("Apply configmap $name") and hasClickAction())
+
+    /**
+     * A cluster never pinned: the paste is not taken, and the notice and a failed read offer Review server, which opens
+     * the cluster's server trust ("First connection"), not Try again, which would fail the same way.
+     */
+    @Test
+    fun aClusterNeverPinnedOffersReviewServer() = uiTest(compactLight) {
+        val untrusted = KubeFailure.TlsUntrusted(notPinnedYet = true)
+        val live = ApplyFixtures.Live()
+        live.server.rig.sessions.failures[live.server.cluster] = untrusted
+        setContent { Themed(compactLight) { live.Screen() } }
+        live.paste(SETTINGS)
+        waitForIdle()
+        onNode(hasText("Review server") and hasClickAction()).performClick()
+        assertEquals(listOf<Route>(Route.ServerTrust(live.server.cluster)), live.navigator.drilled)
+
+        live.server.rig.sessions.failures.remove(live.server.cluster)
+        live.server.port.reading = { _, _ -> Outcome.Failure(untrusted) }
+        live.paste(SETTINGS)
+        waitForIdle()
+        onNodeWithText("Try again").assertDoesNotExist()
+        onNode(hasText("Review server") and hasClickAction()).performClick()
+        assertEquals(2, live.navigator.drilled.count { it == Route.ServerTrust(live.server.cluster) })
+    }
 
     @Test
     fun aManifestIsAppliedThroughDryRunDiffReceiptAndConfirmation() = uiTest(compactLight) {

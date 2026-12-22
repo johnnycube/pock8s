@@ -3,15 +3,11 @@ package io.github.johnnycube.pock8s.domain.session
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
-import io.github.johnnycube.pock8s.domain.guard.tryRecord
 import io.github.johnnycube.pock8s.domain.model.AuthRef
 import io.github.johnnycube.pock8s.domain.model.ClusterConfig
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.Outcome
-import io.github.johnnycube.pock8s.domain.model.SecurityEvent
-import io.github.johnnycube.pock8s.domain.model.SecurityEventKind
-import io.github.johnnycube.pock8s.domain.model.ServerBinding
 import io.github.johnnycube.pock8s.domain.model.SessionLru
 import io.github.johnnycube.pock8s.domain.model.SessionPolicy
 import io.github.johnnycube.pock8s.domain.model.SessionRevisions
@@ -21,14 +17,10 @@ import io.github.johnnycube.pock8s.domain.port.ClusterRepository
 import io.github.johnnycube.pock8s.domain.port.ClusterSession
 import io.github.johnnycube.pock8s.domain.port.ClusterSessionFactory
 import io.github.johnnycube.pock8s.domain.port.ClusterSessions
-import io.github.johnnycube.pock8s.domain.port.ConnectionProbe
 import io.github.johnnycube.pock8s.domain.port.CredentialVault
 import io.github.johnnycube.pock8s.domain.port.IdentityConsentStore
 import io.github.johnnycube.pock8s.domain.port.ManagedClusterSession
-import io.github.johnnycube.pock8s.domain.port.SecurityLog
 import io.github.johnnycube.pock8s.domain.usecase.cluster.CheckLocalNetwork
-import io.github.johnnycube.pock8s.domain.usecase.cluster.explainedBy
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -36,10 +28,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
 import kotlin.concurrent.Volatile
 import kotlin.coroutines.cancellation.CancellationException
-import kotlin.time.Clock
 import kotlin.time.TimeSource
 
 /**
@@ -53,9 +43,9 @@ import kotlin.time.TimeSource
  * 3. an OIDC identity has this server on its allow-list (owner decision: consent per new server),
  * 4. the platform lets the app reach the server: a cluster on the local network fails with `LocalNetworkDenied`
  *    before anything connects while Android 17 blocks it ([CheckLocalNetwork]),
- * 5. verified TLS has a CA pin; on first use an unauthenticated probe pins it (trust on first use), so no token
- *    is sent before verification and pinning succeeded. Only [open] and a glance that asks for it pin a CA; any
- *    other glance fails with `TlsUntrusted` before the probe, so a read the user did not start pins nothing.
+ * 5. verified TLS has a CA pin. Nothing here pins one (owner decision, 22 December 2026: a server is trusted only on
+ *    the trust screen): a cluster without a pin fails with `TlsUntrusted(notPinnedYet = true)` before anything
+ *    connects, and its screens open "First connection", where the user compares the fingerprint and pins it.
  *
  * Idle eviction runs whenever a session is opened. The most recent session is never idled out, and lock disposes all,
  * so no timer is needed. Bind it in `AppGraph` with `@Binds`.
@@ -67,9 +57,6 @@ class DefaultClusterSessions(
     private val clusters: ClusterRepository,
     private val consent: IdentityConsentStore,
     private val vault: CredentialVault,
-    private val probe: ConnectionProbe,
-    private val log: SecurityLog,
-    private val clock: Clock,
     private val timeSource: TimeSource.WithComparableMarks,
     private val checkLocalNetwork: CheckLocalNetwork,
     private val policy: SessionPolicy = SessionPolicy.Default,
@@ -78,7 +65,7 @@ class DefaultClusterSessions(
     private val sessions = mutableMapOf<ClusterId, ManagedClusterSession>()
     private var lru = SessionLru()
 
-    /** Written under [mutex]; read without it by [glance], which must not wait for an [open] that probes a server. */
+    /** Written under [mutex]; read without it by [glance], which must not wait for an [open]. */
     @Volatile
     private var suspended = false
 
@@ -125,20 +112,19 @@ class DefaultClusterSessions(
     }
 
     /**
-     * Not under [mutex]: [open] holds it while it probes a server for the first pin, which can take until the
-     * connection times out, and one silent cluster must not hold up the glance at another. The gate is the same
-     * [admit]; two admissions of one cluster at the same time pin the same CA twice, which changes nothing.
+     * Not under [mutex]: [open] holds it while it builds a session, and one cluster must not hold up the glance at
+     * another. The gate is the same [admit].
      *
      * A session closed while [block] ran leaves it with requests that failed half way, so what it returns is no
      * answer: the glance returns `VaultLocked` when a lock closed it, else `SessionClosed`. This holds for a session
      * of the glance's own and for a live one it borrowed.
      */
-    override suspend fun <T> glance(id: ClusterId, pinFirstContact: Boolean, block: suspend (ClusterSession) -> T): Outcome<T> {
+    override suspend fun <T> glance(id: ClusterId, block: suspend (ClusterSession) -> T): Outcome<T> {
         if (suspended) return Outcome.Failure(KubeFailure.VaultLocked)
         val closed = closings.value[id]
         mutableLive.value.firstOrNull { it.clusterId == id }?.let { return answered(id, closed, block(it)) }
         val config = clusters.find(id) ?: return Outcome.Failure(KubeFailure.UnknownCluster(id))
-        val admitted = when (val gate = admit(config, pinFirstContact)) {
+        val admitted = when (val gate = admit(config)) {
             is Outcome.Failure -> return gate
             is Outcome.Success -> gate.value
         }
@@ -174,9 +160,9 @@ class DefaultClusterSessions(
     }
 
     /** The revisions move before the sessions close, so an observer that sees its session gone knows why. */
-    override suspend fun renew(ids: Collection<ClusterId>) {
+    override suspend fun renew(ids: Collection<ClusterId>, resolved: Boolean) {
         mutex.withLock {
-            mutableRevisions.update { it.renewed(ids) }
+            mutableRevisions.update { it.renewed(ids, resolved) }
             close(ids)
             publish()
         }
@@ -198,7 +184,7 @@ class DefaultClusterSessions(
         }
     }
 
-    private suspend fun admit(config: ClusterConfig, pinFirstContact: Boolean = true): Outcome<ClusterConfig> {
+    private suspend fun admit(config: ClusterConfig): Outcome<ClusterConfig> {
         val auth = config.auth
         if (auth is AuthRef.Unsupported) return Outcome.Failure(KubeFailure.CredentialUnsupported(auth.reason))
         if (auth.sendsCredentials && vault.state.value == VaultState.Locked) return Outcome.Failure(KubeFailure.VaultLocked)
@@ -206,9 +192,9 @@ class DefaultClusterSessions(
             if (!covers(auth, config)) return consentRequired(auth, config)
         }
         checkLocalNetwork(config.endpoint.origin)?.let { return Outcome.Failure(it) }
-        // Not trusted yet: the user meets this server on the "First connection" screen, not in a read in the background.
-        if (!pinFirstContact && config.needsFirstPin) return Outcome.Failure(KubeFailure.TlsUntrusted())
-        return pinOnFirstUse(config)
+        // Not trusted yet: the user meets this server on the "First connection" screen, never in a read or an open.
+        if (config.needsFirstPin) return Outcome.Failure(KubeFailure.TlsUntrusted(notPinnedYet = true))
+        return Outcome.Success(config)
     }
 
     private suspend fun covers(auth: AuthRef.Oidc, config: ClusterConfig): Boolean =
@@ -217,28 +203,6 @@ class DefaultClusterSessions(
     private suspend fun consentRequired(auth: AuthRef.Oidc, config: ClusterConfig): Outcome.Failure {
         val others = clusters.observeAll().first().count { it.id != config.id && it.auth == auth }
         return Outcome.Failure(KubeFailure.ConsentRequired(auth.identity, config.endpoint.origin, others))
-    }
-
-    private suspend fun pinOnFirstUse(config: ClusterConfig): Outcome<ClusterConfig> {
-        if (!config.needsFirstPin) return Outcome.Success(config)
-        val result = when (val probed = probe.probe(config.endpoint)) {
-            is Outcome.Failure -> return probed.explainedBy(checkLocalNetwork, config.endpoint.origin)
-            is Outcome.Success -> probed.value
-        }
-        val fingerprint = result.caFingerprint ?: return Outcome.Success(config)
-        val pinned = config.copy(endpoint = config.endpoint.withPin(fingerprint))
-        // One step: a cancel half way must not leave a pin without its audit line, or a consent without its CA.
-        return withContext(NonCancellable) {
-            clusters.save(pinned)
-            log.tryRecord(SecurityEvent(clock.now(), SecurityEventKind.CA_PINNED, config.id, fingerprint.display))
-            val auth = config.auth
-            if (auth is AuthRef.Oidc) {
-                // A cluster that shares the login may have bound the consent to another CA: the user decides, not the first probe.
-                if (!covers(auth, pinned)) return@withContext consentRequired(auth, pinned)
-                consent.allow(auth.identity, ServerBinding(config.endpoint.origin, fingerprint))
-            }
-            Outcome.Success(pinned)
-        }
     }
 
     private val ClusterConfig.needsFirstPin: Boolean

@@ -41,8 +41,8 @@ app cannot learn which clusters you have, and no web page can start it.
 - TLS is always verified by default. A CA from your kubeconfig is trusted for its own cluster only.
 - CAs installed by you or a device administrator are never trusted, so a profile with its own CA cannot intercept
   cluster or identity provider traffic.
-- For a cluster that verifies TLS, the CA is pinned on first use, after you compare its fingerprint or on the first
-  connection, before any credential is sent. A changed CA blocks the connection until you accept it with your
+- For a cluster that verifies TLS, the CA is pinned only after you compare its fingerprint on the server review, or
+  when you typed it while adding the cluster. pock8s never pins a CA by itself and sends no credential before. A changed CA blocks the connection until you accept it with your
   fingerprint or device PIN. A cluster that skips TLS verification or uses plain http has nothing to pin.
 - Skipping TLS verification and plain http are opt-ins per cluster for a homelab, with a permanent badge. They are
   refused for production clusters, and credentials are never sent over plain http.

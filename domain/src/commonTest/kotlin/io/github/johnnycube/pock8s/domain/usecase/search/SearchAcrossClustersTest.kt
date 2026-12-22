@@ -14,10 +14,8 @@ import io.github.johnnycube.pock8s.domain.model.NameCut
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.Outcome
-import io.github.johnnycube.pock8s.domain.model.ProbeResult
 import io.github.johnnycube.pock8s.domain.model.SearchPolicy
 import io.github.johnnycube.pock8s.domain.model.SearchStatus
-import io.github.johnnycube.pock8s.domain.model.SecurityEventKind
 import io.github.johnnycube.pock8s.domain.model.ServerBinding
 import io.github.johnnycube.pock8s.domain.model.SessionPolicy
 import io.github.johnnycube.pock8s.domain.rbac.AccessQuery
@@ -26,13 +24,11 @@ import io.github.johnnycube.pock8s.domain.testing.FakeClusterRepository
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterSession
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterSessionFactory
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterSessions
-import io.github.johnnycube.pock8s.domain.testing.FakeConnectionProbe
 import io.github.johnnycube.pock8s.domain.testing.FakeCredentialVault
 import io.github.johnnycube.pock8s.domain.testing.FakeIdentityConsentStore
 import io.github.johnnycube.pock8s.domain.testing.FakeLocalNetworkAccess
 import io.github.johnnycube.pock8s.domain.testing.FakeNameIndexPort
 import io.github.johnnycube.pock8s.domain.testing.FakeNavigationStateStore
-import io.github.johnnycube.pock8s.domain.testing.FakeSecurityLog
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.TestTime
 import io.github.johnnycube.pock8s.domain.usecase.cluster.CheckLocalNetwork
@@ -282,14 +278,13 @@ class SearchAcrossClustersTest {
         assertEquals(listOf<String?>("default"), port(a.id).requests.filter { it.kind == GroupKind.POD }.map { it.namespace })
     }
 
-    /** A cluster never pinned is "Review server": no glance, so no probe, no pin and no consent from a search. */
+    /** A cluster never pinned is "Not trusted yet": no glance, so no probe, no pin and no consent from a search. */
     @Test
     fun anUnpinnedClusterIsNeverGlancedAndThroughTheRealGateNothingIsPinned() = runTest {
         val unpinned = Fixtures.cluster(id = "new", name = "new", endpoint = Fixtures.endpoint("https://new.example.com:6443"))
         clusters.save(unpinned)
-        assertEquals(SearchStatus.REVIEW_SERVER, hits(search().last(), "x").last().status)
+        assertEquals(SearchStatus.NOT_TRUSTED_YET, hits(search().last(), "x").last().status)
         assertTrue(unpinned.id !in sessions.glanced)
-        assertTrue(sessions.pinningGlances.isEmpty())
 
         val identity = IdentityId("ops")
         val oidc = unpinned.copy(auth = AuthRef.Oidc(identity))
@@ -299,10 +294,8 @@ class SearchAcrossClustersTest {
 
         val last = SearchAcrossClusters(rig.gate, rig.repository, navigation, time, policy)().last()
 
-        assertEquals(SearchStatus.REVIEW_SERVER, hits(last, "x").single().status)
-        assertTrue(rig.probe.probes.isEmpty(), "no probe")
+        assertEquals(SearchStatus.NOT_TRUSTED_YET, hits(last, "x").single().status)
         assertEquals(oidc, rig.repository[oidc.id], "no pin saved")
-        assertTrue(rig.log.events.none { it.kind == SecurityEventKind.CA_PINNED })
         assertEquals(consentBefore, rig.consent.allowed(identity), "no consent change")
         assertTrue(rig.factory.created.isEmpty())
     }
@@ -341,11 +334,14 @@ class SearchAcrossClustersTest {
         val factory = FakeClusterSessionFactory(onCreate)
         val repository = FakeClusterRepository(listOf(config))
         val consent = FakeIdentityConsentStore()
-        val probe = FakeConnectionProbe(Outcome.Success(ProbeResult(pin)))
-        val log = FakeSecurityLog()
         val gate = DefaultClusterSessions(
-            factory, repository, consent, FakeCredentialVault(), probe, log, time, time,
-            CheckLocalNetwork(FakeLocalNetworkAccess()), SessionPolicy(3, 5.minutes),
+            factory,
+            repository,
+            consent,
+            FakeCredentialVault(),
+            time,
+            CheckLocalNetwork(FakeLocalNetworkAccess()),
+            SessionPolicy(3, 5.minutes),
         )
     }
 
@@ -356,6 +352,15 @@ class SearchAcrossClustersTest {
         val last = hits(search().last(), "x")
 
         assertEquals(SearchStatus.LOCKED, last[0].status)
+    }
+
+    /** Only a cluster the search did not contact for want of a pin is "Not trusted yet"; a changed CA needs a review. */
+    @Test
+    fun aChangedOrUnverifiedCaIsReviewServerAndOnlyAMissingPinIsNotTrustedYet() {
+        fun status(failure: KubeFailure) = ClusterHits.of(ClusterNames.Failed(a.id, failure), "x", policy.kinds, max = 8).status
+        assertEquals(SearchStatus.NOT_TRUSTED_YET, status(KubeFailure.TlsUntrusted(notPinnedYet = true)))
+        assertEquals(SearchStatus.REVIEW_SERVER, status(KubeFailure.TlsUntrusted()))
+        assertEquals(SearchStatus.REVIEW_SERVER, status(KubeFailure.CaChanged(pin, CaFingerprint("bb".repeat(32)))))
     }
 
     @Test
@@ -376,9 +381,13 @@ class SearchAcrossClustersTest {
         val factory = FakeClusterSessionFactory()
         val repository = FakeClusterRepository()
         val gate = DefaultClusterSessions(
-            factory, repository, FakeIdentityConsentStore(), FakeCredentialVault(),
-            FakeConnectionProbe(Outcome.Success(ProbeResult(pin))), FakeSecurityLog(), time, time,
-            CheckLocalNetwork(FakeLocalNetworkAccess()), SessionPolicy(3, 5.minutes),
+            factory,
+            repository,
+            FakeIdentityConsentStore(),
+            FakeCredentialVault(),
+            time,
+            CheckLocalNetwork(FakeLocalNetworkAccess()),
+            SessionPolicy(3, 5.minutes),
         )
         val oidc = Fixtures.cluster(id = "oidc", endpoint = Fixtures.endpoint("https://oidc.example").withPin(pin))
             .copy(auth = AuthRef.Oidc(IdentityId("ops")))

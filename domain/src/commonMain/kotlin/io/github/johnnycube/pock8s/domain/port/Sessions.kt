@@ -114,8 +114,10 @@ interface ClusterSessions {
 
     /**
      * Returns the live session or opens one. Fails before any credential is used: `UnknownCluster`,
-     * `CredentialUnsupported`, `VaultLocked` (also between [disposeAll] and [resume]), `ConsentRequired`, or a probe
-     * failure while pinning the CA on first use.
+     * `CredentialUnsupported`, `VaultLocked` (also between [disposeAll] and [resume]), `ConsentRequired`,
+     * `LocalNetworkDenied`, or `TlsUntrusted(notPinnedYet = true)` for a cluster with verified TLS and no CA pin yet. It
+     * never pins a CA (owner decision, 22 December 2026): only the trust screen does, and a cluster screen that meets
+     * this failure opens it ("First connection").
      */
     suspend fun open(id: ClusterId): Outcome<ClusterSession>
 
@@ -129,11 +131,10 @@ interface ClusterSessions {
      * A lock, a renewal and a removal close its session like any other, and between a lock and the next unlock it
      * fails with `VaultLocked` before anything is read. Fails like [open]; what [block] throws passes through.
      *
-     * A cluster with verified TLS and no CA pin yet is pinned on first contact only when [pinFirstContact] says so;
-     * otherwise the glance fails with `TlsUntrusted` before anything connects, and the user pins on the "First
-     * connection" screen. The default refuses, so no caller pins a CA in the background without asking for it.
+     * Like [open], a glance never pins a CA: a cluster with verified TLS and no CA pin yet fails with
+     * `TlsUntrusted(notPinnedYet = true)` before anything connects.
      */
-    suspend fun <T> glance(id: ClusterId, pinFirstContact: Boolean = false, block: suspend (ClusterSession) -> T): Outcome<T>
+    suspend fun <T> glance(id: ClusterId, block: suspend (ClusterSession) -> T): Outcome<T>
 
     /** Closes the session of [id] without telling observers to open again: eviction and removal. */
     suspend fun dispose(id: ClusterId)
@@ -141,9 +142,10 @@ interface ClusterSessions {
     /**
      * Closes the sessions of [ids] and moves their revisions: what the gate decided or the credentials the session
      * holds changed (a login, a consent, a new or accepted CA pin, changed connection settings), so observers open a
-     * new session through the gate.
+     * new session through the gate. [resolved] when the renewal resolved a failure of those clusters (a login, a
+     * consent, a new or accepted CA pin), not for changed connection settings: it moves [SessionRevisions.resolutions].
      */
-    suspend fun renew(ids: Collection<ClusterId>)
+    suspend fun renew(ids: Collection<ClusterId>, resolved: Boolean = false)
 
     /**
      * On lock: closes everything, which also wipes credentials from memory, and refuses [open] with `VaultLocked` until

@@ -123,7 +123,7 @@ sealed interface TlsMode {
         val roots: TrustRoots,
         /** `tls-server-name`: used for verification and SNI, never by disabling hostname checks. */
         val serverName: String? = null,
-        /** CA pin from trust on first use. Null until the first connection pins it. */
+        /** CA pin. Null until the user pins it on the trust screen or typed it at import; nothing connects before. */
         val pin: CaFingerprint? = null,
     ) : TlsMode {
         override val isInsecure: Boolean get() = false

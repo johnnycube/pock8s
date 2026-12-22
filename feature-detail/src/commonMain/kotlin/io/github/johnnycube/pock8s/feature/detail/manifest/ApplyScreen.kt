@@ -71,6 +71,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import io.github.johnnycube.pock8s.domain.model.FailureResolution
+import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.ManifestProblem
 import io.github.johnnycube.pock8s.domain.model.NamespaceChoices
 import io.github.johnnycube.pock8s.domain.model.ObjectPath
@@ -123,6 +125,7 @@ import io.github.johnnycube.pock8s.feature.detail.generated.apply_open_file
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_open_settings
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_other_namespace
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_paste
+import io.github.johnnycube.pock8s.feature.detail.generated.apply_paste_again
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_paste_overtaken
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_position
 import io.github.johnnycube.pock8s.feature.detail.generated.apply_previous
@@ -233,6 +236,7 @@ import io.github.johnnycube.pock8s.ui.empty.EmptyState
 import io.github.johnnycube.pock8s.ui.environment.EnvironmentBand
 import io.github.johnnycube.pock8s.ui.environment.EnvironmentSwatch
 import io.github.johnnycube.pock8s.ui.environment.environmentName
+import io.github.johnnycube.pock8s.ui.failure.FailureAction
 import io.github.johnnycube.pock8s.ui.failure.failureText
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
 import io.github.johnnycube.pock8s.ui.input.PrivateKeyboard
@@ -525,6 +529,7 @@ private fun Notice(notice: ApplyNotice, onIntent: (ApplyIntent) -> Unit) {
             )
         }
         is ApplyNotice.SealFailed -> stringResource(Res.string.apply_seal_failed)
+        ApplyNotice.PasteAgain -> stringResource(Res.string.apply_paste_again)
         ApplyNotice.ValueTyped -> stringResource(Res.string.apply_value_typed)
         ApplyNotice.PasteOvertaken -> stringResource(Res.string.apply_paste_overtaken)
         ApplyNotice.ValueCopied -> stringResource(Res.string.copied_value)
@@ -533,6 +538,10 @@ private fun Notice(notice: ApplyNotice, onIntent: (ApplyIntent) -> Unit) {
     Surface(color = Pock8sTheme.colors.raised, modifier = Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(text, Modifier.weight(1f).padding(16.dp, 8.dp), style = MaterialTheme.typography.bodyMedium)
+            // The session did not open because the server was never pinned or the login ran out: the way there.
+            if (notice is ApplyNotice.SealFailed && notice.failure.opensItsScreen) {
+                FailureAction(notice.failure, onRetry = {}, onResolve = { onIntent(ApplyIntent.Resolve(notice.failure)) })
+            }
             IconAction(Pock8sIcons.Close, stringResource(Res.string.apply_dismiss), onClick = { onIntent(ApplyIntent.DismissNotice) })
         }
     }
@@ -675,8 +684,18 @@ private fun ReadingBar(state: ApplyState, onIntent: (ApplyIntent) -> Unit) {
                     Text(stringResource(Res.string.apply_read_failed), style = MaterialTheme.typography.bodyMedium)
                     state.readFailure?.let { WholeUntrustedText(failureText(it), style = MaterialTheme.typography.bodySmall) }
                 }
-                TextAction(onClick = { onIntent(ApplyIntent.Retry) }, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text(stringResource(Res.string.apply_try_again))
+                val failure = state.readFailure
+                if (failure != null && failure.opensItsScreen) {
+                    // A retry would fail the same way: the button opens the screen that resolves it.
+                    FailureAction(
+                        failure,
+                        onRetry = { onIntent(ApplyIntent.Retry) },
+                        onResolve = { onIntent(ApplyIntent.Resolve(failure)) },
+                    )
+                } else {
+                    TextAction(onClick = { onIntent(ApplyIntent.Retry) }, modifier = Modifier.heightIn(min = 48.dp)) {
+                        Text(stringResource(Res.string.apply_try_again))
+                    }
                 }
             }
         }
@@ -1457,3 +1476,7 @@ private fun PickerRow(label: String, namespace: String?, selected: Boolean, onIn
         )
     }
 }
+
+/** The login or the server's trust: a screen of its own resolves it, which Apply opens ([ApplyIntent.Resolve]). */
+private val KubeFailure.opensItsScreen: Boolean
+    get() = resolution == FailureResolution.LOGIN || resolution == FailureResolution.SERVER_TRUST

@@ -8,16 +8,12 @@ import io.github.johnnycube.pock8s.domain.model.Endpoint
 import io.github.johnnycube.pock8s.domain.model.IdentityId
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.Outcome
-import io.github.johnnycube.pock8s.domain.model.ProbeResult
 import io.github.johnnycube.pock8s.domain.model.SessionPolicy
-import io.github.johnnycube.pock8s.domain.port.ConnectionProbe
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterRepository
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterSessionFactory
-import io.github.johnnycube.pock8s.domain.testing.FakeConnectionProbe
 import io.github.johnnycube.pock8s.domain.testing.FakeCredentialVault
 import io.github.johnnycube.pock8s.domain.testing.FakeIdentityConsentStore
 import io.github.johnnycube.pock8s.domain.testing.FakeLocalNetworkAccess
-import io.github.johnnycube.pock8s.domain.testing.FakeSecurityLog
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.TestTime
 import io.github.johnnycube.pock8s.domain.usecase.cluster.CheckLocalNetwork
@@ -47,10 +43,14 @@ class GlanceTest {
     private val clusters = FakeClusterRepository()
     private val consent = FakeIdentityConsentStore()
     private val vault = FakeCredentialVault()
-    private val probe = FakeConnectionProbe(Outcome.Success(ProbeResult(pin)))
 
-    private fun sessions(probe: ConnectionProbe = this.probe) = DefaultClusterSessions(
-        factory, clusters, consent, vault, probe, FakeSecurityLog(), time, time, CheckLocalNetwork(FakeLocalNetworkAccess()),
+    private fun sessions() = DefaultClusterSessions(
+        factory,
+        clusters,
+        consent,
+        vault,
+        time,
+        CheckLocalNetwork(FakeLocalNetworkAccess()),
         SessionPolicy(3, 5.minutes),
     )
 
@@ -209,26 +209,5 @@ class GlanceTest {
 
         assertEquals(listOf(true, true, false), listOf("a", "b", "c").map(::closed))
         jobs.forEach { it.cancel() }
-    }
-
-    @Test
-    fun aClusterThatDoesNotAnswerTheFirstProbeHoldsUpNoOtherCluster() = runTest {
-        val unpinned = Fixtures.endpoint("https://silent.example.com:6443")
-        val answer = CompletableDeferred<Outcome<ProbeResult>>()
-        val sessions = sessions(
-            probe = object : ConnectionProbe {
-                override suspend fun probe(endpoint: Endpoint): Outcome<ProbeResult> =
-                    if (endpoint.origin == unpinned.origin) answer.await() else Outcome.Success(ProbeResult(pin))
-            },
-        )
-        add("silent", unpinned)
-        add("b")
-        val silent = async { sessions.glance(ClusterId("silent"), pinFirstContact = true) { "read" } }
-        runCurrent()
-
-        assertEquals(Outcome.Success("read"), sessions.glance(ClusterId("b")) { "read" }, "b is read while silent still waits")
-
-        answer.complete(Outcome.Failure(KubeFailure.Timeout))
-        assertEquals(Outcome.Failure(KubeFailure.Timeout), silent.await())
     }
 }

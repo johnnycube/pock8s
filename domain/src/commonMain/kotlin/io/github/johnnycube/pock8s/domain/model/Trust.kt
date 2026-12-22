@@ -19,7 +19,7 @@ data class ClusterDraft(
 sealed interface DraftTls {
     /**
      * [caPem] replaces the system roots for this cluster only. [pin] is a CA SPKI fingerprint the user got out of band;
-     * it is pinned at once instead of on first use.
+     * it is pinned at once instead of on the trust screen.
      */
     data class Verified(val caPem: String? = null, val serverName: String? = null, val pin: CaFingerprint? = null) : DraftTls
 

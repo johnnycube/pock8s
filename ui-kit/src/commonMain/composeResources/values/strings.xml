@@ -82,6 +82,7 @@
     <string name="failure_local_network_denied">Local network access is denied, so pock8s cannot reach %1$s on your LAN.</string>
     <string name="failure_local_network_blocked">Local network access is denied and Android no longer asks. Allow it for pock8s in the app settings to reach %1$s.</string>
     <string name="failure_tls">The server certificate is not trusted.</string>
+    <string name="failure_not_trusted_yet">Not trusted yet: compare the server’s certificate and pin it on its first connection.</string>
     <string name="failure_ca_changed">The cluster CA changed. Confirm it in the cluster settings.</string>
     <string name="failure_consent">This login needs your consent for this server.</string>
     <string name="failure_credential_unsupported">This credential type is not supported yet.</string>

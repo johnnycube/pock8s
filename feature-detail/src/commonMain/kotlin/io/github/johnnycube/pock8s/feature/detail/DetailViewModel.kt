@@ -38,6 +38,7 @@ import io.github.johnnycube.pock8s.domain.model.SecretMasking
 import io.github.johnnycube.pock8s.domain.rbac.AccessAnswer
 import io.github.johnnycube.pock8s.domain.rbac.AccessQuery
 import io.github.johnnycube.pock8s.domain.rbac.ActionPermissions
+import io.github.johnnycube.pock8s.domain.rbac.MissingPermission
 import io.github.johnnycube.pock8s.domain.status.ConditionView
 import io.github.johnnycube.pock8s.domain.status.HealthState
 import io.github.johnnycube.pock8s.domain.usecase.browse.DrillResolution
@@ -230,6 +231,12 @@ class DetailViewModel(
     /** What `packOffer` said last, for the check of a start. */
     private val packOffered = MutableStateFlow(PackActionsModel())
 
+    /**
+     * The greyed-out action the user tapped for its hint. Its reason is read again from what the detail offers now, so
+     * the hint goes when the action becomes allowed or is no longer offered ([hintOf]).
+     */
+    private val hinted = MutableStateFlow<HintedAction?>(null)
+
     /** Where the kind's descriptor says a drill leads, while it is applied; null for the generic rules. */
     private val descriptorDrill = MutableStateFlow<DrillTarget?>(null)
 
@@ -302,10 +309,10 @@ class DetailViewModel(
         .shareIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), replay = 1)
 
     /**
-     * The pack's actions the user may run now (0.5 step A4b): each one's permission asked in the call's namespace, again
-     * whenever the cluster's permission cache was invalidated; only an allowed one is offered. A denied one, one the
-     * review cannot answer and one still asked are not shown: a pack's action is an extra, and a lock that turns out
-     * wrong would offer a write the cluster refuses.
+     * The pack's actions on this object (0.5 step A4b): each one's permission asked in the call's namespace, again
+     * whenever the cluster's permission cache was invalidated. Only an allowed one runs. A denied one, and one the review
+     * cannot answer, is offered greyed out with its permission (owner decision of 22 December 2026): a tap says why and
+     * starts nothing, and an unknown one is never run on the chance, since a pack's action is an extra.
      */
     private val packOffer: Flow<PackActionsModel> = if (packFlow == null) {
         flowOf(PackActionsModel())
@@ -314,13 +321,21 @@ class DetailViewModel(
             described.map { it.pack to it.actions }.distinctUntilChanged(),
             accessChanges.onStart { emit(BEFORE_ANY_CHANGE) },
         ) { offered, _ -> offered }.mapLatest { (pack, actions) ->
-            val allowed = actions.filter { access.check(it.permission.namespace, it.permission.query) == AccessAnswer.Allowed }
-            if (pack == null ||
-                allowed.isEmpty()
-            ) {
+            if (pack == null || actions.isEmpty()) {
                 PackActionsModel()
             } else {
-                PackActionsModel(pack, allowed.map { PackActionModel(it.id, it.label) })
+                PackActionsModel(
+                    pack,
+                    actions.map { action ->
+                        val permission = action.permission
+                        val blocked = when (val answer = access.check(permission.namespace, permission.query)) {
+                            AccessAnswer.Allowed -> null
+                            is AccessAnswer.Denied -> ActionBlock(answer.missing)
+                            AccessAnswer.Unknown -> ActionBlock(MissingPermission(permission.query, permission.namespace), checked = false)
+                        }
+                        PackActionModel(action.id, action.label, blocked)
+                    },
+                )
             }
         }.distinctUntilChanged()
     }.onEach { packOffered.value = it }
@@ -339,10 +354,16 @@ class DetailViewModel(
 
     private val revealState: Flow<RevealModel> = reveal?.state ?: flowOf(RevealModel())
 
-    private class Timed(val now: Instant, val action: ActionFlowState, val pack: PackActionState, val packActions: PackActionsModel)
+    private class Timed(
+        val now: Instant,
+        val action: ActionFlowState,
+        val pack: PackActionState,
+        val packActions: PackActionsModel,
+        val hinted: HintedAction?,
+    )
 
     private val timed: Flow<Timed> =
-        combine(ages, actionFlow.state, packFlow?.state ?: flowOf(PackActionState()), packOffer, ::Timed)
+        combine(ages, actionFlow.state, packFlow?.state ?: flowOf(PackActionState()), packOffer, hinted, ::Timed)
 
     val state: StateFlow<DetailState> = combine(core, owners, combine(tab, revealState, described, ::Triple), extras, timed) {
             core,
@@ -351,6 +372,9 @@ class DetailViewModel(
             extras,
             timed,
         ->
+        val hint = timed.hinted?.let { hintOf(it, extras.actions, timed.packActions) }
+        // Allowed now or gone: the tap is forgotten, so a later denial does not bring back a card nobody asked for.
+        if (hint == null && timed.hinted != null) hinted.compareAndSet(timed.hinted, null)
         DetailState(
             ref = ref,
             cluster = args.clusterLabel,
@@ -365,6 +389,7 @@ class DetailViewModel(
             now = timed.now,
             packActions = timed.packActions,
             packAction = timed.pack,
+            hint = hint,
             message = extras.message,
             field = extras.field,
             reveal = reveal,
@@ -446,11 +471,16 @@ class DetailViewModel(
             is DetailIntent.Action -> actionFlow.onEvent(intent.event)
             // A start only for what the detail offers now: allowed by the cluster, its `when` holding on the object.
             is DetailIntent.Pack -> when (val event = intent.event) {
-                is PackEvent.Start -> if (packOffered.value.actions.any { it.id == event.id && it.label == event.label }) {
+                is PackEvent.Start -> if (packOffered.value.actions.any { it.id == event.id && it.label == event.label && it.enabled }) {
+                    hinted.value = null
                     packFlow?.onEvent(event)
                 }
                 else -> packFlow?.onEvent(event)
             }
+            is DetailIntent.Explain -> if (hintOf(intent.action, state.value.actions, packOffered.value) != null) {
+                hinted.value = intent.action
+            }
+            DetailIntent.DismissHint -> hinted.value = null
             DetailIntent.Edit -> navigator.drill(Route.Edit(args.cluster, ref))
             is DetailIntent.ShowValue -> showValue(intent.path)
             DetailIntent.HideValues -> endReveal()
@@ -639,6 +669,24 @@ class DetailViewModel(
                 forwarding?.let { PortForwardActionModel(forwardAnswers?.awaitAll()?.firstOrNull { missing -> missing != null }) },
             )
         }
+    }
+
+    /**
+     * The hint for [action] from what the detail offers ([actions], [packs]): why it is greyed out; null for one that
+     * may run or is not offered, so no hint shows.
+     */
+    private fun hintOf(action: HintedAction, actions: DetailActions, packs: PackActionsModel): ActionHint? {
+        val missing = when (action) {
+            is HintedAction.Write -> actions.writes.firstOrNull { it.action == action.action }?.missing
+            HintedAction.Logs -> actions.logs?.missing
+            HintedAction.Shell -> actions.shell?.missing
+            HintedAction.PortForward -> actions.forwarding?.missing
+            is HintedAction.Pack -> {
+                val block = packs.actions.firstOrNull { it.id == action.id && it.label == action.label }?.blocked
+                return block?.let { ActionHint(action, it) }
+            }
+        }
+        return missing?.let { ActionHint(action, ActionBlock(it)) }
     }
 
     /** The standard actions in the domain's order, with the YAML edit before delete, which comes last. */

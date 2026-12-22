@@ -101,6 +101,7 @@ import io.github.johnnycube.pock8s.feature.shell.resources.home_health_local_net
 import io.github.johnnycube.pock8s.feature.shell.resources.home_health_login
 import io.github.johnnycube.pock8s.feature.shell.resources.home_health_no_access
 import io.github.johnnycube.pock8s.feature.shell.resources.home_health_not_checked
+import io.github.johnnycube.pock8s.feature.shell.resources.home_health_not_trusted_yet
 import io.github.johnnycube.pock8s.feature.shell.resources.home_health_nothing_found
 import io.github.johnnycube.pock8s.feature.shell.resources.home_health_progressing
 import io.github.johnnycube.pock8s.feature.shell.resources.home_health_timed_out
@@ -654,6 +655,7 @@ private fun healthWord(word: HealthWord): String = when (word) {
     HealthWord.LoginNeeded -> stringResource(Res.string.home_health_login)
     HealthWord.CertificateChanged -> stringResource(Res.string.home_health_ca_changed)
     HealthWord.CertificateUntrusted -> stringResource(Res.string.home_health_untrusted)
+    HealthWord.NotTrustedYet -> stringResource(Res.string.home_health_not_trusted_yet)
     HealthWord.LocalNetwork -> stringResource(Res.string.home_health_local_network)
     HealthWord.NoAccess -> stringResource(Res.string.home_health_no_access)
     HealthWord.ListsNotRead -> stringResource(Res.string.home_health_lists_not_read)

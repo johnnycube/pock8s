@@ -9,6 +9,7 @@ import io.github.johnnycube.pock8s.domain.model.TrustVerdict
 import io.github.johnnycube.pock8s.feature.clusters.ClustersUseCases
 import io.github.johnnycube.pock8s.feature.clusters.common.ClusterSummary
 import io.github.johnnycube.pock8s.feature.clusters.common.SettingsChanges
+import io.github.johnnycube.pock8s.navigation.FailurePrompt
 import io.github.johnnycube.pock8s.navigation.Navigator
 import io.github.johnnycube.pock8s.navigation.Route
 import kotlinx.coroutines.CoroutineScope
@@ -86,12 +87,15 @@ class ServerTrustViewModel(
         local.update { it.copy(busy = true) }
         viewModelScope.launch {
             when (val pinned = useCases.pinServerCa(cluster, presented)) {
-                is Outcome.Success -> local.update {
-                    it.copy(
-                        busy = false,
-                        notice = TrustNotice.PINNED,
-                        phase = TrustPhase.Checked(check.copy(pinned = presented, verdict = TrustVerdict.MATCHES_PIN)),
-                    )
+                is Outcome.Success -> {
+                    local.update {
+                        it.copy(
+                            busy = false,
+                            notice = TrustNotice.PINNED,
+                            phase = TrustPhase.Checked(check.copy(pinned = presented, verdict = TrustVerdict.MATCHES_PIN)),
+                        )
+                    }
+                    returnToTheScreenThatAsked()
                 }
                 is Outcome.Failure -> {
                     // Someone pinned another CA in the meantime: show the change instead of overwriting it.
@@ -109,6 +113,18 @@ class ServerTrustViewModel(
                 }
             }
         }
+    }
+
+    /**
+     * After a first pin, the user goes on where they were: when this screen was opened by a screen of this cluster
+     * ([FailurePrompt]), Back returns to it, and the renewed cluster connects there by itself. Opened from Home, the
+     * search or the cluster's settings, it stays with its notice.
+     */
+    private fun returnToTheScreenThatAsked() {
+        val routes = navigator.stack.value.routes
+        if (routes.lastOrNull() != Route.ServerTrust(cluster)) return
+        val below = routes.getOrNull(routes.size - 2) ?: return
+        if (FailurePrompt.showsCluster(below, cluster)) navigator.back()
     }
 
     private fun acceptChange() {

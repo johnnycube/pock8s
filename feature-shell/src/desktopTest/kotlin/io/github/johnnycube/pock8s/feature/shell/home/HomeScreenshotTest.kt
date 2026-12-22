@@ -35,6 +35,8 @@ class HomeScreenshotTest {
 
     @Test fun `a cluster that needs a login and one with a changed certificate`() = home("login", HomeSamples.needsLogin)
 
+    @Test fun `a cluster never pinned is not trusted yet`() = home("not-trusted-yet", HomeSamples.notTrustedYet)
+
     @Test fun `a partial summary under RBAC and a sampled large cluster`() = home("partial", HomeSamples.partial)
 
     @Test fun loading() = home("loading", HomeSamples.loading)
