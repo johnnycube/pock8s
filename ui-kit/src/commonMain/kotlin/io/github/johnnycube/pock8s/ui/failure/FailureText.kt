@@ -18,14 +18,18 @@ import io.github.johnnycube.pock8s.ui.resources.failure_consent
 import io.github.johnnycube.pock8s.ui.resources.failure_credential_unsupported
 import io.github.johnnycube.pock8s.ui.resources.failure_forbidden
 import io.github.johnnycube.pock8s.ui.resources.failure_invalid
+import io.github.johnnycube.pock8s.ui.resources.failure_keystore
 import io.github.johnnycube.pock8s.ui.resources.failure_local_network
 import io.github.johnnycube.pock8s.ui.resources.failure_local_network_blocked
 import io.github.johnnycube.pock8s.ui.resources.failure_local_network_denied
 import io.github.johnnycube.pock8s.ui.resources.failure_login_failed
 import io.github.johnnycube.pock8s.ui.resources.failure_login_required
+import io.github.johnnycube.pock8s.ui.resources.failure_no_screen_lock
 import io.github.johnnycube.pock8s.ui.resources.failure_not_found
 import io.github.johnnycube.pock8s.ui.resources.failure_not_sent_unreachable
 import io.github.johnnycube.pock8s.ui.resources.failure_not_trusted_yet
+import io.github.johnnycube.pock8s.ui.resources.failure_prompt_closed
+import io.github.johnnycube.pock8s.ui.resources.failure_reset_incomplete
 import io.github.johnnycube.pock8s.ui.resources.failure_server
 import io.github.johnnycube.pock8s.ui.resources.failure_session_closed
 import io.github.johnnycube.pock8s.ui.resources.failure_sign_in_renewed
@@ -35,11 +39,14 @@ import io.github.johnnycube.pock8s.ui.resources.failure_too_many_requests
 import io.github.johnnycube.pock8s.ui.resources.failure_too_many_requests_wait
 import io.github.johnnycube.pock8s.ui.resources.failure_too_many_requests_write
 import io.github.johnnycube.pock8s.ui.resources.failure_too_many_requests_write_wait
+import io.github.johnnycube.pock8s.ui.resources.failure_too_many_tries
 import io.github.johnnycube.pock8s.ui.resources.failure_unauthorized
 import io.github.johnnycube.pock8s.ui.resources.failure_unexpected
 import io.github.johnnycube.pock8s.ui.resources.failure_unknown_cluster
 import io.github.johnnycube.pock8s.ui.resources.failure_unknown_kind
 import io.github.johnnycube.pock8s.ui.resources.failure_unreachable
+import io.github.johnnycube.pock8s.ui.resources.failure_vault_damaged
+import io.github.johnnycube.pock8s.ui.resources.failure_vault_file
 import io.github.johnnycube.pock8s.ui.resources.failure_vault_locked
 import org.jetbrains.compose.resources.stringResource
 
@@ -55,6 +62,13 @@ fun failureText(failure: KubeFailure): String = when (failure) {
     is KubeFailure.LoginRequired -> stringResource(Res.string.failure_login_required)
     is KubeFailure.LoginFailed -> stringResource(Res.string.failure_login_failed)
     KubeFailure.VaultLocked, KubeFailure.VaultKeyInvalidated -> stringResource(Res.string.failure_vault_locked)
+    KubeFailure.VaultDamaged -> stringResource(Res.string.failure_vault_damaged)
+    KubeFailure.VaultFileUnavailable -> stringResource(Res.string.failure_vault_file)
+    KubeFailure.KeystoreUnavailable -> stringResource(Res.string.failure_keystore)
+    KubeFailure.NoScreenLock -> stringResource(Res.string.failure_no_screen_lock)
+    KubeFailure.TooManyTries -> stringResource(Res.string.failure_too_many_tries)
+    KubeFailure.PromptClosed -> stringResource(Res.string.failure_prompt_closed)
+    KubeFailure.ResetIncomplete -> stringResource(Res.string.failure_reset_incomplete)
     KubeFailure.AuthenticationCancelled -> stringResource(Res.string.failure_auth_cancelled)
     is KubeFailure.Forbidden -> stringResource(Res.string.failure_forbidden, failure.missingPermission())
     is KubeFailure.NotFound -> stringResource(Res.string.failure_not_found)

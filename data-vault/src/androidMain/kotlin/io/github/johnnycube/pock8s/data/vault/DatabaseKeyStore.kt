@@ -51,7 +51,8 @@ class DatabaseKeyStore internal constructor(
             }
         }
         val key = Aead.newKey(random)
-        val cipher = wrappingKey.encryptCipher()
+        // A new Keystore key too: nothing else is wrapped by the database key, and the blob below replaces the old one.
+        val cipher = wrappingKey.createCipher()
         cipher.updateAAD(VaultAad.databaseKey())
         val sealed = Sealed(cipher.iv, cipher.doFinal(key))
         AtomicFiles.write(file, byteArrayOf(sealed.iv.size.toByte()) + sealed.iv + sealed.ciphertext)

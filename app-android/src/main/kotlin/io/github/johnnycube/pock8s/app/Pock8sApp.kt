@@ -8,7 +8,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
@@ -85,7 +84,6 @@ import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
 import io.github.johnnycube.pock8s.ui.theme.Pock8sColors
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import io.github.johnnycube.pock8s.ui.theme.themeVariantOf
-import kotlinx.coroutines.launch
 
 /**
  * The composition root of the UI. It owns what no feature may know: which ViewModels exist, that the palette drives the
@@ -114,7 +112,6 @@ fun Pock8sApp(graph: AppGraph, onWindowColors: (Pock8sColors) -> Unit = {}) {
                         val lock = graph.appLock
                         val state by lock.state.collectAsStateWithLifecycle()
                         val keyLevel by graph.credentialVault.securityLevel.collectAsStateWithLifecycle()
-                        val scope = rememberCoroutineScope()
                         // Outside the lock, so a state saved while the app is locked still holds every route's.
                         val routes = rememberRouteViewModels()
                         // The canvas and the content colour every screen expects at the root (`Themed` in ui-testing does the same).
@@ -129,12 +126,7 @@ fun Pock8sApp(graph: AppGraph, onWindowColors: (Pock8sColors) -> Unit = {}) {
                                 softwareKeys = keyLevel == KeySecurityLevel.SOFTWARE,
                                 onUnlock = lock::unlock,
                                 onFocused = lock::unlockOnResume,
-                                onResetVault = {
-                                    scope.launch {
-                                        graph.credentialVault.reset()
-                                        lock.unlock()
-                                    }
-                                },
+                                onResetVault = lock::resetVault,
                             ) {
                                 Box(Modifier.fillMaxSize().testTag(APP_CONTENT_TAG)) { Unlocked(graph, routes) }
                             }

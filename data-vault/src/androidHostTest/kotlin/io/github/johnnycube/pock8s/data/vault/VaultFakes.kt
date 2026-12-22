@@ -10,36 +10,58 @@ import javax.crypto.spec.SecretKeySpec
 
 /**
  * A software stand-in for the Keystore key. It cannot enforce user authentication, which only a device can; the
- * instrumented tests prove that part. [invalidate] plays a removed screen lock.
+ * instrumented tests prove that part. [invalidate] plays a removed screen lock. [failures] are thrown by the next calls,
+ * one each, as a Keystore whose service is gone or busy throws them.
  */
 class SoftwareWrappingKey : WrappingKey {
     private var key: SecretKey? = null
     private var invalidated = false
     var created: Int = 0
         private set
+    val failures: ArrayDeque<Exception> = ArrayDeque()
 
     fun invalidate() {
         invalidated = true
     }
 
+    override fun createCipher(): Cipher {
+        failures.removeFirstOrNull()?.let { throw it }
+        val fresh = SecretKeySpec(ByteArray(32).also(SecureRandom()::nextBytes), "AES")
+        key = fresh
+        invalidated = false
+        created++
+        return Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, fresh) }
+    }
+
     override fun encryptCipher(): Cipher {
-        if (invalidated) throw WrappingKeyInvalidatedException("invalidated")
-        val current = key ?: SecretKeySpec(ByteArray(32).also(SecureRandom()::nextBytes), "AES").also {
-            key = it
-            created++
-        }
+        failures.removeFirstOrNull()?.let { throw it }
+        val current = key
+        if (invalidated || current == null) throw WrappingKeyInvalidatedException("invalidated")
         return Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, current) }
     }
 
     override fun decryptCipher(iv: ByteArray): Cipher {
+        failures.removeFirstOrNull()?.let { throw it }
         val current = key
         if (invalidated || current == null) throw WrappingKeyInvalidatedException("invalidated")
         return Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.DECRYPT_MODE, current, GCMParameterSpec(128, iv)) }
     }
 
-    override fun securityLevel(): KeySecurityLevel? = key?.let { KeySecurityLevel.TRUSTED_ENVIRONMENT }
+    /** Throws only what [levelFailures] holds: the level is read apart from the ciphers. */
+    val levelFailures: ArrayDeque<Exception> = ArrayDeque()
+
+    override fun securityLevel(): KeySecurityLevel? {
+        levelFailures.removeFirstOrNull()?.let { throw it }
+        return key?.let { KeySecurityLevel.TRUSTED_ENVIRONMENT }
+    }
+
+    var deleteFailures: Int = 0
 
     override fun delete() {
+        if (deleteFailures > 0) {
+            deleteFailures--
+            throw KeystoreUnavailableException("the keystore did not answer")
+        }
         key = null
         invalidated = false
     }
@@ -69,5 +91,13 @@ class FakeClientKeyStore : ClientKeyStore {
     override fun delete(alias: String) {
         deleted += alias
         keys.remove(alias)
+    }
+
+    var deletedAll: Int = 0
+        private set
+
+    override fun deleteAll() {
+        deletedAll++
+        keys.clear()
     }
 }

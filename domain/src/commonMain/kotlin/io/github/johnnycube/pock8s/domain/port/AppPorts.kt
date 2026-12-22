@@ -138,7 +138,11 @@ interface AppSettingsStore {
 interface CredentialVault {
     val state: StateFlow<VaultState>
 
-    /** Shows the biometric or device credential prompt. Fails with `AuthenticationCancelled` or `VaultKeyInvalidated`. */
+    /**
+     * Shows the biometric or device credential prompt. Fails with `AuthenticationCancelled`; with `VaultKeyInvalidated` or
+     * `VaultDamaged` when what is stored is lost; with `KeystoreUnavailable`, `VaultFileUnavailable` or `Unexpected` when
+     * it may work the next time. It deletes nothing, whatever the failure.
+     */
     suspend fun unlock(): Outcome<Unit>
 
     /** Wipes decrypted material from memory. Idempotent. */
@@ -147,7 +151,10 @@ interface CredentialVault {
     /** Fails with `VaultLocked` while locked. Replaces an existing entry. */
     suspend fun put(ref: VaultRef, secret: VaultSecret): Outcome<Unit>
 
-    /** Fails with `VaultLocked` while locked and `NotFound` for an unknown ref. */
+    /**
+     * Fails with `VaultLocked` while locked, `NotFound` for an unknown ref, `VaultDamaged` for a damaged file and
+     * `VaultFileUnavailable` when the file gave no answer now.
+     */
     suspend fun get(ref: VaultRef): Outcome<VaultSecret>
 
     /** Works while locked: deleting needs no key. Idempotent. */
@@ -155,6 +162,13 @@ interface CredentialVault {
 
     /** The entries there are, by name; nothing is decrypted, so it works while locked. Empty when the file cannot be read. */
     suspend fun refs(): Set<VaultRef>
+
+    /**
+     * Starts over: locks, and deletes the vault key, the file and every client key the vault holds, without reading any
+     * of them, so it works on a damaged file and a lost key. Stored credentials are gone; the next [unlock] makes an empty
+     * vault. Only `ResetVault` calls it.
+     */
+    suspend fun reset()
 }
 
 /**

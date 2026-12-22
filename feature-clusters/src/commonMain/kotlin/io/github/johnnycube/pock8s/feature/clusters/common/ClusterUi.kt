@@ -64,6 +64,7 @@ import io.github.johnnycube.pock8s.feature.clusters.resources.dismiss
 import io.github.johnnycube.pock8s.feature.clusters.resources.failure_ca_changed
 import io.github.johnnycube.pock8s.feature.clusters.resources.failure_cancelled
 import io.github.johnnycube.pock8s.feature.clusters.resources.failure_consent_required
+import io.github.johnnycube.pock8s.feature.clusters.resources.failure_keystore
 import io.github.johnnycube.pock8s.feature.clusters.resources.failure_login_required
 import io.github.johnnycube.pock8s.feature.clusters.resources.failure_server
 import io.github.johnnycube.pock8s.feature.clusters.resources.failure_timeout
@@ -71,6 +72,8 @@ import io.github.johnnycube.pock8s.feature.clusters.resources.failure_tls_untrus
 import io.github.johnnycube.pock8s.feature.clusters.resources.failure_unauthorized
 import io.github.johnnycube.pock8s.feature.clusters.resources.failure_unexpected
 import io.github.johnnycube.pock8s.feature.clusters.resources.failure_unreachable
+import io.github.johnnycube.pock8s.feature.clusters.resources.failure_vault_damaged
+import io.github.johnnycube.pock8s.feature.clusters.resources.failure_vault_file
 import io.github.johnnycube.pock8s.feature.clusters.resources.failure_vault_locked
 import io.github.johnnycube.pock8s.feature.clusters.resources.issue_auth_unsupported
 import io.github.johnnycube.pock8s.feature.clusters.resources.issue_cloud_parameter
@@ -374,6 +377,9 @@ fun failureText(failure: KubeFailure): String = when (failure) {
     is KubeFailure.TlsUntrusted -> stringResource(Res.string.failure_tls_untrusted)
     is KubeFailure.CaChanged -> stringResource(Res.string.failure_ca_changed)
     KubeFailure.VaultLocked, KubeFailure.VaultKeyInvalidated -> stringResource(Res.string.failure_vault_locked)
+    KubeFailure.VaultDamaged -> stringResource(Res.string.failure_vault_damaged)
+    KubeFailure.VaultFileUnavailable -> stringResource(Res.string.failure_vault_file)
+    KubeFailure.KeystoreUnavailable -> stringResource(Res.string.failure_keystore)
     KubeFailure.Unauthorized -> stringResource(Res.string.failure_unauthorized)
     KubeFailure.AuthenticationCancelled -> stringResource(Res.string.failure_cancelled)
     is KubeFailure.Server -> stringResource(Res.string.failure_server, failure.code)

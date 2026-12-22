@@ -42,12 +42,15 @@ class KeystoreReauthVerifier(
     private val outstanding = MutableStateFlow<List<IssuedProof>>(emptyList())
     private val random = SecureRandom()
 
-    /** Prompts for [purpose]. Fails with `AuthenticationCancelled`, `VaultKeyInvalidated` or `Unexpected`. */
+    /** Prompts for [purpose]. Fails with `AuthenticationCancelled`, `VaultKeyInvalidated`, `KeystoreUnavailable` or `Unexpected`. */
     suspend fun authenticate(purpose: ReauthPurpose): Outcome<ReauthProof> {
         val cipher = try {
             withContext(ioContext) { vaultKey.encryptCipher() }
         } catch (_: WrappingKeyInvalidatedException) {
+            // Also a key that is missing: this never makes one (WrappingKey.encryptCipher).
             return Outcome.Failure(KubeFailure.VaultKeyInvalidated)
+        } catch (_: KeystoreUnavailableException) {
+            return Outcome.Failure(KubeFailure.KeystoreUnavailable)
         } catch (@Suppress("SwallowedException") e: GeneralSecurityException) {
             // detekt: the keystore refused, and the caller can do nothing with how.
             return Outcome.Failure(KubeFailure.Unexpected("the keystore refused the vault key"))
@@ -55,6 +58,9 @@ class KeystoreReauthVerifier(
         val unlocked = when (val result = authenticator.authenticate(promptFor(purpose), cipher)) {
             is AuthResult.Authenticated -> result.cipher
             AuthResult.Cancelled -> return Outcome.Failure(KubeFailure.AuthenticationCancelled)
+            AuthResult.NoScreenLock -> return Outcome.Failure(KubeFailure.NoScreenLock)
+            AuthResult.TooManyTries -> return Outcome.Failure(KubeFailure.TooManyTries)
+            AuthResult.Closed -> return Outcome.Failure(KubeFailure.PromptClosed)
             is AuthResult.Unavailable -> return Outcome.Failure(KubeFailure.Unexpected(result.reason))
             is AuthResult.Failed -> return Outcome.Failure(KubeFailure.Unexpected(result.reason))
         }

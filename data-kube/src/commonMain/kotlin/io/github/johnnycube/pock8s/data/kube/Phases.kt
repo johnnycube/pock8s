@@ -37,7 +37,7 @@ internal object Phases {
      */
     private fun needsUser(failure: KubeFailure): Boolean = when (failure) {
         is KubeFailure.CaChanged, is KubeFailure.TlsUntrusted, KubeFailure.Unauthorized, is KubeFailure.LoginRequired,
-        KubeFailure.VaultLocked, KubeFailure.VaultKeyInvalidated, is KubeFailure.CredentialUnsupported,
+        KubeFailure.VaultLocked, KubeFailure.VaultKeyInvalidated, KubeFailure.VaultDamaged, is KubeFailure.CredentialUnsupported,
         is KubeFailure.ConsentRequired, KubeFailure.SessionClosed,
         -> true
         else -> false

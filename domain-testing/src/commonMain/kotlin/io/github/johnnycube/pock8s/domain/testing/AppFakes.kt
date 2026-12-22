@@ -193,6 +193,19 @@ class FakeCredentialVault(unlocked: Boolean = true) : CredentialVault {
     }
 
     override suspend fun refs(): Set<VaultRef> = entries.keys.toSet()
+
+    var resetCount: Int = 0
+        private set
+
+    /** Makes [reset] throw, as a Keystore that refuses to delete would. */
+    var failingReset: Boolean = false
+
+    override suspend fun reset() {
+        if (failingReset) throw IllegalStateException("the keystore refused")
+        resetCount++
+        entries.clear()
+        mutableState.value = VaultState.Locked
+    }
 }
 
 class FakeKubeconfigReader(var result: Outcome<KubeconfigPreview> = Outcome.Failure(KubeFailure.InvalidKubeconfig("not scripted"))) :

@@ -18,8 +18,10 @@ import kotlin.time.Duration.Companion.seconds
 class KeystoreReauthVerifierTest {
     private val time = TestTime()
     private val authenticator = FakeAuthenticator()
-    private val verifier =
-        KeystoreReauthVerifier(SoftwareWrappingKey(), authenticator, time, EmptyCoroutineContext, { AuthPrompt("Confirm") })
+
+    /** The vault made it at its first unlock; the re-authentication only ever uses it. */
+    private val key = SoftwareWrappingKey().apply { createCipher() }
+    private val verifier = KeystoreReauthVerifier(key, authenticator, time, EmptyCoroutineContext, { AuthPrompt("Confirm") })
     private val openProd = ReauthPurpose.OpenWriteWindow(ClusterId("prod"))
     private val openLab = ReauthPurpose.OpenWriteWindow(ClusterId("lab"))
 
@@ -55,6 +57,25 @@ class KeystoreReauthVerifierTest {
         assertEquals(Outcome.Failure(KubeFailure.Unexpected("lockout")), verifier.authenticate(openProd))
     }
 
+    /**
+     * The screen lock was removed and set again while the app stayed unlocked: Android 12 and newer delete the key. A new
+     * key made here would leave the vault file's content key wrapped by the old one, and every later unlock would fail.
+     */
+    @Test
+    fun `a missing vault key is reported and never replaced`() = runTest {
+        key.delete()
+        assertEquals(Outcome.Failure(KubeFailure.VaultKeyInvalidated), verifier.authenticate(openProd))
+        assertEquals(1, key.created)
+        assertTrue(authenticator.prompts.isEmpty())
+    }
+
+    @Test
+    fun `a keystore that gives no answer is told apart from a lost key`() = runTest {
+        key.failures += KeystoreUnavailableException("busy")
+        assertEquals(Outcome.Failure(KubeFailure.KeystoreUnavailable), verifier.authenticate(openProd))
+        assertTrue(verifier.authenticate(openProd) is Outcome.Success)
+    }
+
     @Test
     fun `proofs it did not issue and proofs from before a lock are rejected`() = runTest {
         val forged = object : ReauthProof {
@@ -86,7 +107,7 @@ class KeystoreReauthVerifierTest {
 
     @Test
     fun `the prompt names the purpose`() = runTest {
-        val described = KeystoreReauthVerifier(SoftwareWrappingKey(), authenticator, time, EmptyCoroutineContext, { AuthPrompt("$it") })
+        val described = KeystoreReauthVerifier(key, authenticator, time, EmptyCoroutineContext, { AuthPrompt("$it") })
         described.authenticate(openLab)
         assertEquals(openLab.toString(), authenticator.prompts.single().title)
     }

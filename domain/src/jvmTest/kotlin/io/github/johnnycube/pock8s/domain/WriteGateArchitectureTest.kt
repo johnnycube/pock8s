@@ -1754,7 +1754,7 @@ class WriteGateArchitectureTest {
         /** The Java classes main code uses today ([mainCodeUsesOnlyTheAllowedJavaClasses]), none of them reflective. */
         val ALLOWED_JAVA = setOf(
             "java.io.ByteArrayInputStream", "java.io.ByteArrayOutputStream", "java.io.DataInputStream", "java.io.DataOutputStream",
-            "java.io.EOFException", "java.io.File", "java.io.FileOutputStream", "java.io.IOException", "java.io.InputStream",
+            "java.io.File", "java.io.FileOutputStream", "java.io.IOException", "java.io.InputStream",
             "java.io.Serializable",
             "java.lang.ref.WeakReference",
             "java.net.InetAddress", "java.net.Socket", "java.net.UnknownHostException",
@@ -1765,7 +1765,7 @@ class WriteGateArchitectureTest {
             "java.nio.channels.FileChannel",
             "java.nio.charset.CodingErrorAction",
             "java.nio.file.Files", "java.nio.file.StandardCopyOption", "java.nio.file.StandardOpenOption",
-            "java.security.GeneralSecurityException", "java.security.InvalidAlgorithmParameterException", "java.security.Key",
+            "java.security.GeneralSecurityException", "java.security.Key",
             "java.security.KeyFactory", "java.security.KeyStore", "java.security.KeyStoreException", "java.security.MessageDigest",
             "java.security.Principal", "java.security.PrivateKey", "java.security.ProviderException", "java.security.SecureRandom",
             "java.security.Signature", "java.security.UnrecoverableKeyException",

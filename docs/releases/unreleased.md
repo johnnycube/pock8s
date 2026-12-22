@@ -91,6 +91,21 @@
 
 ## Fixes
 
+- **A keystore that does not answer no longer reads as a lost vault key.** pock8s said the stored credentials could no
+  longer be decrypted, and offered only **Reset vault**, also when Android's keystore just failed for a moment; and some
+  keystore errors closed the app at unlock. Now only Android's own report that the key is gone counts as a loss, on
+  Android 11 after a second look; anything else says **Unlock failed. Try again.** and deletes nothing. The write
+  window's verification no longer makes a new vault key when the old one is gone, which locked the vault for good.
+- **A damaged vault file has a way out.** The lock screen said "Unlock failed" for ever, or the app closed, when the vault
+  file was damaged or could not be read. Now it says the file is damaged and offers **Reset vault**, and a file that
+  could only not be read just now says so and offers a retry; after three such tries in a row it offers **Reset vault**
+  too. After every failure **Unlock** stays the first button; **Reset vault** comes below it when the vault may never
+  open again, and is held for a second to confirm, as a write is: a tap does nothing. Too many wrong fingers, a prompt
+  that ran out of time and a phone without a screen lock now say so in their own words and never offer a reset, since
+  anyone holding the phone can cause the first two. A reset now finishes when the screen rotates, also removes client
+  certificate keys a damaged file no longer named, and keeps your clusters. A reset that could not delete everything
+  says **The reset did not finish** and can be held again; a vault file that could not be deleted fails it before the
+  vault key goes. Not yet tried on an emulator or a device.
 - **Hold to confirm counts from the press to the release.** The button confirmed when its second was over, so a
   release at 0.92 s that a busy phone handed over late still confirmed. Now only letting go confirms, and only when
   Android stamped the release one second or more after the press; the button says **Let go to confirm** once the

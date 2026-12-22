@@ -49,13 +49,13 @@ class VaultFormatTest {
         val file = folder.root.resolve("vault/credentials.bin")
         val store = VaultFileStore(file)
         assertNull(store.read().wrappedKey)
-        val entry = Sealed(byteArrayOf(4), byteArrayOf(5, 6))
-        val document = VaultDocument(Sealed(byteArrayOf(1, 2), byteArrayOf(3)), mapOf("cluster/a/token" to entry))
+        val entry = Sealed(iv(4), byteArrayOf(5, 6))
+        val document = VaultDocument(Sealed(iv(1), byteArrayOf(3)), mapOf("cluster/a/token" to entry))
         store.write(document)
-        store.write(document.with("identity/b/oidc_tokens", Sealed(byteArrayOf(7), byteArrayOf(8))))
+        store.write(document.with("identity/b/oidc_tokens", Sealed(iv(7), byteArrayOf(8))))
 
         val read = store.read()
-        assertContentEquals(byteArrayOf(1, 2), read.wrappedKey?.iv)
+        assertContentEquals(iv(1), read.wrappedKey?.iv)
         assertEquals(listOf("cluster/a/token", "identity/b/oidc_tokens"), read.entries.keys.toList())
         assertContentEquals(byteArrayOf(5, 6), read.entries.getValue("cluster/a/token").ciphertext)
         assertEquals(listOf("credentials.bin"), file.parentFile.list()?.toList())
@@ -64,7 +64,7 @@ class VaultFormatTest {
     @Test
     fun `a damaged vault file is reported, not misread`() {
         val file = folder.root.resolve("credentials.bin")
-        VaultFileStore(file).write(VaultDocument(Sealed(byteArrayOf(1), byteArrayOf(2)), emptyMap()))
+        VaultFileStore(file).write(VaultDocument(Sealed(iv(1), byteArrayOf(2)), emptyMap()))
         file.writeBytes(file.readBytes().copyOf(10))
         assertFailsWith<VaultFileCorruptedException> { VaultFileStore(file).read() }
         file.writeBytes(byteArrayOf(1, 2, 3, 4, 5, 6, 7, 8))
@@ -117,4 +117,7 @@ class VaultFormatTest {
                 "${secret.obtainedAt} ${secret.needsReauthentication} ${secret.account}"
         is StoredSecret.ClientSecret -> "client secret ${secret.value}"
     }
+
+    /** An IV of AES-GCM's 12 bytes, which the file insists on, filled with [fill]. */
+    private fun iv(fill: Int) = ByteArray(12) { fill.toByte() }
 }

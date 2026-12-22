@@ -59,6 +59,11 @@ class AndroidClientKeyStore(
         if (store.containsAlias(alias)) store.deleteEntry(alias)
     }
 
+    override fun deleteAll() {
+        val store = keyStore()
+        store.aliases().toList().filter(ClientKeyAliases::isClientKey).forEach(store::deleteEntry)
+    }
+
     private fun protection(key: PrivateKey, strongBox: Boolean): KeyProtection =
         KeyProtection.Builder(KeyProperties.PURPOSE_SIGN)
             .setDigests(KeyProperties.DIGEST_NONE, KeyProperties.DIGEST_SHA256, KeyProperties.DIGEST_SHA384, KeyProperties.DIGEST_SHA512)

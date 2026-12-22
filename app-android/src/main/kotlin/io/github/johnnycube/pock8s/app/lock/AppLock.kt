@@ -25,8 +25,11 @@ import kotlin.time.TimeSource
 
 /** What the shell shows: the lock screen, or the app. */
 sealed interface LockState {
-    /** [failure] is why the last unlock did not succeed, if it did not. */
-    data class Locked(val failure: KubeFailure? = null) : LockState
+    /**
+     * [failure] is why the last unlock did not succeed, if it did not. [inARow] counts the unlocks in a row that failed so,
+     * this one included: a vault file that keeps giving no answer is offered the reset after a few (`LockFailure.of`).
+     */
+    data class Locked(val failure: KubeFailure? = null, val inARow: Int = 1) : LockState
 
     data object Unlocking : LockState
 
@@ -135,6 +138,8 @@ class AppLock(
      * end of the process cut off left without a cluster (`ClusterStore.removeLeftBehind`).
      */
     private val afterUnlock: suspend () -> Unit = {},
+    /** Starts the vault over (`ResetVault`), for [resetVault]. */
+    private val resetVaultUseCase: suspend () -> Outcome<Unit> = { Outcome.Failure(KubeFailure.Unexpected("no reset wired")) },
 ) : LockSignals {
     private val mutableState = MutableStateFlow<LockState>(LockState.Locked())
     val state: StateFlow<LockState> = mutableState.asStateFlow()
@@ -169,6 +174,13 @@ class AppLock(
     /** The open prompt, if any. A lock closes it: a prompt from before the lock must not hold the vault. */
     private var unlockJob: Job? = null
 
+    /** The reset that runs, if any. Nothing cancels it, a lock included: `ResetVault` must finish once begun. */
+    private var resetJob: Job? = null
+
+    /** The unlocks in a row that failed with the same failure, and that failure. A lock in between does not end the row. */
+    private var lastFailure: KubeFailure? = null
+    private var failuresInARow = 0
+
     init {
         scope.launch {
             vaultState.collect { vault -> if (vault == VaultState.Locked && mutableState.value == LockState.Unlocked) lockNow() }
@@ -195,8 +207,10 @@ class AppLock(
             }
             when {
                 started != epoch -> lockApp(lastLockWaits)
-                result is Outcome.Failure -> mutableState.value = LockState.Locked(result.failure)
+                result is Outcome.Failure -> mutableState.value = failedAgain(result.failure)
                 else -> {
+                    lastFailure = null
+                    failuresInARow = 0
                     mutableState.value = LockState.Unlocked
                     lockedSince = null
                     onUnlocked()
@@ -219,6 +233,38 @@ class AppLock(
             autoPromptedEpoch = epoch
             unlock()
         }
+    }
+
+    /**
+     * Starts the vault over from the lock screen, then asks for an unlock, which makes an empty vault. It runs in [scope],
+     * not in the lock screen's composition, so a rotation does not cut it off (gap item 3c), and it waits for the cleanup
+     * of the last lock, as an unlock does. A lock that comes while it runs keeps its own lock screen and prompt; a reset
+     * that fails shows its failure, and the lock screen offers the reset again. Ignored unless the app is locked and no
+     * reset runs.
+     */
+    fun resetVault() {
+        if (mutableState.value !is LockState.Locked || resetJob?.isActive == true) return
+        val started = epoch
+        // The lock's one prompt of its own is the one after the reset.
+        autoPromptedEpoch = epoch
+        mutableState.value = LockState.Unlocking
+        val cleanup = lockCleanup
+        resetJob = scope.launch {
+            cleanup?.join()
+            val result = resetVaultUseCase()
+            // The reset changed what the vault is: a row of failures from before it ends here, also under a lock that came.
+            lastFailure = null
+            failuresInARow = 0
+            if (started != epoch) return@launch
+            mutableState.value = if (result is Outcome.Failure) failedAgain(result.failure) else LockState.Locked()
+            if (result is Outcome.Success) unlock()
+        }
+    }
+
+    private fun failedAgain(failure: KubeFailure): LockState.Locked {
+        failuresInARow = if (failure == lastFailure) failuresInARow + 1 else 1
+        lastFailure = failure
+        return LockState.Locked(failure, failuresInARow)
     }
 
     override fun onBackground() {

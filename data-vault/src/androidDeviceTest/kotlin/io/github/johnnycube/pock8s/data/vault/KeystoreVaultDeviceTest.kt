@@ -79,11 +79,11 @@ class KeystoreVaultDeviceTest {
         val strict = KeystoreWrappingKey(context, "$alias.strict", userAuthentication = true)
         try {
             if (DeviceKeys.softwareOnly(context)) {
-                assertFailsWith<InsecureKeystoreException> { strict.encryptCipher() }
+                assertFailsWith<InsecureKeystoreException> { strict.createCipher() }
                 assertEquals(null, strict.securityLevel(), "the refused key is deleted")
                 assertFalse(KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.containsAlias("$alias.strict"))
             } else {
-                strict.encryptCipher()
+                strict.createCipher()
                 assertTrue(strict.securityLevel() != KeySecurityLevel.SOFTWARE)
             }
         } finally {
@@ -93,7 +93,7 @@ class KeystoreVaultDeviceTest {
 
     @Test
     fun theVaultKeyNeedsStrongAuthenticationForEveryUse() {
-        key.encryptCipher()
+        key.createCipher()
         val level = assertNotNull(key.securityLevel())
         Log.i(TAG, "vault key security level: $level")
         val secretKey = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.getKey(alias, null) as SecretKey
@@ -114,7 +114,7 @@ class KeystoreVaultDeviceTest {
     @Test
     fun noDecryptWithoutAuthentication() = runTest {
         // The key works only for an operation the platform authenticated: used directly, it refuses.
-        val cipher = key.encryptCipher()
+        val cipher = key.createCipher()
         assertFailsWith<Exception> { cipher.doFinal(ByteArray(32)) }.also { assertKeystoreRefusal(it) }
         val decrypt = key.decryptCipher(ByteArray(12))
         assertFailsWith<Exception> { decrypt.doFinal(ByteArray(48)) }.also { assertKeystoreRefusal(it) }
@@ -123,7 +123,7 @@ class KeystoreVaultDeviceTest {
         val vault = vault()
         val result = vault.unlock()
         assertEquals(1, lyingAuthenticator.calls)
-        assertEquals(Outcome.Failure(KubeFailure.Unexpected("the keystore refused the vault key")), result)
+        assertEquals(Outcome.Failure(KubeFailure.KeystoreUnavailable), result)
         assertEquals(VaultState.Locked, vault.state.value)
         assertEquals(Outcome.Failure(KubeFailure.VaultLocked), vault.get(VaultRef.forCluster(ClusterId("lab"), VaultRef.Purpose.TOKEN)))
         val stored = VaultFileStore(file).read()
@@ -131,7 +131,7 @@ class KeystoreVaultDeviceTest {
 
         // A vault file with a wrapped content key is just as closed.
         VaultFileStore(file).write(VaultDocument(Sealed(ByteArray(12), ByteArray(48)), emptyMap()))
-        assertEquals(Outcome.Failure(KubeFailure.Unexpected("the keystore refused the vault key")), vault().unlock())
+        assertEquals(Outcome.Failure(KubeFailure.KeystoreUnavailable), vault().unlock())
         assertEquals(
             Outcome.Failure(KubeFailure.VaultLocked),
             vault.put(VaultRef.forCluster(ClusterId("lab"), VaultRef.Purpose.TOKEN), VaultSecret.BearerToken(SecretValue("t"))),
@@ -141,7 +141,7 @@ class KeystoreVaultDeviceTest {
     @Test
     fun changingThePinKeepsTheVaultKey() {
         // The vault key is bound to the screen lock's secure user id, which a credential change keeps (M2-9).
-        key.encryptCipher()
+        key.createCipher()
         // Each change fails the test unless the device accepts the new PIN; a first change that failed needs no undo.
         DeviceLock.changePin(DeviceLock.PIN, OTHER_PIN)
         DeviceLock.changePin(OTHER_PIN, DeviceLock.PIN)
@@ -152,7 +152,7 @@ class KeystoreVaultDeviceTest {
 
     @Test
     fun removingTheScreenLockInvalidatesTheVaultKey() = runTest {
-        key.encryptCipher()
+        key.createCipher()
         VaultFileStore(file).write(VaultDocument(Sealed(ByteArray(12), ByteArray(48)), emptyMap()))
         try {
             DeviceLock.removePin()
@@ -168,7 +168,7 @@ class KeystoreVaultDeviceTest {
 
         vault.reset()
         assertFalse(file.exists())
-        key.encryptCipher()
+        key.createCipher()
         assertNotNull(key.securityLevel(), "a reset vault gets a new key")
     }
 

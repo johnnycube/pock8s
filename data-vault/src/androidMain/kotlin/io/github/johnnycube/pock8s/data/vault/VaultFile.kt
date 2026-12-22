@@ -10,7 +10,10 @@ import java.io.IOException
 import java.nio.channels.FileChannel
 import java.nio.file.StandardOpenOption
 
-/** The vault file cannot be read: wrong magic, unknown version or truncated. */
+/**
+ * The vault file is damaged: wrong magic, unknown version, truncated, or a ref of bytes that are no modified UTF-8. A plain
+ * [IOException] instead says the file gave no answer now, which proves nothing about it.
+ */
 class VaultFileCorruptedException(message: String, cause: Throwable? = null) : IOException(message, cause)
 
 /**
@@ -33,6 +36,7 @@ internal class VaultDocument(val wrappedKey: Sealed?, val entries: Map<String, S
 internal class VaultFileStore(private val file: File) {
     fun read(): VaultDocument {
         if (!file.exists()) return VaultDocument.Empty
+        // A failure to read the file proves nothing about it; one while parsing its bytes in memory is damage.
         val input = DataInputStream(ByteArrayInputStream(file.readBytes()))
         try {
             if (input.readInt() != MAGIC) throw VaultFileCorruptedException("not a vault file")
@@ -44,8 +48,9 @@ internal class VaultFileStore(private val file: File) {
             val entries = LinkedHashMap<String, Sealed>(count)
             repeat(count) { entries[input.readUTF()] = input.readSealed() }
             return VaultDocument(wrapped, entries)
-        } catch (e: java.io.EOFException) {
-            throw VaultFileCorruptedException("truncated vault file", e)
+        } catch (e: IOException) {
+            // Truncated (`EOFException`), or a ref of bytes that are no modified UTF-8 (`UTFDataFormatException`).
+            throw e as? VaultFileCorruptedException ?: VaultFileCorruptedException("truncated vault file or a ref that is no text", e)
         }
     }
 
@@ -65,11 +70,24 @@ internal class VaultFileStore(private val file: File) {
         AtomicFiles.write(file, bytes.toByteArray())
     }
 
+    /**
+     * Deletes the file and a temporary one a write left behind. Throws when the file is still there afterwards: a reset
+     * must not report success and then delete the key while the old file waits for it.
+     */
     fun delete() {
-        file.delete()
+        File(file.absoluteFile.parentFile, "${file.name}.tmp").delete()
+        if (!file.delete() && file.exists()) throw IOException("the vault file cannot be deleted")
     }
 
-    private fun DataInputStream.readSealed(): Sealed = Sealed(readBlock(), readBlock())
+    /**
+     * Every IV here came from AES-GCM, which draws 12 bytes, the Keystore's included. Any other length is damage, and must
+     * be told as such here: the cipher would refuse it with an error that reads like a Keystore that gave no answer.
+     */
+    private fun DataInputStream.readSealed(): Sealed {
+        val iv = readBlock()
+        if (iv.size != GCM_IV_BYTES) throw VaultFileCorruptedException("bad IV length")
+        return Sealed(iv, readBlock())
+    }
 
     private fun DataInputStream.readBlock(): ByteArray {
         val size = readInt()
@@ -89,6 +107,7 @@ internal class VaultFileStore(private val file: File) {
         const val MAGIC = 0x50385654
         const val MAX_ENTRIES = 10_000
         const val MAX_BLOCK = 1 shl 20
+        const val GCM_IV_BYTES = 12
     }
 }
 

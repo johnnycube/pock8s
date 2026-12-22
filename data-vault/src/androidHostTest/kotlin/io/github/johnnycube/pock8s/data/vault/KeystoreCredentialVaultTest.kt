@@ -1,5 +1,6 @@
 package io.github.johnnycube.pock8s.data.vault
 
+import androidx.biometric.BiometricPrompt
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.IdentityId
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
@@ -91,10 +92,43 @@ class KeystoreCredentialVaultTest {
         assertEquals(Outcome.Failure(KubeFailure.AuthenticationCancelled), vault.unlock())
         authenticator.answer = { AuthResult.Failed("Too many attempts") }
         assertEquals(Outcome.Failure(KubeFailure.Unexpected("Too many attempts")), vault.unlock())
-        authenticator.answer = { AuthResult.Unavailable("no screen") }
-        assertEquals(Outcome.Failure(KubeFailure.Unexpected("no screen")), vault.unlock())
+        authenticator.answer = { AuthResult.Unavailable("no hardware") }
+        assertEquals(Outcome.Failure(KubeFailure.Unexpected("no hardware")), vault.unlock())
         assertEquals(VaultState.Locked, vault.state.value)
         assertFalse(file.exists())
+    }
+
+    /**
+     * Wrong fingers until a lockout, a prompt left to time out and a phone without a screen lock are failures of their own.
+     * They used to be `Unexpected`, which the lock screen answered with Reset vault: anyone holding the phone could reach it.
+     */
+    @Test
+    fun `a lockout, a closed prompt and no screen lock are told as such`() = runTest {
+        val vault = vault()
+        mapOf(
+            AuthResult.TooManyTries to KubeFailure.TooManyTries,
+            AuthResult.Closed to KubeFailure.PromptClosed,
+            AuthResult.NoScreenLock to KubeFailure.NoScreenLock,
+        ).forEach { (result, failure) ->
+            authenticator.answer = { result }
+            assertEquals(Outcome.Failure(failure), vault.unlock(), "$result")
+        }
+        assertEquals(VaultState.Locked, vault.state.value)
+    }
+
+    @Test
+    fun `the prompt's errors are sorted so that a lockout and a timeout are no unknown failure`() {
+        val cases = mapOf(
+            BiometricPrompt.ERROR_LOCKOUT to AuthResult.TooManyTries,
+            BiometricPrompt.ERROR_LOCKOUT_PERMANENT to AuthResult.TooManyTries,
+            BiometricPrompt.ERROR_TIMEOUT to AuthResult.Closed,
+            BiometricPrompt.ERROR_NO_DEVICE_CREDENTIAL to AuthResult.NoScreenLock,
+            BiometricPrompt.ERROR_USER_CANCELED to AuthResult.Cancelled,
+            BiometricPrompt.ERROR_CANCELED to AuthResult.Cancelled,
+            BiometricPrompt.ERROR_HW_UNAVAILABLE to AuthResult.Unavailable("m"),
+            BiometricPrompt.ERROR_VENDOR to AuthResult.Failed("m"),
+        )
+        cases.forEach { (code, result) -> assertEquals(result, BiometricPromptAuthenticator.errorResult(code, "m"), "$code") }
     }
 
     @Test

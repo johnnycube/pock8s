@@ -25,6 +25,9 @@
     <string name="failure_tls_untrusted">The server’s certificate does not verify against this cluster’s CA.</string>
     <string name="failure_ca_changed">The server presents a different CA than the pinned one.</string>
     <string name="failure_vault_locked">The vault is locked. Unlock the app and try again.</string>
+    <string name="failure_vault_damaged">The vault file is damaged and the stored credentials are lost. Lock pock8s: the lock screen offers Reset vault.</string>
+    <string name="failure_vault_file">pock8s could not read its vault file just now. Try again.</string>
+    <string name="failure_keystore">Android\'s keystore did not answer. Try again.</string>
     <string name="failure_unauthorized">The server or the identity provider refused the credentials.</string>
     <string name="failure_cancelled">Cancelled.</string>
     <string name="failure_server">The server answered with status %1$d.</string>

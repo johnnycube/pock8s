@@ -104,8 +104,35 @@ The vault key needs a screen lock (PIN, pattern or password). Set one in Android
 
 ## "The stored credentials can no longer be decrypted"
 
-Android no longer has the vault key, usually because the screen lock was removed. Tap **Reset vault** and add the
+Android no longer has the vault key, usually because the screen lock was removed. Hold **Reset vault** and add the
 credentials again; your clusters stay.
+
+## "The vault file is damaged"
+
+The file that holds the encrypted credentials cannot be read as a vault, for example after a storage fault or after
+going back to an older version of pock8s. What it held is lost. Hold **Reset vault** and add the credentials again;
+your clusters stay.
+
+## "Too many tries"
+
+Android takes no more fingerprints or faces for a while after too many wrong ones. Wait a minute, or lock the phone and
+unlock it with your PIN, pattern or password, then tap **Unlock**. Nothing in pock8s was deleted.
+
+## "The reset did not finish"
+
+Something could not be deleted, for example the vault file after a storage fault. Hold **Reset vault** again; it goes
+on where it stopped.
+
+## "pock8s still cannot read its vault file"
+
+The vault file gave no answer three times in a row. Try **Unlock** again first, and free some storage space. If it never
+passes, **Reset vault** deletes the file and the stored credentials in it; your clusters stay.
+
+## "Unlock failed. Try again."
+
+Tap **Unlock** again: Android's keystore sometimes gives no answer for a moment. If it keeps failing, also after
+restarting the phone, holding **Reset vault** below **Unlock** starts over with an empty vault; your clusters stay. See
+[When the vault does not open](../app-lock/#when-the-vault-does-not-open).
 
 ## A cluster from my kubeconfig was left out
 

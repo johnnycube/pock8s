@@ -39,30 +39,70 @@ import io.github.johnnycube.pock8s.feature.shell.resources.Res
 import io.github.johnnycube.pock8s.feature.shell.resources.lock_body
 import io.github.johnnycube.pock8s.feature.shell.resources.lock_failed
 import io.github.johnnycube.pock8s.feature.shell.resources.lock_failed_cancelled
+import io.github.johnnycube.pock8s.feature.shell.resources.lock_failed_damaged
+import io.github.johnnycube.pock8s.feature.shell.resources.lock_failed_file
+import io.github.johnnycube.pock8s.feature.shell.resources.lock_failed_file_again
 import io.github.johnnycube.pock8s.feature.shell.resources.lock_failed_invalidated
+import io.github.johnnycube.pock8s.feature.shell.resources.lock_failed_no_screen_lock
+import io.github.johnnycube.pock8s.feature.shell.resources.lock_failed_prompt_closed
+import io.github.johnnycube.pock8s.feature.shell.resources.lock_failed_reset
+import io.github.johnnycube.pock8s.feature.shell.resources.lock_failed_tries
 import io.github.johnnycube.pock8s.feature.shell.resources.lock_obscured
 import io.github.johnnycube.pock8s.feature.shell.resources.lock_reset_vault
 import io.github.johnnycube.pock8s.feature.shell.resources.lock_software_keys
 import io.github.johnnycube.pock8s.feature.shell.resources.lock_title
 import io.github.johnnycube.pock8s.feature.shell.resources.lock_unlock
 import io.github.johnnycube.pock8s.feature.shell.resources.lock_unlocking
+import io.github.johnnycube.pock8s.ui.guard.HoldToConfirmButton
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
 import io.github.johnnycube.pock8s.ui.theme.Dimensions
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import org.jetbrains.compose.resources.stringResource
 
-/** Why the last unlock did not open the vault. Each has its own message, because each needs a different next step. */
-enum class LockFailure {
-    CANCELLED,
-    KEY_INVALIDATED,
-    FAILED,
+/**
+ * Why the last unlock did not open the vault. Each has its own message, because each needs a different next step. Unlock is
+ * the first button for all of them; [offersReset] adds Reset vault below it, which is held to confirm, never tapped.
+ *
+ * Reset is offered only where the vault itself may be lost or a reset is the only way on. A cancel, a lockout after wrong
+ * fingers, a prompt that timed out and a missing screen lock say nothing about the vault, and anyone who holds the phone can
+ * bring them about: they never offer it.
+ */
+enum class LockFailure(val offersReset: Boolean) {
+    CANCELLED(offersReset = false),
+    NO_SCREEN_LOCK(offersReset = false),
+    TOO_MANY_TRIES(offersReset = false),
+    PROMPT_CLOSED(offersReset = false),
+
+    /** The file gave no answer. That says nothing about the vault, so it must not suggest a reset, not at first. */
+    FILE_UNAVAILABLE(offersReset = false),
+
+    /**
+     * The file gave no answer [FILE_TRIES_BEFORE_RESET] times in a row. It may still pass, but a file that is broken for good
+     * (a storage fault, wrong ownership after a restore) must not be a dead end that only clearing the app's data ends.
+     */
+    FILE_STILL_UNAVAILABLE(offersReset = true),
+    KEY_INVALIDATED(offersReset = true),
+    DAMAGED(offersReset = true),
+    RESET_INCOMPLETE(offersReset = true),
+
+    /** It may pass, as a Keystore that did not answer does. If it never does, a reset is the only way back into the app. */
+    FAILED(offersReset = true),
     ;
 
     companion object {
-        /** The failure of `UnlockApp` as the lock screen tells it. */
-        fun of(failure: KubeFailure): LockFailure = when (failure) {
+        /** How many unlocks in a row the vault file may give no answer before the lock screen offers the reset. */
+        const val FILE_TRIES_BEFORE_RESET: Int = 3
+
+        /** The failure of `UnlockApp` as the lock screen tells it; [inARow] counts the same failure in a row, this one included. */
+        fun of(failure: KubeFailure, inARow: Int = 1): LockFailure = when (failure) {
             KubeFailure.AuthenticationCancelled -> CANCELLED
+            KubeFailure.NoScreenLock -> NO_SCREEN_LOCK
+            KubeFailure.TooManyTries -> TOO_MANY_TRIES
+            KubeFailure.PromptClosed -> PROMPT_CLOSED
+            KubeFailure.VaultFileUnavailable -> if (inARow >= FILE_TRIES_BEFORE_RESET) FILE_STILL_UNAVAILABLE else FILE_UNAVAILABLE
             KubeFailure.VaultKeyInvalidated -> KEY_INVALIDATED
+            KubeFailure.VaultDamaged -> DAMAGED
+            KubeFailure.ResetIncomplete -> RESET_INCOMPLETE
             else -> FAILED
         }
     }
@@ -84,7 +124,7 @@ data class LockScreenState(
 sealed interface LockIntent {
     data object Unlock : LockIntent
 
-    /** After [LockFailure.KEY_INVALIDATED]: delete the undecryptable credentials, keep the clusters, unlock anew. */
+    /** After a failure that [LockFailure.offersReset], held: delete the stored credentials, keep the clusters, unlock anew. */
     data object ResetVault : LockIntent
 }
 
@@ -135,7 +175,14 @@ fun LockScreen(
                     stringResource(
                         when (failure) {
                             LockFailure.CANCELLED -> Res.string.lock_failed_cancelled
+                            LockFailure.NO_SCREEN_LOCK -> Res.string.lock_failed_no_screen_lock
+                            LockFailure.TOO_MANY_TRIES -> Res.string.lock_failed_tries
+                            LockFailure.PROMPT_CLOSED -> Res.string.lock_failed_prompt_closed
+                            LockFailure.FILE_UNAVAILABLE -> Res.string.lock_failed_file
+                            LockFailure.FILE_STILL_UNAVAILABLE -> Res.string.lock_failed_file_again
                             LockFailure.KEY_INVALIDATED -> Res.string.lock_failed_invalidated
+                            LockFailure.DAMAGED -> Res.string.lock_failed_damaged
+                            LockFailure.RESET_INCOMPLETE -> Res.string.lock_failed_reset
                             LockFailure.FAILED -> Res.string.lock_failed
                         },
                     ),
@@ -152,18 +199,16 @@ fun LockScreen(
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                 )
             }
-            if (state.failure == LockFailure.KEY_INVALIDATED) {
-                Button(
-                    onClick = { onIntent(LockIntent.ResetVault) },
-                    enabled = !state.unlocking,
-                    colors = ButtonDefaults.buttonColors(containerColor = colors.accent, contentColor = colors.onAccent),
+            // Unlock stays first after every failure: a Keystore that did not answer, or a damage that was not, may pass on
+            // the next try. Reset vault comes second, below it, and is held to confirm: it deletes what may still be intact,
+            // and one stray tap must not. Gone while the prompt is up, as no failure shows then.
+            UnlockButton(state.unlocking, onIntent, actionModifier)
+            if (state.failure?.offersReset == true && !state.unlocking) {
+                HoldToConfirmButton(
+                    label = stringResource(Res.string.lock_reset_vault),
+                    onConfirmed = { onIntent(LockIntent.ResetVault) },
                     modifier = actionModifier.fillMaxWidth().heightIn(min = Dimensions.MinTouchTarget + 4.dp).testTag(LockTags.RESET_VAULT),
-                ) {
-                    Icon(Pock8sIcons.Key, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Text(stringResource(Res.string.lock_reset_vault), modifier = Modifier.padding(start = 10.dp))
-                }
-            } else {
-                UnlockButton(state.unlocking, onIntent, actionModifier)
+                )
             }
             if (state.softwareKeys) SoftwareKeysWarning()
         }

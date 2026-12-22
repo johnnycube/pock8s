@@ -20,6 +20,9 @@ interface ClientKeyStore {
     fun privateKey(alias: String): PrivateKey?
 
     fun delete(alias: String)
+
+    /** Deletes every client key of the app, whichever entry named it: for a reset, which cannot read a damaged vault file. */
+    fun deleteAll()
 }
 
 /**
@@ -45,6 +48,8 @@ internal object ClientKeyAliases {
         val digest = MessageDigest.getInstance("SHA-256").digest(ref.value.encodeToByteArray())
         return PREFIX + digest.take(20).joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
     }
+
+    fun isClientKey(alias: String): Boolean = alias.startsWith(PREFIX)
 }
 
 /**

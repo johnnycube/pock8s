@@ -140,6 +140,23 @@ The vault key belongs to your screen lock. Android destroys it when you remove t
 when Android loses its stored keys. pock8s then says that the stored credentials can no longer be decrypted and
 offers **Reset vault**. Your clusters stay; add their credentials again.
 
+## When the vault does not open
+
+**Unlock** stays the first button whatever went wrong, because many failures pass: Android's keystore may not answer
+for a moment, or the vault file may not be readable just then. Try again first.
+
+When the vault cannot open again, pock8s also offers **Reset vault**, below **Unlock**: after the vault key was lost
+(above), when the vault file is damaged, when the vault file could not be read three times in a row, and when unlocking
+keeps failing for another reason. Hold **Reset vault** for a second, then let go; a tap does nothing. A reset deletes the
+stored credentials, the client certificate keys and the vault key, and asks you to unlock, which starts an empty vault.
+Your clusters stay; add their credentials again. A reset that did not finish says so, and you can hold **Reset vault**
+again.
+
+pock8s offers no reset after you cancelled the prompt, after Android stopped taking tries because of too many wrong
+fingers, when the prompt ran out of time, when the phone has no screen lock, or when the vault file could only not be
+read just now. None of these says anything about the vault, and anyone holding your phone could bring the first ones
+about.
+
 Changing your PIN, pattern or password keeps the key, and so does adding or removing a fingerprint or face. Adding a
 fingerprint needs your PIN, pattern or password, which unlock pock8s anyway.
 

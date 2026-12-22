@@ -177,6 +177,7 @@ import io.github.johnnycube.pock8s.domain.usecase.home.ObserveLastKnownSummaries
 import io.github.johnnycube.pock8s.domain.usecase.home.ObserveLiveClusters
 import io.github.johnnycube.pock8s.domain.usecase.home.RefreshClusterSummaries
 import io.github.johnnycube.pock8s.domain.usecase.lock.LockApp
+import io.github.johnnycube.pock8s.domain.usecase.lock.ResetVault
 import io.github.johnnycube.pock8s.domain.usecase.lock.UnlockApp
 import io.github.johnnycube.pock8s.domain.usecase.logs.FollowLogs
 import io.github.johnnycube.pock8s.domain.usecase.manifest.ApplyManifest
@@ -1017,6 +1018,7 @@ interface AppGraph {
         application: Application,
         clusterOpens: ClusterOpenRequests,
         clusterStore: ClusterStore,
+        resetVault: ResetVault,
     ): AppLock = AppLock(
         unlockApp,
         lockApp,
@@ -1036,6 +1038,7 @@ interface AppGraph {
         onBackgrounded = clusterOpens::wentToBackground,
         onPromptClosed = clipboard::retryDueClear,
         afterUnlock = clusterStore::removeLeftBehind,
+        resetVaultUseCase = resetVault::invoke,
     )
 }
 

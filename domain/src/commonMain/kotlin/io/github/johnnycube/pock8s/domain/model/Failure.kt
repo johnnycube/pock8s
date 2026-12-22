@@ -62,6 +62,36 @@ sealed interface KubeFailure {
     data object VaultKeyInvalidated : KubeFailure
 
     /**
+     * The vault file is damaged, has a format this build does not know, or holds a content key the vault key does not open.
+     * What it held is lost; the lock screen offers a reset.
+     */
+    data object VaultDamaged : KubeFailure
+
+    /** The vault file could not be read or written just now. That says nothing about what it holds: try again, reset nothing. */
+    data object VaultFileUnavailable : KubeFailure
+
+    /**
+     * Android's Keystore gave no answer, or one that proves no loss: a service that is down or busy, an error it did not
+     * explain. The key may well work on the next try. If it never does, the lock screen offers a reset beside Unlock.
+     */
+    data object KeystoreUnavailable : KubeFailure
+
+    /** The vault key needs a PIN, pattern or password, and the device has none. It says nothing about the vault. */
+    data object NoScreenLock : KubeFailure
+
+    /**
+     * Android takes no more tries for now, or none before the phone itself was unlocked with its PIN, pattern or password.
+     * It says nothing about the vault, so it never offers a reset: anyone can run into it with wrong fingers.
+     */
+    data object TooManyTries : KubeFailure
+
+    /** Android's prompt ran out of time or could not be shown. It says nothing about the vault: ask again. */
+    data object PromptClosed : KubeFailure
+
+    /** A reset of the vault could not delete everything. Doing it again goes on where it stopped. */
+    data object ResetIncomplete : KubeFailure
+
+    /**
      * The server denied the request. Shown inline with verb, resource and namespace, plus the kubectl command an admin
      * checks it with. That command needs [subject], whom the request was made as; null when the server has not said.
      */

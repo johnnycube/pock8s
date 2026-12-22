@@ -2,7 +2,10 @@ package io.github.johnnycube.pock8s.data.vault
 
 import android.content.Context
 import android.content.pm.ApplicationInfo
+import android.security.keystore.KeyPermanentlyInvalidatedException
+import java.io.IOException
 import java.security.GeneralSecurityException
+import javax.crypto.AEADBadTagException
 import javax.crypto.Cipher
 
 /**
@@ -47,12 +50,25 @@ class SoftwareKeyPolicy private constructor(val allowed: Boolean) {
  * An interface so the vault's logic runs on the JVM with a software key in tests; on a device it is always
  * [KeystoreWrappingKey]. Ciphers come out initialised; for a key that needs user authentication per use, the caller must
  * pass the cipher through a BiometricPrompt `CryptoObject` before the first `updateAAD` or `doFinal`.
+ *
+ * Every call fails in one of two ways. [WrappingKeyInvalidatedException] says that the key is lost for certain, and only
+ * that allows its owner to give up what it wrapped. [KeystoreUnavailableException] says that nothing is known: delete
+ * nothing, ask again.
  */
 interface WrappingKey {
-    /** A cipher in encrypt mode with an IV the cipher chose. Creates the key on first use. */
+    /**
+     * A cipher in encrypt mode of a new key, which replaces the one there is, if any. Only for an owner that holds nothing
+     * wrapped by this key: what the old one wrapped can never be opened again.
+     */
+    fun createCipher(): Cipher
+
+    /**
+     * A cipher in encrypt mode of the key there is. Never creates one: a missing key is [WrappingKeyInvalidatedException],
+     * so the write window's re-authentication cannot replace the key that the vault file's content key is wrapped by.
+     */
     fun encryptCipher(): Cipher
 
-    /** A cipher in decrypt mode. Throws [WrappingKeyInvalidatedException] when the key was invalidated or is missing. */
+    /** A cipher in decrypt mode of the key there is. */
     fun decryptCipher(iv: ByteArray): Cipher
 
     /** Null while no key exists. */
@@ -73,3 +89,29 @@ class InsecureKeystoreException(message: String) : GeneralSecurityException(mess
 
 /** A key that needs user authentication cannot exist without a secure screen lock. */
 class NoScreenLockException(message: String, cause: Throwable? = null) : GeneralSecurityException(message, cause)
+
+/**
+ * The Keystore gave no answer, or one that proves no loss: a service that is down or busy, a locked device, an error it
+ * did not explain. It says nothing about the key, so nothing is deleted or replaced for it, and the same call can be tried
+ * again. The vault reports `KeystoreUnavailable`.
+ */
+class KeystoreUnavailableException(message: String, cause: Throwable? = null) : GeneralSecurityException(message, cause)
+
+/**
+ * Runs one use of a Keystore key and sorts what it throws. Two answers are certain and pass: the platform's own permanent
+ * invalidation, and a tag that does not fit ([AEADBadTagException]), which says the text was sealed by another key or
+ * changed since. Everything else is [KeystoreUnavailableException], the runtime exceptions included that Android throws
+ * when its service is gone (`ProviderException` from `createOperation` and key generation, `IllegalStateException` from
+ * `KeyStore2.getService` and `GateKeeper`), which used to escape the unlock and end the process.
+ */
+internal fun <T> keystoreAnswer(block: () -> T): T = try {
+    block()
+} catch (e: Exception) {
+    throw when (e) {
+        is WrappingKeyInvalidatedException, is InsecureKeystoreException, is NoScreenLockException -> e
+        is KeystoreUnavailableException, is AEADBadTagException -> e
+        is KeyPermanentlyInvalidatedException -> WrappingKeyInvalidatedException("the key was invalidated", e)
+        is GeneralSecurityException, is IOException, is RuntimeException -> KeystoreUnavailableException("the keystore did not answer", e)
+        else -> e
+    }
+}
