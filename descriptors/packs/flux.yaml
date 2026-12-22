@@ -1,8 +1,9 @@
-# Flux descriptor pack. FIRST DRAFT.
+# Flux descriptor pack.
 #
-# Field paths and the reconcile annotation come from prior knowledge of Flux and were not
-# checked against a live operator. Task M6-3 adds contract tests that run every action
-# against a kind cluster with Flux installed. Until those pass, treat this file as a draft.
+# Checked against Flux v2.8.8 (Kustomization and GitRepository v1, HelmRelease v2): fixtures/flux
+# holds real objects of that install, contract/flux what the engine reads and renders from each
+# (FluxPackContractTest), and LivePacksTest compares every column, health rule, relation and action
+# with kubectl on a live install (M6-3, step A5).
 #
 # Rules every built-in action follows (see DescriptorParser): one patch, create or delete of the
 # matched object; subresources `scale` and `status` only; never a role, binding or service account;
@@ -45,6 +46,7 @@ spec:
         - { group: source.toolkit.fluxcd.io, kind: GitRepository }
         - { group: source.toolkit.fluxcd.io, kind: OCIRepository }
         - { group: source.toolkit.fluxcd.io, kind: Bucket }
+        - { group: source.toolkit.fluxcd.io, kind: ExternalArtifact }
     - name: Inventory
       fluxInventory: .status.inventory.entries
       kinds:
@@ -99,8 +101,12 @@ spec:
   drill: managedObjects
   columns:
     - { name: Ready, path: '.status.conditions[?(@.type=="Ready")].status', as: status, replaces: Ready }
+    # The chart asked for, also before its first install; with `chartRef` the spec names no chart.
     - { name: Chart, path: .spec.chart.spec.chart }
     - { name: Version, path: .spec.chart.spec.version }
+    # Flux's newest Helm release, whichever way the chart is named. It may be a failed one: the
+    # detail shows its status.
+    - { name: Last release, path: '.status.history[0].chartVersion' }
     - { name: Suspended, path: .spec.suspend, as: flag }
   health:
     paused: { path: .spec.suspend, equals: true }
@@ -115,8 +121,12 @@ spec:
       fields:
         - { label: Chart, path: .spec.chart.spec.chart }
         - { label: Version, path: .spec.chart.spec.version }
+        - { label: Chart reference, path: .spec.chartRef.name }
         - { label: Interval, path: .spec.interval }
         - { label: Attempted revision, path: .status.lastAttemptedRevision }
+        - { label: Last release chart, path: '.status.history[0].chartName' }
+        - { label: Last release version, path: '.status.history[0].chartVersion' }
+        - { label: Last release status, path: '.status.history[0].status' }
   relations:
     - name: Source
       ref: .spec.chart.spec.sourceRef
@@ -124,6 +134,12 @@ spec:
         - { group: source.toolkit.fluxcd.io, kind: HelmRepository }
         - { group: source.toolkit.fluxcd.io, kind: GitRepository }
         - { group: source.toolkit.fluxcd.io, kind: Bucket }
+    - name: Chart source
+      ref: .spec.chartRef
+      kinds:
+        - { group: source.toolkit.fluxcd.io, kind: OCIRepository }
+        - { group: source.toolkit.fluxcd.io, kind: HelmChart }
+        - { group: source.toolkit.fluxcd.io, kind: ExternalArtifact }
   actions:
     - id: reconcile
       label: Reconcile
@@ -161,3 +177,13 @@ spec:
       label: Reconcile
       call: { verb: patch, type: merge }
       body: { metadata: { annotations: { reconcile.fluxcd.io/requestedAt: '{{ now }}' } } }
+    - id: suspend
+      label: Suspend
+      when: { path: .spec.suspend, notEquals: true }
+      call: { verb: patch, type: merge }
+      body: { spec: { suspend: true } }
+    - id: resume
+      label: Resume
+      when: { path: .spec.suspend, equals: true }
+      call: { verb: patch, type: merge }
+      body: { spec: { suspend: false } }

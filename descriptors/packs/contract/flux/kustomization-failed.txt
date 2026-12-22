@@ -1,0 +1,18 @@
+# kustomization-failed.json, written by FluxPackContractTest
+descriptor flux-kustomization (Kustomization.kustomize.toolkit.fluxcd.io/v1)
+column Ready = "False"
+column Revision = ""
+column Suspended = ""
+health FAILED
+section Reconcile / Path = "./"
+section Reconcile / Interval = "10m"
+section Reconcile / Prune = "false"
+section Reconcile / Applied revision = ""
+relation Source: 1
+  GitRepository.source.toolkit.fluxcd.io pock8s-a5-flux/missing
+relation Inventory: 0
+actions [reconcile, suspend]
+call reconcile PATCH MERGE Kustomization.kustomize.toolkit.fluxcd.io pock8s-a5-flux/bad subresource=null floor=T0_READ tier=T3_DESTRUCTIVE_WIDE
+body reconcile {"metadata":{"annotations":{"reconcile.fluxcd.io/requestedAt":"2026-12-22T09:30:00Z"},"uid":"4b3d362b-04ab-44b6-9b2f-6009f66a0e0d"}}
+call suspend PATCH MERGE Kustomization.kustomize.toolkit.fluxcd.io pock8s-a5-flux/bad subresource=null floor=T0_READ tier=T3_DESTRUCTIVE_WIDE
+body suspend {"spec":{"suspend":true},"metadata":{"uid":"4b3d362b-04ab-44b6-9b2f-6009f66a0e0d"}}

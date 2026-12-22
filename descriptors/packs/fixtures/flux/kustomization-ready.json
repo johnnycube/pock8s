@@ -1,0 +1,62 @@
+{
+  "apiVersion": "kustomize.toolkit.fluxcd.io/v1",
+  "kind": "Kustomization",
+  "metadata": {
+    "creationTimestamp": "2026-12-22T10:20:13Z",
+    "finalizers": [
+      "finalizers.fluxcd.io"
+    ],
+    "generation": 1,
+    "name": "ok",
+    "namespace": "pock8s-a5-flux",
+    "resourceVersion": "1236",
+    "uid": "4cf8d82a-d2a0-44de-9719-e96cc7dd7c3c"
+  },
+  "spec": {
+    "force": false,
+    "interval": "10m",
+    "path": "./app",
+    "prune": true,
+    "sourceRef": {
+      "kind": "GitRepository",
+      "name": "ok"
+    },
+    "targetNamespace": "pock8s-a5-flux"
+  },
+  "status": {
+    "conditions": [
+      {
+        "lastTransitionTime": "2026-12-22T10:24:12Z",
+        "message": "Applied revision: main@sha1:58fa2d8cd5d2a0b2c26ef0d5cf61a093e6fef0c0",
+        "observedGeneration": 1,
+        "reason": "ReconciliationSucceeded",
+        "status": "True",
+        "type": "Ready"
+      }
+    ],
+    "history": [
+      {
+        "digest": "sha256:a9ce3ee0afb6e133c4cb754bb375da5e3864ad6469f71e44a3f1177cbe53a0ff",
+        "firstReconciled": "2026-12-22T10:20:14Z",
+        "lastReconciled": "2026-12-22T10:24:12Z",
+        "lastReconciledDuration": "33.951398ms",
+        "lastReconciledStatus": "ReconciliationSucceeded",
+        "metadata": {
+          "revision": "main@sha1:58fa2d8cd5d2a0b2c26ef0d5cf61a093e6fef0c0"
+        },
+        "totalReconciliations": 2
+      }
+    ],
+    "inventory": {
+      "entries": [
+        {
+          "id": "pock8s-a5-flux_pock8s-a5-demo__ConfigMap",
+          "v": "v1"
+        }
+      ]
+    },
+    "lastAppliedRevision": "main@sha1:58fa2d8cd5d2a0b2c26ef0d5cf61a093e6fef0c0",
+    "lastAttemptedRevision": "main@sha1:58fa2d8cd5d2a0b2c26ef0d5cf61a093e6fef0c0",
+    "observedGeneration": 1
+  }
+}

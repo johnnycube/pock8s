@@ -117,7 +117,7 @@ class PackActionChainTest {
             }
         }
         assertEquals(entries.sumOf { it.actions.size }, actions)
-        assertEquals(7, actions, "reconcile, suspend and resume of two kinds, reconcile of one")
+        assertEquals(9, actions, "reconcile, suspend and resume of three kinds")
         val origins = log.entries.mapNotNull { it.origin }.toSet()
         assertEquals(entries.flatMap { e -> e.actions.map { "flux pack: ${e.name}/${it.id} sha256:$fingerprint" } }.toSet(), origins)
     }

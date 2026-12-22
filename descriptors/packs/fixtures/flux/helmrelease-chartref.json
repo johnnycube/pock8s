@@ -1,0 +1,76 @@
+{
+  "apiVersion": "helm.toolkit.fluxcd.io/v2",
+  "kind": "HelmRelease",
+  "metadata": {
+    "creationTimestamp": "2026-12-22T10:20:13Z",
+    "finalizers": [
+      "finalizers.fluxcd.io"
+    ],
+    "generation": 1,
+    "name": "chartref",
+    "namespace": "pock8s-a5-flux",
+    "resourceVersion": "782",
+    "uid": "3ddc27d1-2cb8-44a2-89d9-6453a5b560c6"
+  },
+  "spec": {
+    "chartRef": {
+      "kind": "OCIRepository",
+      "name": "chart"
+    },
+    "interval": "10m"
+  },
+  "status": {
+    "conditions": [
+      {
+        "lastTransitionTime": "2026-12-22T10:20:14Z",
+        "message": "Helm install succeeded for release pock8s-a5-flux/chartref.v1 with chart pock8s-a5-demo@0.1.0+a72ec2ce0f1b",
+        "observedGeneration": 1,
+        "reason": "InstallSucceeded",
+        "status": "True",
+        "type": "Ready"
+      },
+      {
+        "lastTransitionTime": "2026-12-22T10:20:14Z",
+        "message": "Helm install succeeded for release pock8s-a5-flux/chartref.v1 with chart pock8s-a5-demo@0.1.0+a72ec2ce0f1b",
+        "observedGeneration": 1,
+        "reason": "InstallSucceeded",
+        "status": "True",
+        "type": "Released"
+      }
+    ],
+    "history": [
+      {
+        "action": "install",
+        "apiVersion": "v2",
+        "appVersion": "1.0",
+        "chartName": "pock8s-a5-demo",
+        "chartVersion": "0.1.0+a72ec2ce0f1b",
+        "configDigest": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "digest": "sha256:5dce382edeac1350fd7ba2841f795d2b56b08e715f8e6e92b56214acc396629c",
+        "firstDeployed": "2026-12-22T10:20:14Z",
+        "lastDeployed": "2026-12-22T10:20:14Z",
+        "name": "chartref",
+        "namespace": "pock8s-a5-flux",
+        "ociDigest": "sha256:a72ec2ce0f1b1ae5fe56d3dd584050fe04322ba49a69e344259e29f59386985a",
+        "status": "deployed",
+        "version": 1
+      }
+    ],
+    "inventory": {
+      "entries": [
+        {
+          "id": "pock8s-a5-flux_chartref-cm__ConfigMap",
+          "v": "v1"
+        }
+      ]
+    },
+    "lastAttemptedConfigDigest": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "lastAttemptedGeneration": 1,
+    "lastAttemptedReleaseAction": "install",
+    "lastAttemptedReleaseActionDuration": "199.717867ms",
+    "lastAttemptedRevision": "0.1.0+a72ec2ce0f1b",
+    "lastAttemptedRevisionDigest": "sha256:a72ec2ce0f1b1ae5fe56d3dd584050fe04322ba49a69e344259e29f59386985a",
+    "observedGeneration": 1,
+    "storageNamespace": "pock8s-a5-flux"
+  }
+}

@@ -303,6 +303,32 @@ tasks.withType<Test>().configureEach {
     }
 }
 
+// The packs' fixtures and goldens (M6-3): the contract tests read them from descriptors/packs, an input of every test run.
+// POCK8S_RECORD_CONTRACT=1 writes the goldens again; the live pack test runs only with POCK8S_IT_KUBECONFIG and
+// POCK8S_IT_FLUX_CONTEXT set (POCK8S_IT_FLUX_REGISTRY and POCK8S_IT_FLUX_GIT add its ready and progressing objects), and a
+// live run is never up to date.
+val packFiles = rootProject.layout.projectDirectory.dir("descriptors/packs")
+tasks.withType<Test>().configureEach {
+    inputs.dir(packFiles).withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("packFiles")
+    val packsPath = packFiles.asFile.absolutePath
+    jvmArgumentProviders.add(CommandLineArgumentProvider { listOf("-Dpock8s.packs=$packsPath") })
+    val live = listOf(
+        "POCK8S_RECORD_CONTRACT",
+        "POCK8S_IT_KUBECONFIG",
+        "POCK8S_IT_FLUX_CONTEXT",
+        "POCK8S_IT_FLUX_REGISTRY",
+        "POCK8S_IT_FLUX_GIT",
+    ).associateWith { System.getenv(it) ?: "" }
+    for ((name, value) in live) {
+        environment(name, value)
+        inputs.property(name, value)
+    }
+    if (live.values.any { it.isNotBlank() }) {
+        outputs.upToDateWhen { false }
+        outputs.cacheIf { false }
+    }
+}
+
 dependencies {
     implementation(project(":domain"))
     // The descriptor engine and its built-in packs (M6-1); only the app depends on it, data-kube reads their YAML.

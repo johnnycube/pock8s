@@ -87,6 +87,15 @@
 
 ## Fixes
 
+- **The Flux pack, checked against Flux 2.8.** Every column, health rule, section, relation and action of the Flux pack
+  was compared with real Flux objects. A HelmRelease that names its chart with `chartRef` (an OCIRepository or a
+  HelmChart) showed no chart, no version and no source. The list's **Chart** and **Version** still show the chart asked
+  for in the spec, also for a release that never installed, and a new **Last release** column shows the chart version of
+  Flux's newest Helm release, whichever way the chart is named. That release may be a failed one, for example after a
+  failed upgrade: the detail shows its chart, version and status beside the chart reference. A **Chart source**
+  relation leads to the OCIRepository or HelmChart. A release named by `chartRef` shows no Chart and Version in the
+  list, only its last release. A GitRepository can now be suspended and resumed
+  like a Kustomization or HelmRelease, and a Kustomization's source may be an ExternalArtifact.
 - An import that is interrupted, for example by leaving the screen at that moment, no longer leaves a token or key in the
   encrypted vault that no cluster uses. What an earlier version left there, also a login without a cluster, is deleted after
   the next unlock.

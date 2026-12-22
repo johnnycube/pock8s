@@ -5,11 +5,12 @@ package io.github.johnnycube.pock8s.descriptors
 internal object BuiltInPackTexts {
     val TEXTS: List<Pair<String, String>> = listOf(
         "flux" to (
-            "# Flux descriptor pack. FIRST DRAFT.\n" +
+            "# Flux descriptor pack.\n" +
                 "#\n" +
-                "# Field paths and the reconcile annotation come from prior knowledge of Flux and were not\n" +
-                "# checked against a live operator. Task M6-3 adds contract tests that run every action\n" +
-                "# against a kind cluster with Flux installed. Until those pass, treat this file as a draft.\n" +
+                "# Checked against Flux v2.8.8 (Kustomization and GitRepository v1, HelmRelease v2): fixtures/flux\n" +
+                "# holds real objects of that install, contract/flux what the engine reads and renders from each\n" +
+                "# (FluxPackContractTest), and LivePacksTest compares every column, health rule, relation and action\n" +
+                "# with kubectl on a live install (M6-3, step A5).\n" +
                 "#\n" +
                 "# Rules every built-in action follows (see DescriptorParser): one patch, create or delete of the\n" +
                 "# matched object; subresources `scale` and `status` only; never a role, binding or service account;\n" +
@@ -52,6 +53,7 @@ internal object BuiltInPackTexts {
                 "        - { group: source.toolkit.fluxcd.io, kind: GitRepository }\n" +
                 "        - { group: source.toolkit.fluxcd.io, kind: OCIRepository }\n" +
                 "        - { group: source.toolkit.fluxcd.io, kind: Bucket }\n" +
+                "        - { group: source.toolkit.fluxcd.io, kind: ExternalArtifact }\n" +
                 "    - name: Inventory\n" +
                 "      fluxInventory: .status.inventory.entries\n" +
                 "      kinds:\n" +
@@ -106,8 +108,12 @@ internal object BuiltInPackTexts {
                 "  drill: managedObjects\n" +
                 "  columns:\n" +
                 "    - { name: Ready, path: '.status.conditions[?(@.type==\"Ready\")].status', as: status, replaces: Ready }\n" +
+                "    # The chart asked for, also before its first install; with `chartRef` the spec names no chart.\n" +
                 "    - { name: Chart, path: .spec.chart.spec.chart }\n" +
                 "    - { name: Version, path: .spec.chart.spec.version }\n" +
+                "    # Flux's newest Helm release, whichever way the chart is named. It may be a failed one: the\n" +
+                "    # detail shows its status.\n" +
+                "    - { name: Last release, path: '.status.history[0].chartVersion' }\n" +
                 "    - { name: Suspended, path: .spec.suspend, as: flag }\n" +
                 "  health:\n" +
                 "    paused: { path: .spec.suspend, equals: true }\n" +
@@ -122,8 +128,12 @@ internal object BuiltInPackTexts {
                 "      fields:\n" +
                 "        - { label: Chart, path: .spec.chart.spec.chart }\n" +
                 "        - { label: Version, path: .spec.chart.spec.version }\n" +
+                "        - { label: Chart reference, path: .spec.chartRef.name }\n" +
                 "        - { label: Interval, path: .spec.interval }\n" +
                 "        - { label: Attempted revision, path: .status.lastAttemptedRevision }\n" +
+                "        - { label: Last release chart, path: '.status.history[0].chartName' }\n" +
+                "        - { label: Last release version, path: '.status.history[0].chartVersion' }\n" +
+                "        - { label: Last release status, path: '.status.history[0].status' }\n" +
                 "  relations:\n" +
                 "    - name: Source\n" +
                 "      ref: .spec.chart.spec.sourceRef\n" +
@@ -131,6 +141,12 @@ internal object BuiltInPackTexts {
                 "        - { group: source.toolkit.fluxcd.io, kind: HelmRepository }\n" +
                 "        - { group: source.toolkit.fluxcd.io, kind: GitRepository }\n" +
                 "        - { group: source.toolkit.fluxcd.io, kind: Bucket }\n" +
+                "    - name: Chart source\n" +
+                "      ref: .spec.chartRef\n" +
+                "      kinds:\n" +
+                "        - { group: source.toolkit.fluxcd.io, kind: OCIRepository }\n" +
+                "        - { group: source.toolkit.fluxcd.io, kind: HelmChart }\n" +
+                "        - { group: source.toolkit.fluxcd.io, kind: ExternalArtifact }\n" +
                 "  actions:\n" +
                 "    - id: reconcile\n" +
                 "      label: Reconcile\n" +
@@ -167,7 +183,17 @@ internal object BuiltInPackTexts {
                 "    - id: reconcile\n" +
                 "      label: Reconcile\n" +
                 "      call: { verb: patch, type: merge }\n" +
-                "      body: { metadata: { annotations: { reconcile.fluxcd.io/requestedAt: '{{ now }}' } } }\n"
+                "      body: { metadata: { annotations: { reconcile.fluxcd.io/requestedAt: '{{ now }}' } } }\n" +
+                "    - id: suspend\n" +
+                "      label: Suspend\n" +
+                "      when: { path: .spec.suspend, notEquals: true }\n" +
+                "      call: { verb: patch, type: merge }\n" +
+                "      body: { spec: { suspend: true } }\n" +
+                "    - id: resume\n" +
+                "      label: Resume\n" +
+                "      when: { path: .spec.suspend, equals: true }\n" +
+                "      call: { verb: patch, type: merge }\n" +
+                "      body: { spec: { suspend: false } }\n"
             ),
     )
 }

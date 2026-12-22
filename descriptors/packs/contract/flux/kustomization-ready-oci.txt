@@ -1,0 +1,19 @@
+# kustomization-ready-oci.json, written by FluxPackContractTest
+descriptor flux-kustomization (Kustomization.kustomize.toolkit.fluxcd.io/v1)
+column Ready = "True"
+column Revision = "v1@sha256:0373d7bdd18c2c57fe4239fc8aaeaaba0f0eb73089f9158520dd1a78f6bd68a2"
+column Suspended = ""
+health HEALTHY
+section Reconcile / Path = "./"
+section Reconcile / Interval = "10m"
+section Reconcile / Prune = "true"
+section Reconcile / Applied revision = "v1@sha256:0373d7bdd18c2c57fe4239fc8aaeaaba0f0eb73089f9158520dd1a78f6bd68a2"
+relation Source: 1
+  OCIRepository.source.toolkit.fluxcd.io pock8s-a5-flux/manifests
+relation Inventory: 1
+  ConfigMap pock8s-a5-flux/pock8s-a5-demo-oci
+actions [reconcile, suspend]
+call reconcile PATCH MERGE Kustomization.kustomize.toolkit.fluxcd.io pock8s-a5-flux/oci subresource=null floor=T0_READ tier=T3_DESTRUCTIVE_WIDE
+body reconcile {"metadata":{"annotations":{"reconcile.fluxcd.io/requestedAt":"2026-12-22T09:30:00Z"},"uid":"1c452269-b080-4515-8991-50cb86b64996"}}
+call suspend PATCH MERGE Kustomization.kustomize.toolkit.fluxcd.io pock8s-a5-flux/oci subresource=null floor=T0_READ tier=T3_DESTRUCTIVE_WIDE
+body suspend {"spec":{"suspend":true},"metadata":{"uid":"1c452269-b080-4515-8991-50cb86b64996"}}

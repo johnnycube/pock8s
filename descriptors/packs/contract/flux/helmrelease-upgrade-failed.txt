@@ -1,0 +1,24 @@
+# helmrelease-upgrade-failed.json, written by FluxPackContractTest
+descriptor flux-helmrelease (HelmRelease.helm.toolkit.fluxcd.io/v2)
+column Ready = "False"
+column Chart = "pock8s-a5-demo"
+column Version = "0.2.0"
+column Last release = "0.2.0"
+column Suspended = ""
+health FAILED
+section Release / Chart = "pock8s-a5-demo"
+section Release / Version = "0.2.0"
+section Release / Chart reference = ""
+section Release / Interval = "10m"
+section Release / Attempted revision = "0.2.0"
+section Release / Last release chart = "pock8s-a5-demo"
+section Release / Last release version = "0.2.0"
+section Release / Last release status = "failed"
+relation Source: 1
+  HelmRepository.source.toolkit.fluxcd.io pock8s-a5-flux/charts
+relation Chart source: 0
+actions [reconcile, suspend]
+call reconcile PATCH MERGE HelmRelease.helm.toolkit.fluxcd.io pock8s-a5-flux/up subresource=null floor=T0_READ tier=T3_DESTRUCTIVE_WIDE
+body reconcile {"metadata":{"annotations":{"reconcile.fluxcd.io/requestedAt":"2026-12-22T09:30:00Z"},"uid":"a69d7807-4430-479f-830f-44d06f70bd1e"}}
+call suspend PATCH MERGE HelmRelease.helm.toolkit.fluxcd.io pock8s-a5-flux/up subresource=null floor=T0_READ tier=T3_DESTRUCTIVE_WIDE
+body suspend {"spec":{"suspend":true},"metadata":{"uid":"a69d7807-4430-479f-830f-44d06f70bd1e"}}

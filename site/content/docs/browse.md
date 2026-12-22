@@ -227,7 +227,7 @@ what the descriptor adds:
   other versions than the cluster serves, is not used: a banner names the problem and says that the generic view is
   shown, and the overview under it is the usual one.
 - **Its sections**, such as Flux's **Reconcile** with the path, the interval and the applied revision.
-- **Its relations**, such as a Kustomization's source and the objects of its inventory. Each target says, in words, what
+- **Its relations**, such as a Kustomization's source and the objects of its inventory, or a HelmRelease's chart source. Each target says, in words, what
   pock8s found: **Found** (tap it to open its detail), **Not found**, **Forbidden** with the permission you lack and
   **Copy check** for the `kubectl auth can-i` command, **Could not be looked up** with the reason, or **Not looked up**
   and why: the detail already read as much as it may, the target is not among the first 500 names of its namespace, or

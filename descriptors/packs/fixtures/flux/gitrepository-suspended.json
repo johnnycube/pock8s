@@ -1,0 +1,57 @@
+{
+  "apiVersion": "source.toolkit.fluxcd.io/v1",
+  "kind": "GitRepository",
+  "metadata": {
+    "annotations": {
+      "reconcile.fluxcd.io/requestedAt": "rig-2"
+    },
+    "creationTimestamp": "2026-12-22T10:20:13Z",
+    "finalizers": [
+      "finalizers.fluxcd.io"
+    ],
+    "generation": 2,
+    "name": "ok",
+    "namespace": "pock8s-a5-flux",
+    "resourceVersion": "1315",
+    "uid": "aa2fc4a4-037b-4ab8-8fea-e5d0ab675bb2"
+  },
+  "spec": {
+    "interval": "10m",
+    "ref": {
+      "branch": "main"
+    },
+    "suspend": true,
+    "timeout": "60s",
+    "url": "http://host.k3d.internal:18555/demo.git"
+  },
+  "status": {
+    "artifact": {
+      "digest": "sha256:d4324a0fd4a2927e471878eef145d7a6af28c9ea5cc1e6c9c8f3932267cf1e25",
+      "lastUpdateTime": "2026-12-22T10:24:12Z",
+      "path": "gitrepository/pock8s-a5-flux/ok/58fa2d8cd5d2a0b2c26ef0d5cf61a093e6fef0c0.tar.gz",
+      "revision": "main@sha1:58fa2d8cd5d2a0b2c26ef0d5cf61a093e6fef0c0",
+      "size": 455,
+      "url": "http://source-controller.flux-system.svc.cluster.local./gitrepository/pock8s-a5-flux/ok/58fa2d8cd5d2a0b2c26ef0d5cf61a093e6fef0c0.tar.gz"
+    },
+    "conditions": [
+      {
+        "lastTransitionTime": "2026-12-22T10:24:12Z",
+        "message": "stored artifact for revision 'main@sha1:58fa2d8cd5d2a0b2c26ef0d5cf61a093e6fef0c0'",
+        "observedGeneration": 2,
+        "reason": "Succeeded",
+        "status": "True",
+        "type": "Ready"
+      },
+      {
+        "lastTransitionTime": "2026-12-22T10:24:12Z",
+        "message": "stored artifact for revision 'main@sha1:58fa2d8cd5d2a0b2c26ef0d5cf61a093e6fef0c0'",
+        "observedGeneration": 1,
+        "reason": "Succeeded",
+        "status": "True",
+        "type": "ArtifactInStorage"
+      }
+    ],
+    "lastHandledReconcileAt": "rig-2",
+    "observedGeneration": 2
+  }
+}

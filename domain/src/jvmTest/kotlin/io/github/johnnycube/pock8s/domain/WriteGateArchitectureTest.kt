@@ -1820,6 +1820,8 @@ class WriteGateArchitectureTest {
             "app-android/build.gradle.kts: variant.sources.assets?.addGeneratedSourceDirectory(copy, LicenceAssets::outputDir)",
             "app-android/build.gradle.kts: appNotice.set(rootProject.layout.projectDirectory.file(\"NOTICE\"))",
             "app-android/build.gradle.kts: libraryNotice.from(rootProject.layout.projectDirectory.file(\"../kube-kmp/NOTICE\"))",
+            // The packs' fixtures and goldens (M6-3), read by the app's contract tests: an input of its test tasks, no source.
+            "app-android/build.gradle.kts: val packFiles = rootProject.layout.projectDirectory.dir(\"descriptors/packs\")",
             // The app's verification tasks (manifest, licences, signing) run with check, assemble and the signing task.
             "app-android/build.gradle.kts: .configureEach { dependsOn(verify) }",
             "app-android/build.gradle.kts: tasks.matching { it.name == \"check\" }.configureEach { dependsOn(verify, index, verifySbom) }",

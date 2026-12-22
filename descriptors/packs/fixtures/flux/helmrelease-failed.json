@@ -1,0 +1,51 @@
+{
+  "apiVersion": "helm.toolkit.fluxcd.io/v2",
+  "kind": "HelmRelease",
+  "metadata": {
+    "creationTimestamp": "2026-12-22T10:22:30Z",
+    "finalizers": [
+      "finalizers.fluxcd.io"
+    ],
+    "generation": 1,
+    "name": "bad",
+    "namespace": "pock8s-a5-flux",
+    "resourceVersion": "1105",
+    "uid": "e559996f-da36-4744-ae12-f70f5e016e12"
+  },
+  "spec": {
+    "chart": {
+      "spec": {
+        "chart": "pock8s-a5-demo",
+        "reconcileStrategy": "ChartVersion",
+        "sourceRef": {
+          "kind": "HelmRepository",
+          "name": "charts"
+        },
+        "version": "9.9.9"
+      }
+    },
+    "interval": "10m"
+  },
+  "status": {
+    "conditions": [
+      {
+        "lastTransitionTime": "2026-12-22T10:22:30Z",
+        "message": "Fulfilling prerequisites",
+        "observedGeneration": 1,
+        "reason": "Progressing",
+        "status": "True",
+        "type": "Reconciling"
+      },
+      {
+        "lastTransitionTime": "2026-12-22T10:23:00Z",
+        "message": "HelmChart 'pock8s-a5-flux/pock8s-a5-flux-bad' is not ready: chart pull error: failed to download chart for remote reference: failed to get 'oci://pock8s-a5-registry:5000/charts/pock8s-a5-demo:9.9.9': failed to perform \"FetchReference\" on source: pock8s-a5-registry:5000/charts/pock8s-a5-demo:9.9.9: not found",
+        "observedGeneration": 1,
+        "reason": "SourceNotReady",
+        "status": "False",
+        "type": "Ready"
+      }
+    ],
+    "helmChart": "pock8s-a5-flux/pock8s-a5-flux-bad",
+    "observedGeneration": -1
+  }
+}

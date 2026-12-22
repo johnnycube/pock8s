@@ -1,0 +1,18 @@
+# kustomization-suspended-new.json, written by FluxPackContractTest
+descriptor flux-kustomization (Kustomization.kustomize.toolkit.fluxcd.io/v1)
+column Ready = ""
+column Revision = ""
+column Suspended = "true"
+health SUSPENDED
+section Reconcile / Path = "./app"
+section Reconcile / Interval = "10m"
+section Reconcile / Prune = "false"
+section Reconcile / Applied revision = ""
+relation Source: 1
+  GitRepository.source.toolkit.fluxcd.io pock8s-a5-flux/ok
+relation Inventory: 0
+actions [reconcile, resume]
+call reconcile PATCH MERGE Kustomization.kustomize.toolkit.fluxcd.io pock8s-a5-flux/paused subresource=null floor=T0_READ tier=T3_DESTRUCTIVE_WIDE
+body reconcile {"metadata":{"annotations":{"reconcile.fluxcd.io/requestedAt":"2026-12-22T09:30:00Z"},"uid":"c3bd0c09-4a95-43c8-93fb-4d0b1f5affb7"}}
+call resume PATCH MERGE Kustomization.kustomize.toolkit.fluxcd.io pock8s-a5-flux/paused subresource=null floor=T0_READ tier=T3_DESTRUCTIVE_WIDE
+body resume {"spec":{"suspend":false},"metadata":{"uid":"c3bd0c09-4a95-43c8-93fb-4d0b1f5affb7"}}

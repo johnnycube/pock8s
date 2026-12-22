@@ -1,0 +1,12 @@
+# gitrepository-suspended.json, written by FluxPackContractTest
+descriptor flux-gitrepository (GitRepository.source.toolkit.fluxcd.io/v1)
+column Ready = "True"
+column URL = "http://host.k3d.internal:18555/demo.git"
+column Revision = "main@sha1:58fa2d8cd5d2a0b2c26ef0d5cf61a093e6fef0c0"
+column Suspended = "true"
+health SUSPENDED
+actions [reconcile, resume]
+call reconcile PATCH MERGE GitRepository.source.toolkit.fluxcd.io pock8s-a5-flux/ok subresource=null floor=T0_READ tier=T3_DESTRUCTIVE_WIDE
+body reconcile {"metadata":{"annotations":{"reconcile.fluxcd.io/requestedAt":"2026-12-22T09:30:00Z"},"uid":"aa2fc4a4-037b-4ab8-8fea-e5d0ab675bb2"}}
+call resume PATCH MERGE GitRepository.source.toolkit.fluxcd.io pock8s-a5-flux/ok subresource=null floor=T0_READ tier=T3_DESTRUCTIVE_WIDE
+body resume {"spec":{"suspend":false},"metadata":{"uid":"aa2fc4a4-037b-4ab8-8fea-e5d0ab675bb2"}}
