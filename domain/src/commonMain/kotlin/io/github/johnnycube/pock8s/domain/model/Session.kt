@@ -100,6 +100,18 @@ enum class SecurityEventKind {
      * no value and no hash of one.
      */
     SECRET_VALUES_SHOWN,
+
+    /**
+     * A descriptor file was imported and stored as not trusted (M6-4): it changes nothing until [DESCRIPTOR_TRUSTED]. The
+     * detail holds the file's SHA-256 and its descriptors' names and kinds, never its text.
+     */
+    DESCRIPTOR_IMPORTED,
+
+    /** The user confirmed an imported descriptor file in its trust prompt; from now on it applies. Same detail. */
+    DESCRIPTOR_TRUSTED,
+
+    /** An imported descriptor file was removed, trusted or not, also when a newer import replaced it. Same detail. */
+    DESCRIPTOR_REMOVED,
 }
 
 /** One line of the local append-only security log. [detail] never contains secrets. */

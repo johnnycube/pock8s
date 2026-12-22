@@ -221,7 +221,9 @@ what the descriptor adds:
 
 - **A frame with the descriptor's name**, with where it comes from. Everything the descriptor adds stands inside this
   frame, each heading with the descriptor's mark, so it is never taken for pock8s's own sections; a descriptor section
-  called like one of them, such as Status, says **(descriptor)** after its name. A broken descriptor, or one written for
+  called like one of them, such as Status, or only looking like one, says **(descriptor)** after its name. For a
+  descriptor you imported, the frame says **Yours:** with the file and which built-in it replaces; see
+  [Your own descriptors](../descriptors/#where-your-descriptors-show). A broken descriptor, or one written for
   other versions than the cluster serves, is not used: a banner names the problem and says that the generic view is
   shown, and the overview under it is the usual one.
 - **Its sections**, such as Flux's **Reconcile** with the path, the interval and the applied revision.

@@ -66,6 +66,14 @@ sealed interface Route {
     @SerialName("licence")
     data class LicenceText(val entry: String) : Route
 
+    /**
+     * The user's descriptor files, reached from Settings (M6-4). The route holds nothing else: an open trust prompt is the
+     * screen's memory only, so a restored route lists a file not yet trusted as such and never trusts it.
+     */
+    @Serializable
+    @SerialName("descriptors")
+    data object Descriptors : Route
+
     /** The app lock screen. No use case leads here; the shell shows it when the vault locks. */
     @Serializable
     @SerialName("lock")

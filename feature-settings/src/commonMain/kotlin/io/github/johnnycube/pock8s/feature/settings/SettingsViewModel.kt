@@ -72,6 +72,7 @@ class SettingsViewModel(
             is SettingsIntent.SetLockTimeout -> changeLockTimeout(intent.timeout)
             SettingsIntent.DismissNotice -> local.update { it.copy(notice = null, themeNotice = null, exportNotice = null) }
             SettingsIntent.OpenLicences -> navigator.drill(Route.Licences)
+            SettingsIntent.OpenDescriptors -> navigator.drill(Route.Descriptors)
             SettingsIntent.ExportActionLog -> export()
             SettingsIntent.Back -> if (!navigator.back()) navigator.navigate(Route.Home)
         }

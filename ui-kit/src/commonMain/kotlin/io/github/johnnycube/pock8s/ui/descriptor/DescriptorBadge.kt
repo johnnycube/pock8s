@@ -85,7 +85,7 @@ private fun Applied(entry: ComfortEntry, modifier: Modifier) {
             }
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(origin, style = MaterialTheme.typography.labelSmall, color = Pock8sTheme.colors.textMuted)
-                UntrustedText(entry.source, style = MaterialTheme.typography.labelSmall, color = Pock8sTheme.colors.textMuted)
+                UntrustedText(sourceText(entry.source), style = MaterialTheme.typography.labelSmall, color = Pock8sTheme.colors.textMuted)
             }
             entry.replacesBuiltIn?.let { replaced ->
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -114,7 +114,7 @@ private fun Problem(state: HealthState, title: String, name: String?, detail: St
                 Text(title, style = MaterialTheme.typography.labelMedium, color = Pock8sTheme.colors.text)
                 if (name != null) UntrustedText(name, style = MaterialTheme.typography.labelMedium, color = Pock8sTheme.colors.text)
             }
-            UntrustedText(source, style = MaterialTheme.typography.labelSmall, color = Pock8sTheme.colors.textMuted)
+            UntrustedText(sourceText(source), style = MaterialTheme.typography.labelSmall, color = Pock8sTheme.colors.textMuted)
             UntrustedText(
                 detail,
                 style = MaterialTheme.typography.bodySmall,
@@ -130,4 +130,18 @@ private fun Problem(state: HealthState, title: String, name: String?, detail: St
             )
         }
     }
+}
+
+private const val HASH_PREFIX = "sha256:"
+private const val HASH_DIGITS = 64
+private const val SHOWN_DIGITS = 16
+
+/**
+ * A source as the badge shows it. A user's file is named in the catalog by its whole SHA-256, which everything matches
+ * on (M6-4); the badge shows its first 16 digits, as Settings › Descriptors does. Any other source is shown as it is.
+ */
+internal fun sourceText(source: String): String {
+    val digits = source.removePrefix(HASH_PREFIX)
+    val wholeHash = source.startsWith(HASH_PREFIX) && digits.length == HASH_DIGITS && digits.all { it in '0'..'9' || it in 'a'..'f' }
+    return if (wholeHash) source.take(HASH_PREFIX.length + SHOWN_DIGITS) else source
 }

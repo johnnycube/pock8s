@@ -49,8 +49,8 @@ class Pock8sApplication :
         forwardHost = PortForwardHost(this, graph.portForwards, graph.notificationAccess, clusterCodes { graph.clusterRepository })
         forwardHost.register()
         BuildVariant.onCreate(this)
-        // The descriptor packs parse off the main thread; the first screen does not wait for them.
-        DescriptorStartup(graph.loadDescriptors, graph.appScope).start()
+        // The descriptor packs and the user's trusted files parse off the main thread; the first screen does not wait for them.
+        DescriptorStartup(graph.reloadDescriptors, graph.appScope).start()
     }
 
     override fun receiveLoginLink(url: String): Boolean = graph.kubeGateway.receiveLoginRedirect(url)

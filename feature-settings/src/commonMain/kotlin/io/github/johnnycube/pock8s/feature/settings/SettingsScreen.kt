@@ -56,6 +56,9 @@ import io.github.johnnycube.pock8s.feature.settings.generated.action_log_size
 import io.github.johnnycube.pock8s.feature.settings.generated.action_log_title
 import io.github.johnnycube.pock8s.feature.settings.generated.appearance_title
 import io.github.johnnycube.pock8s.feature.settings.generated.back
+import io.github.johnnycube.pock8s.feature.settings.generated.descriptors_open
+import io.github.johnnycube.pock8s.feature.settings.generated.descriptors_open_meaning
+import io.github.johnnycube.pock8s.feature.settings.generated.descriptors_section_title
 import io.github.johnnycube.pock8s.feature.settings.generated.dismiss
 import io.github.johnnycube.pock8s.feature.settings.generated.lock_busy
 import io.github.johnnycube.pock8s.feature.settings.generated.lock_hint
@@ -100,6 +103,7 @@ object SettingsTags {
     const val LOCK_GROUP = "settings-lock-group"
     const val NOTICE = "settings-notice"
     const val LICENCES = "settings-licences"
+    const val DESCRIPTORS = "settings-descriptors"
 
     fun theme(choice: ThemeChoice): String = "settings-theme-${choice.name.lowercase()}"
 
@@ -143,6 +147,7 @@ fun SettingsScreen(state: SettingsState, onIntent: (SettingsIntent) -> Unit, mod
                     LockSection(state, onIntent)
                 }
                 ActionLogSection(state, onIntent)
+                DescriptorsSection(onIntent)
                 AboutSection(onIntent)
             }
         }
@@ -193,36 +198,54 @@ private fun LockSection(state: SettingsState, onIntent: (SettingsIntent) -> Unit
     }
 }
 
+/** The user's descriptor files, a screen of their own (M6-4). */
+@Composable
+private fun DescriptorsSection(onIntent: (SettingsIntent) -> Unit, modifier: Modifier = Modifier) {
+    Section(stringResource(Res.string.descriptors_section_title), modifier) {
+        OpenRow(
+            stringResource(Res.string.descriptors_open),
+            stringResource(Res.string.descriptors_open_meaning),
+            SettingsTags.DESCRIPTORS,
+        ) { onIntent(SettingsIntent.OpenDescriptors) }
+    }
+}
+
 /** What pock8s is made of. One row for now: the licences, a screen of their own. */
 @Composable
 private fun AboutSection(onIntent: (SettingsIntent) -> Unit, modifier: Modifier = Modifier) {
     Section(stringResource(Res.string.about_title), modifier) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = Dimensions.MinTouchTarget)
-                .clip(RoundedCornerShape(8.dp))
-                .clickable(role = Role.Button) { onIntent(SettingsIntent.OpenLicences) }
-                .semantics(mergeDescendants = true) {}
-                .testTag(SettingsTags.LICENCES)
-                .padding(vertical = 6.dp, horizontal = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(stringResource(Res.string.about_licences), style = MaterialTheme.typography.bodyLarge)
-                Text(
-                    stringResource(Res.string.about_licences_meaning),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = Pock8sTheme.colors.textMuted,
-                )
-            }
-            Icon(
-                Pock8sIcons.ChevronRight,
-                contentDescription = null,
-                tint = Pock8sTheme.colors.textMuted,
-                modifier = Modifier.padding(start = 8.dp).size(20.dp),
-            )
+        OpenRow(
+            stringResource(Res.string.about_licences),
+            stringResource(Res.string.about_licences_meaning),
+            SettingsTags.LICENCES,
+        ) { onIntent(SettingsIntent.OpenLicences) }
+    }
+}
+
+/** A row that opens a screen of its own: one target of at least 48 dp, its label and meaning read together. */
+@Composable
+private fun OpenRow(label: String, meaning: String, tag: String, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = Dimensions.MinTouchTarget)
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics(mergeDescendants = true) {}
+            .testTag(tag)
+            .padding(vertical = 6.dp, horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(label, style = MaterialTheme.typography.bodyLarge)
+            Text(meaning, style = MaterialTheme.typography.bodyMedium, color = Pock8sTheme.colors.textMuted)
         }
+        Icon(
+            Pock8sIcons.ChevronRight,
+            contentDescription = null,
+            tint = Pock8sTheme.colors.textMuted,
+            modifier = Modifier.padding(start = 8.dp).size(20.dp),
+        )
     }
 }
 

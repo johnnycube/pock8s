@@ -1,0 +1,19 @@
+-- 0.5: the user's imported descriptor files (backlog M6-4, UserDescriptor.sq). A new table; no existing row changes.
+CREATE TABLE user_descriptor (
+    id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+    sha256 TEXT NOT NULL UNIQUE CHECK (length(sha256) = 64),
+    text TEXT NOT NULL CHECK (length(CAST(text AS BLOB)) <= 262144),
+    bytes INTEGER NOT NULL CHECK (bytes >= 0 AND bytes <= 262144),
+    -- One line per descriptor: name, group and kind, separated by tabs, as the parser checked them at the import.
+    describes TEXT NOT NULL,
+    imported_at INTEGER NOT NULL,
+    trust TEXT NOT NULL CHECK (trust IN ('PENDING', 'TRUSTED')),
+    trusted_at INTEGER,
+    CHECK ((trusted_at IS NULL) = (trust = 'PENDING'))
+);
+
+CREATE TRIGGER user_descriptor_text_is_fixed
+BEFORE UPDATE OF sha256, text, bytes, describes, imported_at ON user_descriptor
+BEGIN
+    SELECT RAISE(ABORT, 'a stored descriptor file never changes');
+END;

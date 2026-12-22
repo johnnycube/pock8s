@@ -53,6 +53,7 @@
     <string name="relation_cut_page">Not looked up: not among the first %1$d names of its namespace</string>
     <string name="relation_cut_size">Not looked up: the cluster's answer is larger than a lookup reads</string>
     <string name="descriptor_group_note">The sections and relations in this frame come from this descriptor, not from pock8s.</string>
+    <string name="descriptor_group_note_yours">The sections and relations in this frame come from a descriptor file you imported, not from pock8s.</string>
     <string name="descriptor_heading_mark">(descriptor)</string>
     <string name="relation_not_allowed">Not allowed by the descriptor</string>
     <string name="relation_unreadable">Not a reference the descriptor can read</string>

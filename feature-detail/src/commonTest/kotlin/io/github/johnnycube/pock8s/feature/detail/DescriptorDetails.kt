@@ -90,4 +90,30 @@ object DescriptorDetails {
         descriptors.objectReadings[widgetKind] = reading
         obj(DetailHarness.widget).value = ObjectState.Ready(Fixtures.widgetDetail())
     }
+
+    /**
+     * An imported descriptor at work in place of the built-in one, its section titles dressed as the app's: "LabeIs" with
+     * a capital I, "Condit1ons" with a one. Only letters the bundled fonts draw, so the golden is the same on every OS.
+     */
+    val yours: ComfortEntry = entry.copy(
+        name = "my-widgets",
+        origin = DescriptorOrigin.USER,
+        source = "sha256:3fa2c1d04b7e8a91" + "c0".repeat(24),
+        replacesBuiltIn = "widget-pack",
+        sections = listOf("LabeIs", "Condit1ons", "Storage"),
+        relations = listOf("Source"),
+    )
+
+    /** Titles from other scripts: "Status" with a Cyrillic a, and "Meta" in Greek letters, which no fold vouches for. */
+    val foreignTitles: List<String> = listOf("St\u0430tus", "\u039c\u03b5\u03c4\u03b1")
+
+    fun DetailHarness.yours(sections: List<String> = yours.sections) {
+        descriptors.publish(ComfortCatalog(listOf(yours.copy(sections = sections)), revision = 1))
+        descriptors.objectReadings[widgetKind] = ComfortReading(
+            sections = sections.map { SectionReading(it, listOf(SectionField("Phase", "Bound"))) },
+            relations = listOf(RelationReading("Source", listOf(RelationRef.Target(configMap, "shop", "settings")))),
+        )
+        session.resources.lookupAnswers[settings] = LookupAnswer.Found
+        obj(DetailHarness.widget).value = ObjectState.Ready(Fixtures.widgetDetail())
+    }
 }

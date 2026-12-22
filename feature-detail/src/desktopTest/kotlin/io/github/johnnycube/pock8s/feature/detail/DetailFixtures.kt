@@ -194,6 +194,10 @@ object DetailFixtures {
     /** A widget whose descriptor is at work: sections, and relations in every state (M6-2, step A3). */
     fun describedWidget(): DetailState = state(DetailHarness.widget) { with(DescriptorDetails) { applied() } }
 
+    /** A widget under the user's own descriptor, in place of the built-in one (M6-4). */
+    fun yoursWidget(sections: List<String> = DescriptorDetails.yours.sections): DetailState =
+        state(DetailHarness.widget) { with(DescriptorDetails) { yours(sections) } }
+
     /** A widget whose user descriptor is broken: the banner over the generic detail. */
     fun brokenDescriptorWidget(): DetailState = state(DetailHarness.widget) { with(DescriptorDetails) { broken() } }
 

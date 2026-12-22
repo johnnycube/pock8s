@@ -36,6 +36,7 @@ import io.github.johnnycube.pock8s.data.db.SqlIdentityConsentStore
 import io.github.johnnycube.pock8s.data.db.SqlIdentityRepository
 import io.github.johnnycube.pock8s.data.db.SqlNavigationStateStore
 import io.github.johnnycube.pock8s.data.db.SqlSecurityLog
+import io.github.johnnycube.pock8s.data.db.SqlUserDescriptorStore
 import io.github.johnnycube.pock8s.data.kube.ApiDocument
 import io.github.johnnycube.pock8s.data.kube.ApiDocumentCache
 import io.github.johnnycube.pock8s.data.kube.ClientKeyManager
@@ -56,10 +57,13 @@ import io.github.johnnycube.pock8s.data.vault.SoftwareKeyPolicy
 import io.github.johnnycube.pock8s.data.vault.UserAuthenticator
 import io.github.johnnycube.pock8s.data.vault.WrappingKey
 import io.github.johnnycube.pock8s.descriptors.BuiltInPacks
+import io.github.johnnycube.pock8s.descriptors.DescriptorsInspector
 import io.github.johnnycube.pock8s.descriptors.DescriptorsRuntime
+import io.github.johnnycube.pock8s.domain.descriptor.DescriptorInspector
 import io.github.johnnycube.pock8s.domain.descriptor.DescriptorPacks
 import io.github.johnnycube.pock8s.domain.descriptor.DescriptorRuntime
 import io.github.johnnycube.pock8s.domain.descriptor.DescriptorTexts
+import io.github.johnnycube.pock8s.domain.descriptor.UserDescriptorStore
 import io.github.johnnycube.pock8s.domain.di.ClusterScope
 import io.github.johnnycube.pock8s.domain.edit.MaskFingerprints
 import io.github.johnnycube.pock8s.domain.forward.PortForwards
@@ -140,11 +144,17 @@ import io.github.johnnycube.pock8s.domain.usecase.cluster.Reauthenticate
 import io.github.johnnycube.pock8s.domain.usecase.cluster.RemoveCluster
 import io.github.johnnycube.pock8s.domain.usecase.cluster.RenameCluster
 import io.github.johnnycube.pock8s.domain.usecase.cluster.RequestLocalNetworkAccess
+import io.github.johnnycube.pock8s.domain.usecase.descriptor.ImportDescriptorFile
 import io.github.johnnycube.pock8s.domain.usecase.descriptor.LoadDescriptors
 import io.github.johnnycube.pock8s.domain.usecase.descriptor.ObserveDescribedList
 import io.github.johnnycube.pock8s.domain.usecase.descriptor.ObserveDescribedObject
 import io.github.johnnycube.pock8s.domain.usecase.descriptor.ObserveKindAliases
 import io.github.johnnycube.pock8s.domain.usecase.descriptor.ObserveKindComfort
+import io.github.johnnycube.pock8s.domain.usecase.descriptor.ObserveUserDescriptors
+import io.github.johnnycube.pock8s.domain.usecase.descriptor.ReloadDescriptors
+import io.github.johnnycube.pock8s.domain.usecase.descriptor.RemoveDescriptor
+import io.github.johnnycube.pock8s.domain.usecase.descriptor.ReviewStoredDescriptor
+import io.github.johnnycube.pock8s.domain.usecase.descriptor.TrustDescriptor
 import io.github.johnnycube.pock8s.domain.usecase.edit.ApplyEdit
 import io.github.johnnycube.pock8s.domain.usecase.edit.OpenEdit
 import io.github.johnnycube.pock8s.domain.usecase.edit.PrepareEdit
@@ -210,6 +220,7 @@ import io.github.johnnycube.pock8s.feature.palette.PaletteUseCases
 import io.github.johnnycube.pock8s.feature.portforward.PortForwardUseCases
 import io.github.johnnycube.pock8s.feature.resources.ResourceListUseCases
 import io.github.johnnycube.pock8s.feature.settings.SettingsUseCases
+import io.github.johnnycube.pock8s.feature.settings.descriptors.DescriptorsUseCases
 import io.github.johnnycube.pock8s.feature.settings.licences.LicencesUseCases
 import io.github.johnnycube.pock8s.feature.shell.ShellUseCases
 import io.github.johnnycube.pock8s.feature.shell.home.HomeUseCases
@@ -316,6 +327,10 @@ interface AppGraph {
      * loads it at start off the main thread (`DescriptorStartup`); the list reads it through `ObserveDescribedList` (M6-2).
      */
     val loadDescriptors: LoadDescriptors
+
+    /** Loads the packs and the user's trusted files (M6-4): at start and after every trust or removal. */
+    val reloadDescriptors: ReloadDescriptors
+    val descriptorsUseCases: DescriptorsUseCases
     val observeKindComfort: ObserveKindComfort
     val descriptorRuntime: DescriptorRuntime
 
@@ -463,6 +478,38 @@ interface AppGraph {
     @Provides
     @SingleIn(AppScope::class)
     fun provideDescriptorRuntime(): DescriptorRuntime = DescriptorsRuntime()
+
+    /** The import's check of a user's file, by the runtime's own parser and limits; pure, so not scoped. */
+    @Provides
+    fun provideDescriptorInspector(): DescriptorInspector = DescriptorsInspector()
+
+    /** The user's descriptor files (M6-4) in the encrypted database. */
+    @Provides
+    @SingleIn(AppScope::class)
+    fun provideUserDescriptorStore(database: Pock8sDatabase): UserDescriptorStore = SqlUserDescriptorStore(database, Dispatchers.IO)
+
+    /** One for the app, so loads after a trust and at start run one at a time. */
+    @Provides
+    @SingleIn(AppScope::class)
+    fun provideReloadDescriptors(store: UserDescriptorStore, load: LoadDescriptors): ReloadDescriptors =
+        ReloadDescriptors(store, load, Dispatchers.Default)
+
+    @Provides
+    fun provideDescriptorsUseCases(
+        observeUserDescriptors: ObserveUserDescriptors,
+        importDescriptorFile: ImportDescriptorFile,
+        reviewStoredDescriptor: ReviewStoredDescriptor,
+        trustDescriptor: TrustDescriptor,
+        removeDescriptor: RemoveDescriptor,
+        observeVaultState: ObserveVaultState,
+    ): DescriptorsUseCases = DescriptorsUseCases(
+        observeUserDescriptors,
+        importDescriptorFile,
+        reviewStoredDescriptor,
+        trustDescriptor,
+        removeDescriptor,
+        observeVaultState,
+    )
 
     /** The save dialog of the action log export; app-scoped so a result survives a rotation. */
     @Provides

@@ -25,6 +25,16 @@
   object was deleted and created again under the same name, or after the app locked since its preview. Actions of descriptors you import never run. The
   buttons come in a later step; nothing is offered in the app yet.
 
+- **Your own descriptors.** Settings › **Your descriptors** imports a descriptor file (UTF-8, at most 256 KiB and 16
+  descriptors) and lists your files. A file is checked whole first; one with a problem is not kept, and each problem is
+  shown with its line. A file that passes changes nothing until you confirm it in a trust prompt that shows what it
+  would do: the built-in descriptor it replaces, its columns, health, sections and relations, and its actions with
+  their calls, which never run. Cancel removes it; a file not yet confirmed, also after pock8s closed, stays listed as
+  not trusted and is never used. A changed file asks again. Import, confirmation and removal go to the security log
+  with the file's SHA-256. In an object's detail, the frame of your descriptor says **Yours:** with the file and the
+  built-in it replaces. A heading that only looks like one of the app's sections, for example with a Cyrillic letter,
+  says **(descriptor)** too. Not yet tried on an emulator or a device.
+
 - **Search across clusters.** In the palette, plain text has a switch **Search in: This cluster / All clusters**. With
   all clusters, pock8s looks for the name in common kinds of every cluster and shows a row per cluster: what it found,
   whether it read only the first 200 of a kind, a cluster that is not reachable or lets you list nothing. A cluster that

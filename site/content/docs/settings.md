@@ -5,7 +5,7 @@ weight: 11
 ---
 
 The app's settings hold two choices: the theme and how soon pock8s locks in the background. Both apply at once and
-are kept on the phone. Below them is the [action log](../write-safety/#the-action-log) with its export. They belong to the app, not to a cluster; a cluster's own settings are described under
+are kept on the phone. Below them are the [action log](../write-safety/#the-action-log) with its export and [your descriptors](../descriptors/). They belong to the app, not to a cluster; a cluster's own settings are described under
 [Add a cluster](../add-cluster/#cluster-settings).
 
 ## Open the settings
@@ -54,6 +54,11 @@ Each choice is a radio button that a screen reader speaks with its meaning, for 
 after you leave pock8s". Every row is at least 48 dp high and grows with the font size.
 
 {{< screenshot src="feature-settings/settings/large-font-light.png" alt="The settings at twice the font size on a narrow phone: every line wraps between words" caption="Twice the font size on a 320 dp wide phone" >}}
+
+## Descriptors
+
+**Your descriptors** lists the descriptor files you imported and lets you import, confirm and remove them. See
+[Your own descriptors](../descriptors/).
 
 ## Licences
 

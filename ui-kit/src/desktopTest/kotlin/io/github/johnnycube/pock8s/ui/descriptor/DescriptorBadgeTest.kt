@@ -154,4 +154,13 @@ class DescriptorBadgeTest {
             assertTrue(texts.none { "\u202E" in it }, "$texts")
         }
     }
+
+    /** M6-4 review item 1: a user's file is matched by its whole hash and shown by its first 16 digits. */
+    @Test
+    fun aUsersFileIsShownByTheFirstSixteenDigitsOfItsHash() {
+        val hash = "0123456789abcdef" + "f".repeat(48)
+        assertEquals("sha256:0123456789abcdef", sourceText("sha256:$hash"))
+        assertEquals("flux", sourceText("flux"))
+        assertEquals("sha256:short", sourceText("sha256:short"))
+    }
 }

@@ -34,6 +34,7 @@ class RouteTest {
         Route.Settings,
         Route.Licences,
         Route.LicenceText("kube-kmp"),
+        Route.Descriptors,
         Route.Lock,
         Route.Activity,
         Route.ResourceList(lab, GroupKind.POD, NamespaceScope.All),

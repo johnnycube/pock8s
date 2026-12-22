@@ -74,4 +74,36 @@ class DescriptorDetailUiTest {
         onNodeWithText("The generic view is shown.").assertExists()
         onNodeWithTag(RELATIONS_TAG).assertDoesNotExist()
     }
+
+    /** M6-4: the frame of an imported descriptor says it is yours, from which file, and which built-in it replaces. */
+    @Test
+    fun yourDescriptorSaysSoInItsFrame() = uiTest(compactLight) {
+        setContent { Themed(compactLight) { DetailFixtures.Screen(DetailFixtures.yoursWidget(), ScreenshotSize.COMPACT) } }
+        val inFrame = hasAnyAncestor(hasTestTag(DESCRIPTOR_GROUP_TAG))
+        val badge = hasTestTag(DESCRIPTOR_BADGE_TAG) and inFrame
+        onNode(badge and hasText("Yours:", substring = true) and hasText("sha256:3fa2c1d04b7e8a91", substring = true)).assertExists()
+        onNode(badge and hasText("Replaces the built-in", substring = true) and hasText("widget-pack", substring = true)).assertExists()
+        onNodeWithText("a descriptor file you imported", substring = true).assertExists()
+        // Each look-alike of an app section says it is the descriptor's; a plain name of its own does not.
+        for (title in listOf("LabeIs", "Condit1ons")) {
+            onNodeWithTag(OVERVIEW_TAG).performScrollToNode(hasText(title, substring = true))
+            onNode(hasText(title, substring = true) and hasText("(descriptor)", substring = true) and inFrame).assertExists()
+        }
+        onNodeWithTag(OVERVIEW_TAG).performScrollToNode(hasText("Storage", substring = true))
+        onNode(hasText("Storage", substring = true) and hasText("(descriptor)", substring = true)).assertDoesNotExist()
+    }
+
+    /** A Cyrillic look-alike of Status, and a title in Greek letters that no fold vouches for, both say whose they are. */
+    @Test
+    fun yourHeadingsInOtherScriptsAreMarked() = uiTest(compactLight) {
+        setContent {
+            Themed(compactLight) {
+                DetailFixtures.Screen(DetailFixtures.yoursWidget(DescriptorDetails.foreignTitles), ScreenshotSize.COMPACT)
+            }
+        }
+        for (title in DescriptorDetails.foreignTitles) {
+            onNodeWithTag(OVERVIEW_TAG).performScrollToNode(hasText(title, substring = true))
+            onNode(hasText(title, substring = true) and hasText("(descriptor)", substring = true)).assertExists()
+        }
+    }
 }

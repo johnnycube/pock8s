@@ -61,6 +61,7 @@ import io.github.johnnycube.pock8s.feature.portforward.PortForwardRoute
 import io.github.johnnycube.pock8s.feature.resources.ResourceListArgs
 import io.github.johnnycube.pock8s.feature.resources.ResourceListRoute
 import io.github.johnnycube.pock8s.feature.settings.SettingsRoute
+import io.github.johnnycube.pock8s.feature.settings.descriptors.DescriptorsRoute
 import io.github.johnnycube.pock8s.feature.settings.licences.LicenceTextRoute
 import io.github.johnnycube.pock8s.feature.settings.licences.LicencesRoute
 import io.github.johnnycube.pock8s.feature.shell.PaletteRequest
@@ -320,6 +321,7 @@ private fun RouteScreen(route: Route, graph: AppGraph, shell: ShellViewModel, st
         )
         Route.Settings -> SettingsRoute(viewModel { graph.settingsUseCases.viewModel(shell.navigator) })
         Route.Licences -> LicencesRoute(viewModel { graph.licencesUseCases.viewModel(shell.navigator) })
+        Route.Descriptors -> DescriptorsRoute(viewModel { graph.descriptorsUseCases.viewModel(shell.navigator) })
         is Route.LicenceText -> LicenceTextRoute(
             viewModel(key = "licence:${route.entry}") { graph.licencesUseCases.textViewModel(route.entry, shell.navigator) },
         )

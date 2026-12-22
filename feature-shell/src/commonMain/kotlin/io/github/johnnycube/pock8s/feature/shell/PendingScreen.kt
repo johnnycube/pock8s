@@ -57,7 +57,7 @@ fun PendingScreen(route: Route, bar: ContextBarState, modifier: Modifier = Modif
         Route.ImportCluster -> stringResource(Res.string.pending_import)
         Route.Clusters, is Route.ClusterSettings, is Route.ServerTrust, is Route.ClusterLogin -> stringResource(Res.string.pending_clusters)
         Route.Activity -> stringResource(Res.string.pending_activity)
-        Route.Home, Route.Lock, Route.Settings, Route.Licences, is Route.LicenceText -> ""
+        Route.Home, Route.Lock, Route.Settings, Route.Licences, is Route.LicenceText, Route.Descriptors -> ""
     }
     Column(
         modifier.fillMaxSize().padding(24.dp).widthIn(max = Dimensions.ProseMaxWidth),

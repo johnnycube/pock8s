@@ -25,6 +25,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import io.github.johnnycube.pock8s.domain.descriptor.DescriptorOrigin
 import io.github.johnnycube.pock8s.domain.descriptor.KindComfort
 import io.github.johnnycube.pock8s.domain.descriptor.SectionReading
 import io.github.johnnycube.pock8s.domain.model.DescribedRelation
@@ -36,6 +37,7 @@ import io.github.johnnycube.pock8s.domain.status.HealthState
 import io.github.johnnycube.pock8s.domain.usecase.descriptor.DescribedObject
 import io.github.johnnycube.pock8s.feature.detail.generated.Res
 import io.github.johnnycube.pock8s.feature.detail.generated.descriptor_group_note
+import io.github.johnnycube.pock8s.feature.detail.generated.descriptor_group_note_yours
 import io.github.johnnycube.pock8s.feature.detail.generated.descriptor_heading_mark
 import io.github.johnnycube.pock8s.feature.detail.generated.descriptor_unread
 import io.github.johnnycube.pock8s.feature.detail.generated.relation_cut
@@ -112,6 +114,7 @@ internal fun LazyListScope.descriptorItems(
 @Composable
 private fun DescriptorGroup(described: DescribedObject, layout: LayoutClass, onIntent: (DetailIntent) -> Unit, onCopy: (String) -> Unit) {
     val colors = Pock8sTheme.colors
+    val fromUser = (described.comfort as? KindComfort.Applied)?.entry?.origin == DescriptorOrigin.USER
     val appTitles = appSectionTitles()
     Column(
         Modifier
@@ -123,26 +126,27 @@ private fun DescriptorGroup(described: DescribedObject, layout: LayoutClass, onI
     ) {
         DescriptorBadge(described.comfort, Modifier.testTag(DESCRIPTOR_BADGE_TAG))
         Text(
-            stringResource(Res.string.descriptor_group_note),
+            stringResource(if (fromUser) Res.string.descriptor_group_note_yours else Res.string.descriptor_group_note),
             Modifier.padding(start = 24.dp, top = 2.dp),
             style = MaterialTheme.typography.bodySmall,
             color = colors.textMuted,
         )
         if (described.unread) Muted(stringResource(Res.string.descriptor_unread))
-        described.sections.forEach { section -> Section(section, appTitles) }
+        described.sections.forEach { section -> Section(section, appTitles, fromUser) }
         if (described.relations.isNotEmpty()) {
             DescriptorHeading(
                 stringResource(Res.string.section_relations),
                 appTitles = emptySet(),
+                fromUser = false,
                 Modifier.testTag(RELATIONS_TAG),
                 trusted = true,
             )
-            described.relations.forEach { relation -> Relation(relation, layout, appTitles, onIntent, onCopy) }
+            described.relations.forEach { relation -> Relation(relation, layout, appTitles, fromUser, onIntent, onCopy) }
         }
     }
 }
 
-/** The titles of the app's own sections, as the screen spells them: a descriptor's that matches one is marked. */
+/** The [HeadingClash.skeleton]s of the app's own section titles, as the screen spells them: a descriptor's like one is marked. */
 @Composable
 private fun appSectionTitles(): Set<String> = setOf(
     stringResource(Res.string.section_health),
@@ -156,11 +160,11 @@ private fun appSectionTitles(): Set<String> = setOf(
     stringResource(Res.string.section_status),
     stringResource(Res.string.section_data),
     stringResource(Res.string.section_relations),
-).mapTo(HashSet()) { it.trim().lowercase() }
+).mapTo(HashSet(), HeadingClash::skeleton)
 
 @Composable
-private fun Section(section: SectionReading, appTitles: Set<String>) {
-    DescriptorHeading(section.name, appTitles)
+private fun Section(section: SectionReading, appTitles: Set<String>, fromUser: Boolean) {
+    DescriptorHeading(section.name, appTitles, fromUser)
     section.entries.forEach { field ->
         Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             UntrustedText(
@@ -186,6 +190,7 @@ private fun Relation(
     relation: DescribedRelation,
     layout: LayoutClass,
     appTitles: Set<String>,
+    fromUser: Boolean,
     onIntent: (DetailIntent) -> Unit,
     onCopy: (String) -> Unit,
 ) {
@@ -194,7 +199,7 @@ private fun Relation(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.weight(1f)) { DescriptorHeading(relation.name, appTitles, small = true) }
+        Box(Modifier.weight(1f)) { DescriptorHeading(relation.name, appTitles, fromUser, small = true) }
         // Past a cap the rest are counted, never silently missing.
         if (relation.shown < relation.total) {
             Text(
@@ -310,13 +315,15 @@ private fun stateWord(state: RelationState): String = when (state) {
 }
 
 /**
- * A heading inside the descriptor's group, with the descriptor's mark before it. A descriptor's name that is spelled as
- * one of the app's own section titles ([appTitles]) also says, after it, that it is the descriptor's.
+ * A heading inside the descriptor's group, with the descriptor's mark before it. A descriptor's name that looks like one
+ * of the app's own section titles ([appTitles]), or a user's name in letters a look-alike fold cannot vouch for, also says
+ * after it that it is the descriptor's ([HeadingClash]).
  */
 @Composable
 private fun DescriptorHeading(
     text: String,
     appTitles: Set<String>,
+    fromUser: Boolean,
     modifier: Modifier = Modifier,
     small: Boolean = false,
     trusted: Boolean = false,
@@ -341,7 +348,7 @@ private fun DescriptorHeading(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        if (text.trim().lowercase() in appTitles) {
+        if (HeadingClash.clashes(text, appTitles, fromUser)) {
             Text(stringResource(Res.string.descriptor_heading_mark), style = MaterialTheme.typography.labelSmall, color = colors.textMuted)
         }
     }

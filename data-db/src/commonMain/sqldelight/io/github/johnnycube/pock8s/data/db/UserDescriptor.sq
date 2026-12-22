@@ -1,0 +1,41 @@
+-- The user's imported descriptor files (backlog M6-4). A file is stored whole, as it was read, keyed by the SHA-256 of
+-- its text: first PENDING, and TRUSTED only after the user confirmed it in the trust prompt. Only trusted files are
+-- loaded; a pending one changes nothing, also when the process died before the user decided. The text is never updated:
+-- other bytes are another file. Descriptors are no secrets; the database holds them as it holds the rest of the
+-- configuration. At most 256 KiB a file, checked here as well as before the import.
+CREATE TABLE user_descriptor (
+    id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+    sha256 TEXT NOT NULL UNIQUE CHECK (length(sha256) = 64),
+    text TEXT NOT NULL CHECK (length(CAST(text AS BLOB)) <= 262144),
+    bytes INTEGER NOT NULL CHECK (bytes >= 0 AND bytes <= 262144),
+    -- One line per descriptor: name, group and kind, separated by tabs, as the parser checked them at the import.
+    describes TEXT NOT NULL,
+    imported_at INTEGER NOT NULL,
+    trust TEXT NOT NULL CHECK (trust IN ('PENDING', 'TRUSTED')),
+    trusted_at INTEGER,
+    CHECK ((trusted_at IS NULL) = (trust = 'PENDING'))
+);
+
+CREATE TRIGGER user_descriptor_text_is_fixed
+BEFORE UPDATE OF sha256, text, bytes, describes, imported_at ON user_descriptor
+BEGIN
+    SELECT RAISE(ABORT, 'a stored descriptor file never changes');
+END;
+
+selectAll:
+SELECT * FROM user_descriptor ORDER BY imported_at, id;
+
+selectById:
+SELECT * FROM user_descriptor WHERE id = ?;
+
+selectBySha:
+SELECT * FROM user_descriptor WHERE sha256 = ?;
+
+insertPending:
+INSERT INTO user_descriptor (sha256, text, bytes, describes, imported_at, trust, trusted_at) VALUES (?, ?, ?, ?, ?, 'PENDING', NULL);
+
+trust:
+UPDATE user_descriptor SET trust = 'TRUSTED', trusted_at = ? WHERE id = ? AND sha256 = ? AND trust = 'PENDING';
+
+deleteById:
+DELETE FROM user_descriptor WHERE id = ?;

@@ -38,6 +38,12 @@ class DetailScreenshotTest {
         DetailFixtures.Screen(DetailFixtures.brokenDescriptorWidget(), it.size)
     }
 
+    /** M6-4: the user's descriptor names its file and the built-in it replaces; headings dressed as the app's say whose they are. */
+    @Test
+    fun yourDescriptorOverview() = ScreenshotMatrix.capture("detail-descriptor-yours", sizes = listOf(ScreenshotSize.COMPACT)) {
+        DetailFixtures.Screen(DetailFixtures.yoursWidget(), it.size)
+    }
+
     @Test
     fun descriptorOverviewLargeFont() = ScreenshotMatrix.captureLargeFont("detail-descriptor", height = 3200) {
         DetailFixtures.Screen(DetailFixtures.describedWidget(), ScreenshotSize.COMPACT)
