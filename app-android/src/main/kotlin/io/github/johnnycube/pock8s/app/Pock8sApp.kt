@@ -373,6 +373,7 @@ private fun PaletteHost(palette: PaletteViewModel, request: PaletteRequest, onSh
             when (effect) {
                 PaletteEffect.Close -> onShellIntent(ShellIntent.ClosePalette)
                 is PaletteEffect.OpenPicker -> onShellIntent(ShellIntent.OpenPicker(effect.slot))
+                is PaletteEffect.OpenObject -> onShellIntent(ShellIntent.OpenObject(effect.cluster, effect.ref))
             }
         }
     }

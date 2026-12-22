@@ -4,7 +4,9 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.johnnycube.pock8s.domain.model.BrowseContext
+import io.github.johnnycube.pock8s.domain.model.ClusterHits
 import io.github.johnnycube.pock8s.domain.model.ClusterId
+import io.github.johnnycube.pock8s.domain.model.ClusterNames
 import io.github.johnnycube.pock8s.domain.model.ContextChange
 import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.HistoryType
@@ -20,6 +22,9 @@ import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.model.PickerHistory
 import io.github.johnnycube.pock8s.domain.model.ResourceRow
+import io.github.johnnycube.pock8s.domain.model.SearchPolicy
+import io.github.johnnycube.pock8s.domain.model.SearchScope
+import io.github.johnnycube.pock8s.domain.model.SearchStatus
 import io.github.johnnycube.pock8s.domain.palette.PaletteEdit
 import io.github.johnnycube.pock8s.domain.usecase.browse.ClusterTarget
 import io.github.johnnycube.pock8s.domain.usecase.browse.KindTarget
@@ -36,6 +41,7 @@ import io.github.johnnycube.pock8s.ui.context.ContextSlot
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
@@ -44,6 +50,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
@@ -72,7 +79,7 @@ import kotlin.time.Duration.Companion.seconds
  * App-scoped like the shell. The typed line and its caret live in the [SavedStateHandle], and each opening carries the
  * shell's request id, so rotation keeps a half-typed line while a new opening starts from its prefill.
  */
-@OptIn(ExperimentalCoroutinesApi::class)
+@OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
 class PaletteViewModel(
     private val savedState: SavedStateHandle,
     private val useCases: PaletteUseCases,
@@ -81,6 +88,9 @@ class PaletteViewModel(
 ) : ViewModel(scope) {
     private val line = MutableStateFlow(
         savedState.get<String>(KEY_INPUT).orEmpty().let { text -> Line(text, savedState.get<Int>(KEY_CARET) ?: text.length) },
+    )
+    private val searchScope = MutableStateFlow(
+        savedState.get<String>(KEY_SCOPE)?.let { saved -> SearchScope.entries.firstOrNull { it.name == saved } } ?: SearchScope.CLUSTER,
     )
     private val effectChannel = Channel<PaletteEffect>(Channel.BUFFERED)
 
@@ -169,10 +179,35 @@ class PaletteViewModel(
         target?.let { (cluster, query) -> useCases.observeResourceList(cluster, query).map(::rowsOf) } ?: flowOf(emptyList())
     }.onStart { emit(emptyList()) }
 
-    val state: StateFlow<PaletteState> = combine(current, history, objects, notice, restricted) {
+    /**
+     * The names of every cluster while the line is a search of [SearchPolicy.MIN_QUERY] characters or more and the
+     * scope is all clusters (M7-2). Keyed on that alone, not on the text: the names are read once and every keystroke
+     * matches them again without a request. Typing flips a line between a search and a kind as a word grows into a
+     * kind name or past it, so the key settles for [ACROSS_SETTLE_MILLIS] before a search starts or stops,
+     * and a search that does start soon after uses the names the last one read ([SearchPolicy.keepNames]). Leaving the
+     * search, switching back to this cluster or closing the palette cancels what still reads, the session a glance
+     * opened included.
+     */
+    private val clusterNames: Flow<List<ClusterNames>> = combine(current, searchScope) { current, scope ->
+        scope == SearchScope.ALL_CLUSTERS && acrossText(current) != null
+    }.distinctUntilChanged().debounce(ACROSS_SETTLE_MILLIS).distinctUntilChanged().flatMapLatest { searching ->
+        if (searching) useCases.searchClusters() else flowOf(emptyList())
+    }.onStart { emit(emptyList()) }
+
+    private val found: Flow<Found> = combine(objects, clusterNames, searchScope, current) { objects, names, scope, current ->
+        val text = acrossText(current)
+        val hits = if (scope == SearchScope.ALL_CLUSTERS && text != null) {
+            names.map { ClusterHits.of(it, text, useCases.searchClusters.kinds, PaletteRows.MAX_OBJECTS) }
+        } else {
+            emptyList()
+        }
+        Found(objects, hits, scope)
+    }
+
+    val state: StateFlow<PaletteState> = combine(current, history, found, notice, restricted) {
             current,
             history,
-            objects,
+            found,
             notice,
             restricted,
         ->
@@ -188,13 +223,16 @@ class PaletteViewModel(
                 context.catalog,
                 context.clusters,
                 history,
-                objects,
+                found.objects,
                 restricted,
+                found.scope,
+                found.hits,
             ).let { rows -> if (current.line.refused) rows.map(::refused) else rows },
             kindsKnown = context.catalog != null,
             accept = current.suggestions.accept,
             ghost = current.suggestions.ghost,
             notice = notice,
+            scope = found.scope,
         )
     }.stateIn(scope, sharing, PaletteState(input = line.value.text, caret = line.value.caret))
 
@@ -211,6 +249,7 @@ class PaletteViewModel(
                 val cluster = activeCluster() ?: return@launch
                 useCases.setFavourite(cluster, HistoryType.COMMAND, intent.input.trim(), intent.pinned)
             }
+            is PaletteIntent.SetScope -> setScope(intent.scope)
             PaletteIntent.Close -> effectChannel.trySend(PaletteEffect.Close)
         }
     }
@@ -221,6 +260,15 @@ class PaletteViewModel(
         savedState[KEY_INPUT] = next.text
         savedState[KEY_CARET] = next.caret
     }
+
+    private fun setScope(scope: SearchScope) {
+        searchScope.value = scope
+        savedState[KEY_SCOPE] = scope.name
+    }
+
+    /** The text of a line that searches all clusters when the scope says so. */
+    private fun acrossText(current: Current): String? =
+        (current.resolution as? PaletteResolution.Search)?.text?.takeIf { it.length >= SearchPolicy.MIN_QUERY }
 
     private fun edit(edit: PaletteEdit) = setLine(edit.text.take(MAX_INPUT), edit.caret)
 
@@ -241,7 +289,9 @@ class PaletteViewModel(
     /** A tap acts: a suggestion runs the line it would make, so `deploy kub` and a tap on `kube-system` go there. */
     private suspend fun run(row: PaletteRow) {
         when (row) {
-            is PaletteRow.Object -> openObject(row.ref, record = line.value.text)
+            is PaletteRow.Object -> open(row, record = line.value.text)
+            is PaletteRow.Scope -> setScope(if (row.scope == SearchScope.CLUSTER) SearchScope.ALL_CLUSTERS else SearchScope.CLUSTER)
+            is PaletteRow.ClusterResult -> resolve(row)
             is PaletteRow.Command -> runLine(row.input)
             is PaletteRow.Kind -> runLine(row.edit.line)
             is PaletteRow.Choice -> runLine(row.edit.line)
@@ -286,9 +336,12 @@ class PaletteViewModel(
             }
             is PaletteResolution.Navigate -> navigate(resolution.target)
             is PaletteResolution.Search -> {
-                // One match is unambiguous enough to open; several stay on screen to pick from.
-                val match = state.value.rows.filterIsInstance<PaletteRow.Object>().singleOrNull()
-                if (match != null) openObject(match.ref, record = line)
+                // One match is unambiguous enough to open; several stay on screen to pick from. Across clusters only
+                // once every cluster has answered: the one hit so far may be the first of several, in another cluster.
+                val rows = state.value.rows
+                val searching = rows.any { it is PaletteRow.ClusterResult && it.status in RUNNING }
+                val match = rows.filterIsInstance<PaletteRow.Object>().singleOrNull()
+                if (match != null && !searching) open(match, record = line)
                 return
             }
             // These say why in the preview of the line; nothing runs.
@@ -369,6 +422,29 @@ class PaletteViewModel(
         return true
     }
 
+    private suspend fun open(row: PaletteRow.Object, record: String) {
+        val cluster = row.cluster ?: return openObject(row.ref, record)
+        // The shell switches to the object's cluster, namespace and kind and opens it, as from Home's feed.
+        useCases.observeBrowseContext().first()?.cluster?.id?.let { useCases.recordCommand(it, record) }
+        setLine("", 0)
+        effectChannel.send(PaletteEffect.OpenObject(cluster.id, row.ref))
+        effectChannel.send(PaletteEffect.Close)
+    }
+
+    /**
+     * A tap on a cluster's result opens the screen that resolves why it could not be searched: its login or the review of
+     * its server. This is the only way from the search to those screens; the search never goes there by itself.
+     */
+    private suspend fun resolve(row: PaletteRow.ClusterResult) {
+        val route = when (row.status) {
+            SearchStatus.SIGN_IN -> Route.ClusterLogin(row.cluster.id)
+            SearchStatus.REVIEW_SERVER -> Route.ServerTrust(row.cluster.id)
+            else -> return
+        }
+        navigator.drill(route)
+        finish()
+    }
+
     private suspend fun openObject(ref: ObjectRef, record: String) {
         val browse = useCases.observeBrowseContext().first() ?: return
         navigator.navigate(Route.ResourceList(browse.cluster.id, browse.kind, browse.namespace))
@@ -396,6 +472,8 @@ class PaletteViewModel(
         is ListState.Forbidden, is ListState.Failed -> emptyList()
     }
 
+    private data class Found(val objects: List<ResourceRow>, val hits: List<ClusterHits>, val scope: SearchScope)
+
     /** [refused]: Enter ran this line and it was a selector the server would refuse; a keystroke clears it. */
     private data class Line(val text: String, val caret: Int, val refused: Boolean = false)
 
@@ -417,9 +495,14 @@ class PaletteViewModel(
 
         private const val STOP_TIMEOUT_MILLIS = 5_000L
         private const val MIN_SEARCH = 2
+
+        /** How long the line must stay a search across clusters, or stay none, before the search starts or stops. */
+        const val ACROSS_SETTLE_MILLIS: Long = 400L
+        private val RUNNING = setOf(SearchStatus.WAITING, SearchStatus.SEARCHING)
         private const val MAX_INPUT = 512
         private const val KEY_INPUT = "palette.input"
         private const val KEY_CARET = "palette.caret"
         private const val KEY_REQUEST = "palette.request"
+        private const val KEY_SCOPE = "palette.scope"
     }
 }

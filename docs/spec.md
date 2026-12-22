@@ -117,6 +117,43 @@ The red edge and the lock mark a production cluster in read-only mode. The dock 
 - Plain text searches object names in the active scope.
 - Touch aids: a token key row with `@ctx`, `ns`, `-A`, `/`, `-l`, removable scope pills for cluster and namespace, and one top hit row.
 - Removing the namespace pill searches all namespaces. Removing the cluster pill searches all clusters.
+- Search across clusters (M7-2, owner decision D2, 21 December 2026). The cluster pill is the scope switch **Search in:
+  This cluster / All clusters** under a line that is a search of three characters or more; the choice survives
+  rotation and process death. A shorter line, and the scope This cluster, search the list in view, as before. All
+  clusters (`SearchAcrossClusters`):
+  - Name match only, without regard to case (exact, then prefix, then substring), on a fixed set of kinds: namespaces,
+    nodes, pods, Deployments, StatefulSets, DaemonSets, Jobs, CronJobs, Services, Ingresses, ConfigMaps, Secrets and
+    PVCs. No descriptor kinds, no CRDs.
+  - Names come from `NameIndexPort`: first what the lists of the live sessions hold (no request), then per cluster
+    `/version` within 4 s and one Table page per kind with `limit=200`, four at a time, 8 s each, never the continue
+    token. A list across all namespaces asks `includeObject=Metadata`, because no server-side column holds the
+    namespace; a cluster-scoped kind or a list in one namespace asks `includeObject=None` and takes the name from the
+    name column. A kind refused cluster-wide is read once more in the namespace last looked at, as on Home; a live
+    session's `AccessCache` that already holds the refusal saves the request. Only kind, namespace and name leave the
+    gateway, so a Secret is found by its name and nothing else of it is kept. A kind the server does not serve is
+    nothing to find and counts for no status: the rest refused is **No permission to list**, the rest failing is that
+    failure.
+  - Clusters with a live session are read at the same time, and their answer is merged with what their lists hold.
+    The others start at once, one after the other, each through `ClusterSessions.glance`, which takes no live slot and
+    evicts nothing. So a search holds at most one session beyond the `maxLive` live ones.
+  - It never asks the user anything: a login, a consent, a server to review or a locked vault ends that cluster's read
+    with the failure, and the cluster's result row says **Sign in to search this cluster** or **The server needs a
+    review** with a button; only a tap on it opens the login or the trust screen. Other rows: waiting, searching (with
+    the cached names meanwhile), found, **first 200 per kind**, **some kinds could not be read**, **No permission to
+    list**, **Not reachable**, locked. At most eight hits per cluster, the rest counted.
+  - It never pins a CA. A cluster with verified TLS and no pin yet is **The server needs a review** without being
+    contacted; the tap opens the server trust screen, where the user pins it as on the first connection. The gate
+    enforces it too: `glance` refuses a first-contact pin unless its caller asks for one (`pinFirstContact`), and only
+    Home does. Where a pin is made, the pin, its `CA_PINNED` line and the OIDC consent bound to it are written as one
+    step that a cancel cannot cut in half.
+  - The names are read once per search: a keystroke matches them again without a request. Whether the line searches
+    all clusters settles for 400 ms before a search starts or stops, so a word that flips between a kind and a search
+    while it is typed starts nothing, and a cluster's names are used again for 30 s while its session was not renewed
+    or locked. Leaving the search, the scope This cluster or closing the palette cancels what still reads, a glance's
+    session included.
+  - Enter opens a single hit only once every cluster has answered: a hit while others still read may be the first of
+    several. A hit carries no health (only the name is known). A tap switches to the hit's cluster, namespace and kind
+    and opens it, as a tap in Home's feed does (`SwitchToObject`).
 - The empty state shows pinned commands and the last ten commands, so the palette works without typing.
 - Aliases come from discovery short names, descriptors and user aliases. A k9s `aliases.yaml` can be imported.
 - Any palette string can be pinned, named and bound to a hardware hotkey. A pinned command stores text only and is parsed again on every run, so its verbs pass `ActionGuard` like typed input. A hotkey is never a confirmation.
@@ -851,7 +888,7 @@ Each feature below is a vertical slice with its own use cases, and all of them w
 | YAML | Highlighting, folding, search. Edit, server-side dry run, diff against live object, then apply. Conflict view on `409`. Create or apply from paste or file (M4-8); from a template later |
 | Standard actions | Scale, rollout restart, undo, pause and resume, cordon and uncordon, delete with propagation policy, trigger CronJob, edit labels and annotations |
 | Helm | Releases decoded from Helm storage Secrets. Values, manifest, notes, history, diff between revisions. Rollback is offered where Flux or Argo CD manages the release. For other releases the app offers the matching helm rollback command to copy |
-| Search and palette | Kinds by name, short name and alias. Objects by name from the live caches. Actions, recent items and favourites. Scope switch to all clusters |
+| Search and palette | Kinds by name, short name and alias. Objects by name from the live caches, and across clusters by name from metadata-only lists (M7-2). Actions, recent items and favourites. Scope switch to all clusters |
 | Alerts, opt-in, after 1.0 | Off by default, enabled per cluster. Periodic check with WorkManager for warning events, nodes not ready, failing workloads, expiring certificates, failed GitOps objects. Local notifications only |
 | Widget, after 1.0 | Health per cluster as counts only, no object names on the home screen. Shows the age of the data |
 | Backup | Encrypted export and import of clusters, identities, favourites, descriptors and settings. Credentials are included only on explicit choice |

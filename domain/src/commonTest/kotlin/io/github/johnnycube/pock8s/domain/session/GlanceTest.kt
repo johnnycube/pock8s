@@ -223,7 +223,7 @@ class GlanceTest {
         )
         add("silent", unpinned)
         add("b")
-        val silent = async { sessions.glance(ClusterId("silent")) { "read" } }
+        val silent = async { sessions.glance(ClusterId("silent"), pinFirstContact = true) { "read" } }
         runCurrent()
 
         assertEquals(Outcome.Success("read"), sessions.glance(ClusterId("b")) { "read" }, "b is read while silent still waits")

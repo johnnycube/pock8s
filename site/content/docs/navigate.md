@@ -79,7 +79,7 @@ so `po` and `svc` cannot be taken over. The qualified name `plural.group` always
 | `access` | open [My access](../browse/#my-access) for the namespace in view |
 | `import` | add a cluster |
 | `apply` | open [Apply a manifest](../apply/) on the cluster in view, with the dock's namespace as the default |
-| `api` | plain text: find objects named `api` |
+| `api` | plain text: find objects named `api`, on this cluster or [all clusters](#search-across-clusters) |
 
 A selector after `-l` is the same filter as a label you tap: the list shows it as a chip, and the first Back removes it
 and shows the list without it. The palette takes every selector the [filter field](../browse/#filter) takes, with
@@ -98,6 +98,30 @@ alone opens your port-forwards.
 On a touch screen a row of tokens above the field inserts `@`, `ns`, `-A`, `/` and `-l`. With an empty line the
 palette shows your pinned and recent commands. Tap the star of a suggestion to pin it. The keyboard is asked not to
 suggest or learn from the line: the palette's own suggestions take their place.
+
+### Search across clusters
+
+Plain text finds objects by name. Under a line of three characters or more, **Search in** switches between **This
+cluster**, the list on screen, and **All clusters**. With all clusters the palette looks for the name in namespaces, nodes, pods, Deployments,
+StatefulSets, DaemonSets, Jobs, CronJobs, Services, Ingresses, ConfigMaps, Secrets and PersistentVolumeClaims of
+every cluster you added, and shows a row per cluster with what it found there:
+
+- clusters you are working in answer first, from what their lists already hold, then the others, one after the other;
+- each cluster lists the names only, at most 200 per kind: a row that says **first 200 per kind** may have missed
+  some, and **some kinds could not be read** means your account may not list all of them;
+- a cluster that is away says **Not reachable** after a few seconds, and one that lets you list nothing says
+  **No permission to list**;
+- a cluster that needs you to sign in says **Sign in to search this cluster**. The search never opens a login page by
+  itself: tap **Sign in** to log in, then search again. **Review server** works the same way;
+- a cluster you added but never opened says **Review server**: the search does not contact a server whose certificate
+  you have not confirmed yet. Tap it to check and trust the server, as on the first connection.
+
+Typing on matches the names again without asking the clusters, and names read in the last 30 seconds are used again;
+Enter opens a single hit once every cluster has answered. Switching back to **This cluster** or closing the
+palette stops what is still being read. Tap a hit to open it: pock8s switches to its cluster, namespace and kind. A
+Secret is found by its name; its values are never read for the search.
+
+{{< screenshot src="feature-palette/palette-search-all-clusters/compact-dark.png" alt="Palette with the line api, the scope switch on All clusters, and a row per cluster: found, sign in, first 200 per kind, not reachable, searching" caption="Search across clusters" >}}
 
 ### Completion
 

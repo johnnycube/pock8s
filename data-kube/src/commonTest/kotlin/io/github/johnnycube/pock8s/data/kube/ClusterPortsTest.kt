@@ -177,7 +177,7 @@ class ClusterPortsTest {
 
             override suspend fun open(id: ClusterId): Outcome<ClusterSession> = Outcome.Success(session)
 
-            override suspend fun <T> glance(id: ClusterId, block: suspend (ClusterSession) -> T): Outcome<T> =
+            override suspend fun <T> glance(id: ClusterId, pinFirstContact: Boolean, block: suspend (ClusterSession) -> T): Outcome<T> =
                 Outcome.Success(block(session))
 
             override suspend fun dispose(id: ClusterId) = Unit

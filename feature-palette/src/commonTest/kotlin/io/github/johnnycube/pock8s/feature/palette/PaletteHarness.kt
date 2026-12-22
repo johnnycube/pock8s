@@ -1,8 +1,10 @@
 package io.github.johnnycube.pock8s.feature.palette
 
 import androidx.lifecycle.SavedStateHandle
+import io.github.johnnycube.pock8s.domain.model.CaFingerprint
 import io.github.johnnycube.pock8s.domain.model.ClusterConfig
 import io.github.johnnycube.pock8s.domain.model.ClusterSelection
+import io.github.johnnycube.pock8s.domain.model.Endpoint
 import io.github.johnnycube.pock8s.domain.model.Environment
 import io.github.johnnycube.pock8s.domain.model.KindCatalog
 import io.github.johnnycube.pock8s.domain.model.LabelSelector
@@ -39,6 +41,7 @@ import io.github.johnnycube.pock8s.domain.usecase.cluster.ObserveClusters
 import io.github.johnnycube.pock8s.domain.usecase.descriptor.ObserveKindAliases
 import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveKinds
 import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveResourceList
+import io.github.johnnycube.pock8s.domain.usecase.search.SearchAcrossClusters
 import io.github.johnnycube.pock8s.navigation.DrillStack
 import io.github.johnnycube.pock8s.navigation.Navigator
 import io.github.johnnycube.pock8s.navigation.Route
@@ -52,13 +55,17 @@ import kotlinx.coroutines.flow.asStateFlow
  * namespace listings on both clusters.
  */
 class PaletteHarness(catalog: KindCatalog = Fixtures.catalog) {
-    val lab = Fixtures.cluster(writePolicy = WritePolicy.OPEN, defaultNamespace = "default")
+    val lab = Fixtures.cluster(
+        writePolicy = WritePolicy.OPEN,
+        defaultNamespace = "default",
+        endpoint = pinned("https://lab.example.com:6443"),
+    )
     val prod = Fixtures.cluster(
         id = "prod",
         name = "prod-eu-1",
         code = "PRD",
         environment = Environment.PRODUCTION,
-        endpoint = Fixtures.endpoint("https://prod-eu-1.example.com:6443"),
+        endpoint = pinned("https://prod-eu-1.example.com:6443"),
     )
     val repository = FakeClusterRepository(listOf(lab, prod))
     val navigation = FakeNavigationStateStore().apply { selection.value = ClusterSelection(active = lab.id) }
@@ -84,6 +91,7 @@ class PaletteHarness(catalog: KindCatalog = Fixtures.catalog) {
         switchKind = SwitchKind(navigation),
         saveListText = SaveListText(navigation, ListTextChanges()),
         observeKindAliases = ObserveKindAliases(sessions, descriptors),
+        searchClusters = SearchAcrossClusters(sessions, repository, navigation, TestTime()),
     )
 
     init {
@@ -114,6 +122,9 @@ class PaletteHarness(catalog: KindCatalog = Fixtures.catalog) {
         PaletteViewModel(savedState, useCases, navigator, scope)
 
     companion object {
+        /** A server the user has opened once: its CA is pinned, so the search across clusters reads it. */
+        fun pinned(server: String): Endpoint = Fixtures.endpoint(server).withPin(CaFingerprint("aa".repeat(32)))
+
         val ALL_READ = AccessRules(listOf(ResourceRule(setOf("get", "list", "watch"), setOf("*"), setOf("*"))))
     }
 }

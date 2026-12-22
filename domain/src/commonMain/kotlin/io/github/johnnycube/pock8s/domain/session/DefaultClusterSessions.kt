@@ -28,6 +28,7 @@ import io.github.johnnycube.pock8s.domain.port.ManagedClusterSession
 import io.github.johnnycube.pock8s.domain.port.SecurityLog
 import io.github.johnnycube.pock8s.domain.usecase.cluster.CheckLocalNetwork
 import io.github.johnnycube.pock8s.domain.usecase.cluster.explainedBy
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -35,6 +36,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlin.concurrent.Volatile
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Clock
@@ -52,7 +54,8 @@ import kotlin.time.TimeSource
  * 4. the platform lets the app reach the server: a cluster on the local network fails with `LocalNetworkDenied`
  *    before anything connects while Android 17 blocks it ([CheckLocalNetwork]),
  * 5. verified TLS has a CA pin; on first use an unauthenticated probe pins it (trust on first use), so no token
- *    is sent before verification and pinning succeeded.
+ *    is sent before verification and pinning succeeded. Only [open] and a glance that asks for it pin a CA; any
+ *    other glance fails with `TlsUntrusted` before the probe, so a read the user did not start pins nothing.
  *
  * Idle eviction runs whenever a session is opened. The most recent session is never idled out, and lock disposes all,
  * so no timer is needed. Bind it in `AppGraph` with `@Binds`.
@@ -130,12 +133,12 @@ class DefaultClusterSessions(
      * answer: the glance returns `VaultLocked` when a lock closed it, else `SessionClosed`. This holds for a session
      * of the glance's own and for a live one it borrowed.
      */
-    override suspend fun <T> glance(id: ClusterId, block: suspend (ClusterSession) -> T): Outcome<T> {
+    override suspend fun <T> glance(id: ClusterId, pinFirstContact: Boolean, block: suspend (ClusterSession) -> T): Outcome<T> {
         if (suspended) return Outcome.Failure(KubeFailure.VaultLocked)
         val closed = closings.value[id]
         mutableLive.value.firstOrNull { it.clusterId == id }?.let { return answered(id, closed, block(it)) }
         val config = clusters.find(id) ?: return Outcome.Failure(KubeFailure.UnknownCluster(id))
-        val admitted = when (val gate = admit(config)) {
+        val admitted = when (val gate = admit(config, pinFirstContact)) {
             is Outcome.Failure -> return gate
             is Outcome.Success -> gate.value
         }
@@ -195,7 +198,7 @@ class DefaultClusterSessions(
         }
     }
 
-    private suspend fun admit(config: ClusterConfig): Outcome<ClusterConfig> {
+    private suspend fun admit(config: ClusterConfig, pinFirstContact: Boolean = true): Outcome<ClusterConfig> {
         val auth = config.auth
         if (auth is AuthRef.Unsupported) return Outcome.Failure(KubeFailure.CredentialUnsupported(auth.reason))
         if (auth.sendsCredentials && vault.state.value == VaultState.Locked) return Outcome.Failure(KubeFailure.VaultLocked)
@@ -203,6 +206,8 @@ class DefaultClusterSessions(
             if (!covers(auth, config)) return consentRequired(auth, config)
         }
         checkLocalNetwork(config.endpoint.origin)?.let { return Outcome.Failure(it) }
+        // Not trusted yet: the user meets this server on the "First connection" screen, not in a read in the background.
+        if (!pinFirstContact && config.needsFirstPin) return Outcome.Failure(KubeFailure.TlsUntrusted())
         return pinOnFirstUse(config)
     }
 
@@ -215,24 +220,29 @@ class DefaultClusterSessions(
     }
 
     private suspend fun pinOnFirstUse(config: ClusterConfig): Outcome<ClusterConfig> {
-        val tls = config.endpoint.tls
-        if (tls !is TlsMode.Verified || tls.pin != null) return Outcome.Success(config)
+        if (!config.needsFirstPin) return Outcome.Success(config)
         val result = when (val probed = probe.probe(config.endpoint)) {
             is Outcome.Failure -> return probed.explainedBy(checkLocalNetwork, config.endpoint.origin)
             is Outcome.Success -> probed.value
         }
         val fingerprint = result.caFingerprint ?: return Outcome.Success(config)
         val pinned = config.copy(endpoint = config.endpoint.withPin(fingerprint))
-        clusters.save(pinned)
-        log.tryRecord(SecurityEvent(clock.now(), SecurityEventKind.CA_PINNED, config.id, fingerprint.display))
-        val auth = config.auth
-        if (auth is AuthRef.Oidc) {
-            // A cluster that shares the login may have bound the consent to another CA: the user decides, not the first probe.
-            if (!covers(auth, pinned)) return consentRequired(auth, pinned)
-            consent.allow(auth.identity, ServerBinding(config.endpoint.origin, fingerprint))
+        // One step: a cancel half way must not leave a pin without its audit line, or a consent without its CA.
+        return withContext(NonCancellable) {
+            clusters.save(pinned)
+            log.tryRecord(SecurityEvent(clock.now(), SecurityEventKind.CA_PINNED, config.id, fingerprint.display))
+            val auth = config.auth
+            if (auth is AuthRef.Oidc) {
+                // A cluster that shares the login may have bound the consent to another CA: the user decides, not the first probe.
+                if (!covers(auth, pinned)) return@withContext consentRequired(auth, pinned)
+                consent.allow(auth.identity, ServerBinding(config.endpoint.origin, fingerprint))
+            }
+            Outcome.Success(pinned)
         }
-        return Outcome.Success(pinned)
     }
+
+    private val ClusterConfig.needsFirstPin: Boolean
+        get() = (endpoint.tls as? TlsMode.Verified)?.let { it.pin == null } == true
 
     private fun close(ids: Collection<ClusterId>) {
         closings.update { counts -> counts + ids.toSet().associateWith { (counts[it] ?: 0L) + 1 } }

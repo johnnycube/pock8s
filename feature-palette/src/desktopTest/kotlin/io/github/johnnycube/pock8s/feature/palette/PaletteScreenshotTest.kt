@@ -1,16 +1,22 @@
 package io.github.johnnycube.pock8s.feature.palette
 
 import io.github.johnnycube.pock8s.domain.model.BrowseContext
+import io.github.johnnycube.pock8s.domain.model.ClusterConfig
+import io.github.johnnycube.pock8s.domain.model.ClusterHits
 import io.github.johnnycube.pock8s.domain.model.Environment
 import io.github.johnnycube.pock8s.domain.model.GroupKind
+import io.github.johnnycube.pock8s.domain.model.IdentityId
 import io.github.johnnycube.pock8s.domain.model.KindCatalog
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
+import io.github.johnnycube.pock8s.domain.model.NameCut
 import io.github.johnnycube.pock8s.domain.model.NamespaceChoices
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.model.NamespaceSource
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.PickerHistory
 import io.github.johnnycube.pock8s.domain.model.ResourceRow
+import io.github.johnnycube.pock8s.domain.model.SearchScope
+import io.github.johnnycube.pock8s.domain.model.SearchStatus
 import io.github.johnnycube.pock8s.domain.model.WritePolicy
 import io.github.johnnycube.pock8s.domain.palette.PaletteVerb
 import io.github.johnnycube.pock8s.domain.rbac.AccessAnswer
@@ -79,6 +85,9 @@ class PaletteScreenshotTest {
         notice: PaletteNotice? = null,
         role: AccessRole? = null,
         selection: ObjectRef? = null,
+        scope: SearchScope = SearchScope.CLUSTER,
+        hits: List<ClusterHits> = emptyList(),
+        clusters: List<ClusterConfig> = this.clusters,
     ): PaletteState {
         // What `CheckPaletteVerb` and `ObserveKinds` make of the role's rules review in the namespace in view.
         val denied = if (role != null && selection != null && line == "logs") {
@@ -104,11 +113,12 @@ class PaletteScreenshotTest {
         return PaletteState(
             input = line,
             caret = line.length,
-            rows = PaletteRows.build(line, command, resolution, suggestions, catalog, clusters, history, objects, restricted),
+            rows = PaletteRows.build(line, command, resolution, suggestions, catalog, clusters, history, objects, restricted, scope, hits),
             kindsKnown = true,
             accept = suggestions.accept,
             ghost = suggestions.ghost,
             notice = notice,
+            scope = scope,
         )
     }
 
@@ -135,6 +145,45 @@ class PaletteScreenshotTest {
     @Test fun `write verb not available`() = palette("not-available", state("restart"))
 
     @Test fun `object search`() = palette("objects", state("api", objects = pods))
+
+    /**
+     * Backlog M7-2: all clusters, a result row per cluster: found, cut at a page, sign in (a tap, never by itself), not
+     * reachable, no permission, and one still searching with what its live lists already hold.
+     */
+    @Test fun `search across clusters with a row per cluster`() {
+        val edge = Fixtures.cluster(id = "edge", name = "edge-berlin", code = "EDG", environment = Environment.PRODUCTION)
+        val dev = Fixtures.cluster(id = "dev", name = "dev-sandbox", code = "DEV", environment = Environment.DEVELOPMENT)
+        val all = clusters + listOf(edge, dev)
+        val (prod, stage) = clusters[1] to clusters[2]
+        fun ref(kind: GroupKind, namespace: String?, name: String) = ObjectRef(kind, namespace, name)
+        val hits = listOf(
+            ClusterHits(
+                lab.id,
+                SearchStatus.DONE,
+                listOf(ref(GroupKind.DEPLOYMENT, "payments", "api"), ref(GroupKind.SERVICE, "payments", "api-gateway")),
+            ),
+            ClusterHits(prod.id, SearchStatus.SIGN_IN, failure = KubeFailure.LoginRequired(IdentityId("ops"))),
+            ClusterHits(
+                stage.id,
+                SearchStatus.CUT,
+                listOf(ref(GroupKind.POD, "payments", "api-7d9f8-x2k4q")),
+                cut = listOf(NameCut(GroupKind.POD, 200, 1450)),
+            ),
+            ClusterHits(edge.id, SearchStatus.UNREACHABLE, failure = KubeFailure.Timeout),
+            ClusterHits(dev.id, SearchStatus.SEARCHING, listOf(ref(GroupKind.CONFIG_MAP, "apps", "api-config"))),
+        )
+        palette("search-all-clusters", state("api", scope = SearchScope.ALL_CLUSTERS, hits = hits, clusters = all))
+    }
+
+    @Test fun `search across clusters where one may list nothing`() {
+        val prod = clusters[1]
+        val hits = listOf(
+            ClusterHits(lab.id, SearchStatus.PARTIAL, emptyList()),
+            ClusterHits(prod.id, SearchStatus.FORBIDDEN),
+            ClusterHits(clusters[2].id, SearchStatus.WAITING),
+        )
+        palette("search-forbidden", state("nothing-like-this", scope = SearchScope.ALL_CLUSTERS, hits = hits))
+    }
 
     @Test fun `namespaces matching the word with the best match as top hit and ghost`() =
         palette("namespaces", state("deploy kub", namespaces = listed))

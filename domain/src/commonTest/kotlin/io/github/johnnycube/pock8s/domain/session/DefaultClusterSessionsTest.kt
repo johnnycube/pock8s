@@ -26,6 +26,9 @@ import io.github.johnnycube.pock8s.domain.testing.FakeSecurityLog
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.TestTime
 import io.github.johnnycube.pock8s.domain.usecase.cluster.CheckLocalNetwork
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -129,6 +132,45 @@ class DefaultClusterSessionsTest {
         repeat(2) { assertIs<KubeFailure.ConsentRequired>(assertIs<Outcome.Failure>(sessions.open(config.id)).failure) }
         assertEquals(setOf(bound), consent.allowed(identity))
         assertEquals(pin, clusters[config.id]?.endpoint?.pin, "the user allows the server with this CA")
+    }
+
+    /** A glance is a read the user did not start: unless its caller asks for it, it never meets a new server's CA. */
+    @Test
+    fun aGlancePinsNothingUnlessItsCallerAsksForIt() = runTest {
+        val identity = IdentityId("i1")
+        val config = add("a", Fixtures.endpoint(), AuthRef.Oidc(identity))
+        consent.allow(identity, ServerBinding(config.endpoint.origin))
+        val before = consent.allowed(identity)
+
+        assertEquals(Outcome.Failure(KubeFailure.TlsUntrusted()), sessions.glance(config.id) { "read" })
+        assertTrue(probe.probes.isEmpty(), "nothing connected")
+        assertEquals(config, clusters[config.id], "no pin saved")
+        assertTrue(log.events.isEmpty(), "no CA_PINNED")
+        assertEquals(before, consent.allowed(identity), "the consent is as it was")
+        assertTrue(factory.created.isEmpty())
+
+        assertEquals(Outcome.Success("read"), sessions.glance(config.id, pinFirstContact = true) { "read" })
+        assertEquals(pin, clusters[config.id]?.endpoint?.pin)
+    }
+
+    /** Pin, audit line and consent are one step: a cancel after the probe leaves all three or none. */
+    @Test
+    fun aCancelWhilePinningLeavesNoPinWithoutItsAuditOrConsent() = runTest {
+        val identity = IdentityId("i1")
+        val config = add("a", Fixtures.endpoint(), AuthRef.Oidc(identity))
+        consent.allow(identity, ServerBinding(config.endpoint.origin))
+        val writing = CompletableDeferred<Unit>()
+        log.duringRecord = { writing.await() }
+
+        val opening = launch { sessions.open(config.id) }
+        runCurrent()
+        assertEquals(pin, clusters[config.id]?.endpoint?.pin, "pinned, the audit line is being written")
+        opening.cancel()
+        writing.complete(Unit)
+        opening.join()
+
+        assertEquals(listOf(SecurityEventKind.CA_PINNED), log.events.map { it.kind })
+        assertEquals(setOf(ServerBinding(config.endpoint.origin, pin)), consent.allowed(identity), "the consent moved with the pin")
     }
 
     @Test

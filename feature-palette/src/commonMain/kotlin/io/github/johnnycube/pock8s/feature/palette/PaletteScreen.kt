@@ -69,6 +69,8 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import io.github.johnnycube.pock8s.domain.model.SearchScope
+import io.github.johnnycube.pock8s.domain.model.SearchStatus
 import io.github.johnnycube.pock8s.domain.palette.GrammarPart
 import io.github.johnnycube.pock8s.feature.palette.resources.Res
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_all_namespaces
@@ -94,6 +96,22 @@ import io.github.johnnycube.pock8s.feature.palette.resources.palette_part_select
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_pin
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_restricted
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_restricted_description
+import io.github.johnnycube.pock8s.feature.palette.resources.palette_result_cut
+import io.github.johnnycube.pock8s.feature.palette.resources.palette_result_forbidden
+import io.github.johnnycube.pock8s.feature.palette.resources.palette_result_found
+import io.github.johnnycube.pock8s.feature.palette.resources.palette_result_locked
+import io.github.johnnycube.pock8s.feature.palette.resources.palette_result_more
+import io.github.johnnycube.pock8s.feature.palette.resources.palette_result_none
+import io.github.johnnycube.pock8s.feature.palette.resources.palette_result_partial
+import io.github.johnnycube.pock8s.feature.palette.resources.palette_result_review_server
+import io.github.johnnycube.pock8s.feature.palette.resources.palette_result_searching
+import io.github.johnnycube.pock8s.feature.palette.resources.palette_result_sign_in
+import io.github.johnnycube.pock8s.feature.palette.resources.palette_result_unreachable
+import io.github.johnnycube.pock8s.feature.palette.resources.palette_result_waiting
+import io.github.johnnycube.pock8s.feature.palette.resources.palette_review_server
+import io.github.johnnycube.pock8s.feature.palette.resources.palette_scope_all
+import io.github.johnnycube.pock8s.feature.palette.resources.palette_scope_cluster
+import io.github.johnnycube.pock8s.feature.palette.resources.palette_scope_label
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_section_choices
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_section_clusters
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_section_kinds
@@ -102,6 +120,7 @@ import io.github.johnnycube.pock8s.feature.palette.resources.palette_section_nex
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_section_objects
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_section_pinned
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_section_recent
+import io.github.johnnycube.pock8s.feature.palette.resources.palette_sign_in
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_title
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_token_all
 import io.github.johnnycube.pock8s.feature.palette.resources.palette_token_context
@@ -114,6 +133,7 @@ import io.github.johnnycube.pock8s.ui.access.CopyCheckLabel
 import io.github.johnnycube.pock8s.ui.access.missingPermissionText
 import io.github.johnnycube.pock8s.ui.chips.IconAction
 import io.github.johnnycube.pock8s.ui.chips.RowAction
+import io.github.johnnycube.pock8s.ui.chips.ToggleChip
 import io.github.johnnycube.pock8s.ui.chips.TokenKey
 import io.github.johnnycube.pock8s.ui.chips.selectedRow
 import io.github.johnnycube.pock8s.ui.environment.EnvironmentSwatch
@@ -131,6 +151,7 @@ import io.github.johnnycube.pock8s.ui.text.WholeUntrustedText
 import io.github.johnnycube.pock8s.ui.theme.Dimensions
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
 /** The token of the all-namespaces row: the grammar's own word, not text to translate. */
@@ -146,6 +167,8 @@ object PaletteTags {
     fun row(row: PaletteRow): String = "palette-row-${row.key}"
     fun insert(row: PaletteRow): String = "palette-insert-${row.key}"
     fun token(token: String): String = "palette-token-$token"
+    fun scope(scope: SearchScope): String = "palette-scope-$scope"
+    fun resolve(row: PaletteRow.ClusterResult): String = "palette-resolve-${row.cluster.id.value}"
 }
 
 /**
@@ -229,6 +252,7 @@ fun PaletteScreen(
 
 private enum class Section(val header: StringResource?) {
     TOP(null),
+    SCOPE(null),
     CHOICES(Res.string.palette_section_choices),
     KINDS(Res.string.palette_section_kinds),
     NAMESPACES(Res.string.palette_section_namespaces),
@@ -246,7 +270,8 @@ private fun sectionOf(row: PaletteRow): Section = when (row) {
     is PaletteRow.Namespace, is PaletteRow.AllNamespaces, is PaletteRow.NamespacePicker -> Section.NAMESPACES
     is PaletteRow.Cluster -> Section.CLUSTERS
     is PaletteRow.Grammar -> Section.NEXT
-    is PaletteRow.Object -> Section.OBJECTS
+    is PaletteRow.Scope -> Section.SCOPE
+    is PaletteRow.Object, is PaletteRow.ClusterResult -> Section.OBJECTS
     is PaletteRow.Pin -> Section.PINNED
     is PaletteRow.Recent -> Section.RECENT
 }
@@ -271,11 +296,53 @@ private fun LazyListScope.sections(
             }
         }
         if (!upward) headerItem()
-        // Within a group the most relevant row sits nearest the input: lowest in a sheet, highest in a dialog.
-        members.forEach { row ->
-            item(key = row.key) { PaletteRowItem(row, highlighted = row == selected, onIntent, onCopy) }
+        // Within a group the most relevant row sits nearest the input: lowest in a sheet, highest in a dialog. A cluster's
+        // result row stays above its hits either way.
+        val ordered = if (upward && section == Section.OBJECTS) resultsAboveHits(members) else members
+        ordered.forEach { row ->
+            item(key = row.key) {
+                if (row is PaletteRow.Scope) {
+                    ScopeSwitch(row.scope, highlighted = row == selected, onIntent)
+                } else {
+                    PaletteRowItem(row, highlighted = row == selected, onIntent, onCopy)
+                }
+            }
         }
         if (upward) headerItem()
+    }
+}
+
+/** In a sheet the list runs upward, so each cluster's block is turned: its hits first, its result row after them. */
+private fun resultsAboveHits(rows: List<PaletteRow>): List<PaletteRow> {
+    val blocks = mutableListOf<MutableList<PaletteRow>>()
+    rows.forEach { row -> if (row is PaletteRow.ClusterResult || blocks.isEmpty()) blocks += mutableListOf(row) else blocks.last() += row }
+    return blocks.flatMap { block -> if (block.first() is PaletteRow.ClusterResult) block.drop(1) + block.first() else block }
+}
+
+/** Where plain text searches: two chips, the selected one marked, so the scope is never told by colour alone. */
+@Composable
+private fun ScopeSwitch(scope: SearchScope, highlighted: Boolean, onIntent: (PaletteIntent) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 52.dp).selectedRow(highlighted).padding(horizontal = 20.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            stringResource(Res.string.palette_scope_label),
+            style = MaterialTheme.typography.bodyMedium,
+            color = Pock8sTheme.colors.textMuted,
+        )
+        listOf(
+            SearchScope.CLUSTER to Res.string.palette_scope_cluster,
+            SearchScope.ALL_CLUSTERS to Res.string.palette_scope_all,
+        ).forEach { (option, label) ->
+            ToggleChip(
+                selected = scope == option,
+                onClick = { onIntent(PaletteIntent.SetScope(option)) },
+                label = { Text(stringResource(label)) },
+                modifier = Modifier.testTag(PaletteTags.scope(option)),
+            )
+        }
     }
 }
 
@@ -372,11 +439,27 @@ private fun PaletteRowItem(row: PaletteRow, highlighted: Boolean, onIntent: (Pal
                 is PaletteRow.Namespace -> InsertButton(row.name, row, onIntent)
                 is PaletteRow.AllNamespaces -> InsertButton(ALL_NAMESPACES, row, onIntent)
                 is PaletteRow.Cluster -> InsertButton(row.cluster.name, row, onIntent)
+                is PaletteRow.ClusterResult -> ResolveButton(row, highlighted, onIntent)
                 // A tap on a grammar row already inserts; objects and the picker have nothing to insert.
-                is PaletteRow.Grammar, is PaletteRow.Object, is PaletteRow.NamespacePicker -> NoAction()
+                is PaletteRow.Grammar, is PaletteRow.Object, is PaletteRow.NamespacePicker, is PaletteRow.Scope -> NoAction()
             }
         }
     }
+}
+
+/** The one way from a search to a login or a server review: a tap here. The search itself never opens either. */
+@Composable
+private fun ResolveButton(row: PaletteRow.ClusterResult, highlighted: Boolean, onIntent: (PaletteIntent) -> Unit) {
+    val label = when (row.status) {
+        SearchStatus.SIGN_IN -> Res.string.palette_sign_in
+        SearchStatus.REVIEW_SERVER -> Res.string.palette_review_server
+        else -> return NoAction()
+    }
+    RowAction(
+        onClick = { onIntent(PaletteIntent.Run(row)) },
+        modifier = Modifier.testTag(PaletteTags.resolve(row)),
+        onSelectedRow = highlighted,
+    ) { Text(stringResource(label)) }
 }
 
 @Composable
@@ -517,7 +600,15 @@ private fun PaletteRowContent(row: PaletteRow, modifier: Modifier) {
                     style = MaterialTheme.typography.bodyMedium,
                 )
             }
-            is PaletteRow.Object -> {
+            is PaletteRow.Object -> if (row.cluster != null) {
+                // Found by name only: no health is known, so no status glyph stands for one.
+                Icon(Pock8sIcons.Kind, contentDescription = null, tint = colors.textMuted, modifier = Modifier.size(18.dp))
+                Column(Modifier.weight(1f)) {
+                    UntrustedText(row.ref.name, style = type.mono)
+                    val detail = listOfNotNull(row.ref.kind.kind.lowercase(), row.ref.namespace).joinToString("  ")
+                    UntrustedText(detail, style = type.monoSmall, color = colors.textMuted)
+                }
+            } else {
                 StatusGlyph(row.health, size = 18.dp)
                 Column(Modifier.weight(1f)) {
                     UntrustedText(row.ref.name, style = type.mono)
@@ -525,6 +616,16 @@ private fun PaletteRowContent(row: PaletteRow, modifier: Modifier) {
                     if (detail.isNotEmpty()) UntrustedText(detail, style = type.monoSmall, color = colors.textMuted)
                 }
             }
+            is PaletteRow.ClusterResult -> {
+                EnvironmentSwatch(row.cluster.environment, size = 10.dp)
+                Text(row.cluster.code, style = type.code, modifier = Modifier.width(44.dp))
+                Column(Modifier.weight(1f)) {
+                    UntrustedText(row.cluster.name, style = type.mono, maxLines = 1)
+                    Text(resultText(row), style = MaterialTheme.typography.bodySmall, color = colors.textMuted)
+                }
+            }
+            // Drawn by ScopeSwitch, never as a plain row.
+            is PaletteRow.Scope -> Unit
             is PaletteRow.Pin -> {
                 Icon(Pock8sIcons.StarFilled, contentDescription = null, tint = colors.text, modifier = Modifier.size(18.dp))
                 UntrustedText(row.input, style = type.mono)
@@ -535,6 +636,41 @@ private fun PaletteRowContent(row: PaletteRow, modifier: Modifier) {
             }
         }
     }
+}
+
+/** How far the search got in one cluster, and how much it found there. */
+@Composable
+private fun resultText(row: PaletteRow.ClusterResult): String {
+    val found = if (row.found == 0) {
+        stringResource(Res.string.palette_result_none)
+    } else {
+        pluralStringResource(Res.plurals.palette_result_found, row.found, row.found)
+    }
+    val parts = buildList {
+        when (row.status) {
+            SearchStatus.WAITING -> add(stringResource(Res.string.palette_result_waiting))
+            SearchStatus.SEARCHING -> {
+                if (row.found > 0) add(found)
+                add(stringResource(Res.string.palette_result_searching))
+            }
+            SearchStatus.DONE -> add(found)
+            SearchStatus.CUT -> {
+                add(found)
+                row.cutAt?.let { add(stringResource(Res.string.palette_result_cut, it)) }
+            }
+            SearchStatus.PARTIAL -> {
+                add(found)
+                add(stringResource(Res.string.palette_result_partial))
+            }
+            SearchStatus.FORBIDDEN -> add(stringResource(Res.string.palette_result_forbidden))
+            SearchStatus.SIGN_IN -> add(stringResource(Res.string.palette_result_sign_in))
+            SearchStatus.REVIEW_SERVER -> add(stringResource(Res.string.palette_result_review_server))
+            SearchStatus.LOCKED -> add(stringResource(Res.string.palette_result_locked))
+            SearchStatus.UNREACHABLE -> add(stringResource(Res.string.palette_result_unreachable))
+        }
+        if (row.more > 0) add(stringResource(Res.string.palette_result_more, row.more))
+    }
+    return parts.joinToString(" · ")
 }
 
 /** The cluster code is the user's own, checked to `[A-Z0-9]{2,4}`, so it needs no untrusted rendering. */

@@ -82,7 +82,8 @@ class RefreshClusterSummaries(
         val outcome = coroutineScope {
             val reached = CompletableDeferred<Unit>()
             val reading = async {
-                sessions.glance(id) { session ->
+                // Home pins on first contact as it did before the search came (M7-1); the search never does (M7-2).
+                sessions.glance(id, pinFirstContact = true) { session ->
                     val asked = timeSource.markNow()
                     when (val version = session.summary.serverVersion()) {
                         is Outcome.Failure -> version

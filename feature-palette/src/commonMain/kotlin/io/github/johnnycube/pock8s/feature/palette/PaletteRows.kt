@@ -1,6 +1,7 @@
 package io.github.johnnycube.pock8s.feature.palette
 
 import io.github.johnnycube.pock8s.domain.model.ClusterConfig
+import io.github.johnnycube.pock8s.domain.model.ClusterHits
 import io.github.johnnycube.pock8s.domain.model.ContextChange
 import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.KindCatalog
@@ -8,10 +9,13 @@ import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.model.NavTarget
 import io.github.johnnycube.pock8s.domain.model.PickerHistory
 import io.github.johnnycube.pock8s.domain.model.ResourceRow
+import io.github.johnnycube.pock8s.domain.model.SearchPolicy
+import io.github.johnnycube.pock8s.domain.model.SearchScope
 import io.github.johnnycube.pock8s.domain.model.WritePolicy
 import io.github.johnnycube.pock8s.domain.palette.Destination
 import io.github.johnnycube.pock8s.domain.palette.PaletteSlot
 import io.github.johnnycube.pock8s.domain.palette.PaletteSlots
+import io.github.johnnycube.pock8s.domain.status.HealthState
 import io.github.johnnycube.pock8s.domain.usecase.browse.PaletteResolution
 import io.github.johnnycube.pock8s.domain.usecase.browse.PaletteSuggestion
 import io.github.johnnycube.pock8s.domain.usecase.browse.PaletteSuggestions
@@ -57,6 +61,9 @@ internal object PaletteRows {
         history: PickerHistory,
         objects: List<ResourceRow>,
         restricted: Restricted = Restricted.None,
+        scope: SearchScope = SearchScope.CLUSTER,
+        /** One per cluster, in the search's order, while [scope] is all clusters. */
+        clusterHits: List<ClusterHits> = emptyList(),
     ): List<PaletteRow> {
         val line = input.trim()
         val run = command.trim()
@@ -71,18 +78,35 @@ internal object PaletteRows {
         }.orEmpty()
         val completions = suggestions.items.map { row(it, restricted) }
         val search = (preview as? Preview.Search)?.text
-        val objectRows = search?.let { text ->
-            objects.filter { it.ref.name.contains(text, ignoreCase = true) }.take(MAX_OBJECTS).map {
+        // The switch only where it changes something: a shorter line searches the list in view whatever the scope.
+        val across = search != null && search.length >= SearchPolicy.MIN_QUERY
+        // The scope switch sits right under the line it changes.
+        val scopeRow = PaletteRow.Scope(scope).takeIf { across }
+        val objectRows = when {
+            search == null -> emptyList()
+            across && scope == SearchScope.ALL_CLUSTERS -> acrossClusters(clusterHits, clusters)
+            else -> objects.filter { it.ref.name.contains(search, ignoreCase = true) }.take(MAX_OBJECTS).map {
                 PaletteRow.Object(it.ref, it.health.state, it.health.reason)
             }
-        }.orEmpty()
+        }
         fun matches(text: String) = line.isEmpty() || (text.contains(line, ignoreCase = true) && text != line)
         val pinRows = pins.filter(::matches).take(MAX_HISTORY).map { PaletteRow.Pin(it) }
         val recentRows = history.recents
             .filter { it !in pins && matches(it) }
             .take(MAX_HISTORY)
             .map { PaletteRow.Recent(it, pinned = false) }
-        return listOfNotNull(top) + choices + completions + objectRows + pinRows + recentRows
+        return listOfNotNull(top, scopeRow) + choices + completions + objectRows + pinRows + recentRows
+    }
+
+    /** A result row per cluster, its hits under it. A hit is a name only: no health is known without reading it. */
+    private fun acrossClusters(results: List<ClusterHits>, clusters: List<ClusterConfig>): List<PaletteRow> {
+        val badges = clusters.associate { it.id to badge(it) }
+        return results.flatMap { result ->
+            val badge = badges[result.cluster] ?: return@flatMap emptyList()
+            val cutAt = result.cut.minOfOrNull { it.read }
+            listOf(PaletteRow.ClusterResult(badge, result.status, result.hits.size + result.more, result.more, cutAt)) +
+                result.hits.map { PaletteRow.Object(it, HealthState.UNKNOWN, reason = null, cluster = badge) }
+        }
     }
 
     private fun unfinished(suggestions: PaletteSuggestions): Boolean {

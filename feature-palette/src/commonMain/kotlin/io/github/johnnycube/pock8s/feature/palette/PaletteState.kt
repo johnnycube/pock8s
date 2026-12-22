@@ -1,11 +1,14 @@
 package io.github.johnnycube.pock8s.feature.palette
 
 import androidx.compose.runtime.Immutable
+import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.LabelSelector
 import io.github.johnnycube.pock8s.domain.model.ListFilter
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
+import io.github.johnnycube.pock8s.domain.model.SearchScope
+import io.github.johnnycube.pock8s.domain.model.SearchStatus
 import io.github.johnnycube.pock8s.domain.model.SelectorProblem
 import io.github.johnnycube.pock8s.domain.palette.Destination
 import io.github.johnnycube.pock8s.domain.palette.GrammarPart
@@ -154,9 +157,42 @@ sealed interface PaletteRow {
         override val key: String get() = "grammar-$part"
     }
 
-    /** An object of the list in view whose name matches the text. */
-    data class Object(val ref: ObjectRef, val health: HealthState, val reason: String?) : PaletteRow {
-        override val key: String get() = "object-${ref.namespace}/${ref.name}"
+    /**
+     * An object whose name matches the text: of the list in view, or with [cluster] set, found by the search across
+     * clusters (M7-2), where only the name is known and [health] is UNKNOWN.
+     */
+    data class Object(
+        val ref: ObjectRef,
+        val health: HealthState,
+        val reason: String?,
+        val cluster: ClusterBadge? = null,
+    ) : PaletteRow {
+        override val key: String
+            get() = "object-" + cluster?.let { "${it.id.value}-${ref.kind}-" }.orEmpty() + "${ref.namespace}/${ref.name}"
+    }
+
+    /**
+     * Where plain text searches: the list in view of this cluster, or every cluster (spec, "Command palette": removing the
+     * cluster pill searches all clusters). Shown under the line while it is a search.
+     */
+    data class Scope(val scope: SearchScope) : PaletteRow {
+        override val key: String get() = "scope"
+    }
+
+    /**
+     * One cluster's result in the search across clusters, above its hits: how far the search got there and why it found
+     * nothing when it did not. [SearchStatus.SIGN_IN] and [SearchStatus.REVIEW_SERVER] act on a tap, and only on a tap:
+     * the search itself never opens a login or a trust screen.
+     */
+    data class ClusterResult(
+        val cluster: ClusterBadge,
+        val status: SearchStatus,
+        val found: Int,
+        val more: Int,
+        /** "First N per kind" when a kind had more names than a page. */
+        val cutAt: Int? = null,
+    ) : PaletteRow {
+        override val key: String get() = "result-${cluster.id.value}"
     }
 
     data class Recent(val input: String, val pinned: Boolean) : PaletteRow {
@@ -194,6 +230,8 @@ data class PaletteState(
     /** Ghost text of [accept]. */
     val ghost: String? = null,
     val notice: PaletteNotice? = null,
+    /** Where plain text searches; the switch shows while the line is a search. */
+    val scope: SearchScope = SearchScope.CLUSTER,
 )
 
 sealed interface PaletteIntent {
@@ -210,6 +248,9 @@ sealed interface PaletteIntent {
 
     data class Pin(val input: String, val pinned: Boolean) : PaletteIntent
 
+    /** The scope switch: this cluster or all clusters. */
+    data class SetScope(val scope: SearchScope) : PaletteIntent
+
     data object Close : PaletteIntent
 }
 
@@ -218,4 +259,7 @@ sealed interface PaletteEffect {
     data object Close : PaletteEffect
 
     data class OpenPicker(val slot: ContextSlot) : PaletteEffect
+
+    /** A hit of another cluster: the shell switches to its cluster, namespace and kind and opens it, as Home does. */
+    data class OpenObject(val cluster: ClusterId, val ref: ObjectRef) : PaletteEffect
 }

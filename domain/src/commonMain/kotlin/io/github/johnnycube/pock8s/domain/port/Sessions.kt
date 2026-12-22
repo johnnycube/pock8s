@@ -30,6 +30,9 @@ interface ClusterSession {
     val logs: LogPort
     val summary: SummaryPort
 
+    /** Object names for the search across clusters (M7-2). A session without it has none to give. */
+    val names: NameIndexPort get() = NameIndexPort.Unavailable
+
     /**
      * The read side of the YAML edit: opens an object for editing, checks an edited text and renders a merged one. Sends
      * no write. Until the gateway implements it (M4-1 step A2) a session answers that editing is not available.
@@ -119,8 +122,12 @@ interface ClusterSessions {
      * it does not keep an idle session alive. It never waits for another cluster, whatever that cluster's server does.
      * A lock, a renewal and a removal close its session like any other, and between a lock and the next unlock it
      * fails with `VaultLocked` before anything is read. Fails like [open]; what [block] throws passes through.
+     *
+     * A cluster with verified TLS and no CA pin yet is pinned on first contact only when [pinFirstContact] says so;
+     * otherwise the glance fails with `TlsUntrusted` before anything connects, and the user pins on the "First
+     * connection" screen. The default refuses, so no caller pins a CA in the background without asking for it.
      */
-    suspend fun <T> glance(id: ClusterId, block: suspend (ClusterSession) -> T): Outcome<T>
+    suspend fun <T> glance(id: ClusterId, pinFirstContact: Boolean = false, block: suspend (ClusterSession) -> T): Outcome<T>
 
     /** Closes the session of [id] without telling observers to open again: eviction and removal. */
     suspend fun dispose(id: ClusterId)

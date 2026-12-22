@@ -15,6 +15,7 @@ import io.github.johnnycube.pock8s.domain.usecase.cluster.ObserveClusters
 import io.github.johnnycube.pock8s.domain.usecase.descriptor.ObserveKindAliases
 import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveKinds
 import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveResourceList
+import io.github.johnnycube.pock8s.domain.usecase.search.SearchAcrossClusters
 
 /**
  * The use cases behind the palette. Resolution is the domain's ([ResolvePaletteCommand]), and so are the suggestions for
@@ -40,4 +41,6 @@ class PaletteUseCases(
     val saveListText: SaveListText,
     /** Descriptor aliases of the kinds a cluster serves (M6-2), joined to the kind index. */
     val observeKindAliases: ObserveKindAliases,
+    /** The names of every cluster for plain text with the scope "All clusters" (M7-2). Asks no question of the user. */
+    val searchClusters: SearchAcrossClusters,
 )

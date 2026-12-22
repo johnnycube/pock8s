@@ -28,9 +28,13 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import io.github.johnnycube.pock8s.domain.model.GroupKind
+import io.github.johnnycube.pock8s.domain.model.IdentityId
+import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.LogTarget
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
+import io.github.johnnycube.pock8s.domain.model.SearchScope
+import io.github.johnnycube.pock8s.domain.model.SearchStatus
 import io.github.johnnycube.pock8s.domain.testing.AccessRoles
 import io.github.johnnycube.pock8s.navigation.Route
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotMatrix
@@ -280,5 +284,31 @@ class PaletteUiTest {
         onNodeWithTag(PaletteTags.token("-A")).performClick()
         waitForIdle()
         assertEquals("po -A", viewModel.state.value.input)
+    }
+
+    /** Backlog M7-2: the scope chip searches every cluster; a cluster that needs a login opens it on a tap, never before. */
+    @Test
+    fun `the scope chip searches all clusters and sign in is a tap away at every width`() = ScreenshotSize.entries.forEach { size ->
+        val harness = PaletteHarness().apply {
+            sessions.session(lab.id).names.objects += ObjectRef(GroupKind.POD, "default", "api-lab")
+            sessions.failures[prod.id] = KubeFailure.LoginRequired(IdentityId("ops"))
+        }
+        palette(size, harness) { _, viewModel ->
+            onNodeWithTag(PaletteTags.INPUT).performTextInput("api")
+            onNodeWithTag(PaletteTags.scope(SearchScope.ALL_CLUSTERS)).performClick()
+            waitForIdle()
+            assertEquals(SearchScope.ALL_CLUSTERS, viewModel.state.value.scope)
+            // The line settles before the search starts.
+            waitUntil(timeoutMillis = 5_000) {
+                viewModel.state.value.rows.any { it is PaletteRow.ClusterResult && it.status == SearchStatus.SIGN_IN }
+            }
+            waitForIdle()
+            val prod = viewModel.state.value.rows.filterIsInstance<PaletteRow.ClusterResult>().single { it.cluster.id == harness.prod.id }
+            assertEquals(Route.Home, harness.navigator.stack.value.top, "the search opened nothing by itself")
+
+            onNodeWithTag(PaletteTags.resolve(prod)).performClick()
+            waitForIdle()
+            assertEquals(Route.ClusterLogin(harness.prod.id), harness.navigator.stack.value.top)
+        }
     }
 }

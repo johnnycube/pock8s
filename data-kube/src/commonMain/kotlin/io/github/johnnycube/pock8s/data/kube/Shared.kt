@@ -28,6 +28,9 @@ internal class SharedFlows<K : Any, T>(private val scope: CoroutineScope) {
     /** The keys with an entry; for tests. */
     internal val keys: Set<K> get() = flows.value.keys
 
+    /** The last value of every upstream that runs or ran and kept its entry: what the session holds without asking. */
+    fun latest(): List<T> = flows.value.values.filter { it.isInitialized() }.flatMap { it.value.replayCache }
+
     fun get(key: K, upstream: () -> Flow<T>): Flow<T> {
         lateinit var candidate: Lazy<SharedFlow<T>>
         candidate = lazy {

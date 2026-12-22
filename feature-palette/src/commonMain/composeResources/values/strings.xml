@@ -86,4 +86,24 @@
     <string name="palette_token_all">Insert -A for all namespaces</string>
     <string name="palette_token_filter">Insert / to filter</string>
     <string name="palette_token_labels">Insert -l for a label selector</string>
+    <string name="palette_scope_label">Search in</string>
+    <string name="palette_scope_cluster">This cluster</string>
+    <string name="palette_scope_all">All clusters</string>
+    <string name="palette_result_waiting">Waiting</string>
+    <string name="palette_result_searching">Searching</string>
+    <string name="palette_result_none">No match</string>
+    <plurals name="palette_result_found">
+        <item quantity="one">%1$d found</item>
+        <item quantity="other">%1$d found</item>
+    </plurals>
+    <string name="palette_result_more">%1$d more not shown</string>
+    <string name="palette_result_cut">first %1$d per kind</string>
+    <string name="palette_result_partial">some kinds could not be read</string>
+    <string name="palette_result_forbidden">No permission to list</string>
+    <string name="palette_result_sign_in">Sign in to search this cluster</string>
+    <string name="palette_result_review_server">The server needs a review</string>
+    <string name="palette_result_locked">Locked</string>
+    <string name="palette_result_unreachable">Not reachable</string>
+    <string name="palette_sign_in">Sign in</string>
+    <string name="palette_review_server">Review server</string>
 </resources>

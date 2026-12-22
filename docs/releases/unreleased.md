@@ -10,6 +10,12 @@
   or one written for other versions, leaves the server's list under a row that names the problem. Descriptor aliases
   work in the palette. Not yet tried on an emulator or a device.
 
+- **Search across clusters.** In the palette, plain text has a switch **Search in: This cluster / All clusters**. With
+  all clusters, pock8s looks for the name in common kinds of every cluster and shows a row per cluster: what it found,
+  whether it read only the first 200 of a kind, a cluster that is not reachable or lets you list nothing. A cluster that
+  needs you to sign in says so; the search never opens a login by itself, and never trusts a server you have not
+  confirmed yet. Not yet tried on an emulator or a device.
+
 ## Colours
 
 - **Neutral greys and Kubernetes blue.** The blue-grey background and the violet are gone. pock8s is grey without a

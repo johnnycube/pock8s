@@ -25,6 +25,7 @@ import io.github.johnnycube.pock8s.domain.model.ObjectPath
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.ObjectState
 import io.github.johnnycube.pock8s.domain.model.Outcome
+import io.github.johnnycube.pock8s.domain.model.ResourceRow
 import io.github.johnnycube.pock8s.domain.model.ResourceType
 import io.github.johnnycube.pock8s.domain.model.RolloutRevision
 import io.github.johnnycube.pock8s.domain.model.SecretMasking
@@ -73,6 +74,16 @@ internal class KubeResourcePort(
         WatchKey(type, scope, selectors).let { watch ->
             tables.get(TableKey(watch, keep)) { Tables.states(informers.get(watch) { tablePhases(type, scope, selectors) }, type, keep) }
         }
+
+    /** The rows the session's lists hold right now, newest state of each list; no request. For the search (M7-2). */
+    internal fun cachedRows(): List<ResourceRow> = tables.latest().flatMap { state ->
+        when (state) {
+            is ListState.Ready -> state.table.rows
+            is ListState.Syncing -> state.previous?.rows.orEmpty()
+            is ListState.Unreachable -> state.stale?.rows.orEmpty()
+            is ListState.Forbidden, is ListState.Failed -> emptyList()
+        }
+    }
 
     private fun tablePhases(type: ResourceType, scope: NamespaceScope, selectors: Selectors): Flow<Phase<TableRow>> = flow {
         val subject = RequestSubject("list", type.group, type.plural, (scope as? NamespaceScope.Named)?.name)

@@ -27,6 +27,7 @@ import io.github.johnnycube.pock8s.domain.port.ExecPort
 import io.github.johnnycube.pock8s.domain.port.LogPort
 import io.github.johnnycube.pock8s.domain.port.ManagedClusterSession
 import io.github.johnnycube.pock8s.domain.port.ManifestPort
+import io.github.johnnycube.pock8s.domain.port.NameIndexPort
 import io.github.johnnycube.pock8s.domain.port.PortForwardPort
 import io.github.johnnycube.pock8s.domain.port.ResourcePort
 import io.github.johnnycube.pock8s.domain.port.SchemaPort
@@ -165,7 +166,8 @@ internal class KubeClusterSession(
     endpoint: Endpoint? = null,
 ) : ManagedClusterSession {
     override val discovery: DiscoveryPort = KubeDiscoveryPort(holder, cache, clusterId, auth, scope)
-    override val resources: ResourcePort = KubeResourcePort(holder, discovery, clock, auth, scope)
+    private val resourcePort = KubeResourcePort(holder, discovery, clock, auth, scope)
+    override val resources: ResourcePort = resourcePort
     override val events: EventPort = KubeEventPort(holder, clock, auth, scope)
     override val access: AccessReviewPort = KubeAccessReviewPort(holder, auth, AccessIdentity("session:${clusterId.value}"))
     override val accessCache: AccessCache = AccessCache(access, timeSource)
@@ -173,6 +175,7 @@ internal class KubeClusterSession(
     override val schema: SchemaPort = schemas
     override val logs: LogPort = KubeLogPort(holder, auth)
     override val summary: SummaryPort = KubeSummaryPort(holder, auth)
+    override val names: NameIndexPort = KubeNameIndexPort(holder, auth) { resourcePort.cachedRows() }
     private val editPort = KubeEditPort(holder, discovery, schemas, masking, auth, parsing)
     override val edits: EditPort = editPort
     override val manifests: ManifestPort = KubeManifestPort(discovery, editPort, masking, parsing, timeSource)

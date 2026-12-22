@@ -183,6 +183,7 @@ import io.github.johnnycube.pock8s.domain.usecase.reveal.RequestSealedReveal
 import io.github.johnnycube.pock8s.domain.usecase.reveal.RequestSecretReveal
 import io.github.johnnycube.pock8s.domain.usecase.reveal.RevealSealedValue
 import io.github.johnnycube.pock8s.domain.usecase.reveal.RevealSecretValue
+import io.github.johnnycube.pock8s.domain.usecase.search.SearchAcrossClusters
 import io.github.johnnycube.pock8s.domain.usecase.settings.ChangeLockTimeout
 import io.github.johnnycube.pock8s.domain.usecase.settings.ChangeTheme
 import io.github.johnnycube.pock8s.domain.usecase.settings.ObserveAppSettings
@@ -376,9 +377,11 @@ interface AppGraph {
         switchKind: SwitchKind,
         saveListText: SaveListText,
         observeKindAliases: ObserveKindAliases,
+        searchClusters: SearchAcrossClusters,
     ): PaletteUseCases = PaletteUseCases(
         resolve, checkVerb, suggest, observeBrowseContext, observeClusters, observeKinds, observeResourceList, observeHistory,
         recordCommand, setFavourite, switchCluster, switchNamespace, switchKind, saveListText, observeKindAliases,
+        searchClusters,
     )
 
     @Provides

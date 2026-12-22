@@ -44,7 +44,11 @@ internal class LiveSessions : ClusterSessions {
     override suspend fun open(id: ClusterId): Outcome<ClusterSession> =
         sessions[id]?.let { Outcome.Success(it) } ?: Outcome.Failure(KubeFailure.UnknownCluster(id))
 
-    override suspend fun <T> glance(id: ClusterId, block: suspend (ClusterSession) -> T): Outcome<T> = when (val opened = open(id)) {
+    override suspend fun <T> glance(id: ClusterId, pinFirstContact: Boolean, block: suspend (ClusterSession) -> T): Outcome<T> = when (
+        val opened = open(
+            id,
+        )
+    ) {
         is Outcome.Success -> Outcome.Success(block(opened.value))
         is Outcome.Failure -> opened
     }
