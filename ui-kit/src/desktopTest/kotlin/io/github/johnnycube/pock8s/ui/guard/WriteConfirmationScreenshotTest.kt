@@ -1,6 +1,7 @@
 package io.github.johnnycube.pock8s.ui.guard
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
@@ -8,10 +9,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import io.github.johnnycube.pock8s.domain.guard.Friction
 import io.github.johnnycube.pock8s.domain.model.Environment
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotMatrix
+import io.github.johnnycube.pock8s.ui.testing.ScreenshotSize
 import kotlin.test.Test
 import kotlin.time.Duration.Companion.seconds
 
@@ -34,6 +38,18 @@ class WriteConfirmationScreenshotTest {
 
     @Test
     fun snackbarsLargeFont() = ScreenshotMatrix.captureLargeFont("write-snackbars", height = 2700) { Snackbars() }
+
+    /** Held past the second: the button is full and says to let go, which is what confirms. */
+    @Test
+    fun holdReady() = ScreenshotMatrix.capture(
+        "hold-to-confirm-ready",
+        sizes = listOf(ScreenshotSize.COMPACT),
+        height = 120,
+        interact = {
+            onNodeWithContentDescription("Scale deployment").performTouchInput { down(center) }
+            mainClock.advanceTimeBy(1_500)
+        },
+    ) { Box(Modifier.padding(16.dp)) { HoldToConfirmButton("Scale deployment", onConfirmed = {}, destructive = false) } }
 
     @Composable
     private fun Sheets() = Column(Modifier.verticalScroll(rememberScrollState()).widthIn(max = 560.dp)) {

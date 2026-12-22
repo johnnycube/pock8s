@@ -90,6 +90,15 @@
 
 ## Fixes
 
+- **Hold to confirm counts from the press to the release.** The button confirmed when its second was over, so a
+  release at 0.92 s that a busy phone handed over late still confirmed. Now only letting go confirms, and only when
+  Android stamped the release one second or more after the press; the button says **Let go to confirm** once the
+  second is over. A canceled touch or key, a finger that slides off or scrolls, a second finger, another key, a key
+  that was held before the button had the focus, or pock8s going to the background confirms nothing. A screen reader's
+  long press confirms once, as before. In split screen the touch that switches to pock8s holds too, and a keyboard
+  hold right after a touch works even when Android keeps the first key down to itself. A key kept down after its hold
+  ended, for example because the outcome on the button changed, has to be let go and pressed again. Not yet tried on
+  an emulator or a device.
 - **The Flux pack, checked against Flux 2.8.** Every column, health rule, section, relation and action of the Flux pack
   was compared with real Flux objects. A HelmRelease that names its chart with `chartRef` (an OCIRepository or a
   HelmChart) showed no chart, no version and no source. The list's **Chart** and **Version** still show the chart asked

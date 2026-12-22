@@ -460,6 +460,27 @@ names no sender. Nothing crosses but addresses: no credential, no kubeconfig, an
 - A confirmation names cluster with colour and code, namespace, object and consequence. Buttons carry the outcome, for example "Delete namespace" and "Keep".
 - Every delete waits five seconds in a cancellable snackbar before the request is sent.
 - Delete is never a swipe action, and no hotkey deletes without confirmation.
+- **Hold to confirm (gap item 5 before 1.0, as poctos fixed it in 0.6.0).** The button confirms at the release only, and only when
+  the platform stamped the release one second or more after the press: a finger by the times of its own pointer events, a key
+  (Enter, Space, the D-pad centre) by the times Android stamped on its key events. When the app comes to the events does not
+  count, so a release at 0.92 s that a busy phone hands over late confirms nothing; with no time on either event (desktop, iOS
+  for now) a key confirms nothing. The timer only fills the button and changes its words: "Hold for 1 second", "Keep
+  holding", then "Let go to confirm"; a hold that is never let go confirms nothing. Every other end confirms nothing, after the
+  second too, and the press starts over: a release the platform canceled, a canceled touch, a finger that left the button or
+  began a scroll, a second finger on the button, another key, another mouse button, a key and a finger at once, a key down that
+  repeats a held key whose press began before the button and the window had the focus (on another control or in another
+  window), a new press of the key that holds (its release was lost), the button losing
+  the focus under a key, the window losing the focus (the background, a system prompt, the screen going off), another outcome
+  on the button, and the button going away (a lock removes the screen). A recomposition keeps the hold. A screen reader
+  confirms once with its long press, which also ends a touch hold that came with it. A second finger elsewhere in the window is
+  not seen; it cannot confirm by itself, since only the release of the finger on the button does. A touch may begin a hold in
+  a window without the focus, since in split screen the touch that brings the focus reaches the window first; the button
+  says "Let go to confirm", and the release confirms, only with the window focused. After a touch Android may take the first
+  key down of Enter, Space or the D-pad centre to leave touch mode, so only the repeats come: a repeat whose press began after
+  the button and the window got the focus begins a hold, judged from that repeat. A press that a hold here already met
+  begins nothing with its repeats: when another outcome, a finger, a second key or a new press of the key ended that hold, the
+  key that stays down does not start it again, and the press has to start over. A canceled touch reaches the button as a
+  release that Compose has already consumed, stamped with the last move; it is refused because it is consumed.
 - A local append-only action log records time, cluster, identity, verb, object and result. It can be exported.
 
 How it is built (backlog M4-4):

@@ -10,6 +10,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
@@ -20,6 +21,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -168,6 +170,54 @@ class DiffConfirmationTest {
         onNodeWithTag(DIFF_CONFIRMATION_BODY_TAG).performScrollToNode(hasText("Save config map") and hasClickAction())
         onNode(hasText("Save config map") and hasClickAction()).assertIsEnabled().performClick()
         assertEquals("settings", (confirmed.single() as Confirmation.Typed).text)
+    }
+
+    /**
+     * The held button inside the one scroll (a phone held sideways at twice the font): a finger that begins a scroll on it
+     * confirms nothing however long it held, and a plain hold of a second confirms with the receipt.
+     */
+    @Test
+    fun inTheOneScrollAFingerThatScrollsOnTheHeldButtonDoesNotConfirm() = runDesktopComposeUiTest(width = 640, height = 300) {
+        setContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale = 2f)) {
+                Pock8sTheme(ThemeVariant.DARK) {
+                    DiffConfirmation(
+                        TARGET,
+                        "Save config map",
+                        Friction.DiffConfirm(holdToConfirm = true),
+                        receipt,
+                        onConfirm = { confirmed += it },
+                        onCancel = {},
+                    ) {
+                        repeat(30) { Text("data.line$it: same") }
+                    }
+                }
+            }
+        }
+        val body = onNodeWithTag(DIFF_CONFIRMATION_BODY_TAG)
+        assertTrue(body.fetchSemanticsNode().boundsInRoot.height >= 0.9f * 300 * density.density, "one scroll")
+        body.performScrollToNode(hasContentDescription("Save config map"))
+        mainClock.autoAdvance = false
+        val button = onNodeWithContentDescription("Save config map")
+        val before = button.fetchSemanticsNode().positionInRoot.y
+        button.performTouchInput { down(topCenter + Offset(0f, 2f)) }
+        mainClock.advanceTimeBy(1_500)
+        button.performTouchInput { repeat(4) { moveBy(Offset(0f, 10f)) } }
+        mainClock.advanceTimeBy(100)
+        assertTrue(button.fetchSemanticsNode().positionInRoot.y > before, "the finger scrolled")
+        button.performTouchInput { up() }
+        mainClock.advanceTimeBy(500)
+        assertTrue(confirmed.isEmpty(), "a scroll begun on the button")
+
+        mainClock.autoAdvance = true
+        body.performScrollToNode(hasContentDescription("Save config map"))
+        mainClock.autoAdvance = false
+        button.performTouchInput { down(center) }
+        mainClock.advanceTimeBy(1_200)
+        button.performTouchInput { up() }
+        mainClock.advanceTimeBy(500)
+        assertSame(receipt, (confirmed.single() as Confirmation.DiffAccepted).receipt)
     }
 
     /** At the usual font on the same phone the buttons stay pinned below the diff. */

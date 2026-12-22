@@ -1969,6 +1969,11 @@ class WriteGateArchitectureTest {
             "data-db/src/jvmMain/kotlin/io/github/johnnycube/$APP/data/db/DriverLock.jvm.kt: actual fun withLock",
             "data-kube-writes/src/commonMain/kotlin/io/github/johnnycube/$APP/data/kube/writes/KubeWriteChannels.kt: expect fun portForwardPort",
             "data-kube-writes/src/jvmMain/kotlin/io/github/johnnycube/$APP/data/kube/writes/PortForward.kt: actual fun portForwardPort",
+            // The key times of the hold to confirm: functions that read a key event, no type a confirmation could alias.
+            "ui-kit/src/commonMain/kotlin/io/github/johnnycube/$APP/ui/guard/KeyStamps.kt: expect fun platformKeyStamps",
+            "ui-kit/src/androidMain/kotlin/io/github/johnnycube/$APP/ui/guard/KeyStamps.android.kt: actual fun platformKeyStamps",
+            "ui-kit/src/desktopMain/kotlin/io/github/johnnycube/$APP/ui/guard/KeyStamps.desktop.kt: actual fun platformKeyStamps",
+            "ui-kit/src/iosMain/kotlin/io/github/johnnycube/$APP/ui/guard/KeyStamps.ios.kt: actual fun platformKeyStamps",
         )
 
         /**

@@ -135,6 +135,8 @@
     <string name="guard_target_cluster_wide">cluster-scoped</string>
     <string name="guard_target_objects">%1$d objects</string>
     <string name="guard_hold_hint">Hold for 1 second</string>
+    <string name="guard_hold_running">Keep holding</string>
+    <string name="guard_hold_ready">Let go to confirm</string>
     <string name="guard_cancel">Cancel</string>
     <string name="guard_type_name">Type the name of the object to confirm:</string>
     <string name="guard_type_count">Type the number of objects to confirm:</string>

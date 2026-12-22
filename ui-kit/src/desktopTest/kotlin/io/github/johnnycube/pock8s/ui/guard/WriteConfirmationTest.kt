@@ -3,8 +3,6 @@ package io.github.johnnycube.pock8s.ui.guard
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.MotionDurationScale
-import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.DesktopComposeUiTest
@@ -19,40 +17,33 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
-import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import io.github.johnnycube.pock8s.domain.guard.Confirmation
 import io.github.johnnycube.pock8s.domain.guard.Friction
 import io.github.johnnycube.pock8s.domain.model.Environment
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import io.github.johnnycube.pock8s.ui.theme.ThemeVariant
-import kotlin.coroutines.CoroutineContext
-import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
-/** What each friction hands back: a tap never confirms a hold, a short hold neither, and a typed name must match. */
+/** What each friction hands back; a typed name must match. How a hold confirms is [HoldToConfirmTest]'s. */
 @OptIn(ExperimentalTestApi::class)
 class WriteConfirmationTest {
     private val confirmed = mutableListOf<Confirmation>()
 
     private fun test(
         friction: Friction,
-        effects: CoroutineContext = EmptyCoroutineContext,
         action: String = "Delete pod",
         block: DesktopComposeUiTest.() -> Unit,
     ) = runDesktopComposeUiTest(
         width = 400,
         height = 900,
-        effectContext = effects,
         testTimeout = 5.minutes,
     ) {
         setContent {
@@ -61,93 +52,6 @@ class WriteConfirmationTest {
             }
         }
         block()
-    }
-
-    @Test
-    fun aTapDoesNotConfirmAHold() = test(Friction.ConfirmSheet(holdToConfirm = true)) {
-        onNodeWithContentDescription("Delete pod").performClick()
-        mainClock.advanceTimeBy(2_000)
-        assertEquals(emptyList(), confirmed)
-    }
-
-    @Test
-    fun aHoldShorterThanASecondDoesNotConfirm() = test(Friction.ConfirmSheet(holdToConfirm = true)) {
-        onNodeWithContentDescription("Delete pod").performTouchInput {
-            down(center)
-            advanceEventTime(600)
-            up()
-        }
-        mainClock.advanceTimeBy(2_000)
-        assertEquals(emptyList(), confirmed)
-    }
-
-    @Test
-    fun aHeldSecondConfirmsOnce() = test(Friction.ConfirmSheet(holdToConfirm = true)) {
-        mainClock.autoAdvance = false
-        onNodeWithContentDescription("Delete pod").performTouchInput { down(center) }
-        mainClock.advanceTimeBy(1_200)
-        onNodeWithContentDescription("Delete pod").performTouchInput { up() }
-        mainClock.advanceTimeBy(500)
-        assertEquals(listOf<Confirmation>(Confirmation.Sheet(held = true)), confirmed)
-    }
-
-    /** Review H1: the hold is timed, not animated, so an animator duration scale cannot shorten it. */
-    @Test
-    fun aShortPressDoesNotConfirmWithAnimationsOff() = shortPressAt(animatorScale = 0f)
-
-    @Test
-    fun aShortPressDoesNotConfirmWithFastAnimations() = shortPressAt(animatorScale = 0.5f)
-
-    private fun shortPressAt(animatorScale: Float) = test(Friction.ConfirmSheet(holdToConfirm = true), scale(animatorScale)) {
-        mainClock.autoAdvance = false
-        onNodeWithContentDescription("Delete pod").performTouchInput { down(center) }
-        mainClock.advanceTimeBy(600)
-        onNodeWithContentDescription("Delete pod").performTouchInput { up() }
-        mainClock.advanceTimeBy(2_000)
-        assertEquals(emptyList(), confirmed, "a 600 ms press at animator scale $animatorScale")
-    }
-
-    @Test
-    fun aHeldSecondStillConfirmsWithAnimationsOff() = test(Friction.ConfirmSheet(holdToConfirm = true), scale(0f)) {
-        mainClock.autoAdvance = false
-        onNodeWithContentDescription("Delete pod").performTouchInput { down(center) }
-        mainClock.advanceTimeBy(900)
-        assertEquals(emptyList(), confirmed, "not before the second is over")
-        mainClock.advanceTimeBy(300)
-        onNodeWithContentDescription("Delete pod").performTouchInput { up() }
-        mainClock.advanceTimeBy(500)
-        assertEquals(listOf<Confirmation>(Confirmation.Sheet(held = true)), confirmed)
-    }
-
-    @Test
-    fun aKeyboardConfirmsByHoldingEnterForASecond() = test(Friction.ConfirmSheet(holdToConfirm = true)) {
-        mainClock.autoAdvance = false
-        val button = onNodeWithContentDescription("Delete pod")
-        button.requestFocus()
-        button.performKeyInput { keyDown(Key.Enter) }
-        mainClock.advanceTimeBy(500)
-        button.performKeyInput { keyUp(Key.Enter) }
-        mainClock.advanceTimeBy(2_000)
-        assertEquals(emptyList(), confirmed, "a short Enter")
-
-        button.performKeyInput { keyDown(Key.Spacebar) }
-        mainClock.advanceTimeBy(1_200)
-        button.performKeyInput { keyUp(Key.Spacebar) }
-        mainClock.advanceTimeBy(500)
-        assertEquals(listOf<Confirmation>(Confirmation.Sheet(held = true)), confirmed)
-    }
-
-    @Test
-    fun aKeyboardHoldEndsWhenTheFocusMovesOn() = test(Friction.ConfirmSheet(holdToConfirm = true)) {
-        mainClock.autoAdvance = false
-        val button = onNodeWithContentDescription("Delete pod")
-        button.requestFocus()
-        button.performKeyInput { keyDown(Key.Enter) }
-        mainClock.advanceTimeBy(300)
-        // The key up goes to the node that has the focus now, so the hold never hears it.
-        onNodeWithText("Cancel").requestFocus()
-        mainClock.advanceTimeBy(2_000)
-        assertEquals(emptyList(), confirmed)
     }
 
     @Test
@@ -185,12 +89,6 @@ class WriteConfirmationTest {
             listOf("Goes out in 5 s", "Goes out in 5 s", "Goes out in 5 s", "Goes out in 3 s", "Goes out in 2 s", "Goes out in 1 s"),
             announced,
         )
-    }
-
-    @Test
-    fun aScreenReaderConfirmsAHoldWithItsLongPress() = test(Friction.ConfirmSheet(holdToConfirm = true)) {
-        onNodeWithContentDescription("Delete pod").performSemanticsAction(SemanticsActions.OnLongClick)
-        assertEquals(listOf<Confirmation>(Confirmation.Sheet(held = true)), confirmed)
     }
 
     @Test
@@ -276,10 +174,6 @@ class WriteConfirmationTest {
     private fun container(name: String) = Friction.TypedConfirmation(Friction.TypedConfirmation.Expected.CONTAINER_NAME, name, true)
 
     private fun DesktopComposeUiTest.actionButton() = onNode(hasText("Delete pod") and hasClickAction())
-
-    private fun scale(factor: Float): CoroutineContext = object : MotionDurationScale {
-        override val scaleFactor: Float = factor
-    }
 
     /** A tap is the answer only where the guard asks for no sheet; every stronger friction still needs the sheet. */
     @Test

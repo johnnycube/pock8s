@@ -66,7 +66,11 @@ what will happen, and its button says what it does, for example **Scale to 5** o
   the object's name to confirm. If the server does not answer the dry run, pock8s says so and offers **Dry run** to ask
   again.
 
-A screen reader confirms a hold with its long press; a keyboard confirms by holding Enter or Space.
+To confirm a hold, keep the button pressed until it says **Let go to confirm**, then let go: letting go confirms, not
+the second. Letting go earlier, sliding off the button, scrolling, a second finger on it, another key, or pock8s going to
+the background confirms nothing, and you start again. A screen reader confirms a hold with its long press. A keyboard
+holds Enter or Space the same way and confirms when you let go; a key held down since before the button had the focus
+confirms nothing, and neither does a key you keep down after its hold ended: let it go and press it again.
 
 A delete then waits five seconds in a snackbar, **Deleting web**, in which **Cancel** stops it. Nothing has been sent
 until the five seconds are over.
