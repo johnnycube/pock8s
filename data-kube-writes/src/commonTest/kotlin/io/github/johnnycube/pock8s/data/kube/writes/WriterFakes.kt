@@ -7,6 +7,7 @@ import io.github.johnnycube.kubekmp.client.DeleteOptions
 import io.github.johnnycube.kubekmp.client.DeleteResult
 import io.github.johnnycube.kubekmp.client.GetOptions
 import io.github.johnnycube.kubekmp.client.KubeClient
+import io.github.johnnycube.kubekmp.client.KubeClientImplementation
 import io.github.johnnycube.kubekmp.client.KubeWriterProvider
 import io.github.johnnycube.kubekmp.client.Patch
 import io.github.johnnycube.kubekmp.client.PatchOptions
@@ -16,6 +17,7 @@ import io.github.johnnycube.kubekmp.core.CollectionRef
 import io.github.johnnycube.kubekmp.core.InternalKubeKmpApi
 import io.github.johnnycube.kubekmp.core.KubeClientClosedException
 import io.github.johnnycube.kubekmp.core.KubeException
+import io.github.johnnycube.kubekmp.core.KubeHandleImplementation
 import io.github.johnnycube.kubekmp.core.KubeObject
 import io.github.johnnycube.kubekmp.core.ObjectRef
 import io.github.johnnycube.kubekmp.stream.ExecOptions
@@ -41,6 +43,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
  * adapter, and [afterUpgrade] after an exec's upgrade was allowed and before the server's answer reaches the adapter.
  * The writes themselves are the fake's, which records only the attempts the check allowed.
  */
+@OptIn(KubeClientImplementation::class)
 internal class HookedClient(val fake: FakeKubeClient = FakeKubeClient()) : KubeClient by fake, KubeWriterProvider {
     var alter: (OutgoingWrite) -> OutgoingWrite = { it }
     var beforeGet: suspend () -> Unit = {}
@@ -64,6 +67,7 @@ internal class HookedClient(val fake: FakeKubeClient = FakeKubeClient()) : KubeC
         return HookedWriter((fake as KubeClient).writer(shown))
     }
 
+    @OptIn(KubeHandleImplementation::class)
     private inner class HookedWriter(private val delegate: KubeWriter) : KubeWriter by delegate {
         override suspend fun create(target: CollectionRef, obj: KubeObject, options: CreateOptions): KubeObject {
             beforeSend()

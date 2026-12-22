@@ -1,6 +1,7 @@
 package io.github.johnnycube.pock8s.data.kube
 
 import io.github.johnnycube.kubekmp.client.KubeClient
+import io.github.johnnycube.kubekmp.client.KubeClientImplementation
 import io.github.johnnycube.kubekmp.client.ListOptions
 import io.github.johnnycube.kubekmp.client.TableOptions
 import io.github.johnnycube.kubekmp.core.CollectionRef
@@ -45,6 +46,7 @@ class HelmStoragePortTest {
      * The fake answers a table list with a table it made of the stored objects, as kube-kmp does for a server that sent a
      * plain list ([KubeTable.serverRendered] false). A real server renders the table: [tables] says which one this is.
      */
+    @OptIn(KubeClientImplementation::class)
     private class Tables(private val fake: FakeKubeClient, private val tables: Boolean) : KubeClient by fake {
         override suspend fun listTable(target: CollectionRef, options: ListOptions, table: TableOptions): KubeTable =
             fake.listTable(target, options, table).let {

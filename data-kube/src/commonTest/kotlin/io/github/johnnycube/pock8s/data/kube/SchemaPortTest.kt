@@ -1,6 +1,7 @@
 package io.github.johnnycube.pock8s.data.kube
 
 import io.github.johnnycube.kubekmp.client.KubeClient
+import io.github.johnnycube.kubekmp.client.KubeClientImplementation
 import io.github.johnnycube.kubekmp.client.RawGet
 import io.github.johnnycube.kubekmp.client.RawResponse
 import io.github.johnnycube.kubekmp.testing.FakeKubeClient
@@ -81,6 +82,7 @@ private const val APPS_URL = "/openapi/v3/apis/apps/v1"
 private fun raw(text: String) = RawResponse(200, "application/json", text.trimIndent().encodeToByteArray())
 
 /** Counts and scripts raw GETs by path; `FakeKubeClient` fails the next GET whatever its path. */
+@OptIn(KubeClientImplementation::class)
 private class RawClient(private val fake: FakeKubeClient = FakeKubeClient()) : KubeClient by fake {
     val failures = mutableMapOf<String, Throwable>()
     val gets = mutableListOf<String>()

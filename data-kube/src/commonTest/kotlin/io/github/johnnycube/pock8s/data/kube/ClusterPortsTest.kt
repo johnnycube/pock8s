@@ -2,6 +2,7 @@ package io.github.johnnycube.pock8s.data.kube
 
 import app.cash.turbine.test
 import io.github.johnnycube.kubekmp.client.KubeClient
+import io.github.johnnycube.kubekmp.client.KubeClientImplementation
 import io.github.johnnycube.kubekmp.client.RawResponse
 import io.github.johnnycube.kubekmp.client.ReviewResource
 import io.github.johnnycube.kubekmp.core.GroupVersionResource
@@ -106,6 +107,7 @@ private class MemoryDocumentCache : ApiDocumentCache {
 }
 
 /** Answers the self-subject reviews (kube-kmp's `review`, the only POST a read client sends) like an API server. */
+@OptIn(KubeClientImplementation::class)
 private class ReviewingClient(fake: FakeKubeClient, val answer: (ReviewResource) -> KubeObject) : KubeClient by fake {
     val reviews = mutableListOf<KubeObject>()
 
