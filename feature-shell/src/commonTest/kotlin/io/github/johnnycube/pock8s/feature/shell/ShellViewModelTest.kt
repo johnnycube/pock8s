@@ -194,6 +194,22 @@ class ShellViewModelTest {
         assertEquals(DrillStack(payments), viewModel.state.value.stack)
     }
 
+    @Test
+    fun `helm releases open above what is shown for the active cluster and namespace`() = shellTest { viewModel ->
+        viewModel.onIntent(ShellIntent.SelectNamespace(NamespaceScope.Named("payments")))
+        viewModel.onIntent(ShellIntent.OpenPicker(ContextSlot.NAMESPACE))
+
+        viewModel.onIntent(ShellIntent.OpenHelm)
+
+        assertNull(viewModel.state.value.picker)
+        val payments = list(GroupKind.POD, NamespaceScope.Named("payments"))
+        assertEquals(DrillStack(payments).push(Route.HelmReleases(lab, NamespaceScope.Named("payments"))), viewModel.state.value.stack)
+        assertEquals(listOf("helm"), viewModel.state.value.bar.crumbs.map { it.label })
+
+        viewModel.onIntent(ShellIntent.OpenHelm)
+        assertEquals(2, viewModel.state.value.stack.routes.size, "a second list does not stack on the first")
+    }
+
     /** A rules review describes one namespace: all namespaces show the context's, as kubectl does without `-n`. */
     @Test
     fun `my access of all namespaces is the namespace of the kubeconfig context`() = shellTest { viewModel ->

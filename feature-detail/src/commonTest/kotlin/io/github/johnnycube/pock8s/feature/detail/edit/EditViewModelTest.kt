@@ -2,6 +2,7 @@ package io.github.johnnycube.pock8s.feature.detail.edit
 
 import androidx.lifecycle.SavedStateHandle
 import io.github.johnnycube.pock8s.domain.edit.ChangeOrigin
+import io.github.johnnycube.pock8s.domain.edit.DiffLine
 import io.github.johnnycube.pock8s.domain.edit.MergeSide
 import io.github.johnnycube.pock8s.domain.guard.Confirmation
 import io.github.johnnycube.pock8s.domain.guard.Friction

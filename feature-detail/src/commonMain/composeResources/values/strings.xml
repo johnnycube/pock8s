@@ -255,11 +255,6 @@
     <string name="edit_value_masked_unknown">‹masked value›</string>
     <string name="edit_value_fields">{%1$d fields}</string>
     <string name="edit_value_items">[%1$d items]</string>
-    <string name="edit_unchanged_lines">… %1$d unchanged lines</string>
-    <string name="edit_line_removed">Removed, line %1$d: %2$s</string>
-    <string name="edit_line_added">Added, line %1$d: %2$s</string>
-    <string name="edit_line_same">Line %1$d: %2$s</string>
-    <string name="edit_more_lines">… %1$d more lines</string>
     <string name="edit_saved_title">Saved</string>
     <string name="edit_saved">The server stored the object as the dry run showed.</string>
     <string name="edit_saved_differs">The server stored the object, and %1$d values differ from the dry run, for example set by a webhook since.</string>

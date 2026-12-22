@@ -167,6 +167,7 @@ import io.github.johnnycube.pock8s.domain.usecase.edit.PreviewEdit
 import io.github.johnnycube.pock8s.domain.usecase.edit.ReadEditConflict
 import io.github.johnnycube.pock8s.domain.usecase.edit.RebaseEdit
 import io.github.johnnycube.pock8s.domain.usecase.exec.OpenExecSession
+import io.github.johnnycube.pock8s.domain.usecase.helm.DiffHelmRevisions
 import io.github.johnnycube.pock8s.domain.usecase.helm.ListHelmReleases
 import io.github.johnnycube.pock8s.domain.usecase.helm.ReadHelmHistory
 import io.github.johnnycube.pock8s.domain.usecase.helm.ReadHelmRelease
@@ -224,6 +225,7 @@ import io.github.johnnycube.pock8s.feature.detail.DetailUseCases
 import io.github.johnnycube.pock8s.feature.detail.edit.EditUseCases
 import io.github.johnnycube.pock8s.feature.detail.manifest.ApplyUseCases
 import io.github.johnnycube.pock8s.feature.events.EventsUseCases
+import io.github.johnnycube.pock8s.feature.helm.HelmUseCases
 import io.github.johnnycube.pock8s.feature.logs.LogsUseCases
 import io.github.johnnycube.pock8s.feature.palette.PaletteUseCases
 import io.github.johnnycube.pock8s.feature.portforward.PortForwardUseCases
@@ -278,11 +280,8 @@ interface AppGraph {
     /** The app's one Helm decoder, which the release read and the values reveal share. */
     val helmDecoder: HelmDecoder
 
-    /** Helm releases (M7-5): the use cases the Helm screens (step A11) will take; Metro checks their wiring today. */
-    val listHelmReleases: ListHelmReleases
-    val readHelmHistory: ReadHelmHistory
-    val readHelmRelease: ReadHelmRelease
-    val revealHelmValues: RevealHelmValues
+    /** Helm releases (M7-5): the release list and one release, read-only. */
+    val helmUseCases: HelmUseCases
     val appLock: AppLock
 
     /** Another app's request to open a cluster, waiting for the shell after the unlock (`OpenClusterActivity`). */
@@ -658,6 +657,25 @@ interface AppGraph {
         readManifest, removeServerFields, observeClusters, observeNamespaces, observeVaultState,
         prepareManifest, previewManifest, forceManifest, leaveFieldsToOwners, applyManifest, requestWriteWindow,
         sealManifest, requestSealedReveal, revealSealedValue,
+    )
+
+    @Provides
+    fun provideHelmUseCases(
+        listHelmReleases: ListHelmReleases,
+        readHelmHistory: ReadHelmHistory,
+        readHelmRelease: ReadHelmRelease,
+        diffHelmRevisions: DiffHelmRevisions,
+        requestSecretReveal: RequestSecretReveal,
+        revealHelmValues: RevealHelmValues,
+        requestLocalNetworkAccess: RequestLocalNetworkAccess,
+    ): HelmUseCases = HelmUseCases(
+        listHelmReleases,
+        readHelmHistory,
+        readHelmRelease,
+        diffHelmRevisions,
+        requestSecretReveal,
+        revealHelmValues,
+        requestLocalNetworkAccess,
     )
 
     @Provides

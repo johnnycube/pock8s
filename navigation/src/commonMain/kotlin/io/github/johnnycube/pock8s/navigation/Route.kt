@@ -153,6 +153,28 @@ sealed interface Route {
     @SerialName("apply")
     data class Apply(override val cluster: ClusterId, val namespace: String? = null) : ClusterRoute
 
+    /**
+     * The Helm releases of [scope] on [cluster] (M7-5), from the labels of Helm's storage Secrets. Holds the scope only: what
+     * the list read lives in the screen's memory.
+     */
+    @Serializable
+    @SerialName("helm-releases")
+    data class HelmReleases(override val cluster: ClusterId, val scope: NamespaceScope) : ClusterRoute
+
+    /**
+     * One Helm release (M7-5): its overview, history, manifest and values, at [revision] or the newest when null. Holds the
+     * names only, which the screen checks as Helm's before it reads; the values shown through a reveal are the screen's
+     * memory only and never saved, as a Secret's are.
+     */
+    @Serializable
+    @SerialName("helm-release")
+    data class HelmRelease(
+        override val cluster: ClusterId,
+        val namespace: String,
+        val release: String,
+        val revision: Int? = null,
+    ) : ClusterRoute
+
     /** Name, environment, server and TLS of one cluster, and its removal. */
     @Serializable
     @SerialName("cluster-settings")
@@ -196,6 +218,7 @@ sealed interface Route {
             is NavTarget.Logs -> Logs(target.cluster, target.target, target.options)
             is NavTarget.Access -> Access(target.cluster, target.namespace)
             is NavTarget.Apply -> Apply(target.cluster, target.namespace)
+            is NavTarget.HelmReleases -> HelmReleases(target.cluster, target.scope)
         }
 
         /**

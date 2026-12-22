@@ -3,9 +3,11 @@ package io.github.johnnycube.pock8s.domain.usecase.helm
 import dev.zacsweers.metro.Inject
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.DecodedHelmRelease
+import io.github.johnnycube.pock8s.domain.model.HelmChartRead
 import io.github.johnnycube.pock8s.domain.model.HelmDecoding
 import io.github.johnnycube.pock8s.domain.model.HelmLimits
 import io.github.johnnycube.pock8s.domain.model.HelmManifest
+import io.github.johnnycube.pock8s.domain.model.HelmOwner
 import io.github.johnnycube.pock8s.domain.model.HelmRefusal
 import io.github.johnnycube.pock8s.domain.model.HelmRelease
 import io.github.johnnycube.pock8s.domain.model.HelmReleaseRead
@@ -27,7 +29,10 @@ import io.github.johnnycube.pock8s.domain.usecase.manifest.SealManifest
  * - The manifest goes through [SealManifest] the moment it is decoded, as a pasted manifest does: every value of a `v1`
  *   Secret becomes a token, and the seal is dropped at once, so no sealed value can be shown. A manifest the seal refuses
  *   is withheld whole. Hooks come without their manifests.
+ * - Who applies the release (Flux, Argo CD) is read from the sealed manifest's labels only ([HelmDecoder.owner]); a
+ *   withheld manifest names no owner.
  * - A release whose JSON names another release, namespace or revision than its Secret is refused ([HelmRefusal.MISMATCH]).
+ * - [chart] reads the same Secret for the release list's row and keeps only the chart's name and versions.
  * - The payload is zeroed once decoded. The decoded strings are not; they go when the garbage collector frees them.
  */
 @Inject
@@ -37,37 +42,67 @@ class ReadHelmRelease(
     private val sealManifest: SealManifest,
 ) {
     suspend operator fun invoke(cluster: ClusterId, namespace: String, release: String, revision: Int): HelmReleaseRead {
-        if (!HelmLimits.isNamespace(namespace)) return HelmReleaseRead.Failed(KubeFailure.InvalidName(namespace))
-        if (!HelmLimits.isReleaseName(release) || revision < 1) return HelmReleaseRead.Failed(KubeFailure.InvalidName(release))
+        val (stored, decoded) = when (val read = decoded(cluster, namespace, release, revision)) {
+            is Decoded.Read -> read.stored to read.release
+            is Decoded.Refused -> return HelmReleaseRead.Refused(read.refusal)
+            is Decoded.Failed -> return HelmReleaseRead.Failed(read.failure)
+        }
+        val manifest = sealed(cluster, decoded.manifest)
+        return HelmReleaseRead.Read(released(stored, decoded, manifest, (manifest as? HelmManifest.Sealed)?.let(decoder::owner)))
+    }
+
+    /**
+     * Only the chart of one revision, for a row of the release list: the same GET and decoding as a release read, the checks
+     * included, and nothing else kept. The manifest is not sealed but dropped, as are the hooks and the description.
+     */
+    suspend fun chart(cluster: ClusterId, namespace: String, release: String, revision: Int): HelmChartRead =
+        when (val read = decoded(cluster, namespace, release, revision)) {
+            is Decoded.Read -> HelmChartRead.Read(read.release.chart)
+            is Decoded.Refused -> HelmChartRead.Refused(read.refusal)
+            is Decoded.Failed -> HelmChartRead.Failed(read.failure)
+        }
+
+    private sealed interface Decoded {
+        class Read(val stored: HelmStoredRelease, val release: DecodedHelmRelease) : Decoded
+
+        class Refused(val refusal: HelmRefusal) : Decoded
+
+        class Failed(val failure: KubeFailure) : Decoded
+    }
+
+    /** One GET of the storage Secret, checked against the names asked for, decoded, the payload zeroed. */
+    private suspend fun decoded(cluster: ClusterId, namespace: String, release: String, revision: Int): Decoded {
+        if (!HelmLimits.isNamespace(namespace)) return Decoded.Failed(KubeFailure.InvalidName(namespace))
+        if (!HelmLimits.isReleaseName(release) || revision < 1) return Decoded.Failed(KubeFailure.InvalidName(release))
         val session = when (val opened = sessions.open(cluster)) {
             is Outcome.Success -> opened.value
-            is Outcome.Failure -> return HelmReleaseRead.Failed(opened.failure)
+            is Outcome.Failure -> return Decoded.Failed(opened.failure)
         }
         val stored = when (val read = session.helm.read(namespace, release, revision)) {
             is HelmStoredRead.Stored -> read.release
-            is HelmStoredRead.Refused -> return HelmReleaseRead.Refused(read.refusal)
+            is HelmStoredRead.Refused -> return Decoded.Refused(read.refusal)
             is HelmStoredRead.Failed -> {
                 (read.failure as? KubeFailure.Forbidden)?.let { session.accessCache.invalidate(it.namespace) }
-                return HelmReleaseRead.Failed(read.failure)
+                return Decoded.Failed(read.failure)
             }
         }
         val entry = stored.entry
         if (entry.namespace != namespace || entry.release != release || entry.revision != revision) {
             stored.payload.wipe()
-            return HelmReleaseRead.Refused(HelmRefusal.MISMATCH)
+            return Decoded.Refused(HelmRefusal.MISMATCH)
         }
         val decoded = try {
             when (val decoding = decoder.decode(stored.payload)) {
                 is HelmDecoding.Decoded -> decoding.release
-                is HelmDecoding.Refused -> return HelmReleaseRead.Refused(decoding.refusal)
+                is HelmDecoding.Refused -> return Decoded.Refused(decoding.refusal)
             }
         } finally {
             stored.payload.wipe()
         }
         if (decoded.name != release || decoded.namespace != namespace || decoded.revision != revision) {
-            return HelmReleaseRead.Refused(HelmRefusal.MISMATCH)
+            return Decoded.Refused(HelmRefusal.MISMATCH)
         }
-        return HelmReleaseRead.Read(released(stored, decoded, sealed(cluster, decoded.manifest)))
+        return Decoded.Read(stored, decoded)
     }
 
     private suspend fun sealed(cluster: ClusterId, manifest: String): HelmManifest {
@@ -86,7 +121,7 @@ class ReadHelmRelease(
         }
     }
 
-    private fun released(stored: HelmStoredRelease, decoded: DecodedHelmRelease, manifest: HelmManifest) = HelmRelease(
+    private fun released(stored: HelmStoredRelease, decoded: DecodedHelmRelease, manifest: HelmManifest, owner: HelmOwner?) = HelmRelease(
         entry = stored.entry.copy(status = decoded.status, statusWord = decoded.statusWord),
         uid = stored.uid,
         chart = decoded.chart,
@@ -99,5 +134,6 @@ class ReadHelmRelease(
         hasValues = decoded.hasValues,
         applyMethod = decoded.applyMethod,
         manifest = manifest,
+        owner = owner,
     )
 }

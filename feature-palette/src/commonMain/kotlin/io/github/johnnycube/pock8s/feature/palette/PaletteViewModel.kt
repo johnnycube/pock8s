@@ -417,6 +417,8 @@ class PaletteViewModel(
             // The apply screen opens above what is shown, as from a list; this cluster's already on top is kept with its
             // text, another cluster's is not the one asked for.
             is NavTarget.Apply -> if ((navigator.stack.value.top as? Route.Apply)?.cluster != target.cluster) navigator.drill(route)
+            // The Helm releases open above what is shown, as from the pickers; the same list on top stays.
+            is NavTarget.HelmReleases -> if (navigator.stack.value.top != route) navigator.drill(route)
             else -> navigator.navigate(route)
         }
         return true

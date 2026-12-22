@@ -5,9 +5,12 @@ import io.github.johnnycube.pock8s.domain.guard.RevealGrant
 import io.github.johnnycube.pock8s.domain.guard.RevealOpening
 import io.github.johnnycube.pock8s.domain.model.Environment
 import io.github.johnnycube.pock8s.domain.model.GroupKind
+import io.github.johnnycube.pock8s.domain.model.HelmChart
+import io.github.johnnycube.pock8s.domain.model.HelmChartRead
 import io.github.johnnycube.pock8s.domain.model.HelmDecoding
 import io.github.johnnycube.pock8s.domain.model.HelmLimits
 import io.github.johnnycube.pock8s.domain.model.HelmManifest
+import io.github.johnnycube.pock8s.domain.model.HelmOwner
 import io.github.johnnycube.pock8s.domain.model.HelmPayload
 import io.github.johnnycube.pock8s.domain.model.HelmRefusal
 import io.github.johnnycube.pock8s.domain.model.HelmReleaseRead
@@ -197,6 +200,51 @@ class HelmUseCasesTest {
         assertEquals(HelmManifest.Withheld(null), assertIs<HelmReleaseRead.Read>(read(lab.id, "team-a", "web", 1)).release.manifest)
     }
 
+    /** The owner is read from the sealed text only, and a withheld manifest names none. */
+    @Test
+    fun theOwnerComesFromTheSealedManifestOnly() = runTest {
+        storage().store(HelmFixtures.entry("web", 1))
+        decoder.decoding = { HelmDecoding.Decoded(HelmFixtures.decoded("web", 1, manifest = MANIFEST)) }
+        decoder.owning = { HelmOwner.Flux("flux-apps", "web") }
+        sessions.session(lab.id).manifests.sealing = { text, factory ->
+            ManifestSealing.Sealed(
+                text.replace(SECRET_VALUE, TOKEN),
+                factory.sealed(NONCE, listOf(SealFactory.Value(ObjectPath.of("data", "password"), SECRET_VALUE, quoted = true))),
+            )
+        }
+        val release = assertIs<HelmReleaseRead.Read>(read(lab.id, "team-a", "web", 1)).release
+        assertEquals(HelmOwner.Flux("flux-apps", "web"), release.owner)
+        assertFalse(SECRET_VALUE in decoder.ownerTexts.single(), "the owner is read from the sealed text")
+
+        storage().store(HelmFixtures.entry("web", 1))
+        sessions.session(lab.id).manifests.sealing = { _, _ -> ManifestSealing.Refused(ManifestProblem(ManifestProblem.Kind.TOO_LARGE)) }
+        assertNull(assertIs<HelmReleaseRead.Read>(read(lab.id, "team-a", "web", 1)).release.owner)
+        assertEquals(1, decoder.ownerTexts.size, "a withheld manifest is not read for an owner")
+    }
+
+    /** The release list's row: the same GET, checks and decoding, and only the chart kept; the manifest is not sealed. */
+    @Test
+    fun theChartOfARevisionIsOneGetAndKeepsNothingElse() = runTest {
+        val payload = storage().store(HelmFixtures.entry("web", 2), byteArrayOf(5))
+        decoder.decoding = { HelmDecoding.Decoded(HelmFixtures.decoded("web", 2, manifest = MANIFEST)) }
+        var sealed = false
+        sessions.session(lab.id).manifests.sealing = { _, _ ->
+            sealed = true
+            ManifestSealing.Refused(ManifestProblem(ManifestProblem.Kind.TOO_LARGE))
+        }
+
+        assertEquals(HelmChartRead.Read(HelmChart("web", "0.1.0", "1.0")), read.chart(lab.id, "team-a", "web", 2))
+        assertEquals(listOf(Triple("team-a", "web", 2)), storage().reads)
+        assertNull(payload.bytes(), "the payload is wiped once decoded")
+        assertFalse(sealed, "the manifest is dropped, not sealed")
+
+        decoder.decoding = { HelmDecoding.Decoded(HelmFixtures.decoded("other", 2)) }
+        storage().store(HelmFixtures.entry("web", 2))
+        assertEquals(HelmChartRead.Refused(HelmRefusal.MISMATCH), read.chart(lab.id, "team-a", "web", 2))
+        assertEquals(HelmChartRead.Failed(KubeFailure.NotFound(null)), read.chart(lab.id, "team-a", "web", 3))
+        assertEquals(HelmChartRead.Failed(KubeFailure.InvalidName("Web")), read.chart(lab.id, "team-a", "Web", 1))
+    }
+
     @Test
     fun aReleaseThatNamesAnotherIsRefused() = runTest {
         storage().store(HelmFixtures.entry("web", 1))
@@ -254,6 +302,20 @@ class HelmUseCasesTest {
         grant.end()
         assertNull(values.text(), "Hide ends the values")
         assertNull(values.notes(), "and the notes")
+        assertNull(values.defaults(), "and the chart's defaults")
+    }
+
+    @Test
+    fun theChartDefaultsComeBehindTheSameRevealOrAreSaidToBeTooLong() = runTest {
+        decoder.valuesDecoding = { HelmValuesDecoding.Decoded("web", "team-a", 2, VALUES, NOTES, DEFAULTS) }
+        val values = assertIs<HelmValuesRead.Shown>(reveal(grant())).values
+        assertEquals(DEFAULTS, values.defaults())
+        assertFalse(values.defaultsTooLarge)
+        decoder.valuesDecoding = { HelmValuesDecoding.Decoded("web", "team-a", 2, VALUES, NOTES, null) }
+        val long = assertIs<HelmValuesRead.Shown>(reveal(grant())).values
+        assertTrue(long.defaultsTooLarge)
+        assertNull(long.defaults())
+        assertEquals(VALUES, long.text(), "the values are shown all the same")
     }
 
     @Test
@@ -321,7 +383,8 @@ class HelmUseCasesTest {
         const val MANIFEST = "---\napiVersion: v1\nkind: Secret\nmetadata:\n  name: web\ndata:\n  password: $SECRET_VALUE\n"
         const val HELM_TEXT = "H4sIAAAA-not-really-gzip"
         const val NOTES = "Log in with the password s3cret."
-        const val VALUES = "{\n    \"password\": \"hunter2\"\n}"
+        const val VALUES = "password: hunter2\n"
+        const val DEFAULTS = "password: changeme\n"
         val STORAGE_SECRET = ObjectRef(GroupKind.SECRET, "team-a", "sh.helm.release.v1.web.v2")
     }
 }

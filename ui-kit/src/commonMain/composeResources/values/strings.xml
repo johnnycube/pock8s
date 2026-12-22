@@ -50,6 +50,12 @@
         <item quantity="other">%1$d more characters</item>
     </plurals>
 
+    <!-- Line diffs (the edit's dry run, a manifest's apply, two revisions of a Helm release). -->
+    <string name="diff_unchanged_lines">… %1$d unchanged lines</string>
+    <string name="diff_line_removed">Removed, line %1$d: %2$s</string>
+    <string name="diff_line_added">Added, line %1$d: %2$s</string>
+    <string name="diff_line_same">Line %1$d: %2$s</string>
+    <string name="diff_more_lines">… %1$d more lines</string>
     <!-- Failures: one sentence per KubeFailure, shared by every screen. -->
     <string name="failure_unauthorized">The cluster rejected the credentials.</string>
     <string name="failure_sign_in_renewed">The cluster refused the sign-in, so nothing was changed and nothing was sent twice. The sign-in is renewed now: confirm again to send.</string>

@@ -30,21 +30,18 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import io.github.johnnycube.pock8s.domain.edit.ChangeOrigin
 import io.github.johnnycube.pock8s.domain.edit.DiffEntry
+import io.github.johnnycube.pock8s.domain.edit.DiffLine
+import io.github.johnnycube.pock8s.domain.edit.SideBySide
 import io.github.johnnycube.pock8s.domain.model.FieldNode
 import io.github.johnnycube.pock8s.domain.model.FieldOwner
 import io.github.johnnycube.pock8s.domain.status.HealthState
 import io.github.johnnycube.pock8s.feature.detail.generated.Res
-import io.github.johnnycube.pock8s.feature.detail.generated.edit_line_added
-import io.github.johnnycube.pock8s.feature.detail.generated.edit_line_removed
-import io.github.johnnycube.pock8s.feature.detail.generated.edit_line_same
-import io.github.johnnycube.pock8s.feature.detail.generated.edit_more_lines
 import io.github.johnnycube.pock8s.feature.detail.generated.edit_origin_changed
 import io.github.johnnycube.pock8s.feature.detail.generated.edit_origin_no_longer_applied
 import io.github.johnnycube.pock8s.feature.detail.generated.edit_origin_removed_by_server
 import io.github.johnnycube.pock8s.feature.detail.generated.edit_origin_server
 import io.github.johnnycube.pock8s.feature.detail.generated.edit_origin_yours
 import io.github.johnnycube.pock8s.feature.detail.generated.edit_owned_by
-import io.github.johnnycube.pock8s.feature.detail.generated.edit_unchanged_lines
 import io.github.johnnycube.pock8s.feature.detail.generated.edit_value_fields
 import io.github.johnnycube.pock8s.feature.detail.generated.edit_value_items
 import io.github.johnnycube.pock8s.feature.detail.generated.edit_value_masked
@@ -53,19 +50,22 @@ import io.github.johnnycube.pock8s.feature.detail.generated.edit_value_none
 import io.github.johnnycube.pock8s.feature.detail.generated.edit_view_list
 import io.github.johnnycube.pock8s.feature.detail.generated.edit_view_side
 import io.github.johnnycube.pock8s.feature.detail.generated.edit_view_unified
-import io.github.johnnycube.pock8s.feature.detail.yaml.MaskedTokens
-import io.github.johnnycube.pock8s.feature.detail.yaml.YamlHighlighter
-import io.github.johnnycube.pock8s.feature.detail.yaml.render
-import io.github.johnnycube.pock8s.feature.detail.yaml.tokenStyles
 import io.github.johnnycube.pock8s.ui.chips.ToggleChip
+import io.github.johnnycube.pock8s.ui.diff.DiffTags
+import io.github.johnnycube.pock8s.ui.diff.SideBySideLineDiff
+import io.github.johnnycube.pock8s.ui.diff.UnifiedLineDiff
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
+import io.github.johnnycube.pock8s.ui.yaml.MaskedTokens
+import io.github.johnnycube.pock8s.ui.yaml.YamlHighlighter
+import io.github.johnnycube.pock8s.ui.yaml.render
+import io.github.johnnycube.pock8s.ui.yaml.tokenStyles
 import org.jetbrains.compose.resources.stringResource
 
 internal const val DIFF_LIST_TAG = "edit-diff-list"
-internal const val DIFF_LINES_TAG = "edit-diff-lines"
-internal const val DIFF_SIDE_TAG = "edit-diff-side"
+internal const val DIFF_LINES_TAG = DiffTags.LINES
+internal const val DIFF_SIDE_TAG = DiffTags.SIDE
 
 /**
  * How a masked value stands in the line diff: [marker] in the text the ViewModel diffs, [label] on screen. A text value
@@ -178,7 +178,7 @@ internal fun BeforeAfter(before: String, after: String) {
 
 /** One line of the line diff as it is drawn: highlighted like the YAML viewer, every cluster character escaped. */
 @Composable
-private fun rememberDiffLine(text: String): AnnotatedString {
+internal fun rememberDiffLine(text: String): AnnotatedString {
     val styles = tokenStyles()
     val colors = Pock8sTheme.colors
     val escape = Pock8sTheme.type.monoSmall.toSpanStyle().copy(color = colors.text, background = colors.escapeBackground)
@@ -202,137 +202,14 @@ private fun rememberDiffLine(text: String): AnnotatedString {
     }
 }
 
-/** The unified line diff, as `diff -u` prints it: `-` removed, `+` added, folded runs of equal lines. */
+/** The unified line diff of the edit and the apply, a masked value drawn by its label. */
 @Composable
 internal fun UnifiedDiff(lines: List<DiffLine>, truncated: Int, modifier: Modifier = Modifier) {
-    val digits = lines.maxOfOrNull { line -> maxOf(oldOf(line) ?: 0, newOf(line) ?: 0) + 1 }?.toString()?.length ?: 1
-    Column(modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).testTag(DIFF_LINES_TAG)) {
-        lines.forEach { line -> UnifiedRow(line, digits) }
-        if (truncated > 0) MoreLines(truncated)
-    }
+    UnifiedLineDiff(lines, truncated, modifier) { rememberDiffLine(it) }
 }
 
-@Composable
-private fun UnifiedRow(line: DiffLine, digits: Int) {
-    val mono = Pock8sTheme.type.monoSmall
-    val colors = Pock8sTheme.colors
-    if (line is DiffLine.Skipped) {
-        Text(
-            stringResource(Res.string.edit_unchanged_lines, line.count),
-            style = mono,
-            color = colors.textMuted,
-            modifier = Modifier.padding(vertical = 2.dp),
-        )
-        return
-    }
-    val (sign, background) = signOf(line)
-    val text = rememberDiffLine(textOf(line))
-    val spoken = spokenLine(line, text.text)
-    Row(Modifier.background(background).clearAndSetSemantics { contentDescription = spoken }) {
-        Gutter(oldOf(line), digits)
-        Gutter(newOf(line), digits)
-        Text(sign, style = mono, color = colors.textMuted, modifier = Modifier.width(16.dp), textAlign = TextAlign.Center)
-        Text(text, style = mono.copy(color = colors.text), softWrap = false)
-    }
-}
-
-/** The diff in two columns, before and after, a changed line beside its new version. */
+/** The side by side diff of the edit and the apply, a masked value drawn by its label. */
 @Composable
 internal fun SideBySideDiff(rows: List<SideBySide>, truncated: Int, modifier: Modifier = Modifier) {
-    val mono = Pock8sTheme.type.monoSmall
-    val colors = Pock8sTheme.colors
-    Column(modifier.fillMaxWidth().testTag(DIFF_SIDE_TAG)) {
-        rows.forEach { row ->
-            val left = row.left
-            if (left is DiffLine.Skipped) {
-                Text(
-                    stringResource(Res.string.edit_unchanged_lines, left.count),
-                    style = mono,
-                    color = colors.textMuted,
-                    modifier = Modifier.padding(vertical = 2.dp),
-                )
-                return@forEach
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Half(left?.takeIf { it !is DiffLine.Added }, Modifier.weight(1f))
-                Half(row.right?.takeIf { it !is DiffLine.Removed }, Modifier.weight(1f))
-            }
-        }
-        if (truncated > 0) MoreLines(truncated)
-    }
-}
-
-@Composable
-private fun Half(line: DiffLine?, modifier: Modifier) {
-    val mono = Pock8sTheme.type.monoSmall
-    val colors = Pock8sTheme.colors
-    if (line == null) {
-        Text("", style = mono, modifier = modifier)
-        return
-    }
-    val (sign, background) = signOf(line)
-    val text = rememberDiffLine(textOf(line))
-    val spoken = spokenLine(line, text.text)
-    Row(modifier.background(background).clearAndSetSemantics { contentDescription = spoken }) {
-        Gutter(oldOf(line) ?: newOf(line), 4)
-        Text(sign, style = mono, color = colors.textMuted, modifier = Modifier.width(16.dp), textAlign = TextAlign.Center)
-        Text(text, style = mono.copy(color = colors.text), maxLines = 1, softWrap = false)
-    }
-}
-
-/**
- * One diff line as TalkBack reads it, a node of its own: "Removed, line 8: replicas: 2" (A4 UX review), in place of a
- * sign, two numbers and the text read one by one. [shown] is the line as drawn, cluster characters already escaped.
- */
-@Composable
-private fun spokenLine(line: DiffLine, shown: String): String = when (line) {
-    is DiffLine.Removed -> stringResource(Res.string.edit_line_removed, line.old + 1, shown)
-    is DiffLine.Added -> stringResource(Res.string.edit_line_added, line.new + 1, shown)
-    is DiffLine.Same -> stringResource(Res.string.edit_line_same, line.new + 1, shown)
-    is DiffLine.Skipped -> shown
-}
-
-@Composable
-private fun MoreLines(count: Int) {
-    Text(stringResource(Res.string.edit_more_lines, count), style = Pock8sTheme.type.monoSmall, color = Pock8sTheme.colors.textMuted)
-}
-
-@Composable
-private fun Gutter(number: Int?, digits: Int) {
-    Text(
-        number?.let { (it + 1).toString() }.orEmpty().padStart(digits),
-        style = Pock8sTheme.type.monoSmall,
-        color = Pock8sTheme.colors.textMuted,
-        modifier = Modifier.padding(end = 6.dp),
-    )
-}
-
-/** The sign and the tint of a line: the sign says it without colour (spec: never by colour alone). */
-@Composable
-private fun signOf(line: DiffLine): Pair<String, Color> {
-    val colors = Pock8sTheme.colors
-    return when (line) {
-        is DiffLine.Removed -> "-" to colors.lineTint(HealthState.FAILED)
-        is DiffLine.Added -> "+" to colors.lineTint(HealthState.HEALTHY)
-        else -> " " to Color.Transparent
-    }
-}
-
-private fun oldOf(line: DiffLine): Int? = when (line) {
-    is DiffLine.Same -> line.old
-    is DiffLine.Removed -> line.old
-    else -> null
-}
-
-private fun newOf(line: DiffLine): Int? = when (line) {
-    is DiffLine.Same -> line.new
-    is DiffLine.Added -> line.new
-    else -> null
-}
-
-private fun textOf(line: DiffLine): String = when (line) {
-    is DiffLine.Same -> line.text
-    is DiffLine.Removed -> line.text
-    is DiffLine.Added -> line.text
-    is DiffLine.Skipped -> ""
+    SideBySideLineDiff(rows, truncated, modifier) { rememberDiffLine(it) }
 }

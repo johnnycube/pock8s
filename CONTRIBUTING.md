@@ -118,7 +118,9 @@ They make namespaces (`POCK8S_IT_NAMESPACE_PREFIX`, by default `pock8s-it-`), po
 and CRDs of their own and delete them after; `LiveWriteChannelTest`, `LiveEditTest`, `LiveManifestTest` and `LiveRevealTest` label
 all they make and first sweep what a killed run left. The webhook case of `LiveManifestTest` also needs `POCK8S_IT_WEBHOOK_HOST`, an
 address of this computer that the cluster reaches. `LiveHelmTest` also needs `POCK8S_IT_HELM3` and `POCK8S_IT_HELM4`, the paths of a
-helm 3 and a helm 4 binary; it runs them with folders of its own, so your helm setup is neither read nor changed. With the kubeconfig set, a test task is never up to date and never from the cache.
+helm 3 and a helm 4 binary; it runs them with folders of its own, so your helm setup is neither read nor changed. `data-helm`'s
+`LiveHelmDecodeTest` takes the same three variables (`./gradlew :data-helm:jvmTest`): it installs, upgrades and uninstalls a
+release with each helm and decodes it as the Helm screens show it, in a namespace `pock8s-it-helm-screens-<major>` it deletes after. With the kubeconfig set, a test task is never up to date and never from the cache.
 A check for leaks reads the texts of a failure (`textsOf`), never its `toString`, which hides the server's words.
 
 ### Dependencies
@@ -192,10 +194,10 @@ Gradle plugin, of Kotlin or of a code generator, compare two builds of different
 | `data-vault` | Android only: the vault on the Keystore, client certificate keys, the key of the database, the biometric prompt and its proofs | `domain` |
 | `data-kube` | The gateway: sessions, the connection probe, the kubeconfig reader, OIDC login, discovery, live tables, objects, events, logs, YAML, schemas, access reviews, the sealing of a manifest's Secrets, and the one mapping from `KubeException` to `KubeFailure`. It sends no write itself. JVM target, which Android uses | `domain`, `data-kube-writes`, `kube-kmp` |
 | `data-kube-writes` | The write channel, the only code that sends a write, opens an exec or forwards a port. JVM target | `domain`, `kube-kmp` |
-| `data-helm` | The decoder of Helm's stored releases: base64, gzip (java.util.zip on the JVM) and JSON, each within `HelmLimits`. Reads no cluster, sends nothing. JVM target | `domain`; of the libraries only coroutines and JSON |
+| `data-helm` | The decoder of Helm's stored releases: base64, gzip (java.util.zip on the JVM) and JSON, each within `HelmLimits`, and the bounded YAML emitter of the values (no YAML library). Reads no cluster, sends nothing. JVM target | `domain`; of the libraries only coroutines and JSON |
 | `ui-kit` | The design system, `UntrustedText`, and the confirmation sheet, the only maker of a `Confirmation` | `domain`, Compose |
 | `ui-testing` | `ScreenshotMatrix`, `RecreationTester`, `MarkingKeyboardPrivacy`. Tests only | `domain`, `navigation`, `ui-kit` |
-| `feature-shell`, `-palette`, `-clusters`, `-resources`, `-detail`, `-events`, `-access`, `-logs`, `-terminal`, `-portforward`, `-settings` | The screens: the shell with Home, the pickers and the lock screen; the command palette; adding and setting up clusters; lists; detail, YAML, edit and apply; events; My Access; logs; the terminal; port-forward; settings and licences | `domain`, `navigation`, `ui-kit`; `feature-terminal` also `terminal-core` |
+| `feature-shell`, `-palette`, `-clusters`, `-resources`, `-detail`, `-events`, `-access`, `-logs`, `-terminal`, `-portforward`, `-settings`, `-helm` | The screens: the shell with Home, the pickers and the lock screen; the command palette; adding and setting up clusters; lists; detail, YAML, edit and apply; events; My Access; logs; the terminal; port-forward; settings and licences; Helm releases | `domain`, `navigation`, `ui-kit`; `feature-terminal` also `terminal-core` |
 | `app-android` | The Android shell, the Metro graph, the platform services, the app lock and the exported entries | everything; `domain-testing` in debug only |
 | `branding`, `site` | The logo and its generators; the website and the guide. Not part of the Gradle build | |
 

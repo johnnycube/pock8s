@@ -22,8 +22,8 @@ object HelmLimits {
     const val MAX_JSON_ELEMENTS: Int = 200_000
 
     /**
-     * Longest text a reveal shows: the values as rendered, and the notes, each at most 1 Mi characters. The values are rendered
-     * with a bound (indentation grows with depth), and rendering stops at this size.
+     * Longest text a reveal shows: the values and the chart's defaults as rendered YAML, and the notes, each at most 1 Mi
+     * characters. The values are rendered with a bound (indentation grows with depth), and rendering stops at this size.
      */
     const val MAX_REVEALED_CHARS: Int = 1024 * 1024
 
@@ -239,12 +239,20 @@ sealed interface HelmDecoding {
 }
 
 /**
- * What a reveal shows of a release, as the decoder read it: the user's values (`config`) as indented JSON and the notes,
- * each at most [HelmLimits.MAX_REVEALED_CHARS], and whose release they are, which the reveal checks against the Secret it
- * read. Never in a `toString`.
+ * What a reveal shows of a release, as the decoder read it: the user's values (`config`) as YAML, the notes, and the chart's
+ * default values (`chart.values`) as YAML, each at most [HelmLimits.MAX_REVEALED_CHARS], and whose release they are, which
+ * the reveal checks against the Secret it read. [defaults] is null when the chart's defaults would be longer than that: the
+ * values and the notes are shown all the same. Never in a `toString`.
  */
 sealed interface HelmValuesDecoding {
-    class Decoded(val name: String, val namespace: String, val revision: Int, val text: String, val notes: String) : HelmValuesDecoding {
+    class Decoded(
+        val name: String,
+        val namespace: String,
+        val revision: Int,
+        val text: String,
+        val notes: String,
+        val defaults: String? = "",
+    ) : HelmValuesDecoding {
         override fun toString(): String = "Decoded($namespace/$name v$revision, hidden)"
     }
 
@@ -294,12 +302,46 @@ data class HelmRelease(
     val hasValues: Boolean,
     val applyMethod: String?,
     val manifest: HelmManifest,
+    /** Who applies this release, as its objects' labels say; null when none is seen or the manifest was withheld. */
+    val owner: HelmOwner? = null,
 ) {
     /**
      * The command to roll back to this revision, for the user to copy: the app sends no rollback.
      * Release and namespace are validated names, quoted all the same, as text from a cluster pasted into a shell.
      */
     val rollbackCommand: String get() = "helm rollback '${entry.release}' ${entry.revision} --namespace '${entry.namespace}'"
+}
+
+/**
+ * A GitOps tool that applies a release, as the labels and annotations of the release's objects say it:
+ * a relation the screen shows, read-only. Read from the sealed manifest only, so no value of a Secret can pass
+ * for one. Text from a cluster, each a checked name.
+ */
+sealed interface HelmOwner {
+    /** Flux's helm-controller: every object carries `helm.toolkit.fluxcd.io/name` and `/namespace` of its HelmRelease. */
+    data class Flux(val namespace: String, val name: String) : HelmOwner {
+        val ref: ObjectRef get() = ObjectRef(KIND, namespace, name)
+
+        companion object {
+            val KIND: GroupKind = GroupKind("helm.toolkit.fluxcd.io", "HelmRelease")
+        }
+    }
+
+    /**
+     * Argo CD: its tracking annotation `argocd.argoproj.io/tracking-id` or its label `argocd.argoproj.io/instance` names the
+     * Application. [namespace] is known only when the name has Argo CD's `<namespace>_<name>` form; the Application of a
+     * plain name lives in Argo CD's own namespace, which the objects do not name.
+     */
+    data class ArgoCd(val application: String, val namespace: String?) : HelmOwner
+}
+
+/** What reading only the chart of a revision gave, for a row of the release list (`ReadHelmRelease.chart`). */
+sealed interface HelmChartRead {
+    data class Read(val chart: HelmChart) : HelmChartRead
+
+    data class Refused(val refusal: HelmRefusal) : HelmChartRead
+
+    data class Failed(val failure: KubeFailure) : HelmChartRead
 }
 
 /** What reading a release gave. */
@@ -312,21 +354,36 @@ sealed interface HelmReleaseRead {
 }
 
 /**
- * A release's values and notes, read for a reveal (M7-5; M4-12): the user's values and the notes of
- * one revision, under a grant for its storage Secret. Only `RevealHelmValues` makes one. Like a [RevealedValue], [text] and
- * [notes] return null once the grant stopped holding, and its own copies of the characters are overwritten when the grant
- * ends; the strings it returned, the decoder's text and tree and the response body are not. Never in a `toString`, equal
- * only to itself.
+ * A release's values, notes and chart defaults, read for a reveal (M7-5; M4-12): the user's values,
+ * the notes and the chart's default values of one revision, under a grant for its storage Secret. Only `RevealHelmValues`
+ * makes one. Like a [RevealedValue], [text], [notes] and [defaults] return null once the grant stopped holding, and its own
+ * copies of the characters are overwritten when the grant ends; the strings it returned, the decoder's text and tree and
+ * the response body are not. Never in a `toString`, equal only to itself.
  */
-class RevealedHelmValues private constructor(private val grant: RevealGrant, text: String, notes: String) {
+class RevealedHelmValues private constructor(
+    private val grant: RevealGrant,
+    text: String,
+    notes: String,
+    defaults: String?,
+) {
     private val heldText = MutableStateFlow<CharArray?>(text.toCharArray())
     private val heldNotes = MutableStateFlow<CharArray?>(notes.toCharArray())
+    private val heldDefaults = MutableStateFlow<CharArray?>(defaults?.toCharArray())
 
-    /** The values as indented JSON, or null once the reveal ended. Text from a cluster: draw it as untrusted text. */
+    /** Whether the chart's defaults were too long to show ([HelmLimits.MAX_REVEALED_CHARS]); the rest is shown. */
+    val defaultsTooLarge: Boolean = defaults == null
+
+    /** The values as YAML, or null once the reveal ended. Text from a cluster: draw it as untrusted text. */
     fun text(): String? = shown(heldText)
 
     /** The notes as Helm rendered them (empty when there are none), or null once the reveal ended. Text from a cluster. */
     fun notes(): String? = shown(heldNotes)
+
+    /**
+     * The chart's default values as YAML, or null once the reveal ended or when they were too long ([defaultsTooLarge]).
+     * They are the chart's, not the user's, but a chart may carry a default password: behind the same reveal.
+     */
+    fun defaults(): String? = shown(heldDefaults)
 
     private fun shown(held: MutableStateFlow<CharArray?>): String? {
         if (!grant.holds()) {
@@ -340,7 +397,7 @@ class RevealedHelmValues private constructor(private val grant: RevealGrant, tex
     fun readUnder(grant: RevealGrant): Boolean = this.grant === grant
 
     internal fun wipe() {
-        for (held in listOf(heldText, heldNotes)) {
+        for (held in listOf(heldText, heldNotes, heldDefaults)) {
             val chars = held.value ?: continue
             held.value = null
             chars.fill('\u0000')
@@ -350,9 +407,9 @@ class RevealedHelmValues private constructor(private val grant: RevealGrant, tex
     override fun toString(): String = "RevealedHelmValues(hidden)"
 
     internal companion object {
-        /** Values and notes read under [grant], held by it: the grant's end wipes them. */
-        fun of(grant: RevealGrant, text: String, notes: String): RevealedHelmValues =
-            RevealedHelmValues(grant, text, notes).also { values -> grant.holdWipe(values::wipe) }
+        /** Values, notes and defaults read under [grant], held by it: the grant's end wipes them. */
+        fun of(grant: RevealGrant, text: String, notes: String, defaults: String?): RevealedHelmValues =
+            RevealedHelmValues(grant, text, notes, defaults).also { values -> grant.holdWipe(values::wipe) }
     }
 }
 

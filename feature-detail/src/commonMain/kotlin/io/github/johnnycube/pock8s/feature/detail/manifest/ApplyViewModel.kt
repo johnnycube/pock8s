@@ -3,6 +3,7 @@ package io.github.johnnycube.pock8s.feature.detail.manifest
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import io.github.johnnycube.pock8s.domain.edit.LineDiff
 import io.github.johnnycube.pock8s.domain.edit.Noise
 import io.github.johnnycube.pock8s.domain.guard.ActionGuard
 import io.github.johnnycube.pock8s.domain.guard.Confirmation
@@ -47,7 +48,6 @@ import io.github.johnnycube.pock8s.domain.usecase.write.WriteProgress
 import io.github.johnnycube.pock8s.feature.detail.edit.DiffModel
 import io.github.johnnycube.pock8s.feature.detail.edit.DiffView
 import io.github.johnnycube.pock8s.feature.detail.edit.EditMessage
-import io.github.johnnycube.pock8s.feature.detail.edit.LineDiff
 import io.github.johnnycube.pock8s.feature.detail.edit.LocatedCause
 import io.github.johnnycube.pock8s.feature.detail.edit.MaskedLabel
 import io.github.johnnycube.pock8s.feature.detail.edit.TreeText

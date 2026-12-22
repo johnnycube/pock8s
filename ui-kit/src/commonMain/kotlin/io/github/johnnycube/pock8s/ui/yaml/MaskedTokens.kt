@@ -1,4 +1,4 @@
-package io.github.johnnycube.pock8s.feature.detail.yaml
+package io.github.johnnycube.pock8s.ui.yaml
 
 /**
  * The tokens that stand for masked values in an edited text (M4-1 design 3.3): `[OPEN]masked:<nonce>:<n>[CLOSE]`, with a nonce of

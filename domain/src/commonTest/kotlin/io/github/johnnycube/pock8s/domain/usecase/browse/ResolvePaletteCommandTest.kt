@@ -152,6 +152,14 @@ class ResolvePaletteCommandTest {
     }
 
     @Test
+    fun helmOpensTheReleasesOfTheActiveClusterAndNamespace() {
+        assertEquals(PaletteResolution.Navigate(NavTarget.HelmReleases(lab.id, NamespaceScope.Named("shop"))), resolve("helm", context))
+        val everywhere = context.copy(browse = context.browse!!.copy(namespace = NamespaceScope.All))
+        assertEquals(PaletteResolution.Navigate(NavTarget.HelmReleases(lab.id, NamespaceScope.All)), resolve(":helm", everywhere))
+        assertIs<PaletteResolution.Invalid>(resolve("helm", context.copy(browse = null)))
+    }
+
+    @Test
     fun accessOpensMyAccessForTheActiveClusterAndNamespace() {
         assertEquals(PaletteResolution.Navigate(NavTarget.Access(lab.id, "shop")), resolve("access", context))
         // A rules review describes one namespace: all namespaces fall back to the context's, as kubectl does.

@@ -20,6 +20,7 @@ import io.github.johnnycube.pock8s.feature.shell.resources.pending_apply
 import io.github.johnnycube.pock8s.feature.shell.resources.pending_body
 import io.github.johnnycube.pock8s.feature.shell.resources.pending_clusters
 import io.github.johnnycube.pock8s.feature.shell.resources.pending_events
+import io.github.johnnycube.pock8s.feature.shell.resources.pending_helm
 import io.github.johnnycube.pock8s.feature.shell.resources.pending_import
 import io.github.johnnycube.pock8s.feature.shell.resources.pending_list
 import io.github.johnnycube.pock8s.feature.shell.resources.pending_list_cluster_scoped
@@ -53,6 +54,8 @@ fun PendingScreen(route: Route, bar: ContextBarState, modifier: Modifier = Modif
         is Route.Edit -> route.ref.label
         is Route.Events -> stringResource(Res.string.pending_events)
         is Route.Access -> stringResource(Res.string.pending_access)
+        is Route.HelmReleases -> stringResource(Res.string.pending_helm)
+        is Route.HelmRelease -> "helm/${route.release}"
         is Route.Apply -> stringResource(Res.string.pending_apply)
         Route.ImportCluster -> stringResource(Res.string.pending_import)
         Route.Clusters, is Route.ClusterSettings, is Route.ServerTrust, is Route.ClusterLogin -> stringResource(Res.string.pending_clusters)

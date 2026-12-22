@@ -2,6 +2,8 @@ package io.github.johnnycube.pock8s.domain.port
 
 import io.github.johnnycube.pock8s.domain.model.HelmDecoding
 import io.github.johnnycube.pock8s.domain.model.HelmLimits
+import io.github.johnnycube.pock8s.domain.model.HelmManifest
+import io.github.johnnycube.pock8s.domain.model.HelmOwner
 import io.github.johnnycube.pock8s.domain.model.HelmPayload
 import io.github.johnnycube.pock8s.domain.model.HelmRevisionPage
 import io.github.johnnycube.pock8s.domain.model.HelmStoredRead
@@ -49,6 +51,13 @@ interface HelmDecoder {
     /** The release without the user's values: those are skipped, only whether there are any is told. */
     suspend fun decode(payload: HelmPayload): HelmDecoding
 
-    /** The user's values of the release, for a reveal only (`RevealHelmValues`). */
+    /** The user's values, the notes and the chart's defaults of the release, for a reveal only (`RevealHelmValues`). */
     suspend fun values(payload: HelmPayload): HelmValuesDecoding
+
+    /**
+     * Who applies a release, from the labels and annotations of the objects of its [sealed] manifest: Flux's helm-controller
+     * or Argo CD, or null when none is seen or two owners disagree. Only a manifest the seal took is read, so a value of a
+     * Secret, which the seal replaced by a token, cannot pass for an owner.
+     */
+    fun owner(sealed: HelmManifest.Sealed): HelmOwner?
 }

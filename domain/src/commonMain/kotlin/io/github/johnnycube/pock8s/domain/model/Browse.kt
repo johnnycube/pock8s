@@ -224,6 +224,9 @@ sealed interface NavTarget {
 
     /** Applying a manifest on [cluster] (M4-8), with [namespace] for objects that name none; null for none. */
     data class Apply(val cluster: ClusterId, val namespace: String?) : NavTarget
+
+    /** The Helm releases of [scope] on [cluster] (M7-5). */
+    data class HelmReleases(val cluster: ClusterId, val scope: NamespaceScope) : NavTarget
 }
 
 /** Values to set on the context dock. Null fields stay as they are. A change replaces the list in place. */

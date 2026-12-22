@@ -1,6 +1,7 @@
 package io.github.johnnycube.pock8s.feature.detail.manifest
 
 import androidx.lifecycle.SavedStateHandle
+import io.github.johnnycube.pock8s.domain.edit.DiffLine
 import io.github.johnnycube.pock8s.domain.guard.Confirmation
 import io.github.johnnycube.pock8s.domain.model.FieldNode
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
@@ -9,7 +10,6 @@ import io.github.johnnycube.pock8s.domain.model.UnknownReason
 import io.github.johnnycube.pock8s.domain.model.WriteResult
 import io.github.johnnycube.pock8s.domain.rbac.AccessQuery
 import io.github.johnnycube.pock8s.feature.detail.RecordingNavigator
-import io.github.johnnycube.pock8s.feature.detail.edit.DiffLine
 import io.github.johnnycube.pock8s.feature.detail.edit.TextEditor
 import io.github.johnnycube.pock8s.navigation.Route
 import kotlinx.coroutines.CompletableDeferred

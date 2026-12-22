@@ -40,12 +40,14 @@
   built-in it replaces. A heading that only looks like one of the app's sections, for example with a Cyrillic letter,
   says **(descriptor)** too. Not yet tried on an emulator or a device.
 
-- **Helm releases, behind the scenes.** pock8s can now read Helm releases, for the screens that come next: the list and
-  the history from the labels of Helm's storage Secrets only, one release by one read of its Secret, decoded with limits
-  that stop a hostile one (a release that inflates past 8 MiB is refused while it inflates). The values of a Secret in a
-  release's manifest are sealed and cannot be shown; the values set at install and the release's notes, which may print a
-  password, show only through a Secret's reveal. A list cut at 500 Secrets marks the releases it may show incompletely.
-  Releases of Helm 3 and Helm 4 alike. Nothing is shown in the app yet.
+- **Helm releases.** **Helm releases** in the namespace and kind pickers, or `helm` in the palette, lists the releases
+  of the namespace, or of all: status, newest revision, number of revisions and when it changed, read from the labels
+  of Helm's storage Secrets only; without `list` on Secrets it says which permission is missing. A release shows its chart, app version, description, hooks and history, its manifest
+  with every value of a Secret sealed, and the diff of two revisions. A manifest pock8s cannot seal for sure (larger
+  than 512 KiB or 100 documents) is withheld whole, with the reason. The values, the notes and the chart's defaults are
+  shown only after you verify again, for two minutes, as YAML, and the reveal goes to the security log. pock8s sends no
+  rollback: it gives you the `helm rollback` command to copy, and says when Flux or Argo CD applies the release.
+  Releases of Helm 3 and Helm 4 alike, kept by Helm's default Secret driver. Not yet tried on an emulator or a device.
 
 - **Search across clusters.** In the palette, plain text has a switch **Search in: This cluster / All clusters**. With
   all clusters, pock8s looks for the name in common kinds of every cluster and shows a row per cluster: what it found,

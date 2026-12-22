@@ -130,6 +130,9 @@ sealed interface ShellIntent {
      */
     data object OpenAccess : ShellIntent
 
+    /** The Helm releases of the active cluster and namespace (all of them with all namespaces chosen), from the pickers. */
+    data object OpenHelm : ShellIntent
+
     /** System back, Esc, the back arrow: closes an overlay first, then pops one level, then goes Home. */
     data object Back : ShellIntent
 

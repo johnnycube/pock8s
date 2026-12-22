@@ -1,6 +1,7 @@
 package io.github.johnnycube.pock8s.feature.detail.yaml
 
 import io.github.johnnycube.pock8s.domain.testing.WallBudget
+import io.github.johnnycube.pock8s.ui.yaml.YamlTokenKind
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull

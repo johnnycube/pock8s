@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.johnnycube.pock8s.domain.edit.EditNotices
+import io.github.johnnycube.pock8s.domain.edit.LineDiff
 import io.github.johnnycube.pock8s.domain.edit.MergeSide
 import io.github.johnnycube.pock8s.domain.edit.Noise
 import io.github.johnnycube.pock8s.domain.edit.ObjectDiff

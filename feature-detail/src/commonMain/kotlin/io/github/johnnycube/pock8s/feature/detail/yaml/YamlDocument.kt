@@ -1,18 +1,9 @@
 package io.github.johnnycube.pock8s.feature.detail.yaml
 
 import androidx.compose.runtime.Immutable
-
-/** What a span of a YAML line is, for highlighting. Plain scalars count as strings, as most editors show them. */
-enum class YamlTokenKind { KEY, STRING, NUMBER, BOOLEAN, NULL, COMMENT, PUNCTUATION, META, TEXT }
-
-/** A span `[start, end)` of [YamlLine.text]. */
-@Immutable
-data class YamlToken(val start: Int, val end: Int, val kind: YamlTokenKind)
-
-@Immutable
-data class YamlLine(val text: String, val indent: Int, val tokens: List<YamlToken>) {
-    val isBlank: Boolean get() = text.isBlank()
-}
+import io.github.johnnycube.pock8s.ui.yaml.YamlHighlighter
+import io.github.johnnycube.pock8s.ui.yaml.YamlLine
+import io.github.johnnycube.pock8s.ui.yaml.YamlTokenKind
 
 /**
  * A YAML text split into highlighted lines with fold ranges, built once off the main thread (backlog M3-7: 5,000 lines

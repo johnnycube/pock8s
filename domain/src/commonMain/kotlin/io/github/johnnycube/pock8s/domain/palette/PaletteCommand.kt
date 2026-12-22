@@ -20,7 +20,7 @@ sealed interface SwitchTarget {
     data class Named(val name: String) : SwitchTarget
 }
 
-enum class Destination { HOME, ACTIVITY, PORT_FORWARDS, SETTINGS, ADD_CLUSTER, ACCESS, APPLY }
+enum class Destination { HOME, ACTIVITY, PORT_FORWARDS, SETTINGS, ADD_CLUSTER, ACCESS, APPLY, HELM }
 
 /**
  * A palette verb. [actionVerb] is what the guard classifies; null for verbs that only open a view.
@@ -139,6 +139,7 @@ class PaletteParser(private val isKind: (String) -> Boolean) {
             first == "import" && rest.isEmpty() -> PaletteCommand.Navigate(Destination.ADD_CLUSTER)
             first == "access" && rest.isEmpty() -> PaletteCommand.Navigate(Destination.ACCESS)
             first == "apply" && rest.isEmpty() -> PaletteCommand.Navigate(Destination.APPLY)
+            first == "helm" && rest.isEmpty() -> PaletteCommand.Navigate(Destination.HELM)
             first == "pf" && rest.isEmpty() && trailingFilter == null -> PaletteCommand.Navigate(Destination.PORT_FORWARDS)
             verbFor(first) != null && trailingFilter == null -> verb(verbFor(first)!!, rest, input)
             isKind(first) -> goToKind(first, rest, trailingFilter, input)
@@ -259,7 +260,7 @@ class PaletteParser(private val isKind: (String) -> Boolean) {
          * "Command palette", and kept in sync with the `when` in [parse].
          */
         val RESERVED_WORDS: Set<String> =
-            setOf("ctx", "context", "ns", "namespace", "home", "activity", "settings", "import", "access", "apply", "pf") +
+            setOf("ctx", "context", "ns", "namespace", "home", "activity", "settings", "import", "access", "apply", "helm", "pf") +
                 PaletteVerb.entries.flatMap { it.words }
     }
 }

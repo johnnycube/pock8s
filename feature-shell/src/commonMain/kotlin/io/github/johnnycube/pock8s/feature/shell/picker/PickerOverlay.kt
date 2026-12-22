@@ -50,6 +50,7 @@ import io.github.johnnycube.pock8s.feature.shell.resources.picker_cluster
 import io.github.johnnycube.pock8s.feature.shell.resources.picker_failed_groups
 import io.github.johnnycube.pock8s.feature.shell.resources.picker_favourite_add
 import io.github.johnnycube.pock8s.feature.shell.resources.picker_favourite_remove
+import io.github.johnnycube.pock8s.feature.shell.resources.picker_helm
 import io.github.johnnycube.pock8s.feature.shell.resources.picker_kind
 import io.github.johnnycube.pock8s.feature.shell.resources.picker_loading_kinds
 import io.github.johnnycube.pock8s.feature.shell.resources.picker_loading_namespaces
@@ -105,6 +106,7 @@ object PickerTags {
     const val RESTRICTED = "picker-restricted"
     const val ADD_CLUSTER = "picker-add-cluster"
     const val MY_ACCESS = "picker-my-access"
+    const val HELM = "picker-helm"
     const val WRITE_WINDOW = "picker-write-window"
     fun row(section: SectionKind, value: PickerValue): String =
         "picker-row-${section.name}-${value.historyValue.ifEmpty { "all" }}"
@@ -209,6 +211,7 @@ fun PickerOverlay(content: PickerContent, layoutClass: LayoutClass, onIntent: (S
             val accessNamespace = content.accessNamespace
             if (accessNamespace != null && query.isEmpty() && !content.loading) {
                 item(key = "my-access") { MyAccessRow(accessNamespace) { onIntent(ShellIntent.OpenAccess) } }
+                item(key = "helm-releases") { HelmReleasesRow { onIntent(ShellIntent.OpenHelm) } }
             }
             // Spec, "RBAC-aware UI": the kinds the user may not list sit behind the last row, one tap away, never hidden.
             if (restricted.isNotEmpty()) {
@@ -299,6 +302,26 @@ private fun MyAccessRow(namespace: String, onClick: () -> Unit) {
         Icon(Pock8sIcons.Key, contentDescription = null, modifier = Modifier.size(18.dp), tint = Pock8sTheme.colors.textMuted)
         Text(stringResource(Res.string.picker_my_access), style = MaterialTheme.typography.bodyLarge)
         UntrustedText(namespace, Modifier.weight(1f), style = Pock8sTheme.type.monoSmall, color = Pock8sTheme.colors.textMuted)
+        Icon(Pock8sIcons.ChevronRight, contentDescription = null, tint = Pock8sTheme.colors.textMuted)
+    }
+}
+
+/** The Helm releases of the context's namespace, or of all namespaces when all are chosen (M7-5). */
+@Composable
+private fun HelmReleasesRow(onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .testTag(PickerTags.HELM)
+            .semantics(mergeDescendants = true) {}
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 20.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Icon(Pock8sIcons.Kind, contentDescription = null, modifier = Modifier.size(18.dp), tint = Pock8sTheme.colors.textMuted)
+        Text(stringResource(Res.string.picker_helm), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
         Icon(Pock8sIcons.ChevronRight, contentDescription = null, tint = Pock8sTheme.colors.textMuted)
     }
 }

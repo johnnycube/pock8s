@@ -1,0 +1,141 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The release list (M7-5). -->
+    <string name="list_title">Helm releases</string>
+    <string name="list_all_namespaces">all namespaces</string>
+    <string name="list_loading">Reading the Helm releases of %1$s</string>
+    <string name="list_refresh">Refresh</string>
+    <string name="list_failed_title">The releases could not be read</string>
+    <string name="list_forbidden_title">No permission to list Helm releases</string>
+    <string name="list_forbidden_body">Helm keeps each release in Secrets, and the server denied listing them, so nothing is shown. Ask for: %1$s</string>
+    <string name="list_empty_title">No Helm releases</string>
+    <string name="list_empty_body">No Secret of Helm's storage is in %1$s. Releases kept by the ConfigMap or SQL driver are not read.</string>
+    <string name="list_from_labels">Read from the labels of Helm's storage Secrets. The chart is in the release itself: it shows when a release is opened, or here with Show charts.</string>
+    <string name="list_show_charts">Show charts</string>
+    <string name="list_charts_shown">Status and revisions from the labels of Helm's storage Secrets; each row's chart from the storage Secret of its newest revision, read as the row comes into view.</string>
+    <string name="list_app_version">app %1$s</string>
+    <string name="list_chart_reading">reading the chart</string>
+    <string name="list_chart_not_read">chart not read</string>
+    <plurals name="list_unreadable">
+        <item quantity="one">%1$d storage Secret could not be read as a revision</item>
+        <item quantity="other">%1$d storage Secrets could not be read as a revision</item>
+    </plurals>
+    <string name="list_more">More than 500 storage Secrets: the list stops there and may be incomplete.</string>
+    <string name="list_incomplete">may be incomplete</string>
+    <string name="list_revision">revision %1$d</string>
+    <plurals name="list_revisions">
+        <item quantity="one">%1$d revision</item>
+        <item quantity="other">%1$d revisions</item>
+    </plurals>
+    <string name="list_updated">updated %1$s ago</string>
+    <string name="list_updated_unknown">update time unknown</string>
+
+    <!-- One release. -->
+    <string name="release_title">Helm release</string>
+    <string name="release_loading">Reading revision %1$d of %2$s</string>
+    <string name="release_history_loading">Reading the history of %1$s</string>
+    <string name="release_failed_title">The release could not be read</string>
+    <string name="release_refused_title">This revision is not shown</string>
+    <string name="tab_overview">Overview</string>
+    <string name="tab_history">History</string>
+    <string name="tab_manifest">Manifest</string>
+    <string name="tab_values">Values</string>
+    <string name="tab_diff">Diff</string>
+    <string name="field_status">Status</string>
+    <string name="field_chart">Chart</string>
+    <string name="field_app_version">App version</string>
+    <string name="field_revision">Revision</string>
+    <string name="field_description">Description</string>
+    <string name="field_first_deployed">First deployed</string>
+    <string name="field_last_deployed">Last deployed</string>
+    <string name="field_deleted">Deleted</string>
+    <string name="field_apply_method">Applied with</string>
+    <string name="field_none">none</string>
+    <string name="owner_title">Applied by</string>
+    <string name="owner_flux">Flux HelmRelease %1$s</string>
+    <string name="owner_argo">Argo CD application %1$s</string>
+    <string name="owner_body">A rollback with helm would be undone at the next reconcile: roll back in Git or in the tool.</string>
+    <string name="hooks_title">Hooks</string>
+    <string name="hooks_body">Listed without their manifests: a hook can hold a Secret, which Helm keeps unsealed.</string>
+    <string name="hook_row">%1$s · %2$s</string>
+    <string name="rollback_title">Roll back to this revision</string>
+    <string name="rollback_body">pock8s sends no rollback. Copy the command and run it where helm is set up.</string>
+    <string name="rollback_copy">Copy command</string>
+
+    <!-- History. -->
+    <string name="history_from_labels">From the labels of the storage Secrets; open a revision for its chart and description.</string>
+    <string name="history_open">Open</string>
+    <string name="history_diff">Diff with previous</string>
+    <string name="history_shown">shown</string>
+
+    <!-- Manifest. -->
+    <plurals name="manifest_sealed">
+        <item quantity="one">%1$d value of a Secret is sealed: it is never shown here.</item>
+        <item quantity="other">%1$d values of Secrets are sealed: they are never shown here.</item>
+    </plurals>
+    <string name="manifest_sealed_label">sealed</string>
+    <string name="manifest_empty">This revision has no manifest.</string>
+    <string name="withheld_title">Manifest withheld</string>
+    <string name="withheld_too_large">The manifest is larger than 512 KiB, the most pock8s reads to seal its Secrets, so none of it is shown.</string>
+    <string name="withheld_too_many">The manifest has more than 100 documents, the most pock8s reads to seal its Secrets, so none of it is shown.</string>
+    <string name="withheld_too_complex">The manifest nests too deep or holds too many values for pock8s to read for sure, so none of it is shown.</string>
+    <string name="withheld_not_sealable">A Secret in the manifest could not be sealed for sure, so none of the manifest is shown.</string>
+    <string name="withheld_unreadable">The manifest is not YAML that pock8s can read for sure, so none of it is shown.</string>
+    <string name="withheld_other">The manifest could not be sealed for sure, so none of it is shown.</string>
+
+    <!-- Values behind the reveal. -->
+    <string name="values_intro">The values, the notes and the chart's defaults may contain secrets. Showing them needs your verification, lasts two minutes and is written to the security log.</string>
+    <string name="values_none">No values were set at install or upgrade.</string>
+    <string name="values_show">Show values</string>
+    <string name="values_verifying">Waiting for your verification</string>
+    <string name="values_reading">Reading the values</string>
+    <string name="values_hide">Hide</string>
+    <string name="values_left">Hidden in %1$s</string>
+    <string name="values_user">Values set by the user</string>
+    <string name="values_empty">No values were set.</string>
+    <string name="notes_title">Notes</string>
+    <string name="notes_warning">may contain secrets</string>
+    <string name="notes_show">Show notes</string>
+    <string name="notes_collapse">Collapse notes</string>
+    <string name="notes_none">The chart rendered no notes.</string>
+    <string name="defaults_title">Chart defaults</string>
+    <string name="defaults_show">Show chart defaults</string>
+    <string name="defaults_collapse">Collapse chart defaults</string>
+    <string name="defaults_none">The chart has no default values.</string>
+    <string name="defaults_too_large">The chart's defaults are longer than 1 Mi characters and are not shown.</string>
+    <string name="reveal_ended_hidden">Values hidden.</string>
+    <string name="reveal_ended_locked">Values hidden: the app locked or went to the background.</string>
+    <string name="reveal_ended_timeout">Values hidden after two minutes.</string>
+    <string name="reveal_cancelled">Verification cancelled. Nothing was shown.</string>
+    <string name="reveal_not_accepted">The verification was not accepted. Try again.</string>
+    <string name="reveal_interrupted">The app locked during the verification. Nothing was shown.</string>
+    <string name="reveal_replaced">The storage Secret is another object now. Nothing was shown.</string>
+    <string name="reveal_not_recorded">The security log could not record the reveal, so nothing is shown.</string>
+    <string name="reveal_not_shown">The values could not be shown.</string>
+    <string name="reveal_opened">Values of %1$s shown for two minutes.</string>
+
+    <!-- Diff. -->
+    <string name="diff_title">Revision %1$d to %2$d</string>
+    <string name="diff_compare_with">Revision %1$d compared with</string>
+    <string name="diff_from">revision %1$d</string>
+    <string name="diff_none">No older revision to compare with.</string>
+    <string name="diff_loading">Comparing revision %1$d with %2$d</string>
+    <string name="diff_same">The two manifests are the same.</string>
+    <string name="diff_sealed">Secrets are sealed on both sides: a changed value of a Secret does not show here.</string>
+    <string name="diff_withheld">The manifest of revision %1$d is withheld, so the revisions are not compared.</string>
+    <string name="diff_not_read">Revision %1$d could not be read, so the revisions are not compared.</string>
+    <string name="diff_unified">Unified</string>
+    <string name="diff_side">Side by side</string>
+
+    <!-- Why a revision is not shown (HelmRefusal). -->
+    <string name="refusal_not_storage">The Secret is no storage Secret of Helm: its type, labels and name do not agree.</string>
+    <string name="refusal_too_large">The stored release is larger than 1 MiB.</string>
+    <string name="refusal_not_base64">The stored release is not Helm's base64.</string>
+    <string name="refusal_bad_gzip">The stored release is broken or cut short.</string>
+    <string name="refusal_inflated_too_large">The release is larger than 8 MiB once unpacked: unpacking stopped there.</string>
+    <string name="refusal_not_json">The stored release is not JSON.</string>
+    <string name="refusal_too_complex">The release nests too deep or holds too many values.</string>
+    <string name="refusal_reveal_too_large">The values or the notes are longer than 1 Mi characters.</string>
+    <string name="refusal_not_a_release">The stored JSON is no Helm release.</string>
+    <string name="refusal_mismatch">The stored release names another release, namespace or revision than its Secret.</string>
+</resources>

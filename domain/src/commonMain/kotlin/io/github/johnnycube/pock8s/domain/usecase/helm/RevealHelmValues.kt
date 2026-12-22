@@ -14,10 +14,11 @@ import io.github.johnnycube.pock8s.domain.port.HelmDecoder
 import io.github.johnnycube.pock8s.domain.usecase.reveal.RevealSecretValue
 
 /**
- * Shows the user's values and the notes of one revision of a release (M7-5): behind the reveal of a Secret
+ * Shows the user's values, the notes and the chart's defaults of one revision of a release (M7-5): behind the reveal of a Secret
  * (M4-12), never without it. The grant is one for the revision's storage Secret, opened like any Secret's reveal (a fresh
  * verification for that Secret and its uid); the value `data.release` is read through [RevealSecretValue], which checks
- * the grant, reads the Secret again and writes the security log's line, and only then decoded for its values.
+ * the grant, reads the Secret again and writes the security log's line, and only then decoded for its values, its notes
+ * and its chart's defaults, each rendered within [io.github.johnnycube.pock8s.domain.model.HelmLimits.MAX_REVEALED_CHARS].
  *
  * The values are held by the grant: they show nothing once it ends and their characters are overwritten then. The
  * Secret's own value is wiped at once. A release that is not the grant's Secret's is refused.
@@ -46,7 +47,7 @@ class RevealHelmValues(private val revealSecretValue: RevealSecretValue, private
         if (values.name != release || values.revision != revision || values.namespace != grant.ref.namespace) {
             return HelmValuesRead.Refused(HelmRefusal.MISMATCH)
         }
-        val shown = RevealedHelmValues.of(grant, values.text, values.notes)
+        val shown = RevealedHelmValues.of(grant, values.text, values.notes, values.defaults)
         // A lock, the background, Hide or the end of the two minutes while it was decoded: nothing shown.
         if (!grant.holds()) return HelmValuesRead.NotRead(SecretValueRead.Ended)
         return HelmValuesRead.Shown(shown)

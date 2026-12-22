@@ -7,11 +7,11 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.requestFocus
 import io.github.johnnycube.pock8s.feature.detail.yaml.EDITOR_SECTION_TAG
 import io.github.johnnycube.pock8s.feature.detail.yaml.EditorLimits
-import io.github.johnnycube.pock8s.feature.detail.yaml.MaskedTokens
 import io.github.johnnycube.pock8s.feature.detail.yaml.SectionYamlEditor
 import io.github.johnnycube.pock8s.feature.detail.yaml.YamlDiagnostic
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotMatrix
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotSize
+import io.github.johnnycube.pock8s.ui.yaml.MaskedTokens
 import kotlin.test.Test
 
 /** The edit screen at every width, light and dark: the editor, the diff in its views, the warnings, the conflict view. */

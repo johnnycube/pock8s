@@ -109,7 +109,7 @@ class RegexDeviceTest {
             MANIFEST_CHECKS,
             "io.github.johnnycube.pock8s.data.kube.EditTexts",
             "io.github.johnnycube.pock8s.domain.usecase.manifest.SealManifest",
-            "io.github.johnnycube.pock8s.feature.detail.yaml.MaskedTokens",
+            "io.github.johnnycube.pock8s.ui.yaml.MaskedTokens",
         )
 
         const val NONCE = "0123456789abcdef0123456789abcdef"

@@ -8,6 +8,8 @@ import io.github.johnnycube.pock8s.feature.detail.uiTest
 import io.github.johnnycube.pock8s.ui.theme.Pock8sColors
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import io.github.johnnycube.pock8s.ui.theme.ThemeVariant
+import io.github.johnnycube.pock8s.ui.yaml.YamlTokenKind
+import io.github.johnnycube.pock8s.ui.yaml.tokenStyles
 import kotlin.test.Test
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue

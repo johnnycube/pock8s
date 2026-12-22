@@ -1,4 +1,4 @@
-package io.github.johnnycube.pock8s.feature.detail.yaml
+package io.github.johnnycube.pock8s.ui.yaml
 
 import kotlin.test.Test
 import kotlin.test.assertEquals

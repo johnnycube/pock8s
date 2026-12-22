@@ -93,11 +93,14 @@ class HelmReleaseDecoderTest {
         assertEquals("demo4", values.name)
         assertEquals("a10-helm-h4", values.namespace)
         assertEquals(2, values.revision)
-        val tree = Json.parseToJsonElement(values.text).jsonObject
-        assertEquals(USER_VALUE, tree.getValue("auth").jsonObject.getValue("password").jsonPrimitive.content)
-        assertEquals("hi", tree.getValue("greeting").jsonPrimitive.content)
+        assertEquals("auth:\n  password: $USER_VALUE\ngreeting: hi\n", values.text, "as `helm get values` prints them")
         assertFalse(USER_VALUE in values.toString())
         assertFalse("chart-default" in values.text, "the chart's defaults are not the user's values")
+        assertEquals(
+            "auth:\n  password: chart-default-not-a-secret\ngreeting: hello\nreplicas: 1\n",
+            values.defaults,
+            "the chart's defaults come behind the same reveal, as `helm show values` prints them",
+        )
         assertEquals("Thank you for installing a10demo as demo4.\n", values.notes, "the notes come with the values only")
         assertFalse("Thank you" in values.toString())
     }
@@ -122,7 +125,7 @@ class HelmReleaseDecoderTest {
         )
         // The same renderer on that tree stops at the cap.
         val tree = Json.parseToJsonElement(deepConfig(490_000))
-        assertNull(BoundedJson.render(tree, HelmLimits.MAX_REVEALED_CHARS))
+        assertNull(BoundedYaml.render(tree, HelmLimits.MAX_REVEALED_CHARS))
         // Below the count cap, it passes the JSON's caps, decodes, and is refused only when rendered.
         val below = deepValues(190_000)
         assertTrue(decoded(below).hasValues)
@@ -137,22 +140,16 @@ class HelmReleaseDecoderTest {
         )
     }
 
+    /** Chart defaults past the cap are left out and said so; the values and the notes are shown all the same. */
     @Test
-    fun theRendererIndentsAsJsonDoesAndStopsExactlyAtTheCap() {
-        val tree = Json.parseToJsonElement("""{"a":[1,"x\"y\\z\u0001\b\f\n\t",{}],"b":{"c":null},"d":[]}""")
-        val pretty = Json { prettyPrint = true }.encodeToString(JsonElement.serializer(), tree)
-        assertEquals(pretty, BoundedJson.render(tree, pretty.length))
-        assertNull(BoundedJson.render(tree, pretty.length - 1))
-    }
-
-    /** A value of control characters, six characters each when quoted, is refused before it is quoted. */
-    @Test
-    fun aStringOfControlCharactersIsMeasuredQuoted() {
-        val controls = JsonPrimitive("\u0001".repeat(200_000))
-        assertNull(BoundedJson.render(controls, HelmLimits.MAX_REVEALED_CHARS), "1.2 Mi characters quoted, past the cap")
-        val quoted = controls.toString()
-        assertEquals(quoted, BoundedJson.render(controls, quoted.length))
-        assertNull(BoundedJson.render(controls, quoted.length - 1))
+    fun chartDefaultsPastTheCapAreLeftOutAndTheValuesShown() = runTest {
+        val release = Json.parseToJsonElement(HelmFixtures.json("h4-v2")).jsonObject
+        val chart = release.getValue("chart").jsonObject
+        val huge = JsonObject(mapOf("blob" to JsonPrimitive("x".repeat(HelmLimits.MAX_REVEALED_CHARS))))
+        val json = Json.encodeToString(JsonObject.serializer(), JsonObject(release + ("chart" to JsonObject(chart + ("values" to huge)))))
+        val values = assertIs<HelmValuesDecoding.Decoded>(decoder.values(HelmPayload(HelmFixtures.stored(json, gzipped = true))))
+        assertNull(values.defaults)
+        assertContains(values.text, USER_VALUE)
     }
 
     /** A release whose `config` nests [numbers] numbers in arrays down to the depth cap, stored as Helm stores it. */
@@ -173,7 +170,7 @@ class HelmReleaseDecoderTest {
         val json = HelmFixtures.without("h3-v1", "config")
         assertFalse(decoded(HelmFixtures.stored(json)).hasValues)
         val values = assertIs<HelmValuesDecoding.Decoded>(decoder.values(HelmPayload(HelmFixtures.stored(json))))
-        assertEquals("{}", values.text)
+        assertEquals("{}\n", values.text)
     }
 
     @Test

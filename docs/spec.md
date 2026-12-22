@@ -663,7 +663,7 @@ One type per concept, shared by every package of the domain:
 | `data-observability` | metrics-server and Prometheus adapters |
 | `data-helm` | Helm release decoding: base64, gzip and JSON within `HelmLimits`. Depends on `domain` alone, and of the libraries on coroutines and JSON only (no client, no network). JVM target, which Android uses |
 | `ui-kit` | Design system, list rows, status chips, log views, the confirmation sheets with `DiffConfirmation`, the keyboard privacy hook. The YAML viewer and editor live in `feature-detail`, the terminal view in `feature-terminal`, their only users |
-| `feature-*` | v0.1: shell, clusters, palette, resources, detail, events. v0.1.1: logs. Since then: access, settings (the app's own: theme and lock timeout), terminal (the exec terminal and its key row), portforward (the start screen and the activity tray). Later: home, yaml, helm, metrics |
+| `feature-*` | v0.1: shell, clusters, palette, resources, detail, events. v0.1.1: logs. Since then: access, settings (the app's own: theme and lock timeout), terminal (the exec terminal and its key row), portforward (the start screen and the activity tray). helm (the Helm releases and one release, read-only). Later: home, yaml, metrics |
 | `background` | Alert checks and widget data, Android WorkManager and Glance in the shell |
 | `app-android`, later `app-ios`, `app-desktop`, `app-web` | Shells, Metro graph creation, platform services |
 
@@ -908,7 +908,7 @@ Two technical risks need a spike before estimation: the terminal emulator core i
 
 ### Helm releases
 
-Decided in December 2026. The decoding (M7-5 part 1, step A10) is built; the screens come with step A11.
+Decided in December 2026. The decoding (M7-5 part 1, step A10) and the screens (part 2, step A11) are built.
 
 - **Storage.** Helm's Secret driver, the default of Helm 3 and Helm 4: one Secret `sh.helm.release.v1.<release>.v<revision>` of type
   `helm.sh/release.v1` per revision, labelled `owner=helm`, `name`, `version`, `status` and `modifiedAt`, whose value `release`
@@ -917,7 +917,8 @@ Decided in December 2026. The decoding (M7-5 part 1, step A10) is built; the scr
   chart's `modtime`, and leaves out an empty `info.deleted`. The ConfigMap and SQL drivers are not read (after 1.0).
 - **List and history** come from the labels alone: one Table list of Secrets with metadata only (`includeObject=Metadata`),
   `labelSelector=owner=helm` (and `name=<release>` for a history), `fieldSelector=type=helm.sh/release.v1`, at most 500, never the
-  continue token. A Secret whose name and labels do not say the same revision is counted as unreadable, not hidden. No value is read.
+  continue token. A Secret whose name and labels do not say the same revision is counted as unreadable, not hidden. No value is read
+  by the list itself: the chart column reads the storage Secrets of drawn rows only after the user taps Show charts (see Screens).
   An answer that is no server-rendered Table (a plain list, which kube-kmp turns into a table and whose objects are whole Secrets
   with their data) fails the list instead of being read. When the list is cut at 500, a release whose storage Secrets may go on past
   the last one listed is marked as possibly incomplete: the server orders by name, so `.v10` comes before `.v2` and even its newest
@@ -927,8 +928,9 @@ Decided in December 2026. The decoding (M7-5 part 1, step A10) is built; the scr
   stopped at 8 MiB (a gzip bomb costs no more), the JSON measured before it is parsed (at most 128 deep, 200,000 values). A value
   without gzip's magic bytes is read as JSON, as Helm does. A release whose JSON names another release, namespace or revision than its
   Secret is refused. The gzip is inflated with java.util.zip in the JVM source set of `data-helm`; iOS gets an inflater after 1.0.
-- **Memory of a read.** One decoding runs at a time in the process (a read, a reveal or a second tap wait their turn; the gate is
-  shared by every decoder, and the app has one), so the peak is one release's.
+- **Memory of a read.** One decoding runs at a time in the process (a read, a reveal, a second tap or a list row's chart after
+  Show charts wait their turn; the gate is shared by every decoder, and the app has one), so the peak is one release's. A row's
+  chart is a whole release read, `config` and the notes parsed into memory as below, of which only the chart is kept.
   While it runs these copies of the release exist: the Secret's JSON as the HTTP client received it and its parsed tree (with
   `data.release` as text, at most 4/3 of 1 MiB); the stored bytes (at most 1 MiB) and their decoded gzip; the inflater's buffer,
   grown by doubling and never past 8 MiB, with the buffers it left behind zeroed; the JSON as a string (up to 8 MiB of characters);
@@ -952,6 +954,46 @@ Decided in December 2026. The decoding (M7-5 part 1, step A10) is built; the scr
   values.
 - **No rollback** is sent: the app shows `helm rollback '<release>' <revision> --namespace '<namespace>'` to copy, both names quoted
   for the shell although they are checked names.
+- **Values as YAML.** The values and the chart's defaults (`chart.values`, `helm show values` of the chart as installed) are shown as
+  block YAML written by a small emitter in `data-helm` (`BoundedYaml`): two spaces of indent, a string plain only when it cannot read
+  as another type or as YAML syntax, else double-quoted with every control, format and separator character escaped (every
+  space but the plain one too), multi-line text as a literal block, a key longer than 1024 characters in the explicit `? key` form; the same values give the same text. It
+  stops at the same 1 Mi characters as before; values past it refuse the reveal, defaults past it are left out with a sentence
+  and the values are shown. The defaults come behind the same reveal as the values and the notes, collapsed and
+  marked "may contain secrets", since a chart may carry a default password.
+- **Owner.** When the sealed manifest's objects carry Flux's `helm.toolkit.fluxcd.io/name` and `/namespace` labels, or Argo CD's
+  `argocd.argoproj.io/instance` label or tracking annotation, the release shows "Applied by" with that HelmRelease (it opens its
+  detail) or Application (text only), and says a helm rollback would be undone at the next reconcile. Owners that disagree, or a
+  withheld manifest, name none. Read from the sealed text only, by a line scan within an object's own `labels:` and
+  `annotations:` (direct children of `metadata:` at the start of a line); the text of a block scalar, such as a manifest
+  quoted in a ConfigMap, is skipped.
+- **Screens** (module `feature-helm`). The list of a namespace or of all, from the namespace and kind pickers ("Helm releases") and
+  the palette (`helm`): each release's status by glyph and word, its newest revision, its count of revisions and when it changed;
+  "may be incomplete" on a release of a cut list, the count of Secrets that make no revision, and the cut itself. A denied list
+  says which permission is missing (`list` on Secrets), with the `kubectl auth can-i` command to copy, as the events do. The
+  chart and its versions are in the value, not the labels, so the list opens without them and reads no Secret. Only after the
+  user taps Show charts (on that screen, until it closes) does each row drawn read the storage Secret of its newest revision
+  (`ReadHelmRelease.chart`: the release read's GET, checks and decoding, the manifest dropped unsealed, only the chart's name,
+  version and app version kept), one row at a time and once per revision; a row scrolled away before its turn is not read,
+  and a row whose read failed says "chart not read" and is read again at Refresh. Each such read is a `get` on a Secret in
+  the API server's audit log and needs that permission, as opening the release does. Opt-in because it was decided that it
+  keeps the list to the labels (open point: whether the owner wants the charts read without the tap). One release has five tabs: Overview (status, chart, app version, description, times, apply method, owner, the
+  rollback command to copy, hooks), History (from labels; open a revision, diff with the one before), Manifest (sealed values as a
+  locked chip; a withheld manifest says why in words), Values (behind the reveal, with the countdown and Hide) and Diff (unified or
+  side by side, with the editor's diff views; the newer revision is compared with the one before it or with any older one
+  chosen, such as the last that worked). Only the tab, the revision and the diff's two revisions are saved; a restored screen
+  shows the values closed.
+  The values open on their tab only and end at Hide, another tab, another revision, and when another route comes on top of
+  the one they were shown under (Back, a drill such as the owner's link, the palette), as a Secret's values do.
+- **Revision diff.** `DiffHelmRevisions` reads both revisions as one release read each, so both are sealed, and replaces every
+  token with one alike token before the line diff, so an unchanged Secret reads unchanged and a changed value of a Secret does not
+  show (the screen says so). A withheld or unreadable side compares nothing. The diff is `LineDiff`'s (1000 edits, then whole
+  blocks), folded to three lines of context, and at most 3,000 lines are handed to the screen; the rest is counted.
+- **Live checks.** `LiveHelmTest` (data-kube) lists and reads the storage Secrets through the gateway, `LiveHelmDecodeTest`
+  (data-helm) decodes them, and `LiveHelmScreensTest` (app-android) drives the list's and the release's ViewModels on the real
+  gateway, decoder, seal and reveal and compares what they hold with `helm list`, `helm history`, `helm get manifest`,
+  `helm get values`, `helm get notes` and `helm show values`, for a release of helm 3 and one of helm 4 on a throwaway k3d
+  cluster (`POCK8S_IT_KUBECONFIG`, `POCK8S_IT_HELM_CONTEXT`, `POCK8S_IT_HELM3`, `POCK8S_IT_HELM4`).
 
 ## RBAC-aware UI
 

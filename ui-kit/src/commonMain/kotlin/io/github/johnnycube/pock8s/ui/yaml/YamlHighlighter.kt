@@ -1,10 +1,24 @@
-package io.github.johnnycube.pock8s.feature.detail.yaml
+package io.github.johnnycube.pock8s.ui.yaml
+
+import androidx.compose.runtime.Immutable
+
+/** What a span of a YAML line is, for highlighting. Plain scalars count as strings, as most editors show them. */
+enum class YamlTokenKind { KEY, STRING, NUMBER, BOOLEAN, NULL, COMMENT, PUNCTUATION, META, TEXT }
+
+/** A span `[start, end)` of [YamlLine.text]. */
+@Immutable
+data class YamlToken(val start: Int, val end: Int, val kind: YamlTokenKind)
+
+@Immutable
+data class YamlLine(val text: String, val indent: Int, val tokens: List<YamlToken>) {
+    val isBlank: Boolean get() = text.isBlank()
+}
 
 /**
  * Line-based YAML highlighting. Block scalars (`key: |`) are tracked across lines, so a script or an embedded JSON in
  * a ConfigMap shows as text instead of being mistaken for keys.
  */
-internal object YamlHighlighter {
+object YamlHighlighter {
     private val number = Regex("^[-+]?(\\d[\\d_]*)(\\.\\d+)?([eE][-+]?\\d+)?$|^0x[0-9a-fA-F]+$|^[-+]?\\.(inf|Inf|INF)$|^\\.(nan|NaN|NAN)$")
     private val booleans = setOf("true", "false", "True", "False", "TRUE", "FALSE")
     private val nulls = setOf("null", "Null", "NULL", "~")

@@ -1,8 +1,10 @@
 package io.github.johnnycube.pock8s.feature.detail.edit
 
 import androidx.compose.runtime.Immutable
+import io.github.johnnycube.pock8s.domain.edit.DiffLine
 import io.github.johnnycube.pock8s.domain.edit.EditNotice
 import io.github.johnnycube.pock8s.domain.edit.MergeSide
+import io.github.johnnycube.pock8s.domain.edit.SideBySide
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.EditProblem
 import io.github.johnnycube.pock8s.domain.model.FieldManagerConflict

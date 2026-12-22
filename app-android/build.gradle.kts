@@ -289,6 +289,18 @@ tasks.withType<Test>().configureEach {
     inputs.files(robolectricJars).withPropertyName("robolectricAndroidAll").withNormalizer(ClasspathNormalizer::class)
     systemProperty("robolectric.offline", "true")
     jvmArgumentProviders.add(CommandLineArgumentProvider { listOf("-Drobolectric.dependency.dir=${jarDir.get()}") })
+    // LiveHelmScreensTest runs only on the throwaway k3d cluster these name, with real helm binaries: the live environment
+    // is an input, and a live run is never up to date nor taken from the cache.
+    val live = listOf("POCK8S_IT_KUBECONFIG", "POCK8S_IT_HELM_CONTEXT", "POCK8S_IT_HELM3", "POCK8S_IT_HELM4")
+        .associateWith { System.getenv(it) ?: "" }
+    for ((name, value) in live) {
+        environment(name, value)
+        inputs.property(name, value)
+    }
+    if (live.getValue("POCK8S_IT_KUBECONFIG").isNotBlank()) {
+        outputs.upToDateWhen { false }
+        outputs.cacheIf { false }
+    }
 }
 
 dependencies {
@@ -304,6 +316,7 @@ dependencies {
     implementation(project(":feature-detail"))
     implementation(project(":feature-events"))
     implementation(project(":feature-access"))
+    implementation(project(":feature-helm"))
     implementation(project(":feature-settings"))
     implementation(project(":feature-logs"))
     implementation(project(":feature-terminal"))
@@ -342,6 +355,8 @@ dependencies {
     testImplementation(libs.compose.ui.test.junit4)
     testImplementation(project(":domain-testing"))
     testImplementation(kotlin("test"))
+    // LiveHelmScreensTest reads `helm list -o json` and `helm history -o json`.
+    testImplementation(libs.kotlinx.serialization.json)
     testImplementation(libs.kotlinx.coroutines.test)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
 

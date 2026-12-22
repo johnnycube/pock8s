@@ -205,6 +205,9 @@ class ResolvePaletteCommand(private val guard: ActionGuard) {
         Destination.APPLY -> context.browse?.let { browse ->
             PaletteResolution.Navigate(NavTarget.Apply(browse.cluster.id, (browse.namespace as? NamespaceScope.Named)?.name))
         } ?: PaletteResolution.Invalid(input, "No cluster to apply a manifest to")
+        // The Helm releases of the namespace browsed, or of all; read-only (M7-5).
+        Destination.HELM -> context.browse?.let { PaletteResolution.Navigate(NavTarget.HelmReleases(it.cluster.id, it.namespace)) }
+            ?: PaletteResolution.Invalid(input, "No cluster to list Helm releases of")
     }
 
     /** Why [verb] does not run from the palette's line, or null for the reads that do. */

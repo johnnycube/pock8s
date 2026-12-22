@@ -50,6 +50,10 @@ import io.github.johnnycube.pock8s.feature.detail.edit.EditRoute
 import io.github.johnnycube.pock8s.feature.detail.manifest.ApplyArgs
 import io.github.johnnycube.pock8s.feature.events.EventsArgs
 import io.github.johnnycube.pock8s.feature.events.EventsRoute
+import io.github.johnnycube.pock8s.feature.helm.HelmListArgs
+import io.github.johnnycube.pock8s.feature.helm.HelmListRoute
+import io.github.johnnycube.pock8s.feature.helm.HelmReleaseArgs
+import io.github.johnnycube.pock8s.feature.helm.HelmReleaseRoute
 import io.github.johnnycube.pock8s.feature.logs.LogsArgs
 import io.github.johnnycube.pock8s.feature.logs.LogsRoute
 import io.github.johnnycube.pock8s.feature.palette.PaletteEffect
@@ -247,6 +251,17 @@ private fun RouteScreen(route: Route, graph: AppGraph, shell: ShellViewModel, st
         is Route.Access -> AccessRoute(
             viewModel(key = "access:$route") {
                 graph.accessUseCases.viewModel(AccessArgs.of(route, label ?: route.cluster.value), shell.navigator)
+            },
+        )
+        is Route.HelmReleases -> HelmListRoute(
+            viewModel(key = "helm-releases:$route") {
+                graph.helmUseCases.listViewModel(HelmListArgs.of(route, label ?: route.cluster.value), shell.navigator)
+            },
+        )
+        is Route.HelmRelease -> HelmReleaseRoute(
+            viewModel(key = "helm-release:$route") {
+                val args = HelmReleaseArgs.of(route, label ?: route.cluster.value)
+                graph.helmUseCases.releaseViewModel(args, shell.navigator, createSavedStateHandle())
             },
         )
         is Route.Logs -> {

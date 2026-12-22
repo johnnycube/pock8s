@@ -46,5 +46,6 @@ include(
     ":feature-terminal",
     ":feature-portforward",
     ":feature-settings",
+    ":feature-helm",
     ":app-android",
 )

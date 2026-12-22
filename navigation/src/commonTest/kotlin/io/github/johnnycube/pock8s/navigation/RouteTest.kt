@@ -58,6 +58,10 @@ class RouteTest {
         Route.PortForward(lab, ObjectRef(GroupKind.SERVICE, "shop", "api")),
         Route.Edit(lab, ObjectRef(GroupKind.DEPLOYMENT, "shop", "api")),
         Route.Apply(lab, "shop"),
+        Route.HelmReleases(lab, NamespaceScope.All),
+        Route.HelmReleases(lab, NamespaceScope.Named("shop")),
+        Route.HelmRelease(lab, "shop", "web"),
+        Route.HelmRelease(lab, "shop", "web", revision = 3),
         Route.Apply(lab, null),
         Route.ClusterSettings(lab),
         Route.ServerTrust(lab),
@@ -157,7 +161,7 @@ class RouteTest {
     @Test
     fun clusterRoutesCarryTheirCluster() {
         everyRoute.filterIsInstance<ClusterRoute>().forEach { assertEquals(lab, it.cluster) }
-        assertEquals(21, everyRoute.filterIsInstance<ClusterRoute>().size)
+        assertEquals(25, everyRoute.filterIsInstance<ClusterRoute>().size)
     }
 
     @Test
@@ -177,6 +181,7 @@ class RouteTest {
                 Route.Logs(lab, LogTarget.Workload(ref), LogOptions(previous = true)),
             NavTarget.Apply(lab, "shop") to Route.Apply(lab, "shop"),
             NavTarget.Apply(lab, null) to Route.Apply(lab, null),
+            NavTarget.HelmReleases(lab, NamespaceScope.All) to Route.HelmReleases(lab, NamespaceScope.All),
         )
         cases.forEach { (target, route) -> assertEquals(route, Route.from(target)) }
         assertIs<Route.Detail>(Route.from(NavTarget.Detail(lab, ref)))

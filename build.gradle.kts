@@ -113,6 +113,7 @@ val coverage = mapOf(
     "feature-terminal" to 88,
     "feature-portforward" to 87,
     "feature-settings" to 95,
+    "feature-helm" to 85,
     "app-android" to 80,
 )
 

@@ -269,6 +269,7 @@ class ShellViewModel(
             ShellIntent.ClosePalette -> setPalette(null)
             ShellIntent.OpenLogs -> openLogs()
             ShellIntent.OpenAccess -> openAccess()
+            ShellIntent.OpenHelm -> openHelm()
             ShellIntent.Back -> back()
             is ShellIntent.PopTo -> navigatorImpl.popTo(intent.level)
             is ShellIntent.Navigate -> {
@@ -396,6 +397,19 @@ class ShellViewModel(
         }
     }
 
+    /** The Helm releases of the context, a level above what is shown; a second list replaces the first. */
+    private fun openHelm() {
+        closeOverlays()
+        viewModelScope.launch {
+            val context = useCases.observeBrowseContext().first() ?: return@launch
+            val route = Route.HelmReleases(context.cluster.id, context.namespace)
+            val top = navigatorImpl.stack.value.top
+            if (top == route) return@launch
+            if (top is Route.HelmReleases) navigatorImpl.back()
+            navigatorImpl.drill(route)
+        }
+    }
+
     /** True when the intent did something; false on Home with nothing open, where Back belongs to the platform. */
     fun back(): Boolean = when {
         openCluster.value != null -> true.also { openCluster.value = null }
@@ -514,6 +528,8 @@ class ShellViewModel(
             is Route.Edit -> Crumb("edit")
             is Route.Apply -> Crumb("apply")
             is Route.Access -> Crumb("access")
+            is Route.HelmReleases -> Crumb("helm")
+            is Route.HelmRelease -> Crumb("helm/${route.release}")
             is Route.ClusterSettings -> Crumb("settings")
             is Route.ServerTrust -> Crumb("server trust")
             is Route.ClusterLogin -> Crumb("login")

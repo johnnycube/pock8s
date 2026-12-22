@@ -26,11 +26,11 @@ import io.github.johnnycube.pock8s.feature.detail.uiTest
 import io.github.johnnycube.pock8s.feature.detail.yaml.EDITOR_SECTION_TAG
 import io.github.johnnycube.pock8s.feature.detail.yaml.EditorLimits
 import io.github.johnnycube.pock8s.feature.detail.yaml.InsertionGuard
-import io.github.johnnycube.pock8s.feature.detail.yaml.MaskedTokens
 import io.github.johnnycube.pock8s.feature.detail.yaml.SectionYamlEditor
 import io.github.johnnycube.pock8s.feature.detail.yaml.YamlSamples
 import io.github.johnnycube.pock8s.feature.detail.yaml.editorLineTag
 import io.github.johnnycube.pock8s.ui.testing.Themed
+import io.github.johnnycube.pock8s.ui.yaml.MaskedTokens
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse

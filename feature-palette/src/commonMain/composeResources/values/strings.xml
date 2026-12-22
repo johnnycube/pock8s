@@ -24,6 +24,7 @@
     <string name="palette_open_add_cluster">Add a cluster</string>
     <string name="palette_open_access">Open My access</string>
     <string name="palette_open_apply">Apply a manifest</string>
+    <string name="palette_open_helm">Open Helm releases</string>
     <string name="palette_filter">Filter this list by %1$s</string>
     <string name="palette_filter_inverse">Hide rows matching %1$s</string>
     <string name="palette_filter_labels">Filter this list by labels %1$s</string>

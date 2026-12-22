@@ -3,6 +3,8 @@ package io.github.johnnycube.pock8s.domain.testing
 import io.github.johnnycube.pock8s.domain.model.DecodedHelmRelease
 import io.github.johnnycube.pock8s.domain.model.HelmChart
 import io.github.johnnycube.pock8s.domain.model.HelmDecoding
+import io.github.johnnycube.pock8s.domain.model.HelmManifest
+import io.github.johnnycube.pock8s.domain.model.HelmOwner
 import io.github.johnnycube.pock8s.domain.model.HelmPayload
 import io.github.johnnycube.pock8s.domain.model.HelmRefusal
 import io.github.johnnycube.pock8s.domain.model.HelmRevisionEntry
@@ -48,12 +50,25 @@ class FakeHelmStoragePort : HelmStoragePort {
     override suspend fun read(namespace: String, release: String, revision: Int): HelmStoredRead {
         reads += Triple(namespace, release, revision)
         failure?.let { return HelmStoredRead.Failed(it) }
+        if (freshPayloads) {
+            originals[release to revision]?.let { (entry, uid, bytes) ->
+                return HelmStoredRead.Stored(HelmStoredRelease(entry, uid, HelmPayload(bytes.copyOf())))
+            }
+        }
         return stored[release to revision] ?: HelmStoredRead.Failed(KubeFailure.NotFound(null))
     }
+
+    /**
+     * Every GET of a stored revision gives a payload of its own, as the server does, instead of the one [store] returned:
+     * for a screen that reads a revision again after the first read wiped its payload.
+     */
+    var freshPayloads: Boolean = false
+    private val originals: MutableMap<Pair<String, Int>, Triple<HelmRevisionEntry, String, ByteArray>> = mutableMapOf()
 
     /** Scripts a GET of [entry]'s Secret that gives [payload], under [uid]. */
     fun store(entry: HelmRevisionEntry, payload: ByteArray = byteArrayOf(1, 2, 3), uid: String = "uid-${entry.revision}"): HelmPayload {
         val held = HelmPayload(payload)
+        originals[entry.release to entry.revision] = Triple(entry, uid, payload.copyOf())
         stored[entry.release to entry.revision] = HelmStoredRead.Stored(HelmStoredRelease(entry, uid, held))
         return held
     }
@@ -78,6 +93,15 @@ class FakeHelmDecoder : HelmDecoder {
     override suspend fun values(payload: HelmPayload): HelmValuesDecoding {
         payloads += payload.bytes()?.copyOf() ?: ByteArray(0)
         return valuesDecoding(payload.bytes())
+    }
+
+    /** Answers [owner]; by default none. Records the sealed texts it was asked about. */
+    var owning: (String) -> HelmOwner? = { null }
+    val ownerTexts: MutableList<String> = mutableListOf()
+
+    override fun owner(sealed: HelmManifest.Sealed): HelmOwner? {
+        ownerTexts += sealed.text
+        return owning(sealed.text)
     }
 }
 

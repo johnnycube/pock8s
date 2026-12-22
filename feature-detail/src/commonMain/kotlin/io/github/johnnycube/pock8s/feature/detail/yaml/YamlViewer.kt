@@ -1,4 +1,4 @@
-// A ui-kit candidate: logs and the M4 editor will want the same line renderer. It stays here until a second user exists.
+// The line renderer (highlighting, escapes, the masked chip) is in ui-kit since the Helm screens became its second user.
 package io.github.johnnycube.pock8s.feature.detail.yaml
 
 import androidx.compose.foundation.background
@@ -72,15 +72,14 @@ import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
 import io.github.johnnycube.pock8s.ui.input.PrivateKeyboard
 import io.github.johnnycube.pock8s.ui.text.UntrustedString
 import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
+import io.github.johnnycube.pock8s.ui.yaml.render
+import io.github.johnnycube.pock8s.ui.yaml.tokenStyles
 import org.jetbrains.compose.resources.stringResource
 
 internal const val YAML_LIST_TAG = "yaml-lines"
 internal const val YAML_SEARCH_TAG = "yaml-search"
 
 internal fun yamlLineTag(line: Int): String = "yaml-line:$line"
-
-/** Longest line drawn in full. A base64 blob on one line would otherwise lay out megabytes of text per frame. */
-internal const val MAX_LINE = 2_000
 
 /**
  * View state of one YAML document: closed folds, the search query, the current hit and the hit the view last jumped to.
@@ -137,30 +136,6 @@ class YamlViewerState(
 fun rememberYamlViewerState(): YamlViewerState {
     val listState = rememberLazyListState()
     return rememberSaveable(saver = YamlViewerState.saver(listState)) { YamlViewerState(emptySet(), "", 0, listState) }
-}
-
-/**
- * Colours of the token kinds. Keys are ink in a heavier weight, so the structure reads first; strings and numbers are
- * ink, and a string that looks like a number keeps its quotes. No kind takes the blue of "in progress", because the
- * object's state stands above the YAML. Booleans and nulls are ink too and differ in weight or style: the amber of a warning
- * was too faint on the tint of a diff line, a mark or a search hit, and a value is no warning.
- */
-@Composable
-internal fun tokenStyles(): Map<YamlTokenKind, SpanStyle> {
-    val colors = Pock8sTheme.colors
-    return remember(colors) {
-        mapOf(
-            YamlTokenKind.KEY to SpanStyle(color = colors.text, fontWeight = FontWeight.SemiBold),
-            YamlTokenKind.STRING to SpanStyle(color = colors.text),
-            YamlTokenKind.NUMBER to SpanStyle(color = colors.text),
-            YamlTokenKind.BOOLEAN to SpanStyle(color = colors.text, fontWeight = FontWeight.SemiBold),
-            YamlTokenKind.NULL to SpanStyle(color = colors.text, fontStyle = FontStyle.Italic),
-            YamlTokenKind.COMMENT to SpanStyle(color = colors.textMuted, fontStyle = FontStyle.Italic),
-            YamlTokenKind.PUNCTUATION to SpanStyle(color = colors.textMuted),
-            YamlTokenKind.META to SpanStyle(color = colors.textMuted, fontStyle = FontStyle.Italic),
-            YamlTokenKind.TEXT to SpanStyle(color = colors.text),
-        )
-    }
 }
 
 /**
@@ -325,73 +300,3 @@ internal fun YamlLineRow(
         )
     }
 }
-
-/**
- * Highlights one line from its tokens. Each span goes through [UntrustedString], so control, bidi and zero-width
- * characters show as `‹U+XXXX›` in [escape] style, as everywhere else in the app; the line as a whole is isolated
- * (FSI ... PDI), so right-to-left text in it cannot reorder the gutter. With [chip], a masked value's token
- * ([MaskedTokens]) is drawn as the chip's label in its style instead of its characters.
- */
-internal fun render(
-    line: YamlLine,
-    styles: Map<YamlTokenKind, SpanStyle>,
-    escape: SpanStyle,
-    chip: MaskedChip? = null,
-): AnnotatedString = buildAnnotatedString {
-    append(FIRST_STRONG_ISOLATE)
-    val text = line.text
-    val limit = minOf(text.length, MAX_LINE)
-    var position = 0
-    for (token in line.tokens) {
-        if (token.start >= limit) break
-        if (token.start > position) appendUntrusted(text.substring(position, token.start), escape, chip)
-        val end = minOf(token.end, limit)
-        withStyle(styles.getValue(token.kind)) { appendUntrusted(text.substring(token.start, end), escape, chip) }
-        position = end
-    }
-    if (position < limit) appendUntrusted(text.substring(position, limit), escape, chip)
-    if (limit < text.length) withStyle(escape) { append(" … +${text.length - limit}") }
-    append(POP_DIRECTIONAL_ISOLATE)
-}
-
-/**
- * How a masked value's token is drawn in a line: a lock ([MASKED_LOCK], drawn by [maskedLock]) and [label] in [style], a
- * locked chip in place of the token's text, so it is not told by its tint alone.
- */
-internal class MaskedChip(val label: String, val style: SpanStyle)
-
-/** The inline content id of the lock before a masked value's label. */
-internal const val MASKED_LOCK: String = "masked-lock"
-
-/** The lock of [MASKED_LOCK], one character cell wide, in [tint]. */
-internal fun maskedLock(tint: Color): Map<String, InlineTextContent> = mapOf(
-    MASKED_LOCK to InlineTextContent(Placeholder(1.em, 1.em, PlaceholderVerticalAlign.TextCenter)) {
-        Icon(Pock8sIcons.Lock, contentDescription = null, modifier = Modifier.fillMaxSize(), tint = tint)
-    },
-)
-
-private fun AnnotatedString.Builder.appendUntrusted(raw: String, escape: SpanStyle, chip: MaskedChip?) {
-    if (chip == null || MaskedTokens.MARKER !in raw) return appendUntrusted(raw, escape)
-    var position = 0
-    for (token in MaskedTokens.find(raw)) {
-        if (token.first > position) appendUntrusted(raw.substring(position, token.first), escape)
-        withStyle(chip.style) {
-            appendInlineContent(MASKED_LOCK, " ")
-            append(chip.label)
-        }
-        position = token.last + 1
-    }
-    if (position < raw.length) appendUntrusted(raw.substring(position), escape)
-}
-
-private fun AnnotatedString.Builder.appendUntrusted(raw: String, escape: SpanStyle) {
-    UntrustedString.of(raw, maxLength = MAX_LINE).segments.forEach { segment ->
-        when (segment) {
-            is UntrustedString.Segment.Plain -> append(segment.text)
-            is UntrustedString.Segment.Escaped -> withStyle(escape) { append("‹${segment.label}›") }
-        }
-    }
-}
-
-private const val FIRST_STRONG_ISOLATE = '\u2068'
-private const val POP_DIRECTIONAL_ISOLATE = '\u2069'

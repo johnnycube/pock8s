@@ -5,6 +5,8 @@ import io.github.johnnycube.pock8s.domain.model.HelmChart
 import io.github.johnnycube.pock8s.domain.model.HelmDecoding
 import io.github.johnnycube.pock8s.domain.model.HelmHook
 import io.github.johnnycube.pock8s.domain.model.HelmLimits
+import io.github.johnnycube.pock8s.domain.model.HelmManifest
+import io.github.johnnycube.pock8s.domain.model.HelmOwner
 import io.github.johnnycube.pock8s.domain.model.HelmPayload
 import io.github.johnnycube.pock8s.domain.model.HelmRefusal
 import io.github.johnnycube.pock8s.domain.model.HelmStatus
@@ -36,8 +38,9 @@ import kotlin.io.encoding.Base64
  * gzip's magic bytes is read as JSON, as Helm reads it.
  *
  * [decode] hands out neither the user's values (`config`) nor the notes, only whether there are any, and no hook's
- * manifest; the parsed tree holds them until it is garbage. [values] renders the values with [BoundedJson], which stops at
- * [HelmLimits.MAX_REVEALED_CHARS]: indentation grows with depth, so a small JSON could otherwise render to gigabytes. One
+ * manifest; the parsed tree holds them until it is garbage. [values] renders the values and the chart's defaults
+ * (`chart.values`) as YAML with [BoundedYaml], which stops at [HelmLimits.MAX_REVEALED_CHARS]: indentation grows with
+ * depth, so a small JSON could otherwise render to gigabytes. Defaults past the cap are left out, the values not. One
  * decoding runs at a time in the whole process, however many decoders are made (the gate is shared, not per instance). The release's manifest is handed out whole, for the domain to seal at once. Nothing of a
  * payload goes into a refusal, an exception or a log. The work runs on [context], off the caller's thread.
  */
@@ -75,10 +78,18 @@ class HelmReleaseDecoder(
             else -> return HelmValuesDecoding.Refused(HelmRefusal.NOT_A_RELEASE)
         }
         if (notes.length > HelmLimits.MAX_REVEALED_CHARS) return HelmValuesDecoding.Refused(HelmRefusal.REVEAL_TOO_LARGE)
-        val text = BoundedJson.render(config, HelmLimits.MAX_REVEALED_CHARS)
+        val text = BoundedYaml.render(config, HelmLimits.MAX_REVEALED_CHARS)
             ?: return HelmValuesDecoding.Refused(HelmRefusal.REVEAL_TOO_LARGE)
-        return HelmValuesDecoding.Decoded(identity.name, identity.namespace, identity.revision, text, notes)
+        // The chart's defaults: shown with the values, or said to be too long; they never refuse the reveal.
+        val defaults = when (val found = ((root["chart"] as? JsonObject)?.get("values"))) {
+            null, JsonNull -> ""
+            is JsonObject -> if (found.isEmpty()) "" else BoundedYaml.render(found, HelmLimits.MAX_REVEALED_CHARS)
+            else -> return HelmValuesDecoding.Refused(HelmRefusal.NOT_A_RELEASE)
+        }
+        return HelmValuesDecoding.Decoded(identity.name, identity.namespace, identity.revision, text, notes, defaults)
     }
+
+    override fun owner(sealed: HelmManifest.Sealed): HelmOwner? = HelmOwners.of(sealed.text)
 
     private sealed interface Parsed {
         class Tree(val root: JsonObject) : Parsed

@@ -183,6 +183,7 @@ internal object PaletteRows {
                 is NavTarget.Logs -> Preview.OpenLogs(target.target.ref)
                 is NavTarget.Access -> Preview.Open(Destination.ACCESS)
                 is NavTarget.Apply -> Preview.Open(Destination.APPLY)
+                is NavTarget.HelmReleases -> Preview.Open(Destination.HELM)
                 else -> Preview.Invalid(line)
             }
             is PaletteResolution.Search -> Preview.Search(resolution.text)

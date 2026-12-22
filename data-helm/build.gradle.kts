@@ -22,6 +22,7 @@ kotlin {
             implementation(libs.kotlinx.serialization.json)
         }
         commonTest.dependencies {
+            implementation(project(":domain-testing"))
             implementation(kotlin("test"))
             implementation(libs.kotlinx.coroutines.test)
         }
@@ -32,4 +33,16 @@ kotlin {
 tasks.withType<Test>().configureEach {
     inputs.dir("src/commonMain").withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("commonMainSources")
     inputs.dir("src/jvmMain").withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("jvmMainSources")
+    // LiveHelmDecodeTest runs only on the throwaway cluster of POCK8S_IT_KUBECONFIG with real helm binaries, as data-kube's
+    // live tests do: the live environment is an input, and a live run is never up to date nor taken from the cache.
+    val live = listOf("POCK8S_IT_KUBECONFIG", "POCK8S_IT_HELM_CONTEXT", "POCK8S_IT_HELM3", "POCK8S_IT_HELM4")
+        .associateWith { System.getenv(it) ?: "" }
+    for ((name, value) in live) {
+        environment(name, value)
+        inputs.property(name, value)
+    }
+    if (live.getValue("POCK8S_IT_KUBECONFIG").isNotBlank()) {
+        outputs.upToDateWhen { false }
+        outputs.cacheIf { false }
+    }
 }
