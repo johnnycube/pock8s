@@ -6,6 +6,7 @@ import io.github.johnnycube.pock8s.domain.usecase.access.ObserveAccessChanges
 import io.github.johnnycube.pock8s.domain.usecase.browse.ResolveDrill
 import io.github.johnnycube.pock8s.domain.usecase.browse.SwitchNamespace
 import io.github.johnnycube.pock8s.domain.usecase.cluster.RequestLocalNetworkAccess
+import io.github.johnnycube.pock8s.domain.usecase.descriptor.ObserveDescribedObject
 import io.github.johnnycube.pock8s.domain.usecase.resource.DescribeField
 import io.github.johnnycube.pock8s.domain.usecase.resource.GetObjectYaml
 import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveEvents
@@ -45,6 +46,8 @@ class DetailUseCases(
     /** Showing a Secret's values after a fresh verification (M4-12). */
     val requestSecretReveal: RequestSecretReveal? = null,
     val revealSecretValue: RevealSecretValue? = null,
+    /** The kind's descriptor on the overview: banner, sections, relations (M6-2); null where none is wired. */
+    val observeDescribedObject: ObserveDescribedObject? = null,
 ) {
     fun viewModel(
         args: DetailArgs,
@@ -59,6 +62,6 @@ class DetailUseCases(
     ): DetailViewModel = DetailViewModel(
         args, observeObject, observeEvents, getObjectYaml, observeKinds, resolveDrill, switchNamespace, requestLocalNetworkAccess,
         describeField, navigator, standardActions, access, observeAccessChanges(args.cluster), savedState, clock, ages, computation, scope,
-        requestSecretReveal, revealSecretValue, revealTicks,
+        requestSecretReveal, revealSecretValue, revealTicks, observeDescribedObject,
     )
 }

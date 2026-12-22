@@ -119,6 +119,11 @@ internal class CapturingProxy(private val upstream: String, caPem: String) : Dis
     /** `METHOD path` of every request that reached the proxy, reads included, in order. */
     fun requests(): List<String> = synchronized(seen) { seen.toList() }
 
+    private val targets = Collections.synchronizedList(ArrayList<String>())
+
+    /** `METHOD path?query` of every request, as it arrived: what a read asked for, not only where. */
+    fun targets(): List<String> = synchronized(targets) { targets.toList() }
+
     override fun close() {
         client.dispatcher.executorService.shutdown()
         client.connectionPool.evictAll()
@@ -133,6 +138,7 @@ internal class CapturingProxy(private val upstream: String, caPem: String) : Dis
         }
         val write = request.method != "GET"
         seen += "${request.method} $path"
+        targets += "${request.method} ${URLDecoder.decode(target, Charsets.UTF_8)}"
         if (write) {
             canned.getAndSet(null)?.let { (code, status) ->
                 arrived += Write(request.method, path, query, request.headers["Content-Type"], body, code, status)

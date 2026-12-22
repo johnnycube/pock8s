@@ -119,8 +119,8 @@ internal val descriptorJson = json(
           "paused": {"path": ".spec.suspend", "equals": true}
         },
         "relations": [
-          {"name": "Source", "ref": ".spec.sourceRef"},
-          {"name": "Inventory", "list": ".status.inventory.entries"}
+          {"name": "Source", "ref": ".spec.sourceRef", "kinds": [{"group": "source.toolkit.fluxcd.io", "kind": "GitRepository"}]},
+          {"name": "Inventory", "fluxInventory": ".status.inventory.entries", "kinds": [{"group": "apps", "kind": "Deployment"}]}
         ],
         "actions": [
           {

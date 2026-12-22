@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.johnnycube.pock8s.domain.action.OfferedActions
 import io.github.johnnycube.pock8s.domain.action.StandardAction
+import io.github.johnnycube.pock8s.domain.descriptor.KindComfort
 import io.github.johnnycube.pock8s.domain.drill.DrillRules
 import io.github.johnnycube.pock8s.domain.drill.DrillTarget
 import io.github.johnnycube.pock8s.domain.guard.ActionVerb
@@ -29,6 +30,7 @@ import io.github.johnnycube.pock8s.domain.model.ObjectPath
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.ObjectState
 import io.github.johnnycube.pock8s.domain.model.Outcome
+import io.github.johnnycube.pock8s.domain.model.RelationState
 import io.github.johnnycube.pock8s.domain.model.ResourceRow
 import io.github.johnnycube.pock8s.domain.model.ResourceType
 import io.github.johnnycube.pock8s.domain.model.RowKey
@@ -43,6 +45,8 @@ import io.github.johnnycube.pock8s.domain.usecase.browse.NamespaceTarget
 import io.github.johnnycube.pock8s.domain.usecase.browse.ResolveDrill
 import io.github.johnnycube.pock8s.domain.usecase.browse.SwitchNamespace
 import io.github.johnnycube.pock8s.domain.usecase.cluster.RequestLocalNetworkAccess
+import io.github.johnnycube.pock8s.domain.usecase.descriptor.DescribedObject
+import io.github.johnnycube.pock8s.domain.usecase.descriptor.ObserveDescribedObject
 import io.github.johnnycube.pock8s.domain.usecase.resource.DescribeField
 import io.github.johnnycube.pock8s.domain.usecase.resource.GetObjectYaml
 import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveEvents
@@ -156,6 +160,8 @@ class DetailViewModel(
     revealSecretValue: RevealSecretValue? = null,
     /** The reveal's countdown: once a second in the app. */
     revealTicks: Flow<Unit> = SecretRevealSession.everySecond(),
+    /** The kind's descriptor (M6-2); null shows the generic overview only. */
+    observeDescribedObject: ObserveDescribedObject? = null,
 ) : ViewModel(scope) {
     private val ref = args.ref
     private val tab = MutableStateFlow(
@@ -211,11 +217,14 @@ class DetailViewModel(
         }
     })
 
+    /** Where the kind's descriptor says a drill leads, while it is applied; null for the generic rules. */
+    private val descriptorDrill = MutableStateFlow<DrillTarget?>(null)
+
     /** The writes for the object as it is now: cordon or uncordon, not both, once it was read. */
-    private val shownActions: Flow<DetailActions> = combine(actions, latest) { actions, detail ->
+    private val shownActions: Flow<DetailActions> = combine(actions, latest, descriptorDrill) { actions, detail, drillTarget ->
         val known = type ?: return@combine actions
         val offered = OfferedActions.of(known, ref.name, detail).map { it.action }.toSet()
-        actions.copy(writes = actions.writes.filter { it.action == null || it.action in offered })
+        actions.copy(drill = drillWordOf(known, drillTarget), writes = actions.writes.filter { it.action == null || it.action in offered })
     }
 
     /** One watch for the core state and the owner chain. */
@@ -267,6 +276,17 @@ class DetailViewModel(
         }
     }
 
+    /**
+     * The kind's descriptor applied to the object as it changes, read on [computation]; its relations are looked up when
+     * their targets change. The object is masked again first, as everything this screen shows.
+     */
+    private val described: Flow<DescribedObject> = (
+        observeDescribedObject?.let { observe ->
+            observe(args.cluster, ref.kind, objectStates.map { state -> detailOf(state)?.let(SecretMasking::mask) }.distinctUntilChanged())
+                .flowOn(computation)
+        } ?: flowOf(DescribedObject())
+        ).onEach { descriptorDrill.value = (it.comfort as? KindComfort.Applied)?.entry?.drill }
+
     private class Core(val phase: DetailPhase, val overview: OverviewModel?, val containers: List<ContainerModel>)
 
     private data class Extras(
@@ -283,10 +303,10 @@ class DetailViewModel(
 
     private val timed: Flow<Pair<Instant, ActionFlowState>> = combine(ages, actionFlow.state, ::Pair)
 
-    val state: StateFlow<DetailState> = combine(core, owners, combine(tab, revealState, ::Pair), extras, timed) {
+    val state: StateFlow<DetailState> = combine(core, owners, combine(tab, revealState, described, ::Triple), extras, timed) {
             core,
             owners,
-            (tab, reveal),
+            (tab, reveal, described),
             extras,
             (now, action),
         ->
@@ -305,6 +325,7 @@ class DetailViewModel(
             message = extras.message,
             field = extras.field,
             reveal = reveal,
+            described = described,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), DetailState(ref, args.clusterLabel, tab = tab.value))
 
@@ -358,6 +379,9 @@ class DetailViewModel(
             }
             is DetailIntent.OpenOwner -> navigator.drill(Route.from(NavTarget.Detail(args.cluster, intent.ref)))
             DetailIntent.Drill -> drill()
+            is DetailIntent.OpenRelation -> if (relationFound(intent.ref)) {
+                navigator.drill(Route.from(NavTarget.Detail(args.cluster, intent.ref)))
+            }
             is DetailIntent.OpenLogs -> LogTarget.of(ref, intent.container)?.let { navigator.drill(Route.Logs(args.cluster, it)) }
             is DetailIntent.OpenShell -> openShell(intent.container)
             DetailIntent.OpenPortForward -> if (actions.value.forwarding?.enabled == true) {
@@ -592,8 +616,13 @@ class DetailViewModel(
         }
     }
 
-    private fun drillWordOf(type: ResourceType?): DrillWord? {
-        val target = DrillRules.resolve(ref.kind.group, ref.kind.kind, hasScaleSelector = type?.hasScale ?: false)
+    /** A target the overview shows as found: a tap on any other row, or a stale intent, opens nothing. */
+    private fun relationFound(target: ObjectRef): Boolean = state.value.described.relations.any { relation ->
+        relation.targets.any { it.ref == target && it.state == RelationState.Found }
+    }
+
+    private fun drillWordOf(type: ResourceType?, descriptorTarget: DrillTarget? = null): DrillWord? {
+        val target = DrillRules.resolve(ref.kind.group, ref.kind.kind, descriptorTarget, hasScaleSelector = type?.hasScale ?: false)
         return when (target) {
             DrillTarget.Containers -> DrillWord.CONTAINERS
             DrillTarget.OwnedJobs -> DrillWord.JOBS
@@ -617,7 +646,7 @@ class DetailViewModel(
             owners = detail.owners,
         )
         viewModelScope.launch {
-            when (val resolved = resolveDrill(args.cluster, type, row)) {
+            when (val resolved = resolveDrill(args.cluster, type, row, descriptorDrill.value)) {
                 is Outcome.Failure -> message.value = DetailMessage.DrillFailed(resolved.failure)
                 is Outcome.Success -> when (val resolution = resolved.value) {
                     is DrillResolution.Navigate -> {

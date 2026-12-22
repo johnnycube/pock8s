@@ -20,6 +20,7 @@ import io.github.johnnycube.pock8s.domain.status.HealthVerdict
 import io.github.johnnycube.pock8s.domain.testing.FakeActionLogStore
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterRepository
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterSessions
+import io.github.johnnycube.pock8s.domain.testing.FakeDescriptorRuntime
 import io.github.johnnycube.pock8s.domain.testing.FakeLocalNetworkAccess
 import io.github.johnnycube.pock8s.domain.testing.FakeNavigationStateStore
 import io.github.johnnycube.pock8s.domain.testing.FakeReauthProofVerifier
@@ -37,6 +38,7 @@ import io.github.johnnycube.pock8s.domain.usecase.access.ObserveAccessChanges
 import io.github.johnnycube.pock8s.domain.usecase.browse.ResolveDrill
 import io.github.johnnycube.pock8s.domain.usecase.browse.SwitchNamespace
 import io.github.johnnycube.pock8s.domain.usecase.cluster.RequestLocalNetworkAccess
+import io.github.johnnycube.pock8s.domain.usecase.descriptor.ObserveDescribedObject
 import io.github.johnnycube.pock8s.domain.usecase.resource.DescribeField
 import io.github.johnnycube.pock8s.domain.usecase.resource.GetObjectYaml
 import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveEvents
@@ -103,6 +105,9 @@ class DetailHarness(val time: TestTime = TestTime()) {
 
     fun obj(ref: ObjectRef): MutableStateFlow<ObjectState> = session.resources.obj(ref)
 
+    /** The app's descriptors: none until a test publishes a catalog. */
+    val descriptors: FakeDescriptorRuntime = FakeDescriptorRuntime()
+
     /** The standard actions as the app wires them, on the harness's fake sessions: plan, dry run and gate. */
     val log: FakeActionLogStore = FakeActionLogStore()
     val verifier: FakeReauthProofVerifier = FakeReauthProofVerifier(time)
@@ -157,6 +162,7 @@ class DetailHarness(val time: TestTime = TestTime()) {
         standardActions = standardActions,
         requestSecretReveal = requestSecretReveal,
         revealSecretValue = revealSecretValue,
+        observeDescribedObject = ObserveDescribedObject(sessions, descriptors),
     ).let { useCases ->
         val ages = flowOf(time.now())
         // Without an answer of its own the detail asks the session's permission cache, as the app does.

@@ -12,6 +12,7 @@ import io.github.johnnycube.pock8s.domain.model.ObjectPath
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.rbac.MissingPermission
 import io.github.johnnycube.pock8s.domain.status.HealthState
+import io.github.johnnycube.pock8s.domain.usecase.descriptor.DescribedObject
 import io.github.johnnycube.pock8s.feature.detail.reveal.RevealModel
 import io.github.johnnycube.pock8s.feature.detail.yaml.YamlDocument
 import io.github.johnnycube.pock8s.ui.action.ActionEvent
@@ -43,6 +44,11 @@ data class DetailState(
     val field: FieldSheet? = null,
     /** The reveal of a Secret's values (M4-12): which are shown, the countdown, what ended it. Never saved. */
     val reveal: RevealModel = RevealModel(),
+    /**
+     * What the kind's descriptor adds to the overview (M6-2): which descriptor is at work or why none is, its sections
+     * and its relations with their states. The generic overview stays under it, whatever it says.
+     */
+    val described: DescribedObject = DescribedObject(),
 ) {
     /**
      * What the detail does or waits for, for the activity bar: the object's first load, a reconnecting watch, and the
@@ -265,6 +271,9 @@ sealed interface DetailIntent {
     data class OpenOwner(val ref: ObjectRef) : DetailIntent
 
     data object Drill : DetailIntent
+
+    /** Opens the detail of a relation's target; only one that was found opens. */
+    data class OpenRelation(val ref: ObjectRef) : DetailIntent
 
     /** The log of [container], or of every container of a pod or every pod of a workload when null. */
     data class OpenLogs(val container: String? = null) : DetailIntent

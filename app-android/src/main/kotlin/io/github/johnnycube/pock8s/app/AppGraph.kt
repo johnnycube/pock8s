@@ -142,6 +142,7 @@ import io.github.johnnycube.pock8s.domain.usecase.cluster.RenameCluster
 import io.github.johnnycube.pock8s.domain.usecase.cluster.RequestLocalNetworkAccess
 import io.github.johnnycube.pock8s.domain.usecase.descriptor.LoadDescriptors
 import io.github.johnnycube.pock8s.domain.usecase.descriptor.ObserveDescribedList
+import io.github.johnnycube.pock8s.domain.usecase.descriptor.ObserveDescribedObject
 import io.github.johnnycube.pock8s.domain.usecase.descriptor.ObserveKindAliases
 import io.github.johnnycube.pock8s.domain.usecase.descriptor.ObserveKindComfort
 import io.github.johnnycube.pock8s.domain.usecase.edit.ApplyEdit
@@ -524,9 +525,10 @@ interface AppGraph {
         standardActions: StandardActionUseCases,
         requestSecretReveal: RequestSecretReveal,
         revealSecretValue: RevealSecretValue,
+        observeDescribedObject: ObserveDescribedObject,
     ): DetailUseCases = DetailUseCases(
         observeObject, observeEvents, getObjectYaml, observeKinds, resolveDrill, switchNamespace, requestLocalNetworkAccess, checkAccess,
-        observeAccessChanges, describeField, standardActions, requestSecretReveal, revealSecretValue,
+        observeAccessChanges, describeField, standardActions, requestSecretReveal, revealSecretValue, observeDescribedObject,
     )
 
     /** The YAML editor's steps (M4-1): every save through the guard's dry-run receipt and the write gate. */

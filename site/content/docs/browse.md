@@ -214,6 +214,32 @@ verify again with your fingerprint or device credential, see [Show a Secret's va
 
 If the object is deleted while you look at it, the detail says so and keeps the last known state.
 
+### Descriptor sections and relations
+
+On a kind with a descriptor, such as Flux's Kustomization and HelmRelease, the overview starts, below its actions, with
+what the descriptor adds:
+
+- **A frame with the descriptor's name**, with where it comes from. Everything the descriptor adds stands inside this
+  frame, each heading with the descriptor's mark, so it is never taken for pock8s's own sections; a descriptor section
+  called like one of them, such as Status, says **(descriptor)** after its name. A broken descriptor, or one written for
+  other versions than the cluster serves, is not used: a banner names the problem and says that the generic view is
+  shown, and the overview under it is the usual one.
+- **Its sections**, such as Flux's **Reconcile** with the path, the interval and the applied revision.
+- **Its relations**, such as a Kustomization's source and the objects of its inventory. Each target says, in words, what
+  pock8s found: **Found** (tap it to open its detail), **Not found**, **Forbidden** with the permission you lack and
+  **Copy check** for the `kubectl auth can-i` command, **Could not be looked up** with the reason, or **Not looked up**
+  and why: the detail already read as much as it may, the target is not among the first 500 names of its namespace, or
+  the cluster's answer was too large. A target of a kind the descriptor does not name is never looked up and
+  says **Not allowed by the descriptor**.
+
+To look a target up, pock8s lists only the names of the objects of that kind in that namespace, never an object or its
+annotations, so nothing of a Secret but its name is read for a relation. A detail shows at most 16 relations and 50
+targets and makes at most 8 such lists, at most every few seconds, and a detail you open again within half a minute
+uses the answers it already has; a relation with more targets says how many it shows, as in **9 of 212 shown**. On a wide
+screen the targets stand in two columns.
+
+{{< screenshot src="feature-detail/detail-descriptor/expanded-dark.png" alt="Detail of a custom object with a descriptor: the descriptor's name, a Storage section, and relations whose targets read Found, Not found, Forbidden with Copy check, Not allowed by the descriptor and Not looked up, in two columns" caption="A descriptor's sections and relations on a wide screen" >}}
+
 {{< screenshot src="feature-detail/detail-deployment/compact-dark.png" alt="Deployment detail: Overview tab with Pods, Logs and Copy name, the actions from Scale to Delete, metadata, conditions and labels" caption="The overview of a deployment" >}}
 
 ### Field descriptions

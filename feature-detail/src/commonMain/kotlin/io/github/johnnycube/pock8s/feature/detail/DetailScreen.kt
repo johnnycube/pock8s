@@ -523,6 +523,7 @@ private fun Overview(
     val horizontal = if (layout == LayoutClass.COMPACT) 16.dp else 24.dp
     val summary: LazyListScope.() -> Unit = {
         item(key = "actions") { ActionsBlock(state, onIntent, onCopy) }
+        descriptorItems(state.described, layout, onIntent, onCopy)
         if (overview.owners.isNotEmpty()) {
             section("owners", Res.string.section_owners)
             item(key = "owners-chain") { OwnerChain(overview.owners, state.ref, onIntent) }

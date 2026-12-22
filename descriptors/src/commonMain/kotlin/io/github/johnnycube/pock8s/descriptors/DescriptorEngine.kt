@@ -2,6 +2,8 @@ package io.github.johnnycube.pock8s.descriptors
 
 import io.github.johnnycube.pock8s.domain.descriptor.ComfortReading
 import io.github.johnnycube.pock8s.domain.descriptor.PlanRefusal
+import io.github.johnnycube.pock8s.domain.descriptor.RelationReading
+import io.github.johnnycube.pock8s.domain.descriptor.RelationRef
 import io.github.johnnycube.pock8s.domain.descriptor.SectionField
 import io.github.johnnycube.pock8s.domain.descriptor.SectionReading
 import io.github.johnnycube.pock8s.domain.guard.ActionRequest
@@ -12,6 +14,7 @@ import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.status.HealthState
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.intOrNull
@@ -64,8 +67,9 @@ object DescriptorEngine {
         descriptor.actions.filter { it.whenCondition?.matches(obj.tree, budget) ?: true }
 
     /**
-     * Everything the descriptor reads from [obj] under one row's [VisitBudget]: cells, health, actions and sections. Past
-     * the budget nothing is half read: the reading is empty and says so.
+     * Everything the descriptor reads from [obj] under one [VisitBudget]: cells, health, actions, sections and the
+     * relations' references, as a detail shows them. Past the budget nothing is half read: the reading is empty and says
+     * so.
      */
     fun read(descriptor: ResourceDescriptor, obj: ObjectDocument): ComfortReading {
         val budget = VisitBudget()
@@ -82,10 +86,35 @@ object DescriptorEngine {
                         },
                     )
                 },
+                relations = descriptor.relations.map { relation(it, obj, budget) },
             )
         } catch (_: OverBudget) {
             ComfortReading(overBudget = true)
         }
+    }
+
+    /**
+     * The references of [relation] in [obj]: its path costs node visits like any other; the entries it selects are read
+     * up to [DescriptorLimits.MAX_RELATION_TARGETS] and counted beyond, so a list of 5,000 costs 50 readings. A kind is
+     * one of the relation's own; the object's words only pick among them.
+     */
+    private fun relation(relation: RelationSpec, obj: ObjectDocument, budget: VisitBudget): RelationReading {
+        val value = relation.source.path.first(obj.tree, budget)
+        val entries: List<JsonElement> = when {
+            value == null || value is JsonNull -> emptyList()
+            relation.source is RelationSource.Ref -> listOf(value)
+            value is JsonArray -> value
+            // A list's place that holds one value is no list: one reference that cannot be read, not silence.
+            else -> listOf(JsonNull)
+        }
+        val refs = entries.take(DescriptorLimits.MAX_RELATION_TARGETS).map { entry ->
+            if (relation.source is RelationSource.FluxInventory) {
+                RelationRefs.inventory(entry, relation.kinds)
+            } else {
+                RelationRefs.reference(entry, relation.kinds, obj.namespace)
+            }
+        }
+        return RelationReading(relation.name, refs, total = entries.size)
     }
 
     /**
@@ -116,6 +145,7 @@ object DescriptorEngine {
         descriptor.columns.forEach { add(it.path) }
         descriptor.health.forEach { addAll(it.condition.paths) }
         descriptor.sections.forEach { section -> section.entries.forEach { add(it.path) } }
+        descriptor.relations.forEach { add(it.source.path) }
         descriptor.actions.forEach { action -> action.whenCondition?.let { addAll(it.paths) } }
         when (val drill = descriptor.drill) {
             is DescriptorDrill.PodsByLabel -> add(drill.selector)

@@ -1,5 +1,6 @@
 package io.github.johnnycube.pock8s.domain.descriptor
 
+import io.github.johnnycube.pock8s.domain.drill.DrillTarget
 import io.github.johnnycube.pock8s.domain.guard.ActionRequest
 import io.github.johnnycube.pock8s.domain.guard.ActionVerb
 import io.github.johnnycube.pock8s.domain.guard.PatchType
@@ -235,6 +236,15 @@ interface DescriptorRuntime {
     fun read(kind: GroupKind, servedVersion: String, content: FieldNode.Fields): ComfortReading
 
     /**
+     * Applies the descriptor of [kind] to one object of a detail: everything [read] gives, and the actions whose `when`
+     * holds, the sections and the relations' references, all under one node budget. [content] is the whole object as the
+     * detail holds it, masked; a core Secret is read as its metadata only. A relation's references name only the kinds
+     * the relation declares ([RelationRef]); nothing here reads the cluster. [ComfortReading.Nothing] unless the
+     * descriptor applies at [servedVersion]; nothing a descriptor contains can throw out of here.
+     */
+    fun readObject(kind: GroupKind, servedVersion: String, content: FieldNode.Fields): ComfortReading
+
+    /**
      * Renders the built-in action [actionId] of [kind] on [content] once, with [now] fixed. An imported descriptor's
      * action is inert and always [DescriptorPlan.Refused]; so is any action while the descriptor does not apply at
      * [servedVersion], and on an object whose own `apiVersion` is not one of the descriptor's versions.
@@ -269,6 +279,10 @@ data class ComfortEntry(
     val aliases: List<String> = emptyList(),
     val columns: List<ComfortColumn> = emptyList(),
     val sections: List<String> = emptyList(),
+    /** The relations' names, in order. */
+    val relations: List<String> = emptyList(),
+    /** Where a tap on the kind's row leads, when the descriptor says; null for the generic rules. */
+    val drill: DrillTarget? = null,
     val actions: List<ComfortAction> = emptyList(),
     val inertActions: List<InertActionView> = emptyList(),
 )
@@ -347,6 +361,34 @@ data class SectionField(val label: String, val value: String)
 
 data class SectionReading(val name: String, val entries: List<SectionField>)
 
+/**
+ * One reference a relation read from an object (0.5 design, section 4). The kind of a [Target] is always one the
+ * relation declares, matched from the object's words, never taken from them.
+ */
+sealed interface RelationRef {
+    /** An object to look up; [namespace] is null for a reference without one on an object without one. */
+    data class Target(val kind: GroupKind, val namespace: String?, val name: String) : RelationRef
+
+    /**
+     * The object names a kind the relation does not declare: shown, never looked up. [kind] is the object's word,
+     * untrusted, as `Kind.group` or `Kind`, at most [MAX_KIND_TEXT] characters.
+     */
+    data class NotAllowed(val kind: String) : RelationRef
+
+    /** Not a reference of the relation's shape: no kind or name, a name or namespace that is no name, an ambiguous kind. */
+    data object Unreadable : RelationRef
+
+    companion object {
+        const val MAX_KIND_TEXT: Int = 120
+    }
+}
+
+/**
+ * A relation as read from one object: its first [refs], at most a descriptor's cap, and the [total] the object holds, so
+ * a screen can say "50 of 212". [total] 0 when the path gave nothing.
+ */
+data class RelationReading(val name: String, val refs: List<RelationRef>, val total: Int = refs.size)
+
 /** What a descriptor reads from one object. Cell and section values are untrusted cluster text. */
 data class ComfortReading(
     /** One per descriptor column, in order; empty text where the path gave nothing. */
@@ -356,6 +398,8 @@ data class ComfortReading(
     /** The built-in actions whose `when` holds on this object, in order. */
     val actionIds: List<String> = emptyList(),
     val sections: List<SectionReading> = emptyList(),
+    /** Read for a detail only ([DescriptorRuntime.readObject]); a list row reads none. */
+    val relations: List<RelationReading> = emptyList(),
     /** The paths needed more node visits than one row may take: every value above is empty. */
     val overBudget: Boolean = false,
 ) {

@@ -18,8 +18,10 @@ import io.github.johnnycube.pock8s.domain.model.FieldNode
 import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.ListState
+import io.github.johnnycube.pock8s.domain.model.LookupAnswer
 import io.github.johnnycube.pock8s.domain.model.MaskingPolicy
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
+import io.github.johnnycube.pock8s.domain.model.NotLookedUp
 import io.github.johnnycube.pock8s.domain.model.ObjectDetail
 import io.github.johnnycube.pock8s.domain.model.ObjectPath
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
@@ -191,6 +193,37 @@ internal class KubeResourcePort(
                 }
             }
         }
+    }
+
+    private val lookupReads = LookupReads(holder, auth, clock)
+
+    override suspend fun lookup(targets: List<ObjectRef>): Map<ObjectRef, LookupAnswer> {
+        val answers = LinkedHashMap<ObjectRef, LookupAnswer>()
+        val types = HashMap<GroupKind, Outcome<ResourceType>>()
+        // Each target in the scope its kind has on this cluster: a cluster-scoped kind is read without the namespace.
+        val scoped = LinkedHashMap<ObjectRef, ObjectRef>()
+        for (target in targets.distinct()) {
+            when (val resolved = types.getOrPut(target.kind) { resolve(target.kind) }) {
+                // A kind the cluster does not serve has no such object.
+                is Outcome.Failure -> answers[target] =
+                    if (resolved.failure is KubeFailure.UnknownKind) LookupAnswer.NotFound else LookupAnswer.Failed(resolved.failure)
+                is Outcome.Success -> when {
+                    !resolved.value.namespaced -> scoped[target] = target.copy(namespace = null)
+                    target.namespace == null -> answers[target] = LookupAnswer.Unreadable
+                    else -> scoped[target] = target
+                }
+            }
+        }
+        val lookups = Lookups.plan(scoped.values.toList())
+        val read = LinkedHashMap<ObjectRef, LookupAnswer>()
+        lookups.unnamed.forEach { read[it] = LookupAnswer.Unreadable }
+        lookups.over.forEach { read[it] = LookupAnswer.NotLooked(NotLookedUp.READS) }
+        for ((at, refs) in lookups.reads) {
+            val type = (types.getValue(at.kind) as Outcome.Success).value
+            read += lookupReads.read(type, at.namespace, refs)
+        }
+        scoped.forEach { (target, inScope) -> answers[target] = read.getValue(inScope) }
+        return targets.distinct().associateWith { answers.getValue(it) }
     }
 
     private suspend fun resolve(kind: GroupKind): Outcome<ResourceType> {

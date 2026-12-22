@@ -78,8 +78,28 @@ data class SectionSpec(val name: String, val entries: List<SectionFieldSpec>)
 
 data class HealthRule(val state: HealthState, val condition: Condition)
 
-/** A link to other objects: one reference under [ref], or a list of entries under [list]. */
-data class RelationSpec(val name: String, val ref: JsonPath? = null, val list: JsonPath? = null)
+/**
+ * Where a relation reads its references: one fixed shape each, never a free query (0.5 design, section 4). The path
+ * selects the place; what a reference is, is the shape's.
+ */
+sealed interface RelationSource {
+    val path: JsonPath
+
+    /** One object reference: `kind` and `name`, optional `namespace` and `apiVersion`, as Flux's `sourceRef`. */
+    data class Ref(override val path: JsonPath) : RelationSource
+
+    /** A list of such references. */
+    data class Refs(override val path: JsonPath) : RelationSource
+
+    /** Flux's inventory: entries whose `id` is `<namespace>_<name>_<group>_<kind>`. */
+    data class FluxInventory(override val path: JsonPath) : RelationSource
+}
+
+/**
+ * A link to other objects. [kinds] are the only kinds a reference may name: a kind read from the object that is not
+ * among them is shown as not allowed and never looked up, so cluster data never chooses what the app reads.
+ */
+data class RelationSpec(val name: String, val source: RelationSource, val kinds: List<GroupKind>)
 
 /**
  * Where a tap on a row leads, with the parameters the domain's [DrillTarget] cannot carry yet.

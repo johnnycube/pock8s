@@ -13,6 +13,7 @@ import io.github.johnnycube.pock8s.domain.model.GroupVersionKind
 import io.github.johnnycube.pock8s.domain.model.KindCatalog
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.ListState
+import io.github.johnnycube.pock8s.domain.model.LookupAnswer
 import io.github.johnnycube.pock8s.domain.model.MaskingPolicy
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.model.ObjectPath
@@ -117,6 +118,21 @@ class FakeResourcePort : ResourcePort {
 
     override suspend fun rolloutHistory(deployment: ObjectRef): Outcome<List<RolloutRevision>> =
         histories[deployment] ?: Outcome.Success(emptyList())
+
+    /** What each target answers; any other is [LookupAnswer.NotFound]. */
+    val lookupAnswers: MutableMap<ObjectRef, LookupAnswer> = mutableMapOf()
+
+    /** The targets of every lookup, in order. */
+    val lookups: MutableList<List<ObjectRef>> = mutableListOf()
+
+    /** Held until completed when set, so a test sees the targets resolving. */
+    var lookupGate: CompletableDeferred<Unit>? = null
+
+    override suspend fun lookup(targets: List<ObjectRef>): Map<ObjectRef, LookupAnswer> {
+        lookups += targets
+        lookupGate?.await()
+        return targets.associateWith { lookupAnswers[it] ?: LookupAnswer.NotFound }
+    }
 }
 
 class FakeEventPort : EventPort {

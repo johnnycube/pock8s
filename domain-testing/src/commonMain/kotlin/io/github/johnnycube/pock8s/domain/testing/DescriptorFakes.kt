@@ -49,7 +49,7 @@ class FakeDescriptorPacks(private val texts: List<String> = emptyList()) : Descr
 }
 
 /**
- * A runtime by script: [load] records its arguments in [loads] and publishes [catalogAfterLoad] when set; [read] and
+ * A runtime by script: [load] records its arguments in [loads] and publishes [catalogAfterLoad] when set; [read], [readObject] and
  * [plan] answer from [readings] and [plans] by kind, and count their calls.
  */
 class FakeDescriptorRuntime(initial: ComfortCatalog = ComfortCatalog.Empty) : DescriptorRuntime {
@@ -101,6 +101,20 @@ class FakeDescriptorRuntime(initial: ComfortCatalog = ComfortCatalog.Empty) : De
         readCount++
         if (!inUse(kind, servedVersion)) return ComfortReading.Nothing
         return reader?.invoke(kind, content) ?: readings[kind] ?: ComfortReading.Nothing
+    }
+
+    /** What a detail reads per kind; [readObjectCount] counts the calls. */
+    val objectReadings: MutableMap<GroupKind, ComfortReading> = mutableMapOf()
+
+    /** Reads each detail's content when set, in place of [objectReadings]. */
+    var objectReader: ((GroupKind, FieldNode.Fields) -> ComfortReading)? = null
+    var readObjectCount: Int = 0
+        private set
+
+    override fun readObject(kind: GroupKind, servedVersion: String, content: FieldNode.Fields): ComfortReading {
+        readObjectCount++
+        if (!inUse(kind, servedVersion)) return ComfortReading.Nothing
+        return objectReader?.invoke(kind, content) ?: objectReadings[kind] ?: ComfortReading.Nothing
     }
 
     override fun plan(kind: GroupKind, servedVersion: String, actionId: String, content: FieldNode.Fields, now: Instant): DescriptorPlan {

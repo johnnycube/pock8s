@@ -242,10 +242,26 @@ internal class DescriptorParser(private val lines: Map<String, Int> = emptyMap()
     private fun relation(json: JsonObject, at: At): RelationSpec {
         keys(json, at, DescriptorKeys.RELATION)
         val name = displayName(json, "name", at)
-        val ref = if ("ref" in json) path(json, "ref", at) else null
-        val list = if ("list" in json) path(json, "list", at) else null
-        if ((ref == null) == (list == null)) fail(at, Code.EXACTLY_ONE_OF, "ref, list")
-        return RelationSpec(name, ref, list)
+        val shapes = RELATION_SHAPES.filter { it in json }
+        if (shapes.size != 1) fail(at, Code.EXACTLY_ONE_OF, RELATION_SHAPES.joinToString(", "))
+        val path = path(json, shapes.single(), at)
+        val source = when (shapes.single()) {
+            "ref" -> RelationSource.Ref(path)
+            "refs" -> RelationSource.Refs(path)
+            else -> RelationSource.FluxInventory(path)
+        }
+        // The kinds the references may name, declared: a kind the cluster's data names is matched against them only.
+        val kindsAt = at.key("kinds")
+        if ("kinds" !in json) fail(kindsAt, Code.REQUIRED)
+        val kinds = json.list("kinds", at, DescriptorLimits.MAX_RELATION_KINDS).mapIndexed { index, element ->
+            val kindAt = kindsAt.index(index)
+            val kindJson = element.obj(kindAt)
+            keys(kindJson, kindAt, DescriptorKeys.RELATION_KIND)
+            GroupKind(group(kindJson, kindAt), kind(kindJson, kindAt))
+        }
+        if (kinds.isEmpty()) fail(kindsAt, Code.AT_LEAST_ONE)
+        unique(kinds.map { it.toString() }, kindsAt)
+        return RelationSpec(name, source, kinds)
     }
 
     private fun sections(spec: JsonObject, specAt: At): List<SectionSpec> {
@@ -546,6 +562,7 @@ internal class DescriptorParser(private val lines: Map<String, Int> = emptyMap()
         private val VERSION = Regex("^v[0-9]+((alpha|beta)[0-9]+)?$")
         private val JSON_PATCH_OPERATIONS = setOf("add", "remove", "replace", "test")
         private val OPERATORS = listOf("equals", "notEquals", "exists", "in", "allOf", "anyOf")
+        private val RELATION_SHAPES = listOf("ref", "refs", "fluxInventory")
         private const val MAX_LABEL = 64
         private const val MAX_KIND = 63
         private const val LIST = "List"

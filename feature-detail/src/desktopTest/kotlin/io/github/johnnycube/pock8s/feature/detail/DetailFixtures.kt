@@ -191,6 +191,12 @@ object DetailFixtures {
         obj(DetailHarness.widget).value = ObjectState.Ready(Fixtures.widgetDetail())
     }
 
+    /** A widget whose descriptor is at work: sections, and relations in every state (M6-2, step A3). */
+    fun describedWidget(): DetailState = state(DetailHarness.widget) { with(DescriptorDetails) { applied() } }
+
+    /** A widget whose user descriptor is broken: the banner over the generic detail. */
+    fun brokenDescriptorWidget(): DetailState = state(DetailHarness.widget) { with(DescriptorDetails) { broken() } }
+
     fun podOverview(tab: DetailTab = DetailTab.OVERVIEW): DetailState = state(pod, tab) {
         obj(replicaSet).value = ObjectState.Ready(replicaSetDetail)
         obj(deployment).value = ObjectState.Ready(deploymentDetail)

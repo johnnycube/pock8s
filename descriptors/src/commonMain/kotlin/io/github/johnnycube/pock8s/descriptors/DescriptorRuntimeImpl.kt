@@ -122,6 +122,22 @@ class DescriptorsRuntime : DescriptorRuntime {
         }
     }
 
+    override fun readObject(kind: GroupKind, servedVersion: String, content: FieldNode.Fields): ComfortReading {
+        val descriptor = inUse(kind, servedVersion) ?: return ComfortReading.Nothing
+        val own = (content["apiVersion"] as? FieldNode.Text)?.value?.substringAfterLast('/')
+        if (descriptor.versions.isNotEmpty() && own != null && own !in descriptor.versions) return ComfortReading.Nothing
+        return try {
+            // The whole object, as the detail holds it; ObjectDocument keeps a Secret's metadata only, wherever it sits.
+            val obj = ObjectDocument.of(content, kind) ?: return ComfortReading(overBudget = true)
+            DescriptorEngine.read(descriptor, obj)
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (_: Exception) {
+            // As for a row: should the bounded engine fail all the same, the detail says it could not be read.
+            ComfortReading(overBudget = true)
+        }
+    }
+
     override fun plan(kind: GroupKind, servedVersion: String, actionId: String, content: FieldNode.Fields, now: Instant): DescriptorPlan {
         val loaded = state.value
         val descriptor = inUse(kind, servedVersion)
@@ -155,6 +171,8 @@ class DescriptorsRuntime : DescriptorRuntime {
             aliases = descriptor.aliases,
             columns = descriptor.columns.map { ComfortColumn(it.name, CellFormat.valueOf(it.format.name), it.replaces, it.primary) },
             sections = descriptor.sections.map { it.name },
+            relations = descriptor.relations.map { it.name },
+            drill = descriptor.drill?.target,
             actions = descriptor.actions.map { ComfortAction(it.id, it.label) },
             inertActions = descriptor.inertActions.map { InertActionView(it.id, it.call) },
         )

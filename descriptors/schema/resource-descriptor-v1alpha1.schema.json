@@ -282,17 +282,33 @@
       "type": "object",
       "additionalProperties": false,
       "required": [
-        "name"
+        "name",
+        "kinds"
       ],
       "properties": {
         "name": {
           "$ref": "#/$defs/name"
         },
         "ref": {
-          "$ref": "#/$defs/path"
+          "$ref": "#/$defs/path",
+          "description": "One object reference: kind and name, optional namespace (else the object's own) and apiVersion, as Flux's sourceRef."
         },
-        "list": {
-          "$ref": "#/$defs/path"
+        "refs": {
+          "$ref": "#/$defs/path",
+          "description": "A list of such references."
+        },
+        "fluxInventory": {
+          "$ref": "#/$defs/path",
+          "description": "Flux's inventory entries, whose id is <namespace>_<name>_<group>_<kind>."
+        },
+        "kinds": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 32,
+          "items": {
+            "$ref": "#/$defs/relationKind"
+          },
+          "description": "The only kinds a reference may name. A kind the object names that is not here is shown as not allowed and never looked up."
         }
       },
       "oneOf": [
@@ -303,10 +319,33 @@
         },
         {
           "required": [
-            "list"
+            "refs"
+          ]
+        },
+        {
+          "required": [
+            "fluxInventory"
           ]
         }
-      ]
+      ],
+      "description": "A link to other objects, looked up by name and read as metadata only. pock8s reads at most 50 references per relation, and at most 50 targets in 8 reads per object."
+    },
+    "relationKind": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "group",
+        "kind"
+      ],
+      "properties": {
+        "group": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
     },
     "section": {
       "type": "object",

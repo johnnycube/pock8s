@@ -7,6 +7,7 @@ import io.github.johnnycube.pock8s.domain.model.FieldPath
 import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.HealthSample
 import io.github.johnnycube.pock8s.domain.model.ListState
+import io.github.johnnycube.pock8s.domain.model.LookupAnswer
 import io.github.johnnycube.pock8s.domain.model.MaskingPolicy
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.model.ObjectPath
@@ -70,6 +71,18 @@ interface ResourcePort {
      * that carry a revision, newest first. A read, for the undo's choice; the undo itself reads the ReplicaSet again.
      */
     suspend fun rolloutHistory(deployment: ObjectRef): Outcome<List<RolloutRevision>>
+
+    /**
+     * Whether each of [targets] exists, by name (a detail's relations, 0.5 design, section 4): one Table list with
+     * `includeObject=None` per kind and namespace, whose rows carry their cells and no object, the names taken from the
+     * name column; never a GET, never an object's metadata or annotations, so nothing of a Secret but its name enters
+     * memory. An answer that is no Table, or larger than `RelationLimits.MAX_READ_BYTES`, is not parsed. A
+     * cluster-scoped kind is looked up without the namespace; a namespaced one without a namespace is
+     * [LookupAnswer.Unreadable], as is a name that is no Kubernetes name. At most `RelationLimits.MAX_TARGETS` targets
+     * in `RelationLimits.MAX_READS` reads; the others are [LookupAnswer.NotLooked]. Answers are kept for a short while
+     * per session, so a detail opened again does not read again at once. Never throws but CancellationException.
+     */
+    suspend fun lookup(targets: List<ObjectRef>): Map<ObjectRef, LookupAnswer>
 }
 
 interface EventPort {

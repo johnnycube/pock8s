@@ -33,7 +33,11 @@ private val everyKey = """
           "failed": {"anyOf": [{"path": ".status.phase", "in": ["Failed", "Error"]}, {"path": ".status.broken", "exists": true}]},
           "healthy": {"allOf": [{"path": ".status.phase", "equals": "Running"}, {"path": ".spec.paused", "notEquals": true}]}
         },
-        "relations": [{"name": "Source", "ref": ".spec.sourceRef"}, {"name": "Parts", "list": ".status.parts"}],
+        "relations": [
+          {"name": "Source", "ref": ".spec.sourceRef", "kinds": [{"group": "example.com", "kind": "Source"}]},
+          {"name": "Parts", "refs": ".status.parts", "kinds": [{"group": "", "kind": "ConfigMap"}, {"group": "apps", "kind": "Deployment"}]},
+          {"name": "Applied", "fluxInventory": ".status.inventory.entries", "kinds": [{"group": "", "kind": "Service"}]}
+        ],
         "sections": [{"name": "Storage", "fields": [{"label": "Class", "path": ".spec.storageClass"}, {"label": "Since", "path": ".status.since", "as": "age"}]}],
         "drill": {"ownedBy": {"group": "batch", "kind": "Job"}},
         "actions": [
@@ -112,6 +116,7 @@ class DescriptorFormatTest {
             listOf<Any>("spec", "health", "failed") to "spec.health.failed",
             listOf<Any>("spec", "health", "failed", "anyOf", 1) to "spec.health.failed.anyOf[1]",
             listOf<Any>("spec", "relations", 0) to "spec.relations[0]",
+            listOf<Any>("spec", "relations", 1, "kinds", 1) to "spec.relations[1].kinds[1]",
             listOf<Any>("spec", "sections", 0) to "spec.sections[0]",
             listOf<Any>("spec", "sections", 0, "fields", 1) to "spec.sections[0].fields[1]",
             listOf<Any>("spec", "drill", "ownedBy") to "spec.drill.ownedBy",

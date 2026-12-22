@@ -9,6 +9,13 @@
   the server's, sorted as numbers or ages where they are, with its name under the filter field. A broken descriptor,
   or one written for other versions, leaves the server's list under a row that names the problem. Descriptor aliases
   work in the palette. Not yet tried on an emulator or a device.
+- **Descriptor sections and relations in the detail.** Flux's Kustomization and HelmRelease show their reconcile or
+  release fields and their relations at the top of the overview: a Kustomization's source and its inventory, a
+  HelmRelease's source. Each target says whether it was found, is missing, is forbidden to you (with the permission and
+  its check to copy), could not be looked up or was not looked up and why; a found one opens its detail. pock8s reads
+  only the names of the objects for this, never their content or annotations, at most 8 lists per detail and at most
+  every few seconds. What a descriptor adds stands in a frame with its name. A broken descriptor shows a banner over
+  the usual overview. Not yet tried on an emulator or a device.
 
 - **Search across clusters.** In the palette, plain text has a switch **Search in: This cluster / All clusters**. With
   all clusters, pock8s looks for the name in common kinds of every cluster and shows a row per cluster: what it found,

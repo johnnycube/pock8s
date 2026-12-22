@@ -36,9 +36,48 @@ internal object BuiltInPackTexts {
                 "        - { path: '.status.conditions[?(@.type==\"Ready\")].status', equals: 'False' }\n" +
                 "    progressing: { path: '.status.conditions[?(@.type==\"Reconciling\")].status', equals: 'True' }\n" +
                 "    healthy: { path: '.status.conditions[?(@.type==\"Ready\")].status', equals: 'True' }\n" +
+                "  sections:\n" +
+                "    - name: Reconcile\n" +
+                "      fields:\n" +
+                "        - { label: Path, path: .spec.path }\n" +
+                "        - { label: Interval, path: .spec.interval }\n" +
+                "        - { label: Prune, path: .spec.prune, as: flag }\n" +
+                "        - { label: Applied revision, path: .status.lastAppliedRevision }\n" +
                 "  relations:\n" +
-                "    - { name: Source, ref: .spec.sourceRef }\n" +
-                "    - { name: Inventory, list: .status.inventory.entries }\n" +
+                "    - name: Source\n" +
+                "      ref: .spec.sourceRef\n" +
+                "      kinds:\n" +
+                "        - { group: source.toolkit.fluxcd.io, kind: GitRepository }\n" +
+                "        - { group: source.toolkit.fluxcd.io, kind: OCIRepository }\n" +
+                "        - { group: source.toolkit.fluxcd.io, kind: Bucket }\n" +
+                "    - name: Inventory\n" +
+                "      fluxInventory: .status.inventory.entries\n" +
+                "      kinds:\n" +
+                "        - { group: \"\", kind: Namespace }\n" +
+                "        - { group: \"\", kind: ConfigMap }\n" +
+                "        - { group: \"\", kind: Secret }\n" +
+                "        - { group: \"\", kind: Service }\n" +
+                "        - { group: \"\", kind: ServiceAccount }\n" +
+                "        - { group: \"\", kind: PersistentVolumeClaim }\n" +
+                "        - { group: apps, kind: Deployment }\n" +
+                "        - { group: apps, kind: StatefulSet }\n" +
+                "        - { group: apps, kind: DaemonSet }\n" +
+                "        - { group: batch, kind: Job }\n" +
+                "        - { group: batch, kind: CronJob }\n" +
+                "        - { group: networking.k8s.io, kind: Ingress }\n" +
+                "        - { group: networking.k8s.io, kind: NetworkPolicy }\n" +
+                "        - { group: policy, kind: PodDisruptionBudget }\n" +
+                "        - { group: autoscaling, kind: HorizontalPodAutoscaler }\n" +
+                "        - { group: rbac.authorization.k8s.io, kind: Role }\n" +
+                "        - { group: rbac.authorization.k8s.io, kind: RoleBinding }\n" +
+                "        - { group: rbac.authorization.k8s.io, kind: ClusterRole }\n" +
+                "        - { group: rbac.authorization.k8s.io, kind: ClusterRoleBinding }\n" +
+                "        - { group: apiextensions.k8s.io, kind: CustomResourceDefinition }\n" +
+                "        - { group: kustomize.toolkit.fluxcd.io, kind: Kustomization }\n" +
+                "        - { group: helm.toolkit.fluxcd.io, kind: HelmRelease }\n" +
+                "        - { group: source.toolkit.fluxcd.io, kind: GitRepository }\n" +
+                "        - { group: source.toolkit.fluxcd.io, kind: OCIRepository }\n" +
+                "        - { group: source.toolkit.fluxcd.io, kind: HelmRepository }\n" +
                 "  actions:\n" +
                 "    - id: reconcile\n" +
                 "      label: Reconcile\n" +
@@ -76,8 +115,20 @@ internal object BuiltInPackTexts {
                 "        - { path: '.status.conditions[?(@.type==\"Ready\")].status', equals: 'False' }\n" +
                 "    progressing: { path: '.status.conditions[?(@.type==\"Reconciling\")].status', equals: 'True' }\n" +
                 "    healthy: { path: '.status.conditions[?(@.type==\"Ready\")].status', equals: 'True' }\n" +
+                "  sections:\n" +
+                "    - name: Release\n" +
+                "      fields:\n" +
+                "        - { label: Chart, path: .spec.chart.spec.chart }\n" +
+                "        - { label: Version, path: .spec.chart.spec.version }\n" +
+                "        - { label: Interval, path: .spec.interval }\n" +
+                "        - { label: Attempted revision, path: .status.lastAttemptedRevision }\n" +
                 "  relations:\n" +
-                "    - { name: Source, ref: .spec.chart.spec.sourceRef }\n" +
+                "    - name: Source\n" +
+                "      ref: .spec.chart.spec.sourceRef\n" +
+                "      kinds:\n" +
+                "        - { group: source.toolkit.fluxcd.io, kind: HelmRepository }\n" +
+                "        - { group: source.toolkit.fluxcd.io, kind: GitRepository }\n" +
+                "        - { group: source.toolkit.fluxcd.io, kind: Bucket }\n" +
                 "  actions:\n" +
                 "    - id: reconcile\n" +
                 "      label: Reconcile\n" +

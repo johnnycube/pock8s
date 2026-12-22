@@ -34,6 +34,12 @@ object DescriptorLimits {
     const val MAX_ALIASES: Int = 8
     const val MAX_COLUMNS: Int = 32
     const val MAX_RELATIONS: Int = 16
+
+    /** The kinds one relation may name. */
+    const val MAX_RELATION_KINDS: Int = 32
+
+    /** The references one relation reads from an object; its list may hold more, which are counted, not read. */
+    const val MAX_RELATION_TARGETS: Int = 50
     const val MAX_ACTIONS: Int = 16
     const val MAX_CONDITIONS: Int = 64
     const val MAX_JSON_PATCH_OPERATIONS: Int = 16

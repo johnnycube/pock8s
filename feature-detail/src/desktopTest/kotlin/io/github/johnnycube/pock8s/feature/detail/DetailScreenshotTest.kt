@@ -23,6 +23,26 @@ class DetailScreenshotTest {
     @Test
     fun unknownCrdOverview() = ScreenshotMatrix.capture("detail-crd") { DetailFixtures.Screen(DetailFixtures.widgetOverview(), it.size) }
 
+    /**
+     * M6-2, step A3: a descriptor's sections and relations at the overview's top, every relation state in place, the
+     * count past the cap; on an expanded window the relations stand two to a row. Tall, so every relation is in the image.
+     */
+    @Test
+    fun descriptorOverview() = ScreenshotMatrix.capture("detail-descriptor", height = 2000) {
+        DetailFixtures.Screen(DetailFixtures.describedWidget(), it.size)
+    }
+
+    /** M6-2, step A3: a broken descriptor's banner over the generic detail. */
+    @Test
+    fun brokenDescriptorOverview() = ScreenshotMatrix.capture("detail-descriptor-broken") {
+        DetailFixtures.Screen(DetailFixtures.brokenDescriptorWidget(), it.size)
+    }
+
+    @Test
+    fun descriptorOverviewLargeFont() = ScreenshotMatrix.captureLargeFont("detail-descriptor", height = 3200) {
+        DetailFixtures.Screen(DetailFixtures.describedWidget(), ScreenshotSize.COMPACT)
+    }
+
     @Test
     fun podOverviewWithOwnerChain() = ScreenshotMatrix.capture("detail-pod") {
         DetailFixtures.Screen(DetailFixtures.podOverview(), it.size)

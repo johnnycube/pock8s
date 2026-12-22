@@ -16,6 +16,7 @@ object DescriptorKeys {
     const val HEALTH = "health"
     const val CONDITION = "condition"
     const val RELATION = "relation"
+    const val RELATION_KIND = "relationKind"
     const val SECTION = "section"
     const val SECTION_FIELD = "sectionField"
     const val DRILL = "drill"
@@ -33,7 +34,8 @@ object DescriptorKeys {
         COLUMN to listOf("name", "path", "as", "replaces", "primary"),
         HEALTH to listOf("suspended", "paused", "failed", "progressing", "warning", "healthy"),
         CONDITION to listOf("path", "equals", "notEquals", "exists", "in", "allOf", "anyOf"),
-        RELATION to listOf("name", "ref", "list"),
+        RELATION to listOf("name", "ref", "refs", "fluxInventory", "kinds"),
+        RELATION_KIND to listOf("group", "kind"),
         SECTION to listOf("name", "fields"),
         SECTION_FIELD to listOf("label", "path", "as"),
         DRILL to listOf("podsByLabel", "inventory", "ownedBy"),
