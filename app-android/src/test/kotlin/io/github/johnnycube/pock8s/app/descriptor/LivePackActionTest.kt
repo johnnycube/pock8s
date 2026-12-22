@@ -95,9 +95,9 @@ class LivePackActionTest {
             val body = checkNotNull(prepared.call.body)
             assertEquals("""{"spec":{"suspend":$expected},"metadata":{"uid":"$uid"}}""", body, "the engine's exact call")
             val ready = assertIs<DescriptorActionPreview.Ready>(preview(id, prepared), action)
-            assertEquals(RiskTier.T3_DESTRUCTIVE_WIDE, ready.tier, "Flux stays T3")
-            assertIs<Friction.TypedConfirmation>(ready.friction)
-            assertEquals(WriteProgress.Finished(WriteResult.Accepted()), run(id, ready, Confirmation.Typed("web")).last(), action)
+            assertEquals(RiskTier.T2_DESTRUCTIVE_SMALL, ready.tier, "Flux's reviewed row")
+            assertEquals(Friction.ConfirmSheet(holdToConfirm = false), ready.friction)
+            assertEquals(WriteProgress.Finished(WriteResult.Accepted()), run(id, ready, Confirmation.Sheet(held = false)).last(), action)
             assertEquals(expected, suspendField(), action)
         }
         assertTrue(log.entries.all { it.origin?.startsWith("flux pack: flux-kustomization/") != false })
@@ -107,7 +107,7 @@ class LivePackActionTest {
         val reconcile = assertIs<DescriptorActionPreparation.Ready>(prepare(id, ref, "reconcile")).action
         val again = assertIs<DescriptorActionPreview.Ready>(preview(id, reconcile))
         authority.window.closeAll()
-        assertEquals(WriteProgress.Rejected(ActionGuard.DRY_RUN_AGAIN), run(id, again, Confirmation.Typed("web")).last())
+        assertEquals(WriteProgress.Rejected(ActionGuard.DRY_RUN_AGAIN), run(id, again, Confirmation.Sheet(held = false)).last())
         assertEquals("", kubectl("get", "kustomizations.kustomize.toolkit.fluxcd.io", "web", "-n", namespace, "-o", REQUESTED_AT))
     }
 

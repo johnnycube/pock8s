@@ -130,7 +130,7 @@ fun PackStepContent(step: PackStep, onEvent: (PackEvent) -> Unit) {
 /**
  * The confirmation of a pack's action: the sheet of every write ([WriteConfirmation]) with the Call block, which shows
  * [PackStep.Confirm.call] and nothing else. The button stays disabled, and a typed name's field closed, until the server
- * accepted the dry run of that very call; then the guard's friction decides (Flux: the object's name, T3).
+ * accepted the dry run of that very call; then the guard's friction decides (Flux's reviewed actions: the sheet, T2).
  */
 @Composable
 fun PackConfirmation(step: PackStep.Confirm, onEvent: (PackEvent) -> Unit) {

@@ -372,12 +372,15 @@ class WriteGateArchitectureTest {
 
     /**
      * The reviewed table of the standard actions is the only way to a tier below a plain patch (spec, "The standard
-     * actions"). Its rows are made in one file, where a review sees all of them; `Row`'s constructor is internal, so no
-     * other module can make one at all.
+     * actions"). Its rows are made in one file, where a review sees all of them. `Row`'s constructor is private and its
+     * factory `Row.of` internal, so no other module can make one at all, and the scan looks for `Row.of`, which any file
+     * of `domain` could call. The reviewed pack patches (step A5b) likewise: `PackPatch`'s constructor is private,
+     * so the scan looks for its internal factory `PackPatch.of`.
      */
     @Test
     fun onlyTheReviewedTableMakesRows() {
-        assertEquals(setOf("guard/StandardActions.kt"), filesMatching(mints("Row")))
+        assertEquals(setOf("guard/StandardActions.kt"), filesMatching(MAKES_ROW))
+        assertEquals(setOf("guard/StandardActions.kt"), filesMatching(MAKES_PACK_PATCH))
     }
 
     /**
@@ -452,8 +455,22 @@ class WriteGateArchitectureTest {
     @Test
     fun theStandardActionScansSeeEveryShape() {
         val shapes = listOf<Pair<Regex, String>>(
-            mints("Row") to "val r = Row(ActionVerb.PATCH, null) { true }",
-            mints("Row") to "val r = StandardActions.`Row`(ActionVerb.PATCH, null) { true }",
+            MAKES_ROW to "val r = Row(ActionVerb.PATCH, null) { true }",
+            MAKES_ROW to "val r = StandardActions.`Row`(ActionVerb.PATCH, null) { true }",
+            MAKES_ROW to "val r = StandardActions.Row.of(ActionVerb.PATCH, null) { true }",
+            MAKES_ROW to "val r = Row.Companion.of(ActionVerb.PATCH, null) { true }",
+            MAKES_ROW to "val make = StandardActions.Row::of",
+            MAKES_ROW to "val r = with(StandardActions.Row) { of(ActionVerb.PATCH, null) { true } }",
+            MAKES_ROW to "val r = Row.run { of(ActionVerb.PATCH, null) { true } }",
+            MAKES_ROW to "import io.github.johnnycube.pock8s.domain.guard.StandardActions.Row.Companion.of",
+            MAKES_PACK_PATCH to "val p = StandardActions.PackPatch(\"flux\", \"x\", kinds, \"{}\")",
+            MAKES_PACK_PATCH to "val p = StandardActions.PackPatch.of(\"flux\", \"x\", kinds, \"{}\")",
+            MAKES_PACK_PATCH to "val p = PackPatch.Companion.of(\"flux\", \"x\", kinds, \"{}\")",
+            MAKES_PACK_PATCH to "val p = PackPatch . `of`(\"flux\", \"x\", kinds, \"{}\")",
+            MAKES_PACK_PATCH to "val make = StandardActions.PackPatch::of",
+            MAKES_PACK_PATCH to "val p = with(StandardActions.PackPatch) { of(\"flux\", \"x\", kinds, \"{}\") }",
+            MAKES_PACK_PATCH to "val p = PackPatch.run { of(\"flux\", \"x\", kinds, \"{}\") }",
+            MAKES_PACK_PATCH to "import io.github.johnnycube.pock8s.domain.guard.StandardActions.PackPatch.Companion.of",
             CHANGE_MADE to "val c = StandardChange.Delete(Propagation.ORPHAN, null)",
             CHANGE_MADE to "val c = StandardChange.`Restart`(\"now\")",
             CHANGE_MADE to "val c = \"\${StandardChange.Unschedulable(true)}\"",
@@ -472,7 +489,19 @@ class WriteGateArchitectureTest {
         val today = mapOf(
             CHANGE_MADE to listOf("is StandardChange.Restart -> a", "val c: StandardChange? = null"),
             DESCRIPTOR_ESCAPES to listOf("ActionVerb.PATCH", "ActionVerb.SCALE else ActionVerb.DELETE", "minimumTier = floor"),
-            mints("Row") to listOf("ResourceRow(a)", "Row2(a)", "val r: Row = rows.first()"),
+            MAKES_ROW to listOf(
+                "ResourceRow(a)",
+                "Row2(a)",
+                "val r: Row = rows.first()",
+                "ResourceRow.of(a)",
+                "val verbs = StandardActions.ROWS.map { it.verb }",
+                "import io.github.johnnycube.pock8s.domain.guard.StandardActions.Row",
+            ),
+            MAKES_PACK_PATCH to listOf(
+                "val p: StandardActions.PackPatch? = StandardActions.packPatch(request)",
+                "val all = StandardActions.PACK_PATCHES.map { it.offset }",
+                "import io.github.johnnycube.pock8s.domain.guard.StandardActions.PackPatch",
+            ),
         )
         for ((rule, texts) in today) texts.forEach { assertTrue(!rule.containsMatchIn(code(it)), "$rule: $it") }
     }
@@ -1933,12 +1962,18 @@ class WriteGateArchitectureTest {
         /** A call or a constructor reference; the type in a signature or an import does not count. */
         fun mints(type: String) = Regex("""::\s*$QUALIFIER$type\b|\b$type\s*\(""")
 
+        /** A row of the reviewed table made: its private constructor, or its internal factory `of` in any form. */
+        val MAKES_ROW = Regex("${mints("Row").pattern}|${issues("Row", """of\b""").pattern}")
+
+        /** A reviewed pack patch made: its private constructor, or its internal factory `of` in any form. */
+        val MAKES_PACK_PATCH = Regex("${mints("PackPatch").pattern}|${issues("PackPatch", """of\b""").pattern}")
+
         /** A package or an outer class before a name, as in a fully qualified reference (review of M4-1, L4). */
         const val QUALIFIER = """(\w+\s*\.\s*)*"""
 
         /** A call or a reference of a type's internal factory, also through its companion or a scope function. */
-        fun issues(type: String) = Regex(
-            """\b$type\s*(\.\s*Companion\s*)?(\.|::)\s*issue\w*|\b$type\s*\.\s*Companion\b|""" +
+        fun issues(type: String, factory: String = """issue\w*""") = Regex(
+            """\b$type\s*(\.\s*Companion\s*)?(\.|::)\s*$factory|\b$type\s*\.\s*Companion\b|""" +
                 """\bwith\s*\(\s*(receiver\s*=\s*)?$QUALIFIER$type\b|""" +
                 """\b$type\s*\.\s*(run|let|apply|also)\b""",
         )

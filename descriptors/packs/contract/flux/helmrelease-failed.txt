@@ -18,7 +18,7 @@ relation Source: 1
   HelmRepository.source.toolkit.fluxcd.io pock8s-a5-flux/charts
 relation Chart source: 0
 actions [reconcile, suspend]
-call reconcile PATCH MERGE HelmRelease.helm.toolkit.fluxcd.io pock8s-a5-flux/bad subresource=null floor=T0_READ tier=T3_DESTRUCTIVE_WIDE
+call reconcile PATCH MERGE HelmRelease.helm.toolkit.fluxcd.io pock8s-a5-flux/bad subresource=null floor=T0_READ tier=T2_DESTRUCTIVE_SMALL
 body reconcile {"metadata":{"annotations":{"reconcile.fluxcd.io/requestedAt":"2026-12-22T09:30:00Z"},"uid":"e559996f-da36-4744-ae12-f70f5e016e12"}}
-call suspend PATCH MERGE HelmRelease.helm.toolkit.fluxcd.io pock8s-a5-flux/bad subresource=null floor=T0_READ tier=T3_DESTRUCTIVE_WIDE
+call suspend PATCH MERGE HelmRelease.helm.toolkit.fluxcd.io pock8s-a5-flux/bad subresource=null floor=T0_READ tier=T2_DESTRUCTIVE_SMALL
 body suspend {"spec":{"suspend":true},"metadata":{"uid":"e559996f-da36-4744-ae12-f70f5e016e12"}}

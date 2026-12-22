@@ -106,13 +106,21 @@ class PackConfirmationTest {
     }
 
     @Test
-    fun afterTheDryRunTheNameConfirms() = test(PackSamples.suspendAccepted()) {
-        val button = onNode(hasClickAction() and hasText("Suspend"))
+    fun afterTheDryRunTheNameConfirms() = test(PackSamples.pauseAccepted()) {
+        val button = onNode(hasClickAction() and hasText("Pause"))
         button.assertIsNotEnabled()
-        onNodeWithTag(TYPED_CONFIRMATION_TAG).assertIsEnabled().performTextInput("web")
+        onNodeWithTag(TYPED_CONFIRMATION_TAG).assertIsEnabled().performTextInput("gadget")
         button.assertIsEnabled().performClick()
         val confirmed = (events.single() as PackEvent.Confirmed).confirmation
-        assertEquals("web", (confirmed as Confirmation.Typed).text)
+        assertEquals("gadget", (confirmed as Confirmation.Typed).text)
+    }
+
+    /** Flux's suspend at its reviewed T2 (step A5b): no name to type; off production the sheet's button confirms. */
+    @Test
+    fun aFluxActionAtT2ConfirmsOnTheSheet() = test(PackSamples.suspendAccepted()) {
+        onNodeWithTag(TYPED_CONFIRMATION_TAG).assertDoesNotExist()
+        onNode(hasClickAction() and hasText("Suspend")).assertIsEnabled().performClick()
+        assertEquals(Confirmation.Sheet(held = false), (events.single() as PackEvent.Confirmed).confirmation)
     }
 
     @Test

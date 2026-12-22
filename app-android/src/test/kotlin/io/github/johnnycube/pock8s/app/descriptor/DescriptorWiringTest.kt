@@ -19,6 +19,7 @@ import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.KeptFields
 import io.github.johnnycube.pock8s.domain.model.ObjectPath
 import io.github.johnnycube.pock8s.domain.status.HealthState
+import io.github.johnnycube.pock8s.domain.testing.DeclaredRequests
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -78,10 +79,16 @@ class DescriptorWiringTest {
                 assertEquals(null, planned.preview.subresource)
                 // Bound to the object it was rendered for, for the API server's check (0.5 A4a re-review).
                 assertTrue("uid-a" in checkNotNull(planned.request.body), "${entry.name}/${action.id}")
-                // Flux kinds are custom kinds: their patches are wide until the pack's actions get a reviewed tier.
+                // Flux kinds are custom kinds: a patch of one is wide unless it is a reviewed pack patch, which only the
+                // domain's binding to the uid it read makes it. Bound, each of the pack's actions is its row, T2.
                 assertEquals(
                     RiskTier.T3_DESTRUCTIVE_WIDE,
                     RiskClassifier.classify(planned.request, production = true),
+                    "${entry.name}/${action.id}",
+                )
+                assertEquals(
+                    RiskTier.T2_DESTRUCTIVE_SMALL,
+                    RiskClassifier.classify(DeclaredRequests.onObject(planned.request, "uid-a"), production = true),
                     "${entry.name}/${action.id}",
                 )
             }

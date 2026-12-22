@@ -334,8 +334,9 @@ class LivePacksTest {
                 val body = checkNotNull(prepared.call.body)
                 val before = jsonpath(kind, name, EFFECTS)
                 val ready = assertIs<DescriptorActionPreview.Ready>(preview(id, prepared), "$what: the server's dry run")
-                assertEquals(RiskTier.T3_DESTRUCTIVE_WIDE, ready.tier, "$what: Flux stays T3")
-                assertIs<Friction.TypedConfirmation>(ready.friction, what)
+                // The reviewed row of the action (step A5b): T2, the sheet without a hold off production.
+                assertEquals(RiskTier.T2_DESTRUCTIVE_SMALL, ready.tier, "$what: Flux's reviewed row")
+                assertEquals(Friction.ConfirmSheet(holdToConfirm = false), ready.friction, what)
                 assertEquals(before, jsonpath(kind, name, EFFECTS), "$what: the dry run changed the object")
                 when (action.id) {
                     "reconcile" -> {
@@ -343,14 +344,14 @@ class LivePacksTest {
                             ?: fail("$what: no requestedAt in $body")
                         assertEquals("""{"metadata":{"annotations":{"reconcile.fluxcd.io/requestedAt":"$at"},"uid":"$uid"}}""", body, what)
                         assertNotEquals(at, jsonpath(kind, name, HANDLED), "$what: handled before it was sent")
-                        send(run, id, ready, name, what)
+                        send(run, id, ready, what)
                         // The controller's answer: it handled exactly this request.
                         LiveFluxCluster.eventually("$what handled", attempts = 240) { Unit.takeIf { jsonpath(kind, name, HANDLED) == at } }
                     }
                     "suspend", "resume" -> {
                         val suspend = action.id == "suspend"
                         assertEquals("""{"spec":{"suspend":$suspend},"metadata":{"uid":"$uid"}}""", body, what)
-                        send(run, id, ready, name, what)
+                        send(run, id, ready, what)
                         assertEquals("$suspend", jsonpath(kind, name, "{.spec.suspend}"), what)
                         if (suspend) {
                             // Suspended, the object reads as such through the gateway and kubectl alike.
@@ -371,8 +372,8 @@ class LivePacksTest {
         )
     }
 
-    private suspend fun send(run: RunDescriptorAction, id: ClusterId, ready: DescriptorActionPreview.Ready, name: String, what: String) {
-        assertEquals(WriteProgress.Finished(WriteResult.Accepted()), run(id, ready, Confirmation.Typed(name)).last(), what)
+    private suspend fun send(run: RunDescriptorAction, id: ClusterId, ready: DescriptorActionPreview.Ready, what: String) {
+        assertEquals(WriteProgress.Finished(WriteResult.Accepted()), run(id, ready, Confirmation.Sheet(held = false)).last(), what)
     }
 
     private fun jsonpath(kind: GroupKind, name: String, template: String): String =

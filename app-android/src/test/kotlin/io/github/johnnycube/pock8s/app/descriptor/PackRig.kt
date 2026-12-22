@@ -12,10 +12,12 @@ import io.github.johnnycube.pock8s.domain.descriptor.DescriptorOrigin
 import io.github.johnnycube.pock8s.domain.descriptor.DescriptorPlan
 import io.github.johnnycube.pock8s.domain.descriptor.DescriptorTextReading
 import io.github.johnnycube.pock8s.domain.descriptor.RelationRef
+import io.github.johnnycube.pock8s.domain.guard.ActionRequest
 import io.github.johnnycube.pock8s.domain.guard.RiskClassifier
 import io.github.johnnycube.pock8s.domain.model.FieldNode
 import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.status.HealthState
+import io.github.johnnycube.pock8s.domain.testing.DeclaredRequests
 import io.github.johnnycube.pock8s.domain.usecase.descriptor.LoadDescriptors
 import java.io.File
 import kotlin.time.Instant
@@ -75,7 +77,8 @@ internal class PackRig(val pack: String) {
                 is DescriptorPlan.Refused -> appendLine("call $id refused ${plan.refusal}")
                 is DescriptorPlan.Planned -> {
                     val request = plan.request
-                    val tier = RiskClassifier.classify(request, production = true)
+                    // Tiered as the guard gets it: bound to the uid read from the object, as `PrepareDescriptorAction` binds it.
+                    val tier = RiskClassifier.classify(bound(request, content), production = true)
                     appendLine(
                         "call $id ${request.verb} ${request.patchType} ${request.target.kind}.${request.target.group} " +
                             "${request.namespace}/${request.names.joinToString(",")} subresource=${request.subresource} " +
@@ -85,6 +88,12 @@ internal class PackRig(val pack: String) {
                 }
             }
         }
+    }
+
+    /** [request] bound to the uid of [content], as the domain binds a declared call to the object it read. */
+    fun bound(request: ActionRequest, content: FieldNode.Fields): ActionRequest {
+        val uid = (content.at("metadata", "uid") as FieldNode.Text).value
+        return DeclaredRequests.onObject(request, uid)
     }
 
     /** The object of a fixture's JSON text, as the gateway's reader gives it (YAML reads JSON as it is). */

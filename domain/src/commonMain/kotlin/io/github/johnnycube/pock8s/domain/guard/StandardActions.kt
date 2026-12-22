@@ -4,6 +4,7 @@ import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.LabelSyntax
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.SecretMasking
+import kotlin.time.Instant
 
 /**
  * What a standard action changes (spec, "The standard actions"). The domain says what changes and the gateway writes the
@@ -92,7 +93,8 @@ enum class Propagation {
  * The reviewed table of the standard actions: which verb may change what on which kinds. It is the only way a write gets
  * a tier below the one of a plain patch (spec, "The standard actions"; M4-4 security review): a verb with a row is
  * accepted only in the shape of its row, and nothing a descriptor declares can add a row. A row for a pack's action
- * (Flux reconcile, suspend, resume) comes with that pack's contract tests against the real operator and its own review.
+ * ([PACK_PATCHES]: Flux reconcile, suspend, resume) comes with that pack's contract tests against the real operator and its
+ * own review.
  */
 object StandardActions {
     /** A verb, the kinds it acts on (null: every kind) and the changes it may carry. */
@@ -119,6 +121,100 @@ object StandardActions {
     )
 
     private val byVerb = ROWS.associateBy { it.verb }
+
+    /**
+     * A built-in pack's patch whose exact bytes were reviewed (step A5b): a merge patch of the whole
+     * object, never a subresource, of one namespaced object of [kinds], bound to the uid the domain read
+     * ([ActionRequest.expectedUid]), whose body is [template] with `{uid}` that uid and `{now}` an RFC 3339 time in whole
+     * seconds in UTC, as the descriptor engine renders `{{ now }}`. Byte for byte: another key, another order, a space, a
+     * second object or another value is not this row. The domain reads no JSON, so the row compares the bytes.
+     */
+    class PackPatch private constructor(val pack: String, val action: String, val kinds: Set<GroupKind>, val template: String) {
+        /** True when [request] is exactly this row's patch. */
+        fun matches(request: ActionRequest): Boolean {
+            val uid = request.expectedUid ?: return false
+            val body = request.body ?: return false
+            val shape = request.verb == ActionVerb.PATCH &&
+                request.patchType == PatchType.MERGE &&
+                request.subresource == null &&
+                request.change == null &&
+                !request.force &&
+                request.namespace != null &&
+                request.names.size == 1 &&
+                request.target in kinds
+            return shape && isUid(uid) && fits(body, template.replace(UID, uid))
+        }
+
+        /** [body] is [expected] with `{now}`, where it has one, a UTC time in whole seconds. No regular expression: plain text. */
+        private fun fits(body: String, expected: String): Boolean {
+            val at = expected.indexOf(NOW)
+            if (at < 0) return body == expected
+            val before = expected.substring(0, at)
+            val after = expected.substring(at + NOW.length)
+            return body.length == before.length + UTC_SECONDS_LENGTH + after.length &&
+                body.startsWith(before) &&
+                body.endsWith(after) &&
+                isUtcSeconds(body.substring(at, at + UTC_SECONDS_LENGTH))
+        }
+
+        override fun toString(): String = "PackPatch($pack/$action)"
+
+        internal companion object {
+            const val UID = "{uid}"
+            const val NOW = "{now}"
+
+            fun of(pack: String, action: String, kinds: Set<GroupKind>, template: String): PackPatch =
+                PackPatch(pack, action, kinds, template)
+        }
+    }
+
+    /** The kinds of the Flux pack (`descriptors/packs/flux.yaml`) whose descriptors carry reconcile, suspend and resume. */
+    val FLUX_KINDS: Set<GroupKind> = setOf(
+        GroupKind("kustomize.toolkit.fluxcd.io", "Kustomization"),
+        GroupKind("helm.toolkit.fluxcd.io", "HelmRelease"),
+        GroupKind("source.toolkit.fluxcd.io", "GitRepository"),
+    )
+
+    /**
+     * The reviewed patches of the built-in packs: T2, below the T3 of any other patch of a custom kind.
+     * Each was checked against the real operator: `FluxPackContractTest` holds the pack's rendered
+     * calls to these rows and fails when they part, and `LivePacksTest` sends them to a live Flux and checks the effect.
+     * A Flux controller reconciles when `reconcile.fluxcd.io/requestedAt` changes (as `flux reconcile` sets it) and stops
+     * or starts reconciling with `spec.suspend` (as `flux suspend` and `flux resume` set it); neither changes what the
+     * object asks for.
+     */
+    val PACK_PATCHES: List<PackPatch> = listOf(
+        PackPatch.of(
+            "flux",
+            "reconcile",
+            FLUX_KINDS,
+            """{"metadata":{"annotations":{"reconcile.fluxcd.io/requestedAt":"{now}"},"uid":"{uid}"}}""",
+        ),
+        PackPatch.of("flux", "suspend", FLUX_KINDS, """{"spec":{"suspend":true},"metadata":{"uid":"{uid}"}}"""),
+        PackPatch.of("flux", "resume", FLUX_KINDS, """{"spec":{"suspend":false},"metadata":{"uid":"{uid}"}}"""),
+    )
+
+    /** The reviewed pack patch [request] is exactly, or null. */
+    fun packPatch(request: ActionRequest): PackPatch? = PACK_PATCHES.firstOrNull { it.matches(request) }
+
+    private const val MAX_UID = 64
+
+    /** The shape of `{now}` as the descriptor engine renders it, RFC 3339 in UTC in whole seconds; `0` stands for a digit. */
+    private const val UTC_SECONDS_SHAPE = "0000-00-00T00:00:00Z"
+    private const val UTC_SECONDS_LENGTH = UTC_SECONDS_SHAPE.length
+
+    /** A uid as the API server writes one: ASCII letters, digits and dashes (a UUID), so it stands in a body unescaped. */
+    private fun isUid(uid: String): Boolean =
+        uid.length in 1..MAX_UID && uid.all { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' || it == '-' }
+
+    /** `2026-12-22T09:30:00Z`: of [UTC_SECONDS_SHAPE] and a real time (no month 13, no minute 61). */
+    private fun isUtcSeconds(text: String): Boolean {
+        if (text.length != UTC_SECONDS_LENGTH) return false
+        val shape = text.indices.all { i ->
+            if (UTC_SECONDS_SHAPE[i] == '0') text[i] in '0'..'9' else text[i] == UTC_SECONDS_SHAPE[i]
+        }
+        return shape && runCatching { Instant.parse(text) }.isSuccess
+    }
 
     /** An annotation value and a whole edit are bounded, so one edit cannot fill the object's 256 KiB of annotations. */
     const val MAX_ANNOTATION_EDIT_CHARS: Int = 64 * 1024

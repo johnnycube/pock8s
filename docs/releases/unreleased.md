@@ -30,7 +30,8 @@
   answers a tap the same way. When the cluster allows the action later, the hint closes. The confirmation shows the call in a **Call**
   block: verb, kind, object, namespace, content type and the body exactly as sent. The button opens only after the
   server accepted the call as a dry run; after a lock, the background or 10 minutes pock8s asks for the dry run again.
-  Flux's actions always ask for the typed name. The action log and its CSV export name the pack and action of each
+  Flux's Reconcile, Suspend and Resume confirm on the sheet's button, held for a second on production or behind a write
+  window, when the call is exactly the one reviewed for it; anything else asks for the typed name. The action log and its CSV export name the pack and action of each
   entry, with the SHA-256 of the pack, in a new column `origin`. Not yet tried on an emulator or a device.
 
 - **Your own descriptors.** Settings › **Your descriptors** imports a descriptor file (UTF-8, at most 256 KiB and 16

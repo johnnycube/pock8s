@@ -131,15 +131,17 @@ When you tap one, pock8s reads the object again, builds the call once and shows 
 confirmation: the verb, the kind with its group, the object, the namespace or **cluster-wide**, a subresource, the
 content type and the body exactly as it will be sent, including the object's uid, so the call reaches only this object
 and not one created again under its name. The server then tries the call as a dry run. The button stays disabled until
-the server accepted it; a refused dry run says why, and nothing is sent. Every action of the Flux pack asks you to type
-the object's name. Other packs' actions ask as their call does: a create in the object's namespace usually confirms on
-the dry run's diff.
+the server accepted it; a refused dry run says why, and nothing is sent. Flux's **Reconcile**, **Suspend** and **Resume**
+confirm with the button on the sheet, which you hold for a second on a production cluster or one behind a write window,
+like a patch of a common kind. pock8s checks the call byte for byte against the one that was reviewed for each of them;
+a call that differs in anything asks you to type the object's name. Other packs' actions ask as their call does: a patch
+of a custom kind asks for the typed name, a create in the object's namespace usually confirms on the dry run's diff.
 
 If the app locked, went to the background or more than 10 minutes passed since the dry run, pock8s sends nothing and
 says that the dry run is no longer valid, with **Dry run again**. An action that is not offered for this object says
 why, for example that its call would act on another object, and nothing is sent.
 
-{{< screenshot src="ui-kit/pack-action-t3/compact-dark.png" alt="The confirmation of Suspend from the Flux pack: the cluster, then the Call block with PATCH, Kustomization.kustomize.toolkit.fluxcd.io, the object web, the namespace shop, application/merge-patch+json and the body with the uid, the dry run accepted, and a field for the object's name" caption="Suspend from the Flux pack" >}}
+{{< screenshot src="ui-kit/pack-action-flux/compact-dark.png" alt="The confirmation of Suspend from the Flux pack: the cluster, then the Call block with PATCH, Kustomization.kustomize.toolkit.fluxcd.io, the object web, the namespace shop, application/merge-patch+json and the body with the uid, the dry run accepted, and the Suspend button" caption="Suspend from the Flux pack" >}}
 
 The action log records a pack's action with its origin: the pack, the descriptor, the action and the SHA-256 of the
 pack's text, for example `flux pack: flux-kustomization/suspend sha256:3f…`. pock8s has no screen that lists the log's

@@ -10,7 +10,10 @@ import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.ui.guard.WriteTarget
 
-/** A Flux suspend at T3 and a CloudNativePG backup create at T2, as the sheet shows them (0.5 step A4b). */
+/**
+ * A Flux suspend at T2 (its reviewed row), a patch of a custom kind outside the rows at T3 and a CloudNativePG backup
+ * create at T2, as the sheet shows them (0.5 steps A4b and A5b).
+ */
 internal object PackSamples {
     val kustomization = GroupKind("kustomize.toolkit.fluxcd.io", "Kustomization")
     val web = ObjectRef(kustomization, "shop", "web")
@@ -21,10 +24,27 @@ internal object PackSamples {
     )
     val lab = WriteTarget("LAB", "homelab", Environment.LAB, "shop", "Kustomization", listOf("web"))
 
-    val typed = Friction.TypedConfirmation(Friction.TypedConfirmation.Expected.OBJECT_NAME, "web", false)
+    /** T2: Flux's suspend is its reviewed row (step A5b), so a sheet confirms it, held only on production. */
+    fun suspendAccepted() =
+        PackStep.Confirm(web, "Suspend", lab, suspendCall, PackDryRun.Accepted, Friction.ConfirmSheet(holdToConfirm = false))
 
-    /** T3: every Flux action stays T3, so the name is typed. */
-    fun suspendAccepted() = PackStep.Confirm(web, "Suspend", lab, suspendCall, PackDryRun.Accepted, typed)
+    val widget = GroupKind("example.com", "Widget")
+    val gadget = ObjectRef(widget, "shop", "gadget")
+    const val PAUSE_BODY = """{"spec":{"paused":true},"metadata":{"uid":"0b9d5c1e-7a4f-4c22-8e31-5d6f7a8b9c0d"}}"""
+    val pauseCall: CallPreview = CallPreview.of(
+        ActionRequest(ActionVerb.PATCH, widget, "shop", listOf("gadget"), patchType = PatchType.MERGE, body = PAUSE_BODY),
+    )
+    val typed = Friction.TypedConfirmation(Friction.TypedConfirmation.Expected.OBJECT_NAME, "gadget", false)
+
+    /** T3: a patch of a custom kind that no reviewed row has, so the name is typed. */
+    fun pauseAccepted() = PackStep.Confirm(
+        gadget,
+        "Pause",
+        WriteTarget("LAB", "homelab", Environment.LAB, "shop", "Widget", listOf("gadget")),
+        pauseCall,
+        PackDryRun.Accepted,
+        typed,
+    )
 
     fun suspendRunning() = PackStep.Confirm(web, "Suspend", lab, suspendCall, PackDryRun.Running)
 

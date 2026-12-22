@@ -53,7 +53,7 @@ import kotlin.time.Instant
  * Every action of every built-in pack through the whole chain (A4b review, item 1): the graph's real descriptor engine
  * renders the call, `PrepareDescriptorAction` vets it (the uid check included), `PreviewDescriptorAction` dry-runs it and
  * `RunDescriptorAction` sends it through the gate to a fake write channel. The bytes dry-run and sent are the Call block's
- * (`CallPreview`), Flux's actions are T3 with the typed name, and the log names the pack with its fingerprint.
+ * (`CallPreview`), Flux's actions are their reviewed rows, T2 on the sheet, and the log names the pack with its fingerprint.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [Build.VERSION_CODES.BAKLAVA], application = Application::class)
@@ -102,11 +102,11 @@ class PackActionChainTest {
                 val call: CallPreview = prepared.call
                 assertTrue("\"$uid\"" in checkNotNull(call.body), "$name: bound to the object's uid")
                 val ready = assertIs<DescriptorActionPreview.Ready>(preview(lab.id, prepared), name)
-                assertEquals(RiskTier.T3_DESTRUCTIVE_WIDE, ready.tier, name)
-                val typed = assertIs<Friction.TypedConfirmation>(ready.friction, name)
-                assertEquals(ref.name, typed.text, name)
+                // Each is its reviewed row (step A5b): T2, the sheet without a hold off production.
+                assertEquals(RiskTier.T2_DESTRUCTIVE_SMALL, ready.tier, name)
+                assertEquals(Friction.ConfirmSheet(holdToConfirm = false), ready.friction, name)
 
-                val sent = run(lab.id, ready, Confirmation.Typed(ref.name)).last()
+                val sent = run(lab.id, ready, Confirmation.Sheet(held = false)).last()
                 assertEquals(WriteProgress.Finished(WriteResult.Accepted()), sent, name)
                 val dryRun = session.writes.dryRuns.last()
                 val request = session.writes.sent.last()

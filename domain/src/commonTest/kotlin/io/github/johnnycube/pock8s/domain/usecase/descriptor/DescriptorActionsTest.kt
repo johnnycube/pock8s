@@ -215,15 +215,15 @@ class DescriptorActionsTest {
         assertEquals(Pair("pack-kustomization", "Reconcile"), prepared.descriptor to prepared.label)
 
         val previewed = assertIs<DescriptorActionPreview.Ready>(preview(lab.id, prepared))
-        // Flux stays T3 until a reviewed row lowers it: a patch of a custom kind asks for the typed name.
-        assertEquals(RiskTier.T3_DESTRUCTIVE_WIDE, previewed.tier)
-        assertEquals("web", assertIs<Friction.TypedConfirmation>(previewed.friction).text)
+        // Flux's reconcile, bound to the object's uid, is its reviewed row (step A5b): T2, a sheet off production.
+        assertEquals(RiskTier.T2_DESTRUCTIVE_SMALL, previewed.tier)
+        assertEquals(Friction.ConfirmSheet(holdToConfirm = false), previewed.friction)
         assertEquals(null, previewed.receipt)
         val dryRun = writes().dryRuns.single()
         assertSame(prepared.request, dryRun, "the dry run sent the prepared request itself")
 
         time.advanceBy(2.minutes)
-        val progress = run(lab.id, previewed, Confirmation.Typed("web")).last()
+        val progress = run(lab.id, previewed, Confirmation.Sheet(held = false)).last()
         assertEquals(WriteProgress.Finished(WriteResult.Accepted()), progress)
         val sent = writes().sent.single()
         assertSame(prepared.request, sent)
@@ -365,14 +365,14 @@ class DescriptorActionsTest {
         val prepared = ready(web, "reconcile")
         val beforeTheLock = assertIs<DescriptorActionPreview.Ready>(preview(lab.id, prepared))
         authority.window.closeAll()
-        assertEquals(WriteProgress.Rejected(ActionGuard.DRY_RUN_AGAIN), run(lab.id, beforeTheLock, Confirmation.Typed("web")).last())
+        assertEquals(WriteProgress.Rejected(ActionGuard.DRY_RUN_AGAIN), run(lab.id, beforeTheLock, Confirmation.Sheet(held = false)).last())
         val stale = assertIs<DescriptorActionPreview.Ready>(preview(lab.id, prepared))
         time.advanceBy(ActionGuard.RECEIPT_LIFETIME + 1.seconds)
-        assertEquals(WriteProgress.Rejected(ActionGuard.DRY_RUN_AGAIN), run(lab.id, stale, Confirmation.Typed("web")).last())
+        assertEquals(WriteProgress.Rejected(ActionGuard.DRY_RUN_AGAIN), run(lab.id, stale, Confirmation.Sheet(held = false)).last())
         assertTrue(writes().sent.isEmpty())
         val fresh = assertIs<DescriptorActionPreview.Ready>(preview(lab.id, prepared))
         time.advanceBy(ActionGuard.RECEIPT_LIFETIME - 1.seconds)
-        assertEquals(WriteProgress.Finished(WriteResult.Accepted()), run(lab.id, fresh, Confirmation.Typed("web")).last())
+        assertEquals(WriteProgress.Finished(WriteResult.Accepted()), run(lab.id, fresh, Confirmation.Sheet(held = false)).last())
     }
 
     /** Plants: "a RoleBinding create at T2", a ClusterRole create, a patch of a ServiceAccount: refused, never tiered. */
@@ -531,7 +531,7 @@ class DescriptorActionsTest {
         assertIs<OpenWriteWindow.Result.Opened>(opened)
         val previewed = assertIs<DescriptorActionPreview.Ready>(preview(prod.id, prepared))
         authority.window.close(prod.id)
-        assertEquals(WriteProgress.RequiresWriteWindow, run(prod.id, previewed, Confirmation.Typed("web")).last())
+        assertEquals(WriteProgress.RequiresWriteWindow, run(prod.id, previewed, Confirmation.Sheet(held = true)).last())
         assertTrue(writes(prod.id).sent.isEmpty())
     }
 
@@ -542,7 +542,7 @@ class DescriptorActionsTest {
         val prepared = ready(web, "reconcile")
         assertEquals(DescriptorActionPreview.Rejected(OTHER_CLUSTER), preview(prod.id, prepared))
         val previewed = assertIs<DescriptorActionPreview.Ready>(preview(lab.id, prepared))
-        assertEquals(WriteProgress.Rejected(OTHER_CLUSTER), run(prod.id, previewed, Confirmation.Typed("web")).last())
+        assertEquals(WriteProgress.Rejected(OTHER_CLUSTER), run(prod.id, previewed, Confirmation.Sheet(held = true)).last())
         assertTrue(writes(prod.id).sent.isEmpty() && writes().sent.isEmpty())
         time.advanceBy(1.seconds)
     }

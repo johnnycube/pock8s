@@ -57,7 +57,10 @@ enum class ActionVerb(val isRead: Boolean = false) {
     /** Annotations set or removed with a merge patch of `metadata.annotations`. */
     ANNOTATE,
 
-    /** A descriptor pack's reconcile. No row of the reviewed table names it, so the guard refuses it (spec, "The standard actions"). */
+    /**
+     * A reconcile verb. No row of the reviewed table names it, so the guard refuses it (spec, "The standard actions"): a
+     * pack's reconcile is a patch, T2 only as a reviewed pack patch ([StandardActions.PACK_PATCHES]).
+     */
     RECONCILE,
     EXEC,
     PORT_FORWARD,
@@ -391,16 +394,19 @@ object RiskClassifier {
         // An undo replaces the running pod template; a manual job may send mail, migrate or bill, and cannot be undone.
         ActionVerb.UNDO_ROLLOUT, ActionVerb.RUN_NOW -> if (request.isBulk) RiskTier.T3_DESTRUCTIVE_WIDE else RiskTier.T2_DESTRUCTIVE_SMALL
 
-        // No reviewed row: a reconcile is a patch of a custom kind, and that is wide (M4-4 security review).
+        // No reviewed row: a reconcile is sent as a patch, tiered by its bytes (M4-4 security review).
         ActionVerb.RECONCILE -> RiskTier.T3_DESTRUCTIVE_WIDE
 
         // A patch can be patched back, but nothing tells what it set before: a removed field, a changed image, a status
         // that fights the controller. So never less than T2, and T3 on a kind nobody looked at. A label or annotation is
         // a patch too: a controller may act on one (an annotation is how Flux is told to reconcile).
         // A patch of `status` is wide on every kind, a Deployment's too: it fights the controller (0.5 design, section 5).
+        // A custom kind's patch is small only as a reviewed pack patch has it, byte for byte (Flux reconcile, suspend and
+        // resume, step A5b).
         ActionVerb.PATCH, ActionVerb.LABEL, ActionVerb.ANNOTATE -> when {
             request.subresource == STATUS_SUBRESOURCE -> RiskTier.T3_DESTRUCTIVE_WIDE
             request.target in knownPatchKinds -> RiskTier.T2_DESTRUCTIVE_SMALL
+            StandardActions.packPatch(request) != null -> RiskTier.T2_DESTRUCTIVE_SMALL
             else -> RiskTier.T3_DESTRUCTIVE_WIDE
         }
 

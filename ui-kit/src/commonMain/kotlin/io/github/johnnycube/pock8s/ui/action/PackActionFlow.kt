@@ -191,8 +191,9 @@ sealed interface PackEvent {
 /**
  * A built-in pack's actions on one object (0.5 design, section 5; step A4b). A tap prepares the one call, the sheet
  * shows it at once with the dry run running, and the button opens once the server accepted that dry run; the guard's
- * friction decides how it is confirmed (a T3 call, every Flux action, asks for the object's name). The confirmation goes
- * with the preview to `RunDescriptorAction`, which sends exactly the request the dry run sent, or nothing.
+ * friction decides how it is confirmed (a T3 call asks for the object's name; Flux's reviewed actions are T2, a sheet).
+ * The confirmation goes with the preview to `RunDescriptorAction`, which sends exactly the request the dry run sent, or
+ * nothing.
  *
  * It never decides what is allowed: `PrepareDescriptorAction` vets the call, `PlanWrite` and the dry run tier it,
  * `WriteGate` decides again. A preview made before a lock or a trip to the background, or more than ten minutes ago, is

@@ -9,13 +9,22 @@ import androidx.compose.ui.unit.dp
 import io.github.johnnycube.pock8s.ui.testing.ScreenshotMatrix
 import kotlin.test.Test
 
-/** The confirmation of a pack's action with its Call block (0.5 step A4b): T3 with the typed name, T2, and while the dry run runs. */
+/**
+ * The confirmation of a pack's action with its Call block (0.5 steps A4b and A5b): Flux's suspend at T2, a patch outside the
+ * reviewed rows at T3 with the typed name, a create at T2, and while the dry run runs.
+ */
 class PackActionScreenshotTest {
     @Test
-    fun t3() = ScreenshotMatrix.capture("pack-action-t3", height = 1100) { Sheet(PackSamples.suspendAccepted()) }
+    fun flux() = ScreenshotMatrix.capture("pack-action-flux", height = 1000) { Sheet(PackSamples.suspendAccepted()) }
 
     @Test
-    fun t3LargeFont() = ScreenshotMatrix.captureLargeFont("pack-action-t3", height = 2600) { Sheet(PackSamples.suspendAccepted()) }
+    fun fluxLargeFont() = ScreenshotMatrix.captureLargeFont("pack-action-flux", height = 2600) { Sheet(PackSamples.suspendAccepted()) }
+
+    @Test
+    fun t3() = ScreenshotMatrix.capture("pack-action-t3", height = 1100) { Sheet(PackSamples.pauseAccepted()) }
+
+    @Test
+    fun t3LargeFont() = ScreenshotMatrix.captureLargeFont("pack-action-t3", height = 2600) { Sheet(PackSamples.pauseAccepted()) }
 
     @Test
     fun t2() = ScreenshotMatrix.capture("pack-action-t2", height = 1000) { Sheet(PackSamples.backupAccepted()) }

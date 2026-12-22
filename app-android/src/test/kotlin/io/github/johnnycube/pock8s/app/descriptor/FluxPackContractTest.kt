@@ -2,13 +2,18 @@ package io.github.johnnycube.pock8s.app.descriptor
 
 import io.github.johnnycube.pock8s.descriptors.ResourceDescriptor
 import io.github.johnnycube.pock8s.domain.descriptor.ComfortReading
+import io.github.johnnycube.pock8s.domain.descriptor.DescriptorPlan
 import io.github.johnnycube.pock8s.domain.descriptor.RelationRef
+import io.github.johnnycube.pock8s.domain.guard.RiskClassifier
+import io.github.johnnycube.pock8s.domain.guard.RiskTier
+import io.github.johnnycube.pock8s.domain.guard.StandardActions
 import io.github.johnnycube.pock8s.domain.model.FieldNode
 import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.status.HealthState
 import org.junit.Test
 import java.io.File
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.test.fail
 
@@ -102,6 +107,36 @@ class FluxPackContractTest {
                 assertTrue(readings.any { action.id in it.actionIds }, "${descriptor.name}: ${action.id} is offered on no fixture")
             }
         }
+    }
+
+    /**
+     * The reviewed rows of Flux's actions (step A5b) and the pack say the same, both ways: every action
+     * the pack renders on every real object, bound to its uid as the domain binds it, is exactly the row of its id, so T2;
+     * every row is rendered by the pack on some object of each of its kinds; and the pack renders no Flux action outside
+     * a row. Changing a body in `flux.yaml` without a review of the row fails here (and in the goldens' `tier=`), and so
+     * does a row that no longer matches what Flux is sent.
+     */
+    @Test
+    fun everyFluxActionIsExactlyItsReviewedRow() {
+        val rows = StandardActions.PACK_PATCHES.filter { it.pack == "flux" }
+        val rendered = mutableSetOf<Pair<GroupKind, String>>()
+        for (file in fixtureFiles()) {
+            val content = rig.content(file.readText())
+            val (kind, version) = kindOf(content)
+            for (id in rig.runtime.readObject(kind, version, content).actionIds) {
+                val plan = assertIs<DescriptorPlan.Planned>(rig.runtime.plan(kind, version, id, content, PackRig.NOW), "${file.name} $id")
+                val bound = rig.bound(plan.request, content)
+                assertEquals(id, StandardActions.packPatch(bound)?.action, "${file.name}: $id is not its reviewed row: ${bound.body}")
+                assertEquals(RiskTier.T2_DESTRUCTIVE_SMALL, RiskClassifier.classify(bound, production = true), "${file.name} $id")
+                assertEquals(RiskTier.T2_DESTRUCTIVE_SMALL, RiskClassifier.classify(bound, production = false), "${file.name} $id")
+                // Unbound, as the engine hands it over, it is no row: only the domain's binding makes it one.
+                assertEquals(RiskTier.T3_DESTRUCTIVE_WIDE, RiskClassifier.classify(plan.request, production = false), "${file.name} $id")
+                rendered += kind to id
+            }
+        }
+        val reviewed = rows.flatMap { row -> row.kinds.map { it to row.action } }.toSet()
+        assertEquals(reviewed, rendered, "the rows and the pack's actions differ")
+        assertEquals(rig.descriptors.map { it.match }.toSet(), StandardActions.FLUX_KINDS, "the Flux kinds of the rows")
     }
 
     /**
