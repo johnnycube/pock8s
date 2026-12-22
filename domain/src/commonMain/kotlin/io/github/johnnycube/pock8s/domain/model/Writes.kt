@@ -186,6 +186,12 @@ data class ActionLogEntry(
      * the server's audit log, nothing of what it carried.
      */
     val detail: String? = null,
+    /**
+     * Where the action came from when it was not one of the app's own: a built-in pack's action, as
+     * `<pack>: <descriptor>/<action>` (0.5 step A4b), for example `flux pack: flux-kustomization/suspend`. Null for every
+     * other write. The pack's own words, reviewed data of the APK; never text of the object or of an imported file.
+     */
+    val origin: String? = null,
 )
 
 /**

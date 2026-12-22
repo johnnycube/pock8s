@@ -1,6 +1,9 @@
 package io.github.johnnycube.pock8s.feature.detail
 
 import androidx.lifecycle.SavedStateHandle
+import io.github.johnnycube.pock8s.domain.descriptor.DescriptorOrigin
+import io.github.johnnycube.pock8s.domain.descriptor.DescriptorPacks
+import io.github.johnnycube.pock8s.domain.descriptor.DescriptorSource
 import io.github.johnnycube.pock8s.domain.guard.ReauthPrompt
 import io.github.johnnycube.pock8s.domain.guard.ReauthPurpose
 import io.github.johnnycube.pock8s.domain.guard.WriteWindow
@@ -14,6 +17,8 @@ import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.ObjectState
 import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.model.OwnerRef
+import io.github.johnnycube.pock8s.domain.port.ClusterSession
+import io.github.johnnycube.pock8s.domain.port.ClusterSessions
 import io.github.johnnycube.pock8s.domain.status.ConditionView
 import io.github.johnnycube.pock8s.domain.status.HealthState
 import io.github.johnnycube.pock8s.domain.status.HealthVerdict
@@ -37,8 +42,12 @@ import io.github.johnnycube.pock8s.domain.usecase.access.CheckAccess
 import io.github.johnnycube.pock8s.domain.usecase.access.ObserveAccessChanges
 import io.github.johnnycube.pock8s.domain.usecase.browse.ResolveDrill
 import io.github.johnnycube.pock8s.domain.usecase.browse.SwitchNamespace
+import io.github.johnnycube.pock8s.domain.usecase.cluster.ObserveClusters
 import io.github.johnnycube.pock8s.domain.usecase.cluster.RequestLocalNetworkAccess
 import io.github.johnnycube.pock8s.domain.usecase.descriptor.ObserveDescribedObject
+import io.github.johnnycube.pock8s.domain.usecase.descriptor.PrepareDescriptorAction
+import io.github.johnnycube.pock8s.domain.usecase.descriptor.PreviewDescriptorAction
+import io.github.johnnycube.pock8s.domain.usecase.descriptor.RunDescriptorAction
 import io.github.johnnycube.pock8s.domain.usecase.resource.DescribeField
 import io.github.johnnycube.pock8s.domain.usecase.resource.GetObjectYaml
 import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveEvents
@@ -52,7 +61,9 @@ import io.github.johnnycube.pock8s.domain.usecase.write.RequestWriteWindow
 import io.github.johnnycube.pock8s.navigation.DrillStack
 import io.github.johnnycube.pock8s.navigation.Navigator
 import io.github.johnnycube.pock8s.navigation.Route
+import io.github.johnnycube.pock8s.ui.action.PackActionUseCases
 import io.github.johnnycube.pock8s.ui.action.StandardActionUseCases
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -140,6 +151,37 @@ class DetailHarness(val time: TestTime = TestTime()) {
         )
     }
 
+    /** The built-in packs the action log's origin fingerprints: one, as the tests' descriptors name it. */
+    val packs: DescriptorPacks = DescriptorPacks { listOf(DescriptorSource(DescriptorOrigin.BUILT_IN, "flux pack", PACK_TEXT)) }
+
+    /**
+     * Holds the pack gate's send while set: the gate opens the session after the confirmation and before `Sending`, so a
+     * test can act while a send is confirmed but not yet out (A4b re-review).
+     */
+    var packSendHold: CompletableDeferred<Unit>? = null
+    private val packGateSessions = object : ClusterSessions by sessions {
+        override suspend fun open(id: ClusterId): Outcome<ClusterSession> {
+            packSendHold?.await()
+            return sessions.open(id)
+        }
+    }
+
+    /** A built-in pack's actions as the app wires them (0.5 step A4b): the domain's descriptor use cases on the same gate. */
+    val packActions: PackActionUseCases by lazy {
+        val guard = authority.guard
+        PackActionUseCases(
+            PrepareDescriptorAction(sessions, descriptors, time, packs, FakeSha256),
+            PreviewDescriptorAction(
+                authority.previewWrite(clusters, sessions, log, time, SequentialIds()),
+                PlanWrite(clusters, guard),
+                guard,
+            ),
+            RunDescriptorAction(authority.writeGate(clusters, packGateSessions, log, time, SequentialIds()), guard),
+            RequestWriteWindow(clusters, { purpose -> Outcome.Success(verifier.issue(purpose)) }, authority.openWriteWindow),
+            ObserveClusters(clusters),
+        )
+    }
+
     fun viewModel(
         ref: ObjectRef,
         computation: CoroutineDispatcher,
@@ -163,6 +205,7 @@ class DetailHarness(val time: TestTime = TestTime()) {
         requestSecretReveal = requestSecretReveal,
         revealSecretValue = revealSecretValue,
         observeDescribedObject = ObserveDescribedObject(sessions, descriptors),
+        packActions = packActions,
     ).let { useCases ->
         val ages = flowOf(time.now())
         // Without an answer of its own the detail asks the session's permission cache, as the app does.
@@ -187,6 +230,7 @@ class DetailHarness(val time: TestTime = TestTime()) {
         val replicaSet: ObjectRef = ObjectRef(GroupKind("apps", "ReplicaSet"), "shop", "api-7d9c")
         val pod: ObjectRef = ObjectRef(GroupKind.POD, "shop", "api-7d9c-x1")
         val widget: ObjectRef = ObjectRef(Fixtures.widgets.groupKind, "shop", "blue")
+        const val PACK_TEXT: String = "the flux pack's text"
         val secret: ObjectRef = ObjectRef(GroupKind.SECRET, "shop", "db")
 
         /** The Fixtures deployment with what a real one reports: labels, conditions, a status. */

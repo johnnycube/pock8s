@@ -1,8 +1,10 @@
 package io.github.johnnycube.pock8s.domain.rbac
 
 import io.github.johnnycube.pock8s.domain.descriptor.CallPreview
+import io.github.johnnycube.pock8s.domain.descriptor.DeclaredCall
 import io.github.johnnycube.pock8s.domain.guard.ActionVerb
 import io.github.johnnycube.pock8s.domain.model.GroupKind
+import io.github.johnnycube.pock8s.domain.model.KindCatalog
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.ResourceType
 
@@ -88,6 +90,21 @@ object ActionPermissions {
             else -> of(call.verb, target, call.name, call.subresource)
         }
         return CallPermission(query, if (target.namespaced) call.namespace else null)
+    }
+
+    /**
+     * The permission [call], as an action declares it, needs on [obj] before anything is rendered (0.5 step A4b): what
+     * [of] asks of the rendered call, since a vetted call patches, scales or deletes exactly [obj], or creates in its
+     * namespace (in none for a kind the descriptor declares cluster-scoped). The detail offers a pack's action only when
+     * this is allowed. Null when [kinds] does not serve the call's target, so there is nothing to ask and nothing to offer.
+     */
+    fun declared(call: DeclaredCall, obj: ObjectRef, kinds: KindCatalog): CallPermission? {
+        val target = kinds.find(call.target) ?: return null
+        if (call.verb == ActionVerb.CREATE) {
+            val namespace = if (target.namespaced && !call.clusterScoped) obj.namespace else null
+            return CallPermission(AccessQuery("create", target.group, target.plural), namespace)
+        }
+        return CallPermission(of(call.verb, target, obj.name, call.subresource), if (target.namespaced) obj.namespace else null)
     }
 
     /**

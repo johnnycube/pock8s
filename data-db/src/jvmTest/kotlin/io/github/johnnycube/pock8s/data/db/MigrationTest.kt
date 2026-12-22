@@ -13,7 +13,10 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
-/** Data written by 0.2 survives the migration to 0.3 (schema version 3 to 4); `verifyMigrations` checks the schema. */
+/**
+ * Data written by 0.2 survives the migration to 0.3 (schema version 3 to 4), the action log of 0.4 the migration 5 of
+ * 0.5 (schema version 5 to 6); `verifyMigrations` checks the schema.
+ */
 class MigrationTest {
     @Test
     fun `a cluster of 0_2 keeps exec and port-forward as writes and the action log starts empty and guarded`() = runTest {
@@ -38,6 +41,47 @@ class MigrationTest {
             assertFailsWith<Exception> { driver.execute(null, "UPDATE action_log SET outcome = 'SUCCEEDED'", 0) }
             assertFailsWith<Exception> { driver.execute(null, "DELETE FROM action_log", 0) }
             assertEquals(listOf(started, unknown), log.all())
+        } finally {
+            driver.close()
+            dir.deleteRecursively()
+        }
+    }
+
+    /**
+     * Migration 5 (0.5 step A4b): the rows of the action log stay as written, without an origin; a pack's action writes its
+     * origin from then on, and the log is as append-only as before.
+     */
+    @Test
+    fun `the action log of 0_4 keeps its rows and names a packs action from 0_5 on`() = runTest {
+        val dir = Files.createTempDirectory("pock8s-migration5").toFile()
+        val file = File(dir, "v5.db")
+        File("src/commonMain/sqldelight/databases/5.db").copyTo(file)
+        val driver = JdbcSqliteDriver("jdbc:sqlite:${file.absolutePath}")
+        try {
+            // A row as 0.4 wrote it: the columns of version 5, no origin.
+            driver.execute(
+                null,
+                """
+                INSERT INTO action_log (at, attempt, cluster_id, cluster_code, cluster_name, environment, identity, verb,
+                    target_group, target_kind, namespace, names, subresource, tier, dry_run, outcome, detail)
+                VALUES (1, 'a-old', 'lab', 'LAB', 'homelab', 'LAB', 'ada', 'DELETE', '', 'Pod', 'shop', 'api-1', NULL,
+                    'T2_DESTRUCTIVE_SMALL', 0, 'SUCCEEDED', NULL)
+                """.trimIndent(),
+                0,
+            )
+            Pock8sDatabase.Schema.migrate(driver, 5, Pock8sDatabase.Schema.version)
+            val log = SqlActionLog(Pock8sDatabase(driver), EmptyCoroutineContext)
+            val old = log.all().single()
+            assertEquals("a-old", old.attempt)
+            assertEquals(null, old.origin)
+
+            val pack = Fixtures.actionLogEntry(outcome = ActionOutcome.SUCCEEDED).copy(origin = "flux pack: flux-kustomization/suspend")
+            log.append(pack)
+            assertEquals(listOf(null, "flux pack: flux-kustomization/suspend"), log.all().map { it.origin })
+            assertEquals(pack, log.all().last())
+            assertFailsWith<Exception> { driver.execute(null, "UPDATE action_log SET origin = 'forged'", 0) }
+            assertFailsWith<Exception> { driver.execute(null, "DELETE FROM action_log", 0) }
+            assertEquals(2, log.all().size)
         } finally {
             driver.close()
             dir.deleteRecursively()

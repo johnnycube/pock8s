@@ -2,9 +2,11 @@ package io.github.johnnycube.pock8s.domain.usecase.descriptor
 
 import app.cash.turbine.test
 import io.github.johnnycube.pock8s.domain.descriptor.BrokenDescriptor
+import io.github.johnnycube.pock8s.domain.descriptor.ComfortAction
 import io.github.johnnycube.pock8s.domain.descriptor.ComfortCatalog
 import io.github.johnnycube.pock8s.domain.descriptor.ComfortEntry
 import io.github.johnnycube.pock8s.domain.descriptor.ComfortReading
+import io.github.johnnycube.pock8s.domain.descriptor.DeclaredCall
 import io.github.johnnycube.pock8s.domain.descriptor.DescriptorOrigin
 import io.github.johnnycube.pock8s.domain.descriptor.DescriptorProblem
 import io.github.johnnycube.pock8s.domain.descriptor.KindComfort
@@ -12,6 +14,8 @@ import io.github.johnnycube.pock8s.domain.descriptor.RelationReading
 import io.github.johnnycube.pock8s.domain.descriptor.RelationRef
 import io.github.johnnycube.pock8s.domain.descriptor.SectionField
 import io.github.johnnycube.pock8s.domain.descriptor.SectionReading
+import io.github.johnnycube.pock8s.domain.guard.ActionVerb
+import io.github.johnnycube.pock8s.domain.guard.PatchType
 import io.github.johnnycube.pock8s.domain.model.DescribedRelation
 import io.github.johnnycube.pock8s.domain.model.Field
 import io.github.johnnycube.pock8s.domain.model.FieldNode
@@ -25,6 +29,7 @@ import io.github.johnnycube.pock8s.domain.model.RelationLimits
 import io.github.johnnycube.pock8s.domain.model.RelationState
 import io.github.johnnycube.pock8s.domain.model.RelationTarget
 import io.github.johnnycube.pock8s.domain.rbac.AccessQuery
+import io.github.johnnycube.pock8s.domain.rbac.CallPermission
 import io.github.johnnycube.pock8s.domain.rbac.MissingPermission
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterSessions
 import io.github.johnnycube.pock8s.domain.testing.FakeDescriptorRuntime
@@ -306,5 +311,38 @@ class ObserveDescribedObjectTest {
         val other = Fixtures.cluster(id = "other").id
         sessions.failures[other] = KubeFailure.Unauthorized
         assertEquals(DescribedObject(), observe(other, widget, details).first())
+    }
+
+    /**
+     * 0.5 step A4b: the pack's actions whose `when` holds now, each with the permission its call needs on this object, asked
+     * in its namespace and by its name, with the subresource of a status patch; an imported descriptor offers none.
+     */
+    @Test
+    fun aPacksActionsComeWithThePermissionTheirCallNeeds() = runTest {
+        session.discovery.ready(Fixtures.catalog)
+        val suspend = ComfortAction("suspend", "Suspend", DeclaredCall(ActionVerb.PATCH, widget, patchType = PatchType.MERGE))
+        val renew = ComfortAction("renew", "Renew", DeclaredCall(ActionVerb.PATCH, widget, "status", PatchType.MERGE))
+        val resume = ComfortAction("resume", "Resume", DeclaredCall(ActionVerb.PATCH, widget, patchType = PatchType.MERGE))
+        val packed = entry.copy(actions = listOf(suspend, renew, resume))
+        runtime.publish(ComfortCatalog(listOf(packed), revision = 2))
+        runtime.objectReadings[widget] = ComfortReading(actionIds = listOf("suspend", "renew"))
+        val described = observe(cluster, widget, details).first { it.actions.isNotEmpty() }
+        assertEquals("pack-0", described.pack)
+        assertEquals(
+            listOf(
+                DescribedAction("suspend", "Suspend", CallPermission(AccessQuery("patch", "example.com", "widgets", name = "w1"), "shop")),
+                DescribedAction(
+                    "renew",
+                    "Renew",
+                    CallPermission(AccessQuery("patch", "example.com", "widgets", "status", "w1"), "shop"),
+                ),
+            ),
+            described.actions,
+        )
+
+        runtime.publish(ComfortCatalog(listOf(packed.copy(origin = DescriptorOrigin.USER, actions = emptyList())), revision = 3))
+        val imported = observe(cluster, widget, details).first { it.comfort is KindComfort.Applied }
+        assertEquals(emptyList(), imported.actions)
+        assertEquals(null, imported.pack)
     }
 }

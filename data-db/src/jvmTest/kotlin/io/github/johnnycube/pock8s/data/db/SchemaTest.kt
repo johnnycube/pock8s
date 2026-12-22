@@ -25,7 +25,7 @@ class SchemaTest {
             ),
             db.tables(),
         )
-        assertEquals(5, Pock8sDatabase.Schema.version)
+        assertEquals(6, Pock8sDatabase.Schema.version)
     }
 
     @Test

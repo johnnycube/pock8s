@@ -30,6 +30,8 @@
     <string name="action_port_forward">Port-forward</string>
     <string name="action_edit">Edit YAML</string>
     <string name="action_checking">Checking the permission</string>
+    <string name="pack_actions_from">From the %1$s</string>
+    <string name="pack_actions_note">Each shows its exact call and runs a dry run before it can be confirmed.</string>
     <string name="action_missing_permission">No permission: %1$s</string>
     <string name="writes_note">A reversible action off production runs at once and offers Undo; every other action asks first, and Edit YAML shows the server's diff before it saves.</string>
     <string name="section_health">Health</string>

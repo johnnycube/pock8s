@@ -157,6 +157,14 @@ class WriteGateArchitectureTest {
         assertTrue(Regex("""\bclass\s+PreparedDescriptorAction\s+private\s+constructor\b""").containsMatchIn(source))
         assertTrue(Regex("""\bclass\s+Ready\s+private\s+constructor\b""").containsMatchIn(source))
         assertTrue(Regex("""\binternal\s+val\s+request\s*:\s*ActionRequest\b""").containsMatchIn(source))
+        // The A4b review: only a pack's action names an origin, at the gate and in the dry run, and only the prepared one's.
+        assertEquals(setOf(DESCRIPTOR_ACTIONS), filesMatching(Regex("""\.\s*sendFrom\s*\(""")))
+        assertEquals(1, Regex("""\.\s*sendFrom\s*\(""").findAll(source).count())
+        assertTrue(Regex("""\.\s*sendFrom\s*\([^)]*\.\s*action\s*\.\s*origin\s*\)""").containsMatchIn(source))
+        val withOrigin = Regex("""\.\s*dryRun\s*\([^()]*,[^()]*,[^()]*\)""")
+        assertEquals(setOf(DESCRIPTOR_ACTIONS), filesMatching(withOrigin))
+        assertEquals(listOf(".dryRun(cluster, request, action.origin)"), withOrigin.findAll(source).map { it.value }.toList())
+        assertTrue(Regex("""\binternal\s+val\s+origin\s*:\s*String\b""").containsMatchIn(source))
     }
 
     /**

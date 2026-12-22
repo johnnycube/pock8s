@@ -22,8 +22,13 @@
   the typed name. No action can create or change a role, a role binding, a service account, an admission webhook or
   policy, a flow schema, a priority class, a runtime class, an API service, a custom resource definition, a certificate
   request or a Secret. An action sends nothing once its
-  object was deleted and created again under the same name, or after the app locked since its preview. Actions of descriptors you import never run. The
-  buttons come in a later step; nothing is offered in the app yet.
+  object was deleted and created again under the same name, or after the app locked since its preview. Actions of descriptors you import never run.
+- **Actions from the Flux pack.** An object's detail lists its pack's actions under **From the Flux pack**, only those
+  for its current state and only when the cluster allows their call. The confirmation shows the call in a **Call**
+  block: verb, kind, object, namespace, content type and the body exactly as sent. The button opens only after the
+  server accepted the call as a dry run; after a lock, the background or 10 minutes pock8s asks for the dry run again.
+  Flux's actions always ask for the typed name. The action log and its CSV export name the pack and action of each
+  entry, with the SHA-256 of the pack, in a new column `origin`. Not yet tried on an emulator or a device.
 
 - **Your own descriptors.** Settings › **Your descriptors** imports a descriptor file (UTF-8, at most 256 KiB and 16
   descriptors) and lists your files. A file is checked whole first; one with a problem is not kept, and each problem is

@@ -153,9 +153,12 @@ import io.github.johnnycube.pock8s.domain.usecase.descriptor.ObserveDescribedObj
 import io.github.johnnycube.pock8s.domain.usecase.descriptor.ObserveKindAliases
 import io.github.johnnycube.pock8s.domain.usecase.descriptor.ObserveKindComfort
 import io.github.johnnycube.pock8s.domain.usecase.descriptor.ObserveUserDescriptors
+import io.github.johnnycube.pock8s.domain.usecase.descriptor.PrepareDescriptorAction
+import io.github.johnnycube.pock8s.domain.usecase.descriptor.PreviewDescriptorAction
 import io.github.johnnycube.pock8s.domain.usecase.descriptor.ReloadDescriptors
 import io.github.johnnycube.pock8s.domain.usecase.descriptor.RemoveDescriptor
 import io.github.johnnycube.pock8s.domain.usecase.descriptor.ReviewStoredDescriptor
+import io.github.johnnycube.pock8s.domain.usecase.descriptor.RunDescriptorAction
 import io.github.johnnycube.pock8s.domain.usecase.descriptor.TrustDescriptor
 import io.github.johnnycube.pock8s.domain.usecase.edit.ApplyEdit
 import io.github.johnnycube.pock8s.domain.usecase.edit.OpenEdit
@@ -231,6 +234,7 @@ import io.github.johnnycube.pock8s.feature.settings.licences.LicencesUseCases
 import io.github.johnnycube.pock8s.feature.shell.ShellUseCases
 import io.github.johnnycube.pock8s.feature.shell.home.HomeUseCases
 import io.github.johnnycube.pock8s.feature.terminal.TerminalUseCases
+import io.github.johnnycube.pock8s.ui.action.PackActionUseCases
 import io.github.johnnycube.pock8s.ui.action.StandardActionUseCases
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -575,6 +579,20 @@ interface AppGraph {
         requestWriteWindow,
     )
 
+    /**
+     * A built-in pack's actions on the detail (0.5 step A4b): prepared, dry-run and sent through the domain's descriptor
+     * use cases, that is `PlanWrite`, `PreviewWrite` and `WriteGate`, like every other write.
+     */
+    @Provides
+    fun providePackActionUseCases(
+        prepareDescriptorAction: PrepareDescriptorAction,
+        previewDescriptorAction: PreviewDescriptorAction,
+        runDescriptorAction: RunDescriptorAction,
+        requestWriteWindow: RequestWriteWindow,
+        observeClusters: ObserveClusters,
+    ): PackActionUseCases =
+        PackActionUseCases(prepareDescriptorAction, previewDescriptorAction, runDescriptorAction, requestWriteWindow, observeClusters)
+
     /** One for the app: the palette's `/text` reaches the list on screen through it. */
     @Provides
     @SingleIn(AppScope::class)
@@ -596,9 +614,10 @@ interface AppGraph {
         requestSecretReveal: RequestSecretReveal,
         revealSecretValue: RevealSecretValue,
         observeDescribedObject: ObserveDescribedObject,
+        packActions: PackActionUseCases,
     ): DetailUseCases = DetailUseCases(
         observeObject, observeEvents, getObjectYaml, observeKinds, resolveDrill, switchNamespace, requestLocalNetworkAccess, checkAccess,
-        observeAccessChanges, describeField, standardActions, requestSecretReveal, revealSecretValue, observeDescribedObject,
+        observeAccessChanges, describeField, standardActions, requestSecretReveal, revealSecretValue, observeDescribedObject, packActions,
     )
 
     /** The YAML editor's steps (M4-1): every save through the guard's dry-run receipt and the write gate. */

@@ -17,6 +17,7 @@ import io.github.johnnycube.pock8s.domain.usecase.reveal.RevealSecretValue
 import io.github.johnnycube.pock8s.feature.detail.reveal.SecretRevealSession
 import io.github.johnnycube.pock8s.navigation.Navigator
 import io.github.johnnycube.pock8s.ui.action.ActionSteps
+import io.github.johnnycube.pock8s.ui.action.PackActionSteps
 import io.github.johnnycube.pock8s.ui.time.ageTicker
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -48,6 +49,8 @@ class DetailUseCases(
     val revealSecretValue: RevealSecretValue? = null,
     /** The kind's descriptor on the overview: banner, sections, relations (M6-2); null where none is wired. */
     val observeDescribedObject: ObserveDescribedObject? = null,
+    /** A built-in pack's actions on the overview (0.5 step A4b); null where none is wired. */
+    val packActions: PackActionSteps? = null,
 ) {
     fun viewModel(
         args: DetailArgs,
@@ -62,6 +65,6 @@ class DetailUseCases(
     ): DetailViewModel = DetailViewModel(
         args, observeObject, observeEvents, getObjectYaml, observeKinds, resolveDrill, switchNamespace, requestLocalNetworkAccess,
         describeField, navigator, standardActions, access, observeAccessChanges(args.cluster), savedState, clock, ages, computation, scope,
-        requestSecretReveal, revealSecretValue, revealTicks, observeDescribedObject,
+        requestSecretReveal, revealSecretValue, revealTicks, observeDescribedObject, packActions,
     )
 }

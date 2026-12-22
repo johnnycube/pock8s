@@ -10,6 +10,8 @@
 -- an outcome row means the app stopped while the request was out; it may have reached the cluster.
 -- UNKNOWN is an outcome whose answer never came back (a timeout after the request was sent, a lost connection):
 -- the cluster may have applied it or not.
+--
+-- origin names a built-in pack's action (migration 5): `<pack>: <descriptor>/<action>`; null for every other write.
 CREATE TABLE action_log (
     seq INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
     at INTEGER NOT NULL,
@@ -29,7 +31,8 @@ CREATE TABLE action_log (
     tier TEXT NOT NULL,
     dry_run INTEGER NOT NULL CHECK (dry_run IN (0, 1)),
     outcome TEXT NOT NULL CHECK (outcome IN ('STARTED', 'SUCCEEDED', 'PENDING', 'FAILED', 'UNKNOWN', 'CANCELLED', 'REFUSED')),
-    detail TEXT
+    detail TEXT,
+    origin TEXT
 );
 
 CREATE TRIGGER action_log_append_only
@@ -48,8 +51,8 @@ END;
 insert:
 INSERT INTO action_log (
     at, attempt, cluster_id, cluster_code, cluster_name, environment, identity, verb, target_group, target_kind, namespace, names,
-    subresource, tier, dry_run, outcome, detail
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+    subresource, tier, dry_run, outcome, detail, origin
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 selectAll:
 SELECT * FROM action_log ORDER BY seq;

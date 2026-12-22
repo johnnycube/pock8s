@@ -45,6 +45,7 @@ class SqlActionLog(
                 dry_run = Codecs.bool(entry.dryRun),
                 outcome = entry.outcome.name,
                 detail = entry.detail,
+                origin = entry.origin,
             )
             queries.trim(RETENTION.toLong())
         }
@@ -72,6 +73,7 @@ class SqlActionLog(
         dryRun = Codecs.bool(row.dry_run),
         outcome = Codecs.enumOr(row.outcome, ActionOutcome.FAILED),
         detail = row.detail,
+        origin = row.origin,
     )
 
     companion object {

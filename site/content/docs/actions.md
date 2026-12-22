@@ -108,6 +108,34 @@ not stop it, and its outcome shows when the one on screen is dismissed.
 
 Every write you confirmed and every dry run is recorded in the [action log](../write-safety/#the-action-log), with how it ended.
 
+## Actions of a pack
+
+A kind with a built-in descriptor, such as Flux's Kustomization, can bring actions of its own, for example **Suspend**
+or **Resume**. They are listed in the object's detail under **From the Flux pack**, below the standard actions. pock8s
+lists an action only when the object is in the state it is for (a suspended Kustomization offers **Resume**, not
+**Suspend**) and only when the cluster says you may make its call; one you may not, or whose permission is not known
+yet, is not listed. Actions of a descriptor you imported are never listed: they never run
+([descriptors](../descriptors/)). Pack actions are not in a row's menu yet; that comes after 1.0.
+
+When you tap one, pock8s reads the object again, builds the call once and shows it in the **Call** block of the
+confirmation: the verb, the kind with its group, the object, the namespace or **cluster-wide**, a subresource, the
+content type and the body exactly as it will be sent, including the object's uid, so the call reaches only this object
+and not one created again under its name. The server then tries the call as a dry run. The button stays disabled until
+the server accepted it; a refused dry run says why, and nothing is sent. Every action of the Flux pack asks you to type
+the object's name. Other packs' actions ask as their call does: a create in the object's namespace usually confirms on
+the dry run's diff.
+
+If the app locked, went to the background or more than 10 minutes passed since the dry run, pock8s sends nothing and
+says that the dry run is no longer valid, with **Dry run again**. An action that is not offered for this object says
+why, for example that its call would act on another object, and nothing is sent.
+
+{{< screenshot src="ui-kit/pack-action-t3/compact-dark.png" alt="The confirmation of Suspend from the Flux pack: the cluster, then the Call block with PATCH, Kustomization.kustomize.toolkit.fluxcd.io, the object web, the namespace shop, application/merge-patch+json and the body with the uid, the dry run accepted, and a field for the object's name" caption="Suspend from the Flux pack" >}}
+
+The action log records a pack's action with its origin: the pack, the descriptor, the action and the SHA-256 of the
+pack's text, for example `flux pack: flux-kustomization/suspend sha256:3f…`. pock8s has no screen that lists the log's
+entries yet; the origin is the last column of the exported CSV. An action whose body is too long to show whole in the
+confirmation is never offered for sending.
+
 ## Not in this release
 
 Drain and actions on several objects at once come later ([roadmap](../roadmap/)). The command palette

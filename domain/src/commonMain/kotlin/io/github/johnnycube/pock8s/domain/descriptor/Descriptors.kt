@@ -455,6 +455,12 @@ class CallPreview private constructor(
     override fun toString(): String = "CallPreview($verb $target $namespace/$name $subresource $patchType, ${body?.length ?: 0} characters)"
 
     companion object {
+        /**
+         * The longest body a call may have, in UTF-16 units: the confirmation shows a body of up to this many code points
+         * whole, never cut, so `PrepareDescriptorAction` refuses a longer one ([PlanRefusal.BODY_TOO_LARGE]).
+         */
+        const val MAX_BODY_LENGTH: Int = 65_536
+
         fun of(request: ActionRequest): CallPreview = CallPreview(
             verb = request.verb,
             target = request.target,
@@ -543,4 +549,9 @@ enum class PlanRefusal {
 
     /** The call would write a Secret, which no action may. */
     WRITES_A_SECRET,
+
+    // Since the review of 0.5 step A4b.
+
+    /** The rendered body is longer than the confirmation shows whole ([CallPreview.MAX_BODY_LENGTH]). */
+    BODY_TOO_LARGE,
 }

@@ -42,6 +42,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import io.github.johnnycube.pock8s.domain.descriptor.CallPreview
 import io.github.johnnycube.pock8s.domain.guard.Confirmation
 import io.github.johnnycube.pock8s.domain.guard.DryRunReceipt
 import io.github.johnnycube.pock8s.domain.guard.Friction
@@ -86,6 +87,12 @@ sealed interface DryRunState {
 
     /** No answer came back, which says nothing about the request; [onDryRun] asks again. */
     data object Unanswered : DryRunState
+
+    /**
+     * Not the server's answer but the app's: the guard stopped the dry run, or one that was accepted no longer holds
+     * (a lock, the background, ten minutes). [message] is a whole sentence; nothing was changed.
+     */
+    data class Stopped(val message: String) : DryRunState
 }
 
 /**
@@ -115,6 +122,10 @@ fun confirmationWithoutSheet(friction: Friction): Confirmation? = when (friction
  * [action] and [consequence] may carry the cluster's names ("Delete pod web-1"), and the dry run's kinds and reasons
  * come from the server: all of them are drawn as untrusted text, on the buttons and in what a screen reader hears too,
  * so a right-to-left override or an invisible character cannot make the button say something else.
+ *
+ * A built-in pack's action (0.5 step A4b) shows its one [call] between the consequence and the dry run, made from the
+ * request that the dry run sent and the send will send ([CallBlock]). Its button stays disabled until the server accepted
+ * that dry run ([confirmOpen] false), and its confirmation carries the dry run's [receipt] where there is one (a create).
  */
 
 @Composable
@@ -130,14 +141,30 @@ fun WriteConfirmation(
     dryRun: DryRunState? = null,
     onDryRun: (() -> Unit)? = null,
     typingOpen: Boolean = true,
+    call: CallPreview? = null,
+    receipt: DryRunReceipt? = null,
+    confirmOpen: Boolean = true,
+    dryRunLabel: String? = null,
 ) {
     Column(modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         WholeUntrustedText(action, style = MaterialTheme.typography.titleLarge)
         WriteTargetHeader(target)
         WholeUntrustedText(consequence, style = MaterialTheme.typography.bodyMedium)
+        if (call != null) CallBlock(call)
         if (dryRun != null) DryRunPreview(dryRun)
+        val dryRunButton = dryRunLabel ?: stringResource(Res.string.guard_dry_run)
         if (friction is Friction.TypedConfirmation) {
-            TypedConfirmation(friction, action, destructive, onConfirm, onCancel, onDryRun, typingOpen, receipt = null)
+            TypedConfirmation(
+                friction,
+                action,
+                destructive,
+                onConfirm,
+                onCancel,
+                onDryRun,
+                typingOpen && confirmOpen,
+                receipt,
+                dryRunLabel = dryRunButton,
+            )
             return@Column
         }
         FlowRow(
@@ -147,22 +174,25 @@ fun WriteConfirmation(
             itemVerticalAlignment = Alignment.CenterVertically,
         ) {
             TextAction(onClick = onCancel) { Text(stringResource(Res.string.guard_cancel)) }
-            if (onDryRun != null) OutlinedButton(onClick = onDryRun) { Text(stringResource(Res.string.guard_dry_run)) }
-            when (friction) {
-                is Friction.ConfirmSheet -> if (friction.holdToConfirm) {
+            if (onDryRun != null) OutlinedButton(onClick = onDryRun) { Text(dryRunButton) }
+            when {
+                // Before the dry run was accepted nothing confirms: a plain button that cannot be pressed or held.
+                !confirmOpen -> ActionButton(action, destructive, enabled = false) {}
+                friction is Friction.ConfirmSheet -> if (friction.holdToConfirm) {
                     HoldToConfirmButton(action, onConfirmed = { onConfirm(Confirmation.Sheet(held = true)) }, destructive = destructive)
                 } else {
                     ActionButton(action, destructive) { onConfirm(Confirmation.Sheet(held = false)) }
                 }
-                is Friction.DiffConfirm -> if (friction.holdToConfirm) {
+                friction is Friction.DiffConfirm -> if (friction.holdToConfirm) {
                     HoldToConfirmButton(action, onConfirmed = {
-                        onConfirm(Confirmation.DiffAccepted(held = true))
+                        onConfirm(Confirmation.DiffAccepted(receipt, held = true))
                     }, destructive = destructive)
                 } else {
-                    ActionButton(action, destructive) { onConfirm(Confirmation.DiffAccepted()) }
+                    ActionButton(action, destructive) { onConfirm(Confirmation.DiffAccepted(receipt)) }
                 }
-                Friction.UndoSnackbar, Friction.None -> ActionButton(action, destructive) { onConfirm(Confirmation.Implicit()) }
-                is Friction.TypedConfirmation -> Unit
+                friction == Friction.UndoSnackbar || friction == Friction.None ->
+                    ActionButton(action, destructive) { onConfirm(Confirmation.Implicit()) }
+                else -> Unit
             }
         }
     }
@@ -279,6 +309,7 @@ private fun TypedConfirmation(
     open: Boolean,
     receipt: DryRunReceipt?,
     cancel: String? = null,
+    dryRunLabel: String? = null,
 ) {
     var typed by rememberSaveable(friction.text) { mutableStateOf("") }
     val prompt = when (friction.expected) {
@@ -316,7 +347,7 @@ private fun TypedConfirmation(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             TextAction(onClick = onCancel) { Text(cancel ?: stringResource(Res.string.guard_cancel)) }
-            if (onDryRun != null) OutlinedButton(onClick = onDryRun) { Text(stringResource(Res.string.guard_dry_run)) }
+            if (onDryRun != null) OutlinedButton(onClick = onDryRun) { Text(dryRunLabel ?: stringResource(Res.string.guard_dry_run)) }
             ActionButton(action, destructive, enabled = open && friction.text.isNotBlank() && typed == friction.text) {
                 onConfirm(Confirmation.Typed(typed, receipt))
             }
@@ -373,6 +404,13 @@ fun DryRunPreview(state: DryRunState, modifier: Modifier = Modifier) {
                         stringResource(Res.string.guard_dry_run_refused, state.reason),
                         style = MaterialTheme.typography.bodyMedium,
                     )
+                }
+                is DryRunState.Stopped -> Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Pock8sIcons.Blocked, contentDescription = null, Modifier.size(16.dp), tint = colors.status(HealthState.UNKNOWN))
+                    WholeUntrustedText(state.message, style = MaterialTheme.typography.bodyMedium)
                 }
                 DryRunState.Unanswered -> Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),

@@ -40,14 +40,24 @@ class ExportActionLogTest {
         log.append(scale.copy(outcome = ActionOutcome.STARTED))
         log.append(scale.copy(outcome = ActionOutcome.CANCELLED))
         assertEquals(
-            "time,attempt,cluster,code,environment,identity,verb,group,kind,namespace,objects,subresource,tier,dry_run,result,detail\r\n" +
+            "time,attempt,cluster,code,environment,identity,verb,group,kind,namespace,objects,subresource,tier,dry_run,result,detail," +
+                "origin\r\n" +
                 "2026-12-08T09:30:00Z,a-1,prod,PRD,PRODUCTION,ada@example.com,DELETE,,Pod,shop,api-1,,T2_DESTRUCTIVE_SMALL,false," +
-                "SUCCEEDED,\r\n" +
+                "SUCCEEDED,,\r\n" +
                 "2026-12-08T09:30:00Z,a-2,prod,PRD,PRODUCTION,ada@example.com,SCALE,apps,Deployment,shop,api,,T2_DESTRUCTIVE_SMALL,false," +
-                "STARTED,\r\n" +
-                "2026-12-08T09:30:00Z,a-2,prod,PRD,PRODUCTION,ada@example.com,SCALE,apps,Deployment,shop,api,,T2_DESTRUCTIVE_SMALL,false,CANCELLED,\r\n",
+                "STARTED,,\r\n" +
+                "2026-12-08T09:30:00Z,a-2,prod,PRD,PRODUCTION,ada@example.com,SCALE,apps,Deployment,shop,api,,T2_DESTRUCTIVE_SMALL,false," +
+                "CANCELLED,,\r\n",
             ExportActionLog(log)(),
         )
+    }
+
+    @Test
+    fun aPacksActionNamesItsOriginInTheLastColumn() = runTest {
+        val log = FakeActionLogStore()
+        log.append(entry.copy(verb = ActionVerb.PATCH, origin = "flux pack: flux-kustomization/suspend"))
+        val row = ExportActionLog(log)().split("\r\n")[1]
+        assertEquals("flux pack: flux-kustomization/suspend", row.substringAfterLast(","))
     }
 
     @Test

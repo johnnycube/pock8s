@@ -7,7 +7,9 @@ import io.github.johnnycube.pock8s.domain.descriptor.ComfortEntry
 import io.github.johnnycube.pock8s.domain.descriptor.ComfortReading
 import io.github.johnnycube.pock8s.domain.descriptor.DeclaredCall
 import io.github.johnnycube.pock8s.domain.descriptor.DescriptorOrigin
+import io.github.johnnycube.pock8s.domain.descriptor.DescriptorPacks
 import io.github.johnnycube.pock8s.domain.descriptor.DescriptorPlan
+import io.github.johnnycube.pock8s.domain.descriptor.DescriptorSource
 import io.github.johnnycube.pock8s.domain.descriptor.InertActionView
 import io.github.johnnycube.pock8s.domain.descriptor.PlanRefusal
 import io.github.johnnycube.pock8s.domain.guard.ActionGuard
@@ -33,6 +35,7 @@ import io.github.johnnycube.pock8s.domain.model.ResourceType
 import io.github.johnnycube.pock8s.domain.model.WritePolicy
 import io.github.johnnycube.pock8s.domain.model.WriteResult
 import io.github.johnnycube.pock8s.domain.rbac.AccessQuery
+import io.github.johnnycube.pock8s.domain.rbac.ActionPermissions
 import io.github.johnnycube.pock8s.domain.rbac.CallPermission
 import io.github.johnnycube.pock8s.domain.testing.FakeActionLogStore
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterRepository
@@ -73,7 +76,9 @@ class DescriptorActionsTest {
     private val sessions = FakeClusterSessions(time)
     private val log = FakeActionLogStore()
     private val runtime = FakeDescriptorRuntime()
-    private val prepare = PrepareDescriptorAction(sessions, runtime, time)
+    private val packText = "the pack's text"
+    private val packs = DescriptorPacks { listOf(DescriptorSource(DescriptorOrigin.BUILT_IN, "pack", packText)) }
+    private val prepare = PrepareDescriptorAction(sessions, runtime, time, packs, FakeSha256)
     private val preview = PreviewDescriptorAction(
         authority.previewWrite(clusters, sessions, log, time, SequentialIds()),
         PlanWrite(clusters, authority.guard),
@@ -226,6 +231,14 @@ class DescriptorActionsTest {
         assertEquals(call, CallPreview.of(sent), "bytes previewed == bytes sent")
         assertEquals("uid-web", sent.expectedUid, "bound to the object read before the dry run")
         assertEquals(1, runtime.planCount, "rendered once")
+        // 0.5 step A4b: the dry run's line and both lines of the send name the pack's action; the offer asked the same.
+        assertEquals(listOf(true, false, false), log.entries.map { it.dryRun })
+        val fingerprint = DescriptorFileReader.hex(FakeSha256.digest(packText.encodeToByteArray()))
+        assertEquals(setOf("pack: pack-kustomization/reconcile sha256:$fingerprint"), log.entries.map { it.origin }.toSet())
+        assertEquals(
+            prepared.permission,
+            ActionPermissions.declared(DeclaredCall(ActionVerb.PATCH, kustomization, patchType = PatchType.MERGE), web, served),
+        )
     }
 
     /** A status patch (cert-manager's renew) is T3 on every cluster, and asks for `patch certificates/status`. */
@@ -449,6 +462,35 @@ class DescriptorActionsTest {
             "secretCreate" to PlanRefusal.WRITES_A_SECRET,
         )
         for ((action, refusal) in expected) assertEquals(refusal, refusal(web, action), action)
+        assertTrue(writes().dryRuns.isEmpty() && writes().sent.isEmpty())
+    }
+
+    /** The A4b re-review: a built-in descriptor from a pack the app cannot fingerprint is not run without its origin. */
+    @Test
+    fun aPackWithoutAFingerprintIsNotRun() = runTest {
+        rig(
+            entry(kustomization, actions = arrayOf("reconcile")).copy(source = "another pack"),
+            plans = mapOf(kustomization to "reconcile" to patch(web, reconcileBody(web))),
+        )
+        assertEquals(PlanRefusal.NOT_IN_USE, refusal(web, "reconcile"))
+        assertTrue(writes().dryRuns.isEmpty() && writes().sent.isEmpty())
+    }
+
+    /** The A4b review: a body the confirmation could not show whole is never prepared; one of exactly the bound is. */
+    @Test
+    fun aBodyLongerThanTheConfirmationShowsIsRefused() = runTest {
+        fun padded(length: Int): String {
+            val head = "{\"p\":\""
+            val tail = "\"," + reconcileBody(web).removePrefix("{")
+            return head + "x".repeat(length - head.length - tail.length) + tail
+        }
+        val atTheBound = padded(CallPreview.MAX_BODY_LENGTH)
+        assertEquals(CallPreview.MAX_BODY_LENGTH, atTheBound.length)
+        val plans = mapOf("whole" to patch(web, atTheBound), "over" to patch(web, padded(CallPreview.MAX_BODY_LENGTH + 1)))
+        rig(entry(kustomization, actions = plans.keys.toTypedArray()), plans = plans.mapKeys { kustomization to it.key })
+        assertEquals(PlanRefusal.BODY_TOO_LARGE, refusal(web, "over"))
+        val whole = assertIs<DescriptorActionPreparation.Ready>(prepare(lab.id, web, "whole")).action
+        assertEquals(atTheBound, whole.call.body)
         assertTrue(writes().dryRuns.isEmpty() && writes().sent.isEmpty())
     }
 

@@ -1,0 +1,4 @@
+-- 0.5: the action log names where a built-in pack's action came from (step A4b): `<pack>: <descriptor>/<action>`, for
+-- example `flux pack: flux-kustomization/suspend`. Rows written before stay as they are, without an origin; the
+-- append-only trigger is untouched, and ALTER TABLE ADD COLUMN changes no row.
+ALTER TABLE action_log ADD COLUMN origin TEXT;

@@ -5,6 +5,7 @@ import io.github.johnnycube.pock8s.domain.descriptor.CallPreview
 import io.github.johnnycube.pock8s.domain.descriptor.ComfortEntry
 import io.github.johnnycube.pock8s.domain.descriptor.DeclaredCall
 import io.github.johnnycube.pock8s.domain.descriptor.DescriptorOrigin
+import io.github.johnnycube.pock8s.domain.descriptor.DescriptorPacks
 import io.github.johnnycube.pock8s.domain.descriptor.DescriptorPlan
 import io.github.johnnycube.pock8s.domain.descriptor.DescriptorRuntime
 import io.github.johnnycube.pock8s.domain.descriptor.KindComfort
@@ -18,6 +19,7 @@ import io.github.johnnycube.pock8s.domain.guard.Friction
 import io.github.johnnycube.pock8s.domain.guard.PreviewMark
 import io.github.johnnycube.pock8s.domain.guard.RiskClassifier
 import io.github.johnnycube.pock8s.domain.guard.RiskTier
+import io.github.johnnycube.pock8s.domain.guard.Sha256
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.ClusterProfile
 import io.github.johnnycube.pock8s.domain.model.DiscoveryState
@@ -74,6 +76,8 @@ class PreparedDescriptorAction private constructor(
      */
     val permission: CallPermission,
     internal val request: ActionRequest,
+    /** What the action log names as its origin: the pack, the descriptor and the action (0.5 step A4b). */
+    internal val origin: String,
 ) {
     /** The one call, for the confirmation's Call block: made from [request], so what is shown is what is sent. */
     val call: CallPreview get() = CallPreview.of(request)
@@ -89,7 +93,16 @@ class PreparedDescriptorAction private constructor(
             label: String,
             permission: CallPermission,
             request: ActionRequest,
-        ): PreparedDescriptorAction = PreparedDescriptorAction(cluster, obj, entry.name, actionId, label, permission, request)
+            fingerprint: String,
+        ): PreparedDescriptorAction =
+            PreparedDescriptorAction(cluster, obj, entry.name, actionId, label, permission, request, originOf(entry, actionId, fingerprint))
+
+        /**
+         * `flux pack: flux-kustomization/suspend sha256:<64 hex digits>`: the pack's own words, never the object's, and the
+         * SHA-256 of the pack's text, which names the exact descriptor that rendered the call (0.5 design, section 5).
+         */
+        fun originOf(entry: ComfortEntry, actionId: String, fingerprint: String): String =
+            "${entry.source}: ${entry.name}/$actionId sha256:$fingerprint"
     }
 }
 
@@ -128,7 +141,14 @@ class PrepareDescriptorAction(
     private val sessions: ClusterSessions,
     private val runtime: DescriptorRuntime,
     private val clock: Clock,
+    private val packs: DescriptorPacks,
+    private val sha256: Sha256,
 ) {
+    /** The SHA-256 of each built-in pack's text by its label, for the action log's origin; the texts never change. */
+    private val fingerprints: Map<String, String> by lazy {
+        packs.sources().associate { it.label to DescriptorFileReader.hex(sha256.digest(it.text.encodeToByteArray())) }
+    }
+
     suspend operator fun invoke(cluster: ClusterId, ref: ObjectRef, actionId: String): DescriptorActionPreparation {
         val session = when (val opened = sessions.open(cluster)) {
             is Outcome.Success -> opened.value
@@ -152,6 +172,9 @@ class PrepareDescriptorAction(
         }
         // An imported descriptor's actions are inert: refused here whatever the runtime would answer (0.5 design, section 5).
         if (entry.origin != DescriptorOrigin.BUILT_IN) return refused(PlanRefusal.IMPORTED)
+        // A built-in descriptor comes from a pack the app ships, whose text it fingerprints for the action log. One from a
+        // pack it cannot name is not run without its origin (A4b re-review): refused, never sent with a log line short.
+        val fingerprint = fingerprints[entry.source] ?: return refused(PlanRefusal.NOT_IN_USE)
         val action = entry.actions.firstOrNull { it.id == actionId } ?: return refused(PlanRefusal.NO_SUCH_ACTION)
         val detail = when (val read = read(session, ref)) {
             is Read.Object -> read.detail
@@ -177,6 +200,7 @@ class PrepareDescriptorAction(
                     action.label,
                     ActionPermissions.of(CallPreview.of(vetted.request), vetted.target),
                     vetted.request,
+                    fingerprint,
                 ),
             )
         }
@@ -218,6 +242,8 @@ class PrepareDescriptorAction(
         if (planned.change != null || planned.force || planned.expectedUid != null || planned.verb !in CALL_VERBS) {
             return Vetted.Refused(PlanRefusal.UNSUPPORTED_CALL)
         }
+        // The confirmation shows the body whole (`CallBlock`): one it could not show whole is never sent.
+        if ((planned.body?.length ?: 0) > CallPreview.MAX_BODY_LENGTH) return Vetted.Refused(PlanRefusal.BODY_TOO_LARGE)
         if (planned.target in RiskClassifier.grantKinds) return Vetted.Refused(PlanRefusal.GRANTS_RIGHTS)
         if (RiskClassifier.controlsTheCluster(planned.target)) return Vetted.Refused(PlanRefusal.CONTROLS_THE_CLUSTER)
         if (planned.target == GroupKind.SECRET) return Vetted.Refused(PlanRefusal.WRITES_A_SECRET)
@@ -356,7 +382,7 @@ class PreviewDescriptorAction(private val preview: PreviewWrite, private val pla
             is WritePlan.Refused -> return DescriptorActionPreview.Rejected(planned.reason)
             is WritePlan.Failed -> return DescriptorActionPreview.Refused(planned.failure)
         }
-        val dryRun = preview.dryRun(cluster, request)
+        val dryRun = preview.dryRun(cluster, request, action.origin)
         val result = when (val progress = dryRun.progress) {
             is WriteProgress.Finished -> progress.result
             WriteProgress.RequiresWriteWindow -> return DescriptorActionPreview.RequiresWriteWindow
@@ -395,7 +421,7 @@ class RunDescriptorAction(private val gate: WriteGate, private val guard: Action
     operator fun invoke(cluster: ClusterId, preview: DescriptorActionPreview.Ready, confirmation: Confirmation): Flow<WriteProgress> {
         if (preview.action.cluster != cluster) return flowOf(WriteProgress.Rejected(OTHER_CLUSTER))
         if (!guard.previewHolds(preview.mark)) return flowOf(WriteProgress.Rejected(ActionGuard.DRY_RUN_AGAIN))
-        return gate(cluster, preview.action.request, confirmation)
+        return gate.sendFrom(cluster, preview.action.request, confirmation, preview.action.origin)
     }
 }
 

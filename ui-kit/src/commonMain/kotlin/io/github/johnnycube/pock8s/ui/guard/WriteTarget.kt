@@ -20,6 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import io.github.johnnycube.pock8s.domain.descriptor.CallPreview
 import io.github.johnnycube.pock8s.domain.guard.ActionRequest
 import io.github.johnnycube.pock8s.domain.model.ClusterProfile
 import io.github.johnnycube.pock8s.domain.model.Environment
@@ -50,6 +51,10 @@ data class WriteTarget(
         /** From the stored profile the plan carries, never from what a screen remembers about the cluster. */
         fun of(cluster: ClusterProfile, request: ActionRequest): WriteTarget =
             WriteTarget(cluster.code, cluster.name, cluster.environment, request.namespace, request.target.kind, request.names)
+
+        /** A pack action's one call (0.5 step A4b), from the stored profile and the call made from its request. */
+        fun of(cluster: ClusterProfile, call: CallPreview): WriteTarget =
+            WriteTarget(cluster.code, cluster.name, cluster.environment, call.namespace, call.target.kind, listOfNotNull(call.name))
     }
 }
 

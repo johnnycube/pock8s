@@ -63,6 +63,10 @@ import io.github.johnnycube.pock8s.navigation.Route
 import io.github.johnnycube.pock8s.ui.action.ActionFlow
 import io.github.johnnycube.pock8s.ui.action.ActionFlowState
 import io.github.johnnycube.pock8s.ui.action.ActionSteps
+import io.github.johnnycube.pock8s.ui.action.PackActionFlow
+import io.github.johnnycube.pock8s.ui.action.PackActionState
+import io.github.johnnycube.pock8s.ui.action.PackActionSteps
+import io.github.johnnycube.pock8s.ui.action.PackEvent
 import io.github.johnnycube.pock8s.ui.time.ageTicker
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -89,6 +93,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.shareIn
@@ -162,6 +167,8 @@ class DetailViewModel(
     revealTicks: Flow<Unit> = SecretRevealSession.everySecond(),
     /** The kind's descriptor (M6-2); null shows the generic overview only. */
     observeDescribedObject: ObserveDescribedObject? = null,
+    /** A built-in pack's actions (0.5 step A4b); null where none is wired, and then none is offered. */
+    packSteps: PackActionSteps? = null,
 ) : ViewModel(scope) {
     private val ref = args.ref
     private val tab = MutableStateFlow(
@@ -216,6 +223,12 @@ class DetailViewModel(
             navigator.drill(Route.from(NavTarget.Detail(args.cluster, checked)))
         }
     })
+
+    /** A built-in pack's action on this object: prepare, dry run, confirmation, send, all through the domain's use cases. */
+    private val packFlow: PackActionFlow? = packSteps?.let { PackActionFlow(args.cluster, ref, it, viewModelScope) }
+
+    /** What `packOffer` said last, for the check of a start. */
+    private val packOffered = MutableStateFlow(PackActionsModel())
 
     /** Where the kind's descriptor says a drill leads, while it is applied; null for the generic rules. */
     private val descriptorDrill = MutableStateFlow<DrillTarget?>(null)
@@ -286,6 +299,31 @@ class DetailViewModel(
                 .flowOn(computation)
         } ?: flowOf(DescribedObject())
         ).onEach { descriptorDrill.value = (it.comfort as? KindComfort.Applied)?.entry?.drill }
+        .shareIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), replay = 1)
+
+    /**
+     * The pack's actions the user may run now (0.5 step A4b): each one's permission asked in the call's namespace, again
+     * whenever the cluster's permission cache was invalidated; only an allowed one is offered. A denied one, one the
+     * review cannot answer and one still asked are not shown: a pack's action is an extra, and a lock that turns out
+     * wrong would offer a write the cluster refuses.
+     */
+    private val packOffer: Flow<PackActionsModel> = if (packFlow == null) {
+        flowOf(PackActionsModel())
+    } else {
+        combine(
+            described.map { it.pack to it.actions }.distinctUntilChanged(),
+            accessChanges.onStart { emit(BEFORE_ANY_CHANGE) },
+        ) { offered, _ -> offered }.mapLatest { (pack, actions) ->
+            val allowed = actions.filter { access.check(it.permission.namespace, it.permission.query) == AccessAnswer.Allowed }
+            if (pack == null ||
+                allowed.isEmpty()
+            ) {
+                PackActionsModel()
+            } else {
+                PackActionsModel(pack, allowed.map { PackActionModel(it.id, it.label) })
+            }
+        }.distinctUntilChanged()
+    }.onEach { packOffered.value = it }
 
     private class Core(val phase: DetailPhase, val overview: OverviewModel?, val containers: List<ContainerModel>)
 
@@ -301,14 +339,17 @@ class DetailViewModel(
 
     private val revealState: Flow<RevealModel> = reveal?.state ?: flowOf(RevealModel())
 
-    private val timed: Flow<Pair<Instant, ActionFlowState>> = combine(ages, actionFlow.state, ::Pair)
+    private class Timed(val now: Instant, val action: ActionFlowState, val pack: PackActionState, val packActions: PackActionsModel)
+
+    private val timed: Flow<Timed> =
+        combine(ages, actionFlow.state, packFlow?.state ?: flowOf(PackActionState()), packOffer, ::Timed)
 
     val state: StateFlow<DetailState> = combine(core, owners, combine(tab, revealState, described, ::Triple), extras, timed) {
             core,
             owners,
             (tab, reveal, described),
             extras,
-            (now, action),
+            timed,
         ->
         DetailState(
             ref = ref,
@@ -320,8 +361,10 @@ class DetailViewModel(
             events = extras.events,
             yaml = extras.yaml,
             actions = extras.actions,
-            action = action,
-            now = now,
+            action = timed.action,
+            now = timed.now,
+            packActions = timed.packActions,
+            packAction = timed.pack,
             message = extras.message,
             field = extras.field,
             reveal = reveal,
@@ -401,6 +444,13 @@ class DetailViewModel(
                 actionFlow.start(ref, intent.action)
             }
             is DetailIntent.Action -> actionFlow.onEvent(intent.event)
+            // A start only for what the detail offers now: allowed by the cluster, its `when` holding on the object.
+            is DetailIntent.Pack -> when (val event = intent.event) {
+                is PackEvent.Start -> if (packOffered.value.actions.any { it.id == event.id && it.label == event.label }) {
+                    packFlow?.onEvent(event)
+                }
+                else -> packFlow?.onEvent(event)
+            }
             DetailIntent.Edit -> navigator.drill(Route.Edit(args.cluster, ref))
             is DetailIntent.ShowValue -> showValue(intent.path)
             DetailIntent.HideValues -> endReveal()

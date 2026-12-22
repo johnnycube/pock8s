@@ -2,6 +2,7 @@ package io.github.johnnycube.pock8s.domain.usecase.descriptor
 
 import dev.zacsweers.metro.Inject
 import io.github.johnnycube.pock8s.domain.descriptor.ComfortReading
+import io.github.johnnycube.pock8s.domain.descriptor.DescriptorOrigin
 import io.github.johnnycube.pock8s.domain.descriptor.DescriptorRuntime
 import io.github.johnnycube.pock8s.domain.descriptor.KindComfort
 import io.github.johnnycube.pock8s.domain.descriptor.RelationReading
@@ -21,6 +22,8 @@ import io.github.johnnycube.pock8s.domain.model.RelationState
 import io.github.johnnycube.pock8s.domain.model.RelationTarget
 import io.github.johnnycube.pock8s.domain.port.ClusterSession
 import io.github.johnnycube.pock8s.domain.port.ClusterSessions
+import io.github.johnnycube.pock8s.domain.rbac.ActionPermissions
+import io.github.johnnycube.pock8s.domain.rbac.CallPermission
 import io.github.johnnycube.pock8s.domain.rbac.MissingPermission
 import io.github.johnnycube.pock8s.domain.usecase.flowIn
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -51,7 +54,20 @@ data class DescribedObject(
     val relations: List<DescribedRelation> = emptyList(),
     /** The descriptor could not read the object (past its node budget, or it failed): its values are not shown. */
     val unread: Boolean = false,
+    /**
+     * A built-in pack's actions whose `when` holds on the object now, in the pack's order, each with the permission its
+     * one call needs (0.5 step A4b); empty for an imported descriptor, whose actions never run, and for an unread object.
+     */
+    val actions: List<DescribedAction> = emptyList(),
+    /** The pack the [actions] come from, as the app names it (`flux pack`); null without actions. */
+    val pack: String? = null,
 )
+
+/**
+ * A pack's action as the detail may offer it: [id] and [label] are the pack's, reviewed data of the APK. [permission] is
+ * what its call needs on this object ([ActionPermissions.declared]); the detail offers the action only once it is allowed.
+ */
+data class DescribedAction(val id: String, val label: String, val permission: CallPermission)
 
 /**
  * A detail's descriptor (backlog M6-2): the object read by [DescriptorRuntime.readObject] as it changes, and its
@@ -97,10 +113,10 @@ class ObserveDescribedObject(
         if (setup.comfort !is KindComfort.Applied || version == null) return flowOf(DescribedObject(setup.comfort))
         return channelFlow {
             val readings = details.filterNotNull()
-                .map { runtime.readObject(kind, version, it.content) }
+                .map { it.ref to runtime.readObject(kind, version, it.content) }
                 .distinctUntilChanged()
                 .shareIn(this, SharingStarted.Eagerly, replay = 1)
-            val plans = readings.map { RelationPlan.of(it.relations, setup.catalog) }.distinctUntilChanged()
+            val plans = readings.map { (_, reading) -> RelationPlan.of(reading.relations, setup.catalog) }.distinctUntilChanged()
                 .shareIn(this, SharingStarted.Eagerly, replay = 1)
             var known: Map<ObjectRef, LookupAnswer> = emptyMap()
             val answered = plans.map { it.lookups.toSet() }.distinctUntilChanged().conflate().transform { asked ->
@@ -113,8 +129,8 @@ class ObserveDescribedObject(
                     delay(LOOKUP_PAUSE)
                 }
             }
-            combine(readings, plans, answered) { reading, plan, done ->
-                described(setup.comfort, reading, plan.relations(done.answers))
+            combine(readings, plans, answered) { (ref, reading), plan, done ->
+                described(setup, ref, reading, plan.relations(done.answers))
             }.collect { send(it) }
         }
     }
@@ -135,12 +151,32 @@ class ObserveDescribedObject(
         }
     }
 
-    private fun described(comfort: KindComfort, reading: ComfortReading, relations: List<DescribedRelation>) =
+    private fun described(setup: Setup, ref: ObjectRef, reading: ComfortReading, relations: List<DescribedRelation>) =
         if (reading.overBudget) {
-            DescribedObject(comfort, unread = true)
+            DescribedObject(setup.comfort, unread = true)
         } else {
-            DescribedObject(comfort, reading.sections, relations)
+            val actions = offered(setup, ref, reading)
+            DescribedObject(
+                setup.comfort,
+                reading.sections,
+                relations,
+                actions = actions,
+                pack = (setup.comfort as? KindComfort.Applied)?.entry?.source?.takeIf { actions.isNotEmpty() },
+            )
         }
+
+    /**
+     * The built-in actions the reading offers on [ref] now, each with its permission. An imported descriptor's actions
+     * are none: they are view-only, whatever the runtime said. One whose target the cluster does not serve is left out.
+     */
+    private fun offered(setup: Setup, ref: ObjectRef, reading: ComfortReading): List<DescribedAction> {
+        val entry = (setup.comfort as? KindComfort.Applied)?.entry ?: return emptyList()
+        val kinds = setup.catalog ?: return emptyList()
+        if (entry.origin != DescriptorOrigin.BUILT_IN) return emptyList()
+        return entry.actions.filter { it.id in reading.actionIds }.mapNotNull { action ->
+            ActionPermissions.declared(action.call, ref, kinds)?.let { DescribedAction(action.id, action.label, it) }
+        }
+    }
 }
 
 /**

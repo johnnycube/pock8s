@@ -108,6 +108,13 @@ class WriteGate private constructor(
         send(cluster, request, confirmation, WriteSender.Request, edit)
 
     /**
+     * A built-in pack's action (`RunDescriptorAction`): the request as previewed, its log lines naming [origin], the
+     * pack's descriptor and action (0.5 step A4b). Internal: no code outside the domain names an origin.
+     */
+    internal fun sendFrom(cluster: ClusterId, request: ActionRequest, confirmation: Confirmation, origin: String): Flow<WriteProgress> =
+        send(cluster, request, confirmation, WriteSender.Request, edit = null, origin = origin)
+
+    /**
      * Whether this gate confirms with [guard], by identity: for the app's graph test, which asks it of the graph's one
      * guard, the guard the write channel sends for (M4-5, spec 8.2).
      */
@@ -122,6 +129,7 @@ class WriteGate private constructor(
         confirmation: Confirmation,
         sender: WriteSender,
         edit: EditFacts?,
+        origin: String? = null,
     ): Flow<WriteProgress> = flow {
         val config = clusters.find(cluster)
         if (config == null) {
@@ -141,6 +149,7 @@ class WriteGate private constructor(
             attempt = ids.newId(),
             bodyDigest = guard.bodyDigest(request),
             edit = edit,
+            origin = origin,
         )
         // Set once the outcome is settled or the request is on its way: from then on a cancel changes nothing.
         var settled = false

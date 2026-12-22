@@ -1,0 +1,131 @@
+package io.github.johnnycube.pock8s.app.descriptor
+
+import android.app.Application
+import android.os.Build
+import androidx.test.core.app.ApplicationProvider
+import dev.zacsweers.metro.createGraphFactory
+import io.github.johnnycube.pock8s.app.AppGraph
+import io.github.johnnycube.pock8s.data.kube.KubeDescriptorTexts
+import io.github.johnnycube.pock8s.descriptors.BuiltInPacks
+import io.github.johnnycube.pock8s.domain.descriptor.CallPreview
+import io.github.johnnycube.pock8s.domain.descriptor.DescriptorTextReading
+import io.github.johnnycube.pock8s.domain.guard.Confirmation
+import io.github.johnnycube.pock8s.domain.guard.Friction
+import io.github.johnnycube.pock8s.domain.guard.RiskTier
+import io.github.johnnycube.pock8s.domain.guard.Sha256
+import io.github.johnnycube.pock8s.domain.model.Environment
+import io.github.johnnycube.pock8s.domain.model.GroupVersionKind
+import io.github.johnnycube.pock8s.domain.model.KindCatalog
+import io.github.johnnycube.pock8s.domain.model.ObjectDetail
+import io.github.johnnycube.pock8s.domain.model.ObjectRef
+import io.github.johnnycube.pock8s.domain.model.ObjectState
+import io.github.johnnycube.pock8s.domain.model.ResourceType
+import io.github.johnnycube.pock8s.domain.model.WritePolicy
+import io.github.johnnycube.pock8s.domain.model.WriteResult
+import io.github.johnnycube.pock8s.domain.testing.FakeActionLogStore
+import io.github.johnnycube.pock8s.domain.testing.FakeClusterRepository
+import io.github.johnnycube.pock8s.domain.testing.FakeClusterSessions
+import io.github.johnnycube.pock8s.domain.testing.FakeReauthProofVerifier
+import io.github.johnnycube.pock8s.domain.testing.Fixtures
+import io.github.johnnycube.pock8s.domain.testing.SequentialIds
+import io.github.johnnycube.pock8s.domain.testing.TestTime
+import io.github.johnnycube.pock8s.domain.testing.TestWriteAuthority
+import io.github.johnnycube.pock8s.domain.usecase.descriptor.DescriptorActionPreparation
+import io.github.johnnycube.pock8s.domain.usecase.descriptor.DescriptorActionPreview
+import io.github.johnnycube.pock8s.domain.usecase.descriptor.PrepareDescriptorAction
+import io.github.johnnycube.pock8s.domain.usecase.descriptor.PreviewDescriptorAction
+import io.github.johnnycube.pock8s.domain.usecase.descriptor.RunDescriptorAction
+import io.github.johnnycube.pock8s.domain.usecase.write.PlanWrite
+import io.github.johnnycube.pock8s.domain.usecase.write.WriteProgress
+import kotlinx.coroutines.flow.last
+import kotlinx.coroutines.runBlocking
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.security.MessageDigest
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertTrue
+import kotlin.time.Instant
+
+/**
+ * Every action of every built-in pack through the whole chain (A4b review, item 1): the graph's real descriptor engine
+ * renders the call, `PrepareDescriptorAction` vets it (the uid check included), `PreviewDescriptorAction` dry-runs it and
+ * `RunDescriptorAction` sends it through the gate to a fake write channel. The bytes dry-run and sent are the Call block's
+ * (`CallPreview`), Flux's actions are T3 with the typed name, and the log names the pack with its fingerprint.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [Build.VERSION_CODES.BAKLAVA], application = Application::class)
+class PackActionChainTest {
+    private val graph: AppGraph = createGraphFactory<AppGraph.Factory>().create(ApplicationProvider.getApplicationContext<Application>())
+    private val sha256 = Sha256 { MessageDigest.getInstance("SHA-256").digest(it) }
+
+    @Test
+    fun `every pack action is vetted, dry-run and sent exactly as the call block shows it`() = runBlocking {
+        graph.loadDescriptors()
+        val runtime = graph.descriptorRuntime
+        val entries = runtime.catalog.value.entries
+        val time = TestTime(Instant.parse("2026-12-22T09:30:00Z"))
+        val lab = Fixtures.cluster("lab", "homelab", "LAB", Environment.LAB, WritePolicy.OPEN)
+        val clusters = FakeClusterRepository(listOf(lab))
+        val authority = TestWriteAuthority(time, FakeReauthProofVerifier(time), sha256, clusters)
+        val sessions = FakeClusterSessions(time)
+        val session = sessions.session(lab.id)
+        val verbs = setOf("get", "list", "watch", "patch", "update")
+        session.discovery.ready(
+            KindCatalog(entries.map { ResourceType(GroupVersionKind(it.kind, "v1"), it.kind.kind.lowercase() + "s", true, verbs) }),
+        )
+        val log = FakeActionLogStore()
+        val prepare = PrepareDescriptorAction(sessions, runtime, time, BuiltInPacks(), sha256)
+        val preview = PreviewDescriptorAction(
+            authority.previewWrite(clusters, sessions, log, time, SequentialIds()),
+            PlanWrite(clusters, authority.guard),
+            authority.guard,
+        )
+        val run = RunDescriptorAction(authority.writeGate(clusters, sessions, log, time, SequentialIds()), authority.guard)
+        val packText = BuiltInPacks().sources().single { it.label == "flux pack" }.text
+        val fingerprint = MessageDigest.getInstance("SHA-256").digest(packText.encodeToByteArray())
+            .joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
+
+        var actions = 0
+        for (entry in entries) {
+            for (action in entry.actions) {
+                // Each action on an object its `when` holds for: resume on a suspended one, the others on a running one.
+                val ref = ObjectRef(entry.kind, "flux-system", "${entry.name}-${action.id}")
+                val uid = "uid-${entry.name}-${action.id}"
+                val suspended = action.id == "resume"
+                session.resources.obj(ref).value = ObjectState.Ready(ObjectDetail(ref, uid, "1", content = content(ref, uid, suspended)))
+                val name = "${entry.name}/${action.id}"
+
+                val prepared = assertIs<DescriptorActionPreparation.Ready>(prepare(lab.id, ref, action.id), name).action
+                val call: CallPreview = prepared.call
+                assertTrue("\"$uid\"" in checkNotNull(call.body), "$name: bound to the object's uid")
+                val ready = assertIs<DescriptorActionPreview.Ready>(preview(lab.id, prepared), name)
+                assertEquals(RiskTier.T3_DESTRUCTIVE_WIDE, ready.tier, name)
+                val typed = assertIs<Friction.TypedConfirmation>(ready.friction, name)
+                assertEquals(ref.name, typed.text, name)
+
+                val sent = run(lab.id, ready, Confirmation.Typed(ref.name)).last()
+                assertEquals(WriteProgress.Finished(WriteResult.Accepted()), sent, name)
+                val dryRun = session.writes.dryRuns.last()
+                val request = session.writes.sent.last()
+                assertEquals(call, CallPreview.of(dryRun), "$name: the dry run is the Call block's")
+                assertEquals(call, CallPreview.of(request), "$name: the send is the Call block's")
+                assertEquals(call.body, request.body, name)
+                actions++
+            }
+        }
+        assertEquals(entries.sumOf { it.actions.size }, actions)
+        assertEquals(7, actions, "reconcile, suspend and resume of two kinds, reconcile of one")
+        val origins = log.entries.mapNotNull { it.origin }.toSet()
+        assertEquals(entries.flatMap { e -> e.actions.map { "flux pack: ${e.name}/${it.id} sha256:$fingerprint" } }.toSet(), origins)
+    }
+
+    private fun content(ref: ObjectRef, uid: String, suspended: Boolean) = assertIs<DescriptorTextReading.Read>(
+        KubeDescriptorTexts().read(
+            "apiVersion: ${ref.kind.group}/v1\nkind: ${ref.kind.kind}\n" +
+                "metadata:\n  name: ${ref.name}\n  namespace: ${ref.namespace}\n  uid: $uid\nspec:\n  suspend: $suspended\n",
+        ),
+    ).trees.single().content
+}

@@ -85,6 +85,8 @@ internal class ActionRecord(
     private val attempt: String,
     private val bodyDigest: String? = null,
     private val edit: EditFacts? = null,
+    /** A built-in pack's action names its pack, descriptor and action ([ActionLogEntry.origin]); null for the rest. */
+    private val origin: String? = null,
 ) {
     /** Filled in once the session is open; the credential's kind until then. */
     var identity: String? = credentialKind(config.auth)
@@ -106,6 +108,7 @@ internal class ActionRecord(
         dryRun = dryRun,
         outcome = outcome,
         detail = (listOfNotNull(detail) + editDetail(resultVersion)).joinToString(" ").ifEmpty { null },
+        origin = origin,
     )
 
     private fun editDetail(resultVersion: String?): List<String> = listOfNotNull(

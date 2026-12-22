@@ -26,12 +26,13 @@ class ObserveActionLogSize(private val log: ActionLogStore) {
  * a line break, gets a leading apostrophe, so a spreadsheet shows it as text instead of running it as a formula (CSV
  * injection); cells with a comma, a quote or a line break are quoted.
  *
- * The `attempt` column ties the STARTED line of a sent write to its outcome line.
+ * The `attempt` column ties the STARTED line of a sent write to its outcome line. The `origin` column, last so a sheet
+ * made for the older columns still reads them, names a built-in pack's action (0.5 step A4b).
  */
 object ActionLogCsv {
     val HEADER: List<String> = listOf(
         "time", "attempt", "cluster", "code", "environment", "identity", "verb", "group", "kind", "namespace", "objects",
-        "subresource", "tier", "dry_run", "result", "detail",
+        "subresource", "tier", "dry_run", "result", "detail", "origin",
     )
 
     fun format(entries: List<ActionLogEntry>): String = buildString {
@@ -55,6 +56,7 @@ object ActionLogCsv {
                     entry.dryRun.toString(),
                     entry.outcome.name,
                     entry.detail.orEmpty(),
+                    entry.origin.orEmpty(),
                 ),
             )
         }

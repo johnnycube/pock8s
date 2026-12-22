@@ -138,6 +138,8 @@ import io.github.johnnycube.pock8s.feature.detail.generated.meta_resource_versio
 import io.github.johnnycube.pock8s.feature.detail.generated.meta_uid
 import io.github.johnnycube.pock8s.feature.detail.generated.no_conditions
 import io.github.johnnycube.pock8s.feature.detail.generated.no_containers
+import io.github.johnnycube.pock8s.feature.detail.generated.pack_actions_from
+import io.github.johnnycube.pock8s.feature.detail.generated.pack_actions_note
 import io.github.johnnycube.pock8s.feature.detail.generated.retry
 import io.github.johnnycube.pock8s.feature.detail.generated.section_annotations
 import io.github.johnnycube.pock8s.feature.detail.generated.section_conditions
@@ -170,6 +172,8 @@ import io.github.johnnycube.pock8s.ui.access.CommandText
 import io.github.johnnycube.pock8s.ui.access.CopyCheckLabel
 import io.github.johnnycube.pock8s.ui.access.missingPermissionText
 import io.github.johnnycube.pock8s.ui.action.ActionFlowHost
+import io.github.johnnycube.pock8s.ui.action.PackActionHost
+import io.github.johnnycube.pock8s.ui.action.PackEvent
 import io.github.johnnycube.pock8s.ui.action.standardActionTitle
 import io.github.johnnycube.pock8s.ui.activity.ActivityBar
 import io.github.johnnycube.pock8s.ui.activity.ButtonProgress
@@ -211,6 +215,9 @@ internal const val MESSAGE_LENGTH: Int = 4096
 /** The field trees' column, when the overview is wide enough to have two. */
 internal const val TREES_TAG = "detail-trees"
 internal const val WRITE_ACTIONS_TAG = "detail-writes"
+
+/** The pack's actions of the detail (0.5 step A4b). */
+internal const val PACK_ACTIONS_TAG = "detail-pack-actions"
 internal const val MISSING_PERMISSION_TAG = "detail-missing-permission"
 internal const val YAML_EDIT_ROW_TAG = "detail-yaml-edit-row"
 internal const val YAML_EDIT_TAG = "detail-yaml-edit"
@@ -289,6 +296,7 @@ fun DetailScreen(
         }
         state.field?.let { FieldDescriptionSheet(it, state.ref, onIntent) }
         ActionFlowHost(state.action, LocalLayoutClass.current, onEvent = { onIntent(DetailIntent.Action(it)) })
+        PackActionHost(state.packAction, LocalLayoutClass.current, onEvent = { onIntent(DetailIntent.Pack(it)) })
     }
 }
 
@@ -1027,7 +1035,31 @@ private fun ActionsBlock(state: DetailState, onIntent: (DetailIntent) -> Unit, o
                 }
             }
         }
+        PackActions(state.packActions, onIntent)
         HorizontalDivider(Modifier.padding(top = 8.dp), color = Pock8sTheme.colors.line)
+    }
+}
+
+/**
+ * A built-in pack's actions, after the standard ones, under "From the Flux pack" (0.5 design, section 5). Only the ones
+ * the cluster allows are here; each opens the confirmation with its exact call, and nothing runs before the dry run.
+ */
+@Composable
+private fun PackActions(model: PackActionsModel, onIntent: (DetailIntent) -> Unit) {
+    val pack = model.pack ?: return
+    if (model.actions.isEmpty()) return
+    Column(Modifier.padding(top = 8.dp).testTag(PACK_ACTIONS_TAG), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(
+            stringResource(Res.string.pack_actions_from, pack.replaceFirstChar { it.uppercaseChar() }),
+            style = MaterialTheme.typography.labelMedium,
+            modifier = Modifier.semantics { heading() },
+        )
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            model.actions.forEach { action ->
+                OutlinedButton(onClick = { onIntent(DetailIntent.Pack(PackEvent.Start(action.id, action.label))) }) { Text(action.label) }
+            }
+        }
+        Muted(stringResource(Res.string.pack_actions_note))
     }
 }
 

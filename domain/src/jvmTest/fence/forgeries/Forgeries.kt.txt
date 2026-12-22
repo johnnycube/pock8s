@@ -314,7 +314,7 @@ fun documentBound(d: ManifestDocument, c: ClusterId) = d.boundTo(c)  // expect: 
 // A descriptor's action (0.5 step A4a): only the domain renders and vets its one call, and the preview and the run carry
 // that request; no screen makes a prepared action or a ready preview with another request, reads the request, or copies.
 fun descriptorPreparedReference() = ::PreparedDescriptorAction  // expect: INVISIBLE_REFERENCE
-fun descriptorPreparedFactory(p: PreparedDescriptorAction, e: ComfortEntry, r: ActionRequest) = PreparedDescriptorAction.of(p.cluster, p.obj, e, "a", "A", p.permission, r)  // expect: INVISIBLE_REFERENCE
+fun descriptorPreparedFactory(p: PreparedDescriptorAction, e: ComfortEntry, r: ActionRequest) = PreparedDescriptorAction.of(p.cluster, p.obj, e, "a", "A", p.permission, r, "f")  // expect: INVISIBLE_REFERENCE
 fun descriptorPreparedRequest(p: PreparedDescriptorAction) = p.request  // expect: INVISIBLE_REFERENCE
 fun descriptorPreparedCopy(p: PreparedDescriptorAction) = p.copy(actionId = "other")  // expect: UNRESOLVED_REFERENCE
 fun descriptorReadyReference() = ::DescriptorReady  // expect: INVISIBLE_REFERENCE

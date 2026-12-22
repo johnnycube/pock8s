@@ -3,6 +3,7 @@ package io.github.johnnycube.pock8s.ui.descriptor
 import androidx.compose.runtime.Composable
 import io.github.johnnycube.pock8s.domain.descriptor.PlanRefusal
 import io.github.johnnycube.pock8s.ui.resources.Res
+import io.github.johnnycube.pock8s.ui.resources.descriptor_refusal_body_too_large
 import io.github.johnnycube.pock8s.ui.resources.descriptor_refusal_controls_the_cluster
 import io.github.johnnycube.pock8s.ui.resources.descriptor_refusal_grants_rights
 import io.github.johnnycube.pock8s.ui.resources.descriptor_refusal_imported
@@ -56,4 +57,5 @@ internal fun planRefusalWords(refusal: PlanRefusal): StringResource = when (refu
     PlanRefusal.SCOPE_NOT_DECLARED -> Res.string.descriptor_refusal_scope_not_declared
     PlanRefusal.NAMESPACE_ON_CLUSTER_KIND -> Res.string.descriptor_refusal_namespace_on_cluster_kind
     PlanRefusal.WRITES_A_SECRET -> Res.string.descriptor_refusal_writes_a_secret
+    PlanRefusal.BODY_TOO_LARGE -> Res.string.descriptor_refusal_body_too_large
 }

@@ -17,6 +17,8 @@ import io.github.johnnycube.pock8s.feature.detail.reveal.RevealModel
 import io.github.johnnycube.pock8s.feature.detail.yaml.YamlDocument
 import io.github.johnnycube.pock8s.ui.action.ActionEvent
 import io.github.johnnycube.pock8s.ui.action.ActionFlowState
+import io.github.johnnycube.pock8s.ui.action.PackActionState
+import io.github.johnnycube.pock8s.ui.action.PackEvent
 import kotlin.time.Instant
 
 /**
@@ -49,6 +51,10 @@ data class DetailState(
      * and its relations with their states. The generic overview stays under it, whatever it says.
      */
     val described: DescribedObject = DescribedObject(),
+    /** A built-in pack's actions the user may run on this object now (0.5 step A4b); empty while none is allowed. */
+    val packActions: PackActionsModel = PackActionsModel(),
+    /** The pack action on screen: its confirmation with the Call block, countdown or outcome. */
+    val packAction: PackActionState = PackActionState(),
 ) {
     /**
      * What the detail does or waits for, for the activity bar: the object's first load, a reconnecting watch, and the
@@ -265,6 +271,17 @@ sealed interface DetailMessage {
     data object ValueNotCopied : DetailMessage
 }
 
+/**
+ * The actions of a built-in pack offered on this object, under "From the <pack>" after the standard actions (0.5 design,
+ * section 5). Only those whose permission the cluster says is allowed, asked in the call's namespace; a denied, unknown
+ * or still unanswered one is not shown. [pack] is the app's name of it (`flux pack`); labels are the pack's.
+ */
+@Immutable
+data class PackActionsModel(val pack: String? = null, val actions: List<PackActionModel> = emptyList())
+
+@Immutable
+data class PackActionModel(val id: String, val label: String)
+
 sealed interface DetailIntent {
     data class SelectTab(val tab: DetailTab) : DetailIntent
 
@@ -305,6 +322,9 @@ sealed interface DetailIntent {
 
     /** A write: starts the standard action on this object. */
     data class Act(val action: StandardAction) : DetailIntent
+
+    /** A step of a built-in pack's action; a start counts only for an action the detail offers. */
+    data class Pack(val event: PackEvent) : DetailIntent
 
     /** A step of the standard action on screen. */
     data class Action(val event: ActionEvent) : DetailIntent

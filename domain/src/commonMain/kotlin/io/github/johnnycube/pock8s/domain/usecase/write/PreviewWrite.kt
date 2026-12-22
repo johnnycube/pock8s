@@ -45,9 +45,10 @@ class PreviewWrite private constructor(
 
     /**
      * The dry run, and the guard's [DryRunReceipt] when the server accepted one of an edit or an apply: what the edit's
-     * confirmation needs (M4-1). Internal: only the domain's edit use cases ask for it.
+     * confirmation needs (M4-1). Internal: only the domain's edit use cases ask for it. A built-in pack's action
+     * names its [origin] for the log line (0.5 step A4b).
      */
-    internal suspend fun dryRun(cluster: ClusterId, request: ActionRequest): DryRun {
+    internal suspend fun dryRun(cluster: ClusterId, request: ActionRequest, origin: String? = null): DryRun {
         val config =
             clusters.find(cluster) ?: return DryRun(WriteProgress.Finished(WriteResult.Failed(KubeFailure.UnknownCluster(cluster))))
         val decision =
@@ -58,7 +59,15 @@ class PreviewWrite private constructor(
             is GuardDecision.Proceed -> decision.tier
         }
         val ticket = guard.dryRunTicket(request, cluster) ?: return DryRun(WriteProgress.Rejected("${request.verb} has no dry run"))
-        val record = ActionRecord(config, request, tier, dryRun = true, attempt = ids.newId(), bodyDigest = guard.bodyDigest(request))
+        val record = ActionRecord(
+            config,
+            request,
+            tier,
+            dryRun = true,
+            attempt = ids.newId(),
+            bodyDigest = guard.bodyDigest(request),
+            origin = origin,
+        )
         val session = when (val opened = sessions.open(cluster)) {
             is Outcome.Success -> opened.value
             is Outcome.Failure -> {
