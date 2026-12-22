@@ -1,34 +1,45 @@
 #!/usr/bin/env bash
-# The rig of the packs' live tests (M6-3): a throwaway k3d cluster with Flux's default controllers, a registry that
-# serves the test's sources as OCI artifacts, and a git server in the cluster (namespace pock8s-it-git) that serves one
-# repository over HTTP. Needs k3d, docker, kubectl, flux and helm; the git server's pod installs git from Alpine's
-# package mirror when it starts.
+# The rig of the packs' live tests (M6-3): a throwaway k3d cluster with the operators of the packs asked for.
 #
-#   tools/pack-rig.sh up <dir>     creates the cluster, installs Flux, pushes the sources, prints the test's environment
+# - flux: Flux's default controllers, a registry that serves the test's sources as OCI artifacts, and a git server in the
+#   cluster (namespace pock8s-it-git) that serves one repository over HTTP. Needs flux and helm; the git server's pod
+#   installs git from Alpine's package mirror when it starts.
+# - cert-manager: cert-manager's release manifest from its GitHub release (POCK8S_RIG_CERT_MANAGER_VERSION, default
+#   v1.22.0), and its webhook awaited until it admits an issuer (a server-side dry run).
+#
+#   tools/pack-rig.sh up <dir>     creates the cluster, installs the operators, prints the tests' environment
 #   tools/pack-rig.sh down <dir>   deletes the cluster and its registry
 #
-# <dir> holds the cluster's kubeconfig and nothing else of yours: the script never reads or changes your default
-# kubeconfig or context. POCK8S_RIG_CLUSTER names the cluster (default pock8s-packs), POCK8S_RIG_REGISTRY_PORT the
-# registry's port on 127.0.0.1 (default 5050).
+# Needs k3d, docker and kubectl. <dir> holds the cluster's kubeconfig and nothing else of yours: the script never reads or
+# changes your default kubeconfig or context. POCK8S_RIG_CLUSTER names the cluster (default pock8s-packs),
+# POCK8S_RIG_REGISTRY_PORT the registry's port on 127.0.0.1 (default 5050), POCK8S_RIG_PACKS the operators, separated by
+# spaces or commas (default flux).
 set -euo pipefail
 
 cmd=${1:?usage: tools/pack-rig.sh up|down <dir>}
 dir=${2:?usage: tools/pack-rig.sh up|down <dir>}
 name=${POCK8S_RIG_CLUSTER:-pock8s-packs}
 port=${POCK8S_RIG_REGISTRY_PORT:-5050}
+packs=${POCK8S_RIG_PACKS:-flux}
+packs=${packs//,/ }
+cert_manager_version=${POCK8S_RIG_CERT_MANAGER_VERSION:-v1.22.0}
 mkdir -p "$dir"
 dir=$(cd "$dir" && pwd)
 kubeconfig=$dir/kubeconfig
 context=k3d-$name
 export KUBECONFIG=$kubeconfig
 
-case $cmd in
-up)
-  k3d cluster create "$name" --servers 1 --agents 0 --no-lb --servers-memory 3g \
-    --registry-create "$name-registry:127.0.0.1:$port" \
-    --k3s-arg '--disable=traefik@server:0' --k3s-arg '--disable=metrics-server@server:0' \
-    --kubeconfig-update-default=false --kubeconfig-switch-context=false --wait
-  k3d kubeconfig get "$name" >"$kubeconfig"
+for pack in $packs; do
+  case $pack in
+  flux | cert-manager) ;;
+  *)
+    echo "unknown pack $pack: use flux, cert-manager" >&2
+    exit 2
+    ;;
+  esac
+done
+
+flux_up() {
   flux install --kubeconfig "$kubeconfig" --context "$context"
 
   # The sources: a ConfigMap as a kustomize artifact, and a chart of one ConfigMap. And a Deployment that never becomes
@@ -149,10 +160,52 @@ spec:
   ports: [{port: 80, targetPort: 8080}]
 EOF
   kubectl --kubeconfig "$kubeconfig" --context "$context" -n pock8s-it-git rollout status deployment/git --timeout=300s
+}
+
+cert_manager_up() {
+  kubectl --kubeconfig "$kubeconfig" --context "$context" apply \
+    -f "https://github.com/cert-manager/cert-manager/releases/download/$cert_manager_version/cert-manager.yaml" >/dev/null
+  kubectl --kubeconfig "$kubeconfig" --context "$context" -n cert-manager rollout status deployment --timeout=300s
+  # The deployments run before the webhook serves: an issuer is admitted only once it does.
+  for _ in $(seq 60); do
+    if kubectl --kubeconfig "$kubeconfig" --context "$context" create --dry-run=server -o name -f - >/dev/null 2>&1 <<'EOF'; then
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata: {name: pock8s-it-probe}
+spec: {selfSigned: {}}
+EOF
+      return 0
+    fi
+    sleep 5
+  done
+  echo "cert-manager's webhook did not admit an issuer in 5 minutes" >&2
+  return 1
+}
+
+case $cmd in
+up)
+  k3d cluster create "$name" --servers 1 --agents 0 --no-lb --servers-memory 3g \
+    --registry-create "$name-registry:127.0.0.1:$port" \
+    --k3s-arg '--disable=traefik@server:0' --k3s-arg '--disable=metrics-server@server:0' \
+    --kubeconfig-update-default=false --kubeconfig-switch-context=false --wait
+  k3d kubeconfig get "$name" >"$kubeconfig"
+  env="POCK8S_IT_KUBECONFIG=$kubeconfig"
+  for pack in $packs; do
+    case $pack in
+    flux)
+      flux_up
+      env="$env POCK8S_IT_FLUX_CONTEXT=$context POCK8S_IT_FLUX_REGISTRY=$name-registry:5000"
+      env="$env POCK8S_IT_FLUX_GIT=http://git.pock8s-it-git.svc.cluster.local/cgi-bin/git/demo.git"
+      ;;
+    cert-manager)
+      cert_manager_up
+      env="$env POCK8S_IT_CERT_MANAGER_CONTEXT=$context"
+      ;;
+    esac
+  done
 
   echo
-  echo "POCK8S_IT_KUBECONFIG=$kubeconfig POCK8S_IT_FLUX_CONTEXT=$context POCK8S_IT_FLUX_REGISTRY=$name-registry:5000" \
-    "POCK8S_IT_FLUX_GIT=http://git.pock8s-it-git.svc.cluster.local/cgi-bin/git/demo.git"
+  echo "$env"
   ;;
 down)
   k3d cluster delete "$name"

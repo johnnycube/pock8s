@@ -25,11 +25,13 @@ import io.github.johnnycube.pock8s.ui.resources.descriptor_problem_name_spaces
 import io.github.johnnycube.pock8s.ui.resources.descriptor_problem_name_too_long
 import io.github.johnnycube.pock8s.ui.resources.descriptor_problem_namespace_on_cluster_kind
 import io.github.johnnycube.pock8s.ui.resources.descriptor_problem_no_versions
+import io.github.johnnycube.pock8s.ui.resources.descriptor_problem_not_a_declared_kind
 import io.github.johnnycube.pock8s.ui.resources.descriptor_problem_not_action_id
 import io.github.johnnycube.pock8s.ui.resources.descriptor_problem_not_alias
 import io.github.johnnycube.pock8s.ui.resources.descriptor_problem_not_allowed_for
 import io.github.johnnycube.pock8s.ui.resources.descriptor_problem_not_boolean
 import io.github.johnnycube.pock8s.ui.resources.descriptor_problem_not_dns_name
+import io.github.johnnycube.pock8s.ui.resources.descriptor_problem_not_duration
 import io.github.johnnycube.pock8s.ui.resources.descriptor_problem_not_group
 import io.github.johnnycube.pock8s.ui.resources.descriptor_problem_not_json_pointer
 import io.github.johnnycube.pock8s.ui.resources.descriptor_problem_not_kind
@@ -111,9 +113,11 @@ internal fun descriptorProblemWords(code: Code): StringResource = when (code) {
     Code.NOT_DNS_NAME -> Res.string.descriptor_problem_not_dns_name
     Code.NOT_GROUP -> Res.string.descriptor_problem_not_group
     Code.NOT_KIND -> Res.string.descriptor_problem_not_kind
+    Code.NOT_A_DECLARED_KIND -> Res.string.descriptor_problem_not_a_declared_kind
     Code.NOT_ALIAS -> Res.string.descriptor_problem_not_alias
     Code.NOT_VERSION -> Res.string.descriptor_problem_not_version
     Code.NO_VERSIONS -> Res.string.descriptor_problem_no_versions
+    Code.NOT_DURATION -> Res.string.descriptor_problem_not_duration
     Code.SECRET_MATCH -> Res.string.descriptor_problem_secret_match
     Code.SECRET_TARGET -> Res.string.descriptor_problem_secret_target
     Code.GRANTS_RIGHTS -> Res.string.descriptor_problem_grants_rights

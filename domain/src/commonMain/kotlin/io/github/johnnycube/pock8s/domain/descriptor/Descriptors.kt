@@ -71,9 +71,15 @@ data class DescriptorProblem(val code: Code, val field: String? = null, val line
 
         /** Not a kind's name: letters and digits, starting with a letter. */
         NOT_KIND,
+
+        /** A relation's `defaultKind` that is not one of its `kinds`. */
+        NOT_A_DECLARED_KIND,
         NOT_ALIAS,
         NOT_VERSION,
         NO_VERSIONS,
+
+        /** Not a duration of whole seconds, minutes, hours or days, such as `360h` or `15d`. */
+        NOT_DURATION,
         SECRET_MATCH,
         SECRET_TARGET,
 

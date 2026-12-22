@@ -4,6 +4,234 @@ package io.github.johnnycube.pock8s.descriptors
 /** The embedded texts by file name without its extension, in file name order. */
 internal object BuiltInPackTexts {
     val TEXTS: List<Pair<String, String>> = listOf(
+        "cert-manager" to (
+            "# cert-manager descriptor pack.\n" +
+                "#\n" +
+                "# Checked against cert-manager v1.22.0 (all four kinds served at cert-manager.io/v1):\n" +
+                "# fixtures/cert-manager holds real objects of that install, contract/cert-manager what the engine\n" +
+                "# reads and renders from each (CertManagerPackContractTest), and LiveCertManagerPackTest compares\n" +
+                "# every column, health rule, section field and relation with kubectl on a live install and renews a\n" +
+                "# certificate (M6-3, step A5c).\n" +
+                "#\n" +
+                "# Rules every built-in action follows: see the Flux pack. Renew is cmctl's: a patch of the\n" +
+                "# Certificate's status that sets the Issuing condition, which cert-manager answers with a new\n" +
+                "# CertificateRequest of the next revision. A status patch is always T3. The app embeds this file as\n" +
+                "# a string constant: after changing it, run `./gradlew :descriptors:embedPacks` (BuiltInPacksTest\n" +
+                "# fails until then).\n" +
+                "apiVersion: descriptors.pock8s.johnnycube.github.io/v1alpha1\n" +
+                "kind: ResourceDescriptor\n" +
+                "metadata:\n" +
+                "  name: cert-manager-certificate\n" +
+                "spec:\n" +
+                "  match: { group: cert-manager.io, kind: Certificate }\n" +
+                "  columns:\n" +
+                "    - { name: Ready, path: '.status.conditions[?(@.type==\"Ready\")].status', as: status, replaces: Ready }\n" +
+                "    - { name: Expires, path: .status.notAfter }\n" +
+                "    - { name: Renews, path: .status.renewalTime }\n" +
+                "    - { name: Revision, path: .status.revision, as: number }\n" +
+                "  # Expiry soon: past the renewal time cert-manager works out from renewBefore (cert-manager renews\n" +
+                "  # then, so a certificate past it was not renewed), or, when there is no renewal time, within 15\n" +
+                "  # days of notAfter. A certificate of a short life (24 hours, 7 days) is not a warning for that\n" +
+                "  # alone. A certificate that is issuing counts as progressing only while it is not near its end; an\n" +
+                "  # expired one has failed. One whose issuer is broken stays issuing, so it shows as progressing until\n" +
+                "  # it nears its end: its Ready reason and message say why (the age of a condition cannot be read).\n" +
+                "  health:\n" +
+                "    failed:\n" +
+                "      anyOf:\n" +
+                "        - allOf:\n" +
+                "            - { path: '.status.conditions[?(@.type==\"Ready\")].status', equals: 'False' }\n" +
+                "            - { path: '.status.conditions[?(@.type==\"Issuing\")].status', notEquals: 'True' }\n" +
+                "        - { path: .status.notAfter, within: 0s }\n" +
+                "    progressing:\n" +
+                "      allOf:\n" +
+                "        - { path: '.status.conditions[?(@.type==\"Issuing\")].status', equals: 'True' }\n" +
+                "        - { path: .status.notAfter, notWithin: 15d }\n" +
+                "    warning:\n" +
+                "      anyOf:\n" +
+                "        - { path: .status.renewalTime, within: 0s }\n" +
+                "        - allOf:\n" +
+                "            - { path: .status.renewalTime, exists: false }\n" +
+                "            - { path: .status.notAfter, within: 15d }\n" +
+                "    healthy: { path: '.status.conditions[?(@.type==\"Ready\")].status', equals: 'True' }\n" +
+                "  sections:\n" +
+                "    - name: Certificate\n" +
+                "      fields:\n" +
+                "        - { label: Common name, path: .spec.commonName }\n" +
+                "        - { label: First DNS name, path: '.spec.dnsNames[0]' }\n" +
+                "        - { label: CA, path: .spec.isCA, as: flag }\n" +
+                "        - { label: Duration, path: .spec.duration }\n" +
+                "        - { label: Not before, path: .status.notBefore }\n" +
+                "        - { label: Not after, path: .status.notAfter }\n" +
+                "        - { label: Renewal time, path: .status.renewalTime }\n" +
+                "        - { label: Revision, path: .status.revision }\n" +
+                "    - name: Issuance\n" +
+                "      fields:\n" +
+                "        - { label: Ready reason, path: '.status.conditions[?(@.type==\"Ready\")].reason' }\n" +
+                "        - { label: Ready message, path: '.status.conditions[?(@.type==\"Ready\")].message' }\n" +
+                "        - { label: Issuing reason, path: '.status.conditions[?(@.type==\"Issuing\")].reason' }\n" +
+                "        - { label: Issuing message, path: '.status.conditions[?(@.type==\"Issuing\")].message' }\n" +
+                "        - { label: Last failure, path: .status.lastFailureTime }\n" +
+                "        - { label: Failed attempts, path: .status.failedIssuanceAttempts }\n" +
+                "  relations:\n" +
+                "    # cert-manager reads an issuerRef without a kind as an Issuer of its namespace, and without a\n" +
+                "    # group (or an empty one) as cert-manager.io.\n" +
+                "    - name: Issuer\n" +
+                "      ref: .spec.issuerRef\n" +
+                "      kinds:\n" +
+                "        - { group: cert-manager.io, kind: Issuer }\n" +
+                "        - { group: cert-manager.io, kind: ClusterIssuer }\n" +
+                "      defaultKind: { group: cert-manager.io, kind: Issuer }\n" +
+                "    - name: Secret\n" +
+                "      byName: .spec.secretName\n" +
+                "      kinds:\n" +
+                "        - { group: \"\", kind: Secret }\n" +
+                "  actions:\n" +
+                "    # cmctl renew: the Issuing condition, added when there is none. The server refuses a second\n" +
+                "    # Issuing condition. A Certificate with no conditions at all (cert-manager has not read it yet)\n" +
+                "    # has no list to add to: not offered.\n" +
+                "    - id: renew\n" +
+                "      label: Renew\n" +
+                "      when:\n" +
+                "        allOf:\n" +
+                "          - { path: .status.conditions, exists: true }\n" +
+                "          - { path: '.status.conditions[?(@.type==\"Issuing\")].type', exists: false }\n" +
+                "      call: { verb: patch, type: json, subresource: status }\n" +
+                "      body:\n" +
+                "        - op: add\n" +
+                "          path: /status/conditions/-\n" +
+                "          value:\n" +
+                "            type: Issuing\n" +
+                "            status: 'True'\n" +
+                "            reason: ManuallyTriggered\n" +
+                "            message: Certificate re-issuance manually triggered\n" +
+                "            lastTransitionTime: '{{ now }}'\n" +
+                "    # After a failed issuance cert-manager keeps Issuing=False and waits (up to 32 hours) before it\n" +
+                "    # tries again. cmctl renew replaces that condition. One JSON patch can address a condition only\n" +
+                "    # by its place, and cert-manager writes Issuing first or second (before or after Ready,\n" +
+                "    # whichever of its controllers came first): one action for each place, offered when\n" +
+                "    # Issuing=False stands there, and its patch tests that it still does.\n" +
+                "    - id: renew-after-failure-0\n" +
+                "      label: Renew\n" +
+                "      when:\n" +
+                "        allOf:\n" +
+                "          - { path: '.status.conditions[0].type', equals: Issuing }\n" +
+                "          - { path: '.status.conditions[0].status', equals: 'False' }\n" +
+                "      call: { verb: patch, type: json, subresource: status }\n" +
+                "      body:\n" +
+                "        - { op: test, path: /status/conditions/0/type, value: Issuing }\n" +
+                "        - op: replace\n" +
+                "          path: /status/conditions/0\n" +
+                "          value:\n" +
+                "            type: Issuing\n" +
+                "            status: 'True'\n" +
+                "            reason: ManuallyTriggered\n" +
+                "            message: Certificate re-issuance manually triggered\n" +
+                "            lastTransitionTime: '{{ now }}'\n" +
+                "    - id: renew-after-failure-1\n" +
+                "      label: Renew\n" +
+                "      when:\n" +
+                "        allOf:\n" +
+                "          - { path: '.status.conditions[1].type', equals: Issuing }\n" +
+                "          - { path: '.status.conditions[1].status', equals: 'False' }\n" +
+                "      call: { verb: patch, type: json, subresource: status }\n" +
+                "      body:\n" +
+                "        - { op: test, path: /status/conditions/1/type, value: Issuing }\n" +
+                "        - op: replace\n" +
+                "          path: /status/conditions/1\n" +
+                "          value:\n" +
+                "            type: Issuing\n" +
+                "            status: 'True'\n" +
+                "            reason: ManuallyTriggered\n" +
+                "            message: Certificate re-issuance manually triggered\n" +
+                "            lastTransitionTime: '{{ now }}'\n" +
+                "---\n" +
+                "apiVersion: descriptors.pock8s.johnnycube.github.io/v1alpha1\n" +
+                "kind: ResourceDescriptor\n" +
+                "metadata:\n" +
+                "  name: cert-manager-certificaterequest\n" +
+                "spec:\n" +
+                "  match: { group: cert-manager.io, kind: CertificateRequest }\n" +
+                "  # An annotation's key with dots escaped, not quoted in brackets: kubectl reads only this form\n" +
+                "  # (LiveCertManagerPackTest).\n" +
+                "  columns:\n" +
+                "    - { name: Revision, path: '.metadata.annotations.cert-manager\\.io/certificate-revision', as: number }\n" +
+                "  health:\n" +
+                "    failed:\n" +
+                "      anyOf:\n" +
+                "        - { path: '.status.conditions[?(@.type==\"Denied\")].status', equals: 'True' }\n" +
+                "        - { path: '.status.conditions[?(@.type==\"InvalidRequest\")].status', equals: 'True' }\n" +
+                "        - { path: '.status.conditions[?(@.type==\"Ready\")].reason', in: [Failed, Denied] }\n" +
+                "    progressing: { path: '.status.conditions[?(@.type==\"Ready\")].status', equals: 'False' }\n" +
+                "    healthy: { path: '.status.conditions[?(@.type==\"Ready\")].status', equals: 'True' }\n" +
+                "  sections:\n" +
+                "    - name: Request\n" +
+                "      fields:\n" +
+                "        - { label: Certificate, path: '.metadata.annotations.cert-manager\\.io/certificate-name' }\n" +
+                "        - { label: Revision, path: '.metadata.annotations.cert-manager\\.io/certificate-revision' }\n" +
+                "        - { label: Requested by, path: .spec.username }\n" +
+                "        - { label: Approved, path: '.status.conditions[?(@.type==\"Approved\")].status' }\n" +
+                "        - { label: Denied, path: '.status.conditions[?(@.type==\"Denied\")].status' }\n" +
+                "        - { label: Denied because, path: '.status.conditions[?(@.type==\"Denied\")].message' }\n" +
+                "        - { label: Ready reason, path: '.status.conditions[?(@.type==\"Ready\")].reason' }\n" +
+                "        - { label: Ready message, path: '.status.conditions[?(@.type==\"Ready\")].message' }\n" +
+                "        - { label: Failed at, path: .status.failureTime }\n" +
+                "  relations:\n" +
+                "    - name: Certificate\n" +
+                "      refs: .metadata.ownerReferences\n" +
+                "      kinds:\n" +
+                "        - { group: cert-manager.io, kind: Certificate }\n" +
+                "    # cert-manager reads an issuerRef without a kind as an Issuer of its namespace, and without a\n" +
+                "    # group (or an empty one) as cert-manager.io.\n" +
+                "    - name: Issuer\n" +
+                "      ref: .spec.issuerRef\n" +
+                "      kinds:\n" +
+                "        - { group: cert-manager.io, kind: Issuer }\n" +
+                "        - { group: cert-manager.io, kind: ClusterIssuer }\n" +
+                "      defaultKind: { group: cert-manager.io, kind: Issuer }\n" +
+                "---\n" +
+                "apiVersion: descriptors.pock8s.johnnycube.github.io/v1alpha1\n" +
+                "kind: ResourceDescriptor\n" +
+                "metadata:\n" +
+                "  name: cert-manager-issuer\n" +
+                "spec:\n" +
+                "  match: { group: cert-manager.io, kind: Issuer }\n" +
+                "  columns:\n" +
+                "    - { name: CA secret, path: .spec.ca.secretName }\n" +
+                "  health:\n" +
+                "    failed: { path: '.status.conditions[?(@.type==\"Ready\")].status', equals: 'False' }\n" +
+                "    healthy: { path: '.status.conditions[?(@.type==\"Ready\")].status', equals: 'True' }\n" +
+                "  sections:\n" +
+                "    - name: Issuer\n" +
+                "      fields:\n" +
+                "        - { label: CA secret, path: .spec.ca.secretName }\n" +
+                "        - { label: Ready reason, path: '.status.conditions[?(@.type==\"Ready\")].reason' }\n" +
+                "        - { label: Ready message, path: '.status.conditions[?(@.type==\"Ready\")].message' }\n" +
+                "  relations:\n" +
+                "    - name: CA secret\n" +
+                "      byName: .spec.ca.secretName\n" +
+                "      kinds:\n" +
+                "        - { group: \"\", kind: Secret }\n" +
+                "---\n" +
+                "apiVersion: descriptors.pock8s.johnnycube.github.io/v1alpha1\n" +
+                "kind: ResourceDescriptor\n" +
+                "metadata:\n" +
+                "  name: cert-manager-clusterissuer\n" +
+                "spec:\n" +
+                "  match: { group: cert-manager.io, kind: ClusterIssuer }\n" +
+                "  # A ClusterIssuer's CA secret lives in cert-manager's cluster resource namespace, which the object\n" +
+                "  # does not name: no relation to it.\n" +
+                "  columns:\n" +
+                "    - { name: CA secret, path: .spec.ca.secretName }\n" +
+                "  health:\n" +
+                "    failed: { path: '.status.conditions[?(@.type==\"Ready\")].status', equals: 'False' }\n" +
+                "    healthy: { path: '.status.conditions[?(@.type==\"Ready\")].status', equals: 'True' }\n" +
+                "  sections:\n" +
+                "    - name: Issuer\n" +
+                "      fields:\n" +
+                "        - { label: CA secret, path: .spec.ca.secretName }\n" +
+                "        - { label: Ready reason, path: '.status.conditions[?(@.type==\"Ready\")].reason' }\n" +
+                "        - { label: Ready message, path: '.status.conditions[?(@.type==\"Ready\")].message' }\n"
+            ),
         "flux" to (
             "# Flux descriptor pack.\n" +
                 "#\n" +

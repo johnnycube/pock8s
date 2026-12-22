@@ -1,0 +1,29 @@
+{
+  "apiVersion": "cert-manager.io/v1",
+  "kind": "Issuer",
+  "metadata": {
+    "creationTimestamp": "2026-12-22T18:56:13Z",
+    "generation": 1,
+    "name": "ca",
+    "namespace": "pock8s-a5c-cm",
+    "resourceVersion": "663",
+    "uid": "d45ad6a5-c59f-4444-995e-57a4adc6fb46"
+  },
+  "spec": {
+    "ca": {
+      "secretName": "ca"
+    }
+  },
+  "status": {
+    "conditions": [
+      {
+        "lastTransitionTime": "2026-12-22T18:56:13Z",
+        "message": "Signing CA verified",
+        "observedGeneration": 1,
+        "reason": "KeyPairVerified",
+        "status": "True",
+        "type": "Ready"
+      }
+    ]
+  }
+}

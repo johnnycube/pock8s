@@ -1,0 +1,28 @@
+{
+  "apiVersion": "cert-manager.io/v1",
+  "kind": "ClusterIssuer",
+  "metadata": {
+    "creationTimestamp": "2026-12-22T18:56:13Z",
+    "generation": 1,
+    "name": "pock8s-a5c-missing-ca",
+    "resourceVersion": "613",
+    "uid": "5b753213-6b6f-4e78-bd0d-57e1054da2ba"
+  },
+  "spec": {
+    "ca": {
+      "secretName": "pock8s-a5c-nowhere"
+    }
+  },
+  "status": {
+    "conditions": [
+      {
+        "lastTransitionTime": "2026-12-22T18:56:13Z",
+        "message": "Error getting keypair for CA issuer: secrets \"pock8s-a5c-nowhere\" not found",
+        "observedGeneration": 1,
+        "reason": "ErrGetKeyPair",
+        "status": "False",
+        "type": "Ready"
+      }
+    ]
+  }
+}

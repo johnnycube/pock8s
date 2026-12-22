@@ -1,24 +1,14 @@
 package io.github.johnnycube.pock8s.app.descriptor
 
-import io.github.johnnycube.pock8s.app.descriptor.PackRig.Companion.kindWord
 import io.github.johnnycube.pock8s.descriptors.BuiltInPacks
-import io.github.johnnycube.pock8s.descriptors.Condition
-import io.github.johnnycube.pock8s.descriptors.RelationSource
-import io.github.johnnycube.pock8s.descriptors.ResourceDescriptor
-import io.github.johnnycube.pock8s.domain.descriptor.ComfortReading
 import io.github.johnnycube.pock8s.domain.descriptor.KindComfort
-import io.github.johnnycube.pock8s.domain.descriptor.RelationRef
 import io.github.johnnycube.pock8s.domain.guard.Confirmation
 import io.github.johnnycube.pock8s.domain.guard.Friction
 import io.github.johnnycube.pock8s.domain.guard.RiskTier
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.DiscoveryState
 import io.github.johnnycube.pock8s.domain.model.GroupKind
-import io.github.johnnycube.pock8s.domain.model.ListState
-import io.github.johnnycube.pock8s.domain.model.LookupAnswer
-import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
-import io.github.johnnycube.pock8s.domain.model.ObjectState
 import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.model.ResourceType
 import io.github.johnnycube.pock8s.domain.model.WriteResult
@@ -36,11 +26,9 @@ import io.github.johnnycube.pock8s.domain.usecase.descriptor.PreviewDescriptorAc
 import io.github.johnnycube.pock8s.domain.usecase.descriptor.RunDescriptorAction
 import io.github.johnnycube.pock8s.domain.usecase.write.PlanWrite
 import io.github.johnnycube.pock8s.domain.usecase.write.WriteProgress
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.last
-import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Test
@@ -51,7 +39,6 @@ import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.minutes
-import kotlin.time.Duration.Companion.seconds
 
 /**
  * The Flux pack on a live Flux install (M6-3, step A5), with kubectl as the oracle of every path: the test makes Flux
@@ -71,7 +58,8 @@ import kotlin.time.Duration.Companion.seconds
  */
 class LivePacksTest {
     private val cluster = LiveFluxCluster()
-    private val rig = PackRig("flux")
+    private val rig = PackRig("flux", Clock.System)
+    private val oracle = LivePackOracle(cluster, rig)
     private val registry = System.getenv("POCK8S_IT_FLUX_REGISTRY").orEmpty()
     private val git = System.getenv("POCK8S_IT_FLUX_GIT").orEmpty()
 
@@ -162,139 +150,8 @@ class LivePacksTest {
         }
     }
 
-    /**
-     * One object read by the gateway and the engine, and by kubectl at the same resourceVersion: a read while the object
-     * changed between the two is read again.
-     */
-    private suspend fun compare(session: ClusterSession, type: ResourceType, name: String, health: HealthState) {
-        val kind = type.gvk.groupKind
-        val descriptor = rig.descriptor(kind)
-        var problems: List<String> = emptyList()
-        repeat(ATTEMPTS) { attempt ->
-            if (attempt > 0) delay(2.seconds)
-            problems = differences(session, type, descriptor, name, health)
-            if (problems.isEmpty()) return
-        }
-        fail("${kind.kind} $name differs from kubectl:\n${problems.joinToString("\n")}")
-    }
-
-    private suspend fun differences(
-        session: ClusterSession,
-        type: ResourceType,
-        descriptor: ResourceDescriptor,
-        name: String,
-        health: HealthState,
-    ): List<String> {
-        val kind = type.gvk.groupKind
-        val version = type.gvk.version
-        val ref = ObjectRef(kind, NAMESPACE, name)
-        val detail = session.resources.observe(ref).filterIsInstance<ObjectState.Ready>().first().detail
-        val reading = rig.runtime.readObject(kind, version, detail.content)
-        val row = session.resources.watchTable(type, NamespaceScope.Named(NAMESPACE), keep = rig.runtime.keep(kind, version))
-            .mapNotNull { state -> (state as? ListState.Ready)?.table?.rows?.firstOrNull { it.ref.name == name } }
-            .first()
-        val rowReading = rig.runtime.read(kind, version, row.kept ?: fail("$name: the row kept nothing"))
-
-        // kubectl reads every path of the descriptor in one call, each on a line of its own, after the resourceVersion.
-        val paths = (
-            descriptor.columns.map { it.path.expression } +
-                descriptor.health.flatMap { rule -> conditionPaths(rule.condition) } +
-                descriptor.sections.flatMap { section -> section.entries.map { it.path.expression } }
-            ).distinct()
-        val lines = jsonpath(kind, name, (listOf(".metadata.resourceVersion") + paths).joinToString(NEWLINE) { "{$it}" }).split('\n')
-        if (lines.first() != detail.resourceVersion || row.resourceVersion != detail.resourceVersion) {
-            return listOf("changed while read: ${lines.first()}, ${detail.resourceVersion}, ${row.resourceVersion}")
-        }
-        val oracle = paths.zip(lines.drop(1) + List(paths.size) { "" }).toMap()
-
-        val problems = mutableListOf<String>()
-        fun check(what: String, engine: Any?, kubectl: Any?) {
-            if (engine != kubectl) problems += "$what: engine '$engine', kubectl '$kubectl'"
-        }
-        check("the row's reading", rowReading.cells to rowReading.health, reading.cells to reading.health)
-        descriptor.columns.forEachIndexed { index, column ->
-            check("column ${column.name}", reading.cells[index], oracle.getValue(column.path.expression))
-        }
-        check("health", reading.health, PackRig.expectedHealth(descriptor) { oracle.getValue(it).ifEmpty { null } })
-        check("the state made", reading.health, health)
-        descriptor.sections.forEachIndexed { s, section ->
-            section.entries.forEachIndexed { e, field ->
-                check("${section.name} / ${field.label}", reading.sections[s].entries[e].value, oracle.getValue(field.path.expression))
-            }
-        }
-        problems += relations(session, descriptor, kind, name, reading)
-        return problems
-    }
-
-    private fun conditionPaths(condition: Condition): List<String> = when (condition) {
-        is Condition.AllOf -> condition.conditions.flatMap(::conditionPaths)
-        is Condition.AnyOf -> condition.conditions.flatMap(::conditionPaths)
-        is Condition.Equals -> listOf(condition.path.expression)
-        is Condition.NotEquals -> listOf(condition.path.expression)
-        is Condition.Exists -> listOf(condition.path.expression)
-        is Condition.In -> listOf(condition.path.expression)
-    }
-
-    /**
-     * Each relation's references as kubectl reads the same path, and each target found by the gateway's lookup and by
-     * kubectl.
-     */
-    private suspend fun relations(
-        session: ClusterSession,
-        descriptor: ResourceDescriptor,
-        kind: GroupKind,
-        name: String,
-        reading: ComfortReading,
-    ): List<String> {
-        val problems = mutableListOf<String>()
-        descriptor.relations.forEachIndexed { index, relation ->
-            val read = reading.relations[index]
-            val path = relation.source.path.expression
-            val expected: List<String> = when (relation.source) {
-                is RelationSource.FluxInventory -> {
-                    val ids = jsonpath(kind, name, "{$path[*].id}").split(' ').filter { it.isNotEmpty() }
-                    // `<namespace>_<name>_<group>_<kind>`, as cli-utils writes it.
-                    ids.map { id ->
-                        val parts = id.split('_')
-                        val group = parts[parts.size - 2]
-                        "${if (group.isEmpty()) parts.last() else "${parts.last()}.$group"} ${parts.first()}/${parts[1]}"
-                    }
-                }
-                else -> {
-                    val words = jsonpath(kind, name, "{$path.kind}$NEWLINE{$path.namespace}$NEWLINE{$path.name}").split('\n')
-                    val refKind = words.getOrElse(0) { "" }
-                    if (refKind.isEmpty()) {
-                        emptyList()
-                    } else {
-                        val group = relation.kinds.single { it.kind == refKind }.group
-                        listOf("$refKind.$group ${words.getOrElse(1) { "" }.ifEmpty { NAMESPACE }}/${words.getOrElse(2) { "" }}")
-                    }
-                }
-            }
-            val targets = read.refs.filterIsInstance<RelationRef.Target>()
-            val engine = targets.map { "${kindWord(it.kind)} ${it.namespace}/${it.name}" }
-            if (engine != expected || read.total != expected.size) {
-                problems += "relation ${relation.name}: engine $engine of ${read.total}, kubectl $expected"
-            }
-            val answers = session.resources.lookup(targets.map { ObjectRef(it.kind, it.namespace, it.name) })
-            for (target in targets) {
-                val ref = ObjectRef(target.kind, target.namespace, target.name)
-                if (answers[ref] != LookupAnswer.Found) problems += "relation ${relation.name}: ${target.name} is ${answers[ref]}"
-                val scope = target.namespace?.let { listOf("-n", it) }.orEmpty()
-                val found = cluster.kubectl(
-                    *(
-                        listOf(
-                            "get",
-                            kindWord(target.kind),
-                            target.name,
-                        ) + scope + listOf("--ignore-not-found", "-o", "name")
-                        ).toTypedArray(),
-                )
-                if (found.isEmpty()) problems += "relation ${relation.name}: kubectl finds no ${target.name}"
-            }
-        }
-        return problems
-    }
+    private suspend fun compare(session: ClusterSession, type: ResourceType, name: String, health: HealthState) =
+        oracle.compare(session, type, NAMESPACE, name, health)
 
     /**
      * Each action of the pack on one object per kind, in an order that offers each: Reconcile, Suspend, Resume. The
@@ -376,8 +233,7 @@ class LivePacksTest {
         assertEquals(WriteProgress.Finished(WriteResult.Accepted()), run(id, ready, Confirmation.Sheet(held = false)).last(), what)
     }
 
-    private fun jsonpath(kind: GroupKind, name: String, template: String): String =
-        cluster.kubectl("get", kindWord(kind), name, "-n", NAMESPACE, "-o", "jsonpath=$template")
+    private fun jsonpath(kind: GroupKind, name: String, template: String): String = oracle.jsonpath(kind, NAMESPACE, name, template)
 
     /**
      * Deletes what this test made, also what a killed run left, and waits until it is gone: up to 12 minutes, since Flux
@@ -533,8 +389,7 @@ class LivePacksTest {
 
         const val NAMESPACE = "pock8s-it-packs-flux"
         const val LABEL = "pock8s-it=packs"
-        const val ATTEMPTS = 5
-        const val NEWLINE = "{\"\\n\"}"
+        const val NEWLINE = LivePackOracle.NEWLINE
         const val READY = "{.status.conditions[?(@.type==\"Ready\")].status}"
         const val RECONCILING = "{.status.conditions[?(@.type==\"Reconciling\")].status}"
         const val HANDLED = "{.status.lastHandledReconcileAt}"

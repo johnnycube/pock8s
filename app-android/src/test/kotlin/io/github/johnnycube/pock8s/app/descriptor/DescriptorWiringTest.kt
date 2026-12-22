@@ -61,9 +61,10 @@ class DescriptorWiringTest {
         val catalog = graph.descriptorRuntime.catalog.value
         assertEquals(emptyList(), catalog.broken)
         assertEquals(emptyList(), catalog.conflicts)
-        assertEquals(listOf("flux-kustomization", "flux-helmrelease", "flux-gitrepository"), catalog.entries.map { it.name })
+        assertEquals(BUILT_IN, catalog.entries.map { it.name })
         for (entry in catalog.entries) {
-            assertEquals("flux pack", entry.source)
+            val pack = entry.name.substringBeforeLast('-')
+            assertEquals("$pack pack", entry.source)
             assertIs<KindComfort.Applied>(catalog.comfortFor(entry.kind, "v1"))
             val yaml = "apiVersion: ${entry.kind.group}/v1\nkind: ${entry.kind.kind}\n" +
                 "metadata:\n  name: a\n  namespace: flux\n  uid: uid-a\n"
@@ -76,18 +77,20 @@ class DescriptorWiringTest {
                     )
                 assertEquals(ActionVerb.PATCH, planned.request.verb)
                 assertEquals(entry.kind, planned.request.target)
-                assertEquals(null, planned.preview.subresource)
+                // Flux's actions patch the object, cert-manager's Renew its status, as cmctl does.
+                assertEquals(if (pack == "cert-manager") "status" else null, planned.preview.subresource, "${entry.name}/${action.id}")
                 // Bound to the object it was rendered for, for the API server's check (0.5 A4a re-review).
                 assertTrue("uid-a" in checkNotNull(planned.request.body), "${entry.name}/${action.id}")
-                // Flux kinds are custom kinds: a patch of one is wide unless it is a reviewed pack patch, which only the
-                // domain's binding to the uid it read makes it. Bound, each of the pack's actions is its row, T2.
+                // Custom kinds: a patch of one is wide unless it is a reviewed pack patch, which only the domain's binding to
+                // the uid it read makes it. Bound, each of Flux's actions is its row, T2; cert-manager's Renew has no row, and a
+                // status patch is wide on every kind.
                 assertEquals(
                     RiskTier.T3_DESTRUCTIVE_WIDE,
                     RiskClassifier.classify(planned.request, production = true),
                     "${entry.name}/${action.id}",
                 )
                 assertEquals(
-                    RiskTier.T2_DESTRUCTIVE_SMALL,
+                    if (pack == "flux") RiskTier.T2_DESTRUCTIVE_SMALL else RiskTier.T3_DESTRUCTIVE_WIDE,
                     RiskClassifier.classify(DeclaredRequests.onObject(planned.request, "uid-a"), production = true),
                     "${entry.name}/${action.id}",
                 )
@@ -96,13 +99,16 @@ class DescriptorWiringTest {
     }
 
     /**
-     * M6-2: Flux's printer columns already have a Ready; the pack's status column takes its place on line one and the
-     * server's moves to the wide set, so a list does not show two of them.
+     * M6-2: Flux's printer columns already have a Ready, and so has cert-manager's Certificate; the pack's status column
+     * takes its place on line one and the server's moves to the wide set, so a list does not show two of them.
      */
     @Test
     fun `the flux pack's ready column replaces the server's`() {
         graph.loadDescriptors()
-        for (entry in graph.descriptorRuntime.catalog.value.entries) {
+        val withReady = graph.descriptorRuntime.catalog.value.entries
+            .filter { it.name.startsWith("flux-") || it.name == "cert-manager-certificate" }
+        assertEquals(4, withReady.size)
+        for (entry in withReady) {
             val ready = entry.columns.first()
             assertEquals("Ready" to "Ready", ready.name to ready.replaces, entry.name)
             assertEquals(io.github.johnnycube.pock8s.domain.descriptor.CellFormat.STATUS, ready.format)
@@ -150,13 +156,22 @@ class DescriptorWiringTest {
     fun `the app holds one runtime`() {
         assertSame(graph.descriptorRuntime, graph.descriptorRuntime)
         graph.loadDescriptors()
-        assertEquals(3, graph.descriptorRuntime.catalog.value.entries.size)
+        assertEquals(BUILT_IN.size, graph.descriptorRuntime.catalog.value.entries.size)
     }
 
     private fun texts() = io.github.johnnycube.pock8s.data.kube.KubeDescriptorTexts()
 
     private companion object {
         val NOW: Instant = Instant.parse("2026-12-13T10:00:00Z")
+        val BUILT_IN = listOf(
+            "cert-manager-certificate",
+            "cert-manager-certificaterequest",
+            "cert-manager-issuer",
+            "cert-manager-clusterissuer",
+            "flux-kustomization",
+            "flux-helmrelease",
+            "flux-gitrepository",
+        )
 
         /** `as: colour` stands at line 12. */
         val COLOUR_DESCRIPTOR = """

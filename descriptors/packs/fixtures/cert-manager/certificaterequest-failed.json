@@ -1,0 +1,54 @@
+{
+  "apiVersion": "cert-manager.io/v1",
+  "kind": "CertificateRequest",
+  "metadata": {
+    "creationTimestamp": "2026-12-22T18:58:14Z",
+    "generation": 1,
+    "name": "manual",
+    "namespace": "pock8s-a5c-cm",
+    "resourceVersion": "903",
+    "uid": "e2332a6d-1f88-4413-a3d1-bf886ff8f33b"
+  },
+  "spec": {
+    "extra": {
+      "authentication.kubernetes.io/credential-id": [
+        "X509SHA256=527641494aea7884c01d72317f74e484e1e046b4747dc1dfcc49ed02993d9d55"
+      ]
+    },
+    "groups": [
+      "system:masters",
+      "system:authenticated"
+    ],
+    "issuerRef": {
+      "group": "cert-manager.io",
+      "kind": "ClusterIssuer",
+      "name": "pock8s-a5c-selfsigned"
+    },
+    "request": "LS0tLS1CRUdJTiBDRVJUSUZJQ0FURSBSRVFVRVNULS0tLS0KTUlIZU1JR0dBZ0VBTUNReElqQWdCZ05WQkFNTUdXMWhiblZoYkM1d2IyTnJPSE10WVRWakxtVjRZVzF3YkdVdwpXVEFUQmdjcWhrak9QUUlCQmdncWhrak9QUU1CQndOQ0FBU1puRlZ3bWJsWkRVempWRWlYL0dGbVFHd29KQzVjCktTczVLSFBOb0xrRGFrVUNpVEd3eUdiNm8vOU1Ddys4M3Jvb0hDRVBXNjYwOGtXZnZKWnd1K0Yxb0FBd0NnWUkKS29aSXpqMEVBd0lEUndBd1JBSWdQek5PaFpzbDM0QXd5WDRTVVZ2RkZSSU5PNEU1UnRWMjZkK2RQSGc3amFVQwpJQWU5cXoyMUY1SUw2c0VCNFl1TXEvQ25jaHhQTVYvSFlyeEFjY1FSMnFoWQotLS0tLUVORCBDRVJUSUZJQ0FURSBSRVFVRVNULS0tLS0K",
+    "uid": "",
+    "usages": [
+      "digital signature",
+      "server auth"
+    ],
+    "username": "system:admin"
+  },
+  "status": {
+    "conditions": [
+      {
+        "lastTransitionTime": "2026-12-22T18:58:14Z",
+        "message": "Certificate request has been approved by cert-manager.io",
+        "reason": "cert-manager.io",
+        "status": "True",
+        "type": "Approved"
+      },
+      {
+        "lastTransitionTime": "2026-12-22T18:58:14Z",
+        "message": "Annotation \"cert-manager.io/private-key-secret-name\" missing or reference empty: secret name missing",
+        "reason": "Failed",
+        "status": "False",
+        "type": "Ready"
+      }
+    ],
+    "failureTime": "2026-12-22T18:58:14Z"
+  }
+}

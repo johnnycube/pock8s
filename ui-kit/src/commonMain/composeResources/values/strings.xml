@@ -345,8 +345,10 @@
     <string name="descriptor_problem_not_dns_name">must be a lower case DNS name</string>
     <string name="descriptor_problem_not_group">must be an API group: a lower case DNS name, or &quot;&quot; for the core group</string>
     <string name="descriptor_problem_not_kind">must be a kind: letters and digits, starting with a letter</string>
+    <string name="descriptor_problem_not_a_declared_kind">must be one of the relation's kinds</string>
     <string name="descriptor_problem_not_alias">must be one lower case word, for example ks</string>
     <string name="descriptor_problem_not_version">is not an API version</string>
+    <string name="descriptor_problem_not_duration">must be a duration in whole seconds, minutes, hours or days, for example 360h or 15d</string>
     <string name="descriptor_problem_no_versions">must name at least one version, or be left out</string>
     <string name="descriptor_problem_secret_match">descriptors for core Secrets are refused, so Secret contents never reach a descriptor</string>
     <string name="descriptor_problem_secret_target">an action cannot write Secrets</string>

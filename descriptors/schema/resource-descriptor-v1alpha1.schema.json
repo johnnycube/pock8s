@@ -213,6 +213,14 @@
             "$ref": "#/$defs/plain"
           }
         },
+        "within": {
+          "$ref": "#/$defs/duration",
+          "description": "The RFC 3339 time at the path is at most this far ahead of the clock, or past. False when the field is missing."
+        },
+        "notWithin": {
+          "$ref": "#/$defs/duration",
+          "description": "The time at the path is further ahead of the clock than this. True when the field is missing."
+        },
         "allOf": {
           "type": "array",
           "minItems": 1,
@@ -257,6 +265,18 @@
         },
         {
           "required": [
+            "path",
+            "within"
+          ]
+        },
+        {
+          "required": [
+            "path",
+            "notWithin"
+          ]
+        },
+        {
+          "required": [
             "allOf"
           ],
           "not": {
@@ -276,7 +296,12 @@
           }
         }
       ],
-      "description": "Exactly one of equals, notEquals, exists, in (each with a path), allOf or anyOf (without a path). At most 64 conditions in one descriptor."
+      "description": "Exactly one of equals, notEquals, exists, in, within, notWithin (each with a path), allOf or anyOf (without a path). At most 64 conditions in one descriptor."
+    },
+    "duration": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]{0,5})[smhd]$",
+      "description": "Whole seconds, minutes, hours or days, for example 0s, 360h or 15d; at most 3660 days."
     },
     "relation": {
       "type": "object",
@@ -297,6 +322,10 @@
           "$ref": "#/$defs/path",
           "description": "A list of such references."
         },
+        "byName": {
+          "$ref": "#/$defs/path",
+          "description": "One object's name alone, such as a Certificate's spec.secretName: an object of the relation's one kind in the object's own namespace."
+        },
         "fluxInventory": {
           "$ref": "#/$defs/path",
           "description": "Flux's inventory entries, whose id is <namespace>_<name>_<group>_<kind>."
@@ -309,6 +338,10 @@
             "$ref": "#/$defs/relationKind"
           },
           "description": "The only kinds a reference may name. A kind the object names that is not here is shown as not allowed and never looked up."
+        },
+        "defaultKind": {
+          "$ref": "#/$defs/relationKind",
+          "description": "For ref and refs only: the kind of a reference that names none, one of kinds, as cert-manager reads an issuerRef without a kind as an Issuer. Its group stands for a reference without a group or with an empty one. Without defaultKind such a reference is shown as unreadable."
         }
       },
       "oneOf": [
@@ -321,6 +354,16 @@
           "required": [
             "refs"
           ]
+        },
+        {
+          "required": [
+            "byName"
+          ],
+          "properties": {
+            "kinds": {
+              "maxItems": 1
+            }
+          }
         },
         {
           "required": [

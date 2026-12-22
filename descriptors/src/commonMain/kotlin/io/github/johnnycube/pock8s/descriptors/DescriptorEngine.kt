@@ -18,6 +18,8 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.intOrNull
+import kotlin.time.Clock
+import kotlin.time.Instant
 
 /**
  * A call that is ready to be shown to the user and then sent.
@@ -53,31 +55,35 @@ object DescriptorEngine {
     private fun cells(descriptor: ResourceDescriptor, obj: ObjectDocument, budget: VisitBudget): List<String> =
         descriptor.columns.map { it.path.firstText(obj.tree, budget).orEmpty() }
 
-    /** The health the descriptor defines, or null when no rule matches and the generic tier decides. */
-    fun health(descriptor: ResourceDescriptor, obj: ObjectDocument): HealthState? = health(descriptor, obj, VisitBudget())
+    /**
+     * The health the descriptor defines, or null when no rule matches and the generic tier decides. A rule that compares a
+     * time of the object with the clock ([Condition.Within]) compares it with [now].
+     */
+    fun health(descriptor: ResourceDescriptor, obj: ObjectDocument, now: Instant = Clock.System.now()): HealthState? =
+        health(descriptor, obj, VisitBudget(), now)
 
-    private fun health(descriptor: ResourceDescriptor, obj: ObjectDocument, budget: VisitBudget): HealthState? =
-        descriptor.health.firstOrNull { it.condition.matches(obj.tree, budget) }?.state
+    private fun health(descriptor: ResourceDescriptor, obj: ObjectDocument, budget: VisitBudget, now: Instant): HealthState? =
+        descriptor.health.firstOrNull { it.condition.matches(obj.tree, budget, now) }?.state
 
-    /** The actions that make sense for the object in its current state. */
-    fun availableActions(descriptor: ResourceDescriptor, obj: ObjectDocument): List<ActionSpec> =
-        availableActions(descriptor, obj, VisitBudget())
+    /** The actions that make sense for the object in its current state, at [now]. */
+    fun availableActions(descriptor: ResourceDescriptor, obj: ObjectDocument, now: Instant = Clock.System.now()): List<ActionSpec> =
+        availableActions(descriptor, obj, VisitBudget(), now)
 
-    private fun availableActions(descriptor: ResourceDescriptor, obj: ObjectDocument, budget: VisitBudget): List<ActionSpec> =
-        descriptor.actions.filter { it.whenCondition?.matches(obj.tree, budget) ?: true }
+    private fun availableActions(descriptor: ResourceDescriptor, obj: ObjectDocument, budget: VisitBudget, now: Instant): List<ActionSpec> =
+        descriptor.actions.filter { it.whenCondition?.matches(obj.tree, budget, now) ?: true }
 
     /**
      * Everything the descriptor reads from [obj] under one [VisitBudget]: cells, health, actions, sections and the
-     * relations' references, as a detail shows them. Past the budget nothing is half read: the reading is empty and says
-     * so.
+     * relations' references, as a detail shows them, with the clock at [now]. Past the budget nothing is half read: the
+     * reading is empty and says so.
      */
-    fun read(descriptor: ResourceDescriptor, obj: ObjectDocument): ComfortReading {
+    fun read(descriptor: ResourceDescriptor, obj: ObjectDocument, now: Instant = Clock.System.now()): ComfortReading {
         val budget = VisitBudget()
         return try {
             ComfortReading(
                 cells = cells(descriptor, obj, budget),
-                health = health(descriptor, obj, budget),
-                actionIds = availableActions(descriptor, obj, budget).map { it.id },
+                health = health(descriptor, obj, budget, now),
+                actionIds = availableActions(descriptor, obj, budget, now).map { it.id },
                 sections = descriptor.sections.map { section ->
                     SectionReading(
                         section.name,
@@ -102,16 +108,16 @@ object DescriptorEngine {
         val value = relation.source.path.first(obj.tree, budget)
         val entries: List<JsonElement> = when {
             value == null || value is JsonNull -> emptyList()
-            relation.source is RelationSource.Ref -> listOf(value)
+            relation.source is RelationSource.Ref || relation.source is RelationSource.ByName -> listOf(value)
             value is JsonArray -> value
             // A list's place that holds one value is no list: one reference that cannot be read, not silence.
             else -> listOf(JsonNull)
         }
         val refs = entries.take(DescriptorLimits.MAX_RELATION_TARGETS).map { entry ->
-            if (relation.source is RelationSource.FluxInventory) {
-                RelationRefs.inventory(entry, relation.kinds)
-            } else {
-                RelationRefs.reference(entry, relation.kinds, obj.namespace)
+            when (relation.source) {
+                is RelationSource.FluxInventory -> RelationRefs.inventory(entry, relation.kinds)
+                is RelationSource.ByName -> RelationRefs.byName(entry, relation.kinds.single(), obj.namespace)
+                else -> RelationRefs.reference(entry, relation.kinds, obj.namespace, relation.defaultKind)
             }
         }
         return RelationReading(relation.name, refs, total = entries.size)
@@ -119,12 +125,12 @@ object DescriptorEngine {
 
     /**
      * What a list row shows of [obj]: its cells and health under one [VisitBudget], nothing of the actions or sections,
-     * which only a detail reads. Past the budget the reading is empty and says so.
+     * which only a detail reads, with the clock at [now]. Past the budget the reading is empty and says so.
      */
-    fun readRow(descriptor: ResourceDescriptor, obj: ObjectDocument): ComfortReading {
+    fun readRow(descriptor: ResourceDescriptor, obj: ObjectDocument, now: Instant = Clock.System.now()): ComfortReading {
         val budget = VisitBudget()
         return try {
-            ComfortReading(cells = cells(descriptor, obj, budget), health = health(descriptor, obj, budget))
+            ComfortReading(cells = cells(descriptor, obj, budget), health = health(descriptor, obj, budget, now))
         } catch (_: OverBudget) {
             ComfortReading(overBudget = true)
         }

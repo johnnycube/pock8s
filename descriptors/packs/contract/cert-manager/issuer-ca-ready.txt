@@ -1,0 +1,10 @@
+# issuer-ca-ready.json, written by CertManagerPackContractTest
+descriptor cert-manager-issuer (Issuer.cert-manager.io/v1)
+column CA secret = "ca"
+health HEALTHY
+section Issuer / CA secret = "ca"
+section Issuer / Ready reason = "KeyPairVerified"
+section Issuer / Ready message = "Signing CA verified"
+relation CA secret: 1
+  Secret pock8s-a5c-cm/ca
+actions []

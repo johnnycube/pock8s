@@ -1,0 +1,45 @@
+{
+  "apiVersion": "cert-manager.io/v1",
+  "kind": "Certificate",
+  "metadata": {
+    "creationTimestamp": "2026-12-22T18:56:13Z",
+    "generation": 1,
+    "name": "external",
+    "namespace": "pock8s-a5c-cm",
+    "resourceVersion": "835",
+    "uid": "6915b17f-0ad8-4077-913c-ebac3eb0749b"
+  },
+  "spec": {
+    "dnsNames": [
+      "external.pock8s-a5c.example"
+    ],
+    "issuerRef": {
+      "group": "issuer.pock8s-a5c.example",
+      "kind": "ExampleIssuer",
+      "name": "elsewhere"
+    },
+    "secretName": "external-tls"
+  },
+  "status": {
+    "conditions": [
+      {
+        "lastTransitionTime": "2026-12-22T18:56:13Z",
+        "message": "Issuing certificate as Secret does not exist",
+        "observedGeneration": 1,
+        "reason": "DoesNotExist",
+        "status": "False",
+        "type": "Ready"
+      },
+      {
+        "lastTransitionTime": "2026-12-22T18:57:17Z",
+        "message": "The certificate request has failed to complete and will be retried: Denied by the test, as an approver of the external issuer would",
+        "observedGeneration": 1,
+        "reason": "pock8s-a5c",
+        "status": "False",
+        "type": "Issuing"
+      }
+    ],
+    "failedIssuanceAttempts": 1,
+    "lastFailureTime": "2026-12-22T18:57:17Z"
+  }
+}

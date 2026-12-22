@@ -1,0 +1,70 @@
+{
+  "apiVersion": "cert-manager.io/v1",
+  "kind": "CertificateRequest",
+  "metadata": {
+    "annotations": {
+      "cert-manager.io/certificate-name": "external",
+      "cert-manager.io/certificate-revision": "1",
+      "cert-manager.io/private-key-secret-name": "external-jfkj9"
+    },
+    "creationTimestamp": "2026-12-22T18:56:13Z",
+    "generation": 1,
+    "name": "external-1",
+    "namespace": "pock8s-a5c-cm",
+    "ownerReferences": [
+      {
+        "apiVersion": "cert-manager.io/v1",
+        "blockOwnerDeletion": true,
+        "controller": true,
+        "kind": "Certificate",
+        "name": "external",
+        "uid": "6915b17f-0ad8-4077-913c-ebac3eb0749b"
+      }
+    ],
+    "resourceVersion": "831",
+    "uid": "e79bdda1-6b6c-44bf-84a6-d369852b838a"
+  },
+  "spec": {
+    "extra": {
+      "authentication.kubernetes.io/credential-id": [
+        "JTI=cca5c54b-505a-4a8e-a37c-950831c9eea8"
+      ],
+      "authentication.kubernetes.io/node-name": [
+        "k3d-pock8s-live-cm-server-0"
+      ],
+      "authentication.kubernetes.io/node-uid": [
+        "9edb2c15-80ac-47d4-a65b-66b4110e0146"
+      ],
+      "authentication.kubernetes.io/pod-name": [
+        "cert-manager-55cd7bcd5c-q6k8c"
+      ],
+      "authentication.kubernetes.io/pod-uid": [
+        "71da10e0-6e1b-4bf0-9028-42e631898630"
+      ]
+    },
+    "groups": [
+      "system:serviceaccounts",
+      "system:serviceaccounts:cert-manager",
+      "system:authenticated"
+    ],
+    "issuerRef": {
+      "group": "issuer.pock8s-a5c.example",
+      "kind": "ExampleIssuer",
+      "name": "elsewhere"
+    },
+    "request": "LS0tLS1CRUdJTiBDRVJUSUZJQ0FURSBSRVFVRVNULS0tLS0KTUlJQ2tUQ0NBWGtDQVFBd0FEQ0NBU0l3RFFZSktvWklodmNOQVFFQkJRQURnZ0VQQURDQ0FRb0NnZ0VCQUx5WApySUJ0Rjhta1MyZmVCbnNJQlFEOW1KWkJpY1lEaUFRdzVmMlk4RUppWm0rYy9CTkRYZHBLbTZ0ZGhjdXJjMjhGCktFUndmQ2l1ZC9yZUVCdURkNEVlSVhFdFVUUHR6QVRZUG50ZjBqUWxMM3RNOWRnYzhmT0RZR0xsRTVHQnVGYWsKdXpJMXRSMS9CVHR3RTFsYU5WeG1XeWhKOVNnSW9oaC96N3lzdlFHZXI0VUpaeEdESDhTN2ZMbWdRUUV1Z3RnaAp2a0ZaQWVYRXJva21SbW5BQ3JRcFp2a0t5bkowMkwzTUtlSjAxcEVnQXJNS3pxbitOaXZLY0c4cGJ1clJOdFZsClhzek5Lc3pZeU1XSzUzNWVoRFYvRHU2VzFMNE5RWVJYeENDd2tyeUp6NE9iWDkxQW9jaURtcUdTYlZqcEdxdUsKZzNKeUoyNEdUejFMc1pUaExMRUNBd0VBQWFCTU1Fb0dDU3FHU0liM0RRRUpEakU5TURzd0tRWURWUjBSQVFILwpCQjh3SFlJYlpYaDBaWEp1WVd3dWNHOWphemh6TFdFMVl5NWxlR0Z0Y0d4bE1BNEdBMVVkRHdFQi93UUVBd0lGCm9EQU5CZ2txaGtpRzl3MEJBUXNGQUFPQ0FRRUFPU3dSaVl3ZC9UQjhMc2hZMHNJQjU0QTN6MC9iVFVaVE5Fdy8KTnRKYjRBWkdEZlFKdHNvY1RBMGxORFNWNE82SFlJNkFJbTQvQkJXcmRpMzNtSkpmRC82L3IvYThUMU9JR0habApuMW15TXhzU2syZTRkSXROeHdYYWRVQmlMaUtUMy9XT1VESldNOUl2ai9XK2JQeGlBbTVJdURlQlpsekUvS0liClNUbFVxdytpMjUvUVZLWEJGT0F2dTZnTmR0Snl2WFVFaXJxUU52OXRRVUNBZmt0L0RVd2Y0MTMzcHVXcnR3TWQKdUV0N1R3eTBkOEJ3V1lqMmVHcnEvSnBlQVp3M1BaTG5hNUxvK2xSSm80U0loakhYb3YzcXh3VDhkT1VNbTRPQQpjcC95LzNWN2Q3SGVLQzF6TlJKb1RtYUZ0eUQ1ZlNEWVVwK3FNcE9HZzNyNU1TQWh2Zz09Ci0tLS0tRU5EIENFUlRJRklDQVRFIFJFUVVFU1QtLS0tLQo=",
+    "uid": "1fc70355-f285-473e-988a-c6bd00dcbe34",
+    "username": "system:serviceaccount:cert-manager:cert-manager"
+  },
+  "status": {
+    "conditions": [
+      {
+        "lastTransitionTime": "2026-12-22T19:00:00Z",
+        "message": "Denied by the test, as an approver of the external issuer would",
+        "reason": "pock8s-a5c",
+        "status": "True",
+        "type": "Denied"
+      }
+    ]
+  }
+}

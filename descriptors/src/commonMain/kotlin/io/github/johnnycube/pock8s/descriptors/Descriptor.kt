@@ -8,32 +8,33 @@ import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.status.HealthState
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
+import kotlin.time.Duration
+import kotlin.time.Instant
 
 /**
  * A test on an object, written as plain data. There is no expression language to inject into. Every path counts its
- * node visits against the row's [VisitBudget].
+ * node visits against the row's [VisitBudget]. [Within] and [NotWithin] compare a time of the object with [now], the
+ * clock of the reading; every other condition ignores it.
  */
 sealed class Condition {
-    internal abstract fun matches(obj: JsonElement, budget: VisitBudget): Boolean
-
-    internal fun matches(obj: JsonElement): Boolean = matches(obj, VisitBudget())
+    internal abstract fun matches(obj: JsonElement, budget: VisitBudget, now: Instant): Boolean
 
     /** Every path the condition reads, for the subtrees a list must keep. */
     internal abstract val paths: List<JsonPath>
 
     data class Equals(val path: JsonPath, val value: String) : Condition() {
-        override fun matches(obj: JsonElement, budget: VisitBudget) = path.firstText(obj, budget) == value
+        override fun matches(obj: JsonElement, budget: VisitBudget, now: Instant) = path.firstText(obj, budget) == value
         override val paths: List<JsonPath> get() = listOf(path)
     }
 
     /** Also true when the field is missing, so `suspend notEquals true` holds for absent fields. */
     data class NotEquals(val path: JsonPath, val value: String) : Condition() {
-        override fun matches(obj: JsonElement, budget: VisitBudget) = path.firstText(obj, budget) != value
+        override fun matches(obj: JsonElement, budget: VisitBudget, now: Instant) = path.firstText(obj, budget) != value
         override val paths: List<JsonPath> get() = listOf(path)
     }
 
     data class Exists(val path: JsonPath, val expected: Boolean) : Condition() {
-        override fun matches(obj: JsonElement, budget: VisitBudget): Boolean {
+        override fun matches(obj: JsonElement, budget: VisitBudget, now: Instant): Boolean {
             val found = path.first(obj, budget)
             return (found != null && found !is JsonNull) == expected
         }
@@ -41,20 +42,40 @@ sealed class Condition {
     }
 
     data class In(val path: JsonPath, val values: Set<String>) : Condition() {
-        override fun matches(obj: JsonElement, budget: VisitBudget) = path.firstText(obj, budget) in values
+        override fun matches(obj: JsonElement, budget: VisitBudget, now: Instant) = path.firstText(obj, budget) in values
+        override val paths: List<JsonPath> get() = listOf(path)
+    }
+
+    /**
+     * The time at [path], an RFC 3339 timestamp such as cert-manager's `status.notAfter`, is at most [duration] ahead of
+     * the clock, or already past. False when the field is missing or no timestamp.
+     */
+    data class Within(val path: JsonPath, val duration: Duration) : Condition() {
+        override fun matches(obj: JsonElement, budget: VisitBudget, now: Instant): Boolean =
+            timeAt(path, obj, budget)?.let { it <= now + duration } ?: false
+        override val paths: List<JsonPath> get() = listOf(path)
+    }
+
+    /** The opposite of [Within]: also true when the field is missing or no timestamp, as [NotEquals] is. */
+    data class NotWithin(val path: JsonPath, val duration: Duration) : Condition() {
+        override fun matches(obj: JsonElement, budget: VisitBudget, now: Instant): Boolean =
+            timeAt(path, obj, budget)?.let { it > now + duration } ?: true
         override val paths: List<JsonPath> get() = listOf(path)
     }
 
     data class AllOf(val conditions: List<Condition>) : Condition() {
-        override fun matches(obj: JsonElement, budget: VisitBudget) = conditions.all { it.matches(obj, budget) }
+        override fun matches(obj: JsonElement, budget: VisitBudget, now: Instant) = conditions.all { it.matches(obj, budget, now) }
         override val paths: List<JsonPath> get() = conditions.flatMap { it.paths }
     }
 
     data class AnyOf(val conditions: List<Condition>) : Condition() {
-        override fun matches(obj: JsonElement, budget: VisitBudget) = conditions.any { it.matches(obj, budget) }
+        override fun matches(obj: JsonElement, budget: VisitBudget, now: Instant) = conditions.any { it.matches(obj, budget, now) }
         override val paths: List<JsonPath> get() = conditions.flatMap { it.paths }
     }
 }
+
+private fun timeAt(path: JsonPath, obj: JsonElement, budget: VisitBudget): Instant? =
+    path.firstText(obj, budget)?.let { text -> runCatching { Instant.parse(text) }.getOrNull() }
 
 enum class ColumnFormat { TEXT, STATUS, FLAG, AGE, NUMBER }
 
@@ -91,6 +112,12 @@ sealed interface RelationSource {
     /** A list of such references. */
     data class Refs(override val path: JsonPath) : RelationSource
 
+    /**
+     * One object's name alone, such as a cert-manager Certificate's `spec.secretName`: an object of the relation's one
+     * declared kind, in the object's own namespace.
+     */
+    data class ByName(override val path: JsonPath) : RelationSource
+
     /** Flux's inventory: entries whose `id` is `<namespace>_<name>_<group>_<kind>`. */
     data class FluxInventory(override val path: JsonPath) : RelationSource
 }
@@ -98,8 +125,15 @@ sealed interface RelationSource {
 /**
  * A link to other objects. [kinds] are the only kinds a reference may name: a kind read from the object that is not
  * among them is shown as not allowed and never looked up, so cluster data never chooses what the app reads.
+ * [defaultKind], one of [kinds], is the kind of a reference that names none, as cert-manager reads an `issuerRef`
+ * without a `kind` as an Issuer; without it such a reference is unreadable.
  */
-data class RelationSpec(val name: String, val source: RelationSource, val kinds: List<GroupKind>)
+data class RelationSpec(
+    val name: String,
+    val source: RelationSource,
+    val kinds: List<GroupKind>,
+    val defaultKind: GroupKind? = null,
+)
 
 /**
  * Where a tap on a row leads, with the parameters the domain's [DrillTarget] cannot carry yet.

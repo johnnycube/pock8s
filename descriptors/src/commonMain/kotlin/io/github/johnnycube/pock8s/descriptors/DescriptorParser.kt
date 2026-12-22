@@ -14,6 +14,11 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 
 /** A problem with a descriptor, with the field it concerns and, where the source tells, the line. */
 internal class DescriptorException(val field: String?, val why: Why, val line: Int? = null) :
@@ -224,6 +229,8 @@ internal class DescriptorParser(private val lines: Map<String, Int> = emptyMap()
             "equals" -> Condition.Equals(path, value.primitive(valueAt))
             "notEquals" -> Condition.NotEquals(path, value.primitive(valueAt))
             "exists" -> Condition.Exists(path, value.booleanValue(valueAt))
+            "within" -> Condition.Within(path, duration(value, valueAt))
+            "notWithin" -> Condition.NotWithin(path, duration(value, valueAt))
             else -> {
                 val values = value.array(valueAt)
                 if (values.isEmpty() || values.size > DescriptorLimits.MAX_IN_VALUES) {
@@ -232,6 +239,21 @@ internal class DescriptorParser(private val lines: Map<String, Int> = emptyMap()
                 Condition.In(path, values.mapIndexed { index, element -> element.primitive(valueAt.index(index)) }.toSet())
             }
         }
+    }
+
+    /** Whole seconds, minutes, hours or days: `0s`, `90m`, `360h`, `15d`, at most [MAX_DURATION_DAYS] days. */
+    private fun duration(value: JsonElement, at: At): Duration {
+        val text = value.primitive(at)
+        val match = DURATION.matchEntire(text) ?: fail(at, Code.NOT_DURATION)
+        val amount = match.groupValues[1].toLong()
+        val duration = when (match.groupValues[2]) {
+            "s" -> amount.seconds
+            "m" -> amount.minutes
+            "h" -> amount.hours
+            else -> amount.days
+        }
+        if (duration > MAX_DURATION_DAYS.days) fail(at, Code.NOT_DURATION)
+        return duration
     }
 
     private fun conditions(list: JsonElement, at: At): List<Condition> {
@@ -249,6 +271,7 @@ internal class DescriptorParser(private val lines: Map<String, Int> = emptyMap()
         val source = when (shapes.single()) {
             "ref" -> RelationSource.Ref(path)
             "refs" -> RelationSource.Refs(path)
+            "byName" -> RelationSource.ByName(path)
             else -> RelationSource.FluxInventory(path)
         }
         // The kinds the references may name, declared: a kind the cluster's data names is matched against them only.
@@ -261,8 +284,22 @@ internal class DescriptorParser(private val lines: Map<String, Int> = emptyMap()
             GroupKind(group(kindJson, kindAt), kind(kindJson, kindAt))
         }
         if (kinds.isEmpty()) fail(kindsAt, Code.AT_LEAST_ONE)
+        // A bare name says no kind: the relation's one declared kind is the only one it can be.
+        if (source is RelationSource.ByName && kinds.size > 1) fail(kindsAt, Code.TOO_MANY, "1")
         unique(kinds.map { it.toString() }, kindsAt)
-        return RelationSpec(name, source, kinds)
+        // The kind of a reference that names none, as cert-manager reads an issuerRef without a kind as an Issuer: one of
+        // the declared kinds, and only for the shapes that read a reference's kind.
+        val defaultKindAt = at.key("defaultKind")
+        val defaultKind = json["defaultKind"]?.let { element ->
+            if (source is RelationSource.ByName || source is RelationSource.FluxInventory) {
+                fail(defaultKindAt, Code.NOT_ALLOWED_FOR, shapes.single())
+            }
+            val kindJson = element.obj(defaultKindAt)
+            keys(kindJson, defaultKindAt, DescriptorKeys.RELATION_KIND)
+            GroupKind(group(kindJson, defaultKindAt), kind(kindJson, defaultKindAt))
+        }
+        if (defaultKind != null && defaultKind !in kinds) fail(defaultKindAt, Code.NOT_A_DECLARED_KIND)
+        return RelationSpec(name, source, kinds, defaultKind)
     }
 
     private fun sections(spec: JsonObject, specAt: At): List<SectionSpec> {
@@ -580,8 +617,10 @@ internal class DescriptorParser(private val lines: Map<String, Int> = emptyMap()
         private val ACTION_ID = Regex("^[a-z][a-z0-9-]{0,62}$")
         private val VERSION = Regex("^v[0-9]+((alpha|beta)[0-9]+)?$")
         private val JSON_PATCH_OPERATIONS = setOf("add", "remove", "replace", "test")
-        private val OPERATORS = listOf("equals", "notEquals", "exists", "in", "allOf", "anyOf")
-        private val RELATION_SHAPES = listOf("ref", "refs", "fluxInventory")
+        private val OPERATORS = listOf("equals", "notEquals", "exists", "in", "within", "notWithin", "allOf", "anyOf")
+        private val RELATION_SHAPES = listOf("ref", "refs", "byName", "fluxInventory")
+        private val DURATION = Regex("^(0|[1-9][0-9]{0,5})([smhd])$")
+        private const val MAX_DURATION_DAYS = 3660
         private const val MAX_LABEL = 64
         private const val MAX_KIND = 63
         private const val LIST = "List"

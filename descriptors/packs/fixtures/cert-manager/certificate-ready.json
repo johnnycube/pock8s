@@ -1,0 +1,39 @@
+{
+  "apiVersion": "cert-manager.io/v1",
+  "kind": "Certificate",
+  "metadata": {
+    "creationTimestamp": "2026-12-22T18:56:13Z",
+    "generation": 1,
+    "name": "web",
+    "namespace": "pock8s-a5c-cm",
+    "resourceVersion": "707",
+    "uid": "d9817815-d1ce-464a-9465-e0eb5ef3174d"
+  },
+  "spec": {
+    "dnsNames": [
+      "web.pock8s-a5c.example",
+      "www.pock8s-a5c.example"
+    ],
+    "issuerRef": {
+      "kind": "Issuer",
+      "name": "ca"
+    },
+    "secretName": "web-tls"
+  },
+  "status": {
+    "conditions": [
+      {
+        "lastTransitionTime": "2026-12-22T18:56:13Z",
+        "message": "Certificate is up to date and has not expired",
+        "observedGeneration": 1,
+        "reason": "Ready",
+        "status": "True",
+        "type": "Ready"
+      }
+    ],
+    "notAfter": "2027-03-22T18:56:13Z",
+    "notBefore": "2026-12-22T18:56:13Z",
+    "renewalTime": "2027-02-20T18:56:13Z",
+    "revision": 1
+  }
+}

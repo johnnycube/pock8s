@@ -1,0 +1,28 @@
+# certificate-ready.json, written by CertManagerPackContractTest
+descriptor cert-manager-certificate (Certificate.cert-manager.io/v1)
+column Ready = "True"
+column Expires = "2027-03-22T18:56:13Z"
+column Renews = "2027-02-20T18:56:13Z"
+column Revision = "1"
+health HEALTHY
+section Certificate / Common name = ""
+section Certificate / First DNS name = "web.pock8s-a5c.example"
+section Certificate / CA = ""
+section Certificate / Duration = ""
+section Certificate / Not before = "2026-12-22T18:56:13Z"
+section Certificate / Not after = "2027-03-22T18:56:13Z"
+section Certificate / Renewal time = "2027-02-20T18:56:13Z"
+section Certificate / Revision = "1"
+section Issuance / Ready reason = "Ready"
+section Issuance / Ready message = "Certificate is up to date and has not expired"
+section Issuance / Issuing reason = ""
+section Issuance / Issuing message = ""
+section Issuance / Last failure = ""
+section Issuance / Failed attempts = ""
+relation Issuer: 1
+  Issuer.cert-manager.io pock8s-a5c-cm/ca
+relation Secret: 1
+  Secret pock8s-a5c-cm/web-tls
+actions [renew]
+call renew PATCH JSON Certificate.cert-manager.io pock8s-a5c-cm/web subresource=status floor=T0_READ tier=T3_DESTRUCTIVE_WIDE
+body renew [{"op":"test","path":"/metadata/uid","value":"d9817815-d1ce-464a-9465-e0eb5ef3174d"},{"op":"add","path":"/status/conditions/-","value":{"type":"Issuing","status":"True","reason":"ManuallyTriggered","message":"Certificate re-issuance manually triggered","lastTransitionTime":"2026-12-22T19:40:00Z"}}]

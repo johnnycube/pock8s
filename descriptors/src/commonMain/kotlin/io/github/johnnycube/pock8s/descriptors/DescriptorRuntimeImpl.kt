@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.time.Clock
 import kotlin.time.Instant
 
 /**
@@ -31,7 +32,10 @@ import kotlin.time.Instant
  * app's graph. It turns the trees the gateway read into [ResourceDescriptor]s, applies the precedence of
  * [DescriptorCatalog] and hands out only domain data: no descriptor type, path or JSON leaves this module.
  */
-class DescriptorsRuntime : DescriptorRuntime {
+class DescriptorsRuntime(
+    /** The clock a health rule or a `when` compares an object's times with ([Condition.Within]); fixed in tests. */
+    private val clock: Clock = Clock.System,
+) : DescriptorRuntime {
     /** [kept] holds each descriptor's kept paths, worked out once per load rather than once per row. */
     private class Loaded(
         val catalog: DescriptorCatalog,
@@ -114,7 +118,7 @@ class DescriptorsRuntime : DescriptorRuntime {
         return try {
             // Only what the paths read is converted: the conversion runs outside the visit budget (A1 review).
             val obj = ObjectDocument.of(KeptFields.of(content, keptPaths(descriptor)), kind) ?: return ComfortReading(overBudget = true)
-            DescriptorEngine.readRow(descriptor, obj)
+            DescriptorEngine.readRow(descriptor, obj, clock.now())
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (_: Exception) {
@@ -130,7 +134,7 @@ class DescriptorsRuntime : DescriptorRuntime {
         return try {
             // The whole object, as the detail holds it; ObjectDocument keeps a Secret's metadata only, wherever it sits.
             val obj = ObjectDocument.of(content, kind) ?: return ComfortReading(overBudget = true)
-            DescriptorEngine.read(descriptor, obj)
+            DescriptorEngine.read(descriptor, obj, clock.now())
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (_: Exception) {

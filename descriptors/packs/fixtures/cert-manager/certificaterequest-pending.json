@@ -1,0 +1,76 @@
+{
+  "apiVersion": "cert-manager.io/v1",
+  "kind": "CertificateRequest",
+  "metadata": {
+    "annotations": {
+      "cert-manager.io/certificate-name": "waiting",
+      "cert-manager.io/certificate-revision": "1",
+      "cert-manager.io/private-key-secret-name": "waiting-65mgz"
+    },
+    "creationTimestamp": "2026-12-22T18:56:13Z",
+    "generation": 1,
+    "name": "waiting-1",
+    "namespace": "pock8s-a5c-cm",
+    "ownerReferences": [
+      {
+        "apiVersion": "cert-manager.io/v1",
+        "blockOwnerDeletion": true,
+        "controller": true,
+        "kind": "Certificate",
+        "name": "waiting",
+        "uid": "30175f22-9db9-4058-9619-56bbe5800a84"
+      }
+    ],
+    "resourceVersion": "730",
+    "uid": "cac3fcf7-0cc9-4a44-a678-5523e75a3bac"
+  },
+  "spec": {
+    "extra": {
+      "authentication.kubernetes.io/credential-id": [
+        "JTI=cca5c54b-505a-4a8e-a37c-950831c9eea8"
+      ],
+      "authentication.kubernetes.io/node-name": [
+        "k3d-pock8s-live-cm-server-0"
+      ],
+      "authentication.kubernetes.io/node-uid": [
+        "9edb2c15-80ac-47d4-a65b-66b4110e0146"
+      ],
+      "authentication.kubernetes.io/pod-name": [
+        "cert-manager-55cd7bcd5c-q6k8c"
+      ],
+      "authentication.kubernetes.io/pod-uid": [
+        "71da10e0-6e1b-4bf0-9028-42e631898630"
+      ]
+    },
+    "groups": [
+      "system:serviceaccounts",
+      "system:serviceaccounts:cert-manager",
+      "system:authenticated"
+    ],
+    "issuerRef": {
+      "kind": "Issuer",
+      "name": "missing-ca"
+    },
+    "request": "LS0tLS1CRUdJTiBDRVJUSUZJQ0FURSBSRVFVRVNULS0tLS0KTUlJQ2tEQ0NBWGdDQVFBd0FEQ0NBU0l3RFFZSktvWklodmNOQVFFQkJRQURnZ0VQQURDQ0FRb0NnZ0VCQU5pMQpZYWhiL2gwb2cvYnhQMnY5eERkcTJHdUErVnVxb1pQSVpCU1YyNmJWMUI0aVlEQnlLU21ENEQrT01EMnoyR1A5ClZsMDNlRHN1dFIrSWp1bzZHRWcyLzhCMVlMQTh4Q1MxSWQvekR5OFJoOWhET0dFMjR4U28vTUtiNlBCeFFQbTEKOHhSbmE3RWFrdDI2RTFUaFBFTnVVaW5ObitmQ3hVejh4TEhiSm43dDdVc2lXUU9FNENMUXJkZ3pBTEdyM3ZyUwovbjM5L0F4YlI4MklDTkRPdkltRWFCQ1llSWpNZEJYZkw1RjVtUFVUNGZQaFRPMEx1eFBmbUkzdHJycVBKWVlvCnlwQXBsNG9ZUGpaTDVyZERQOHF0OWtDaExFT2JhU1VNb0lIWVhQWGJlaEgxZlBoVk92alNyKzVqTzIxNTBHUkkKdDNLaDRIZ0Nad29LUjdMUHY2RUNBd0VBQWFCTE1Fa0dDU3FHU0liM0RRRUpEakU4TURvd0tBWURWUjBSQVFILwpCQjR3SElJYWQyRnBkR2x1Wnk1d2IyTnJPSE10WVRWakxtVjRZVzF3YkdVd0RnWURWUjBQQVFIL0JBUURBZ1dnCk1BMEdDU3FHU0liM0RRRUJDd1VBQTRJQkFRQXh5QW5JRWplMC9sQnlnZFNVckNFZWV4aUo1UEpGc1cyVkJMWWsKaG5DYzlBYkVIbUJReEluYTdYVUJpNjh6ZXBpaTN4SkJNdnRYOTFKM3VUbzZEVzVyTDNWTVF3R2Z1WVc2cWlqeApHeHFoajF5bFpOVExkSzdzMXVWOFZnWlBPaUNDdERhYkNSWTRuK3NIenB5Z1dYazd4S0hNbGQvZ1pGcUcwQUxaClhOYzB3TC9XSmVrbmx3QWhwWHNUMFNSWXhxUmhNTnRjZjZyZGVzemdvdWhiRzdUWFQvWHc5VHI4ZEptbkhHZkIKMy9tMEZkYmwybkVMazdmbGhTNk4veEdneGtmSzhYenpqRWJ1T1FqeGJHaFFEWjNJL2VpditrT2lYOGpiSHhQKwp1cTdMdTVvREFRSHF2NGhZNVphcnFJSEdSOW5lUDc3S0IvVU53VWhma0t1RkgvTzcKLS0tLS1FTkQgQ0VSVElGSUNBVEUgUkVRVUVTVC0tLS0tCg==",
+    "uid": "1fc70355-f285-473e-988a-c6bd00dcbe34",
+    "username": "system:serviceaccount:cert-manager:cert-manager"
+  },
+  "status": {
+    "conditions": [
+      {
+        "lastTransitionTime": "2026-12-22T18:56:13Z",
+        "message": "Certificate request has been approved by cert-manager.io",
+        "reason": "cert-manager.io",
+        "status": "True",
+        "type": "Approved"
+      },
+      {
+        "lastTransitionTime": "2026-12-22T18:56:13Z",
+        "message": "Referenced issuer does not have a Ready status condition",
+        "reason": "Pending",
+        "status": "False",
+        "type": "Ready"
+      }
+    ]
+  }
+}

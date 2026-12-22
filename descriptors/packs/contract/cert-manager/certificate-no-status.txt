@@ -1,0 +1,26 @@
+# certificate-no-status.json, written by CertManagerPackContractTest
+descriptor cert-manager-certificate (Certificate.cert-manager.io/v1)
+column Ready = ""
+column Expires = ""
+column Renews = ""
+column Revision = ""
+health generic
+section Certificate / Common name = ""
+section Certificate / First DNS name = "no-status.pock8s-a5c.example"
+section Certificate / CA = ""
+section Certificate / Duration = ""
+section Certificate / Not before = ""
+section Certificate / Not after = ""
+section Certificate / Renewal time = ""
+section Certificate / Revision = ""
+section Issuance / Ready reason = ""
+section Issuance / Ready message = ""
+section Issuance / Issuing reason = ""
+section Issuance / Issuing message = ""
+section Issuance / Last failure = ""
+section Issuance / Failed attempts = ""
+relation Issuer: 1
+  Issuer.cert-manager.io pock8s-a5c-cm/ca
+relation Secret: 1
+  Secret pock8s-a5c-cm/no-status-tls
+actions []

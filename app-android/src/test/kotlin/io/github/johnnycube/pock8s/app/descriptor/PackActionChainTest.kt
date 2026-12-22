@@ -53,7 +53,8 @@ import kotlin.time.Instant
  * Every action of every built-in pack through the whole chain (A4b review, item 1): the graph's real descriptor engine
  * renders the call, `PrepareDescriptorAction` vets it (the uid check included), `PreviewDescriptorAction` dry-runs it and
  * `RunDescriptorAction` sends it through the gate to a fake write channel. The bytes dry-run and sent are the Call block's
- * (`CallPreview`), Flux's actions are their reviewed rows, T2 on the sheet, and the log names the pack with its fingerprint.
+ * (`CallPreview`), Flux's actions are their reviewed rows, T2 on the sheet, every other pack's are T3 with the typed
+ * name, and the log names the pack with its fingerprint.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [Build.VERSION_CODES.BAKLAVA], application = Application::class)
@@ -84,29 +85,45 @@ class PackActionChainTest {
             authority.guard,
         )
         val run = RunDescriptorAction(authority.writeGate(clusters, sessions, log, time, SequentialIds()), authority.guard)
-        val packText = BuiltInPacks().sources().single { it.label == "flux pack" }.text
-        val fingerprint = MessageDigest.getInstance("SHA-256").digest(packText.encodeToByteArray())
-            .joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
+        val fingerprints = BuiltInPacks().sources().associate { source ->
+            source.label to MessageDigest.getInstance("SHA-256").digest(source.text.encodeToByteArray())
+                .joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
+        }
 
         var actions = 0
         for (entry in entries) {
             for (action in entry.actions) {
-                // Each action on an object its `when` holds for: resume on a suspended one, the others on a running one.
+                // Each action on an object its `when` holds for: resume on a suspended one, the others on a running one;
+                // cert-manager's Renew on a ready Certificate without an Issuing condition, the one after a failure on
+                // one whose Issuing=False stands at the place the action names.
                 val ref = ObjectRef(entry.kind, "flux-system", "${entry.name}-${action.id}")
                 val uid = "uid-${entry.name}-${action.id}"
-                val suspended = action.id == "resume"
-                session.resources.obj(ref).value = ObjectState.Ready(ObjectDetail(ref, uid, "1", content = content(ref, uid, suspended)))
+                val extra = when {
+                    action.id == "resume" -> "spec:\n  suspend: true\n"
+                    action.id.startsWith("renew-after-failure-") -> failedIssuance(action.id.substringAfterLast('-').toInt())
+                    action.id == "renew" -> "status:\n  conditions:\n    - {type: Ready, status: 'True', reason: Ready}\n"
+                    else -> "spec:\n  suspend: false\n"
+                }
+                session.resources.obj(ref).value = ObjectState.Ready(ObjectDetail(ref, uid, "1", content = content(ref, uid, extra)))
                 val name = "${entry.name}/${action.id}"
 
                 val prepared = assertIs<DescriptorActionPreparation.Ready>(prepare(lab.id, ref, action.id), name).action
                 val call: CallPreview = prepared.call
                 assertTrue("\"$uid\"" in checkNotNull(call.body), "$name: bound to the object's uid")
                 val ready = assertIs<DescriptorActionPreview.Ready>(preview(lab.id, prepared), name)
-                // Each is its reviewed row (step A5b): T2, the sheet without a hold off production.
-                assertEquals(RiskTier.T2_DESTRUCTIVE_SMALL, ready.tier, name)
-                assertEquals(Friction.ConfirmSheet(holdToConfirm = false), ready.friction, name)
+                // Flux's are their reviewed rows (step A5b): T2, the sheet without a hold off production. Any other
+                // pack's action has no row: a patch of a custom kind, T3 with the typed name.
+                val confirmation = if (entry.source == "flux pack") {
+                    assertEquals(RiskTier.T2_DESTRUCTIVE_SMALL, ready.tier, name)
+                    assertEquals(Friction.ConfirmSheet(holdToConfirm = false), ready.friction, name)
+                    Confirmation.Sheet(held = false)
+                } else {
+                    assertEquals(RiskTier.T3_DESTRUCTIVE_WIDE, ready.tier, name)
+                    assertEquals(ref.name, assertIs<Friction.TypedConfirmation>(ready.friction, name).text, name)
+                    Confirmation.Typed(ref.name)
+                }
 
-                val sent = run(lab.id, ready, Confirmation.Sheet(held = false)).last()
+                val sent = run(lab.id, ready, confirmation).last()
                 assertEquals(WriteProgress.Finished(WriteResult.Accepted()), sent, name)
                 val dryRun = session.writes.dryRuns.last()
                 val request = session.writes.sent.last()
@@ -117,15 +134,26 @@ class PackActionChainTest {
             }
         }
         assertEquals(entries.sumOf { it.actions.size }, actions)
-        assertEquals(9, actions, "reconcile, suspend and resume of three kinds")
+        assertEquals(12, actions, "reconcile, suspend and resume of three Flux kinds; cert-manager's Renew in three places")
         val origins = log.entries.mapNotNull { it.origin }.toSet()
-        assertEquals(entries.flatMap { e -> e.actions.map { "flux pack: ${e.name}/${it.id} sha256:$fingerprint" } }.toSet(), origins)
+        val expected = entries.flatMap { e ->
+            val pack = "${e.name.substringBeforeLast('-')} pack"
+            e.actions.map { "$pack: ${e.name}/${it.id} sha256:${fingerprints.getValue(pack)}" }
+        }
+        assertEquals(expected.toSet(), origins)
     }
 
-    private fun content(ref: ObjectRef, uid: String, suspended: Boolean) = assertIs<DescriptorTextReading.Read>(
+    /** A status whose Issuing=False condition stands at [place], beside Ready=False. */
+    private fun failedIssuance(place: Int): String {
+        val issuing = "    - {type: Issuing, status: 'False', reason: Failed}\n"
+        val ready = "    - {type: Ready, status: 'False', reason: DoesNotExist}\n"
+        return "status:\n  conditions:\n" + if (place == 0) issuing + ready else ready + issuing
+    }
+
+    private fun content(ref: ObjectRef, uid: String, extra: String) = assertIs<DescriptorTextReading.Read>(
         KubeDescriptorTexts().read(
             "apiVersion: ${ref.kind.group}/v1\nkind: ${ref.kind.kind}\n" +
-                "metadata:\n  name: ${ref.name}\n  namespace: ${ref.namespace}\n  uid: $uid\nspec:\n  suspend: $suspended\n",
+                "metadata:\n  name: ${ref.name}\n  namespace: ${ref.namespace}\n  uid: $uid\n" + extra,
         ),
     ).trees.single().content
 }

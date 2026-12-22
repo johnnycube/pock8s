@@ -20,19 +20,23 @@ import io.github.johnnycube.pock8s.domain.status.HealthState
 import io.github.johnnycube.pock8s.domain.testing.DeclaredRequests
 import io.github.johnnycube.pock8s.domain.usecase.descriptor.LoadDescriptors
 import java.io.File
+import kotlin.time.Clock
 import kotlin.time.Instant
 
 /**
  * The pack test rig (M6-3, step A5): one built-in pack as the app embeds it, read by the gateway's YAML reader into the
- * real engine, and the pack's committed fixtures and goldens. Shared by the golden contract ([FluxPackContractTest]) and
- * the live one ([LivePacksTest]).
+ * real engine, and the pack's committed fixtures and goldens. Shared by the golden contracts ([PackContractTest]) and
+ * the live tests ([LivePacksTest], [LiveCertManagerPackTest]).
  *
  * Fixtures are real objects of the operator, recorded with `kubectl get -o json` on a throwaway cluster, without
  * `metadata.managedFields` and kubectl's last-applied annotation: `descriptors/packs/fixtures/<pack>/<kind>-<state>.json`.
  * Goldens are what the engine reads and renders from each: `descriptors/packs/contract/<pack>/<fixture>.txt`.
  */
-internal class PackRig(val pack: String) {
-    val runtime = DescriptorsRuntime().also { LoadDescriptors(KubeDescriptorTexts(), BuiltInPacks(), it)() }
+internal class PackRig(val pack: String, val clock: Clock = fixedAt(NOW)) {
+    constructor(pack: String, now: Instant) : this(pack, fixedAt(now))
+
+    /** The engine on [clock], the time every health rule compares with; [render] renders every call at it too. */
+    val runtime = DescriptorsRuntime(clock).also { LoadDescriptors(KubeDescriptorTexts(), BuiltInPacks(), it)() }
 
     /** The pack's descriptors themselves, for their paths: the same text and reader as the runtime's. */
     val descriptors: List<ResourceDescriptor> = BuiltInPacks().sources().single { it.label == "$pack pack" }.let { source ->
@@ -51,7 +55,7 @@ internal class PackRig(val pack: String) {
 
     /**
      * What the engine makes of one object ([content], served at [version]): the row as a list keeps it, the detail, and
-     * the call of every action offered on it, at [NOW]. One line per value, quoted (an empty one too), in the descriptor's order, so a golden's diff
+     * the call of every action offered on it, at [clock]'s time. One line per value, quoted (an empty one too), in the descriptor's order, so a golden's diff
      * names the column, rule, relation or action that changed.
      */
     fun render(kind: GroupKind, version: String, content: FieldNode.Fields): String = buildString {
@@ -73,7 +77,7 @@ internal class PackRig(val pack: String) {
         }
         appendLine("actions [${detail.actionIds.joinToString(", ")}]")
         detail.actionIds.forEach { id ->
-            when (val plan = runtime.plan(kind, version, id, content, NOW)) {
+            when (val plan = runtime.plan(kind, version, id, content, clock.now())) {
                 is DescriptorPlan.Refused -> appendLine("call $id refused ${plan.refusal}")
                 is DescriptorPlan.Planned -> {
                     val request = plan.request
@@ -100,7 +104,7 @@ internal class PackRig(val pack: String) {
     fun content(json: String): FieldNode.Fields = trees(json).single().content
 
     companion object {
-        /** The clock every golden call is rendered at. */
+        /** The clock every golden is read and rendered at, unless a pack's test names another. */
         val NOW: Instant = Instant.parse("2026-12-22T09:30:00Z")
 
         /** `descriptors/packs`, handed in by the build (`pock8s.packs`), else as seen from app-android. */
@@ -122,17 +126,41 @@ internal class PackRig(val pack: String) {
             RelationRef.Unreadable -> "unreadable"
         }
 
-        /** The health a descriptor's rules give, with every path's first value from [valueOf]: the rules applied anew. */
-        fun expectedHealth(descriptor: ResourceDescriptor, valueOf: (String) -> String?): HealthState? =
-            descriptor.health.firstOrNull { holds(it.condition, valueOf) }?.state
+        /** A clock that stands still at [at]. */
+        fun fixedAt(at: Instant): Clock = object : Clock {
+            override fun now(): Instant = at
+        }
 
-        fun holds(condition: Condition, valueOf: (String) -> String?): Boolean = when (condition) {
+        /**
+         * The health a descriptor's rules give at [now], with every path's first value from [valueOf]: the rules applied
+         * anew.
+         */
+        fun expectedHealth(descriptor: ResourceDescriptor, now: Instant, valueOf: (String) -> String?): HealthState? =
+            descriptor.health.firstOrNull { holds(it.condition, now, valueOf) }?.state
+
+        fun holds(condition: Condition, now: Instant, valueOf: (String) -> String?): Boolean = when (condition) {
             is Condition.Equals -> valueOf(condition.path.expression) == condition.value
             is Condition.NotEquals -> valueOf(condition.path.expression) != condition.value
             is Condition.Exists -> (valueOf(condition.path.expression) != null) == condition.expected
             is Condition.In -> valueOf(condition.path.expression) in condition.values
-            is Condition.AllOf -> condition.conditions.all { holds(it, valueOf) }
-            is Condition.AnyOf -> condition.conditions.any { holds(it, valueOf) }
+            is Condition.Within -> timeOf(valueOf(condition.path.expression))?.let { it <= now + condition.duration } ?: false
+            is Condition.NotWithin -> timeOf(valueOf(condition.path.expression))?.let { it > now + condition.duration } ?: true
+            is Condition.AllOf -> condition.conditions.all { holds(it, now, valueOf) }
+            is Condition.AnyOf -> condition.conditions.any { holds(it, now, valueOf) }
+        }
+
+        private fun timeOf(text: String?): Instant? = text?.let { runCatching { Instant.parse(it) }.getOrNull() }
+
+        /** Every path a condition reads. */
+        fun conditionPaths(condition: Condition): List<String> = when (condition) {
+            is Condition.AllOf -> condition.conditions.flatMap(::conditionPaths)
+            is Condition.AnyOf -> condition.conditions.flatMap(::conditionPaths)
+            is Condition.Equals -> listOf(condition.path.expression)
+            is Condition.NotEquals -> listOf(condition.path.expression)
+            is Condition.Exists -> listOf(condition.path.expression)
+            is Condition.In -> listOf(condition.path.expression)
+            is Condition.Within -> listOf(condition.path.expression)
+            is Condition.NotWithin -> listOf(condition.path.expression)
         }
 
         /** The reading's cells by column, for messages. */

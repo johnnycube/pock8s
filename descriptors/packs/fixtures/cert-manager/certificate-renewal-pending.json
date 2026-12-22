@@ -1,0 +1,46 @@
+{
+  "apiVersion": "cert-manager.io/v1",
+  "kind": "Certificate",
+  "metadata": {
+    "creationTimestamp": "2026-12-22T18:56:48Z",
+    "generation": 1,
+    "name": "stuck",
+    "namespace": "pock8s-a5c-cm",
+    "resourceVersion": "866",
+    "uid": "728a8b7c-1b00-4c58-a9a7-60cdd5c08b65"
+  },
+  "spec": {
+    "dnsNames": [
+      "stuck.pock8s-a5c.example"
+    ],
+    "issuerRef": {
+      "kind": "Issuer",
+      "name": "flaky"
+    },
+    "secretName": "stuck-tls"
+  },
+  "status": {
+    "conditions": [
+      {
+        "lastTransitionTime": "2026-12-22T18:56:48Z",
+        "message": "Certificate is up to date and has not expired",
+        "observedGeneration": 1,
+        "reason": "Ready",
+        "status": "True",
+        "type": "Ready"
+      },
+      {
+        "lastTransitionTime": "2026-12-22T19:00:30Z",
+        "message": "Certificate re-issuance manually triggered",
+        "reason": "ManuallyTriggered",
+        "status": "True",
+        "type": "Issuing"
+      }
+    ],
+    "nextPrivateKeySecretName": "stuck-2rhj9",
+    "notAfter": "2027-03-22T18:56:48Z",
+    "notBefore": "2026-12-22T18:56:48Z",
+    "renewalTime": "2027-02-20T18:56:48Z",
+    "revision": 1
+  }
+}

@@ -1,0 +1,26 @@
+# certificate-issuing.json, written by CertManagerPackContractTest
+descriptor cert-manager-certificate (Certificate.cert-manager.io/v1)
+column Ready = "False"
+column Expires = ""
+column Renews = ""
+column Revision = ""
+health PROGRESSING
+section Certificate / Common name = ""
+section Certificate / First DNS name = "waiting.pock8s-a5c.example"
+section Certificate / CA = ""
+section Certificate / Duration = ""
+section Certificate / Not before = ""
+section Certificate / Not after = ""
+section Certificate / Renewal time = ""
+section Certificate / Revision = ""
+section Issuance / Ready reason = "DoesNotExist"
+section Issuance / Ready message = "Issuing certificate as Secret does not exist"
+section Issuance / Issuing reason = "DoesNotExist"
+section Issuance / Issuing message = "Issuing certificate as Secret does not exist"
+section Issuance / Last failure = ""
+section Issuance / Failed attempts = ""
+relation Issuer: 1
+  Issuer.cert-manager.io pock8s-a5c-cm/missing-ca
+relation Secret: 1
+  Secret pock8s-a5c-cm/waiting-tls
+actions []

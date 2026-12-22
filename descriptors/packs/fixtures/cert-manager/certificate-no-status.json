@@ -1,0 +1,22 @@
+{
+  "apiVersion": "cert-manager.io/v1",
+  "kind": "Certificate",
+  "metadata": {
+    "creationTimestamp": "2026-12-22T21:09:39Z",
+    "generation": 1,
+    "name": "no-status",
+    "namespace": "pock8s-a5c-cm",
+    "resourceVersion": "751",
+    "uid": "c2722690-f57d-43e9-99bc-40f1fd8422c5"
+  },
+  "spec": {
+    "dnsNames": [
+      "no-status.pock8s-a5c.example"
+    ],
+    "issuerRef": {
+      "kind": "Issuer",
+      "name": "ca"
+    },
+    "secretName": "no-status-tls"
+  }
+}

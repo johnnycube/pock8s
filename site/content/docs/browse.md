@@ -20,7 +20,7 @@ Suspended and Unknown; each has its own shape, so the status never depends on co
 
 ### Descriptor columns
 
-Some kinds come with a descriptor, a small file that describes the kind. pock8s ships one for Flux. A descriptor never
+Some kinds come with a descriptor, a small file that describes the kind. pock8s ships them for Flux and cert-manager. A descriptor never
 takes the server's columns away; it adds its own after them:
 
 - **The descriptor's name** stands under the filter field, with where it comes from.
@@ -30,6 +30,12 @@ takes the server's columns away; it adds its own after them:
   phone, a descriptor's status column on the first line of a row carries its name, as in **Ready: True**.
 - **Rows it could not read**, for example because an object is too large to read, keep their place with empty
   descriptor columns and the server's status; a line at the end of the list counts them.
+- **Its health.** A cert-manager certificate is **Warning** once it is past the renewal time cert-manager set for it,
+  as cert-manager renews it then, and **Failed** once it has expired. A certificate without a renewal time is
+  **Warning** within 15 days of its end. pock8s compares these times with your device's clock when it reads the row; a
+  list that stays open does not read an unchanged certificate again as time passes. A certificate that is being
+  issued is **Progressing**, also when its issuer is broken and the issuance never ends: open it and read **Ready
+  reason** and **Ready message** under **Issuance**, which say why.
 - **A broken descriptor**, or one written for other versions than the cluster serves, is not used. A row above the
   list says so and names the problem, and the list under it is the server's own.
 
@@ -226,8 +232,11 @@ what the descriptor adds:
   [Your own descriptors](../descriptors/#where-your-descriptors-show). A broken descriptor, or one written for
   other versions than the cluster serves, is not used: a banner names the problem and says that the generic view is
   shown, and the overview under it is the usual one.
-- **Its sections**, such as Flux's **Reconcile** with the path, the interval and the applied revision.
-- **Its relations**, such as a Kustomization's source and the objects of its inventory, or a HelmRelease's chart source. Each target says, in words, what
+- **Its sections**, such as Flux's **Reconcile** with the path, the interval and the applied revision, or a
+  certificate's dates and why its last issuance failed.
+- **Its relations**, such as a Kustomization's source and the objects of its inventory, a HelmRelease's chart source,
+  or a certificate's issuer and Secret, and a certificate request's certificate. A certificate does not link to its
+  requests yet: open **Certificate requests** and filter by the certificate's name. Each target says, in words, what
   pock8s found: **Found** (tap it to open its detail), **Not found**, **Forbidden** with the permission you lack and
   **Copy check** for the `kubectl auth can-i` command, **Could not be looked up** with the reason, or **Not looked up**
   and why: the detail already read as much as it may, the target is not among the first 500 names of its namespace, or

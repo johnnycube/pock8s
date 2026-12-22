@@ -1,0 +1,42 @@
+{
+  "apiVersion": "cert-manager.io/v1",
+  "kind": "Certificate",
+  "metadata": {
+    "creationTimestamp": "2026-12-22T18:56:13Z",
+    "generation": 1,
+    "name": "ca",
+    "namespace": "pock8s-a5c-cm",
+    "resourceVersion": "673",
+    "uid": "7218d563-fb16-4ff1-a9aa-03e84ddda59c"
+  },
+  "spec": {
+    "commonName": "pock8s-a5c test CA",
+    "isCA": true,
+    "issuerRef": {
+      "group": "cert-manager.io",
+      "kind": "ClusterIssuer",
+      "name": "pock8s-a5c-selfsigned"
+    },
+    "privateKey": {
+      "algorithm": "ECDSA",
+      "size": 256
+    },
+    "secretName": "ca"
+  },
+  "status": {
+    "conditions": [
+      {
+        "lastTransitionTime": "2026-12-22T18:56:13Z",
+        "message": "Certificate is up to date and has not expired",
+        "observedGeneration": 1,
+        "reason": "Ready",
+        "status": "True",
+        "type": "Ready"
+      }
+    ],
+    "notAfter": "2027-03-22T18:56:13Z",
+    "notBefore": "2026-12-22T18:56:13Z",
+    "renewalTime": "2027-02-20T18:56:13Z",
+    "revision": 1
+  }
+}

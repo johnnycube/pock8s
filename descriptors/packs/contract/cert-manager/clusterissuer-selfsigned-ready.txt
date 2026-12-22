@@ -1,0 +1,8 @@
+# clusterissuer-selfsigned-ready.json, written by CertManagerPackContractTest
+descriptor cert-manager-clusterissuer (ClusterIssuer.cert-manager.io/v1)
+column CA secret = ""
+health HEALTHY
+section Issuer / CA secret = ""
+section Issuer / Ready reason = "IsReady"
+section Issuer / Ready message = ""
+actions []

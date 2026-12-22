@@ -155,6 +155,7 @@ class RegexDeviceTest {
             "\\s/",
             "\\{\\{\\s*([A-Za-z0-9_.-]*)\\s*\\}\\}",
             "^(0|[1-9][0-9]{0,2})\$",
+            "^(0|[1-9][0-9]{0,5})([smhd])\$",
             "^(?:Secret \"(?:[^\"\\\\]|\\\\.)*\" is invalid: |\\Qx\\E)",
             "^(?:[a-z0-9.-]+(?: \"(?:[^\"\\\\]|\\\\.)*\")? is forbidden: |forbidden: )?(?:(?:\\Qx\\E)?User \"|user \"[^\n]*is attempting to grant RBAC permissions not currently held)",
             "^(?:[a-z0-9.-]+(?: \"(?:[^\"\\\\]|\\\\.)*\")? is forbidden: |forbidden: )?(?:admission webhook|ValidatingAdmissionPolicy)",

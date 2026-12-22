@@ -1,0 +1,28 @@
+# certificate-failed-issuing-first.json, written by CertManagerPackContractTest
+descriptor cert-manager-certificate (Certificate.cert-manager.io/v1)
+column Ready = "False"
+column Expires = ""
+column Renews = ""
+column Revision = ""
+health FAILED
+section Certificate / Common name = ""
+section Certificate / First DNS name = "external-3.pock8s-a5c.example"
+section Certificate / CA = ""
+section Certificate / Duration = ""
+section Certificate / Not before = ""
+section Certificate / Not after = ""
+section Certificate / Renewal time = ""
+section Certificate / Revision = ""
+section Issuance / Ready reason = "DoesNotExist"
+section Issuance / Ready message = "Issuing certificate as Secret does not exist"
+section Issuance / Issuing reason = "pock8s-a5c"
+section Issuance / Issuing message = "The certificate request has failed to complete and will be retried: Denied by the test, as an approver of the external issuer would"
+section Issuance / Last failure = "2026-12-22T19:52:09Z"
+section Issuance / Failed attempts = "1"
+relation Issuer: 1
+  not allowed ExampleIssuer.issuer.pock8s-a5c.example
+relation Secret: 1
+  Secret pock8s-a5c-cm/external-3-tls
+actions [renew-after-failure-0]
+call renew-after-failure-0 PATCH JSON Certificate.cert-manager.io pock8s-a5c-cm/external-3 subresource=status floor=T0_READ tier=T3_DESTRUCTIVE_WIDE
+body renew-after-failure-0 [{"op":"test","path":"/metadata/uid","value":"0474bd97-70fe-4936-938d-cbf72f918abf"},{"op":"test","path":"/status/conditions/0/type","value":"Issuing"},{"op":"replace","path":"/status/conditions/0","value":{"type":"Issuing","status":"True","reason":"ManuallyTriggered","message":"Certificate re-issuance manually triggered","lastTransitionTime":"2026-12-22T19:40:00Z"}}]

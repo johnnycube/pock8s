@@ -66,7 +66,7 @@ internal class LiveFluxCluster(
      * nothing, so nothing is sent to any server before both checks passed.
      */
     suspend fun assumeCluster() {
-        assumeTrue("POCK8S_IT_KUBECONFIG and POCK8S_IT_FLUX_CONTEXT are not set", path.isNotBlank() && context.isNotBlank())
+        assumeTrue("POCK8S_IT_KUBECONFIG or the context of the pack's live test is not set", path.isNotBlank() && context.isNotBlank())
         val file = File(path)
         assumeTrue("POCK8S_IT_KUBECONFIG names no file", file.isFile)
         check(file.canonicalPath != File(System.getProperty("user.home"), ".kube/config").canonicalPath) { "never the default kubeconfig" }

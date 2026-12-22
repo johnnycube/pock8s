@@ -33,6 +33,13 @@
   Flux's Reconcile, Suspend and Resume confirm on the sheet's button, held for a second on production or behind a write
   window, when the call is exactly the one reviewed for it; anything else asks for the typed name. The action log and its CSV export name the pack and action of each
   entry, with the SHA-256 of the pack, in a new column `origin`. Not yet tried on an emulator or a device.
+- **The cert-manager pack.** Certificates, certificate requests, issuers and cluster issuers get columns, health,
+  sections and relations: a certificate's expiry and renewal time, its revision, why its last issuance failed, its
+  issuer and its Secret; a request's certificate, revision and issuer; an issuer's CA Secret. A certificate past the
+  renewal time cert-manager set for it shows **Warning** (one without a renewal time, within 15 days of its end), an
+  expired one **Failed**. **Renew** issues a
+  certificate again as `cmctl renew` does, also right after a failed issuance; it changes the certificate's status, so
+  it asks for the typed name. Checked against cert-manager 1.22. Not yet tried on an emulator or a device.
 
 - **Your own descriptors.** Settings › **Your descriptors** imports a descriptor file (UTF-8, at most 256 KiB and 16
   descriptors) and lists your files. A file is checked whole first; one with a problem is not kept, and each problem is

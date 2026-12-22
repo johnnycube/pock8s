@@ -123,21 +123,26 @@ helm 3 and a helm 4 binary; it runs them with folders of its own, so your helm s
 release with each helm and decodes it as the Helm screens show it, in a namespace `pock8s-it-helm-screens-<major>` it deletes after. With the kubeconfig set, a test task is never up to date and never from the cache.
 A check for leaks reads the texts of a failure (`textsOf`), never its `toString`, which hides the server's words.
 
-The packs have a test rig of their own. `FluxPackContractTest` (in `app-android`, the one module that sees the YAML reader and the
-engine) reads every fixture of `descriptors/packs/fixtures/<pack>`, real objects of the operator recorded with `kubectl get -o json`,
+The packs have a test rig of their own. Each pack's contract test (`FluxPackContractTest`, `CertManagerPackContractTest`, both on
+`PackContractTest`, in `app-android`, the one module that sees the YAML reader and the engine) reads every fixture of `descriptors/packs/fixtures/<pack>`, real objects of the operator recorded with `kubectl get -o json`,
 and holds what the engine makes of it to the golden of the same name in `descriptors/packs/contract/<pack>`: each column, the health,
 each section field and relation, the actions offered and the exact call of each. It also fails when a path of the pack is empty on
 every fixture. After an intended change of a pack, write the goldens again with `POCK8S_RECORD_CONTRACT=1` and read their diff.
-`LivePacksTest` runs the pack on a live operator with kubectl as the oracle of every path, and each action dry run first and then for
-real; `tools/pack-rig.sh up <dir>` makes its throwaway k3d cluster with Flux, a registry of the test's sources and a git server,
-and prints the environment it needs (`POCK8S_IT_KUBECONFIG`, `POCK8S_IT_FLUX_CONTEXT`, `POCK8S_IT_FLUX_REGISTRY`,
-`POCK8S_IT_FLUX_GIT`); `tools/pack-rig.sh down <dir>` deletes it. Without the registry and the git server the test makes only failed
-and suspended objects, so the ready and progressing health rules are then checked on the fixtures alone. The test works in namespaces
-labelled `pock8s-it=packs` and deletes them first and last. Before it runs anything, `LiveClusterGuard` refuses a context that is
+`LivePacksTest` (Flux) and `LiveCertManagerPackTest` run the pack on a live operator with kubectl as the oracle of every path
+(`LivePackOracle`; every relation's target must exist, but those a test names as missing on purpose), and each action
+dry run first and then for real (the cert-manager test sends the Renew after a failure at both places on every run);
+`tools/pack-rig.sh up <dir>` makes their throwaway k3d cluster
+with the operators `POCK8S_RIG_PACKS` names (`flux`, the default, with a registry of the test's sources and a git server;
+`cert-manager`), and prints the environment the tests need (`POCK8S_IT_KUBECONFIG`, `POCK8S_IT_FLUX_CONTEXT`,
+`POCK8S_IT_FLUX_REGISTRY`, `POCK8S_IT_FLUX_GIT`, `POCK8S_IT_CERT_MANAGER_CONTEXT`); `tools/pack-rig.sh down <dir>` deletes it. Without the registry and the git server the test makes only failed
+and suspended objects, so the ready and progressing health rules are then checked on the fixtures alone. The tests work in namespaces
+labelled `pock8s-it=packs` and delete them first and last; the cert-manager test also labels and deletes its ClusterIssuers and the
+CustomResourceDefinition of the foreign issuer kind it denies a request for. Before it runs anything, `LiveClusterGuard` refuses a context that is
 not `k3d-...` and a server it lists, read from the kubeconfig.
 
 ```
 POCK8S_IT_KUBECONFIG=... POCK8S_IT_FLUX_CONTEXT=... POCK8S_IT_FLUX_REGISTRY=... POCK8S_IT_FLUX_GIT=... ./gradlew :app-android:testDebugUnitTest --tests '*LivePacksTest*'
+POCK8S_IT_KUBECONFIG=... POCK8S_IT_CERT_MANAGER_CONTEXT=... ./gradlew :app-android:testDebugUnitTest --tests '*LiveCertManagerPackTest*'
 ```
 
 ### Dependencies

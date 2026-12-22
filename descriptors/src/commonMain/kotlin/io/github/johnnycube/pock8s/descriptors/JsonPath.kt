@@ -34,8 +34,8 @@ internal class OverBudget : RuntimeException("over the visit budget")
  *     .status.conditions[0]                        index, negative counts from the end
  *     .spec.containers[*].image                    wildcard
  *     .status.conditions[?(@.type=="Ready")].status   filter with == or !=, or a field that exists
- *     .metadata.annotations['a.b/c']               quoted key
- *     .metadata.annotations.a\.b/c                 escaped dot
+ *     .metadata.annotations['a.b/c']               quoted key (kubectl's -o jsonpath reads it as empty)
+ *     .metadata.annotations.a\.b/c                 escaped dot, which kubectl reads too: the packs use this form
  *
  * A leading `$` and surrounding braces are accepted. There is no recursive descent, no regex and no scripting:
  * descriptors are data, never code. A path holds at most [DescriptorLimits.MAX_WILDCARDS] wildcards and no filter inside a

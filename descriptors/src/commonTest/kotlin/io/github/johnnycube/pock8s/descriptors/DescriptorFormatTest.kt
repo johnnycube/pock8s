@@ -31,12 +31,15 @@ private val everyKey = """
         ],
         "health": {
           "failed": {"anyOf": [{"path": ".status.phase", "in": ["Failed", "Error"]}, {"path": ".status.broken", "exists": true}]},
+          "progressing": {"path": ".status.expires", "notWithin": "15d"},
+          "warning": {"path": ".status.renewAt", "within": "0s"},
           "healthy": {"allOf": [{"path": ".status.phase", "equals": "Running"}, {"path": ".spec.paused", "notEquals": true}]}
         },
         "relations": [
           {"name": "Source", "ref": ".spec.sourceRef", "kinds": [{"group": "example.com", "kind": "Source"}]},
           {"name": "Parts", "refs": ".status.parts", "kinds": [{"group": "", "kind": "ConfigMap"}, {"group": "apps", "kind": "Deployment"}]},
-          {"name": "Applied", "fluxInventory": ".status.inventory.entries", "kinds": [{"group": "", "kind": "Service"}]}
+          {"name": "Applied", "fluxInventory": ".status.inventory.entries", "kinds": [{"group": "", "kind": "Service"}]},
+          {"name": "Settings", "byName": ".spec.configName", "kinds": [{"group": "", "kind": "ConfigMap"}]}
         ],
         "sections": [{"name": "Storage", "fields": [{"label": "Class", "path": ".spec.storageClass"}, {"label": "Since", "path": ".status.since", "as": "age"}]}],
         "drill": {"ownedBy": {"group": "batch", "kind": "Job"}},

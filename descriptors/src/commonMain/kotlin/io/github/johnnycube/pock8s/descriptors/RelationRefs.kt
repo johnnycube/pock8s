@@ -13,14 +13,30 @@ import kotlinx.serialization.json.JsonPrimitive
  * text of the cluster reaches a request as anything but a checked name.
  */
 internal object RelationRefs {
-    /** An object reference: `kind`, `name`, optional `namespace` (else the object's own) and `apiVersion`. */
-    fun reference(entry: JsonElement, kinds: List<GroupKind>, ownNamespace: String?): RelationRef {
+    /**
+     * An object reference: `kind`, `name`, optional `namespace` (else the object's own), and `apiVersion` or `group` (as
+     * cert-manager's `issuerRef` names an issuer's group). Without either, the kind's name alone picks among [kinds].
+     * Without a `kind` (or with an empty one, which cert-manager reads the same way), the reference is of [defaultKind]:
+     * its kind's name, in the group the reference names, else in the default's own group; with a default, an empty group
+     * is the default's group too, as cert-manager reads an empty `issuerRef.group`. Without a default such a reference
+     * is unreadable.
+     */
+    fun reference(entry: JsonElement, kinds: List<GroupKind>, ownNamespace: String?, defaultKind: GroupKind? = null): RelationRef {
         val json = entry as? JsonObject ?: return RelationRef.Unreadable
-        val kind = json.text("kind") ?: return RelationRef.Unreadable
         val name = json.text("name") ?: return RelationRef.Unreadable
-        val group = json.text("apiVersion")?.let { apiVersion -> if ('/' in apiVersion) apiVersion.substringBefore('/') else "" }
+        val named = json.text("apiVersion")?.let { apiVersion -> if ('/' in apiVersion) apiVersion.substringBefore('/') else "" }
+            ?: json.text("group")
+        val written = json.text("kind")?.takeIf { it.isNotEmpty() }
+        val kind = written ?: defaultKind?.kind ?: return RelationRef.Unreadable
+        val group = if (defaultKind != null && (written == null || named == "")) named?.ifEmpty { null } ?: defaultKind.group else named
         val namespace = json.text("namespace") ?: ownNamespace
         return target(kinds, group, kind, namespace, name)
+    }
+
+    /** A bare name, such as a Certificate's `spec.secretName`: an object of [kind] in [ownNamespace]. */
+    fun byName(entry: JsonElement, kind: GroupKind, ownNamespace: String?): RelationRef {
+        val name = (entry as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return RelationRef.Unreadable
+        return target(listOf(kind), kind.group, kind.kind, ownNamespace, name)
     }
 
     /**

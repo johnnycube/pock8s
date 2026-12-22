@@ -125,6 +125,11 @@ read why, with the verb, resource and namespace its call needs and **Copy check*
 there; one that could not be checked is not tried on the chance. Actions of a descriptor you imported are never listed: they never run
 ([descriptors](../descriptors/)). Pack actions are not in a row's menu yet; that comes after 1.0.
 
+A cert-manager Certificate offers **Renew**, as `cmctl renew` does it: pock8s sets the certificate's Issuing condition,
+and cert-manager issues it again with a new certificate request. After a failed issuance cert-manager waits, up to 32
+hours, before it tries again; **Renew** then makes it try at once. While a certificate is being issued, **Renew** is
+not offered.
+
 {{< screenshot src="feature-detail/detail-pack-action-denied/compact-light.png" alt="The detail of a widget: under From the Flux pack, Suspend and Reconcile greyed out and Resume enabled; below, the hint Suspend from the Flux pack is not allowed, No permission: needs patch on widgets.example.com in namespace shop, with Copy check and Close" caption="A pack action you may not run, after a tap" >}}
 
 When you tap one, pock8s reads the object again, builds the call once and shows it in the **Call** block of the
@@ -135,7 +140,8 @@ the server accepted it; a refused dry run says why, and nothing is sent. Flux's 
 confirm with the button on the sheet, which you hold for a second on a production cluster or one behind a write window,
 like a patch of a common kind. pock8s checks the call byte for byte against the one that was reviewed for each of them;
 a call that differs in anything asks you to type the object's name. Other packs' actions ask as their call does: a patch
-of a custom kind asks for the typed name, a create in the object's namespace usually confirms on the dry run's diff.
+of a custom kind asks for the typed name, and so does **Renew** of the cert-manager pack, which changes a certificate's
+status; a create in the object's namespace usually confirms on the dry run's diff.
 
 If the app locked, went to the background or more than 10 minutes passed since the dry run, pock8s sends nothing and
 says that the dry run is no longer valid, with **Dry run again**. An action that is not offered for this object says

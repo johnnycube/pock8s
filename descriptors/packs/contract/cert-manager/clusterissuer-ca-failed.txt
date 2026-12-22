@@ -1,0 +1,8 @@
+# clusterissuer-ca-failed.json, written by CertManagerPackContractTest
+descriptor cert-manager-clusterissuer (ClusterIssuer.cert-manager.io/v1)
+column CA secret = "pock8s-a5c-nowhere"
+health FAILED
+section Issuer / CA secret = "pock8s-a5c-nowhere"
+section Issuer / Ready reason = "ErrGetKeyPair"
+section Issuer / Ready message = "Error getting keypair for CA issuer: secrets "pock8s-a5c-nowhere" not found"
+actions []

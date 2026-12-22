@@ -1,0 +1,18 @@
+# certificaterequest-issuer-by-name.json, written by CertManagerPackContractTest
+descriptor cert-manager-certificaterequest (CertificateRequest.cert-manager.io/v1)
+column Revision = "1"
+health HEALTHY
+section Request / Certificate = "by-name"
+section Request / Revision = "1"
+section Request / Requested by = "system:serviceaccount:cert-manager:cert-manager"
+section Request / Approved = "True"
+section Request / Denied = ""
+section Request / Denied because = ""
+section Request / Ready reason = "Issued"
+section Request / Ready message = "Certificate fetched from issuer successfully"
+section Request / Failed at = ""
+relation Certificate: 1
+  Certificate.cert-manager.io pock8s-a5c-cm/by-name
+relation Issuer: 1
+  Issuer.cert-manager.io pock8s-a5c-cm/ca
+actions []

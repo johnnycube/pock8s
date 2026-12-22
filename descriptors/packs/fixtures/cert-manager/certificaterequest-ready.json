@@ -1,0 +1,78 @@
+{
+  "apiVersion": "cert-manager.io/v1",
+  "kind": "CertificateRequest",
+  "metadata": {
+    "annotations": {
+      "cert-manager.io/certificate-name": "web",
+      "cert-manager.io/certificate-revision": "1",
+      "cert-manager.io/private-key-secret-name": "web-qrw8n"
+    },
+    "creationTimestamp": "2026-12-22T18:56:13Z",
+    "generation": 1,
+    "name": "web-1",
+    "namespace": "pock8s-a5c-cm",
+    "ownerReferences": [
+      {
+        "apiVersion": "cert-manager.io/v1",
+        "blockOwnerDeletion": true,
+        "controller": true,
+        "kind": "Certificate",
+        "name": "web",
+        "uid": "d9817815-d1ce-464a-9465-e0eb5ef3174d"
+      }
+    ],
+    "resourceVersion": "688",
+    "uid": "928b9aac-2c52-4e29-9a3b-e7ebd1754ddc"
+  },
+  "spec": {
+    "extra": {
+      "authentication.kubernetes.io/credential-id": [
+        "JTI=cca5c54b-505a-4a8e-a37c-950831c9eea8"
+      ],
+      "authentication.kubernetes.io/node-name": [
+        "k3d-pock8s-live-cm-server-0"
+      ],
+      "authentication.kubernetes.io/node-uid": [
+        "9edb2c15-80ac-47d4-a65b-66b4110e0146"
+      ],
+      "authentication.kubernetes.io/pod-name": [
+        "cert-manager-55cd7bcd5c-q6k8c"
+      ],
+      "authentication.kubernetes.io/pod-uid": [
+        "71da10e0-6e1b-4bf0-9028-42e631898630"
+      ]
+    },
+    "groups": [
+      "system:serviceaccounts",
+      "system:serviceaccounts:cert-manager",
+      "system:authenticated"
+    ],
+    "issuerRef": {
+      "kind": "Issuer",
+      "name": "ca"
+    },
+    "request": "LS0tLS1CRUdJTiBDRVJUSUZJQ0FURSBSRVFVRVNULS0tLS0KTUlJQ3BEQ0NBWXdDQVFBd0FEQ0NBU0l3RFFZSktvWklodmNOQVFFQkJRQURnZ0VQQURDQ0FRb0NnZ0VCQUtUbgpVampGTVRmK2hHdXp6T2pTOCtzeGNyeUlaMldMMGtFODUrNEdWUGZIVXJwcEhQbkVuMnQ0MDQ0TW5KWm9HZ3hLCnB0aFJHenF0MkxwSmdpMU5IUUp5R3prMUxEUUR0ZWw2YlM1QmFKaDR0cjdjc25NRXcvK0NXNThQdTJUQ0EwK0YKcUtwRTdib3M2bXRnOVE0MlpMRWtpRGM1bFB3SUxQRHBTbFlOTkZjd2pFZ0d6dk5ISG9DMEN4Z1hZOWpYRWg4QQp0L2IzOGZXbFdIR1RjMDJsSVg2WW9FMWVnZ3NzQzNaNTkxSWJmNkFCT3dycGpMYlRIRDVPekxVSTNvRWNGcHAwCmxuRW9sZ2I1bEF4NWpXdncvYTBBbWpoVWY3dmdld0FpTi96TWlJT3M2MVpQREpPelJBdVU5RFFxTnBSb0RGSGcKQ1hxYjFOb0E3TXpJb1REWm0za0NBd0VBQWFCZk1GMEdDU3FHU0liM0RRRUpEakZRTUU0d1BBWURWUjBSQVFILwpCREl3TUlJV2QyVmlMbkJ2WTJzNGN5MWhOV011WlhoaGJYQnNaWUlXZDNkM0xuQnZZMnM0Y3kxaE5XTXVaWGhoCmJYQnNaVEFPQmdOVkhROEJBZjhFQkFNQ0JhQXdEUVlKS29aSWh2Y05BUUVMQlFBRGdnRUJBQWhtOE1pb1Vjd1kKVHpCdmxrd3BPY3ZpeXlqdURUM05PSjVxN2xScXZIMGxaNnNlV24rb3cwdklRS2RkaUpyS1lFME04dGhXNVNWUApLcUNZVUNxNURuRk1YZVBQUDhRRmJWMHp1RmhISTVUeWUvSnl1U2VHQTZyZmh0U2EyRUkxL2ZoTlpKNFA4akNCClNVUWwrS1hmK0cwU0ltZTZRcEtHa0orTlM1V1ZVa3k5OVNOYWdiYmdxajRTOUUyOXFGajNRUXYxa2hPMGhMZlMKRTkzVzlYaXFYQXZzNXR6UDJkZE8vMWJRRWxwR29Hb0wxWnFsRzhnL0dlSXJkTzgyMnIwc3FsbjQrRWNrS2tUSAp1d1ZPeFdZWXl4cjgrZklzV0J1UENmcEpJQkkwRklFSE43UzRLRWhqalVtN1BUYVlRQnhEOHZrMTV4dHRJOFRsCmV0ZFUxbHhtTUxNPQotLS0tLUVORCBDRVJUSUZJQ0FURSBSRVFVRVNULS0tLS0K",
+    "uid": "1fc70355-f285-473e-988a-c6bd00dcbe34",
+    "username": "system:serviceaccount:cert-manager:cert-manager"
+  },
+  "status": {
+    "ca": "LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCk1JSUJmVENDQVNTZ0F3SUJBZ0lVS2c2L0V4c3g2VWJhTnNDZ213VHBJOExnUHI4d0NnWUlLb1pJemowRUF3SXcKSFRFYk1Ca0dBMVVFQXhNU2NHOWphemh6TFdFMVl5QjBaWE4wSUVOQk1CNFhEVEkyTVRJeU1qRTROVFl4TTFvWApEVEkzTURNeU1qRTROVFl4TTFvd0hURWJNQmtHQTFVRUF4TVNjRzlqYXpoekxXRTFZeUIwWlhOMElFTkJNRmt3CkV3WUhLb1pJemowQ0FRWUlLb1pJemowREFRY0RRZ0FFUDQwZXp4UGhGck5vMStOQXNxTC9OTGxYTHVSSmUvVzkKeTdLYTVNWHQzY2prZkxuRmRWY3BDNEEzSS9ObVpFbUlVa2ZscnlQaFE2NCtHM3JwbGZZUkNxTkNNRUF3RGdZRApWUjBQQVFIL0JBUURBZ0tFTUE4R0ExVWRFd0VCL3dRRk1BTUJBZjh3SFFZRFZSME9CQllFRkxWRHVNeVM1RkRHCmJNYmxZZThCVExGcGk0NDZNQW9HQ0NxR1NNNDlCQU1DQTBjQU1FUUNJQnZBM1k5djRhYTBCMTAzVlA1bXQrS3cKbjBSbjZhWUVUejRkRXE4WjErRXFBaUE1WTN1VnRzZ3k1SGhQQ1FQRHhuS29vd3lqck92blJqRzZIQVRMaDh0SwpqUT09Ci0tLS0tRU5EIENFUlRJRklDQVRFLS0tLS0K",
+    "certificate": "LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCk1JSUNhRENDQWcrZ0F3SUJBZ0lVTVJubjVlY25wemZiNzU0bkl0RVZCc25RbnJJd0NnWUlLb1pJemowRUF3SXcKSFRFYk1Ca0dBMVVFQXhNU2NHOWphemh6TFdFMVl5QjBaWE4wSUVOQk1CNFhEVEkyTVRJeU1qRTROVFl4TTFvWApEVEkzTURNeU1qRTROVFl4TTFvd0FEQ0NBU0l3RFFZSktvWklodmNOQVFFQkJRQURnZ0VQQURDQ0FRb0NnZ0VCCkFLVG5VampGTVRmK2hHdXp6T2pTOCtzeGNyeUlaMldMMGtFODUrNEdWUGZIVXJwcEhQbkVuMnQ0MDQ0TW5KWm8KR2d4S3B0aFJHenF0MkxwSmdpMU5IUUp5R3prMUxEUUR0ZWw2YlM1QmFKaDR0cjdjc25NRXcvK0NXNThQdTJUQwpBMCtGcUtwRTdib3M2bXRnOVE0MlpMRWtpRGM1bFB3SUxQRHBTbFlOTkZjd2pFZ0d6dk5ISG9DMEN4Z1hZOWpYCkVoOEF0L2IzOGZXbFdIR1RjMDJsSVg2WW9FMWVnZ3NzQzNaNTkxSWJmNkFCT3dycGpMYlRIRDVPekxVSTNvRWMKRnBwMGxuRW9sZ2I1bEF4NWpXdncvYTBBbWpoVWY3dmdld0FpTi96TWlJT3M2MVpQREpPelJBdVU5RFFxTnBSbwpERkhnQ1hxYjFOb0E3TXpJb1REWm0za0NBd0VBQWFOL01IMHdEZ1lEVlIwUEFRSC9CQVFEQWdXZ01Bd0dBMVVkCkV3RUIvd1FDTUFBd0h3WURWUjBqQkJnd0ZvQVV0VU80ekpMa1VNWnN4dVZoN3dGTXNXbUxqam93UEFZRFZSMFIKQVFIL0JESXdNSUlXZDJWaUxuQnZZMnM0Y3kxaE5XTXVaWGhoYlhCc1pZSVdkM2QzTG5CdlkyczRjeTFoTldNdQpaWGhoYlhCc1pUQUtCZ2dxaGtqT1BRUURBZ05IQURCRUFpQjVmL3hQYjFwa1JFRXpNZjFQdmJ5MUk2UllVZHFmCng3MVZEcVluRXlGMVdnSWdVODV6bi9WaGxDdXZhZGJVQkhoQVVjRlcxK0JrZTg0NXFndE11R1VXejdJPQotLS0tLUVORCBDRVJUSUZJQ0FURS0tLS0tCg==",
+    "conditions": [
+      {
+        "lastTransitionTime": "2026-12-22T18:56:13Z",
+        "message": "Certificate request has been approved by cert-manager.io",
+        "reason": "cert-manager.io",
+        "status": "True",
+        "type": "Approved"
+      },
+      {
+        "lastTransitionTime": "2026-12-22T18:56:13Z",
+        "message": "Certificate fetched from issuer successfully",
+        "reason": "Issued",
+        "status": "True",
+        "type": "Ready"
+      }
+    ]
+  }
+}
