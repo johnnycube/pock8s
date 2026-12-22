@@ -265,6 +265,9 @@ class RevealGrant private constructor(
     private val ended = MutableStateFlow(false)
     private val values = MutableStateFlow<List<RevealedValue>>(emptyList())
 
+    /** What else was read under this grant and is wiped with its values: a Helm release's values (`RevealedHelmValues`). */
+    private val wipers = MutableStateFlow<List<() -> Unit>>(emptyList())
+
     /** Serialises the one security-log line of this reveal (`RevealSecretValue`). */
     internal val recording: Mutex = Mutex()
 
@@ -335,10 +338,19 @@ class RevealGrant private constructor(
         if (!holds()) wipeAll()
     }
 
+    /** Keeps [wipe], the wipe of something read under this grant other than a [RevealedValue]; runs it at once when it has ended. */
+    internal fun holdWipe(wipe: () -> Unit) {
+        wipers.update { it + wipe }
+        if (!holds()) wipeAll()
+    }
+
     private fun wipeAll() {
         val held = values.value
         values.update { it - held.toSet() }
         held.forEach { it.wipe() }
+        val others = wipers.value
+        wipers.update { it - others.toSet() }
+        others.forEach { it() }
     }
 
     override fun toString(): String = "RevealGrant(${ref.label} in ${ref.namespace} on ${cluster.value})"

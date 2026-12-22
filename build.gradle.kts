@@ -95,6 +95,7 @@ val coverage = mapOf(
     "domain" to 92,
     "data-kube-writes" to 79,
     "data-kube" to 92,
+    "data-helm" to 90,
     "data-db" to 89,
     "data-vault" to 70,
     "navigation" to 94,

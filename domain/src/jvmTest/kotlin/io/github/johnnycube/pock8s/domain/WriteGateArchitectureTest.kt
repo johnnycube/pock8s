@@ -242,6 +242,7 @@ class WriteGateArchitectureTest {
             "SecretReveals" to REVEALS,
             "RevealedValue" to REVEAL_MODEL,
             "RevealFactory" to REVEAL_MODEL,
+            "RevealedHelmValues" to "model/Helm.kt",
             "SealedValues" to SEAL_MODEL,
             "SealFactory" to SEAL_MODEL,
             "ManifestSeals" to SEALS,
@@ -250,6 +251,20 @@ class WriteGateArchitectureTest {
             assertEquals(emptySet(), filesMatching(Regex("""\bdata\s+class\s+$type\b""")), type)
             assertTrue(Regex("""\bclass\s+$type\s+private\s+constructor\b""").containsMatchIn(sources.getValue(file)), type)
         }
+    }
+
+    /**
+     * A Helm release's values (M7-5) are shown only through a Secret's reveal: only `RevealHelmValues` makes them, from
+     * what `RevealSecretValue` read, and only the grant's file and the values' own hold them for a wipe.
+     */
+    @Test
+    fun onlyTheHelmRevealMakesAReleasesValues() {
+        assertEquals(
+            setOf("usecase/helm/RevealHelmValues.kt"),
+            filesMatching(Regex("""\bRevealedHelmValues\s*\.\s*(Companion\s*\.\s*)?of\b""")),
+        )
+        assertEquals(setOf(REVEALS, "model/Helm.kt"), filesMatching(Regex("""\bholdWipe\b""")))
+        assertEquals(setOf("usecase/helm/RevealHelmValues.kt"), filesMatching(Regex("""\.\s*values\s*\(\s*payload\b""")))
     }
 
     @Test
@@ -1355,8 +1370,10 @@ class WriteGateArchitectureTest {
         val used = mainSources(repository, except = emptySet())
             .flatMap { file -> javaClasses(code(file.readText())).map { it to file.relativeTo(repository).invariantSeparatorsPath } }
             .groupBy({ it.first }, { it.second })
-        assertEquals(emptyMap(), used.filterKeys { it !in ALLOWED_JAVA }, "Java classes outside the allowlist")
-        assertEquals(emptySet(), ALLOWED_JAVA - used.keys, "allowed, but no longer used: take them off the list")
+        val outside = used.filter { (name, files) -> name !in ALLOWED_JAVA && !ALLOWED_JAVA_IN[name].orEmpty().containsAll(files) }
+        assertEquals(emptyMap(), outside, "Java classes outside the allowlist, or outside the files allowed to use them")
+        assertEquals(emptySet(), ALLOWED_JAVA + ALLOWED_JAVA_IN.keys - used.keys, "allowed, but no longer used: take them off the list")
+        ALLOWED_JAVA_IN.forEach { (name, files) -> assertEquals(files, used.getValue(name).toSet(), "$name: every file allowed uses it") }
     }
 
     @Test
@@ -1729,6 +1746,12 @@ class WriteGateArchitectureTest {
             "javax.net.ssl.X509KeyManager",
             "javax.xml.XMLConstants",
             "javax.xml.parsers.DocumentBuilderFactory",
+        )
+
+        /** Java classes allowed in the named files only, not in the whole repository ([ALLOWED_JAVA]). */
+        val ALLOWED_JAVA_IN = mapOf(
+            // The Helm decoder inflates a release into a buffer bounded by its cap (M7-5): data-helm's inflater alone.
+            "java.util.zip.GZIPInputStream" to setOf("data-helm/src/jvmMain/kotlin/io/github/johnnycube/pock8s/data/helm/GzipInflate.kt"),
         )
 
         /** The library's write marker ([onlyTheWriteChannelNamesTheWriteMarker]). */

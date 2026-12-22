@@ -29,6 +29,13 @@ enum class ModuleKind {
      * created by a later step; until then the rules hold with no such module.
      */
     DATA_KUBE_WRITES,
+
+    /**
+     * The decoder of Helm's stored releases (M7-5): base64, gzip and JSON of hostile bytes. It knows the domain alone, and of
+     * the libraries only the standard library, coroutines and JSON: no client, no network, no database, so a decoded
+     * release cannot leave through it.
+     */
+    DATA_HELM,
     FEATURE,
     APP,
     ;
@@ -44,6 +51,7 @@ enum class ModuleKind {
             "ui-testing" to UI_TESTING,
             "data-kube" to DATA_KUBE,
             "data-kube-writes" to DATA_KUBE_WRITES,
+            "data-helm" to DATA_HELM,
         )
 
         private val prefixes = listOf(
@@ -105,6 +113,7 @@ object ModuleDependencyRules {
         // on each other".
         ModuleKind.DATA_KUBE to setOf(ModuleKind.DOMAIN, ModuleKind.DATA_KUBE_WRITES),
         ModuleKind.DATA_KUBE_WRITES to setOf(ModuleKind.DOMAIN),
+        ModuleKind.DATA_HELM to setOf(ModuleKind.DOMAIN),
         ModuleKind.FEATURE to setOf(ModuleKind.DOMAIN, ModuleKind.UI_KIT, ModuleKind.NAVIGATION, ModuleKind.TERMINAL_CORE),
         // Everything except another shell and the test helpers: test doubles must never ship in the app.
         ModuleKind.APP to ModuleKind.entries.toSet() - ModuleKind.APP - ModuleKind.DOMAIN_TESTING - ModuleKind.UI_TESTING,
@@ -116,7 +125,7 @@ object ModuleDependencyRules {
     /**
      * External libraries the pure Kotlin modules may use in production code. The domain uses coroutines and the
      * Metro annotations (decision A9 in docs/decisions/0001), nothing with JSON, IO or a platform. The terminal core
-     * uses the standard library alone (docs/decisions/0004).
+     * uses the standard library alone (docs/decisions/0004). The Helm decoder adds JSON, and inflates with the JDK.
      */
     private val pureExternalAllowLists: Map<ModuleKind, List<String>> = mapOf(
         ModuleKind.DOMAIN to listOf(
@@ -125,6 +134,11 @@ object ModuleDependencyRules {
             "dev.zacsweers.metro:runtime",
         ),
         ModuleKind.TERMINAL_CORE to listOf("org.jetbrains.kotlin:kotlin-stdlib"),
+        ModuleKind.DATA_HELM to listOf(
+            "org.jetbrains.kotlin:kotlin-stdlib",
+            "org.jetbrains.kotlinx:kotlinx-coroutines-core",
+            "org.jetbrains.kotlinx:kotlinx-serialization-json",
+        ),
     )
 
     /** Only the Kubernetes gateway adapter knows the client library (CONTRIBUTING.md, "Modules"). */

@@ -35,6 +35,13 @@
   built-in it replaces. A heading that only looks like one of the app's sections, for example with a Cyrillic letter,
   says **(descriptor)** too. Not yet tried on an emulator or a device.
 
+- **Helm releases, behind the scenes.** pock8s can now read Helm releases, for the screens that come next: the list and
+  the history from the labels of Helm's storage Secrets only, one release by one read of its Secret, decoded with limits
+  that stop a hostile one (a release that inflates past 8 MiB is refused while it inflates). The values of a Secret in a
+  release's manifest are sealed and cannot be shown; the values set at install and the release's notes, which may print a
+  password, show only through a Secret's reveal. A list cut at 500 Secrets marks the releases it may show incompletely.
+  Releases of Helm 3 and Helm 4 alike. Nothing is shown in the app yet.
+
 - **Search across clusters.** In the palette, plain text has a switch **Search in: This cluster / All clusters**. With
   all clusters, pock8s looks for the name in common kinds of every cluster and shows a row per cluster: what it found,
   whether it read only the first 200 of a kind, a cluster that is not reachable or lets you list nothing. A cluster that

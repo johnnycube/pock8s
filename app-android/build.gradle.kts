@@ -312,6 +312,7 @@ dependencies {
     implementation(project(":data-vault"))
     implementation(project(":data-kube"))
     implementation(project(":data-kube-writes"))
+    implementation(project(":data-helm"))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.fragment)
     implementation(libs.androidx.browser)

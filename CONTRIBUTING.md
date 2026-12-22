@@ -66,6 +66,7 @@ export JAVA_HOME=<JDK 27>
 ./gradlew :descriptors:jvmTest               the descriptors; :descriptors:embedPacks after changing a pack, and commit both
 ./gradlew :data-kube:jvmTest                 the gateway; its live tests are skipped, see "Live tests"
 ./gradlew :data-kube-writes:jvmTest          the write channel: its refusals, WriterBytecodeTest, WritesArchitectureTest
+./gradlew :data-helm:jvmTest                 the Helm decoder on releases of helm 3 and 4, and on hostile ones
 ./gradlew :feature-shell:desktopTest         the UI tests and screenshots of one module
 ./gradlew :feature-detail:desktopTest --tests '*EditConflictTest*'   one test class
 ./gradlew :app-android:assembleDebug         a debug APK with three demo clusters
@@ -116,7 +117,8 @@ POCK8S_IT_KUBECONFIG=<kubeconfig of the throwaway cluster> ./gradlew :data-kube:
 They make namespaces (`POCK8S_IT_NAMESPACE_PREFIX`, by default `pock8s-it-`), policies, a webhook configuration, cluster role bindings
 and CRDs of their own and delete them after; `LiveWriteChannelTest`, `LiveEditTest`, `LiveManifestTest` and `LiveRevealTest` label
 all they make and first sweep what a killed run left. The webhook case of `LiveManifestTest` also needs `POCK8S_IT_WEBHOOK_HOST`, an
-address of this computer that the cluster reaches. With the kubeconfig set, a test task is never up to date and never from the cache.
+address of this computer that the cluster reaches. `LiveHelmTest` also needs `POCK8S_IT_HELM3` and `POCK8S_IT_HELM4`, the paths of a
+helm 3 and a helm 4 binary; it runs them with folders of its own, so your helm setup is neither read nor changed. With the kubeconfig set, a test task is never up to date and never from the cache.
 A check for leaks reads the texts of a failure (`textsOf`), never its `toString`, which hides the server's words.
 
 ### Dependencies
@@ -190,6 +192,7 @@ Gradle plugin, of Kotlin or of a code generator, compare two builds of different
 | `data-vault` | Android only: the vault on the Keystore, client certificate keys, the key of the database, the biometric prompt and its proofs | `domain` |
 | `data-kube` | The gateway: sessions, the connection probe, the kubeconfig reader, OIDC login, discovery, live tables, objects, events, logs, YAML, schemas, access reviews, the sealing of a manifest's Secrets, and the one mapping from `KubeException` to `KubeFailure`. It sends no write itself. JVM target, which Android uses | `domain`, `data-kube-writes`, `kube-kmp` |
 | `data-kube-writes` | The write channel, the only code that sends a write, opens an exec or forwards a port. JVM target | `domain`, `kube-kmp` |
+| `data-helm` | The decoder of Helm's stored releases: base64, gzip (java.util.zip on the JVM) and JSON, each within `HelmLimits`. Reads no cluster, sends nothing. JVM target | `domain`; of the libraries only coroutines and JSON |
 | `ui-kit` | The design system, `UntrustedText`, and the confirmation sheet, the only maker of a `Confirmation` | `domain`, Compose |
 | `ui-testing` | `ScreenshotMatrix`, `RecreationTester`, `MarkingKeyboardPrivacy`. Tests only | `domain`, `navigation`, `ui-kit` |
 | `feature-shell`, `-palette`, `-clusters`, `-resources`, `-detail`, `-events`, `-access`, `-logs`, `-terminal`, `-portforward`, `-settings` | The screens: the shell with Home, the pickers and the lock screen; the command palette; adding and setting up clusters; lists; detail, YAML, edit and apply; events; My Access; logs; the terminal; port-forward; settings and licences | `domain`, `navigation`, `ui-kit`; `feature-terminal` also `terminal-core` |
@@ -199,7 +202,8 @@ Gradle plugin, of Kotlin or of a code generator, compare two builds of different
 - Dependencies point inward: features and adapters depend on `domain`, never on each other. Features call use cases only.
 - `checkModuleDependencies`, part of `check`, enforces the last column. A module is classified by its name (`data-*`,
   `feature-*`, `app-*`); a name that fits no layer fails. A new kind of module goes into `ModuleDependencyRules.kt`.
-- Only `data-kube` and `data-kube-writes` know `kube-kmp`. Only `app-android` depends on `descriptors`, and only `ui-kit`, the features
+- Only `data-kube` and `data-kube-writes` know `kube-kmp`. `data-helm` decodes Helm's releases and knows no client: the gateway reads
+  the storage Secrets, the domain hands their value to the decoder and seals the manifest. Only `app-android` depends on `descriptors`, and only `ui-kit`, the features
   and the app may use `terminal-core`.
 - A use case is one class with one `operator fun invoke`, ports in its constructor and a test class of its own. Metro wires
   everything at compile time: `AppGraph` holds what there is once, `ClusterGraph` what belongs to one open cluster, at most three at a

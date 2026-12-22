@@ -52,6 +52,12 @@ interface ClusterSession {
      */
     val secretValues: SecretValuePort get() = SecretValuePort.Unavailable
 
+    /**
+     * Helm's storage Secrets (M7-5): the revisions by their labels, and one release's Secret by one GET for the decoder.
+     * A session without it answers that reading Helm releases is not available.
+     */
+    val helm: HelmStoragePort get() = HelmStoragePort.Unavailable
+
     /** Changes objects. Takes only tickets of the guard; features reach it through `WriteGate`. */
     val writes: WritePort
 

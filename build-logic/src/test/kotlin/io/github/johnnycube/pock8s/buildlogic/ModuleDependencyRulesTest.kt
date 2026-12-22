@@ -144,6 +144,30 @@ class ModuleDependencyRulesTest {
     }
 
     @Test
+    fun `the Helm decoder knows the domain, JSON and coroutines alone, and only the app uses it`() {
+        assertEquals(ModuleKind.DATA_HELM, ModuleKind.of("data-helm"))
+        val allowed = listOf(
+            project("commonMainImplementation", ":domain"),
+            external("commonMainImplementation", "org.jetbrains.kotlinx:kotlinx-coroutines-core"),
+            external("commonMainImplementation", "org.jetbrains.kotlinx:kotlinx-serialization-json"),
+            external("commonTestImplementation", "org.jetbrains.kotlinx:kotlinx-coroutines-test"),
+        )
+        assertEquals(emptyList(), ModuleDependencyRules.violations(":data-helm", allowed))
+        listOf(
+            project("commonMainImplementation", ":data-kube"),
+            project("commonMainImplementation", ":ui-kit"),
+            external("jvmMainImplementation", "io.github.johnnycube:kube-kmp-client"),
+            external("jvmMainImplementation", "io.ktor:ktor-client-core"),
+            external("jvmMainImplementation", "com.squareup.okhttp3:okhttp"),
+            external("commonMainImplementation", "app.cash.sqldelight:runtime"),
+        ).forEach { assertEquals(1, ModuleDependencyRules.violations(":data-helm", listOf(it)).size, it.target) }
+        assertEquals(emptyList(), ModuleDependencyRules.violations(":app-android", listOf(project("implementation", ":data-helm"))))
+        listOf(":feature-detail", ":data-kube", ":domain", ":ui-kit").forEach {
+            assertEquals(1, ModuleDependencyRules.violations(it, listOf(project("commonMainImplementation", ":data-helm"))).size, it)
+        }
+    }
+
+    @Test
     fun `tool configurations of the Kotlin and Android plugins are ignored`() {
         assertTrue(ModuleDependencyRules.isDeclarationBucket("commonMainApi"))
         assertTrue(ModuleDependencyRules.isDeclarationBucket("implementation"))

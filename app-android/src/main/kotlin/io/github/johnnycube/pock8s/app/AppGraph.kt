@@ -37,6 +37,7 @@ import io.github.johnnycube.pock8s.data.db.SqlIdentityRepository
 import io.github.johnnycube.pock8s.data.db.SqlNavigationStateStore
 import io.github.johnnycube.pock8s.data.db.SqlSecurityLog
 import io.github.johnnycube.pock8s.data.db.SqlUserDescriptorStore
+import io.github.johnnycube.pock8s.data.helm.HelmDecoders
 import io.github.johnnycube.pock8s.data.kube.ApiDocument
 import io.github.johnnycube.pock8s.data.kube.ApiDocumentCache
 import io.github.johnnycube.pock8s.data.kube.ClientKeyManager
@@ -86,6 +87,7 @@ import io.github.johnnycube.pock8s.domain.port.ClusterSummaryStore
 import io.github.johnnycube.pock8s.domain.port.ConnectionPool
 import io.github.johnnycube.pock8s.domain.port.ConnectionProbe
 import io.github.johnnycube.pock8s.domain.port.CredentialVault
+import io.github.johnnycube.pock8s.domain.port.HelmDecoder
 import io.github.johnnycube.pock8s.domain.port.IdGenerator
 import io.github.johnnycube.pock8s.domain.port.IdentityConsentStore
 import io.github.johnnycube.pock8s.domain.port.IdentityRepository
@@ -162,6 +164,10 @@ import io.github.johnnycube.pock8s.domain.usecase.edit.PreviewEdit
 import io.github.johnnycube.pock8s.domain.usecase.edit.ReadEditConflict
 import io.github.johnnycube.pock8s.domain.usecase.edit.RebaseEdit
 import io.github.johnnycube.pock8s.domain.usecase.exec.OpenExecSession
+import io.github.johnnycube.pock8s.domain.usecase.helm.ListHelmReleases
+import io.github.johnnycube.pock8s.domain.usecase.helm.ReadHelmHistory
+import io.github.johnnycube.pock8s.domain.usecase.helm.ReadHelmRelease
+import io.github.johnnycube.pock8s.domain.usecase.helm.RevealHelmValues
 import io.github.johnnycube.pock8s.domain.usecase.home.ObserveLastKnownSummaries
 import io.github.johnnycube.pock8s.domain.usecase.home.ObserveLiveClusters
 import io.github.johnnycube.pock8s.domain.usecase.home.RefreshClusterSummaries
@@ -264,6 +270,15 @@ interface AppGraph {
     /** The reveal's use cases, for its screens (step R2 of M4-12). */
     val openSecretReveal: OpenSecretReveal
     val revealSecretValue: RevealSecretValue
+
+    /** The app's one Helm decoder, which the release read and the values reveal share. */
+    val helmDecoder: HelmDecoder
+
+    /** Helm releases (M7-5): the use cases the Helm screens (step A11) will take; Metro checks their wiring today. */
+    val listHelmReleases: ListHelmReleases
+    val readHelmHistory: ReadHelmHistory
+    val readHelmRelease: ReadHelmRelease
+    val revealHelmValues: RevealHelmValues
     val appLock: AppLock
 
     /** Another app's request to open a cluster, waiting for the shell after the unlock (`OpenClusterActivity`). */
@@ -473,6 +488,14 @@ interface AppGraph {
 
     @Provides
     fun provideDescriptorPacks(): DescriptorPacks = BuiltInPacks()
+
+    /**
+     * Helm's stored releases, inflated with java.util.zip within the domain's limits. One for the app: its use cases share
+     * it (the decoder's gate is process-wide besides, so the bound on memory holds however it is wired).
+     */
+    @Provides
+    @SingleIn(AppScope::class)
+    fun provideHelmDecoder(): HelmDecoder = HelmDecoders.jvm()
 
     /** One catalog for the app: every screen and every cluster sees the same descriptors. */
     @Provides

@@ -1,0 +1,21 @@
+---
+# Source: a10demo/templates/secret.yaml
+apiVersion: v1
+kind: Secret
+metadata:
+  name: demo4-auth
+type: Opaque
+data:
+  password: "Zml4dHVyZS11c2VyLXZhbHVlLXR3bw=="
+stringData:
+  token: "fixture-user-value-two"
+
+---
+# Source: a10demo/templates/configmap.yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: demo4-config
+data:
+  greeting: "hi"
+

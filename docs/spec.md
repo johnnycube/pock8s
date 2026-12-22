@@ -661,7 +661,7 @@ One type per concept, shared by every package of the domain:
 | `data-db` | SQLDelight schema, queries, migrations |
 | `data-vault` | Credential vault per platform, backup crypto |
 | `data-observability` | metrics-server and Prometheus adapters |
-| `data-helm` | Helm release decoding |
+| `data-helm` | Helm release decoding: base64, gzip and JSON within `HelmLimits`. Depends on `domain` alone, and of the libraries on coroutines and JSON only (no client, no network). JVM target, which Android uses |
 | `ui-kit` | Design system, list rows, status chips, log views, the confirmation sheets with `DiffConfirmation`, the keyboard privacy hook. The YAML viewer and editor live in `feature-detail`, the terminal view in `feature-terminal`, their only users |
 | `feature-*` | v0.1: shell, clusters, palette, resources, detail, events. v0.1.1: logs. Since then: access, settings (the app's own: theme and lock timeout), terminal (the exec terminal and its key row), portforward (the start screen and the activity tray). Later: home, yaml, helm, metrics |
 | `background` | Alert checks and widget data, Android WorkManager and Glance in the shell |
@@ -897,13 +897,60 @@ Each feature below is a vertical slice with its own use cases, and all of them w
 | Prometheus charts | Data source per cluster through the API server service proxy, so no extra exposure. Auto-detection of common installs. Built-in queries for nodes, workloads and pods. Descriptors can declare charts |
 | YAML | Highlighting, folding, search. Edit, server-side dry run, diff against live object, then apply. Conflict view on `409`. Create or apply from paste or file (M4-8); from a template later |
 | Standard actions | Scale, rollout restart, undo, pause and resume, cordon and uncordon, delete with propagation policy, trigger CronJob, edit labels and annotations |
-| Helm | Releases decoded from Helm storage Secrets. Values, manifest, notes, history, diff between revisions. Rollback is offered where Flux or Argo CD manages the release. For other releases the app offers the matching helm rollback command to copy |
+| Helm | Releases decoded from Helm storage Secrets ("Helm releases" below). Manifest with its Secrets sealed, notes, history, diff between revisions; values behind a Secret's reveal. Rollback is offered where Flux or Argo CD manages the release. For other releases the app offers the matching helm rollback command to copy |
 | Search and palette | Kinds by name, short name and alias. Objects by name from the live caches, and across clusters by name from metadata-only lists (M7-2). Actions, recent items and favourites. Scope switch to all clusters |
 | Alerts, opt-in, after 1.0 | Off by default, enabled per cluster. Periodic check with WorkManager for warning events, nodes not ready, failing workloads, expiring certificates, failed GitOps objects. Local notifications only |
 | Widget, after 1.0 | Health per cluster as counts only, no object names on the home screen. Shows the age of the data |
 | Backup | Encrypted export and import of clusters, identities, favourites, descriptors and settings. Credentials are included only on explicit choice |
 
 Two technical risks need a spike before estimation: the terminal emulator core in common Kotlin, and the port-forward protocol in the client library.
+
+### Helm releases
+
+Decided in December 2026. The decoding (M7-5 part 1, step A10) is built; the screens come with step A11.
+
+- **Storage.** Helm's Secret driver, the default of Helm 3 and Helm 4: one Secret `sh.helm.release.v1.<release>.v<revision>` of type
+  `helm.sh/release.v1` per revision, labelled `owner=helm`, `name`, `version`, `status` and `modifiedAt`, whose value `release`
+  is the release as JSON, gzipped and base64 encoded by Helm inside the API's own base64. Checked with helm 3.22.2 and 4.3.3 on a
+  k3d cluster: the same Secret, the same labels and the same encoding. Helm 4's JSON adds `apply_method` (`csa` or `ssa`) and the
+  chart's `modtime`, and leaves out an empty `info.deleted`. The ConfigMap and SQL drivers are not read (after 1.0).
+- **List and history** come from the labels alone: one Table list of Secrets with metadata only (`includeObject=Metadata`),
+  `labelSelector=owner=helm` (and `name=<release>` for a history), `fieldSelector=type=helm.sh/release.v1`, at most 500, never the
+  continue token. A Secret whose name and labels do not say the same revision is counted as unreadable, not hidden. No value is read.
+  An answer that is no server-rendered Table (a plain list, which kube-kmp turns into a table and whose objects are whole Secrets
+  with their data) fails the list instead of being read. When the list is cut at 500, a release whose storage Secrets may go on past
+  the last one listed is marked as possibly incomplete: the server orders by name, so `.v10` comes before `.v2` and even its newest
+  revision may be missing. Namespaces are checked as DNS-1123 labels and release names as Helm's before anything is asked.
+- **One release** is one GET of its storage Secret (`HelmStoragePort` in `data-kube`), whose type, labels and name must agree, then the
+  decoder (`HelmDecoder`, the module `data-helm`) within `HelmLimits`: the stored value at most 1 MiB, inflated a chunk at a time and
+  stopped at 8 MiB (a gzip bomb costs no more), the JSON measured before it is parsed (at most 128 deep, 200,000 values). A value
+  without gzip's magic bytes is read as JSON, as Helm does. A release whose JSON names another release, namespace or revision than its
+  Secret is refused. The gzip is inflated with java.util.zip in the JVM source set of `data-helm`; iOS gets an inflater after 1.0.
+- **Memory of a read.** One decoding runs at a time in the process (a read, a reveal or a second tap wait their turn; the gate is
+  shared by every decoder, and the app has one), so the peak is one release's.
+  While it runs these copies of the release exist: the Secret's JSON as the HTTP client received it and its parsed tree (with
+  `data.release` as text, at most 4/3 of 1 MiB); the stored bytes (at most 1 MiB) and their decoded gzip; the inflater's buffer,
+  grown by doubling and never past 8 MiB, with the buffers it left behind zeroed; the JSON as a string (up to 8 MiB of characters);
+  and the parsed tree of the release, `config` and the notes included. The byte arrays are zeroed when done; the strings and the
+  trees are not and stay until they are garbage. For the reveal the values are rendered with their own bounded writer (indentation
+  grows with depth, so it stops at 1 Mi characters and refuses the reveal rather than making a text of hundreds of megabytes), and
+  the notes are taken as they are, at most 1 Mi characters. Only the reveal's own `CharArray`s of the values and the notes are wiped,
+  when the grant ends; every other copy is left to the garbage collector.
+- **The manifest** goes through `SealManifest` the moment it is decoded, as a pasted manifest does: every value of a `v1` Secret
+  becomes a token, and the seal is dropped at once, so no sealed value of a release can be shown. A manifest the seal refuses is
+  withheld whole. Hooks are listed by name, kind and events, without their manifests. The seal's limits are those of a pasted
+  manifest: at most 512 KiB of text (`ManifestTexts.MAX_TEXT_BYTES`) and 100 documents (`MAX_OBJECTS`). A larger chart (many CRDs,
+  a big dashboard ConfigMap) has its manifest withheld whole with the reason; the rest of the release is shown. The limits are not
+  raised for Helm now (open point). Checked with the real seal on the manifests of Helm 3 and Helm 4 (leading `---`, `# Source:`
+  comments, blank documents, a Secret with `data` and `stringData`).
+- **Values and notes** (the user's values, `helm get values`, and `helm get notes`) are left out of a release read; only whether there
+  are any is told. Notes are rendered from templates that may print a password, so they go with the values (owner decision on the
+  A10 review: strict), collapsed and marked "may contain secrets". Both are shown only
+  through the reveal of the storage Secret (M4-12): a fresh verification for that Secret, `RevealSecretValue` reads `data.release`
+  again and logs the reveal, and `RevealHelmValues` decodes the values and the notes from it. They end with the grant, like a Secret's
+  values.
+- **No rollback** is sent: the app shows `helm rollback '<release>' <revision> --namespace '<namespace>'` to copy, both names quoted
+  for the shell although they are checked names.
 
 ## RBAC-aware UI
 

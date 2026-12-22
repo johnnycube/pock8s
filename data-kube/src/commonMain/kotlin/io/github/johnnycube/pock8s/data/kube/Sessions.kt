@@ -24,6 +24,7 @@ import io.github.johnnycube.pock8s.domain.port.DiscoveryPort
 import io.github.johnnycube.pock8s.domain.port.EditPort
 import io.github.johnnycube.pock8s.domain.port.EventPort
 import io.github.johnnycube.pock8s.domain.port.ExecPort
+import io.github.johnnycube.pock8s.domain.port.HelmStoragePort
 import io.github.johnnycube.pock8s.domain.port.LogPort
 import io.github.johnnycube.pock8s.domain.port.ManagedClusterSession
 import io.github.johnnycube.pock8s.domain.port.ManifestPort
@@ -176,6 +177,7 @@ internal class KubeClusterSession(
     override val logs: LogPort = KubeLogPort(holder, auth)
     override val summary: SummaryPort = KubeSummaryPort(holder, auth)
     override val names: NameIndexPort = KubeNameIndexPort(holder, auth) { resourcePort.cachedRows() }
+    override val helm: HelmStoragePort = KubeHelmStoragePort(holder, auth)
     private val editPort = KubeEditPort(holder, discovery, schemas, masking, auth, parsing)
     override val edits: EditPort = editPort
     override val manifests: ManifestPort = KubeManifestPort(discovery, editPort, masking, parsing, timeSource)
