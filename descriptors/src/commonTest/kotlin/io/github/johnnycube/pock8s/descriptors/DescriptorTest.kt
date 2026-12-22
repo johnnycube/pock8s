@@ -27,7 +27,7 @@ internal val kustomization = json(
     {
       "apiVersion": "kustomize.toolkit.fluxcd.io/v1",
       "kind": "Kustomization",
-      "metadata": {"name": "apps", "namespace": "flux-system", "annotations": {"example.com/owner": "platform"}},
+      "metadata": {"name": "apps", "namespace": "flux-system", "uid": "uid-apps", "annotations": {"example.com/owner": "platform"}},
       "spec": {"sourceRef": {"kind": "GitRepository", "name": "fleet"}, "suspend": false, "interval": "10m"},
       "status": {
         "lastAppliedRevision": "main@sha1:abc",
@@ -260,10 +260,10 @@ class DescriptorEngineTest {
         assertEquals("flux-system", call.namespace)
         assertEquals("apps", call.name)
         assertEquals(
-            """{"metadata":{"annotations":{"reconcile.fluxcd.io/requestedAt":"2026-12-04T20:00:00Z"}}}""",
+            """{"metadata":{"annotations":{"reconcile.fluxcd.io/requestedAt":"2026-12-04T20:00:00Z"},"uid":"uid-apps"}}""",
             call.body,
         )
-        assertEquals("""{"spec":{"suspend":true}}""", plan("suspend").body)
+        assertEquals("""{"spec":{"suspend":true},"metadata":{"uid":"uid-apps"}}""", plan("suspend").body)
     }
 
     @Test
@@ -273,7 +273,7 @@ class DescriptorEngineTest {
         assertEquals(GroupKind("kustomize.toolkit.fluxcd.io", "Kustomization"), request.target)
         assertEquals("flux-system", request.namespace)
         assertEquals(listOf("apps"), request.names)
-        assertEquals("""{"spec":{"suspend":true}}""", request.body)
+        assertEquals("""{"spec":{"suspend":true},"metadata":{"uid":"uid-apps"}}""", request.body)
         // A patch of a custom kind is wide until someone reviewed what it does (security review M4).
         assertEquals(RiskTier.T3_DESTRUCTIVE_WIDE, RiskClassifier.classify(request, production = false))
     }

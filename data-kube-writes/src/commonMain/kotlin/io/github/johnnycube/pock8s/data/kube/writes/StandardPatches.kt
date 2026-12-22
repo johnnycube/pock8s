@@ -45,13 +45,13 @@ internal object StandardPatches {
     }
 
     /** kubectl's default is background; a delete without a policy leaves a Job's pods behind (kube-kmp's note). */
-    fun deleteOptions(delete: StandardChange.Delete?, dryRun: Boolean): DeleteOptions {
+    fun deleteOptions(delete: StandardChange.Delete?, dryRun: Boolean, uid: String? = delete?.uid): DeleteOptions {
         val policy = when (delete?.propagation ?: Propagation.BACKGROUND) {
             Propagation.BACKGROUND -> PropagationPolicy.BACKGROUND
             Propagation.FOREGROUND -> PropagationPolicy.FOREGROUND
             Propagation.ORPHAN -> PropagationPolicy.ORPHAN
         }
-        return DeleteOptions(propagationPolicy = policy, preconditions = delete?.let { Preconditions(uid = it.uid) }, dryRun = dryRun)
+        return DeleteOptions(propagationPolicy = policy, preconditions = uid?.let { Preconditions(uid = it) }, dryRun = dryRun)
     }
 
     /**
@@ -59,7 +59,7 @@ internal object StandardPatches {
      * requires a delete's attempt to carry (the uid precondition the domain read and the propagation the user chose; a
      * dry run in the body too). Written here from the domain's change, not by kube-kmp, so the comparison is not circular.
      */
-    fun deleteBody(delete: StandardChange.Delete?, dryRun: Boolean): JsonObject = buildJsonObject {
+    fun deleteBody(delete: StandardChange.Delete?, dryRun: Boolean, uid: String? = delete?.uid): JsonObject = buildJsonObject {
         put("kind", JsonPrimitive("DeleteOptions"))
         put("apiVersion", JsonPrimitive("v1"))
         val policy = when (delete?.propagation ?: Propagation.BACKGROUND) {
@@ -68,7 +68,7 @@ internal object StandardPatches {
             Propagation.ORPHAN -> "Orphan"
         }
         put("propagationPolicy", JsonPrimitive(policy))
-        delete?.let { put("preconditions", buildJsonObject { put("uid", JsonPrimitive(it.uid)) }) }
+        uid?.let { put("preconditions", buildJsonObject { put("uid", JsonPrimitive(it)) }) }
         if (dryRun) put("dryRun", buildJsonArray { add(JsonPrimitive("All")) })
     }
 

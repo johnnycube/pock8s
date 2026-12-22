@@ -5,6 +5,7 @@ import io.github.johnnycube.pock8s.domain.descriptor.CellFormat
 import io.github.johnnycube.pock8s.domain.descriptor.ComfortAction
 import io.github.johnnycube.pock8s.domain.descriptor.ComfortColumn
 import io.github.johnnycube.pock8s.domain.descriptor.ComfortReading
+import io.github.johnnycube.pock8s.domain.descriptor.DeclaredCall
 import io.github.johnnycube.pock8s.domain.descriptor.DescriptorOrigin
 import io.github.johnnycube.pock8s.domain.descriptor.DescriptorPlan
 import io.github.johnnycube.pock8s.domain.descriptor.DescriptorProblem
@@ -44,7 +45,7 @@ private fun widgetDescriptor(name: String = "widget", extra: String = "") = """
 private fun content(text: String) = node(Json.parseToJsonElement(text)) as FieldNode.Fields
 
 private val widgetText =
-    """{"apiVersion": "example.com/v1", "kind": "Widget", "metadata": {"name": "w1", "namespace": "shop"},
+    """{"apiVersion": "example.com/v1", "kind": "Widget", "metadata": {"name": "w1", "namespace": "shop", "uid": "uid-w1"},
         "spec": {"size": 3, "storageClass": "fast", "selector": {"matchLabels": {"app": "w"}}}, "status": {"phase": "Running"}}"""
 
 private val widgetContent = content(widgetText)
@@ -67,7 +68,10 @@ class DescriptorsRuntimeTest {
             entry.columns,
         )
         assertEquals(listOf("Storage"), entry.sections)
-        assertEquals(listOf(ComfortAction("pause", "Pause")), entry.actions)
+        assertEquals(
+            listOf(ComfortAction("pause", "Pause", DeclaredCall(ActionVerb.PATCH, widget, patchType = PatchType.MERGE))),
+            entry.actions,
+        )
         assertEquals(KindComfort.Applied(entry), runtime.catalog.value.comfortFor(widget, "v1"))
     }
 
@@ -202,7 +206,7 @@ class DescriptorsRuntimeTest {
         runtime.load(listOf(read("pack", widgetDescriptor())), emptyList())
         val planned = assertIs<DescriptorPlan.Planned>(runtime.plan(widget, "v1", "pause", widgetContent, NOW))
         assertEquals(ActionVerb.PATCH, planned.request.verb)
-        assertEquals("""{"spec":{"paused":true}}""", planned.request.body)
+        assertEquals("""{"spec":{"paused":true},"metadata":{"uid":"uid-w1"}}""", planned.request.body)
         assertEquals(listOf("w1"), planned.request.names)
         assertEquals(PatchType.MERGE, planned.preview.patchType)
         assertEquals("shop", planned.preview.namespace)

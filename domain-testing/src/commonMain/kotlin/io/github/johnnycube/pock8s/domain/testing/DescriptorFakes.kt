@@ -117,8 +117,12 @@ class FakeDescriptorRuntime(initial: ComfortCatalog = ComfortCatalog.Empty) : De
         return objectReader?.invoke(kind, content) ?: objectReadings[kind] ?: ComfortReading.Nothing
     }
 
+    /** The time each [plan] was asked to render with, in order. */
+    val planTimes: MutableList<Instant> = mutableListOf()
+
     override fun plan(kind: GroupKind, servedVersion: String, actionId: String, content: FieldNode.Fields, now: Instant): DescriptorPlan {
         planCount++
+        planTimes += now
         if (!inUse(kind, servedVersion)) return DescriptorPlan.Refused(PlanRefusal.NOT_IN_USE)
         return plans[kind to actionId] ?: DescriptorPlan.Refused(PlanRefusal.NO_SUCH_ACTION)
     }

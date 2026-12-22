@@ -42,7 +42,7 @@ object DescriptorKeys {
         OWNED_BY to listOf("group", "kind"),
         ACTION to listOf("id", "label", "when", "call", "target", "risk", "body"),
         CALL to listOf("verb", "type", "subresource"),
-        TARGET to listOf("group", "version", "kind"),
+        TARGET to listOf("group", "version", "kind", "scope"),
         JSON_PATCH_OPERATION to listOf("op", "path", "value"),
     )
 

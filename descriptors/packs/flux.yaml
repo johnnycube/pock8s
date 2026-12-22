@@ -5,9 +5,11 @@
 # against a kind cluster with Flux installed. Until those pass, treat this file as a draft.
 #
 # Rules every built-in action follows (see DescriptorParser): one patch, create or delete of the
-# matched object; subresources `scale` and `status` only; template variables `now`, `name` and
-# `namespace` only, in string values, never in keys or JSON patch `op` and `path`. The tier comes
-# from the rendered call. The app embeds this file as a string constant: after changing it, run
+# matched object; subresources `scale` and `status` only; never a role, binding or service account;
+# template variables `now`, `stamp`, `name` and `namespace` only, in string values, never in keys or
+# JSON patch `op` and `path`. An action is one call: "reconcile with source" patches two objects
+# and is not in the pack (owner decision on the 0.5 plan, question 2). The tier comes from the
+# rendered call. The app embeds this file as a string constant: after changing it, run
 # `./gradlew :descriptors:embedPacks` (BuiltInPacksTest fails until then).
 apiVersion: descriptors.pock8s.johnnycube.github.io/v1alpha1
 kind: ResourceDescriptor

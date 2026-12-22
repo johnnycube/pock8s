@@ -24,3 +24,25 @@ object EditRequests {
         names: List<String> = listOf(name),
     ): ActionRequest = ActionRequest.forTests(verb, kind, namespace, names, subresource, patchType, body, force = force)
 }
+
+/**
+ * A descriptor's declared call bound to the uid of its object (0.5 A4a review), for the write channel's tests: only
+ * `PrepareDescriptorAction` binds one in main code.
+ */
+@WriteAuthorityFixture
+object DeclaredRequests {
+    fun onObject(request: ActionRequest, uid: String): ActionRequest = ActionRequest.forTests(
+        request.verb,
+        request.target,
+        request.namespace,
+        request.names,
+        request.subresource,
+        request.patchType,
+        request.body,
+        request.change,
+        request.minimumTier,
+        request.force,
+        request.replicas,
+        expectedUid = uid,
+    )
+}

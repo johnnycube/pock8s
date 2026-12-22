@@ -39,6 +39,9 @@ class ObjectDocument internal constructor(json: JsonObject, listedAs: GroupKind?
 
     val namespace: String? get() = (metadata?.get("namespace") as? JsonPrimitive)?.content
 
+    /** The object's uid: a patch is bound to it ([DescriptorEngine.withUid]). */
+    val uid: String? get() = (metadata?.get("uid") as? JsonPrimitive)?.content?.takeIf { it.isNotEmpty() }
+
     companion object {
         private val json = Json { isLenient = false }
 

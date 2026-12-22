@@ -15,6 +15,10 @@ import io.github.johnnycube.kubekmp.core.UnauthenticatedReason
 import io.github.johnnycube.kubekmp.testing.FakeKubeClient
 import io.github.johnnycube.kubekmp.testing.Verb
 import io.github.johnnycube.pock8s.data.kube.writes.KubeWriteChannels
+import io.github.johnnycube.pock8s.domain.descriptor.CallPreview
+import io.github.johnnycube.pock8s.domain.guard.ActionRequest
+import io.github.johnnycube.pock8s.domain.guard.ActionVerb
+import io.github.johnnycube.pock8s.domain.guard.PatchType
 import io.github.johnnycube.pock8s.domain.model.CaFingerprint
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.DiscoveryState
@@ -27,6 +31,7 @@ import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.Outcome
+import io.github.johnnycube.pock8s.domain.model.ResourceType
 import io.github.johnnycube.pock8s.domain.model.SessionRevisions
 import io.github.johnnycube.pock8s.domain.port.ClusterSession
 import io.github.johnnycube.pock8s.domain.port.ClusterSessions
@@ -35,6 +40,7 @@ import io.github.johnnycube.pock8s.domain.rbac.AccessListing
 import io.github.johnnycube.pock8s.domain.rbac.AccessQuery
 import io.github.johnnycube.pock8s.domain.rbac.AccessRules
 import io.github.johnnycube.pock8s.domain.rbac.AccessSubject
+import io.github.johnnycube.pock8s.domain.rbac.ActionPermissions
 import io.github.johnnycube.pock8s.domain.rbac.NonResourceRule
 import io.github.johnnycube.pock8s.domain.rbac.ResourceRule
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
@@ -249,6 +255,53 @@ class ClusterPortsTest {
         client.failNext = KubeFixtures.unreachable()
         val failure = assertFailsWith<KubeFailureException> { access.canI(null, AccessQuery("list", "", "nodes")) }
         assertEquals(KubeFailure.Unreachable(), failure.failure)
+    }
+
+    /**
+     * 0.5 step A4a: a descriptor's call is asked as it is sent. A `status` patch reaches the server's review with its
+     * subresource and the object's name; a create with the created kind's plural, its namespace, and no name.
+     */
+    @Test
+    fun aDescriptorsCallIsReviewedWithItsSubresourceAndTargetPlural() = runTest {
+        val client = ReviewingClient(FakeKubeClient()) {
+            KubeObject(json("""{"kind":"SelfSubjectAccessReview","status":{"allowed":true}}"""))
+        }
+        val access = session(client).access
+        val certificates =
+            ResourceType(Fixtures.gvk("cert-manager.io", "v1", "Certificate"), "certificates", namespaced = true, verbs = emptySet())
+        val backups = ResourceType(Fixtures.gvk("postgresql.cnpg.io", "v1", "Backup"), "backups", namespaced = true, verbs = emptySet())
+        val renew = ActionRequest(
+            ActionVerb.PATCH,
+            certificates.groupKind,
+            "team-a",
+            listOf("web-tls"),
+            subresource = "status",
+            patchType = PatchType.MERGE,
+            body = "{}",
+        )
+        val backupNow = ActionRequest(ActionVerb.CREATE, backups.groupKind, "team-a", listOf("db-20261222093000"), body = "{}")
+        val calls = listOf(CallPreview.of(renew) to certificates, CallPreview.of(backupNow) to backups)
+        for ((call, type) in calls) {
+            val permission = ActionPermissions.of(call, type)
+            assertTrue(access.canI(permission.namespace, permission.query))
+        }
+        fun attributes(index: Int) = client.reviews[index].raw["spec"]!!.jsonObject["resourceAttributes"]!!.jsonObject
+            .mapValues { (it.value as kotlinx.serialization.json.JsonPrimitive).content }
+        assertEquals(
+            mapOf(
+                "namespace" to "team-a",
+                "verb" to "patch",
+                "group" to "cert-manager.io",
+                "resource" to "certificates",
+                "subresource" to "status",
+                "name" to "web-tls",
+            ),
+            attributes(0),
+        )
+        assertEquals(
+            mapOf("namespace" to "team-a", "verb" to "create", "group" to "postgresql.cnpg.io", "resource" to "backups"),
+            attributes(1),
+        )
     }
 
     @Test

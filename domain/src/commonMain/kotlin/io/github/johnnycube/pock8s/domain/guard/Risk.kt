@@ -124,6 +124,13 @@ data class ActionRequest private constructor(
     val change: StandardChange? = null,
     /** `force=true` on a server-side apply: take over the conflicting fields. Bound by the permit, T3. */
     val force: Boolean = false,
+    /**
+     * The uid of the object as the domain read it before the dry run, for a declared patch, scale or delete (0.5 A4a
+     * review): the write channel sends nothing to an object of that name with another uid, one recreated since. A delete
+     * carries it as the server's precondition, a patch or a scale reads the object right before the send. Bound by the
+     * permit; only the domain sets it ([onObject]).
+     */
+    val expectedUid: String? = null,
 ) {
     val namespaced: Boolean get() = namespace != null
 
@@ -142,12 +149,18 @@ data class ActionRequest private constructor(
         minimumTier: RiskTier = this.minimumTier,
         change: StandardChange? = this.change,
         force: Boolean = this.force,
-    ): ActionRequest = ActionRequest(verb, target, namespace, names, subresource, patchType, body, replicas, minimumTier, change, force)
+    ): ActionRequest =
+        ActionRequest(verb, target, namespace, names, subresource, patchType, body, replicas, minimumTier, change, force, expectedUid)
+
+    /** This request bound to the object of uid [uid], as read: inside `domain` only (`PrepareDescriptorAction`). */
+    internal fun onObject(uid: String): ActionRequest =
+        ActionRequest(verb, target, namespace, names, subresource, patchType, body, replicas, minimumTier, change, force, uid)
 
     override fun toString(): String =
         "ActionRequest(verb=$verb, target=$target, namespace=$namespace, names=$names, subresource=$subresource, " +
             "patchType=$patchType, body=${if (body == null) "none" else "${body.length} chars"}, " +
-            "replicas=$replicas, minimumTier=$minimumTier, change=${change?.kindName()}, force=$force)"
+            "replicas=$replicas, minimumTier=$minimumTier, change=${change?.kindName()}, force=$force" +
+            (expectedUid?.let { ", expectedUid=$it" } ?: "") + ")"
 
     companion object {
         /** A request without a standard change: what every caller outside `domain` builds, as `ActionRequest(…)`. */
@@ -204,13 +217,19 @@ data class ActionRequest private constructor(
             change: StandardChange? = null,
             minimumTier: RiskTier = RiskTier.T0_READ,
             force: Boolean = false,
+            replicas: Int? = null,
+            expectedUid: String? = null,
         ): ActionRequest = ActionRequest(
-            verb, target, namespace, names, subresource, patchType, body, minimumTier = minimumTier, change = change, force = force,
+            verb, target, namespace, names, subresource, patchType, body, replicas, minimumTier, change, force, expectedUid,
         )
     }
 }
 
 object RiskClassifier {
+    private const val RBAC_GROUP = "rbac.authorization.k8s.io"
+    private const val ADMISSION_GROUP = "admissionregistration.k8s.io"
+    private const val FLOW_CONTROL_GROUP = "flowcontrol.apiserver.k8s.io"
+
     /**
      * The only deletes that count as small. Everything else is wide. An allow-list fails safe: a kind nobody
      * thought of, a CRD for example, gets the most friction instead of the least.
@@ -245,9 +264,64 @@ object RiskClassifier {
     internal val privilegeKinds: Set<GroupKind> = setOf(
         GroupKind.SECRET,
         GroupKind(GroupKind.CORE_GROUP, "ServiceAccount"),
-        GroupKind("rbac.authorization.k8s.io", "Role"),
-        GroupKind("rbac.authorization.k8s.io", "RoleBinding"),
+        GroupKind(RBAC_GROUP, "Role"),
+        GroupKind(RBAC_GROUP, "RoleBinding"),
     )
+
+    /**
+     * Kinds that grant rights or hand out credentials to whoever holds them: RBAC's roles and bindings, cluster-wide or
+     * not, and the ServiceAccount whose tokens act with them. A descriptor's action never writes one: the parser refuses
+     * such a target or match with actions, the domain refuses to prepare one, and the guard refuses a declared patch or a
+     * create of one ([ActionGuard], 0.5 design, section 5). Compared by group and kind; `core` and `""` are one group.
+     */
+    val grantKinds: Set<GroupKind> = setOf(
+        GroupKind(GroupKind.CORE_GROUP, "ServiceAccount"),
+        GroupKind(RBAC_GROUP, "Role"),
+        GroupKind(RBAC_GROUP, "RoleBinding"),
+        GroupKind(RBAC_GROUP, "ClusterRole"),
+        GroupKind(RBAC_GROUP, "ClusterRoleBinding"),
+    )
+
+    /**
+     * Kinds that change how the cluster itself works for everyone: an admission webhook or policy (any kind of
+     * `admissionregistration.k8s.io`) sees or rewrites every write, an APIService serves a whole API group from wherever it
+     * points, a CustomResourceDefinition defines a kind, a CertificateSigningRequest asks for a client certificate, a
+     * FlowSchema or PriorityLevelConfiguration (`flowcontrol.apiserver.k8s.io`) decides whose requests the API server serves,
+     * a PriorityClass whose pods are preempted, a RuntimeClass which runtime runs pods. A
+     * descriptor's action never writes one: refused like [grantKinds], by the parser, the domain and the guard (0.5 A4a
+     * review). The app's own standard actions and edits are tiered as before. Compared by group and kind.
+     */
+    fun controlsTheCluster(kind: GroupKind): Boolean =
+        kind.group == ADMISSION_GROUP || kind.group == FLOW_CONTROL_GROUP || kind in clusterControlKinds
+
+    private val clusterControlKinds: Set<GroupKind> = setOf(
+        GroupKind("apiregistration.k8s.io", "APIService"),
+        GroupKind("apiextensions.k8s.io", "CustomResourceDefinition"),
+        GroupKind("certificates.k8s.io", "CertificateSigningRequest"),
+        GroupKind("scheduling.k8s.io", "PriorityClass"),
+        GroupKind("node.k8s.io", "RuntimeClass"),
+    )
+
+    /**
+     * Kinds whose object runs pods. A created one runs as whatever ServiceAccount its template names, with that account's
+     * rights, so a create of one is wide like a create of a kind that grants rights (0.5 A4a review).
+     */
+    private val workloadKinds: Set<GroupKind> = setOf(
+        GroupKind.POD,
+        GroupKind.DEPLOYMENT,
+        GroupKind.STATEFUL_SET,
+        GroupKind.DAEMON_SET,
+        GroupKind.REPLICA_SET,
+        GroupKind.JOB,
+        GroupKind.CRON_JOB,
+    )
+
+    /**
+     * The subresource that carries what a controller observed. A patch of it fights the controller, which writes it again
+     * on its next pass, and can tell every reader of the object something that is not so: wide whatever the kind (0.5
+     * design, section 5).
+     */
+    const val STATUS_SUBRESOURCE: String = "status"
 
     /**
      * The tier of an edit of one namespaced object of [kind]: T2 for a common kind ([known]), T3 for any other and for the
@@ -323,11 +397,22 @@ object RiskClassifier {
         // A patch can be patched back, but nothing tells what it set before: a removed field, a changed image, a status
         // that fights the controller. So never less than T2, and T3 on a kind nobody looked at. A label or annotation is
         // a patch too: a controller may act on one (an annotation is how Flux is told to reconcile).
-        ActionVerb.PATCH, ActionVerb.LABEL, ActionVerb.ANNOTATE ->
-            if (request.target in knownPatchKinds) RiskTier.T2_DESTRUCTIVE_SMALL else RiskTier.T3_DESTRUCTIVE_WIDE
+        // A patch of `status` is wide on every kind, a Deployment's too: it fights the controller (0.5 design, section 5).
+        ActionVerb.PATCH, ActionVerb.LABEL, ActionVerb.ANNOTATE -> when {
+            request.subresource == STATUS_SUBRESOURCE -> RiskTier.T3_DESTRUCTIVE_WIDE
+            request.target in knownPatchKinds -> RiskTier.T2_DESTRUCTIVE_SMALL
+            else -> RiskTier.T3_DESTRUCTIVE_WIDE
+        }
 
-        ActionVerb.CREATE ->
-            if (!request.namespaced || request.isBulk) RiskTier.T3_DESTRUCTIVE_WIDE else RiskTier.T2_DESTRUCTIVE_SMALL
+        // A create is small only for one object of an ordinary kind in its namespace: a cluster-scoped object, several, one
+        // that holds credentials or grants rights, or one that runs pods (as any ServiceAccount its template names) is wide
+        // (0.5 design, section 5, and its A4a review; the guard refuses [grantKinds] and [controlsTheCluster]).
+        ActionVerb.CREATE -> when {
+            !request.namespaced || request.isBulk -> RiskTier.T3_DESTRUCTIVE_WIDE
+            request.target in privilegeKinds || request.target in grantKinds -> RiskTier.T3_DESTRUCTIVE_WIDE
+            request.target in workloadKinds || controlsTheCluster(request.target) -> RiskTier.T3_DESTRUCTIVE_WIDE
+            else -> RiskTier.T2_DESTRUCTIVE_SMALL
+        }
 
         // An edit or an apply is tiered like a patch of the same kind: it can change any field of
         // the object. T2 only for one namespaced object of a common kind; T3 for a custom kind, a cluster-scoped object,

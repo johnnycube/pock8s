@@ -179,6 +179,7 @@ class GuardPermit private constructor(
     internal val bodyDigest: String?,
     internal val change: StandardChange?,
     internal val force: Boolean,
+    internal val expectedUid: String?,
     val tier: RiskTier,
     internal val friction: Friction,
     internal val sendableFrom: ComparableTimeMark,
@@ -204,6 +205,7 @@ class GuardPermit private constructor(
             bodyDigest: String?,
             change: StandardChange?,
             force: Boolean,
+            expectedUid: String?,
             tier: RiskTier,
             friction: Friction,
             sendableFrom: ComparableTimeMark,
@@ -213,10 +215,23 @@ class GuardPermit private constructor(
             server: ConfirmedServer,
             confirmedAt: ComparableTimeMark,
         ): GuardPermit = GuardPermit(
-            cluster, verb, target, namespace, names, subresource, patchType, bodyDigest, change, force, tier, friction, sendableFrom,
-            expiresAt, lockEpoch, windowSession, server, confirmedAt,
+            cluster, verb, target, namespace, names, subresource, patchType, bodyDigest, change, force, expectedUid, tier, friction,
+            sendableFrom, expiresAt, lockEpoch, windowSession, server, confirmedAt,
         )
     }
+}
+
+/**
+ * When a preview whose send has no receipt was made (a descriptor's patch, scale or delete; 0.5 A4a review): the guard's lock
+ * epoch and the time on its clock. The send is refused once the app locked or went to the background since, or the mark
+ * is older than a receipt may be ([ActionGuard.previewHolds]). Only the guard makes one.
+ */
+class PreviewMark internal constructor(
+    internal val lockEpoch: Long,
+    internal val at: ComparableTimeMark,
+    internal val authority: ActionGuard,
+) {
+    override fun toString(): String = "PreviewMark"
 }
 
 sealed interface ConfirmOutcome {
@@ -387,6 +402,7 @@ class ActionGuard private constructor(
             bodyDigest = digest(request.body),
             change = request.change,
             force = request.force,
+            expectedUid = request.expectedUid,
             tier = decision.tier,
             friction = decision.friction,
             sendableFrom = now + decision.cancelDelay,
@@ -492,6 +508,16 @@ class ActionGuard private constructor(
      */
     internal fun bodyDigest(request: ActionRequest): String? = if (request.verb in WHOLE_OBJECT_VERBS) digest(request.body) else null
 
+    /** When a preview without a receipt was made: this guard's lock epoch and clock now (0.5 A4a review). */
+    internal fun previewMark(): PreviewMark = PreviewMark(writeWindow.lockEpoch, timeSource.markNow(), authority = this)
+
+    /**
+     * Whether a preview marked by [mark] still confirms its send, as a receipt would: made by this guard, no lock or trip
+     * to the background since, at most [RECEIPT_LIFETIME] ago.
+     */
+    internal fun previewHolds(mark: PreviewMark): Boolean =
+        mark.authority === this && mark.lockEpoch == writeWindow.lockEpoch && mark.at.elapsedNow() <= RECEIPT_LIFETIME
+
     /** Whether this guard reads its profiles from [repository]; for the app's graph test. */
     fun readsProfilesFrom(repository: ClusterRepository): Boolean = clusters === repository
 
@@ -564,12 +590,38 @@ class ActionGuard private constructor(
         // The container is what a shell's typed confirmation asks for, so it must be one the server could name: never
         // blank, never with spaces, an RFC 1123 label like every container name.
         request.verb == ActionVerb.EXEC && execContainer(request) == null -> "An exec must name its container"
+        grantsRights(request) -> GRANTS_RIGHTS
+        controlsTheCluster(request) -> CONTROLS_THE_CLUSTER
+        writesASecret(request) -> WRITES_A_SECRET
+        request.expectedUid != null && (request.change != null || request.verb !in UID_BOUND_CALLS) ->
+            "Only a declared patch, scale or delete of one object is bound to its uid"
         request.subresource != null && (request.verb == ActionVerb.DELETE || request.verb == ActionVerb.CREATE) ->
             "A ${request.verb.name.lowercase()} names no subresource"
         request.subresource == SCALE_SUBRESOURCE && request.verb != ActionVerb.SCALE -> "Only a scale writes the scale subresource"
         request.verb == ActionVerb.SCALE && !scaleBodyMatches(request) -> "The scale must set exactly the replica count it names"
         else -> null
     }
+
+    /**
+     * A declared call (a descriptor's patch, scale, create or delete: no standard change) of a kind that grants rights or
+     * hands out credentials ([RiskClassifier.grantKinds]). No pack writes one, and a hostile or broken descriptor that
+     * tried is stopped here as well as in the parser and the domain (0.5 design, section 5). A standard delete of a Role
+     * carries the facts `PrepareAction` read and is not one; an edit or an apply is tiered as such.
+     */
+    private fun grantsRights(request: ActionRequest): Boolean =
+        request.target in RiskClassifier.grantKinds && request.change == null && request.verb in DECLARED_CALLS
+
+    /**
+     * A declared call of a Secret: no descriptor reads a Secret's values or writes one (the parser refuses such a match or
+     * target), so one that reaches the guard is a fault or an attack (0.5 A4a re-review). The app's Secret edits are
+     * updates and applies, its standard actions carry their change.
+     */
+    private fun writesASecret(request: ActionRequest): Boolean =
+        request.target == GroupKind.SECRET && request.change == null && request.verb in DECLARED_CALLS
+
+    /** A declared call of a kind that changes how the cluster works for everyone ([RiskClassifier.controlsTheCluster]). */
+    private fun controlsTheCluster(request: ActionRequest): Boolean =
+        RiskClassifier.controlsTheCluster(request.target) && request.change == null && request.verb in DECLARED_CALLS
 
     /**
      * An edit or an apply writes one whole object from its body, nothing else; `force` belongs to an apply alone. A
@@ -609,7 +661,8 @@ class ActionGuard private constructor(
             patchType == request.patchType &&
             bodyDigest == digest(request.body) &&
             change == request.change &&
-            force == request.force
+            force == request.force &&
+            expectedUid == request.expectedUid
 
     private fun Confirmation.answers(friction: Friction): Boolean = when (friction) {
         Friction.None, Friction.UndoSnackbar -> this is Confirmation.Implicit
@@ -649,6 +702,21 @@ class ActionGuard private constructor(
 
         /** How long a dry run confirms its diff: long enough to read it, too short to confirm a stale preview. */
         val RECEIPT_LIFETIME: Duration = 10.minutes
+
+        /** The declared calls of an existing object, which the domain binds to its uid ([ActionRequest.expectedUid]). */
+        private val UID_BOUND_CALLS = setOf(ActionVerb.PATCH, ActionVerb.SCALE, ActionVerb.DELETE)
+
+        /** The verbs a descriptor's call is sent as ([ActionRequest.minimumTier] is its engine's floor). */
+        private val DECLARED_CALLS = setOf(ActionVerb.PATCH, ActionVerb.SCALE, ActionVerb.CREATE, ActionVerb.DELETE)
+
+        /** Why a declared call of a kind that grants rights is refused ([grantsRights]). */
+        const val GRANTS_RIGHTS: String = "A declared call never writes a kind that grants rights or holds credentials"
+
+        /** Why a declared call of a Secret is refused ([writesASecret]). */
+        const val WRITES_A_SECRET: String = "A declared call never writes a Secret"
+
+        /** Why a declared call of a webhook, an APIService, a CRD or a CSR is refused ([controlsTheCluster]). */
+        const val CONTROLS_THE_CLUSTER: String = "A declared call never writes a kind that changes how the cluster works"
 
         /** Why an edit or an apply was not confirmed: no receipt, or one that does not hold for it. */
         const val DRY_RUN_AGAIN: String = "Dry run again: the preview is missing, for other bytes, too old, or from before a lock"

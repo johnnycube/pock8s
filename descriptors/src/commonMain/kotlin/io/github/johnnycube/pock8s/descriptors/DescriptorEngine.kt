@@ -155,10 +155,17 @@ object DescriptorEngine {
     }.map { it.leadingKeys }.toSet()
 
     /**
-     * Renders the call of [action] on [obj]. [now] is the wall clock as RFC 3339; the other template values
-     * come from the object itself.
+     * Renders the call of [action] on [obj]. [now] is the wall clock as RFC 3339 and [stamp] the same time as 14 digits
+     * ([stampOf]); the other template values come from the object itself. A created object must get a name, and one the
+     * API server takes: a template that fills it with a value no name can hold (`now`'s colons) is refused, not sent.
      */
-    fun plan(descriptor: ResourceDescriptor, action: ActionSpec, obj: ObjectDocument, now: String): PlanResult {
+    fun plan(
+        descriptor: ResourceDescriptor,
+        action: ActionSpec,
+        obj: ObjectDocument,
+        now: String,
+        stamp: String? = stampOf(now),
+    ): PlanResult {
         if (action !in descriptor.actions) return PlanResult.Refused(PlanRefusal.NO_SUCH_ACTION)
         if (obj.groupKind != descriptor.match) return PlanResult.Refused(PlanRefusal.OTHER_KIND)
         // Paths and bodies are written for the versions the descriptor names; another version's fields may differ.
@@ -166,40 +173,62 @@ object DescriptorEngine {
         val name = obj.name ?: return PlanResult.Refused(PlanRefusal.NO_NAME)
         val values = buildMap {
             put(TemplateVariable.NOW, now)
+            stamp?.let { put(TemplateVariable.STAMP, it) }
             put(TemplateVariable.NAME, name)
             obj.namespace?.let { put(TemplateVariable.NAMESPACE, it) }
         }
         val body = try {
             action.body?.let { Templates.render(it, values) }
         } catch (missing: Templates.MissingVariable) {
-            return PlanResult.Refused(if (missing.variable == TemplateVariable.NAMESPACE) PlanRefusal.NO_NAMESPACE else PlanRefusal.NO_NAME)
+            return PlanResult.Refused(
+                when (missing.variable) {
+                    TemplateVariable.NAMESPACE -> PlanRefusal.NO_NAMESPACE
+                    TemplateVariable.NAME -> PlanRefusal.NO_NAME
+                    TemplateVariable.NOW, TemplateVariable.STAMP -> PlanRefusal.UNSUPPORTED_CALL
+                },
+            )
         }
 
         val call = action.call
         val created = if (call.verb == ApiCallSpec.Verb.CREATE) body as? JsonObject else null
         val createdMetadata = created?.get("metadata") as? JsonObject
+        val clusterScoped = created != null && action.target?.clusterScoped == true
         if (created != null) {
+            if (clusterScoped && createdMetadata != null && "namespace" in createdMetadata) {
+                return PlanResult.Refused(PlanRefusal.NAMESPACE_ON_CLUSTER_KIND)
+            }
             val createdNamespace = (createdMetadata?.get("namespace") as? JsonPrimitive)?.content
             if (createdNamespace != null && createdNamespace != obj.namespace) {
                 return PlanResult.Refused(PlanRefusal.NAMESPACE_CHANGED)
             }
         }
+        // A create of a kind the pack declares cluster-scoped goes out without a namespace; every other call in the object's.
+        val callNamespace = if (clusterScoped) null else obj.namespace
         val target = action.target?.groupKind ?: descriptor.match
         val callName = if (created != null) (createdMetadata?.get("name") as? JsonPrimitive)?.content else name
+        if (created != null) {
+            // The guard binds a create's receipt to its name: one without (`generateName`) could never be confirmed.
+            if (callName == null) return PlanResult.Refused(PlanRefusal.NO_NAME)
+            if (!isObjectName(callName)) return PlanResult.Refused(PlanRefusal.INVALID_NAME)
+        }
         // A descriptor's scale is never below T2: the tier of a scale comes from the reviewed kinds in `domain`, and a pack
         // could name a Deployment (M4-2 review M5).
         val scaleFloor = if (call.subresource == SCALE) RiskTier.T2_DESTRUCTIVE_SMALL else RiskTier.T0_READ
         val floor = maxOf(action.risk ?: RiskTier.T0_READ, contentFloor(call, body), scaleFloor)
-        val bodyText = body?.toString()
+        // A patch carries the uid of the object it was rendered for, so the API server refuses one recreated under its
+        // name since (409) and the preview shows it (0.5 A4a re-review). Added after the floor: it changes no tier.
+        val sent = if (call.verb == ApiCallSpec.Verb.PATCH && call.subresource != SCALE) {
+            val uid = obj.uid ?: return PlanResult.Refused(PlanRefusal.OBJECT_UNREADABLE)
+            withUid(body, call.patchType, uid) ?: return PlanResult.Refused(PlanRefusal.UNSUPPORTED_CALL)
+        } else {
+            body
+        }
+        val bodyText = sent?.toString()
 
         val request = ActionRequest(
-            verb = when (call.verb) {
-                ApiCallSpec.Verb.PATCH -> if (call.subresource == SCALE) ActionVerb.SCALE else ActionVerb.PATCH
-                ApiCallSpec.Verb.CREATE -> ActionVerb.CREATE
-                ApiCallSpec.Verb.DELETE -> ActionVerb.DELETE
-            },
+            verb = actionVerb(call),
             target = target,
-            namespace = obj.namespace,
+            namespace = callNamespace,
             names = listOfNotNull(callName),
             subresource = call.subresource,
             patchType = call.patchType,
@@ -208,8 +237,41 @@ object DescriptorEngine {
             minimumTier = floor,
         )
         return PlanResult.Planned(
-            PlannedCall(call.verb, call.patchType, target, obj.namespace, callName, call.subresource, bodyText, request),
+            PlannedCall(call.verb, call.patchType, target, callNamespace, callName, call.subresource, bodyText, request),
         )
+    }
+
+    /**
+     * [body] bound to the object of [uid]: a merge or strategic patch sets `metadata.uid` (the server refuses a patch whose
+     * uid is not the object's), a JSON patch begins with a `test` of `/metadata/uid`. Null for a body of another shape.
+     */
+    internal fun withUid(body: JsonElement?, patchType: PatchType?, uid: String): JsonElement? = when (patchType) {
+        PatchType.MERGE, PatchType.STRATEGIC -> (body as? JsonObject)?.let { patch ->
+            val metadata = when (val existing = patch[METADATA]) {
+                null -> JsonObject(emptyMap())
+                is JsonObject -> existing
+                else -> return null
+            }
+            JsonObject(patch + (METADATA to JsonObject(metadata + (UID to JsonPrimitive(uid)))))
+        }
+        PatchType.JSON -> (body as? JsonArray)?.let { operations ->
+            val test = JsonObject(
+                mapOf(
+                    "op" to JsonPrimitive("test"),
+                    "path" to JsonPrimitive("/metadata/uid"),
+                    "value" to JsonPrimitive(uid),
+                ),
+            )
+            JsonArray(listOf(test) + operations)
+        }
+        null -> null
+    }
+
+    /** The verb the guard knows [call] as: a patch of `scale` is a scale. */
+    internal fun actionVerb(call: ApiCallSpec): ActionVerb = when (call.verb) {
+        ApiCallSpec.Verb.PATCH -> if (call.subresource == SCALE) ActionVerb.SCALE else ActionVerb.PATCH
+        ApiCallSpec.Verb.CREATE -> ActionVerb.CREATE
+        ApiCallSpec.Verb.DELETE -> ActionVerb.DELETE
     }
 
     /**
@@ -254,7 +316,27 @@ object DescriptorEngine {
     private fun replicas(body: JsonElement?): Int? =
         (((body as? JsonObject)?.get("spec") as? JsonObject)?.get("replicas") as? JsonPrimitive)?.intOrNull
 
+    /**
+     * [now] as 14 digits, `yyyyMMddHHmmss` in UTC, or null when [now] is no RFC 3339 time in whole seconds and UTC
+     * (`2026-12-22T09:30:00Z`), as the runtime renders it.
+     */
+    fun stampOf(now: String): String? {
+        if (now.length != UTC_SECONDS.length || !now.endsWith('Z')) return null
+        val shape = now.indices.all { index -> if (UTC_SECONDS[index] == '0') now[index] in '0'..'9' else now[index] == UTC_SECONDS[index] }
+        return if (shape) now.filter { it in '0'..'9' } else null
+    }
+
+    /** A DNS subdomain name, as the API server takes for most kinds: lower case letters, digits, `-` and `.`, at most 253. */
+    internal fun isObjectName(name: String): Boolean {
+        if (name.isEmpty() || name.length > MAX_NAME) return false
+        if (!name.all { it in 'a'..'z' || it in '0'..'9' || it == '-' || it == '.' }) return false
+        return name.split('.').all { label -> label.isNotEmpty() && label.first() != '-' && label.last() != '-' }
+    }
+
+    private const val UTC_SECONDS = "0000-00-00T00:00:00Z"
+    private const val MAX_NAME = 253
     private const val SCALE = "scale"
     private const val METADATA = "metadata"
     private val PROTECTED_METADATA = setOf("finalizers", "ownerReferences")
+    private const val UID = "uid"
 }

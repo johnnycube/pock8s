@@ -16,6 +16,14 @@
   only the names of the objects for this, never their content or annotations, at most 8 lists per detail and at most
   every few seconds. What a descriptor adds stands in a frame with its name. A broken descriptor shows a banner over
   the usual overview. Not yet tried on an emulator or a device.
+- **Safer descriptor actions, ahead of their buttons.** Behind the scenes, a pack's action (such as Flux's Reconcile) is
+  now read from the object as it is right then, rendered once, tried as a dry run and sent exactly as tried. A patch of
+  an object's status and the creation of a cluster-wide object, of a Secret or of anything that runs pods always ask for
+  the typed name. No action can create or change a role, a role binding, a service account, an admission webhook or
+  policy, a flow schema, a priority class, a runtime class, an API service, a custom resource definition, a certificate
+  request or a Secret. An action sends nothing once its
+  object was deleted and created again under the same name, or after the app locked since its preview. Actions of descriptors you import never run. The
+  buttons come in a later step; nothing is offered in the app yet.
 
 - **Search across clusters.** In the palette, plain text has a switch **Search in: This cluster / All clusters**. With
   all clusters, pock8s looks for the name in common kinds of every cluster and shows a row per cluster: what it found,

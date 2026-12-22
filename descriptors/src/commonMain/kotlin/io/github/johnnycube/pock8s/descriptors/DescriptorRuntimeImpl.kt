@@ -8,6 +8,7 @@ import io.github.johnnycube.pock8s.domain.descriptor.ComfortColumn
 import io.github.johnnycube.pock8s.domain.descriptor.ComfortConflict
 import io.github.johnnycube.pock8s.domain.descriptor.ComfortEntry
 import io.github.johnnycube.pock8s.domain.descriptor.ComfortReading
+import io.github.johnnycube.pock8s.domain.descriptor.DeclaredCall
 import io.github.johnnycube.pock8s.domain.descriptor.DescriptorOrigin
 import io.github.johnnycube.pock8s.domain.descriptor.DescriptorPlan
 import io.github.johnnycube.pock8s.domain.descriptor.DescriptorRuntime
@@ -153,7 +154,9 @@ class DescriptorsRuntime : DescriptorRuntime {
         // Only a built-in descriptor has actions: an imported one's are inert and not in this list.
         val action = descriptor.actions.firstOrNull { it.id == actionId } ?: return DescriptorPlan.Refused(PlanRefusal.NO_SUCH_ACTION)
         val obj = ObjectDocument.of(content, kind) ?: return DescriptorPlan.Refused(PlanRefusal.OBJECT_UNREADABLE)
-        return when (val result = DescriptorEngine.plan(descriptor, action, obj, now.toString())) {
+        // Whole seconds in UTC, so `now` and `stamp` name the same moment and `stamp` is 14 digits.
+        val at = Instant.fromEpochSeconds(now.epochSeconds).toString()
+        return when (val result = DescriptorEngine.plan(descriptor, action, obj, at)) {
             is PlanResult.Refused -> DescriptorPlan.Refused(result.refusal)
             is PlanResult.Planned -> DescriptorPlan.Planned(result.call.request)
         }
@@ -173,7 +176,20 @@ class DescriptorsRuntime : DescriptorRuntime {
             sections = descriptor.sections.map { it.name },
             relations = descriptor.relations.map { it.name },
             drill = descriptor.drill?.target,
-            actions = descriptor.actions.map { ComfortAction(it.id, it.label) },
+            actions = descriptor.actions.map { action ->
+                val call = action.call
+                ComfortAction(
+                    action.id,
+                    action.label,
+                    DeclaredCall(
+                        verb = DescriptorEngine.actionVerb(call),
+                        target = action.target?.groupKind ?: descriptor.match,
+                        subresource = call.subresource,
+                        patchType = call.patchType,
+                        clusterScoped = action.target?.clusterScoped == true,
+                    ),
+                )
+            },
             inertActions = descriptor.inertActions.map { InertActionView(it.id, it.call) },
         )
     }

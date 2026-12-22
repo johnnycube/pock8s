@@ -12,9 +12,11 @@ internal object BuiltInPackTexts {
                 "# against a kind cluster with Flux installed. Until those pass, treat this file as a draft.\n" +
                 "#\n" +
                 "# Rules every built-in action follows (see DescriptorParser): one patch, create or delete of the\n" +
-                "# matched object; subresources `scale` and `status` only; template variables `now`, `name` and\n" +
-                "# `namespace` only, in string values, never in keys or JSON patch `op` and `path`. The tier comes\n" +
-                "# from the rendered call. The app embeds this file as a string constant: after changing it, run\n" +
+                "# matched object; subresources `scale` and `status` only; never a role, binding or service account;\n" +
+                "# template variables `now`, `stamp`, `name` and `namespace` only, in string values, never in keys or\n" +
+                "# JSON patch `op` and `path`. An action is one call: \"reconcile with source\" patches two objects\n" +
+                "# and is not in the pack (owner decision on the 0.5 plan, question 2). The tier comes from the\n" +
+                "# rendered call. The app embeds this file as a string constant: after changing it, run\n" +
                 "# `./gradlew :descriptors:embedPacks` (BuiltInPacksTest fails until then).\n" +
                 "apiVersion: descriptors.pock8s.johnnycube.github.io/v1alpha1\n" +
                 "kind: ResourceDescriptor\n" +

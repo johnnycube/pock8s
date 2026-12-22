@@ -76,6 +76,15 @@ data class DescriptorProblem(val code: Code, val field: String? = null, val line
         NO_VERSIONS,
         SECRET_MATCH,
         SECRET_TARGET,
+
+        /** An action that would write a role, a binding or a service account: a kind that grants rights. */
+        GRANTS_RIGHTS,
+
+        /** An action that would write an admission webhook or policy, an APIService, a CRD or a CSR. */
+        CONTROLS_THE_CLUSTER,
+
+        /** A create of a kind declared cluster-scoped whose body names a namespace. */
+        NAMESPACE_ON_CLUSTER_KIND,
         LIST_KIND,
 
         /** The key is not part of the format here; the argument lists the keys that are. */
@@ -258,8 +267,24 @@ enum class CellFormat { TEXT, STATUS, FLAG, AGE, NUMBER }
 /** A column a descriptor adds. [replaces] names a server column it moves to the wide set; [primary] feeds line one. */
 data class ComfortColumn(val name: String, val format: CellFormat, val replaces: String? = null, val primary: Boolean = false)
 
-/** A built-in action as a screen may list it. */
-data class ComfortAction(val id: String, val label: String)
+/**
+ * A built-in action as a screen may list it, with the one [call] it declares. The domain holds the call the runtime renders
+ * to it: another verb, kind, subresource or patch type is refused ([PlanRefusal.NOT_DECLARED], 0.5 A4a review).
+ */
+data class ComfortAction(val id: String, val label: String, val call: DeclaredCall)
+
+/**
+ * The call an action declares, as its descriptor spells it: [verb] (a `patch` of `scale` is a [ActionVerb.SCALE]), the
+ * [target] kind (the matched kind for a patch or a delete), the [subresource] and the [patchType]; for a create, whether
+ * its descriptor declares the kind [clusterScoped].
+ */
+data class DeclaredCall(
+    val verb: ActionVerb,
+    val target: GroupKind,
+    val subresource: String? = null,
+    val patchType: PatchType? = null,
+    val clusterScoped: Boolean = false,
+)
 
 /**
  * An imported descriptor's action: never run, shown with its exact [call] (verb, type, subresource, target and body
@@ -452,7 +477,11 @@ sealed interface DescriptorPlan {
     data class Refused(val refusal: PlanRefusal) : DescriptorPlan
 }
 
-/** Why a descriptor's action was not planned. */
+/**
+ * Why a descriptor's action was not planned or prepared. The engine gives the first group; `PrepareDescriptorAction`
+ * checks again what the engine handed over and gives the rest. Each code's words live in ui-kit's strings
+ * (`descriptor_refusal_<code>`); none holds text of the object or the file.
+ */
 enum class PlanRefusal {
     /** No descriptor applies to the kind. */
     NO_DESCRIPTOR,
@@ -474,4 +503,44 @@ enum class PlanRefusal {
 
     /** A created object would leave the namespace of the object it was made from. */
     NAMESPACE_CHANGED,
+
+    /** The object to create would have no valid name (a template filled with a value a name cannot hold). */
+    INVALID_NAME,
+
+    // Checked by the domain on what the engine handed over (0.5 design, section 5).
+
+    /** The descriptor in force for the kind was imported: its actions are view-only and never run. */
+    IMPORTED,
+
+    /** The action's `when` does not hold on the object as the cluster holds it now. */
+    NOT_OFFERED,
+
+    /** The call would write a kind that grants rights or holds credentials: a role, a binding, a service account. */
+    GRANTS_RIGHTS,
+
+    /** The call does not act on the object the action was offered on: another kind, name or namespace. */
+    NOT_THIS_OBJECT,
+
+    /** Not one call a descriptor may make: a verb, subresource or patch type outside its rules. */
+    UNSUPPORTED_CALL,
+
+    /** The cluster does not serve the kind the call writes. */
+    TARGET_NOT_SERVED,
+
+    // Since the security review of 0.5 step A4a.
+
+    /** The call would write an admission webhook or policy, an APIService, a CRD or a CSR: how the cluster works. */
+    CONTROLS_THE_CLUSTER,
+
+    /** The rendered call is not the one the action declares: another verb, kind, subresource or patch type. */
+    NOT_DECLARED,
+
+    /** The cluster serves the created kind cluster-scoped and the descriptor does not say so, or the other way round. */
+    SCOPE_NOT_DECLARED,
+
+    /** The object to create is of a cluster-scoped kind, and its body names a namespace. */
+    NAMESPACE_ON_CLUSTER_KIND,
+
+    /** The call would write a Secret, which no action may. */
+    WRITES_A_SECRET,
 }

@@ -2,6 +2,8 @@
 // 2026, or that a breach would try next. Each line that must not compile names the diagnostics it gets.
 package fence
 
+import io.github.johnnycube.pock8s.domain.descriptor.ComfortEntry
+import io.github.johnnycube.pock8s.domain.guard.PreviewMark
 import io.github.johnnycube.pock8s.domain.guard.ActionGuard
 import io.github.johnnycube.pock8s.domain.guard.ActionRequest
 import io.github.johnnycube.pock8s.domain.guard.ActionVerb
@@ -58,6 +60,8 @@ import io.github.johnnycube.pock8s.domain.port.ManifestPort
 import io.github.johnnycube.pock8s.domain.port.PortForwardPort
 import io.github.johnnycube.pock8s.domain.port.SecretValuePort
 import io.github.johnnycube.pock8s.domain.port.SecurityLog
+import io.github.johnnycube.pock8s.domain.usecase.descriptor.DescriptorActionPreview
+import io.github.johnnycube.pock8s.domain.usecase.descriptor.PreparedDescriptorAction
 import io.github.johnnycube.pock8s.domain.usecase.edit.EditConflict
 import io.github.johnnycube.pock8s.domain.usecase.edit.EditFloors
 import io.github.johnnycube.pock8s.domain.usecase.edit.EditPreview
@@ -270,6 +274,7 @@ typealias Reading = ManifestReading
 typealias Manifest = PreparedManifest
 typealias ManifestReady = ManifestPreview.Ready
 typealias Conflicting = ManifestConflict
+typealias DescriptorReady = DescriptorActionPreview.Ready
 fun documentDirect() = ManifestDocument("t", null, 0, 0..1, "v1", null, false, emptyList())  // expect: INVISIBLE_REFERENCE
 fun documentAlias() = Document("t", null, 0, 0..1, "v1", null, false, emptyList())  // expect: INVISIBLE_REFERENCE
 fun documentReference() = ::ManifestDocument  // expect: INVISIBLE_REFERENCE
@@ -305,6 +310,21 @@ fun readyCopy(p: ManifestPreview.Ready) = p.copy(forced = true)  // expect: UNRE
 fun manifestFactory(d: ManifestDocument, r: ObjectRef, c: FieldNode.Fields) = PreparedManifest.of(d, "v1", r, null, "{}", c)  // expect: INVISIBLE_REFERENCE
 fun readyFactory(p: ManifestPreview.Ready, m: PreparedManifest, r: ActionRequest) = ManifestPreview.Ready.of(m, r, p.receipt, p.diff, emptyList(), false, p.tier, p.friction, true, p.stored, null, emptyList(), emptyList())  // expect: INVISIBLE_REFERENCE
 fun documentBound(d: ManifestDocument, c: ClusterId) = d.boundTo(c)  // expect: INVISIBLE_REFERENCE
+
+// A descriptor's action (0.5 step A4a): only the domain renders and vets its one call, and the preview and the run carry
+// that request; no screen makes a prepared action or a ready preview with another request, reads the request, or copies.
+fun descriptorPreparedReference() = ::PreparedDescriptorAction  // expect: INVISIBLE_REFERENCE
+fun descriptorPreparedFactory(p: PreparedDescriptorAction, e: ComfortEntry, r: ActionRequest) = PreparedDescriptorAction.of(p.cluster, p.obj, e, "a", "A", p.permission, r)  // expect: INVISIBLE_REFERENCE
+fun descriptorPreparedRequest(p: PreparedDescriptorAction) = p.request  // expect: INVISIBLE_REFERENCE
+fun descriptorPreparedCopy(p: PreparedDescriptorAction) = p.copy(actionId = "other")  // expect: UNRESOLVED_REFERENCE
+fun descriptorReadyReference() = ::DescriptorReady  // expect: INVISIBLE_REFERENCE
+fun descriptorReadyFactory(p: DescriptorActionPreview.Ready, m: PreviewMark) = DescriptorActionPreview.Ready.of(p.action, p.cluster, p.tier, p.friction, p.cancelDelay, null, emptyList(), m)  // expect: INVISIBLE_REFERENCE
+// A preview's mark and a call's uid binding (0.5 A4a review): only the guard marks, only the domain binds.
+fun previewMarkDirect(g: ActionGuard, t: kotlin.time.ComparableTimeMark) = PreviewMark(0, t, g)  // expect: INVISIBLE_REFERENCE
+fun previewMarkOfGuard(g: ActionGuard) = g.previewMark()  // expect: INVISIBLE_REFERENCE
+fun previewMarkRead(p: DescriptorActionPreview.Ready) = p.mark  // expect: INVISIBLE_REFERENCE
+fun requestOnObject(r: ActionRequest) = r.onObject("uid-other")  // expect: INVISIBLE_REFERENCE
+fun descriptorReadyCopy(p: DescriptorActionPreview.Ready) = p.copy(receipt = null)  // expect: UNRESOLVED_REFERENCE
 fun readingBound(r: ManifestReading, c: ClusterId) = r.boundTo(c)  // expect: INVISIBLE_REFERENCE
 
 // The reveal of a Secret's values (M4-12): a grant comes only from the app's one reveal authority after a fresh proof; no

@@ -1,5 +1,6 @@
 package io.github.johnnycube.pock8s.domain.rbac
 
+import io.github.johnnycube.pock8s.domain.descriptor.CallPreview
 import io.github.johnnycube.pock8s.domain.guard.ActionVerb
 import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
@@ -26,9 +27,11 @@ import io.github.johnnycube.pock8s.domain.model.ResourceType
 object ActionPermissions {
     /**
      * [type] is the kind of the object the action is offered on and [name] that object's name; without a name the
-     * question is about the kind as a whole, which a grant by `resourceNames` never covers.
+     * question is about the kind as a whole, which a grant by `resourceNames` never covers. [subresource] is the one a
+     * declared patch writes (`status`), asked as `patch <plural>/status`, which a grant of `patch <plural>` does not
+     * cover (0.5 design, section 5); the other verbs ask their own subresource, whatever is passed.
      */
-    fun of(verb: ActionVerb, type: ResourceType, name: String? = null): AccessQuery {
+    fun of(verb: ActionVerb, type: ResourceType, name: String? = null, subresource: String? = null): AccessQuery {
         fun onObject(query: AccessQuery) = name?.let(query::named) ?: query
 
         // The pod itself when the action is offered on one, else pods this object leads to and nobody has listed yet.
@@ -59,14 +62,32 @@ object ActionPermissions {
             ActionVerb.RESUME,
             ActionVerb.RECONCILE,
             ActionVerb.APPLY,
-            ActionVerb.PATCH,
             -> onObject(AccessQuery("patch", type.group, type.plural))
+            ActionVerb.PATCH -> onObject(AccessQuery("patch", type.group, type.plural, subresource = subresource))
             ActionVerb.UPDATE -> onObject(AccessQuery("update", type.group, type.plural))
             ActionVerb.CREATE -> AccessQuery("create", type.group, type.plural)
             // The Job lands in the CronJob's namespace under a name made up at send time: create on the kind, not a name.
             ActionVerb.RUN_NOW -> AccessQuery("create", GroupKind.JOB.group, "jobs")
             ActionVerb.DELETE -> onObject(AccessQuery("delete", type.group, type.plural))
         }
+    }
+
+    /**
+     * The permission a descriptor action's one call needs, asked as it is sent (0.5 design, section 5): [target] is the
+     * type discovery serves for the call's target kind, so a create asks `create` on the created kind's plural, not on the
+     * kind of the object the action is offered on; a patch asks its subresource (`patch <plural>/status`), a scale
+     * `patch <plural>/scale`, each by the object's name. A create asks without a name: RBAC's `resourceNames` never limits
+     * a create. The question comes with the namespace it is asked in, the call's ([CallPreview.namespace]), and none for a
+     * cluster-scoped kind, so no screen asks a namespaced question about a cluster-wide create (0.5 A4a review). [target]
+     * must be the call's target kind.
+     */
+    fun of(call: CallPreview, target: ResourceType): CallPermission {
+        require(call.target == target.groupKind) { "The type of ${call.target} is needed, not of ${target.groupKind}" }
+        val query = when (call.verb) {
+            ActionVerb.CREATE -> AccessQuery("create", target.group, target.plural)
+            else -> of(call.verb, target, call.name, call.subresource)
+        }
+        return CallPermission(query, if (target.namespaced) call.namespace else null)
     }
 
     /**
@@ -102,3 +123,6 @@ object ActionPermissions {
 
     private val LOGS_OF_SOME_PODS = AccessQuery("get", GroupKind.CORE_GROUP, "pods", subresource = "log", anyName = true)
 }
+
+/** The permission a descriptor's call needs: [query], asked in [namespace] (null for a cluster-scoped kind). */
+data class CallPermission(val query: AccessQuery, val namespace: String?)

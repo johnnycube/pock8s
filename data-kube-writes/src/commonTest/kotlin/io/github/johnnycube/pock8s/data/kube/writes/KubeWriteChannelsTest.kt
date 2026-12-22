@@ -19,6 +19,7 @@ import io.github.johnnycube.kubekmp.writes.ConnectionTrust
 import io.github.johnnycube.kubekmp.writes.OutgoingWrite
 import io.github.johnnycube.kubekmp.writes.TrustKind
 import io.github.johnnycube.kubekmp.writes.WriteKind
+import io.github.johnnycube.pock8s.domain.descriptor.CallPreview
 import io.github.johnnycube.pock8s.domain.guard.ActionRequest
 import io.github.johnnycube.pock8s.domain.guard.ActionVerb
 import io.github.johnnycube.pock8s.domain.guard.Confirmation
@@ -57,6 +58,7 @@ import io.github.johnnycube.pock8s.domain.model.UnknownReason
 import io.github.johnnycube.pock8s.domain.model.WritePolicy
 import io.github.johnnycube.pock8s.domain.model.WriteResult
 import io.github.johnnycube.pock8s.domain.port.WritePort
+import io.github.johnnycube.pock8s.domain.testing.DeclaredRequests
 import io.github.johnnycube.pock8s.domain.testing.EditRequests
 import io.github.johnnycube.pock8s.domain.testing.FakeActionLogStore
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterRepository
@@ -801,6 +803,104 @@ class KubeWriteChannelsTest {
         }
         assertEquals("0022", rig.fake.objects(configMaps).single().raw["data"]?.jsonObject?.get("umask")?.jsonPrimitive?.content)
         assertEquals(5, rig.client.asked.size, "one attempt each")
+    }
+
+    /**
+     * A descriptor action's call (0.5 design, section 5; step A4a): a create of a custom kind (CloudNativePG's "Backup
+     * now") and a patch of a custom kind's `status` (cert-manager's renew) go out, dry run and real, as the call the
+     * confirmation shows ([CallPreview], made from the request): method, path, subresource, content type and the body's
+     * bytes. Nothing renders the body again on the way.
+     */
+    @Test
+    fun aDescriptorsCreateAndStatusPatchSendTheBytesTheCallShows() = runTest {
+        val rig = Rig(listOf(lab))
+        val (_, channel) = rig.channel(lab)
+        val backups = GroupVersionResource(CNPG, "v1", "backups")
+        val certificates = GroupVersionResource(CERT_MANAGER, "v1", "certificates")
+        rig.fake.put(
+            certificates,
+            KubeObject.parse(
+                """{"apiVersion":"$CERT_MANAGER/v1","kind":"Certificate","metadata":{"name":"web-tls","namespace":"team-a"}}""",
+            ),
+        )
+        val backupBody =
+            """{"apiVersion":"$CNPG/v1","kind":"Backup","metadata":{"name":"db-20261222093000"},"spec":{"cluster":{"name":"db"}}}"""
+        val backupNow =
+            ActionRequest(ActionVerb.CREATE, GroupKind(CNPG, "Backup"), "team-a", listOf("db-20261222093000"), body = backupBody)
+        val renewBody = """{"status":{"conditions":[{"type":"Issuing","status":"True","reason":"ManuallyTriggered"}]}}"""
+        val renew = ActionRequest(
+            ActionVerb.PATCH,
+            GroupKind(CERT_MANAGER, "Certificate"),
+            "team-a",
+            listOf("web-tls"),
+            subresource = "status",
+            patchType = PatchType.MERGE,
+            body = renewBody,
+        )
+        data class Expected(val kind: WriteKind, val method: String, val resource: String, val name: String?, val type: String)
+        val expected = mapOf(
+            backupNow to Expected(WriteKind.CREATE, "POST", "backups", null, "application/json"),
+            renew to Expected(WriteKind.PATCH, "PATCH", "certificates", "web-tls", "application/merge-patch+json"),
+        )
+        for ((request, shape) in expected) {
+            val call = CallPreview.of(request)
+            for (dryRun in listOf(true, false)) {
+                val result = channel.sent(rig, request, dryRun)
+                assertIs<WriteResult.Accepted>(result, "$request $result")
+                val asked = rig.client.asked.last()
+                assertEquals(shape.kind, asked.kind)
+                assertEquals(shape.method, asked.method)
+                assertEquals(Triple(shape.resource, "team-a", shape.name), Triple(asked.resource, asked.namespace, asked.name))
+                assertEquals(call.subresource, asked.subresource)
+                assertEquals(shape.type, asked.contentType)
+                assertEquals(dryRun, ("dryRun" to "All") in asked.query, "$request dry run $dryRun")
+                assertContentEquals(checkNotNull(call.body).encodeToByteArray(), asked.body(), "the bytes the call shows, byte for byte")
+            }
+        }
+        assertEquals(listOf("db-20261222093000"), rig.fake.objects(backups).map { it.name })
+        assertEquals(4, rig.client.asked.size, "one attempt each")
+    }
+
+    /**
+     * A descriptor's patch or delete bound to the uid the domain read before its dry run (0.5 A4a review): a delete carries
+     * it as the server's precondition; a patch reads the object right before the send and sends nothing to one recreated
+     * under the same name since. The patch's bytes stay the ones the call shows.
+     */
+    @Test
+    fun aDescriptorsCallIsSentOnlyToTheObjectItWasPreviewedOn() = runTest {
+        val rig = Rig(listOf(lab))
+        val (_, channel) = rig.channel(lab)
+        val certificates = GroupVersionResource(CERT_MANAGER, "v1", "certificates")
+        fun certificate(uid: String) =
+            KubeObject.parse(
+                """{"apiVersion":"$CERT_MANAGER/v1","kind":"Certificate","metadata":{"name":"web-tls","namespace":"team-a","uid":"$uid"}}""",
+            )
+        rig.fake.put(certificates, certificate("uid-1"))
+        // As the engine renders it: the uid in the body, for the server's own check (A4a re-review).
+        val body = """{"metadata":{"annotations":{"example.com/renew":"20261222093000"},"uid":"uid-1"}}"""
+        val kind = GroupKind(CERT_MANAGER, "Certificate")
+        val plain = ActionRequest(ActionVerb.PATCH, kind, "team-a", listOf("web-tls"), patchType = PatchType.MERGE, body = body)
+        val patch = DeclaredRequests.onObject(plain, "uid-1")
+        for (dryRun in listOf(true, false)) assertIs<WriteResult.Accepted>(channel.sent(rig, patch, dryRun))
+        assertContentEquals(body.encodeToByteArray(), rig.client.asked.last().body())
+        // Recreated under the same name: nothing goes out.
+        rig.fake.put(certificates, certificate("uid-2"))
+        val attempts = rig.client.asked.size
+        assertEquals(
+            WriteResult.Failed(KubeFailure.Changed(ObjectRef(kind, "team-a", "web-tls"))),
+            channel.sent(rig, patch, dryRun = false),
+        )
+        assertEquals(attempts, rig.client.asked.size, "no patch was sent")
+        val stored = rig.fake.objects(certificates).single { it.name == "web-tls" }
+        assertEquals("uid-2", stored.uid)
+        assertEquals(null, stored.raw["metadata"]?.jsonObject?.get("annotations"), "nothing applied to the new object")
+        // A delete carries the uid as its precondition.
+        val delete = DeclaredRequests.onObject(ActionRequest(ActionVerb.DELETE, kind, "team-a", listOf("web-tls")), "uid-1")
+        channel.sent(rig, delete, dryRun = false)
+        assertEquals(
+            """{"kind":"DeleteOptions","apiVersion":"v1","propagationPolicy":"Background","preconditions":{"uid":"uid-1"}}""",
+            rig.client.asked.last().body()?.decodeToString(),
+        )
     }
 
     /**
@@ -2327,6 +2427,8 @@ class KubeWriteChannelsTest {
         private val EDIT_VERBS = setOf("get", "list", "create", "update", "patch", "delete")
 
         private const val RBAC = "rbac.authorization.k8s.io"
+        private const val CNPG = "postgresql.cnpg.io"
+        private const val CERT_MANAGER = "cert-manager.io"
 
         /** Two certificates' DER; kube-kmp's PEM parser does not read inside a certificate, so any bytes stand in. */
         val CA_ONE = byteArrayOf(0x30, 0x03, 0x02, 0x01, 0x01)
@@ -2353,6 +2455,20 @@ class KubeWriteChannelsTest {
                 ResourceType(GroupVersionKind(GroupKind.NAMESPACE, "v1"), "namespaces", namespaced = false, verbs = EDIT_VERBS),
                 ResourceType(GroupVersionKind(GroupKind(RBAC, "Role"), "v1"), "roles", namespaced = true, verbs = EDIT_VERBS),
                 ResourceType(GroupVersionKind(GroupKind(RBAC, "RoleBinding"), "v1"), "rolebindings", namespaced = true, verbs = EDIT_VERBS),
+                ResourceType(
+                    GroupVersionKind(GroupKind(CNPG, "Backup"), "v1"),
+                    "backups",
+                    namespaced = true,
+                    verbs = EDIT_VERBS,
+                    subresources = setOf("status"),
+                ),
+                ResourceType(
+                    GroupVersionKind(GroupKind(CERT_MANAGER, "Certificate"), "v1"),
+                    "certificates",
+                    namespaced = true,
+                    verbs = EDIT_VERBS,
+                    subresources = setOf("status"),
+                ),
             ),
         )
     }

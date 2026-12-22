@@ -64,7 +64,8 @@ class DescriptorWiringTest {
         for (entry in catalog.entries) {
             assertEquals("flux pack", entry.source)
             assertIs<KindComfort.Applied>(catalog.comfortFor(entry.kind, "v1"))
-            val yaml = "apiVersion: ${entry.kind.group}/v1\nkind: ${entry.kind.kind}\nmetadata:\n  name: a\n  namespace: flux\n"
+            val yaml = "apiVersion: ${entry.kind.group}/v1\nkind: ${entry.kind.kind}\n" +
+                "metadata:\n  name: a\n  namespace: flux\n  uid: uid-a\n"
             val content = assertIs<DescriptorTextReading.Read>(texts().read(yaml)).trees.single().content
             for (action in entry.actions) {
                 val planned =
@@ -75,6 +76,8 @@ class DescriptorWiringTest {
                 assertEquals(ActionVerb.PATCH, planned.request.verb)
                 assertEquals(entry.kind, planned.request.target)
                 assertEquals(null, planned.preview.subresource)
+                // Bound to the object it was rendered for, for the API server's check (0.5 A4a re-review).
+                assertTrue("uid-a" in checkNotNull(planned.request.body), "${entry.name}/${action.id}")
                 // Flux kinds are custom kinds: their patches are wide until the pack's actions get a reviewed tier.
                 assertEquals(
                     RiskTier.T3_DESTRUCTIVE_WIDE,

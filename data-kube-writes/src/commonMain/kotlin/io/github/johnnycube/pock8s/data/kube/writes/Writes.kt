@@ -115,7 +115,8 @@ internal class KubeWritePort(
      * A delete. One that a standard action prepared reads the object again first: its tier rested on the uid, the
      * controller and the finalizers `PrepareAction` read, and nothing is sent when any of them changed since (a
      * finalizer added, the owner gone). The uid goes out as a precondition as well, so the server refuses an object
-     * recreated after this read.
+     * recreated after this read. A descriptor's delete carries the uid the domain read before its dry run
+     * ([ActionRequest.expectedUid]) as the same precondition (0.5 A4a review).
      */
     private suspend fun deleteObject(ticket: WriteTicket, type: ResourceType, request: ActionRequest): WriteResult {
         val name = request.names.single()
@@ -128,14 +129,15 @@ internal class KubeWritePort(
             }
             if (!StandardPatches.stillAsRead(now, read)) return WriteResult.Failed(KubeFailure.Changed(ref))
         }
-        val options = StandardPatches.deleteOptions(read, ticket.dryRun)
+        val uid = read?.uid ?: request.expectedUid
+        val options = StandardPatches.deleteOptions(read, ticket.dryRun, uid)
         val expected = expected(
             WriteKind.DELETE,
             type,
             request.namespace,
             name,
             query = dryRunQuery(ticket),
-            body = ExpectedBody.Exactly(JSON, StandardPatches.deleteBody(read, ticket.dryRun).toString()),
+            body = ExpectedBody.Exactly(JSON, StandardPatches.deleteBody(read, ticket.dryRun, uid).toString()),
         )
         val values = if (request.target == GroupKind.SECRET) SecretValues.NONE.overStored() else SecretValues.NONE
         return write(ticket, subject("delete", type, request, name), expected) { writer ->
@@ -144,10 +146,23 @@ internal class KubeWritePort(
         }
     }
 
+    /**
+     * A declared patch or scale. One bound to the uid the domain read before its dry run ([ActionRequest.expectedUid])
+     * reads the object right before the send and sends nothing to one recreated under the same name since (0.5 A4a
+     * review): a patch has no precondition the server checks, and the patch's bytes are the ones the user confirmed.
+     */
     private suspend fun patchObject(ticket: WriteTicket, type: ResourceType, request: ActionRequest): WriteResult {
         val name = request.names.single()
         val subresource = request.subresource
         if (subresource != null && subresource !in PATCHABLE_SUBRESOURCES) return WriteResult.Unsupported(request.verb)
+        request.expectedUid?.let { uid ->
+            val ref = ObjectRef(request.target, request.namespace, name)
+            val now = when (val got = read(type, ref)) {
+                is Outcome.Success -> got.value
+                is Outcome.Failure -> return WriteResult.Failed(got.failure)
+            }
+            if (now.uid != uid) return WriteResult.Failed(KubeFailure.Changed(ref))
+        }
         val body = checkNotNull(request.body)
         val patch = when (checkNotNull(request.patchType)) {
             PatchType.MERGE -> Patch.Merge(body)

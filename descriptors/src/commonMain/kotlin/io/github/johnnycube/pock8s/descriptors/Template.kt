@@ -20,6 +20,12 @@ enum class TemplateVariable(val key: String) {
 
     /** The namespace of the object the action runs on. */
     NAMESPACE("namespace"),
+
+    /**
+     * The same wall clock as [NOW], in UTC as 14 digits (`20261222093000`): a name can hold it, where `now`'s colons are no
+     * name, so a create such as CloudNativePG's "Backup now" names a new object (owner decision on the 0.5 plan, question 3).
+     */
+    STAMP("stamp"),
     ;
 
     companion object {

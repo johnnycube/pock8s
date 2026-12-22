@@ -5,6 +5,7 @@ import io.github.johnnycube.pock8s.domain.descriptor.DescriptorProblem
 import io.github.johnnycube.pock8s.domain.descriptor.DescriptorProblem.Code
 import io.github.johnnycube.pock8s.domain.drill.DrillTarget
 import io.github.johnnycube.pock8s.domain.guard.PatchType
+import io.github.johnnycube.pock8s.domain.guard.RiskClassifier
 import io.github.johnnycube.pock8s.domain.guard.RiskTier
 import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.status.HealthState
@@ -347,6 +348,14 @@ internal class DescriptorParser(private val lines: Map<String, Int> = emptyMap()
         }
         val targetAt = at.key("target")
         val target = json.mapping("target", at)?.let { target(it, targetAt) }
+        // No action writes a kind that grants rights or holds credentials: not as a create's target, not as the matched
+        // kind a patch or a delete writes (0.5 design, section 5). The domain and the guard refuse it again.
+        if ((target?.groupKind ?: match) in RiskClassifier.grantKinds) fail(if (target != null) targetAt else at, Code.GRANTS_RIGHTS)
+        // Nor a kind that changes how the cluster works for everyone: a webhook, an admission policy, an APIService, a CRD, a
+        // CSR (0.5 A4a review).
+        if (RiskClassifier.controlsTheCluster(target?.groupKind ?: match)) {
+            fail(if (target != null) targetAt else at, Code.CONTROLS_THE_CLUSTER)
+        }
         when {
             verb == ApiCallSpec.Verb.CREATE && target == null -> fail(targetAt, Code.REQUIRED_FOR, "create")
             verb != ApiCallSpec.Verb.CREATE && target != null && target.groupKind != match ->
@@ -398,7 +407,12 @@ internal class DescriptorParser(private val lines: Map<String, Int> = emptyMap()
         val kind = kind(json, at)
         val groupKind = GroupKind(group, kind)
         if (groupKind.isCore && groupKind.kind.equals(GroupKind.SECRET.kind, ignoreCase = true)) fail(at, Code.SECRET_TARGET)
-        return TargetKind(groupKind, targetVersion)
+        val clusterScoped = when (json.text("scope", at)) {
+            null, "Namespaced" -> false
+            "Cluster" -> true
+            else -> fail(at.key("scope"), Code.UNKNOWN_VALUE, "Namespaced, Cluster")
+        }
+        return TargetKind(groupKind, targetVersion, clusterScoped)
     }
 
     private fun checkBody(body: JsonElement, verb: ApiCallSpec.Verb, patchType: PatchType?, target: TargetKind?, at: At) {
@@ -410,6 +424,11 @@ internal class DescriptorParser(private val lines: Map<String, Int> = emptyMap()
                 val expected = target!!
                 if (json.text("apiVersion", at) != expected.apiVersion) fail(at.key("apiVersion"), Code.AS_IN_TARGET, expected.apiVersion)
                 if (json.text("kind", at) != expected.groupKind.kind) fail(at.key("kind"), Code.AS_IN_TARGET, expected.groupKind.kind)
+                // A cluster-scoped object has no namespace: one in the body is a mistake the server would refuse late.
+                val metadata = json["metadata"] as? JsonObject
+                if (expected.clusterScoped && metadata != null && "namespace" in metadata) {
+                    fail(at.key("metadata").key("namespace"), Code.NAMESPACE_ON_CLUSTER_KIND)
+                }
             }
             else -> checkTemplate(body.obj(at), at)
         }

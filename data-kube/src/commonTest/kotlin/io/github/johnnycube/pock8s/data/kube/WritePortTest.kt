@@ -323,8 +323,9 @@ class WritePortTest {
         val other = """{"apiVersion":"v1","kind":"Pod","metadata":{"name":"something-else"}}"""
         val create = ActionRequest(ActionVerb.CREATE, GroupKind.POD, "team-a", listOf("web-2"), body = other)
         // A create is confirmed only on the receipt of its accepted dry run (M4-8 design, finding 2), and this one's dry
-        // run is refused by the adapter like its send.
-        assertEquals(WriteProgress.Rejected(ActionGuard.DRY_RUN_AGAIN), rig.gate(lab.id, create, Confirmation.DiffAccepted()).last())
+        // run is refused by the adapter like its send. A pod's create is T3 (it runs as any ServiceAccount, 0.5 A4a review):
+        // the typed name is not enough without the receipt.
+        assertEquals(WriteProgress.Rejected(ActionGuard.DRY_RUN_AGAIN), rig.gate(lab.id, create, Confirmation.Typed("web-2")).last())
         val failed = WriteProgress.Finished(WriteResult.Failed(KubeFailure.InvalidName("something-else")))
         assertEquals(failed, rig.preview(lab.id, create))
         assertEquals(failed.result, rig.port.send(rig.authority.ticket(lab.id, create)))

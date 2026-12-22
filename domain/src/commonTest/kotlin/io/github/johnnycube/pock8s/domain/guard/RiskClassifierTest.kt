@@ -178,7 +178,6 @@ class RiskClassifierTest {
     @Test
     fun aPatchIsNeverLessThanT2AndWideOnAKindNobodyLookedAt() {
         assertEquals(RiskTier.T2_DESTRUCTIVE_SMALL, tier(request(ActionVerb.PATCH)))
-        assertEquals(RiskTier.T2_DESTRUCTIVE_SMALL, tier(request(ActionVerb.PATCH, subresource = "status")))
         assertEquals(RiskTier.T2_DESTRUCTIVE_SMALL, tier(request(ActionVerb.PATCH, names = listOf("a", "b"))))
         assertEquals(RiskTier.T2_DESTRUCTIVE_SMALL, tier(request(ActionVerb.PATCH, GroupKind.NODE, namespace = null)))
         val role = GroupKind("rbac.authorization.k8s.io", "Role")
@@ -194,6 +193,97 @@ class RiskClassifierTest {
         assertEquals(RiskTier.T3_DESTRUCTIVE_WIDE, tier(request(ActionVerb.PATCH, widget)))
         assertEquals(RiskTier.T2_DESTRUCTIVE_SMALL, tier(request(ActionVerb.CREATE, widget, names = emptyList())))
         assertEquals(RiskTier.T3_DESTRUCTIVE_WIDE, tier(request(ActionVerb.CREATE, widget, namespace = null)))
+    }
+
+    /**
+     * 0.5 design, section 5 (A4 plant "a status patch tiered T2"): a patch of `status` fights the controller, so it is
+     * wide on every kind, also on one whose patch is otherwise small, and on production or not.
+     */
+    @Test
+    fun aStatusPatchIsWideOnEveryKind() {
+        val kinds = listOf(deployment, GroupKind.CONFIG_MAP, GroupKind.POD, GroupKind.NODE, GroupKind("cert-manager.io", "Certificate"))
+        for (kind in kinds) {
+            for (production in listOf(false, true)) {
+                val status = request(
+                    ActionVerb.PATCH,
+                    kind,
+                    namespace = if (kind ==
+                        GroupKind.NODE
+                    ) {
+                        null
+                    } else {
+                        "shop"
+                    },
+                    subresource = "status",
+                )
+                assertEquals(RiskTier.T3_DESTRUCTIVE_WIDE, tier(status, production), "$kind")
+            }
+        }
+        // A floor cannot lower it, and the object itself stays T2 for a common kind.
+        val lowered = request(ActionVerb.PATCH, deployment, subresource = "status", minimumTier = RiskTier.T1_REVERSIBLE)
+        assertEquals(RiskTier.T3_DESTRUCTIVE_WIDE, tier(lowered))
+        assertEquals(RiskTier.T2_DESTRUCTIVE_SMALL, tier(request(ActionVerb.PATCH, deployment)))
+        assertEquals(RiskClassifier.STATUS_SUBRESOURCE, "status")
+    }
+
+    /**
+     * 0.5 design, section 5 (A4 plant "a RoleBinding create at T2"): a create is small only for one namespaced object of
+     * an ordinary kind; one of a kind that holds credentials or grants rights is wide, like a cluster-scoped one.
+     */
+    @Test
+    fun aCreateOfAPrivilegedOrClusterScopedKindIsWide() {
+        val rbac = "rbac.authorization.k8s.io"
+        val privileged = listOf(
+            GroupKind.SECRET,
+            GroupKind("", "ServiceAccount"),
+            GroupKind(rbac, "Role"),
+            GroupKind(rbac, "RoleBinding"),
+            GroupKind(rbac, "ClusterRole"),
+            GroupKind(rbac, "ClusterRoleBinding"),
+        )
+        for (kind in privileged) {
+            assertEquals(RiskTier.T3_DESTRUCTIVE_WIDE, tier(request(ActionVerb.CREATE, kind)), "$kind")
+        }
+        assertEquals(RiskTier.T3_DESTRUCTIVE_WIDE, tier(request(ActionVerb.CREATE, GroupKind("example.com", "Widget"), namespace = null)))
+        assertEquals(
+            RiskTier.T3_DESTRUCTIVE_WIDE,
+            tier(request(ActionVerb.CREATE, GroupKind("example.com", "Widget"), names = listOf("a", "b"))),
+        )
+        assertEquals(RiskTier.T2_DESTRUCTIVE_SMALL, tier(request(ActionVerb.CREATE, GroupKind("postgresql.cnpg.io", "Backup"))))
+        // A create of a kind that runs pods runs them as any ServiceAccount its template names (0.5 A4a review).
+        val workloads = listOf(
+            GroupKind.POD,
+            GroupKind.DEPLOYMENT,
+            GroupKind.STATEFUL_SET,
+            GroupKind.DAEMON_SET,
+            GroupKind.REPLICA_SET,
+            GroupKind.JOB,
+            GroupKind.CRON_JOB,
+        )
+        for (kind in workloads) assertEquals(RiskTier.T3_DESTRUCTIVE_WIDE, tier(request(ActionVerb.CREATE, kind)), "$kind")
+        val control = listOf(
+            GroupKind("admissionregistration.k8s.io", "MutatingWebhookConfiguration"),
+            GroupKind("admissionregistration.k8s.io", "ValidatingAdmissionPolicyBinding"),
+            GroupKind("apiregistration.k8s.io", "APIService"),
+            GroupKind("apiextensions.k8s.io", "CustomResourceDefinition"),
+            GroupKind("certificates.k8s.io", "CertificateSigningRequest"),
+            GroupKind("flowcontrol.apiserver.k8s.io", "FlowSchema"),
+            GroupKind("flowcontrol.apiserver.k8s.io", "PriorityLevelConfiguration"),
+            GroupKind("scheduling.k8s.io", "PriorityClass"),
+            GroupKind("node.k8s.io", "RuntimeClass"),
+        )
+        for (kind in control) assertTrue(RiskClassifier.controlsTheCluster(kind), "$kind")
+        assertTrue(!RiskClassifier.controlsTheCluster(GroupKind("postgresql.cnpg.io", "Backup")))
+        assertEquals(
+            setOf(
+                GroupKind("", "ServiceAccount"),
+                GroupKind(rbac, "Role"),
+                GroupKind(rbac, "RoleBinding"),
+                GroupKind(rbac, "ClusterRole"),
+                GroupKind(rbac, "ClusterRoleBinding"),
+            ),
+            RiskClassifier.grantKinds,
+        )
     }
 
     @Test

@@ -135,6 +135,31 @@ class WriteGateArchitectureTest {
     }
 
     /**
+     * A descriptor's action (0.5 step A4a): only `PrepareDescriptorAction` takes the runtime's planned request and makes
+     * the prepared action, only the preview makes its ready state, and neither is a data class, so the request the dry run
+     * sent is the one the run sends. `CapabilityFenceTest` holds that no code outside `domain` reaches them.
+     */
+    @Test
+    fun onlyTheDomainPreparesADescriptorActionAndSendsItAsPrepared() {
+        assertEquals(setOf(DESCRIPTOR_ACTIONS), filesMatching(Regex("""\bDescriptorPlan\s*\.\s*Planned\b""")))
+        assertEquals(setOf(DESCRIPTOR_ACTIONS), filesMatching(Regex("""\bPreparedDescriptorAction\s*\.\s*(Companion\s*\.\s*)?of\b""")))
+        // Every `Ready.of`, whatever its arguments: the edit's and the manifest's are their own use cases' (A4a review L).
+        assertEquals(
+            setOf(DESCRIPTOR_ACTIONS, "usecase/edit/PreviewEdit.kt", "usecase/manifest/PreviewManifest.kt"),
+            filesMatching(Regex("""\bReady\s*\.\s*of\b""")),
+        )
+        assertEquals(setOf(DESCRIPTOR_ACTIONS), filesMatching(Regex("""\bDescriptorActionPreview\s*\.\s*Ready\s*\.\s*of\b""")))
+        // Only the prepare binds a call to the uid it read.
+        assertEquals(setOf(DESCRIPTOR_ACTIONS), filesMatching(Regex("""\.\s*onObject\s*\(""")))
+        assertTrue(Regex("""\bPreviewMark\s*\(""").findAll(sources.values.joinToString("\n")).count() == 1, "only the guard marks")
+        assertEquals(emptySet(), filesMatching(Regex("""\bdata\s+class\s+PreparedDescriptorAction\b""")))
+        val source = sources.getValue(DESCRIPTOR_ACTIONS)
+        assertTrue(Regex("""\bclass\s+PreparedDescriptorAction\s+private\s+constructor\b""").containsMatchIn(source))
+        assertTrue(Regex("""\bclass\s+Ready\s+private\s+constructor\b""").containsMatchIn(source))
+        assertTrue(Regex("""\binternal\s+val\s+request\s*:\s*ActionRequest\b""").containsMatchIn(source))
+    }
+
+    /**
      * The reveal of a Secret's values (M4-12, M4-8 design 6.3): only the reveal authority makes grants and its one factory,
      * only the factory makes revealed values, only the reveal's use case takes that factory from the authority and reaches
      * the session's one unmasked read, and only the opener asks the authority for a grant. `CapabilityFenceTest` keeps every way in closed outside
@@ -1662,6 +1687,7 @@ class WriteGateArchitectureTest {
         val EXEC = Regex("""(?<!val )\bexec\b""")
 
         const val EXEC_USE_CASE = "usecase/exec/OpenExecSession.kt"
+        const val DESCRIPTOR_ACTIONS = "usecase/descriptor/DescriptorActions.kt"
 
         /** `portForward` is the session's port-forward port; its declaration (`val portForward`) does not count. */
         val PORT_FORWARD = Regex("""(?<!val )\bportForward\b""")

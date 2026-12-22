@@ -168,6 +168,88 @@ class ActionGuardDecisionTest {
         assertIs<GuardDecision.Refused>(guard.decide(request(ActionVerb.CREATE).revised(subresource = "eviction"), labCluster))
     }
 
+    /**
+     * 0.5 design, section 5: a declared call (a descriptor's patch, scale, create or delete) never writes a kind that grants
+     * rights or holds credentials, on any cluster; the standard delete of a Role, which carries what `PrepareAction` read,
+     * and an edit or an apply (tiered T3) are other writes and go on.
+     */
+    @Test
+    fun aDeclaredCallOfAKindThatGrantsRightsIsRefused() {
+        val rbac = "rbac.authorization.k8s.io"
+        val kinds = listOf(
+            GroupKind("", "ServiceAccount"),
+            GroupKind(rbac, "Role"),
+            GroupKind(rbac, "RoleBinding"),
+            GroupKind(rbac, "ClusterRole"),
+            GroupKind(rbac, "ClusterRoleBinding"),
+        )
+        for (kind in kinds) {
+            val namespace = if (kind.kind.startsWith("Cluster")) null else "shop"
+            val declared = listOf(
+                ActionRequest(ActionVerb.PATCH, kind, namespace, listOf("x"), patchType = PatchType.MERGE, body = "{}"),
+                ActionRequest(ActionVerb.CREATE, kind, namespace, listOf("x"), body = "{}"),
+                ActionRequest(ActionVerb.DELETE, kind, namespace, listOf("x")),
+            )
+            for (request in declared) {
+                for (cluster in listOf(labCluster, prodCluster)) {
+                    assertEquals(GuardDecision.Refused(ActionGuard.GRANTS_RIGHTS), guard.decide(request, cluster), "$request")
+                }
+            }
+            assertIs<GuardDecision.Proceed>(guard.decide(request(ActionVerb.DELETE, kind, namespace = namespace), labCluster), "$kind")
+            val update = ActionRequest(ActionVerb.UPDATE, kind, namespace, listOf("x"), body = "{}")
+            assertIs<GuardDecision.Proceed>(guard.decide(update, labCluster), "$kind")
+        }
+    }
+
+    /**
+     * The A4a review: a declared call of an admission webhook or policy, an APIService, a CRD or a CSR is refused like a
+     * kind that grants rights; only the domain binds a declared call to its object's uid, and only a patch, a scale or a
+     * delete of one object takes one.
+     */
+    @Test
+    fun aDeclaredCallOfAKindThatControlsTheClusterIsRefused() {
+        val kinds = listOf(
+            GroupKind("admissionregistration.k8s.io", "MutatingWebhookConfiguration"),
+            GroupKind("admissionregistration.k8s.io", "ValidatingAdmissionPolicy"),
+            GroupKind("apiregistration.k8s.io", "APIService"),
+            GroupKind("apiextensions.k8s.io", "CustomResourceDefinition"),
+            GroupKind("certificates.k8s.io", "CertificateSigningRequest"),
+            GroupKind("flowcontrol.apiserver.k8s.io", "FlowSchema"),
+            GroupKind("flowcontrol.apiserver.k8s.io", "PriorityLevelConfiguration"),
+            GroupKind("scheduling.k8s.io", "PriorityClass"),
+            GroupKind("node.k8s.io", "RuntimeClass"),
+        )
+        for (kind in kinds) {
+            val declared = listOf(
+                ActionRequest(ActionVerb.PATCH, kind, null, listOf("x"), patchType = PatchType.MERGE, body = "{}"),
+                ActionRequest(ActionVerb.CREATE, kind, null, listOf("x"), body = "{}"),
+                ActionRequest(ActionVerb.DELETE, kind, null, listOf("x")),
+            )
+            for (request in declared) {
+                assertEquals(GuardDecision.Refused(ActionGuard.CONTROLS_THE_CLUSTER), guard.decide(request, labCluster), "$request")
+            }
+            val update = ActionRequest(ActionVerb.UPDATE, kind, null, listOf("x"), body = "{}")
+            assertIs<GuardDecision.Proceed>(guard.decide(update, labCluster), "$kind")
+        }
+        // A declared call of a Secret is refused, a create too, not tiered (A4a re-review); its edit is an update.
+        val secret = listOf(
+            ActionRequest(ActionVerb.PATCH, GroupKind.SECRET, "shop", listOf("x"), patchType = PatchType.MERGE, body = "{}"),
+            ActionRequest(ActionVerb.CREATE, GroupKind.SECRET, "shop", listOf("x"), body = "{}"),
+            ActionRequest(ActionVerb.DELETE, GroupKind.SECRET, "shop", listOf("x")),
+        )
+        for (request in secret) {
+            assertEquals(GuardDecision.Refused(ActionGuard.WRITES_A_SECRET), guard.decide(request, labCluster), "$request")
+        }
+        assertIs<GuardDecision.Proceed>(
+            guard.decide(ActionRequest(ActionVerb.UPDATE, GroupKind.SECRET, "shop", listOf("x"), body = "{}"), labCluster),
+        )
+        val backup = GroupKind("postgresql.cnpg.io", "Backup")
+        val bound = ActionRequest(ActionVerb.DELETE, backup, "shop", listOf("x")).onObject("uid-x")
+        assertIs<GuardDecision.Proceed>(guard.decide(bound, labCluster))
+        val create = ActionRequest(ActionVerb.CREATE, backup, "shop", listOf("x"), body = "{}").onObject("uid-x")
+        assertIs<GuardDecision.Refused>(guard.decide(create, labCluster))
+    }
+
     @Test
     fun aWriteWithoutItsObjectsIsRefused() {
         assertIs<GuardDecision.Refused>(guard.decide(request(ActionVerb.RESTART, names = emptyList()), labCluster))

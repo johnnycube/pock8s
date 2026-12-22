@@ -42,7 +42,7 @@ private val widgetObject = ObjectDocument(
     json(
         """
         {"apiVersion": "example.com/v1", "kind": "Widget",
-         "metadata": {"name": "w1", "namespace": "shop", "finalizers": ["example.com/cleanup"],
+         "metadata": {"name": "w1", "namespace": "shop", "uid": "uid-w1", "finalizers": ["example.com/cleanup"],
                       "ownerReferences": [{"kind": "Thing", "name": "t", "controller": true}]},
          "spec": {"replicas": 2}}
         """.trimIndent(),
@@ -316,7 +316,9 @@ class ActionClassificationTest {
             ),
         )
         val configMap =
-            ObjectDocument(json("""{"apiVersion": "v1", "kind": "ConfigMap", "metadata": {"name": "c", "namespace": "shop"}}"""))
+            ObjectDocument(
+                json("""{"apiVersion": "v1", "kind": "ConfigMap", "metadata": {"name": "c", "namespace": "shop", "uid": "uid-c"}}"""),
+            )
         val unblock = planned(core, "unblock", configMap)
         assertEquals(RiskTier.T3_DESTRUCTIVE_WIDE, unblock.request.minimumTier)
         assertEquals(RiskTier.T3_DESTRUCTIVE_WIDE, tier(unblock))
@@ -334,7 +336,9 @@ class ActionClassificationTest {
         assertEquals(PlanResult.Refused(PlanRefusal.OTHER_VERSION), DescriptorEngine.plan(d, d.actions.single(), widgetObject, NOW))
         val current =
             ObjectDocument(
-                json("""{"apiVersion": "example.com/v1beta2", "kind": "Widget", "metadata": {"name": "w", "namespace": "shop"}}"""),
+                json(
+                    """{"apiVersion": "example.com/v1beta2", "kind": "Widget", "metadata": {"name": "w", "namespace": "shop", "uid": "uid-w"}}""",
+                ),
             )
         assertIs<PlanResult.Planned>(DescriptorEngine.plan(d, d.actions.single(), current, NOW))
     }

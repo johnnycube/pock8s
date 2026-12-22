@@ -1,6 +1,9 @@
 package io.github.johnnycube.pock8s.domain.rbac
 
+import io.github.johnnycube.pock8s.domain.descriptor.CallPreview
+import io.github.johnnycube.pock8s.domain.guard.ActionRequest
 import io.github.johnnycube.pock8s.domain.guard.ActionVerb
+import io.github.johnnycube.pock8s.domain.guard.PatchType
 import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.ResourceType
@@ -8,6 +11,7 @@ import io.github.johnnycube.pock8s.domain.testing.AccessRoles
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 
 class ActionPermissionsTest {
@@ -39,6 +43,75 @@ class ActionPermissionsTest {
         assertEquals(AccessQuery("get", "", "pods", "log", "db-0"), ActionPermissions.of(ActionVerb.LOGS, Fixtures.pods, "db-0"))
         assertEquals(AccessQuery("get", "", "pods", "log", "db-0"), ActionPermissions.logs(ObjectRef(GroupKind.POD, "shop", "db-0")))
         assertEquals(of(ActionVerb.LOGS), ActionPermissions.logs(ObjectRef(GroupKind.DEPLOYMENT, "shop", "api")))
+    }
+
+    /**
+     * 0.5 design, section 5 (A4 plant "a missing subresource in the RBAC check"): a descriptor's call asks what it sends.
+     * A `status` patch asks `patch <plural>/status`, which a grant of `patch <plural>` alone does not cover; a create asks
+     * `create` on the created kind's plural, not on the kind of the object it is offered on, and without a name.
+     */
+    @Test
+    fun aDescriptorsCallAsksItsSubresourceAndItsTargetsPlural() {
+        val certificates =
+            ResourceType(Fixtures.gvk("cert-manager.io", "v1", "Certificate"), "certificates", namespaced = true, verbs = emptySet())
+        val backups = ResourceType(Fixtures.gvk("postgresql.cnpg.io", "v1", "Backup"), "backups", namespaced = true, verbs = emptySet())
+        val status = ActionRequest(
+            ActionVerb.PATCH,
+            certificates.groupKind,
+            "shop",
+            listOf("web-tls"),
+            subresource = "status",
+            patchType = PatchType.MERGE,
+            body = "{}",
+        )
+        assertEquals(
+            AccessQuery("patch", "cert-manager.io", "certificates", "status", "web-tls"),
+            ActionPermissions.of(CallPreview.of(status), certificates).query,
+        )
+        val patch =
+            ActionRequest(ActionVerb.PATCH, certificates.groupKind, "shop", listOf("web-tls"), patchType = PatchType.MERGE, body = "{}")
+        assertEquals(
+            AccessQuery("patch", "cert-manager.io", "certificates", name = "web-tls"),
+            ActionPermissions.of(CallPreview.of(patch), certificates).query,
+        )
+        val scale = ActionRequest(ActionVerb.SCALE, certificates.groupKind, "shop", listOf("w"), subresource = "scale", body = "{}")
+        assertEquals(
+            AccessQuery("patch", "cert-manager.io", "certificates", "scale", "w"),
+            ActionPermissions.of(CallPreview.of(scale), certificates).query,
+        )
+        val create = ActionRequest(ActionVerb.CREATE, backups.groupKind, "shop", listOf("db-20261222100000"), body = "{}")
+        assertEquals(AccessQuery("create", "postgresql.cnpg.io", "backups"), ActionPermissions.of(CallPreview.of(create), backups).query)
+        val delete = ActionRequest(ActionVerb.DELETE, backups.groupKind, "shop", listOf("old"))
+        assertEquals(
+            AccessQuery("delete", "postgresql.cnpg.io", "backups", name = "old"),
+            ActionPermissions.of(CallPreview.of(delete), backups).query,
+        )
+        // The namespace comes with the question: the call's for a namespaced kind, none for a cluster-scoped one (A4a review).
+        assertEquals("shop", ActionPermissions.of(CallPreview.of(create), backups).namespace)
+        val nodePools = ResourceType(Fixtures.gvk("example.com", "v1", "Pool"), "pools", namespaced = false, verbs = emptySet())
+        val pool = ActionRequest(ActionVerb.CREATE, nodePools.groupKind, null, listOf("p-1"), body = "{}")
+        assertEquals(
+            CallPermission(AccessQuery("create", "example.com", "pools"), null),
+            ActionPermissions.of(CallPreview.of(pool), nodePools),
+        )
+        // The type must be the call's target: the plural of the object on screen would ask the wrong question.
+        assertFailsWith<IllegalArgumentException> { ActionPermissions.of(CallPreview.of(create), certificates) }
+
+        // As RBAC answers it: `patch certificates` alone does not grant `patch certificates/status`.
+        val rules = AccessRules(listOf(ResourceRule(setOf("patch"), setOf("cert-manager.io"), setOf("certificates"))))
+        assertEquals(AccessAnswer.Allowed, rules.check(ActionPermissions.of(CallPreview.of(patch), certificates).query, "shop"))
+        assertIs<AccessAnswer.Denied>(rules.check(ActionPermissions.of(CallPreview.of(status), certificates).query, "shop"))
+        val withStatus = AccessRules(listOf(ResourceRule(setOf("patch"), setOf("cert-manager.io"), setOf("certificates/status"))))
+        assertEquals(AccessAnswer.Allowed, withStatus.check(ActionPermissions.of(CallPreview.of(status), certificates).query, "shop"))
+        // The subresource is a declared patch's only: the other verbs ask their own.
+        assertEquals(
+            AccessQuery("patch", "apps", "deployments", "scale"),
+            ActionPermissions.of(ActionVerb.SCALE, deployments, subresource = "status"),
+        )
+        assertEquals(
+            AccessQuery("delete", "apps", "deployments"),
+            ActionPermissions.of(ActionVerb.DELETE, deployments, subresource = "status"),
+        )
     }
 
     /** Seen on k3s v1.37: `can-i delete configmaps` no, `can-i delete configmaps/app-config` yes. */

@@ -130,7 +130,16 @@ sealed interface DescriptorDrill {
 }
 
 /** The kind an action writes to. A created object must have exactly this `apiVersion` and `kind`. */
-data class TargetKind(val groupKind: GroupKind, val version: String) {
+data class TargetKind(
+    val groupKind: GroupKind,
+    val version: String,
+    /**
+     * The descriptor's `scope: Cluster`: the kind to create is cluster-scoped, so the object is created without a namespace
+     * and its body names none. The domain refuses the create when the cluster serves the kind with the other scope: the
+     * scope of a write is the pack's, never discovery's alone (0.5 A4a review).
+     */
+    val clusterScoped: Boolean = false,
+) {
     val apiVersion: String get() = if (groupKind.isCore) version else "${groupKind.group}/$version"
 }
 

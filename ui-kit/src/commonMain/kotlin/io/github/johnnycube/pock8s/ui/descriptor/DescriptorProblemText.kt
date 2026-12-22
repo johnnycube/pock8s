@@ -6,11 +6,13 @@ import io.github.johnnycube.pock8s.domain.descriptor.DescriptorProblem.Code
 import io.github.johnnycube.pock8s.ui.resources.Res
 import io.github.johnnycube.pock8s.ui.resources.descriptor_problem_as_in_target
 import io.github.johnnycube.pock8s.ui.resources.descriptor_problem_at_least_one
+import io.github.johnnycube.pock8s.ui.resources.descriptor_problem_controls_the_cluster
 import io.github.johnnycube.pock8s.ui.resources.descriptor_problem_could_not_read
 import io.github.johnnycube.pock8s.ui.resources.descriptor_problem_count_range
 import io.github.johnnycube.pock8s.ui.resources.descriptor_problem_document_not_mapping
 import io.github.johnnycube.pock8s.ui.resources.descriptor_problem_duplicate
 import io.github.johnnycube.pock8s.ui.resources.descriptor_problem_exactly_one_of
+import io.github.johnnycube.pock8s.ui.resources.descriptor_problem_grants_rights
 import io.github.johnnycube.pock8s.ui.resources.descriptor_problem_json_syntax
 import io.github.johnnycube.pock8s.ui.resources.descriptor_problem_line
 import io.github.johnnycube.pock8s.ui.resources.descriptor_problem_list_kind
@@ -21,6 +23,7 @@ import io.github.johnnycube.pock8s.ui.resources.descriptor_problem_name_empty
 import io.github.johnnycube.pock8s.ui.resources.descriptor_problem_name_hidden_characters
 import io.github.johnnycube.pock8s.ui.resources.descriptor_problem_name_spaces
 import io.github.johnnycube.pock8s.ui.resources.descriptor_problem_name_too_long
+import io.github.johnnycube.pock8s.ui.resources.descriptor_problem_namespace_on_cluster_kind
 import io.github.johnnycube.pock8s.ui.resources.descriptor_problem_no_versions
 import io.github.johnnycube.pock8s.ui.resources.descriptor_problem_not_action_id
 import io.github.johnnycube.pock8s.ui.resources.descriptor_problem_not_alias
@@ -113,6 +116,9 @@ internal fun descriptorProblemWords(code: Code): StringResource = when (code) {
     Code.NO_VERSIONS -> Res.string.descriptor_problem_no_versions
     Code.SECRET_MATCH -> Res.string.descriptor_problem_secret_match
     Code.SECRET_TARGET -> Res.string.descriptor_problem_secret_target
+    Code.GRANTS_RIGHTS -> Res.string.descriptor_problem_grants_rights
+    Code.CONTROLS_THE_CLUSTER -> Res.string.descriptor_problem_controls_the_cluster
+    Code.NAMESPACE_ON_CLUSTER_KIND -> Res.string.descriptor_problem_namespace_on_cluster_kind
     Code.LIST_KIND -> Res.string.descriptor_problem_list_kind
     Code.UNKNOWN_FIELD -> Res.string.descriptor_problem_unknown_field
     Code.UNKNOWN_VALUE -> Res.string.descriptor_problem_unknown_value

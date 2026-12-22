@@ -458,7 +458,7 @@
           "description": "Raises the tier the app computes from the rendered call, never lowers it."
         },
         "body": {
-          "description": "The body template: an object for a merge or strategic patch and a create, a list of operations for a JSON patch, none for a delete. Placeholders {{ now }}, {{ name }} and {{ namespace }} in string values only.",
+          "description": "The body template: an object for a merge or strategic patch and a create, a list of operations for a JSON patch, none for a delete. Placeholders {{ now }}, {{ stamp }} (the same time as 14 UTC digits, for names), {{ name }} and {{ namespace }} in string values only.",
           "oneOf": [
             {
               "type": "object"
@@ -522,6 +522,13 @@
         "kind": {
           "type": "string",
           "minLength": 1
+        },
+        "scope": {
+          "enum": [
+            "Namespaced",
+            "Cluster"
+          ],
+          "description": "Cluster for a kind the API server serves cluster-scoped: the object is created without a namespace, and its body names none. Default Namespaced. A create whose kind the cluster serves with the other scope is refused."
         }
       }
     },
