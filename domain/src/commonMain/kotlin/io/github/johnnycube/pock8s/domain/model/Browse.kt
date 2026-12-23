@@ -146,7 +146,7 @@ object RowView {
      * The order of a column's cells: by kind first (numbers, times, flags, text, missing), then within the kind. A
      * descriptor's number column may hold "1Gi" beside numbers; comparing a mixed pair as text while numbers compare as
      * numbers is not transitive, and the sort then throws (A2 review M1). Numbers compare exactly, an integer beyond a
-     * double's precision included.
+     * double's precision included, and a [CellValue.LargeInteger] by its value, not its characters.
      */
     internal val cellOrder: Comparator<CellValue> = Comparator { a, b ->
         val byKind = rank(a).compareTo(rank(b))
@@ -156,6 +156,8 @@ object RowView {
             a is CellValue.Decimal && b is CellValue.Decimal -> a.value.compareTo(b.value)
             a is CellValue.Integer && b is CellValue.Decimal -> compareExactly(a.value, b.value)
             a is CellValue.Decimal && b is CellValue.Integer -> -compareExactly(b.value, a.value)
+            a is CellValue.LargeInteger -> compareLarge(a, b)
+            b is CellValue.LargeInteger -> -compareLarge(b, a)
             a is CellValue.Time && b is CellValue.Time -> a.value.compareTo(b.value)
             a is CellValue.Flag && b is CellValue.Flag -> a.value.compareTo(b.value)
             a is CellValue.Text && b is CellValue.Text -> a.value.compareTo(b.value, ignoreCase = true).takeIf { it != 0 }
@@ -165,7 +167,7 @@ object RowView {
     }
 
     private fun rank(cell: CellValue): Int = when (cell) {
-        is CellValue.Integer, is CellValue.Decimal -> 0
+        is CellValue.Integer, is CellValue.Decimal, is CellValue.LargeInteger -> 0
         is CellValue.Time -> 1
         is CellValue.Flag -> 2
         is CellValue.Text -> 3
@@ -181,6 +183,29 @@ object RowView {
             if (whole != truncated) whole.compareTo(truncated) else 0.0.compareTo(decimal - truncated.toDouble())
         }
     }
+
+    /**
+     * [large] against another number of the column. Two large ones compare by sign, then by the length and digits of
+     * their magnitudes. A [Long] lies between the negative and the positive large ones. Against a double they compare as
+     * doubles; on a tie the large one goes outward (after a positive double, before a negative one), which keeps the
+     * order transitive with the exact comparison of a [Long] and a double. NaN sorts after every number.
+     */
+    private fun compareLarge(large: CellValue.LargeInteger, other: CellValue): Int {
+        val outward = if (large.negative) -1 else 1
+        return when (other) {
+            is CellValue.LargeInteger -> when {
+                large.negative != other.negative -> outward
+                else -> outward * compareMagnitudes(large.magnitude, other.magnitude)
+            }
+            is CellValue.Decimal -> when {
+                other.value.isNaN() -> -1
+                else -> large.text.toDouble().compareTo(other.value).takeIf { it != 0 } ?: outward
+            }
+            else -> outward
+        }
+    }
+
+    private fun compareMagnitudes(a: String, b: String): Int = a.length.compareTo(b.length).takeIf { it != 0 } ?: a.compareTo(b)
 
     private const val TWO_TO_63: Double = 9.223372036854775807E18
 }

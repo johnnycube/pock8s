@@ -1,0 +1,47 @@
+{
+  "apiVersion": "cilium.io/v2",
+  "kind": "CiliumNetworkPolicy",
+  "metadata": {
+    "creationTimestamp": "2026-12-22T08:12:40Z",
+    "generation": 1,
+    "name": "ssh-to-nodes",
+    "namespace": "ops",
+    "resourceVersion": "4135",
+    "uid": "68d528d6-b238-54e6-8181-239d2404c33c"
+  },
+  "spec": {
+    "description": "Meant as a host policy, written as a namespaced one",
+    "ingress": [
+      {
+        "fromEntities": [
+          "cluster"
+        ],
+        "toPorts": [
+          {
+            "ports": [
+              {
+                "port": "22",
+                "protocol": "TCP"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "nodeSelector": {
+      "matchLabels": {
+        "kubernetes.io/os": "linux"
+      }
+    }
+  },
+  "status": {
+    "conditions": [
+      {
+        "lastTransitionTime": "2026-12-22T08:12:41Z",
+        "message": "CiliumNetworkPolicy rule cannot have NodeSelector, use CiliumClusterwideNetworkPolicy instead",
+        "status": "False",
+        "type": "Valid"
+      }
+    ]
+  }
+}

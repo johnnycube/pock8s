@@ -1,0 +1,52 @@
+{
+  "apiVersion": "cilium.io/v2",
+  "kind": "CiliumNode",
+  "metadata": {
+    "creationTimestamp": "2026-12-22T09:05:47Z",
+    "generation": 3,
+    "labels": {
+      "kubernetes.io/arch": "amd64",
+      "kubernetes.io/hostname": "worker-9",
+      "kubernetes.io/os": "linux"
+    },
+    "name": "worker-9",
+    "ownerReferences": [
+      {
+        "apiVersion": "v1",
+        "kind": "Node",
+        "name": "worker-9",
+        "uid": "ce922859-bd22-5344-9a32-79844bb029ae"
+      }
+    ],
+    "resourceVersion": "4233",
+    "uid": "67dd3e7f-5332-5d1c-88c3-6232872c17ad"
+  },
+  "spec": {
+    "addresses": [
+      {
+        "ip": "172.18.0.11",
+        "type": "InternalIP"
+      }
+    ],
+    "alibaba-cloud": {},
+    "azure": {},
+    "bootid": "d4c3b2a1-0f9e-4d8c-b7a6-5f4e3d2c1b0a",
+    "encryption": {},
+    "eni": {},
+    "health": {},
+    "ingress": {},
+    "ipam": {
+      "pools": {}
+    }
+  },
+  "status": {
+    "alibaba-cloud": {},
+    "azure": {},
+    "eni": {},
+    "ipam": {
+      "operator-status": {
+        "error": "allocator full"
+      }
+    }
+  }
+}

@@ -1,0 +1,47 @@
+{
+  "apiVersion": "cilium.io/v2",
+  "kind": "CiliumClusterwideNetworkPolicy",
+  "metadata": {
+    "creationTimestamp": "2026-12-22T07:55:12Z",
+    "generation": 2,
+    "name": "node-ports",
+    "resourceVersion": "4170",
+    "uid": "3ded0573-b39e-5ae2-a227-5a867a5b1f5d"
+  },
+  "spec": {
+    "description": "NodePort range from the load balancers",
+    "ingress": [
+      {
+        "fromEntities": [
+          "world"
+        ],
+        "toPorts": [
+          {
+            "ports": [
+              {
+                "endPort": 30000,
+                "port": "32767",
+                "protocol": "TCP"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "nodeSelector": {
+      "matchLabels": {
+        "node-role.kubernetes.io/worker": "true"
+      }
+    }
+  },
+  "status": {
+    "conditions": [
+      {
+        "lastTransitionTime": "2026-12-22T07:55:13Z",
+        "message": "endPort must be greater than or equal to port",
+        "status": "False",
+        "type": "Valid"
+      }
+    ]
+  }
+}

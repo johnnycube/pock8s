@@ -1,0 +1,280 @@
+# Cilium descriptor pack.
+#
+# Checked against the CRDs of Cilium v1.20.6 (all kinds served at cilium.io/v2) by fixtures only: no
+# Cilium agent or operator ran. fixtures/cilium holds objects written by hand from those CRDs' schemas
+# and from what the v1.20.6 agent and operator write into them (fixtures/cilium/README.md says how),
+# contract/cilium what the engine reads and renders from each (CiliumPackContractTest), and
+# LiveCiliumFixturesTest has the API server check every fixture against its CRD on a k3d cluster
+# that has the CRDs and nothing else of Cilium (M6-3, step A6c).
+#
+# The pack is read-only: it has no actions. A network policy shows the first entry of its rules as
+# text; it never reads a header match's value, a TLS context or anything else that may hold a
+# secret, and a policy of several rules (`specs`) shows its validation only, its rules are in the
+# YAML. The app embeds this file as a string constant: after changing it, run
+# `./gradlew :descriptors:embedPacks` (BuiltInPacksTest fails until then).
+apiVersion: descriptors.pock8s.johnnycube.github.io/v1alpha1
+kind: ResourceDescriptor
+metadata:
+  name: cilium-networkpolicy
+spec:
+  match: { group: cilium.io, kind: CiliumNetworkPolicy }
+  columns:
+    - { name: Valid, path: '.status.conditions[?(@.type=="Valid")].status', as: status, replaces: Valid }
+    - { name: Description, path: .spec.description }
+  # The operator checks each policy as the agent will parse it and writes the Valid condition. A
+  # policy it has not checked yet has no health.
+  health:
+    failed: { path: '.status.conditions[?(@.type=="Valid")].status', equals: 'False' }
+    healthy: { path: '.status.conditions[?(@.type=="Valid")].status', equals: 'True' }
+  sections:
+    - name: Validation
+      fields:
+        - { label: Valid, path: '.status.conditions[?(@.type=="Valid")].status' }
+        - { label: Message, path: '.status.conditions[?(@.type=="Valid")].message' }
+        - { label: Since, path: '.status.conditions[?(@.type=="Valid")].lastTransitionTime' }
+    # The first rule of each list stands for it. A label selector shows its first value only, as
+    # its keys cannot be read.
+    - name: Selects
+      fields:
+        - { label: First endpoint label value, path: '.spec.endpointSelector.matchLabels.*' }
+    - name: Ingress
+      fields:
+        - { label: First peer's label value, path: '.spec.ingress[0].fromEndpoints[0].matchLabels.*' }
+        - { label: First entity, path: '.spec.ingress[0].fromEntities[0]' }
+        - { label: First CIDR, path: '.spec.ingress[0].fromCIDRSet[0].cidr' }
+        - { label: First port, path: '.spec.ingress[0].toPorts[0].ports[0].port' }
+        - { label: Its protocol, path: '.spec.ingress[0].toPorts[0].ports[0].protocol' }
+        - { label: First HTTP method, path: '.spec.ingress[0].toPorts[0].rules.http[0].method' }
+        - { label: First HTTP path, path: '.spec.ingress[0].toPorts[0].rules.http[0].path' }
+    - name: Egress
+      fields:
+        - { label: First peer's label value, path: '.spec.egress[0].toEndpoints[0].matchLabels.*' }
+        - { label: First entity, path: '.spec.egress[0].toEntities[0]' }
+        - { label: First CIDR, path: '.spec.egress[0].toCIDRSet[0].cidr' }
+        - { label: First DNS name, path: '.spec.egress[0].toFQDNs[*].matchName' }
+        - { label: First DNS pattern, path: '.spec.egress[0].toFQDNs[*].matchPattern' }
+        - { label: First port, path: '.spec.egress[0].toPorts[0].ports[0].port' }
+        - { label: Its protocol, path: '.spec.egress[0].toPorts[0].ports[0].protocol' }
+        # The DNS rule of any egress rule: a DNS-aware policy often allows its lookups in a rule of their own.
+        - { label: DNS lookups allowed, path: '.spec.egress[*].toPorts[0].rules.dns[0].matchPattern' }
+    - name: Deny
+      fields:
+        - { label: First denied ingress entity, path: '.spec.ingressDeny[0].fromEntities[0]' }
+        - { label: First denied egress CIDR, path: '.spec.egressDeny[0].toCIDRSet[0].cidr' }
+        - { label: Default deny for ingress, path: .spec.enableDefaultDeny.ingress, as: flag }
+        - { label: Default deny for egress, path: .spec.enableDefaultDeny.egress, as: flag }
+---
+apiVersion: descriptors.pock8s.johnnycube.github.io/v1alpha1
+kind: ResourceDescriptor
+metadata:
+  name: cilium-clusterwidenetworkpolicy
+spec:
+  match: { group: cilium.io, kind: CiliumClusterwideNetworkPolicy }
+  columns:
+    - { name: Valid, path: '.status.conditions[?(@.type=="Valid")].status', as: status, replaces: Valid }
+    - { name: Description, path: .spec.description }
+  # As a namespaced policy. A clusterwide one may select nodes (a host policy) instead of endpoints.
+  health:
+    failed: { path: '.status.conditions[?(@.type=="Valid")].status', equals: 'False' }
+    healthy: { path: '.status.conditions[?(@.type=="Valid")].status', equals: 'True' }
+  sections:
+    - name: Validation
+      fields:
+        - { label: Valid, path: '.status.conditions[?(@.type=="Valid")].status' }
+        - { label: Message, path: '.status.conditions[?(@.type=="Valid")].message' }
+        - { label: Since, path: '.status.conditions[?(@.type=="Valid")].lastTransitionTime' }
+    - name: Selects
+      fields:
+        - { label: First node label value, path: '.spec.nodeSelector.matchLabels.*' }
+        - { label: First endpoint label value, path: '.spec.endpointSelector.matchLabels.*' }
+    # The rules as in a namespaced policy, and the end port of a port range.
+    - name: Ingress
+      fields:
+        - { label: First peer's label value, path: '.spec.ingress[0].fromEndpoints[0].matchLabels.*' }
+        - { label: First entity, path: '.spec.ingress[0].fromEntities[0]' }
+        - { label: First CIDR, path: '.spec.ingress[0].fromCIDRSet[0].cidr' }
+        - { label: First port, path: '.spec.ingress[0].toPorts[0].ports[0].port' }
+        - { label: Its protocol, path: '.spec.ingress[0].toPorts[0].ports[0].protocol' }
+        - { label: Its end port, path: '.spec.ingress[0].toPorts[0].ports[0].endPort', as: number }
+        - { label: First HTTP method, path: '.spec.ingress[0].toPorts[0].rules.http[0].method' }
+        - { label: First HTTP path, path: '.spec.ingress[0].toPorts[0].rules.http[0].path' }
+    - name: Egress
+      fields:
+        - { label: First peer's label value, path: '.spec.egress[0].toEndpoints[0].matchLabels.*' }
+        - { label: First entity, path: '.spec.egress[0].toEntities[0]' }
+        - { label: First CIDR, path: '.spec.egress[0].toCIDRSet[0].cidr' }
+        - { label: First DNS name, path: '.spec.egress[0].toFQDNs[*].matchName' }
+        - { label: First DNS pattern, path: '.spec.egress[0].toFQDNs[*].matchPattern' }
+        - { label: First port, path: '.spec.egress[0].toPorts[0].ports[0].port' }
+        - { label: Its protocol, path: '.spec.egress[0].toPorts[0].ports[0].protocol' }
+        - { label: DNS lookups allowed, path: '.spec.egress[*].toPorts[0].rules.dns[0].matchPattern' }
+    - name: Deny
+      fields:
+        - { label: First denied ingress entity, path: '.spec.ingressDeny[0].fromEntities[0]' }
+        - { label: First denied egress CIDR, path: '.spec.egressDeny[0].toCIDRSet[0].cidr' }
+        - { label: Default deny for ingress, path: .spec.enableDefaultDeny.ingress, as: flag }
+        - { label: Default deny for egress, path: .spec.enableDefaultDeny.egress, as: flag }
+---
+apiVersion: descriptors.pock8s.johnnycube.github.io/v1alpha1
+kind: ResourceDescriptor
+metadata:
+  name: cilium-endpoint
+spec:
+  match: { group: cilium.io, kind: CiliumEndpoint }
+  columns:
+    - { name: State, path: .status.state, replaces: Endpoint State }
+    - { name: Identity, path: .status.identity.id, as: number, replaces: Security Identity }
+    - { name: IPv4, path: '.status.networking.addressing[0].ipv4', replaces: IPv4 }
+    - { name: IPv6, path: '.status.networking.addressing[0].ipv6', replaces: IPv6 }
+    # The agent writes the node's IP here, not its name (endpoint_status.go: NodeIP).
+    - { name: Node IP, path: .status.networking.node }
+  # The agent writes the endpoint's state, folded: restoring, regenerating, waiting to regenerate,
+  # disconnecting and disconnected all read ready (v1.20.6, pkg/endpoint/endpoint_status.go). A
+  # regeneration that failed leaves it not-ready. A ready endpoint whose policy Envoy rejected has a
+  # log entry with code failed until a regeneration succeeds. Per-endpoint policy enforcement
+  # (status.policy) and the health block are no longer written by the agent, so the pack reads
+  # neither.
+  health:
+    failed: { path: .status.state, in: [not-ready, invalid] }
+    progressing:
+      path: .status.state
+      in: [creating, waiting-for-identity, waiting-to-regenerate, regenerating, restoring]
+    warning: { path: '.status.log[?(@.code=="failed")].code', exists: true }
+    healthy: { path: .status.state, equals: ready }
+  sections:
+    - name: Identity
+      fields:
+        - { label: Identity, path: .status.identity.id }
+        - { label: First label, path: '.status.identity.labels[0]' }
+        - { label: Service account, path: .status.service-account }
+    - name: Networking
+      fields:
+        - { label: IPv4, path: '.status.networking.addressing[0].ipv4' }
+        - { label: IPv6, path: '.status.networking.addressing[0].ipv6' }
+        - { label: Node IP, path: .status.networking.node }
+        - { label: Endpoint ID, path: .status.id, as: number }
+    - name: Named ports
+      fields:
+        - { label: First name, path: '.status.named-ports[0].name' }
+        - { label: Its port, path: '.status.named-ports[0].port', as: number }
+        - { label: Its protocol, path: '.status.named-ports[0].protocol' }
+    - name: Problems
+      fields:
+        - { label: Last problem, path: '.status.log[0].message' }
+        - { label: Since, path: '.status.log[0].timestamp' }
+  # An endpoint is named after its Pod, in its namespace; its identity is the cluster-wide
+  # CiliumIdentity named by its number. That object exists only where the operator allocates
+  # identities as CRDs (identityAllocationMode crd, the default). With kvstore allocation, for an
+  # identity of another cluster in a cluster mesh, and for a reserved identity (below 256, such as
+  # init or health) there is none, and the relation shows Not found.
+  relations:
+    - name: Pod
+      byName: .metadata.name
+      kinds:
+        - { group: "", kind: Pod }
+    - name: Identity
+      byName: .status.identity.id
+      kinds:
+        - { group: cilium.io, kind: CiliumIdentity }
+    - name: Service account
+      byName: .status.service-account
+      kinds:
+        - { group: "", kind: ServiceAccount }
+---
+apiVersion: descriptors.pock8s.johnnycube.github.io/v1alpha1
+kind: ResourceDescriptor
+metadata:
+  name: cilium-node
+spec:
+  match: { group: cilium.io, kind: CiliumNode }
+  columns:
+    - { name: Internal IP, path: '.spec.addresses[?(@.type=="InternalIP")].ip', replaces: InternalIP }
+    - { name: Cilium IP, path: '.spec.addresses[?(@.type=="CiliumInternalIP")].ip', replaces: CiliumInternalIP }
+    - { name: Pod CIDR, path: '.spec.ipam.podCIDRs[0]' }
+  # A CiliumNode holds no health of the agent. The operator writes an error when it cannot give the
+  # node pod CIDRs (cluster-pool IPAM: "allocator full"); a node with the router address the agent
+  # takes from them has its addresses. One that has neither is still being set up: no health.
+  health:
+    failed: { path: .status.ipam.operator-status.error, exists: true }
+    healthy: { path: '.spec.addresses[?(@.type=="CiliumInternalIP")].ip', exists: true }
+  sections:
+    - name: Node
+      fields:
+        - { label: Health IPv4, path: .spec.health.ipv4 }
+        - { label: Health IPv6, path: .spec.health.ipv6 }
+        - { label: Boot ID, path: .spec.bootid }
+    - name: IPAM
+      fields:
+        - { label: First pod CIDR, path: '.spec.ipam.podCIDRs[0]' }
+        - { label: Second pod CIDR, path: '.spec.ipam.podCIDRs[1]' }
+        - { label: Operator error, path: .status.ipam.operator-status.error }
+  relations:
+    - name: Node
+      byName: .metadata.name
+      kinds:
+        - { group: "", kind: Node }
+---
+apiVersion: descriptors.pock8s.johnnycube.github.io/v1alpha1
+kind: ResourceDescriptor
+metadata:
+  name: cilium-identity
+spec:
+  match: { group: cilium.io, kind: CiliumIdentity }
+  # The operator's CRD allocator copies only the namespace into metadata.labels; the rest is in
+  # security-labels, keyed by source (k8s:...).
+  columns:
+    - { name: Namespace, path: .metadata.labels.io\.kubernetes\.pod\.namespace, replaces: Namespace }
+    - { name: App, path: '.security-labels.k8s:app' }
+    - { name: Service account, path: '.security-labels.k8s:io\.cilium\.k8s\.policy\.serviceaccount' }
+  # An identity has no status: no health. Its name is its number; its security labels are the
+  # labels policies select it by.
+  sections:
+    - name: Security labels
+      fields:
+        - { label: Namespace, path: '.security-labels.k8s:io\.kubernetes\.pod\.namespace' }
+        - { label: Service account, path: '.security-labels.k8s:io\.cilium\.k8s\.policy\.serviceaccount' }
+        - { label: Cluster, path: '.security-labels.k8s:io\.cilium\.k8s\.policy\.cluster' }
+  relations:
+    - name: Namespace
+      byName: .metadata.labels.io\.kubernetes\.pod\.namespace
+      kinds:
+        - { group: "", kind: Namespace }
+---
+apiVersion: descriptors.pock8s.johnnycube.github.io/v1alpha1
+kind: ResourceDescriptor
+metadata:
+  name: cilium-loadbalancerippool
+spec:
+  match: { group: cilium.io, kind: CiliumLoadBalancerIPPool }
+  columns:
+    - { name: Disabled, path: .spec.disabled, as: flag, replaces: Disabled }
+    - name: Conflicting
+      path: '.status.conditions[?(@.type=="cilium.io/PoolConflict")].status'
+      as: status
+      replaces: Conflicting
+    - name: Available
+      path: '.status.conditions[?(@.type=="cilium.io/IPsAvailable")].message'
+      as: number
+      replaces: IPs Available
+    - { name: Used, path: '.status.conditions[?(@.type=="cilium.io/IPsUsed")].message', as: number }
+  # LB-IPAM in the operator writes the counts as messages and a conflict with another pool as a
+  # condition; a pool in conflict gives no addresses. A disabled pool gives no new ones. The total
+  # and available counts are big integers: an IPv6 /64 holds more addresses than a Long counts.
+  # The list shows such a count as its exact text and sorts it after every count that fits a Long.
+  health:
+    paused:
+      allOf:
+        - { path: .spec.disabled, equals: true }
+        - { path: '.status.conditions[?(@.type=="cilium.io/PoolConflict")].status', notEquals: 'True' }
+    failed: { path: '.status.conditions[?(@.type=="cilium.io/PoolConflict")].status', equals: 'True' }
+    warning: { path: '.status.conditions[?(@.type=="cilium.io/IPsAvailable")].message', equals: '0' }
+    healthy: { path: '.status.conditions[?(@.type=="cilium.io/PoolConflict")].status', equals: 'False' }
+  sections:
+    - name: Addresses
+      fields:
+        - { label: First CIDR, path: '.spec.blocks[0].cidr' }
+        - { label: First range start, path: '.spec.blocks[0].start' }
+        - { label: First range end, path: '.spec.blocks[0].stop' }
+        - { label: First and last addresses, path: .spec.allowFirstLastIPs }
+        - { label: Total, path: '.status.conditions[?(@.type=="cilium.io/IPsTotal")].message' }
+        - { label: Conflict, path: '.status.conditions[?(@.type=="cilium.io/PoolConflict")].message' }

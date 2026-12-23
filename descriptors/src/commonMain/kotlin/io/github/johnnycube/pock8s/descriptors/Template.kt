@@ -9,7 +9,8 @@ import kotlinx.serialization.json.JsonPrimitive
 
 /**
  * The only values a body template may use. The app supplies them; a descriptor cannot add one, so a
- * template can never pull a field of the object, a Secret or the environment into a request.
+ * template can never pull a field of the object other than its name, namespace and version, a Secret or the environment
+ * into a request.
  */
 enum class TemplateVariable(val key: String) {
     /** The wall clock as RFC 3339, for example for `reconcile.fluxcd.io/requestedAt`. */
@@ -26,6 +27,13 @@ enum class TemplateVariable(val key: String) {
      * name, so a create such as CloudNativePG's "Backup now" names a new object (owner decision on the 0.5 plan, question 3).
      */
     STAMP("stamp"),
+
+    /**
+     * The object's `metadata.resourceVersion` as it was read. A merge or strategic patch that sets it is conditional: the API
+     * server answers 409 when the object changed since, so a patch whose `when` held on the object read is never merged into
+     * a newer one. Argo CD's Sync uses it, as a running operation it would merge into may start at any moment.
+     */
+    RESOURCE_VERSION("resourceVersion"),
     ;
 
     companion object {

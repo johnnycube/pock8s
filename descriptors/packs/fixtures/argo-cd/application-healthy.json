@@ -1,0 +1,139 @@
+{
+  "apiVersion": "argoproj.io/v1alpha1",
+  "kind": "Application",
+  "metadata": {
+    "creationTimestamp": "2026-12-23T03:19:03Z",
+    "generation": 11,
+    "name": "healthy",
+    "namespace": "argocd",
+    "resourceVersion": "914",
+    "uid": "b070ba16-7f47-4bb3-9304-7d49699341ae"
+  },
+  "spec": {
+    "destination": {
+      "namespace": "pock8s-it-packs-argo-healthy",
+      "server": "https://kubernetes.default.svc"
+    },
+    "project": "pock8s-it-packs",
+    "source": {
+      "path": "healthy",
+      "repoURL": "http://git.pock8s-it-git.svc.cluster.local/cgi-bin/git/argo.git",
+      "targetRevision": "main"
+    },
+    "syncPolicy": {
+      "automated": {
+        "prune": true,
+        "selfHeal": true
+      },
+      "syncOptions": [
+        "ApplyOutOfSyncOnly=true"
+      ]
+    }
+  },
+  "status": {
+    "controllerNamespace": "argocd",
+    "health": {
+      "lastTransitionTime": "2026-12-23T03:19:04Z",
+      "status": "Healthy"
+    },
+    "history": [
+      {
+        "deployStartedAt": "2026-12-23T03:19:04Z",
+        "deployedAt": "2026-12-23T03:19:04Z",
+        "id": 0,
+        "initiatedBy": {
+          "automated": true
+        },
+        "revision": "1f6982f80dd752a8f8a6cf03013be759c46cf1d7",
+        "source": {
+          "path": "healthy",
+          "repoURL": "http://git.pock8s-it-git.svc.cluster.local/cgi-bin/git/argo.git",
+          "targetRevision": "main"
+        }
+      }
+    ],
+    "operationState": {
+      "finishedAt": "2026-12-23T03:19:04Z",
+      "message": "successfully synced (all tasks run)",
+      "operation": {
+        "initiatedBy": {
+          "automated": true
+        },
+        "retry": {
+          "limit": 5
+        },
+        "sync": {
+          "autoHealAttemptsCount": 1,
+          "prune": true,
+          "resources": [
+            {
+              "kind": "ConfigMap",
+              "name": "pock8s-it-argo"
+            }
+          ],
+          "revision": "1f6982f80dd752a8f8a6cf03013be759c46cf1d7",
+          "source": {
+            "path": "healthy",
+            "repoURL": "http://git.pock8s-it-git.svc.cluster.local/cgi-bin/git/argo.git",
+            "targetRevision": "main"
+          },
+          "syncOptions": [
+            "ApplyOutOfSyncOnly=true"
+          ]
+        }
+      },
+      "phase": "Succeeded",
+      "startedAt": "2026-12-23T03:19:04Z",
+      "syncResult": {
+        "resources": [
+          {
+            "group": "",
+            "hookPhase": "Running",
+            "kind": "ConfigMap",
+            "message": "configmap/pock8s-it-argo unchanged",
+            "name": "pock8s-it-argo",
+            "namespace": "pock8s-it-packs-argo-healthy",
+            "status": "Synced",
+            "syncPhase": "Sync",
+            "version": "v1"
+          }
+        ],
+        "revision": "1f6982f80dd752a8f8a6cf03013be759c46cf1d7",
+        "source": {
+          "path": "healthy",
+          "repoURL": "http://git.pock8s-it-git.svc.cluster.local/cgi-bin/git/argo.git",
+          "targetRevision": "main"
+        }
+      }
+    },
+    "reconciledAt": "2026-12-23T03:19:04Z",
+    "resourceHealthSource": "appTree",
+    "resources": [
+      {
+        "kind": "ConfigMap",
+        "name": "pock8s-it-argo",
+        "namespace": "pock8s-it-packs-argo-healthy",
+        "status": "Synced",
+        "version": "v1"
+      }
+    ],
+    "sourceHydrator": {},
+    "sourceType": "Directory",
+    "summary": {},
+    "sync": {
+      "comparedTo": {
+        "destination": {
+          "namespace": "pock8s-it-packs-argo-healthy",
+          "server": "https://kubernetes.default.svc"
+        },
+        "source": {
+          "path": "healthy",
+          "repoURL": "http://git.pock8s-it-git.svc.cluster.local/cgi-bin/git/argo.git",
+          "targetRevision": "main"
+        }
+      },
+      "revision": "1f6982f80dd752a8f8a6cf03013be759c46cf1d7",
+      "status": "Synced"
+    }
+  }
+}

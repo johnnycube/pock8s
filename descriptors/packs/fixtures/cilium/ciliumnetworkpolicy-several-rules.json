@@ -1,0 +1,84 @@
+{
+  "apiVersion": "cilium.io/v2",
+  "kind": "CiliumNetworkPolicy",
+  "metadata": {
+    "creationTimestamp": "2026-12-20T11:40:00Z",
+    "generation": 3,
+    "name": "monitoring",
+    "namespace": "shop",
+    "resourceVersion": "4149",
+    "uid": "47e6a849-810a-52a8-b4b5-739efc04d5d8"
+  },
+  "specs": [
+    {
+      "description": "Prometheus scrapes the web pods",
+      "endpointSelector": {
+        "matchLabels": {
+          "app": "web"
+        }
+      },
+      "ingress": [
+        {
+          "fromEndpoints": [
+            {
+              "matchLabels": {
+                "app.kubernetes.io/name": "prometheus",
+                "k8s:io.kubernetes.pod.namespace": "monitoring"
+              }
+            }
+          ],
+          "toPorts": [
+            {
+              "ports": [
+                {
+                  "port": "9090",
+                  "protocol": "TCP"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "description": "Prometheus scrapes the api pods",
+      "endpointSelector": {
+        "matchLabels": {
+          "app": "api"
+        }
+      },
+      "ingress": [
+        {
+          "fromEndpoints": [
+            {
+              "matchLabels": {
+                "app.kubernetes.io/name": "prometheus",
+                "k8s:io.kubernetes.pod.namespace": "monitoring"
+              }
+            }
+          ],
+          "toPorts": [
+            {
+              "ports": [
+                {
+                  "port": "9091",
+                  "protocol": "TCP"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "status": {
+    "conditions": [
+      {
+        "lastTransitionTime": "2026-12-21T09:02:17Z",
+        "message": "Policy validation succeeded",
+        "status": "True",
+        "type": "Valid"
+      }
+    ]
+  }
+}

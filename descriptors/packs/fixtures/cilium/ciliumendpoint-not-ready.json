@@ -1,0 +1,62 @@
+{
+  "apiVersion": "cilium.io/v2",
+  "kind": "CiliumEndpoint",
+  "metadata": {
+    "creationTimestamp": "2026-12-22T08:12:40Z",
+    "generation": 1,
+    "labels": {
+      "app": "queue"
+    },
+    "name": "queue-0",
+    "namespace": "jobs",
+    "ownerReferences": [
+      {
+        "apiVersion": "v1",
+        "kind": "Pod",
+        "name": "queue-0",
+        "uid": "64c2a084-ccd9-500e-a8e7-919b208917f0"
+      }
+    ],
+    "resourceVersion": "4198",
+    "uid": "aa99526d-3c0d-5996-8598-cb32d23a45fc"
+  },
+  "status": {
+    "encryption": {},
+    "external-identifiers": {
+      "cni-attachment-id": "5d4c3b2a1f0e9d8c7b6a5f4e3d2c1b0a99887766554433221100ffeeddccbbaa:eth0",
+      "container-id": "5d4c3b2a1f0e9d8c7b6a5f4e3d2c1b0a99887766554433221100ffeeddccbbaa",
+      "k8s-namespace": "jobs",
+      "k8s-pod-name": "queue-0",
+      "pod-name": "jobs/queue-0"
+    },
+    "id": 911,
+    "identity": {
+      "id": 33017,
+      "labels": [
+        "k8s:app=queue",
+        "k8s:io.cilium.k8s.namespace.labels.kubernetes.io/metadata.name=jobs",
+        "k8s:io.cilium.k8s.policy.cluster=default",
+        "k8s:io.cilium.k8s.policy.serviceaccount=queue",
+        "k8s:io.kubernetes.pod.namespace=jobs",
+        "k8s:statefulset.kubernetes.io/pod-name=queue-0"
+      ]
+    },
+    "named-ports": [
+      {
+        "name": "amqp",
+        "port": 5672,
+        "protocol": "TCP"
+      }
+    ],
+    "networking": {
+      "addressing": [
+        {
+          "ipv4": "10.0.2.14"
+        }
+      ],
+      "node": "172.18.0.4"
+    },
+    "service-account": "queue",
+    "state": "not-ready"
+  }
+}

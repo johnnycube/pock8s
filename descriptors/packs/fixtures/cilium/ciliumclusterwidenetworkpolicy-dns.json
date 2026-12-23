@@ -1,0 +1,58 @@
+{
+  "apiVersion": "cilium.io/v2",
+  "kind": "CiliumClusterwideNetworkPolicy",
+  "metadata": {
+    "creationTimestamp": "2026-12-19T14:00:00Z",
+    "generation": 1,
+    "name": "dns-visibility",
+    "resourceVersion": "4163",
+    "uid": "ab91fa35-0140-5353-81df-b1e4e3784ed7"
+  },
+  "spec": {
+    "description": "Every pod may ask kube-dns; lookups go through the DNS proxy",
+    "egress": [
+      {
+        "toEndpoints": [
+          {
+            "matchLabels": {
+              "k8s:io.kubernetes.pod.namespace": "kube-system",
+              "k8s:k8s-app": "kube-dns"
+            }
+          }
+        ],
+        "toPorts": [
+          {
+            "ports": [
+              {
+                "port": "53",
+                "protocol": "UDP"
+              }
+            ],
+            "rules": {
+              "dns": [
+                {
+                  "matchPattern": "*"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ],
+    "endpointSelector": {
+      "matchLabels": {
+        "io.cilium.k8s.policy.cluster": "default"
+      }
+    }
+  },
+  "status": {
+    "conditions": [
+      {
+        "lastTransitionTime": "2026-12-19T14:00:01Z",
+        "message": "Policy validation succeeded",
+        "status": "True",
+        "type": "Valid"
+      }
+    ]
+  }
+}

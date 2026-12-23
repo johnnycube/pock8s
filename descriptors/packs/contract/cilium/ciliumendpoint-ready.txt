@@ -1,0 +1,27 @@
+# ciliumendpoint-ready.json, written by CiliumPackContractTest
+descriptor cilium-endpoint (CiliumEndpoint.cilium.io/v2)
+column State = "ready"
+column Identity = "21849"
+column IPv4 = "10.0.1.23"
+column IPv6 = ""
+column Node IP = "172.18.0.3"
+health HEALTHY
+section Identity / Identity = "21849"
+section Identity / First label = "k8s:app=web"
+section Identity / Service account = "web"
+section Networking / IPv4 = "10.0.1.23"
+section Networking / IPv6 = ""
+section Networking / Node IP = "172.18.0.3"
+section Networking / Endpoint ID = "1284"
+section Named ports / First name = "http"
+section Named ports / Its port = "8080"
+section Named ports / Its protocol = "TCP"
+section Problems / Last problem = ""
+section Problems / Since = ""
+relation Pod: 1
+  Pod shop/web-7c9d8f6b5-x2kqp
+relation Identity: 1
+  CiliumIdentity.cilium.io shop/21849
+relation Service account: 1
+  ServiceAccount shop/web
+actions []

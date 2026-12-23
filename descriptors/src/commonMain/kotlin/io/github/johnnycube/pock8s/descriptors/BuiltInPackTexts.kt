@@ -4,6 +4,244 @@ package io.github.johnnycube.pock8s.descriptors
 /** The embedded texts by file name without its extension, in file name order. */
 internal object BuiltInPackTexts {
     val TEXTS: List<Pair<String, String>> = listOf(
+        "argo-cd" to (
+            "# Argo CD descriptor pack.\n" +
+                "#\n" +
+                "# Checked against Argo CD v3.6.7 (all three kinds served at argoproj.io/v1alpha1), core install:\n" +
+                "# fixtures/argo-cd holds real objects of that install, contract/argo-cd what the engine reads and\n" +
+                "# renders from each (ArgoCdPackContractTest), and LiveArgoCdPackTest compares every column, health\n" +
+                "# rule, section field and relation with kubectl on a live install and runs every action (M6-3,\n" +
+                "# step A6b).\n" +
+                "#\n" +
+                "# Rules every built-in action follows: see the Flux pack. Each action here is one merge patch of\n" +
+                "# the Application, a patch of a custom kind (T3). Refresh and hard refresh set the\n" +
+                "# argocd.argoproj.io/refresh annotation, which the application controller answers with a new\n" +
+                "# comparison (status.reconciledAt) and then removes. Sync sets the Application's `operation` field\n" +
+                "# as Argo CD's API server does for `argocd app sync`, with an empty sync operation: the controller\n" +
+                "# syncs to the target revision of each source, with the Application's own sync options. It is\n" +
+                "# offered only while no operation is set, as a merge patch would merge into a running one, and\n" +
+                "# carries the resourceVersion it was offered at: an operation the controller starts before the\n" +
+                "# send (an automated sync of a new commit) changes the Application, and the API server refuses the\n" +
+                "# patch with 409 instead of merging into it. A status update in between does the same; preparing\n" +
+                "# Sync again is then all it takes. A\n" +
+                "# rollback to a history entry is not in the pack: it needs the user to choose the entry (owner\n" +
+                "# decision on the 0.5 plan, question 2). The app embeds this file as a string constant: after\n" +
+                "# changing it, run `./gradlew :descriptors:embedPacks` (BuiltInPacksTest fails until then).\n" +
+                "apiVersion: descriptors.pock8s.johnnycube.github.io/v1alpha1\n" +
+                "kind: ResourceDescriptor\n" +
+                "metadata:\n" +
+                "  name: argo-cd-application\n" +
+                "spec:\n" +
+                "  match: { group: argoproj.io, kind: Application }\n" +
+                "  aliases: [app]\n" +
+                "  columns:\n" +
+                "    - { name: Sync, path: .status.sync.status, replaces: Sync Status }\n" +
+                "    - { name: Health, path: .status.health.status, replaces: Health Status }\n" +
+                "    # A multi-source Application has no single target or revision: its detail shows its first source's.\n" +
+                "    - { name: Target, path: .spec.source.targetRevision }\n" +
+                "    - { name: Revision, path: .status.sync.revision, replaces: Revision }\n" +
+                "    - { name: Destination, path: .spec.destination.namespace }\n" +
+                "    - { name: Project, path: .spec.project, replaces: Project }\n" +
+                "  # Argo CD's health and sync status, and its last operation. A comparison Argo CD cannot make (a\n" +
+                "  # path that does not exist, a destination its project does not permit) has failed, whatever the\n" +
+                "  # health it kept says. A sync that failed has failed while the Application is not in sync; once\n" +
+                "  # it is, the failure is only a warning. A paused workload makes the whole Application Suspended,\n" +
+                "  # which the engine reads before every other state: so paused holds only when none of these\n" +
+                "  # failures does, and a paused Application whose sync is refused or whose comparison fails shows\n" +
+                "  # Failed. A sync that runs, also one that waits to retry, is progressing. Out of sync, missing\n" +
+                "  # resources and an unknown health are warnings.\n" +
+                "  health:\n" +
+                "    paused:\n" +
+                "      allOf:\n" +
+                "        - { path: .status.health.status, equals: Suspended }\n" +
+                "        - { path: '.status.conditions[?(@.type==\"ComparisonError\")].type', exists: false }\n" +
+                "        - { path: '.status.conditions[?(@.type==\"InvalidSpecError\")].type', exists: false }\n" +
+                "        - anyOf:\n" +
+                "            - allOf:\n" +
+                "                - { path: .status.operationState.phase, notEquals: Failed }\n" +
+                "                - { path: .status.operationState.phase, notEquals: Error }\n" +
+                "            - { path: .status.sync.status, equals: Synced }\n" +
+                "    failed:\n" +
+                "      anyOf:\n" +
+                "        - { path: .status.health.status, equals: Degraded }\n" +
+                "        - { path: '.status.conditions[?(@.type==\"ComparisonError\")].type', exists: true }\n" +
+                "        - { path: '.status.conditions[?(@.type==\"InvalidSpecError\")].type', exists: true }\n" +
+                "        - allOf:\n" +
+                "            - { path: .status.operationState.phase, in: [Failed, Error] }\n" +
+                "            - { path: .status.sync.status, notEquals: Synced }\n" +
+                "    progressing:\n" +
+                "      anyOf:\n" +
+                "        - { path: .status.health.status, equals: Progressing }\n" +
+                "        - { path: .status.operationState.phase, in: [Running, Terminating] }\n" +
+                "    warning:\n" +
+                "      anyOf:\n" +
+                "        - { path: .status.sync.status, equals: OutOfSync }\n" +
+                "        - { path: .status.health.status, in: [Missing, Unknown] }\n" +
+                "        - { path: .status.operationState.phase, in: [Failed, Error] }\n" +
+                "    healthy:\n" +
+                "      allOf:\n" +
+                "        - { path: .status.health.status, equals: Healthy }\n" +
+                "        - { path: .status.sync.status, equals: Synced }\n" +
+                "  sections:\n" +
+                "    - name: Source\n" +
+                "      fields:\n" +
+                "        - { label: Repository, path: .spec.source.repoURL }\n" +
+                "        - { label: Path, path: .spec.source.path }\n" +
+                "        - { label: Target revision, path: .spec.source.targetRevision }\n" +
+                "        - { label: First source, path: '.spec.sources[0].repoURL' }\n" +
+                "        - { label: First source path, path: '.spec.sources[0].path' }\n" +
+                "        - { label: First source revision, path: '.status.sync.revisions[0]' }\n" +
+                "        - { label: Compared at, path: .status.reconciledAt }\n" +
+                "    - name: Destination\n" +
+                "      fields:\n" +
+                "        - { label: Server, path: .spec.destination.server }\n" +
+                "        - { label: Cluster name, path: .spec.destination.name }\n" +
+                "        - { label: Namespace, path: .spec.destination.namespace }\n" +
+                "    - name: Sync policy\n" +
+                "      fields:\n" +
+                "        - { label: Prune, path: .spec.syncPolicy.automated.prune, as: flag }\n" +
+                "        - { label: Self heal, path: .spec.syncPolicy.automated.selfHeal, as: flag }\n" +
+                "        - { label: First sync option, path: '.spec.syncPolicy.syncOptions[0]' }\n" +
+                "        - { label: Retry limit, path: .spec.syncPolicy.retry.limit, as: number }\n" +
+                "    - name: Last operation\n" +
+                "      fields:\n" +
+                "        - { label: Phase, path: .status.operationState.phase }\n" +
+                "        - { label: Message, path: .status.operationState.message }\n" +
+                "        - { label: Started, path: .status.operationState.startedAt }\n" +
+                "        - { label: Finished, path: .status.operationState.finishedAt }\n" +
+                "        - { label: Revision, path: .status.operationState.syncResult.revision }\n" +
+                "        - { label: Started by, path: .status.operationState.operation.initiatedBy.username }\n" +
+                "        - { label: Automated, path: .status.operationState.operation.initiatedBy.automated, as: flag }\n" +
+                "        - { label: Retries, path: .status.operationState.retryCount, as: number }\n" +
+                "    - name: Conditions\n" +
+                "      fields:\n" +
+                "        - { label: First condition, path: '.status.conditions[0].type' }\n" +
+                "        - { label: Its message, path: '.status.conditions[0].message' }\n" +
+                "  # The project and the destination namespace by name. Both are looked up in this cluster: the\n" +
+                "  # project in the Application's own namespace, as Argo CD keeps them unless Applications in any\n" +
+                "  # namespace are on; the namespace (and the resources) as if the destination were this cluster,\n" +
+                "  # which it is not for an Application that deploys to another one. Names only: no Secret is read.\n" +
+                "  relations:\n" +
+                "    - name: Project\n" +
+                "      byName: .spec.project\n" +
+                "      kinds:\n" +
+                "        - { group: argoproj.io, kind: AppProject }\n" +
+                "    - name: Destination namespace\n" +
+                "      byName: .spec.destination.namespace\n" +
+                "      kinds:\n" +
+                "        - { group: \"\", kind: Namespace }\n" +
+                "    # The ApplicationSet that generated it owns it; the engine has no reverse lookup, so an\n" +
+                "    # ApplicationSet lists its Applications from its own status instead.\n" +
+                "    - name: Application set\n" +
+                "      refs: .metadata.ownerReferences\n" +
+                "      kinds:\n" +
+                "        - { group: argoproj.io, kind: ApplicationSet }\n" +
+                "    - name: Resources\n" +
+                "      refs: .status.resources\n" +
+                "      kinds:\n" +
+                "        - { group: \"\", kind: Namespace }\n" +
+                "        - { group: \"\", kind: ConfigMap }\n" +
+                "        - { group: \"\", kind: Secret }\n" +
+                "        - { group: \"\", kind: Service }\n" +
+                "        - { group: \"\", kind: ServiceAccount }\n" +
+                "        - { group: \"\", kind: PersistentVolumeClaim }\n" +
+                "        - { group: apps, kind: Deployment }\n" +
+                "        - { group: apps, kind: StatefulSet }\n" +
+                "        - { group: apps, kind: DaemonSet }\n" +
+                "        - { group: batch, kind: Job }\n" +
+                "        - { group: batch, kind: CronJob }\n" +
+                "        - { group: networking.k8s.io, kind: Ingress }\n" +
+                "        - { group: networking.k8s.io, kind: NetworkPolicy }\n" +
+                "        - { group: policy, kind: PodDisruptionBudget }\n" +
+                "        - { group: autoscaling, kind: HorizontalPodAutoscaler }\n" +
+                "        - { group: rbac.authorization.k8s.io, kind: Role }\n" +
+                "        - { group: rbac.authorization.k8s.io, kind: RoleBinding }\n" +
+                "        - { group: rbac.authorization.k8s.io, kind: ClusterRole }\n" +
+                "        - { group: rbac.authorization.k8s.io, kind: ClusterRoleBinding }\n" +
+                "        - { group: apiextensions.k8s.io, kind: CustomResourceDefinition }\n" +
+                "        - { group: argoproj.io, kind: Application }\n" +
+                "        - { group: argoproj.io, kind: ApplicationSet }\n" +
+                "        - { group: argoproj.io, kind: AppProject }\n" +
+                "  actions:\n" +
+                "    - id: refresh\n" +
+                "      label: Refresh\n" +
+                "      call: { verb: patch, type: merge }\n" +
+                "      body: { metadata: { annotations: { argocd.argoproj.io/refresh: normal } } }\n" +
+                "    - id: hard-refresh\n" +
+                "      label: Hard refresh\n" +
+                "      call: { verb: patch, type: merge }\n" +
+                "      body: { metadata: { annotations: { argocd.argoproj.io/refresh: hard } } }\n" +
+                "    - id: sync\n" +
+                "      label: Sync\n" +
+                "      when: { path: .operation, exists: false }\n" +
+                "      call: { verb: patch, type: merge }\n" +
+                "      body:\n" +
+                "        metadata: { resourceVersion: '{{ resourceVersion }}' }\n" +
+                "        operation:\n" +
+                "          initiatedBy: { username: pock8s }\n" +
+                "          sync: {}\n" +
+                "---\n" +
+                "apiVersion: descriptors.pock8s.johnnycube.github.io/v1alpha1\n" +
+                "kind: ResourceDescriptor\n" +
+                "metadata:\n" +
+                "  name: argo-cd-applicationset\n" +
+                "spec:\n" +
+                "  match: { group: argoproj.io, kind: ApplicationSet }\n" +
+                "  aliases: [appset]\n" +
+                "  columns:\n" +
+                "    - { name: Up to date, path: '.status.conditions[?(@.type==\"ResourcesUpToDate\")].status', as: status }\n" +
+                "    - { name: Health, path: .status.health.status }\n" +
+                "    - { name: Applications, path: .status.resourcesCount, as: number }\n" +
+                "  # Argo CD 3 writes a health of its own; the conditions say the same for earlier versions.\n" +
+                "  health:\n" +
+                "    failed:\n" +
+                "      anyOf:\n" +
+                "        - { path: .status.health.status, equals: Degraded }\n" +
+                "        - { path: '.status.conditions[?(@.type==\"ErrorOccurred\")].status', equals: 'True' }\n" +
+                "    progressing:\n" +
+                "      anyOf:\n" +
+                "        - { path: .status.health.status, equals: Progressing }\n" +
+                "        - { path: '.status.conditions[?(@.type==\"RolloutProgressing\")].status', equals: 'True' }\n" +
+                "    healthy:\n" +
+                "      anyOf:\n" +
+                "        - { path: .status.health.status, equals: Healthy }\n" +
+                "        - { path: '.status.conditions[?(@.type==\"ResourcesUpToDate\")].status', equals: 'True' }\n" +
+                "  sections:\n" +
+                "    - name: Generation\n" +
+                "      fields:\n" +
+                "        - { label: Message, path: .status.health.message }\n" +
+                "        - { label: Up to date reason, path: '.status.conditions[?(@.type==\"ResourcesUpToDate\")].reason' }\n" +
+                "        - { label: Template project, path: .spec.template.spec.project }\n" +
+                "        - { label: Applications sync, path: .spec.syncPolicy.applicationsSync }\n" +
+                "  relations:\n" +
+                "    - name: Project\n" +
+                "      byName: .spec.template.spec.project\n" +
+                "      kinds:\n" +
+                "        - { group: argoproj.io, kind: AppProject }\n" +
+                "    - name: Applications\n" +
+                "      refs: .status.resources\n" +
+                "      kinds:\n" +
+                "        - { group: argoproj.io, kind: Application }\n" +
+                "---\n" +
+                "apiVersion: descriptors.pock8s.johnnycube.github.io/v1alpha1\n" +
+                "kind: ResourceDescriptor\n" +
+                "metadata:\n" +
+                "  name: argo-cd-appproject\n" +
+                "spec:\n" +
+                "  match: { group: argoproj.io, kind: AppProject }\n" +
+                "  aliases: [appproj]\n" +
+                "  columns:\n" +
+                "    - { name: Description, path: .spec.description }\n" +
+                "  # A project has no status of its own: no health. The first entry of each list stands for it.\n" +
+                "  sections:\n" +
+                "    - name: Project\n" +
+                "      fields:\n" +
+                "        - { label: First source repository, path: '.spec.sourceRepos[0]' }\n" +
+                "        - { label: First destination server, path: '.spec.destinations[0].server' }\n" +
+                "        - { label: First destination namespace, path: '.spec.destinations[0].namespace' }\n" +
+                "        - { label: First cluster-scoped kind, path: '.spec.clusterResourceWhitelist[0].kind' }\n" +
+                "        - { label: Warns of orphaned resources, path: .spec.orphanedResources.warn, as: flag }\n"
+            ),
         "cert-manager" to (
             "# cert-manager descriptor pack.\n" +
                 "#\n" +
@@ -231,6 +469,288 @@ internal object BuiltInPackTexts {
                 "        - { label: CA secret, path: .spec.ca.secretName }\n" +
                 "        - { label: Ready reason, path: '.status.conditions[?(@.type==\"Ready\")].reason' }\n" +
                 "        - { label: Ready message, path: '.status.conditions[?(@.type==\"Ready\")].message' }\n"
+            ),
+        "cilium" to (
+            "# Cilium descriptor pack.\n" +
+                "#\n" +
+                "# Checked against the CRDs of Cilium v1.20.6 (all kinds served at cilium.io/v2) by fixtures only: no\n" +
+                "# Cilium agent or operator ran. fixtures/cilium holds objects written by hand from those CRDs' schemas\n" +
+                "# and from what the v1.20.6 agent and operator write into them (fixtures/cilium/README.md says how),\n" +
+                "# contract/cilium what the engine reads and renders from each (CiliumPackContractTest), and\n" +
+                "# LiveCiliumFixturesTest has the API server check every fixture against its CRD on a k3d cluster\n" +
+                "# that has the CRDs and nothing else of Cilium (M6-3, step A6c).\n" +
+                "#\n" +
+                "# The pack is read-only: it has no actions. A network policy shows the first entry of its rules as\n" +
+                "# text; it never reads a header match's value, a TLS context or anything else that may hold a\n" +
+                "# secret, and a policy of several rules (`specs`) shows its validation only, its rules are in the\n" +
+                "# YAML. The app embeds this file as a string constant: after changing it, run\n" +
+                "# `./gradlew :descriptors:embedPacks` (BuiltInPacksTest fails until then).\n" +
+                "apiVersion: descriptors.pock8s.johnnycube.github.io/v1alpha1\n" +
+                "kind: ResourceDescriptor\n" +
+                "metadata:\n" +
+                "  name: cilium-networkpolicy\n" +
+                "spec:\n" +
+                "  match: { group: cilium.io, kind: CiliumNetworkPolicy }\n" +
+                "  columns:\n" +
+                "    - { name: Valid, path: '.status.conditions[?(@.type==\"Valid\")].status', as: status, replaces: Valid }\n" +
+                "    - { name: Description, path: .spec.description }\n" +
+                "  # The operator checks each policy as the agent will parse it and writes the Valid condition. A\n" +
+                "  # policy it has not checked yet has no health.\n" +
+                "  health:\n" +
+                "    failed: { path: '.status.conditions[?(@.type==\"Valid\")].status', equals: 'False' }\n" +
+                "    healthy: { path: '.status.conditions[?(@.type==\"Valid\")].status', equals: 'True' }\n" +
+                "  sections:\n" +
+                "    - name: Validation\n" +
+                "      fields:\n" +
+                "        - { label: Valid, path: '.status.conditions[?(@.type==\"Valid\")].status' }\n" +
+                "        - { label: Message, path: '.status.conditions[?(@.type==\"Valid\")].message' }\n" +
+                "        - { label: Since, path: '.status.conditions[?(@.type==\"Valid\")].lastTransitionTime' }\n" +
+                "    # The first rule of each list stands for it. A label selector shows its first value only, as\n" +
+                "    # its keys cannot be read.\n" +
+                "    - name: Selects\n" +
+                "      fields:\n" +
+                "        - { label: First endpoint label value, path: '.spec.endpointSelector.matchLabels.*' }\n" +
+                "    - name: Ingress\n" +
+                "      fields:\n" +
+                "        - { label: First peer's label value, path: '.spec.ingress[0].fromEndpoints[0].matchLabels.*' }\n" +
+                "        - { label: First entity, path: '.spec.ingress[0].fromEntities[0]' }\n" +
+                "        - { label: First CIDR, path: '.spec.ingress[0].fromCIDRSet[0].cidr' }\n" +
+                "        - { label: First port, path: '.spec.ingress[0].toPorts[0].ports[0].port' }\n" +
+                "        - { label: Its protocol, path: '.spec.ingress[0].toPorts[0].ports[0].protocol' }\n" +
+                "        - { label: First HTTP method, path: '.spec.ingress[0].toPorts[0].rules.http[0].method' }\n" +
+                "        - { label: First HTTP path, path: '.spec.ingress[0].toPorts[0].rules.http[0].path' }\n" +
+                "    - name: Egress\n" +
+                "      fields:\n" +
+                "        - { label: First peer's label value, path: '.spec.egress[0].toEndpoints[0].matchLabels.*' }\n" +
+                "        - { label: First entity, path: '.spec.egress[0].toEntities[0]' }\n" +
+                "        - { label: First CIDR, path: '.spec.egress[0].toCIDRSet[0].cidr' }\n" +
+                "        - { label: First DNS name, path: '.spec.egress[0].toFQDNs[*].matchName' }\n" +
+                "        - { label: First DNS pattern, path: '.spec.egress[0].toFQDNs[*].matchPattern' }\n" +
+                "        - { label: First port, path: '.spec.egress[0].toPorts[0].ports[0].port' }\n" +
+                "        - { label: Its protocol, path: '.spec.egress[0].toPorts[0].ports[0].protocol' }\n" +
+                "        # The DNS rule of any egress rule: a DNS-aware policy often allows its lookups in a rule of their own.\n" +
+                "        - { label: DNS lookups allowed, path: '.spec.egress[*].toPorts[0].rules.dns[0].matchPattern' }\n" +
+                "    - name: Deny\n" +
+                "      fields:\n" +
+                "        - { label: First denied ingress entity, path: '.spec.ingressDeny[0].fromEntities[0]' }\n" +
+                "        - { label: First denied egress CIDR, path: '.spec.egressDeny[0].toCIDRSet[0].cidr' }\n" +
+                "        - { label: Default deny for ingress, path: .spec.enableDefaultDeny.ingress, as: flag }\n" +
+                "        - { label: Default deny for egress, path: .spec.enableDefaultDeny.egress, as: flag }\n" +
+                "---\n" +
+                "apiVersion: descriptors.pock8s.johnnycube.github.io/v1alpha1\n" +
+                "kind: ResourceDescriptor\n" +
+                "metadata:\n" +
+                "  name: cilium-clusterwidenetworkpolicy\n" +
+                "spec:\n" +
+                "  match: { group: cilium.io, kind: CiliumClusterwideNetworkPolicy }\n" +
+                "  columns:\n" +
+                "    - { name: Valid, path: '.status.conditions[?(@.type==\"Valid\")].status', as: status, replaces: Valid }\n" +
+                "    - { name: Description, path: .spec.description }\n" +
+                "  # As a namespaced policy. A clusterwide one may select nodes (a host policy) instead of endpoints.\n" +
+                "  health:\n" +
+                "    failed: { path: '.status.conditions[?(@.type==\"Valid\")].status', equals: 'False' }\n" +
+                "    healthy: { path: '.status.conditions[?(@.type==\"Valid\")].status', equals: 'True' }\n" +
+                "  sections:\n" +
+                "    - name: Validation\n" +
+                "      fields:\n" +
+                "        - { label: Valid, path: '.status.conditions[?(@.type==\"Valid\")].status' }\n" +
+                "        - { label: Message, path: '.status.conditions[?(@.type==\"Valid\")].message' }\n" +
+                "        - { label: Since, path: '.status.conditions[?(@.type==\"Valid\")].lastTransitionTime' }\n" +
+                "    - name: Selects\n" +
+                "      fields:\n" +
+                "        - { label: First node label value, path: '.spec.nodeSelector.matchLabels.*' }\n" +
+                "        - { label: First endpoint label value, path: '.spec.endpointSelector.matchLabels.*' }\n" +
+                "    # The rules as in a namespaced policy, and the end port of a port range.\n" +
+                "    - name: Ingress\n" +
+                "      fields:\n" +
+                "        - { label: First peer's label value, path: '.spec.ingress[0].fromEndpoints[0].matchLabels.*' }\n" +
+                "        - { label: First entity, path: '.spec.ingress[0].fromEntities[0]' }\n" +
+                "        - { label: First CIDR, path: '.spec.ingress[0].fromCIDRSet[0].cidr' }\n" +
+                "        - { label: First port, path: '.spec.ingress[0].toPorts[0].ports[0].port' }\n" +
+                "        - { label: Its protocol, path: '.spec.ingress[0].toPorts[0].ports[0].protocol' }\n" +
+                "        - { label: Its end port, path: '.spec.ingress[0].toPorts[0].ports[0].endPort', as: number }\n" +
+                "        - { label: First HTTP method, path: '.spec.ingress[0].toPorts[0].rules.http[0].method' }\n" +
+                "        - { label: First HTTP path, path: '.spec.ingress[0].toPorts[0].rules.http[0].path' }\n" +
+                "    - name: Egress\n" +
+                "      fields:\n" +
+                "        - { label: First peer's label value, path: '.spec.egress[0].toEndpoints[0].matchLabels.*' }\n" +
+                "        - { label: First entity, path: '.spec.egress[0].toEntities[0]' }\n" +
+                "        - { label: First CIDR, path: '.spec.egress[0].toCIDRSet[0].cidr' }\n" +
+                "        - { label: First DNS name, path: '.spec.egress[0].toFQDNs[*].matchName' }\n" +
+                "        - { label: First DNS pattern, path: '.spec.egress[0].toFQDNs[*].matchPattern' }\n" +
+                "        - { label: First port, path: '.spec.egress[0].toPorts[0].ports[0].port' }\n" +
+                "        - { label: Its protocol, path: '.spec.egress[0].toPorts[0].ports[0].protocol' }\n" +
+                "        - { label: DNS lookups allowed, path: '.spec.egress[*].toPorts[0].rules.dns[0].matchPattern' }\n" +
+                "    - name: Deny\n" +
+                "      fields:\n" +
+                "        - { label: First denied ingress entity, path: '.spec.ingressDeny[0].fromEntities[0]' }\n" +
+                "        - { label: First denied egress CIDR, path: '.spec.egressDeny[0].toCIDRSet[0].cidr' }\n" +
+                "        - { label: Default deny for ingress, path: .spec.enableDefaultDeny.ingress, as: flag }\n" +
+                "        - { label: Default deny for egress, path: .spec.enableDefaultDeny.egress, as: flag }\n" +
+                "---\n" +
+                "apiVersion: descriptors.pock8s.johnnycube.github.io/v1alpha1\n" +
+                "kind: ResourceDescriptor\n" +
+                "metadata:\n" +
+                "  name: cilium-endpoint\n" +
+                "spec:\n" +
+                "  match: { group: cilium.io, kind: CiliumEndpoint }\n" +
+                "  columns:\n" +
+                "    - { name: State, path: .status.state, replaces: Endpoint State }\n" +
+                "    - { name: Identity, path: .status.identity.id, as: number, replaces: Security Identity }\n" +
+                "    - { name: IPv4, path: '.status.networking.addressing[0].ipv4', replaces: IPv4 }\n" +
+                "    - { name: IPv6, path: '.status.networking.addressing[0].ipv6', replaces: IPv6 }\n" +
+                "    # The agent writes the node's IP here, not its name (endpoint_status.go: NodeIP).\n" +
+                "    - { name: Node IP, path: .status.networking.node }\n" +
+                "  # The agent writes the endpoint's state, folded: restoring, regenerating, waiting to regenerate,\n" +
+                "  # disconnecting and disconnected all read ready (v1.20.6, pkg/endpoint/endpoint_status.go). A\n" +
+                "  # regeneration that failed leaves it not-ready. A ready endpoint whose policy Envoy rejected has a\n" +
+                "  # log entry with code failed until a regeneration succeeds. Per-endpoint policy enforcement\n" +
+                "  # (status.policy) and the health block are no longer written by the agent, so the pack reads\n" +
+                "  # neither.\n" +
+                "  health:\n" +
+                "    failed: { path: .status.state, in: [not-ready, invalid] }\n" +
+                "    progressing:\n" +
+                "      path: .status.state\n" +
+                "      in: [creating, waiting-for-identity, waiting-to-regenerate, regenerating, restoring]\n" +
+                "    warning: { path: '.status.log[?(@.code==\"failed\")].code', exists: true }\n" +
+                "    healthy: { path: .status.state, equals: ready }\n" +
+                "  sections:\n" +
+                "    - name: Identity\n" +
+                "      fields:\n" +
+                "        - { label: Identity, path: .status.identity.id }\n" +
+                "        - { label: First label, path: '.status.identity.labels[0]' }\n" +
+                "        - { label: Service account, path: .status.service-account }\n" +
+                "    - name: Networking\n" +
+                "      fields:\n" +
+                "        - { label: IPv4, path: '.status.networking.addressing[0].ipv4' }\n" +
+                "        - { label: IPv6, path: '.status.networking.addressing[0].ipv6' }\n" +
+                "        - { label: Node IP, path: .status.networking.node }\n" +
+                "        - { label: Endpoint ID, path: .status.id, as: number }\n" +
+                "    - name: Named ports\n" +
+                "      fields:\n" +
+                "        - { label: First name, path: '.status.named-ports[0].name' }\n" +
+                "        - { label: Its port, path: '.status.named-ports[0].port', as: number }\n" +
+                "        - { label: Its protocol, path: '.status.named-ports[0].protocol' }\n" +
+                "    - name: Problems\n" +
+                "      fields:\n" +
+                "        - { label: Last problem, path: '.status.log[0].message' }\n" +
+                "        - { label: Since, path: '.status.log[0].timestamp' }\n" +
+                "  # An endpoint is named after its Pod, in its namespace; its identity is the cluster-wide\n" +
+                "  # CiliumIdentity named by its number. That object exists only where the operator allocates\n" +
+                "  # identities as CRDs (identityAllocationMode crd, the default). With kvstore allocation, for an\n" +
+                "  # identity of another cluster in a cluster mesh, and for a reserved identity (below 256, such as\n" +
+                "  # init or health) there is none, and the relation shows Not found.\n" +
+                "  relations:\n" +
+                "    - name: Pod\n" +
+                "      byName: .metadata.name\n" +
+                "      kinds:\n" +
+                "        - { group: \"\", kind: Pod }\n" +
+                "    - name: Identity\n" +
+                "      byName: .status.identity.id\n" +
+                "      kinds:\n" +
+                "        - { group: cilium.io, kind: CiliumIdentity }\n" +
+                "    - name: Service account\n" +
+                "      byName: .status.service-account\n" +
+                "      kinds:\n" +
+                "        - { group: \"\", kind: ServiceAccount }\n" +
+                "---\n" +
+                "apiVersion: descriptors.pock8s.johnnycube.github.io/v1alpha1\n" +
+                "kind: ResourceDescriptor\n" +
+                "metadata:\n" +
+                "  name: cilium-node\n" +
+                "spec:\n" +
+                "  match: { group: cilium.io, kind: CiliumNode }\n" +
+                "  columns:\n" +
+                "    - { name: Internal IP, path: '.spec.addresses[?(@.type==\"InternalIP\")].ip', replaces: InternalIP }\n" +
+                "    - { name: Cilium IP, path: '.spec.addresses[?(@.type==\"CiliumInternalIP\")].ip', replaces: CiliumInternalIP }\n" +
+                "    - { name: Pod CIDR, path: '.spec.ipam.podCIDRs[0]' }\n" +
+                "  # A CiliumNode holds no health of the agent. The operator writes an error when it cannot give the\n" +
+                "  # node pod CIDRs (cluster-pool IPAM: \"allocator full\"); a node with the router address the agent\n" +
+                "  # takes from them has its addresses. One that has neither is still being set up: no health.\n" +
+                "  health:\n" +
+                "    failed: { path: .status.ipam.operator-status.error, exists: true }\n" +
+                "    healthy: { path: '.spec.addresses[?(@.type==\"CiliumInternalIP\")].ip', exists: true }\n" +
+                "  sections:\n" +
+                "    - name: Node\n" +
+                "      fields:\n" +
+                "        - { label: Health IPv4, path: .spec.health.ipv4 }\n" +
+                "        - { label: Health IPv6, path: .spec.health.ipv6 }\n" +
+                "        - { label: Boot ID, path: .spec.bootid }\n" +
+                "    - name: IPAM\n" +
+                "      fields:\n" +
+                "        - { label: First pod CIDR, path: '.spec.ipam.podCIDRs[0]' }\n" +
+                "        - { label: Second pod CIDR, path: '.spec.ipam.podCIDRs[1]' }\n" +
+                "        - { label: Operator error, path: .status.ipam.operator-status.error }\n" +
+                "  relations:\n" +
+                "    - name: Node\n" +
+                "      byName: .metadata.name\n" +
+                "      kinds:\n" +
+                "        - { group: \"\", kind: Node }\n" +
+                "---\n" +
+                "apiVersion: descriptors.pock8s.johnnycube.github.io/v1alpha1\n" +
+                "kind: ResourceDescriptor\n" +
+                "metadata:\n" +
+                "  name: cilium-identity\n" +
+                "spec:\n" +
+                "  match: { group: cilium.io, kind: CiliumIdentity }\n" +
+                "  # The operator's CRD allocator copies only the namespace into metadata.labels; the rest is in\n" +
+                "  # security-labels, keyed by source (k8s:...).\n" +
+                "  columns:\n" +
+                "    - { name: Namespace, path: .metadata.labels.io\\.kubernetes\\.pod\\.namespace, replaces: Namespace }\n" +
+                "    - { name: App, path: '.security-labels.k8s:app' }\n" +
+                "    - { name: Service account, path: '.security-labels.k8s:io\\.cilium\\.k8s\\.policy\\.serviceaccount' }\n" +
+                "  # An identity has no status: no health. Its name is its number; its security labels are the\n" +
+                "  # labels policies select it by.\n" +
+                "  sections:\n" +
+                "    - name: Security labels\n" +
+                "      fields:\n" +
+                "        - { label: Namespace, path: '.security-labels.k8s:io\\.kubernetes\\.pod\\.namespace' }\n" +
+                "        - { label: Service account, path: '.security-labels.k8s:io\\.cilium\\.k8s\\.policy\\.serviceaccount' }\n" +
+                "        - { label: Cluster, path: '.security-labels.k8s:io\\.cilium\\.k8s\\.policy\\.cluster' }\n" +
+                "  relations:\n" +
+                "    - name: Namespace\n" +
+                "      byName: .metadata.labels.io\\.kubernetes\\.pod\\.namespace\n" +
+                "      kinds:\n" +
+                "        - { group: \"\", kind: Namespace }\n" +
+                "---\n" +
+                "apiVersion: descriptors.pock8s.johnnycube.github.io/v1alpha1\n" +
+                "kind: ResourceDescriptor\n" +
+                "metadata:\n" +
+                "  name: cilium-loadbalancerippool\n" +
+                "spec:\n" +
+                "  match: { group: cilium.io, kind: CiliumLoadBalancerIPPool }\n" +
+                "  columns:\n" +
+                "    - { name: Disabled, path: .spec.disabled, as: flag, replaces: Disabled }\n" +
+                "    - name: Conflicting\n" +
+                "      path: '.status.conditions[?(@.type==\"cilium.io/PoolConflict\")].status'\n" +
+                "      as: status\n" +
+                "      replaces: Conflicting\n" +
+                "    - name: Available\n" +
+                "      path: '.status.conditions[?(@.type==\"cilium.io/IPsAvailable\")].message'\n" +
+                "      as: number\n" +
+                "      replaces: IPs Available\n" +
+                "    - { name: Used, path: '.status.conditions[?(@.type==\"cilium.io/IPsUsed\")].message', as: number }\n" +
+                "  # LB-IPAM in the operator writes the counts as messages and a conflict with another pool as a\n" +
+                "  # condition; a pool in conflict gives no addresses. A disabled pool gives no new ones. The total\n" +
+                "  # and available counts are big integers: an IPv6 /64 holds more addresses than a Long counts.\n" +
+                "  # The list shows such a count as its exact text and sorts it after every count that fits a Long.\n" +
+                "  health:\n" +
+                "    paused:\n" +
+                "      allOf:\n" +
+                "        - { path: .spec.disabled, equals: true }\n" +
+                "        - { path: '.status.conditions[?(@.type==\"cilium.io/PoolConflict\")].status', notEquals: 'True' }\n" +
+                "    failed: { path: '.status.conditions[?(@.type==\"cilium.io/PoolConflict\")].status', equals: 'True' }\n" +
+                "    warning: { path: '.status.conditions[?(@.type==\"cilium.io/IPsAvailable\")].message', equals: '0' }\n" +
+                "    healthy: { path: '.status.conditions[?(@.type==\"cilium.io/PoolConflict\")].status', equals: 'False' }\n" +
+                "  sections:\n" +
+                "    - name: Addresses\n" +
+                "      fields:\n" +
+                "        - { label: First CIDR, path: '.spec.blocks[0].cidr' }\n" +
+                "        - { label: First range start, path: '.spec.blocks[0].start' }\n" +
+                "        - { label: First range end, path: '.spec.blocks[0].stop' }\n" +
+                "        - { label: First and last addresses, path: .spec.allowFirstLastIPs }\n" +
+                "        - { label: Total, path: '.status.conditions[?(@.type==\"cilium.io/IPsTotal\")].message' }\n" +
+                "        - { label: Conflict, path: '.status.conditions[?(@.type==\"cilium.io/PoolConflict\")].message' }\n"
             ),
         "cloudnative-pg" to (
             "# CloudNativePG descriptor pack.\n" +

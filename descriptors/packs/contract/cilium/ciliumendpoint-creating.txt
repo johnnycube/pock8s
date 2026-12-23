@@ -1,0 +1,26 @@
+# ciliumendpoint-creating.json, written by CiliumPackContractTest
+descriptor cilium-endpoint (CiliumEndpoint.cilium.io/v2)
+column State = "creating"
+column Identity = ""
+column IPv4 = ""
+column IPv6 = ""
+column Node IP = ""
+health PROGRESSING
+section Identity / Identity = ""
+section Identity / First label = ""
+section Identity / Service account = "web"
+section Networking / IPv4 = ""
+section Networking / IPv6 = ""
+section Networking / Node IP = ""
+section Networking / Endpoint ID = "3307"
+section Named ports / First name = ""
+section Named ports / Its port = ""
+section Named ports / Its protocol = ""
+section Problems / Last problem = ""
+section Problems / Since = ""
+relation Pod: 1
+  Pod shop/web-7c9d8f6b5-r8hvd
+relation Identity: 0
+relation Service account: 1
+  ServiceAccount shop/web
+actions []

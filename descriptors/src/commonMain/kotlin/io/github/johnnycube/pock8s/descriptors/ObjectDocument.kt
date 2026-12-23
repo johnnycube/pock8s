@@ -42,6 +42,9 @@ class ObjectDocument internal constructor(json: JsonObject, listedAs: GroupKind?
     /** The object's uid: a patch is bound to it ([DescriptorEngine.withUid]). */
     val uid: String? get() = (metadata?.get("uid") as? JsonPrimitive)?.content?.takeIf { it.isNotEmpty() }
 
+    /** The object's `metadata.resourceVersion`, for a patch bound to the version read ([TemplateVariable.RESOURCE_VERSION]). */
+    val resourceVersion: String? get() = (metadata?.get("resourceVersion") as? JsonPrimitive)?.content?.takeIf { it.isNotEmpty() }
+
     companion object {
         private val json = Json { isLenient = false }
 

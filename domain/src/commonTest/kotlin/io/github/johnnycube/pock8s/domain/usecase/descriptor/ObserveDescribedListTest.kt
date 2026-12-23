@@ -293,6 +293,11 @@ class ObserveDescribedListTest {
         assertEquals(CellValue.Integer(12), ListDescription.cellOf("12", CellFormat.NUMBER))
         assertEquals(CellValue.Decimal(1.5), ListDescription.cellOf("1.5", CellFormat.NUMBER))
         assertEquals(CellValue.Text("many"), ListDescription.cellOf("many", CellFormat.NUMBER))
+        // A whole number beyond a Long (an IPv6 pool's free addresses, written from a big integer) stays exact,
+        // never a rounded "1.8446744073709552E19".
+        assertEquals(CellValue.LargeInteger("18446744073709551614"), ListDescription.cellOf("18446744073709551614", CellFormat.NUMBER))
+        assertEquals(CellValue.LargeInteger("-18446744073709551614"), ListDescription.cellOf("-18446744073709551614", CellFormat.NUMBER))
+        assertEquals(CellValue.Integer(Long.MAX_VALUE), ListDescription.cellOf("9223372036854775807", CellFormat.NUMBER))
         assertEquals(CellValue.Flag(true), ListDescription.cellOf("true", CellFormat.FLAG))
         assertEquals(CellValue.Time(Instant.parse("2026-12-01T08:00:00Z")), ListDescription.cellOf("2026-12-01T08:00:00Z", CellFormat.AGE))
         assertEquals(CellValue.Text("yesterday"), ListDescription.cellOf("yesterday", CellFormat.AGE))

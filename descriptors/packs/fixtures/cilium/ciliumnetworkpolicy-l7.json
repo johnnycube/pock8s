@@ -1,0 +1,104 @@
+{
+  "apiVersion": "cilium.io/v2",
+  "kind": "CiliumNetworkPolicy",
+  "metadata": {
+    "creationTimestamp": "2026-12-21T16:03:10Z",
+    "generation": 2,
+    "name": "api-l7",
+    "namespace": "shop",
+    "resourceVersion": "4114",
+    "uid": "0221d915-a33d-530e-adb0-0c79b16aa53f"
+  },
+  "spec": {
+    "description": "Read-only HTTP from the world, DNS-aware egress to the payment provider",
+    "egress": [
+      {
+        "toFQDNs": [
+          {
+            "matchName": "api.payments.example.com"
+          },
+          {
+            "matchPattern": "*.payments.example.com"
+          }
+        ],
+        "toPorts": [
+          {
+            "ports": [
+              {
+                "port": "443",
+                "protocol": "TCP"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "toEndpoints": [
+          {
+            "matchLabels": {
+              "k8s:io.kubernetes.pod.namespace": "kube-system",
+              "k8s:k8s-app": "kube-dns"
+            }
+          }
+        ],
+        "toPorts": [
+          {
+            "ports": [
+              {
+                "port": "53",
+                "protocol": "ANY"
+              }
+            ],
+            "rules": {
+              "dns": [
+                {
+                  "matchPattern": "*"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ],
+    "endpointSelector": {
+      "matchLabels": {
+        "app": "api"
+      }
+    },
+    "ingress": [
+      {
+        "fromEntities": [
+          "world"
+        ],
+        "toPorts": [
+          {
+            "ports": [
+              {
+                "port": "8443",
+                "protocol": "TCP"
+              }
+            ],
+            "rules": {
+              "http": [
+                {
+                  "method": "GET",
+                  "path": "/v1/.*"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "status": {
+    "conditions": [
+      {
+        "lastTransitionTime": "2026-12-21T16:03:11Z",
+        "message": "Policy validation succeeded",
+        "status": "True",
+        "type": "Valid"
+      }
+    ]
+  }
+}

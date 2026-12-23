@@ -182,6 +182,7 @@ object DescriptorEngine {
             stamp?.let { put(TemplateVariable.STAMP, it) }
             put(TemplateVariable.NAME, name)
             obj.namespace?.let { put(TemplateVariable.NAMESPACE, it) }
+            obj.resourceVersion?.let { put(TemplateVariable.RESOURCE_VERSION, it) }
         }
         val body = try {
             action.body?.let { Templates.render(it, values) }
@@ -190,6 +191,7 @@ object DescriptorEngine {
                 when (missing.variable) {
                     TemplateVariable.NAMESPACE -> PlanRefusal.NO_NAMESPACE
                     TemplateVariable.NAME -> PlanRefusal.NO_NAME
+                    TemplateVariable.RESOURCE_VERSION -> PlanRefusal.OBJECT_UNREADABLE
                     TemplateVariable.NOW, TemplateVariable.STAMP -> PlanRefusal.UNSUPPORTED_CALL
                 },
             )

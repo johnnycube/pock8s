@@ -1,0 +1,77 @@
+{
+  "apiVersion": "cilium.io/v2",
+  "kind": "CiliumClusterwideNetworkPolicy",
+  "metadata": {
+    "creationTimestamp": "2026-12-19T14:10:00Z",
+    "generation": 1,
+    "name": "internal-only",
+    "resourceVersion": "4171",
+    "uid": "e34e2cd9-b1e4-5414-9fd3-9b1b5e0a5877"
+  },
+  "spec": {
+    "description": "Internal pods: the internal network only, never the world or the metadata service",
+    "egress": [
+      {
+        "toCIDRSet": [
+          {
+            "cidr": "10.0.0.0/8"
+          }
+        ]
+      }
+    ],
+    "egressDeny": [
+      {
+        "toCIDRSet": [
+          {
+            "cidr": "169.254.169.254/32"
+          }
+        ]
+      }
+    ],
+    "enableDefaultDeny": {
+      "egress": true,
+      "ingress": true
+    },
+    "endpointSelector": {
+      "matchLabels": {
+        "tier": "internal"
+      }
+    },
+    "ingress": [
+      {
+        "fromCIDRSet": [
+          {
+            "cidr": "10.0.0.0/8"
+          }
+        ],
+        "toPorts": [
+          {
+            "ports": [
+              {
+                "port": "8080",
+                "protocol": "TCP"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "ingressDeny": [
+      {
+        "fromEntities": [
+          "world"
+        ]
+      }
+    ]
+  },
+  "status": {
+    "conditions": [
+      {
+        "lastTransitionTime": "2026-12-19T14:10:01Z",
+        "message": "Policy validation succeeded",
+        "status": "True",
+        "type": "Valid"
+      }
+    ]
+  }
+}

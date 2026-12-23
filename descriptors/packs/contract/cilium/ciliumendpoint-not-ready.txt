@@ -1,0 +1,27 @@
+# ciliumendpoint-not-ready.json, written by CiliumPackContractTest
+descriptor cilium-endpoint (CiliumEndpoint.cilium.io/v2)
+column State = "not-ready"
+column Identity = "33017"
+column IPv4 = "10.0.2.14"
+column IPv6 = ""
+column Node IP = "172.18.0.4"
+health FAILED
+section Identity / Identity = "33017"
+section Identity / First label = "k8s:app=queue"
+section Identity / Service account = "queue"
+section Networking / IPv4 = "10.0.2.14"
+section Networking / IPv6 = ""
+section Networking / Node IP = "172.18.0.4"
+section Networking / Endpoint ID = "911"
+section Named ports / First name = "amqp"
+section Named ports / Its port = "5672"
+section Named ports / Its protocol = "TCP"
+section Problems / Last problem = ""
+section Problems / Since = ""
+relation Pod: 1
+  Pod jobs/queue-0
+relation Identity: 1
+  CiliumIdentity.cilium.io jobs/33017
+relation Service account: 1
+  ServiceAccount jobs/queue
+actions []

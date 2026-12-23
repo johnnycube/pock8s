@@ -1,0 +1,15 @@
+# ciliumnode-allocator-full.json, written by CiliumPackContractTest
+descriptor cilium-node (CiliumNode.cilium.io/v2)
+column Internal IP = "172.18.0.11"
+column Cilium IP = ""
+column Pod CIDR = ""
+health FAILED
+section Node / Health IPv4 = ""
+section Node / Health IPv6 = ""
+section Node / Boot ID = "d4c3b2a1-0f9e-4d8c-b7a6-5f4e3d2c1b0a"
+section IPAM / First pod CIDR = ""
+section IPAM / Second pod CIDR = ""
+section IPAM / Operator error = "allocator full"
+relation Node: 1
+  Node /worker-9
+actions []

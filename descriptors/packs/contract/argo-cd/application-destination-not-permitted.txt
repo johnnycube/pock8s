@@ -1,0 +1,46 @@
+# application-destination-not-permitted.json, written by ArgoCdPackContractTest
+descriptor argo-cd-application (Application.argoproj.io/v1alpha1)
+column Sync = "Unknown"
+column Health = "Unknown"
+column Target = "main"
+column Revision = ""
+column Destination = "pock8s-it-elsewhere"
+column Project = "pock8s-it-packs"
+health FAILED
+section Source / Repository = "http://git.pock8s-it-git.svc.cluster.local/cgi-bin/git/argo.git"
+section Source / Path = "healthy"
+section Source / Target revision = "main"
+section Source / First source = ""
+section Source / First source path = ""
+section Source / First source revision = ""
+section Source / Compared at = ""
+section Destination / Server = "https://kubernetes.default.svc"
+section Destination / Cluster name = ""
+section Destination / Namespace = "pock8s-it-elsewhere"
+section Sync policy / Prune = "true"
+section Sync policy / Self heal = "true"
+section Sync policy / First sync option = ""
+section Sync policy / Retry limit = ""
+section Last operation / Phase = ""
+section Last operation / Message = ""
+section Last operation / Started = ""
+section Last operation / Finished = ""
+section Last operation / Revision = ""
+section Last operation / Started by = ""
+section Last operation / Automated = ""
+section Last operation / Retries = ""
+section Conditions / First condition = "InvalidSpecError"
+section Conditions / Its message = "application destination server 'https://kubernetes.default.svc' and namespace 'pock8s-it-elsewhere' do not match any of the allowed destinations in project 'pock8s-it-packs'"
+relation Project: 1
+  AppProject.argoproj.io argocd/pock8s-it-packs
+relation Destination namespace: 1
+  Namespace argocd/pock8s-it-elsewhere
+relation Application set: 0
+relation Resources: 0
+actions [refresh, hard-refresh, sync]
+call refresh PATCH MERGE Application.argoproj.io argocd/not-permitted subresource=null floor=T0_READ tier=T3_DESTRUCTIVE_WIDE
+body refresh {"metadata":{"annotations":{"argocd.argoproj.io/refresh":"normal"},"uid":"23400660-3e69-4f59-a492-17875e9d89a0"}}
+call hard-refresh PATCH MERGE Application.argoproj.io argocd/not-permitted subresource=null floor=T0_READ tier=T3_DESTRUCTIVE_WIDE
+body hard-refresh {"metadata":{"annotations":{"argocd.argoproj.io/refresh":"hard"},"uid":"23400660-3e69-4f59-a492-17875e9d89a0"}}
+call sync PATCH MERGE Application.argoproj.io argocd/not-permitted subresource=null floor=T0_READ tier=T3_DESTRUCTIVE_WIDE
+body sync {"metadata":{"resourceVersion":"762","uid":"23400660-3e69-4f59-a492-17875e9d89a0"},"operation":{"initiatedBy":{"username":"pock8s"},"sync":{}}}

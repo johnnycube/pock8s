@@ -1,0 +1,55 @@
+{
+  "apiVersion": "cilium.io/v2",
+  "kind": "CiliumLoadBalancerIPPool",
+  "metadata": {
+    "creationTimestamp": "2026-12-22T07:31:18Z",
+    "generation": 1,
+    "name": "public-extra",
+    "resourceVersion": "4275",
+    "uid": "54524ffc-dae8-5886-8a34-0a854a807db6"
+  },
+  "spec": {
+    "blocks": [
+      {
+        "cidr": "172.18.250.128/25"
+      }
+    ],
+    "disabled": false
+  },
+  "status": {
+    "conditions": [
+      {
+        "lastTransitionTime": "2026-12-20T08:00:02Z",
+        "message": "Pool conflicts since range '172.18.250.128/25' overlaps range '172.18.250.0/24' from IP Pool 'public'",
+        "observedGeneration": 1,
+        "reason": "cidr_overlap",
+        "status": "True",
+        "type": "cilium.io/PoolConflict"
+      },
+      {
+        "lastTransitionTime": "2026-12-20T08:00:02Z",
+        "message": "128",
+        "observedGeneration": 1,
+        "reason": "noreason",
+        "status": "Unknown",
+        "type": "cilium.io/IPsTotal"
+      },
+      {
+        "lastTransitionTime": "2026-12-22T07:31:19Z",
+        "message": "128",
+        "observedGeneration": 1,
+        "reason": "noreason",
+        "status": "Unknown",
+        "type": "cilium.io/IPsAvailable"
+      },
+      {
+        "lastTransitionTime": "2026-12-22T07:31:19Z",
+        "message": "0",
+        "observedGeneration": 1,
+        "reason": "noreason",
+        "status": "Unknown",
+        "type": "cilium.io/IPsUsed"
+      }
+    ]
+  }
+}

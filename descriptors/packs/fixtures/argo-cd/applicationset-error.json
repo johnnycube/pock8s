@@ -1,0 +1,79 @@
+{
+  "apiVersion": "argoproj.io/v1alpha1",
+  "kind": "ApplicationSet",
+  "metadata": {
+    "creationTimestamp": "2026-12-23T03:19:03Z",
+    "generation": 1,
+    "name": "set-broken",
+    "namespace": "argocd",
+    "resourceVersion": "770",
+    "uid": "55540cb3-e8d3-4c9a-b05e-a9ba14660667"
+  },
+  "spec": {
+    "generators": [
+      {
+        "git": {
+          "directories": [
+            {
+              "path": "*"
+            }
+          ],
+          "repoURL": "http://git.pock8s-it-git.svc.cluster.local/cgi-bin/git/nope.git",
+          "revision": "main"
+        }
+      }
+    ],
+    "syncPolicy": {
+      "applicationsSync": "create-only"
+    },
+    "template": {
+      "metadata": {
+        "labels": {
+          "pock8s-it": "packs"
+        },
+        "name": "set-broken-{{path.basename}}"
+      },
+      "spec": {
+        "destination": {
+          "namespace": "pock8s-it-packs-argo-set-broken",
+          "server": "https://kubernetes.default.svc"
+        },
+        "project": "pock8s-it-packs",
+        "source": {
+          "path": "{{path}}",
+          "repoURL": "http://git.pock8s-it-git.svc.cluster.local/cgi-bin/git/argo.git",
+          "targetRevision": "main"
+        }
+      }
+    }
+  },
+  "status": {
+    "conditions": [
+      {
+        "lastTransitionTime": "2026-12-23T03:19:03Z",
+        "message": "error generating params from git: error getting directories from git: error retrieving Git Directories: rpc error: code = Internal desc = unable to resolve git revision : failed to list refs: repository not found: ",
+        "reason": "ApplicationGenerationFromParamsError",
+        "status": "True",
+        "type": "ErrorOccurred"
+      },
+      {
+        "lastTransitionTime": "2026-12-23T03:19:03Z",
+        "message": "error generating params from git: error getting directories from git: error retrieving Git Directories: rpc error: code = Internal desc = unable to resolve git revision : failed to list refs: repository not found: ",
+        "reason": "ErrorOccurred",
+        "status": "False",
+        "type": "ParametersGenerated"
+      },
+      {
+        "lastTransitionTime": "2026-12-23T03:19:03Z",
+        "message": "error generating params from git: error getting directories from git: error retrieving Git Directories: rpc error: code = Internal desc = unable to resolve git revision : failed to list refs: repository not found: ",
+        "reason": "ErrorOccurred",
+        "status": "False",
+        "type": "ResourcesUpToDate"
+      }
+    ],
+    "health": {
+      "message": "error generating params from git: error getting directories from git: error retrieving Git Directories: rpc error: code = Internal desc = unable to resolve git revision : failed to list refs: repository not found: ",
+      "status": "Degraded"
+    }
+  }
+}

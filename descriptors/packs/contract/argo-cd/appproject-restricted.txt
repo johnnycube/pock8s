@@ -1,0 +1,10 @@
+# appproject-restricted.json, written by ArgoCdPackContractTest
+descriptor argo-cd-appproject (AppProject.argoproj.io/v1alpha1)
+column Description = "The live pack test's project"
+health generic
+section Project / First source repository = "http://git.pock8s-it-git.svc.cluster.local/cgi-bin/git/argo.git"
+section Project / First destination server = "https://kubernetes.default.svc"
+section Project / First destination namespace = "pock8s-it-packs-argo-*"
+section Project / First cluster-scoped kind = ""
+section Project / Warns of orphaned resources = ""
+actions []

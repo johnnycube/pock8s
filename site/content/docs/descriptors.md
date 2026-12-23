@@ -5,8 +5,8 @@ weight: 11
 ---
 
 A descriptor is a small file that makes one kind more comfortable: it adds columns to the kind's list, decides its
-health, and adds sections and relations to its detail. pock8s ships descriptors for some operators, such as Flux. You
-can import your own from a file. Every kind keeps working without one; a descriptor only adds to the generic view.
+health, and adds sections and relations to its detail. pock8s ships descriptors for Flux, Argo CD, cert-manager,
+CloudNativePG and Cilium. You can import your own from a file. Every kind keeps working without one; a descriptor only adds to the generic view.
 
 An imported descriptor only changes what pock8s shows. Its actions never run: they are shown with the call they
 would make, so you can read what a file asks for, and that is all.

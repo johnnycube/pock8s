@@ -1,0 +1,12 @@
+# ciliumidentity-api.json, written by CiliumPackContractTest
+descriptor cilium-identity (CiliumIdentity.cilium.io/v2)
+column Namespace = "shop"
+column App = "api"
+column Service account = "api"
+health generic
+section Security labels / Namespace = "shop"
+section Security labels / Service account = "api"
+section Security labels / Cluster = "default"
+relation Namespace: 1
+  Namespace /shop
+actions []

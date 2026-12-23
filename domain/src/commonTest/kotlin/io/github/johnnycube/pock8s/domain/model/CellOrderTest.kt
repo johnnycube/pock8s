@@ -1,6 +1,8 @@
 package io.github.johnnycube.pock8s.domain.model
 
+import io.github.johnnycube.pock8s.domain.descriptor.CellFormat
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
+import io.github.johnnycube.pock8s.domain.usecase.descriptor.ListDescription
 import kotlin.math.sign
 import kotlin.random.Random
 import kotlin.test.Test
@@ -14,14 +16,26 @@ import kotlin.time.Instant
  * method violates its general contract" (A2 review M1).
  */
 class CellOrderTest {
-    private fun randomCell(random: Random): CellValue = when (random.nextInt(8)) {
+    private val largeIntegers = listOf(
+        "9223372036854775808",
+        "9223372036854775809",
+        "18446744073709551616",
+        "18446744073709551617",
+        "1208925819614629174706176",
+        "-9223372036854775809",
+        "-18446744073709551616",
+        "+00018446744073709551616",
+    )
+
+    private fun randomCell(random: Random): CellValue = when (random.nextInt(9)) {
         0 -> CellValue.Integer(random.nextLong(-50, 50))
         1 -> CellValue.Integer(if (random.nextBoolean()) Long.MAX_VALUE - random.nextLong(3) else Long.MIN_VALUE + random.nextLong(3))
         2 -> CellValue.Decimal(random.nextInt(-100, 100) / 4.0)
-        3 -> CellValue.Decimal(listOf(Double.NaN, 9.223372036854776E18, -9.223372036854776E18, 1e300).random(random))
+        3 -> CellValue.Decimal(listOf(Double.NaN, 9.223372036854776E18, -9.223372036854776E18, 1.8446744073709552E19, 1e300).random(random))
         4 -> CellValue.Text(listOf("1Gi", "5x", "10", "9", "a", "B", "", "Ready").random(random))
         5 -> CellValue.Time(Instant.fromEpochMilliseconds(random.nextLong(0, 5_000)))
         6 -> CellValue.Flag(random.nextBoolean())
+        7 -> CellValue.LargeInteger(largeIntegers.random(random))
         else -> CellValue.Missing
     }
 
@@ -56,7 +70,7 @@ class CellOrderTest {
             val sorted = RowView.sort(table, rows, SortOrder(SortKey.Column("Size"))).map { it.cells[1] }
             val ranks = sorted.map {
                 when (it) {
-                    is CellValue.Integer, is CellValue.Decimal -> 0
+                    is CellValue.Integer, is CellValue.Decimal, is CellValue.LargeInteger -> 0
                     is CellValue.Time -> 1
                     is CellValue.Flag -> 2
                     is CellValue.Text -> 3
@@ -77,6 +91,29 @@ class CellOrderTest {
         assertTrue(order.compare(CellValue.Integer((1L shl 53) + 1), CellValue.Decimal((1L shl 53).toDouble())) > 0)
         assertTrue(order.compare(CellValue.Integer(Long.MAX_VALUE), CellValue.Decimal(Double.NaN)) < 0)
         assertTrue(order.compare(CellValue.Text("5x"), CellValue.Integer(100)) > 0, "text after every number")
+    }
+
+    /**
+     * Two IPv6 pools: a /64 and a /48 have more free addresses than a Long holds. They sort by value, not by their
+     * characters, where "12..." of the /48 would come before "18..." of the /64.
+     */
+    @Test
+    fun wholeNumbersBeyondALongSortByValue() {
+        val cells = listOf("1208925819614629174706176", "1Gi", "18446744073709551626", "-18446744073709551626", "5")
+            .map { ListDescription.cellOf(it, CellFormat.NUMBER) }
+        val columns = listOf(TableColumn("Name", "string"), TableColumn("Available", "integer"))
+        val rows = cells.mapIndexed { index, cell -> Fixtures.podRow("p$index").copy(cells = listOf(CellValue.Text("p$index"), cell)) }
+        val table = ResourceTable(Fixtures.pods, columns, rows)
+        fun sorted(descending: Boolean) =
+            RowView.sort(table, rows, SortOrder(SortKey.Column("Available"), descending)).map { it.cells[1].display }
+        assertEquals(listOf("-18446744073709551626", "5", "18446744073709551626", "1208925819614629174706176", "1Gi"), sorted(false))
+        assertEquals(listOf("1Gi", "1208925819614629174706176", "18446744073709551626", "5", "-18446744073709551626"), sorted(true))
+        val order = RowView.cellOrder
+        assertTrue(order.compare(CellValue.LargeInteger("18446744073709551616"), CellValue.Integer(Long.MAX_VALUE)) > 0)
+        assertTrue(order.compare(CellValue.LargeInteger("-9223372036854775809"), CellValue.Integer(Long.MIN_VALUE)) < 0)
+        assertTrue(order.compare(CellValue.LargeInteger("18446744073709551616"), CellValue.Decimal(1e300)) < 0)
+        assertTrue(order.compare(CellValue.LargeInteger("18446744073709551616"), CellValue.Decimal(Double.NaN)) < 0)
+        assertEquals(0, order.compare(CellValue.LargeInteger("+0018446744073709551616"), CellValue.LargeInteger("18446744073709551616")))
     }
 
     /** A2 review L3: times compare as instants, so half a second later sorts later, as its text would not. */

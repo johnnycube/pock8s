@@ -1,0 +1,236 @@
+# Argo CD descriptor pack.
+#
+# Checked against Argo CD v3.6.7 (all three kinds served at argoproj.io/v1alpha1), core install:
+# fixtures/argo-cd holds real objects of that install, contract/argo-cd what the engine reads and
+# renders from each (ArgoCdPackContractTest), and LiveArgoCdPackTest compares every column, health
+# rule, section field and relation with kubectl on a live install and runs every action (M6-3,
+# step A6b).
+#
+# Rules every built-in action follows: see the Flux pack. Each action here is one merge patch of
+# the Application, a patch of a custom kind (T3). Refresh and hard refresh set the
+# argocd.argoproj.io/refresh annotation, which the application controller answers with a new
+# comparison (status.reconciledAt) and then removes. Sync sets the Application's `operation` field
+# as Argo CD's API server does for `argocd app sync`, with an empty sync operation: the controller
+# syncs to the target revision of each source, with the Application's own sync options. It is
+# offered only while no operation is set, as a merge patch would merge into a running one, and
+# carries the resourceVersion it was offered at: an operation the controller starts before the
+# send (an automated sync of a new commit) changes the Application, and the API server refuses the
+# patch with 409 instead of merging into it. A status update in between does the same; preparing
+# Sync again is then all it takes. A
+# rollback to a history entry is not in the pack: it needs the user to choose the entry (owner
+# decision on the 0.5 plan, question 2). The app embeds this file as a string constant: after
+# changing it, run `./gradlew :descriptors:embedPacks` (BuiltInPacksTest fails until then).
+apiVersion: descriptors.pock8s.johnnycube.github.io/v1alpha1
+kind: ResourceDescriptor
+metadata:
+  name: argo-cd-application
+spec:
+  match: { group: argoproj.io, kind: Application }
+  aliases: [app]
+  columns:
+    - { name: Sync, path: .status.sync.status, replaces: Sync Status }
+    - { name: Health, path: .status.health.status, replaces: Health Status }
+    # A multi-source Application has no single target or revision: its detail shows its first source's.
+    - { name: Target, path: .spec.source.targetRevision }
+    - { name: Revision, path: .status.sync.revision, replaces: Revision }
+    - { name: Destination, path: .spec.destination.namespace }
+    - { name: Project, path: .spec.project, replaces: Project }
+  # Argo CD's health and sync status, and its last operation. A comparison Argo CD cannot make (a
+  # path that does not exist, a destination its project does not permit) has failed, whatever the
+  # health it kept says. A sync that failed has failed while the Application is not in sync; once
+  # it is, the failure is only a warning. A paused workload makes the whole Application Suspended,
+  # which the engine reads before every other state: so paused holds only when none of these
+  # failures does, and a paused Application whose sync is refused or whose comparison fails shows
+  # Failed. A sync that runs, also one that waits to retry, is progressing. Out of sync, missing
+  # resources and an unknown health are warnings.
+  health:
+    paused:
+      allOf:
+        - { path: .status.health.status, equals: Suspended }
+        - { path: '.status.conditions[?(@.type=="ComparisonError")].type', exists: false }
+        - { path: '.status.conditions[?(@.type=="InvalidSpecError")].type', exists: false }
+        - anyOf:
+            - allOf:
+                - { path: .status.operationState.phase, notEquals: Failed }
+                - { path: .status.operationState.phase, notEquals: Error }
+            - { path: .status.sync.status, equals: Synced }
+    failed:
+      anyOf:
+        - { path: .status.health.status, equals: Degraded }
+        - { path: '.status.conditions[?(@.type=="ComparisonError")].type', exists: true }
+        - { path: '.status.conditions[?(@.type=="InvalidSpecError")].type', exists: true }
+        - allOf:
+            - { path: .status.operationState.phase, in: [Failed, Error] }
+            - { path: .status.sync.status, notEquals: Synced }
+    progressing:
+      anyOf:
+        - { path: .status.health.status, equals: Progressing }
+        - { path: .status.operationState.phase, in: [Running, Terminating] }
+    warning:
+      anyOf:
+        - { path: .status.sync.status, equals: OutOfSync }
+        - { path: .status.health.status, in: [Missing, Unknown] }
+        - { path: .status.operationState.phase, in: [Failed, Error] }
+    healthy:
+      allOf:
+        - { path: .status.health.status, equals: Healthy }
+        - { path: .status.sync.status, equals: Synced }
+  sections:
+    - name: Source
+      fields:
+        - { label: Repository, path: .spec.source.repoURL }
+        - { label: Path, path: .spec.source.path }
+        - { label: Target revision, path: .spec.source.targetRevision }
+        - { label: First source, path: '.spec.sources[0].repoURL' }
+        - { label: First source path, path: '.spec.sources[0].path' }
+        - { label: First source revision, path: '.status.sync.revisions[0]' }
+        - { label: Compared at, path: .status.reconciledAt }
+    - name: Destination
+      fields:
+        - { label: Server, path: .spec.destination.server }
+        - { label: Cluster name, path: .spec.destination.name }
+        - { label: Namespace, path: .spec.destination.namespace }
+    - name: Sync policy
+      fields:
+        - { label: Prune, path: .spec.syncPolicy.automated.prune, as: flag }
+        - { label: Self heal, path: .spec.syncPolicy.automated.selfHeal, as: flag }
+        - { label: First sync option, path: '.spec.syncPolicy.syncOptions[0]' }
+        - { label: Retry limit, path: .spec.syncPolicy.retry.limit, as: number }
+    - name: Last operation
+      fields:
+        - { label: Phase, path: .status.operationState.phase }
+        - { label: Message, path: .status.operationState.message }
+        - { label: Started, path: .status.operationState.startedAt }
+        - { label: Finished, path: .status.operationState.finishedAt }
+        - { label: Revision, path: .status.operationState.syncResult.revision }
+        - { label: Started by, path: .status.operationState.operation.initiatedBy.username }
+        - { label: Automated, path: .status.operationState.operation.initiatedBy.automated, as: flag }
+        - { label: Retries, path: .status.operationState.retryCount, as: number }
+    - name: Conditions
+      fields:
+        - { label: First condition, path: '.status.conditions[0].type' }
+        - { label: Its message, path: '.status.conditions[0].message' }
+  # The project and the destination namespace by name. Both are looked up in this cluster: the
+  # project in the Application's own namespace, as Argo CD keeps them unless Applications in any
+  # namespace are on; the namespace (and the resources) as if the destination were this cluster,
+  # which it is not for an Application that deploys to another one. Names only: no Secret is read.
+  relations:
+    - name: Project
+      byName: .spec.project
+      kinds:
+        - { group: argoproj.io, kind: AppProject }
+    - name: Destination namespace
+      byName: .spec.destination.namespace
+      kinds:
+        - { group: "", kind: Namespace }
+    # The ApplicationSet that generated it owns it; the engine has no reverse lookup, so an
+    # ApplicationSet lists its Applications from its own status instead.
+    - name: Application set
+      refs: .metadata.ownerReferences
+      kinds:
+        - { group: argoproj.io, kind: ApplicationSet }
+    - name: Resources
+      refs: .status.resources
+      kinds:
+        - { group: "", kind: Namespace }
+        - { group: "", kind: ConfigMap }
+        - { group: "", kind: Secret }
+        - { group: "", kind: Service }
+        - { group: "", kind: ServiceAccount }
+        - { group: "", kind: PersistentVolumeClaim }
+        - { group: apps, kind: Deployment }
+        - { group: apps, kind: StatefulSet }
+        - { group: apps, kind: DaemonSet }
+        - { group: batch, kind: Job }
+        - { group: batch, kind: CronJob }
+        - { group: networking.k8s.io, kind: Ingress }
+        - { group: networking.k8s.io, kind: NetworkPolicy }
+        - { group: policy, kind: PodDisruptionBudget }
+        - { group: autoscaling, kind: HorizontalPodAutoscaler }
+        - { group: rbac.authorization.k8s.io, kind: Role }
+        - { group: rbac.authorization.k8s.io, kind: RoleBinding }
+        - { group: rbac.authorization.k8s.io, kind: ClusterRole }
+        - { group: rbac.authorization.k8s.io, kind: ClusterRoleBinding }
+        - { group: apiextensions.k8s.io, kind: CustomResourceDefinition }
+        - { group: argoproj.io, kind: Application }
+        - { group: argoproj.io, kind: ApplicationSet }
+        - { group: argoproj.io, kind: AppProject }
+  actions:
+    - id: refresh
+      label: Refresh
+      call: { verb: patch, type: merge }
+      body: { metadata: { annotations: { argocd.argoproj.io/refresh: normal } } }
+    - id: hard-refresh
+      label: Hard refresh
+      call: { verb: patch, type: merge }
+      body: { metadata: { annotations: { argocd.argoproj.io/refresh: hard } } }
+    - id: sync
+      label: Sync
+      when: { path: .operation, exists: false }
+      call: { verb: patch, type: merge }
+      body:
+        metadata: { resourceVersion: '{{ resourceVersion }}' }
+        operation:
+          initiatedBy: { username: pock8s }
+          sync: {}
+---
+apiVersion: descriptors.pock8s.johnnycube.github.io/v1alpha1
+kind: ResourceDescriptor
+metadata:
+  name: argo-cd-applicationset
+spec:
+  match: { group: argoproj.io, kind: ApplicationSet }
+  aliases: [appset]
+  columns:
+    - { name: Up to date, path: '.status.conditions[?(@.type=="ResourcesUpToDate")].status', as: status }
+    - { name: Health, path: .status.health.status }
+    - { name: Applications, path: .status.resourcesCount, as: number }
+  # Argo CD 3 writes a health of its own; the conditions say the same for earlier versions.
+  health:
+    failed:
+      anyOf:
+        - { path: .status.health.status, equals: Degraded }
+        - { path: '.status.conditions[?(@.type=="ErrorOccurred")].status', equals: 'True' }
+    progressing:
+      anyOf:
+        - { path: .status.health.status, equals: Progressing }
+        - { path: '.status.conditions[?(@.type=="RolloutProgressing")].status', equals: 'True' }
+    healthy:
+      anyOf:
+        - { path: .status.health.status, equals: Healthy }
+        - { path: '.status.conditions[?(@.type=="ResourcesUpToDate")].status', equals: 'True' }
+  sections:
+    - name: Generation
+      fields:
+        - { label: Message, path: .status.health.message }
+        - { label: Up to date reason, path: '.status.conditions[?(@.type=="ResourcesUpToDate")].reason' }
+        - { label: Template project, path: .spec.template.spec.project }
+        - { label: Applications sync, path: .spec.syncPolicy.applicationsSync }
+  relations:
+    - name: Project
+      byName: .spec.template.spec.project
+      kinds:
+        - { group: argoproj.io, kind: AppProject }
+    - name: Applications
+      refs: .status.resources
+      kinds:
+        - { group: argoproj.io, kind: Application }
+---
+apiVersion: descriptors.pock8s.johnnycube.github.io/v1alpha1
+kind: ResourceDescriptor
+metadata:
+  name: argo-cd-appproject
+spec:
+  match: { group: argoproj.io, kind: AppProject }
+  aliases: [appproj]
+  columns:
+    - { name: Description, path: .spec.description }
+  # A project has no status of its own: no health. The first entry of each list stands for it.
+  sections:
+    - name: Project
+      fields:
+        - { label: First source repository, path: '.spec.sourceRepos[0]' }
+        - { label: First destination server, path: '.spec.destinations[0].server' }
+        - { label: First destination namespace, path: '.spec.destinations[0].namespace' }
+        - { label: First cluster-scoped kind, path: '.spec.clusterResourceWhitelist[0].kind' }
+        - { label: Warns of orphaned resources, path: .spec.orphanedResources.warn, as: flag }

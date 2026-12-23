@@ -153,10 +153,10 @@ class PackActionChainTest {
         }
         assertEquals(entries.sumOf { it.actions.size }, actions)
         assertEquals(
-            18,
+            21,
             actions,
             "reconcile, suspend and resume of three Flux kinds; cert-manager's Renew in three places; CloudNativePG's three " +
-                "Backup now, restart, hibernate and end hibernation",
+                "Backup now, restart, hibernate and end hibernation; Argo CD's refresh, hard refresh and sync; none of Cilium's",
         )
         val origins = log.entries.mapNotNull { it.origin }.toSet()
         val expected = entries.flatMap { e ->
@@ -176,7 +176,7 @@ class PackActionChainTest {
     private fun content(ref: ObjectRef, uid: String, extra: String) = assertIs<DescriptorTextReading.Read>(
         KubeDescriptorTexts().read(
             "apiVersion: ${ref.kind.group}/v1\nkind: ${ref.kind.kind}\n" +
-                "metadata:\n  name: ${ref.name}\n  namespace: ${ref.namespace}\n  uid: $uid\n" + extra,
+                "metadata:\n  name: ${ref.name}\n  namespace: ${ref.namespace}\n  uid: $uid\n  resourceVersion: \"1\"\n" + extra,
         ),
     ).trees.single().content
 }

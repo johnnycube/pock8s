@@ -1,0 +1,63 @@
+{
+  "apiVersion": "cilium.io/v2",
+  "kind": "CiliumLoadBalancerIPPool",
+  "metadata": {
+    "creationTimestamp": "2026-12-20T08:05:00Z",
+    "generation": 1,
+    "name": "dual-stack",
+    "resourceVersion": "4291",
+    "uid": "213f9b33-50e6-5d40-b303-eb97b14da92b"
+  },
+  "spec": {
+    "blocks": [
+      {
+        "cidr": "172.18.251.0/28"
+      },
+      {
+        "cidr": "2001:db8:18:fb::/64"
+      }
+    ],
+    "disabled": false,
+    "serviceSelector": {
+      "matchLabels": {
+        "exposure": "dual-stack"
+      }
+    }
+  },
+  "status": {
+    "conditions": [
+      {
+        "lastTransitionTime": "2026-12-20T08:05:02Z",
+        "message": "",
+        "observedGeneration": 1,
+        "reason": "resolved",
+        "status": "False",
+        "type": "cilium.io/PoolConflict"
+      },
+      {
+        "lastTransitionTime": "2026-12-20T08:05:02Z",
+        "message": "18446744073709551632",
+        "observedGeneration": 1,
+        "reason": "noreason",
+        "status": "Unknown",
+        "type": "cilium.io/IPsTotal"
+      },
+      {
+        "lastTransitionTime": "2026-12-22T07:40:11Z",
+        "message": "18446744073709551626",
+        "observedGeneration": 1,
+        "reason": "noreason",
+        "status": "Unknown",
+        "type": "cilium.io/IPsAvailable"
+      },
+      {
+        "lastTransitionTime": "2026-12-22T07:40:11Z",
+        "message": "6",
+        "observedGeneration": 1,
+        "reason": "noreason",
+        "status": "Unknown",
+        "type": "cilium.io/IPsUsed"
+      }
+    ]
+  }
+}

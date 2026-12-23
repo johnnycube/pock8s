@@ -1,0 +1,47 @@
+# application-degraded.json, written by ArgoCdPackContractTest
+descriptor argo-cd-application (Application.argoproj.io/v1alpha1)
+column Sync = "Synced"
+column Health = "Degraded"
+column Target = "main"
+column Revision = "1f6982f80dd752a8f8a6cf03013be759c46cf1d7"
+column Destination = "pock8s-it-packs-argo-degraded"
+column Project = "pock8s-it-packs"
+health FAILED
+section Source / Repository = "http://git.pock8s-it-git.svc.cluster.local/cgi-bin/git/argo.git"
+section Source / Path = "degraded"
+section Source / Target revision = "main"
+section Source / First source = ""
+section Source / First source path = ""
+section Source / First source revision = ""
+section Source / Compared at = "2026-12-23T03:19:05Z"
+section Destination / Server = "https://kubernetes.default.svc"
+section Destination / Cluster name = ""
+section Destination / Namespace = "pock8s-it-packs-argo-degraded"
+section Sync policy / Prune = "true"
+section Sync policy / Self heal = "true"
+section Sync policy / First sync option = ""
+section Sync policy / Retry limit = ""
+section Last operation / Phase = "Succeeded"
+section Last operation / Message = "successfully synced (all tasks run)"
+section Last operation / Started = "2026-12-23T03:19:05Z"
+section Last operation / Finished = "2026-12-23T03:19:05Z"
+section Last operation / Revision = "1f6982f80dd752a8f8a6cf03013be759c46cf1d7"
+section Last operation / Started by = ""
+section Last operation / Automated = "true"
+section Last operation / Retries = ""
+section Conditions / First condition = ""
+section Conditions / Its message = ""
+relation Project: 1
+  AppProject.argoproj.io argocd/pock8s-it-packs
+relation Destination namespace: 1
+  Namespace argocd/pock8s-it-packs-argo-degraded
+relation Application set: 0
+relation Resources: 1
+  Deployment.apps pock8s-it-packs-argo-degraded/pock8s-it-degraded
+actions [refresh, hard-refresh, sync]
+call refresh PATCH MERGE Application.argoproj.io argocd/degraded subresource=null floor=T0_READ tier=T3_DESTRUCTIVE_WIDE
+body refresh {"metadata":{"annotations":{"argocd.argoproj.io/refresh":"normal"},"uid":"0705237f-b145-467f-99b1-041af112cdb6"}}
+call hard-refresh PATCH MERGE Application.argoproj.io argocd/degraded subresource=null floor=T0_READ tier=T3_DESTRUCTIVE_WIDE
+body hard-refresh {"metadata":{"annotations":{"argocd.argoproj.io/refresh":"hard"},"uid":"0705237f-b145-467f-99b1-041af112cdb6"}}
+call sync PATCH MERGE Application.argoproj.io argocd/degraded subresource=null floor=T0_READ tier=T3_DESTRUCTIVE_WIDE
+body sync {"metadata":{"resourceVersion":"1017","uid":"0705237f-b145-467f-99b1-041af112cdb6"},"operation":{"initiatedBy":{"username":"pock8s"},"sync":{}}}

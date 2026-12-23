@@ -1,0 +1,36 @@
+{
+  "apiVersion": "cilium.io/v2",
+  "kind": "CiliumEndpoint",
+  "metadata": {
+    "creationTimestamp": "2026-12-22T08:12:40Z",
+    "generation": 1,
+    "labels": {
+      "app": "web"
+    },
+    "name": "web-7c9d8f6b5-r8hvd",
+    "namespace": "shop",
+    "ownerReferences": [
+      {
+        "apiVersion": "v1",
+        "kind": "Pod",
+        "name": "web-7c9d8f6b5-r8hvd",
+        "uid": "31cd153c-fed5-598b-9da2-50b4926a405f"
+      }
+    ],
+    "resourceVersion": "4205",
+    "uid": "f54c2a84-4e90-508d-91ff-b9885ea8c823"
+  },
+  "status": {
+    "encryption": {},
+    "external-identifiers": {
+      "cni-attachment-id": "c0ffee00112233445566778899aabbccddeeff00112233445566778899aabbcc:eth0",
+      "container-id": "c0ffee00112233445566778899aabbccddeeff00112233445566778899aabbcc",
+      "k8s-namespace": "shop",
+      "k8s-pod-name": "web-7c9d8f6b5-r8hvd",
+      "pod-name": "shop/web-7c9d8f6b5-r8hvd"
+    },
+    "id": 3307,
+    "service-account": "web",
+    "state": "creating"
+  }
+}

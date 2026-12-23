@@ -1,0 +1,16 @@
+# applicationset-rolling-sync-progressing.json, written by ArgoCdPackContractTest
+descriptor argo-cd-applicationset (ApplicationSet.argoproj.io/v1alpha1)
+column Up to date = "True"
+column Health = "Progressing"
+column Applications = "2"
+health PROGRESSING
+section Generation / Message = "ApplicationSet is performing rollout of step 1"
+section Generation / Up to date reason = "ApplicationSetUpToDate"
+section Generation / Template project = "pock8s-it-packs"
+section Generation / Applications sync = ""
+relation Project: 1
+  AppProject.argoproj.io argocd/pock8s-it-packs
+relation Applications: 2
+  Application.argoproj.io argocd/waves-1
+  Application.argoproj.io argocd/waves-2
+actions []

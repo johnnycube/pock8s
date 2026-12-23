@@ -69,6 +69,28 @@ sealed interface CellValue {
         override val display: String get() = value.toString()
     }
 
+    /**
+     * A whole number too large for a [Long], such as the free addresses of an IPv6 pool, kept as the digits the server
+     * wrote: a double would show it rounded, in scientific notation.
+     */
+    data class LargeInteger(val text: String) : CellValue {
+        override val display: String get() = text
+
+        val negative: Boolean get() = text.startsWith('-')
+
+        /** The digits without sign and leading zeros, so two magnitudes compare by length, then digit by digit. */
+        val magnitude: String get() = text.trimStart('+', '-').trimStart('0')
+
+        companion object {
+            /** [text] as a [LargeInteger] if it is a whole number (digits, an optional sign) that no [Long] holds. */
+            fun parse(text: String): LargeInteger? {
+                val digits = if (text.startsWith('+') || text.startsWith('-')) text.drop(1) else text
+                val whole = digits.isNotEmpty() && digits.all { it in '0'..'9' }
+                return if (whole && text.toLongOrNull() == null) LargeInteger(text) else null
+            }
+        }
+    }
+
     data class Decimal(val value: Double) : CellValue {
         override val display: String get() = value.toString()
     }

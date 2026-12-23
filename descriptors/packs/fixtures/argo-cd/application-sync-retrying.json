@@ -1,0 +1,146 @@
+{
+  "apiVersion": "argoproj.io/v1alpha1",
+  "kind": "Application",
+  "metadata": {
+    "creationTimestamp": "2026-12-23T03:19:03Z",
+    "generation": 5,
+    "name": "sync-retrying",
+    "namespace": "argocd",
+    "resourceVersion": "965",
+    "uid": "891d610b-f4cf-4c6d-853c-e9d5cfdb20d9"
+  },
+  "operation": {
+    "initiatedBy": {
+      "automated": true
+    },
+    "retry": {
+      "backoff": {
+        "duration": "1h",
+        "factor": 1,
+        "maxDuration": "1h"
+      },
+      "limit": 5
+    },
+    "sync": {
+      "prune": true,
+      "revision": "1f6982f80dd752a8f8a6cf03013be759c46cf1d7",
+      "source": {
+        "path": "invalid",
+        "repoURL": "http://git.pock8s-it-git.svc.cluster.local/cgi-bin/git/argo.git",
+        "targetRevision": "main"
+      }
+    }
+  },
+  "spec": {
+    "destination": {
+      "namespace": "pock8s-it-packs-argo-sync-retrying",
+      "server": "https://kubernetes.default.svc"
+    },
+    "project": "pock8s-it-packs",
+    "source": {
+      "path": "invalid",
+      "repoURL": "http://git.pock8s-it-git.svc.cluster.local/cgi-bin/git/argo.git",
+      "targetRevision": "main"
+    },
+    "syncPolicy": {
+      "automated": {
+        "prune": true,
+        "selfHeal": true
+      },
+      "retry": {
+        "backoff": {
+          "duration": "1h",
+          "factor": 1,
+          "maxDuration": "1h"
+        },
+        "limit": 5
+      }
+    }
+  },
+  "status": {
+    "controllerNamespace": "argocd",
+    "health": {
+      "lastTransitionTime": "2026-12-23T03:19:05Z",
+      "status": "Missing"
+    },
+    "operationState": {
+      "finishedAt": "2026-12-23T03:19:05Z",
+      "message": "one or more objects failed to apply, reason: Service \"pock8s-it-invalid\" is invalid: [spec.ports[0].port: Invalid value: 70000: must be between 1 and 65535, inclusive, spec.ports[0].targetPort: Invalid value: 70000: must be between 1 and 65535, inclusive]. Retrying attempt #1 at 2026-12-23T04:19:05Z.",
+      "operation": {
+        "initiatedBy": {
+          "automated": true
+        },
+        "retry": {
+          "backoff": {
+            "duration": "1h",
+            "factor": 1,
+            "maxDuration": "1h"
+          },
+          "limit": 5
+        },
+        "sync": {
+          "prune": true,
+          "revision": "1f6982f80dd752a8f8a6cf03013be759c46cf1d7",
+          "source": {
+            "path": "invalid",
+            "repoURL": "http://git.pock8s-it-git.svc.cluster.local/cgi-bin/git/argo.git",
+            "targetRevision": "main"
+          }
+        }
+      },
+      "phase": "Running",
+      "retryCount": 1,
+      "startedAt": "2026-12-23T03:19:05Z",
+      "syncResult": {
+        "resources": [
+          {
+            "group": "",
+            "hookPhase": "Failed",
+            "kind": "Service",
+            "message": "Service \"pock8s-it-invalid\" is invalid: [spec.ports[0].port: Invalid value: 70000: must be between 1 and 65535, inclusive, spec.ports[0].targetPort: Invalid value: 70000: must be between 1 and 65535, inclusive]",
+            "name": "pock8s-it-invalid",
+            "namespace": "pock8s-it-packs-argo-sync-retrying",
+            "status": "SyncFailed",
+            "syncPhase": "Sync",
+            "version": "v1"
+          }
+        ],
+        "revision": "1f6982f80dd752a8f8a6cf03013be759c46cf1d7",
+        "source": {
+          "path": "invalid",
+          "repoURL": "http://git.pock8s-it-git.svc.cluster.local/cgi-bin/git/argo.git",
+          "targetRevision": "main"
+        }
+      }
+    },
+    "reconciledAt": "2026-12-23T03:19:03Z",
+    "resourceHealthSource": "appTree",
+    "resources": [
+      {
+        "kind": "Service",
+        "name": "pock8s-it-invalid",
+        "namespace": "pock8s-it-packs-argo-sync-retrying",
+        "status": "OutOfSync",
+        "version": "v1"
+      }
+    ],
+    "sourceHydrator": {},
+    "sourceType": "Directory",
+    "summary": {},
+    "sync": {
+      "comparedTo": {
+        "destination": {
+          "namespace": "pock8s-it-packs-argo-sync-retrying",
+          "server": "https://kubernetes.default.svc"
+        },
+        "source": {
+          "path": "invalid",
+          "repoURL": "http://git.pock8s-it-git.svc.cluster.local/cgi-bin/git/argo.git",
+          "targetRevision": "main"
+        }
+      },
+      "revision": "1f6982f80dd752a8f8a6cf03013be759c46cf1d7",
+      "status": "OutOfSync"
+    }
+  }
+}

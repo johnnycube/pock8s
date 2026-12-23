@@ -324,7 +324,7 @@
         },
         "byName": {
           "$ref": "#/$defs/path",
-          "description": "One object's name alone, such as a Certificate's spec.secretName: an object of the relation's one kind in the object's own namespace."
+          "description": "One object's name alone, such as a Certificate's spec.secretName: an object of the relation's one kind in the object's own namespace. A whole number that is not negative is read as the name its digits spell, as Cilium names an identity by its number."
         },
         "fluxInventory": {
           "$ref": "#/$defs/path",
@@ -506,7 +506,7 @@
           "description": "Raises the tier the app computes from the rendered call, never lowers it."
         },
         "body": {
-          "description": "The body template: an object for a merge or strategic patch and a create, a list of operations for a JSON patch, none for a delete. Placeholders {{ now }}, {{ stamp }} (the same time as 14 UTC digits, for names), {{ name }} and {{ namespace }} in string values only.",
+          "description": "The body template: an object for a merge or strategic patch and a create, a list of operations for a JSON patch, none for a delete. Placeholders {{ now }}, {{ stamp }} (the same time as 14 UTC digits, for names), {{ name }}, {{ namespace }} and {{ resourceVersion }} (the version of the object read: a patch that sets metadata.resourceVersion to it is refused once the object changed) in string values only.",
           "oneOf": [
             {
               "type": "object"

@@ -1,0 +1,15 @@
+# ciliumnode-ready.json, written by CiliumPackContractTest
+descriptor cilium-node (CiliumNode.cilium.io/v2)
+column Internal IP = "172.18.0.3"
+column Cilium IP = "10.0.1.38"
+column Pod CIDR = "10.0.1.0/24"
+health HEALTHY
+section Node / Health IPv4 = "10.0.1.120"
+section Node / Health IPv6 = ""
+section Node / Boot ID = "6c1f9a2e-3b4d-4e5f-8a7b-9c0d1e2f3a4b"
+section IPAM / First pod CIDR = "10.0.1.0/24"
+section IPAM / Second pod CIDR = ""
+section IPAM / Operator error = ""
+relation Node: 1
+  Node /worker-1
+actions []

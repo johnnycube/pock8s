@@ -1,0 +1,61 @@
+{
+  "apiVersion": "argoproj.io/v1alpha1",
+  "kind": "Application",
+  "metadata": {
+    "creationTimestamp": "2026-12-23T03:19:03Z",
+    "generation": 2,
+    "name": "missing-path",
+    "namespace": "argocd",
+    "resourceVersion": "810",
+    "uid": "0b71ba52-511b-42aa-a262-21507bc3de72"
+  },
+  "spec": {
+    "destination": {
+      "namespace": "pock8s-it-packs-argo-missing-path",
+      "server": "https://kubernetes.default.svc"
+    },
+    "project": "pock8s-it-packs",
+    "source": {
+      "path": "absent",
+      "repoURL": "http://git.pock8s-it-git.svc.cluster.local/cgi-bin/git/argo.git",
+      "targetRevision": "main"
+    },
+    "syncPolicy": {
+      "automated": {
+        "prune": true,
+        "selfHeal": true
+      }
+    }
+  },
+  "status": {
+    "conditions": [
+      {
+        "lastTransitionTime": "2026-12-23T03:19:03Z",
+        "message": "Failed to load target state: failed to generate manifest for source 1 of 1: rpc error: code = Unknown desc = absent: app path does not exist",
+        "type": "ComparisonError"
+      }
+    ],
+    "controllerNamespace": "argocd",
+    "health": {
+      "lastTransitionTime": "2026-12-23T03:19:04Z",
+      "status": "Healthy"
+    },
+    "reconciledAt": "2026-12-23T03:19:03Z",
+    "resourceHealthSource": "appTree",
+    "sync": {
+      "comparedTo": {
+        "destination": {
+          "namespace": "pock8s-it-packs-argo-missing-path",
+          "server": "https://kubernetes.default.svc"
+        },
+        "source": {
+          "path": "absent",
+          "repoURL": "http://git.pock8s-it-git.svc.cluster.local/cgi-bin/git/argo.git",
+          "targetRevision": "main"
+        }
+      },
+      "revision": "main",
+      "status": "Unknown"
+    }
+  }
+}

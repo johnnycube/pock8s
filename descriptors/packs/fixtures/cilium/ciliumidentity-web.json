@@ -1,0 +1,21 @@
+{
+  "apiVersion": "cilium.io/v2",
+  "kind": "CiliumIdentity",
+  "metadata": {
+    "creationTimestamp": "2026-12-21T16:03:12Z",
+    "generation": 1,
+    "labels": {
+      "io.kubernetes.pod.namespace": "shop"
+    },
+    "name": "21849",
+    "resourceVersion": "4247",
+    "uid": "d1c36687-1c3a-5425-8c12-ff1a6f164802"
+  },
+  "security-labels": {
+    "k8s:app": "web",
+    "k8s:io.cilium.k8s.namespace.labels.kubernetes.io/metadata.name": "shop",
+    "k8s:io.cilium.k8s.policy.cluster": "default",
+    "k8s:io.cilium.k8s.policy.serviceaccount": "web",
+    "k8s:io.kubernetes.pod.namespace": "shop"
+  }
+}

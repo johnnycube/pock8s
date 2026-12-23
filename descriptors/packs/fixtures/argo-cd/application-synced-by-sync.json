@@ -1,0 +1,108 @@
+{
+  "apiVersion": "argoproj.io/v1alpha1",
+  "kind": "Application",
+  "metadata": {
+    "creationTimestamp": "2026-12-23T03:19:03Z",
+    "generation": 8,
+    "name": "manual",
+    "namespace": "argocd",
+    "resourceVersion": "1115",
+    "uid": "af97c4be-09df-4c4f-93ed-6add9a369382"
+  },
+  "spec": {
+    "destination": {
+      "name": "in-cluster",
+      "namespace": "pock8s-it-packs-argo-manual"
+    },
+    "project": "pock8s-it-packs",
+    "source": {
+      "path": "healthy",
+      "repoURL": "http://git.pock8s-it-git.svc.cluster.local/cgi-bin/git/argo.git",
+      "targetRevision": "main"
+    }
+  },
+  "status": {
+    "controllerNamespace": "argocd",
+    "health": {
+      "lastTransitionTime": "2026-12-23T03:19:36Z",
+      "status": "Healthy"
+    },
+    "history": [
+      {
+        "deployStartedAt": "2026-12-23T03:19:36Z",
+        "deployedAt": "2026-12-23T03:19:36Z",
+        "id": 0,
+        "initiatedBy": {
+          "username": "pock8s"
+        },
+        "revision": "1f6982f80dd752a8f8a6cf03013be759c46cf1d7",
+        "source": {
+          "path": "healthy",
+          "repoURL": "http://git.pock8s-it-git.svc.cluster.local/cgi-bin/git/argo.git",
+          "targetRevision": "main"
+        }
+      }
+    ],
+    "operationState": {
+      "finishedAt": "2026-12-23T03:19:36Z",
+      "message": "successfully synced (all tasks run)",
+      "operation": {
+        "initiatedBy": {
+          "username": "pock8s"
+        },
+        "retry": {},
+        "sync": {}
+      },
+      "phase": "Succeeded",
+      "startedAt": "2026-12-23T03:19:36Z",
+      "syncResult": {
+        "resources": [
+          {
+            "group": "",
+            "hookPhase": "Running",
+            "kind": "ConfigMap",
+            "message": "configmap/pock8s-it-argo created",
+            "name": "pock8s-it-argo",
+            "namespace": "pock8s-it-packs-argo-manual",
+            "status": "Synced",
+            "syncPhase": "Sync",
+            "version": "v1"
+          }
+        ],
+        "revision": "1f6982f80dd752a8f8a6cf03013be759c46cf1d7",
+        "source": {
+          "path": "healthy",
+          "repoURL": "http://git.pock8s-it-git.svc.cluster.local/cgi-bin/git/argo.git",
+          "targetRevision": "main"
+        }
+      }
+    },
+    "reconciledAt": "2026-12-23T03:19:36Z",
+    "resourceHealthSource": "appTree",
+    "resources": [
+      {
+        "kind": "ConfigMap",
+        "name": "pock8s-it-argo",
+        "namespace": "pock8s-it-packs-argo-manual",
+        "status": "Synced",
+        "version": "v1"
+      }
+    ],
+    "sourceType": "Directory",
+    "sync": {
+      "comparedTo": {
+        "destination": {
+          "name": "in-cluster",
+          "namespace": "pock8s-it-packs-argo-manual"
+        },
+        "source": {
+          "path": "healthy",
+          "repoURL": "http://git.pock8s-it-git.svc.cluster.local/cgi-bin/git/argo.git",
+          "targetRevision": "main"
+        }
+      },
+      "revision": "1f6982f80dd752a8f8a6cf03013be759c46cf1d7",
+      "status": "Synced"
+    }
+  }
+}

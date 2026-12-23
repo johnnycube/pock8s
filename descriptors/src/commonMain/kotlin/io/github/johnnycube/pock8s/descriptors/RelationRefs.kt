@@ -3,6 +3,7 @@ package io.github.johnnycube.pock8s.descriptors
 import io.github.johnnycube.pock8s.domain.descriptor.RelationRef
 import io.github.johnnycube.pock8s.domain.model.GroupKind
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
@@ -35,10 +36,18 @@ internal object RelationRefs {
 
     /**
      * A bare name, such as a Certificate's `spec.secretName`: an object of [kind] in [ownNamespace]. The [suffix] is added
-     * to a name read, never to an empty one, and the whole is checked as one object name.
+     * to a name read, never to an empty one, and the whole is checked as one object name. A whole number that is not
+     * negative is read as the name its digits spell, as Cilium names an identity by its number and an endpoint's
+     * `status.identity.id` holds that number; any other number is unreadable.
      */
     fun byName(entry: JsonElement, kind: GroupKind, ownNamespace: String?, suffix: String = ""): RelationRef {
-        val name = (entry as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it.isNotEmpty() } ?: return RelationRef.Unreadable
+        val primitive = entry as? JsonPrimitive ?: return RelationRef.Unreadable
+        val name = when {
+            primitive.isString -> primitive.content
+            primitive !is JsonNull && WHOLE_NUMBER.matches(primitive.content) -> primitive.content
+            else -> return RelationRef.Unreadable
+        }
+        if (name.isEmpty()) return RelationRef.Unreadable
         return target(listOf(kind), kind.group, kind.kind, ownNamespace, name + suffix)
     }
 
@@ -84,6 +93,9 @@ internal object RelationRefs {
      * characters: never a comma, `=` or `/`, so a name can stand in a field selector or a path as it is.
      */
     val OBJECT_NAME: Regex = Regex("^[A-Za-z0-9]([A-Za-z0-9._:-]{0,251}[A-Za-z0-9])?$")
+
+    /** A whole number of at most 19 digits without a sign or leading zero, as JSON writes Cilium's identity numbers. */
+    private val WHOLE_NUMBER: Regex = Regex("^(0|[1-9][0-9]{0,18})$")
 
     /** A DNS label, as every namespace is. */
     val NAMESPACE: Regex = Regex("^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$")

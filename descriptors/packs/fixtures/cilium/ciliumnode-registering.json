@@ -1,0 +1,50 @@
+{
+  "apiVersion": "cilium.io/v2",
+  "kind": "CiliumNode",
+  "metadata": {
+    "creationTimestamp": "2026-12-22T09:29:51Z",
+    "generation": 3,
+    "labels": {
+      "kubernetes.io/arch": "amd64",
+      "kubernetes.io/hostname": "worker-10",
+      "kubernetes.io/os": "linux"
+    },
+    "name": "worker-10",
+    "ownerReferences": [
+      {
+        "apiVersion": "v1",
+        "kind": "Node",
+        "name": "worker-10",
+        "uid": "7f7fcd4f-0242-5ca1-bd95-5fc38b5527e5"
+      }
+    ],
+    "resourceVersion": "4240",
+    "uid": "b77e634c-184b-5d93-b6eb-e0ffcf9f7cc0"
+  },
+  "spec": {
+    "addresses": [
+      {
+        "ip": "172.18.0.12",
+        "type": "InternalIP"
+      }
+    ],
+    "alibaba-cloud": {},
+    "azure": {},
+    "bootid": "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d",
+    "encryption": {},
+    "eni": {},
+    "health": {},
+    "ingress": {},
+    "ipam": {
+      "pools": {}
+    }
+  },
+  "status": {
+    "alibaba-cloud": {},
+    "azure": {},
+    "eni": {},
+    "ipam": {
+      "operator-status": {}
+    }
+  }
+}

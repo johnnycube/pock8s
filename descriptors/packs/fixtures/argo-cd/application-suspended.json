@@ -1,0 +1,131 @@
+{
+  "apiVersion": "argoproj.io/v1alpha1",
+  "kind": "Application",
+  "metadata": {
+    "creationTimestamp": "2026-12-23T03:19:03Z",
+    "generation": 8,
+    "name": "suspended",
+    "namespace": "argocd",
+    "resourceVersion": "888",
+    "uid": "9d276e02-e133-4782-9bc3-d9d145885d0f"
+  },
+  "spec": {
+    "destination": {
+      "namespace": "pock8s-it-packs-argo-suspended",
+      "server": "https://kubernetes.default.svc"
+    },
+    "project": "pock8s-it-packs",
+    "source": {
+      "path": "suspended",
+      "repoURL": "http://git.pock8s-it-git.svc.cluster.local/cgi-bin/git/argo.git",
+      "targetRevision": "main"
+    },
+    "syncPolicy": {
+      "automated": {
+        "prune": true,
+        "selfHeal": true
+      }
+    }
+  },
+  "status": {
+    "controllerNamespace": "argocd",
+    "health": {
+      "lastTransitionTime": "2026-12-23T03:19:04Z",
+      "message": "Caused by apps/Deployment:pock8s-it-packs-argo-suspended/pock8s-it-suspended",
+      "status": "Suspended"
+    },
+    "history": [
+      {
+        "deployStartedAt": "2026-12-23T03:19:04Z",
+        "deployedAt": "2026-12-23T03:19:04Z",
+        "id": 0,
+        "initiatedBy": {
+          "automated": true
+        },
+        "revision": "1f6982f80dd752a8f8a6cf03013be759c46cf1d7",
+        "source": {
+          "path": "suspended",
+          "repoURL": "http://git.pock8s-it-git.svc.cluster.local/cgi-bin/git/argo.git",
+          "targetRevision": "main"
+        }
+      }
+    ],
+    "operationState": {
+      "finishedAt": "2026-12-23T03:19:04Z",
+      "message": "successfully synced (all tasks run)",
+      "operation": {
+        "initiatedBy": {
+          "automated": true
+        },
+        "retry": {
+          "limit": 5
+        },
+        "sync": {
+          "prune": true,
+          "revision": "1f6982f80dd752a8f8a6cf03013be759c46cf1d7",
+          "source": {
+            "path": "suspended",
+            "repoURL": "http://git.pock8s-it-git.svc.cluster.local/cgi-bin/git/argo.git",
+            "targetRevision": "main"
+          }
+        }
+      },
+      "phase": "Succeeded",
+      "startedAt": "2026-12-23T03:19:04Z",
+      "syncResult": {
+        "resources": [
+          {
+            "group": "apps",
+            "hookPhase": "Running",
+            "images": [
+              "127.0.0.1:1/pock8s-it/none:0"
+            ],
+            "kind": "Deployment",
+            "message": "deployment.apps/pock8s-it-suspended created",
+            "name": "pock8s-it-suspended",
+            "namespace": "pock8s-it-packs-argo-suspended",
+            "status": "Synced",
+            "syncPhase": "Sync",
+            "version": "v1"
+          }
+        ],
+        "revision": "1f6982f80dd752a8f8a6cf03013be759c46cf1d7",
+        "source": {
+          "path": "suspended",
+          "repoURL": "http://git.pock8s-it-git.svc.cluster.local/cgi-bin/git/argo.git",
+          "targetRevision": "main"
+        }
+      }
+    },
+    "reconciledAt": "2026-12-23T03:19:04Z",
+    "resourceHealthSource": "appTree",
+    "resources": [
+      {
+        "group": "apps",
+        "kind": "Deployment",
+        "name": "pock8s-it-suspended",
+        "namespace": "pock8s-it-packs-argo-suspended",
+        "status": "Synced",
+        "version": "v1"
+      }
+    ],
+    "sourceHydrator": {},
+    "sourceType": "Directory",
+    "summary": {},
+    "sync": {
+      "comparedTo": {
+        "destination": {
+          "namespace": "pock8s-it-packs-argo-suspended",
+          "server": "https://kubernetes.default.svc"
+        },
+        "source": {
+          "path": "suspended",
+          "repoURL": "http://git.pock8s-it-git.svc.cluster.local/cgi-bin/git/argo.git",
+          "targetRevision": "main"
+        }
+      },
+      "revision": "1f6982f80dd752a8f8a6cf03013be759c46cf1d7",
+      "status": "Synced"
+    }
+  }
+}

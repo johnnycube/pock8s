@@ -2,7 +2,7 @@
 # The rig of the packs' live tests (M6-3): a throwaway k3d cluster with the operators of the packs asked for.
 #
 # - flux: Flux's default controllers, a registry that serves the test's sources as OCI artifacts, and a git server in the
-#   cluster (namespace pock8s-it-git) that serves one repository over HTTP. Needs flux and helm; the git server's pod
+#   cluster (namespace pock8s-it-git) that serves its repositories over HTTP. Needs flux and helm; the git server's pod
 #   installs git from Alpine's package mirror when it starts.
 # - cert-manager: cert-manager's release manifest from its GitHub release (POCK8S_RIG_CERT_MANAGER_VERSION, default
 #   v1.22.0), and its webhook awaited until it admits an issuer (a server-side dry run).
@@ -14,6 +14,15 @@
 #   and fixed test keys (access key pock8s-it, secret key pock8s-it-store-key) that guard nothing but the test's backups.
 #   With cert-manager in the same rig, the Barman Cloud plugin as well (POCK8S_RIG_BARMAN_CLOUD_VERSION, default v0.16.0),
 #   from its GitHub release.
+# - argo-cd: Argo CD's core install from its repository (POCK8S_RIG_ARGO_CD_VERSION, default v3.6.7) in the namespace
+#   argocd, and the git server, whose repository argo.git has a folder for each state of an Application (healthy,
+#   degraded, progressing, suspended, suspended-refused, invalid). POCK8S_RIG_ARGO_CD_PROGRESSIVE=1 turns on the
+#   ApplicationSet controller's progressive syncs (RollingSync), which Argo CD leaves off by default. LiveArgoCdPackTest
+#   makes every state of the pack's fixtures on this rig, and records them again with POCK8S_IT_ARGO_CD_RECORD.
+# - cilium: the CRDs of the Cilium pack's kinds from Cilium's repository at a release tag (POCK8S_RIG_CILIUM_VERSION,
+#   default v1.20.6), applied server-side as two of them are too large for a client-side apply, and nothing else of
+#   Cilium: no agent, no operator, the cluster keeps k3s's own network. LiveCiliumFixturesTest has the API server check
+#   the pack's fixtures against them.
 #
 #   tools/pack-rig.sh up <dir>     creates the cluster, installs the operators, prints the tests' environment
 #   tools/pack-rig.sh down <dir>   deletes the cluster and its registry
@@ -21,7 +30,7 @@
 # Needs k3d, docker and kubectl. <dir> holds the cluster's kubeconfig and nothing else of yours: the script never reads or
 # changes your default kubeconfig or context. POCK8S_RIG_CLUSTER names the cluster (default pock8s-packs),
 # POCK8S_RIG_REGISTRY_PORT the registry's port on 127.0.0.1 (default 5050), POCK8S_RIG_PACKS the operators, separated by
-# spaces or commas (default flux); they are installed in the order flux, cert-manager, cloudnative-pg.
+# spaces or commas (default flux); they are installed in the order flux, cert-manager, cloudnative-pg, argo-cd, cilium.
 set -euo pipefail
 
 cmd=${1:?usage: tools/pack-rig.sh up|down <dir>}
@@ -34,6 +43,8 @@ cert_manager_version=${POCK8S_RIG_CERT_MANAGER_VERSION:-v1.22.0}
 cnpg_version=${POCK8S_RIG_CNPG_VERSION:-1.31.0}
 barman_cloud_version=${POCK8S_RIG_BARMAN_CLOUD_VERSION:-v0.16.0}
 snapshot_crds_version=${POCK8S_RIG_SNAPSHOT_CRDS_VERSION:-v8.7.1}
+argo_cd_version=${POCK8S_RIG_ARGO_CD_VERSION:-v3.6.7}
+cilium_version=${POCK8S_RIG_CILIUM_VERSION:-v1.20.6}
 mkdir -p "$dir"
 dir=$(cd "$dir" && pwd)
 kubeconfig=$dir/kubeconfig
@@ -42,19 +53,150 @@ export KUBECONFIG=$kubeconfig
 
 for pack in $packs; do
   case $pack in
-  flux | cert-manager | cloudnative-pg) ;;
+  flux | cert-manager | cloudnative-pg | argo-cd | cilium) ;;
   *)
-    echo "unknown pack $pack: use flux, cert-manager, cloudnative-pg" >&2
+    echo "unknown pack $pack: use flux, cert-manager, cloudnative-pg, argo-cd, cilium" >&2
     exit 2
     ;;
   esac
 done
 # The Barman Cloud plugin needs cert-manager, so cert-manager comes first, whatever order the packs were named in.
 ordered=
-for pack in flux cert-manager cloudnative-pg; do
+for pack in flux cert-manager cloudnative-pg argo-cd cilium; do
   case " $packs " in *" $pack "*) ordered="$ordered $pack" ;; esac
 done
 packs=$ordered
+
+# The git server: git's http-backend behind busybox's httpd, in the namespace pock8s-it-git, with two repositories on
+# branch main: demo.git of one ConfigMap (Flux's), and argo.git with a folder per state of an Argo CD Application (each
+# key of the ConfigMap that starts with `argo_` is a file `<folder>/<file>`). Made once, whichever packs ask for it.
+git_made=
+git_up() {
+  [ -n "$git_made" ] && return 0
+  git_made=1
+  kubectl --kubeconfig "$kubeconfig" --context "$context" apply -f - <<'EOF'
+apiVersion: v1
+kind: Namespace
+metadata: {name: pock8s-it-git}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: git, namespace: pock8s-it-git}
+data:
+  serve.sh: |
+    set -eu
+    apk add --no-cache git git-daemon busybox-extras >/dev/null
+    mkdir -p /srv/www/cgi-bin /srv/git /tmp/work /tmp/argo
+    printf '#!/bin/sh\nexport GIT_PROJECT_ROOT=/srv/git GIT_HTTP_EXPORT_ALL=1\nexec /usr/libexec/git-core/git-http-backend\n' \
+      >/srv/www/cgi-bin/git
+    chmod +x /srv/www/cgi-bin/git
+    cd /tmp/work
+    git init -q -b main .
+    printf 'apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: pock8s-it-git\ndata:\n  greeting: hello\n' >configmap.yaml
+    git add . && git -c user.name=pock8s-it -c user.email=pock8s-it@invalid commit -qm demo
+    git clone -q --bare /tmp/work /srv/git/demo.git
+    cd /tmp/argo
+    git init -q -b main .
+    for file in /serve/argo_*; do
+      name=${file#/serve/argo_}
+      mkdir -p "${name%%_*}"
+      cp "$file" "${name%%_*}/${name#*_}"
+    done
+    git add . && git -c user.name=pock8s-it -c user.email=pock8s-it@invalid commit -qm argo
+    git clone -q --bare /tmp/argo /srv/git/argo.git
+    touch /tmp/ready
+    exec busybox-extras httpd -f -p 8080 -h /srv/www
+  # healthy: one ConfigMap. degraded: a Deployment whose image never pulls, past its progress deadline at once.
+  # progressing: the same with a deadline of a day. suspended: a paused Deployment. suspended-refused: the same Deployment
+  # with another selector, which the API server refuses on the live one (a selector is immutable), so a sync from
+  # suspended to it fails and leaves it paused. invalid: a Service the API server refuses (a port out of range), so a
+  # sync of it fails.
+  argo_healthy_configmap.yaml: |
+    apiVersion: v1
+    kind: ConfigMap
+    metadata: {name: pock8s-it-argo}
+    data: {greeting: hello}
+  argo_degraded_deployment.yaml: |
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata: {name: pock8s-it-degraded}
+    spec:
+      progressDeadlineSeconds: 10
+      selector: {matchLabels: {app: pock8s-it-degraded}}
+      template:
+        metadata: {labels: {app: pock8s-it-degraded}}
+        spec:
+          containers:
+            - {name: none, image: "127.0.0.1:1/pock8s-it/none:0"}
+  argo_progressing_deployment.yaml: |
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata: {name: pock8s-it-progressing}
+    spec:
+      progressDeadlineSeconds: 86400
+      selector: {matchLabels: {app: pock8s-it-progressing}}
+      template:
+        metadata: {labels: {app: pock8s-it-progressing}}
+        spec:
+          containers:
+            - {name: none, image: "127.0.0.1:1/pock8s-it/none:0"}
+  argo_suspended_deployment.yaml: |
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata: {name: pock8s-it-suspended}
+    spec:
+      paused: true
+      selector: {matchLabels: {app: pock8s-it-suspended}}
+      template:
+        metadata: {labels: {app: pock8s-it-suspended}}
+        spec:
+          containers:
+            - {name: none, image: "127.0.0.1:1/pock8s-it/none:0"}
+  argo_suspended-refused_deployment.yaml: |
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata: {name: pock8s-it-suspended}
+    spec:
+      paused: true
+      selector: {matchLabels: {app: pock8s-it-suspended-refused}}
+      template:
+        metadata: {labels: {app: pock8s-it-suspended-refused}}
+        spec:
+          containers:
+            - {name: none, image: "127.0.0.1:1/pock8s-it/none:0"}
+  argo_invalid_service.yaml: |
+    apiVersion: v1
+    kind: Service
+    metadata: {name: pock8s-it-invalid}
+    spec:
+      ports: [{port: 70000}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: git, namespace: pock8s-it-git}
+spec:
+  selector: {matchLabels: {app: git}}
+  template:
+    metadata: {labels: {app: git}}
+    spec:
+      containers:
+        - name: git
+          image: alpine:3.22
+          command: [sh, /serve/serve.sh]
+          ports: [{containerPort: 8080}]
+          readinessProbe: {exec: {command: [test, -f, /tmp/ready]}, periodSeconds: 2}
+          volumeMounts: [{name: serve, mountPath: /serve}]
+      volumes: [{name: serve, configMap: {name: git}}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: git, namespace: pock8s-it-git}
+spec:
+  selector: {app: git}
+  ports: [{port: 80, targetPort: 8080}]
+EOF
+  kubectl --kubeconfig "$kubeconfig" --context "$context" -n pock8s-it-git rollout status deployment/git --timeout=300s
+}
 
 flux_up() {
   flux install --kubeconfig "$kubeconfig" --context "$context"
@@ -127,56 +269,7 @@ EOF
       helm push "$work/chart/$chart-0.1.0.tgz" "oci://127.0.0.1:$port/pock8s-it/charts" --plain-http
   done
 
-  # The git server: git's http-backend behind busybox's httpd, with one repository of one ConfigMap on branch main.
-  kubectl --kubeconfig "$kubeconfig" --context "$context" apply -f - <<'EOF'
-apiVersion: v1
-kind: Namespace
-metadata: {name: pock8s-it-git}
----
-apiVersion: v1
-kind: ConfigMap
-metadata: {name: git, namespace: pock8s-it-git}
-data:
-  serve.sh: |
-    set -eu
-    apk add --no-cache git git-daemon busybox-extras >/dev/null
-    mkdir -p /srv/www/cgi-bin /srv/git /tmp/work
-    printf '#!/bin/sh\nexport GIT_PROJECT_ROOT=/srv/git GIT_HTTP_EXPORT_ALL=1\nexec /usr/libexec/git-core/git-http-backend\n' \
-      >/srv/www/cgi-bin/git
-    chmod +x /srv/www/cgi-bin/git
-    cd /tmp/work
-    git init -q -b main .
-    printf 'apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: pock8s-it-git\ndata:\n  greeting: hello\n' >configmap.yaml
-    git add . && git -c user.name=pock8s-it -c user.email=pock8s-it@invalid commit -qm demo
-    git clone -q --bare /tmp/work /srv/git/demo.git
-    touch /tmp/ready
-    exec busybox-extras httpd -f -p 8080 -h /srv/www
----
-apiVersion: apps/v1
-kind: Deployment
-metadata: {name: git, namespace: pock8s-it-git}
-spec:
-  selector: {matchLabels: {app: git}}
-  template:
-    metadata: {labels: {app: git}}
-    spec:
-      containers:
-        - name: git
-          image: alpine:3.22
-          command: [sh, /serve/serve.sh]
-          ports: [{containerPort: 8080}]
-          readinessProbe: {exec: {command: [test, -f, /tmp/ready]}, periodSeconds: 2}
-          volumeMounts: [{name: serve, mountPath: /serve}]
-      volumes: [{name: serve, configMap: {name: git}}]
----
-apiVersion: v1
-kind: Service
-metadata: {name: git, namespace: pock8s-it-git}
-spec:
-  selector: {app: git}
-  ports: [{port: 80, targetPort: 8080}]
-EOF
-  kubectl --kubeconfig "$kubeconfig" --context "$context" -n pock8s-it-git rollout status deployment/git --timeout=300s
+  git_up
 }
 
 cert_manager_up() {
@@ -272,6 +365,34 @@ EOF
   esac
 }
 
+argo_cd_up() {
+  # The core install: the CRDs, the application and ApplicationSet controllers, the repo server and redis; no API server,
+  # no UI, no Dex. Server-side, as the ApplicationSet CRD is too large for a client-side apply.
+  kubectl --kubeconfig "$kubeconfig" --context "$context" create namespace argocd
+  kubectl --kubeconfig "$kubeconfig" --context "$context" -n argocd apply --server-side --force-conflicts \
+    -f "https://raw.githubusercontent.com/argoproj/argo-cd/$argo_cd_version/manifests/core-install.yaml" >/dev/null
+  kubectl --kubeconfig "$kubeconfig" --context "$context" -n argocd rollout status deployment --timeout=300s
+  kubectl --kubeconfig "$kubeconfig" --context "$context" -n argocd rollout status statefulset --timeout=300s
+  if [ "${POCK8S_RIG_ARGO_CD_PROGRESSIVE:-0}" = 1 ]; then
+    kubectl --kubeconfig "$kubeconfig" --context "$context" -n argocd patch configmap argocd-cmd-params-cm --type merge \
+      -p '{"data":{"applicationsetcontroller.enable.progressive.syncs":"true"}}'
+    kubectl --kubeconfig "$kubeconfig" --context "$context" -n argocd rollout restart deployment/argocd-applicationset-controller
+    kubectl --kubeconfig "$kubeconfig" --context "$context" -n argocd rollout status deployment/argocd-applicationset-controller \
+      --timeout=300s
+  fi
+  git_up
+}
+
+cilium_up() {
+  local crds=https://raw.githubusercontent.com/cilium/cilium/$cilium_version/pkg/k8s/apis/cilium.io/client/crds/v2
+  for crd in ciliumnetworkpolicies ciliumclusterwidenetworkpolicies ciliumendpoints ciliumnodes ciliumidentities \
+    ciliumloadbalancerippools; do
+    kubectl --kubeconfig "$kubeconfig" --context "$context" apply --server-side -f "$crds/$crd.yaml" >/dev/null
+    kubectl --kubeconfig "$kubeconfig" --context "$context" wait --for condition=Established --timeout=60s \
+      "crd/$crd.cilium.io" >/dev/null
+  done
+}
+
 case $cmd in
 up)
   k3d cluster create "$name" --servers 1 --agents 0 --no-lb --servers-memory 3g \
@@ -295,6 +416,16 @@ up)
       cnpg_up
       env="$env POCK8S_IT_CNPG_CONTEXT=$context POCK8S_IT_CNPG_STORE=http://store.pock8s-it-store.svc.cluster.local"
       case " $packs " in *" cert-manager "*) env="$env POCK8S_IT_CNPG_BARMAN_CLOUD=1" ;; esac
+      ;;
+    argo-cd)
+      argo_cd_up
+      env="$env POCK8S_IT_ARGO_CD_CONTEXT=$context"
+      env="$env POCK8S_IT_ARGO_CD_GIT=http://git.pock8s-it-git.svc.cluster.local/cgi-bin/git/argo.git"
+      if [ "${POCK8S_RIG_ARGO_CD_PROGRESSIVE:-0}" = 1 ]; then env="$env POCK8S_IT_ARGO_CD_PROGRESSIVE=1"; fi
+      ;;
+    cilium)
+      cilium_up
+      env="$env POCK8S_IT_CILIUM_CONTEXT=$context"
       ;;
     esac
   done

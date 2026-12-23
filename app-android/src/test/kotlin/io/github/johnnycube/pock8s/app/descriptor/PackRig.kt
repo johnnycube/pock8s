@@ -26,11 +26,13 @@ import kotlin.time.Instant
 /**
  * The pack test rig (M6-3, step A5): one built-in pack as the app embeds it, read by the gateway's YAML reader into the
  * real engine, and the pack's committed fixtures and goldens. Shared by the golden contracts ([PackContractTest]) and
- * the live tests ([LivePacksTest], [LiveCertManagerPackTest], [LiveCloudNativePgPackTest]).
+ * the live tests ([LivePacksTest], [LiveCertManagerPackTest], [LiveCloudNativePgPackTest], [LiveArgoCdPackTest]).
  *
  * Fixtures are real objects of the operator, recorded with `kubectl get -o json` on a throwaway cluster, without
  * `metadata.managedFields` and kubectl's last-applied annotation: `descriptors/packs/fixtures/<pack>/<kind>-<state>.json`.
- * Goldens are what the engine reads and renders from each: `descriptors/packs/contract/<pack>/<fixture>.txt`.
+ * Goldens are what the engine reads and renders from each: `descriptors/packs/contract/<pack>/<fixture>.txt`. The Cilium
+ * pack's fixtures are the one exception: written from Cilium's CRDs and code, not recorded, and checked against the CRDs by
+ * [LiveCiliumFixturesTest] (`descriptors/packs/fixtures/cilium/README.md`).
  */
 internal class PackRig(val pack: String, val clock: Clock = fixedAt(NOW)) {
     constructor(pack: String, now: Instant) : this(pack, fixedAt(now))

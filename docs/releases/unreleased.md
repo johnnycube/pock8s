@@ -55,6 +55,25 @@ under "Fixes found by the checks of 0.4.0" below; 0.4.0 stays the last release u
   the cluster and the time, by the cluster's backup method, and confirms on the dry run's diff; **Restart**, **Hibernate** and
   **End hibernation** ask for the typed name. Checked against CloudNativePG 1.31 and its Barman Cloud plugin 0.16. Not
   yet tried on an emulator or a device.
+- **The Argo CD pack.** Applications, application sets and projects get columns, health, sections and relations: an
+  application's sync and health status, target and synced revision, destination and project, its source or sources,
+  sync policy, last operation and first condition; its project, destination namespace, the application set that made
+  it and its resources. An application that is degraded, cannot be compared with git or whose sync failed shows
+  **Failed**, one rolling out or syncing **Progressing**, one out of sync or with missing resources **Warning**, one
+  with a paused workload **Suspended** (but **Failed** when its sync or comparison failed as well). **Refresh**,
+  **Hard refresh** and **Sync** ask for the typed name; a **Sync** confirmed after the application changed (Argo CD
+  started a sync of its own, say) is refused, never merged into it. Checked against Argo CD 3.6. Not yet tried on an emulator or a device.
+- **The Cilium pack**, read-only. Network policies (namespaced and clusterwide), endpoints, nodes, identities and load
+  balancer IP pools get columns, health, sections and relations: a policy's validity as Cilium's operator checked it,
+  with its message, the endpoints it selects, and the first entry of each of its rule lists (deny rules included) as
+  text; an endpoint's state, identity, addresses, node IP and named ports, its pod, identity and service account; a
+  node's addresses and pod CIDRs, and its node; an identity's namespace, app and service account; a pool's free and
+  used addresses. An endpoint that is ready shows **Healthy**, one being created or waiting for its identity
+  **Progressing**, one not ready **Failed**, one whose policy Envoy rejects **Warning**; an invalid policy, a node the
+  operator could not give pod addresses and a pool that overlaps another show **Failed**. An IPv6 pool's address
+  counts show exactly and sort by their value, also beyond what 64 bits hold. An endpoint's identity link finds its CiliumIdentity only where
+  Cilium allocates identities as CRDs, its default. No actions. Checked only against the CRDs of Cilium 1.20, with
+  objects written from them, not against a running Cilium. Not yet tried on an emulator or a device.
 
 - **Your own descriptors.** Settings › **Your descriptors** imports a descriptor file (UTF-8, at most 256 KiB and 16
   descriptors) and lists your files. A file is checked whole first; one with a problem is not kept, and each problem is

@@ -1,0 +1,138 @@
+{
+  "apiVersion": "argoproj.io/v1alpha1",
+  "kind": "Application",
+  "metadata": {
+    "creationTimestamp": "2026-12-23T03:19:03Z",
+    "generation": 16,
+    "name": "suspended-refused",
+    "namespace": "argocd",
+    "resourceVersion": "1042",
+    "uid": "28f9c879-b1c0-4a0a-9e4b-3d4350814cc0"
+  },
+  "spec": {
+    "destination": {
+      "namespace": "pock8s-it-packs-argo-suspended-refused",
+      "server": "https://kubernetes.default.svc"
+    },
+    "project": "pock8s-it-packs",
+    "source": {
+      "path": "suspended-refused",
+      "repoURL": "http://git.pock8s-it-git.svc.cluster.local/cgi-bin/git/argo.git",
+      "targetRevision": "main"
+    },
+    "syncPolicy": {
+      "automated": {},
+      "retry": {
+        "limit": 1
+      }
+    }
+  },
+  "status": {
+    "conditions": [
+      {
+        "lastTransitionTime": "2026-12-23T03:19:26Z",
+        "message": "Failed last sync attempt to [1f6982f80dd752a8f8a6cf03013be759c46cf1d7]: one or more objects failed to apply, reason: error when patching \"/dev/shm/4205803288\": Deployment.apps \"pock8s-it-suspended\" is invalid: spec.selector: Invalid value: {\"matchLabels\":{\"app\":\"pock8s-it-suspended-refused\"}}: field is immutable (retried 1 times).",
+        "type": "SyncError"
+      }
+    ],
+    "controllerNamespace": "argocd",
+    "health": {
+      "lastTransitionTime": "2026-12-23T03:19:04Z",
+      "message": "Caused by apps/Deployment:pock8s-it-packs-argo-suspended-refused/pock8s-it-suspended",
+      "status": "Suspended"
+    },
+    "history": [
+      {
+        "deployStartedAt": "2026-12-23T03:19:04Z",
+        "deployedAt": "2026-12-23T03:19:04Z",
+        "id": 0,
+        "initiatedBy": {
+          "automated": true
+        },
+        "revision": "1f6982f80dd752a8f8a6cf03013be759c46cf1d7",
+        "source": {
+          "path": "suspended",
+          "repoURL": "http://git.pock8s-it-git.svc.cluster.local/cgi-bin/git/argo.git",
+          "targetRevision": "main"
+        }
+      }
+    ],
+    "operationState": {
+      "finishedAt": "2026-12-23T03:19:26Z",
+      "message": "one or more objects failed to apply, reason: error when patching \"/dev/shm/4205803288\": Deployment.apps \"pock8s-it-suspended\" is invalid: spec.selector: Invalid value: {\"matchLabels\":{\"app\":\"pock8s-it-suspended-refused\"}}: field is immutable (retried 1 times).",
+      "operation": {
+        "initiatedBy": {
+          "automated": true
+        },
+        "retry": {
+          "limit": 1
+        },
+        "sync": {
+          "revision": "1f6982f80dd752a8f8a6cf03013be759c46cf1d7",
+          "source": {
+            "path": "suspended-refused",
+            "repoURL": "http://git.pock8s-it-git.svc.cluster.local/cgi-bin/git/argo.git",
+            "targetRevision": "main"
+          }
+        }
+      },
+      "phase": "Failed",
+      "retryCount": 1,
+      "startedAt": "2026-12-23T03:19:16Z",
+      "syncResult": {
+        "resources": [
+          {
+            "group": "apps",
+            "hookPhase": "Failed",
+            "images": [
+              "127.0.0.1:1/pock8s-it/none:0"
+            ],
+            "kind": "Deployment",
+            "message": "error when patching \"/dev/shm/4205803288\": Deployment.apps \"pock8s-it-suspended\" is invalid: spec.selector: Invalid value: {\"matchLabels\":{\"app\":\"pock8s-it-suspended-refused\"}}: field is immutable",
+            "name": "pock8s-it-suspended",
+            "namespace": "pock8s-it-packs-argo-suspended-refused",
+            "status": "SyncFailed",
+            "syncPhase": "Sync",
+            "version": "v1"
+          }
+        ],
+        "revision": "1f6982f80dd752a8f8a6cf03013be759c46cf1d7",
+        "source": {
+          "path": "suspended-refused",
+          "repoURL": "http://git.pock8s-it-git.svc.cluster.local/cgi-bin/git/argo.git",
+          "targetRevision": "main"
+        }
+      }
+    },
+    "reconciledAt": "2026-12-23T03:19:26Z",
+    "resourceHealthSource": "appTree",
+    "resources": [
+      {
+        "group": "apps",
+        "kind": "Deployment",
+        "name": "pock8s-it-suspended",
+        "namespace": "pock8s-it-packs-argo-suspended-refused",
+        "status": "OutOfSync",
+        "version": "v1"
+      }
+    ],
+    "sourceHydrator": {},
+    "sourceType": "Directory",
+    "summary": {},
+    "sync": {
+      "comparedTo": {
+        "destination": {
+          "namespace": "pock8s-it-packs-argo-suspended-refused",
+          "server": "https://kubernetes.default.svc"
+        },
+        "source": {
+          "path": "suspended-refused",
+          "repoURL": "http://git.pock8s-it-git.svc.cluster.local/cgi-bin/git/argo.git",
+          "targetRevision": "main"
+        }
+      },
+      "revision": "1f6982f80dd752a8f8a6cf03013be759c46cf1d7",
+      "status": "OutOfSync"
+    }
+  }
+}

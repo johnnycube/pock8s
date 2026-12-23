@@ -1,0 +1,14 @@
+# ciliumloadbalancerippool-ready.json, written by CiliumPackContractTest
+descriptor cilium-loadbalancerippool (CiliumLoadBalancerIPPool.cilium.io/v2)
+column Disabled = "false"
+column Conflicting = "False"
+column Available = "253"
+column Used = "3"
+health HEALTHY
+section Addresses / First CIDR = "172.18.250.0/24"
+section Addresses / First range start = ""
+section Addresses / First range end = ""
+section Addresses / First and last addresses = ""
+section Addresses / Total = "256"
+section Addresses / Conflict = ""
+actions []

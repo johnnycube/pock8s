@@ -125,6 +125,8 @@ read why, with the verb, resource and namespace its call needs and **Copy check*
 there; one that could not be checked is not tried on the chance. Actions of a descriptor you imported are never listed: they never run
 ([descriptors](../descriptors/)). Pack actions are not in a row's menu yet; that comes after 1.0.
 
+The Cilium pack has no actions: its kinds are for reading only.
+
 A cert-manager Certificate offers **Renew**, as `cmctl renew` does it: pock8s sets the certificate's Issuing condition,
 and cert-manager issues it again with a new certificate request. After a failed issuance cert-manager waits, up to 32
 hours, before it tries again; **Renew** then makes it try at once. While a certificate is being issued, **Renew** is
@@ -137,6 +139,15 @@ Which instance it is taken from is left to the cluster's backup settings. **Rest
 **Hibernate** stops its pods and keeps its volumes, and **End hibernation** starts them again; while it hibernates,
 nothing else is offered. A switchover to another instance is not an action: it needs you to choose the instance, and
 pock8s offers only actions that are one call.
+
+An Argo CD application offers **Refresh** and **Hard refresh**, which set the annotation Argo CD's own refresh sets:
+Argo CD compares the application with git again (a hard refresh also renders the manifests anew) and removes the
+annotation. **Sync** asks Argo CD to sync the application to its target revision, as `argocd app sync` without options
+does: pock8s sets the application's operation, started by `pock8s`, and Argo CD runs it with the application's own sync
+options. While an operation is set, **Sync** is not offered, and a **Sync** sent after the application changed is
+refused: when Argo CD starts a sync of its own while you confirm, or just updates the application's status, pock8s
+says the object changed, and you tap **Sync** again. A rollback to an earlier revision is not an action: it
+needs you to choose the revision.
 
 Every pack action is one call to the cluster. An action that would need two calls or a choice from you is not offered:
 besides the switchover, Flux's reconcile together with its source and Argo CD's rollback to a history entry. For a
@@ -153,7 +164,8 @@ confirm with the button on the sheet, which you hold for a second on a productio
 like a patch of a common kind. pock8s checks the call byte for byte against the one that was reviewed for each of them;
 a call that differs in anything asks you to type the object's name. Other packs' actions ask as their call does: a patch
 of a custom kind asks for the typed name, and so does **Renew** of the cert-manager pack, which changes a certificate's
-status, and so do **Restart** and the hibernation of the CloudNativePG pack, which change the cluster. **Backup now**
+status, and so do **Restart** and the hibernation of the CloudNativePG pack, which change the cluster, and the
+refreshes and **Sync** of the Argo CD pack, which change the application. **Backup now**
 creates one Backup in the cluster's namespace and confirms on the dry run's diff, as other creates of one ordinary
 object do.
 

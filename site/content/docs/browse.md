@@ -20,7 +20,7 @@ Suspended and Unknown; each has its own shape, so the status never depends on co
 
 ### Descriptor columns
 
-Some kinds come with a descriptor, a small file that describes the kind. pock8s ships them for Flux, cert-manager and CloudNativePG. A descriptor never
+Some kinds come with a descriptor, a small file that describes the kind. pock8s ships them for Flux, Argo CD, cert-manager, CloudNativePG and Cilium. A descriptor never
 takes the server's columns away; it adds its own after them:
 
 - **The descriptor's name** stands under the filter field, with where it comes from.
@@ -38,7 +38,20 @@ takes the server's columns away; it adds its own after them:
   reason** and **Ready message** under **Issuance**, which say why. A CloudNativePG cluster follows its operator's
   phase: **Progressing** during a switchover, a restart or an upgrade, **Failed** when the operator waits for you (an
   unknown plugin, an invalid definition), **Warning** while it fails over, after a failed backup or while WAL archiving
-  fails, and **Suspended** while it hibernates.
+  fails, and **Suspended** while it hibernates. An Argo CD application follows Argo CD's health and sync status:
+  **Failed** when degraded, when Argo CD cannot compare it with git (a path that does not exist, a destination its
+  project does not allow; Argo CD itself may still say Healthy then, so read **First condition** in the detail), or
+  when its last sync failed and it is still not in sync; **Progressing** while it rolls out or a sync runs or waits to
+  retry; **Warning** when out of sync, when its resources are missing or its health is unknown; **Suspended** when a
+  workload of it is paused, even if it is out of sync, but **Failed** when it is paused and its comparison or its sync
+  failed as above (Argo CD itself still says Suspended then). A Cilium endpoint follows the state its agent writes:
+  **Healthy** when ready, **Progressing** while it is created or waits for its identity, **Failed** when not ready (its
+  last regeneration failed), and **Warning** while Envoy rejects its policy (read **Last problem** in the detail). A
+  Cilium network policy is **Healthy** or **Failed** as Cilium's operator checked it (its **Message** says what is
+  wrong) and shows no health before the check. A Cilium node is **Failed** when the operator could not give it pod
+  addresses, a load balancer IP pool **Failed** when its addresses overlap another pool's, **Warning** when none are
+  left and **Suspended** when it is disabled. A pool's address counts show every digit and sort by value, also an IPv6
+  pool's, which can be larger than 64 bits hold.
 - **A broken descriptor**, or one written for other versions than the cluster serves, is not used. A row above the
   list says so and names the problem, and the list under it is the server's own.
 
@@ -247,8 +260,21 @@ what the descriptor adds:
   gets no service of its own, so its **Service** reads **Found** and opens the cluster's service, which does not go
   through PgBouncer. Such a pooler shows **Failed** only if the operator had already marked it inactive for another
   reason; otherwise it shows no health at all. The service's overview says whose it is: a pooler's own service belongs
-  to the pooler, not to the cluster. A certificate does not link to its requests yet, nor a scheduled
-  backup to its backups: open **Certificate requests** or **Backups** and filter by the name. Each target says, in words, what
+  to the pooler, not to the cluster. An Argo CD application links to its project, its destination namespace, the
+  application set that generated it and the resources Argo CD lists for it; an application set links to its
+  applications and its project. The namespace and the resources are looked up in the cluster you are on: for an
+  application that deploys to another cluster they read **Not found**, or find an unrelated object of the same name.
+  A Cilium endpoint links to its pod, its identity and its service account, a Cilium node to its node, and an identity
+  to its namespace. The identity link only finds something where Cilium keeps identities as CiliumIdentity objects
+  (identity allocation mode `crd`, the default): with the `kvstore` mode, for an identity of another cluster in a
+  cluster mesh and for Cilium's reserved identities (numbers below 256, such as `init` while an endpoint starts) it
+  reads **Not found**, which is how the install works, not a fault. An endpoint's **Node IP** column is the address of
+  its node, not the node's name. A Cilium network policy, namespaced or clusterwide, shows the first label value of
+  the endpoints it selects and the first entry of each of its rule lists as text (the first peer, CIDR, port, HTTP or
+  DNS rule, the first deny rule and whether default deny is on); a policy written as several rules shows only whether
+  it is valid, and the rules are in its YAML. pock8s never shows a policy's header matches or TLS settings there,
+  which may name secrets.
+  A certificate does not link to its requests yet, nor a scheduled backup to its backups: open **Certificate requests** or **Backups** and filter by the name. Each target says, in words, what
   pock8s found: **Found** (tap it to open its detail), **Not found**, **Forbidden** with the permission you lack and
   **Copy check** for the `kubectl auth can-i` command, **Could not be looked up** with the reason, or **Not looked up**
   and why: the detail already read as much as it may, the target is not among the first 500 names of its namespace, or

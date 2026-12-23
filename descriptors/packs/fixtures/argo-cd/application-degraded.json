@@ -1,0 +1,143 @@
+{
+  "apiVersion": "argoproj.io/v1alpha1",
+  "kind": "Application",
+  "metadata": {
+    "creationTimestamp": "2026-12-23T03:19:03Z",
+    "generation": 13,
+    "name": "degraded",
+    "namespace": "argocd",
+    "resourceVersion": "1017",
+    "uid": "0705237f-b145-467f-99b1-041af112cdb6"
+  },
+  "spec": {
+    "destination": {
+      "namespace": "pock8s-it-packs-argo-degraded",
+      "server": "https://kubernetes.default.svc"
+    },
+    "project": "pock8s-it-packs",
+    "source": {
+      "path": "degraded",
+      "repoURL": "http://git.pock8s-it-git.svc.cluster.local/cgi-bin/git/argo.git",
+      "targetRevision": "main"
+    },
+    "syncPolicy": {
+      "automated": {
+        "prune": true,
+        "selfHeal": true
+      }
+    }
+  },
+  "status": {
+    "controllerNamespace": "argocd",
+    "health": {
+      "lastTransitionTime": "2026-12-23T03:19:16Z",
+      "message": "Caused by apps/Deployment:pock8s-it-packs-argo-degraded/pock8s-it-degraded",
+      "status": "Degraded"
+    },
+    "history": [
+      {
+        "deployStartedAt": "2026-12-23T03:19:05Z",
+        "deployedAt": "2026-12-23T03:19:05Z",
+        "id": 0,
+        "initiatedBy": {
+          "automated": true
+        },
+        "revision": "1f6982f80dd752a8f8a6cf03013be759c46cf1d7",
+        "source": {
+          "path": "degraded",
+          "repoURL": "http://git.pock8s-it-git.svc.cluster.local/cgi-bin/git/argo.git",
+          "targetRevision": "main"
+        }
+      }
+    ],
+    "operationState": {
+      "finishedAt": "2026-12-23T03:19:05Z",
+      "message": "successfully synced (all tasks run)",
+      "operation": {
+        "initiatedBy": {
+          "automated": true
+        },
+        "retry": {
+          "limit": 5
+        },
+        "sync": {
+          "autoHealAttemptsCount": 1,
+          "prune": true,
+          "resources": [
+            {
+              "group": "apps",
+              "kind": "Deployment",
+              "name": "pock8s-it-degraded"
+            }
+          ],
+          "revision": "1f6982f80dd752a8f8a6cf03013be759c46cf1d7",
+          "source": {
+            "path": "degraded",
+            "repoURL": "http://git.pock8s-it-git.svc.cluster.local/cgi-bin/git/argo.git",
+            "targetRevision": "main"
+          }
+        }
+      },
+      "phase": "Succeeded",
+      "startedAt": "2026-12-23T03:19:05Z",
+      "syncResult": {
+        "resources": [
+          {
+            "group": "apps",
+            "hookPhase": "Running",
+            "images": [
+              "127.0.0.1:1/pock8s-it/none:0"
+            ],
+            "kind": "Deployment",
+            "message": "deployment.apps/pock8s-it-degraded unchanged",
+            "name": "pock8s-it-degraded",
+            "namespace": "pock8s-it-packs-argo-degraded",
+            "status": "Synced",
+            "syncPhase": "Sync",
+            "version": "v1"
+          }
+        ],
+        "revision": "1f6982f80dd752a8f8a6cf03013be759c46cf1d7",
+        "source": {
+          "path": "degraded",
+          "repoURL": "http://git.pock8s-it-git.svc.cluster.local/cgi-bin/git/argo.git",
+          "targetRevision": "main"
+        }
+      }
+    },
+    "reconciledAt": "2026-12-23T03:19:05Z",
+    "resourceHealthSource": "appTree",
+    "resources": [
+      {
+        "group": "apps",
+        "kind": "Deployment",
+        "name": "pock8s-it-degraded",
+        "namespace": "pock8s-it-packs-argo-degraded",
+        "status": "Synced",
+        "version": "v1"
+      }
+    ],
+    "sourceHydrator": {},
+    "sourceType": "Directory",
+    "summary": {
+      "images": [
+        "127.0.0.1:1/pock8s-it/none:0"
+      ]
+    },
+    "sync": {
+      "comparedTo": {
+        "destination": {
+          "namespace": "pock8s-it-packs-argo-degraded",
+          "server": "https://kubernetes.default.svc"
+        },
+        "source": {
+          "path": "degraded",
+          "repoURL": "http://git.pock8s-it-git.svc.cluster.local/cgi-bin/git/argo.git",
+          "targetRevision": "main"
+        }
+      },
+      "revision": "1f6982f80dd752a8f8a6cf03013be759c46cf1d7",
+      "status": "Synced"
+    }
+  }
+}

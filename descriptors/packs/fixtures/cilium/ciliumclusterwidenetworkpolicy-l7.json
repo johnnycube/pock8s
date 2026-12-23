@@ -1,0 +1,81 @@
+{
+  "apiVersion": "cilium.io/v2",
+  "kind": "CiliumClusterwideNetworkPolicy",
+  "metadata": {
+    "creationTimestamp": "2026-12-19T14:20:00Z",
+    "generation": 1,
+    "name": "shop-metrics-telemetry",
+    "resourceVersion": "4178",
+    "uid": "bf6f9a61-ba7f-5d4e-b8cb-987aa77385d5"
+  },
+  "spec": {
+    "description": "Shop pods: Prometheus reads /metrics; telemetry goes to the vendor only",
+    "egress": [
+      {
+        "toFQDNs": [
+          {
+            "matchName": "telemetry.example.com"
+          },
+          {
+            "matchPattern": "*.telemetry.example.com"
+          }
+        ],
+        "toPorts": [
+          {
+            "ports": [
+              {
+                "port": "443",
+                "protocol": "TCP"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "endpointSelector": {
+      "matchLabels": {
+        "k8s:io.kubernetes.pod.namespace": "shop"
+      }
+    },
+    "ingress": [
+      {
+        "fromEndpoints": [
+          {
+            "matchLabels": {
+              "k8s:app.kubernetes.io/name": "prometheus",
+              "k8s:io.kubernetes.pod.namespace": "monitoring"
+            }
+          }
+        ],
+        "toPorts": [
+          {
+            "ports": [
+              {
+                "port": "9090",
+                "protocol": "TCP"
+              }
+            ],
+            "rules": {
+              "http": [
+                {
+                  "method": "GET",
+                  "path": "/metrics"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "status": {
+    "conditions": [
+      {
+        "lastTransitionTime": "2026-12-19T14:20:01Z",
+        "message": "Policy validation succeeded",
+        "status": "True",
+        "type": "Valid"
+      }
+    ]
+  }
+}

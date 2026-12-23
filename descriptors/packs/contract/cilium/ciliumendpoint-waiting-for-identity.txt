@@ -1,0 +1,26 @@
+# ciliumendpoint-waiting-for-identity.json, written by CiliumPackContractTest
+descriptor cilium-endpoint (CiliumEndpoint.cilium.io/v2)
+column State = "waiting-for-identity"
+column Identity = ""
+column IPv4 = "10.0.1.88"
+column IPv6 = ""
+column Node IP = "172.18.0.3"
+health PROGRESSING
+section Identity / Identity = ""
+section Identity / First label = ""
+section Identity / Service account = "worker"
+section Networking / IPv4 = "10.0.1.88"
+section Networking / IPv6 = ""
+section Networking / Node IP = "172.18.0.3"
+section Networking / Endpoint ID = "2051"
+section Named ports / First name = ""
+section Named ports / Its port = ""
+section Named ports / Its protocol = ""
+section Problems / Last problem = ""
+section Problems / Since = ""
+relation Pod: 1
+  Pod jobs/worker-6f8b9c7d4-q9wzl
+relation Identity: 0
+relation Service account: 1
+  ServiceAccount jobs/worker
+actions []

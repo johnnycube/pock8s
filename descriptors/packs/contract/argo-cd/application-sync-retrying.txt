@@ -1,0 +1,45 @@
+# application-sync-retrying.json, written by ArgoCdPackContractTest
+descriptor argo-cd-application (Application.argoproj.io/v1alpha1)
+column Sync = "OutOfSync"
+column Health = "Missing"
+column Target = "main"
+column Revision = "1f6982f80dd752a8f8a6cf03013be759c46cf1d7"
+column Destination = "pock8s-it-packs-argo-sync-retrying"
+column Project = "pock8s-it-packs"
+health PROGRESSING
+section Source / Repository = "http://git.pock8s-it-git.svc.cluster.local/cgi-bin/git/argo.git"
+section Source / Path = "invalid"
+section Source / Target revision = "main"
+section Source / First source = ""
+section Source / First source path = ""
+section Source / First source revision = ""
+section Source / Compared at = "2026-12-23T03:19:03Z"
+section Destination / Server = "https://kubernetes.default.svc"
+section Destination / Cluster name = ""
+section Destination / Namespace = "pock8s-it-packs-argo-sync-retrying"
+section Sync policy / Prune = "true"
+section Sync policy / Self heal = "true"
+section Sync policy / First sync option = ""
+section Sync policy / Retry limit = "5"
+section Last operation / Phase = "Running"
+section Last operation / Message = "one or more objects failed to apply, reason: Service "pock8s-it-invalid" is invalid: [spec.ports[0].port: Invalid value: 70000: must be between 1 and 65535, inclusive, spec.ports[0].targetPort: Invalid value: 70000: must be between 1 and 65535, inclusive]. Retrying attempt #1 at 2026-12-23T04:19:05Z."
+section Last operation / Started = "2026-12-23T03:19:05Z"
+section Last operation / Finished = "2026-12-23T03:19:05Z"
+section Last operation / Revision = "1f6982f80dd752a8f8a6cf03013be759c46cf1d7"
+section Last operation / Started by = ""
+section Last operation / Automated = "true"
+section Last operation / Retries = "1"
+section Conditions / First condition = ""
+section Conditions / Its message = ""
+relation Project: 1
+  AppProject.argoproj.io argocd/pock8s-it-packs
+relation Destination namespace: 1
+  Namespace argocd/pock8s-it-packs-argo-sync-retrying
+relation Application set: 0
+relation Resources: 1
+  Service pock8s-it-packs-argo-sync-retrying/pock8s-it-invalid
+actions [refresh, hard-refresh]
+call refresh PATCH MERGE Application.argoproj.io argocd/sync-retrying subresource=null floor=T0_READ tier=T3_DESTRUCTIVE_WIDE
+body refresh {"metadata":{"annotations":{"argocd.argoproj.io/refresh":"normal"},"uid":"891d610b-f4cf-4c6d-853c-e9d5cfdb20d9"}}
+call hard-refresh PATCH MERGE Application.argoproj.io argocd/sync-retrying subresource=null floor=T0_READ tier=T3_DESTRUCTIVE_WIDE
+body hard-refresh {"metadata":{"annotations":{"argocd.argoproj.io/refresh":"hard"},"uid":"891d610b-f4cf-4c6d-853c-e9d5cfdb20d9"}}

@@ -116,7 +116,8 @@ sealed interface RelationSource {
      * One object's name alone, such as a cert-manager Certificate's `spec.secretName`: an object of the relation's one
      * declared kind, in the object's own namespace. With a [suffix], the name read and then that fixed text, as
      * CloudNativePG names a Cluster's Services and Secrets after it (`<cluster>-rw`, `<cluster>-app`), so
-     * `byName: .metadata.name` with `suffix: -rw` names the Cluster's read-write Service.
+     * `byName: .metadata.name` with `suffix: -rw` names the Cluster's read-write Service. A whole number that is not
+     * negative names the object its digits spell, as a Cilium endpoint's `status.identity.id` names its CiliumIdentity.
      */
     data class ByName(override val path: JsonPath, val suffix: String = "") : RelationSource
 

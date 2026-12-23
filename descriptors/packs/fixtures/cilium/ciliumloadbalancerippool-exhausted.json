@@ -1,0 +1,62 @@
+{
+  "apiVersion": "cilium.io/v2",
+  "kind": "CiliumLoadBalancerIPPool",
+  "metadata": {
+    "creationTimestamp": "2026-12-20T08:00:00Z",
+    "generation": 1,
+    "name": "internal",
+    "resourceVersion": "4289",
+    "uid": "f4663196-0539-541f-80c9-5f1bb23a3aa5"
+  },
+  "spec": {
+    "allowFirstLastIPs": "No",
+    "blocks": [
+      {
+        "start": "172.18.251.10",
+        "stop": "172.18.251.11"
+      }
+    ],
+    "disabled": false,
+    "serviceSelector": {
+      "matchLabels": {
+        "exposure": "internal"
+      }
+    }
+  },
+  "status": {
+    "conditions": [
+      {
+        "lastTransitionTime": "2026-12-20T08:00:02Z",
+        "message": "",
+        "observedGeneration": 1,
+        "reason": "resolved",
+        "status": "False",
+        "type": "cilium.io/PoolConflict"
+      },
+      {
+        "lastTransitionTime": "2026-12-20T08:00:02Z",
+        "message": "2",
+        "observedGeneration": 1,
+        "reason": "noreason",
+        "status": "Unknown",
+        "type": "cilium.io/IPsTotal"
+      },
+      {
+        "lastTransitionTime": "2026-12-22T07:31:19Z",
+        "message": "0",
+        "observedGeneration": 1,
+        "reason": "noreason",
+        "status": "Unknown",
+        "type": "cilium.io/IPsAvailable"
+      },
+      {
+        "lastTransitionTime": "2026-12-22T07:31:19Z",
+        "message": "2",
+        "observedGeneration": 1,
+        "reason": "noreason",
+        "status": "Unknown",
+        "type": "cilium.io/IPsUsed"
+      }
+    ]
+  }
+}

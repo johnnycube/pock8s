@@ -1,0 +1,121 @@
+{
+  "apiVersion": "argoproj.io/v1alpha1",
+  "kind": "Application",
+  "metadata": {
+    "creationTimestamp": "2026-12-23T03:19:03Z",
+    "generation": 8,
+    "name": "sync-failed",
+    "namespace": "argocd",
+    "resourceVersion": "1014",
+    "uid": "ed36f270-5ca0-4b79-950e-d676f65c0fa9"
+  },
+  "spec": {
+    "destination": {
+      "namespace": "pock8s-it-packs-argo-sync-failed",
+      "server": "https://kubernetes.default.svc"
+    },
+    "project": "pock8s-it-packs",
+    "source": {
+      "path": "invalid",
+      "repoURL": "http://git.pock8s-it-git.svc.cluster.local/cgi-bin/git/argo.git",
+      "targetRevision": "main"
+    },
+    "syncPolicy": {
+      "automated": {
+        "prune": true,
+        "selfHeal": true
+      },
+      "retry": {
+        "limit": 1
+      }
+    }
+  },
+  "status": {
+    "conditions": [
+      {
+        "lastTransitionTime": "2026-12-23T03:19:14Z",
+        "message": "Failed last sync attempt to [1f6982f80dd752a8f8a6cf03013be759c46cf1d7]: one or more objects failed to apply, reason: Service \"pock8s-it-invalid\" is invalid: [spec.ports[0].port: Invalid value: 70000: must be between 1 and 65535, inclusive, spec.ports[0].targetPort: Invalid value: 70000: must be between 1 and 65535, inclusive] (retried 1 times).",
+        "type": "SyncError"
+      }
+    ],
+    "controllerNamespace": "argocd",
+    "health": {
+      "lastTransitionTime": "2026-12-23T03:19:04Z",
+      "status": "Missing"
+    },
+    "operationState": {
+      "finishedAt": "2026-12-23T03:19:14Z",
+      "message": "one or more objects failed to apply, reason: Service \"pock8s-it-invalid\" is invalid: [spec.ports[0].port: Invalid value: 70000: must be between 1 and 65535, inclusive, spec.ports[0].targetPort: Invalid value: 70000: must be between 1 and 65535, inclusive] (retried 1 times).",
+      "operation": {
+        "initiatedBy": {
+          "automated": true
+        },
+        "retry": {
+          "limit": 1
+        },
+        "sync": {
+          "prune": true,
+          "revision": "1f6982f80dd752a8f8a6cf03013be759c46cf1d7",
+          "source": {
+            "path": "invalid",
+            "repoURL": "http://git.pock8s-it-git.svc.cluster.local/cgi-bin/git/argo.git",
+            "targetRevision": "main"
+          }
+        }
+      },
+      "phase": "Failed",
+      "retryCount": 1,
+      "startedAt": "2026-12-23T03:19:04Z",
+      "syncResult": {
+        "resources": [
+          {
+            "group": "",
+            "hookPhase": "Failed",
+            "kind": "Service",
+            "message": "Service \"pock8s-it-invalid\" is invalid: [spec.ports[0].port: Invalid value: 70000: must be between 1 and 65535, inclusive, spec.ports[0].targetPort: Invalid value: 70000: must be between 1 and 65535, inclusive]",
+            "name": "pock8s-it-invalid",
+            "namespace": "pock8s-it-packs-argo-sync-failed",
+            "status": "SyncFailed",
+            "syncPhase": "Sync",
+            "version": "v1"
+          }
+        ],
+        "revision": "1f6982f80dd752a8f8a6cf03013be759c46cf1d7",
+        "source": {
+          "path": "invalid",
+          "repoURL": "http://git.pock8s-it-git.svc.cluster.local/cgi-bin/git/argo.git",
+          "targetRevision": "main"
+        }
+      }
+    },
+    "reconciledAt": "2026-12-23T03:19:14Z",
+    "resourceHealthSource": "appTree",
+    "resources": [
+      {
+        "kind": "Service",
+        "name": "pock8s-it-invalid",
+        "namespace": "pock8s-it-packs-argo-sync-failed",
+        "status": "OutOfSync",
+        "version": "v1"
+      }
+    ],
+    "sourceHydrator": {},
+    "sourceType": "Directory",
+    "summary": {},
+    "sync": {
+      "comparedTo": {
+        "destination": {
+          "namespace": "pock8s-it-packs-argo-sync-failed",
+          "server": "https://kubernetes.default.svc"
+        },
+        "source": {
+          "path": "invalid",
+          "repoURL": "http://git.pock8s-it-git.svc.cluster.local/cgi-bin/git/argo.git",
+          "targetRevision": "main"
+        }
+      },
+      "revision": "1f6982f80dd752a8f8a6cf03013be759c46cf1d7",
+      "status": "OutOfSync"
+    }
+  }
+}

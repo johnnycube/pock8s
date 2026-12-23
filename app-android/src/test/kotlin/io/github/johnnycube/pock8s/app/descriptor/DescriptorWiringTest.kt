@@ -67,7 +67,7 @@ class DescriptorWiringTest {
             assertEquals("$pack pack", entry.source)
             assertIs<KindComfort.Applied>(catalog.comfortFor(entry.kind, "v1"))
             val yaml = "apiVersion: ${entry.kind.group}/v1\nkind: ${entry.kind.kind}\n" +
-                "metadata:\n  name: a\n  namespace: flux\n  uid: uid-a\n"
+                "metadata:\n  name: a\n  namespace: flux\n  uid: uid-a\n  resourceVersion: \"1\"\n"
             val content = assertIs<DescriptorTextReading.Read>(texts().read(yaml)).trees.single().content
             for (action in entry.actions) {
                 val planned =
@@ -91,7 +91,7 @@ class DescriptorWiringTest {
                 }
                 assertEquals(ActionVerb.PATCH, planned.request.verb)
                 assertEquals(entry.kind, planned.request.target)
-                // Flux's actions patch the object, cert-manager's Renew its status, as cmctl does.
+                // Flux's and Argo CD's actions patch the object, cert-manager's Renew its status, as cmctl does.
                 assertEquals(if (pack == "cert-manager") "status" else null, planned.preview.subresource, "${entry.name}/${action.id}")
                 // Bound to the object it was rendered for, for the API server's check (0.5 A4a re-review).
                 assertTrue("uid-a" in checkNotNull(planned.request.body), "${entry.name}/${action.id}")
@@ -178,10 +178,20 @@ class DescriptorWiringTest {
     private companion object {
         val NOW: Instant = Instant.parse("2026-12-13T10:00:00Z")
         val BUILT_IN = listOf(
+            "argo-cd-application",
+            "argo-cd-applicationset",
+            "argo-cd-appproject",
             "cert-manager-certificate",
             "cert-manager-certificaterequest",
             "cert-manager-issuer",
             "cert-manager-clusterissuer",
+            // Read-only: no actions, so the loop over actions above has nothing to plan for them.
+            "cilium-networkpolicy",
+            "cilium-clusterwidenetworkpolicy",
+            "cilium-endpoint",
+            "cilium-node",
+            "cilium-identity",
+            "cilium-loadbalancerippool",
             "cloudnative-pg-cluster",
             "cloudnative-pg-backup",
             "cloudnative-pg-scheduledbackup",

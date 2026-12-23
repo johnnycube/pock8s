@@ -1,0 +1,16 @@
+# applicationset-healthy.json, written by ArgoCdPackContractTest
+descriptor argo-cd-applicationset (ApplicationSet.argoproj.io/v1alpha1)
+column Up to date = "True"
+column Health = "Healthy"
+column Applications = "2"
+health HEALTHY
+section Generation / Message = "All applications have been generated successfully"
+section Generation / Up to date reason = "ApplicationSetUpToDate"
+section Generation / Template project = "pock8s-it-packs"
+section Generation / Applications sync = ""
+relation Project: 1
+  AppProject.argoproj.io argocd/pock8s-it-packs
+relation Applications: 2
+  Application.argoproj.io argocd/set-a
+  Application.argoproj.io argocd/set-b
+actions []

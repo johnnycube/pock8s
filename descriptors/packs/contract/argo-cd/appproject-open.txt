@@ -1,0 +1,10 @@
+# appproject-open.json, written by ArgoCdPackContractTest
+descriptor argo-cd-appproject (AppProject.argoproj.io/v1alpha1)
+column Description = "Any repository, any destination, cluster-scoped kinds allowed"
+health generic
+section Project / First source repository = "*"
+section Project / First destination server = "*"
+section Project / First destination namespace = "*"
+section Project / First cluster-scoped kind = "*"
+section Project / Warns of orphaned resources = "true"
+actions []

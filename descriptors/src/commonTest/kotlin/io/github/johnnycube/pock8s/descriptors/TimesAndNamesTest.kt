@@ -121,9 +121,50 @@ class TimesAndNamesTest {
         fun refs(spec: String) = runtime.readObject(CERTIFICATE, "v1", certificate(spec = spec)).relations.single().refs
         assertEquals(listOf(RelationRef.Target(GroupKind.SECRET, "shop", "web-tls")), refs("""{"secretName": "web-tls"}"""))
         assertEquals(emptyList(), refs("{}"))
-        // Only a name: a mapping, a number or a text no object can be named is unreadable, never a lookup.
-        for (spec in listOf("""{"secretName": {"name": "x"}}""", """{"secretName": 7}""", """{"secretName": "a,b"}""")) {
+        assertEquals(emptyList(), refs("""{"secretName": null}"""))
+        // Only a name: a mapping, a number that is not whole, a negative one, true or a text no object can be named is
+        // unreadable, never a lookup.
+        for (
+        spec in listOf(
+            """{"secretName": {"name": "x"}}""",
+            """{"secretName": 7.5}""",
+            """{"secretName": -7}""",
+            """{"secretName": 1e3}""",
+            """{"secretName": true}""",
+            """{"secretName": "a,b"}""",
+        )
+        ) {
             assertEquals(listOf(RelationRef.Unreadable), refs(spec), spec)
+        }
+    }
+
+    /**
+     * Cilium names an identity by its number, and an endpoint's `status.identity.id` holds that number as a JSON number: a
+     * whole number that is not negative is the name its digits spell (M6-3, step A6c), with a suffix after it as after
+     * any name.
+     */
+    @Test
+    fun aRelationByNameReadsAWholeNumberAsTheNameItsDigitsSpell() {
+        load(
+            certificateDescriptor(
+                "{}",
+                """[{"name": "Identity", "byName": ".status.identity.id", "kinds": [{"group": "cilium.io", "kind": "CiliumIdentity"}]},
+                    {"name": "Numbered", "byName": ".status.identity.id", "suffix": "-x", "kinds": [{"group": "", "kind": "ConfigMap"}]}]""",
+            ),
+        )
+        val identity = GroupKind("cilium.io", "CiliumIdentity")
+        fun refs(status: String) = runtime.readObject(CERTIFICATE, "v1", certificate(status = status)).relations.map { it.refs }
+        assertEquals(
+            listOf(
+                listOf(RelationRef.Target(identity, "shop", "21849")),
+                listOf(RelationRef.Target(GroupKind("", "ConfigMap"), "shop", "21849-x")),
+            ),
+            refs("""{"identity": {"id": 21849}}"""),
+        )
+        assertEquals(listOf(RelationRef.Target(identity, "shop", "0")), refs("""{"identity": {"id": 0}}""")[0])
+        assertEquals(listOf(RelationRef.Target(identity, "shop", "21849")), refs("""{"identity": {"id": "21849"}}""")[0])
+        for (bad in listOf("-5", "5.0", "12345678901234567890")) {
+            assertEquals(listOf(RelationRef.Unreadable), refs("""{"identity": {"id": $bad}}""")[0], bad)
         }
     }
 

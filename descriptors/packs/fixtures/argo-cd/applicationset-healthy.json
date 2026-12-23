@@ -1,0 +1,105 @@
+{
+  "apiVersion": "argoproj.io/v1alpha1",
+  "kind": "ApplicationSet",
+  "metadata": {
+    "creationTimestamp": "2026-12-23T03:19:03Z",
+    "generation": 1,
+    "name": "set",
+    "namespace": "argocd",
+    "resourceVersion": "913",
+    "uid": "67e7c69f-32be-4fcc-a154-baf1cdcc8638"
+  },
+  "spec": {
+    "generators": [
+      {
+        "list": {
+          "elements": [
+            {
+              "env": "a"
+            },
+            {
+              "env": "b"
+            }
+          ]
+        }
+      }
+    ],
+    "template": {
+      "metadata": {
+        "labels": {
+          "pock8s-it": "packs"
+        },
+        "name": "set-{{env}}"
+      },
+      "spec": {
+        "destination": {
+          "namespace": "pock8s-it-packs-argo-set-{{env}}",
+          "server": "https://kubernetes.default.svc"
+        },
+        "project": "pock8s-it-packs",
+        "source": {
+          "path": "healthy",
+          "repoURL": "http://git.pock8s-it-git.svc.cluster.local/cgi-bin/git/argo.git",
+          "targetRevision": "main"
+        },
+        "syncPolicy": {
+          "automated": {}
+        }
+      }
+    }
+  },
+  "status": {
+    "conditions": [
+      {
+        "lastTransitionTime": "2026-12-23T03:19:03Z",
+        "message": "All applications have been generated successfully",
+        "reason": "ApplicationSetUpToDate",
+        "status": "False",
+        "type": "ErrorOccurred"
+      },
+      {
+        "lastTransitionTime": "2026-12-23T03:19:03Z",
+        "message": "All parameters have been generated successfully",
+        "reason": "ParametersGenerated",
+        "status": "True",
+        "type": "ParametersGenerated"
+      },
+      {
+        "lastTransitionTime": "2026-12-23T03:19:03Z",
+        "message": "All applications have been generated successfully",
+        "reason": "ApplicationSetUpToDate",
+        "status": "True",
+        "type": "ResourcesUpToDate"
+      }
+    ],
+    "health": {
+      "message": "All applications have been generated successfully",
+      "status": "Healthy"
+    },
+    "resources": [
+      {
+        "group": "argoproj.io",
+        "health": {
+          "status": "Healthy"
+        },
+        "kind": "Application",
+        "name": "set-a",
+        "namespace": "argocd",
+        "status": "Synced",
+        "version": "v1alpha1"
+      },
+      {
+        "group": "argoproj.io",
+        "health": {
+          "status": "Healthy"
+        },
+        "kind": "Application",
+        "name": "set-b",
+        "namespace": "argocd",
+        "status": "Synced",
+        "version": "v1alpha1"
+      }
+    ],
+    "resourcesCount": 2
+  }
+}

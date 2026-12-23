@@ -1,0 +1,46 @@
+{
+  "apiVersion": "argoproj.io/v1alpha1",
+  "kind": "Application",
+  "metadata": {
+    "creationTimestamp": "2026-12-23T03:19:03Z",
+    "generation": 2,
+    "name": "not-permitted",
+    "namespace": "argocd",
+    "resourceVersion": "762",
+    "uid": "23400660-3e69-4f59-a492-17875e9d89a0"
+  },
+  "spec": {
+    "destination": {
+      "namespace": "pock8s-it-elsewhere",
+      "server": "https://kubernetes.default.svc"
+    },
+    "project": "pock8s-it-packs",
+    "source": {
+      "path": "healthy",
+      "repoURL": "http://git.pock8s-it-git.svc.cluster.local/cgi-bin/git/argo.git",
+      "targetRevision": "main"
+    },
+    "syncPolicy": {
+      "automated": {
+        "prune": true,
+        "selfHeal": true
+      }
+    }
+  },
+  "status": {
+    "conditions": [
+      {
+        "lastTransitionTime": "2026-12-23T03:19:03Z",
+        "message": "application destination server 'https://kubernetes.default.svc' and namespace 'pock8s-it-elsewhere' do not match any of the allowed destinations in project 'pock8s-it-packs'",
+        "type": "InvalidSpecError"
+      }
+    ],
+    "health": {
+      "lastTransitionTime": "2026-12-23T03:19:03Z",
+      "status": "Unknown"
+    },
+    "sync": {
+      "status": "Unknown"
+    }
+  }
+}

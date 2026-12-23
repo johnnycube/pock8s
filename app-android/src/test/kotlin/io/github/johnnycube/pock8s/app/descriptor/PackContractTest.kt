@@ -141,6 +141,13 @@ abstract class PackContractTest(pack: String, private val minimumFixtures: Int, 
         fun field(label: String): String = descriptor.sections.flatMapIndexed { s, section ->
             section.entries.mapIndexed { e, field -> field.label to reading.sections[s].entries[e].value }
         }.single { it.first == label }.second
+
+        /** The field [label] of the section [section], where two sections have a field of that label. */
+        fun field(section: String, label: String): String {
+            val s = descriptor.sections.indexOfFirst { it.name == section }.also { check(it >= 0) { section } }
+            val e = descriptor.sections[s].entries.indexOfFirst { it.label == label }.also { check(it >= 0) { label } }
+            return reading.sections[s].entries[e].value
+        }
     }
 
     /** What the engine reads of one fixture, at the test's clock. */

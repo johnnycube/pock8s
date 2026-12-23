@@ -1,0 +1,14 @@
+# ciliumloadbalancerippool-conflict.json, written by CiliumPackContractTest
+descriptor cilium-loadbalancerippool (CiliumLoadBalancerIPPool.cilium.io/v2)
+column Disabled = "false"
+column Conflicting = "True"
+column Available = "128"
+column Used = "0"
+health FAILED
+section Addresses / First CIDR = "172.18.250.128/25"
+section Addresses / First range start = ""
+section Addresses / First range end = ""
+section Addresses / First and last addresses = ""
+section Addresses / Total = "128"
+section Addresses / Conflict = "Pool conflicts since range '172.18.250.128/25' overlaps range '172.18.250.0/24' from IP Pool 'public'"
+actions []

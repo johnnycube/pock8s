@@ -78,6 +78,28 @@ class ActionPlantsTest {
         )
     }
 
+    /**
+     * `resourceVersion` is the version of the object read, so a merge patch that sets it is conditional: the server refuses
+     * it (409) once the object changed. An object read without one renders nothing.
+     */
+    @Test
+    fun aPatchCanBeBoundToTheVersionRead() {
+        val bound = """
+            {"id": "sync", "label": "Sync", "call": {"verb": "patch", "type": "merge"},
+             "body": {"operation": {"sync": {}}, "metadata": {"resourceVersion": "{{ resourceVersion }}"}}}
+        """.trimIndent()
+        fun widgetAt(version: String?) = ObjectDocument(
+            Json.parseToJsonElement(
+                """{"apiVersion": "example.com/v1", "kind": "Widget", "metadata": {"uid": "uid-w1", "name": "w1", "namespace": "shop"""" +
+                    (version?.let { ", \"resourceVersion\": \"$it\"" } ?: "") + "}}",
+            ) as JsonObject,
+        )
+        val call = assertIs<PlanResult.Planned>(plan(descriptor(bound), widgetAt("4711"))).call
+        assertEquals("""{"operation":{"sync":{}},"metadata":{"resourceVersion":"4711","uid":"uid-w1"}}""", call.body)
+        assertEquals(PlanResult.Refused(PlanRefusal.OBJECT_UNREADABLE), plan(descriptor(bound), widgetAt(null)))
+        assertEquals(PlanResult.Refused(PlanRefusal.OBJECT_UNREADABLE), plan(descriptor(bound), widgetAt("")))
+    }
+
     /** The runtime renders `now` and `stamp` from one instant in whole seconds. */
     @Test
     fun theRuntimeFixesNowAndStampInWholeSeconds() {

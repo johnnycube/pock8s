@@ -209,11 +209,16 @@ internal class ListDescription(
             }
         }
 
-        /** A descriptor's text as a typed cell, so numbers sort as numbers and ages by their instant. */
+        /**
+         * A descriptor's text as a typed cell, so numbers sort as numbers and ages by their instant. A whole number too
+         * large for a Long (an operator writes some counts from a big integer) is a [CellValue.LargeInteger]: as a double
+         * it would show rounded, in scientific notation.
+         */
         internal fun cellOf(text: String, format: CellFormat): CellValue {
             if (text.isEmpty()) return CellValue.Missing
             return when (format) {
                 CellFormat.NUMBER -> text.toLongOrNull()?.let(CellValue::Integer)
+                    ?: CellValue.LargeInteger.parse(text)
                     ?: text.toDoubleOrNull()?.takeIf { it.isFinite() }?.let(CellValue::Decimal)
                     ?: CellValue.Text(text)
                 CellFormat.FLAG -> when (text) {

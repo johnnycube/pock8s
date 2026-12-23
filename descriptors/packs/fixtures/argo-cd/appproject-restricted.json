@@ -1,0 +1,24 @@
+{
+  "apiVersion": "argoproj.io/v1alpha1",
+  "kind": "AppProject",
+  "metadata": {
+    "creationTimestamp": "2026-12-23T03:19:03Z",
+    "generation": 1,
+    "name": "pock8s-it-packs",
+    "namespace": "argocd",
+    "resourceVersion": "747",
+    "uid": "2b944c1f-acc2-47f1-abbb-23abe5b3fc8c"
+  },
+  "spec": {
+    "description": "The live pack test's project",
+    "destinations": [
+      {
+        "namespace": "pock8s-it-packs-argo-*",
+        "server": "https://kubernetes.default.svc"
+      }
+    ],
+    "sourceRepos": [
+      "http://git.pock8s-it-git.svc.cluster.local/cgi-bin/git/argo.git"
+    ]
+  }
+}

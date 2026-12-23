@@ -1,0 +1,146 @@
+{
+  "apiVersion": "argoproj.io/v1alpha1",
+  "kind": "Application",
+  "metadata": {
+    "creationTimestamp": "2026-12-23T03:19:03Z",
+    "generation": 13,
+    "name": "suspended-broken",
+    "namespace": "argocd",
+    "resourceVersion": "1027",
+    "uid": "2d8f4cb9-5157-4e22-bd55-897ee500a860"
+  },
+  "spec": {
+    "destination": {
+      "namespace": "pock8s-it-packs-argo-suspended-broken",
+      "server": "https://kubernetes.default.svc"
+    },
+    "project": "pock8s-it-packs",
+    "source": {
+      "path": "absent",
+      "repoURL": "http://git.pock8s-it-git.svc.cluster.local/cgi-bin/git/argo.git",
+      "targetRevision": "main"
+    },
+    "syncPolicy": {
+      "automated": {
+        "prune": true,
+        "selfHeal": true
+      }
+    }
+  },
+  "status": {
+    "conditions": [
+      {
+        "lastTransitionTime": "2026-12-23T03:19:16Z",
+        "message": "Failed to load target state: failed to generate manifest for source 1 of 1: rpc error: code = Unknown desc = absent: app path does not exist",
+        "type": "ComparisonError"
+      }
+    ],
+    "controllerNamespace": "argocd",
+    "health": {
+      "lastTransitionTime": "2026-12-23T03:19:05Z",
+      "message": "Caused by apps/Deployment:pock8s-it-packs-argo-suspended-broken/pock8s-it-suspended",
+      "status": "Suspended"
+    },
+    "history": [
+      {
+        "deployStartedAt": "2026-12-23T03:19:05Z",
+        "deployedAt": "2026-12-23T03:19:05Z",
+        "id": 0,
+        "initiatedBy": {
+          "automated": true
+        },
+        "revision": "1f6982f80dd752a8f8a6cf03013be759c46cf1d7",
+        "source": {
+          "path": "suspended",
+          "repoURL": "http://git.pock8s-it-git.svc.cluster.local/cgi-bin/git/argo.git",
+          "targetRevision": "main"
+        }
+      }
+    ],
+    "operationState": {
+      "finishedAt": "2026-12-23T03:19:05Z",
+      "message": "successfully synced (all tasks run)",
+      "operation": {
+        "initiatedBy": {
+          "automated": true
+        },
+        "retry": {
+          "limit": 5
+        },
+        "sync": {
+          "autoHealAttemptsCount": 1,
+          "prune": true,
+          "resources": [
+            {
+              "group": "apps",
+              "kind": "Deployment",
+              "name": "pock8s-it-suspended"
+            }
+          ],
+          "revision": "1f6982f80dd752a8f8a6cf03013be759c46cf1d7",
+          "source": {
+            "path": "suspended",
+            "repoURL": "http://git.pock8s-it-git.svc.cluster.local/cgi-bin/git/argo.git",
+            "targetRevision": "main"
+          }
+        }
+      },
+      "phase": "Succeeded",
+      "startedAt": "2026-12-23T03:19:05Z",
+      "syncResult": {
+        "resources": [
+          {
+            "group": "apps",
+            "hookPhase": "Running",
+            "images": [
+              "127.0.0.1:1/pock8s-it/none:0"
+            ],
+            "kind": "Deployment",
+            "message": "deployment.apps/pock8s-it-suspended unchanged",
+            "name": "pock8s-it-suspended",
+            "namespace": "pock8s-it-packs-argo-suspended-broken",
+            "status": "Synced",
+            "syncPhase": "Sync",
+            "version": "v1"
+          }
+        ],
+        "revision": "1f6982f80dd752a8f8a6cf03013be759c46cf1d7",
+        "source": {
+          "path": "suspended",
+          "repoURL": "http://git.pock8s-it-git.svc.cluster.local/cgi-bin/git/argo.git",
+          "targetRevision": "main"
+        }
+      }
+    },
+    "reconciledAt": "2026-12-23T03:19:16Z",
+    "resourceHealthSource": "appTree",
+    "resources": [
+      {
+        "group": "apps",
+        "kind": "Deployment",
+        "name": "pock8s-it-suspended",
+        "namespace": "pock8s-it-packs-argo-suspended-broken",
+        "requiresPruning": true,
+        "status": "Unknown",
+        "version": "v1"
+      }
+    ],
+    "sourceHydrator": {},
+    "summary": {},
+    "sync": {
+      "comparedTo": {
+        "destination": {
+          "namespace": "pock8s-it-packs-argo-suspended-broken",
+          "server": "https://kubernetes.default.svc"
+        },
+        "source": {
+          "path": "absent",
+          "repoURL": "http://git.pock8s-it-git.svc.cluster.local/cgi-bin/git/argo.git",
+          "targetRevision": "main"
+        }
+      },
+      "revision": "main",
+      "status": "Unknown"
+    }
+  }
+}

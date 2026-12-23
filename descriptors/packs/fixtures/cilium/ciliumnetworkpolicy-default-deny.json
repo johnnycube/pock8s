@@ -1,0 +1,86 @@
+{
+  "apiVersion": "cilium.io/v2",
+  "kind": "CiliumNetworkPolicy",
+  "metadata": {
+    "creationTimestamp": "2026-12-22T08:12:40Z",
+    "generation": 1,
+    "name": "batch-egress",
+    "namespace": "jobs",
+    "resourceVersion": "4121",
+    "uid": "333bdd27-e10c-53f2-9979-0de83ae29221"
+  },
+  "spec": {
+    "description": "Batch jobs: egress to the cluster and the internal network only, never to the metadata service",
+    "egress": [
+      {
+        "toEntities": [
+          "kube-apiserver"
+        ]
+      },
+      {
+        "toEndpoints": [
+          {
+            "matchLabels": {
+              "app": "queue"
+            }
+          }
+        ],
+        "toPorts": [
+          {
+            "ports": [
+              {
+                "port": "5672",
+                "protocol": "TCP"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "toCIDRSet": [
+          {
+            "cidr": "10.0.0.0/8",
+            "except": [
+              "10.96.0.0/12"
+            ]
+          }
+        ]
+      }
+    ],
+    "egressDeny": [
+      {
+        "toCIDRSet": [
+          {
+            "cidr": "169.254.169.254/32"
+          }
+        ]
+      }
+    ],
+    "enableDefaultDeny": {
+      "egress": true,
+      "ingress": false
+    },
+    "endpointSelector": {
+      "matchLabels": {
+        "team": "batch"
+      }
+    },
+    "ingressDeny": [
+      {
+        "fromEntities": [
+          "world"
+        ]
+      }
+    ]
+  },
+  "status": {
+    "conditions": [
+      {
+        "lastTransitionTime": "2026-12-22T08:12:41Z",
+        "message": "Policy validation succeeded",
+        "status": "True",
+        "type": "Valid"
+      }
+    ]
+  }
+}

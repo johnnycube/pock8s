@@ -59,7 +59,8 @@ internal object RowModels {
             val column = layout.columns[index]
             when {
                 column.name.equals("age", ignoreCase = true) -> value.display
-                value is CellValue.Integer || value is CellValue.Decimal -> "${value.display} ${column.name.lowercase()}"
+                value is CellValue.Integer || value is CellValue.Decimal || value is CellValue.LargeInteger ->
+                    "${value.display} ${column.name.lowercase()}"
                 else -> value.display
             }
         }

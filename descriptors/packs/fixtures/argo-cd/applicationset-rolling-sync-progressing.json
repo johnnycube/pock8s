@@ -1,0 +1,170 @@
+{
+  "apiVersion": "argoproj.io/v1alpha1",
+  "kind": "ApplicationSet",
+  "metadata": {
+    "creationTimestamp": "2026-12-23T03:19:03Z",
+    "generation": 1,
+    "name": "waves",
+    "namespace": "argocd",
+    "resourceVersion": "1088",
+    "uid": "990c825a-4645-40a7-8d1e-e7ea00abd616"
+  },
+  "spec": {
+    "generators": [
+      {
+        "list": {
+          "elements": [
+            {
+              "path": "progressing",
+              "wave": "1"
+            },
+            {
+              "path": "healthy",
+              "wave": "2"
+            }
+          ]
+        }
+      }
+    ],
+    "strategy": {
+      "rollingSync": {
+        "steps": [
+          {
+            "matchExpressions": [
+              {
+                "key": "wave",
+                "operator": "In",
+                "values": [
+                  "1"
+                ]
+              }
+            ]
+          },
+          {
+            "matchExpressions": [
+              {
+                "key": "wave",
+                "operator": "In",
+                "values": [
+                  "2"
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "type": "RollingSync"
+    },
+    "template": {
+      "metadata": {
+        "labels": {
+          "pock8s-it": "packs",
+          "wave": "{{wave}}"
+        },
+        "name": "waves-{{wave}}"
+      },
+      "spec": {
+        "destination": {
+          "namespace": "pock8s-it-packs-argo-wave-{{wave}}",
+          "server": "https://kubernetes.default.svc"
+        },
+        "project": "pock8s-it-packs",
+        "source": {
+          "path": "{{path}}",
+          "repoURL": "http://git.pock8s-it-git.svc.cluster.local/cgi-bin/git/argo.git",
+          "targetRevision": "main"
+        }
+      }
+    }
+  },
+  "status": {
+    "applicationStatus": [
+      {
+        "application": "waves-1",
+        "lastTransitionTime": "2026-12-23T03:19:34Z",
+        "message": "Application resource completed a sync successfully, updating status from Pending to Progressing",
+        "status": "Progressing",
+        "step": "1",
+        "targetRevisions": [
+          "1f6982f80dd752a8f8a6cf03013be759c46cf1d7"
+        ]
+      },
+      {
+        "application": "waves-2",
+        "lastTransitionTime": "2026-12-23T03:19:04Z",
+        "message": "Application has pending changes, setting status to Waiting",
+        "status": "Waiting",
+        "step": "2",
+        "targetRevisions": [
+          "1f6982f80dd752a8f8a6cf03013be759c46cf1d7"
+        ]
+      }
+    ],
+    "conditions": [
+      {
+        "lastTransitionTime": "2026-12-23T03:19:03Z",
+        "message": "All applications have been generated successfully",
+        "reason": "ApplicationSetUpToDate",
+        "status": "False",
+        "type": "ErrorOccurred"
+      },
+      {
+        "lastTransitionTime": "2026-12-23T03:19:03Z",
+        "message": "Rolling Sync Configured correctly",
+        "reason": "ApplicationSetValidRolloutConfig",
+        "status": "False",
+        "type": "InvalidRolloutConfig"
+      },
+      {
+        "lastTransitionTime": "2026-12-23T03:19:03Z",
+        "message": "All parameters have been generated successfully",
+        "reason": "ParametersGenerated",
+        "status": "True",
+        "type": "ParametersGenerated"
+      },
+      {
+        "lastTransitionTime": "2026-12-23T03:19:03Z",
+        "message": "All applications have been generated successfully",
+        "reason": "ApplicationSetUpToDate",
+        "status": "True",
+        "type": "ResourcesUpToDate"
+      },
+      {
+        "lastTransitionTime": "2026-12-23T03:19:04Z",
+        "message": "ApplicationSet is performing rollout of step 1",
+        "reason": "ApplicationSetModified",
+        "status": "True",
+        "type": "RolloutProgressing"
+      }
+    ],
+    "health": {
+      "message": "ApplicationSet is performing rollout of step 1",
+      "status": "Progressing"
+    },
+    "resources": [
+      {
+        "group": "argoproj.io",
+        "health": {
+          "status": "Progressing"
+        },
+        "kind": "Application",
+        "name": "waves-1",
+        "namespace": "argocd",
+        "status": "Synced",
+        "version": "v1alpha1"
+      },
+      {
+        "group": "argoproj.io",
+        "health": {
+          "status": "Missing"
+        },
+        "kind": "Application",
+        "name": "waves-2",
+        "namespace": "argocd",
+        "status": "OutOfSync",
+        "version": "v1alpha1"
+      }
+    ],
+    "resourcesCount": 2
+  }
+}

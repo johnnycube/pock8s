@@ -1,0 +1,59 @@
+{
+  "apiVersion": "cilium.io/v2",
+  "kind": "CiliumClusterwideNetworkPolicy",
+  "metadata": {
+    "creationTimestamp": "2026-12-19T14:00:00Z",
+    "generation": 1,
+    "name": "host-ingress",
+    "resourceVersion": "4156",
+    "uid": "d8450351-ea7c-5ecd-ae6f-29e615675345"
+  },
+  "spec": {
+    "description": "Nodes take SSH and the API server from inside the cluster only, and reach the API server and the cluster",
+    "egress": [
+      {
+        "toEntities": [
+          "kube-apiserver",
+          "cluster"
+        ]
+      }
+    ],
+    "ingress": [
+      {
+        "fromEntities": [
+          "cluster",
+          "health"
+        ],
+        "toPorts": [
+          {
+            "ports": [
+              {
+                "port": "22",
+                "protocol": "TCP"
+              },
+              {
+                "port": "6443",
+                "protocol": "TCP"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "nodeSelector": {
+      "matchLabels": {
+        "kubernetes.io/os": "linux"
+      }
+    }
+  },
+  "status": {
+    "conditions": [
+      {
+        "lastTransitionTime": "2026-12-19T14:00:01Z",
+        "message": "Policy validation succeeded",
+        "status": "True",
+        "type": "Valid"
+      }
+    ]
+  }
+}

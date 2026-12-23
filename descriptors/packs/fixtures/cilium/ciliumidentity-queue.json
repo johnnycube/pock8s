@@ -1,0 +1,22 @@
+{
+  "apiVersion": "cilium.io/v2",
+  "kind": "CiliumIdentity",
+  "metadata": {
+    "creationTimestamp": "2026-12-21T16:03:12Z",
+    "generation": 1,
+    "labels": {
+      "io.kubernetes.pod.namespace": "jobs"
+    },
+    "name": "33017",
+    "resourceVersion": "4261",
+    "uid": "7d40aeee-c535-5f77-88d2-45b78a1efaa6"
+  },
+  "security-labels": {
+    "k8s:app": "queue",
+    "k8s:io.cilium.k8s.namespace.labels.kubernetes.io/metadata.name": "jobs",
+    "k8s:io.cilium.k8s.policy.cluster": "default",
+    "k8s:io.cilium.k8s.policy.serviceaccount": "queue",
+    "k8s:io.kubernetes.pod.namespace": "jobs",
+    "k8s:statefulset.kubernetes.io/pod-name": "queue-0"
+  }
+}

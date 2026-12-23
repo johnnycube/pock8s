@@ -1,0 +1,14 @@
+# applicationset-error.json, written by ArgoCdPackContractTest
+descriptor argo-cd-applicationset (ApplicationSet.argoproj.io/v1alpha1)
+column Up to date = "False"
+column Health = "Degraded"
+column Applications = ""
+health FAILED
+section Generation / Message = "error generating params from git: error getting directories from git: error retrieving Git Directories: rpc error: code = Internal desc = unable to resolve git revision : failed to list refs: repository not found: "
+section Generation / Up to date reason = "ErrorOccurred"
+section Generation / Template project = "pock8s-it-packs"
+section Generation / Applications sync = "create-only"
+relation Project: 1
+  AppProject.argoproj.io argocd/pock8s-it-packs
+relation Applications: 0
+actions []

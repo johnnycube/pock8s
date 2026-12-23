@@ -1,0 +1,49 @@
+# application-multi-source-out-of-sync.json, written by ArgoCdPackContractTest
+descriptor argo-cd-application (Application.argoproj.io/v1alpha1)
+column Sync = "OutOfSync"
+column Health = "Suspended"
+column Target = ""
+column Revision = ""
+column Destination = "pock8s-it-packs-argo-multi-source"
+column Project = "pock8s-it-packs"
+health SUSPENDED
+section Source / Repository = ""
+section Source / Path = ""
+section Source / Target revision = ""
+section Source / First source = "http://git.pock8s-it-git.svc.cluster.local/cgi-bin/git/argo.git"
+section Source / First source path = "healthy"
+section Source / First source revision = "1f6982f80dd752a8f8a6cf03013be759c46cf1d7"
+section Source / Compared at = "2026-12-23T03:19:05Z"
+section Destination / Server = "https://kubernetes.default.svc"
+section Destination / Cluster name = ""
+section Destination / Namespace = "pock8s-it-packs-argo-multi-source"
+section Sync policy / Prune = ""
+section Sync policy / Self heal = ""
+section Sync policy / First sync option = ""
+section Sync policy / Retry limit = ""
+section Last operation / Phase = "Succeeded"
+section Last operation / Message = "successfully synced (all tasks run)"
+section Last operation / Started = "2026-12-23T03:19:05Z"
+section Last operation / Finished = "2026-12-23T03:19:05Z"
+section Last operation / Revision = ""
+section Last operation / Started by = ""
+section Last operation / Automated = "true"
+section Last operation / Retries = ""
+section Conditions / First condition = ""
+section Conditions / Its message = ""
+relation Project: 1
+  AppProject.argoproj.io argocd/pock8s-it-packs
+relation Destination namespace: 1
+  Namespace argocd/pock8s-it-packs-argo-multi-source
+relation Application set: 0
+relation Resources: 3
+  ConfigMap pock8s-it-packs-argo-multi-source/pock8s-it-argo
+  ConfigMap pock8s-it-packs-argo-multi-source/pock8s-it-extra
+  Deployment.apps pock8s-it-packs-argo-multi-source/pock8s-it-suspended
+actions [refresh, hard-refresh, sync]
+call refresh PATCH MERGE Application.argoproj.io argocd/multi-source subresource=null floor=T0_READ tier=T3_DESTRUCTIVE_WIDE
+body refresh {"metadata":{"annotations":{"argocd.argoproj.io/refresh":"normal"},"uid":"eb3216fc-297d-4b41-b36a-52cf2d13e94f"}}
+call hard-refresh PATCH MERGE Application.argoproj.io argocd/multi-source subresource=null floor=T0_READ tier=T3_DESTRUCTIVE_WIDE
+body hard-refresh {"metadata":{"annotations":{"argocd.argoproj.io/refresh":"hard"},"uid":"eb3216fc-297d-4b41-b36a-52cf2d13e94f"}}
+call sync PATCH MERGE Application.argoproj.io argocd/multi-source subresource=null floor=T0_READ tier=T3_DESTRUCTIVE_WIDE
+body sync {"metadata":{"resourceVersion":"998","uid":"eb3216fc-297d-4b41-b36a-52cf2d13e94f"},"operation":{"initiatedBy":{"username":"pock8s"},"sync":{}}}

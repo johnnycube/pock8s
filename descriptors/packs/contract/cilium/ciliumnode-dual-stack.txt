@@ -1,0 +1,15 @@
+# ciliumnode-dual-stack.json, written by CiliumPackContractTest
+descriptor cilium-node (CiliumNode.cilium.io/v2)
+column Internal IP = "172.18.0.4"
+column Cilium IP = "10.0.2.201"
+column Pod CIDR = "10.0.2.0/24"
+health HEALTHY
+section Node / Health IPv4 = "10.0.2.77"
+section Node / Health IPv6 = "fd00:10:0:2::31a"
+section Node / Boot ID = "0e9d8c7b-6a5f-4e3d-2c1b-0a9f8e7d6c5b"
+section IPAM / First pod CIDR = "10.0.2.0/24"
+section IPAM / Second pod CIDR = "fd00:10:0:2::/64"
+section IPAM / Operator error = ""
+relation Node: 1
+  Node /worker-2
+actions []

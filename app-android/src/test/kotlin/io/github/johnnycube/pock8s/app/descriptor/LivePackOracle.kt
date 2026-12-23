@@ -28,7 +28,7 @@ import kotlin.time.Duration.Companion.seconds
  * must exist, found by the gateway's lookup and by kubectl, except the ones a test names as missing on purpose (an
  * issuer's CA Secret that was never made), which both must not find. A cluster-scoped kind is read without a namespace,
  * and a target of a kind kubectl's `api-resources` lists as cluster-scoped is expected without one, as the detail looks
- * it up. Shared by [LivePacksTest], [LiveCertManagerPackTest] and [LiveCloudNativePgPackTest].
+ * it up. Shared by [LivePacksTest], [LiveCertManagerPackTest], [LiveCloudNativePgPackTest] and [LiveArgoCdPackTest].
  */
 internal class LivePackOracle(private val cluster: LiveFluxCluster, private val rig: PackRig) {
     /**
