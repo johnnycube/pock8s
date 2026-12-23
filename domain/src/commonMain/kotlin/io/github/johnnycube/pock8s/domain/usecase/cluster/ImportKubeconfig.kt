@@ -108,8 +108,8 @@ class ImportKubeconfig(
             Batch(clusters.observeAll().first().map { it.name.lowercase() }.toMutableSet())
         } catch (cancellation: CancellationException) {
             throw cancellation
-        } catch (failure: Exception) {
-            return Outcome.Failure(KubeFailure.Unexpected("Import failed: ${failure::class.simpleName}"))
+        } catch (_: Exception) {
+            return Outcome.Failure(KubeFailure.LocalData(saving = true))
         }
         val imported = mutableListOf<ClusterId>()
         val rejected = linkedMapOf<String, ImportRejection>()
@@ -154,8 +154,8 @@ class ImportKubeconfig(
             authPlan(id, context, decision, endpoint, batch)
         } catch (cancellation: CancellationException) {
             throw cancellation
-        } catch (failure: Exception) {
-            return reject(ImportRejection.Failed(KubeFailure.Unexpected("Import failed: ${failure::class.simpleName}")))
+        } catch (_: Exception) {
+            return reject(ImportRejection.Failed(KubeFailure.LocalData(saving = true)))
         }
         val config = ClusterConfig(
             profile = ClusterProfile(id, decision.name.trim(), decision.code.trim(), decision.environment, WritePolicy.IMPORT_DEFAULT),
@@ -182,7 +182,7 @@ class ImportKubeconfig(
         log.tryRecord(SecurityEvent(now, SecurityEventKind.CLUSTER_IMPORTED, id, "context ${context.contextName}"))
         endpoint.pin?.let { pin -> log.tryRecord(SecurityEvent(now, SecurityEventKind.CA_PINNED, id, "${pin.display} (entered by hand)")) }
         if (endpoint.tls.isInsecure) {
-            log.tryRecord(SecurityEvent(now, SecurityEventKind.INSECURE_TLS_ACCEPTED, id, endpoint.tls::class.simpleName.orEmpty()))
+            log.tryRecord(SecurityEvent(now, SecurityEventKind.INSECURE_TLS_ACCEPTED, id, insecureWord(endpoint.tls)))
         }
         return Step.Imported(id)
     }
@@ -280,5 +280,15 @@ class ImportKubeconfig(
         )
         TlsPreviewMode.INSECURE_SKIP_VERIFY -> TlsMode.InsecureSkipVerify(now)
         TlsPreviewMode.PLAIN_HTTP -> TlsMode.PlainHttp(now)
+    }
+
+    /**
+     * The security log's word for an insecure TLS mode: fixed words, the ones debug builds wrote from the class names,
+     * since R8 renames the classes in the release.
+     */
+    private fun insecureWord(tls: TlsMode): String = when (tls) {
+        is TlsMode.InsecureSkipVerify -> "InsecureSkipVerify"
+        is TlsMode.PlainHttp -> "PlainHttp"
+        is TlsMode.Verified -> "Verified"
     }
 }

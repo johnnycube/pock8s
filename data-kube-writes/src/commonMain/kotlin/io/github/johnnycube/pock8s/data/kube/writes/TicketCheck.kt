@@ -14,6 +14,7 @@ import io.github.johnnycube.kubekmp.writes.WriteKind
 import io.github.johnnycube.pock8s.domain.guard.ConfirmedTrust
 import io.github.johnnycube.pock8s.domain.guard.WriteTicket
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 
 /**
  * The writer of [this] client for one taken [ticket], with the [TicketCheck] it asks: the only call of kube-kmp's
@@ -89,6 +90,15 @@ internal class TicketCheck(private val ticket: WriteTicket, private val expected
         LAPSED,
 
         /**
+         * The same lapse, for a later attempt after the check had allowed an earlier one: that earlier attempt was handed
+         * to kube-kmp to send, so "nothing was sent" would claim more than the check knows. kube-kmp 0.5.0 tries again
+         * only after a connect that failed before anything left, so nothing reached the server then either; the words
+         * say only "nothing more". Noted only when the attempt is above the highest one allowed: the same attempt asked
+         * again (kube-kmp asks at resolve and again at the engine's queue) and refused there never left, a plain [LAPSED].
+         */
+        LAPSED_AFTER_ATTEMPT,
+
+        /**
          * A second or later attempt (`OutgoingWrite.attempt` above 1): kube-kmp makes one only after the attempts before
          * it failed to connect, so nothing of them left, and the check refuses it all the same. Checked after [SERVER],
          * [MISMATCH] and [LAPSED], which say more: a lapsed ticket stays a lapse.
@@ -98,6 +108,9 @@ internal class TicketCheck(private val ticket: WriteTicket, private val expected
 
     private val noted = MutableStateFlow<Refusal?>(null)
 
+    /** The highest attempt the check said yes to, 0 for none. */
+    private val allowed = MutableStateFlow(0)
+
     /** The confirmed trust as the client describes its own, computed once; null admits no attempt. */
     private val trust: BoundTrust? = BoundTrust.of(ticket.server.trust)
 
@@ -105,7 +118,14 @@ internal class TicketCheck(private val ticket: WriteTicket, private val expected
     val refusal: Refusal? get() = noted.value
 
     override fun allows(write: OutgoingWrite): Boolean {
-        val refusal = refusalOf(write) ?: return true
+        val refusal = when (val found = refusalOf(write)) {
+            null -> {
+                allowed.update { maxOf(it, write.attempt) }
+                return true
+            }
+            Refusal.LAPSED -> if (write.attempt > allowed.value && allowed.value > 0) Refusal.LAPSED_AFTER_ATTEMPT else found
+            else -> found
+        }
         noted.compareAndSet(null, refusal)
         return false
     }

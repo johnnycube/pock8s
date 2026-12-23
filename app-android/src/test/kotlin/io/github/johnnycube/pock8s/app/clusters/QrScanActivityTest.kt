@@ -21,11 +21,13 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotSame
 import kotlin.test.assertTrue
 
 /**
@@ -60,6 +62,16 @@ class QrScanActivityTest {
         idle()
         assertEquals(listOf("unbindAll", "bind"), camera.calls, "bound")
         return controller
+    }
+
+    /**
+     * Turns the device to landscape, which recreates the scanner. A bare `configurationChange()` recreates nothing:
+     * Robolectric compares the configurations and finds no difference (poctos's fix).
+     */
+    private fun ActivityController<QrScanActivity>.rotate() {
+        RuntimeEnvironment.setQualifiers("+land")
+        configurationChange()
+        idle()
     }
 
     private fun withCamera(granted: Boolean = true) {
@@ -182,11 +194,19 @@ class QrScanActivityTest {
         assertEquals(1, camera.releasesAfterBind)
     }
 
-    /** A rotation pauses and stops with the screen on and keeps the scan: no release, the new activity binds again. */
+    /**
+     * A rotation pauses and stops with the screen on and keeps the scan: no release, the new activity binds again.
+     * Planted: the stop's check of `isChangingConfigurations` dropped.
+     */
     @Test
     fun `a rotation releases nothing`() {
         val controller = scanning()
-        controller.configurationChange()
+        val before = controller.get()
+        controller.rotate()
+        assertNotSame(before, controller.get(), "the rotation recreated the scanner")
+        assertFalse(before.isFinishing)
+        assertFalse(controller.get().isFinishing)
+        assertEquals(listOf("unbindAll", "bind", "unbindAll", "bind"), camera.calls, "only the new activity's own bind")
         assertEquals(0, camera.releasesAfterBind)
     }
 
@@ -239,13 +259,20 @@ class QrScanActivityTest {
         assertEquals(QrScanActivity.RESULT_NO_CAMERA, shadowOf(controller.get()).resultCode)
     }
 
-    /** A rotation keeps it. */
+    /** A rotation keeps it: the new scanner still scans, and its decode reaches the import that waits. */
     @Test
     fun `a configuration change does not end it`() {
         withCamera()
         val controller = Robolectric.buildActivity(QrScanActivity::class.java).create().start().resume()
-        controller.configurationChange()
+        val before = controller.get()
+        controller.rotate()
+        assertNotSame(before, controller.get(), "the rotation recreated the scanner")
+        assertFalse(before.isFinishing)
         assertFalse(controller.get().isFinishing)
+        controller.get().analyse(qrFrame("context: pock8s"))
+        idle()
+        assertEquals(Activity.RESULT_OK, shadowOf(controller.get()).resultCode)
+        assertEquals(1, (application as ScanHostApplication).delivered.size)
     }
 
     /** The app locked while it was open (the import stops waiting then): no camera over the lock screen. */

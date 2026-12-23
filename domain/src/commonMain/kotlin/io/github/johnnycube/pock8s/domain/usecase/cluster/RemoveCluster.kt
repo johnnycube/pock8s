@@ -40,14 +40,18 @@ class RemoveCluster(
     /** Whether the removal goes through [store]; for the app's graph test. */
     fun removesThrough(store: ClusterStore): Boolean = this.store === store
 
-    suspend operator fun invoke(id: ClusterId): Outcome<Unit> = caught("Removal") {
-        forwards.stopCluster(id, PortForwardStopReason.CLUSTER_REMOVED)
-        sessions.dispose(id)
+    suspend operator fun invoke(id: ClusterId): Outcome<Unit> = caught(saving = true) {
+        beyondStorage(StepSentences.CLOSE) {
+            forwards.stopCluster(id, PortForwardStopReason.CLUSTER_REMOVED)
+            sessions.dispose(id)
+        }
         val config = clusters.find(id) ?: return Outcome.Success(Unit)
         val auth = config.auth
         // Revocation is best effort: an unreachable provider must not keep the identity alive on the device.
         // Counted from the column, as ClusterStore counts: a damaged row that still names the login keeps it logged in.
-        if (auth is AuthRef.Oidc && (clusters.clustersNaming(auth.identity) - id).isEmpty()) oidc.logout(auth.identity)
+        if (auth is AuthRef.Oidc && (clusters.clustersNaming(auth.identity) - id).isEmpty()) {
+            beyondStorage(StepSentences.LOGOUT) { oidc.logout(auth.identity) }
+        }
         navigation.saveSelection(navigation.selection().first().forget(id))
         val loginWentToo = when (val removed = store.remove(config)) {
             is Outcome.Failure -> return removed

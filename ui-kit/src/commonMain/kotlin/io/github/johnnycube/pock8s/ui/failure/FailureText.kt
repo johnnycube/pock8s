@@ -7,6 +7,7 @@ import io.github.johnnycube.pock8s.domain.model.LocalNetworkPermission
 import io.github.johnnycube.pock8s.ui.access.permissionText
 import io.github.johnnycube.pock8s.ui.resources.Res
 import io.github.johnnycube.pock8s.ui.resources.failure_admission_denied
+import io.github.johnnycube.pock8s.ui.resources.failure_ambiguous_kind
 import io.github.johnnycube.pock8s.ui.resources.failure_auth_cancelled
 import io.github.johnnycube.pock8s.ui.resources.failure_ca_changed
 import io.github.johnnycube.pock8s.ui.resources.failure_changed
@@ -18,10 +19,14 @@ import io.github.johnnycube.pock8s.ui.resources.failure_consent
 import io.github.johnnycube.pock8s.ui.resources.failure_credential_unsupported
 import io.github.johnnycube.pock8s.ui.resources.failure_forbidden
 import io.github.johnnycube.pock8s.ui.resources.failure_invalid
+import io.github.johnnycube.pock8s.ui.resources.failure_invalid_kubeconfig
+import io.github.johnnycube.pock8s.ui.resources.failure_invalid_name
 import io.github.johnnycube.pock8s.ui.resources.failure_keystore
 import io.github.johnnycube.pock8s.ui.resources.failure_local_network
 import io.github.johnnycube.pock8s.ui.resources.failure_local_network_blocked
 import io.github.johnnycube.pock8s.ui.resources.failure_local_network_denied
+import io.github.johnnycube.pock8s.ui.resources.failure_local_reading
+import io.github.johnnycube.pock8s.ui.resources.failure_local_saving
 import io.github.johnnycube.pock8s.ui.resources.failure_login_failed
 import io.github.johnnycube.pock8s.ui.resources.failure_login_required
 import io.github.johnnycube.pock8s.ui.resources.failure_no_screen_lock
@@ -31,6 +36,7 @@ import io.github.johnnycube.pock8s.ui.resources.failure_not_allowed_watch
 import io.github.johnnycube.pock8s.ui.resources.failure_not_found
 import io.github.johnnycube.pock8s.ui.resources.failure_not_sent_unreachable
 import io.github.johnnycube.pock8s.ui.resources.failure_not_trusted_yet
+import io.github.johnnycube.pock8s.ui.resources.failure_policy_violation
 import io.github.johnnycube.pock8s.ui.resources.failure_prompt_closed
 import io.github.johnnycube.pock8s.ui.resources.failure_reset_incomplete
 import io.github.johnnycube.pock8s.ui.resources.failure_server
@@ -44,7 +50,6 @@ import io.github.johnnycube.pock8s.ui.resources.failure_too_many_requests_write
 import io.github.johnnycube.pock8s.ui.resources.failure_too_many_requests_write_wait
 import io.github.johnnycube.pock8s.ui.resources.failure_too_many_tries
 import io.github.johnnycube.pock8s.ui.resources.failure_unauthorized
-import io.github.johnnycube.pock8s.ui.resources.failure_unexpected
 import io.github.johnnycube.pock8s.ui.resources.failure_unknown_cluster
 import io.github.johnnycube.pock8s.ui.resources.failure_unknown_kind
 import io.github.johnnycube.pock8s.ui.resources.failure_unreachable
@@ -101,9 +106,13 @@ fun failureText(failure: KubeFailure): String = when (failure) {
     } else {
         stringResource(Res.string.failure_cluster_refused, failure.code, failure.message)
     }
-    is KubeFailure.AmbiguousKind, is KubeFailure.PolicyViolation, is KubeFailure.InvalidName, is KubeFailure.InvalidKubeconfig,
-    is KubeFailure.Unexpected,
-    -> stringResource(Res.string.failure_unexpected, failure.toString())
+    is KubeFailure.AmbiguousKind -> stringResource(Res.string.failure_ambiguous_kind, failure.input, failure.choices.joinToString(", "))
+    is KubeFailure.PolicyViolation -> stringResource(Res.string.failure_policy_violation)
+    is KubeFailure.InvalidName -> stringResource(Res.string.failure_invalid_name, failure.value)
+    is KubeFailure.InvalidKubeconfig -> stringResource(Res.string.failure_invalid_kubeconfig, failure.reason)
+    is KubeFailure.LocalData -> stringResource(if (failure.saving) Res.string.failure_local_saving else Res.string.failure_local_reading)
+    // A fixed sentence of the code (`KubeFailure.Unexpected`), never the failure's fields as `toString` prints them.
+    is KubeFailure.Unexpected -> sentence(failure.message)
 }
 
 /**
@@ -130,6 +139,7 @@ fun KubeFailure.saysNothingChanged(): Boolean = when (this) {
     KubeFailure.SignInRenewed -> true
     is KubeFailure.TooManyRequests -> write
     is KubeFailure.AdmissionDenied -> true
+    is KubeFailure.LocalData -> saving
     else -> false
 }
 
@@ -171,3 +181,11 @@ private fun notAllowedText(failure: KubeFailure.NotAllowed): String = when (fail
 }
 
 private const val METHOD_NOT_ALLOWED = 405
+
+/** [text] as a sentence: a capital letter first and a full stop at the end, unless it ends in one already. */
+internal fun sentence(text: String): String {
+    val trimmed = text.trim()
+    if (trimmed.isEmpty()) return trimmed
+    val capital = trimmed.replaceFirstChar { it.uppercaseChar() }
+    return if (capital.last() in ".!?") capital else "$capital."
+}

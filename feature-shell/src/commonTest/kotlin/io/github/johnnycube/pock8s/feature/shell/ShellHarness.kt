@@ -1,6 +1,7 @@
 package io.github.johnnycube.pock8s.feature.shell
 
 import androidx.lifecycle.SavedStateHandle
+import io.github.johnnycube.pock8s.domain.forward.PortForwards
 import io.github.johnnycube.pock8s.domain.model.ClusterConfig
 import io.github.johnnycube.pock8s.domain.model.ClusterSelection
 import io.github.johnnycube.pock8s.domain.model.Environment
@@ -17,7 +18,6 @@ import io.github.johnnycube.pock8s.domain.testing.FakeReauthPrompt
 import io.github.johnnycube.pock8s.domain.testing.FakeReauthProofVerifier
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.TestWriteAuthority
-import io.github.johnnycube.pock8s.domain.testing.idlePortForwards
 import io.github.johnnycube.pock8s.domain.usecase.browse.ObserveBrowseContext
 import io.github.johnnycube.pock8s.domain.usecase.browse.ObserveHistory
 import io.github.johnnycube.pock8s.domain.usecase.browse.ObserveNamespaces
@@ -37,7 +37,10 @@ import io.github.johnnycube.pock8s.domain.usecase.write.CloseWriteWindow
 import io.github.johnnycube.pock8s.domain.usecase.write.ObserveWriteWindows
 import io.github.johnnycube.pock8s.domain.usecase.write.RequestWriteWindow
 import kotlinx.coroutines.CoroutineScope
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.time.TestTimeSource
+import kotlin.time.TimeSource
 
 /**
  * The shell over the domain-testing fakes: three clusters (production, staging, lab), the fixture catalog with its
@@ -46,6 +49,12 @@ import kotlin.time.TestTimeSource
 class ShellHarness(
     clusters: List<ClusterConfig> = listOf(PROD, STAGING, LAB),
     active: ClusterConfig? = LAB,
+    /**
+     * Where the port-forward registry runs its forwards. A test that starts one passes its test dispatcher: on the default
+     * one, the forward's state changed on another thread, after the test had looked (the flake of `a running
+     * port-forward is counted in the chrome until it stops`).
+     */
+    forwardsContext: CoroutineContext = EmptyCoroutineContext,
 ) {
     val repository = FakeClusterRepository(clusters)
     val navigation = FakeNavigationStateStore().apply { selection.value = ClusterSelection(active = active?.id) }
@@ -55,7 +64,7 @@ class ShellHarness(
     private val authority = TestWriteAuthority(time, verifier)
     val writeWindow = authority.window
     val prompt = FakeReauthPrompt(verifier)
-    val forwards = idlePortForwards()
+    val forwards = PortForwards(TimeSource.Monotonic, forwardsContext)
 
     /** Another app's requests; locked until a test calls `unlocked()`, as the app lock reports it. */
     val clusterOpens = ClusterOpenRequests(time)

@@ -872,8 +872,9 @@ class SectionYamlEditor(
  * [MaskedTokens.SHOWN_CLOSE]): the offsets stay as they are, so selection, undo and the input checks see the real text.
  *
  * A character untrusted text never shows as it is, a bidi control, a zero-width or another invisible one
- * ([UntrustedString.hides]), is drawn as [STAND_IN] in [escape] style, one for each of its chars (A4 security review L4):
- * the read-only lines show it as `‹U+XXXX›`, and the open block must not hide what they show, nor change the bytes.
+ * ([UntrustedString.hidesAt]; an emoji's one presentation selector is not), is drawn as [STAND_IN] in [escape] style, one
+ * for each of its chars (A4 security review L4): the read-only lines show it as `‹U+XXXX›`, and the open block must not
+ * hide what they show, nor change the bytes.
  */
 internal class SectionHighlight(
     private val first: Int,
@@ -886,11 +887,9 @@ internal class SectionHighlight(
         val text = asCharSequence().toString()
         var index = 0
         while (index < text.length) {
-            val high = text[index]
-            val pair = high.isHighSurrogate() && index + 1 < text.length && text[index + 1].isLowSurrogate()
-            val codePoint = if (pair) ((high.code - 0xD800) shl 10) + (text[index + 1].code - 0xDC00) + 0x10000 else high.code
+            val pair = text[index].isHighSurrogate() && index + 1 < text.length && text[index + 1].isLowSurrogate()
             val size = if (pair) 2 else 1
-            if (UntrustedString.hides(codePoint)) {
+            if (UntrustedString.hidesAt(text, index)) {
                 replace(index, index + size, STAND_IN.toString().repeat(size))
                 addStyle(escape, index, index + size)
             }

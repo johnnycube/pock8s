@@ -354,7 +354,9 @@ class PackActionFlow(
         is WriteResult.Accepted -> PackNotice.Done(ref, label, result.pending)
         is WriteResult.Failed -> PackNotice.Failed(ref, label, result.failure)
         is WriteResult.Unknown -> PackNotice.Unknown(ref, label, target)
-        WriteResult.TicketRefused, WriteResult.Lapsed, WriteResult.ServerChanged, is WriteResult.Unsupported ->
+        WriteResult.TicketRefused, WriteResult.Lapsed, WriteResult.LapsedAfterAttempt, WriteResult.ServerChanged,
+        is WriteResult.Unsupported,
+        ->
             PackNotice.NotSent(ref, label)
     }
 

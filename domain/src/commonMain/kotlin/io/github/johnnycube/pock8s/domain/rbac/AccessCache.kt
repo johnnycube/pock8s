@@ -225,7 +225,7 @@ class AccessCache(
     } catch (cancellation: CancellationException) {
         throw cancellation
     } catch (error: Exception) {
-        onFailure((error as? KubeFailureException)?.failure ?: KubeFailure.Unexpected("access review failed: ${error::class.simpleName}"))
+        onFailure((error as? KubeFailureException)?.failure ?: KubeFailure.Unexpected("The access review failed"))
         null
     }
 

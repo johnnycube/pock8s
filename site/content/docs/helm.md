@@ -41,7 +41,8 @@ Tap a release. Its page has five tabs:
   When Flux or Argo CD applies the release, **Applied by** names its HelmRelease or Application; a Flux HelmRelease
   opens its detail.
 - **History**: every revision, newest first, with its status and age. **Open** shows that revision in the other tabs;
-  **Diff with previous** compares it with the revision before.
+  **Diff with previous** compares it with the revision before. On a phone both stand under the revision's text, on a
+  tablet at the end of its row.
 - **Manifest**: what the revision applied, with every value of a Secret sealed: a lock and "sealed" stand where the value
   was. A sealed value is never shown, not even after a verification. Hooks are listed on the overview without their
   manifests, because Helm keeps a hook's Secret unsealed.

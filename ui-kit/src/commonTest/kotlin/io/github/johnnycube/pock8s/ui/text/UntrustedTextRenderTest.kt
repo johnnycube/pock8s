@@ -3,11 +3,21 @@ package io.github.johnnycube.pock8s.ui.text
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
 /** The bidi isolation of [UntrustedText]. Screenshots cannot cover it: the bundled fonts have no right-to-left script. */
 class UntrustedTextRenderTest {
+    @Test
+    fun moreThanOneLineEndsWithAnEllipsisInsteadOfAMiddleOrStartOne() {
+        // Android draws those only on one line and clips longer text without a mark (UntrustedTextEllipsisTest).
+        assertEquals(TextOverflow.Ellipsis, overflowFor(2, TextOverflow.MiddleEllipsis))
+        assertEquals(TextOverflow.Ellipsis, overflowFor(4, TextOverflow.StartEllipsis))
+        assertEquals(TextOverflow.Clip, overflowFor(Int.MAX_VALUE, TextOverflow.Clip))
+        assertEquals(TextOverflow.MiddleEllipsis, overflowFor(1, TextOverflow.MiddleEllipsis))
+    }
+
     @Test
     fun rightToLeftTextIsIsolatedAndKeptAsItIs() {
         val rendered = render(UntrustedString.of("שלום-api"), SpanStyle(), omitted = null)

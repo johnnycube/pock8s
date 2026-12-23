@@ -101,8 +101,8 @@ class DefaultClusterSessions(
             factory.create(admitted)
         } catch (cancellation: CancellationException) {
             throw cancellation
-        } catch (failure: Exception) {
-            return@withLock Outcome.Failure(KubeFailure.Unexpected("Session could not be created: ${failure::class.simpleName}"))
+        } catch (_: Exception) {
+            return@withLock Outcome.Failure(KubeFailure.Unexpected(SESSION_NOT_CREATED))
         }
         sessions[id] = session
         lru = lru.touch(id, now)
@@ -132,8 +132,8 @@ class DefaultClusterSessions(
             factory.create(admitted)
         } catch (cancellation: CancellationException) {
             throw cancellation
-        } catch (failure: Exception) {
-            return Outcome.Failure(KubeFailure.Unexpected("Session could not be created: ${failure::class.simpleName}"))
+        } catch (_: Exception) {
+            return Outcome.Failure(KubeFailure.Unexpected(SESSION_NOT_CREATED))
         }
         glances.update { it + session }
         try {
@@ -224,3 +224,6 @@ class DefaultClusterSessions(
         mutableCurrent.value = ordered.firstOrNull()
     }
 }
+
+/** A session whose client could not be built; a fixed text, as the exception's class is renamed by R8. */
+private const val SESSION_NOT_CREATED = "The connection to the cluster could not be set up"

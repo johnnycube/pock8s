@@ -36,7 +36,13 @@ class KeystoreReauthVerifier(
     private val validity: Duration = VALIDITY,
 ) : ReauthProofVerifier {
     private class IssuedProof(override val purpose: ReauthPurpose, val issuedAt: ComparableTimeMark) : ReauthProof {
-        override fun toString(): String = "ReauthProof(${purpose::class.simpleName})"
+        /** Names the purpose by a fixed word, as R8 renames its class in the release, and keeps what it names out. */
+        override fun toString(): String = "ReauthProof(" + when (purpose) {
+            is ReauthPurpose.OpenWriteWindow -> "OpenWriteWindow"
+            is ReauthPurpose.ChangeSecuritySettings -> "ChangeSecuritySettings"
+            is ReauthPurpose.LengthenLockTimeout -> "LengthenLockTimeout"
+            is ReauthPurpose.RevealSecretValues -> "RevealSecretValues"
+        } + ")"
     }
 
     private val outstanding = MutableStateFlow<List<IssuedProof>>(emptyList())

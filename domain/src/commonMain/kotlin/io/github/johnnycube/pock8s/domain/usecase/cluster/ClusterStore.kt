@@ -84,8 +84,8 @@ class ClusterStore(
                 } catch (cancellation: CancellationException) {
                     // Inside NonCancellable, so a store's own. It goes on once this is taken back.
                     throw cancellation
-                } catch (failure: Exception) {
-                    failed(failure)
+                } catch (_: Exception) {
+                    failed()
                 } finally {
                     // detekt: all of this runs inside NonCancellable, so a cancelled caller does not keep it from suspending.
                     @Suppress("SuspendFunInFinallySection")
@@ -102,7 +102,7 @@ class ClusterStore(
         return Outcome.Success(Unit)
     }
 
-    private fun failed(cause: Exception) = Outcome.Failure(KubeFailure.Unexpected("Import failed: ${cause::class.simpleName}"))
+    private fun failed() = Outcome.Failure(KubeFailure.LocalData(saving = true))
 
     private suspend fun save(login: Login, bindingBefore: ServerBinding?) {
         when (login) {
@@ -124,8 +124,8 @@ class ClusterStore(
         }
     } catch (cancellation: CancellationException) {
         throw cancellation
-    } catch (failure: Exception) {
-        failed(failure)
+    } catch (_: Exception) {
+        failed()
     }
 
     /**
@@ -182,8 +182,8 @@ class ClusterStore(
                 Outcome.Success(last)
             } catch (cancellation: CancellationException) {
                 throw cancellation
-            } catch (failure: Exception) {
-                Outcome.Failure(KubeFailure.Unexpected("Removal failed: ${failure::class.simpleName}"))
+            } catch (_: Exception) {
+                Outcome.Failure(KubeFailure.LocalData(saving = true))
             }
         }
     }

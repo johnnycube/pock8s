@@ -29,7 +29,7 @@ class GrantServerConsent(
     private val log: SecurityLog,
     private val sessions: ClusterSessions,
 ) {
-    suspend operator fun invoke(id: ClusterId): Outcome<Unit> = caught("Saving the consent") {
+    suspend operator fun invoke(id: ClusterId): Outcome<Unit> = caught(saving = true) {
         val config = clusters.find(id) ?: return Outcome.Failure(KubeFailure.UnknownCluster(id))
         val auth = config.auth as? AuthRef.Oidc ?: return Outcome.Failure(KubeFailure.Unexpected("Cluster uses no OIDC identity"))
         // Logged before it is saved, as ChangeLoginRedirect does: trust that cannot be logged is not given.
@@ -38,7 +38,7 @@ class GrantServerConsent(
         }
         consent.allow(auth.identity, ServerBinding.of(config.endpoint))
         val covered = clusters.observeAll().first().filter { it.auth == auth && it.endpoint.origin == config.endpoint.origin }
-        sessions.renew(covered.map { it.id } + id, resolved = true)
+        beyondStorage(StepSentences.RECONNECT) { sessions.renew(covered.map { it.id } + id, resolved = true) }
         return Outcome.Success(Unit)
     }
 }

@@ -346,6 +346,13 @@ class ActionFlowTest {
         assertEquals(ActionNotice.NotSent(node, StandardAction.CORDON, NotSentReason.LAPSED), flow.state.value.notice)
         flow.onEvent(ActionEvent.DismissNotice)
 
+        steps.progress = finished(WriteResult.LapsedAfterAttempt)
+        steps.plans += plan(cordon, Friction.UndoSnackbar)
+        flow.start(node, StandardAction.CORDON)
+        runCurrent()
+        assertEquals(ActionNotice.NotSent(node, StandardAction.CORDON, NotSentReason.LAPSED_AFTER_ATTEMPT), flow.state.value.notice)
+        flow.onEvent(ActionEvent.DismissNotice)
+
         steps.progress = finished(WriteResult.TicketRefused)
         steps.plans += plan(cordon, Friction.UndoSnackbar)
         flow.start(node, StandardAction.CORDON)

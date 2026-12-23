@@ -52,6 +52,9 @@ enum class EditMessage {
     STALE_AT_PREPARE,
     LAPSED,
 
+    /** [LAPSED] after the check had let an earlier attempt go: "Nothing more was sent" (WriteResult.LapsedAfterAttempt). */
+    LAPSED_AFTER_ATTEMPT,
+
     /** Not sent, each with its reason (A4 UX review: "pock8s refused to send it" said too little). */
     NOT_SENT_EXPIRED,
     NOT_SENT_LOCKED,

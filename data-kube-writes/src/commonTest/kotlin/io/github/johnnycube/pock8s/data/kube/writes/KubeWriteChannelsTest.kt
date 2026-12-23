@@ -430,7 +430,7 @@ class KubeWriteChannelsTest {
             if (write.attempt == 2) time += 16.seconds
             write
         }
-        assertEquals(WriteResult.Lapsed, channel.writes.send(rig.authority.ticket(lab.id, delete)))
+        assertEquals(WriteResult.LapsedAfterAttempt, channel.writes.send(rig.authority.ticket(lab.id, delete)))
         assertEquals(listOf(1, 2), rig.client.asked.map { it.attempt })
         val earlier = assertIs<KubeException.Transport>(rig.client.asked.last().earlierFailures.single())
         assertEquals(TransportFailure.Unreachable, earlier.failure)
@@ -440,7 +440,9 @@ class KubeWriteChannelsTest {
 
     /**
      * The app goes to the background while the client waits to try a failed connect again: the next attempt is refused
-     * at the check, as a lapse, and nothing reaches the server.
+     * at the check, as a lapse, and nothing reaches the server. The lapse is told apart from a plain one: the check had
+     * let the first attempt go to the library, so the words are "Nothing more was sent" (followups 248). Planted: the
+     * check's note of the allowed attempt dropped, the result is a plain Lapsed again.
      */
     @Test
     fun aTripToTheBackgroundWhileTheClientRetriesAFailedConnectSendsNothingMore() = runTest {
@@ -452,7 +454,7 @@ class KubeWriteChannelsTest {
             if (write.attempt == 2) rig.authority.window.closeAll()
             write
         }
-        assertEquals(WriteResult.Lapsed, channel.writes.send(rig.authority.ticket(lab.id, delete)))
+        assertEquals(WriteResult.LapsedAfterAttempt, channel.writes.send(rig.authority.ticket(lab.id, delete)))
         assertEquals(listOf(1, 2), rig.client.asked.map { it.attempt })
         assertTrue(rig.writes.isEmpty(), "neither attempt reached the server: ${rig.fake.calls}")
         assertEquals(1, rig.fake.objects(pods).size)
@@ -715,6 +717,35 @@ class KubeWriteChannelsTest {
         }
         assertEquals(WriteResult.Lapsed, channel.writes.send(rig.authority.ticket(lab.id, delete)))
         assertTrue(rig.writes.isEmpty())
+    }
+
+    /**
+     * The check notes the later lapse only above the highest attempt it allowed: the same first attempt asked again
+     * (kube-kmp asks at resolve and at the engine's queue) and refused there never left, a plain lapse.
+     */
+    @Test
+    fun theCheckNotesALapseAfterAnAttemptOnlyForALaterAttempt() = runTest {
+        val rig = Rig(listOf(lab))
+        val expected = ExpectedWrite(WriteKind.DELETE, "", "v1", "pods", null, "team-a", "web-1", emptyList())
+        val first = OutgoingWrite(
+            WriteKind.DELETE, "DELETE", "https://lab.example.com:6443", null, ConnectionTrust(TrustKind.SYSTEM_ROOTS), "", "v1",
+            "pods", null, "team-a", "web-1",
+            emptyList(), null, null, 1,
+        )
+        val second = first.altered(attempt = 2, earlierFailures = listOf(KubeException.Transport(TransportFailure.Unreachable)))
+        suspend fun taken(): WriteTicket = rig.authority.ticket(lab.id, delete).also { assertEquals(delete, it.takeSend()) }
+
+        val again = TicketCheck(taken(), expected)
+        assertTrue(again.allows(first))
+        rig.authority.window.closeAll()
+        assertFalse(again.allows(first))
+        assertEquals(TicketCheck.Refusal.LAPSED, again.refusal, "the same attempt, refused before it left")
+
+        val later = TicketCheck(taken(), expected)
+        assertTrue(later.allows(first))
+        rig.authority.window.closeAll()
+        assertFalse(later.allows(second))
+        assertEquals(TicketCheck.Refusal.LAPSED_AFTER_ATTEMPT, later.refusal)
     }
 
     // Update and apply (M4-1 step A3, design 3.9)

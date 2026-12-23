@@ -113,6 +113,15 @@ class DetailScreenshotTest {
     @Test
     fun yaml() = ScreenshotMatrix.capture("detail-yaml") { DetailFixtures.Screen(DetailFixtures.deploymentYaml(), it.size) }
 
+    /**
+     * The YAML tab at twice the font on a 320 dp phone: the header's name and status on lines of their own, the toolbar's
+     * count, Collapse, Expand and Copy whole (followups 398, 423).
+     */
+    @Test
+    fun yamlLargeFont() = ScreenshotMatrix.captureLargeFont("detail-yaml", height = 1000) {
+        DetailFixtures.Screen(DetailFixtures.deploymentYaml(), ScreenshotSize.COMPACT)
+    }
+
     /** Owner, 13 December 2026: Edit YAML at the YAML tab's top, denied with its reason, as on the overview. */
     @Test
     fun yamlEditDenied() = ScreenshotMatrix.capture("detail-yaml-edit-denied") {

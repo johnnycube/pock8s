@@ -30,6 +30,17 @@ class ActionNoticeTextTest {
         onNodeWithText(LAPSED).assertExists()
     }
 
+    /** A lapse before a second attempt, after the first was let go, says "Nothing more was sent" (followups 248). */
+    @Test
+    fun aLapseAfterAnAttemptSaysNothingMoreWasSent() = runDesktopComposeUiTest(width = 400, height = 400) {
+        setContent { Notice(NotSentReason.LAPSED_AFTER_ATTEMPT) }
+        onNodeWithText(
+            "Not sent again: the app locked or went to the background, the write window closed, or the confirmation ran out " +
+                "before the write was tried a second time. Nothing more was sent.",
+        ).assertExists()
+        onNodeWithText(LAPSED).assertDoesNotExist()
+    }
+
     @Test
     fun aRefusedConfirmationKeepsItsWords() = runDesktopComposeUiTest(width = 400, height = 400) {
         setContent { Notice(NotSentReason.REFUSED) }

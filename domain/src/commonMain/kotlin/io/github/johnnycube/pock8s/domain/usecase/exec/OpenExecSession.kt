@@ -141,7 +141,7 @@ class OpenExecSession(private val gate: WriteGate) {
     private fun failureOf(opening: ExecOpening?, result: WriteResult): ExecFailure = when {
         opening is ExecOpening.Failed -> opening.failure
         result == WriteResult.ServerChanged -> ExecFailure.ServerChanged
-        opening == ExecOpening.Lapsed || result == WriteResult.Lapsed -> ExecFailure.Lapsed
+        opening == ExecOpening.Lapsed || result == WriteResult.Lapsed || result == WriteResult.LapsedAfterAttempt -> ExecFailure.Lapsed
         opening == ExecOpening.TicketRefused || result == WriteResult.TicketRefused -> ExecFailure.Kube(KubeFailure.SessionClosed)
         result is WriteResult.Failed -> ExecFailure.Kube(result.failure)
         result is WriteResult.Unknown && result.reason == UnknownReason.NO_ANSWER -> ExecFailure.Kube(KubeFailure.Timeout)
@@ -149,10 +149,25 @@ class OpenExecSession(private val gate: WriteGate) {
         else -> ExecFailure.ConnectionLost
     }
 
-    private companion object {
-        /** `ContainerNotRunning` gives `CONTAINER_NOT_RUNNING`, the action log's word. */
-        fun detailOf(failure: ExecFailure): String =
-            (failure::class.simpleName ?: "Exec").replace(Regex("(?<=[a-z0-9])(?=[A-Z])"), "_").uppercase()
+    internal companion object {
+        /**
+         * The action log's word for a failure of the shell's own: fixed words, as R8 renames the classes in the release
+         * (`ContainerNotRunning` gives `CONTAINER_NOT_RUNNING`, as debug builds wrote it).
+         */
+        fun detailOf(failure: ExecFailure): String = when (failure) {
+            is ExecFailure.Kube -> "KUBE"
+            ExecFailure.ContainerNotRunning -> "CONTAINER_NOT_RUNNING"
+            ExecFailure.UnknownContainer -> "UNKNOWN_CONTAINER"
+            ExecFailure.NoShell -> "NO_SHELL"
+            ExecFailure.ProtocolNotSupported -> "PROTOCOL_NOT_SUPPORTED"
+            ExecFailure.ConnectionLost -> "CONNECTION_LOST"
+            is ExecFailure.Refused -> "REFUSED"
+            is ExecFailure.DidNotOpen -> "DID_NOT_OPEN"
+            ExecFailure.NotOpened -> "NOT_OPENED"
+            ExecFailure.Unsupported -> "UNSUPPORTED"
+            ExecFailure.ServerChanged -> "SERVER_CHANGED"
+            ExecFailure.Lapsed -> "LAPSED"
+        }
     }
 }
 

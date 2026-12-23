@@ -1,11 +1,12 @@
 package io.github.johnnycube.pock8s.feature.logs
 
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,7 +16,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -33,6 +33,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
@@ -197,36 +198,49 @@ fun LogsScreen(
  */
 @Composable
 private fun Header(state: LogsScreenState, horizontal: Dp) {
+    // With large text the target gets a line of its own, the whole width and two lines: beside the title it showed only
+    // "pod/…" at twice the font size on a narrow phone (followups 104).
+    val ownLine = LocalDensity.current.fontScale >= TARGET_OWN_LINE_FONT_SCALE
+    val target: @Composable (Modifier, Int) -> Unit = { modifier, lines ->
+        UntrustedText(
+            "${state.target.describe()} · ${state.cluster}",
+            modifier,
+            style = MaterialTheme.typography.bodyMedium,
+            color = Pock8sTheme.colors.textMuted,
+            maxLines = lines,
+        )
+    }
     BoxWithConstraints(Modifier.fillMaxWidth().padding(start = horizontal, end = horizontal, top = 8.dp, bottom = 4.dp)) {
         val label = Modifier.widthIn(max = maxWidth * LABEL_SHARE)
-        Row(
-            Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Text(
-                stringResource(Res.string.title),
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.semantics { heading() },
-            )
-            UntrustedText(
-                "${state.target.describe()} · ${state.cluster}",
-                Modifier.weight(1f),
-                style = MaterialTheme.typography.bodyMedium,
-                color = Pock8sTheme.colors.textMuted,
-            )
-            if (state.previous) Text(stringResource(Res.string.title_previous), label, style = MaterialTheme.typography.labelMedium)
-            if (state.content == LogsContent.LINES) {
+        Column(Modifier.fillMaxWidth()) {
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 Text(
-                    pluralStringResource(Res.plurals.lines, state.lineRows, state.lineRows),
-                    label,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Pock8sTheme.colors.textMuted,
+                    stringResource(Res.string.title),
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.semantics { heading() },
                 )
+                if (ownLine) Spacer(Modifier.weight(1f)) else target(Modifier.weight(1f), 1)
+                if (state.previous) Text(stringResource(Res.string.title_previous), label, style = MaterialTheme.typography.labelMedium)
+                if (state.content == LogsContent.LINES) {
+                    Text(
+                        pluralStringResource(Res.plurals.lines, state.lineRows, state.lineRows),
+                        label,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Pock8sTheme.colors.textMuted,
+                    )
+                }
             }
+            if (ownLine) target(Modifier.fillMaxWidth(), 2)
         }
     }
 }
+
+/** From this font scale on, the log's target stands on its own line under the title. */
+private const val TARGET_OWN_LINE_FONT_SCALE = 1.5f
 
 @Composable
 private fun Toolbar(
@@ -265,10 +279,11 @@ private fun Toolbar(
     if (layout == LayoutClass.COMPACT) {
         Column(Modifier.fillMaxWidth().padding(horizontal = horizontal)) {
             FilterField(filter, setFilter, Modifier.fillMaxWidth())
-            Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            // Wraps instead of scrolling sideways: at large text Previous and Copy were cut at the edge (followups 104).
+            FlowRow(
+                Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                itemVerticalAlignment = Alignment.CenterVertically,
             ) { toggles() }
         }
     } else {

@@ -77,6 +77,7 @@ import io.github.johnnycube.pock8s.feature.detail.generated.edit_dry_run_again
 import io.github.johnnycube.pock8s.feature.detail.generated.edit_go_to_line
 import io.github.johnnycube.pock8s.feature.detail.generated.edit_keep_editing
 import io.github.johnnycube.pock8s.feature.detail.generated.edit_lapsed
+import io.github.johnnycube.pock8s.feature.detail.generated.edit_lapsed_after_attempt
 import io.github.johnnycube.pock8s.feature.detail.generated.edit_masked_changed
 import io.github.johnnycube.pock8s.feature.detail.generated.edit_no_changes
 import io.github.johnnycube.pock8s.feature.detail.generated.edit_not_finished
@@ -320,6 +321,7 @@ internal fun editMessageText(message: EditMessage): String = when (message) {
     EditMessage.SERVER_CHANGED -> stringResource(Res.string.edit_server_changed)
     EditMessage.STALE_AT_PREPARE -> stringResource(Res.string.edit_stale_at_prepare)
     EditMessage.LAPSED -> stringResource(Res.string.edit_lapsed)
+    EditMessage.LAPSED_AFTER_ATTEMPT -> stringResource(Res.string.edit_lapsed_after_attempt)
     EditMessage.NOT_SENT_EXPIRED -> stringResource(Res.string.edit_not_sent_expired)
     EditMessage.NOT_SENT_LOCKED -> stringResource(Res.string.edit_not_sent_locked)
     EditMessage.NOT_SENT_MISMATCH -> stringResource(Res.string.edit_not_sent_mismatch)

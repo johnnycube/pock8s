@@ -45,7 +45,7 @@ class PinServerCa(
     private val log: SecurityLog,
     private val sessions: ClusterSessions,
 ) {
-    suspend operator fun invoke(id: ClusterId, fingerprint: CaFingerprint): Outcome<Unit> = caught("Pinning the CA") {
+    suspend operator fun invoke(id: ClusterId, fingerprint: CaFingerprint): Outcome<Unit> = caught(saving = true) {
         val config = clusters.find(id) ?: return Outcome.Failure(KubeFailure.UnknownCluster(id))
         if (config.endpoint.tls !is TlsMode.Verified) return Outcome.Failure(KubeFailure.Unexpected("Only verified TLS has a pin"))
         val current = config.endpoint.pin
@@ -63,7 +63,7 @@ class PinServerCa(
             // other order would leave a pin beside a consent that covers any CA, and the trust screen no Pin to finish it.
             val bound = bindConsent(config, fingerprint)
             if (current == null) clusters.save(config.copy(endpoint = config.endpoint.withPin(fingerprint)))
-            if (current == null || bound) sessions.renew(listOf(id), resolved = true)
+            if (current == null || bound) beyondStorage(StepSentences.RECONNECT) { sessions.renew(listOf(id), resolved = true) }
             Outcome.Success(Unit)
         }
     }

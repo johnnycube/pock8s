@@ -423,18 +423,37 @@ private fun DetailTab.title(): StringResource = when (this) {
 private fun Header(state: DetailState, onBack: (() -> Unit)?, onClose: (() -> Unit)?) {
     Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         if (onBack != null) IconAction(Pock8sIcons.Back, stringResource(Res.string.back), onBack) else Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            UntrustedText(state.ref.label, style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
-            UntrustedText(
-                listOfNotNull(state.ref.namespace, state.cluster).joinToString(" · "),
-                style = MaterialTheme.typography.bodySmall,
-                color = Pock8sTheme.colors.textMuted,
-            )
+        // With large text the status moves beside the namespace, under the name, which gets the width and two lines:
+        // beside the badge, a Secret's or a Deployment's name showed as "secret…" at twice the font size on a narrow phone
+        // (followups 398). The header keeps its two lines, so the YAML tab's first line stays in view on a small phone.
+        val stacked = LocalDensity.current.fontScale >= HEADER_STACKED_FONT_SCALE
+        val badge: @Composable () -> Unit = {
+            state.overview?.let { StatusBadge(it.health, reason = it.reason, style = MaterialTheme.typography.labelLarge) }
         }
-        state.overview?.let { StatusBadge(it.health, reason = it.reason, style = MaterialTheme.typography.labelLarge) }
+        Column(Modifier.weight(1f)) {
+            UntrustedText(
+                state.ref.label,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = if (stacked) 2 else 1,
+                modifier = Modifier.semantics { heading() },
+            )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                UntrustedText(
+                    listOfNotNull(state.ref.namespace, state.cluster).joinToString(" · "),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Pock8sTheme.colors.textMuted,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (stacked) badge()
+            }
+        }
+        if (!stacked) badge()
         if (onClose != null) IconAction(Pock8sIcons.Close, stringResource(Res.string.close), onClose, tint = Pock8sTheme.colors.textMuted)
     }
 }
+
+/** From this font scale on, the detail's status stands under the object's name. */
+private const val HEADER_STACKED_FONT_SCALE = 1.5f
 
 @Composable
 private fun PhaseBanner(state: DetailState, phase: DetailPhase, retry: () -> Unit, retrying: Boolean) {

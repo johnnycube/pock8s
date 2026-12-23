@@ -26,7 +26,7 @@ class ChangeLoginRedirect(
     private val log: SecurityLog,
     private val clock: Clock,
 ) {
-    suspend operator fun invoke(id: ClusterId, redirect: RedirectStyle): Outcome<Unit> = caught("Saving the redirect") {
+    suspend operator fun invoke(id: ClusterId, redirect: RedirectStyle): Outcome<Unit> = caught(saving = true) {
         val config = clusters.find(id) ?: return Outcome.Failure(KubeFailure.UnknownCluster(id))
         if (config.auth !is AuthRef.Oidc) return Outcome.Failure(KubeFailure.Unexpected("The cluster does not sign in with OIDC"))
         if (config.loginRedirect == redirect) return Outcome.Success(Unit)

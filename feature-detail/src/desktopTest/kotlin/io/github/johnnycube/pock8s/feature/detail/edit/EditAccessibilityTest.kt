@@ -87,6 +87,20 @@ class EditAccessibilityTest {
         assertEquals(raw, editor.text)
     }
 
+    /**
+     * An emoji's one presentation selector is drawn as it is, so a heart keeps its look; a selector after a letter, two in
+     * a row and the supplement's still show as stand-ins, one per char.
+     */
+    @Test
+    fun anEmojisPresentationSelectorIsNoStandIn() = uiTest(compactLight) {
+        val raw = "a: \u2764\uFE0F 1\uFE0F\u20E3\nb: x\uFE0F \u2764\uFE0F\uFE0F \u2764\uDB40\uDD00\n"
+        val editor = SectionYamlEditor(raw, onChange = {})
+        setContent { Themed(compactLight) { editor.Content(Modifier.fillMaxSize()) } }
+        val stand = SectionHighlight.STAND_IN
+        assertEquals("a: \u2764\uFE0F 1\uFE0F\u20E3\nb: x$stand \u2764$stand$stand \u2764$stand$stand", fieldText())
+        assertEquals(raw, editor.text)
+    }
+
     /** Each line names the block it opens; the open block says which lines it holds, and its gutter stays silent. */
     @Test
     fun eachLineNamesTheBlockItOpens() = uiTest(compactLight) {

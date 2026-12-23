@@ -28,16 +28,18 @@ class ProbeServer(
     private val probe: ConnectionProbe,
     private val checkLocalNetwork: CheckLocalNetwork,
 ) {
-    suspend operator fun invoke(id: ClusterId): Outcome<ServerCheck> = caught("Reading the cluster") {
+    suspend operator fun invoke(id: ClusterId): Outcome<ServerCheck> = caught(saving = false) {
         val config = clusters.find(id) ?: return Outcome.Failure(KubeFailure.UnknownCluster(id))
         val endpoint = config.endpoint
         val pinned = endpoint.pin
-        checkLocalNetwork(endpoint.origin)?.let { return Outcome.Failure(it) }
-        val result = when (val probed = probe.probe(endpoint.withPin(null))) {
-            is Outcome.Success -> probed.value
-            is Outcome.Failure -> {
-                val changed = probed.failure as? KubeFailure.CaChanged ?: return probed.explainedBy(checkLocalNetwork, endpoint.origin)
-                return Outcome.Success(ServerCheck(endpoint.origin, changed.presented, changed.pinned, null, TrustVerdict.CA_CHANGED))
+        val result = beyondStorage(StepSentences.PROBE) {
+            checkLocalNetwork(endpoint.origin)?.let { return Outcome.Failure(it) }
+            when (val probed = probe.probe(endpoint.withPin(null))) {
+                is Outcome.Success -> probed.value
+                is Outcome.Failure -> {
+                    val changed = probed.failure as? KubeFailure.CaChanged ?: return probed.explainedBy(checkLocalNetwork, endpoint.origin)
+                    return Outcome.Success(ServerCheck(endpoint.origin, changed.presented, changed.pinned, null, TrustVerdict.CA_CHANGED))
+                }
             }
         }
         val presented = result.caFingerprint

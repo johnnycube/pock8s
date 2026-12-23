@@ -52,6 +52,12 @@ class HelmScreenshotTest {
     @Test
     fun history() = ScreenshotMatrix.capture("helm-history") { HelmReleaseScreen(HelmScreens.state(HelmTab.HISTORY), onIntent = {}) }
 
+    /** Open and Diff under every row's text at 320 dp with large text, whole words, nothing cut. */
+    @Test
+    fun historyLargeFont() = ScreenshotMatrix.captureLargeFont("helm-history", height = 2000) {
+        HelmReleaseScreen(HelmScreens.state(HelmTab.HISTORY), onIntent = {})
+    }
+
     @Test
     fun manifest() = ScreenshotMatrix.capture("helm-manifest") { HelmReleaseScreen(HelmScreens.state(HelmTab.MANIFEST), onIntent = {}) }
 

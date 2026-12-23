@@ -67,7 +67,8 @@ internal object KubeFailures {
             // A call on a closed client: the session was disposed while a flow or call was still running. Its typed
             // form, KubeClientClosedException, is an IllegalStateException too.
             is IllegalStateException -> KubeFailure.SessionClosed
-            else -> KubeFailure.Unexpected(error::class.simpleName ?: "unknown error")
+            // A fixed text: the exception's class is renamed by R8 in the release, and its message may quote what was sent.
+            else -> KubeFailure.Unexpected("The request failed in a way pock8s does not know")
         }
     }
 

@@ -323,6 +323,25 @@ class WriteGateTest {
         )
     }
 
+    /** A lapse before a later attempt is logged apart from a plain lapse (followups 248): REFUSED with its own word. */
+    @Test
+    fun aLapseAfterAnAttemptIsLoggedApartFromAPlainLapse() = runTest {
+        val h = Harness(this)
+        h.sessions.session(lab.id).writes.result = { WriteResult.Lapsed }
+        assertEquals(WriteProgress.Finished(WriteResult.Lapsed), h.gate(lab.id, scale, Confirmation.Implicit()).last())
+        h.sessions.session(lab.id).writes.result = { WriteResult.LapsedAfterAttempt }
+        assertEquals(WriteProgress.Finished(WriteResult.LapsedAfterAttempt), h.gate(lab.id, scale, Confirmation.Implicit()).last())
+        assertEquals(
+            listOf(
+                ActionOutcome.STARTED to null,
+                ActionOutcome.REFUSED to "LAPSED",
+                ActionOutcome.STARTED to null,
+                ActionOutcome.REFUSED to "LAPSED_AFTER_ATTEMPT",
+            ),
+            h.log.entries.map { it.outcome to it.detail },
+        )
+    }
+
     @Test
     fun everyConfirmedActionIsLoggedWithItsOutcome() = runTest {
         val h = Harness(this)

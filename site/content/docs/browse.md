@@ -231,7 +231,9 @@ The detail of an object has these tabs:
 - **YAML:** see below.
 
 Long texts from the cluster, such as a condition message, an event or an annotation, show their first lines. When a
-text is cut off, **Show all** below it opens the whole text in place, and **Show less** folds it again.
+text is cut off, **Show all** below it opens the whole text in place, and **Show less** folds it again. A name too
+long for its place is never cut without a mark: on one line "…" stands in its middle, so its end stays in view; on
+more lines, as in the header with large text, "…" ends the last line.
 
 Secret values read "hidden" with their length. On a Secret's overview, **Show** beside a value shows it after you
 verify again with your fingerprint or device credential, see [Show a Secret's value](../secret-values/).

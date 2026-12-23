@@ -186,6 +186,9 @@ enum class NotSentReason {
      * the background, the write window closed, or it ran out ([WriteResult.Lapsed]). Nothing was sent.
      */
     LAPSED,
+
+    /** [LAPSED] before a later attempt, after the check had let an earlier one go ([WriteResult.LapsedAfterAttempt]). */
+    LAPSED_AFTER_ATTEMPT,
 }
 
 sealed interface ActionEvent {
@@ -404,7 +407,9 @@ class ActionFlow(
             is WriteResult.Accepted -> DryRun.Accepted
             is WriteResult.Failed -> if (result.failure.unanswered()) DryRun.Unanswered else DryRun.Refused(result.failure)
             is WriteResult.Unknown -> DryRun.Unanswered
-            WriteResult.TicketRefused, WriteResult.Lapsed, WriteResult.ServerChanged, is WriteResult.Unsupported -> DryRun.Refused(null)
+            WriteResult.TicketRefused, WriteResult.Lapsed, WriteResult.LapsedAfterAttempt, WriteResult.ServerChanged,
+            is WriteResult.Unsupported,
+            -> DryRun.Refused(null)
         }
         else -> DryRun.Refused(null)
     }
@@ -488,6 +493,7 @@ class ActionFlow(
         WriteResult.TicketRefused, is WriteResult.Unsupported -> ActionNotice.NotSent(ref, action, NotSentReason.REFUSED)
         WriteResult.ServerChanged -> ActionNotice.NotSent(ref, action, NotSentReason.SERVER_CHANGED)
         WriteResult.Lapsed -> ActionNotice.NotSent(ref, action, NotSentReason.LAPSED)
+        WriteResult.LapsedAfterAttempt -> ActionNotice.NotSent(ref, action, NotSentReason.LAPSED_AFTER_ATTEMPT)
     }
 
     private fun reasonOf(reason: ActionPreparation.Reason): NotSentReason = when (reason) {

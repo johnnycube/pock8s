@@ -173,7 +173,7 @@
     <string name="lock_failed_damaged">The vault file is damaged, and the stored credentials in it are lost. Reset the vault and add the credentials again; your clusters stay.</string>
     <string name="lock_failed_file">pock8s could not read its vault file just now. Try again.</string>
     <string name="lock_failed_file_again">pock8s still cannot read its vault file. Try again first. If it never passes, Reset vault deletes the file and the stored credentials in it; your clusters stay.</string>
-    <string name="lock_failed_no_screen_lock">pock8s needs a screen lock on this phone. Set a PIN, a pattern or a password in Android\'s settings, then unlock.</string>
+    <string name="lock_failed_no_screen_lock">pock8s needs a screen lock on this phone. Set a PIN, a pattern or a password in Android's settings, then unlock.</string>
     <string name="lock_failed_tries">Too many tries. Wait a minute, or lock the phone and unlock it with your PIN, pattern or password. Then tap Unlock.</string>
     <string name="lock_failed_prompt_closed">Android closed its prompt or could not show it. Tap Unlock to ask again.</string>
     <string name="lock_failed_reset">The reset did not finish, because something could not be deleted. Reset the vault again.</string>

@@ -176,7 +176,8 @@ internal class KubeExecPort(
                 refused(
                     when (armed?.check?.refusal) {
                         TicketCheck.Refusal.SERVER -> ExecOpening.Failed(ExecFailure.ServerChanged)
-                        TicketCheck.Refusal.LAPSED -> ExecOpening.Lapsed
+                        // An upgrade is asked with attempt 1 only (below), so an earlier one was never allowed.
+                        TicketCheck.Refusal.LAPSED, TicketCheck.Refusal.LAPSED_AFTER_ATTEMPT -> ExecOpening.Lapsed
                         // Defence only: kube-kmp 0.5.0 asks the check for an upgrade with attempt 1 alone and never
                         // tries an upgrade again, so this cannot occur today. Were it to, nothing of it left.
                         TicketCheck.Refusal.RETRY -> ExecOpening.Failed(ExecFailure.NotOpened)

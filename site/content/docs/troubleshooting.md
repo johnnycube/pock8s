@@ -154,11 +154,12 @@ pock8s could not open its local database after the unlock. Tap **Try again**; if
 answer, nothing was deleted. When the database is damaged, or it keeps failing, **Reset local data** starts over with an
 empty cluster list after it asks. See [When the local data does not open](../app-lock/#when-the-local-data-does-not-open).
 
-## "Unexpected failure: ... failed"
+## "pock8s could not save this on the phone"
 
-The local database could not be read or written just then, for example because the phone's storage is full. The
-message names the step, such as `Saving the redirect failed`, and the kind of error. The app stays open; free some
-storage and try again. A first CA pin that failed this way is not kept: the trust screen still shows Pin. A change to a cluster's safety settings that failed this way may still be in the security log.
+The local database could not be read or written just then, for example because the phone's storage is full. Nothing
+was changed on the cluster. When only a read failed, the message is "pock8s could not read what it keeps on the phone".
+The app stays open; free some storage and try again. A step that is not the phone's storage, such as the login, the
+question to the server or the logout when you remove a cluster, says which step stopped instead. "You are signed in, but the cluster could not connect again" means the login worked and only the new connection did not: open the cluster again. A first CA pin that failed this way is not kept: the trust screen still shows Pin. A change to a cluster's safety settings that failed this way may still be in the security log.
 
 ## "Your cluster list is gone"
 

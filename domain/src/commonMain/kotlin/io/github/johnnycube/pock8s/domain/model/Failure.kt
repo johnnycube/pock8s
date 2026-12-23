@@ -215,7 +215,18 @@ sealed interface KubeFailure {
             "AdmissionDenied($code, ${causes.size} causes${if (byWebhookOrPolicy) "" else ", by the cluster"})"
     }
 
-    /** Anything not covered above. [message] must not contain secrets. */
+    /**
+     * What pock8s keeps on the phone, its database above all, could not be read or written (full, damaged, its file
+     * gone), so the step a screen started did not finish. [saving] is true when the step was to change something stored,
+     * false when it only read. Nothing of it reached a cluster. Neither the exception's text, which may quote a row, nor
+     * its class, which R8 renames in the release, is kept.
+     */
+    data class LocalData(val saving: Boolean) : KubeFailure
+
+    /**
+     * Anything not covered above. [message] is a sentence for the user, fixed in the code: never a server's or an
+     * exception's text, nor a class name, which R8 renames in the release. It must not contain secrets.
+     */
     data class Unexpected(val message: String) : KubeFailure
 
     /** True for failures that keep the last known data on screen with a stale badge. */

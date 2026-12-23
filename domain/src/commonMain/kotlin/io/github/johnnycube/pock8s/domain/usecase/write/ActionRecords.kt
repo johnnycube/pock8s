@@ -135,6 +135,7 @@ internal class ActionRecord(
         is WriteResult.Unknown -> entry(clock, ActionOutcome.UNKNOWN, result.reason.name)
         WriteResult.TicketRefused -> entry(clock, ActionOutcome.REFUSED, "TICKET_REFUSED")
         WriteResult.Lapsed -> entry(clock, ActionOutcome.REFUSED, "LAPSED")
+        WriteResult.LapsedAfterAttempt -> entry(clock, ActionOutcome.REFUSED, "LAPSED_AFTER_ATTEMPT")
         WriteResult.ServerChanged -> entry(clock, ActionOutcome.REFUSED, "SERVER_CHANGED")
         is WriteResult.Unsupported -> entry(clock, ActionOutcome.FAILED, "UNSUPPORTED")
     }
@@ -153,11 +154,13 @@ internal class ActionRecord(
         }
 
         /**
-         * A fixed word per failure, and the status for a server answer. The server's message stays out: it can quote the
-         * object it refused, and the log must never hold what a request carried.
+         * A fixed word per failure, and the status for a server answer. Written out, not taken from the class name, which R8
+         * renames in the release; the words are the ones debug builds wrote from the names. The server's message stays out:
+         * it can quote the object it refused, and the log must never hold what a request carried.
          */
         fun detailOf(failure: KubeFailure): String = when (failure) {
             is KubeFailure.Server -> "SERVER_${failure.code}"
+            is KubeFailure.NotAllowed -> "NOT_ALLOWED"
             is KubeFailure.Conflict -> when (failure.reason) {
                 ConflictReason.Stale -> "CONFLICT_STALE"
                 is ConflictReason.FieldManagers -> "CONFLICT_FIELD_MANAGERS"
@@ -168,7 +171,38 @@ internal class ActionRecord(
                 if (failure.byWebhookOrPolicy) "ADMISSION_DENIED_${failure.code}" else "REFUSED_${failure.code}"
             is KubeFailure.NotFound -> "NOT_FOUND"
             is KubeFailure.Unreachable -> "UNREACHABLE"
-            else -> failure::class.simpleName?.let(::screaming) ?: "FAILED"
+            KubeFailure.Unauthorized -> "UNAUTHORIZED"
+            KubeFailure.SignInRenewed -> "SIGN_IN_RENEWED"
+            is KubeFailure.TooManyRequests -> "TOO_MANY_REQUESTS"
+            is KubeFailure.LoginRequired -> "LOGIN_REQUIRED"
+            KubeFailure.VaultLocked -> "VAULT_LOCKED"
+            KubeFailure.AuthenticationCancelled -> "AUTHENTICATION_CANCELLED"
+            is KubeFailure.LoginFailed -> "LOGIN_FAILED"
+            KubeFailure.VaultKeyInvalidated -> "VAULT_KEY_INVALIDATED"
+            KubeFailure.VaultDamaged -> "VAULT_DAMAGED"
+            KubeFailure.VaultFileUnavailable -> "VAULT_FILE_UNAVAILABLE"
+            KubeFailure.KeystoreUnavailable -> "KEYSTORE_UNAVAILABLE"
+            KubeFailure.NoScreenLock -> "NO_SCREEN_LOCK"
+            KubeFailure.TooManyTries -> "TOO_MANY_TRIES"
+            KubeFailure.PromptClosed -> "PROMPT_CLOSED"
+            KubeFailure.ResetIncomplete -> "RESET_INCOMPLETE"
+            KubeFailure.Timeout -> "TIMEOUT"
+            is KubeFailure.LocalNetworkDenied -> "LOCAL_NETWORK_DENIED"
+            is KubeFailure.TlsUntrusted -> "TLS_UNTRUSTED"
+            is KubeFailure.CaChanged -> "CA_CHANGED"
+            is KubeFailure.ConsentRequired -> "CONSENT_REQUIRED"
+            is KubeFailure.CredentialUnsupported -> "CREDENTIAL_UNSUPPORTED"
+            is KubeFailure.UnknownCluster -> "UNKNOWN_CLUSTER"
+            is KubeFailure.UnknownKind -> "UNKNOWN_KIND"
+            is KubeFailure.AmbiguousKind -> "AMBIGUOUS_KIND"
+            is KubeFailure.PolicyViolation -> "POLICY_VIOLATION"
+            is KubeFailure.InvalidName -> "INVALID_NAME"
+            is KubeFailure.InvalidKubeconfig -> "INVALID_KUBECONFIG"
+            KubeFailure.SessionClosed -> "SESSION_CLOSED"
+            is KubeFailure.Changed -> "CHANGED"
+            is KubeFailure.Invalid -> "INVALID"
+            is KubeFailure.LocalData -> "LOCAL_DATA"
+            is KubeFailure.Unexpected -> "UNEXPECTED"
         }
 
         /**
@@ -181,8 +215,5 @@ internal class ActionRecord(
 
         /** The version an apply that creates its object was based on: none. */
         private const val NEW = "new"
-
-        /** `VaultLocked` gives `VAULT_LOCKED`. */
-        private fun screaming(name: String): String = name.replace(Regex("(?<=[a-z0-9])(?=[A-Z])"), "_").uppercase()
     }
 }

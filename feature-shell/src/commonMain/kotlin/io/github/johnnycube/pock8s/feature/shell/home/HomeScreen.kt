@@ -519,11 +519,18 @@ private fun ClusterLine(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            EnvironmentSwatch(badge.environment, size = 12.dp)
-            // A code is never broken over lines; with large text its column grows instead.
-            Text(badge.code, style = Pock8sTheme.type.code, maxLines = 1, softWrap = false, modifier = Modifier.widthIn(min = 48.dp))
+            // On a phone with large text the swatch and the code stand above the name, which then has the row's width: beside
+            // them, a name and a version at twice the font size had a few characters a line and broke inside words.
+            val stacked = compact && LocalDensity.current.fontScale >= STACKED_FONT_SCALE
+            if (!stacked) CodeMark(badge)
             Column(Modifier.weight(1f)) {
-                NameLine(badge.name, pinned, row.active)
+                if (stacked) {
+                    // The star and Active go beside the code, so the name has the whole line.
+                    CodeMark(badge) { Marks(pinned, row.active) }
+                    UntrustedText(badge.name, style = MaterialTheme.typography.titleMedium)
+                } else {
+                    NameLine(badge.name, pinned, row.active)
+                }
                 if (table || health.word == HealthWord.NotChecked) {
                     UntrustedText(row.server, style = Pock8sTheme.type.monoSmall, color = colors.textMuted)
                 } else {
@@ -533,7 +540,11 @@ private fun ClusterLine(
                             facts,
                             style = Pock8sTheme.type.monoSmall,
                             color = colors.textMuted,
-                            maxLines = if (compact) 3 else 1,
+                            maxLines = when {
+                                stacked -> 4
+                                compact -> 3
+                                else -> 1
+                            },
                             breakAtSpacesOnly = true,
                         )
                     }
@@ -572,14 +583,33 @@ private fun ClusterLine(
     }
 }
 
+/** The swatch and the code of a cluster's row. A code is never broken over lines; with large text its column grows instead. */
+@Composable
+private fun CodeMark(badge: ClusterBadge, after: @Composable () -> Unit = {}) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        EnvironmentSwatch(badge.environment, size = 12.dp)
+        Text(badge.code, style = Pock8sTheme.type.code, maxLines = 1, softWrap = false, modifier = Modifier.widthIn(min = 48.dp))
+        after()
+    }
+}
+
+/** From this font scale on, a phone's row puts the code above the name ([CodeMark]). */
+private const val STACKED_FONT_SCALE = 1.5f
+
 @Composable
 private fun NameLine(name: String, pinned: Boolean, active: Boolean) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         UntrustedText(name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f, fill = false))
-        if (pinned) PinMark()
-        if (active) {
-            Text(stringResource(Res.string.home_active), style = MaterialTheme.typography.labelSmall, color = Pock8sTheme.colors.textMuted)
-        }
+        Marks(pinned, active)
+    }
+}
+
+/** The star of a pinned cluster and the word Active. */
+@Composable
+private fun Marks(pinned: Boolean, active: Boolean) {
+    if (pinned) PinMark()
+    if (active) {
+        Text(stringResource(Res.string.home_active), style = MaterialTheme.typography.labelSmall, color = Pock8sTheme.colors.textMuted)
     }
 }
 

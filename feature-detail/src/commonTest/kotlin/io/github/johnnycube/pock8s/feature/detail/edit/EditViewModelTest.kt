@@ -349,6 +349,10 @@ class EditViewModelTest {
                 assertIs<EditStep.Review>(vm.step)
                 assertEquals(EditMessage.LAPSED, vm.state.value.message)
             },
+            WriteResult.LapsedAfterAttempt to { vm: EditViewModel ->
+                assertIs<EditStep.Review>(vm.step)
+                assertEquals(EditMessage.LAPSED_AFTER_ATTEMPT, vm.state.value.message)
+            },
             WriteResult.TicketRefused to { vm ->
                 assertIs<EditStep.Review>(vm.step)
                 assertEquals(EditMessage.NOT_SENT_MISMATCH, vm.state.value.message)

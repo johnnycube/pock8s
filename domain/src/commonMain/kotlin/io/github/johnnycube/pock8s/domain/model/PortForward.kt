@@ -127,6 +127,14 @@ sealed interface PortForwardFailure {
      * words: the forward may have carried traffic before.
      */
     data object ConnectionNotOpened : PortForwardFailure
+
+    /**
+     * A connection of a running forward was refused by the ticket's check because it was not the request the user
+     * confirmed (another pod, port or query): a fault of the app or of the library, never of the cluster. Nothing of that
+     * connection left; kube-kmp ends the whole forward on any refusal. Neutral words, as for [ConnectionNotOpened]: the
+     * forward may have carried traffic before. Before 2026-12-23 it stopped as if the app had locked.
+     */
+    data object ConnectionMismatch : PortForwardFailure
 }
 
 /** Why a forward was stopped. Nothing restarts by itself after any of them. */

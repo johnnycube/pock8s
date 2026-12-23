@@ -423,6 +423,7 @@ class EditViewModel(
             }
             is WriteResult.Unknown -> mutable.update { it.copy(step = EditStep.Unknown) }
             WriteResult.Lapsed -> mutable.update { it.copy(step = review, message = EditMessage.LAPSED) }
+            WriteResult.LapsedAfterAttempt -> mutable.update { it.copy(step = review, message = EditMessage.LAPSED_AFTER_ATTEMPT) }
             WriteResult.TicketRefused -> mutable.update { it.copy(step = review, message = EditMessage.NOT_SENT_MISMATCH) }
             WriteResult.ServerChanged -> {
                 prepared = null

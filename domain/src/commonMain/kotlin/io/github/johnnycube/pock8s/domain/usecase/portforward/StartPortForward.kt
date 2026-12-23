@@ -155,9 +155,23 @@ class StartPortForward(private val gate: WriteGate, private val forwards: PortFo
         else -> PortForwardFailure.Kube(KubeFailure.SessionClosed)
     }
 
-    private companion object {
-        /** `LocalPortInUse` gives `LOCAL_PORT_IN_USE`, the action log's word. */
-        fun detailOf(failure: PortForwardFailure): String =
-            (failure::class.simpleName ?: "PortForward").replace(Regex("(?<=[a-z0-9])(?=[A-Z])"), "_").uppercase()
+    internal companion object {
+        /**
+         * The action log's word for a failure of the forward's own: fixed words, as R8 renames the classes in the release
+         * (`LocalPortInUse` gives `LOCAL_PORT_IN_USE`, as debug builds wrote it).
+         */
+        fun detailOf(failure: PortForwardFailure): String = when (failure) {
+            is PortForwardFailure.Kube -> "KUBE"
+            PortForwardFailure.PodNotRunning -> "POD_NOT_RUNNING"
+            is PortForwardFailure.LocalPortInUse -> "LOCAL_PORT_IN_USE"
+            is PortForwardFailure.LocalPortUnavailable -> "LOCAL_PORT_UNAVAILABLE"
+            PortForwardFailure.ProtocolNotSupported -> "PROTOCOL_NOT_SUPPORTED"
+            PortForwardFailure.TooManyForwards -> "TOO_MANY_FORWARDS"
+            PortForwardFailure.Unsupported -> "UNSUPPORTED"
+            PortForwardFailure.TicketRefused -> "TICKET_REFUSED"
+            PortForwardFailure.ServerChanged -> "SERVER_CHANGED"
+            PortForwardFailure.ConnectionNotOpened -> "CONNECTION_NOT_OPENED"
+            PortForwardFailure.ConnectionMismatch -> "CONNECTION_MISMATCH"
+        }
     }
 }

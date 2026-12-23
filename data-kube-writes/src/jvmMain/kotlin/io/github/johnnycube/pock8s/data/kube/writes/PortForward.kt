@@ -58,7 +58,8 @@ internal actual fun portForwardPort(cluster: ClusterId, connection: WriteConnect
  * ([WriteTicket.sessionHolds]: no lock since the confirmation, the lock's deadline and the forward's maximum duration
  * not passed) and the upgrade goes to the confirmed server, pod and port. A refused connection ends
  * the forward: [PortForwardFailure.ServerChanged] for another server, [PortForwardFailure.ConnectionNotOpened] for a
- * second attempt (defence only), else stopped as locked.
+ * second attempt (defence only), [PortForwardFailure.ConnectionMismatch] for a connection that is not the confirmed
+ * request (a fault, never the cluster's), else stopped as locked.
  *
  * The listener binds `127.0.0.1` and no other address ([LoopbackAddress.IPV4], checked by a test that connects from the
  * device's other addresses): any app on the device reaches the pod through it with the user's credentials, a host on
@@ -190,13 +191,15 @@ internal class KubePortForwardPort(
                 // A connection the check refused, certain and not sent; kube-kmp ends the whole forward on any refusal.
                 // Another server is said as such. RETRY is defence only: kube-kmp 0.5.0 opens each connection once and
                 // counts a failed connect as a failed connection while the forward runs on, so it cannot occur today;
-                // were it to, the words name that connection, not the forward, which may have carried traffic. Else the
-                // ticket's session ended (the lock, its deadline, the maximum duration) or the upgrade was not the
-                // confirmed one, and the forward stops as the lock stops it.
+                // were it to, the words name that connection, not the forward, which may have carried traffic.
+                // A connection that was not the confirmed request (MISMATCH) is a fault of the app or the library, said
+                // as its own failure in the same neutral words. Any other refusal means the ticket's session ended (the
+                // lock, its deadline, the maximum duration), and the forward stops as the lock stops it.
                 finish(
                     when (armed?.check?.refusal) {
                         TicketCheck.Refusal.SERVER -> PortForwardEnd.Failed(PortForwardFailure.ServerChanged)
                         TicketCheck.Refusal.RETRY -> PortForwardEnd.Failed(PortForwardFailure.ConnectionNotOpened)
+                        TicketCheck.Refusal.MISMATCH -> PortForwardEnd.Failed(PortForwardFailure.ConnectionMismatch)
                         else -> PortForwardEnd.Stopped(PortForwardStopReason.LOCKED)
                     },
                 )

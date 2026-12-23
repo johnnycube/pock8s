@@ -90,7 +90,9 @@ pock8s also checks, right before a write goes out, that your confirmation still 
 the background, the write window closed, or the confirmation ran out while pock8s prepared the write, nothing is sent: pock8s says **Not sent: the app locked or went to the background, the write window
 closed, or the confirmation ran out before it went out. Nothing was sent.**, and the log records it as **refused**
 with `LAPSED`. A shell or a port-forward that does not start for that reason says that the confirmation ran out before
-it opened, and the log records `LAPSED` too. Confirm again to send it.
+it opened, and the log records `LAPSED` too. When the first try of a write could not connect and the confirmation
+ran out before the second try, pock8s says **Nothing more was sent** instead, as that first try had already been
+handed on, and the log records `LAPSED_AFTER_ATTEMPT`. Confirm again to send it.
 
 ## Outcome unknown
 

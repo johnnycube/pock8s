@@ -131,6 +131,7 @@ import io.github.johnnycube.pock8s.ui.resources.std_next
 import io.github.johnnycube.pock8s.ui.resources.std_not_sent_already
 import io.github.johnnycube.pock8s.ui.resources.std_not_sent_gone
 import io.github.johnnycube.pock8s.ui.resources.std_not_sent_lapsed
+import io.github.johnnycube.pock8s.ui.resources.std_not_sent_lapsed_after_attempt
 import io.github.johnnycube.pock8s.ui.resources.std_not_sent_paused
 import io.github.johnnycube.pock8s.ui.resources.std_not_sent_refused
 import io.github.johnnycube.pock8s.ui.resources.std_not_sent_revision
@@ -460,6 +461,7 @@ private fun NoticeContent(notice: ActionNotice, onEvent: (ActionEvent) -> Unit, 
                 NotSentReason.WINDOW_NOT_OPENED -> stringResource(Res.string.std_not_sent_window)
                 NotSentReason.SERVER_CHANGED -> stringResource(Res.string.std_not_sent_server_changed)
                 NotSentReason.LAPSED -> stringResource(Res.string.std_not_sent_lapsed)
+                NotSentReason.LAPSED_AFTER_ATTEMPT -> stringResource(Res.string.std_not_sent_lapsed_after_attempt)
             },
             onDismiss = { onEvent(ActionEvent.DismissNotice) },
             modifier = modifier,

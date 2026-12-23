@@ -42,6 +42,14 @@ sealed interface WriteResult {
     data object Lapsed : WriteResult
 
     /**
+     * [Lapsed], for a later attempt after the write channel's check had allowed an earlier one of the same write. kube-kmp
+     * tries a write again only after a connect that failed before anything left, so nothing reached the server; but the
+     * earlier attempt was handed out, so the words say "Nothing more was sent", not "Nothing was sent" (followups 248).
+     * Logged as `REFUSED` with `LAPSED_AFTER_ATTEMPT`.
+     */
+    data object LapsedAfterAttempt : WriteResult
+
+    /**
      * The write would have gone to another server than the one the user confirmed (M4-5 step A2): the client the gateway
      * gave the write channel is not one of the confirmed server, address, TLS server name and trust. Nothing was sent;
      * confirming again reads the cluster as it is stored now.

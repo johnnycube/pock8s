@@ -40,7 +40,8 @@ The page and the values can disagree, because the Secret can change while you lo
 
 Keys and values are drawn as text: control, zero-width and direction characters, invisible fillers such as the blank
 braille pattern, and variation selectors show as their code (`‹U+202E›`), so a value cannot reorder or hide what is
-drawn around it.
+drawn around it. The one exception is a single emoji or text presentation selector right after an emoji, which only
+picks how that emoji looks.
 
 ## When values are hidden again
 
@@ -68,9 +69,9 @@ the copy is off the clipboard, and when pock8s locks.
 Other copies from pock8s leave out control characters and turn CR LF into LF, so a pasted log line cannot act in a
 terminal. A Secret's value is a credential, and one changed character makes it a wrong one, so its copy keeps every
 character. When a value holds control characters, CR LF, or invisible characters that the screen shows as a
-`‹U+…›` marker (zero-width characters, characters that change the direction of text), its row says so before you
-tap: "Contains control or invisible characters; they are copied as they are." A tab does not count. **Base64** shows
-the value as stored, which has none.
+`‹U+…›` marker (zero-width characters, characters that change the direction of text) or a variation selector, even the
+one that only picks how an emoji looks, its row says so before you tap: "Contains control or invisible characters;
+they are copied as they are." A tab does not count. **Base64** shows the value as stored, which has none.
 
 The text of a value is not selectable, so **Copy** is the one way to the clipboard.
 

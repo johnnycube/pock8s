@@ -30,7 +30,7 @@ import io.github.johnnycube.pock8s.domain.model.TlsPreviewMode
  */
 @Inject
 class AddCluster(private val import: ImportKubeconfig) {
-    suspend operator fun invoke(draft: ClusterDraft): Outcome<ImportResult> = caught("Adding the cluster") {
+    suspend operator fun invoke(draft: ClusterDraft): Outcome<ImportResult> = caught(saving = true) {
         val context = contextOf(draft)
         val name = draft.name.trim()
         val candidate = ImportCandidate(

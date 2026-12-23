@@ -142,32 +142,29 @@ fun HelmListScreen(
 
 @Composable
 private fun Header(state: HelmListState, where: String, horizontal: Dp, onIntent: (HelmListIntent) -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = horizontal, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        // The button keeps its width and the texts wrap beside it, so large text never breaks its word.
-        Column(Modifier.weight(1f)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = horizontal, vertical = 8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
                 stringResource(Res.string.list_title),
                 style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.semantics {
+                modifier = Modifier.weight(1f).semantics {
                     heading()
                 },
             )
-            UntrustedText(
-                "$where · ${state.clusterLabel}",
-                style = MaterialTheme.typography.bodyMedium,
-                color = Pock8sTheme.colors.textMuted,
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis,
-            )
+            OutlinedButton(
+                onClick = { if (!state.loading) onIntent(HelmListIntent.Refresh) },
+                modifier = Modifier.testTag(HELM_REFRESH_TAG),
+            ) { Text(stringResource(Res.string.list_refresh), maxLines = 1, softWrap = false) }
         }
-        OutlinedButton(
-            onClick = { if (!state.loading) onIntent(HelmListIntent.Refresh) },
-            modifier = Modifier.testTag(HELM_REFRESH_TAG),
-        ) { Text(stringResource(Res.string.list_refresh), maxLines = 1, softWrap = false) }
+        // The whole width under the title and the button: beside the button, "all namespaces" at large text had less room
+        // than its longest word and broke inside it (followups 2026-12-22).
+        UntrustedText(
+            "$where · ${state.clusterLabel}",
+            style = MaterialTheme.typography.bodyMedium,
+            color = Pock8sTheme.colors.textMuted,
+            maxLines = 3,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 

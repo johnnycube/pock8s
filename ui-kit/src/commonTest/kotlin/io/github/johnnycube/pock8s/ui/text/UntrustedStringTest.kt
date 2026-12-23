@@ -79,6 +79,63 @@ class UntrustedStringTest {
         assertEquals("ok‹U+E0100›", UntrustedString.of("ok\uDB40\uDD00").visibleText)
     }
 
+    /** One presentation selector right after a character with the Emoji property only picks its look: shown as it is. */
+    @Test
+    fun anEmojisOnePresentationSelectorIsNotMarked() {
+        listOf(
+            "\u2764\uFE0F",
+            "\u263A\uFE0E",
+            "1\uFE0F\u20E3",
+            "#\uFE0F\u20E3",
+            "*\uFE0E\u20E3",
+            "\u00A9\uFE0F",
+            "\uD83D\uDE00\uFE0F",
+            "ok \u2764\uFE0F ok",
+        ).forEach { text ->
+            val shown = UntrustedString.of(text)
+            assertFalse(shown.hasEscapes, shown.visibleText)
+            assertEquals(text, shown.visibleText)
+            text.indices.forEach { assertFalse(UntrustedString.hidesAt(text, it), "$text at $it") }
+        }
+        // Without the text around it, a selector is still a hidden character.
+        assertTrue(UntrustedString.hides(0xFE0F))
+    }
+
+    /** Anywhere else, and as a run or from the other selectors, they stay marked: strung together they smuggle bytes. */
+    @Test
+    fun variationSelectorsAwayFromAnEmojiStayMarked() {
+        mapOf(
+            "x\uFE0F" to "x‹U+FE0F›",
+            "\uFE0F" to "‹U+FE0F›",
+            "\uFE0E\u2764" to "‹U+FE0E›\u2764",
+            "\u2764\uFE0F\uFE0F" to "\u2764‹U+FE0F›‹U+FE0F›",
+            "\u2764\uFE0E\uFE0F" to "\u2764‹U+FE0E›‹U+FE0F›",
+            "\u2764\uFE00" to "\u2764‹U+FE00›",
+            "\u2764\uFE0D" to "\u2764‹U+FE0D›",
+            "\u2764\uDB40\uDD00" to "\u2764‹U+E0100›",
+            "\u2764\uFE0F\uDB40\uDD00" to "\u2764‹U+FE0F›‹U+E0100›",
+            "\u2764\u200B\uFE0F" to "\u2764‹U+200B›‹U+FE0F›",
+            // A digit, '#' or '*' has the Emoji property, but a selector after it changes nothing seen without the keycap mark.
+            "4711\uFE0E" to "4711‹U+FE0E›",
+            "1\uFE0F" to "1‹U+FE0F›",
+            "s3\uFE0Fcr3t" to "s3‹U+FE0F›cr3t",
+            "8080\uFE0E" to "8080‹U+FE0E›",
+            "#\uFE0F" to "#‹U+FE0F›",
+            "*\uFE0E" to "*‹U+FE0E›",
+            "1\uFE0Fx\u20E3" to "1‹U+FE0F›x\u20E3",
+        ).forEach { (text, expected) ->
+            assertEquals(expected, UntrustedString.of(text).visibleText, text)
+            val marked = UntrustedString.of(text).segments.filterIsInstance<Segment.Escaped>().size
+            var index = 0
+            var hidden = 0
+            while (index < text.length) {
+                if (UntrustedString.hidesAt(text, index)) hidden++
+                index += if (text[index].isHighSurrogate()) 2 else 1
+            }
+            assertEquals(marked, hidden, "hidesAt agrees with of for $text")
+        }
+    }
+
     @Test
     fun aLoneSurrogateIsEscapedAsWhatItIs() {
         assertEquals(listOf(Segment.Plain("a"), Segment.Escaped(0xD800), Segment.Plain("b")), UntrustedString.of("a\uD800b").segments)

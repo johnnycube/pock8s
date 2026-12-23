@@ -180,7 +180,7 @@ class ClusterSettingsViewModelTest {
 
         viewModel.onIntent(ClusterSettingsIntent.SetAppLink(true))
         val failed = assertIs<SettingsNotice.Failed>(viewModel.state.value.notice)
-        assertEquals(KubeFailure.Unexpected("Saving the redirect failed: IllegalStateException"), failed.failure)
+        assertEquals(KubeFailure.LocalData(saving = true), failed.failure)
         assertEquals(RedirectStyle.LOOPBACK, harness.clusters.clusters.value.getValue(oidc.id).loginRedirect)
     }
 

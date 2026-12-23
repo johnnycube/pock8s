@@ -1,13 +1,10 @@
 package io.github.johnnycube.pock8s.feature.shell.home
 
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performSemanticsAction
-import androidx.compose.ui.unit.Density
 import io.github.johnnycube.pock8s.feature.shell.ClusterRow
 import io.github.johnnycube.pock8s.feature.shell.ShellScreen
 import io.github.johnnycube.pock8s.navigation.Route
@@ -43,17 +40,17 @@ class HomeScreenshotTest {
 
     @Test fun `no cluster answers`() = home("unreachable", HomeSamples.allUnreachable)
 
-    /** The system font at twice its size, as a user with low vision sets it: rows grow, nothing is cut off. */
+    /**
+     * The system font at twice its size on the narrowest phone, 320 dp, as a user with low vision sets it: rows grow, the
+     * code stands above the name, and no name or version is cut or broken inside a word (followups 65).
+     */
     @Test
     fun `text at twice its size`() {
         val shell = HomeSamples.shell()
-        ScreenshotMatrix.capture("home-large-text", sizes = listOf(ScreenshotSize.COMPACT)) {
-            val density = LocalDensity.current
-            CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale = 2f)) {
-                ShellScreen(shell, onIntent = {}, routeContent = { route ->
-                    if (route == Route.Home) HomeScreen(shell.clusters, shell.ready, onIntent = {}, home = HomeSamples.needsLogin)
-                })
-            }
+        ScreenshotMatrix.captureLargeFont("home-large-text", height = 2400) {
+            ShellScreen(shell, onIntent = {}, routeContent = { route ->
+                if (route == Route.Home) HomeScreen(shell.clusters, shell.ready, onIntent = {}, home = HomeSamples.needsLogin)
+            })
         }
     }
 

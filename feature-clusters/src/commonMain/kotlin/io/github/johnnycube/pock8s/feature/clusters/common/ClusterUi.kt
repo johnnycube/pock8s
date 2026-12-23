@@ -65,6 +65,8 @@ import io.github.johnnycube.pock8s.feature.clusters.resources.failure_ca_changed
 import io.github.johnnycube.pock8s.feature.clusters.resources.failure_cancelled
 import io.github.johnnycube.pock8s.feature.clusters.resources.failure_consent_required
 import io.github.johnnycube.pock8s.feature.clusters.resources.failure_keystore
+import io.github.johnnycube.pock8s.feature.clusters.resources.failure_local_reading
+import io.github.johnnycube.pock8s.feature.clusters.resources.failure_local_saving
 import io.github.johnnycube.pock8s.feature.clusters.resources.failure_login_required
 import io.github.johnnycube.pock8s.feature.clusters.resources.failure_server
 import io.github.johnnycube.pock8s.feature.clusters.resources.failure_timeout
@@ -298,14 +300,18 @@ fun LabelledValue(label: String, value: String, modifier: Modifier = Modifier, m
 
 /**
  * A SHA-256 fingerprint in four lines of four groups, so two can be compared by eye group by group. Monospace, never
- * truncated: a fingerprint that is cut off cannot be compared.
+ * truncated: a fingerprint that is cut off cannot be compared. Where a line of four groups does not fit (large text on a
+ * narrow phone) it wraps between groups, never inside one: a group is four characters without a space, so the line
+ * breaks only at the spaces between groups, and the lines stand further apart than a line and its wrap.
  */
 @Composable
 fun FingerprintBlock(label: String, fingerprint: CaFingerprint, modifier: Modifier = Modifier, tag: String = ClusterTags.FINGERPRINT) {
     val lines = fingerprint.display.split(' ').chunked(4).map { it.joinToString(" ") }
     Column(modifier.testTag(tag), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(label, style = MaterialTheme.typography.labelMedium, color = Pock8sTheme.colors.textMuted)
-        lines.forEach { line -> Text(line, style = Pock8sTheme.type.mono, softWrap = false) }
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            lines.forEach { line -> Text(line, style = Pock8sTheme.type.mono) }
+        }
     }
 }
 
@@ -389,6 +395,7 @@ fun failureText(failure: KubeFailure): String = when (failure) {
     is KubeFailure.LoginFailed -> loginStageText(failure)
     is KubeFailure.ConsentRequired -> stringResource(Res.string.failure_consent_required)
     is KubeFailure.UnknownCluster -> stringResource(Res.string.cluster_gone)
+    is KubeFailure.LocalData -> stringResource(if (failure.saving) Res.string.failure_local_saving else Res.string.failure_local_reading)
     is KubeFailure.PolicyViolation -> failure.violations.firstOrNull()?.let { violationText(it) }
         ?: stringResource(Res.string.failure_unexpected)
     else -> stringResource(Res.string.failure_unexpected)

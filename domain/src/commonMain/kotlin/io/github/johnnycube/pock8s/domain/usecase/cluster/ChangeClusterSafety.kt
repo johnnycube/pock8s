@@ -52,7 +52,7 @@ class ChangeClusterSafety(
         id: ClusterId,
         change: SafetyChange,
         proof: ReauthProof? = null,
-    ): Outcome<SettingsDecision> = caught("Saving the settings") {
+    ): Outcome<SettingsDecision> = caught(saving = true) {
         val config = clusters.find(id) ?: return Outcome.Failure(KubeFailure.UnknownCluster(id))
         val profile = config.profile
         val updated = config.copy(
@@ -70,7 +70,7 @@ class ChangeClusterSafety(
         val decision = authorize(id, SecuritySettings.of(config, sha256), SecuritySettings.of(updated, sha256), proof)
         if (decision is SettingsDecision.Allowed) {
             clusters.save(updated)
-            if (updated.endpoint != config.endpoint) sessions.renew(listOf(id))
+            if (updated.endpoint != config.endpoint) beyondStorage(StepSentences.RECONNECT) { sessions.renew(listOf(id)) }
         }
         return Outcome.Success(decision)
     }

@@ -211,7 +211,9 @@ under "Fixes found by the checks of 0.4.0" below; 0.4.0 stays the last release u
   Before, the app closed.
 - A local database that cannot be read or written, for example on a full phone, no longer closes the app on the import
   review, the trust screen, the login and consent screen or a cluster's settings (its name and code included), nor when
-  you remove a cluster or star one in the cluster picker. The screen says which step failed. A first CA pin whose login
+  you remove a cluster or star one in the cluster picker. The screen says which step failed: the phone's storage, or
+  the login, the question to the server, the logout or the reconnection that came with it. A reconnection that fails
+  right after a login says that you are signed in. A first CA pin whose login
   consent could not be saved is not kept: the trust screen still offers Pin, and nothing trusts the server until it works.
 - A cluster you enter by hand with a CA fingerprint is stored together with its pin. Before, a save that failed after the
   cluster was stored left it without the pin, and an OIDC login's consent was bound to the pin in a separate step.
@@ -220,7 +222,11 @@ under "Fixes found by the checks of 0.4.0" below; 0.4.0 stays the last release u
 - When the app locks while the prompt for a write window is showing, the prompt closes, and an answer that arrives just
   after the lock opens no window. Before, the prompt stayed over the lock screen.
 - Names and values from a cluster now show the blank braille pattern (U+2800) and the variation selectors as `‹U+…›`
-  markers, as they already did for other invisible characters. An emoji's presentation selector shows so too. The system's
+  markers, as they already did for other invisible characters. One emoji or text presentation selector (U+FE0F or
+  U+FE0E) right after an emoji is not marked, so ❤️ shows as a red heart; anywhere else, and two or more in a row,
+  it is. After a digit, `#` or `*` it is not marked only in a keycap such as 1️⃣, so `8080` with a hidden selector
+  after it does not look like `8080`. The YAML editor follows the same rule. A Secret's value with any variation
+  selector, an emoji's own included, still says before you copy it that it holds invisible characters. The system's
   confirmation prompt leaves out the blank braille pattern and the Hangul fillers in a cluster's or a Secret's name.
 - pock8s no longer trusts a server by itself. Before, the first connection to a cluster you had not pinned yet, from
   Home or from opening the cluster, pinned the certificate authority it saw without showing it to you. Now nothing
@@ -229,6 +235,30 @@ under "Fixes found by the checks of 0.4.0" below; 0.4.0 stays the last release u
   screen that opened the trust screen. Pinning no longer moves a login's consent to a server with another certificate authority.
 - With large text, the line under the detail's actions that names a missing permission keeps whole words: **Copy
   check** moves under it. Before, the line broke in the middle of words.
+- **"Android's settings" without a backslash.** The lock screen and two other texts about Android's keystore and
+  screen lock showed `Android\'s` with a backslash.
+- **Failures in words, also in the release build.** When the phone's storage could not be written, a screen said
+  "Unexpected failure: Unexpected(message=Saving the redirect failed: SQLiteException)". It now says "pock8s could not
+  save this on the phone. Nothing was changed on the cluster." Every other failure has a sentence of its own too. Some
+  failure texts, the action log's words for a failed shell or port-forward and the security log's entry for an
+  insecure connection were made from the names of the app's classes, which the release build shortens to letters; they
+  are written out now.
+- **A port-forward connection that was not the confirmed one.** When a connection of a running forward was not the
+  request you confirmed, the forward said it stopped when the app locked. It now says **A connection of this forward
+  was not opened: it was not the request you confirmed. Nothing of it was sent, and the forward ended.**, and the log
+  records `CONNECTION_MISMATCH`.
+- **"Nothing more was sent".** When the first try of a write could not connect and the confirmation ran out before the
+  second try, pock8s said "Nothing was sent". As the first try had already been handed on, it now says **Nothing more
+  was sent**, and the log records `LAPSED_AFTER_ATTEMPT`. A plain lapse keeps its words.
+- **Large text on a narrow phone.** At twice the font size on a phone 320 dp wide: a CA fingerprint wraps between its
+  groups of four instead of being cut at the edge; Home puts a cluster's code above its name, so the name and the
+  version are no longer cut or broken inside a word; the logs show their target on a line of their own and wrap the
+  toolbar instead of cutting **Previous** at the edge; an object's detail shows its status beside the namespace, under
+  the name, which was cut to a few letters; the Helm list shows "all namespaces" under the title and **Refresh**, where it no longer breaks
+  inside the word. A name from the cluster that is cut on its last line of two or more now ends with "…"; Android cut it
+  there without a mark, so a long name read as whole.
+- **Helm history rows.** On a phone, **Open** and **Diff with previous** now stand under the revision's text in every
+  row. Before, a row put them beside the text when they fitted and under it when not, so rows of one list differed.
 
 ## Fixes found by the checks of 0.4.0
 

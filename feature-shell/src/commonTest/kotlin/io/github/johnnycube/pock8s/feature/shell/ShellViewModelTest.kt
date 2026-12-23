@@ -48,11 +48,13 @@ import kotlin.time.Duration.Companion.minutes
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ShellViewModelTest {
-    private val harness = ShellHarness()
+    /** One dispatcher for the test and the harness's forwards, so a forward's start and stop are done when the test looks. */
+    private val dispatcher = UnconfinedTestDispatcher()
+    private val harness = ShellHarness(forwardsContext = dispatcher)
     private val lab = ShellHarness.LAB.id
 
     private fun shellTest(savedState: SavedStateHandle = SavedStateHandle(), block: suspend TestScope.(ShellViewModel) -> Unit) =
-        runTest(UnconfinedTestDispatcher()) {
+        runTest(dispatcher) {
             val viewModel = harness.viewModel(backgroundScope, savedState)
             backgroundScope.launch { viewModel.state.collect {} }
             block(viewModel)

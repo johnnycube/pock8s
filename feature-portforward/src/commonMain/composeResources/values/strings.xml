@@ -42,6 +42,7 @@
     <string name="failure_rejected">The confirmation no longer matches what this forward needs. Try again.</string>
     <string name="failure_ticket">The confirmation ran out before the forward started: the app locked, the window closed or it took too long. Try again.</string>
     <string name="failure_connection_not_opened">A connection of this forward was not opened: the cluster could not be reached.</string>
+    <string name="failure_connection_mismatch">A connection of this forward was not opened: it was not the request you confirmed. Nothing of it was sent, and the forward ended.</string>
     <string name="failure_server_changed">The forward would have gone to another server than the one you confirmed. Open the cluster and confirm again.</string>
 
     <!-- The activity tray -->

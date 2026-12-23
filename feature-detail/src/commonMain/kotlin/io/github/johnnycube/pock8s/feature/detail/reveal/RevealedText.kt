@@ -32,7 +32,9 @@ internal class RevealedText private constructor(
      * The value as copied holds characters every other copy cleans ([pasteSafe]: control characters, CR LF) or that the
      * screen draws as a `‹U+XXXX›` marker ([UntrustedString.hides]: bidi controls, zero-width and other invisible
      * characters, R2 re-review); a value's copy keeps them all, and the screen says so before the tap. A tab, which every
-     * copy keeps, is not counted.
+     * copy keeps, is not counted. Every variation selector counts, an emoji's own presentation selector too, which the
+     * screen draws as it is: the copy keeps its bytes whatever the glyph looks like, and a pasted password or token with
+     * one fails or carries it unseen.
      */
     val controls: Boolean,
 ) {
@@ -80,7 +82,10 @@ internal class RevealedText private constructor(
         private fun drawn(value: RevealedValue, asStored: Boolean, decoded: String?): String? =
             if (asStored) value.text() else decoded ?: value.text()
 
-        /** Whether [text] holds a character its copy keeps and the screen does not show as it is; a tab aside. */
+        /**
+         * Whether [text] holds a character its copy keeps and that is not plain to see; a tab aside. [UntrustedString.hides],
+         * not `hidesAt`: an emoji's presentation selector is invisible bytes in a copied value as well.
+         */
         private fun holdsControls(text: String): Boolean {
             var index = 0
             while (index < text.length) {

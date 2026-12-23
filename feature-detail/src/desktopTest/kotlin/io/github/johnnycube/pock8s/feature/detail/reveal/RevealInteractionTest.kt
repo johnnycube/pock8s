@@ -251,7 +251,8 @@ class RevealInteractionTest {
 
     /**
      * R2 re-review: zero-width and bidi characters, which the screen draws as markers and the copy keeps, are said before
-     * the tap as control characters are; a tab, which every copy keeps, and plain text are not.
+     * the tap as control characters are, and so is every variation selector; a tab, which every copy keeps, and plain text
+     * are not.
      */
     @Test
     fun invisibleCharactersAreSaidFirstAndATabIsNot() = uiTest(compactLight) {
@@ -260,6 +261,9 @@ class RevealInteractionTest {
             RevealFixtures.key("data", "joiner") to ("FAKE-te\u2060st" to true),
             RevealFixtures.key("data", "isolate") to ("FAKE-\u2067test\u2069" to true),
             RevealFixtures.key("data", "bom") to ("\uFEFFFAKE-test" to true),
+            // Every variation selector counts, an emoji's own too: the copy keeps its bytes (review of 23 December, F1).
+            RevealFixtures.key("data", "digit") to ("FAKE-4711\uFE0E" to true),
+            RevealFixtures.key("data", "emoji") to ("FAKE-\u2764\uFE0F" to true),
             RevealFixtures.key("data", "tab") to ("FAKE-test\tcolumn" to false),
             RevealFixtures.key("data", "plain") to ("FAKE-test-plain" to false),
         )

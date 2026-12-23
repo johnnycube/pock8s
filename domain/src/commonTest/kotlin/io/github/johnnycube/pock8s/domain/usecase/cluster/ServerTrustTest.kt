@@ -187,7 +187,7 @@ class PinServerCaTest {
             }
         }
         val pin = PinServerCa(clusters, failing, TestTime(), log, sessions)
-        assertIs<KubeFailure.Unexpected>(pin(lab.id, first).failureOrNull())
+        assertEquals(KubeFailure.LocalData(saving = true), pin(lab.id, first).failureOrNull())
         assertNull(clusters[lab.id]?.endpoint?.pin, "no pin beside a consent that names no CA")
         assertTrue(sessions.renewed.isEmpty())
 
@@ -213,7 +213,7 @@ class PinServerCaTest {
             }
         }
         val pin = PinServerCa(failing, consent, TestTime(), log, sessions)
-        assertIs<KubeFailure.Unexpected>(pin(lab.id, first).failureOrNull())
+        assertEquals(KubeFailure.LocalData(saving = true), pin(lab.id, first).failureOrNull())
         assertNull(clusters[lab.id]?.endpoint?.pin)
         assertEquals(setOf(ServerBinding(lab.endpoint.origin, first)), consent.allowed(identity))
         val sibling = lab.endpoint.withPin(other)

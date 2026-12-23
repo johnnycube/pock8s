@@ -144,11 +144,22 @@ fun UntrustedText(
         style = style,
         color = color,
         maxLines = maxLines,
-        overflow = overflow,
+        overflow = overflowFor(maxLines, overflow),
         softWrap = maxLines > 1,
         onTextLayout = onTextLayout,
     )
 }
+
+/**
+ * Android draws a start or middle ellipsis only on a single line; on more lines it clips at the end of the last one
+ * with no mark at all, and a cut name reads as whole. Text on more than one line ends with an ellipsis instead.
+ */
+internal fun overflowFor(maxLines: Int, overflow: TextOverflow): TextOverflow =
+    if (maxLines > 1 && (overflow == TextOverflow.MiddleEllipsis || overflow == TextOverflow.StartEllipsis)) {
+        TextOverflow.Ellipsis
+    } else {
+        overflow
+    }
 
 internal fun render(
     value: UntrustedString,

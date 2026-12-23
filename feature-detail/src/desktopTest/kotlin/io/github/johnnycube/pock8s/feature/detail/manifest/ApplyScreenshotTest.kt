@@ -149,6 +149,12 @@ class ApplyScreenshotTest {
         remember { ApplyFixtures.conflict() }.Screen()
     }
 
+    /** The force's typed confirmation at twice the font on a 320 dp phone: the name field whole, not cut (followups 401). */
+    @Test
+    fun forcedLargeFont() = ScreenshotMatrix.captureLargeFont("apply-forced-large-font", height = 2000) {
+        remember { ApplyFixtures.forced() }.Screen()
+    }
+
     @Test
     fun refusedLargeFont() = ScreenshotMatrix.captureLargeFont("apply-refused-large-font") { remember { ApplyFixtures.refused() }.Screen() }
 

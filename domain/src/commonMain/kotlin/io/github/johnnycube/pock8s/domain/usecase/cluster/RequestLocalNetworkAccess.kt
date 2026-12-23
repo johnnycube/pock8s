@@ -31,7 +31,7 @@ class RequestLocalNetworkAccess(
         }
         val live = sessions.live.value.map { it.clusterId }.toSet()
         // A database that cannot be read renews nothing: the screen that asked reads the cluster again and shows that failure.
-        caught("Reading the stored clusters") {
+        caught(saving = false) {
             val refused = clusters.observeAll().first().map { it.id }.filterNot { it in live }
             if (refused.isNotEmpty()) sessions.renew(refused)
             Outcome.Success(Unit)

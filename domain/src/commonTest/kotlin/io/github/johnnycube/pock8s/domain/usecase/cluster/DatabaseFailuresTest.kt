@@ -7,20 +7,26 @@ import io.github.johnnycube.pock8s.domain.model.AuthRef
 import io.github.johnnycube.pock8s.domain.model.CaFingerprint
 import io.github.johnnycube.pock8s.domain.model.ClusterConfig
 import io.github.johnnycube.pock8s.domain.model.ClusterId
+import io.github.johnnycube.pock8s.domain.model.Endpoint
 import io.github.johnnycube.pock8s.domain.model.IdentityId
+import io.github.johnnycube.pock8s.domain.model.IdentitySession
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.KubeconfigPreview
 import io.github.johnnycube.pock8s.domain.model.KubeconfigSource
 import io.github.johnnycube.pock8s.domain.model.LocalNetworkPermission
 import io.github.johnnycube.pock8s.domain.model.OidcIdentity
 import io.github.johnnycube.pock8s.domain.model.Outcome
+import io.github.johnnycube.pock8s.domain.model.ProbeResult
 import io.github.johnnycube.pock8s.domain.model.RedirectStyle
 import io.github.johnnycube.pock8s.domain.model.SecretValue
 import io.github.johnnycube.pock8s.domain.model.ServerBinding
 import io.github.johnnycube.pock8s.domain.model.WritePolicy
 import io.github.johnnycube.pock8s.domain.port.ClusterRepository
+import io.github.johnnycube.pock8s.domain.port.ClusterSessions
+import io.github.johnnycube.pock8s.domain.port.ConnectionProbe
 import io.github.johnnycube.pock8s.domain.port.IdentityConsentStore
 import io.github.johnnycube.pock8s.domain.port.IdentityRepository
+import io.github.johnnycube.pock8s.domain.port.OidcLogin
 import io.github.johnnycube.pock8s.domain.session.PendingLogins
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterRepository
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterSessions
@@ -44,10 +50,12 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertNotNull
 
 /**
  * A local database that cannot be read or written (full, damaged, its file gone) never ends the app: each use case a screen
- * starts answers with a failure the screen shows, which names the step and the exception's class, never its text.
+ * starts answers with a failure the screen shows, `LocalData`, which says whether the step was to save and keeps neither
+ * the exception's text nor its class.
  */
 class DatabaseFailuresTest {
     private val identity = OidcIdentity(IdentityId("i1"), "https://login.example.com", "kubernetes", listOf("openid"))
@@ -69,9 +77,10 @@ class DatabaseFailuresTest {
         override suspend fun save(config: ClusterConfig) = throw Broken()
     }
 
+    /** A step that only reads says so; any other was to save. Neither the exception's text nor its class is kept. */
     private fun assertShown(step: String, outcome: Outcome<*>) {
-        val failure = assertIs<KubeFailure.Unexpected>(assertIs<Outcome.Failure>(outcome).failure)
-        assertEquals("$step failed: Broken", failure.message)
+        val saving = !step.startsWith("Reading")
+        assertEquals(KubeFailure.LocalData(saving), assertIs<Outcome.Failure>(outcome).failure, step)
     }
 
     @Test
@@ -162,5 +171,72 @@ class DatabaseFailuresTest {
         val required =
             assertIs<SettingsDecision.RequiresReauth>(assertIs<Outcome.Success<SettingsDecision>>(accept(pinned.id, presented)).value)
         assertShown("Accepting the new CA", accept(pinned.id, presented, verifier.issue(required.purpose)))
+    }
+
+    /**
+     * A step that is not the database (the login, the probe, a renewal of sessions, closing a cluster's connections, the
+     * logout at the provider) throws something its adapter did not expect: the screen names that step, and does not send
+     * the user to the phone's storage (review of 23 December 2026, F2).
+     */
+    private class Unforeseen : IllegalStateException("token 'abc'")
+
+    private fun assertStep(sentence: String, outcome: Outcome<*>) {
+        assertEquals(KubeFailure.Unexpected(sentence), assertIs<Outcome.Failure>(outcome).failure, sentence)
+    }
+
+    @Test
+    fun aLoginThatThrowsNamesTheLogin() = runTest {
+        val throwing = object : OidcLogin by FakeOidcLogin() {
+            override suspend fun login(identity: OidcIdentity, redirect: RedirectStyle): Outcome<Unit> = throw Unforeseen()
+        }
+        val identities = FakeIdentityRepository(listOf(identity))
+        val login = LoginIdentity(identities, clusters, FakeCredentialVault(), throwing, sessions, PendingLogins())
+        assertStep(StepSentences.LOGIN, login(identity.id, RedirectStyle.LOOPBACK))
+    }
+
+    @Test
+    fun aProbeThatThrowsNamesTheProbe() = runTest {
+        val throwing = object : ConnectionProbe {
+            override suspend fun probe(endpoint: Endpoint): Outcome<ProbeResult> = throw Unforeseen()
+        }
+        assertStep(StepSentences.PROBE, ProbeServer(clusters, throwing, CheckLocalNetwork(FakeLocalNetworkAccess()))(oidc.id))
+    }
+
+    /** The pin is saved before the renewal: the sentence says the change is kept, and it is. */
+    @Test
+    fun aRenewalThatThrowsSaysTheChangeIsKept() = runTest {
+        val throwing = object : ClusterSessions by sessions {
+            override suspend fun renew(ids: Collection<ClusterId>, resolved: Boolean) = throw Unforeseen()
+        }
+        val fingerprint = CaFingerprint("ab".repeat(32))
+        assertStep(StepSentences.RECONNECT, PinServerCa(clusters, consent, TestTime(), log, throwing)(oidc.id, fingerprint))
+        assertEquals(fingerprint, clusters[oidc.id]?.endpoint?.pin)
+    }
+
+    /**
+     * After a login nothing was changed, so the renewal's sentence says the user is signed in, not that a change is kept
+     * (review of 23 December 2026, N1).
+     */
+    @Test
+    fun aRenewalAfterALoginThatThrowsSaysTheUserIsSignedIn() = runTest {
+        val throwing = object : ClusterSessions by sessions {
+            override suspend fun renew(ids: Collection<ClusterId>, resolved: Boolean) = throw Unforeseen()
+        }
+        val oidcLogin = FakeOidcLogin()
+        val identities = FakeIdentityRepository(listOf(identity))
+        val login = LoginIdentity(identities, clusters, FakeCredentialVault(), oidcLogin, throwing, PendingLogins())
+        assertStep(StepSentences.RECONNECT_AFTER_LOGIN, login(identity.id, RedirectStyle.LOOPBACK))
+        assertEquals(IdentitySession.Active(expiresAt = null), oidcLogin.sessionOf(identity.id).value)
+    }
+
+    @Test
+    fun aRemovalWhoseLogoutThrowsNamesTheLogoutAndKeepsTheCluster() = runTest {
+        val throwing = object : OidcLogin by FakeOidcLogin() {
+            override suspend fun logout(identity: IdentityId): Outcome<Unit> = throw Unforeseen()
+        }
+        val store = ClusterStore(clusters, FakeIdentityRepository(listOf(identity)), consent, FakeCredentialVault())
+        val remove = RemoveCluster(clusters, store, sessions, FakeNavigationStateStore(), throwing, TestTime(), log, idlePortForwards())
+        assertStep(StepSentences.LOGOUT, remove(oidc.id))
+        assertNotNull(clusters[oidc.id])
     }
 }

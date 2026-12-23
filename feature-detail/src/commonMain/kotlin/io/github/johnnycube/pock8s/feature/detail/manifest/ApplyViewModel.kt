@@ -1221,6 +1221,7 @@ class ApplyViewModel(
                     mutable.update { it.copy(step = ApplyStep.Unknown(index)) }
                 }
                 WriteResult.Lapsed -> backTo(index, document, review, EditMessage.LAPSED)
+                WriteResult.LapsedAfterAttempt -> backTo(index, document, review, EditMessage.LAPSED_AFTER_ATTEMPT)
                 WriteResult.TicketRefused -> backTo(index, document, review, EditMessage.NOT_SENT_MISMATCH)
                 WriteResult.ServerChanged -> outcome(ObjectOutcome(index, ObjectOutcome.Kind.SERVER_CHANGED))
                 is WriteResult.Unsupported -> outcome(ObjectOutcome(index, ObjectOutcome.Kind.NOT_SENT_UNSUPPORTED))

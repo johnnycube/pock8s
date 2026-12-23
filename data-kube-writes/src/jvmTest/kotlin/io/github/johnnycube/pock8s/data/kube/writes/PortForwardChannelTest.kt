@@ -222,4 +222,19 @@ class PortForwardChannelTest {
             assertTrue(rig.client.fake.openedPortForwards.isEmpty())
         }
     }
+
+    /**
+     * A connection that is not the confirmed request (another port here) is refused as such, a fault of the app or the
+     * library: its own failure, not a stop as if the app had locked (followups 246). Planted: the MISMATCH branch dropped,
+     * the end is Stopped(LOCKED) again.
+     */
+    @Test
+    fun aConnectionThatIsNotTheConfirmedRequestFailsAsAMismatch(): Unit = runBlocking {
+        Rig(lab).use { rig ->
+            val handle = rig.open(lab)
+            rig.client.alter = { it.altered(query = listOf("ports" to "9090")) }
+            assertEquals(PortForwardEnd.Failed(PortForwardFailure.ConnectionMismatch), refused(handle))
+            assertTrue(rig.client.fake.openedPortForwards.isEmpty())
+        }
+    }
 }

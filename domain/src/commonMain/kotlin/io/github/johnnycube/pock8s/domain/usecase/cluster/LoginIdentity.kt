@@ -32,19 +32,19 @@ class LoginIdentity(
     private val pending: PendingLogins,
 ) {
     /** [redirect] is the setting of the cluster the login starts from; the login covers every cluster of the identity. */
-    suspend operator fun invoke(id: IdentityId, redirect: RedirectStyle): Outcome<Unit> = caught("The login") {
+    suspend operator fun invoke(id: IdentityId, redirect: RedirectStyle): Outcome<Unit> = caught(saving = true) {
         val identity = identities.find(id) ?: return Outcome.Failure(KubeFailure.Unexpected("Unknown identity"))
         // Tokens go straight into the vault, so there is no point in a login the vault cannot store.
         if (vault.state.value == VaultState.Locked) return Outcome.Failure(KubeFailure.VaultLocked)
-        val outcome = pending.during { oidc.login(identity, redirect) }
+        val outcome = beyondStorage(StepSentences.LOGIN) { pending.during { oidc.login(identity, redirect) } }
         // Its last cluster was removed while the browser was open. The tokens must not outlive it.
         if (outcome is Outcome.Success && identities.find(id) == null) {
-            oidc.logout(id)
+            beyondStorage(StepSentences.LOGIN) { oidc.logout(id) }
             return Outcome.Failure(KubeFailure.Unexpected("Unknown identity"))
         }
         if (outcome is Outcome.Success) {
             val signedIn = clusters.observeAll().first().filter { (it.auth as? AuthRef.Oidc)?.identity == id }.map { it.id }
-            sessions.renew(signedIn, resolved = true)
+            beyondStorage(StepSentences.RECONNECT_AFTER_LOGIN) { sessions.renew(signedIn, resolved = true) }
         }
         return outcome
     }

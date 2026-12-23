@@ -37,7 +37,7 @@ class AcceptCaChange(
         id: ClusterId,
         presented: CaFingerprint,
         proof: ReauthProof? = null,
-    ): Outcome<SettingsDecision> = caught("Accepting the new CA") {
+    ): Outcome<SettingsDecision> = caught(saving = true) {
         val config = clusters.find(id) ?: return Outcome.Failure(KubeFailure.UnknownCluster(id))
         if (config.endpoint.tls !is TlsMode.Verified) return Outcome.Failure(KubeFailure.Unexpected("Only verified TLS has a pin"))
         val updated = config.copy(endpoint = config.endpoint.withPin(presented))
@@ -50,7 +50,7 @@ class AcceptCaChange(
         if (auth is AuthRef.Oidc && consent.allowed(auth.identity).any { it.origin == config.endpoint.origin }) {
             consent.allow(auth.identity, ServerBinding(config.endpoint.origin, presented))
         }
-        sessions.renew(listOf(id), resolved = true)
+        beyondStorage(StepSentences.RECONNECT) { sessions.renew(listOf(id), resolved = true) }
         return Outcome.Success(decision)
     }
 }

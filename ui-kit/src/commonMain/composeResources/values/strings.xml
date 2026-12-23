@@ -69,8 +69,8 @@
     <string name="failure_auth_cancelled">Authentication was cancelled.</string>
     <string name="failure_vault_damaged">The vault file is damaged and the stored credentials are lost. Lock pock8s: the lock screen offers Reset vault.</string>
     <string name="failure_vault_file">pock8s could not read its vault file just now. Try again.</string>
-    <string name="failure_keystore">Android\'s keystore did not answer. Try again.</string>
-    <string name="failure_no_screen_lock">The vault needs a screen lock on this phone. Set a PIN, a pattern or a password in Android\'s settings, then try again.</string>
+    <string name="failure_keystore">Android's keystore did not answer. Try again.</string>
+    <string name="failure_no_screen_lock">The vault needs a screen lock on this phone. Set a PIN, a pattern or a password in Android's settings, then try again.</string>
     <string name="failure_too_many_tries">Too many tries. Wait a minute, or lock the phone and unlock it with your PIN, pattern or password. Then try again.</string>
     <string name="failure_prompt_closed">Android closed its prompt or could not show it. Try again.</string>
     <string name="failure_reset_incomplete">The reset of the vault did not finish. Lock pock8s: the lock screen offers Reset vault again.</string>
@@ -107,7 +107,12 @@
     <string name="failure_invalid">The server refused the object as invalid, so nothing was changed.</string>
     <string name="failure_admission_denied">The cluster's admission control refused it (%1$d), so nothing was changed: %2$s</string>
     <string name="failure_cluster_refused">The cluster refused it (%1$d), so nothing was changed: %2$s</string>
-    <string name="failure_unexpected">Unexpected failure: %1$s</string>
+    <string name="failure_local_saving">pock8s could not save this on the phone. Nothing was changed on the cluster.</string>
+    <string name="failure_local_reading">pock8s could not read what it keeps on the phone. Try again.</string>
+    <string name="failure_ambiguous_kind">The name %1$s could mean more than one kind: %2$s. Type the full name.</string>
+    <string name="failure_policy_violation">pock8s does not allow these settings for this cluster. Nothing was changed.</string>
+    <string name="failure_invalid_name">Not a valid name: %1$s</string>
+    <string name="failure_invalid_kubeconfig">The kubeconfig cannot be read: %1$s</string>
 
     <!-- Failure actions: the button under a failure, the screen that resolves it or a retry. -->
     <string name="failure_action_retry">Retry</string>
@@ -292,6 +297,7 @@
     <string name="std_not_sent_refused">%1$s was refused before it went out. Nothing was sent.</string>
     <string name="std_not_sent_window">The write window did not open. Nothing was sent.</string>
     <string name="std_not_sent_lapsed">Not sent: the app locked or went to the background, the write window closed, or the confirmation ran out before it went out. Nothing was sent.</string>
+    <string name="std_not_sent_lapsed_after_attempt">Not sent again: the app locked or went to the background, the write window closed, or the confirmation ran out before the write was tried a second time. Nothing more was sent.</string>
     <string name="std_not_sent_server_changed">The write would have gone to another server than the one you confirmed. Open the cluster and confirm again.</string>
     <string name="std_counting_delete">Deleting %1$s</string>
     <string name="std_counting">%1$s: %2$s</string>

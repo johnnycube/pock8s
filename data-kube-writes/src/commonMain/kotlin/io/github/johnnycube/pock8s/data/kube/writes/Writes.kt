@@ -515,7 +515,8 @@ internal class KubeWritePort(
      * A check that said no is [KubeException.NotSent], certain and never retried: [WriteResult.ServerChanged] when the
      * attempt would have gone to another server than the confirmed one, [WriteResult.Lapsed] when the ticket stopped
      * holding (a lock, a closed window, its time ran out; the same when this function finds so itself, before the client
-     * or the writer), a failure with nothing sent ([NOT_SENT_UNREACHABLE]) when it was the client's second attempt after a
+     * or the writer), [WriteResult.LapsedAfterAttempt] for the same lapse of a later attempt after the check had allowed
+     * an earlier one, a failure with nothing sent ([NOT_SENT_UNREACHABLE]) when it was the client's second attempt after a
      * failed connect, else [WriteResult.TicketRefused] (a mismatch). A failed connect the client did not try again is told
      * the same way. A write kube-kmp's
      * run-time fence refused ([KubeFenceRefusedException]) is a fault of the library, with nothing sent, and says so in
@@ -550,6 +551,8 @@ internal class KubeWritePort(
             when (armed.check.refusal) {
                 TicketCheck.Refusal.SERVER -> WriteResult.ServerChanged
                 TicketCheck.Refusal.LAPSED -> WriteResult.Lapsed
+                // The check had let an earlier attempt go to the library: nothing more was sent.
+                TicketCheck.Refusal.LAPSED_AFTER_ATTEMPT -> WriteResult.LapsedAfterAttempt
                 // The first attempt's connect failed and nothing of it left; the client's next attempt was refused.
                 TicketCheck.Refusal.RETRY -> WriteResult.Failed(NOT_SENT_UNREACHABLE)
                 // A mismatch, or a check that threw (kube-kmp ends the call as NotSent then, with nothing noted).

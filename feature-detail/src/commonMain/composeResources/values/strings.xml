@@ -197,6 +197,7 @@
     <string name="edit_server_changed">The cluster now answers from another server. Nothing was sent. Your draft is kept; review it again.</string>
     <string name="edit_stale_at_prepare">The object changed on the cluster since you opened it, and your edit keeps masked values, which cannot be merged here. Your draft is kept for now. Opening the current version drops your draft and starts again from the cluster's object.</string>
     <string name="edit_lapsed">Not sent: the confirmation lapsed before it went out. Nothing was sent. Confirm again.</string>
+    <string name="edit_lapsed_after_attempt">Not sent again: the confirmation lapsed before the write was tried a second time. Nothing more was sent. Confirm again.</string>
     <string name="edit_not_sent_expired">Not sent: the confirmation ran out or was already used. Nothing was sent. Confirm again.</string>
     <string name="edit_not_sent_locked">Not sent: pock8s locked or went to the background after you confirmed. Nothing was sent. Confirm again.</string>
     <string name="edit_not_sent_mismatch">Not sent: the request was no longer the one you confirmed. Nothing was sent. Review the changes again.</string>

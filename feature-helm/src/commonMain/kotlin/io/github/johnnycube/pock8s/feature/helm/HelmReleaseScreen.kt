@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
@@ -475,13 +474,8 @@ private fun HistoryRow(
     val muted = Pock8sTheme.colors.textMuted
     val updated = entry.modifiedAt?.let { stringResource(Res.string.list_updated, formatAge(Instant.fromEpochSeconds(it), now)) }
         ?: stringResource(Res.string.list_updated_unknown)
-    FlowRow(
-        Modifier.fillMaxWidth().selectedRow(current).testTag(helmRevisionTag(entry.revision)).padding(horizontal = 12.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalArrangement = Arrangement.Center,
-        itemVerticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.widthIn(min = 160.dp).semantics(mergeDescendants = true) {}) {
+    val text: @Composable (Modifier) -> Unit = { modifier ->
+        Column(modifier.semantics(mergeDescendants = true) {}) {
             Text(stringResource(Res.string.list_revision, entry.revision), style = MaterialTheme.typography.bodyMedium)
             StatusBadge(entry.status.health(), reason = entry.statusWord.ifEmpty { null })
             Text(
@@ -490,7 +484,10 @@ private fun HistoryRow(
                 color = muted,
             )
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+    }
+    val actions: @Composable () -> Unit = {
+        // FlowRow: at large text the second button goes under the first instead of being cut.
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             if (!current) {
                 RowAction(onClick = { onIntent(HelmReleaseIntent.SelectRevision(entry.revision)) }) {
                     Text(stringResource(Res.string.history_open))
@@ -501,6 +498,21 @@ private fun HistoryRow(
                     Text(stringResource(Res.string.history_diff))
                 }
             }
+        }
+    }
+    val modifier = Modifier.fillMaxWidth().selectedRow(current).testTag(helmRevisionTag(entry.revision))
+        .padding(horizontal = 12.dp, vertical = 6.dp)
+    // Every row places Open and Diff the same way: under the text on a phone, at the end of the row on a wider screen.
+    // A FlowRow put them beside the text only when both fitted, so rows of one list differed (followups 2026-12-22).
+    if (LocalLayoutClass.current == LayoutClass.COMPACT) {
+        Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            text(Modifier)
+            actions()
+        }
+    } else {
+        Row(modifier, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            text(Modifier.weight(1f))
+            actions()
         }
     }
 }

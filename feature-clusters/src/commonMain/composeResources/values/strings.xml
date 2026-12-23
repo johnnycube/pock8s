@@ -27,13 +27,15 @@
     <string name="failure_vault_locked">The vault is locked. Unlock the app and try again.</string>
     <string name="failure_vault_damaged">The vault file is damaged and the stored credentials are lost. Lock pock8s: the lock screen offers Reset vault.</string>
     <string name="failure_vault_file">pock8s could not read its vault file just now. Try again.</string>
-    <string name="failure_keystore">Android\'s keystore did not answer. Try again.</string>
+    <string name="failure_keystore">Android's keystore did not answer. Try again.</string>
     <string name="failure_unauthorized">The server or the identity provider refused the credentials.</string>
     <string name="failure_cancelled">Cancelled.</string>
     <string name="failure_server">The server answered with status %1$d.</string>
     <string name="failure_login_required">Log in first.</string>
     <string name="failure_consent_required">Allow this server for the login first.</string>
     <string name="failure_unexpected">Something went wrong. Nothing was changed.</string>
+    <string name="failure_local_saving">pock8s could not save this on the phone. Nothing was changed on the cluster.</string>
+    <string name="failure_local_reading">pock8s could not read what it keeps on the phone. Try again.</string>
     <string name="violation_blank_name">Enter a name.</string>
     <string name="violation_duplicate_name">Another cluster already has this name.</string>
     <string name="violation_invalid_code">Use 2 to 4 letters or digits.</string>
