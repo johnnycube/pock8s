@@ -30,6 +30,8 @@ import io.github.johnnycube.pock8s.domain.model.Selectors
 import io.github.johnnycube.pock8s.domain.model.SortKey
 import io.github.johnnycube.pock8s.domain.model.SortOrder
 import io.github.johnnycube.pock8s.domain.model.TableColumn
+import io.github.johnnycube.pock8s.domain.model.UsageState
+import io.github.johnnycube.pock8s.domain.model.UsageTarget
 import io.github.johnnycube.pock8s.domain.rbac.AccessAnswer
 import io.github.johnnycube.pock8s.domain.rbac.AccessQuery
 import io.github.johnnycube.pock8s.domain.rbac.ActionPermissions
@@ -50,6 +52,7 @@ import io.github.johnnycube.pock8s.navigation.Navigator
 import io.github.johnnycube.pock8s.navigation.Route
 import io.github.johnnycube.pock8s.ui.action.ActionFlow
 import io.github.johnnycube.pock8s.ui.action.ActionSteps
+import io.github.johnnycube.pock8s.ui.metrics.UsageFeed
 import io.github.johnnycube.pock8s.ui.time.ageTicker
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -69,6 +72,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.onStart
@@ -141,6 +145,8 @@ class ResourceListViewModel(
     ages: Flow<Instant> = ageTicker(clock),
     computation: CoroutineDispatcher = Dispatchers.Default,
     scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+    /** Node and pod usage from metrics-server (M7-3); null where none is wired, and then rows show none. */
+    usageFeed: UsageFeed? = null,
 ) : ViewModel(scope) {
     private data class Ui(
         val draft: String? = null,
@@ -208,15 +214,28 @@ class ResourceListViewModel(
         build(list, prefs, text, held)
     }.flowOn(computation).onEach { follow(it.phase) }
 
-    val state: StateFlow<ResourceListState> = combine(core, ui, ages, actionFlow.state) { core, ui, now, action ->
+    /**
+     * Usage of the nodes or of the pods in the list's namespace (M7-3). It is part of [state], so it is read only while the
+     * list is on screen and stops five seconds after it is no longer collected.
+     */
+    private val usage: Flow<UsageState?> = usageTargetOf(args)?.let { target -> usageFeed?.invoke(args.cluster, target) } ?: flowOf(null)
+
+    val state: StateFlow<ResourceListState> = combine(core, ui, ages, actionFlow.state, usage) { core, ui, now, action, usage ->
         core.copy(
             now = now,
+            usage = usage,
             sheet = ui.sheet,
             action = action,
             message = ui.message ?: notice(core, ui),
             filter = core.filter.copy(draft = ui.draft ?: core.filter.draft, selectorProblem = ui.problem),
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), initialState())
+
+    private fun usageTargetOf(args: ResourceListArgs): UsageTarget? = when (args.kind) {
+        GroupKind.NODE -> UsageTarget.Nodes
+        GroupKind.POD -> UsageTarget.Pods((args.scope as? NamespaceScope.Named)?.name)
+        else -> null
+    }
 
     fun onIntent(intent: ListIntent) {
         when (intent) {

@@ -30,11 +30,15 @@ import io.github.johnnycube.pock8s.domain.model.ObjectPath
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.ObjectState
 import io.github.johnnycube.pock8s.domain.model.Outcome
+import io.github.johnnycube.pock8s.domain.model.PrometheusSource
+import io.github.johnnycube.pock8s.domain.model.PrometheusState
 import io.github.johnnycube.pock8s.domain.model.RelationState
 import io.github.johnnycube.pock8s.domain.model.ResourceRow
 import io.github.johnnycube.pock8s.domain.model.ResourceType
 import io.github.johnnycube.pock8s.domain.model.RowKey
 import io.github.johnnycube.pock8s.domain.model.SecretMasking
+import io.github.johnnycube.pock8s.domain.model.UsageCapacity
+import io.github.johnnycube.pock8s.domain.model.UsageState
 import io.github.johnnycube.pock8s.domain.rbac.AccessAnswer
 import io.github.johnnycube.pock8s.domain.rbac.AccessQuery
 import io.github.johnnycube.pock8s.domain.rbac.ActionPermissions
@@ -48,6 +52,7 @@ import io.github.johnnycube.pock8s.domain.usecase.browse.SwitchNamespace
 import io.github.johnnycube.pock8s.domain.usecase.cluster.RequestLocalNetworkAccess
 import io.github.johnnycube.pock8s.domain.usecase.descriptor.DescribedObject
 import io.github.johnnycube.pock8s.domain.usecase.descriptor.ObserveDescribedObject
+import io.github.johnnycube.pock8s.domain.usecase.metrics.UsageCapacities
 import io.github.johnnycube.pock8s.domain.usecase.resource.DescribeField
 import io.github.johnnycube.pock8s.domain.usecase.resource.GetObjectYaml
 import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveEvents
@@ -68,6 +73,8 @@ import io.github.johnnycube.pock8s.ui.action.PackActionFlow
 import io.github.johnnycube.pock8s.ui.action.PackActionState
 import io.github.johnnycube.pock8s.ui.action.PackActionSteps
 import io.github.johnnycube.pock8s.ui.action.PackEvent
+import io.github.johnnycube.pock8s.ui.metrics.PrometheusFeed
+import io.github.johnnycube.pock8s.ui.metrics.UsageFeed
 import io.github.johnnycube.pock8s.ui.time.ageTicker
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -170,6 +177,10 @@ class DetailViewModel(
     observeDescribedObject: ObserveDescribedObject? = null,
     /** A built-in pack's actions (0.5 step A4b); null where none is wired, and then none is offered. */
     packSteps: PackActionSteps? = null,
+    /** Usage from metrics-server (M7-3); null where none is wired, and then the overview has no usage section. */
+    usageFeed: UsageFeed? = null,
+    /** The Prometheus charts (M7-4); null where none is wired, and then the overview has no Prometheus section. */
+    private val prometheusFeed: PrometheusFeed? = null,
 ) : ViewModel(scope) {
     private val ref = args.ref
     private val tab = MutableStateFlow(
@@ -340,6 +351,42 @@ class DetailViewModel(
         }.distinctUntilChanged()
     }.onEach { packOffered.value = it }
 
+    /**
+     * The usage of a node, a pod or a workload's pods (M7-3), read only while the overview is on screen: the state stops
+     * five seconds after the screen is no longer collected, and another tab ends the reads at once. What the object may use
+     * comes from the object as it is now.
+     */
+    private val usage: Flow<UsageModel?> = if (usageFeed == null) {
+        flowOf(null)
+    } else {
+        combine(tab, objectStates.map { state -> detailOf(state)?.let(UsageCapacities::targetOf) }.distinctUntilChanged()) { tab, target ->
+            target.takeIf { tab == DetailTab.OVERVIEW }
+        }.distinctUntilChanged().flatMapLatest { target ->
+            if (target == null) {
+                flowOf(null)
+            } else {
+                combine(usageFeed(args.cluster, target), latest) { read, detail ->
+                    val pods = (read as? UsageState.Ready)?.pods
+                    UsageModel(read, detail?.let { UsageCapacities.of(it, pods) } ?: UsageCapacity.Unknown)
+                }
+            }
+        }
+    }
+
+    /**
+     * The Prometheus charts of a node, a pod or a workload (M7-4), read only while the overview is on screen, as the usage.
+     * The feed reads nothing while the cluster's opt-in is off.
+     */
+    private val prometheus: Flow<PrometheusState?> = if (prometheusFeed == null) {
+        flowOf(null)
+    } else {
+        combine(tab, objectStates.map { state -> detailOf(state)?.let(UsageCapacities::targetOf) }.distinctUntilChanged()) { tab, target ->
+            target.takeIf { tab == DetailTab.OVERVIEW }
+        }.distinctUntilChanged().flatMapLatest { target ->
+            if (target == null) flowOf(null) else prometheusFeed.observe(args.cluster, target)
+        }
+    }
+
     private class Core(val phase: DetailPhase, val overview: OverviewModel?, val containers: List<ContainerModel>)
 
     private data class Extras(
@@ -365,13 +412,28 @@ class DetailViewModel(
     private val timed: Flow<Timed> =
         combine(ages, actionFlow.state, packFlow?.state ?: flowOf(PackActionState()), packOffer, hinted, ::Timed)
 
-    val state: StateFlow<DetailState> = combine(core, owners, combine(tab, revealState, described, ::Triple), extras, timed) {
+    private class Shown(
+        val tab: DetailTab,
+        val reveal: RevealModel,
+        val described: DescribedObject,
+        val usage: UsageModel?,
+        val prometheus: PrometheusState?,
+    )
+
+    val state: StateFlow<DetailState> = combine(
+        core,
+        owners,
+        combine(tab, revealState, described, usage, prometheus, ::Shown),
+        extras,
+        timed,
+    ) {
             core,
             owners,
-            (tab, reveal, described),
+            shown,
             extras,
             timed,
         ->
+        val tab = shown.tab
         val hint = timed.hinted?.let { hintOf(it, extras.actions, timed.packActions) }
         // Allowed now or gone: the tap is forgotten, so a later denial does not bring back a card nobody asked for.
         if (hint == null && timed.hinted != null) hinted.compareAndSet(timed.hinted, null)
@@ -392,8 +454,10 @@ class DetailViewModel(
             hint = hint,
             message = extras.message,
             field = extras.field,
-            reveal = reveal,
-            described = described,
+            reveal = shown.reveal,
+            described = shown.described,
+            usage = shown.usage,
+            prometheus = shown.prometheus,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), DetailState(ref, args.clusterLabel, tab = tab.value))
 
@@ -496,6 +560,8 @@ class DetailViewModel(
                     it
                 }
             }
+            is DetailIntent.ChoosePrometheus -> choosePrometheus(intent.source)
+            DetailIntent.OpenClusterSettings -> navigator.drill(Route.ClusterSettings(args.cluster))
             is DetailIntent.FilterByLabel -> {
                 val scope = ref.namespace?.let { NamespaceScope.Named(it) } ?: NamespaceScope.ClusterWide
                 // A filter on the list, not the list itself: Back drops it first and stays on the list. The server checked
@@ -699,6 +765,20 @@ class DetailViewModel(
 
     private fun portForwardAction(): PortForwardActionModel? =
         if ((ref.kind == GroupKind.POD || ref.kind == GroupKind.SERVICE) && ref.namespace != null) PortForwardActionModel() else null
+
+    /**
+     * Only a Service the detection offers now: a stale tap cannot store another. The flow follows the stored choice; a
+     * refused one (the charts turned off meanwhile) says so in the message bar.
+     */
+    private fun choosePrometheus(source: PrometheusSource) {
+        val feed = prometheusFeed ?: return
+        val offered = state.value.prometheus as? PrometheusState.Choose ?: return
+        if (source !in offered.candidates) return
+        viewModelScope.launch {
+            val outcome = feed.choose(args.cluster, source)
+            if (outcome is Outcome.Failure) message.value = DetailMessage.PrometheusNotChosen(outcome.failure)
+        }
+    }
 
     /**
      * A pod with one main container opens its shell; with several, the Containers tab shows them to pick one. The

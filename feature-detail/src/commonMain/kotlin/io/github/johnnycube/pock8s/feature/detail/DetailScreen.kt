@@ -148,6 +148,7 @@ import io.github.johnnycube.pock8s.feature.detail.generated.no_conditions
 import io.github.johnnycube.pock8s.feature.detail.generated.no_containers
 import io.github.johnnycube.pock8s.feature.detail.generated.pack_actions_from
 import io.github.johnnycube.pock8s.feature.detail.generated.pack_actions_note
+import io.github.johnnycube.pock8s.feature.detail.generated.prometheus_not_chosen
 import io.github.johnnycube.pock8s.feature.detail.generated.retry
 import io.github.johnnycube.pock8s.feature.detail.generated.section_annotations
 import io.github.johnnycube.pock8s.feature.detail.generated.section_conditions
@@ -156,8 +157,10 @@ import io.github.johnnycube.pock8s.feature.detail.generated.section_finalizers
 import io.github.johnnycube.pock8s.feature.detail.generated.section_labels
 import io.github.johnnycube.pock8s.feature.detail.generated.section_metadata
 import io.github.johnnycube.pock8s.feature.detail.generated.section_owners
+import io.github.johnnycube.pock8s.feature.detail.generated.section_prometheus
 import io.github.johnnycube.pock8s.feature.detail.generated.section_spec
 import io.github.johnnycube.pock8s.feature.detail.generated.section_status
+import io.github.johnnycube.pock8s.feature.detail.generated.section_usage
 import io.github.johnnycube.pock8s.feature.detail.generated.tab_containers
 import io.github.johnnycube.pock8s.feature.detail.generated.tab_events
 import io.github.johnnycube.pock8s.feature.detail.generated.tab_overview
@@ -202,6 +205,8 @@ import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
 import io.github.johnnycube.pock8s.ui.input.onSecondaryClick
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
+import io.github.johnnycube.pock8s.ui.metrics.PrometheusSection
+import io.github.johnnycube.pock8s.ui.metrics.UsageSection
 import io.github.johnnycube.pock8s.ui.status.StatusBadge
 import io.github.johnnycube.pock8s.ui.status.StatusGlyph
 import io.github.johnnycube.pock8s.ui.status.statusWord
@@ -564,6 +569,21 @@ private fun Overview(
     val summary: LazyListScope.() -> Unit = {
         item(key = "actions") { ActionsBlock(state, onIntent, onCopy) }
         descriptorItems(state.described, layout, onIntent, onCopy)
+        state.usage?.let { usage ->
+            section("usage", Res.string.section_usage)
+            item(key = "usage-body") { UsageSection(usage.state, usage.capacity, state.now, onCopy) }
+        }
+        state.prometheus?.let { prometheus ->
+            section("prometheus", Res.string.section_prometheus)
+            item(key = "prometheus-body") {
+                PrometheusSection(
+                    prometheus,
+                    onChoose = { onIntent(DetailIntent.ChoosePrometheus(it)) },
+                    onOpenSettings = { onIntent(DetailIntent.OpenClusterSettings) },
+                    onCopy = onCopy,
+                )
+            }
+        }
         if (overview.owners.isNotEmpty()) {
             section("owners", Res.string.section_owners)
             item(key = "owners-chain") { OwnerChain(overview.owners, state.ref, onIntent) }
@@ -1507,6 +1527,7 @@ private fun MessageBar(message: DetailMessage, onIntent: (DetailIntent) -> Unit)
         DetailMessage.CopiedValue -> stringResource(Res.string.copied_value)
         DetailMessage.ValueNotCopied -> stringResource(Res.string.value_not_copied)
         is DetailMessage.DrillFailed -> stringResource(Res.string.drill_failed, failureText(message.failure))
+        is DetailMessage.PrometheusNotChosen -> stringResource(Res.string.prometheus_not_chosen, failureText(message.failure))
     }
     Surface(color = Pock8sTheme.colors.raised, modifier = Modifier.fillMaxWidth().widthIn(max = 600.dp)) {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {

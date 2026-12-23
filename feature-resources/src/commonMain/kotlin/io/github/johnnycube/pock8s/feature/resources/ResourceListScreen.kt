@@ -44,6 +44,7 @@ import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.SortKey
 import io.github.johnnycube.pock8s.domain.model.TableColumn
+import io.github.johnnycube.pock8s.domain.model.UsageState
 import io.github.johnnycube.pock8s.domain.status.HealthState
 import io.github.johnnycube.pock8s.feature.resources.generated.Res
 import io.github.johnnycube.pock8s.feature.resources.generated.descriptor_unread
@@ -100,6 +101,7 @@ import io.github.johnnycube.pock8s.ui.failure.missingPermission
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
 import io.github.johnnycube.pock8s.ui.layout.LayoutClass
 import io.github.johnnycube.pock8s.ui.layout.LocalLayoutClass
+import io.github.johnnycube.pock8s.ui.metrics.usageNoteText
 import io.github.johnnycube.pock8s.ui.status.StatusGlyph
 import io.github.johnnycube.pock8s.ui.text.UntrustedText
 import io.github.johnnycube.pock8s.ui.text.WholeUntrustedText
@@ -428,7 +430,14 @@ internal fun Rows(
     }
     Column(Modifier.fillMaxSize()) {
         if (presentation is Presentation.Table) {
-            TableHeader(state.columns, visible, state.sort, state.drills, onSort = { onIntent(ListIntent.SortBy(it)) })
+            TableHeader(
+                state.columns,
+                visible,
+                state.sort,
+                state.drills,
+                onSort = { onIntent(ListIntent.SortBy(it)) },
+                usageColumn = state.usage != null,
+            )
             HorizontalDivider(color = Pock8sTheme.colors.line)
         }
         LazyColumn(
@@ -448,10 +457,13 @@ internal fun Rows(
                     }
                 },
         ) {
+            state.usage?.takeIf(::hasUsageNote)?.let { usage ->
+                item(key = "usage-note", contentType = "counter") { usageNoteText(usage, state.now)?.let { UsageNote(it) } }
+            }
             items(state.rows, key = { it.key }, contentType = { "row" }) { row ->
                 val selected = row.ref == selection
                 when (presentation) {
-                    Presentation.TwoLine -> TwoLineRow(row, state.drills, selected, callbacks)
+                    Presentation.TwoLine -> TwoLineRow(row, state.drills, selected, callbacks, usage = state.usageOf(row.ref))
                     // Only a row with an age cell of a descriptor follows the clock; the others skip the tick.
                     is Presentation.Table -> TableRow(
                         row,
@@ -461,6 +473,8 @@ internal fun Rows(
                         selected,
                         callbacks,
                         now = if (row.times.isEmpty()) Instant.DISTANT_PAST else state.now,
+                        usageColumn = state.usage != null,
+                        usage = state.usageOf(row.ref),
                     )
                 }
             }
@@ -495,6 +509,24 @@ internal fun Rows(
         }
     }
 }
+
+private fun hasUsageNote(usage: UsageState): Boolean =
+    usage !is UsageState.Loading && (usage !is UsageState.Ready || usage.stale != null)
+
+/** Why the usage column is empty or old (M7-3): metrics unavailable, forbidden, failed, or the last read failed. */
+@Composable
+private fun UsageNote(note: String) {
+    UntrustedText(
+        note,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).testTag(USAGE_NOTE_TAG),
+        style = MaterialTheme.typography.bodySmall,
+        color = Pock8sTheme.colors.textMuted,
+        allowLineBreaks = true,
+        maxLines = Int.MAX_VALUE,
+    )
+}
+
+internal const val USAGE_NOTE_TAG = "usage-note"
 
 /**
  * The descriptor at work on the kind, named under the filter (0.5 design, section 3); for a broken or mismatched one a

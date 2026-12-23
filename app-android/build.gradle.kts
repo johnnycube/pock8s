@@ -391,7 +391,9 @@ tasks.withType<Test>().configureEach {
 // POCK8S_IT_CNPG_BARMAN_CLOUD=1 adds its Barman Cloud plugin) or POCK8S_IT_ARGO_CD_CONTEXT with POCK8S_IT_ARGO_CD_GIT (Argo CD;
 // POCK8S_IT_ARGO_CD_PROGRESSIVE=1 adds a RollingSync, POCK8S_IT_ARGO_CD_RECORD=<dir> writes its fixtures there) or
 // POCK8S_IT_CILIUM_CONTEXT (Cilium's CRDs only, which the Cilium fixtures are checked against) set, and a live run is never
-// up to date.
+// up to date. The live usage test (M7-3) runs with POCK8S_IT_METRICS_CONTEXT, a k3d cluster with its metrics-server, the live
+// Prometheus test (M7-4) with POCK8S_IT_PROMETHEUS_CONTEXT, a k3d cluster it installs a small Prometheus on and removes it from;
+// with POCK8S_IT_PROMETHEUS_STACK, the namespace of a kube-prometheus-stack installed there, it also reads that.
 val packFiles = rootProject.layout.projectDirectory.dir("descriptors/packs")
 tasks.withType<Test>().configureEach {
     inputs.dir(packFiles).withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("packFiles")
@@ -412,6 +414,9 @@ tasks.withType<Test>().configureEach {
         "POCK8S_IT_ARGO_CD_PROGRESSIVE",
         "POCK8S_IT_ARGO_CD_RECORD",
         "POCK8S_IT_CILIUM_CONTEXT",
+        "POCK8S_IT_METRICS_CONTEXT",
+        "POCK8S_IT_PROMETHEUS_CONTEXT",
+        "POCK8S_IT_PROMETHEUS_STACK",
     ).associateWith { System.getenv(it) ?: "" }
     for ((name, value) in live) {
         environment(name, value)
@@ -446,6 +451,7 @@ dependencies {
     implementation(project(":data-kube"))
     implementation(project(":data-kube-writes"))
     implementation(project(":data-helm"))
+    implementation(project(":data-observability"))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.fragment)
     implementation(libs.androidx.browser)

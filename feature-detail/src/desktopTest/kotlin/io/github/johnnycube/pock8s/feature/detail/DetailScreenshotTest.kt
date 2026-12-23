@@ -75,6 +75,31 @@ class DetailScreenshotTest {
     }
 
     @Test
+    fun podUsage() = ScreenshotMatrix.capture("detail-pod-usage", height = 1400) {
+        DetailFixtures.Screen(DetailFixtures.podUsage(), it.size)
+    }
+
+    @Test
+    fun podUsageLargeFont() = ScreenshotMatrix.captureLargeFont("detail-pod-usage", height = 2600) {
+        DetailFixtures.Screen(DetailFixtures.podUsage(), ScreenshotSize.COMPACT)
+    }
+
+    @Test
+    fun podPrometheus() = ScreenshotMatrix.capture("detail-pod-prometheus", height = 1900) {
+        DetailFixtures.Screen(DetailFixtures.podPrometheus(), it.size)
+    }
+
+    @Test
+    fun podPrometheusOff() = ScreenshotMatrix.capture("detail-pod-prometheus-off", height = 1500, sizes = listOf(ScreenshotSize.COMPACT)) {
+        DetailFixtures.Screen(DetailFixtures.podPrometheusOff(), it.size)
+    }
+
+    @Test
+    fun podUsageUnavailable() = ScreenshotMatrix.capture("detail-pod-usage-unavailable", height = 1400) {
+        DetailFixtures.Screen(DetailFixtures.podUsageUnavailable(), it.size)
+    }
+
+    @Test
     fun podContainers() = ScreenshotMatrix.capture("detail-containers") {
         DetailFixtures.Screen(DetailFixtures.podOverview(DetailTab.CONTAINERS), it.size)
     }

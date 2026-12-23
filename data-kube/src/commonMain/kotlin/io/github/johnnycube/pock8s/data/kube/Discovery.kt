@@ -103,6 +103,7 @@ internal class KubeDiscoveryPort(
         fun catalog(index: DiscoveryIndex): KindCatalog = KindCatalog(
             types = index.resources.map(::type),
             failedGroups = index.failedGroupVersions.keys.map { it.group }.toSet(),
+            staleGroupVersions = index.staleGroupVersions.map { "${it.group}/${it.version}" }.toSet(),
         )
 
         fun type(info: ApiResourceInfo): ResourceType = ResourceType(

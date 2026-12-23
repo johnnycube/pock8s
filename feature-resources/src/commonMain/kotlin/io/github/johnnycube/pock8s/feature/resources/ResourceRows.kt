@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.SortKey
 import io.github.johnnycube.pock8s.domain.model.SortOrder
+import io.github.johnnycube.pock8s.domain.model.Usage
 import io.github.johnnycube.pock8s.domain.status.HealthState
 import io.github.johnnycube.pock8s.feature.resources.generated.Res
 import io.github.johnnycube.pock8s.feature.resources.generated.actions_hint
@@ -44,13 +45,18 @@ import io.github.johnnycube.pock8s.feature.resources.generated.drill_hint_pods
 import io.github.johnnycube.pock8s.feature.resources.generated.drill_jobs
 import io.github.johnnycube.pock8s.feature.resources.generated.drill_namespace
 import io.github.johnnycube.pock8s.feature.resources.generated.drill_pods
+import io.github.johnnycube.pock8s.feature.resources.generated.header_cpu
 import io.github.johnnycube.pock8s.feature.resources.generated.header_from_descriptor
+import io.github.johnnycube.pock8s.feature.resources.generated.header_memory
 import io.github.johnnycube.pock8s.feature.resources.generated.header_replaced
 import io.github.johnnycube.pock8s.feature.resources.generated.header_status
 import io.github.johnnycube.pock8s.feature.resources.generated.sort_ascending
 import io.github.johnnycube.pock8s.feature.resources.generated.sort_descending
 import io.github.johnnycube.pock8s.feature.resources.generated.sort_not_sorted
 import io.github.johnnycube.pock8s.ui.icons.Pock8sIcons
+import io.github.johnnycube.pock8s.ui.metrics.UsageFormat
+import io.github.johnnycube.pock8s.ui.metrics.usageCellText
+import io.github.johnnycube.pock8s.ui.metrics.usageShortText
 import io.github.johnnycube.pock8s.ui.status.StatusBadge
 import io.github.johnnycube.pock8s.ui.status.StatusGlyph
 import io.github.johnnycube.pock8s.ui.status.statusWord
@@ -84,7 +90,14 @@ internal fun drillWords(kind: GroupKind): Pair<StringResource, StringResource> =
  * then restarts, age, node. The word is never left out, so status does not depend on colour.
  */
 @Composable
-internal fun TwoLineRow(row: RowModel, drills: Boolean, selected: Boolean, callbacks: RowCallbacks, modifier: Modifier = Modifier) {
+internal fun TwoLineRow(
+    row: RowModel,
+    drills: Boolean,
+    selected: Boolean,
+    callbacks: RowCallbacks,
+    modifier: Modifier = Modifier,
+    usage: Usage? = null,
+) {
     val (_, drillHint) = drillWords(row.ref.kind)
     RowTargets(
         drills = drills,
@@ -123,8 +136,22 @@ internal fun TwoLineRow(row: RowModel, drills: Boolean, selected: Boolean, callb
                 if (row.secondary.isNotEmpty()) {
                     UntrustedText(
                         row.secondary.joinToString(prefix = " · ", separator = " · "),
+                        // The cluster's words give way first, so the usage after them is never cut.
+                        modifier = Modifier.weight(1f, fill = false),
                         style = MaterialTheme.typography.bodySmall,
                         color = Pock8sTheme.colors.textMuted,
+                    )
+                }
+                // metrics-server's usage (M7-3): numbers the app formats, after the cluster's words.
+                usage?.let {
+                    val spoken = usageCellText(it)
+                    Text(
+                        " · " + usageShortText(it),
+                        modifier = Modifier.testTag(USAGE_CELL_TAG).semantics { contentDescription = spoken },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Pock8sTheme.colors.textMuted,
+                        maxLines = 1,
+                        softWrap = false,
                     )
                 }
             }
@@ -151,6 +178,9 @@ internal fun sortKeyOf(column: ColumnModel): SortKey = when {
 }
 
 private val StatusWeight = 1.6f
+private val UsageWeight = 0.9f
+
+internal const val USAGE_CELL_TAG = "usage-cell"
 
 /** Sortable headers (spec, "Adaptive layout": full table with sortable headers on expanded windows). */
 @Composable
@@ -161,6 +191,7 @@ internal fun TableHeader(
     drills: Boolean,
     onSort: (SortKey) -> Unit,
     modifier: Modifier = Modifier,
+    usageColumn: Boolean = false,
 ) {
     Row(
         modifier.fillMaxWidth().height(40.dp).padding(start = 12.dp, end = if (drills) InfoZoneWidth + 1.dp else 0.dp),
@@ -185,6 +216,19 @@ internal fun TableHeader(
                 muted =
                 column.replacedBy != null,
             )
+        }
+        if (usageColumn) {
+            // Not sortable: metrics-server's values come and go with each read, and a sort on them would reorder the rows
+            // every 20 seconds under the finger.
+            listOf(Res.string.header_cpu, Res.string.header_memory).forEach { name ->
+                Text(
+                    stringResource(name),
+                    modifier = Modifier.weight(UsageWeight).padding(horizontal = 6.dp),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Pock8sTheme.colors.textMuted,
+                    textAlign = TextAlign.End,
+                )
+            }
         }
     }
 }
@@ -277,6 +321,8 @@ internal fun TableRow(
     callbacks: RowCallbacks,
     modifier: Modifier = Modifier,
     now: Instant = Instant.DISTANT_PAST,
+    usageColumn: Boolean = false,
+    usage: Usage? = null,
 ) {
     val (_, drillHint) = drillWords(row.ref.kind)
     RowTargets(
@@ -315,6 +361,19 @@ internal fun TableRow(
                 // A descriptor's status column shows its word only: whether True is good depends on the condition
                 // (`Stalled=True` is not), and the row's own glyph already says the state (A2 review L1).
                 UntrustedText(text, style = style)
+            }
+        }
+        if (usageColumn) {
+            listOf(usage?.let { UsageFormat.cpu(it.cpuNanocores) }, usage?.let { UsageFormat.memory(it.memoryBytes) }).forEach { value ->
+                Box(Modifier.weight(UsageWeight).padding(horizontal = 6.dp), contentAlignment = Alignment.CenterEnd) {
+                    // No value is an empty cell, never a zero.
+                    Text(
+                        value.orEmpty(),
+                        modifier = Modifier.testTag(USAGE_CELL_TAG),
+                        style = MaterialTheme.typography.bodyMedium,
+                        maxLines = 1,
+                    )
+                }
             }
         }
     }

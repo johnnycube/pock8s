@@ -45,6 +45,8 @@ clusters, in tests and debug builds) and `ui-testing` are left out of the pictur
   library's writes.
 - **`data-vault`** keeps the credentials, sealed by a key in the Android Keystore that a fingerprint, a face or the PIN unlocks.
   **`data-db`** keeps the rest in SQLCipher: the clusters without their credentials, and the logs of what was written and shown.
+- **`data-helm`** and **`data-observability`** decode what the gateway read, Helm's releases, metrics-server's usage and
+  Prometheus's query results, within the domain's limits. They know no client and send nothing.
 - **`descriptors`** reads the packs that tell a screen what matters in a kind. A pack is data and runs no code. Every kind works
   without one.
 - **`terminal-core`** takes the bytes of a shell apart and depends on nothing, so hostile output meets no code that knows a credential.

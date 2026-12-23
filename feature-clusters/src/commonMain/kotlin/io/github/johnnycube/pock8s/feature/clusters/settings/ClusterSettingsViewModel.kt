@@ -11,6 +11,7 @@ import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.model.RedirectStyle
 import io.github.johnnycube.pock8s.domain.usecase.cluster.SafetyChange
 import io.github.johnnycube.pock8s.feature.clusters.ClustersUseCases
+import io.github.johnnycube.pock8s.feature.clusters.PrometheusSettingUseCases
 import io.github.johnnycube.pock8s.feature.clusters.common.ClusterSummary
 import io.github.johnnycube.pock8s.feature.clusters.common.SettingsChanges
 import io.github.johnnycube.pock8s.feature.clusters.login.IdentityStatus
@@ -23,6 +24,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
@@ -31,7 +33,7 @@ import kotlinx.coroutines.launch
 
 /**
  * Settings of one cluster: name and dock code, environment, server and TLS with the pin, the OIDC identity with the
- * redirect of its logins, and removal.
+ * redirect of its logins, the Prometheus charts' opt-in (M7-4), and removal.
  *
  * The environment changes through `ChangeClusterSafety` with the two-step re-authentication; server and trust are shown
  * here and changed on the trust screen. Removal always asks first, with the cluster's name and environment on the
@@ -62,8 +64,11 @@ class ClusterSettingsViewModel(
         drafts,
         useCases.observeClusters().map { all -> all.firstOrNull { it.id == cluster }?.let(ClusterSummary::of) to true }
             .onStart { emit(null to false) },
-        useCases.observeClusterIdentity(cluster).onStart { emit(null) },
-    ) { local, (name, code, confirm), (summary, loaded), identity ->
+        combine(
+            useCases.observeClusterIdentity(cluster).onStart { emit(null) },
+            useCases.prometheus?.observe?.invoke(cluster) ?: flowOf(null),
+        ) { identity, prometheus -> identity to prometheus },
+    ) { local, (name, code, confirm), (summary, loaded), (identity, prometheus) ->
         ClusterSettingsState(
             cluster = summary,
             loaded = loaded,
@@ -78,6 +83,7 @@ class ClusterSettingsViewModel(
                 }
             },
             loginRedirect = identity?.redirect,
+            prometheus = prometheus,
             busy = local.busy,
             notice = local.notice,
             confirmRemove = confirm && summary != null,
@@ -100,6 +106,8 @@ class ClusterSettingsViewModel(
             ClusterSettingsIntent.OpenTrust -> navigator.drill(Route.ServerTrust(cluster))
             ClusterSettingsIntent.OpenLogin -> navigator.drill(Route.ClusterLogin(cluster))
             is ClusterSettingsIntent.SetAppLink -> changeRedirect(if (intent.enabled) RedirectStyle.APP_LINK else RedirectStyle.LOOPBACK)
+            is ClusterSettingsIntent.SetPrometheus -> changePrometheus { it.changeEnabled(cluster, intent.enabled) }
+            ClusterSettingsIntent.ForgetPrometheusSource -> changePrometheus { it.choose(cluster, null) }
             ClusterSettingsIntent.AskRemove -> confirmRemove.value = true
             ClusterSettingsIntent.CancelRemove -> confirmRemove.value = false
             ClusterSettingsIntent.ConfirmRemove -> remove()
@@ -167,6 +175,19 @@ class ClusterSettingsViewModel(
         local.update { it.copy(busy = true, notice = null) }
         viewModelScope.launch {
             val notice = when (val outcome = useCases.changeLoginRedirect(cluster, redirect)) {
+                is Outcome.Success -> SettingsNotice.Saved
+                is Outcome.Failure -> SettingsNotice.Failed(outcome.failure)
+            }
+            local.update { it.copy(busy = false, notice = notice) }
+        }
+    }
+
+    private fun changePrometheus(change: suspend (PrometheusSettingUseCases) -> Outcome<Unit>) {
+        val prometheus = useCases.prometheus ?: return
+        if (local.value.busy) return
+        local.update { it.copy(busy = true, notice = null) }
+        viewModelScope.launch {
+            val notice = when (val outcome = change(prometheus)) {
                 is Outcome.Success -> SettingsNotice.Saved
                 is Outcome.Failure -> SettingsNotice.Failed(outcome.failure)
             }

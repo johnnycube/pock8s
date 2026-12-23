@@ -13,6 +13,9 @@ import io.github.johnnycube.pock8s.domain.model.QuickFilter
 import io.github.johnnycube.pock8s.domain.model.SelectorProblem
 import io.github.johnnycube.pock8s.domain.model.SortKey
 import io.github.johnnycube.pock8s.domain.model.SortOrder
+import io.github.johnnycube.pock8s.domain.model.Usage
+import io.github.johnnycube.pock8s.domain.model.UsageKey
+import io.github.johnnycube.pock8s.domain.model.UsageState
 import io.github.johnnycube.pock8s.domain.rbac.KubectlCommand
 import io.github.johnnycube.pock8s.domain.rbac.MissingPermission
 import io.github.johnnycube.pock8s.domain.status.HealthState
@@ -64,7 +67,12 @@ data class ResourceListState(
     val lostSort: String? = null,
     /** The app's descriptors could not be loaded, so the list shows the server's columns only ([ListMessage.DescriptorsNotLoaded]). */
     val descriptorsFailed: Boolean = false,
+    /** Node and pod usage from metrics-server (M7-3), while the list is on screen; null for other kinds or where none is wired. */
+    val usage: UsageState? = null,
 ) {
+    /** The usage metrics-server reported for [ref]'s row; null before the first read, when unavailable, or for a row it has none for. */
+    fun usageOf(ref: ObjectRef): Usage? = (usage as? UsageState.Ready)?.usage?.get(UsageKey(ref.kind, ref.namespace, ref.name))
+
     /** Rows that the text or quick filters hide. Shown as a counter row: nothing is hidden silently. */
     val hiddenByFilter: Int get() = totalRows - rows.size
 

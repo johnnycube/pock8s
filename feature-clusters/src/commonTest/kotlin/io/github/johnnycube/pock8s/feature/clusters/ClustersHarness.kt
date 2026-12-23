@@ -29,6 +29,7 @@ import io.github.johnnycube.pock8s.domain.testing.FakeKubeconfigReader
 import io.github.johnnycube.pock8s.domain.testing.FakeLocalNetworkAccess
 import io.github.johnnycube.pock8s.domain.testing.FakeNavigationStateStore
 import io.github.johnnycube.pock8s.domain.testing.FakeOidcLogin
+import io.github.johnnycube.pock8s.domain.testing.FakePrometheusSettingsStore
 import io.github.johnnycube.pock8s.domain.testing.FakeReauthPrompt
 import io.github.johnnycube.pock8s.domain.testing.FakeReauthProofVerifier
 import io.github.johnnycube.pock8s.domain.testing.FakeSecurityAuditLog
@@ -57,6 +58,9 @@ import io.github.johnnycube.pock8s.domain.usecase.cluster.Reauthenticate
 import io.github.johnnycube.pock8s.domain.usecase.cluster.RemoveCluster
 import io.github.johnnycube.pock8s.domain.usecase.cluster.RenameCluster
 import io.github.johnnycube.pock8s.domain.usecase.cluster.RequestLocalNetworkAccess
+import io.github.johnnycube.pock8s.domain.usecase.prometheus.ChangePrometheusEnabled
+import io.github.johnnycube.pock8s.domain.usecase.prometheus.ChoosePrometheusSource
+import io.github.johnnycube.pock8s.domain.usecase.prometheus.ObservePrometheusSetting
 import io.github.johnnycube.pock8s.feature.clusters.add.AddClusterViewModel
 import io.github.johnnycube.pock8s.feature.clusters.list.ClusterListViewModel
 import io.github.johnnycube.pock8s.feature.clusters.login.ClusterLoginViewModel
@@ -103,6 +107,9 @@ class ClustersHarness(val oidc: OidcLogin = FakeOidcLogin(), root: Route = Route
     private val import = ImportKubeconfig(readClusters, identities, vault, store, SequentialIds("c"), time, log)
     private val authorize = AuthorizeSecuritySettings(verifier, audit)
 
+    /** The Prometheus charts' opt-in (M7-4): off for every cluster until a test or the screen turns it on. */
+    val prometheusSettings = FakePrometheusSettingsStore()
+
     val useCases = ClustersUseCases(
         observeClusters = ObserveClusters(readClusters),
         previewKubeconfig = PreviewKubeconfig(reader, clusters, identities),
@@ -121,6 +128,11 @@ class ClustersHarness(val oidc: OidcLogin = FakeOidcLogin(), root: Route = Route
         observeVaultState = ObserveVaultState(vault),
         requestLocalNetworkAccess = RequestLocalNetworkAccess(localNetwork, sessions, clusters),
         changeLoginRedirect = ChangeLoginRedirect(clusters, log, time),
+        prometheus = PrometheusSettingUseCases(
+            ObservePrometheusSetting(prometheusSettings),
+            ChangePrometheusEnabled(prometheusSettings),
+            ChoosePrometheusSource(prometheusSettings),
+        ),
     )
 
     val pickers = FakePickers()

@@ -10,6 +10,10 @@ import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.ObjectPath
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
+import io.github.johnnycube.pock8s.domain.model.PrometheusSource
+import io.github.johnnycube.pock8s.domain.model.PrometheusState
+import io.github.johnnycube.pock8s.domain.model.UsageCapacity
+import io.github.johnnycube.pock8s.domain.model.UsageState
 import io.github.johnnycube.pock8s.domain.rbac.MissingPermission
 import io.github.johnnycube.pock8s.domain.status.HealthState
 import io.github.johnnycube.pock8s.domain.usecase.descriptor.DescribedObject
@@ -57,6 +61,13 @@ data class DetailState(
     val packAction: PackActionState = PackActionState(),
     /** Why a greyed-out action may not run, after the user tapped it; null when no hint is open. */
     val hint: ActionHint? = null,
+    /** The usage of a node, a pod or a workload's pods from metrics-server (M7-3), while the overview is shown; null for other kinds. */
+    val usage: UsageModel? = null,
+    /**
+     * The Prometheus charts of a node, a pod or a workload (M7-4), while the overview is shown; null for other kinds and where
+     * none is wired. [PrometheusState.Off] when the cluster's opt-in is off, which reads nothing.
+     */
+    val prometheus: PrometheusState? = null,
 ) {
     /**
      * What the detail does or waits for, for the activity bar: the object's first load, a reconnecting watch, and the
@@ -261,6 +272,9 @@ data class WriteActionModel(val action: StandardAction?, val missing: MissingPer
 sealed interface DetailMessage {
     data class DrillFailed(val failure: KubeFailure) : DetailMessage
 
+    /** The Prometheus Service the user tapped was not stored, for example as the charts were turned off meanwhile. */
+    data class PrometheusNotChosen(val failure: KubeFailure) : DetailMessage
+
     data object Copied : DetailMessage
 
     /** Copied text that may hold a secret, which the app takes off the clipboard again. */
@@ -392,4 +406,14 @@ sealed interface DetailIntent {
      * everywhere and filter (spec, "Lists and drill-down").
      */
     data class FilterByLabel(val key: String, val value: String) : DetailIntent
+
+    /** Reads the Prometheus behind [source] from now on, among those the detection offered (M7-4). */
+    data class ChoosePrometheus(val source: PrometheusSource) : DetailIntent
+
+    /** Opens the cluster's settings, where the Prometheus charts are turned on and the Service is forgotten. */
+    data object OpenClusterSettings : DetailIntent
 }
+
+/** What the usage section shows: the read's state and what the object may use, from its own fields. */
+@Immutable
+data class UsageModel(val state: UsageState, val capacity: UsageCapacity = UsageCapacity.Unknown)

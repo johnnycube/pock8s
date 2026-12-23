@@ -3,10 +3,14 @@ package io.github.johnnycube.pock8s.data.db
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import io.github.johnnycube.pock8s.domain.model.ActionOutcome
 import io.github.johnnycube.pock8s.domain.model.ClusterId
+import io.github.johnnycube.pock8s.domain.model.PrometheusSetting
+import io.github.johnnycube.pock8s.domain.model.PrometheusSource
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import java.io.File
 import java.nio.file.Files
+import java.util.Properties
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -15,7 +19,8 @@ import kotlin.test.assertTrue
 
 /**
  * Data written by 0.2 survives the migration to 0.3 (schema version 3 to 4), the action log of 0.4 the migration 5 of
- * 0.5 (schema version 5 to 6); `verifyMigrations` checks the schema.
+ * 0.5 (schema version 5 to 6), the clusters of 0.5 the migration 6 of 0.6 (schema version 6 to 7); `verifyMigrations`
+ * checks the schema.
  */
 class MigrationTest {
     @Test
@@ -82,6 +87,34 @@ class MigrationTest {
             assertFailsWith<Exception> { driver.execute(null, "UPDATE action_log SET origin = 'forged'", 0) }
             assertFailsWith<Exception> { driver.execute(null, "DELETE FROM action_log", 0) }
             assertEquals(2, log.all().size)
+        } finally {
+            driver.close()
+            dir.deleteRecursively()
+        }
+    }
+
+    /**
+     * Migration 6 (0.6 step A12): every cluster of 0.5 has the Prometheus charts off, the opt-in is stored from then on, and
+     * it goes with its cluster.
+     */
+    @Test
+    fun `the clusters of 0_5 start with the Prometheus charts off`() = runTest {
+        val dir = Files.createTempDirectory("pock8s-migration6").toFile()
+        val file = File(dir, "v6.db")
+        File("src/commonMain/sqldelight/databases/6.db").copyTo(file)
+        // As the app opens it: foreign keys on for every connection, so the setting goes with its cluster.
+        val driver = JdbcSqliteDriver("jdbc:sqlite:${file.absolutePath}", Properties().apply { setProperty("foreign_keys", "true") })
+        try {
+            TestDatabase.insertReleasedCluster(driver, id = "prod")
+            Pock8sDatabase.Schema.migrate(driver, 6, Pock8sDatabase.Schema.version)
+            val database = Pock8sDatabase(driver)
+            val store = SqlPrometheusSettingsStore(database, EmptyCoroutineContext)
+            assertEquals(PrometheusSetting.Off, store.observe(ClusterId("prod")).first())
+            val source = PrometheusSource("monitoring", "prometheus", "web")
+            store.save(ClusterId("prod"), PrometheusSetting(true, source))
+            assertEquals(PrometheusSetting(true, source), store.observe(ClusterId("prod")).first())
+            SqlClusterRepository(database, EmptyCoroutineContext).remove(ClusterId("prod"))
+            assertEquals(PrometheusSetting.Off, store.observe(ClusterId("prod")).first())
         } finally {
             driver.close()
             dir.deleteRecursively()

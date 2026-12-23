@@ -31,6 +31,24 @@ class ResourceListScreenshotTest {
     fun podsWithoutPane() = ScreenshotMatrix.capture("list-pods") { ListFixtures.Screen(ListFixtures.ready(), withPane = false) }
 
     @Test
+    fun podsWithUsage() = ScreenshotMatrix.capture("list-pods-usage") {
+        ListFixtures.Screen(ListFixtures.podsWithUsage(), withPane = false)
+    }
+
+    @Test
+    fun podsWithStaleUsage() = ScreenshotMatrix.capture("list-pods-usage-stale", sizes = listOf(ScreenshotSize.COMPACT)) {
+        ListFixtures.Screen(ListFixtures.podsWithUsage(stale = true), withPane = false)
+    }
+
+    @Test
+    fun podsUsageUnavailable() = ScreenshotMatrix.capture(
+        "list-pods-usage-unavailable",
+        sizes = listOf(ScreenshotSize.COMPACT, ScreenshotSize.EXPANDED),
+    ) {
+        ListFixtures.Screen(ListFixtures.podsUsageUnavailable(), withPane = false)
+    }
+
+    @Test
     fun podsWithDetailPane() = ScreenshotMatrix.capture("list-pods-detail") { ListFixtures.Screen(ListFixtures.ready()) }
 
     /** The pane beside the list while no object is open: it says what opens there. */

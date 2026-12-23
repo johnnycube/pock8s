@@ -1,0 +1,9 @@
+-- 0.6: the per-cluster opt-in of the Prometheus charts and the Service chosen (step A12, PrometheusSource.sq). A new
+-- table; no existing row changes, so every cluster starts with the charts off.
+CREATE TABLE prometheus_source (
+    cluster_id TEXT NOT NULL PRIMARY KEY REFERENCES cluster (id) ON DELETE CASCADE,
+    namespace TEXT CHECK (namespace IS NULL OR (length(namespace) BETWEEN 1 AND 63)),
+    service TEXT CHECK (service IS NULL OR (length(service) BETWEEN 1 AND 63)),
+    port TEXT CHECK (port IS NULL OR (length(port) BETWEEN 1 AND 15)),
+    CHECK ((namespace IS NULL) = (service IS NULL) AND (service IS NULL) = (port IS NULL))
+);

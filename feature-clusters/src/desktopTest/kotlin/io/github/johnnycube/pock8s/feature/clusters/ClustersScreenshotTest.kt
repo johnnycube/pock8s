@@ -1,6 +1,8 @@
 package io.github.johnnycube.pock8s.feature.clusters
 
 import io.github.johnnycube.pock8s.domain.model.LocalNetworkPermission
+import io.github.johnnycube.pock8s.domain.model.PrometheusSetting
+import io.github.johnnycube.pock8s.domain.model.PrometheusSource
 import io.github.johnnycube.pock8s.domain.model.RedirectStyle
 import io.github.johnnycube.pock8s.feature.clusters.add.AddClusterScreen
 import io.github.johnnycube.pock8s.feature.clusters.add.AddClusterState
@@ -213,6 +215,24 @@ class ClustersScreenshotTest {
     fun settingsAppLinkLargeFont() {
         val state = ClustersSamples.settings(redirect = RedirectStyle.APP_LINK)
         ScreenshotMatrix.captureLargeFont("cluster-settings-app-link", height = 3500) { ClusterSettingsScreen(state, onIntent = {}) }
+    }
+
+    /** The Prometheus charts on, with the Service the user chose and the way to choose again (M7-4). */
+    @Test
+    fun settingsPrometheus() {
+        val state = ClustersSamples.settings(
+            prometheus = PrometheusSetting(true, PrometheusSource("monitoring", "prometheus-operated", "web")),
+        )
+        ScreenshotMatrix.capture("cluster-settings-prometheus", height = 2300) { ClusterSettingsScreen(state, onIntent = {}) }
+    }
+
+    /** At twice the font size the Prometheus section at the end of the page, its hint and the Service wrap and nothing is cut. */
+    @Test
+    fun settingsPrometheusLargeFont() {
+        val state = ClustersSamples.settings(
+            prometheus = PrometheusSetting(true, PrometheusSource("monitoring", "prometheus-operated", "web")),
+        )
+        ScreenshotMatrix.captureLargeFont("cluster-settings-prometheus", height = 5600) { ClusterSettingsScreen(state, onIntent = {}) }
     }
 
     @Test

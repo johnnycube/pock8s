@@ -100,6 +100,31 @@ under "Fixes found by the checks of 0.4.0" below; 0.4.0 stays the last release u
   needs you to sign in says so; the search never opens a login by itself, and never trusts a server you have not
   confirmed yet. Not yet tried on an emulator or a device.
 
+- **CPU and memory from metrics-server.** Node and pod lists show each row's CPU and memory as `kubectl top` prints them,
+  in the table as two columns. The overview of a node, a pod, a Deployment, StatefulSet, DaemonSet, ReplicaSet or Job has
+  a **Usage** section: the values, their share of the requests, limits or allocatable where they are set, and a small line
+  of the last reads, which a screen reader reads out as lowest, highest and current value. pock8s reads usage every
+  20 seconds only while such a screen is open, keeps the last 30 reads in memory only, and forgets them at the lock. When
+  metrics-server is not installed or not available, pock8s says so and why, with `kubectl get apiservice
+  v1beta1.metrics.k8s.io` to copy; it never shows that as zero. Usage needs `list` or `get` on `nodes` and `pods` of
+  `metrics.k8s.io`; without it, it names the permission like everywhere else. When metrics-server restarts or sends an
+  answer pock8s cannot read, the last values stay with their age and fresh ones follow by themselves. A value pock8s cannot
+  read is named, never shown as zero, and a workload with such a pod shows no sum. Checked against `kubectl top` on a k3d
+  cluster. Not yet tried on an emulator or a device.
+- **Prometheus charts.** A cluster's settings have **Show Prometheus charts**, off by default. When it is on, the overview
+  of a node, a pod or a workload shows CPU and memory over the last hour, and a workload's restarts in that hour, from a
+  Prometheus in the cluster. pock8s finds Prometheus by the labels the common installs set (the prometheus-community chart,
+  the Prometheus Operator, kube-prometheus-stack) and reads nothing until you chose one of the Services it found, even
+  when there is only one, since anyone who may create a Service can set those labels and the queries name what you open.
+  **Choose again** in the settings forgets the choice. It reaches Prometheus only through the API server's service proxy, with your sign-in, sends
+  only its built-in queries, once a minute while the overview is open, and keeps no answers. It needs `get` on
+  `services/proxy` for that Service, and `list` on `services` to find it; without them, and when Prometheus is not found,
+  not reachable, refuses a query or has no data, it says so and why; a 401 or 403 of a proxy in front of Prometheus is
+  shown as Prometheus refusing, not as a sign-in or permission problem. Nodes fall back to node-exporter where cAdvisor's
+  node series are missing, as kube-prometheus-stack drops them, found through kube-state-metrics also where a node's
+  name is not its hostname. You cannot type a query. Checked against a small
+  Prometheus and against kube-prometheus-stack on a k3d cluster. Not yet tried on an emulator or a device.
+
 ## Colours
 
 - **Neutral greys and Kubernetes blue.** The blue-grey background and the violet are gone. pock8s is grey without a

@@ -8,6 +8,8 @@ import io.github.johnnycube.pock8s.domain.model.Environment
 import io.github.johnnycube.pock8s.domain.model.IdentityId
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.OidcIdentity
+import io.github.johnnycube.pock8s.domain.model.PrometheusSetting
+import io.github.johnnycube.pock8s.domain.model.PrometheusSource
 import io.github.johnnycube.pock8s.domain.model.RedirectStyle
 import io.github.johnnycube.pock8s.domain.model.TlsMode
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
@@ -213,4 +215,26 @@ class ClusterSettingsViewModelTest {
         list.onIntent(ClusterListIntent.Add)
         assertEquals(Route.ImportCluster, harness.navigator.stack.value.top)
     }
+
+    @Test
+    fun `the Prometheus charts are off by default and turn on without re-authentication and off forgets the Service`() =
+        settingsTest { harness, viewModel ->
+            assertEquals(PrometheusSetting.Off, viewModel.state.value.prometheus)
+            harness.prompt.cancel = true
+            viewModel.onIntent(ClusterSettingsIntent.SetPrometheus(true))
+            assertEquals(PrometheusSetting(enabled = true), viewModel.state.value.prometheus)
+            assertEquals(SettingsNotice.Saved, viewModel.state.value.notice)
+
+            val source = PrometheusSource("monitoring", "prometheus", "web")
+            harness.prometheusSettings.save(lab.id, PrometheusSetting(true, source))
+            assertEquals(source, viewModel.state.value.prometheus?.source)
+            viewModel.onIntent(ClusterSettingsIntent.ForgetPrometheusSource)
+            assertEquals(PrometheusSetting(enabled = true), viewModel.state.value.prometheus)
+
+            harness.prometheusSettings.save(lab.id, PrometheusSetting(true, source))
+            viewModel.onIntent(ClusterSettingsIntent.SetPrometheus(false))
+            assertEquals(PrometheusSetting.Off, viewModel.state.value.prometheus)
+            viewModel.onIntent(ClusterSettingsIntent.SetPrometheus(true))
+            assertNull(viewModel.state.value.prometheus?.source)
+        }
 }

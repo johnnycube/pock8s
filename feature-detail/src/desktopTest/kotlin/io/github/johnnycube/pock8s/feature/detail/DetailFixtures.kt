@@ -5,19 +5,32 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.SavedStateHandle
 import io.github.johnnycube.pock8s.domain.model.CaFingerprint
+import io.github.johnnycube.pock8s.domain.model.ChartPoint
+import io.github.johnnycube.pock8s.domain.model.ChartState
 import io.github.johnnycube.pock8s.domain.model.DetailTab
 import io.github.johnnycube.pock8s.domain.model.EventType
 import io.github.johnnycube.pock8s.domain.model.EventsState
 import io.github.johnnycube.pock8s.domain.model.FieldDescription
 import io.github.johnnycube.pock8s.domain.model.FieldPath
 import io.github.johnnycube.pock8s.domain.model.FieldPosition
+import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.KindCatalog
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
+import io.github.johnnycube.pock8s.domain.model.MetricsUnavailable
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.model.ObjectDetail
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.ObjectState
 import io.github.johnnycube.pock8s.domain.model.Outcome
+import io.github.johnnycube.pock8s.domain.model.PrometheusChart
+import io.github.johnnycube.pock8s.domain.model.PrometheusMeasure
+import io.github.johnnycube.pock8s.domain.model.PrometheusSource
+import io.github.johnnycube.pock8s.domain.model.PrometheusState
+import io.github.johnnycube.pock8s.domain.model.Usage
+import io.github.johnnycube.pock8s.domain.model.UsageCapacity
+import io.github.johnnycube.pock8s.domain.model.UsageKey
+import io.github.johnnycube.pock8s.domain.model.UsagePoint
+import io.github.johnnycube.pock8s.domain.model.UsageState
 import io.github.johnnycube.pock8s.domain.rbac.AccessAnswer
 import io.github.johnnycube.pock8s.domain.rbac.AccessQuery
 import io.github.johnnycube.pock8s.domain.rbac.ActionPermissions
@@ -42,6 +55,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * Screen states produced by the real ViewModel over fakes, so screenshots show what the pipeline builds, not a
@@ -226,6 +240,44 @@ object DetailFixtures {
         obj(deployment).value = ObjectState.Ready(deploymentDetail)
         obj(pod).value = ObjectState.Ready(podDetail)
     }
+
+    /** A pod's overview with its usage from metrics-server against its requests and limits, and the last reads (M7-3). */
+    fun podUsage(): DetailState = podOverview().let { state ->
+        val key = UsageKey(GroupKind.POD, pod.namespace, pod.name)
+        val history = listOf(120, 140, 135, 180, 240, 210, 190, 260, 250, 230, 245, 251).mapIndexed { index, milli ->
+            UsagePoint(state.now - 20.seconds * (11 - index), Usage(milli * 1_000_000L, (300L + index * 6) * 1024 * 1024))
+        }
+        val capacity = UsageCapacity(cpuRequest = 250_000_000, cpuLimit = 500_000_000, memoryRequest = 256L * 1024 * 1024)
+        state.copy(usage = UsageModel(UsageState.Ready(mapOf(key to history.last().usage), state.now, history), capacity))
+    }
+
+    /** A pod's overview with its usage and its Prometheus charts over the last hour (M7-4). */
+    fun podPrometheus(): DetailState = podUsage().let { state ->
+        fun points(scale: Long, base: (Int) -> Int) = (0..60).map { ChartPoint(state.now - (60 - it).minutes, base(it) * scale) }
+        state.copy(
+            prometheus = PrometheusState.Ready(
+                PrometheusSource("monitoring", "prometheus-operated", "web"),
+                listOf(
+                    PrometheusChart(PrometheusMeasure.CPU, ChartState.Values(points(1_000_000L) { 150 + it * 37 % 110 })),
+                    PrometheusChart(PrometheusMeasure.MEMORY, ChartState.Values(points(1024L * 1024) { 300 + it })),
+                ),
+                state.now,
+            ),
+        )
+    }
+
+    /** A pod's overview on a cluster with the Prometheus charts off, the default (M7-4). */
+    fun podPrometheusOff(): DetailState = podUsage().copy(prometheus = PrometheusState.Off)
+
+    /** A pod's overview where metrics-server's APIService is registered but not available (M7-3). */
+    fun podUsageUnavailable(): DetailState = podOverview().copy(
+        usage = UsageModel(
+            UsageState.Unavailable(
+                MetricsUnavailable.NOT_AVAILABLE,
+                "MissingEndpoints: endpoints for service/metrics-server have no addresses",
+            ),
+        ),
+    )
 
     /** `get pods/log` is denied: Logs stays, disabled, with the permission to ask for; containers do not open. */
     fun logsDenied(tab: DetailTab = DetailTab.OVERVIEW): DetailState = podOverview(tab).let {

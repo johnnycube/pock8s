@@ -19,6 +19,7 @@
     <string name="copied">Copied</string>
     <string name="copied_sensitive">Copied. pock8s clears it from the clipboard after 60 seconds.</string>
     <string name="drill_failed">Could not open the children: %1$s</string>
+    <string name="prometheus_not_chosen">The Prometheus Service was not chosen: %1$s</string>
     <string name="action_copy_name">Copy name</string>
     <string name="action_pods">Pods</string>
     <string name="action_containers">Containers</string>
@@ -43,6 +44,8 @@
     <string name="section_health">Health</string>
     <string name="section_metadata">Metadata</string>
     <string name="section_owners">Owned by</string>
+    <string name="section_usage">Usage</string>
+    <string name="section_prometheus">Prometheus</string>
     <string name="section_labels">Labels (%1$d)</string>
     <string name="section_annotations">Annotations (%1$d)</string>
     <string name="section_conditions">Conditions</string>

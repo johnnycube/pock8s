@@ -37,6 +37,7 @@ import io.github.johnnycube.pock8s.data.db.SqlIdentityConsentStore
 import io.github.johnnycube.pock8s.data.db.SqlIdentityRepository
 import io.github.johnnycube.pock8s.data.db.SqlLocalDatabase
 import io.github.johnnycube.pock8s.data.db.SqlNavigationStateStore
+import io.github.johnnycube.pock8s.data.db.SqlPrometheusSettingsStore
 import io.github.johnnycube.pock8s.data.db.SqlSecurityLog
 import io.github.johnnycube.pock8s.data.db.SqlUserDescriptorStore
 import io.github.johnnycube.pock8s.data.helm.HelmDecoders
@@ -49,6 +50,8 @@ import io.github.johnnycube.pock8s.data.kube.KubeDescriptorTexts
 import io.github.johnnycube.pock8s.data.kube.KubeGateway
 import io.github.johnnycube.pock8s.data.kube.create
 import io.github.johnnycube.pock8s.data.kube.writes.KubeWriteChannels
+import io.github.johnnycube.pock8s.data.observability.MetricsDecoders
+import io.github.johnnycube.pock8s.data.observability.PrometheusDecoders
 import io.github.johnnycube.pock8s.data.vault.AndroidClientKeyStore
 import io.github.johnnycube.pock8s.data.vault.AuthPrompt
 import io.github.johnnycube.pock8s.data.vault.BiometricPromptAuthenticator
@@ -79,6 +82,8 @@ import io.github.johnnycube.pock8s.domain.guard.SecurityAuditLog
 import io.github.johnnycube.pock8s.domain.guard.Sha256
 import io.github.johnnycube.pock8s.domain.guard.WriteWindow
 import io.github.johnnycube.pock8s.domain.model.ClusterId
+import io.github.johnnycube.pock8s.domain.model.PrometheusSource
+import io.github.johnnycube.pock8s.domain.model.UsageTarget
 import io.github.johnnycube.pock8s.domain.model.map
 import io.github.johnnycube.pock8s.domain.port.ActionLogStore
 import io.github.johnnycube.pock8s.domain.port.AppSettingsStore
@@ -97,9 +102,12 @@ import io.github.johnnycube.pock8s.domain.port.KubeconfigReader
 import io.github.johnnycube.pock8s.domain.port.LicenceTexts
 import io.github.johnnycube.pock8s.domain.port.LocalDatabase
 import io.github.johnnycube.pock8s.domain.port.LocalNetworkAccess
+import io.github.johnnycube.pock8s.domain.port.MetricsDecoder
 import io.github.johnnycube.pock8s.domain.port.NavigationStateStore
 import io.github.johnnycube.pock8s.domain.port.NotificationAccess
 import io.github.johnnycube.pock8s.domain.port.OidcLogin
+import io.github.johnnycube.pock8s.domain.port.PrometheusDecoder
+import io.github.johnnycube.pock8s.domain.port.PrometheusSettingsStore
 import io.github.johnnycube.pock8s.domain.port.SecureRandomBytes
 import io.github.johnnycube.pock8s.domain.port.SecurityLog
 import io.github.johnnycube.pock8s.domain.port.TokenRefreshes
@@ -193,6 +201,7 @@ import io.github.johnnycube.pock8s.domain.usecase.manifest.PreviewManifest
 import io.github.johnnycube.pock8s.domain.usecase.manifest.ReadManifest
 import io.github.johnnycube.pock8s.domain.usecase.manifest.RemoveServerFields
 import io.github.johnnycube.pock8s.domain.usecase.manifest.SealManifest
+import io.github.johnnycube.pock8s.domain.usecase.metrics.ObserveUsage
 import io.github.johnnycube.pock8s.domain.usecase.portforward.CheckForwardNotifications
 import io.github.johnnycube.pock8s.domain.usecase.portforward.DismissPortForward
 import io.github.johnnycube.pock8s.domain.usecase.portforward.ObservePortForwards
@@ -200,6 +209,10 @@ import io.github.johnnycube.pock8s.domain.usecase.portforward.RequestForwardNoti
 import io.github.johnnycube.pock8s.domain.usecase.portforward.ResolvePortForwardChoices
 import io.github.johnnycube.pock8s.domain.usecase.portforward.StartPortForward
 import io.github.johnnycube.pock8s.domain.usecase.portforward.StopPortForward
+import io.github.johnnycube.pock8s.domain.usecase.prometheus.ChangePrometheusEnabled
+import io.github.johnnycube.pock8s.domain.usecase.prometheus.ChoosePrometheusSource
+import io.github.johnnycube.pock8s.domain.usecase.prometheus.ObservePrometheus
+import io.github.johnnycube.pock8s.domain.usecase.prometheus.ObservePrometheusSetting
 import io.github.johnnycube.pock8s.domain.usecase.resource.DescribeField
 import io.github.johnnycube.pock8s.domain.usecase.resource.GetObjectYaml
 import io.github.johnnycube.pock8s.domain.usecase.resource.ObserveEvents
@@ -228,6 +241,7 @@ import io.github.johnnycube.pock8s.domain.usecase.write.RequestWriteWindow
 import io.github.johnnycube.pock8s.domain.usecase.write.WriteGate
 import io.github.johnnycube.pock8s.feature.access.AccessUseCases
 import io.github.johnnycube.pock8s.feature.clusters.ClustersUseCases
+import io.github.johnnycube.pock8s.feature.clusters.PrometheusSettingUseCases
 import io.github.johnnycube.pock8s.feature.detail.DetailUseCases
 import io.github.johnnycube.pock8s.feature.detail.edit.EditUseCases
 import io.github.johnnycube.pock8s.feature.detail.manifest.ApplyUseCases
@@ -245,6 +259,8 @@ import io.github.johnnycube.pock8s.feature.shell.home.HomeUseCases
 import io.github.johnnycube.pock8s.feature.terminal.TerminalUseCases
 import io.github.johnnycube.pock8s.ui.action.PackActionUseCases
 import io.github.johnnycube.pock8s.ui.action.StandardActionUseCases
+import io.github.johnnycube.pock8s.ui.metrics.PrometheusFeed
+import io.github.johnnycube.pock8s.ui.metrics.UsageFeed
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -454,10 +470,14 @@ interface AppGraph {
         observeVaultState: ObserveVaultState,
         requestLocalNetworkAccess: RequestLocalNetworkAccess,
         changeLoginRedirect: ChangeLoginRedirect,
+        observePrometheusSetting: ObservePrometheusSetting,
+        changePrometheusEnabled: ChangePrometheusEnabled,
+        choosePrometheusSource: ChoosePrometheusSource,
     ): ClustersUseCases = ClustersUseCases(
         observeClusters, previewKubeconfig, importKubeconfig, addCluster, probeServer, pinServerCa, acceptCaChange,
         observeClusterIdentity, grantServerConsent, loginIdentity, renameCluster, changeClusterSafety, reauthenticate,
         removeCluster, observeVaultState, requestLocalNetworkAccess, changeLoginRedirect,
+        prometheus = PrometheusSettingUseCases(observePrometheusSetting, changePrometheusEnabled, choosePrometheusSource),
     )
 
     /** Android 17's local network permission; app-scoped so an answer that arrives after a rotation finds its waiter. */
@@ -517,6 +537,16 @@ interface AppGraph {
     @SingleIn(AppScope::class)
     fun provideHelmDecoder(): HelmDecoder = HelmDecoders.jvm()
 
+    /** metrics-server's answers read within the domain's limits (M7-3); pure, one for the app like the Helm decoder. */
+    @Provides
+    @SingleIn(AppScope::class)
+    fun provideMetricsDecoder(): MetricsDecoder = MetricsDecoders.json()
+
+    /** Prometheus's answers read strictly within the domain's limits (M7-4); pure, one for the app. */
+    @Provides
+    @SingleIn(AppScope::class)
+    fun providePrometheusDecoder(): PrometheusDecoder = PrometheusDecoders.json()
+
     /** One catalog for the app: every screen and every cluster sees the same descriptors. */
     @Provides
     @SingleIn(AppScope::class)
@@ -570,9 +600,11 @@ interface AppGraph {
         requestLocalNetworkAccess: RequestLocalNetworkAccess,
         checkAccess: CheckAccess,
         standardActions: StandardActionUseCases,
+        observeUsage: ObserveUsage,
     ): ResourceListUseCases = ResourceListUseCases(
         observeDescribedList, observeListPrefs, saveListPrefs, observeListTextChanges, resolveDrill, switchNamespace,
         requestLocalNetworkAccess, checkAccess, standardActions,
+        observeUsage = UsageFeed { cluster, target -> observeUsage(cluster, target) },
     )
 
     /** The standard actions of the list's sheet and the detail; every write goes through the plan, dry run and gate. */
@@ -631,9 +663,18 @@ interface AppGraph {
         revealSecretValue: RevealSecretValue,
         observeDescribedObject: ObserveDescribedObject,
         packActions: PackActionUseCases,
+        observeUsage: ObserveUsage,
+        observePrometheus: ObservePrometheus,
+        choosePrometheusSource: ChoosePrometheusSource,
     ): DetailUseCases = DetailUseCases(
         observeObject, observeEvents, getObjectYaml, observeKinds, resolveDrill, switchNamespace, requestLocalNetworkAccess, checkAccess,
         observeAccessChanges, describeField, standardActions, requestSecretReveal, revealSecretValue, observeDescribedObject, packActions,
+        observeUsage = UsageFeed { cluster, target -> observeUsage(cluster, target) },
+        prometheus = object : PrometheusFeed {
+            override fun observe(cluster: ClusterId, target: UsageTarget) = observePrometheus(cluster, target)
+
+            override suspend fun choose(cluster: ClusterId, source: PrometheusSource) = choosePrometheusSource(cluster, source)
+        },
     )
 
     /** The YAML editor's steps (M4-1): every save through the guard's dry-run receipt and the write gate. */
@@ -845,6 +886,12 @@ interface AppGraph {
     @Provides
     @SingleIn(AppScope::class)
     fun provideClusterSummaryStore(database: Pock8sDatabase): ClusterSummaryStore = SqlClusterSummaryStore(database, Dispatchers.IO)
+
+    /** The Prometheus charts' opt-in per cluster and the Service chosen (M7-4); configuration only. */
+    @Provides
+    @SingleIn(AppScope::class)
+    fun providePrometheusSettingsStore(database: Pock8sDatabase): PrometheusSettingsStore =
+        SqlPrometheusSettingsStore(database, Dispatchers.IO)
 
     @Provides
     @SingleIn(AppScope::class)

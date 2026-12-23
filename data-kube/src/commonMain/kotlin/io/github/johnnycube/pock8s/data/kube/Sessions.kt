@@ -28,8 +28,10 @@ import io.github.johnnycube.pock8s.domain.port.HelmStoragePort
 import io.github.johnnycube.pock8s.domain.port.LogPort
 import io.github.johnnycube.pock8s.domain.port.ManagedClusterSession
 import io.github.johnnycube.pock8s.domain.port.ManifestPort
+import io.github.johnnycube.pock8s.domain.port.MetricsPort
 import io.github.johnnycube.pock8s.domain.port.NameIndexPort
 import io.github.johnnycube.pock8s.domain.port.PortForwardPort
+import io.github.johnnycube.pock8s.domain.port.PrometheusPort
 import io.github.johnnycube.pock8s.domain.port.ResourcePort
 import io.github.johnnycube.pock8s.domain.port.SchemaPort
 import io.github.johnnycube.pock8s.domain.port.SecretValuePort
@@ -178,6 +180,8 @@ internal class KubeClusterSession(
     override val summary: SummaryPort = KubeSummaryPort(holder, auth)
     override val names: NameIndexPort = KubeNameIndexPort(holder, auth) { resourcePort.cachedRows() }
     override val helm: HelmStoragePort = KubeHelmStoragePort(holder, auth)
+    override val metrics: MetricsPort = KubeMetricsPort(holder, auth)
+    override val prometheus: PrometheusPort = KubePrometheusPort(holder, auth)
     private val editPort = KubeEditPort(holder, discovery, schemas, masking, auth, parsing)
     override val edits: EditPort = editPort
     override val manifests: ManifestPort = KubeManifestPort(discovery, editPort, masking, parsing, timeSource)

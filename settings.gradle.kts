@@ -33,6 +33,7 @@ include(
     ":data-kube",
     ":data-kube-writes",
     ":data-helm",
+    ":data-observability",
     ":ui-kit",
     ":ui-testing",
     ":feature-shell",

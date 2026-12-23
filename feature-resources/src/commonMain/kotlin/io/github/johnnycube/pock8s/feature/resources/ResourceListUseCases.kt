@@ -10,6 +10,7 @@ import io.github.johnnycube.pock8s.domain.usecase.cluster.RequestLocalNetworkAcc
 import io.github.johnnycube.pock8s.domain.usecase.descriptor.ObserveDescribedList
 import io.github.johnnycube.pock8s.navigation.Navigator
 import io.github.johnnycube.pock8s.ui.action.ActionSteps
+import io.github.johnnycube.pock8s.ui.metrics.UsageFeed
 import io.github.johnnycube.pock8s.ui.time.ageTicker
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -36,6 +37,8 @@ class ResourceListUseCases(
     val checkAccess: CheckAccess,
     /** The standard actions of the sheet (spec, "The standard actions"). */
     val standardActions: ActionSteps,
+    /** Node and pod usage from metrics-server on their lists (M7-3); null where none is wired. */
+    val observeUsage: UsageFeed? = null,
 ) {
     fun viewModel(
         args: ResourceListArgs,
@@ -47,6 +50,6 @@ class ResourceListUseCases(
         scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
     ): ResourceListViewModel = ResourceListViewModel(
         args, observeDescribedList, observeListPrefs, saveListPrefs, observeListTextChanges, resolveDrill, switchNamespace,
-        requestLocalNetworkAccess, navigator, standardActions, access, clock, ages, computation, scope,
+        requestLocalNetworkAccess, navigator, standardActions, access, clock, ages, computation, scope, observeUsage,
     )
 }

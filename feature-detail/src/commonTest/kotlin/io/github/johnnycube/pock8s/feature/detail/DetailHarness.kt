@@ -63,6 +63,8 @@ import io.github.johnnycube.pock8s.navigation.Navigator
 import io.github.johnnycube.pock8s.navigation.Route
 import io.github.johnnycube.pock8s.ui.action.PackActionUseCases
 import io.github.johnnycube.pock8s.ui.action.StandardActionUseCases
+import io.github.johnnycube.pock8s.ui.metrics.PrometheusFeed
+import io.github.johnnycube.pock8s.ui.metrics.UsageFeed
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -182,6 +184,12 @@ class DetailHarness(val time: TestTime = TestTime()) {
         )
     }
 
+    /** metrics-server's usage (M7-3), off unless a test sets it: the detail then shows no usage section. */
+    var usage: UsageFeed? = null
+
+    /** The Prometheus charts (M7-4), off unless a test sets it: the detail then shows no Prometheus section. */
+    var prometheus: PrometheusFeed? = null
+
     fun viewModel(
         ref: ObjectRef,
         computation: CoroutineDispatcher,
@@ -206,6 +214,8 @@ class DetailHarness(val time: TestTime = TestTime()) {
         revealSecretValue = revealSecretValue,
         observeDescribedObject = ObserveDescribedObject(sessions, descriptors),
         packActions = packActions,
+        observeUsage = usage,
+        prometheus = prometheus,
     ).let { useCases ->
         val ages = flowOf(time.now())
         // Without an answer of its own the detail asks the session's permission cache, as the app does.

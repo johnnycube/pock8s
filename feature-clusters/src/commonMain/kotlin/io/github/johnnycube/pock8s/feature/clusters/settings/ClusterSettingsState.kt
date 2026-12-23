@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import io.github.johnnycube.pock8s.domain.model.ClusterViolation
 import io.github.johnnycube.pock8s.domain.model.Environment
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
+import io.github.johnnycube.pock8s.domain.model.PrometheusSetting
 import io.github.johnnycube.pock8s.domain.model.RedirectStyle
 import io.github.johnnycube.pock8s.feature.clusters.common.ClusterSummary
 import io.github.johnnycube.pock8s.feature.clusters.login.IdentityStatus
@@ -31,6 +32,8 @@ data class ClusterSettingsState(
     val identityStatus: IdentityStatus? = null,
     /** Where a login started here redirects; null for clusters without OIDC. */
     val loginRedirect: RedirectStyle? = null,
+    /** The Prometheus charts' opt-in and the Service chosen (M7-4); null where none is wired. */
+    val prometheus: PrometheusSetting? = null,
     val busy: Boolean = false,
     val notice: SettingsNotice? = null,
     /** The removal confirmation is open. Removal is never a swipe and never unconfirmed. */
@@ -58,6 +61,12 @@ sealed interface ClusterSettingsIntent {
 
     /** "Sign in through the pock8s link": the app link redirect for this cluster's logins, or back to loopback. */
     data class SetAppLink(val enabled: Boolean) : ClusterSettingsIntent
+
+    /** Turns the Prometheus charts on or off; off forgets the Service chosen. Read only, so no re-authentication. */
+    data class SetPrometheus(val enabled: Boolean) : ClusterSettingsIntent
+
+    /** Forgets the Service chosen, so the detection offers what it finds again. */
+    data object ForgetPrometheusSource : ClusterSettingsIntent
 
     data object AskRemove : ClusterSettingsIntent
 

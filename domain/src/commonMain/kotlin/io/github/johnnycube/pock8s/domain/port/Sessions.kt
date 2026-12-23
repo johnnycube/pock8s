@@ -58,6 +58,18 @@ interface ClusterSession {
      */
     val helm: HelmStoragePort get() = HelmStoragePort.Unavailable
 
+    /**
+     * metrics-server's API (M7-3): node and pod usage, read while a screen that shows it is on display. A session without it
+     * answers that reading metrics is not available.
+     */
+    val metrics: MetricsPort get() = MetricsPort.Unavailable
+
+    /**
+     * Prometheus through the API server's proxy of a Service (M7-4), read only while a chart is on display and only when
+     * the cluster's opt-in is on. A session without it answers that reading Prometheus is not available.
+     */
+    val prometheus: PrometheusPort get() = PrometheusPort.Unavailable
+
     /** Changes objects. Takes only tickets of the guard; features reach it through `WriteGate`. */
     val writes: WritePort
 

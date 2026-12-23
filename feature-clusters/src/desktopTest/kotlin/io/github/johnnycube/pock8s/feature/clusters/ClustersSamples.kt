@@ -14,6 +14,7 @@ import io.github.johnnycube.pock8s.domain.model.LoginStage
 import io.github.johnnycube.pock8s.domain.model.OidcIdentity
 import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.model.ProbeResult
+import io.github.johnnycube.pock8s.domain.model.PrometheusSetting
 import io.github.johnnycube.pock8s.domain.model.RedirectStyle
 import io.github.johnnycube.pock8s.domain.model.TlsMode
 import io.github.johnnycube.pock8s.domain.model.TrustRoots
@@ -40,6 +41,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 
 /**
  * States of every cluster screen, produced by the real ViewModels over the domain-testing fakes, so a golden shows what
@@ -194,12 +196,17 @@ object ClustersSamples {
         redirect = RedirectStyle.APP_LINK,
     )
 
-    fun settings(confirmRemove: Boolean = false, redirect: RedirectStyle = RedirectStyle.LOOPBACK): ClusterSettingsState {
+    fun settings(
+        confirmRemove: Boolean = false,
+        redirect: RedirectStyle = RedirectStyle.LOOPBACK,
+        prometheus: PrometheusSetting = PrometheusSetting.Off,
+    ): ClusterSettingsState {
         val oidc = FakeOidcLogin()
         oidc.sessionOf(identity.id).value = IdentitySession.Active(null, account = "ada@example.com")
         val harness = ClustersHarness(oidc, root = Route.Clusters)
         harness.seed(oidcCluster.copy(loginRedirect = redirect))
         harness.seed(identity)
+        runBlocking { harness.prometheusSettings.save(oidcCluster.id, prometheus) }
         return drive { scope ->
             val viewModel = harness.settings(scope, oidcCluster.id)
             viewModel.state to { if (confirmRemove) viewModel.onIntent(ClusterSettingsIntent.AskRemove) }

@@ -18,6 +18,8 @@ import io.github.johnnycube.pock8s.feature.detail.reveal.SecretRevealSession
 import io.github.johnnycube.pock8s.navigation.Navigator
 import io.github.johnnycube.pock8s.ui.action.ActionSteps
 import io.github.johnnycube.pock8s.ui.action.PackActionSteps
+import io.github.johnnycube.pock8s.ui.metrics.PrometheusFeed
+import io.github.johnnycube.pock8s.ui.metrics.UsageFeed
 import io.github.johnnycube.pock8s.ui.time.ageTicker
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -51,6 +53,10 @@ class DetailUseCases(
     val observeDescribedObject: ObserveDescribedObject? = null,
     /** A built-in pack's actions on the overview (0.5 step A4b); null where none is wired. */
     val packActions: PackActionSteps? = null,
+    /** Usage from metrics-server on the overview of a node, a pod or a workload (M7-3); null where none is wired. */
+    val observeUsage: UsageFeed? = null,
+    /** The Prometheus charts on the overview of a node, a pod or a workload (M7-4); null where none is wired. */
+    val prometheus: PrometheusFeed? = null,
 ) {
     fun viewModel(
         args: DetailArgs,
@@ -65,6 +71,7 @@ class DetailUseCases(
     ): DetailViewModel = DetailViewModel(
         args, observeObject, observeEvents, getObjectYaml, observeKinds, resolveDrill, switchNamespace, requestLocalNetworkAccess,
         describeField, navigator, standardActions, access, observeAccessChanges(args.cluster), savedState, clock, ages, computation, scope,
-        requestSecretReveal, revealSecretValue, revealTicks, observeDescribedObject, packActions,
+        requestSecretReveal, revealSecretValue, revealTicks, observeDescribedObject, packActions, observeUsage,
+        prometheus,
     )
 }

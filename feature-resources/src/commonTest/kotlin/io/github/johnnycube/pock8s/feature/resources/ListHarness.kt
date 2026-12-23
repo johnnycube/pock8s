@@ -52,6 +52,7 @@ import io.github.johnnycube.pock8s.navigation.DrillStack
 import io.github.johnnycube.pock8s.navigation.Navigator
 import io.github.johnnycube.pock8s.navigation.Route
 import io.github.johnnycube.pock8s.ui.action.StandardActionUseCases
+import io.github.johnnycube.pock8s.ui.metrics.UsageFeed
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -163,6 +164,9 @@ class ListHarness(val time: TestTime = TestTime()) {
     fun table(kind: GroupKind, scope: NamespaceScope = shop, selectors: Selectors = Selectors.None): MutableStateFlow<ListState> =
         session.resources.table(kind, scope, selectors)
 
+    /** metrics-server's usage (M7-3), off unless a test sets it: rows then show none. */
+    var usage: UsageFeed? = null
+
     fun viewModel(
         kind: GroupKind = GroupKind.POD,
         scope: NamespaceScope = shop,
@@ -181,6 +185,7 @@ class ListHarness(val time: TestTime = TestTime()) {
         requestLocalNetworkAccess = RequestLocalNetworkAccess(localNetwork, sessions, clusters),
         checkAccess = checkAccess,
         standardActions = standardActions,
+        observeUsage = usage,
     ).let { useCases ->
         // Without an answer of its own the list asks the session's permission cache, as the app does.
         if (access == null) {

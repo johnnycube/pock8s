@@ -23,6 +23,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import io.github.johnnycube.pock8s.domain.model.ClusterViolation
+import io.github.johnnycube.pock8s.domain.model.PrometheusSetting
 import io.github.johnnycube.pock8s.domain.model.RedirectStyle
 import io.github.johnnycube.pock8s.domain.status.HealthState
 import io.github.johnnycube.pock8s.feature.clusters.add.LabelledCheckbox
@@ -65,6 +66,12 @@ import io.github.johnnycube.pock8s.feature.clusters.resources.settings_open_logi
 import io.github.johnnycube.pock8s.feature.clusters.resources.settings_open_trust
 import io.github.johnnycube.pock8s.feature.clusters.resources.settings_pin
 import io.github.johnnycube.pock8s.feature.clusters.resources.settings_pin_none
+import io.github.johnnycube.pock8s.feature.clusters.resources.settings_prometheus
+import io.github.johnnycube.pock8s.feature.clusters.resources.settings_prometheus_enabled
+import io.github.johnnycube.pock8s.feature.clusters.resources.settings_prometheus_forget
+import io.github.johnnycube.pock8s.feature.clusters.resources.settings_prometheus_hint
+import io.github.johnnycube.pock8s.feature.clusters.resources.settings_prometheus_source
+import io.github.johnnycube.pock8s.feature.clusters.resources.settings_prometheus_source_none
 import io.github.johnnycube.pock8s.feature.clusters.resources.settings_remove
 import io.github.johnnycube.pock8s.feature.clusters.resources.settings_remove_body
 import io.github.johnnycube.pock8s.feature.clusters.resources.settings_remove_confirm
@@ -95,6 +102,8 @@ object SettingsTags {
     const val OPEN_TRUST = "settings-open-trust"
     const val OPEN_LOGIN = "settings-open-login"
     const val APP_LINK = "settings-app-link"
+    const val PROMETHEUS = "settings-prometheus"
+    const val PROMETHEUS_FORGET = "settings-prometheus-forget"
     const val REMOVE = "settings-remove"
     const val CONFIRM_REMOVE = "settings-confirm-remove"
     const val KEEP = "settings-keep"
@@ -180,6 +189,7 @@ private fun SettingsPage(state: ClusterSettingsState, onIntent: (ClusterSettings
             second = {
                 ServerSection(cluster, onIntent)
                 if (cluster.auth == AuthKind.OIDC) IdentitySection(state, onIntent)
+                state.prometheus?.let { PrometheusSection(it, state.busy, onIntent) }
             },
         )
     }
@@ -241,6 +251,42 @@ private fun IdentitySection(state: ClusterSettingsState, onIntent: (ClusterSetti
                     color = Pock8sTheme.colors.textMuted,
                 )
                 Text(RedirectStyle.APP_LINK_URI, style = Pock8sTheme.type.mono)
+            }
+        }
+    }
+}
+
+/** The Prometheus charts' opt-in (M7-4): off by default, and the Service chosen with the way to choose again. */
+@Composable
+private fun PrometheusSection(setting: PrometheusSetting, busy: Boolean, onIntent: (ClusterSettingsIntent) -> Unit) {
+    Section(stringResource(Res.string.settings_prometheus)) {
+        LabelledCheckbox(
+            checked = setting.enabled,
+            onChange = { onIntent(ClusterSettingsIntent.SetPrometheus(it)) },
+            text = stringResource(Res.string.settings_prometheus_enabled),
+            tag = SettingsTags.PROMETHEUS,
+            enabled = !busy,
+        )
+        Text(
+            stringResource(Res.string.settings_prometheus_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = Pock8sTheme.colors.textMuted,
+        )
+        if (setting.enabled) {
+            val source = setting.source
+            if (source != null) {
+                // The cluster's names, as the user chose them: shown whole.
+                LabelledValue(stringResource(Res.string.settings_prometheus_source), source.label, mono = true)
+                OutlinedButton(
+                    onClick = { onIntent(ClusterSettingsIntent.ForgetPrometheusSource) },
+                    enabled = !busy,
+                    modifier = Modifier.heightIn(min = Dimensions.MinTouchTarget).testTag(SettingsTags.PROMETHEUS_FORGET),
+                ) { Text(stringResource(Res.string.settings_prometheus_forget)) }
+            } else {
+                LabelledValue(
+                    stringResource(Res.string.settings_prometheus_source),
+                    stringResource(Res.string.settings_prometheus_source_none),
+                )
             }
         }
     }

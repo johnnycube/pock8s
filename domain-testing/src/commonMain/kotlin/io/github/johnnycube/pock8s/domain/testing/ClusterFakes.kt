@@ -254,6 +254,8 @@ class FakeClusterSession(
     override val manifests: FakeManifestPort = FakeManifestPort()
     override val secretValues: FakeSecretValuePort = FakeSecretValuePort(clusterId)
     override val helm: FakeHelmStoragePort = FakeHelmStoragePort()
+    override val metrics: FakeMetricsPort = FakeMetricsPort()
+    override val prometheus: FakePrometheusPort = FakePrometheusPort()
     override val writes: FakeWritePort = FakeWritePort()
     override val exec: FakeExecPort = FakeExecPort()
     override val portForward: FakePortForwardPort = FakePortForwardPort()

@@ -85,4 +85,6 @@
     <string name="header_replaced">Replaced by the descriptor's column %1$s</string>
     <string name="descriptors_not_loaded">Descriptors could not be loaded, so this list shows the server's columns only.</string>
     <string name="sort_lost">This list has no column %1$s any more, so it is sorted by name.</string>
+    <string name="header_cpu">CPU</string>
+    <string name="header_memory">Memory</string>
 </resources>

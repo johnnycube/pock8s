@@ -275,6 +275,12 @@
     <string name="settings_identity">Login</string>
     <string name="settings_open_login">Login and server consent</string>
     <string name="settings_app_link">Sign in through the pock8s link</string>
+    <string name="settings_prometheus">Prometheus charts</string>
+    <string name="settings_prometheus_enabled">Show Prometheus charts</string>
+    <string name="settings_prometheus_hint">Off by default. When on, the details of nodes, pods and workloads show CPU, memory and restarts from a Prometheus in this cluster, read through the API server's service proxy with built-in queries only. Your account needs get on services/proxy for that Service and port, and list on services to find it.</string>
+    <string name="settings_prometheus_source">Service</string>
+    <string name="settings_prometheus_source_none">Not chosen: a node, pod or workload detail offers the Services it finds by their labels.</string>
+    <string name="settings_prometheus_forget">Choose again</string>
     <string name="settings_app_link_body">The identity provider sends the browser back to the pock8s link, which opens pock8s directly. The provider must allow the link as a redirect URI of this cluster’s client; add it there before you turn this on. Off, the login returns to http://localhost:8000, as kubelogin does.</string>
     <string name="settings_app_link_uri">Redirect URI to allow at the provider</string>
     <string name="settings_credential">Credential</string>

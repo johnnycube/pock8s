@@ -168,6 +168,36 @@ class ModuleDependencyRulesTest {
     }
 
     @Test
+    fun `the observability decoders know the domain and JSON alone, and only the app uses them`() {
+        assertEquals(ModuleKind.DATA_OBSERVABILITY, ModuleKind.of("data-observability"))
+        val allowed = listOf(
+            project("commonMainImplementation", ":domain"),
+            external("commonMainImplementation", "org.jetbrains.kotlinx:kotlinx-serialization-json"),
+            project("commonTestImplementation", ":domain-testing"),
+        )
+        assertEquals(emptyList(), ModuleDependencyRules.violations(":data-observability", allowed))
+        listOf(
+            project("commonMainImplementation", ":data-kube"),
+            project("commonMainImplementation", ":ui-kit"),
+            external("jvmMainImplementation", "io.github.johnnycube:kube-kmp-client"),
+            external("jvmMainImplementation", "io.ktor:ktor-client-core"),
+            external("commonMainImplementation", "org.jetbrains.kotlinx:kotlinx-coroutines-core"),
+            external("commonMainImplementation", "app.cash.sqldelight:runtime"),
+        ).forEach { assertEquals(1, ModuleDependencyRules.violations(":data-observability", listOf(it)).size, it.target) }
+        assertEquals(
+            emptyList(),
+            ModuleDependencyRules.violations(":app-android", listOf(project("implementation", ":data-observability"))),
+        )
+        listOf(":feature-detail", ":data-kube", ":data-helm", ":domain", ":ui-kit").forEach {
+            assertEquals(
+                1,
+                ModuleDependencyRules.violations(it, listOf(project("commonMainImplementation", ":data-observability"))).size,
+                it,
+            )
+        }
+    }
+
+    @Test
     fun `tool configurations of the Kotlin and Android plugins are ignored`() {
         assertTrue(ModuleDependencyRules.isDeclarationBucket("commonMainApi"))
         assertTrue(ModuleDependencyRules.isDeclarationBucket("implementation"))

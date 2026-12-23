@@ -36,6 +36,13 @@ enum class ModuleKind {
      * release cannot leave through it.
      */
     DATA_HELM,
+
+    /**
+     * The decoders of the observability APIs (M7-3): metrics-server's answers, hostile bytes like Helm's. It knows the domain
+     * alone, and of the libraries only the standard library and JSON: no client, no network, no database. The gateway reads,
+     * the domain hands the answers here.
+     */
+    DATA_OBSERVABILITY,
     FEATURE,
     APP,
     ;
@@ -52,6 +59,7 @@ enum class ModuleKind {
             "data-kube" to DATA_KUBE,
             "data-kube-writes" to DATA_KUBE_WRITES,
             "data-helm" to DATA_HELM,
+            "data-observability" to DATA_OBSERVABILITY,
         )
 
         private val prefixes = listOf(
@@ -114,6 +122,7 @@ object ModuleDependencyRules {
         ModuleKind.DATA_KUBE to setOf(ModuleKind.DOMAIN, ModuleKind.DATA_KUBE_WRITES),
         ModuleKind.DATA_KUBE_WRITES to setOf(ModuleKind.DOMAIN),
         ModuleKind.DATA_HELM to setOf(ModuleKind.DOMAIN),
+        ModuleKind.DATA_OBSERVABILITY to setOf(ModuleKind.DOMAIN),
         ModuleKind.FEATURE to setOf(ModuleKind.DOMAIN, ModuleKind.UI_KIT, ModuleKind.NAVIGATION, ModuleKind.TERMINAL_CORE),
         // Everything except another shell and the test helpers: test doubles must never ship in the app.
         ModuleKind.APP to ModuleKind.entries.toSet() - ModuleKind.APP - ModuleKind.DOMAIN_TESTING - ModuleKind.UI_TESTING,
@@ -125,7 +134,8 @@ object ModuleDependencyRules {
     /**
      * External libraries the pure Kotlin modules may use in production code. The domain uses coroutines and the
      * Metro annotations (decision A9 in docs/decisions/0001), nothing with JSON, IO or a platform. The terminal core
-     * uses the standard library alone (docs/decisions/0004). The Helm decoder adds JSON, and inflates with the JDK.
+     * uses the standard library alone (docs/decisions/0004). The Helm decoder adds JSON, and inflates with the JDK; the
+     * observability decoders add JSON alone.
      */
     private val pureExternalAllowLists: Map<ModuleKind, List<String>> = mapOf(
         ModuleKind.DOMAIN to listOf(
@@ -137,6 +147,10 @@ object ModuleDependencyRules {
         ModuleKind.DATA_HELM to listOf(
             "org.jetbrains.kotlin:kotlin-stdlib",
             "org.jetbrains.kotlinx:kotlinx-coroutines-core",
+            "org.jetbrains.kotlinx:kotlinx-serialization-json",
+        ),
+        ModuleKind.DATA_OBSERVABILITY to listOf(
+            "org.jetbrains.kotlin:kotlin-stdlib",
             "org.jetbrains.kotlinx:kotlinx-serialization-json",
         ),
     )

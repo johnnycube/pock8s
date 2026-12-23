@@ -155,6 +155,11 @@ data class KindCatalog(
     val types: List<ResourceType>,
     /** Groups whose discovery failed. Their kinds are missing, and the picker says so instead of hiding it. */
     val failedGroups: Set<String> = emptySet(),
+    /**
+     * Group versions (`metrics.k8s.io/v1beta1`) the server marked stale in aggregated discovery: an aggregated API whose
+     * backend does not answer. Their kinds may still be listed, from the server's cache.
+     */
+    val staleGroupVersions: Set<String> = emptySet(),
 ) {
     /** Preferred version of each kind, in discovery order. This is what pickers show. */
     val preferred: List<ResourceType> get() = types.filter { it.preferred }

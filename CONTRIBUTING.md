@@ -67,6 +67,7 @@ export JAVA_HOME=<JDK 27>
 ./gradlew :data-kube:jvmTest                 the gateway; its live tests are skipped, see "Live tests"
 ./gradlew :data-kube-writes:jvmTest          the write channel: its refusals, WriterBytecodeTest, WritesArchitectureTest
 ./gradlew :data-helm:jvmTest                 the Helm decoder on releases of helm 3 and 4, and on hostile ones
+./gradlew :data-observability:jvmTest        the decoders of metrics-server's and Prometheus's answers
 ./gradlew :feature-shell:desktopTest         the UI tests and screenshots of one module
 ./gradlew :feature-detail:desktopTest --tests '*EditConflictTest*'   one test class
 ./gradlew :app-android:assembleDebug         a debug APK with three demo clusters
@@ -124,7 +125,11 @@ all they make and first sweep what a killed run left. The webhook case of `LiveM
 address of this computer that the cluster reaches. `LiveHelmTest` also needs `POCK8S_IT_HELM3` and `POCK8S_IT_HELM4`, the paths of a
 helm 3 and a helm 4 binary; it runs them with folders of its own, so your helm setup is neither read nor changed. `data-helm`'s
 `LiveHelmDecodeTest` takes the same three variables (`./gradlew :data-helm:jvmTest`): it installs, upgrades and uninstalls a
-release with each helm and decodes it as the Helm screens show it, in a namespace `pock8s-it-helm-screens-<major>` it deletes after. With the kubeconfig set, a test task is never up to date and never from the cache.
+release with each helm and decodes it as the Helm screens show it, in a namespace `pock8s-it-helm-screens-<major>` it deletes after. `app-android`'s `LiveMetricsTest` takes `POCK8S_IT_METRICS_CONTEXT`, a k3d cluster with k3s's metrics-server
+(`./gradlew :app-android:testDebugUnitTest --tests '*LiveMetricsTest*'`): it compares the app's usage with `kubectl top`, scales
+metrics-server to zero to see "unavailable", and scales it back. `LivePrometheusTest` takes `POCK8S_IT_PROMETHEUS_CONTEXT`, any throwaway
+k3d cluster (`--tests '*LivePrometheusTest*'`): it installs a single-pod Prometheus in `pock8s-it-prometheus`, compares the app's
+charts with Prometheus's own answers through the proxy, and deletes the namespace and its ClusterRole after. With the kubeconfig set, a test task is never up to date and never from the cache.
 A check for leaks reads the texts of a failure (`textsOf`), never its `toString`, which hides the server's words.
 
 The packs have a test rig of their own. Each pack's contract test (`FluxPackContractTest`, `CertManagerPackContractTest`, `CloudNativePgPackContractTest`, `ArgoCdPackContractTest`, `CiliumPackContractTest`, all on
@@ -230,6 +235,7 @@ Gradle plugin, of Kotlin or of a code generator, compare two builds of different
 | `data-kube` | The gateway: sessions, the connection probe, the kubeconfig reader, OIDC login, discovery, live tables, objects, events, logs, YAML, schemas, access reviews, the sealing of a manifest's Secrets, and the one mapping from `KubeException` to `KubeFailure`. It sends no write itself. JVM target, which Android uses | `domain`, `data-kube-writes`, `kube-kmp` |
 | `data-kube-writes` | The write channel, the only code that sends a write, opens an exec or forwards a port. JVM target | `domain`, `kube-kmp` |
 | `data-helm` | The decoder of Helm's stored releases: base64, gzip (java.util.zip on the JVM) and JSON, each within `HelmLimits`, and the bounded YAML emitter of the values (no YAML library). Reads no cluster, sends nothing. JVM target | `domain`; of the libraries only coroutines and JSON |
+| `data-observability` | The decoders of metrics-server's answers (node and pod usage and the APIService's condition, within `MetricsLimits`) and of Prometheus's query API (matrix and vector results, within `PrometheusLimits`). Reads no cluster, sends nothing. JVM target | `domain`; of the libraries only JSON |
 | `ui-kit` | The design system, `UntrustedText`, and the confirmation sheet, the only maker of a `Confirmation` | `domain`, Compose |
 | `ui-testing` | `ScreenshotMatrix`, `RecreationTester`, `MarkingKeyboardPrivacy`. Tests only | `domain`, `navigation`, `ui-kit` |
 | `feature-shell`, `-palette`, `-clusters`, `-resources`, `-detail`, `-events`, `-access`, `-logs`, `-terminal`, `-portforward`, `-settings`, `-helm` | The screens: the shell with Home, the pickers and the lock screen; the command palette; adding and setting up clusters; lists; detail, YAML, edit and apply; events; My Access; logs; the terminal; port-forward; settings and licences; Helm releases | `domain`, `navigation`, `ui-kit`; `feature-terminal` also `terminal-core` |
@@ -240,7 +246,8 @@ Gradle plugin, of Kotlin or of a code generator, compare two builds of different
 - `checkModuleDependencies`, part of `check`, enforces the last column. A module is classified by its name (`data-*`,
   `feature-*`, `app-*`); a name that fits no layer fails. A new kind of module goes into `ModuleDependencyRules.kt`.
 - Only `data-kube` and `data-kube-writes` know `kube-kmp`. `data-helm` decodes Helm's releases and knows no client: the gateway reads
-  the storage Secrets, the domain hands their value to the decoder and seals the manifest. Only `app-android` depends on `descriptors`, and only `ui-kit`, the features
+  the storage Secrets, the domain hands their value to the decoder and seals the manifest. `data-observability` does the same for
+  metrics-server's and Prometheus's answers. Only `app-android` depends on `descriptors`, and only `ui-kit`, the features
   and the app may use `terminal-core`.
 - A use case is one class with one `operator fun invoke`, ports in its constructor and a test class of its own. Metro wires
   everything at compile time: `AppGraph` holds what there is once, `ClusterGraph` what belongs to one open cluster, at most three at a

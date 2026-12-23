@@ -23,10 +23,14 @@ import io.github.johnnycube.pock8s.domain.model.CellValue
 import io.github.johnnycube.pock8s.domain.model.ColumnSource
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.ListPrefs
+import io.github.johnnycube.pock8s.domain.model.MetricsUnavailable
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.model.ResourceTable
 import io.github.johnnycube.pock8s.domain.model.RowView
 import io.github.johnnycube.pock8s.domain.model.TableColumn
+import io.github.johnnycube.pock8s.domain.model.Usage
+import io.github.johnnycube.pock8s.domain.model.UsageKey
+import io.github.johnnycube.pock8s.domain.model.UsageState
 import io.github.johnnycube.pock8s.domain.rbac.AccessAnswer
 import io.github.johnnycube.pock8s.domain.rbac.AccessQuery
 import io.github.johnnycube.pock8s.domain.rbac.ActionPermissions
@@ -74,6 +78,19 @@ object ListFixtures {
             now = now,
         )
     }
+
+    /** The pods with metrics-server's usage (M7-3): one pod has no value yet, and the last read failed a minute ago. */
+    fun podsWithUsage(stale: Boolean = false): ResourceListState = ready(drills = false).let { state ->
+        val usage = state.rows.filter { it.ref.name != "worker-0" }.mapIndexed { index, row ->
+            UsageKey(row.ref.kind, row.ref.namespace, row.ref.name) to Usage((index + 1) * 37_000_000L, (index + 2) * 61L * 1024 * 1024)
+        }.toMap()
+        val failure = KubeFailure.Timeout.takeIf { stale }
+        state.copy(usage = UsageState.Ready(usage, if (stale) now - 1.minutes else now, stale = failure))
+    }
+
+    /** The pods while metrics.k8s.io is registered but its APIService is not available (M7-3). */
+    fun podsUsageUnavailable(): ResourceListState =
+        ready(drills = false).copy(usage = UsageState.Unavailable(MetricsUnavailable.NOT_AVAILABLE, "MissingEndpoints"))
 
     fun deployments(): ResourceListState = ready(
         ListHarness.deploymentTable(

@@ -17,6 +17,9 @@ import io.github.johnnycube.pock8s.domain.usecase.cluster.Reauthenticate
 import io.github.johnnycube.pock8s.domain.usecase.cluster.RemoveCluster
 import io.github.johnnycube.pock8s.domain.usecase.cluster.RenameCluster
 import io.github.johnnycube.pock8s.domain.usecase.cluster.RequestLocalNetworkAccess
+import io.github.johnnycube.pock8s.domain.usecase.prometheus.ChangePrometheusEnabled
+import io.github.johnnycube.pock8s.domain.usecase.prometheus.ChoosePrometheusSource
+import io.github.johnnycube.pock8s.domain.usecase.prometheus.ObservePrometheusSetting
 
 /**
  * The use cases behind adding, trusting, signing in to and configuring clusters (contracts, "Screens of v0.1": import
@@ -41,4 +44,13 @@ class ClustersUseCases(
     val observeVaultState: ObserveVaultState,
     val requestLocalNetworkAccess: RequestLocalNetworkAccess,
     val changeLoginRedirect: ChangeLoginRedirect,
+    /** The Prometheus charts' opt-in and the Service chosen (M7-4); null where none is wired, and then no section shows. */
+    val prometheus: PrometheusSettingUseCases? = null,
+)
+
+/** The cluster settings' Prometheus section (M7-4): the opt-in and the Service chosen. */
+class PrometheusSettingUseCases(
+    val observe: ObservePrometheusSetting,
+    val changeEnabled: ChangePrometheusEnabled,
+    val choose: ChoosePrometheusSource,
 )
