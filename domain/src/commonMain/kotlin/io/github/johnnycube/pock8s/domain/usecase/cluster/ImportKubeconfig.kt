@@ -263,7 +263,7 @@ class ImportKubeconfig(
         return AuthPlan(AuthRef.Oidc(identity.id), secrets, ClusterStore.Login.New(identity, binding))
     }
 
-    /** A login with these settings that the app has. Not one whose client secret is gone, as a failed import left it up to 0.4.1. */
+    /** A login with these settings that the app has. Not one whose client secret is gone, as a failed import left it up to 0.4.0. */
     private suspend fun storedIdentity(auth: AuthPreview.Oidc): IdentityId? {
         val same = identities.observeAll().first().filter {
             it.origin == IdentityOrigin.LOGIN && it.sameSettingsAs(auth.issuer, auth.clientId, auth.scopes)

@@ -6,7 +6,7 @@ published to a store yet.
 
 kube-kmp has its own versions. Every release is built against the kube-kmp tag named in `.github/kube-kmp-ref`, never
 against a branch. Up to 0.1.4 the two repositories had the same tags (pock8s 0.1.4 was built with kube-kmp `v0.1.4`);
-pock8s 0.1.5 is built with kube-kmp `v0.2.0`, pock8s 0.2.0 with kube-kmp `v0.3.1`, pock8s 0.3.0 with kube-kmp `v0.4.0`, and pock8s 0.4.0 and 0.4.1 with kube-kmp `v0.5.0`.
+pock8s 0.1.5 is built with kube-kmp `v0.2.0`, pock8s 0.2.0 with kube-kmp `v0.3.1`, pock8s 0.3.0 with kube-kmp `v0.4.0`, and pock8s 0.4.0 with kube-kmp `v0.5.0` (the 0.4.1 that was never tagged used it too).
 
 F-Droid is not part of 1.0: it follows once the repositories are public, and then carries the same signature as the GitHub releases, through reproducible builds
 (`docs/ROADMAP.md`, "Distribution and signing"). Google Play is not part of 1.0. If it follows later, it gets its own
@@ -186,7 +186,7 @@ CVE is often more exact.
 Two checks of every build hold the list: `verifyLicenceIndex` (each library is on the licences screen, and its own POM names
 that licence) and `verifySbom` (each library that names itself in the APK, as AndroidX does, is in the list with that
 version). `verifySbom` also reads the versions of SQLite and LibTomCrypt from every `libsqlcipher.so` of the APK, and fails
-for a native library that nobody has looked into. Releases up to 0.4.1 have no such file.
+for a native library that nobody has looked into. Releases up to 0.4.0 have no such file.
 
 libunwind and libc++abi come with the compiler, clang 14.0.7 of NDK r25: the library has no symbols for them, but their own
 error messages ("libunwind: ...", "__cxa_guard_acquire detected recursive initialization") on all four processors, and the
@@ -276,7 +276,7 @@ adb uninstall io.github.johnnycube.pock8s.minified
 adb shell rm /sdcard/Download/throwaway-kubeconfig.yaml
 ```
 
-Not run yet on an emulator: the build type and `verifyMinifiedIsRelease` exist since the release after 0.4.1, and the
+Not run yet on an emulator: the build type and `verifyMinifiedIsRelease` exist since the release after 0.4.0, and the
 first walk belongs to that release.
 
 ### Reproduce a release
@@ -320,9 +320,9 @@ the resources are the same then, but the APK is not.
 
 Nothing else of the machine may enter the APK. The Android Gradle plugin used to write the commit into
 `META-INF/version-control-info.textproto`, or an error in a git worktree or a source archive; the build leaves that file
-out after 0.4.1.
+out after 0.4.0.
 
-Tried on 20 December 2026, on one computer, with the code after 0.4.1: two checkouts in different folders, built without the
+Tried on 20 December 2026, on one computer, with the code after 0.4.0: two checkouts in different folders, built without the
 build cache, gave the same unsigned APK byte for byte, and the same SBOM. With Homebrew's JDK 27.0.1.1, which has zlib-ng, 52 of
 the 499 files differed from a build with Temurin: 50 in their compression and the two profiles. Unpacked all 52 are equal, and
 Temurin's content packed again with the other zlib gives the other APK's bytes. Not tried: a second computer, and a published
@@ -331,7 +331,7 @@ APK against one built from its tag.
 `.github/workflows/verify-release.yml` does the same on a runner, started by hand with the name of a tag: it builds the
 unsigned APK with the JDK of the tag's `mise.toml` and without any cache, downloads the APK of the GitHub Release, checks
 its checksum and that the release key alone signed it, and compares the two, and then the published SBOM with the one it
-writes. It may only read, signs nothing and publishes nothing. It has not run yet. Releases up to 0.4.1 were built with the
+writes. It may only read, signs nothing and publishes nothing. It has not run yet. Releases up to 0.4.0 were built with the
 Temurin 27 that `setup-java` chose that day and have no SBOM; whether they can be matched was not tried.
 
 ### Fallback: build and publish locally
@@ -358,6 +358,10 @@ gh release create v0.1.0 --repo johnnycube/pock8s --title "pock8s 0.1.0" --verif
 `versionName` and `versionCode` are set in `app-android/build.gradle.kts`. `versionName` follows semantic versioning
 and equals the tag without the `v`. `versionCode` starts at 1 for 0.1.0 and grows by one with every published
 release; a code is never reused, because Android refuses to install a lower one over a higher one.
+
+0.4.1 was never tagged (the emulator check S11 found faults in its build, and the owner folded its fixes into the next
+release). 0.4.0, with `versionCode` 9, is the last release. The build still carries 0.4.1 and 10 from that preparation;
+the next release sets its own version, and code 10 may be used for it, since no APK with it was published.
 
 ## CI
 

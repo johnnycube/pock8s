@@ -4,7 +4,7 @@ A blue circle holding an "8" drawn as one continuous loop that passes over itsel
 
 - The **circle** goes with the round loops of the 8. It is no wheel and has no corners on purpose: the blue is close to
   Kubernetes' own, and a blue shape with seven sides would be taken for the Kubernetes logo, a trademark of the Linux
-  Foundation. Up to 0.4.1 the mark was violet and had such a shape.
+  Foundation. Up to 0.4.0 the mark was violet and had such a shape.
 - The **8** is the 8 of pock8s and k8s, drawn as a control loop: Kubernetes reconciles the actual state of a cluster
   towards the desired one, again and again. The strand that crosses over the other makes it one continuous loop.
 - The **dot** is a pod travelling on the loop, in the app's "healthy" green.

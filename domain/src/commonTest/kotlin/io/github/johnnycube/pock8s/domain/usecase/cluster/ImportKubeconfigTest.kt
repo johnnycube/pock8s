@@ -273,7 +273,7 @@ class ImportKubeconfigTest {
         assertTrue(vault.entries.isEmpty())
     }
 
-    /** Up to 0.4.1 a failed import left such an identity in the database. */
+    /** Up to 0.4.0 a failed import left such an identity in the database. */
     @Test
     fun aStoredLoginWhoseClientSecretIsGoneIsNotShared() = runTest {
         val first = run(review(withClientSecret("a")), decide("a"))

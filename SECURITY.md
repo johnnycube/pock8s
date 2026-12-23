@@ -33,7 +33,7 @@ Only the latest release receives security fixes. The app is at 0.x: there are no
 
 Release APKs are attached to the GitHub Releases of this repository with their SHA-256. The release workflow
 (`.github/workflows/release.yml`) builds each one from its tag and publishes it only after checking that it is signed
-by the release key. With the APK comes the list of what it is built from (SBOM), after 0.4.1. How to build the APK of a
+by the release key. With the APK comes the list of what it is built from (SBOM), after 0.4.0. How to build the APK of a
 release again and compare it is in [docs/RELEASING.md](docs/RELEASING.md), "Reproduce a release". Every
 release is signed with the same key; its certificate's SHA-256 fingerprint is
 

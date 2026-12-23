@@ -3,6 +3,11 @@
   only v*.md.
 -->
 
+pock8s 0.4.1 was never released: the emulator check S11 of its build found faults in the line numbers at the largest
+font size, in the keyboard's suggestions and in the terminal, so it was not tagged. Its fixes come with this release,
+under "Fixes found by the checks of 0.4.0" below; 0.4.0 stays the last release until then. The build still says 0.4.1
+(`versionName`) and 10 (`versionCode`); the release sets the next version.
+
 ## Added
 
 - **Descriptor columns in lists.** A kind with a descriptor, such as Flux's kinds, shows the descriptor's columns after
@@ -194,3 +199,100 @@
   screen that opened the trust screen. Pinning no longer moves a login's consent to a server with another certificate authority.
 - With large text, the line under the detail's actions that names a missing permission keeps whole words: **Copy
   check** moves under it. Before, the line broke in the middle of words.
+
+## Fixes found by the checks of 0.4.0
+
+These were to be 0.4.1, which was never released.
+
+### The clipboard
+
+- **Security:** after more than 60 seconds in another app, a sensitive copy, such as a Secret's value, could stay on
+  the clipboard under the unlock prompt and be cleared only after the unlock; leaving the prompt with Home then left
+  it there (seen in 1 of 3 runs on an emulator with 0.4.0). The unlock prompt asked to be shown as pock8s came back
+  and took the front before pock8s could look at the clipboard. Now the prompt comes only once pock8s has looked and
+  cleared its copy, and when the prompt closes, for any reason, pock8s tries a clear it could not do once more. It
+  still never clears what it has not seen to be its own copy. So in split screen or a freeform window, a locked pock8s
+  shows its unlock prompt only once you tap its window. pock8s 0.4.0 has this; its notes name it as a known problem.
+- Checked on an emulator with a debug build: a Secret's value copied, another app for 93 seconds, and back: the copy
+  was gone 1.4 to 1.8 seconds after the return and was not seen on the clipboard under the prompt in 5 of 5 runs; in
+  2 of them the order of clear and prompt could not be told within the 0.3 seconds between two polls. It stayed gone
+  after Home on the prompt (5 of 5). A copy made in another app before the return was kept (2 of 2). With the
+  notification shade pulled down at the return, the copy stayed while the shade was open and was cleared within 0.4
+  seconds after it closed (2 of 2). After the power key and the device's unlock, exactly one prompt (5 of 5). In
+  split screen no prompt came while the other app had the focus, then exactly one at a tap on pock8s's window (2 of
+  2). The clear as the screen goes off still works (3 of 3).
+- The "Copied" notice after copying YAML or a Secret's value, on a Secret's overview and in **Sealed values** on the
+  apply screen, stayed on screen after the clipboard was cleared, also after a lock had cleared it. It now goes once
+  the copy is off the clipboard, cleared or replaced, and when pock8s locks. Checked on an emulator: it goes at the
+  lock and after 60 seconds; in split screen it goes once pock8s has the focus again, see "Known problems".
+
+### Apply a manifest
+
+- **Sealed values on a phone with the keyboard open.** The screen left a blank band the height of pock8s's dock
+  between **Review** and the keyboard, and the opened list left the editor no line. Now the screen ends at the
+  keyboard, and while the keyboard is open the list stays folded to its title and the target and object lines fold
+  away; tapping the title closes the keyboard and opens the list.
+- **Sealed values at the largest font size.** A value you showed was cut until a swipe inside the list, and **Hide
+  all** was several swipes away. Now the list grows so the value is whole beside its key's name, and **Hide all**
+  stands in the list's title line; while the list is folded it is a lock icon there, and a screen reader hears how
+  many values are shown.
+- Checked on an emulator at font size 1.0 and 2.0 on a phone-sized screen: no blank band above the keyboard, the list
+  folded while the keyboard is open, a tap on its title closes the keyboard and opens it, **Hide all** in the title
+  line, and a value shown whole on one line. At 2.0 the opened list is still small, see "Known problems".
+
+### The YAML tab
+
+- **Edit YAML on the YAML tab.** The YAML tab of an object's detail has **Edit YAML** at its top. It opens the same
+  editor as the overview's and follows the same rules: greyed with the permission it needs, and absent for a kind whose
+  API offers no `update`. On a narrow phone or with large text, the permission stands on its own line under the
+  button. Checked on an emulator: enabled, greyed with its reason whole at font size 2.0 and on a 320 dp wide screen,
+  and absent for a kind without `update`.
+- **Your place is kept after Edit YAML.** Back from the editor, the search was kept but the view jumped to the current
+  match instead of the line you had scrolled to (found on the emulator). Now it shows the line you left it at; only
+  **Next**, **Previous** or a new search moves it to a match. Not yet tried on an emulator or a device.
+- **Line numbers at the largest font size** stood at the bottom of each tall line, so a number read as the next
+  line's (found on the emulator). They now stand on the first line of their YAML line, on one line. The open block of
+  **Edit YAML** had the same fault with 1,000 lines or more, or with the sign of removed lines before a three-digit
+  number: its numbers wrapped and drifted from their lines. They now keep one line each. Not yet tried on an emulator
+  or a device.
+
+### The keyboard learns nothing from searches, filters and the terminal
+
+- The log's filter, the YAML tab's search, a list's filter, the command palette and the search of the cluster,
+  namespace and kind pickers now ask the keyboard not to suggest or learn from what you type, as the YAML editor and
+  its search already did: names, hosts and a Secret's keys are technical text a keyboard should not offer in other
+  apps. So do the terminal, where a command can hold a password or a token, the fields of **Add a cluster** and of a
+  cluster's settings, and the lines of **Edit labels** and **Edit annotations**. The terminal's autocorrect was off
+  before, but the guide's "suggestions are off" said more than it did. Most keyboards follow that request; pock8s
+  cannot make one that ignores it. Not yet tried on an emulator or a device.
+
+### The QR scanner
+
+- **The scanner lets go of the camera the moment the scan ends.** It closed when it should, but Android released the
+  camera only when it stopped the scanner's window, which after the power key can come seconds later while the display
+  sleeps. Now the camera is released at once when a code is read, the scan is cancelled, pock8s locks, you leave
+  pock8s or the screen goes off; the permission dialog and the notification shade keep the scan. The same as poctos's
+  scanner. Not yet tried on an emulator or a device.
+
+## Known problems
+
+- **The clipboard, when another window comes first.** pock8s clears its copy only once it has looked at the clipboard,
+  which Android allows only while pock8s is in front. If another window takes the front before pock8s could look, for
+  example the notification shade pulled down the moment you come back, and you leave pock8s again without returning to
+  it, the copy stays until you next open pock8s.
+- **The "Copied" notice in split screen.** While the other app has the focus, the notice stays, also after that app
+  copied something of its own; it goes when you tap pock8s's window, since only then can pock8s look at the clipboard.
+- **Apply, Sealed values at the largest font size.** The opened list is a small area of its own, about 100 dp high, in
+  which a password's **Show** and the token row need a scroll, and the editor keeps about two lines beside it. The
+  line under the list that says how many values are shown and when they hide again ("1 value shown", "Hidden in
+  m:ss") was not visible at that size on the emulator.
+- **Apply, a character typed directly beside a sealed value's chip.** As in 0.4.0, it is not taken out. The chip is
+  refused at its line as a marker that does not belong to this text, and its value leaves **Sealed values** until you
+  undo. No value is shown.
+- **Open from another app.** As in 0.4.0, after a request from poctos that opened its one matching cluster, Back goes
+  to pock8s's Home first, not straight back to poctos.
+- **Not yet tried.** Everything above that says "checked on an emulator" was checked on an emulator with API level 37
+  and a debug build of the code before the last fixes of this release: the scanner's camera, the kept place on the
+  YAML tab, the line numbers of the tab and the editor and the keyboard request of the fields named above were not on
+  an emulator yet. Not yet tried at all: a phone, the release build, a hardware keyboard, a tablet, freeform windows
+  and the return from an OIDC sign-in.

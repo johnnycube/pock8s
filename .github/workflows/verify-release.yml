@@ -84,7 +84,7 @@ jobs:
           persist-credentials: false
 
       # The JDK is the one the release was built with, as its mise.toml names it: its zlib shows in the APK. Releases up to
-      # 0.4.1 have no such file and get the JDK of the commit the run started on.
+      # 0.4.0 have no such file and get the JDK of the commit the run started on.
       - name: Choose the JDK
         id: jdk
         run: if [[ -f pock8s/mise.lock ]]; then echo 'of=pock8s'; else echo 'of=tool'; fi >> "$GITHUB_OUTPUT"
@@ -184,7 +184,7 @@ jobs:
           exit "$failed"
 
       # The list of what the app is built from (SBOM). The release holds no signature of it: that it is the one of this source is
-      # shown here. Releases up to 0.4.1 have none.
+      # shown here. Releases up to 0.4.0 have none.
       - name: Compare the published list of what the app is built from
         if: ${{ !cancelled() && hashFiles('pock8s/build-logic/src/main/kotlin/**/Sbom.kt') != '' }}
         working-directory: pock8s
