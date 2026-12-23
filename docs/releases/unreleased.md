@@ -142,6 +142,17 @@ under "Fixes found by the checks of 0.4.0" below; 0.4.0 stays the last release u
 
 ## Fixes
 
+- **PodMetrics, NodeMetrics and ComponentStatus no longer look like a lost connection.** Their lists said
+  "Reconnecting" and "Unreachable for a few seconds. Showing the last known data." for as long as they were open, and
+  asked the cluster again and again, which on a slow mobile network looked exactly like a bad connection. The cluster
+  lists these kinds but does not offer live updates for them, and answered every attempt with 405. Now pock8s asks
+  discovery first: such a kind is listed once and then every 30 seconds while its list is on screen (never in the
+  background or while the app is locked), with the note **This kind cannot be watched; pock8s refreshes it every 30 s**
+  and a **Refresh**. Its detail is listed by name the same way. A kind the cluster does not list at all, such as
+  TokenReview, says **The server does not allow listing TokenReview.** and asks nothing, and a 405 of a read says which
+  request the server does not allow, for which kind, without a Retry, and is not tried again by itself. **Retry** after
+  any other failure of a list or detail now asks the cluster again instead of showing the same failure, at once also
+  for a list that could not be reached, and on every screen that shows it. Not yet tried on an emulator or a device.
 - **A keystore that does not answer no longer reads as a lost vault key.** pock8s said the stored credentials could no
   longer be decrypted, and offered only **Reset vault**, also when Android's keystore just failed for a moment; and some
   keystore errors closed the app at unlock. Now only Android's own report that the key is gone counts as a loss, on

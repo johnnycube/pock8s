@@ -103,14 +103,14 @@ internal class KubectlAdmin(private val kubeconfig: String, private val context:
     /**
      * Removes what an earlier run of the suite labelled [IT_LABEL]=[suite] left on the cluster, as a run killed before its
      * cleanup does: first the cluster-scoped kinds the live tests make (webhook configurations and admission policies,
-     * which refuse writes; cluster role bindings, which grant cluster-admin; CRDs), then each labelled namespace, after
+     * which refuse writes; cluster role bindings, which grant cluster-admin, and cluster roles; CRDs), then each labelled namespace, after
      * the finalizers of its ConfigMaps and Secrets (a test's finalizer holds a namespace in Terminating for good). Only
      * objects with the label are touched, and only on the test's cluster.
      */
     suspend fun sweep(suite: String) {
         val selector = "$IT_LABEL=$suite"
         val kinds = "validatingwebhookconfigurations,validatingadmissionpolicybindings,validatingadmissionpolicies," +
-            "clusterrolebindings,customresourcedefinitions"
+            "clusterrolebindings,clusterroles,customresourcedefinitions"
         val swept = kubectl(listOf("delete", kinds, "-l", selector, "--ignore-not-found", "--wait=false"))
         check(swept.exit == 0) { "kubectl delete -l $selector failed: ${swept.error}" }
         val namespaces = kubectl(listOf("get", "namespaces", "-l", selector, "-o", "name"))
@@ -139,8 +139,14 @@ internal class KubectlAdmin(private val kubeconfig: String, private val context:
 
     class Ran(val exit: Int, val error: String, val output: String = "")
 
-    /** Checked once, before the first kubectl call: the context must name a cluster on this computer ([requireLoopback]). */
-    private val onThisComputer: Unit by lazy { requireLoopback(File(kubeconfig).readText(), context) }
+    /**
+     * Checked once, before the first kubectl call: the context must not be one of the owner's clusters ([requireThrowaway])
+     * and must name a cluster on this computer ([requireLoopback]).
+     */
+    private val onThisComputer: Unit by lazy {
+        requireThrowaway(context)
+        requireLoopback(File(kubeconfig).readText(), context)
+    }
 
     private suspend fun kubectl(arguments: List<String>, input: String? = null): Ran = withContext(Dispatchers.IO) {
         onThisComputer
@@ -165,6 +171,16 @@ internal class KubectlAdmin(private val kubeconfig: String, private val context:
 
         /** [IT_LABEL] as a JSON member, `"pock8s-it":"<suite>"`, for the tests' JSON objects. */
         fun itLabel(suite: String): String = "\"$IT_LABEL\":\"$suite\""
+
+        /** The owner's own clusters, never a test's: `k3d-other` runs on this computer too, so only its name tells it. */
+        private val OWNERS = setOf("admin@prod", "branch", "oidc@prod", "oidc@branch", "k3d-other", "other")
+
+        /** Fails for a [context] of the owner's own clusters, whatever its server. */
+        fun requireThrowaway(context: String) {
+            check(context !in OWNERS && context.startsWith("k3d-pock8s-")) {
+                "the context $context is one of the owner's clusters, never a test's"
+            }
+        }
 
         /** The hosts k3d writes for a cluster on this computer: k3d publishes the API on 0.0.0.0 by default. */
         private val LOOPBACK = setOf("127.0.0.1", "::1", "localhost", "0.0.0.0")

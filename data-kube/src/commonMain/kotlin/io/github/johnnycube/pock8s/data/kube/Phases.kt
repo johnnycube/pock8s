@@ -8,8 +8,9 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.transformWhile
 import kotlin.time.Clock
+import kotlin.time.Duration
 import kotlin.time.Instant
 
 /**
@@ -20,7 +21,8 @@ internal sealed interface Phase<out T> {
     /** First load or relist. [previous] is set once the collection was synced before. */
     data class Syncing<T>(val previous: InformerSnapshot<T>?) : Phase<T>
 
-    data class Ready<T>(val snapshot: InformerSnapshot<T>) : Phase<T>
+    /** [polledEvery] is set when the collection is listed at that interval instead of watched ([Polls]). */
+    data class Ready<T>(val snapshot: InformerSnapshot<T>, val polledEvery: Duration? = null) : Phase<T>
 
     /** The connection failed and the informer retries. [stale] is the last synced data, [since] the first failure. */
     data class Unreachable<T>(val stale: InformerSnapshot<T>?, val since: Instant, val cause: KubeFailure) : Phase<T>
@@ -46,21 +48,32 @@ internal object Phases {
     /**
      * The phases of [snapshots]. The flow never completes and never throws except for cancellation: after a terminal
      * snapshot (no credentials) it keeps the failure on screen until the collector leaves.
+     *
+     * A 405 is no lost connection, whatever kube-kmp's informer calls it (it reports every other API error as
+     * reconnecting and lists again after a backoff, for ever): it becomes [KubeFailure.NotAllowed], named with [kind],
+     * and the informer is stopped there, so nothing asks again. After a list that worked it was the watch that the
+     * server refused.
      */
-    fun <T> of(snapshots: Flow<InformerSnapshot<T>>, clock: Clock, subject: RequestSubject, auth: AuthContext): Flow<Phase<T>> = flow {
+    fun <T> of(
+        snapshots: Flow<InformerSnapshot<T>>,
+        clock: Clock,
+        subject: RequestSubject,
+        auth: AuthContext,
+        kind: String? = null,
+    ): Flow<Phase<T>> = flow {
         var since: Instant? = null
         emitAll(
-            snapshots.map { snapshot ->
+            snapshots.transformWhile { snapshot ->
                 val synced = snapshot.takeIf { it.hasSynced }
-                when (val state = snapshot.state) {
+                val phase = when (val state = snapshot.state) {
                     InformerState.Loading -> Phase.Syncing(synced)
                     InformerState.Synced -> {
                         since = null
                         Phase.Ready(snapshot)
                     }
                     is InformerState.Reconnecting -> {
-                        val failure = KubeFailures.of(state.cause, subject, auth)
-                        if (needsUser(failure)) {
+                        val failure = named(KubeFailures.of(state.cause, subject, auth), kind, watched = snapshot.hasSynced)
+                        if (needsUser(failure) || failure is KubeFailure.NotAllowed) {
                             Phase.Failed(failure)
                         } else {
                             val first = since ?: clock.now().also { since = it }
@@ -71,10 +84,33 @@ internal object Phases {
                     is InformerState.NotFound -> Phase.Failed(KubeFailures.of(state.error, subject, auth))
                     is InformerState.Unauthenticated -> Phase.Failed(KubeFailures.of(state.error, subject, auth))
                 }
-            }.catch { error -> emit(Phase.Failed(KubeFailures.of(error, subject, auth))) },
+                emit(phase)
+                !isNotAllowed(phase)
+            }.catch { error -> emit(Phase.Failed(named(KubeFailures.of(error, subject, auth), kind, watched = false))) },
         )
         awaitCancellation()
     }
+
+    /** True for the phase after which a collection stops asking: the server does not offer the verb. */
+    fun isNotAllowed(phase: Phase<*>): Boolean = phase is Phase.Failed && phase.failure is KubeFailure.NotAllowed
+
+    /** True when the server refused the watch of a collection whose list it answered. */
+    fun watchNotAllowed(phase: Phase<*>): Boolean =
+        phase is Phase.Failed && (phase.failure as? KubeFailure.NotAllowed)?.verb == WATCH
+
+    /**
+     * [failure] in the words of the screen: a [KubeFailure.NotAllowed] names [kind] (`PodMetrics`, not `pods.metrics.k8s.io`)
+     * when the caller knows it, and the watch when [watched], since the list before it was answered.
+     */
+    fun named(failure: KubeFailure, kind: String?, watched: Boolean): KubeFailure = when (failure) {
+        is KubeFailure.NotAllowed -> failure.copy(
+            verb = if (watched) WATCH else failure.verb,
+            resource = kind ?: failure.resource,
+        )
+        else -> failure
+    }
+
+    private const val WATCH = "watch"
 
     /** A flow that reports [failure] and then waits, for ports whose client could not be opened. */
     fun <T> failed(failure: KubeFailure): Flow<Phase<T>> = flow {

@@ -50,7 +50,7 @@ internal object Tables {
             emit(
                 when (phase) {
                     is Phase.Syncing -> ListState.Syncing(phase.previous?.let(builder::table))
-                    is Phase.Ready -> ListState.Ready(builder.table(phase.snapshot))
+                    is Phase.Ready -> ListState.Ready(builder.table(phase.snapshot), phase.polledEvery)
                     is Phase.Unreachable -> ListState.Unreachable(phase.stale?.let(builder::table), phase.since, phase.cause)
                     is Phase.Forbidden -> ListState.Forbidden(phase.failure)
                     is Phase.Failed -> ListState.Failed(phase.failure)

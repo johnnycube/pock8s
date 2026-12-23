@@ -58,8 +58,10 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -69,12 +71,14 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlin.time.Clock
+import kotlin.time.Duration
 import kotlin.time.Instant
 
 /** What a list route carries, plus the cluster's short code for the action sheet header. */
@@ -156,6 +160,7 @@ class ResourceListViewModel(
     private val routeText = MutableStateFlow(args.filter as? ListFilter.Text)
     private val hold = MutableStateFlow(false)
     private val retries = MutableStateFlow(0)
+    private val refreshes = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     private val prompt = FailurePrompt(navigator)
     private val ui = MutableStateFlow(Ui())
 
@@ -165,6 +170,9 @@ class ResourceListViewModel(
     })
     private val table = MutableStateFlow<ResourceTable?>(null)
     private var heldKeys: List<String> = emptyList()
+
+    /** The interval of a list that cannot be watched, kept between its Ready states ([build]). */
+    private var refreshEvery: Duration? = null
 
     /** The list's own saves, one at a time and in order, so the store ends with the last text typed. */
     private val saves = Mutex()
@@ -184,9 +192,16 @@ class ResourceListViewModel(
     private val routeSelector: String? = (args.filter as? ListFilter.Label)?.selector
 
     /** The list with its descriptor's comfort, read on [computation] like everything else per watch event. */
-    private val listStates: Flow<DescribedList> = retries.flatMapLatest {
+    private val listStates: Flow<DescribedList> = retries.flatMapLatest { retry ->
         val labels = listOfNotNull(routeSelector, args.labelFilter?.text).joinToString(",").ifEmpty { null }
-        observeDescribedList(args.cluster, ListQuery(args.kind, args.scope, Selectors(labels, args.fieldSelector), args.ownerUid))
+        observeDescribedList(
+            args.cluster,
+            ListQuery(args.kind, args.scope, Selectors(labels, args.fieldSelector), args.ownerUid),
+            // A Retry's list sends a refresh when it is collected: a list that cannot be watched and could not be
+            // reached is listed again at once, not at the interval (review N1). Sent by the new collection itself, the
+            // restart of the old one cannot drop it (review F1).
+            if (retry == 0) refreshes else refreshes.onStart { emit(Unit) },
+        )
     }
 
     private val core: Flow<ResourceListState> = combine(listStates, prefs.filterNotNull(), routeText, hold) { list, prefs, text, held ->
@@ -258,7 +273,9 @@ class ResourceListViewModel(
             is ListIntent.Action -> actionFlow.onEvent(intent.event)
             ListIntent.NameCopied -> ui.update { it.copy(sheet = null, message = ListMessage.NameCopied) }
             is ListIntent.HoldOrder -> hold.value = intent.held
+            // Collects the list again: the port lists a failed list anew, and the new collection refreshes the rest.
             ListIntent.Retry -> retries.update { it + 1 }
+            ListIntent.Refresh -> refreshes.tryEmit(Unit)
             ListIntent.Resolve -> (state.value.phase as? ListPhase.Failed)?.let { resolve(it.failure) }
             ListIntent.DismissMessage -> {
                 val shown = state.value.message
@@ -326,6 +343,13 @@ class ResourceListViewModel(
             is ListState.Failed -> Triple(ListPhase.Failed(list.failure), null, false)
         }
         table.value = shown
+        // The note of a list that cannot be watched stays while its refresh runs and while the cluster cannot be reached,
+        // so the rows do not jump on every Refresh; a failure in place of the rows takes it away.
+        refreshEvery = when (list) {
+            is ListState.Ready -> list.refreshEvery
+            is ListState.Syncing, is ListState.Unreachable -> refreshEvery
+            is ListState.Forbidden, is ListState.Failed -> null
+        }
         val text = routeText ?: prefs.text
         // A saved sort by a column this table lacks sorts by name and says so (0.5 design, section 3). Judged on any table
         // shown, a syncing or stale one too, so the order and the note do not flicker while the list reconnects (A2
@@ -345,6 +369,7 @@ class ResourceListViewModel(
             scope = args.scope,
             phase = phase,
             refreshing = refreshing,
+            refreshEvery = refreshEvery,
             columns = shown?.let(RowModels::columns).orEmpty(),
             rows = rows,
             totalRows = shown?.rows?.size ?: 0,

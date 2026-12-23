@@ -8,6 +8,7 @@ import io.github.johnnycube.pock8s.domain.model.DetailTab
 import io.github.johnnycube.pock8s.domain.model.Field
 import io.github.johnnycube.pock8s.domain.model.FieldNode
 import io.github.johnnycube.pock8s.domain.model.GroupKind
+import io.github.johnnycube.pock8s.domain.model.GroupVersionKind
 import io.github.johnnycube.pock8s.domain.model.IdentityId
 import io.github.johnnycube.pock8s.domain.model.KindCatalog
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
@@ -21,6 +22,7 @@ import io.github.johnnycube.pock8s.domain.model.ObjectDetail
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.ObjectState
 import io.github.johnnycube.pock8s.domain.model.QuickFilter
+import io.github.johnnycube.pock8s.domain.model.ResourceType
 import io.github.johnnycube.pock8s.domain.model.SelectorProblem
 import io.github.johnnycube.pock8s.domain.model.Selectors
 import io.github.johnnycube.pock8s.domain.model.ServerOrigin
@@ -63,6 +65,8 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Instant
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ResourceListViewModelTest {
@@ -99,6 +103,74 @@ class ResourceListViewModelTest {
         assertEquals(ListContent.Rows, state.content)
         assertEquals(listOf("api-1", "web-1"), state.rows.map { it.ref.name })
         assertEquals("pods", state.kindLabel)
+    }
+
+    /**
+     * Owner's report, 23 December 2026: PodMetrics, which the server lists but does not watch, is a list that is listed
+     * at an interval and says so, never "Reconnecting" or unreachable; Refresh lists it again at once.
+     */
+    @Test
+    fun aKindThatCannotBeWatchedSaysSoAndRefreshes() = runTest(dispatcher) {
+        harness.session.discovery.ready(KindCatalog(Fixtures.catalog.types + POD_METRICS))
+        val viewModel = listOf(POD_METRICS.groupKind)
+        harness.table(POD_METRICS.groupKind).value = ListState.Ready(Fixtures.podTable(Fixtures.podRow("api-1")), refreshEvery = 30.seconds)
+
+        val state = viewModel.state.value
+        assertEquals(ListContent.Rows, state.content)
+        assertEquals(30.seconds, state.refreshEvery)
+        assertNull(state.activity, "nothing runs and nothing reconnects")
+        viewModel.onIntent(ListIntent.Refresh)
+        assertEquals(1, harness.session.resources.refreshRequests.size)
+        assertEquals(POD_METRICS.groupKind, harness.session.resources.refreshRequests.single().kind)
+
+        // While the refresh runs, and while the cluster cannot be reached, the note stays (review F5): no jump of the rows.
+        harness.table(POD_METRICS.groupKind).value = ListState.Syncing(Fixtures.podTable(Fixtures.podRow("api-1")))
+        assertEquals(30.seconds, viewModel.state.value.refreshEvery)
+        harness.table(POD_METRICS.groupKind).value =
+            ListState.Unreachable(Fixtures.podTable(Fixtures.podRow("api-1")), Instant.fromEpochSeconds(0), KubeFailure.Unreachable())
+        assertEquals(30.seconds, viewModel.state.value.refreshEvery)
+
+        // A watched list has no note.
+        harness.table(POD_METRICS.groupKind).value = ListState.Ready(Fixtures.podTable(Fixtures.podRow("api-1")))
+        assertNull(viewModel.state.value.refreshEvery)
+    }
+
+    /** A 405 is a failed list in its own words: no reconnecting, no "cannot be reached". */
+    @Test
+    fun aVerbTheServerDoesNotAllowIsAFailureNotAnOutage() = runTest(dispatcher) {
+        harness.session.discovery.ready(KindCatalog(Fixtures.catalog.types + POD_METRICS))
+        val viewModel = listOf(POD_METRICS.groupKind)
+        val refused = KubeFailure.NotAllowed("watch", "PodMetrics", "watch is not supported on resources of kind pods.metrics.k8s.io")
+        harness.table(POD_METRICS.groupKind).value = ListState.Failed(refused)
+
+        val state = viewModel.state.value
+        assertEquals(ListContent.Failed(refused), state.content)
+        assertNull(state.activity)
+        assertNull(state.refreshEvery)
+        // Retry collects the list again, which lists a failed one again (review F1).
+        val before = harness.session.resources.watchRequests.size
+        viewModel.onIntent(ListIntent.Retry)
+        assertTrue(harness.session.resources.watchRequests.size > before)
+    }
+
+    /**
+     * The owner's report: on a weak connection the first list of PodMetrics failed, and Retry must list it again at
+     * once, not wait for the interval (review N1). The refresh comes from the list collected anew, so the restart of the
+     * old one cannot drop it (review F1).
+     */
+    @Test
+    fun retryOfAListThatCouldNotBeReachedListsItAgainAtOnce() = runTest(dispatcher) {
+        harness.session.discovery.ready(KindCatalog(Fixtures.catalog.types + POD_METRICS))
+        val viewModel = listOf(POD_METRICS.groupKind)
+        harness.table(POD_METRICS.groupKind).value = ListState.Unreachable(null, Instant.fromEpochSeconds(0), KubeFailure.Unreachable())
+        assertEquals(ListContent.UnreachableNoData(KubeFailure.Unreachable()), viewModel.state.value.content)
+        // The first collection sends no refresh: the port lists a list when it starts.
+        assertEquals(0, harness.session.resources.refreshRequests.size)
+        val watches = harness.session.resources.watchRequests.size
+
+        viewModel.onIntent(ListIntent.Retry)
+        assertEquals(POD_METRICS.groupKind, harness.session.resources.refreshRequests.single().kind)
+        assertTrue(harness.session.resources.refreshAfterWatches.single() > watches, "sent by the list collected anew")
     }
 
     /** Acceptance M3-4: the list reflects a change on the cluster as soon as the port emits it, with no delay of its own. */
@@ -1166,5 +1238,13 @@ class ResourceListViewModelTest {
         val PATCHES_AND_DELETE = setOf("edit_labels", "edit_annotations", "edit", "delete")
 
         fun nameOf(action: StandardAction?): String = action?.name?.lowercase() ?: "edit"
+
+        /** As metrics-server's discovery says it: `get` and `list`, no `watch`. */
+        val POD_METRICS = ResourceType(
+            GroupVersionKind(GroupKind("metrics.k8s.io", "PodMetrics"), "v1beta1"),
+            "pods",
+            namespaced = true,
+            verbs = setOf("get", "list"),
+        )
     }
 }

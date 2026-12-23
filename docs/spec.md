@@ -36,7 +36,8 @@ Version 1 is an Android app for phones and tablets that covers daily cluster adm
 ### Principles
 
 - **Speed first.** Any cluster, namespace or resource kind is reachable in at most two interactions from any screen.
-- **Live by default.** Lists and details are fed by watches. There is no manual refresh as the normal path.
+- **Live by default.** Lists and details are fed by watches. There is no manual refresh as the normal path. A kind
+  whose discovery verbs lack `watch` is the one exception, see "Kinds that cannot be watched".
 - **Nothing dumbed down.** Every object offers YAML, events, relations and every action that RBAC permits.
 - **Generic first.** Every feature works on unknown CRDs. Descriptors only add comfort.
 - **Secure by default.** All protections are active at first launch. Opt-outs are explicit and per cluster.
@@ -213,6 +214,30 @@ The palette completes the word at the caret by its place in the grammar. Touch a
 
 ### Lists and drill-down
 
+- **Kinds that cannot be watched** (owner's report, 23 December 2026). Discovery's verbs decide how a collection is
+  read, in the gateway (`KubeResourcePort`), for lists and details alike. With `watch`: list then watch, as everywhere.
+  With `list` but no `watch` (metrics.k8s.io's PodMetrics and NodeMetrics, ComponentStatus; metrics-server answers a
+  watch with 405): one list of all pages, then one every 30 s (`Polls.INTERVAL`, metrics-server's window) for as long
+  as the list or detail is collected, which ends five seconds after its screen left; a screen leaves when the app goes
+  to the background or locks, so nothing is listed then. Only the first list and one the user asked for show as
+  `Syncing`; a list at the interval replaces the rows quietly. `ListState.Ready.refreshEvery` says so, and the list
+  shows the note "This kind cannot be watched; pock8s refreshes it every 30 s" with **Refresh**, which lists at once
+  (`ResourcePort.refresh`). A connection that fails between lists is unreachable with the last rows, and the next list
+  is the retry, as it is after a denial; a login, a 4xx or a 405 waits for **Refresh**, or for **Retry**, which collects
+  the list or detail again: the session's shared flow of a failed list or detail is started anew for a new collector
+  rather than replaying the failure (`SharedFlows.get`), for every screen on that list, and a list collected by a Retry
+  sends a refresh, so one that could not be reached is listed again at once. The note stays while a refresh runs and while the cluster cannot
+  be reached. A watch that a server refuses with 405
+  although its discovery offered it falls back to the interval for that collection, with the rows it had. Without
+  `list` (TokenReview, Binding, the access reviews) nothing is asked: the list is `Failed` with
+  `KubeFailure.NotAllowed("list", kind)`. The picker still hides such kinds; the palette and a saved route reach this
+  state.
+- **A 405 is never a lost connection.** A read (get, list, watch) the server answers with 405 Method Not Allowed is
+  `KubeFailure.NotAllowed(verb, resource)`, shown without a Retry, since the same request gets the same answer; a 405 of
+  a write stays `KubeFailure.Server(405)`, with its audit code `SERVER_405`. `NotAllowed` is named with the kind where the screen knows it ("The server does not allow
+  watching PodMetrics."), never `Unreachable`, never shown under "The cluster cannot be reached" or with "Reconnecting",
+  and never retried by itself: kube-kmp's informer reports it as reconnecting and lists again after a backoff for ever,
+  so the gateway stops the informer at it.
 - A tap on a workload row drills straight to its pods, as Enter does in k9s. Pod leads to containers, container leads to logs.
 - Rows have two lines at 56dp. Line one: status glyph, name in monospace, primary value such as ready count. Line two: status reason, then restarts, age, node or usage.
 - A compact one-line density is a setting.

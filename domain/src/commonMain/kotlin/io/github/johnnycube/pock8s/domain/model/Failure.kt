@@ -139,6 +139,15 @@ sealed interface KubeFailure {
     /** Any other status from the API server. [message] is the server's `Status.message`, already length-capped. */
     data class Server(val code: Int, val message: String?) : KubeFailure
 
+    /**
+     * The server does not offer [verb] for [resource]: it answered 405 Method Not Allowed, or discovery does not list the
+     * verb, so the app did not ask. [resource] is the kind as the user picked it (`PodMetrics`) when the app knows it,
+     * else the resource's qualified name (`pods.metrics.k8s.io`). A fact about the cluster, never about the connection:
+     * shown in its own words, never as unreachable, and never retried by itself, because the same request gets the same
+     * answer. [message] is the server's `Status.message`, already length-capped, when there was a request.
+     */
+    data class NotAllowed(val verb: String, val resource: String, val message: String? = null) : KubeFailure
+
     data class UnknownCluster(val id: ClusterId) : KubeFailure
 
     /** Discovery does not know the kind, for example a CRD that was removed. */

@@ -2,21 +2,28 @@ package io.github.johnnycube.pock8s.domain.usecase.resource
 
 import app.cash.turbine.test
 import io.github.johnnycube.pock8s.domain.model.GroupKind
+import io.github.johnnycube.pock8s.domain.model.GroupVersionKind
+import io.github.johnnycube.pock8s.domain.model.KindCatalog
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.ListQuery
 import io.github.johnnycube.pock8s.domain.model.ListState
 import io.github.johnnycube.pock8s.domain.model.NamespaceScope
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.OwnerRef
+import io.github.johnnycube.pock8s.domain.model.ResourceType
 import io.github.johnnycube.pock8s.domain.model.Selectors
 import io.github.johnnycube.pock8s.domain.model.UnsupportedAuth
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterSessions
+import io.github.johnnycube.pock8s.domain.testing.FakeResourcePort
 import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import io.github.johnnycube.pock8s.domain.testing.TestTime
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 
 class ObserveResourceListTest {
     private val time = TestTime()
@@ -75,6 +82,37 @@ class ObserveResourceListTest {
         }
     }
 
+    /** A kind the server does not list (TokenReview): said so, and the session is not asked for a list. */
+    @Test
+    fun aKindWithoutListSaysSoAndAsksNothing() = runTest {
+        session.discovery.ready(KindCatalog(Fixtures.catalog.types + TOKEN_REVIEWS))
+        observe(cluster, ListQuery(TOKEN_REVIEWS.groupKind, shop)).test {
+            assertEquals(ListState.Failed(KubeFailure.NotAllowed("list", "TokenReview")), awaitItem())
+        }
+        assertEquals(emptyList(), session.resources.watchRequests)
+    }
+
+    /**
+     * A kind that cannot be watched keeps its interval through the use case, rows filtered by owner included, and the
+     * user's refresh reaches the port for that list.
+     */
+    @Test
+    fun aListedKindKeepsItsIntervalAndTakesTheRefresh() = runTest {
+        session.discovery.ready(KindCatalog(Fixtures.catalog.types + POD_METRICS))
+        val metrics = session.resources.table(POD_METRICS.groupKind, shop)
+        metrics.value = ListState.Ready(table, refreshEvery = 30.seconds)
+        val refreshes = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+        observe(cluster, ListQuery(POD_METRICS.groupKind, shop, ownerUid = "uid-none"), refreshes = refreshes).test {
+            val ready = assertIs<ListState.Ready>(awaitItem())
+            assertEquals(30.seconds, ready.refreshEvery)
+            assertEquals(emptyList(), ready.table.rows)
+            refreshes.emit(Unit)
+            testScheduler.runCurrent()
+            assertEquals(listOf(FakeResourcePort.TableKey(POD_METRICS.groupKind, shop, Selectors.None)), session.resources.refreshRequests)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
     @Test
     fun selectorsGoToTheServerAndOwnersAreFilteredHere() = runTest {
         session.discovery.ready(Fixtures.catalog)
@@ -122,5 +160,20 @@ class ObserveResourceListTest {
             sessions.dispose(cluster)
             assertEquals(ListState.Failed(KubeFailure.SessionClosed), awaitItem())
         }
+    }
+
+    private companion object {
+        val POD_METRICS = ResourceType(
+            GroupVersionKind(GroupKind("metrics.k8s.io", "PodMetrics"), "v1beta1"),
+            "pods",
+            namespaced = true,
+            verbs = setOf("get", "list"),
+        )
+        val TOKEN_REVIEWS = ResourceType(
+            GroupVersionKind(GroupKind("authentication.k8s.io", "TokenReview"), "v1"),
+            "tokenreviews",
+            namespaced = false,
+            verbs = setOf("create"),
+        )
     }
 }

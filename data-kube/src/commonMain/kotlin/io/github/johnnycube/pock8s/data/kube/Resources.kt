@@ -3,9 +3,13 @@ package io.github.johnnycube.pock8s.data.kube
 import io.github.johnnycube.kubekmp.client.ListOptions
 import io.github.johnnycube.kubekmp.client.informer.Informer
 import io.github.johnnycube.kubekmp.client.informer.InformerOptions
+import io.github.johnnycube.kubekmp.client.informer.InformerSnapshot
+import io.github.johnnycube.kubekmp.client.informer.InformerSource
+import io.github.johnnycube.kubekmp.client.informer.ItemIdentity
+import io.github.johnnycube.kubekmp.client.informer.KubeObjectIdentity
+import io.github.johnnycube.kubekmp.client.informer.ObjectSource
 import io.github.johnnycube.kubekmp.client.informer.TableRowIdentity
-import io.github.johnnycube.kubekmp.client.informer.informer
-import io.github.johnnycube.kubekmp.client.informer.tableInformer
+import io.github.johnnycube.kubekmp.client.informer.TableSource
 import io.github.johnnycube.kubekmp.client.listAll
 import io.github.johnnycube.kubekmp.core.CollectionRef
 import io.github.johnnycube.kubekmp.core.GroupVersionResource
@@ -38,18 +42,24 @@ import io.github.johnnycube.pock8s.domain.port.DiscoveryPort
 import io.github.johnnycube.pock8s.domain.port.ResourcePort
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.transformWhile
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Clock
 
 /**
  * Live lists, live objects, YAML and the scale selector of one session. Lists are server-side Table watches (decision
  * 0001), so CRD printer columns appear without configuration; objects are watched with a name field selector, which is
- * the cheapest way the API offers to follow one object.
+ * the cheapest way the API offers to follow one object. A kind whose discovery verbs lack `watch` is listed at an
+ * interval instead ([Polls]), and one without `list` is not asked at all.
  */
 internal class KubeResourcePort(
     private val holder: ClientHolder,
@@ -74,8 +84,17 @@ internal class KubeResourcePort(
 
     override fun watchTable(type: ResourceType, scope: NamespaceScope, selectors: Selectors, keep: Set<ObjectPath>): Flow<ListState> =
         WatchKey(type, scope, selectors).let { watch ->
-            tables.get(TableKey(watch, keep)) { Tables.states(informers.get(watch) { tablePhases(type, scope, selectors) }, type, keep) }
+            tables.get(TableKey(watch, keep), stale = { it is ListState.Failed }) {
+                Tables.states(informers.get(watch, stale = { it is Phase.Failed }) { tablePhases(watch) }, type, keep)
+            }
         }
+
+    /** The user's refresh of the lists that cannot be watched ([Polls]); a watched list does not listen. */
+    private val refreshes = MutableSharedFlow<WatchKey>(extraBufferCapacity = REFRESH_BUFFER, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+
+    override fun refresh(type: ResourceType, scope: NamespaceScope, selectors: Selectors) {
+        refreshes.tryEmit(WatchKey(type, scope, selectors))
+    }
 
     /** The rows the session's lists hold right now, newest state of each list; no request. For the search (M7-2). */
     internal fun cachedRows(): List<ResourceRow> = tables.latest().flatMap { state ->
@@ -87,19 +106,16 @@ internal class KubeResourcePort(
         }
     }
 
-    private fun tablePhases(type: ResourceType, scope: NamespaceScope, selectors: Selectors): Flow<Phase<TableRow>> = flow {
+    private fun tablePhases(key: WatchKey): Flow<Phase<TableRow>> = flow {
+        val (type, scope, selectors) = key
         val subject = RequestSubject("list", type.group, type.plural, (scope as? NamespaceScope.Named)?.name)
         val phases = try {
             val client = holder.get()
             val target = collection(type, scope)
-            val options = informerOptions.selecting(labelSelector = selectors.labels, fieldSelector = selectors.fields)
             // Secrets are listed from Table data only (decision 0001); every other kind carries its object for health.
-            val informer = if (type.groupKind == GroupKind.SECRET) {
-                Informer(MetadataTableSource(client, target), TableRowIdentity, options)
-            } else {
-                client.tableInformer(target, options)
-            }
-            Phases.of(informer.snapshots, clock, subject, auth)
+            val source = if (type.groupKind == GroupKind.SECRET) MetadataTableSource(client, target) else TableSource(client, target)
+            val options = informerOptions.selecting(labelSelector = selectors.labels, fieldSelector = selectors.fields)
+            live(type, source, TableRowIdentity, options, subject, refreshes.filter { it == key }.map { })
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (error: Exception) {
@@ -108,7 +124,51 @@ internal class KubeResourcePort(
         emitAll(phases)
     }
 
-    override fun observe(ref: ObjectRef): Flow<ObjectState> = objects.get(ref) { objectStates(ref) }
+    /**
+     * The phases of [type]'s collection as discovery says the server serves it: watched when it offers `watch`, listed
+     * at an interval when it offers only `list` ([Polls]), and not asked at all when it does not offer `list`. A watch
+     * the server refuses with 405 although discovery offered it falls back to the interval, with the rows it had.
+     */
+    private fun <T> live(
+        type: ResourceType,
+        source: InformerSource<T>,
+        identity: ItemIdentity<T>,
+        options: InformerOptions,
+        subject: RequestSubject,
+        refreshes: Flow<Unit>,
+    ): Flow<Phase<T>> {
+        fun polled(previous: InformerSnapshot<T>?) = Polls.phases(
+            list = source::list,
+            options = ListOptions(labelSelector = options.labelSelector, fieldSelector = options.fieldSelector, limit = options.pageLimit),
+            refreshes = refreshes,
+            clock = clock,
+            subject = subject,
+            auth = auth,
+            kind = type.kind,
+            previous = previous,
+        )
+        return when {
+            !type.canList -> Phases.failed(KubeFailure.NotAllowed(LIST, type.kind))
+            !type.canWatch -> polled(null)
+            else -> flow {
+                var last: InformerSnapshot<T>? = null
+                var refused = false
+                emitAll(
+                    Phases.of(Informer(source, identity, options).snapshots, clock, subject, auth, type.kind).transformWhile { phase ->
+                        refused = Phases.watchNotAllowed(phase)
+                        if (!refused) {
+                            (phase as? Phase.Ready)?.let { last = it.snapshot }
+                            emit(phase)
+                        }
+                        !refused
+                    },
+                )
+                if (refused) emitAll(polled(last))
+            }
+        }
+    }
+
+    override fun observe(ref: ObjectRef): Flow<ObjectState> = objects.get(ref, stale = { it is ObjectState.Failed }) { objectStates(ref) }
 
     private fun objectStates(ref: ObjectRef): Flow<ObjectState> = flow {
         val type = when (val resolved = resolve(ref.kind)) {
@@ -122,8 +182,10 @@ internal class KubeResourcePort(
         val phases = try {
             val client = holder.get()
             val target = collection(type, ref.namespace?.let(NamespaceScope::Named) ?: NamespaceScope.ClusterWide)
-            val informer = client.informer(target, informerOptions.selecting(fieldSelector = "metadata.name=${ref.name}"))
-            Phases.of(informer.snapshots, clock, subject, auth)
+            val options = informerOptions.selecting(fieldSelector = "metadata.name=${ref.name}")
+            // A detail has no refresh of its own: a kind that cannot be watched is listed at the interval, and its Retry
+            // after a failure collects the object again, which lists anew ([SharedFlows.get]).
+            live(type, ObjectSource(client, target), KubeObjectIdentity, options, subject, emptyFlow())
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (error: Exception) {
@@ -237,6 +299,9 @@ internal class KubeResourcePort(
     }
 
     companion object {
+        private const val LIST = "list"
+        private const val REFRESH_BUFFER = 8
+
         fun resourceRef(type: ResourceType): ResourceRef =
             ResourceRef(GroupVersionResource(type.group, type.gvk.version, type.plural), type.namespaced)
 

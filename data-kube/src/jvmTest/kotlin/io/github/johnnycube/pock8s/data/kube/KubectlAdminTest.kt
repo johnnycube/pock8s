@@ -77,6 +77,24 @@ class KubectlAdminTest {
         assertFailsWith<Exception> { KubectlAdmin.requireLoopback("not: [a kubeconfig", CONTEXT) }
     }
 
+    /**
+     * The owner's own clusters are refused by name before any kubectl call (review F3): `k3d-other` runs on this
+     * computer too, so the loopback check alone lets it through.
+     */
+    @Test
+    fun theOwnersClustersAreRefusedByName() {
+        for (context in listOf("admin@prod", "branch", "oidc@prod", "oidc@branch", "k3d-other", "other")) {
+            val refused = assertFailsWith<IllegalStateException>(context) { KubectlAdmin.requireThrowaway(context) }
+            assertTrue("owner" in refused.message.orEmpty(), refused.message)
+        }
+        KubectlAdmin.requireThrowaway(CONTEXT)
+        val file = File.createTempFile("pock8s-it-kubeconfig", ".yaml").apply { deleteOnExit() }
+        file.writeText(kubeconfig("https://0.0.0.0:41234", "k3d-other"))
+        val admin = KubectlAdmin(file.path, "k3d-other")
+        assertFailsWith<IllegalStateException> { runBlocking { admin.run("get", "namespaces") } }
+        file.delete()
+    }
+
     private companion object {
         const val CONTEXT = "k3d-pock8s-test"
     }

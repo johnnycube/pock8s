@@ -54,6 +54,13 @@ interface ResourcePort {
         keep: Set<ObjectPath> = emptySet(),
     ): Flow<ListState>
 
+    /**
+     * Lists [type] again now, for a table that [watchTable] refreshes at an interval because discovery lists no `watch`
+     * for it ([ListState.Ready.refreshEvery]): the user asked. Does nothing for a watched table, which is current anyway,
+     * or when no such table is open.
+     */
+    fun refresh(type: ResourceType, scope: NamespaceScope, selectors: Selectors = Selectors.None) = Unit
+
     /** Live object for the detail view. The use case applies `SecretMasking` on top of the adapter's own masking. */
     fun observe(ref: ObjectRef): Flow<ObjectState>
 

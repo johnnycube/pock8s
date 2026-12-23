@@ -44,6 +44,8 @@
     <string name="unreachable_title">The cluster cannot be reached</string>
     <string name="unreachable_banner">Unreachable for %1$s. Showing the last known data.</string>
     <string name="failed_title">Could not list %1$s</string>
+    <string name="polled_note">This kind cannot be watched; pock8s refreshes it every %1$d s</string>
+    <string name="polled_refresh">Refresh</string>
     <string name="dismiss">Dismiss</string>
     <string name="drill_failed">Could not open the children: %1$s</string>
     <string name="name_copied">Name copied</string>

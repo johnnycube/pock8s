@@ -18,6 +18,7 @@ import io.github.johnnycube.pock8s.domain.rbac.MissingPermission
 import io.github.johnnycube.pock8s.domain.status.HealthState
 import io.github.johnnycube.pock8s.ui.action.ActionEvent
 import io.github.johnnycube.pock8s.ui.action.ActionFlowState
+import kotlin.time.Duration
 import kotlin.time.Instant
 
 /**
@@ -32,6 +33,11 @@ data class ResourceListState(
     val phase: ListPhase = ListPhase.Syncing,
     /** True while a relist runs and the previous rows stay on screen. */
     val refreshing: Boolean = false,
+    /**
+     * Set for a kind the server lists but does not watch (PodMetrics, NodeMetrics, ComponentStatus): the list is listed
+     * again at this interval while it is on screen, and says so in a quiet note with a Refresh. Null for a watched list.
+     */
+    val refreshEvery: Duration? = null,
     val columns: List<ColumnModel> = emptyList(),
     val rows: List<RowModel> = emptyList(),
     /** Rows the server sent before the client-side filters. */
@@ -281,6 +287,9 @@ sealed interface ListIntent {
     data class HoldOrder(val held: Boolean) : ListIntent
 
     data object Retry : ListIntent
+
+    /** List a kind that cannot be watched again now ([ResourceListState.refreshEvery]). */
+    data object Refresh : ListIntent
 
     /** Opens the screen that resolves the failure shown: the login or the server trust. */
     data object Resolve : ListIntent

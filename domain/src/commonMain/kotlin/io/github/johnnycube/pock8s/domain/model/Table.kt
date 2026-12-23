@@ -4,6 +4,7 @@ import io.github.johnnycube.pock8s.domain.descriptor.CellFormat
 import io.github.johnnycube.pock8s.domain.status.HealthState
 import io.github.johnnycube.pock8s.domain.status.HealthVerdict
 import kotlin.jvm.JvmInline
+import kotlin.time.Duration
 import kotlin.time.Instant
 
 /** Where a column comes from. A descriptor only ever adds columns after the server's (0.5 design, section 3). */
@@ -168,7 +169,12 @@ sealed interface ListState {
     /** First load, or a relist after a gap. [previous] keeps rows on screen while it runs. */
     data class Syncing(val previous: ResourceTable? = null) : ListState
 
-    data class Ready(val table: ResourceTable) : ListState
+    /**
+     * [refreshEvery] is set for a kind whose discovery verbs lack `watch` (metrics.k8s.io's PodMetrics and NodeMetrics,
+     * ComponentStatus): the table is listed again at this interval while the list is on screen, not watched. Null for a
+     * watched list, which updates by itself.
+     */
+    data class Ready(val table: ResourceTable, val refreshEvery: Duration? = null) : ListState
 
     data class Forbidden(val failure: KubeFailure.Forbidden) : ListState
 

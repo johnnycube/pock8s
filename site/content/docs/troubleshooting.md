@@ -67,6 +67,20 @@ try again on its own. Check the network or VPN, then confirm again. A shell says
 be reached. Nothing started; open it again.** A port-forward keeps running when one of its connections cannot reach
 the cluster; that connection fails and the next one is tried when your app connects again.
 
+## "This kind cannot be watched" and other 405 answers
+
+Some kinds can be listed but not watched for live updates: the metrics of pods and nodes (PodMetrics and NodeMetrics,
+from metrics-server) and ComponentStatus. The cluster answers a watch of them with 405 Method Not Allowed. That is no
+problem with your connection. pock8s sees it in the cluster's discovery and lists such a kind once, then every 30
+seconds while its list is on screen, with the note **This kind cannot be watched; pock8s refreshes it every 30 s**. Tap
+**Refresh** to list it again at once. Nothing is listed while the app is in the background or locked.
+
+A kind the cluster does not list at all, such as TokenReview, says **The server does not allow listing TokenReview.**,
+and pock8s asks nothing. Any other read the server answers with 405 says **The server does not allow …** with the
+request and the kind, and pock8s does not try it again by itself; there is no Retry, since the cluster would give the
+same answer. Leave the list and open it again once the cluster changed. If you expected it to work, your cluster admin can
+check the kind's verbs with `kubectl api-resources -o wide`.
+
 ## "The API server is busy (429)"
 
 The cluster's API server is throttling requests. A write it turned away changed nothing. Wait the time it names (up to

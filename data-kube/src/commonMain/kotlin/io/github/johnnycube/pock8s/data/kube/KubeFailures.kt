@@ -82,8 +82,19 @@ internal object KubeFailures {
         error.isTooManyRequests -> KubeFailure.TooManyRequests(
             error.retryAfterSeconds?.takeIf { it in 1..KubeFailure.TooManyRequests.MAX_RETRY_AFTER_SECONDS },
         )
+        // The server does not offer the read for the resource (a watch of metrics.k8s.io, a list of TokenReviews): a fact
+        // about the cluster, told apart from any trouble with the connection and never tried again by itself. A 405 of a
+        // write, or of a request without a subject, keeps the server's words and its audit code (review F7).
+        error.code == METHOD_NOT_ALLOWED && subject != null && subject.verb in READS -> KubeFailure.NotAllowed(
+            subject.verb,
+            if (subject.group.isEmpty()) subject.resource else "${subject.resource}.${subject.group}",
+            error.status.message,
+        )
         else -> KubeFailure.Server(error.code, error.status.message)
     }
+
+    private const val METHOD_NOT_ALLOWED = 405
+    private val READS = setOf("get", "list", "watch")
 
     private fun unauthenticated(error: KubeException.Unauthenticated, auth: AuthContext): KubeFailure = when (error.reason) {
         // The credential source knows whether the login, the consent screen or the lock screen is needed.

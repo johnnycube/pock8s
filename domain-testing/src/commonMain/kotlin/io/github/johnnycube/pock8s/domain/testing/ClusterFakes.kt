@@ -101,6 +101,17 @@ class FakeResourcePort : ResourcePort {
         emitAll(table(type.groupKind, scope, selectors))
     }
 
+    /** Every [refresh], in order. */
+    val refreshRequests: MutableList<TableKey> = mutableListOf()
+
+    /** How many watches had been collected when each [refresh] came, in the order of [refreshRequests]. */
+    val refreshAfterWatches: MutableList<Int> = mutableListOf()
+
+    override fun refresh(type: ResourceType, scope: NamespaceScope, selectors: Selectors) {
+        refreshRequests += TableKey(type.groupKind, scope, selectors)
+        refreshAfterWatches += watchRequests.size
+    }
+
     override fun observe(ref: ObjectRef): Flow<ObjectState> = flow {
         observeRequests += ref
         emitAll(obj(ref))

@@ -20,11 +20,14 @@ import io.github.johnnycube.pock8s.domain.usecase.forgettingAccessOnDenial
 import io.github.johnnycube.pock8s.domain.usecase.forgettingDenialOnSuccess
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import kotlin.time.Clock
 import kotlin.time.Instant
 
@@ -42,9 +45,17 @@ class ObserveResourceList(
     private val sessions: ClusterSessions,
     private val clock: Clock,
 ) {
-    /** [keep] is what a descriptor reads of each row (`ObserveDescribedList`); a Secret's rows keep nothing. */
+    /**
+     * [keep] is what a descriptor reads of each row (`ObserveDescribedList`); a Secret's rows keep nothing. Each element of
+     * [refreshes] lists a kind that cannot be watched again now ([ResourcePort.refresh]); a watched list ignores it.
+     */
     @OptIn(ExperimentalCoroutinesApi::class)
-    operator fun invoke(cluster: ClusterId, query: ListQuery, keep: Set<ObjectPath> = emptySet()): Flow<ListState> =
+    operator fun invoke(
+        cluster: ClusterId,
+        query: ListQuery,
+        keep: Set<ObjectPath> = emptySet(),
+        refreshes: Flow<Unit> = emptyFlow(),
+    ): Flow<ListState> =
         sessions.flowIn<ListState>(cluster, { ListState.Failed(it) }) { session ->
             session.discovery.catalog()
                 .map { discovery -> resolve(discovery, query) }
@@ -53,15 +64,22 @@ class ObserveResourceList(
                     when (resolved) {
                         null -> flowOf(ListState.Syncing())
                         is Outcome.Failure -> flowOf(ListState.Failed(resolved.failure))
-                        is Outcome.Success -> {
+                        // A kind the server does not list (TokenReview, Binding): said so, and nothing is asked.
+                        is Outcome.Success -> if (!resolved.value.canList) {
+                            flowOf(ListState.Failed(KubeFailure.NotAllowed(LIST, resolved.value.kind)))
+                        } else {
                             val type = resolved.value
                             val scope = NamespaceScope.effective(type, query.scope)
                             val kept = if (type.groupKind == GroupKind.SECRET) emptySet() else keep
-                            session.resources.watchTable(type, scope, query.selectors, kept).forgettingDenialOnSuccess(
+                            val states = session.resources.watchTable(type, scope, query.selectors, kept).forgettingDenialOnSuccess(
                                 session,
                                 (scope as? NamespaceScope.Named)?.name,
                                 ActionPermissions.of(ActionVerb.LIST, type),
                             )
+                            channelFlow {
+                                launch { refreshes.collect { session.resources.refresh(type, scope, query.selectors) } }
+                                states.collect { send(it) }
+                            }
                         }
                     }
                 }
@@ -106,11 +124,15 @@ class ObserveResourceList(
         }
     }
 
+    private companion object {
+        const val LIST = "list"
+    }
+
     private fun ListState.filterOwner(ownerUid: String?): ListState {
         if (ownerUid == null) return this
         fun ResourceTable.owned() = copy(rows = rows.filter { row -> row.owners.any { it.uid == ownerUid } })
         return when (this) {
-            is ListState.Ready -> ListState.Ready(table.owned())
+            is ListState.Ready -> copy(table = table.owned())
             is ListState.Syncing -> ListState.Syncing(previous?.owned())
             is ListState.Unreachable -> copy(stale = stale?.owned())
             is ListState.Forbidden, is ListState.Failed -> this

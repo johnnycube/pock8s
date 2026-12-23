@@ -25,6 +25,9 @@ import io.github.johnnycube.pock8s.ui.resources.failure_local_network_denied
 import io.github.johnnycube.pock8s.ui.resources.failure_login_failed
 import io.github.johnnycube.pock8s.ui.resources.failure_login_required
 import io.github.johnnycube.pock8s.ui.resources.failure_no_screen_lock
+import io.github.johnnycube.pock8s.ui.resources.failure_not_allowed_get
+import io.github.johnnycube.pock8s.ui.resources.failure_not_allowed_list
+import io.github.johnnycube.pock8s.ui.resources.failure_not_allowed_watch
 import io.github.johnnycube.pock8s.ui.resources.failure_not_found
 import io.github.johnnycube.pock8s.ui.resources.failure_not_sent_unreachable
 import io.github.johnnycube.pock8s.ui.resources.failure_not_trusted_yet
@@ -81,6 +84,7 @@ fun failureText(failure: KubeFailure): String = when (failure) {
     is KubeFailure.ConsentRequired -> stringResource(Res.string.failure_consent)
     is KubeFailure.CredentialUnsupported -> stringResource(Res.string.failure_credential_unsupported)
     is KubeFailure.Server -> stringResource(Res.string.failure_server, failure.code, failure.message.orEmpty())
+    is KubeFailure.NotAllowed -> notAllowedText(failure)
     is KubeFailure.UnknownCluster -> stringResource(Res.string.failure_unknown_cluster)
     is KubeFailure.UnknownKind -> stringResource(Res.string.failure_unknown_kind, failure.input)
     KubeFailure.SessionClosed -> stringResource(Res.string.failure_session_closed)
@@ -156,3 +160,14 @@ fun KubeFailure.Forbidden.missingPermission(): String = permissionText(query, na
  * is not known or a word of the cluster is not plain (`KubectlCommand`): the screen then shows the permission alone.
  */
 fun KubeFailure.Forbidden.kubectl(): String? = query.asKubectl(namespace, subject)
+
+/** A verb the server does not offer, in plain words: never a word about the connection, which is fine. */
+@Composable
+private fun notAllowedText(failure: KubeFailure.NotAllowed): String = when (failure.verb) {
+    "watch" -> stringResource(Res.string.failure_not_allowed_watch, failure.resource)
+    "list" -> stringResource(Res.string.failure_not_allowed_list, failure.resource)
+    "get" -> stringResource(Res.string.failure_not_allowed_get, failure.resource)
+    else -> stringResource(Res.string.failure_server, METHOD_NOT_ALLOWED, failure.message ?: "${failure.verb} ${failure.resource}")
+}
+
+private const val METHOD_NOT_ALLOWED = 405

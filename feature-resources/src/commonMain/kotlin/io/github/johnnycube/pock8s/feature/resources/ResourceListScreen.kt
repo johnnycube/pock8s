@@ -24,6 +24,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -67,6 +68,8 @@ import io.github.johnnycube.pock8s.feature.resources.generated.forbidden_title
 import io.github.johnnycube.pock8s.feature.resources.generated.hidden_by_filter
 import io.github.johnnycube.pock8s.feature.resources.generated.list_apply_yaml
 import io.github.johnnycube.pock8s.feature.resources.generated.name_copied
+import io.github.johnnycube.pock8s.feature.resources.generated.polled_note
+import io.github.johnnycube.pock8s.feature.resources.generated.polled_refresh
 import io.github.johnnycube.pock8s.feature.resources.generated.row_count
 import io.github.johnnycube.pock8s.feature.resources.generated.row_count_of
 import io.github.johnnycube.pock8s.feature.resources.generated.sort_age
@@ -104,12 +107,15 @@ import io.github.johnnycube.pock8s.ui.theme.Pock8sTheme
 import io.github.johnnycube.pock8s.ui.time.formatAge
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
+import kotlin.time.Duration
 import kotlin.time.Instant
 
 internal const val LIST_TAG = "resource-list"
 internal const val DETAIL_PANE_TAG = "detail-pane"
 internal const val LIST_PANE_TAG = "list-pane"
 internal const val RETRY_TAG = "list-retry"
+internal const val POLLED_NOTE_TAG = "list-polled-note"
+internal const val POLLED_REFRESH_TAG = "list-polled-refresh"
 internal const val APPLY_YAML_TAG = "list-apply-yaml"
 
 /** The pane beside the list while no object is open. */
@@ -244,6 +250,7 @@ private fun ListPane(
         ListHeader(state, onIntent, showSortMenu = presentation == Presentation.TwoLine, countPending = syncingEmpty, shown = shown)
         FilterBar(state.filter, onIntent)
         DescriptorStrip(state.comfort)
+        state.refreshEvery?.let { every -> PolledNote(every, onRefresh = { onIntent(ListIntent.Refresh) }) }
         (state.phase as? ListPhase.Unreachable)?.takeIf { state.totalRows > 0 }?.let { phase ->
             Banner(HealthState.UNKNOWN, stringResource(Res.string.unreachable_banner, formatAge(phase.since, state.now)))
         }
@@ -508,6 +515,27 @@ private fun DescriptorStrip(comfort: KindComfort) {
                 Pock8sTheme.colors.raised,
             ).padding(horizontal = 16.dp, vertical = 8.dp).testTag(DESCRIPTOR_BANNER_TAG),
         )
+    }
+}
+
+/**
+ * A kind the server lists but does not watch: said once, quietly, with the interval and a Refresh. Not a warning, since
+ * nothing is wrong, and nothing in it speaks of the connection.
+ */
+@Composable
+private fun PolledNote(every: Duration, onRefresh: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp).testTag(POLLED_NOTE_TAG),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            stringResource(Res.string.polled_note, every.inWholeSeconds),
+            style = MaterialTheme.typography.bodySmall,
+            color = Pock8sTheme.colors.textMuted,
+            modifier = Modifier.weight(1f),
+        )
+        TextButton(onClick = onRefresh, modifier = Modifier.testTag(POLLED_REFRESH_TAG)) { Text(stringResource(Res.string.polled_refresh)) }
     }
 }
 

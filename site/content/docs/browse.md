@@ -9,7 +9,9 @@ no code per kind.
 ## Lists
 
 A list comes from the server's Table API, so its columns are the ones `kubectl get` shows, CRD printer columns
-included. Lists update live while you look at them.
+included. Lists update live while you look at them. A few kinds can be listed but not watched, such as the metrics
+of pods and nodes: their list says **This kind cannot be watched; pock8s refreshes it every 30 s** and has a
+**Refresh**, see [Troubleshooting](../troubleshooting/#this-kind-cannot-be-watched-and-other-405-answers).
 
 - **Phones** show two-line rows: a status glyph, the name, the main value such as the ready count, and below the
   status reason, restarts and age.

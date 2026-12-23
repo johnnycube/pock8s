@@ -94,6 +94,9 @@
     <string name="failure_consent">This login needs your consent for this server.</string>
     <string name="failure_credential_unsupported">This credential type is not supported yet.</string>
     <string name="failure_server">The server answered %1$d: %2$s</string>
+    <string name="failure_not_allowed_watch">The server does not allow watching %1$s.</string>
+    <string name="failure_not_allowed_list">The server does not allow listing %1$s.</string>
+    <string name="failure_not_allowed_get">The server does not allow reading %1$s.</string>
     <string name="failure_unknown_cluster">The cluster is no longer configured.</string>
     <string name="failure_unknown_kind">The cluster does not serve %1$s.</string>
     <string name="failure_session_closed">The cluster session was closed.</string>

@@ -199,6 +199,18 @@ class ResourceListScreenshotTest {
         )
     }
 
+    /** A kind the server lists but does not watch (PodMetrics): rows, and a quiet note with a Refresh. */
+    @Test
+    fun polled() = ScreenshotMatrix.capture("list-polled", sizes = listOf(ScreenshotSize.COMPACT, ScreenshotSize.EXPANDED)) {
+        ListFixtures.Screen(UnwatchableListTest.polled(), withPane = false)
+    }
+
+    /** A verb the server does not offer: a failure in its own words, not "The cluster cannot be reached". */
+    @Test
+    fun notAllowed() = ScreenshotMatrix.capture("list-not-allowed", sizes = listOf(ScreenshotSize.COMPACT, ScreenshotSize.EXPANDED)) {
+        ListFixtures.Screen(UnwatchableListTest.notAllowed(), withPane = false)
+    }
+
     @Test
     fun failed() = ScreenshotMatrix.capture("list-failed", sizes = listOf(ScreenshotSize.COMPACT, ScreenshotSize.EXPANDED)) {
         ListFixtures.Screen(

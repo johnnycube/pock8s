@@ -37,6 +37,8 @@ fun FailureAction(
     modifier: Modifier = Modifier,
     retrying: Boolean = false,
 ) {
+    // A verb the server does not offer gets the same answer every time: no button that could never change anything.
+    if (failure is KubeFailure.NotAllowed) return
     when (failure.resolution) {
         FailureResolution.LOGIN -> OutlinedButton(onClick = onResolve, modifier = modifier) {
             Text(stringResource(Res.string.failure_action_log_in))

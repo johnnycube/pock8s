@@ -27,6 +27,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlin.time.Instant
@@ -74,8 +75,9 @@ class ObserveDescribedList(
         val failed: Boolean = false,
     )
 
+    /** [refreshes] as [ObserveResourceList] takes them: the user's refresh of a kind that cannot be watched. */
     @OptIn(ExperimentalCoroutinesApi::class)
-    operator fun invoke(cluster: ClusterId, query: ListQuery): Flow<DescribedList> {
+    operator fun invoke(cluster: ClusterId, query: ListQuery, refreshes: Flow<Unit> = emptyFlow()): Flow<DescribedList> {
         val generic = Setup(KindComfort.None, query.kind, null, emptySet(), 0)
         val setups = sessions.flowIn(cluster, { generic }) { session ->
             combine(session.discovery.catalog(), runtime.catalog) { discovery, catalog ->
@@ -91,7 +93,7 @@ class ObserveDescribedList(
         }.distinctUntilChanged()
         return setups.flatMapLatest { setup ->
             val description = ListDescription(runtime, setup.kind, setup.version, setup.comfort)
-            observeResourceList(cluster, query, setup.keep).map { state ->
+            observeResourceList(cluster, query, setup.keep, refreshes).map { state ->
                 description.describe(state, loaded = setup.revision > 0).copy(catalogFailed = setup.failed)
             }
         }
@@ -121,7 +123,7 @@ internal class ListDescription(
         var unread = 0
         fun ResourceTable.described(): ResourceTable = describe(this, entry, version).also { unread = it.second }.first
         val next = when (state) {
-            is ListState.Ready -> ListState.Ready(state.table.described())
+            is ListState.Ready -> state.copy(table = state.table.described())
             is ListState.Syncing -> ListState.Syncing(state.previous?.described())
             is ListState.Unreachable -> state.copy(stale = state.stale?.described())
             is ListState.Forbidden, is ListState.Failed -> state
