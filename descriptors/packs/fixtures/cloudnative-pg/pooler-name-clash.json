@@ -1,0 +1,23 @@
+{
+  "apiVersion": "postgresql.cnpg.io/v1",
+  "kind": "Pooler",
+  "metadata": {
+    "creationTimestamp": "2026-12-23T00:25:19Z",
+    "generation": 1,
+    "name": "db-ro",
+    "namespace": "pock8s-a6a-cnpg",
+    "resourceVersion": "1167",
+    "uid": "a1179b78-cd23-4c7f-a771-2bb8861f7a83"
+  },
+  "spec": {
+    "cluster": {
+      "name": "db"
+    },
+    "instances": 1,
+    "pgbouncer": {
+      "paused": false,
+      "poolMode": "session"
+    },
+    "type": "ro"
+  }
+}

@@ -1,0 +1,50 @@
+{
+  "apiVersion": "postgresql.cnpg.io/v1",
+  "kind": "Pooler",
+  "metadata": {
+    "creationTimestamp": "2026-12-22T22:08:36Z",
+    "generation": 2,
+    "name": "db-pooler-ro",
+    "namespace": "pock8s-a6a-cnpg",
+    "resourceVersion": "4321",
+    "uid": "dbaa484f-b28c-4f9a-b974-115eb0d201ea"
+  },
+  "spec": {
+    "cluster": {
+      "name": "db"
+    },
+    "instances": 1,
+    "pgbouncer": {
+      "paused": true,
+      "poolMode": "session"
+    },
+    "type": "ro"
+  },
+  "status": {
+    "image": "ghcr.io/cloudnative-pg/pgbouncer:1.26.1",
+    "instances": 1,
+    "phase": "paused",
+    "phaseReason": "pgbouncer is paused",
+    "secrets": {
+      "clientCA": {
+        "name": "db-ca",
+        "version": "1029"
+      },
+      "clientTLS": {
+        "name": "db-server",
+        "version": "1030"
+      },
+      "pgBouncerSecrets": {
+        "authQuery": {
+          "name": "db-pooler",
+          "version": "1151"
+        }
+      },
+      "serverCA": {
+        "name": "db-ca",
+        "version": "1029"
+      },
+      "serverTLS": {}
+    }
+  }
+}

@@ -342,6 +342,11 @@
         "defaultKind": {
           "$ref": "#/$defs/relationKind",
           "description": "For ref and refs only: the kind of a reference that names none, one of kinds, as cert-manager reads an issuerRef without a kind as an Issuer. Its group stands for a reference without a group or with an empty one. Without defaultKind such a reference is shown as unreadable."
+        },
+        "suffix": {
+          "type": "string",
+          "pattern": "^[a-z0-9.-]{1,63}$",
+          "description": "For byName only: a fixed end added to the name read, as CloudNativePG names a Cluster's Services and Secrets after it (byName .metadata.name with suffix -rw is the read-write Service). The whole must be an object name."
         }
       },
       "oneOf": [

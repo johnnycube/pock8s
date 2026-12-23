@@ -1,0 +1,128 @@
+{
+  "apiVersion": "postgresql.cnpg.io/v1",
+  "kind": "Cluster",
+  "metadata": {
+    "creationTimestamp": "2026-12-22T22:05:53Z",
+    "generation": 1,
+    "name": "unknown-plugin",
+    "namespace": "pock8s-a6a-cnpg",
+    "resourceVersion": "1140",
+    "uid": "54b9ca5d-36d4-4241-b8ab-dae7e62dd356"
+  },
+  "spec": {
+    "affinity": {
+      "podAntiAffinityType": "preferred"
+    },
+    "bootstrap": {
+      "initdb": {
+        "database": "app",
+        "encoding": "UTF8",
+        "localeCType": "C",
+        "localeCollate": "C",
+        "owner": "app"
+      }
+    },
+    "enablePDB": true,
+    "enableSuperuserAccess": false,
+    "failoverDelay": 0,
+    "imageName": "ghcr.io/cloudnative-pg/postgresql:19.0-system-trixie",
+    "immediateShutdownTimeout": 30,
+    "instances": 1,
+    "logLevel": "info",
+    "maxSyncReplicas": 0,
+    "minSyncReplicas": 0,
+    "monitoring": {
+      "customQueriesConfigMap": [
+        {
+          "key": "queries",
+          "name": "cnpg-default-monitoring"
+        }
+      ],
+      "disableDefaultQueries": false,
+      "enablePodMonitor": false
+    },
+    "plugins": [
+      {
+        "enabled": true,
+        "isWALArchiver": false,
+        "name": "backup.pock8s-a6a.example"
+      }
+    ],
+    "postgresGID": 26,
+    "postgresUID": 26,
+    "postgresql": {
+      "parameters": {
+        "archive_mode": "on",
+        "archive_timeout": "5min",
+        "dynamic_shared_memory_type": "posix",
+        "full_page_writes": "on",
+        "log_destination": "csvlog",
+        "log_directory": "/controller/log",
+        "log_filename": "postgres",
+        "log_rotation_age": "0",
+        "log_rotation_size": "0",
+        "log_truncate_on_rotation": "false",
+        "logging_collector": "on",
+        "max_parallel_workers": "32",
+        "max_replication_slots": "32",
+        "max_worker_processes": "32",
+        "shared_memory_type": "mmap",
+        "shared_preload_libraries": "",
+        "ssl_max_protocol_version": "TLSv1.3",
+        "ssl_min_protocol_version": "TLSv1.3",
+        "wal_keep_size": "512MB",
+        "wal_level": "logical",
+        "wal_log_hints": "on",
+        "wal_receiver_timeout": "5s",
+        "wal_sender_timeout": "5s"
+      },
+      "syncReplicaElectionConstraint": {
+        "enabled": false
+      }
+    },
+    "primaryUpdateMethod": "restart",
+    "primaryUpdateStrategy": "unsupervised",
+    "probes": {
+      "liveness": {
+        "isolationCheck": {
+          "connectionTimeout": 1000,
+          "enabled": true,
+          "requestTimeout": 1000
+        }
+      }
+    },
+    "replicationSlots": {
+      "highAvailability": {
+        "enabled": true,
+        "slotPrefix": "_cnpg_"
+      },
+      "synchronizeReplicas": {
+        "enabled": true
+      },
+      "updateInterval": 30
+    },
+    "resources": {},
+    "smartShutdownTimeout": 0,
+    "startDelay": 3600,
+    "stopDelay": 1800,
+    "storage": {
+      "resizeInUseVolumes": true,
+      "size": "1Gi"
+    },
+    "switchoverDelay": 3600
+  },
+  "status": {
+    "conditions": [
+      {
+        "lastTransitionTime": "2026-12-22T22:05:55Z",
+        "message": "Cluster Is Not Ready",
+        "observedGeneration": 1,
+        "reason": "ClusterIsNotReady",
+        "status": "False",
+        "type": "Ready"
+      }
+    ],
+    "phase": "Cluster cannot proceed to reconciliation due to an unknown plugin being required",
+    "phaseReason": "Unknown plugin: 'backup.pock8s-a6a.example'. This may be caused by the plugin not being loaded correctly by the operator. Check the operator and plugin logs for errors"
+  }
+}

@@ -56,7 +56,7 @@ class DescriptorWiringTest {
 
     /** What `FluxPackTest` checked on a hand-kept JSON copy, now on the embedded YAML itself. */
     @Test
-    fun `the built-in packs load and every action is one wide patch of the object itself`() {
+    fun `the built-in packs load and every action is one wide patch of the object itself or one create beside it`() {
         graph.loadDescriptors()
         val catalog = graph.descriptorRuntime.catalog.value
         assertEquals(emptyList(), catalog.broken)
@@ -75,6 +75,20 @@ class DescriptorWiringTest {
                         graph.descriptorRuntime.plan(entry.kind, "v1", action.id, content, NOW),
                         "${entry.name}/${action.id}",
                     )
+                // CloudNativePG's Backup now creates one Backup in the Cluster's namespace: an ordinary kind, T2.
+                if (action.id.startsWith("backup-now")) {
+                    assertEquals(ActionVerb.CREATE, planned.request.verb, "${entry.name}/${action.id}")
+                    assertEquals(GroupKind("postgresql.cnpg.io", "Backup"), planned.request.target)
+                    assertEquals("flux", planned.request.namespace)
+                    assertEquals(listOf("a-20261213100000"), planned.request.names)
+                    assertEquals(null, planned.preview.subresource)
+                    assertEquals(
+                        RiskTier.T2_DESTRUCTIVE_SMALL,
+                        RiskClassifier.classify(planned.request, production = true),
+                        "${entry.name}/${action.id}",
+                    )
+                    continue
+                }
                 assertEquals(ActionVerb.PATCH, planned.request.verb)
                 assertEquals(entry.kind, planned.request.target)
                 // Flux's actions patch the object, cert-manager's Renew its status, as cmctl does.
@@ -168,6 +182,10 @@ class DescriptorWiringTest {
             "cert-manager-certificaterequest",
             "cert-manager-issuer",
             "cert-manager-clusterissuer",
+            "cloudnative-pg-cluster",
+            "cloudnative-pg-backup",
+            "cloudnative-pg-scheduledbackup",
+            "cloudnative-pg-pooler",
             "flux-kustomization",
             "flux-helmrelease",
             "flux-gitrepository",

@@ -1,0 +1,16 @@
+# pooler-inactive.json, written by CloudNativePgPackContractTest
+descriptor cloudnative-pg-pooler (Pooler.postgresql.cnpg.io/v1)
+column Phase = "inactive"
+column Instances = ""
+health FAILED
+section Pooler / Type = "rw"
+section Pooler / Pool mode = "session"
+section Pooler / Phase reason = "AuthUserSecret "db-pooler" not found"
+section Pooler / Image = ""
+relation Cluster: 1
+  Cluster.postgresql.cnpg.io pock8s-a6a-cnpg/db
+relation Deployment: 1
+  Deployment.apps pock8s-a6a-cnpg/db-rw
+relation Service: 1
+  Service pock8s-a6a-cnpg/db-rw
+actions []

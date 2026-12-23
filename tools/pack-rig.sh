@@ -6,6 +6,14 @@
 #   installs git from Alpine's package mirror when it starts.
 # - cert-manager: cert-manager's release manifest from its GitHub release (POCK8S_RIG_CERT_MANAGER_VERSION, default
 #   v1.22.0), and its webhook awaited until it admits an issuer (a server-side dry run).
+# - cloudnative-pg: CloudNativePG's release manifest from its GitHub release (POCK8S_RIG_CNPG_VERSION, default 1.31.0),
+#   applied server-side as its CRDs are too large for a client-side apply, after the VolumeSnapshot CRDs of
+#   external-snapshotter (POCK8S_RIG_SNAPSHOT_CRDS_VERSION, default v8.7.1; CRDs only, no snapshot controller, so a volume
+#   snapshot backup is admitted and never ends), its webhook awaited until it admits a cluster, and an S3 store for
+#   backups in the cluster (namespace pock8s-it-store): Versity's S3 gateway on a POSIX folder with one bucket, `backups`,
+#   and fixed test keys (access key pock8s-it, secret key pock8s-it-store-key) that guard nothing but the test's backups.
+#   With cert-manager in the same rig, the Barman Cloud plugin as well (POCK8S_RIG_BARMAN_CLOUD_VERSION, default v0.16.0),
+#   from its GitHub release.
 #
 #   tools/pack-rig.sh up <dir>     creates the cluster, installs the operators, prints the tests' environment
 #   tools/pack-rig.sh down <dir>   deletes the cluster and its registry
@@ -13,7 +21,7 @@
 # Needs k3d, docker and kubectl. <dir> holds the cluster's kubeconfig and nothing else of yours: the script never reads or
 # changes your default kubeconfig or context. POCK8S_RIG_CLUSTER names the cluster (default pock8s-packs),
 # POCK8S_RIG_REGISTRY_PORT the registry's port on 127.0.0.1 (default 5050), POCK8S_RIG_PACKS the operators, separated by
-# spaces or commas (default flux).
+# spaces or commas (default flux); they are installed in the order flux, cert-manager, cloudnative-pg.
 set -euo pipefail
 
 cmd=${1:?usage: tools/pack-rig.sh up|down <dir>}
@@ -23,6 +31,9 @@ port=${POCK8S_RIG_REGISTRY_PORT:-5050}
 packs=${POCK8S_RIG_PACKS:-flux}
 packs=${packs//,/ }
 cert_manager_version=${POCK8S_RIG_CERT_MANAGER_VERSION:-v1.22.0}
+cnpg_version=${POCK8S_RIG_CNPG_VERSION:-1.31.0}
+barman_cloud_version=${POCK8S_RIG_BARMAN_CLOUD_VERSION:-v0.16.0}
+snapshot_crds_version=${POCK8S_RIG_SNAPSHOT_CRDS_VERSION:-v8.7.1}
 mkdir -p "$dir"
 dir=$(cd "$dir" && pwd)
 kubeconfig=$dir/kubeconfig
@@ -31,13 +42,19 @@ export KUBECONFIG=$kubeconfig
 
 for pack in $packs; do
   case $pack in
-  flux | cert-manager) ;;
+  flux | cert-manager | cloudnative-pg) ;;
   *)
-    echo "unknown pack $pack: use flux, cert-manager" >&2
+    echo "unknown pack $pack: use flux, cert-manager, cloudnative-pg" >&2
     exit 2
     ;;
   esac
 done
+# The Barman Cloud plugin needs cert-manager, so cert-manager comes first, whatever order the packs were named in.
+ordered=
+for pack in flux cert-manager cloudnative-pg; do
+  case " $packs " in *" $pack "*) ordered="$ordered $pack" ;; esac
+done
+packs=$ordered
 
 flux_up() {
   flux install --kubeconfig "$kubeconfig" --context "$context"
@@ -182,6 +199,79 @@ EOF
   return 1
 }
 
+cnpg_up() {
+  # Before the operator: it looks for the VolumeSnapshot CRDs once, when it starts.
+  for crd in volumesnapshotclasses volumesnapshotcontents volumesnapshots; do
+    kubectl --kubeconfig "$kubeconfig" --context "$context" apply -f \
+      "https://raw.githubusercontent.com/kubernetes-csi/external-snapshotter/$snapshot_crds_version/client/config/crd/snapshot.storage.k8s.io_$crd.yaml" \
+      >/dev/null
+  done
+  kubectl --kubeconfig "$kubeconfig" --context "$context" apply --server-side \
+    -f "https://github.com/cloudnative-pg/cloudnative-pg/releases/download/v$cnpg_version/cnpg-$cnpg_version.yaml" >/dev/null
+  kubectl --kubeconfig "$kubeconfig" --context "$context" -n cnpg-system rollout status deployment --timeout=300s
+  # The operator's webhook serves a little after its deployment is ready: a cluster is admitted only once it does.
+  local admitted=
+  for _ in $(seq 60); do
+    if kubectl --kubeconfig "$kubeconfig" --context "$context" create --dry-run=server -o name -f - >/dev/null 2>&1 <<'EOF'; then
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata: {name: pock8s-it-probe, namespace: default}
+spec: {instances: 1, storage: {size: 1Gi}}
+EOF
+      admitted=1
+      break
+    fi
+    sleep 5
+  done
+  if [ -z "$admitted" ]; then
+    echo "CloudNativePG's webhook did not admit a cluster in 5 minutes" >&2
+    return 1
+  fi
+
+  # The S3 store: Versity's gateway on an emptyDir, its metadata in a side folder (no extended attributes needed).
+  kubectl --kubeconfig "$kubeconfig" --context "$context" apply -f - <<'EOF'
+apiVersion: v1
+kind: Namespace
+metadata: {name: pock8s-it-store}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: store, namespace: pock8s-it-store}
+spec:
+  selector: {matchLabels: {app: store}}
+  template:
+    metadata: {labels: {app: store}}
+    spec:
+      containers:
+        - name: store
+          image: docker.io/versity/versitygw:v1.12.0
+          command: [sh, -c, 'mkdir -p /data/backups /meta && exec versitygw --port :7070 posix --sidecar /meta /data']
+          env:
+            - {name: ROOT_ACCESS_KEY, value: pock8s-it}
+            - {name: ROOT_SECRET_KEY, value: pock8s-it-store-key}
+          ports: [{containerPort: 7070}]
+          readinessProbe: {tcpSocket: {port: 7070}, periodSeconds: 2}
+          volumeMounts: [{name: data, mountPath: /data}, {name: meta, mountPath: /meta}]
+      volumes: [{name: data, emptyDir: {}}, {name: meta, emptyDir: {}}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: store, namespace: pock8s-it-store}
+spec:
+  selector: {app: store}
+  ports: [{port: 80, targetPort: 7070}]
+EOF
+  kubectl --kubeconfig "$kubeconfig" --context "$context" -n pock8s-it-store rollout status deployment/store --timeout=300s
+
+  case " $packs " in
+  *" cert-manager "*)
+    kubectl --kubeconfig "$kubeconfig" --context "$context" apply -f \
+      "https://github.com/cloudnative-pg/plugin-barman-cloud/releases/download/$barman_cloud_version/manifest.yaml" >/dev/null
+    kubectl --kubeconfig "$kubeconfig" --context "$context" -n cnpg-system rollout status deployment/barman-cloud --timeout=300s
+    ;;
+  esac
+}
+
 case $cmd in
 up)
   k3d cluster create "$name" --servers 1 --agents 0 --no-lb --servers-memory 3g \
@@ -200,6 +290,11 @@ up)
     cert-manager)
       cert_manager_up
       env="$env POCK8S_IT_CERT_MANAGER_CONTEXT=$context"
+      ;;
+    cloudnative-pg)
+      cnpg_up
+      env="$env POCK8S_IT_CNPG_CONTEXT=$context POCK8S_IT_CNPG_STORE=http://store.pock8s-it-store.svc.cluster.local"
+      case " $packs " in *" cert-manager "*) env="$env POCK8S_IT_CNPG_BARMAN_CLOUD=1" ;; esac
       ;;
     esac
   done

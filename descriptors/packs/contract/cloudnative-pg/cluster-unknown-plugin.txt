@@ -1,0 +1,35 @@
+# cluster-unknown-plugin.json, written by CloudNativePgPackContractTest
+descriptor cloudnative-pg-cluster (Cluster.postgresql.cnpg.io/v1)
+column Ready = ""
+column Instances = ""
+column Primary = ""
+column Phase = "Cluster cannot proceed to reconciliation due to an unknown plugin being required"
+column PostgreSQL = ""
+health FAILED
+section Cluster / Phase reason = "Unknown plugin: 'backup.pock8s-a6a.example'. This may be caused by the plugin not being loaded correctly by the operator. Check the operator and plugin logs for errors"
+section Cluster / Image = ""
+section Cluster / Current primary = ""
+section Cluster / Target primary = ""
+section Cluster / Timeline = ""
+section Cluster / Hibernation = ""
+section Backups / Last successful backup = ""
+section Backups / Last failed backup = ""
+section Backups / First recoverability point = ""
+section Backups / Last backup = ""
+section Backups / WAL archiving = ""
+relation Primary: 0
+relation Read-write service: 1
+  Service pock8s-a6a-cnpg/unknown-plugin-rw
+relation Read-only service: 1
+  Service pock8s-a6a-cnpg/unknown-plugin-ro
+relation Read service: 1
+  Service pock8s-a6a-cnpg/unknown-plugin-r
+relation App secret: 1
+  Secret pock8s-a6a-cnpg/unknown-plugin-app
+relation Superuser secret: 1
+  Secret pock8s-a6a-cnpg/unknown-plugin-superuser
+actions [restart, hibernate]
+call restart PATCH MERGE Cluster.postgresql.cnpg.io pock8s-a6a-cnpg/unknown-plugin subresource=null floor=T0_READ tier=T3_DESTRUCTIVE_WIDE
+body restart {"metadata":{"annotations":{"kubectl.kubernetes.io/restartedAt":"2026-12-22T22:30:00Z"},"uid":"54b9ca5d-36d4-4241-b8ab-dae7e62dd356"}}
+call hibernate PATCH MERGE Cluster.postgresql.cnpg.io pock8s-a6a-cnpg/unknown-plugin subresource=null floor=T0_READ tier=T3_DESTRUCTIVE_WIDE
+body hibernate {"metadata":{"annotations":{"cnpg.io/hibernation":"on"},"uid":"54b9ca5d-36d4-4241-b8ab-dae7e62dd356"}}

@@ -1,0 +1,38 @@
+# cluster-backup-failed.json, written by CloudNativePgPackContractTest
+descriptor cloudnative-pg-cluster (Cluster.postgresql.cnpg.io/v1)
+column Ready = "1"
+column Instances = "1"
+column Primary = "lost-1"
+column Phase = "Cluster in healthy state"
+column PostgreSQL = "19"
+health WARNING
+section Cluster / Phase reason = ""
+section Cluster / Image = "ghcr.io/cloudnative-pg/postgresql:19.0-system-trixie"
+section Cluster / Current primary = "lost-1"
+section Cluster / Target primary = "lost-1"
+section Cluster / Timeline = "1"
+section Cluster / Hibernation = ""
+section Backups / Last successful backup = "2026-12-22T22:12:25Z"
+section Backups / Last failed backup = "2026-12-22T22:13:35Z"
+section Backups / First recoverability point = "2026-12-22T22:12:25Z"
+section Backups / Last backup = "exit status 1"
+section Backups / WAL archiving = "unexpected failure invoking barman-cloud-wal-archive: exit status 4"
+relation Primary: 1
+  Pod pock8s-a6a-cnpg/lost-1
+relation Read-write service: 1
+  Service pock8s-a6a-cnpg/lost-rw
+relation Read-only service: 1
+  Service pock8s-a6a-cnpg/lost-ro
+relation Read service: 1
+  Service pock8s-a6a-cnpg/lost-r
+relation App secret: 1
+  Secret pock8s-a6a-cnpg/lost-app
+relation Superuser secret: 1
+  Secret pock8s-a6a-cnpg/lost-superuser
+actions [backup-now, restart, hibernate]
+call backup-now CREATE null Backup.postgresql.cnpg.io pock8s-a6a-cnpg/lost-20261222223000 subresource=null floor=T0_READ tier=T2_DESTRUCTIVE_SMALL
+body backup-now {"apiVersion":"postgresql.cnpg.io/v1","kind":"Backup","metadata":{"name":"lost-20261222223000","labels":{"cnpg.io/cluster":"lost"}},"spec":{"cluster":{"name":"lost"},"method":"barmanObjectStore"}}
+call restart PATCH MERGE Cluster.postgresql.cnpg.io pock8s-a6a-cnpg/lost subresource=null floor=T0_READ tier=T3_DESTRUCTIVE_WIDE
+body restart {"metadata":{"annotations":{"kubectl.kubernetes.io/restartedAt":"2026-12-22T22:30:00Z"},"uid":"763ffe50-14d4-442f-ad02-a4508d3810a8"}}
+call hibernate PATCH MERGE Cluster.postgresql.cnpg.io pock8s-a6a-cnpg/lost subresource=null floor=T0_READ tier=T3_DESTRUCTIVE_WIDE
+body hibernate {"metadata":{"annotations":{"cnpg.io/hibernation":"on"},"uid":"763ffe50-14d4-442f-ad02-a4508d3810a8"}}

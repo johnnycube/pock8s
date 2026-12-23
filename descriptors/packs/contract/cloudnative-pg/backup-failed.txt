@@ -1,0 +1,18 @@
+# backup-failed.json, written by CloudNativePgPackContractTest
+descriptor cloudnative-pg-backup (Backup.postgresql.cnpg.io/v1)
+column Phase = "failed"
+column Started = ""
+column Stopped = ""
+health FAILED
+section Backup / Method = "barmanObjectStore"
+section Backup / Plugin = ""
+section Backup / Instance = "lost-1"
+section Backup / Error = "exit status 1"
+section Backup / Destination = "s3://missing/lost"
+section Backup / Backup ID = ""
+section Backup / Begin WAL = ""
+section Backup / End WAL = ""
+relation Cluster: 1
+  Cluster.postgresql.cnpg.io pock8s-a6a-cnpg/lost
+relation Scheduled by: 0
+actions []

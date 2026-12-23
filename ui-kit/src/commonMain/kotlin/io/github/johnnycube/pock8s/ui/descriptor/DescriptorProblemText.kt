@@ -37,6 +37,7 @@ import io.github.johnnycube.pock8s.ui.resources.descriptor_problem_not_json_poin
 import io.github.johnnycube.pock8s.ui.resources.descriptor_problem_not_kind
 import io.github.johnnycube.pock8s.ui.resources.descriptor_problem_not_list
 import io.github.johnnycube.pock8s.ui.resources.descriptor_problem_not_mapping
+import io.github.johnnycube.pock8s.ui.resources.descriptor_problem_not_name_suffix
 import io.github.johnnycube.pock8s.ui.resources.descriptor_problem_not_plain
 import io.github.johnnycube.pock8s.ui.resources.descriptor_problem_not_version
 import io.github.johnnycube.pock8s.ui.resources.descriptor_problem_one_primary
@@ -114,6 +115,7 @@ internal fun descriptorProblemWords(code: Code): StringResource = when (code) {
     Code.NOT_GROUP -> Res.string.descriptor_problem_not_group
     Code.NOT_KIND -> Res.string.descriptor_problem_not_kind
     Code.NOT_A_DECLARED_KIND -> Res.string.descriptor_problem_not_a_declared_kind
+    Code.NOT_NAME_SUFFIX -> Res.string.descriptor_problem_not_name_suffix
     Code.NOT_ALIAS -> Res.string.descriptor_problem_not_alias
     Code.NOT_VERSION -> Res.string.descriptor_problem_not_version
     Code.NO_VERSIONS -> Res.string.descriptor_problem_no_versions

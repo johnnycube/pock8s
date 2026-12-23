@@ -114,9 +114,11 @@ sealed interface RelationSource {
 
     /**
      * One object's name alone, such as a cert-manager Certificate's `spec.secretName`: an object of the relation's one
-     * declared kind, in the object's own namespace.
+     * declared kind, in the object's own namespace. With a [suffix], the name read and then that fixed text, as
+     * CloudNativePG names a Cluster's Services and Secrets after it (`<cluster>-rw`, `<cluster>-app`), so
+     * `byName: .metadata.name` with `suffix: -rw` names the Cluster's read-write Service.
      */
-    data class ByName(override val path: JsonPath) : RelationSource
+    data class ByName(override val path: JsonPath, val suffix: String = "") : RelationSource
 
     /** Flux's inventory: entries whose `id` is `<namespace>_<name>_<group>_<kind>`. */
     data class FluxInventory(override val path: JsonPath) : RelationSource

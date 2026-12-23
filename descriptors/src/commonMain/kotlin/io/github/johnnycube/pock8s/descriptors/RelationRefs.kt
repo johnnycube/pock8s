@@ -33,10 +33,13 @@ internal object RelationRefs {
         return target(kinds, group, kind, namespace, name)
     }
 
-    /** A bare name, such as a Certificate's `spec.secretName`: an object of [kind] in [ownNamespace]. */
-    fun byName(entry: JsonElement, kind: GroupKind, ownNamespace: String?): RelationRef {
-        val name = (entry as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return RelationRef.Unreadable
-        return target(listOf(kind), kind.group, kind.kind, ownNamespace, name)
+    /**
+     * A bare name, such as a Certificate's `spec.secretName`: an object of [kind] in [ownNamespace]. The [suffix] is added
+     * to a name read, never to an empty one, and the whole is checked as one object name.
+     */
+    fun byName(entry: JsonElement, kind: GroupKind, ownNamespace: String?, suffix: String = ""): RelationRef {
+        val name = (entry as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it.isNotEmpty() } ?: return RelationRef.Unreadable
+        return target(listOf(kind), kind.group, kind.kind, ownNamespace, name + suffix)
     }
 
     /**

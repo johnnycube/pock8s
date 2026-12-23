@@ -1,0 +1,21 @@
+{
+  "apiVersion": "postgresql.cnpg.io/v1",
+  "kind": "ScheduledBackup",
+  "metadata": {
+    "creationTimestamp": "2026-12-22T22:05:53Z",
+    "generation": 1,
+    "name": "db-suspended",
+    "namespace": "pock8s-a6a-cnpg",
+    "resourceVersion": "1077",
+    "uid": "a79196dd-e56c-42c3-b170-f4dcae61fd44"
+  },
+  "spec": {
+    "backupOwnerReference": "none",
+    "cluster": {
+      "name": "db"
+    },
+    "method": "barmanObjectStore",
+    "schedule": "0 0 4 * * *",
+    "suspend": true
+  }
+}

@@ -1,0 +1,15 @@
+# scheduledbackup-suspended.json, written by CloudNativePgPackContractTest
+descriptor cloudnative-pg-scheduledbackup (ScheduledBackup.postgresql.cnpg.io/v1)
+column Schedule = "0 0 4 * * *"
+column Suspended = "true"
+column Next backup = ""
+health SUSPENDED
+section Schedule / Schedule = "0 0 4 * * *"
+section Schedule / Method = "barmanObjectStore"
+section Schedule / Immediate = ""
+section Schedule / Owner of its backups = "none"
+section Schedule / Last backup = ""
+section Schedule / Next backup = ""
+relation Cluster: 1
+  Cluster.postgresql.cnpg.io pock8s-a6a-cnpg/db
+actions []

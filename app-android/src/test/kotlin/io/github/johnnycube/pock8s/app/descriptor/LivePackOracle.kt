@@ -28,19 +28,20 @@ import kotlin.time.Duration.Companion.seconds
  * must exist, found by the gateway's lookup and by kubectl, except the ones a test names as missing on purpose (an
  * issuer's CA Secret that was never made), which both must not find. A cluster-scoped kind is read without a namespace,
  * and a target of a kind kubectl's `api-resources` lists as cluster-scoped is expected without one, as the detail looks
- * it up. Shared by [LivePacksTest] and [LiveCertManagerPackTest].
+ * it up. Shared by [LivePacksTest], [LiveCertManagerPackTest] and [LiveCloudNativePgPackTest].
  */
 internal class LivePackOracle(private val cluster: LiveFluxCluster, private val rig: PackRig) {
     /**
      * One object read by the gateway and the engine, and by kubectl at the same resourceVersion: a read while the object
-     * changed between the two is read again.
+     * changed between the two is read again. [health] is the state the test made, null for an object no rule of its
+     * descriptor matches (the generic view's).
      */
     suspend fun compare(
         session: ClusterSession,
         type: ResourceType,
         namespace: String?,
         name: String,
-        health: HealthState,
+        health: HealthState?,
         missing: Set<ObjectRef> = emptySet(),
     ) {
         val kind = type.gvk.groupKind
@@ -59,7 +60,7 @@ internal class LivePackOracle(private val cluster: LiveFluxCluster, private val 
         descriptor: ResourceDescriptor,
         namespace: String?,
         name: String,
-        health: HealthState,
+        health: HealthState?,
         missing: Set<ObjectRef>,
     ): List<String> {
         val kind = type.gvk.groupKind
@@ -138,11 +139,13 @@ internal class LivePackOracle(private val cluster: LiveFluxCluster, private val 
                     } to ids.size
                 }
                 is RelationSource.ByName -> {
+                    // The name read, and the relation's fixed suffix after it (CloudNativePG's `<cluster>-rw`).
                     val target = jsonpath(kind, namespace, name, "{$path}")
+                    val suffix = (relation.source as? RelationSource.ByName)?.suffix.orEmpty()
                     if (target.isEmpty()) {
                         emptyList<String>() to 0
                     } else {
-                        listOf(word(relation.kinds.single(), namespace, target)) to 1
+                        listOf(word(relation.kinds.single(), namespace, target + suffix)) to 1
                     }
                 }
                 else -> {

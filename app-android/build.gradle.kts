@@ -306,7 +306,8 @@ tasks.withType<Test>().configureEach {
 // The packs' fixtures and goldens (M6-3): the contract tests read them from descriptors/packs, an input of every test run.
 // POCK8S_RECORD_CONTRACT=1 writes the goldens again; the live pack tests run only with POCK8S_IT_KUBECONFIG and
 // POCK8S_IT_FLUX_CONTEXT (Flux; POCK8S_IT_FLUX_REGISTRY and POCK8S_IT_FLUX_GIT add its ready and progressing objects) or
-// POCK8S_IT_CERT_MANAGER_CONTEXT (cert-manager) set, and a live run is never up to date.
+// POCK8S_IT_CERT_MANAGER_CONTEXT (cert-manager) or POCK8S_IT_CNPG_CONTEXT with POCK8S_IT_CNPG_STORE (CloudNativePG;
+// POCK8S_IT_CNPG_BARMAN_CLOUD=1 adds its Barman Cloud plugin) set, and a live run is never up to date.
 val packFiles = rootProject.layout.projectDirectory.dir("descriptors/packs")
 tasks.withType<Test>().configureEach {
     inputs.dir(packFiles).withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("packFiles")
@@ -319,6 +320,9 @@ tasks.withType<Test>().configureEach {
         "POCK8S_IT_FLUX_REGISTRY",
         "POCK8S_IT_FLUX_GIT",
         "POCK8S_IT_CERT_MANAGER_CONTEXT",
+        "POCK8S_IT_CNPG_CONTEXT",
+        "POCK8S_IT_CNPG_STORE",
+        "POCK8S_IT_CNPG_BARMAN_CLOUD",
     ).associateWith { System.getenv(it) ?: "" }
     for ((name, value) in live) {
         environment(name, value)

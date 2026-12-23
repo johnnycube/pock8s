@@ -1,0 +1,278 @@
+{
+  "apiVersion": "postgresql.cnpg.io/v1",
+  "kind": "Cluster",
+  "metadata": {
+    "creationTimestamp": "2026-12-22T22:10:53Z",
+    "generation": 2,
+    "name": "lost",
+    "namespace": "pock8s-a6a-cnpg",
+    "resourceVersion": "3273",
+    "uid": "763ffe50-14d4-442f-ad02-a4508d3810a8"
+  },
+  "spec": {
+    "affinity": {
+      "podAntiAffinityType": "preferred"
+    },
+    "backup": {
+      "barmanObjectStore": {
+        "destinationPath": "s3://missing/lost",
+        "endpointURL": "http://store.pock8s-it-store.svc.cluster.local",
+        "s3Credentials": {
+          "accessKeyId": {
+            "key": "ACCESS_KEY_ID",
+            "name": "wrong"
+          },
+          "secretAccessKey": {
+            "key": "ACCESS_SECRET_KEY",
+            "name": "wrong"
+          }
+        }
+      },
+      "target": "prefer-standby"
+    },
+    "bootstrap": {
+      "initdb": {
+        "database": "app",
+        "encoding": "UTF8",
+        "localeCType": "C",
+        "localeCollate": "C",
+        "owner": "app"
+      }
+    },
+    "enablePDB": true,
+    "enableSuperuserAccess": false,
+    "failoverDelay": 0,
+    "imageName": "ghcr.io/cloudnative-pg/postgresql:19.0-system-trixie",
+    "immediateShutdownTimeout": 30,
+    "instances": 1,
+    "logLevel": "info",
+    "maxSyncReplicas": 0,
+    "minSyncReplicas": 0,
+    "monitoring": {
+      "customQueriesConfigMap": [
+        {
+          "key": "queries",
+          "name": "cnpg-default-monitoring"
+        }
+      ],
+      "disableDefaultQueries": false,
+      "enablePodMonitor": false
+    },
+    "postgresGID": 26,
+    "postgresUID": 26,
+    "postgresql": {
+      "parameters": {
+        "archive_mode": "on",
+        "archive_timeout": "5min",
+        "dynamic_shared_memory_type": "posix",
+        "full_page_writes": "on",
+        "log_destination": "csvlog",
+        "log_directory": "/controller/log",
+        "log_filename": "postgres",
+        "log_rotation_age": "0",
+        "log_rotation_size": "0",
+        "log_truncate_on_rotation": "false",
+        "logging_collector": "on",
+        "max_parallel_workers": "32",
+        "max_replication_slots": "32",
+        "max_worker_processes": "32",
+        "shared_memory_type": "mmap",
+        "shared_preload_libraries": "",
+        "ssl_max_protocol_version": "TLSv1.3",
+        "ssl_min_protocol_version": "TLSv1.3",
+        "wal_keep_size": "512MB",
+        "wal_level": "logical",
+        "wal_log_hints": "on",
+        "wal_receiver_timeout": "5s",
+        "wal_sender_timeout": "5s"
+      },
+      "syncReplicaElectionConstraint": {
+        "enabled": false
+      }
+    },
+    "primaryUpdateMethod": "restart",
+    "primaryUpdateStrategy": "unsupervised",
+    "probes": {
+      "liveness": {
+        "isolationCheck": {
+          "connectionTimeout": 1000,
+          "enabled": true,
+          "requestTimeout": 1000
+        }
+      }
+    },
+    "replicationSlots": {
+      "highAvailability": {
+        "enabled": true,
+        "slotPrefix": "_cnpg_"
+      },
+      "synchronizeReplicas": {
+        "enabled": true
+      },
+      "updateInterval": 30
+    },
+    "resources": {},
+    "smartShutdownTimeout": 0,
+    "startDelay": 3600,
+    "stopDelay": 1800,
+    "storage": {
+      "resizeInUseVolumes": true,
+      "size": "1Gi"
+    },
+    "switchoverDelay": 3600
+  },
+  "status": {
+    "availableArchitectures": [
+      {
+        "goArch": "amd64",
+        "hash": "27ee078c70a620fc0b53bdee28f476567f584b5cc50129ddcd3b896d7daf38d3"
+      },
+      {
+        "goArch": "arm64",
+        "hash": "4315c1ef3c758ce752b3a587635183759317080d757a427776a522e519005b42"
+      }
+    ],
+    "certificates": {
+      "clientCASecret": "lost-ca",
+      "expirations": {
+        "lost-ca": "2027-03-22 22:05:56 +0000 UTC",
+        "lost-replication": "2027-03-22 22:05:56 +0000 UTC",
+        "lost-server": "2027-03-22 22:05:56 +0000 UTC"
+      },
+      "replicationTLSSecret": "lost-replication",
+      "serverAltDNSNames": [
+        "lost-rw",
+        "lost-rw.pock8s-a6a-cnpg",
+        "lost-rw.pock8s-a6a-cnpg.svc",
+        "lost-rw.pock8s-a6a-cnpg.svc.cluster.local",
+        "lost-r",
+        "lost-r.pock8s-a6a-cnpg",
+        "lost-r.pock8s-a6a-cnpg.svc",
+        "lost-r.pock8s-a6a-cnpg.svc.cluster.local",
+        "lost-ro",
+        "lost-ro.pock8s-a6a-cnpg",
+        "lost-ro.pock8s-a6a-cnpg.svc",
+        "lost-ro.pock8s-a6a-cnpg.svc.cluster.local"
+      ],
+      "serverCASecret": "lost-ca",
+      "serverTLSSecret": "lost-server"
+    },
+    "cloudNativePGCommitHash": "54fbfc4b2",
+    "cloudNativePGOperatorHash": "27ee078c70a620fc0b53bdee28f476567f584b5cc50129ddcd3b896d7daf38d3",
+    "conditions": [
+      {
+        "lastTransitionTime": "2026-12-22T22:10:58Z",
+        "message": "Cluster has been bootstrapped",
+        "reason": "BootstrapCompleted",
+        "status": "True",
+        "type": "Initialized"
+      },
+      {
+        "lastTransitionTime": "2026-12-22T22:10:57Z",
+        "message": "No replica has diverged from the current primary's timeline.",
+        "reason": "AllReplicasHealthy",
+        "status": "True",
+        "type": "ReplicasHealthy"
+      },
+      {
+        "lastTransitionTime": "2026-12-22T22:11:14Z",
+        "message": "A single, unique system ID was found across reporting instances.",
+        "reason": "Unique",
+        "status": "True",
+        "type": "ConsistentSystemID"
+      },
+      {
+        "lastTransitionTime": "2026-12-22T22:11:23Z",
+        "message": "Cluster is Ready",
+        "observedGeneration": 2,
+        "reason": "ClusterIsReady",
+        "status": "True",
+        "type": "Ready"
+      },
+      {
+        "lastTransitionTime": "2026-12-22T22:13:32Z",
+        "message": "unexpected failure invoking barman-cloud-wal-archive: exit status 4",
+        "reason": "ContinuousArchivingFailing",
+        "status": "False",
+        "type": "ContinuousArchiving"
+      },
+      {
+        "lastTransitionTime": "2026-12-22T22:13:32Z",
+        "message": "exit status 1",
+        "reason": "LastBackupFailed",
+        "status": "False",
+        "type": "LastBackupSucceeded"
+      }
+    ],
+    "configMapResourceVersion": {
+      "metrics": {
+        "cnpg-default-monitoring": "1127"
+      }
+    },
+    "currentPrimary": "lost-1",
+    "currentPrimaryTimestamp": "2026-12-22T22:11:13.942156Z",
+    "firstRecoverabilityPoint": "2026-12-22T22:12:25Z",
+    "firstRecoverabilityPointByMethod": {
+      "barmanObjectStore": "2026-12-22T22:12:25Z"
+    },
+    "healthyPVC": [
+      "lost-1"
+    ],
+    "image": "ghcr.io/cloudnative-pg/postgresql:19.0-system-trixie",
+    "instanceNames": [
+      "lost-1"
+    ],
+    "instances": 1,
+    "instancesReportedState": {
+      "lost-1": {
+        "ip": "10.42.0.23",
+        "isPrimary": true,
+        "timeLineID": 1
+      }
+    },
+    "instancesStatus": {
+      "healthy": [
+        "lost-1"
+      ]
+    },
+    "lastFailedBackup": "2026-12-22T22:13:35Z",
+    "lastSuccessfulBackup": "2026-12-22T22:12:25Z",
+    "lastSuccessfulBackupByMethod": {
+      "barmanObjectStore": "2026-12-22T22:12:25Z"
+    },
+    "managedRolesStatus": {},
+    "operatorCertificateFingerprint": "346106019ae82a7d23909fc69e1b6174b6316d65ff3ca7053a899c5db4fdc6fe",
+    "pgDataImageInfo": {
+      "image": "ghcr.io/cloudnative-pg/postgresql:19.0-system-trixie",
+      "majorVersion": 19
+    },
+    "phase": "Cluster in healthy state",
+    "poolerIntegrations": {
+      "pgBouncerIntegration": {}
+    },
+    "pvcCount": 1,
+    "readService": "lost-r",
+    "readyInstances": 1,
+    "secretsResourceVersion": {
+      "applicationSecretVersion": "2527",
+      "clientCaSecretVersion": "2524",
+      "replicationSecretVersion": "2526",
+      "serverCaSecretVersion": "2524",
+      "serverSecretVersion": "2525"
+    },
+    "selector": "cnpg.io/cluster=lost,cnpg.io/podRole=instance",
+    "switchReplicaClusterStatus": {},
+    "systemID": "7722254410506137626",
+    "targetPrimary": "lost-1",
+    "targetPrimaryTimestamp": "2026-12-22T22:10:57.946771Z",
+    "timelineID": 1,
+    "topology": {
+      "instances": {
+        "lost-1": {}
+      },
+      "nodesUsed": 1,
+      "successfullyExtracted": true
+    },
+    "writeService": "lost-rw"
+  }
+}

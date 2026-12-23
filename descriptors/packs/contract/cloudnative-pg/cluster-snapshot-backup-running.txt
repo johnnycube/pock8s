@@ -1,0 +1,38 @@
+# cluster-snapshot-backup-running.json, written by CloudNativePgPackContractTest
+descriptor cloudnative-pg-cluster (Cluster.postgresql.cnpg.io/v1)
+column Ready = "1"
+column Instances = "1"
+column Primary = "snap-1"
+column Phase = "Cluster in healthy state"
+column PostgreSQL = "19"
+health HEALTHY
+section Cluster / Phase reason = ""
+section Cluster / Image = "ghcr.io/cloudnative-pg/postgresql:19.0-system-trixie"
+section Cluster / Current primary = "snap-1"
+section Cluster / Target primary = "snap-1"
+section Cluster / Timeline = "1"
+section Cluster / Hibernation = ""
+section Backups / Last successful backup = ""
+section Backups / Last failed backup = ""
+section Backups / First recoverability point = ""
+section Backups / Last backup = "New Backup starting up"
+section Backups / WAL archiving = "Continuous archiving is working"
+relation Primary: 1
+  Pod pock8s-a6a-cnpg/snap-1
+relation Read-write service: 1
+  Service pock8s-a6a-cnpg/snap-rw
+relation Read-only service: 1
+  Service pock8s-a6a-cnpg/snap-ro
+relation Read service: 1
+  Service pock8s-a6a-cnpg/snap-r
+relation App secret: 1
+  Secret pock8s-a6a-cnpg/snap-app
+relation Superuser secret: 1
+  Secret pock8s-a6a-cnpg/snap-superuser
+actions [backup-now-snapshot, restart, hibernate]
+call backup-now-snapshot CREATE null Backup.postgresql.cnpg.io pock8s-a6a-cnpg/snap-20261222223000 subresource=null floor=T0_READ tier=T2_DESTRUCTIVE_SMALL
+body backup-now-snapshot {"apiVersion":"postgresql.cnpg.io/v1","kind":"Backup","metadata":{"name":"snap-20261222223000","labels":{"cnpg.io/cluster":"snap"}},"spec":{"cluster":{"name":"snap"},"method":"volumeSnapshot"}}
+call restart PATCH MERGE Cluster.postgresql.cnpg.io pock8s-a6a-cnpg/snap subresource=null floor=T0_READ tier=T3_DESTRUCTIVE_WIDE
+body restart {"metadata":{"annotations":{"kubectl.kubernetes.io/restartedAt":"2026-12-22T22:30:00Z"},"uid":"3b823fa6-c5b9-4f0b-b576-c529f441ef90"}}
+call hibernate PATCH MERGE Cluster.postgresql.cnpg.io pock8s-a6a-cnpg/snap subresource=null floor=T0_READ tier=T3_DESTRUCTIVE_WIDE
+body hibernate {"metadata":{"annotations":{"cnpg.io/hibernation":"on"},"uid":"3b823fa6-c5b9-4f0b-b576-c529f441ef90"}}

@@ -1,0 +1,16 @@
+# pooler-active.json, written by CloudNativePgPackContractTest
+descriptor cloudnative-pg-pooler (Pooler.postgresql.cnpg.io/v1)
+column Phase = "active"
+column Instances = "1"
+health HEALTHY
+section Pooler / Type = "ro"
+section Pooler / Pool mode = "session"
+section Pooler / Phase reason = ""
+section Pooler / Image = "ghcr.io/cloudnative-pg/pgbouncer:1.26.1"
+relation Cluster: 1
+  Cluster.postgresql.cnpg.io pock8s-a6a-cnpg/db
+relation Deployment: 1
+  Deployment.apps pock8s-a6a-cnpg/db-pooler-ro
+relation Service: 1
+  Service pock8s-a6a-cnpg/db-pooler-ro
+actions []

@@ -127,6 +127,52 @@ class TimesAndNamesTest {
         }
     }
 
+    /**
+     * CloudNativePG names a Cluster's Services and Secrets after it: `byName: .metadata.name` with `suffix: -rw` is the
+     * read-write Service. The name read and the suffix are checked as one object name; no name read is no target.
+     */
+    @Test
+    fun aRelationByNameMayAddAFixedSuffix() {
+        load(
+            certificateDescriptor(
+                "{}",
+                """[{"name": "Read-write", "byName": ".metadata.name", "suffix": "-rw", "kinds": [{"group": "", "kind": "Service"}]},
+                    {"name": "App", "byName": ".spec.secretName", "suffix": "-app", "kinds": [{"group": "", "kind": "Secret"}]}]""",
+            ),
+        )
+        fun refs(spec: String) = runtime.readObject(CERTIFICATE, "v1", certificate(spec = spec)).relations.map { it.refs }
+        assertEquals(
+            listOf(
+                listOf(RelationRef.Target(GroupKind("", "Service"), "shop", "web-rw")),
+                listOf(RelationRef.Target(GroupKind.SECRET, "shop", "db-app")),
+            ),
+            refs("""{"secretName": "db"}"""),
+        )
+        assertEquals(listOf(RelationRef.Unreadable), refs("""{"secretName": ""}""")[1])
+        assertEquals(emptyList(), refs("{}")[1])
+        // The whole must be a name: 251 characters and a suffix of three are past the limit of 253.
+        assertEquals(listOf(RelationRef.Unreadable), refs("""{"secretName": "${"a".repeat(251)}"}""")[1])
+    }
+
+    @Test
+    fun aSuffixIsTheEndOfANameAndOnlyForByName() {
+        fun problem(relation: String) = assertIs<DescriptorLoadResult.Failed>(
+            DescriptorLoader.load(treeOf(certificateDescriptor("{}", "[$relation]")), DescriptorOrigin.USER),
+            relation,
+        ).problem
+        for (bad in listOf("", "-RW", "-r/w", "-{{ name }}", "- rw", "a".repeat(64))) {
+            val failed =
+                problem("""{"name": "S", "byName": ".metadata.name", "suffix": "$bad", "kinds": [{"group": "", "kind": "Service"}]}""")
+            assertEquals(Code.NOT_NAME_SUFFIX, failed.code, bad)
+            assertEquals("spec.relations[0].suffix", failed.field, bad)
+        }
+        val onRef = problem(
+            """{"name": "Issuer", "ref": ".spec.issuerRef", "suffix": "-x", "kinds": [{"group": "cert-manager.io", "kind": "Issuer"}]}""",
+        )
+        assertEquals(Code.NOT_ALLOWED_FOR, onRef.code)
+        assertEquals(listOf("ref"), onRef.args)
+    }
+
     @Test
     fun aRelationByNameDeclaresExactlyOneKind() {
         val failed = assertIs<DescriptorLoadResult.Failed>(

@@ -26,7 +26,7 @@ import kotlin.time.Instant
 /**
  * The pack test rig (M6-3, step A5): one built-in pack as the app embeds it, read by the gateway's YAML reader into the
  * real engine, and the pack's committed fixtures and goldens. Shared by the golden contracts ([PackContractTest]) and
- * the live tests ([LivePacksTest], [LiveCertManagerPackTest]).
+ * the live tests ([LivePacksTest], [LiveCertManagerPackTest], [LiveCloudNativePgPackTest]).
  *
  * Fixtures are real objects of the operator, recorded with `kubectl get -o json` on a throwaway cluster, without
  * `metadata.managedFields` and kubectl's last-applied annotation: `descriptors/packs/fixtures/<pack>/<kind>-<state>.json`.

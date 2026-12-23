@@ -1,0 +1,286 @@
+{
+  "apiVersion": "postgresql.cnpg.io/v1",
+  "kind": "Cluster",
+  "metadata": {
+    "annotations": {
+      "cnpg.io/reloadedAt": "2026-12-22T22:17:00.1Z",
+      "kubectl.kubernetes.io/restartedAt": "2026-12-22T22:16:05Z"
+    },
+    "creationTimestamp": "2026-12-22T22:05:53Z",
+    "generation": 1,
+    "name": "db",
+    "namespace": "pock8s-a6a-cnpg",
+    "resourceVersion": "4240",
+    "uid": "7f0e7086-fefc-485b-aaf1-7d1f4a4c114b"
+  },
+  "spec": {
+    "affinity": {
+      "podAntiAffinityType": "preferred"
+    },
+    "backup": {
+      "barmanObjectStore": {
+        "destinationPath": "s3://backups/db",
+        "endpointURL": "http://store.pock8s-it-store.svc.cluster.local",
+        "s3Credentials": {
+          "accessKeyId": {
+            "key": "ACCESS_KEY_ID",
+            "name": "store"
+          },
+          "secretAccessKey": {
+            "key": "ACCESS_SECRET_KEY",
+            "name": "store"
+          }
+        }
+      },
+      "target": "prefer-standby"
+    },
+    "bootstrap": {
+      "initdb": {
+        "database": "app",
+        "encoding": "UTF8",
+        "localeCType": "C",
+        "localeCollate": "C",
+        "owner": "app"
+      }
+    },
+    "enablePDB": true,
+    "enableSuperuserAccess": true,
+    "failoverDelay": 0,
+    "imageName": "ghcr.io/cloudnative-pg/postgresql:19.0-system-trixie",
+    "immediateShutdownTimeout": 30,
+    "instances": 1,
+    "logLevel": "info",
+    "maxSyncReplicas": 0,
+    "minSyncReplicas": 0,
+    "monitoring": {
+      "customQueriesConfigMap": [
+        {
+          "key": "queries",
+          "name": "cnpg-default-monitoring"
+        }
+      ],
+      "disableDefaultQueries": false,
+      "enablePodMonitor": false
+    },
+    "postgresGID": 26,
+    "postgresUID": 26,
+    "postgresql": {
+      "parameters": {
+        "archive_mode": "on",
+        "archive_timeout": "5min",
+        "dynamic_shared_memory_type": "posix",
+        "full_page_writes": "on",
+        "log_destination": "csvlog",
+        "log_directory": "/controller/log",
+        "log_filename": "postgres",
+        "log_rotation_age": "0",
+        "log_rotation_size": "0",
+        "log_truncate_on_rotation": "false",
+        "logging_collector": "on",
+        "max_parallel_workers": "32",
+        "max_replication_slots": "32",
+        "max_worker_processes": "32",
+        "shared_memory_type": "mmap",
+        "shared_preload_libraries": "",
+        "ssl_max_protocol_version": "TLSv1.3",
+        "ssl_min_protocol_version": "TLSv1.3",
+        "wal_keep_size": "512MB",
+        "wal_level": "logical",
+        "wal_log_hints": "on",
+        "wal_receiver_timeout": "5s",
+        "wal_sender_timeout": "5s"
+      },
+      "syncReplicaElectionConstraint": {
+        "enabled": false
+      }
+    },
+    "primaryUpdateMethod": "restart",
+    "primaryUpdateStrategy": "unsupervised",
+    "probes": {
+      "liveness": {
+        "isolationCheck": {
+          "connectionTimeout": 1000,
+          "enabled": true,
+          "requestTimeout": 1000
+        }
+      }
+    },
+    "replicationSlots": {
+      "highAvailability": {
+        "enabled": true,
+        "slotPrefix": "_cnpg_"
+      },
+      "synchronizeReplicas": {
+        "enabled": true
+      },
+      "updateInterval": 30
+    },
+    "resources": {},
+    "smartShutdownTimeout": 0,
+    "startDelay": 3600,
+    "stopDelay": 1800,
+    "storage": {
+      "resizeInUseVolumes": true,
+      "size": "1Gi"
+    },
+    "switchoverDelay": 3600
+  },
+  "status": {
+    "availableArchitectures": [
+      {
+        "goArch": "amd64",
+        "hash": "27ee078c70a620fc0b53bdee28f476567f584b5cc50129ddcd3b896d7daf38d3"
+      },
+      {
+        "goArch": "arm64",
+        "hash": "4315c1ef3c758ce752b3a587635183759317080d757a427776a522e519005b42"
+      }
+    ],
+    "certificates": {
+      "clientCASecret": "db-ca",
+      "expirations": {
+        "db-ca": "2027-03-22 22:00:53 +0000 UTC",
+        "db-replication": "2027-03-22 22:00:53 +0000 UTC",
+        "db-server": "2027-03-22 22:00:53 +0000 UTC"
+      },
+      "replicationTLSSecret": "db-replication",
+      "serverAltDNSNames": [
+        "db-rw",
+        "db-rw.pock8s-a6a-cnpg",
+        "db-rw.pock8s-a6a-cnpg.svc",
+        "db-rw.pock8s-a6a-cnpg.svc.cluster.local",
+        "db-r",
+        "db-r.pock8s-a6a-cnpg",
+        "db-r.pock8s-a6a-cnpg.svc",
+        "db-r.pock8s-a6a-cnpg.svc.cluster.local",
+        "db-ro",
+        "db-ro.pock8s-a6a-cnpg",
+        "db-ro.pock8s-a6a-cnpg.svc",
+        "db-ro.pock8s-a6a-cnpg.svc.cluster.local"
+      ],
+      "serverCASecret": "db-ca",
+      "serverTLSSecret": "db-server"
+    },
+    "cloudNativePGCommitHash": "54fbfc4b2",
+    "cloudNativePGOperatorHash": "27ee078c70a620fc0b53bdee28f476567f584b5cc50129ddcd3b896d7daf38d3",
+    "conditions": [
+      {
+        "lastTransitionTime": "2026-12-22T22:05:55Z",
+        "message": "Cluster has been bootstrapped",
+        "reason": "BootstrapCompleted",
+        "status": "True",
+        "type": "Initialized"
+      },
+      {
+        "lastTransitionTime": "2026-12-22T22:05:54Z",
+        "message": "No replica has diverged from the current primary's timeline.",
+        "reason": "AllReplicasHealthy",
+        "status": "True",
+        "type": "ReplicasHealthy"
+      },
+      {
+        "lastTransitionTime": "2026-12-22T22:16:11Z",
+        "message": "A single, unique system ID was found across reporting instances.",
+        "reason": "Unique",
+        "status": "True",
+        "type": "ConsistentSystemID"
+      },
+      {
+        "lastTransitionTime": "2026-12-22T22:16:19Z",
+        "message": "Cluster is Ready",
+        "observedGeneration": 1,
+        "reason": "ClusterIsReady",
+        "status": "True",
+        "type": "Ready"
+      },
+      {
+        "lastTransitionTime": "2026-12-22T22:06:48Z",
+        "message": "Continuous archiving is working",
+        "reason": "ContinuousArchivingSuccess",
+        "status": "True",
+        "type": "ContinuousArchiving"
+      },
+      {
+        "lastTransitionTime": "2026-12-22T22:09:40Z",
+        "message": "Backup was successful",
+        "reason": "LastBackupSucceeded",
+        "status": "True",
+        "type": "LastBackupSucceeded"
+      }
+    ],
+    "configMapResourceVersion": {
+      "metrics": {
+        "cnpg-default-monitoring": "1127"
+      }
+    },
+    "currentPrimary": "db-1",
+    "currentPrimaryTimestamp": "2026-12-22T22:06:47.223413Z",
+    "firstRecoverabilityPoint": "2026-12-22T22:07:31Z",
+    "firstRecoverabilityPointByMethod": {
+      "barmanObjectStore": "2026-12-22T22:07:31Z"
+    },
+    "healthyPVC": [
+      "db-1"
+    ],
+    "image": "ghcr.io/cloudnative-pg/postgresql:19.0-system-trixie",
+    "instanceNames": [
+      "db-1"
+    ],
+    "instances": 1,
+    "instancesReportedState": {
+      "db-1": {
+        "ip": "10.42.0.25",
+        "isPrimary": true,
+        "timeLineID": 1
+      }
+    },
+    "instancesStatus": {
+      "healthy": [
+        "db-1"
+      ]
+    },
+    "lastSuccessfulBackup": "2026-12-22T22:09:37Z",
+    "lastSuccessfulBackupByMethod": {
+      "barmanObjectStore": "2026-12-22T22:09:37Z"
+    },
+    "managedRolesStatus": {},
+    "operatorCertificateFingerprint": "346106019ae82a7d23909fc69e1b6174b6316d65ff3ca7053a899c5db4fdc6fe",
+    "pgDataImageInfo": {
+      "image": "ghcr.io/cloudnative-pg/postgresql:19.0-system-trixie",
+      "majorVersion": 19
+    },
+    "phase": "Cluster in healthy state",
+    "poolerIntegrations": {
+      "pgBouncerIntegration": {
+        "secrets": [
+          "db-pooler"
+        ]
+      }
+    },
+    "pvcCount": 1,
+    "readService": "db-r",
+    "readyInstances": 1,
+    "secretsResourceVersion": {
+      "applicationSecretVersion": "1034",
+      "clientCaSecretVersion": "1029",
+      "replicationSecretVersion": "1032",
+      "serverCaSecretVersion": "1029",
+      "serverSecretVersion": "1030",
+      "superuserSecretVersion": "1033"
+    },
+    "selector": "cnpg.io/cluster=db,cnpg.io/podRole=instance",
+    "switchReplicaClusterStatus": {},
+    "systemID": "7722253250625675290",
+    "targetPrimary": "db-1",
+    "targetPrimaryTimestamp": "2026-12-22T22:05:55.021331Z",
+    "timelineID": 1,
+    "topology": {
+      "instances": {
+        "db-1": {}
+      },
+      "nodesUsed": 1,
+      "successfullyExtracted": true
+    },
+    "writeService": "db-rw"
+  }
+}

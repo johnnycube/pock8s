@@ -130,6 +130,14 @@ and cert-manager issues it again with a new certificate request. After a failed 
 hours, before it tries again; **Renew** then makes it try at once. While a certificate is being issued, **Renew** is
 not offered.
 
+A CloudNativePG cluster offers **Backup now**, as `kubectl cnpg backup` does it: pock8s creates one Backup named after
+the cluster and the time in UTC, for example `db-20261222223000`, by the backup method the cluster is set up for (its
+object store, the Barman Cloud plugin or volume snapshots; a cluster set up for two methods offers one button for each).
+Which instance it is taken from is left to the cluster's backup settings. **Restart** restarts the cluster's instances,
+**Hibernate** stops its pods and keeps its volumes, and **End hibernation** starts them again; while it hibernates,
+nothing else is offered. A switchover to another instance is not an action: it needs you to choose the instance, and
+pock8s offers only actions that are one call.
+
 {{< screenshot src="feature-detail/detail-pack-action-denied/compact-light.png" alt="The detail of a widget: under From the Flux pack, Suspend and Reconcile greyed out and Resume enabled; below, the hint Suspend from the Flux pack is not allowed, No permission: needs patch on widgets.example.com in namespace shop, with Copy check and Close" caption="A pack action you may not run, after a tap" >}}
 
 When you tap one, pock8s reads the object again, builds the call once and shows it in the **Call** block of the
@@ -141,7 +149,9 @@ confirm with the button on the sheet, which you hold for a second on a productio
 like a patch of a common kind. pock8s checks the call byte for byte against the one that was reviewed for each of them;
 a call that differs in anything asks you to type the object's name. Other packs' actions ask as their call does: a patch
 of a custom kind asks for the typed name, and so does **Renew** of the cert-manager pack, which changes a certificate's
-status; a create in the object's namespace usually confirms on the dry run's diff.
+status, and so do **Restart** and the hibernation of the CloudNativePG pack, which change the cluster. **Backup now**
+creates one Backup in the cluster's namespace and confirms on the dry run's diff, as other creates of one ordinary
+object do.
 
 If the app locked, went to the background or more than 10 minutes passed since the dry run, pock8s sends nothing and
 says that the dry run is no longer valid, with **Dry run again**. An action that is not offered for this object says

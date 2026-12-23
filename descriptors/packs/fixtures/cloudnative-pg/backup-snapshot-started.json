@@ -1,0 +1,31 @@
+{
+  "apiVersion": "postgresql.cnpg.io/v1",
+  "kind": "Backup",
+  "metadata": {
+    "creationTimestamp": "2026-12-22T22:11:14Z",
+    "generation": 1,
+    "name": "snap-manual",
+    "namespace": "pock8s-a6a-cnpg",
+    "resourceVersion": "2674",
+    "uid": "b8425a8f-6fba-4245-b393-1210c4112c8b"
+  },
+  "spec": {
+    "cluster": {
+      "name": "snap"
+    },
+    "method": "volumeSnapshot"
+  },
+  "status": {
+    "backupId": "snap-manual",
+    "backupName": "snap-manual",
+    "instanceID": {
+      "ContainerID": "containerd://41e15ecb446a89dea4313a2e013c073dbb0adcaa763e6c35ac77cd1a78ed2ca8",
+      "podName": "snap-1"
+    },
+    "majorVersion": 19,
+    "method": "volumeSnapshot",
+    "phase": "started",
+    "reconciliationStartedAt": "2026-12-22T22:11:14Z",
+    "startedAt": "2026-12-22T22:11:14Z"
+  }
+}

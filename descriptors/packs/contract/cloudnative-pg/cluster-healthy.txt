@@ -1,0 +1,38 @@
+# cluster-healthy.json, written by CloudNativePgPackContractTest
+descriptor cloudnative-pg-cluster (Cluster.postgresql.cnpg.io/v1)
+column Ready = "1"
+column Instances = "1"
+column Primary = "db-1"
+column Phase = "Cluster in healthy state"
+column PostgreSQL = "19"
+health HEALTHY
+section Cluster / Phase reason = ""
+section Cluster / Image = "ghcr.io/cloudnative-pg/postgresql:19.0-system-trixie"
+section Cluster / Current primary = "db-1"
+section Cluster / Target primary = "db-1"
+section Cluster / Timeline = "1"
+section Cluster / Hibernation = ""
+section Backups / Last successful backup = "2026-12-22T22:09:37Z"
+section Backups / Last failed backup = ""
+section Backups / First recoverability point = "2026-12-22T22:07:31Z"
+section Backups / Last backup = "Backup was successful"
+section Backups / WAL archiving = "Continuous archiving is working"
+relation Primary: 1
+  Pod pock8s-a6a-cnpg/db-1
+relation Read-write service: 1
+  Service pock8s-a6a-cnpg/db-rw
+relation Read-only service: 1
+  Service pock8s-a6a-cnpg/db-ro
+relation Read service: 1
+  Service pock8s-a6a-cnpg/db-r
+relation App secret: 1
+  Secret pock8s-a6a-cnpg/db-app
+relation Superuser secret: 1
+  Secret pock8s-a6a-cnpg/db-superuser
+actions [backup-now, restart, hibernate]
+call backup-now CREATE null Backup.postgresql.cnpg.io pock8s-a6a-cnpg/db-20261222223000 subresource=null floor=T0_READ tier=T2_DESTRUCTIVE_SMALL
+body backup-now {"apiVersion":"postgresql.cnpg.io/v1","kind":"Backup","metadata":{"name":"db-20261222223000","labels":{"cnpg.io/cluster":"db"}},"spec":{"cluster":{"name":"db"},"method":"barmanObjectStore"}}
+call restart PATCH MERGE Cluster.postgresql.cnpg.io pock8s-a6a-cnpg/db subresource=null floor=T0_READ tier=T3_DESTRUCTIVE_WIDE
+body restart {"metadata":{"annotations":{"kubectl.kubernetes.io/restartedAt":"2026-12-22T22:30:00Z"},"uid":"7f0e7086-fefc-485b-aaf1-7d1f4a4c114b"}}
+call hibernate PATCH MERGE Cluster.postgresql.cnpg.io pock8s-a6a-cnpg/db subresource=null floor=T0_READ tier=T3_DESTRUCTIVE_WIDE
+body hibernate {"metadata":{"annotations":{"cnpg.io/hibernation":"on"},"uid":"7f0e7086-fefc-485b-aaf1-7d1f4a4c114b"}}

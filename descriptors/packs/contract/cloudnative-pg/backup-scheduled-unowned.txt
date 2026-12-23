@@ -1,0 +1,19 @@
+# backup-scheduled-unowned.json, written by CloudNativePgPackContractTest
+descriptor cloudnative-pg-backup (Backup.postgresql.cnpg.io/v1)
+column Phase = "completed"
+column Started = "2026-12-22T23:32:24Z"
+column Stopped = "2026-12-22T23:32:25Z"
+health HEALTHY
+section Backup / Method = "barmanObjectStore"
+section Backup / Plugin = ""
+section Backup / Instance = "db-1"
+section Backup / Error = ""
+section Backup / Destination = "s3://backups/db"
+section Backup / Backup ID = "20261222T233224"
+section Backup / Begin WAL = "000000010000000000000005"
+section Backup / End WAL = "000000010000000000000005"
+relation Cluster: 1
+  Cluster.postgresql.cnpg.io pock8s-a6a-cnpg/db
+relation Scheduled by: 1
+  ScheduledBackup.postgresql.cnpg.io pock8s-a6a-cnpg/db-unowned
+actions []

@@ -1,0 +1,51 @@
+{
+  "apiVersion": "postgresql.cnpg.io/v1",
+  "kind": "Backup",
+  "metadata": {
+    "creationTimestamp": "2026-12-22T22:09:33Z",
+    "generation": 1,
+    "name": "db-manual",
+    "namespace": "pock8s-a6a-cnpg",
+    "resourceVersion": "2097",
+    "uid": "bc9b0e69-903b-4d4a-82ea-96b42865c96e"
+  },
+  "spec": {
+    "cluster": {
+      "name": "db"
+    },
+    "method": "barmanObjectStore"
+  },
+  "status": {
+    "backupId": "20261222T220933",
+    "backupName": "backup-20261222220933",
+    "beginLSN": "0/05000028",
+    "beginWal": "000000010000000000000005",
+    "destinationPath": "s3://backups/db",
+    "endLSN": "0/05000128",
+    "endWal": "000000010000000000000005",
+    "endpointURL": "http://store.pock8s-it-store.svc.cluster.local",
+    "instanceID": {
+      "ContainerID": "containerd://1ec33a48a1bad5941f37317ff0dd7e1e09ce446fac798e6fa85c0f69ed1ac690",
+      "podName": "db-1",
+      "sessionID": "3899c8aa-6f33-41f7-bf4f-529ef3c96484"
+    },
+    "majorVersion": 19,
+    "method": "barmanObjectStore",
+    "phase": "completed",
+    "reconciliationStartedAt": "2026-12-22T22:09:33Z",
+    "reconciliationTerminatedAt": "2026-12-22T22:09:39Z",
+    "s3Credentials": {
+      "accessKeyId": {
+        "key": "ACCESS_KEY_ID",
+        "name": "store"
+      },
+      "secretAccessKey": {
+        "key": "ACCESS_SECRET_KEY",
+        "name": "store"
+      }
+    },
+    "serverName": "db",
+    "startedAt": "2026-12-22T22:09:33Z",
+    "stoppedAt": "2026-12-22T22:09:37Z"
+  }
+}

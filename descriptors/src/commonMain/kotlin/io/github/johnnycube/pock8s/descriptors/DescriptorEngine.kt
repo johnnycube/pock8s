@@ -116,7 +116,7 @@ object DescriptorEngine {
         val refs = entries.take(DescriptorLimits.MAX_RELATION_TARGETS).map { entry ->
             when (relation.source) {
                 is RelationSource.FluxInventory -> RelationRefs.inventory(entry, relation.kinds)
-                is RelationSource.ByName -> RelationRefs.byName(entry, relation.kinds.single(), obj.namespace)
+                is RelationSource.ByName -> RelationRefs.byName(entry, relation.kinds.single(), obj.namespace, relation.source.suffix)
                 else -> RelationRefs.reference(entry, relation.kinds, obj.namespace, relation.defaultKind)
             }
         }

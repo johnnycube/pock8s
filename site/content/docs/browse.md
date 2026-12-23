@@ -20,7 +20,7 @@ Suspended and Unknown; each has its own shape, so the status never depends on co
 
 ### Descriptor columns
 
-Some kinds come with a descriptor, a small file that describes the kind. pock8s ships them for Flux and cert-manager. A descriptor never
+Some kinds come with a descriptor, a small file that describes the kind. pock8s ships them for Flux, cert-manager and CloudNativePG. A descriptor never
 takes the server's columns away; it adds its own after them:
 
 - **The descriptor's name** stands under the filter field, with where it comes from.
@@ -35,7 +35,10 @@ takes the server's columns away; it adds its own after them:
   **Warning** within 15 days of its end. pock8s compares these times with your device's clock when it reads the row; a
   list that stays open does not read an unchanged certificate again as time passes. A certificate that is being
   issued is **Progressing**, also when its issuer is broken and the issuance never ends: open it and read **Ready
-  reason** and **Ready message** under **Issuance**, which say why.
+  reason** and **Ready message** under **Issuance**, which say why. A CloudNativePG cluster follows its operator's
+  phase: **Progressing** during a switchover, a restart or an upgrade, **Failed** when the operator waits for you (an
+  unknown plugin, an invalid definition), **Warning** while it fails over, after a failed backup or while WAL archiving
+  fails, and **Suspended** while it hibernates.
 - **A broken descriptor**, or one written for other versions than the cluster serves, is not used. A row above the
   list says so and names the problem, and the list under it is the server's own.
 
@@ -235,8 +238,17 @@ what the descriptor adds:
 - **Its sections**, such as Flux's **Reconcile** with the path, the interval and the applied revision, or a
   certificate's dates and why its last issuance failed.
 - **Its relations**, such as a Kustomization's source and the objects of its inventory, a HelmRelease's chart source,
-  or a certificate's issuer and Secret, and a certificate request's certificate. A certificate does not link to its
-  requests yet: open **Certificate requests** and filter by the certificate's name. Each target says, in words, what
+  or a certificate's issuer and Secret, and a certificate request's certificate. A CloudNativePG cluster links to its
+  primary pod, its three services and its app and superuser Secrets, by the names the operator gives them; the
+  superuser Secret exists only when the cluster allows superuser access, so it may read **Not found**. A backup links to
+  its cluster and to the scheduled backup that made it, through the `cnpg.io/scheduled-backup` label the operator puts on
+  every backup a schedule makes, whoever owns the backup. A pooler links to its cluster, and to its deployment and
+  service by the pooler's name only: a pooler named like one of its cluster's services (`<cluster>-rw`, `-ro` or `-r`)
+  gets no service of its own, so its **Service** reads **Found** and opens the cluster's service, which does not go
+  through PgBouncer. Such a pooler shows **Failed** only if the operator had already marked it inactive for another
+  reason; otherwise it shows no health at all. The service's overview says whose it is: a pooler's own service belongs
+  to the pooler, not to the cluster. A certificate does not link to its requests yet, nor a scheduled
+  backup to its backups: open **Certificate requests** or **Backups** and filter by the name. Each target says, in words, what
   pock8s found: **Found** (tap it to open its detail), **Not found**, **Forbidden** with the permission you lack and
   **Copy check** for the `kubectl auth can-i` command, **Could not be looked up** with the reason, or **Not looked up**
   and why: the detail already read as much as it may, the target is not among the first 500 names of its namespace, or

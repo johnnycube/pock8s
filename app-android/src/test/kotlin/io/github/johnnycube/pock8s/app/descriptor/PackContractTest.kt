@@ -2,7 +2,10 @@ package io.github.johnnycube.pock8s.app.descriptor
 
 import io.github.johnnycube.pock8s.descriptors.ResourceDescriptor
 import io.github.johnnycube.pock8s.domain.descriptor.ComfortReading
+import io.github.johnnycube.pock8s.domain.descriptor.DescriptorPlan
 import io.github.johnnycube.pock8s.domain.descriptor.RelationRef
+import io.github.johnnycube.pock8s.domain.guard.RiskClassifier
+import io.github.johnnycube.pock8s.domain.guard.StandardActions
 import io.github.johnnycube.pock8s.domain.model.FieldNode
 import io.github.johnnycube.pock8s.domain.model.GroupKind
 import org.junit.Test
@@ -96,6 +99,35 @@ abstract class PackContractTest(pack: String, private val minimumFixtures: Int, 
             }
             descriptor.actions.forEach { action ->
                 assertTrue(readings.any { action.id in it.actionIds }, "${descriptor.name}: ${action.id} is offered on no fixture")
+            }
+        }
+    }
+
+    /**
+     * A reviewed pack patch lowers the tier of this pack's calls only when it is a row of this pack: the binding to the
+     * uid the domain read changes no other call's tier, so another pack's action whose body happens to look like a row of
+     * Flux stays at the tier of its call. The goldens' `tier=` record each call's tier as the guard gets it.
+     */
+    @Test
+    fun onlyThisPacksReviewedRowsLowerTheTierOfItsCalls() {
+        for (file in fixtureFiles()) {
+            val content = rig.content(file.readText())
+            val (kind, version) = kindOf(content)
+            for (id in rig.runtime.readObject(kind, version, content).actionIds) {
+                val plan = rig.runtime.plan(kind, version, id, content, rig.clock.now()) as? DescriptorPlan.Planned ?: continue
+                val bound = rig.bound(plan.request, content)
+                val row = StandardActions.packPatch(bound)
+                if (row != null) {
+                    assertEquals(rig.pack, row.pack, "${file.name} $id: the row of another pack")
+                } else {
+                    for (production in listOf(true, false)) {
+                        assertEquals(
+                            RiskClassifier.classify(plan.request, production),
+                            RiskClassifier.classify(bound, production),
+                            "${file.name} $id: bound without a row, production=$production",
+                        )
+                    }
+                }
             }
         }
     }

@@ -1,0 +1,34 @@
+# cluster-hibernated.json, written by CloudNativePgPackContractTest
+descriptor cloudnative-pg-cluster (Cluster.postgresql.cnpg.io/v1)
+column Ready = ""
+column Instances = "1"
+column Primary = "plug-1"
+column Phase = "Cluster in healthy state"
+column PostgreSQL = "19"
+health SUSPENDED
+section Cluster / Phase reason = ""
+section Cluster / Image = "ghcr.io/cloudnative-pg/postgresql:19.0-system-trixie"
+section Cluster / Current primary = "plug-1"
+section Cluster / Target primary = "plug-1"
+section Cluster / Timeline = "1"
+section Cluster / Hibernation = "on"
+section Backups / Last successful backup = ""
+section Backups / Last failed backup = ""
+section Backups / First recoverability point = ""
+section Backups / Last backup = "Backup was successful"
+section Backups / WAL archiving = "Continuous archiving is working"
+relation Primary: 1
+  Pod pock8s-a6a-cnpg/plug-1
+relation Read-write service: 1
+  Service pock8s-a6a-cnpg/plug-rw
+relation Read-only service: 1
+  Service pock8s-a6a-cnpg/plug-ro
+relation Read service: 1
+  Service pock8s-a6a-cnpg/plug-r
+relation App secret: 1
+  Secret pock8s-a6a-cnpg/plug-app
+relation Superuser secret: 1
+  Secret pock8s-a6a-cnpg/plug-superuser
+actions [wake]
+call wake PATCH MERGE Cluster.postgresql.cnpg.io pock8s-a6a-cnpg/plug subresource=null floor=T0_READ tier=T3_DESTRUCTIVE_WIDE
+body wake {"metadata":{"annotations":{"cnpg.io/hibernation":"off"},"uid":"b289fa81-afb1-48bd-b8e3-5202b2851999"}}

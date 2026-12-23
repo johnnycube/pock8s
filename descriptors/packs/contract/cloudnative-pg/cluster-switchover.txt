@@ -1,0 +1,36 @@
+# cluster-switchover.json, written by CloudNativePgPackContractTest
+descriptor cloudnative-pg-cluster (Cluster.postgresql.cnpg.io/v1)
+column Ready = "2"
+column Instances = "2"
+column Primary = "pair-1"
+column Phase = "Switchover in progress"
+column PostgreSQL = "19"
+health PROGRESSING
+section Cluster / Phase reason = "Switching over to pair-2"
+section Cluster / Image = "ghcr.io/cloudnative-pg/postgresql:19.0-system-trixie"
+section Cluster / Current primary = "pair-1"
+section Cluster / Target primary = "pair-2"
+section Cluster / Timeline = "1"
+section Cluster / Hibernation = ""
+section Backups / Last successful backup = ""
+section Backups / Last failed backup = ""
+section Backups / First recoverability point = ""
+section Backups / Last backup = ""
+section Backups / WAL archiving = "Continuous archiving is working"
+relation Primary: 1
+  Pod pock8s-a6a-cnpg/pair-1
+relation Read-write service: 1
+  Service pock8s-a6a-cnpg/pair-rw
+relation Read-only service: 1
+  Service pock8s-a6a-cnpg/pair-ro
+relation Read service: 1
+  Service pock8s-a6a-cnpg/pair-r
+relation App secret: 1
+  Secret pock8s-a6a-cnpg/pair-app
+relation Superuser secret: 1
+  Secret pock8s-a6a-cnpg/pair-superuser
+actions [restart, hibernate]
+call restart PATCH MERGE Cluster.postgresql.cnpg.io pock8s-a6a-cnpg/pair subresource=null floor=T0_READ tier=T3_DESTRUCTIVE_WIDE
+body restart {"metadata":{"annotations":{"kubectl.kubernetes.io/restartedAt":"2026-12-22T22:30:00Z"},"uid":"0337036b-307c-4566-aadd-26b9ab73a760"}}
+call hibernate PATCH MERGE Cluster.postgresql.cnpg.io pock8s-a6a-cnpg/pair subresource=null floor=T0_READ tier=T3_DESTRUCTIVE_WIDE
+body hibernate {"metadata":{"annotations":{"cnpg.io/hibernation":"on"},"uid":"0337036b-307c-4566-aadd-26b9ab73a760"}}

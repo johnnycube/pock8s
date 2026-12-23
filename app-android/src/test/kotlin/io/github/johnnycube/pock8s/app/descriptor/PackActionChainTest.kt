@@ -53,8 +53,8 @@ import kotlin.time.Instant
  * Every action of every built-in pack through the whole chain (A4b review, item 1): the graph's real descriptor engine
  * renders the call, `PrepareDescriptorAction` vets it (the uid check included), `PreviewDescriptorAction` dry-runs it and
  * `RunDescriptorAction` sends it through the gate to a fake write channel. The bytes dry-run and sent are the Call block's
- * (`CallPreview`), Flux's actions are their reviewed rows, T2 on the sheet, every other pack's are T3 with the typed
- * name, and the log names the pack with its fingerprint.
+ * (`CallPreview`), Flux's actions are their reviewed rows, T2 on the sheet, every other pack's patch is T3 with the
+ * typed name, a create beside the object T2 on its diff, and the log names the pack with its fingerprint.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [Build.VERSION_CODES.BAKLAVA], application = Application::class)
@@ -73,7 +73,7 @@ class PackActionChainTest {
         val authority = TestWriteAuthority(time, FakeReauthProofVerifier(time), sha256, clusters)
         val sessions = FakeClusterSessions(time)
         val session = sessions.session(lab.id)
-        val verbs = setOf("get", "list", "watch", "patch", "update")
+        val verbs = setOf("get", "list", "watch", "patch", "update", "create")
         session.discovery.ready(
             KindCatalog(entries.map { ResourceType(GroupVersionKind(it.kind, "v1"), it.kind.kind.lowercase() + "s", true, verbs) }),
         )
@@ -102,6 +102,11 @@ class PackActionChainTest {
                     action.id == "resume" -> "spec:\n  suspend: true\n"
                     action.id.startsWith("renew-after-failure-") -> failedIssuance(action.id.substringAfterLast('-').toInt())
                     action.id == "renew" -> "status:\n  conditions:\n    - {type: Ready, status: 'True', reason: Ready}\n"
+                    // CloudNativePG: Backup now for the backup method the Cluster has, End hibernation on a hibernated one.
+                    action.id == "backup-now" -> "spec:\n  backup:\n    barmanObjectStore: {destinationPath: 's3://b/c'}\n"
+                    action.id == "backup-now-snapshot" -> "spec:\n  backup:\n    volumeSnapshot: {className: csi}\n"
+                    action.id == "backup-now-plugin" -> "spec:\n  plugins:\n    - {name: barman-cloud.cloudnative-pg.io}\n"
+                    action.id == "wake" -> "  annotations: {cnpg.io/hibernation: 'on'}\n"
                     else -> "spec:\n  suspend: false\n"
                 }
                 session.resources.obj(ref).value = ObjectState.Ready(ObjectDetail(ref, uid, "1", content = content(ref, uid, extra)))
@@ -109,18 +114,31 @@ class PackActionChainTest {
 
                 val prepared = assertIs<DescriptorActionPreparation.Ready>(prepare(lab.id, ref, action.id), name).action
                 val call: CallPreview = prepared.call
-                assertTrue("\"$uid\"" in checkNotNull(call.body), "$name: bound to the object's uid")
                 val ready = assertIs<DescriptorActionPreview.Ready>(preview(lab.id, prepared), name)
-                // Flux's are their reviewed rows (step A5b): T2, the sheet without a hold off production. Any other
-                // pack's action has no row: a patch of a custom kind, T3 with the typed name.
-                val confirmation = if (entry.source == "flux pack") {
-                    assertEquals(RiskTier.T2_DESTRUCTIVE_SMALL, ready.tier, name)
-                    assertEquals(Friction.ConfirmSheet(holdToConfirm = false), ready.friction, name)
-                    Confirmation.Sheet(held = false)
-                } else {
-                    assertEquals(RiskTier.T3_DESTRUCTIVE_WIDE, ready.tier, name)
-                    assertEquals(ref.name, assertIs<Friction.TypedConfirmation>(ready.friction, name).text, name)
-                    Confirmation.Typed(ref.name)
+                // Flux's are their reviewed rows (step A5b): T2, the sheet without a hold off production.
+                // CloudNativePG's Backup now is a create beside the object, T2 on the dry run's diff. Any other pack's
+                // action is a patch of a custom kind without a row: T3 with the typed name.
+                val confirmation = when {
+                    entry.source == "flux pack" -> {
+                        assertTrue("\"$uid\"" in checkNotNull(call.body), "$name: bound to the object's uid")
+                        assertEquals(RiskTier.T2_DESTRUCTIVE_SMALL, ready.tier, name)
+                        assertEquals(Friction.ConfirmSheet(holdToConfirm = false), ready.friction, name)
+                        Confirmation.Sheet(held = false)
+                    }
+                    action.id.startsWith("backup-now") -> {
+                        // A create of one Backup in the Cluster's namespace, named <cluster>-<stamp>: T2, confirmed on the dry
+                        // run's diff with its receipt.
+                        assertTrue("\"${ref.name}-20261222093000\"" in checkNotNull(call.body), "$name: ${call.body}")
+                        assertEquals(RiskTier.T2_DESTRUCTIVE_SMALL, ready.tier, name)
+                        val diff = assertIs<Friction.DiffConfirm>(ready.friction, name)
+                        Confirmation.DiffAccepted(checkNotNull(ready.receipt) { "$name: no receipt" }, held = diff.holdToConfirm)
+                    }
+                    else -> {
+                        assertTrue("\"$uid\"" in checkNotNull(call.body), "$name: bound to the object's uid")
+                        assertEquals(RiskTier.T3_DESTRUCTIVE_WIDE, ready.tier, name)
+                        assertEquals(ref.name, assertIs<Friction.TypedConfirmation>(ready.friction, name).text, name)
+                        Confirmation.Typed(ref.name)
+                    }
                 }
 
                 val sent = run(lab.id, ready, confirmation).last()
@@ -134,7 +152,12 @@ class PackActionChainTest {
             }
         }
         assertEquals(entries.sumOf { it.actions.size }, actions)
-        assertEquals(12, actions, "reconcile, suspend and resume of three Flux kinds; cert-manager's Renew in three places")
+        assertEquals(
+            18,
+            actions,
+            "reconcile, suspend and resume of three Flux kinds; cert-manager's Renew in three places; CloudNativePG's three " +
+                "Backup now, restart, hibernate and end hibernation",
+        )
         val origins = log.entries.mapNotNull { it.origin }.toSet()
         val expected = entries.flatMap { e ->
             val pack = "${e.name.substringBeforeLast('-')} pack"

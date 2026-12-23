@@ -40,6 +40,16 @@
   expired one **Failed**. **Renew** issues a
   certificate again as `cmctl renew` does, also right after a failed issuance; it changes the certificate's status, so
   it asks for the typed name. Checked against cert-manager 1.22. Not yet tried on an emulator or a device.
+- **The CloudNativePG pack.** Clusters, backups, scheduled backups and poolers get columns, health, sections and
+  relations: a cluster's ready and total instances, primary, phase and PostgreSQL version, its last backups and WAL
+  archiving, its primary pod, services and Secrets (by name only); a backup's phase, method and error, its cluster and
+  the scheduled backup that made it (by the operator's label, whoever owns the backup); a pooler's phase, cluster,
+  deployment and service (by name only, so a pooler named like its cluster's service links to that service, and its health need not show the clash). A cluster in a switchover or a
+  restart shows **Progressing**, one failing over, with a failed backup or failing WAL archiving **Warning**, one the
+  operator cannot go on with **Failed**, and a hibernated one **Suspended**. **Backup now** creates a backup named after
+  the cluster and the time, by the cluster's backup method, and confirms on the dry run's diff; **Restart**, **Hibernate** and
+  **End hibernation** ask for the typed name. Checked against CloudNativePG 1.31 and its Barman Cloud plugin 0.16. Not
+  yet tried on an emulator or a device.
 
 - **Your own descriptors.** Settings › **Your descriptors** imports a descriptor file (UTF-8, at most 256 KiB and 16
   descriptors) and lists your files. A file is checked whole first; one with a problem is not kept, and each problem is

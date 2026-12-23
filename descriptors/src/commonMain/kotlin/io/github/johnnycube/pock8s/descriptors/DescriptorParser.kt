@@ -271,7 +271,7 @@ internal class DescriptorParser(private val lines: Map<String, Int> = emptyMap()
         val source = when (shapes.single()) {
             "ref" -> RelationSource.Ref(path)
             "refs" -> RelationSource.Refs(path)
-            "byName" -> RelationSource.ByName(path)
+            "byName" -> RelationSource.ByName(path, suffix(json, at))
             else -> RelationSource.FluxInventory(path)
         }
         // The kinds the references may name, declared: a kind the cluster's data names is matched against them only.
@@ -286,6 +286,7 @@ internal class DescriptorParser(private val lines: Map<String, Int> = emptyMap()
         if (kinds.isEmpty()) fail(kindsAt, Code.AT_LEAST_ONE)
         // A bare name says no kind: the relation's one declared kind is the only one it can be.
         if (source is RelationSource.ByName && kinds.size > 1) fail(kindsAt, Code.TOO_MANY, "1")
+        if ("suffix" in json && source !is RelationSource.ByName) fail(at.key("suffix"), Code.NOT_ALLOWED_FOR, shapes.single())
         unique(kinds.map { it.toString() }, kindsAt)
         // The kind of a reference that names none, as cert-manager reads an issuerRef without a kind as an Issuer: one of
         // the declared kinds, and only for the shapes that read a reference's kind.
@@ -517,6 +518,18 @@ internal class DescriptorParser(private val lines: Map<String, Int> = emptyMap()
         }
     }
 
+    /**
+     * A `byName` relation's fixed end of the name: lower case letters, digits, `-` and `.`, at most 63, so the name read
+     * and the suffix together are still checked as one object name when the object is read. Empty when there is none.
+     */
+    private fun suffix(json: JsonObject, at: At): String {
+        if ("suffix" !in json) return ""
+        val suffixAt = at.key("suffix")
+        val suffix = json.text("suffix", at) ?: fail(suffixAt, Code.REQUIRED)
+        if (!SUFFIX.matches(suffix)) fail(suffixAt, Code.NOT_NAME_SUFFIX)
+        return suffix
+    }
+
     private fun displayName(json: JsonObject, key: String, at: At, max: Int = Texts.MAX_NAME): String {
         val name = json.text(key, at) ?: fail(at.key(key), Code.REQUIRED)
         Texts.nameProblem(name, max)?.let { fail(at.key(key), it) }
@@ -619,6 +632,9 @@ internal class DescriptorParser(private val lines: Map<String, Int> = emptyMap()
         private val JSON_PATCH_OPERATIONS = setOf("add", "remove", "replace", "test")
         private val OPERATORS = listOf("equals", "notEquals", "exists", "in", "within", "notWithin", "allOf", "anyOf")
         private val RELATION_SHAPES = listOf("ref", "refs", "byName", "fluxInventory")
+
+        /** A `byName` relation's suffix: the end of an object name, never a placeholder, a `/` or a space. */
+        private val SUFFIX = Regex("^[a-z0-9.-]{1,63}$")
         private val DURATION = Regex("^(0|[1-9][0-9]{0,5})([smhd])$")
         private const val MAX_DURATION_DAYS = 3660
         private const val MAX_LABEL = 64

@@ -74,6 +74,9 @@ data class DescriptorProblem(val code: Code, val field: String? = null, val line
 
         /** A relation's `defaultKind` that is not one of its `kinds`. */
         NOT_A_DECLARED_KIND,
+
+        /** A `byName` relation's `suffix` that is not the end of an object name. */
+        NOT_NAME_SUFFIX,
         NOT_ALIAS,
         NOT_VERSION,
         NO_VERSIONS,

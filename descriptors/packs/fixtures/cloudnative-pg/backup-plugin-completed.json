@@ -1,0 +1,50 @@
+{
+  "apiVersion": "postgresql.cnpg.io/v1",
+  "kind": "Backup",
+  "metadata": {
+    "creationTimestamp": "2026-12-22T22:09:33Z",
+    "generation": 1,
+    "name": "plug-manual",
+    "namespace": "pock8s-a6a-cnpg",
+    "resourceVersion": "2109",
+    "uid": "9202c2b9-2b83-48fc-ae75-fafd53608e26"
+  },
+  "spec": {
+    "cluster": {
+      "name": "plug"
+    },
+    "method": "plugin",
+    "pluginConfiguration": {
+      "name": "barman-cloud.cloudnative-pg.io"
+    }
+  },
+  "status": {
+    "backupId": "20261222T220933",
+    "backupName": "backup-20261222220933",
+    "beginLSN": "0/03000028",
+    "beginWal": "000000010000000000000003",
+    "endLSN": "0/03000160",
+    "endWal": "000000010000000000000003",
+    "instanceID": {
+      "ContainerID": "containerd://446ebb5ff5e69237e857d05596a48d143fbce8991d6a2a3b0989047f91127305",
+      "podName": "plug-1",
+      "sessionID": "d81c458a-3bbb-4fb7-a341-e4e7fb33bef9"
+    },
+    "majorVersion": 19,
+    "method": "plugin",
+    "online": true,
+    "phase": "completed",
+    "pluginMetadata": {
+      "clusterUID": "b289fa81-afb1-48bd-b8e3-5202b2851999",
+      "displayName": "BarmanCloudInstance",
+      "name": "barman-cloud.cloudnative-pg.io",
+      "pluginName": "barman-cloud.cloudnative-pg.io",
+      "timeline": "1",
+      "version": "0.16.0"
+    },
+    "reconciliationStartedAt": "2026-12-22T22:09:33Z",
+    "reconciliationTerminatedAt": "2026-12-22T22:09:43Z",
+    "startedAt": "2026-12-22T22:09:33Z",
+    "stoppedAt": "2026-12-22T22:09:40Z"
+  }
+}

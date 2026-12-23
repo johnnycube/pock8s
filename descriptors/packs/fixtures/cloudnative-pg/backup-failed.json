@@ -1,0 +1,45 @@
+{
+  "apiVersion": "postgresql.cnpg.io/v1",
+  "kind": "Backup",
+  "metadata": {
+    "creationTimestamp": "2026-12-22T22:13:32Z",
+    "generation": 1,
+    "name": "lost-denied",
+    "namespace": "pock8s-a6a-cnpg",
+    "resourceVersion": "3271",
+    "uid": "717c06d6-797d-4152-9c60-3b0468ed8b90"
+  },
+  "spec": {
+    "cluster": {
+      "name": "lost"
+    },
+    "method": "barmanObjectStore"
+  },
+  "status": {
+    "backupName": "backup-20261222221332",
+    "destinationPath": "s3://missing/lost",
+    "endpointURL": "http://store.pock8s-it-store.svc.cluster.local",
+    "error": "exit status 1",
+    "instanceID": {
+      "ContainerID": "containerd://77622e65d17efffbe59cc878e4af26a26b025bb7df2525d1fc9d5ed4dc5fdca0",
+      "podName": "lost-1",
+      "sessionID": "3c55d710-c27e-41e2-824a-d88730a1304d"
+    },
+    "majorVersion": 19,
+    "method": "barmanObjectStore",
+    "phase": "failed",
+    "reconciliationStartedAt": "2026-12-22T22:13:32Z",
+    "reconciliationTerminatedAt": "2026-12-22T22:13:35Z",
+    "s3Credentials": {
+      "accessKeyId": {
+        "key": "ACCESS_KEY_ID",
+        "name": "wrong"
+      },
+      "secretAccessKey": {
+        "key": "ACCESS_SECRET_KEY",
+        "name": "wrong"
+      }
+    },
+    "serverName": "lost"
+  }
+}

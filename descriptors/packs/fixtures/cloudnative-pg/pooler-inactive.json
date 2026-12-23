@@ -1,0 +1,27 @@
+{
+  "apiVersion": "postgresql.cnpg.io/v1",
+  "kind": "Pooler",
+  "metadata": {
+    "creationTimestamp": "2026-12-22T22:05:53Z",
+    "generation": 1,
+    "name": "db-rw",
+    "namespace": "pock8s-a6a-cnpg",
+    "resourceVersion": "1054",
+    "uid": "418daa51-3d11-4d2f-80a2-bf5a974b96fa"
+  },
+  "spec": {
+    "cluster": {
+      "name": "db"
+    },
+    "instances": 1,
+    "pgbouncer": {
+      "paused": false,
+      "poolMode": "session"
+    },
+    "type": "rw"
+  },
+  "status": {
+    "phase": "inactive",
+    "phaseReason": "AuthUserSecret \"db-pooler\" not found"
+  }
+}

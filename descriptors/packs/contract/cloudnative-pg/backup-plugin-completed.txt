@@ -1,0 +1,18 @@
+# backup-plugin-completed.json, written by CloudNativePgPackContractTest
+descriptor cloudnative-pg-backup (Backup.postgresql.cnpg.io/v1)
+column Phase = "completed"
+column Started = "2026-12-22T22:09:33Z"
+column Stopped = "2026-12-22T22:09:40Z"
+health HEALTHY
+section Backup / Method = "plugin"
+section Backup / Plugin = "barman-cloud.cloudnative-pg.io"
+section Backup / Instance = "plug-1"
+section Backup / Error = ""
+section Backup / Destination = ""
+section Backup / Backup ID = "20261222T220933"
+section Backup / Begin WAL = "000000010000000000000003"
+section Backup / End WAL = "000000010000000000000003"
+relation Cluster: 1
+  Cluster.postgresql.cnpg.io pock8s-a6a-cnpg/plug
+relation Scheduled by: 0
+actions []

@@ -34,7 +34,7 @@ object DescriptorKeys {
         COLUMN to listOf("name", "path", "as", "replaces", "primary"),
         HEALTH to listOf("suspended", "paused", "failed", "progressing", "warning", "healthy"),
         CONDITION to listOf("path", "equals", "notEquals", "exists", "in", "within", "notWithin", "allOf", "anyOf"),
-        RELATION to listOf("name", "ref", "refs", "byName", "fluxInventory", "kinds", "defaultKind"),
+        RELATION to listOf("name", "ref", "refs", "byName", "fluxInventory", "kinds", "defaultKind", "suffix"),
         RELATION_KIND to listOf("group", "kind"),
         SECTION to listOf("name", "fields"),
         SECTION_FIELD to listOf("label", "path", "as"),

@@ -1,0 +1,304 @@
+# CloudNativePG descriptor pack.
+#
+# Checked against CloudNativePG 1.31.0 (all four kinds served at postgresql.cnpg.io/v1) and its Barman
+# Cloud plugin v0.16.0: fixtures/cloudnative-pg holds real objects of that install, contract/cloudnative-pg
+# what the engine reads and renders from each (CloudNativePgPackContractTest), and
+# LiveCloudNativePgPackTest compares every column, health rule, section field and relation with kubectl
+# on a live install and runs every action (M6-3, step A6a).
+#
+# Rules every built-in action follows: see the Flux pack. Each action here is one call, as the cnpg
+# kubectl plugin sends it: Backup now creates one Backup named `<cluster>-<stamp>` as `kubectl cnpg
+# backup` names it, in the Cluster's namespace (a create of an ordinary kind: T2); restart and
+# hibernation are merge patches of one annotation of the Cluster (a patch of a custom kind: T3). A
+# switchover is not in the pack: it needs the user to choose an instance and a status patch that reads
+# the current primary first (owner decision on the 0.5 plan, question 2). Neither is reload: on 1.31
+# no effect of its annotation could be seen. The app embeds this file as a string constant: after
+# changing it, run `./gradlew :descriptors:embedPacks` (BuiltInPacksTest fails until then).
+apiVersion: descriptors.pock8s.johnnycube.github.io/v1alpha1
+kind: ResourceDescriptor
+metadata:
+  name: cloudnative-pg-cluster
+spec:
+  match: { group: postgresql.cnpg.io, kind: Cluster }
+  aliases: [pg]
+  columns:
+    - { name: Ready, path: .status.readyInstances, as: number, replaces: Ready }
+    - { name: Instances, path: .status.instances, as: number, replaces: Instances }
+    - { name: Primary, path: .status.currentPrimary, replaces: Primary }
+    - { name: Phase, path: .status.phase, replaces: Status }
+    - { name: PostgreSQL, path: .status.pgDataImageInfo.majorVersion, as: number }
+  # The phase is the operator's own word for the cluster as a whole. A hibernated cluster has no
+  # pods on purpose. A failover is an incident the operator handles: a warning while it lasts. A
+  # failed last backup or WAL archiving that fails is a warning beside a healthy phase.
+  health:
+    paused: { path: '.metadata.annotations.cnpg\.io/hibernation', equals: 'on' }
+    failed:
+      path: .status.phase
+      in:
+        - Cluster cannot proceed to reconciliation due to an unknown plugin being required
+        - Cluster cannot proceed to reconciliation due to an error while interacting with plugins
+        - Cluster has incomplete or invalid image catalog
+        - Cluster is unrecoverable and needs manual intervention
+        - Cluster cannot execute instance online upgrade due to missing architecture binary
+        - Unable to create required cluster objects
+        - Invalid cluster definition
+        - Waiting for user action
+    progressing:
+      path: .status.phase
+      in:
+        - Switchover in progress
+        - Setting up primary
+        - Creating a new replica
+        - Upgrading cluster
+        - Upgrading Postgres major version
+        - Cluster upgrade delayed
+        - Primary instance is being restarted in-place
+        - Primary instance is being restarted without a switchover
+        - Waiting for the instances to become active
+        - Online upgrade in progress
+        - Applying configuration
+        - Promoting to primary cluster
+    warning:
+      anyOf:
+        - { path: .status.phase, equals: Failing over }
+        - { path: '.status.conditions[?(@.type=="LastBackupSucceeded")].reason', equals: LastBackupFailed }
+        - { path: '.status.conditions[?(@.type=="ContinuousArchiving")].status', equals: 'False' }
+    healthy: { path: .status.phase, equals: Cluster in healthy state }
+  sections:
+    - name: Cluster
+      fields:
+        - { label: Phase reason, path: .status.phaseReason }
+        - { label: Image, path: .status.image }
+        - { label: Current primary, path: .status.currentPrimary }
+        - { label: Target primary, path: .status.targetPrimary }
+        - { label: Timeline, path: .status.timelineID }
+        - { label: Hibernation, path: '.metadata.annotations.cnpg\.io/hibernation' }
+    - name: Backups
+      fields:
+        - { label: Last successful backup, path: .status.lastSuccessfulBackup }
+        - { label: Last failed backup, path: .status.lastFailedBackup }
+        - { label: First recoverability point, path: .status.firstRecoverabilityPoint }
+        - { label: Last backup, path: '.status.conditions[?(@.type=="LastBackupSucceeded")].message' }
+        - { label: WAL archiving, path: '.status.conditions[?(@.type=="ContinuousArchiving")].message' }
+  # CloudNativePG names a cluster's Services and Secrets after it. The superuser Secret exists only
+  # with enableSuperuserAccess, and a cluster whose bootstrap names a Secret of its own has no
+  # `-app` Secret: both then show as not found. Names only: no Secret is read.
+  relations:
+    - name: Primary
+      byName: .status.currentPrimary
+      kinds:
+        - { group: "", kind: Pod }
+    - name: Read-write service
+      byName: .metadata.name
+      suffix: -rw
+      kinds:
+        - { group: "", kind: Service }
+    - name: Read-only service
+      byName: .metadata.name
+      suffix: -ro
+      kinds:
+        - { group: "", kind: Service }
+    - name: Read service
+      byName: .metadata.name
+      suffix: -r
+      kinds:
+        - { group: "", kind: Service }
+    - name: App secret
+      byName: .metadata.name
+      suffix: -app
+      kinds:
+        - { group: "", kind: Secret }
+    - name: Superuser secret
+      byName: .metadata.name
+      suffix: -superuser
+      kinds:
+        - { group: "", kind: Secret }
+  actions:
+    # kubectl cnpg backup: a Backup named <cluster>-<14 digits of UTC>, labelled with its cluster,
+    # one per backup method the cluster is configured for. The target (primary or standby) and the
+    # online mode are left to the cluster's backup configuration, as the plugin does by default.
+    # The native object store support is removed in CloudNativePG 1.32.
+    - id: backup-now
+      label: Backup now
+      when:
+        allOf:
+          - { path: .spec.backup.barmanObjectStore, exists: true }
+          - { path: '.metadata.annotations.cnpg\.io/hibernation', notEquals: 'on' }
+      call: { verb: create }
+      target: { group: postgresql.cnpg.io, version: v1, kind: Backup }
+      body:
+        apiVersion: postgresql.cnpg.io/v1
+        kind: Backup
+        metadata:
+          name: '{{ name }}-{{ stamp }}'
+          labels: { cnpg.io/cluster: '{{ name }}' }
+        spec:
+          cluster: { name: '{{ name }}' }
+          method: barmanObjectStore
+    - id: backup-now-plugin
+      label: Backup now (plugin)
+      when:
+        allOf:
+          - { path: '.spec.plugins[?(@.name=="barman-cloud.cloudnative-pg.io")].name', exists: true }
+          - { path: '.metadata.annotations.cnpg\.io/hibernation', notEquals: 'on' }
+      call: { verb: create }
+      target: { group: postgresql.cnpg.io, version: v1, kind: Backup }
+      body:
+        apiVersion: postgresql.cnpg.io/v1
+        kind: Backup
+        metadata:
+          name: '{{ name }}-{{ stamp }}'
+          labels: { cnpg.io/cluster: '{{ name }}' }
+        spec:
+          cluster: { name: '{{ name }}' }
+          method: plugin
+          pluginConfiguration: { name: barman-cloud.cloudnative-pg.io }
+    - id: backup-now-snapshot
+      label: Backup now (snapshot)
+      when:
+        allOf:
+          - { path: .spec.backup.volumeSnapshot, exists: true }
+          - { path: '.metadata.annotations.cnpg\.io/hibernation', notEquals: 'on' }
+      call: { verb: create }
+      target: { group: postgresql.cnpg.io, version: v1, kind: Backup }
+      body:
+        apiVersion: postgresql.cnpg.io/v1
+        kind: Backup
+        metadata:
+          name: '{{ name }}-{{ stamp }}'
+          labels: { cnpg.io/cluster: '{{ name }}' }
+        spec:
+          cluster: { name: '{{ name }}' }
+          method: volumeSnapshot
+    # kubectl cnpg restart: the operator restarts every instance, the primary last.
+    - id: restart
+      label: Restart
+      when: { path: '.metadata.annotations.cnpg\.io/hibernation', notEquals: 'on' }
+      call: { verb: patch, type: merge }
+      body: { metadata: { annotations: { kubectl.kubernetes.io/restartedAt: '{{ now }}' } } }
+    # kubectl cnpg hibernate on and off: the operator deletes the pods and keeps the volumes, or
+    # starts the pods again on them.
+    - id: hibernate
+      label: Hibernate
+      when: { path: '.metadata.annotations.cnpg\.io/hibernation', notEquals: 'on' }
+      call: { verb: patch, type: merge }
+      body: { metadata: { annotations: { cnpg.io/hibernation: 'on' } } }
+    - id: wake
+      label: End hibernation
+      when: { path: '.metadata.annotations.cnpg\.io/hibernation', equals: 'on' }
+      call: { verb: patch, type: merge }
+      body: { metadata: { annotations: { cnpg.io/hibernation: 'off' } } }
+---
+apiVersion: descriptors.pock8s.johnnycube.github.io/v1alpha1
+kind: ResourceDescriptor
+metadata:
+  name: cloudnative-pg-backup
+spec:
+  match: { group: postgresql.cnpg.io, kind: Backup }
+  columns:
+    - { name: Phase, path: .status.phase, replaces: Phase }
+    - { name: Started, path: .status.startedAt }
+    - { name: Stopped, path: .status.stoppedAt }
+  health:
+    failed:
+      path: .status.phase
+      in: [failed, walArchivingFailing, invalid backup definition]
+    progressing:
+      path: .status.phase
+      in: [pending, started, running, finalizing]
+    healthy: { path: .status.phase, equals: completed }
+  sections:
+    - name: Backup
+      fields:
+        - { label: Method, path: .spec.method }
+        - { label: Plugin, path: .spec.pluginConfiguration.name }
+        - { label: Instance, path: .status.instanceID.podName }
+        - { label: Error, path: .status.error }
+        - { label: Destination, path: .status.destinationPath }
+        - { label: Backup ID, path: .status.backupId }
+        - { label: Begin WAL, path: .status.beginWal }
+        - { label: End WAL, path: .status.endWal }
+  relations:
+    - name: Cluster
+      byName: .spec.cluster.name
+      kinds:
+        - { group: postgresql.cnpg.io, kind: Cluster }
+    # CloudNativePG labels every Backup a ScheduledBackup makes with the schedule's name, whatever its
+    # backupOwnerReference (none, self or cluster) says; only self makes the schedule an owner.
+    - name: Scheduled by
+      byName: '.metadata.labels.cnpg\.io/scheduled-backup'
+      kinds:
+        - { group: postgresql.cnpg.io, kind: ScheduledBackup }
+---
+apiVersion: descriptors.pock8s.johnnycube.github.io/v1alpha1
+kind: ResourceDescriptor
+metadata:
+  name: cloudnative-pg-scheduledbackup
+spec:
+  match: { group: postgresql.cnpg.io, kind: ScheduledBackup }
+  # A ScheduledBackup's status names no Backup, and the engine has no reverse lookup: the Backups it
+  # made link back to it ("Scheduled by") by their cnpg.io/scheduled-backup label.
+  columns:
+    - { name: Schedule, path: .spec.schedule }
+    - { name: Suspended, path: .spec.suspend, as: flag }
+    - { name: Next backup, path: .status.nextScheduleTime }
+  health:
+    paused: { path: .spec.suspend, equals: true }
+  sections:
+    - name: Schedule
+      fields:
+        - { label: Schedule, path: .spec.schedule }
+        - { label: Method, path: .spec.method }
+        - { label: Immediate, path: .spec.immediate, as: flag }
+        - { label: Owner of its backups, path: .spec.backupOwnerReference }
+        - { label: Last backup, path: .status.lastScheduleTime }
+        - { label: Next backup, path: .status.nextScheduleTime }
+  relations:
+    - name: Cluster
+      byName: .spec.cluster.name
+      kinds:
+        - { group: postgresql.cnpg.io, kind: Cluster }
+---
+apiVersion: descriptors.pock8s.johnnycube.github.io/v1alpha1
+kind: ResourceDescriptor
+metadata:
+  name: cloudnative-pg-pooler
+spec:
+  match: { group: postgresql.cnpg.io, kind: Pooler }
+  columns:
+    - { name: Phase, path: .status.phase, replaces: Phase }
+    - { name: Instances, path: .status.instances, as: number }
+  # Inactive: a prerequisite is missing (the reason says which), and the operator waits for it.
+  health:
+    paused: { path: .status.phase, equals: paused }
+    failed:
+      path: .status.phase
+      in: [failed, inactive]
+    healthy: { path: .status.phase, equals: active }
+  sections:
+    - name: Pooler
+      fields:
+        - { label: Type, path: .spec.type }
+        - { label: Pool mode, path: .spec.pgbouncer.poolMode }
+        - { label: Phase reason, path: .status.phaseReason }
+        - { label: Image, path: .status.image }
+  # The operator names the pooler's Deployment and Service after the Pooler. The links are by name only and
+  # do not check who owns what they find: a Pooler named like one of its Cluster's Services (<cluster>-rw,
+  # -ro, -r) gets no Service of its own, as the operator stops at that clash, and its Service link finds the
+  # Cluster's Service, which does not go through PgBouncer. Its health then depends on what the operator
+  # wrote before the clash: inactive (failed), with a reason that may be stale, when a prerequisite was
+  # missing first (pooler-inactive.json); no phase and so no health when nothing was missing
+  # (pooler-name-clash.json).
+  relations:
+    - name: Cluster
+      byName: .spec.cluster.name
+      kinds:
+        - { group: postgresql.cnpg.io, kind: Cluster }
+    - name: Deployment
+      byName: .metadata.name
+      kinds:
+        - { group: apps, kind: Deployment }
+    - name: Service
+      byName: .metadata.name
+      kinds:
+        - { group: "", kind: Service }
