@@ -1,10 +1,12 @@
 import com.android.build.api.artifact.SingleArtifact
 import com.android.build.api.variant.HostTestBuilder
+import com.android.build.api.variant.Variant
 import io.github.johnnycube.pock8s.buildlogic.ApkLicences
 import io.github.johnnycube.pock8s.buildlogic.LicenceAssets
 import io.github.johnnycube.pock8s.buildlogic.Licences
 import io.github.johnnycube.pock8s.buildlogic.ReleaseSigning
 import io.github.johnnycube.pock8s.buildlogic.Sbom
+import io.github.johnnycube.pock8s.buildlogic.SerialR8
 import io.github.johnnycube.pock8s.buildlogic.VerifyApkLicences
 import io.github.johnnycube.pock8s.buildlogic.VerifyLicenceIndex
 import io.github.johnnycube.pock8s.buildlogic.VerifyReleaseManifest
@@ -15,6 +17,7 @@ import org.gradle.api.artifacts.component.ModuleComponentIdentifier
 import org.gradle.api.artifacts.component.ProjectComponentIdentifier
 import org.gradle.api.artifacts.result.ResolvedComponentResult
 import org.gradle.api.artifacts.result.ResolvedDependencyResult
+import org.gradle.api.provider.Provider
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import java.security.MessageDigest
 
@@ -126,10 +129,15 @@ android {
     }
 }
 
+// Whether AGP generates resource values: without the feature a variant's resValues only warn, and none can be set.
+var resValuesEnabled = false
+
 androidComponents {
     // Release hygiene (security review, finding 24). A debuggable release must not even configure, so the check sits
     // on the finalized DSL; the merged manifest check below catches what libraries or manifest edits add.
     finalizeDsl { extension ->
+        resValuesEnabled = extension.buildFeatures.resValues
+            ?: providers.gradleProperty("android.defaults.buildfeatures.resvalues").map(String::toBoolean).getOrElse(false)
         val release = extension.buildTypes.getByName("release")
         check(!release.isDebuggable && !release.isJniDebuggable) { "The release build type must not be debuggable." }
         // The minified check build may be installed beside a release and must never pass for one or update one.
@@ -149,20 +157,44 @@ androidComponents {
     val verifyMinified = tasks.register<VerifySameCode>("verifyMinifiedIsRelease") {
         group = "verification"
         description = "Fails unless the minified APK holds the files of the release APK: dex, libraries, resources, assets."
-        // The manifest and the resource table are not compared: their sources are checked instead, what src/minified
-        // adds and that src/release holds only the Kotlin the minified build compiles too.
+        // The manifest and the resource table are not compared: what goes into them is checked instead, what src/minified
+        // adds, that src/release holds only the Kotlin the minified build compiles too, and the build types' values.
         minifiedSources.set(layout.projectDirectory.dir("src/minified"))
         releaseSources.set(layout.projectDirectory.dir("src/release"))
         report.set(layout.buildDirectory.file("reports/minified-is-release.txt"))
     }
+
+    // Manifest placeholders and generated resource values go into the two files the comparison leaves out, from the
+    // build type's DSL or from a variant callback: the minified build type must have release's.
+    fun Variant.manifestAndResourceValues(): Provider<Map<String, String>> {
+        val placeholders = manifestPlaceholders.map { values -> values.mapKeys { (name, _) -> "manifest placeholder $name" } }
+        if (!resValuesEnabled) return placeholders
+        return placeholders.zip(resValues) { ours, generated ->
+            ours + generated.entries.associate { (key, value) -> "resource value ${key.type}/${key.name}" to value.value }
+        }
+    }
     onVariants(selector().withBuildType("release")) { variant ->
-        verifyMinified.configure { releaseApk.set(variant.artifacts.get(SingleArtifact.APK)) }
+        verifyMinified.configure {
+            releaseApk.set(variant.artifacts.get(SingleArtifact.APK))
+            releaseValues.set(variant.manifestAndResourceValues())
+        }
     }
     onVariants(selector().withBuildType("minified")) { variant ->
-        verifyMinified.configure { minifiedApk.set(variant.artifacts.get(SingleArtifact.APK)) }
+        verifyMinified.configure {
+            minifiedApk.set(variant.artifacts.get(SingleArtifact.APK))
+            minifiedValues.set(variant.manifestAndResourceValues())
+        }
     }
     // No minified APK is assembled without the comparison: what goes onto the emulator is the checked one.
     tasks.matching { it.name == "check" || it.name == "assembleMinified" }.configureEach { dependsOn(verifyMinified) }
+    // build runs R8 for both build types: one after the other, so two R8 runs never share the daemon's memory (CI's runner
+    // is small, see ci.yml). The names come from AGP; the check stops a build whose R8 tasks the order no longer covers.
+    tasks.matching { it.name == SerialR8.MINIFIED }.configureEach { mustRunAfter(SerialR8.RELEASE) }
+    gradle.taskGraph.whenReady {
+        val planned = allTasks.filter { it.project == project }
+            .associate { task -> task.name to task.mustRunAfter.getDependencies(task).map { it.name }.toSet() }
+        SerialR8.problem(planned)?.let { throw GradleException(it) }
+    }
 
     onVariants(selector().withBuildType("release")) { variant ->
         val taskName = "verify${variant.name.replaceFirstChar { it.uppercase() }}Manifest"

@@ -1865,6 +1865,9 @@ class WriteGateArchitectureTest {
             "app-android/build.gradle.kts: doLast { if (signingProblem != null) throw GradleException(\"\$signingProblem See docs/RELEASING.md.\") }",
             "app-android/build.gradle.kts: gradle.taskGraph.whenReady {",
             "app-android/build.gradle.kts: doLast {",
+            // The two R8 runs of build go one after the other (SerialR8): the task graph is read to stop a build whose R8
+            // tasks that order does not cover; it switches no task off and touches no task of the check.
+            "app-android/build.gradle.kts: gradle.taskGraph.whenReady {",
             // The compile-time fence of the write authority (CapabilityFenceTest) runs in a task of its own with its own
             // heap: the compiler it loads is a configuration of its own, the class leaves jvmTest for that task, and the
             // check runs the task. It adds no source: its snippets are no Kotlin sources of the build.

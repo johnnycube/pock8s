@@ -1,10 +1,13 @@
 package io.github.johnnycube.pock8s.buildlogic
 
+import groovy.json.JsonSlurper
 import org.gradle.api.DefaultTask
 import org.gradle.api.GradleException
 import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.file.RegularFileProperty
+import org.gradle.api.provider.MapProperty
 import org.gradle.api.tasks.CacheableTask
+import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.InputDirectory
 import org.gradle.api.tasks.OutputFile
 import org.gradle.api.tasks.PathSensitive
@@ -27,8 +30,9 @@ import javax.xml.parsers.DocumentBuilderFactory
  *
  * Three things differ by design and are left out: the manifest (application id, `android:debuggable`), the resource
  * table (the app's name) and `META-INF` (the signature and the build's own metadata). For the first two the check
- * looks at their sources instead: what `src/minified` adds, [ownSourceProblems], and what `src/release` holds, which
- * the minified build compiles only in part, [releaseSourceProblems].
+ * looks at what goes into them instead: what `src/minified` adds, [ownSourceProblems], what `src/release` holds, which
+ * the minified build compiles only in part, [releaseSourceProblems], and the build types' manifest placeholders and
+ * generated resource values, [valueProblems].
  */
 object SameCode {
     /** The SHA-256 of every compared file of [apk], by its name in the APK. */
@@ -86,6 +90,38 @@ object SameCode {
             .map { "src/release/$it is outside src/release/kotlin, the only part the minified build compiles, so it would not have it." }
             .toList()
 
+    /**
+     * One line per manifest placeholder or generated resource value that the minified build type sets otherwise than
+     * release, adds or lacks. Both go into the manifest and the resource table, which the comparison leaves out. The
+     * keys name what they are, "manifest placeholder <name>" or "resource value <type>/<name>".
+     */
+    fun valueProblems(release: Map<String, String>, minified: Map<String, String>): List<String> =
+        (release.keys + minified.keys).sorted().mapNotNull { key ->
+            val ours = minified[key]
+            val theirs = release[key]
+            when {
+                ours == theirs -> null
+                ours == null -> "The minified build type does not set $key, release sets it to \"$theirs\"."
+                theirs == null -> "The minified build type sets $key to \"$ours\", release does not."
+                else -> "The minified build type sets $key to \"$ours\", release to \"$theirs\"."
+            }
+        }
+
+    /**
+     * The APKs the last build wrote into [directory], as AGP's `output-metadata.json` there names them. The folder keeps
+     * APKs of earlier builds: `releaseApk` writes `app-android-release.apk`, every other build
+     * `app-android-release-unsigned.apk`, and neither removes the other.
+     */
+    fun builtApks(directory: File): List<File> {
+        val metadata = File(directory, "output-metadata.json")
+        check(metadata.isFile) { "$directory holds no output-metadata.json, so which APK the build wrote is unknown." }
+        val elements = (JsonSlurper().parseText(metadata.readText()) as? Map<*, *>)?.get("elements") as? List<*>
+        val apks = elements.orEmpty().mapNotNull { (it as? Map<*, *>)?.get("outputFile") as? String }.map { File(directory, it) }
+        check(apks.isNotEmpty()) { "$metadata names no APK." }
+        apks.firstOrNull { !it.isFile }?.let { error("$metadata names ${it.name}, which is not there.") }
+        return apks.sortedBy { it.name }
+    }
+
     /** Elements, attributes and text of [xml], without comments, layout and namespace declarations; null if it is not XML. */
     private fun shape(xml: String): String? {
         fun shape(element: Element): String {
@@ -125,10 +161,10 @@ object SameCode {
     private val DEX = Regex("classes\\d*\\.dex")
 }
 
-/** Fails unless the APKs of the minified check build hold exactly the files of every release APK. */
+/** Fails unless the APK the minified check build wrote holds exactly the files of the release APK built with it. */
 @CacheableTask
 abstract class VerifySameCode : DefaultTask() {
-    /** The directory the release variant's APK is built into. */
+    /** The directory the release variant's APK is built into, with AGP's output-metadata.json. */
     @get:InputDirectory
     @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val releaseApk: DirectoryProperty
@@ -147,18 +183,27 @@ abstract class VerifySameCode : DefaultTask() {
     @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val releaseSources: DirectoryProperty
 
+    /** Release's manifest placeholders and generated resource values, keyed as [SameCode.valueProblems] reads them. */
+    @get:Input
+    abstract val releaseValues: MapProperty<String, String>
+
+    @get:Input
+    abstract val minifiedValues: MapProperty<String, String>
+
     @get:OutputFile
     abstract val report: RegularFileProperty
 
     @TaskAction
     fun verify() {
-        fun apks(directory: DirectoryProperty): List<File> =
-            directory.get().asFile.listFiles { file -> file.extension == "apk" }.orEmpty().sortedBy { it.name }
-                .ifEmpty { throw GradleException("No APK in ${directory.get().asFile}.") }
+        fun apks(directory: DirectoryProperty): List<File> = try {
+            SameCode.builtApks(directory.get().asFile)
+        } catch (e: IllegalStateException) {
+            throw GradleException(e.message.orEmpty(), e)
+        }
 
-        // A signed and an unsigned release APK may lie side by side, one of them from an earlier run: each is compared.
         val problems = SameCode.ownSourceProblems(minifiedSources.get().asFile) +
-            SameCode.releaseSourceProblems(releaseSources.get().asFile) + apks(releaseApk).flatMap { release ->
+            SameCode.releaseSourceProblems(releaseSources.get().asFile) +
+            SameCode.valueProblems(releaseValues.get(), minifiedValues.get()) + apks(releaseApk).flatMap { release ->
                 val expected = SameCode.digests(release)
                 apks(minifiedApk).flatMap { minified ->
                     SameCode.differences(expected, SameCode.digests(minified)).map { "${minified.name} against ${release.name}: $it" }

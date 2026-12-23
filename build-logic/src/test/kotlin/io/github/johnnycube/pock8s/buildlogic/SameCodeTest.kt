@@ -6,6 +6,7 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 class SameCodeTest {
@@ -195,5 +196,62 @@ class SameCodeTest {
             listOf("AndroidManifest.xml", "kotlinx/Y.kt", "res/values/bools.xml", "resources/x.properties"),
             problems.map { it.removePrefix("src/release/").substringBefore(" ") },
         )
+    }
+
+    /**
+     * Manifest placeholders and generated resource values of the build type reach the manifest and the resource table,
+     * the two files the comparison leaves out. The minified build type must carry release's, none of its own.
+     */
+    @Test
+    fun `manifest placeholders and resource values of the two build types must be the same`() {
+        val release = mapOf("manifest placeholder appAuthRedirectScheme" to "pock8s")
+        assertEquals(emptyList(), SameCode.valueProblems(release, release))
+        assertEquals(emptyList(), SameCode.valueProblems(emptyMap(), emptyMap()))
+        val problems = SameCode.valueProblems(
+            release + ("resource value bool/strict_tls" to "true"),
+            mapOf(
+                "manifest placeholder appAuthRedirectScheme" to "http",
+                "manifest placeholder usesCleartext" to "true",
+            ),
+        )
+        assertEquals(
+            listOf(
+                "The minified build type sets manifest placeholder appAuthRedirectScheme to \"http\", release to \"pock8s\".",
+                "The minified build type does not set resource value bool/strict_tls, release sets it to \"true\".",
+                "The minified build type sets manifest placeholder usesCleartext to \"true\", release does not.",
+            ),
+            problems.sortedBy { it.substringAfter("value ").substringAfter("placeholder ") },
+        )
+    }
+
+    /** Only the APKs the last build wrote count: a signed and an unsigned APK of earlier builds may lie beside them. */
+    @Test
+    fun `the APKs of a build are the ones its output metadata names`() {
+        val output = File(directory, "out-${System.nanoTime()}").apply { mkdirs() }
+        File(output, "app-release-unsigned.apk").writeText("old")
+        File(output, "app-release.apk").writeText("new")
+        File(output, "output-metadata.json").writeText(outputMetadata("app-release.apk"))
+
+        assertEquals(listOf(File(output, "app-release.apk")), SameCode.builtApks(output))
+    }
+
+    @Test
+    fun `a build folder without output metadata or with no APK in it is an error`() {
+        val empty = File(directory, "empty-${System.nanoTime()}").apply { mkdirs() }
+        File(empty, "app-release.apk").writeText("apk")
+        assertTrue("output-metadata.json" in assertFailsWith<IllegalStateException> { SameCode.builtApks(empty) }.message.orEmpty())
+
+        File(empty, "output-metadata.json").writeText(outputMetadata())
+        assertTrue("names no APK" in assertFailsWith<IllegalStateException> { SameCode.builtApks(empty) }.message.orEmpty())
+
+        File(empty, "output-metadata.json").writeText(outputMetadata("gone.apk"))
+        assertTrue("gone.apk" in assertFailsWith<IllegalStateException> { SameCode.builtApks(empty) }.message.orEmpty())
+    }
+
+    companion object {
+        /** What AGP writes beside the APKs it builds, cut to what the check reads. */
+        fun outputMetadata(vararg apks: String): String =
+            """{"version":3,"artifactType":{"type":"APK","kind":"Directory"},"elements":[""" +
+                apks.joinToString(",") { """{"type":"SINGLE","outputFile":"$it"}""" } + """],"elementType":"File"}"""
     }
 }

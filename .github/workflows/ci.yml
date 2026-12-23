@@ -155,7 +155,9 @@ jobs:
 
       # build runs the unit and Robolectric tests, the screenshot comparison against the goldens, lint, ktlint, the module
       # dependency rule, the licences and the list of what the APK holds, the coverage bounds, the build-logic tests,
-      # assembleDebug and assembleRelease; detektCheck looks for faults. Without the release key the release APK is unsigned.
+      # assembleDebug, assembleRelease, assembleMinified and verifyMinifiedIsRelease (a second R8 run, after release's, never
+      # beside it: SerialR8 stops a build where the two could share the daemon's memory, docs/RELEASING.md has the figures);
+      # detektCheck looks for faults. Without the release key the release APK is unsigned.
       # Every dependency is checked against gradle/verification-metadata.xml.
       - name: Build
         working-directory: pock8s
