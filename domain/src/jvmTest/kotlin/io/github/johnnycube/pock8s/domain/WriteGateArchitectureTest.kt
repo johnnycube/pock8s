@@ -1843,6 +1843,8 @@ class WriteGateArchitectureTest {
             // The project names.
             "settings.gradle.kts: rootProject.name = \"pock8s\"",
             "build-logic/settings.gradle.kts: rootProject.name = \"build-logic\"",
+            // The minified build compiles the release code itself, src/release, which the scans read as any other set.
+            "app-android/build.gradle.kts: sourceSets.getByName(\"minified\").kotlin.directories += \"src/release/kotlin\"",
             // The licence texts and notices of the repository and of kube-kmp, read from the root folder, become assets of
             // every variant: the one generated folder, and not a source one.
             "app-android/build.gradle.kts: val licenceSource = files(ApkLicences.SOURCES.map { rootProject.layout.projectDirectory.dir(it) })",
@@ -1851,8 +1853,10 @@ class WriteGateArchitectureTest {
             "app-android/build.gradle.kts: libraryNotice.from(rootProject.layout.projectDirectory.file(\"../kube-kmp/NOTICE\"))",
             // The packs' fixtures and goldens (M6-3), read by the app's contract tests: an input of its test tasks, no source.
             "app-android/build.gradle.kts: val packFiles = rootProject.layout.projectDirectory.dir(\"descriptors/packs\")",
-            // The app's verification tasks (manifest, licences, signing) run with check, assemble and the signing task.
+            // The app's verification tasks (manifest, licences, minified build, signing) run with check, assemble and the
+            // signing task.
             "app-android/build.gradle.kts: .configureEach { dependsOn(verify) }",
+            "app-android/build.gradle.kts: tasks.matching { it.name == \"check\" || it.name == \"assembleMinified\" }.configureEach { dependsOn(verifyMinified) }",
             "app-android/build.gradle.kts: tasks.matching { it.name == \"check\" }.configureEach { dependsOn(verify, index, verifySbom) }",
             "app-android/build.gradle.kts: tasks.matching { it.name == ReleaseSigning.SIGNING_TASK }.configureEach { dependsOn(verify, index, verifySbom) }",
             "app-android/build.gradle.kts: tasks.matching { it.name == \"packageRelease\" }.configureEach { dependsOn(checkSigning) }",

@@ -133,14 +133,17 @@ private repositories need a paid GitHub plan).
 
    Optionally run the app's CI against it first: `gh workflow run ci.yml -f kube-kmp-ref=v0.2.0`.
 
-3. **Tag the app** and push the tag:
+3. **Run the minified check** on an emulator, on the commit to be tagged and with kube-kmp at the tag in
+   `.github/kube-kmp-ref` (see "The minified check").
+
+4. **Tag the app** and push the tag:
 
    ```
    git tag -a v0.1.0 -m "pock8s 0.1.0"
    git push origin v0.1.0
    ```
 
-4. **CI does the rest** (`gh run watch`). The build job checks that the secrets exist and that the tag looks like
+5. **CI does the rest** (`gh run watch`). The build job checks that the secrets exist and that the tag looks like
    `v1.2.3`, checks out the app at the tag and kube-kmp at the tag in `.github/kube-kmp-ref`, checks that this
    kube-kmp tag says its own version, checks the release notes and `versionName`, and runs
    `./gradlew build` without the key, so tests, screenshots and lint gate the release. Then it writes the keystore
@@ -153,11 +156,11 @@ private repositories need a paid GitHub plan).
    because Obtainium skips prereleases by default, and with the APK as the only `.apk` asset. The attest job then
    attests the APK and the SBOM, once the repository is public ("What is attested").
 
-5. **Check the published release:** download the APK and run the commands of "Verify" below. Optionally publish a
+6. **Check the published release:** download the APK and run the commands of "Verify" below. Optionally publish a
    release of the library too, for the kube-kmp tag in `.github/kube-kmp-ref` if step 2 made a new one. For pock8s
    0.1.5: `gh release create v0.2.0 --repo johnnycube/kube-kmp --notes "Built into pock8s 0.1.5."`
 
-6. **Build it again and compare:** `gh workflow run verify-release.yml -f tag=v0.1.0` ("Reproduce a release").
+7. **Build it again and compare:** `gh workflow run verify-release.yml -f tag=v0.1.0` ("Reproduce a release").
 
 A run that failed for a reason outside the code (a missing secret, a network error) can be repeated with
 `gh workflow run release.yml -f tag=v0.1.0`, as long as no release exists for the tag. A fix in the code needs a new
@@ -222,8 +225,51 @@ aapt2 dump badging pock8s-0.1.0.apk | head -1
   the v2 signature is there and valid.
 - `aapt2`: `package: name='io.github.johnnycube.pock8s' versionCode='1' versionName='0.1.0'`.
 - Install it on a real device, unlock, import a cluster and browse it. The emulator is not enough: release builds
-  refuse its software-only Keystore, so the app stops at the lock screen there ("Unlock failed"). That still shows
-  that the minified app starts; `adb logcat` must show no crash.
+  refuse its software-only Keystore, so the app stops at the lock screen there ("Unlock failed"). "The minified check"
+  runs the same code on an emulator; the real device is the part only it can answer.
+
+### The minified check
+
+R8 removes what the code does not call and renames the rest. Code that something finds by name at run time, a
+serializer, a class that a library loads through `ServiceLoader`, breaks only when it runs, past the lock screen, which
+the release APK never passes on an emulator. `app-android/proguard-rules.pro` says which libraries bring their own
+rules and why the app needs none of its own beside them.
+
+The build type `minified` is the release build for an emulator: the same sources, R8 run and rules, but its own
+application id (`io.github.johnnycube.pock8s.minified`, "pock8s minified" in the launcher), the debug signature, and
+`android:debuggable`, so the vault accepts the emulator's software Keystore and says so on the lock screen. The build
+type itself is not debuggable, since R8 leaves its optimizations out of a debuggable one; the flag comes from
+`app-android/src/minified/AndroidManifest.xml`. The build refuses to configure if the build type loses its application
+id suffix or the debug signature, becomes debuggable or stops shrinking.
+
+`verifyMinifiedIsRelease` builds both APKs and fails unless the minified one holds the files of the release APK byte for
+byte: dex, native libraries, resource files and assets; all but the manifest, the resource table with the app's name, and
+the signature. For those two it checks their source instead: `app-android/src/minified` may hold its manifest with the
+debuggable flag and `res/values/strings.xml` with the app's name, and nothing else; `app-android/src/release` may hold
+nothing outside `src/release/kotlin`, the code the minified build compiles as well, since a manifest or a resource there
+would reach the release APK alone. It is part of `./gradlew build`, so CI runs it, and no minified APK is assembled without
+it. The minified build has no demo clusters, so it needs a throwaway cluster and a kubeconfig that holds nothing else
+(`CONTRIBUTING.md`, "Live tests").
+
+```
+./gradlew :app-android:verifyMinifiedIsRelease
+adb install -r app-android/build/outputs/apk/minified/app-android-minified.apk
+adb push <throwaway kubeconfig> /sdcard/Download/throwaway-kubeconfig.yaml
+adb logcat -c
+```
+
+Then set up the lock, import the kubeconfig and walk the app: Home, a list, a detail with its YAML, logs, events, the
+palette, Settings and Licences, a write on the throwaway cluster, a lock and an unlock, and a process death (`adb shell am
+kill io.github.johnnycube.pock8s.minified` while the app is in the background) that must bring back the same screen.
+`adb logcat` must show no crash. Afterwards:
+
+```
+adb uninstall io.github.johnnycube.pock8s.minified
+adb shell rm /sdcard/Download/throwaway-kubeconfig.yaml
+```
+
+Not run yet on an emulator: the build type and `verifyMinifiedIsRelease` exist since the release after 0.4.1, and the
+first walk belongs to that release.
 
 ### Reproduce a release
 

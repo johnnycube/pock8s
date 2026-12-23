@@ -110,6 +110,9 @@
 
 - `releaseApk` signs only with the keystore that `POCK8S_RELEASE_KEYSTORE` names. The build no longer looks for one in a folder
   of its own; without the setting `releaseApk` stops and says why (`docs/RELEASING.md`).
+- A build type `minified` runs the release code on an emulator, under its own application id and with the debug signature.
+  `verifyMinifiedIsRelease`, part of every build, fails unless its APK holds the same code as the release APK
+  (`docs/RELEASING.md`, "The minified check").
 
 ## Fixes
 

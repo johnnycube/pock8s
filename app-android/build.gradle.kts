@@ -1,4 +1,5 @@
 import com.android.build.api.artifact.SingleArtifact
+import com.android.build.api.variant.HostTestBuilder
 import io.github.johnnycube.pock8s.buildlogic.ApkLicences
 import io.github.johnnycube.pock8s.buildlogic.LicenceAssets
 import io.github.johnnycube.pock8s.buildlogic.Licences
@@ -7,6 +8,7 @@ import io.github.johnnycube.pock8s.buildlogic.Sbom
 import io.github.johnnycube.pock8s.buildlogic.VerifyApkLicences
 import io.github.johnnycube.pock8s.buildlogic.VerifyLicenceIndex
 import io.github.johnnycube.pock8s.buildlogic.VerifyReleaseManifest
+import io.github.johnnycube.pock8s.buildlogic.VerifySameCode
 import io.github.johnnycube.pock8s.buildlogic.VerifySbom
 import io.github.johnnycube.pock8s.buildlogic.WriteSbom
 import org.gradle.api.artifacts.component.ModuleComponentIdentifier
@@ -88,7 +90,24 @@ android {
             // "Reproduce a release"). The release's tag names the commit.
             vcsInfo.include = false
         }
+        // The release build on an emulator (docs/RELEASING.md, "The minified check"): the same code, R8 run and rules as
+        // release, but an app of its own that is debuggable when installed, so the vault accepts the emulator's software
+        // Keystore. The build type itself is not debuggable: for a debuggable one R8 runs without its optimizations, and
+        // the check would prove a different app. The flag comes from src/minified/AndroidManifest.xml instead, and
+        // verifyMinifiedIsRelease compares the two APKs file by file. Never signed with the release key.
+        create("minified") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".minified"
+            versionNameSuffix = "-minified"
+            // "this." keeps the line: F-Droid's build server deletes every line that starts with "signingConfig =" before it
+            // builds (fdroidserver's remove_signing_keys), and without it the check below stops the build.
+            this.signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += "release"
+        }
     }
+
+    // The minified build is the release code: it compiles src/release, not a copy of it.
+    sourceSets.getByName("minified").kotlin.directories += "src/release/kotlin"
 
     buildFeatures {
         compose = true
@@ -113,7 +132,37 @@ androidComponents {
     finalizeDsl { extension ->
         val release = extension.buildTypes.getByName("release")
         check(!release.isDebuggable && !release.isJniDebuggable) { "The release build type must not be debuggable." }
+        // The minified check build may be installed beside a release and must never pass for one or update one.
+        val minified = extension.buildTypes.getByName("minified")
+        check(minified.applicationIdSuffix == ".minified" && minified.signingConfig?.name == "debug") {
+            "The minified build type must keep its own application id and the debug signature."
+        }
+        check(!minified.isDebuggable && minified.isMinifyEnabled && minified.isShrinkResources) {
+            "The minified build type must be built like release: R8 leaves its optimizations out of a debuggable build type."
+        }
     }
+
+    // The tests of src/test already run against debug and release; the minified build is the release code.
+    beforeVariants(selector().withBuildType("minified")) { variant -> variant.hostTests[HostTestBuilder.UNIT_TEST_TYPE]?.enable = false }
+
+    // The minified check on an emulator proves the release build only while both hold the same code.
+    val verifyMinified = tasks.register<VerifySameCode>("verifyMinifiedIsRelease") {
+        group = "verification"
+        description = "Fails unless the minified APK holds the files of the release APK: dex, libraries, resources, assets."
+        // The manifest and the resource table are not compared: their sources are checked instead, what src/minified
+        // adds and that src/release holds only the Kotlin the minified build compiles too.
+        minifiedSources.set(layout.projectDirectory.dir("src/minified"))
+        releaseSources.set(layout.projectDirectory.dir("src/release"))
+        report.set(layout.buildDirectory.file("reports/minified-is-release.txt"))
+    }
+    onVariants(selector().withBuildType("release")) { variant ->
+        verifyMinified.configure { releaseApk.set(variant.artifacts.get(SingleArtifact.APK)) }
+    }
+    onVariants(selector().withBuildType("minified")) { variant ->
+        verifyMinified.configure { minifiedApk.set(variant.artifacts.get(SingleArtifact.APK)) }
+    }
+    // No minified APK is assembled without the comparison: what goes onto the emulator is the checked one.
+    tasks.matching { it.name == "check" || it.name == "assembleMinified" }.configureEach { dependsOn(verifyMinified) }
 
     onVariants(selector().withBuildType("release")) { variant ->
         val taskName = "verify${variant.name.replaceFirstChar { it.uppercase() }}Manifest"

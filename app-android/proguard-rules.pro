@@ -16,3 +16,12 @@
 -assumevalues class android.util.Log {
     public static boolean isLoggable(java.lang.String, int) return false;
 }
+
+# No keep rule of its own for the libraries of the connection. R8 follows what the code calls, so a rule is needed only for
+# what is found by name at run time, and here that is covered by the rules the libraries ship and R8 applies by itself:
+# OkHttp's (okhttp-android), Ktor's (ktor-utils: its engines by ServiceLoader, though kube-kmp hands the OkHttp engine over
+# itself), kotlinx.serialization's (the serializers of the routes, which the navigation saves across process death) and
+# kotlinx.coroutines'. kube-kmp ships no rules and needs none: it creates no class by name and has no @Serializable class;
+# its TLS and its keys are the platform's own providers, which R8 does not shrink. Checked on 23 December 2026 in
+# app-android/build/outputs/mapping/minified/configuration.txt. A library that loads a class by name joins this file with
+# a reason, and the minified check on an emulator (docs/RELEASING.md) is the proof.

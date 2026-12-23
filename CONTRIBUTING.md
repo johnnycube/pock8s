@@ -70,6 +70,7 @@ export JAVA_HOME=<JDK 27>
 ./gradlew :feature-shell:desktopTest         the UI tests and screenshots of one module
 ./gradlew :feature-detail:desktopTest --tests '*EditConflictTest*'   one test class
 ./gradlew :app-android:assembleDebug         a debug APK with three demo clusters
+./gradlew :app-android:verifyMinifiedIsRelease   the release code for an emulator, checked
 ./gradlew checkModuleDependencies            the module rule only
 ./gradlew checkCompileClasspaths checkWriteFence checkConfirmationFence   the write and confirmation fences only
 ./gradlew :domain:koverHtmlReport            which lines the tests of a module run; koverVerify, part of build, holds the bounds
@@ -98,7 +99,10 @@ text as a node in a UI test, as `DescriptorSemanticsTest` does for a status word
 ### On an emulator
 
 A release build refuses a Keystore that is software only, as an emulator's is. A debug build accepts it and says so on the lock
-screen. The instrumented tests need an emulator with a PIN (`adb shell locksettings set-pin 1111`), unlocked before they start, and
+screen. The build type `minified` is the release code for an emulator, under its own application id, and is never published:
+`verifyMinifiedIsRelease` fails unless its files are those of the release APK, but for the manifest, the resource table and the
+signature. `src/minified` and `src/release` hold nothing else than that check names ([docs/RELEASING.md](docs/RELEASING.md), "The
+minified check"). The instrumented tests need an emulator with a PIN (`adb shell locksettings set-pin 1111`), unlocked before they start, and
 are not part of `build`: `:data-db:connectedAndroidDeviceTest`, `:data-vault:connectedAndroidDeviceTest` and
 `:app-android:connectedDebugAndroidTest`. Every window has `FLAG_SECURE`, so `adb exec-out screencap` is black;
 `adb emu screenrecord screenshot <file>.png` captures the emulator's display.
