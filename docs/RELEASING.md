@@ -17,21 +17,20 @@ uploaded to Google.
 
 | What | Where |
 | --- | --- |
-| Keystore | `~/keys/pock8s/release.jks` on the owner's machine, PKCS12, alias `pock8s` |
-| Password | `~/keys/pock8s/release.jks.password`, mode 0600; the same password protects store and key |
+| Keystore | PKCS12, alias `pock8s`, kept outside the repository by whoever releases |
+| Password | the same password protects store and key; kept in a file of mode 0600 beside the keystore, or wherever `POCK8S_RELEASE_KEYSTORE_PASSWORD_FILE` says |
 | In CI | the repository secrets `RELEASE_KEYSTORE_BASE64` and `RELEASE_KEYSTORE_PASSWORD` |
 | Certificate SHA-256 | `EA:CA:20:7A:7A:F7:B7:1D:02:79:74:80:7C:2C:44:AC:34:63:B6:6C:8B:4D:6F:98:3B:1B:14:D5:33:60:05:E7` |
 
-The build reads the key from `~/keys/pock8s` by default. Each setting can be overridden by a Gradle property
-(`-P` or `~/.gradle/gradle.properties`) or by an environment variable of the same name; the release workflow uses
-the variables:
+The build has no place of its own to look for a key. Each setting is a Gradle property (`-P` or
+`~/.gradle/gradle.properties`) or an environment variable of the same name; the release workflow uses the variables:
 
-| Setting | Default |
+| Setting | Meaning |
 | --- | --- |
-| `POCK8S_RELEASE_KEYSTORE` | `~/keys/pock8s/release.jks` |
-| `POCK8S_RELEASE_KEYSTORE_PASSWORD_FILE` | the keystore path plus `.password` |
-| `POCK8S_RELEASE_KEYSTORE_PASSWORD` | not set; wins over the password file. Prefer the file: a value on the command line ends up in the shell history and the process list |
-| `POCK8S_RELEASE_KEY_ALIAS` | `pock8s` |
+| `POCK8S_RELEASE_KEYSTORE` | The path of the keystore, outside the repository. Needed to sign |
+| `POCK8S_RELEASE_KEYSTORE_PASSWORD_FILE` | A file with the password; without this setting the keystore's path plus `.password` |
+| `POCK8S_RELEASE_KEYSTORE_PASSWORD` | The password itself; wins over the file. Prefer the file: a value on the command line ends up in the shell history and the process list |
+| `POCK8S_RELEASE_KEY_ALIAS` | The alias; `pock8s` without this setting |
 
 Only the task `releaseApk` signs, and only when the command line names it in full, as `releaseApk` or
 `:app-android:releaseApk`. Every other build (`./gradlew build`, `assemble`, `assembleRelease`, a sync of the IDE)
@@ -50,10 +49,10 @@ What a build that names `releaseApk` does with the settings (`ReleaseSigning` in
   because every Android version since 7 verifies v2 or v3 instead and minSdk is 30; v4 is off, it only serves
   incremental installs from a computer. The whole command signs: in `./gradlew clean build
   :app-android:releaseApk`, `build` packages that same signed APK.
-- **No keystore and no setting** (every contributor): the build stops before its first task, because `releaseApk`
-  needs the release key.
-- **A setting is present but cannot sign** (a missing keystore, no password, a password file that is empty or
-  cannot be read): `packageRelease` fails in `checkReleaseSigning` with the reason. The build never falls back to an
+- **No setting** (every contributor): the build stops before its first task, because `releaseApk` needs the release
+  key. A keystore somewhere on the machine is not looked for.
+- **A setting is present but cannot sign** (`POCK8S_RELEASE_KEYSTORE` not set beside another setting, a missing
+  keystore, no password, a password file that is empty or cannot be read): `packageRelease` fails in `checkReleaseSigning` with the reason. The build never falls back to an
   unsigned APK when signing was asked for.
 
 `releaseApk` copies the signed APK to `app-android/build/outputs/release/pock8s-<version>.apk` and writes
@@ -100,8 +99,8 @@ gh repo deploy-key add kube-kmp-deploy.pub --repo johnnycube/kube-kmp --title "p
 gh secret set KUBE_KMP_DEPLOY_KEY --repo johnnycube/pock8s < kube-kmp-deploy
 shred -u kube-kmp-deploy kube-kmp-deploy.pub
 
-base64 -w0 ~/keys/pock8s/release.jks | gh secret set RELEASE_KEYSTORE_BASE64 --repo johnnycube/pock8s
-gh secret set RELEASE_KEYSTORE_PASSWORD --repo johnnycube/pock8s < ~/keys/pock8s/release.jks.password
+base64 -w0 "$POCK8S_RELEASE_KEYSTORE" | gh secret set RELEASE_KEYSTORE_BASE64 --repo johnnycube/pock8s
+gh secret set RELEASE_KEYSTORE_PASSWORD --repo johnnycube/pock8s < "$POCK8S_RELEASE_KEYSTORE.password"
 ```
 
 `gh repo deploy-key add` creates a read-only key unless `--allow-write` is given; do not give it. The workflow writes
@@ -283,7 +282,7 @@ Temurin 27 that `setup-java` chose that day and have no SBOM; whether they can b
 
 ### Fallback: build and publish locally
 
-If CI cannot release, the owner's machine can, with both repositories checked out side by side, the app at its tag
+If CI cannot release, the machine of whoever holds the key can, with both repositories checked out side by side, the app at its tag
 and kube-kmp at the tag in `.github/kube-kmp-ref`, the JDK of `mise.toml` and the Android SDK (platform 37.2, build tools 37.0.0).
 Such a release has no attestation, as no workflow built it:
 
@@ -296,7 +295,8 @@ gh release create v0.1.0 --repo johnnycube/pock8s --title "pock8s 0.1.0" --verif
   --notes-file ../../../../docs/releases/v0.1.0.md pock8s-0.1.0.apk pock8s-0.1.0.apk.sha256 pock8s-0.1.0.cdx.json
 ```
 
-The key comes from `~/keys/pock8s`; `releaseApk` fails if it is not there. Name the task in full, as above:
+`POCK8S_RELEASE_KEYSTORE` names the key, and its password file lies beside it or is named by
+`POCK8S_RELEASE_KEYSTORE_PASSWORD_FILE`; without them `releaseApk` stops before its first task. Name the task in full, as above:
 `build` alone signs nothing, and an abbreviation of `releaseApk` is refused.
 
 ## Versions

@@ -25,8 +25,8 @@ plugins {
 
 // Release signing, see docs/RELEASING.md. Only a build whose command line names releaseApk signs; every other one
 // (build, assembleRelease, an IDE sync) packages an unsigned release APK and reads neither the keystore nor its password,
-// also where the key exists. The key is read from outside the repository (default ~/keys/pock8s); each setting can be
-// overridden by a Gradle property or an environment variable of the same name.
+// also where the key exists. For releaseApk the key is read from outside the repository: POCK8S_RELEASE_KEYSTORE names it,
+// as a Gradle property or an environment variable. Without it releaseApk refuses to run.
 val releaseSigning = ReleaseSigning.resolve(
     requested = ReleaseSigning.requested(gradle.startParameter.taskNames),
     setting = { name -> providers.gradleProperty(name).orElse(providers.environmentVariable(name)).orNull },

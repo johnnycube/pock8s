@@ -106,6 +106,11 @@
   that it contains database code of Android, under the Apache License 2.0. Both were missing.
   SQLCipher's row shows both of its notices.
 
+## Building and releasing
+
+- `releaseApk` signs only with the keystore that `POCK8S_RELEASE_KEYSTORE` names. The build no longer looks for one in a folder
+  of its own; without the setting `releaseApk` stops and says why (`docs/RELEASING.md`).
+
 ## Fixes
 
 - **A keystore that does not answer no longer reads as a lost vault key.** pock8s said the stored credentials could no
