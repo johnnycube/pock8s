@@ -138,6 +138,10 @@ Which instance it is taken from is left to the cluster's backup settings. **Rest
 nothing else is offered. A switchover to another instance is not an action: it needs you to choose the instance, and
 pock8s offers only actions that are one call.
 
+Every pack action is one call to the cluster. An action that would need two calls or a choice from you is not offered:
+besides the switchover, Flux's reconcile together with its source and Argo CD's rollback to a history entry. For a
+Helm release pock8s gives you the `helm rollback` command to copy and sends no rollback itself ([Helm releases](../helm/)).
+
 {{< screenshot src="feature-detail/detail-pack-action-denied/compact-light.png" alt="The detail of a widget: under From the Flux pack, Suspend and Reconcile greyed out and Resume enabled; below, the hint Suspend from the Flux pack is not allowed, No permission: needs patch on widgets.example.com in namespace shop, with Copy check and Close" caption="A pack action you may not run, after a tap" >}}
 
 When you tap one, pock8s reads the object again, builds the call once and shows it in the **Call** block of the

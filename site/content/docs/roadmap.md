@@ -37,11 +37,12 @@ These come after 1.0:
 - Background alerts. They will be opt-in and off by default.
 - A widget for the phone's home screen.
 - Snapshots of a cluster for reading offline.
+- Pinned objects on Home, with their live status. Today you pin clusters and kinds.
 - Google Play. See "Where to get it".
 - F-Droid, once the repository is public.
 
 Not planned: apps for iOS, desktop and web, SSH tunnels and proxies, drain, debug containers, `cp` and attach, a
-native Helm rollback, an account, a sync service and a push relay.
+native Helm rollback, pack actions that need more than one call, an account, a sync service and a push relay.
 
 ## Where to get it
 
