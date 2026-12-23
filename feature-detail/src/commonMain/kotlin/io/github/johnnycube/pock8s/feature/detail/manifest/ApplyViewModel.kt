@@ -1153,7 +1153,10 @@ class ApplyViewModel(
         val again = afterWindow
         if (review == null && (step !is ApplyStep.NeedsWindow || again == null)) return
         work = viewModelScope.launch {
-            when (useCases.requestWriteWindow(cluster)) {
+            val answer = useCases.requestWriteWindow(cluster)
+            // The default namespace moved or the review ended while the prompt was up: what asked for the window is gone.
+            if (answer is WindowRequest.Opened && state.value.step != step) return@launch
+            when (answer) {
                 is WindowRequest.Opened -> if (review != null) {
                     // The same receipt confirms while it holds (design 5.3): back to the diff, no new dry run.
                     mutable.update { it.copy(step = review.closed(false), message = null) }

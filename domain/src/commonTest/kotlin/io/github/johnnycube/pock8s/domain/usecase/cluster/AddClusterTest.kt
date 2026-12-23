@@ -2,6 +2,7 @@ package io.github.johnnycube.pock8s.domain.usecase.cluster
 
 import io.github.johnnycube.pock8s.domain.model.AuthRef
 import io.github.johnnycube.pock8s.domain.model.CaFingerprint
+import io.github.johnnycube.pock8s.domain.model.ClusterConfig
 import io.github.johnnycube.pock8s.domain.model.ClusterDraft
 import io.github.johnnycube.pock8s.domain.model.ClusterViolation
 import io.github.johnnycube.pock8s.domain.model.DraftCredential
@@ -11,6 +12,7 @@ import io.github.johnnycube.pock8s.domain.model.IdentityOrigin
 import io.github.johnnycube.pock8s.domain.model.ImportIssue
 import io.github.johnnycube.pock8s.domain.model.ImportRejection
 import io.github.johnnycube.pock8s.domain.model.ImportResult
+import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.model.SecretValue
 import io.github.johnnycube.pock8s.domain.model.SecurityEventKind
@@ -20,6 +22,7 @@ import io.github.johnnycube.pock8s.domain.model.TrustRoots
 import io.github.johnnycube.pock8s.domain.model.VaultRef
 import io.github.johnnycube.pock8s.domain.model.VaultSecret
 import io.github.johnnycube.pock8s.domain.model.WritePolicy
+import io.github.johnnycube.pock8s.domain.port.ClusterRepository
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterRepository
 import io.github.johnnycube.pock8s.domain.testing.FakeCredentialVault
 import io.github.johnnycube.pock8s.domain.testing.FakeIdentityConsentStore
@@ -45,7 +48,7 @@ class AddClusterTest {
     private val time = TestTime()
     private val store = ClusterStore(clusters, identities, consent, vault)
     private val import = ImportKubeconfig(clusters, identities, vault, store, SequentialIds("c"), time, log)
-    private val add = AddCluster(clusters, consent, import, time, log)
+    private val add = AddCluster(import)
     private val pin = CaFingerprint("ab".repeat(32))
 
     private fun draft(
@@ -78,6 +81,71 @@ class AddClusterTest {
         assertIs<TrustRoots.CustomCa>(tls.roots)
         assertEquals(pin, tls.pin)
         assertTrue(log.events.any { it.kind == SecurityEventKind.CA_PINNED && it.cluster == id })
+    }
+
+    /** One save with the pin in it: no moment, and no failing second save, leaves the cluster stored without its pin. */
+    @Test
+    fun theRowIsNeverStoredWithoutTheTypedPin() = runTest {
+        val saved = mutableListOf<ClusterConfig>()
+        val recording = object : ClusterRepository by clusters {
+            override suspend fun save(config: ClusterConfig) {
+                saved += config
+                clusters.save(config)
+            }
+        }
+        val store = ClusterStore(recording, identities, consent, vault)
+        val add = AddCluster(ImportKubeconfig(recording, identities, vault, store, SequentialIds("c"), time, log))
+        val oidc = DraftCredential.Oidc("https://login.example.com/realms/ops", "kubernetes", listOf("openid"))
+        assertIs<Outcome.Success<ImportResult>>(add(draft(credential = oidc, tls = DraftTls.Verified(pin = pin))))
+        assertTrue(saved.isNotEmpty())
+        saved.forEach { config ->
+            assertEquals(pin, config.endpoint.pin)
+            assertNull(config.sourceContext)
+        }
+    }
+
+    /**
+     * Every save after the first fails, as a database that fills up after the row went in: the cluster is stored with its pin
+     * and its login's consent bound to it, as nothing saves the row a second time.
+     */
+    @Test
+    fun aSaveThatWouldFailAfterTheFirstLeavesTheClusterPinned() = runTest {
+        var saves = 0
+        val fillsUp = object : ClusterRepository by clusters {
+            override suspend fun save(config: ClusterConfig) {
+                if (++saves > 1) throw IllegalStateException("SQLITE_FULL")
+                clusters.save(config)
+            }
+        }
+        val store = ClusterStore(fillsUp, identities, consent, vault)
+        val add = AddCluster(ImportKubeconfig(fillsUp, identities, vault, store, SequentialIds("c"), time, log))
+        val oidc = DraftCredential.Oidc("https://login.example.com/realms/ops", "kubernetes", listOf("openid"))
+        val added = assertIs<Outcome.Success<ImportResult>>(add(draft(credential = oidc, tls = DraftTls.Verified(pin = pin))))
+        val id = added.value.imported.single()
+        val config = assertNotNull(clusters[id])
+        assertEquals(pin, config.endpoint.pin)
+        assertNull(config.sourceContext)
+        val identity = assertIs<AuthRef.Oidc>(config.auth).identity
+        assertEquals(setOf(ServerBinding(config.endpoint.origin, pin)), consent.allowed(identity))
+    }
+
+    /** A save that fails keeps nothing: no cluster, no login, no consent bound to the typed pin, no secret. */
+    @Test
+    fun aFailingSaveLeavesNeitherTheClusterNorItsPinnedConsent() = runTest {
+        clusters.failSave = KubeFailure.Unexpected("disk full")
+        val oidc = DraftCredential.Oidc(
+            "https://login.example.com/realms/ops",
+            "kubernetes",
+            listOf("openid"),
+            clientSecret = SecretValue("client-secret"),
+        )
+        val result = run(draft(credential = oidc, tls = DraftTls.Verified(pin = pin)))
+        assertIs<ImportRejection.Failed>(result.rejected.values.single())
+        assertTrue(clusters.clusters.value.isEmpty())
+        assertTrue(identities.identities.value.isEmpty())
+        assertTrue(consent.bindings.isEmpty())
+        assertTrue(vault.entries.isEmpty())
+        assertTrue(log.events.none { it.kind == SecurityEventKind.CA_PINNED })
     }
 
     @Test

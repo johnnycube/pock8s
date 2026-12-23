@@ -134,6 +134,23 @@ Tap **Unlock** again: Android's keystore sometimes gives no answer for a moment.
 restarting the phone, holding **Reset vault** below **Unlock** starts over with an empty vault; your clusters stay. See
 [When the vault does not open](../app-lock/#when-the-vault-does-not-open).
 
+## "The local data did not open"
+
+pock8s could not open its local database after the unlock. Tap **Try again**; if Android's keystore or the storage gave no
+answer, nothing was deleted. When the database is damaged, or it keeps failing, **Reset local data** starts over with an
+empty cluster list after it asks. See [When the local data does not open](../app-lock/#when-the-local-data-does-not-open).
+
+## "Unexpected failure: ... failed"
+
+The local database could not be read or written just then, for example because the phone's storage is full. The
+message names the step, such as `Saving the redirect failed`, and the kind of error. The app stays open; free some
+storage and try again. A first CA pin that failed this way is not kept: the trust screen still shows Pin. A change to a cluster's safety settings that failed this way may still be in the security log.
+
+## "Your cluster list is gone"
+
+The key of the local database was lost, usually because the screen lock was removed, so the old cluster list cannot be
+read any more. pock8s kept the old file aside and started an empty list. Add your clusters again.
+
 ## A cluster from my kubeconfig was left out
 
 The import review says why. Common reasons: the context reads a token or certificate from a file, it uses a proxy,

@@ -19,6 +19,7 @@ import io.github.johnnycube.pock8s.domain.model.RedirectStyle
 import io.github.johnnycube.pock8s.domain.model.SecretValue
 import io.github.johnnycube.pock8s.domain.model.SecurityEventKind
 import io.github.johnnycube.pock8s.domain.model.ServerBinding
+import io.github.johnnycube.pock8s.domain.model.UnsupportedAuth
 import io.github.johnnycube.pock8s.domain.model.VaultRef
 import io.github.johnnycube.pock8s.domain.model.VaultSecret
 import io.github.johnnycube.pock8s.domain.port.ClusterRepository
@@ -120,6 +121,27 @@ class RemoveClusterTest {
         assertEquals(setOf(b.endpoint.origin), consent.origins(login.id))
         assertEquals(login, identities[login.id])
         assertTrue(oidc.logouts.isEmpty())
+    }
+
+    /**
+     * The other cluster's row is damaged: it reads as an unsupported login, but its identity column still names the login.
+     * Removing the healthy cluster keeps the login, logged in, with its secrets, as the sweep after the unlock does.
+     */
+    @Test
+    fun aDamagedRowThatNamesTheLoginKeepsIt() = runTest {
+        val a = Fixtures.cluster(id = "a", name = "a", auth = AuthRef.Oidc(login.id))
+        val b = Fixtures.cluster(id = "b", name = "b", auth = AuthRef.Unsupported(UnsupportedAuth.AuthProvider("OIDX")))
+        clusters.save(a)
+        clusters.save(b)
+        clusters.damaged[b.id] = login.id
+        val tokens = VaultRef.forIdentity(login.id, VaultRef.Purpose.OIDC_TOKENS)
+        vault.put(tokens, VaultSecret.BearerToken(SecretValue("t")))
+
+        assertEquals(Outcome.Success(Unit), remove(a.id))
+        assertEquals(login, identities[login.id])
+        assertTrue(oidc.logouts.isEmpty(), "the login stays logged in for the damaged row")
+        assertTrue(tokens !in vault.deleted)
+        assertEquals(listOf(SecurityEventKind.CLUSTER_REMOVED), log.events.map { it.kind })
     }
 
     @Test

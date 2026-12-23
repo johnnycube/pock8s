@@ -133,8 +133,11 @@ object AtomicFiles {
         syncDirectory(directory)
     }
 
-    /** Makes the rename durable. Not every platform lets a directory be opened for this; then the rename alone stands. */
-    private fun syncDirectory(directory: File) {
+    /**
+     * Makes a rename or a deletion in [directory] durable. Not every platform lets a directory be opened for this; then the
+     * rename alone stands.
+     */
+    fun syncDirectory(directory: File) {
         try {
             FileChannel.open(directory.toPath(), StandardOpenOption.READ).use { it.force(true) }
         } catch (_: IOException) {

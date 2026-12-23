@@ -5,6 +5,7 @@ import io.github.johnnycube.pock8s.domain.model.ClusterConfig
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.ClusterNavState
 import io.github.johnnycube.pock8s.domain.model.ClusterSelection
+import io.github.johnnycube.pock8s.domain.model.DatabaseState
 import io.github.johnnycube.pock8s.domain.model.Endpoint
 import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.HistoryType
@@ -47,6 +48,16 @@ interface ClusterRepository {
 
     /** Removes the cluster row and its database rows (navigation state, caches). Not the vault entries. */
     suspend fun remove(id: ClusterId)
+
+    /**
+     * The identities the stored clusters name, read from the rows as they are and not from what [observeAll] makes of them:
+     * a row this version reads as an unsupported login (a damaged one) still names its identity, and the sweep after the
+     * unlock must keep that one.
+     */
+    suspend fun namedIdentities(): Set<IdentityId>
+
+    /** The clusters whose rows name [identity], read from the column as [namedIdentities] reads it. */
+    suspend fun clustersNaming(identity: IdentityId): Set<ClusterId>
 }
 
 /**
@@ -169,6 +180,44 @@ interface CredentialVault {
      * vault. Only `ResetVault` calls it.
      */
     suspend fun reset()
+}
+
+/**
+ * The encrypted local database as a whole: the clusters, their identities and consents, the user's descriptors, the action
+ * and security logs and the document cache (spec, "Persistence"). The repositories read and write its rows; this opens it
+ * and puts it aside. One instance, in AppGraph.
+ */
+interface LocalDatabase {
+    val state: StateFlow<DatabaseState>
+
+    /**
+     * True while a cluster list lost with its key was not told to the user yet; kept across processes until
+     * [acknowledgeLoss].
+     */
+    val listLost: StateFlow<Boolean>
+
+    /**
+     * Whether this process moved a database aside for a lost key and started an empty one. Then the vault's entries look left
+     * behind, though they are only without the list that named them, and the sweep after an unlock must not run
+     * (`SweepAfterUnlock`).
+     */
+    val replacedInThisProcess: Boolean
+
+    /**
+     * Opens it, unless it is open: unwraps or makes its key and reads its schema. A failure becomes [DatabaseState.Failed]
+     * and is never thrown; it deletes nothing that could still be read. Not cancellable.
+     */
+    suspend fun open()
+
+    /** The user was told of the lost list. */
+    suspend fun acknowledgeLoss()
+
+    /**
+     * Closes it, moves its file aside, in place of an older one moved aside before, so at most one is kept, and forgets its
+     * key; the next [open] makes a new key and an empty database. Throws when the file or the key stays. Only
+     * `ResetLocalData` calls it.
+     */
+    suspend fun moveAside()
 }
 
 /**

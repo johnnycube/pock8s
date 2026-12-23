@@ -34,7 +34,8 @@ sealed interface WindowRequest {
 /**
  * Opens the write window of a cluster: a fresh strong authentication, the biometric or device credential prompt the app
  * lock uses, for exactly this cluster, then [OpenWriteWindow] with the proof. The window lasts ten minutes and closes
- * earlier when the app goes to the background or locks; it lives in memory only, so it never outlives the process.
+ * earlier when the app goes to the background or locks; it lives in memory only, so it never outlives the process. The app's
+ * lock closes the prompt too, for every screen that asks for a window ([WindowRequest.Cancelled]).
  */
 @Inject
 class RequestWriteWindow(
@@ -44,7 +45,9 @@ class RequestWriteWindow(
 ) {
     suspend operator fun invoke(cluster: ClusterId): WindowRequest {
         if (clusters.find(cluster) == null) return WindowRequest.Failed(KubeFailure.UnknownCluster(cluster))
-        val proof = when (val answer = prompt.authenticate(ReauthPurpose.OpenWriteWindow(cluster))) {
+        // A lock while the prompt shows closes it: the screen's own coroutine may outlive the lock, the prompt must not.
+        val asked = openWriteWindow.unlessLocked { prompt.authenticate(ReauthPurpose.OpenWriteWindow(cluster)) }
+        val proof = when (val answer = asked ?: return WindowRequest.Cancelled) {
             is Outcome.Success -> answer.value
             is Outcome.Failure ->
                 return if (answer.failure ==

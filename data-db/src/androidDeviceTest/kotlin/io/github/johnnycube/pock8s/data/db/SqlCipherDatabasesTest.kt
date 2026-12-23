@@ -46,7 +46,8 @@ class SqlCipherDatabasesTest {
     @Before
     @After
     fun deleteDatabase() {
-        SqlCipherDatabases.delete(context)
+        // The app never deletes it (it moves it aside); the test starts and ends without one.
+        listOf("", "-journal", "-wal", "-shm").forEach { context.noBackupFilesDir.resolve(SqlCipherDatabases.FILE_NAME + it).delete() }
     }
 
     @Test

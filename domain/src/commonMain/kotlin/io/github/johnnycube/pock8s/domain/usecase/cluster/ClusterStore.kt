@@ -160,8 +160,8 @@ class ClusterStore(
     }
 
     /**
-     * Takes [cluster]'s row, its consent, its secrets, and its login when no other cluster uses it: whether it does is read
-     * here, under the lock, because an import may have shared the login a moment ago. The consent goes first, as a server
+     * Takes [cluster]'s row, its consent, its secrets, and its login when no other cluster uses it or names it in its row's
+     * identity column: whether one does is read here, under the lock, because an import may have shared the login a moment ago. The consent goes first, as a server
      * nobody uses must not stay allowed, and then the rows before the secrets, as in [takeBack]. What fails after the
      * cluster's row goes with the next [removeLeftBehind]. Returns whether the login went too.
      */
@@ -173,9 +173,11 @@ class ClusterStore(
                 if (auth is AuthRef.Oidc && users.none { it.endpoint.origin == cluster.endpoint.origin }) {
                     consent.revoke(auth.identity, cluster.endpoint.origin)
                 }
+                // From the column too, as the sweep counts: a row read as an unsupported login still keeps its identity.
+                val named = if (auth is AuthRef.Oidc) clusters.clustersNaming(auth.identity) - cluster.id else emptySet()
                 clusters.remove(cluster.id)
                 (auth.vaultRefs + VaultRef.allOf(cluster.id)).forEach { quietly { vault.delete(it) } }
-                val last = auth is AuthRef.Oidc && users.isEmpty() && removeIdentity(auth.identity)
+                val last = auth is AuthRef.Oidc && users.isEmpty() && named.isEmpty() && removeIdentity(auth.identity)
                 if (last) VaultRef.allOf(auth.identity).forEach { quietly { vault.delete(it) } }
                 Outcome.Success(last)
             } catch (cancellation: CancellationException) {
@@ -198,7 +200,8 @@ class ClusterStore(
             quietly {
                 val stored = clusters.observeAll().first()
                 val logins = identities.observeAll().first().map { it.id }
-                val named = stored.mapNotNull { (it.auth as? AuthRef.Oidc)?.identity }.toSet()
+                // From the column, not the decoded rows: a row read as an unsupported login still keeps its identity.
+                val named = clusters.namedIdentities() + stored.mapNotNull { (it.auth as? AuthRef.Oidc)?.identity }
                 // One that cannot be removed keeps its secrets: a later import may share it.
                 val kept = named + logins.filterNot { it in named || removeIdentity(it) }
                 val used = buildSet {

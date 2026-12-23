@@ -1,0 +1,86 @@
+package io.github.johnnycube.pock8s.feature.shell
+
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import io.github.johnnycube.pock8s.feature.shell.database.DatabaseFailure
+import io.github.johnnycube.pock8s.feature.shell.database.DatabaseIntent
+import io.github.johnnycube.pock8s.feature.shell.database.DatabaseScreen
+import io.github.johnnycube.pock8s.feature.shell.database.DatabaseScreenState
+import io.github.johnnycube.pock8s.feature.shell.database.DatabaseTags
+import io.github.johnnycube.pock8s.ui.testing.ScreenshotMatrix
+import io.github.johnnycube.pock8s.ui.testing.ScreenshotSize
+import io.github.johnnycube.pock8s.ui.testing.ScreenshotTheme
+import io.github.johnnycube.pock8s.ui.testing.ScreenshotVariant
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+/** The database screen (gap item 3d): its goldens and its buttons. */
+@OptIn(ExperimentalTestApi::class)
+class DatabaseScreenTest {
+    private val sizes = listOf(ScreenshotSize.COMPACT, ScreenshotSize.EXPANDED)
+
+    private fun capture(name: String, state: DatabaseScreenState) {
+        ScreenshotMatrix.capture("database-$name", sizes = sizes) { DatabaseScreen(state, onIntent = {}) }
+        ScreenshotMatrix.captureLargeFont("database-$name", height = 1100) { DatabaseScreen(state, onIntent = {}) }
+    }
+
+    @Test fun `a failure that may pass`() = capture("passing", DatabaseScreenState(failure = DatabaseFailure.PASSING))
+
+    @Test fun `a lasting failure`() = capture("lasting", DatabaseScreenState(failure = DatabaseFailure.LASTING))
+
+    @Test fun `the question before the reset`() = capture(
+        "reset-question",
+        DatabaseScreenState(failure = DatabaseFailure.LASTING, asking = true),
+    )
+
+    @Test fun `a lost list`() = capture("list-lost", DatabaseScreenState(listLost = true))
+
+    @Test
+    fun `Try again comes first, the reset only after its question`() {
+        val intents = mutableListOf<DatabaseIntent>()
+        ScreenshotMatrix.render(
+            ScreenshotVariant(ScreenshotSize.COMPACT, ScreenshotTheme.DARK),
+            content = { DatabaseScreen(DatabaseScreenState(failure = DatabaseFailure.LASTING), onIntent = { intents += it }) },
+        ) {
+            onNodeWithTag(DatabaseTags.TRY_AGAIN).performClick()
+            onNodeWithTag(DatabaseTags.RESET).performClick()
+            onNodeWithTag(DatabaseTags.CONFIRM_RESET).assertDoesNotExist()
+        }
+        assertEquals(listOf(DatabaseIntent.TryAgain, DatabaseIntent.AskReset), intents)
+    }
+
+    @Test
+    fun `the question confirms or keeps`() {
+        val intents = mutableListOf<DatabaseIntent>()
+        ScreenshotMatrix.render(
+            ScreenshotVariant(ScreenshotSize.COMPACT, ScreenshotTheme.DARK),
+            content = {
+                DatabaseScreen(DatabaseScreenState(failure = DatabaseFailure.LASTING, asking = true), onIntent = { intents += it })
+            },
+        ) {
+            onNodeWithTag(DatabaseTags.KEEP).performClick()
+            onNodeWithTag(DatabaseTags.CONFIRM_RESET).performClick()
+        }
+        assertEquals(listOf(DatabaseIntent.KeepData, DatabaseIntent.ConfirmReset), intents)
+    }
+
+    @Test
+    fun `no reset for a failure that may pass, and none while a try runs`() {
+        ScreenshotMatrix.render(
+            ScreenshotVariant(ScreenshotSize.COMPACT, ScreenshotTheme.DARK),
+            content = { DatabaseScreen(DatabaseScreenState(failure = DatabaseFailure.PASSING, asking = true), onIntent = {}) },
+        ) {
+            onNodeWithTag(DatabaseTags.RESET).assertDoesNotExist()
+            onNodeWithTag(DatabaseTags.CONFIRM_RESET).assertDoesNotExist()
+        }
+        ScreenshotMatrix.render(
+            ScreenshotVariant(ScreenshotSize.COMPACT, ScreenshotTheme.DARK),
+            content = {
+                DatabaseScreen(DatabaseScreenState(failure = DatabaseFailure.LASTING, trying = true, asking = true), onIntent = {})
+            },
+        ) {
+            onNodeWithTag(DatabaseTags.CONFIRM_RESET).assertDoesNotExist()
+        }
+    }
+}

@@ -10,6 +10,7 @@ import io.github.johnnycube.pock8s.domain.model.OidcIdentity
 import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.model.SecretValue
 import io.github.johnnycube.pock8s.domain.model.ServerBinding
+import io.github.johnnycube.pock8s.domain.model.UnsupportedAuth
 import io.github.johnnycube.pock8s.domain.model.VaultRef
 import io.github.johnnycube.pock8s.domain.model.VaultSecret
 import io.github.johnnycube.pock8s.domain.port.ClusterRepository
@@ -24,6 +25,7 @@ import io.github.johnnycube.pock8s.domain.testing.Fixtures
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
@@ -274,6 +276,48 @@ class ClusterStoreTest {
         used.forEach { vault.entries[it] = secret }
         store().removeLeftBehind()
         assertEquals(used, vault.entries.keys.toSet())
+    }
+
+    /**
+     * A damaged row reads as an unsupported login, but its identity column still names the login: the sweep goes by the column
+     * (second review of import-whole, item A), so the login and its secrets stay for the row.
+     */
+    @Test
+    fun theSweepKeepsTheIdentityARowNamesWhenTheRowReadsAsAnotherLogin() = runTest {
+        identities.save(dex)
+        clusters.save(oidc)
+        listOf(dexSecret, dexTokens).forEach { vault.entries[it] = secret }
+        val damaged = object : ClusterRepository by clusters {
+            override fun observeAll(): Flow<List<ClusterConfig>> = clusters.observeAll().map { all ->
+                all.map { it.copy(auth = AuthRef.Unsupported(UnsupportedAuth.AuthProvider("OIDX"))) }
+            }
+        }
+        store(damaged).removeLeftBehind()
+        assertEquals(dex, identities[dex.id])
+        assertEquals(setOf(dexSecret, dexTokens), vault.entries.keys.toSet())
+    }
+
+    /** Back or a lock during the sweep does not stop it half way: what it began to remove goes all the way. */
+    @Test
+    fun aCancelledSweepStillRemovesWhatItBegan() = runTest {
+        identities.save(dex)
+        consent.allow(dex.id, ServerBinding(lab.endpoint.origin))
+        listOf(dexSecret, dexTokens, labToken).forEach { vault.entries[it] = secret }
+        val gate = CompletableDeferred<Unit>()
+        val slow = object : IdentityRepository by identities {
+            override suspend fun remove(id: IdentityId) {
+                gate.await()
+                identities.remove(id)
+            }
+        }
+        val sweep = launch { store(identities = slow).removeLeftBehind() }
+        runCurrent()
+        sweep.cancel()
+        gate.complete(Unit)
+        sweep.join()
+        assertTrue(identities.identities.value.isEmpty())
+        assertTrue(consent.bindings.isEmpty())
+        assertTrue(vault.entries.isEmpty())
     }
 
     /** Clusters or identities that cannot be read say nothing about the credentials: none is deleted, and nothing crashes. */

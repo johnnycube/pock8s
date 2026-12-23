@@ -1,9 +1,18 @@
 package io.github.johnnycube.pock8s.data.db
 
 import android.content.Context
+import android.database.sqlite.SQLiteAccessPermException
+import android.database.sqlite.SQLiteCantOpenDatabaseException
+import android.database.sqlite.SQLiteDatabaseLockedException
+import android.database.sqlite.SQLiteDiskIOException
+import android.database.sqlite.SQLiteFullException
+import android.database.sqlite.SQLiteOutOfMemoryException
+import android.database.sqlite.SQLiteReadOnlyDatabaseException
+import android.database.sqlite.SQLiteTableLockedException
 import androidx.sqlite.db.SupportSQLiteDatabase
 import app.cash.sqldelight.db.SqlDriver
 import app.cash.sqldelight.driver.android.AndroidSqliteDriver
+import net.zetetic.database.CursorWindowAllocationException
 import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
 
 /**
@@ -49,11 +58,18 @@ object SqlCipherDatabases {
         )
     }
 
-    /** Deletes the database file, for example after the key was lost and the content cannot be read any more. */
-    fun delete(context: Context) {
-        context.deleteDatabase(FILE_NAME)
-        val directory = context.noBackupFilesDir
-        listOf("", "-journal", "-wal", "-shm").forEach { suffix -> directory.resolve(FILE_NAME + suffix).delete() }
+    /**
+     * Whether [error], thrown while the database opens, says that the file could not be read or written now, and nothing
+     * about what is in it. SQLCipher throws Android's types, and one of its own when it gets no memory for the rows, which is
+     * no SQLiteException. A wrong key, a damaged page and a schema this version cannot convert are lasting.
+     */
+    fun mayPass(error: Throwable): Boolean = when (error) {
+        is CursorWindowAllocationException -> true
+        is SQLiteDiskIOException, is SQLiteFullException, is SQLiteCantOpenDatabaseException -> true
+        is SQLiteDatabaseLockedException, is SQLiteTableLockedException -> true
+        is SQLiteAccessPermException, is SQLiteReadOnlyDatabaseException, is SQLiteOutOfMemoryException -> true
+        is OutOfMemoryError, is LinkageError -> true
+        else -> false
     }
 
     internal fun rawKey(key: ByteArray): ByteArray {

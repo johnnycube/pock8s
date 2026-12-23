@@ -249,6 +249,9 @@ class DescriptorFormatTest {
             "isolate\u2066x" to Code.NAME_HIDDEN_CHARACTERS,
             "bom\uFEFF" to Code.NAME_HIDDEN_CHARACTERS,
             "tag\uDB40\uDC41" to Code.NAME_HIDDEN_CHARACTERS,
+            "blank\u2800" to Code.NAME_HIDDEN_CHARACTERS,
+            "select\uFE0F" to Code.NAME_HIDDEN_CHARACTERS,
+            "mongol\u180B" to Code.NAME_HIDDEN_CHARACTERS,
             " padded" to Code.NAME_SPACES,
             "" to Code.NAME_EMPTY,
         )

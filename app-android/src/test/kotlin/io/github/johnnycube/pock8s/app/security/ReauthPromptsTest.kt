@@ -95,6 +95,12 @@ class ReauthPromptsTest {
         assertFalse('\u202E' in ReauthPrompts.plain("\u202E".repeat(300)))
     }
 
+    /** The braille blank and the Hangul fillers are letters and symbols to the platform, and look like nothing. */
+    @Test
+    fun `invisible fillers do not pad a name in the system's dialog`() {
+        assertEquals("prod", ReauthPrompts.plain("pr\u2800od\u3164\u115F\u1160\uFFA0"))
+    }
+
     @Test
     fun `a long name is cut in the middle, so its start and its end show`() {
         val long = "db-" + "x".repeat(240) + "-prod"

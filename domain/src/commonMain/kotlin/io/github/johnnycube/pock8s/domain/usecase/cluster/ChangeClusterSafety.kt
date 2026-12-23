@@ -48,7 +48,11 @@ class ChangeClusterSafety(
     private val sha256: Sha256,
     private val sessions: ClusterSessions,
 ) {
-    suspend operator fun invoke(id: ClusterId, change: SafetyChange, proof: ReauthProof? = null): Outcome<SettingsDecision> {
+    suspend operator fun invoke(
+        id: ClusterId,
+        change: SafetyChange,
+        proof: ReauthProof? = null,
+    ): Outcome<SettingsDecision> = caught("Saving the settings") {
         val config = clusters.find(id) ?: return Outcome.Failure(KubeFailure.UnknownCluster(id))
         val profile = config.profile
         val updated = config.copy(

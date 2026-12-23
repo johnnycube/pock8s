@@ -57,12 +57,14 @@ internal object Texts {
     }
 
     /**
-     * A control, bidi or zero-width character, a line or paragraph separator, an invisible filler, a tag character or a
-     * lone surrogate: the set `UntrustedText` in `ui-kit` never shows as it is, with line breaks included here.
+     * A control, bidi or zero-width character, a line or paragraph separator, an invisible filler, a variation selector, a
+     * tag character or a lone surrogate: the set `UntrustedText` in `ui-kit` never shows as it is, with line breaks included here.
      */
     fun hides(codePoint: Int): Boolean = when (codePoint) {
         in 0x00..0x1F, 0x7F, in 0x80..0x9F -> true
-        0x00AD, 0x034F, 0x061C, 0x115F, 0x1160, 0x17B4, 0x17B5, 0x180E, 0x3164, 0xFFA0 -> true
+        0x00AD, 0x034F, 0x061C, 0x115F, 0x1160, 0x17B4, 0x17B5, 0x180E, 0x2800, 0x3164, 0xFFA0 -> true
+        in 0x180B..0x180D, 0x180F -> true
+        in 0xFE00..0xFE0F -> true
         in 0x200B..0x200F -> true
         in 0x2028..0x202E -> true
         in 0x2060..0x206F -> true

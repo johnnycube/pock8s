@@ -22,6 +22,7 @@ import io.github.johnnycube.pock8s.feature.detail.RecordingNavigator
 import io.github.johnnycube.pock8s.feature.detail.yaml.YamlDiagnostic
 import io.github.johnnycube.pock8s.navigation.Route
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
@@ -274,6 +275,33 @@ class EditViewModelTest {
         val review = assertIs<EditStep.Review>(vm.step)
         assertEquals(Friction.DiffConfirm(holdToConfirm = true), review.preview.friction)
         assertTrue(draft.text.contains("replicas: 3"))
+    }
+
+    /** The app locks while the window's prompt shows: the prompt closes with it, and nothing runs after the unlock. */
+    @Test
+    fun aLockWhileTheWindowsPromptShowsClosesIt() = runTest(dispatcher) {
+        val rig = EditRig()
+        val server = EditCluster(rig, rig.prod.profile.id)
+        val vm = viewModel(server)
+        draft.replace("replicas: 2", "replicas: 3")
+        vm.onIntent(EditIntent.Review)
+        var showing = false
+        var closed = false
+        rig.reauth = {
+            showing = true
+            try {
+                awaitCancellation()
+            } finally {
+                closed = true
+            }
+        }
+        vm.onIntent(EditIntent.OpenWindow)
+        assertTrue(showing)
+        rig.authority.lockApp()
+        assertTrue(closed, "the prompt closed at the lock")
+        assertEquals(EditStep.NeedsWindow, vm.step)
+        assertFalse(rig.authority.window.isOpen(rig.prod.profile.id))
+        assertTrue(server.writes.dryRuns.isEmpty())
     }
 
     /** The window closes between the diff and the confirmation: reopened, the same receipt still confirms (3.12). */

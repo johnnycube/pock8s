@@ -106,7 +106,8 @@ contacts the server without credentials and shows:
 - the server version, if the server shows it to anonymous requests.
 
 Compare the fingerprint with the one from your cluster admin or your own records. Tap **Pin this CA** only if they
-match. If you enter a fingerprint by hand when you add the cluster, the CA is pinned at once.
+match. If you enter a fingerprint by hand when you add the cluster, the CA is pinned at once, in the same step that
+stores the cluster: if that fails, neither the cluster nor its pin is kept.
 
 pock8s never pins a CA by itself. If you open a cluster you have not pinned yet, it sends nothing and shows
 **First connection** with the fingerprint instead; after **Pin this CA**, pock8s takes you back to the cluster screen

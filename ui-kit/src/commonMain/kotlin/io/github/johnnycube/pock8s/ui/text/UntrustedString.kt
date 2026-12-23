@@ -87,7 +87,7 @@ class UntrustedString private constructor(
 
         /**
          * Whether [codePoint] is one that untrusted text never shows as it is: a control, bidi or zero-width character, an
-         * invisible filler or a tag character. A field that must keep the text's bytes, the YAML editor's open block,
+         * invisible filler, a variation selector or a tag character. A field that must keep the text's bytes, the YAML editor's open block,
          * draws such a character as a visible stand-in, one for one, where [of] would write `‹U+XXXX›`. A line break
          * is shown as it is.
          */
@@ -97,7 +97,9 @@ class UntrustedString private constructor(
         internal fun mustEscape(codePoint: Int, allowLineBreaks: Boolean): Boolean = when (codePoint) {
             0x0A -> !allowLineBreaks
             in 0x00..0x1F, 0x7F, in 0x80..0x9F -> true // C0 and C1 controls, DEL
-            0x00AD, 0x034F, 0x061C, 0x115F, 0x1160, 0x17B4, 0x17B5, 0x180E, 0x3164, 0xFFA0 -> true // invisible fillers
+            0x00AD, 0x034F, 0x061C, 0x115F, 0x1160, 0x17B4, 0x17B5, 0x180E, 0x2800, 0x3164, 0xFFA0 -> true // invisible fillers
+            in 0x180B..0x180D, 0x180F -> true // Mongolian free variation selectors
+            in 0xFE00..0xFE0F -> true // variation selectors: invisible, and a channel for hidden bytes like the supplement below
             in 0x200B..0x200F -> true // zero-width space, joiners, LRM, RLM
             in 0x2028..0x202E -> true // line and paragraph separators, bidi embeddings and overrides
             in 0x2060..0x206F -> true // word joiner, invisible operators, bidi isolates, deprecated format characters

@@ -140,6 +140,23 @@ The vault key belongs to your screen lock. Android destroys it when you remove t
 when Android loses its stored keys. pock8s then says that the stored credentials can no longer be decrypted and
 offers **Reset vault**. Your clusters stay; add their credentials again.
 
+## When the local data does not open
+
+After the unlock pock8s opens its local database, which holds your clusters, their settings and the action log (no
+credentials; those stay in the vault). If it does not open, a screen says so before anything else shows, and **Try again**
+is its first button. When Android's keystore or the storage gave no answer, nothing was deleted, and the next try or the
+next unlock often works.
+
+When the database is damaged, was written by a newer version of pock8s, or did not open three times in a row, pock8s also
+offers **Reset local data**, below **Try again**. It asks first. A reset removes every cluster from the phone, with its
+stored credentials, consents and the logs of your actions; pock8s keeps the old database file aside, still encrypted, until
+the next reset, but does not read it, and makes a new key for the new database. The app then locks, and after the unlock
+you start with an empty list.
+
+When the database key was lost for good, as when you remove the screen lock, pock8s cannot read the old cluster list.
+It then moves the old file aside, starts an empty list and says **Your cluster list is gone** once before it shows it.
+Add your clusters again with **Add cluster**.
+
 ## When the vault does not open
 
 **Unlock** stays the first button whatever went wrong, because many failures pass: Android's keystore may not answer

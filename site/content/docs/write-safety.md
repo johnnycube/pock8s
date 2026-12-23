@@ -23,7 +23,8 @@ To open a write window:
 2. Tap **Open write window on PRD** (with your cluster's code) at the top of the picker.
 3. Confirm with your fingerprint or your device credential, as when you unlock pock8s.
 
-If pock8s locks or goes to the background before the window is open, it stays closed; open it again.
+If pock8s locks or goes to the background before the window is open, it stays closed; open it again. A lock while the
+prompt is showing also closes the prompt.
 
 The window is open for 10 minutes. The cluster chip shows the time left instead of the lock, for example `9:41`.
 

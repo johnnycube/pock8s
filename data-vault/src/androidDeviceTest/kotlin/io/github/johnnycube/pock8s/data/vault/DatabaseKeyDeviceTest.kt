@@ -33,10 +33,10 @@ class DatabaseKeyDeviceTest {
 
     @Test
     fun theDatabaseKeyIsCreatedOnceAndUnwrappedWithoutAPrompt() {
-        val created = assertIs<DatabaseKeyStore.Result.Created>(DatabaseKeyStore(file, wrapping).obtain())
+        val created = assertIs<DatabaseKeyStore.Result.Created>(DatabaseKeyStore(file, wrapping).obtain {})
         val level = assertNotNull(wrapping.securityLevel())
         Log.i("pock8s-vault-test", "database key security level: $level")
-        val existing = assertIs<DatabaseKeyStore.Result.Existing>(DatabaseKeyStore(file, wrapping).obtain())
+        val existing = assertIs<DatabaseKeyStore.Result.Existing>(DatabaseKeyStore(file, wrapping).obtain {})
         assertContentEquals(created.key, existing.key)
     }
 }

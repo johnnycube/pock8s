@@ -53,6 +53,14 @@ class SqlClusterRepository(
     override suspend fun remove(id: ClusterId): Unit = withContext(context) {
         queries.deleteById(id.value)
     }
+
+    override suspend fun namedIdentities(): Set<IdentityId> = withContext(context) {
+        queries.selectNamedIdentities().executeAsList().map(::IdentityId).toSet()
+    }
+
+    override suspend fun clustersNaming(identity: IdentityId): Set<ClusterId> = withContext(context) {
+        queries.selectByIdentity(identity.value).executeAsList().map(::ClusterId).toSet()
+    }
 }
 
 /** Mapping between [ClusterConfig] and its row. */

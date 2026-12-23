@@ -4,6 +4,7 @@ import dev.zacsweers.metro.Inject
 import io.github.johnnycube.pock8s.domain.guard.tryRecord
 import io.github.johnnycube.pock8s.domain.model.AuthPreview
 import io.github.johnnycube.pock8s.domain.model.AuthRef
+import io.github.johnnycube.pock8s.domain.model.CaFingerprint
 import io.github.johnnycube.pock8s.domain.model.ClusterConfig
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.ClusterProfile
@@ -84,7 +85,21 @@ class ImportKubeconfig(
             logins.firstOrNull { it.sameSettingsAs(auth.issuer, auth.clientId, auth.scopes) }?.id
     }
 
-    suspend operator fun invoke(review: ImportReview, decisions: List<ImportDecision>): Outcome<ImportResult> {
+    suspend operator fun invoke(review: ImportReview, decisions: List<ImportDecision>): Outcome<ImportResult> =
+        run(review, decisions, typed = null)
+
+    /**
+     * The one context of a cluster typed in by hand ([AddCluster]): no source context, as there is nothing to import again,
+     * and [pin], the CA pin the user typed, in the row that [ClusterStore.store] writes, with a new login's consent bound to
+     * it. So the cluster is never stored without its pin, and the pin never without its cluster.
+     */
+    internal suspend fun typedIn(review: ImportReview, decision: ImportDecision, pin: CaFingerprint?): Outcome<ImportResult> =
+        run(review, listOf(decision), Typed(pin))
+
+    /** What a cluster typed in by hand differs in. */
+    private class Typed(val pin: CaFingerprint?)
+
+    private suspend fun run(review: ImportReview, decisions: List<ImportDecision>, typed: Typed?): Outcome<ImportResult> {
         val chosen = decisions.mapNotNull { decision -> review.candidates.firstOrNull { it.context.contextName == decision.contextName } }
         if (chosen.any { it.context.credential != null } && vault.state.value == VaultState.Locked) {
             return Outcome.Failure(KubeFailure.VaultLocked)
@@ -103,7 +118,7 @@ class ImportKubeconfig(
             // Each cluster whole or not at all: a cancelled import ends before the next one. Half of one would leave a credential
             // in the vault that no cluster names, as the vault's own delete is cancelled with its caller.
             currentCoroutineContext().ensureActive()
-            when (val step = withContext(NonCancellable) { importOne(candidate, decision, batch) }) {
+            when (val step = withContext(NonCancellable) { importOne(candidate, decision, batch, typed) }) {
                 is Step.Imported -> imported += step.id
                 is Step.Rejected -> rejected[decision.contextName] = step.rejection
             }
@@ -119,7 +134,7 @@ class ImportKubeconfig(
 
     private fun reject(rejection: ImportRejection): Step = Step.Rejected(rejection)
 
-    private suspend fun importOne(candidate: ImportCandidate?, decision: ImportDecision, batch: Batch): Step {
+    private suspend fun importOne(candidate: ImportCandidate?, decision: ImportDecision, batch: Batch, typed: Typed?): Step {
         if (candidate == null) return reject(ImportRejection.UnknownContext)
         if (!candidate.importable) return reject(ImportRejection.Blocked(candidate.blockers))
         val missing = candidate.requiredOptIns - decision.optIns
@@ -131,7 +146,7 @@ class ImportKubeconfig(
 
         val id = ClusterId(ids.newId())
         val now = clock.now()
-        val endpoint = Endpoint(address, tlsFor(context, now))
+        val endpoint = Endpoint(address, tlsFor(context, now)).let { if (typed?.pin == null) it else it.withPin(typed.pin) }
 
         // detekt: called inside NonCancellable, so a cancellation here is a store's own, and goes on.
         @Suppress("SuspendFunSwallowedCancellation")
@@ -147,7 +162,7 @@ class ImportKubeconfig(
             endpoint = endpoint,
             auth = plan.auth,
             defaultNamespace = context.namespace,
-            sourceContext = context.contextName,
+            sourceContext = if (typed == null) context.contextName else null,
             addedAt = now,
         )
         val violations = ClusterRules.violations(config).toMutableList()
@@ -165,6 +180,7 @@ class ImportKubeconfig(
             null -> Unit
         }
         log.tryRecord(SecurityEvent(now, SecurityEventKind.CLUSTER_IMPORTED, id, "context ${context.contextName}"))
+        endpoint.pin?.let { pin -> log.tryRecord(SecurityEvent(now, SecurityEventKind.CA_PINNED, id, "${pin.display} (entered by hand)")) }
         if (endpoint.tls.isInsecure) {
             log.tryRecord(SecurityEvent(now, SecurityEventKind.INSECURE_TLS_ACCEPTED, id, endpoint.tls::class.simpleName.orEmpty()))
         }
@@ -206,7 +222,7 @@ class ImportKubeconfig(
             auth,
             context.credential as? ImportedCredential.Oidc,
             decision,
-            ServerBinding(endpoint.origin),
+            ServerBinding.of(endpoint),
             batch,
         )
         is AuthPreview.Cloud -> AuthPlan(AuthRef.Unsupported(UnsupportedAuth.CloudLogin(auth.provider)))

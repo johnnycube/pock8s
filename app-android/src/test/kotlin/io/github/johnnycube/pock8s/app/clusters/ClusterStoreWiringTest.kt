@@ -29,13 +29,15 @@ class ClusterStoreWiringTest {
         assertSame(store, graph.clusterStore)
         assertTrue(graph.importKubeconfig.storesThrough(store), "the import stores through it")
         assertTrue(graph.removeCluster.removesThrough(store), "the removal goes through it")
-        assertTrue(graph.appLock.runsAfterUnlock(store::removeLeftBehind), "the lock sweeps through it")
+        assertTrue(graph.appLock.runsAfterUnlock(graph.sweepAfterUnlock::invoke), "the lock sweeps after the unlock")
+        assertTrue(graph.sweepAfterUnlock.sweepsThrough(store), "through it")
         assertTrue(store.keeps(graph.clusterRepository, graph.identityRepository, graph.credentialVault))
 
         // The checks tell another store apart.
         val other = ClusterStore(graph.clusterRepository, graph.identityRepository, graph.identityConsentStore, graph.credentialVault)
         assertFalse(graph.importKubeconfig.storesThrough(other))
         assertFalse(graph.removeCluster.removesThrough(other))
-        assertFalse(graph.appLock.runsAfterUnlock(other::removeLeftBehind))
+        assertFalse(graph.sweepAfterUnlock.sweepsThrough(other))
+        assertFalse(graph.appLock.runsAfterUnlock(store::removeLeftBehind), "never the sweep alone: it must ask the database first")
     }
 }

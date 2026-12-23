@@ -16,6 +16,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.johnnycube.pock8s.app.clipboard.ProvideClipboard
+import io.github.johnnycube.pock8s.app.database.DatabaseGate
 import io.github.johnnycube.pock8s.app.lock.LockGate
 import io.github.johnnycube.pock8s.app.navigation.KeepRoutes
 import io.github.johnnycube.pock8s.app.navigation.PaneScope
@@ -90,7 +91,8 @@ import io.github.johnnycube.pock8s.ui.theme.themeVariantOf
  * shell's navigator, and that the app lock hides everything behind the lock screen.
  *
  * [LockGate] composes the shell only while [AppLock][io.github.johnnycube.pock8s.app.lock.AppLock] says unlocked, so
- * the shell's ViewModels are created after the first unlock and nothing of a cluster is drawn before it. The ViewModels
+ * the shell's ViewModels are created after the first unlock and nothing of a cluster is drawn before it. [DatabaseGate] then
+ * composes the shell only once the encrypted database is open, and shows its own screen when it does not open. The ViewModels
  * belong to the activity's store, so rotation, resizing and split screen keep them; what must outlive the process is in
  * their `SavedStateHandle`. [AdaptiveLayout] measures the window, not the screen, so a split-screen half gets the
  * layout of its own width.
@@ -128,7 +130,9 @@ fun Pock8sApp(graph: AppGraph, onWindowColors: (Pock8sColors) -> Unit = {}) {
                                 onFocused = lock::unlockOnResume,
                                 onResetVault = lock::resetVault,
                             ) {
-                                Box(Modifier.fillMaxSize().testTag(APP_CONTENT_TAG)) { Unlocked(graph, routes) }
+                                Box(Modifier.fillMaxSize().testTag(APP_CONTENT_TAG)) {
+                                    DatabaseGate(graph.localDatabase, graph.localDataReset) { Unlocked(graph, routes) }
+                                }
                             }
                         }
                     }

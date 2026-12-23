@@ -2,6 +2,7 @@ package io.github.johnnycube.pock8s.domain.usecase.cluster
 
 import io.github.johnnycube.pock8s.domain.model.AuthRef
 import io.github.johnnycube.pock8s.domain.model.CaFingerprint
+import io.github.johnnycube.pock8s.domain.model.ClusterConfig
 import io.github.johnnycube.pock8s.domain.model.IdentityId
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.LocalNetworkPermission
@@ -13,6 +14,8 @@ import io.github.johnnycube.pock8s.domain.model.ServerCheck
 import io.github.johnnycube.pock8s.domain.model.TlsMode
 import io.github.johnnycube.pock8s.domain.model.TrustRoots
 import io.github.johnnycube.pock8s.domain.model.TrustVerdict
+import io.github.johnnycube.pock8s.domain.port.ClusterRepository
+import io.github.johnnycube.pock8s.domain.port.IdentityConsentStore
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterRepository
 import io.github.johnnycube.pock8s.domain.testing.FakeClusterSessions
 import io.github.johnnycube.pock8s.domain.testing.FakeConnectionProbe
@@ -166,6 +169,77 @@ class PinServerCaTest {
         assertEquals(listOf(lab.id), sessions.renewed)
     }
 
+    /**
+     * The consent's write fails: the pin is not saved either, so the trust screen still offers Pin and no pin stands beside a
+     * consent that covers any CA (another cluster of the origin that shares the login, with another CA, would be covered).
+     */
+    @Test
+    fun aFailedConsentWriteLeavesTheClusterUnpinnedForTheNextTry() = runTest {
+        val identity = IdentityId("i1")
+        val lab = Fixtures.cluster(auth = AuthRef.Oidc(identity))
+        clusters.save(lab)
+        consent.allow(identity, ServerBinding(lab.endpoint.origin))
+        var full = true
+        val failing = object : IdentityConsentStore by consent {
+            override suspend fun allow(identity: IdentityId, binding: ServerBinding) {
+                if (full) throw IllegalStateException("SQLITE_FULL")
+                consent.allow(identity, binding)
+            }
+        }
+        val pin = PinServerCa(clusters, failing, TestTime(), log, sessions)
+        assertIs<KubeFailure.Unexpected>(pin(lab.id, first).failureOrNull())
+        assertNull(clusters[lab.id]?.endpoint?.pin, "no pin beside a consent that names no CA")
+        assertTrue(sessions.renewed.isEmpty())
+
+        full = false
+        assertEquals(Outcome.Success(Unit), pin(lab.id, first))
+        assertEquals(first, clusters[lab.id]?.endpoint?.pin)
+        assertEquals(setOf(ServerBinding(lab.endpoint.origin, first)), consent.allowed(identity))
+        assertEquals(listOf(lab.id), sessions.renewed)
+    }
+
+    /** The consent is bound, then the pin's write fails: the consent names the CA, so a server with another CA is not covered. */
+    @Test
+    fun aFailedPinWriteLeavesTheConsentBoundToTheConfirmedCa() = runTest {
+        val identity = IdentityId("i1")
+        val lab = Fixtures.cluster(auth = AuthRef.Oidc(identity))
+        clusters.save(lab)
+        consent.allow(identity, ServerBinding(lab.endpoint.origin))
+        var full = true
+        val failing = object : ClusterRepository by clusters {
+            override suspend fun save(config: ClusterConfig) {
+                if (full) throw IllegalStateException("SQLITE_FULL")
+                clusters.save(config)
+            }
+        }
+        val pin = PinServerCa(failing, consent, TestTime(), log, sessions)
+        assertIs<KubeFailure.Unexpected>(pin(lab.id, first).failureOrNull())
+        assertNull(clusters[lab.id]?.endpoint?.pin)
+        assertEquals(setOf(ServerBinding(lab.endpoint.origin, first)), consent.allowed(identity))
+        val sibling = lab.endpoint.withPin(other)
+        assertTrue(consent.allowed(identity).none { it.covers(sibling) }, "another CA on the origin needs consent again")
+
+        full = false
+        assertEquals(Outcome.Success(Unit), pin(lab.id, first))
+        assertEquals(first, clusters[lab.id]?.endpoint?.pin)
+        assertEquals(setOf(ServerBinding(lab.endpoint.origin, first)), consent.allowed(identity))
+        assertEquals(listOf(lab.id), sessions.renewed)
+    }
+
+    /** A pin saved beside a consent that names no CA, as an older version could leave it: the same fingerprint binds it. */
+    @Test
+    fun aPinnedClusterWithAnUnboundConsentIsBoundByTheSameFingerprint() = runTest {
+        val identity = IdentityId("i1")
+        val lab = Fixtures.cluster(auth = AuthRef.Oidc(identity)).let { it.copy(endpoint = it.endpoint.withPin(first)) }
+        clusters.save(lab)
+        consent.allow(identity, ServerBinding(lab.endpoint.origin))
+
+        assertEquals(Outcome.Success(Unit), pinCa(lab.id, first))
+        assertEquals(setOf(ServerBinding(lab.endpoint.origin, first)), consent.allowed(identity))
+        assertEquals(listOf(lab.id), sessions.renewed)
+        assertTrue(log.events.isEmpty(), "pinned already, nothing new to log")
+    }
+
     @Test
     fun aPinThatCannotBeLoggedIsNotSet() = runTest {
         val lab = Fixtures.cluster()
@@ -191,6 +265,7 @@ class PinServerCaTest {
         clusters.save(lab)
         assertEquals(Outcome.Success(Unit), pinCa(lab.id, first))
         assertTrue(log.events.isEmpty())
+        assertTrue(sessions.renewed.isEmpty())
     }
 
     @Test

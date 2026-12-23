@@ -81,7 +81,10 @@ internal class ReauthPrompts(private val context: Context, private val clusters:
             return String(kept, 0, head) + "\u2026" + String(kept, kept.size - tail, tail)
         }
 
-        private fun shown(code: Int): Boolean = when (Character.getType(code).toByte()) {
+        /** Blanks that the categories below let through as letters or symbols; UntrustedString marks the same ones. */
+        private val FILLERS = setOf(0x115F, 0x1160, 0x2800, 0x3164, 0xFFA0)
+
+        private fun shown(code: Int): Boolean = code !in FILLERS && when (Character.getType(code).toByte()) {
             Character.CONTROL, Character.FORMAT, Character.LINE_SEPARATOR, Character.PARAGRAPH_SEPARATOR, Character.PRIVATE_USE,
             Character.SURROGATE, Character.UNASSIGNED, Character.NON_SPACING_MARK, Character.ENCLOSING_MARK,
             -> false

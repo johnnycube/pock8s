@@ -23,6 +23,7 @@ import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertNotNull
 
 /** The domain's ClusterStore on the real tables: what a refused row takes back, and the sweep when the database does not open. */
 class CredentialSweepTest {
@@ -65,6 +66,48 @@ class CredentialSweepTest {
         assertIs<Outcome.Failure>(store(db.database).store(cluster, mapOf(clientSecret to secret), login))
         assertEquals(0, db.rows("cluster") + db.rows("identity") + db.rows("identity_server_binding"))
         assertEquals(emptySet(), vault.refs())
+    }
+
+    /**
+     * A damaged row, written past the schema's checks: its login reads as one this version does not know, but its column
+     * still names the identity, and the sweep keeps that identity with its secret (second review of import-whole, item A).
+     */
+    @Test
+    fun `the sweep keeps the identity that a damaged row names in its column`() = runTest {
+        val db = TestDatabase(EmptyCoroutineContext)
+        SqlIdentityRepository(db.database, EmptyCoroutineContext).save(identity)
+        vault.put(clientSecret, secret)
+        TestDatabase.insertReleasedCluster(db.driver, id = "sso", identity = identity.id.value)
+        db.exec("PRAGMA ignore_check_constraints = ON")
+        db.exec("UPDATE cluster SET auth_type = 'OIDC_V9' WHERE id = 'sso'")
+        db.exec("PRAGMA ignore_check_constraints = OFF")
+        val repository = SqlClusterRepository(db.database, EmptyCoroutineContext)
+        assertIs<AuthRef.Unsupported>(repository.observeAll().first().single().auth)
+        assertEquals(setOf(identity.id), repository.namedIdentities())
+
+        store(db.database).removeLeftBehind()
+        assertEquals(1, db.rows("identity"))
+        assertEquals(setOf(clientSecret), vault.refs())
+    }
+
+    /** Removing the other cluster of the login keeps it too: the removal counts the column as the sweep does. */
+    @Test
+    fun `removing a cluster keeps the identity that a damaged row names in its column`() = runTest {
+        val db = TestDatabase(EmptyCoroutineContext)
+        SqlIdentityRepository(db.database, EmptyCoroutineContext).save(identity)
+        vault.put(clientSecret, secret)
+        TestDatabase.insertReleasedCluster(db.driver, id = "sso", identity = identity.id.value)
+        TestDatabase.insertReleasedCluster(db.driver, id = "broken", identity = identity.id.value)
+        db.exec("PRAGMA ignore_check_constraints = ON")
+        db.exec("UPDATE cluster SET auth_type = 'OIDC_V9' WHERE id = 'broken'")
+        db.exec("PRAGMA ignore_check_constraints = OFF")
+        val repository = SqlClusterRepository(db.database, EmptyCoroutineContext)
+        assertEquals(setOf(ClusterId("sso"), ClusterId("broken")), repository.clustersNaming(identity.id))
+        val healthy = assertNotNull(repository.find(ClusterId("sso")))
+
+        assertEquals(Outcome.Success(false), store(db.database).remove(healthy))
+        assertEquals(1, db.rows("identity"))
+        assertEquals(setOf(clientSecret), vault.refs())
     }
 
     /** The database of every released version, with a cluster whose identity is lost and an identity whose cluster is. */

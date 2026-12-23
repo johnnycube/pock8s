@@ -28,7 +28,7 @@ class ProbeServer(
     private val probe: ConnectionProbe,
     private val checkLocalNetwork: CheckLocalNetwork,
 ) {
-    suspend operator fun invoke(id: ClusterId): Outcome<ServerCheck> {
+    suspend operator fun invoke(id: ClusterId): Outcome<ServerCheck> = caught("Reading the cluster") {
         val config = clusters.find(id) ?: return Outcome.Failure(KubeFailure.UnknownCluster(id))
         val endpoint = config.endpoint
         val pinned = endpoint.pin

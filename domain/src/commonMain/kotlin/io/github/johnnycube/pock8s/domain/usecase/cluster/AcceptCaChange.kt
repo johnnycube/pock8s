@@ -33,7 +33,11 @@ class AcceptCaChange(
     private val consent: IdentityConsentStore,
     private val sessions: ClusterSessions,
 ) {
-    suspend operator fun invoke(id: ClusterId, presented: CaFingerprint, proof: ReauthProof? = null): Outcome<SettingsDecision> {
+    suspend operator fun invoke(
+        id: ClusterId,
+        presented: CaFingerprint,
+        proof: ReauthProof? = null,
+    ): Outcome<SettingsDecision> = caught("Accepting the new CA") {
         val config = clusters.find(id) ?: return Outcome.Failure(KubeFailure.UnknownCluster(id))
         if (config.endpoint.tls !is TlsMode.Verified) return Outcome.Failure(KubeFailure.Unexpected("Only verified TLS has a pin"))
         val updated = config.copy(endpoint = config.endpoint.withPin(presented))

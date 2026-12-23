@@ -13,6 +13,7 @@ import io.github.johnnycube.pock8s.app.clipboard.AndroidClipboardPort
 import io.github.johnnycube.pock8s.app.clipboard.SensitiveClipboard
 import io.github.johnnycube.pock8s.app.clusters.AndroidKubeconfigPickers
 import io.github.johnnycube.pock8s.app.clusters.CustomTabsLoginBrowser
+import io.github.johnnycube.pock8s.app.database.LocalDataReset
 import io.github.johnnycube.pock8s.app.lock.AndroidScreenState
 import io.github.johnnycube.pock8s.app.lock.AppLock
 import io.github.johnnycube.pock8s.app.lock.LockState
@@ -34,6 +35,7 @@ import io.github.johnnycube.pock8s.data.db.SqlClusterSummaryStore
 import io.github.johnnycube.pock8s.data.db.SqlHttpCache
 import io.github.johnnycube.pock8s.data.db.SqlIdentityConsentStore
 import io.github.johnnycube.pock8s.data.db.SqlIdentityRepository
+import io.github.johnnycube.pock8s.data.db.SqlLocalDatabase
 import io.github.johnnycube.pock8s.data.db.SqlNavigationStateStore
 import io.github.johnnycube.pock8s.data.db.SqlSecurityLog
 import io.github.johnnycube.pock8s.data.db.SqlUserDescriptorStore
@@ -93,6 +95,7 @@ import io.github.johnnycube.pock8s.domain.port.IdentityConsentStore
 import io.github.johnnycube.pock8s.domain.port.IdentityRepository
 import io.github.johnnycube.pock8s.domain.port.KubeconfigReader
 import io.github.johnnycube.pock8s.domain.port.LicenceTexts
+import io.github.johnnycube.pock8s.domain.port.LocalDatabase
 import io.github.johnnycube.pock8s.domain.port.LocalNetworkAccess
 import io.github.johnnycube.pock8s.domain.port.NavigationStateStore
 import io.github.johnnycube.pock8s.domain.port.NotificationAccess
@@ -177,7 +180,9 @@ import io.github.johnnycube.pock8s.domain.usecase.home.ObserveLastKnownSummaries
 import io.github.johnnycube.pock8s.domain.usecase.home.ObserveLiveClusters
 import io.github.johnnycube.pock8s.domain.usecase.home.RefreshClusterSummaries
 import io.github.johnnycube.pock8s.domain.usecase.lock.LockApp
+import io.github.johnnycube.pock8s.domain.usecase.lock.ResetLocalData
 import io.github.johnnycube.pock8s.domain.usecase.lock.ResetVault
+import io.github.johnnycube.pock8s.domain.usecase.lock.SweepAfterUnlock
 import io.github.johnnycube.pock8s.domain.usecase.lock.UnlockApp
 import io.github.johnnycube.pock8s.domain.usecase.logs.FollowLogs
 import io.github.johnnycube.pock8s.domain.usecase.manifest.ApplyManifest
@@ -320,6 +325,16 @@ interface AppGraph {
 
     /** Keeps a new cluster and its credential together; the graph test checks that the import and the sweep share it. */
     val clusterStore: ClusterStore
+
+    /** The sweep after every unlock, through [clusterStore] and on [localDatabase]. */
+    val sweepAfterUnlock: SweepAfterUnlock
+
+    /** The encrypted database as a whole, for `DatabaseGate`; the repositories share its driver. */
+    val localDatabase: LocalDatabase
+
+    /** Reset local data, from the database screen. */
+    val localDataReset: LocalDataReset
+
     val importKubeconfig: ImportKubeconfig
     val removeCluster: RemoveCluster
     val navigationStateStore: NavigationStateStore
@@ -791,11 +806,23 @@ interface AppGraph {
         return SecureRandomBytes { count -> ByteArray(count).also(random::nextBytes) }
     }
 
-    // Persistence (data-db). Statements run on the IO dispatcher; the database opens on the first one.
+    // Persistence (data-db). Statements run on the IO dispatcher. The database opens after the unlock (`DatabaseGate`), or on
+    // the first statement.
 
     @Provides
     @SingleIn(AppScope::class)
-    fun provideDatabase(application: Application): Pock8sDatabase = Storage.database(application)
+    fun provideLocalDatabase(application: Application): SqlLocalDatabase = Storage.database(application)
+
+    @Provides
+    fun bindLocalDatabase(database: SqlLocalDatabase): LocalDatabase = database
+
+    @Provides
+    @SingleIn(AppScope::class)
+    fun provideDatabase(local: SqlLocalDatabase): Pock8sDatabase = local.database
+
+    @Provides
+    @SingleIn(AppScope::class)
+    fun provideLocalDataReset(reset: ResetLocalData, scope: CoroutineScope): LocalDataReset = LocalDataReset(reset::invoke, scope)
 
     @Provides
     @SingleIn(AppScope::class)
@@ -1017,7 +1044,7 @@ interface AppGraph {
         settings: AppSettingsStore,
         application: Application,
         clusterOpens: ClusterOpenRequests,
-        clusterStore: ClusterStore,
+        sweepAfterUnlock: SweepAfterUnlock,
         resetVault: ResetVault,
     ): AppLock = AppLock(
         unlockApp,
@@ -1037,7 +1064,7 @@ interface AppGraph {
         onUnlocked = clusterOpens::unlocked,
         onBackgrounded = clusterOpens::wentToBackground,
         onPromptClosed = clipboard::retryDueClear,
-        afterUnlock = clusterStore::removeLeftBehind,
+        afterUnlock = sweepAfterUnlock::invoke,
         resetVaultUseCase = resetVault::invoke,
     )
 }

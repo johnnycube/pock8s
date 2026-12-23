@@ -23,6 +23,7 @@ import io.github.johnnycube.pock8s.domain.usecase.edit.OpenEdit
 import io.github.johnnycube.pock8s.domain.usecase.edit.PrepareEdit
 import io.github.johnnycube.pock8s.domain.usecase.edit.ReadEditConflict
 import io.github.johnnycube.pock8s.domain.usecase.edit.RebaseEdit
+import io.github.johnnycube.pock8s.domain.usecase.lock.LockApp
 import io.github.johnnycube.pock8s.domain.usecase.manifest.ForceManifest
 import io.github.johnnycube.pock8s.domain.usecase.manifest.PrepareManifest
 import io.github.johnnycube.pock8s.domain.usecase.manifest.ReadManifest
@@ -81,6 +82,10 @@ class TestWriteAuthority(
     val window: WriteWindow = WriteWindow.forTests(verifier, time, windowDuration)
     val guard: ActionGuard = ActionGuard.forTests(window, clusters, sha256, time, permitLifetime)
     val openWriteWindow: OpenWriteWindow = OpenWriteWindow.forTests(window)
+
+    /** Locks the app as `LockApp` does on this authority's [window], with no session, forward or vault of the test's own. */
+    suspend fun lockApp() =
+        LockApp(FakeClusterSessions(), FakeConnectionPool(), FakeCredentialVault(), idlePortForwards(), window, FakeTokenRefreshes())()
 
     /**
      * The reveal authority of this window (M4-12): its grants are refused by a gateway bound to any other, the app's

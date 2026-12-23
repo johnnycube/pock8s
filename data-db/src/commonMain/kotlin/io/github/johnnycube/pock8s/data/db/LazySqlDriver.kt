@@ -12,16 +12,49 @@ import app.cash.sqldelight.db.SqlPreparedStatement
  *
  * On Android opening means unwrapping the SQLCipher key with the Keystore, which must not run on the main thread while
  * the first screen is drawn, and must not run at all before something reads the database. The adapters run every
- * statement on their IO context, so that is where [open] runs. Query listeners are kept here: registering one is what
+ * statement on their IO context, so that is where [opener] runs. Query listeners are kept here: registering one is what
  * a flow does on the collector's thread, and it must not open the database.
  */
-class LazySqlDriver(private val open: () -> SqlDriver) : SqlDriver {
+class LazySqlDriver(private val opener: () -> SqlDriver) : SqlDriver {
     private val lock = DriverLock()
     private val listeners = mutableMapOf<String, MutableSet<Query.Listener>>()
     private var opened: SqlDriver? = null
 
     private val driver: SqlDriver
-        get() = lock.withLock { opened ?: open().also { opened = it } }
+        get() = lock.withLock { opened ?: opener().also { opened = it } }
+
+    /**
+     * Opens the real driver now, unless it is open, and runs one statement on it: the drivers open their file, check the key
+     * and convert the schema only at the first one, and a failure there must come here, where it has a screen
+     * (`SqlLocalDatabase`), and not from a statement behind a screen that has none. Throws what opening threw; the next call
+     * tries again.
+     */
+    fun open() {
+        lock.withLock {
+            if (opened != null) return@withLock
+            val fresh = opener()
+            try {
+                fresh.executeQuery(null, "SELECT count(*) FROM sqlite_master", { QueryResult.Value(it.next().value) }, 0)
+            } catch (e: Throwable) {
+                runCatching { fresh.close() }
+                throw e
+            }
+            opened = fresh
+        }
+    }
+
+    /** Closes the real driver, if one is open, and runs [discard] on what it left. The next statement opens a new one. */
+    fun discard(discard: () -> Unit) {
+        lock.withLock {
+            val old = opened
+            opened = null
+            try {
+                old?.close()
+            } finally {
+                discard()
+            }
+        }
+    }
 
     override fun <R> executeQuery(
         identifier: Int?,

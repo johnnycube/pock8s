@@ -6,6 +6,7 @@ import io.github.johnnycube.pock8s.domain.model.AuthRef
 import io.github.johnnycube.pock8s.domain.model.ClusterViolation
 import io.github.johnnycube.pock8s.domain.model.Environment
 import io.github.johnnycube.pock8s.domain.model.IdentityId
+import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.OidcIdentity
 import io.github.johnnycube.pock8s.domain.model.RedirectStyle
 import io.github.johnnycube.pock8s.domain.model.TlsMode
@@ -162,6 +163,24 @@ class ClusterSettingsViewModelTest {
         assertTrue(harness.sessions.renewed.isEmpty(), "the session stays; the next login uses the link")
 
         viewModel.onIntent(ClusterSettingsIntent.SetAppLink(false))
+        assertEquals(RedirectStyle.LOOPBACK, harness.clusters.clusters.value.getValue(oidc.id).loginRedirect)
+    }
+
+    /** A database that refuses the save says so on the screen; it no longer ends the app. */
+    @Test
+    fun `a save the database refuses is a notice on the screen`() = runTest(UnconfinedTestDispatcher()) {
+        val harness = ClustersHarness(root = Route.Clusters)
+        val identity = OidcIdentity(IdentityId("i1"), "https://login.example.com", "kubernetes", listOf("openid"))
+        val oidc = Fixtures.cluster(auth = AuthRef.Oidc(identity.id))
+        harness.identities.save(identity)
+        harness.clusters.save(oidc)
+        val viewModel = harness.settings(backgroundScope, oidc.id)
+        backgroundScope.launch { viewModel.state.collect {} }
+        harness.clusters.failSave = KubeFailure.Unexpected("disk full")
+
+        viewModel.onIntent(ClusterSettingsIntent.SetAppLink(true))
+        val failed = assertIs<SettingsNotice.Failed>(viewModel.state.value.notice)
+        assertEquals(KubeFailure.Unexpected("Saving the redirect failed: IllegalStateException"), failed.failure)
         assertEquals(RedirectStyle.LOOPBACK, harness.clusters.clusters.value.getValue(oidc.id).loginRedirect)
     }
 

@@ -29,7 +29,7 @@ class PreviewKubeconfig(
     private val clusters: ClusterRepository,
     private val identities: IdentityRepository,
 ) {
-    suspend operator fun invoke(source: KubeconfigSource): Outcome<ImportReview> {
+    suspend operator fun invoke(source: KubeconfigSource): Outcome<ImportReview> = caught("Reading the stored clusters") {
         val preview = when (val read = reader.read(source)) {
             is Outcome.Failure -> return read
             is Outcome.Success -> read.value

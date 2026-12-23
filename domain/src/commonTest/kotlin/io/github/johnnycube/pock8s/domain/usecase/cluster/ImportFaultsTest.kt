@@ -101,6 +101,11 @@ class ImportFaultsTest {
             override suspend fun save(config: ClusterConfig) = call("clusters.save") { clusters.save(config) }
 
             override suspend fun remove(id: ClusterId) = call("clusters.remove") { clusters.remove(id) }
+
+            override suspend fun namedIdentities() = call("clusters.namedIdentities") { clusters.namedIdentities() }
+
+            override suspend fun clustersNaming(identity: IdentityId) =
+                call("clusters.clustersNaming") { clusters.clustersNaming(identity) }
         }
         private val faultyIdentities = object : IdentityRepository {
             override fun observeAll(): Flow<List<OidcIdentity>> =

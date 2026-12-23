@@ -1,5 +1,6 @@
 package io.github.johnnycube.pock8s.domain.testing
 
+import io.github.johnnycube.pock8s.domain.model.AuthRef
 import io.github.johnnycube.pock8s.domain.model.ClusterConfig
 import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.ClusterNavState
@@ -61,8 +62,22 @@ class FakeClusterRepository(initial: List<ClusterConfig> = emptyList()) : Cluste
 
     override suspend fun remove(id: ClusterId) {
         removed += id
+        damaged -= id
         clusters.update { it - id }
     }
+
+    /**
+     * Identities that rows name in their column although they read as another login, as a damaged row does: counted by
+     * [namedIdentities] and [clustersNaming], gone with the row.
+     */
+    val damaged: MutableMap<ClusterId, IdentityId> = mutableMapOf()
+
+    override suspend fun namedIdentities(): Set<IdentityId> =
+        clusters.value.values.mapNotNull { (it.auth as? AuthRef.Oidc)?.identity }.toSet() + damaged.values
+
+    override suspend fun clustersNaming(identity: IdentityId): Set<ClusterId> =
+        clusters.value.values.filter { (it.auth as? AuthRef.Oidc)?.identity == identity }.map { it.id }.toSet() +
+            damaged.filterValues { it == identity }.keys
 
     operator fun get(id: ClusterId): ClusterConfig? = clusters.value[id]
 }

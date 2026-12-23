@@ -1,12 +1,8 @@
 package io.github.johnnycube.pock8s.domain.usecase.cluster
 
 import dev.zacsweers.metro.Inject
-import io.github.johnnycube.pock8s.domain.guard.tryRecord
 import io.github.johnnycube.pock8s.domain.model.AuthPreview
-import io.github.johnnycube.pock8s.domain.model.AuthRef
-import io.github.johnnycube.pock8s.domain.model.CaFingerprint
 import io.github.johnnycube.pock8s.domain.model.ClusterDraft
-import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.ContextPreview
 import io.github.johnnycube.pock8s.domain.model.DraftCredential
 import io.github.johnnycube.pock8s.domain.model.DraftTls
@@ -18,34 +14,23 @@ import io.github.johnnycube.pock8s.domain.model.ImportReview
 import io.github.johnnycube.pock8s.domain.model.ImportedCredential
 import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.model.SecretValue
-import io.github.johnnycube.pock8s.domain.model.SecurityEvent
-import io.github.johnnycube.pock8s.domain.model.SecurityEventKind
 import io.github.johnnycube.pock8s.domain.model.ServerAddress
-import io.github.johnnycube.pock8s.domain.model.ServerBinding
 import io.github.johnnycube.pock8s.domain.model.TlsPreview
 import io.github.johnnycube.pock8s.domain.model.TlsPreviewMode
-import io.github.johnnycube.pock8s.domain.port.ClusterRepository
-import io.github.johnnycube.pock8s.domain.port.IdentityConsentStore
-import io.github.johnnycube.pock8s.domain.port.SecurityLog
-import kotlin.time.Clock
 
 /**
  * Adds a cluster typed in by hand. The draft becomes a one-context review and goes through [ImportKubeconfig], so the
  * manual path keeps every import rule: write window by default, homelab opt-ins never on production, no credentials
  * over `http://`, secrets to the vault only, cleanup on failure. Choosing skip-verify or `http://` in the form is the
- * explicit opt-in. A pin typed in is set at once, without a probe: the user got it out of band.
+ * explicit opt-in. A pin typed in is set at once, without a probe: the user got it out of band. It goes into the row in the
+ * same step as the cluster, and a new login's consent is bound to it there, so a failing save leaves neither the cluster
+ * without its pin nor a consent for a cluster that is not stored.
  *
  * Returns the import's result, so the screen shows a rejection exactly as the import review does.
  */
 @Inject
-class AddCluster(
-    private val clusters: ClusterRepository,
-    private val consent: IdentityConsentStore,
-    private val import: ImportKubeconfig,
-    private val clock: Clock,
-    private val log: SecurityLog,
-) {
-    suspend operator fun invoke(draft: ClusterDraft): Outcome<ImportResult> {
+class AddCluster(private val import: ImportKubeconfig) {
+    suspend operator fun invoke(draft: ClusterDraft): Outcome<ImportResult> = caught("Adding the cluster") {
         val context = contextOf(draft)
         val name = draft.name.trim()
         val candidate = ImportCandidate(
@@ -57,22 +42,7 @@ class AddCluster(
             requiredOptIns = optInsFor(context),
         )
         val decision = ImportDecision(context.contextName, name, draft.code.trim(), draft.environment, optIns = candidate.requiredOptIns)
-        val result = when (val imported = import(ImportReview(listOf(candidate), emptyList()), listOf(decision))) {
-            is Outcome.Failure -> return imported
-            is Outcome.Success -> imported.value
-        }
-        result.imported.singleOrNull()?.let { id -> finish(id, (draft.tls as? DraftTls.Verified)?.pin) }
-        return Outcome.Success(result)
-    }
-
-    /** No source context (nothing to re-import), and the typed pin, which also moves an OIDC consent onto that CA. */
-    private suspend fun finish(id: ClusterId, pin: CaFingerprint?) {
-        val config = clusters.find(id) ?: return
-        clusters.save(config.copy(sourceContext = null, endpoint = config.endpoint.withPin(pin)))
-        if (pin == null) return
-        val auth = config.auth
-        if (auth is AuthRef.Oidc) consent.allow(auth.identity, ServerBinding(config.endpoint.origin, pin))
-        log.tryRecord(SecurityEvent(clock.now(), SecurityEventKind.CA_PINNED, id, "${pin.display} (entered by hand)"))
+        return import.typedIn(ImportReview(listOf(candidate), emptyList()), decision, (draft.tls as? DraftTls.Verified)?.pin)
     }
 
     private fun contextOf(draft: ClusterDraft): ContextPreview {

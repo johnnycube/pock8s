@@ -64,6 +64,13 @@ SELECT * FROM cluster ORDER BY pinned DESC, name COLLATE NOCASE, id;
 selectById:
 SELECT * FROM cluster WHERE id = ?;
 
+-- The column as it is, whatever the row's other columns say: the sweep keeps every identity a row names.
+selectNamedIdentities:
+SELECT DISTINCT identity_id FROM cluster WHERE identity_id IS NOT NULL;
+
+selectByIdentity:
+SELECT id FROM cluster WHERE identity_id = ?;
+
 -- Update in place, never delete-and-insert: INSERT OR REPLACE would delete the row first and cascade into the
 -- cluster's navigation state, preferences and caches (architecture review, finding 8).
 upsert:

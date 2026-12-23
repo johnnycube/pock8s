@@ -32,7 +32,7 @@ class LoginIdentity(
     private val pending: PendingLogins,
 ) {
     /** [redirect] is the setting of the cluster the login starts from; the login covers every cluster of the identity. */
-    suspend operator fun invoke(id: IdentityId, redirect: RedirectStyle): Outcome<Unit> {
+    suspend operator fun invoke(id: IdentityId, redirect: RedirectStyle): Outcome<Unit> = caught("The login") {
         val identity = identities.find(id) ?: return Outcome.Failure(KubeFailure.Unexpected("Unknown identity"))
         // Tokens go straight into the vault, so there is no point in a login the vault cannot store.
         if (vault.state.value == VaultState.Locked) return Outcome.Failure(KubeFailure.VaultLocked)

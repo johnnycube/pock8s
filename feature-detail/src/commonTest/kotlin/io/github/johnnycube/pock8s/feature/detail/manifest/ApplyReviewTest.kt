@@ -17,6 +17,7 @@ import io.github.johnnycube.pock8s.feature.detail.edit.EditMessage
 import io.github.johnnycube.pock8s.feature.detail.edit.TextEditor
 import io.github.johnnycube.pock8s.navigation.Route
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
@@ -406,6 +407,32 @@ class ApplyReviewTest {
         val outcome = vm.now.outcome!!
         assertEquals(ObjectOutcome.Kind.REFUSED, outcome.kind)
         assertTrue(outcome.atApply)
+    }
+
+    /** The app locks while the window's prompt shows: the prompt closes with it, and no dry run follows. */
+    @Test
+    fun aLockWhileTheWindowsPromptShowsClosesIt() = runTest(dispatcher) {
+        server = ApplyCluster { it.prod.id }
+        val vm = viewModel()
+        vm.onIntent(ApplyIntent.Paste(SETTINGS))
+        vm.onIntent(ApplyIntent.Review)
+        assertEquals(ApplyStep.NeedsWindow(0), vm.now.step)
+        var showing = false
+        var closed = false
+        server.rig.reauth = {
+            showing = true
+            try {
+                awaitCancellation()
+            } finally {
+                closed = true
+            }
+        }
+        vm.onIntent(ApplyIntent.OpenWindow)
+        assertTrue(showing)
+        server.rig.authority.lockApp()
+        assertTrue(closed, "the prompt closed at the lock")
+        assertFalse(server.rig.authority.window.isOpen(server.rig.prod.id))
+        assertTrue(server.writes.dryRuns.isEmpty())
     }
 
     @Test

@@ -181,4 +181,18 @@
     <string name="lock_reset_vault">Reset vault</string>
     <string name="lock_obscured">Another app is drawing over pock8s. Close it to unlock.</string>
     <string name="lock_software_keys">This debug build keeps the vault key in software, not in secure hardware. Do not add real credentials.</string>
+    <string name="database_opening">Opening the local data</string>
+    <string name="database_failed_title">The local data did not open</string>
+    <string name="database_failed_passing">pock8s could not read its local database just now: the key store or the storage of the phone gave no answer. Nothing was deleted. Try again in a moment.</string>
+    <string name="database_failed_passing_again">pock8s still cannot read its local database. Try again first. If it never passes, Reset local data starts over with an empty cluster list.</string>
+    <string name="database_failed_lasting">The local database cannot be read. It is damaged, or it was written by a newer version of pock8s. Nothing was deleted. Try again, or reset the local data to start over.</string>
+    <string name="database_failed_reset">The reset did not finish, because something could not be moved or deleted. Reset the local data again.</string>
+    <string name="database_try_again">Try again</string>
+    <string name="database_reset">Reset local data</string>
+    <string name="database_reset_title">Reset local data?</string>
+    <string name="database_reset_body">This removes every cluster from this phone, with its stored credentials, consents and the logs of your actions. The old database is kept aside, still encrypted, until the next reset; pock8s does not read it. pock8s then locks, and you start with an empty list after the unlock.</string>
+    <string name="database_reset_keep">Keep</string>
+    <string name="database_list_lost_title">Your cluster list is gone</string>
+    <string name="database_list_lost_body">The key of the local database was lost, as happens when the screen lock is removed, so pock8s could not read the old cluster list and started an empty one. The old file is kept aside, still encrypted. Add your clusters again with Add cluster on the home screen.</string>
+    <string name="database_list_lost_continue">Continue</string>
 </resources>

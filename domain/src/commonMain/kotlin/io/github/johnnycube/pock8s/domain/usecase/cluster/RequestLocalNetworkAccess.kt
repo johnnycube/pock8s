@@ -2,6 +2,7 @@ package io.github.johnnycube.pock8s.domain.usecase.cluster
 
 import dev.zacsweers.metro.Inject
 import io.github.johnnycube.pock8s.domain.model.LocalNetworkPermission
+import io.github.johnnycube.pock8s.domain.model.Outcome
 import io.github.johnnycube.pock8s.domain.port.ClusterRepository
 import io.github.johnnycube.pock8s.domain.port.ClusterSessions
 import io.github.johnnycube.pock8s.domain.port.LocalNetworkAccess
@@ -29,8 +30,12 @@ class RequestLocalNetworkAccess(
             LocalNetworkPermission.GRANTED, LocalNetworkPermission.NOT_REQUIRED -> now
         }
         val live = sessions.live.value.map { it.clusterId }.toSet()
-        val refused = clusters.observeAll().first().map { it.id }.filterNot { it in live }
-        if (refused.isNotEmpty()) sessions.renew(refused)
+        // A database that cannot be read renews nothing: the screen that asked reads the cluster again and shows that failure.
+        caught("Reading the stored clusters") {
+            val refused = clusters.observeAll().first().map { it.id }.filterNot { it in live }
+            if (refused.isNotEmpty()) sessions.renew(refused)
+            Outcome.Success(Unit)
+        }
         return after
     }
 }

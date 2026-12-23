@@ -15,7 +15,7 @@ import kotlinx.coroutines.flow.first
  */
 @Inject
 class RenameCluster(private val clusters: ClusterRepository) {
-    suspend operator fun invoke(id: ClusterId, name: String, code: String): Outcome<Unit> {
+    suspend operator fun invoke(id: ClusterId, name: String, code: String): Outcome<Unit> = caught("Saving the name") {
         val config = clusters.find(id) ?: return Outcome.Failure(KubeFailure.UnknownCluster(id))
         val newName = name.trim()
         val newCode = code.trim()

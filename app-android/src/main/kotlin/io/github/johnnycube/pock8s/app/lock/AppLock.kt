@@ -134,8 +134,8 @@ class AppLock(
      */
     private val onPromptClosed: () -> Unit = {},
     /**
-     * Runs after every unlock, once the app shows; a lock cancels it. The vault then loses the credentials that an import the
-     * end of the process cut off left without a cluster (`ClusterStore.removeLeftBehind`).
+     * Runs after every unlock, once the app shows; a lock cancels it. Once `DatabaseGate` has opened the database, the vault
+     * loses the credentials that an import the end of the process cut off left without a cluster (`SweepAfterUnlock`).
      */
     private val afterUnlock: suspend () -> Unit = {},
     /** Starts the vault over (`ResetVault`), for [resetVault]. */

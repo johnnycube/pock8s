@@ -123,6 +123,15 @@
   certificate keys a damaged file no longer named, and keeps your clusters. A reset that could not delete everything
   says **The reset did not finish** and can be held again; a vault file that could not be deleted fails it before the
   vault key goes. Not yet tried on an emulator or a device.
+- **Your cluster list is no longer lost to a passing fault.** A key store that failed for a moment, or a key file that
+  could not be read just then, made pock8s start an empty database and delete the old one, and after the next unlock the
+  stored credentials of those clusters went too. Now only a database key that is lost for good (as when the screen lock
+  is removed) starts an empty list. The old database is then moved aside, not deleted, and pock8s says that your cluster
+  list is gone before it shows the empty one. Not yet tried on an emulator or a device.
+- **A database that does not open has its own screen.** A damaged local database, or one pock8s could not read just then,
+  closed the app after every unlock. Now a screen says what happened and offers **Try again**; for a damaged database, or
+  after three failed tries in a row, it also offers **Reset local data**, which asks first, removes every cluster with
+  its credentials and logs, keeps the old file aside, makes a new database key and locks the app. Not yet tried on an emulator or a device.
 - **Hold to confirm counts from the press to the release.** The button confirmed when its second was over, so a
   release at 0.92 s that a busy phone handed over late still confirmed. Now only letting go confirms, and only when
   Android stamped the release one second or more after the press; the button says **Let go to confirm** once the
@@ -155,6 +164,19 @@
   another certificate authority than before, pock8s asks again.
 - Confirming a certificate authority and allowing a server fail with a message when the security log cannot be written.
   Before, the app closed.
+- A local database that cannot be read or written, for example on a full phone, no longer closes the app on the import
+  review, the trust screen, the login and consent screen or a cluster's settings (its name and code included), nor when
+  you remove a cluster or star one in the cluster picker. The screen says which step failed. A first CA pin whose login
+  consent could not be saved is not kept: the trust screen still offers Pin, and nothing trusts the server until it works.
+- A cluster you enter by hand with a CA fingerprint is stored together with its pin. Before, a save that failed after the
+  cluster was stored left it without the pin, and an OIDC login's consent was bound to the pin in a separate step.
+- The clean-up after the unlock, and the removal of a cluster, keep the login of another cluster whose stored entry
+  cannot be fully read. Before, removing a cluster could log out and delete a login that such a cluster still named.
+- When the app locks while the prompt for a write window is showing, the prompt closes, and an answer that arrives just
+  after the lock opens no window. Before, the prompt stayed over the lock screen.
+- Names and values from a cluster now show the blank braille pattern (U+2800) and the variation selectors as `‹U+…›`
+  markers, as they already did for other invisible characters. An emoji's presentation selector shows so too. The system's
+  confirmation prompt leaves out the blank braille pattern and the Hangul fillers in a cluster's or a Secret's name.
 - pock8s no longer trusts a server by itself. Before, the first connection to a cluster you had not pinned yet, from
   Home or from opening the cluster, pinned the certificate authority it saw without showing it to you. Now nothing
   connects to such a cluster: opening it shows **First connection**, where you compare the fingerprint and pin it, and

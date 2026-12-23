@@ -38,8 +38,9 @@ The page and the values can disagree, because the Secret can change while you lo
   reads the value again without a new verification. A value read before a change never stays on the screen as if it
   were the current one, whatever its length.
 
-Keys and values are drawn as text: control, zero-width and direction characters show as their code (`‹U+202E›`), so a
-value cannot reorder or hide what is drawn around it.
+Keys and values are drawn as text: control, zero-width and direction characters, invisible fillers such as the blank
+braille pattern, and variation selectors show as their code (`‹U+202E›`), so a value cannot reorder or hide what is
+drawn around it.
 
 ## When values are hidden again
 

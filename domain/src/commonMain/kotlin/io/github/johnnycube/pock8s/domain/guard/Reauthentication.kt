@@ -5,6 +5,10 @@ import io.github.johnnycube.pock8s.domain.model.ClusterId
 import io.github.johnnycube.pock8s.domain.model.LockTimeout
 import io.github.johnnycube.pock8s.domain.model.ObjectRef
 import io.github.johnnycube.pock8s.domain.model.Outcome
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.selects.select
 import kotlin.time.Duration
 
 /** What the user re-authenticated for. A proof is good for exactly one purpose, so it cannot be replayed elsewhere. */
@@ -96,6 +100,27 @@ class OpenWriteWindow private constructor(private val window: WriteWindow) {
         val epoch = window.lockEpoch
         if (!window.redeems(proof, ReauthPurpose.OpenWriteWindow(cluster))) return Result.ProofRejected
         return window.open(cluster, epoch)?.let(Result::Opened) ?: Result.Interrupted
+    }
+
+    /**
+     * Runs [prompt] until it answers or the app locks, and gives null at the lock: the prompt's coroutine is cancelled then,
+     * which closes the system's prompt, so it does not stay over the lock screen and no window opens from it. An answer that
+     * comes after a lock, before the lock's own news did, counts as the lock too: a proof issued after the lock stays good
+     * by design ([ReauthProofVerifier.revokeAll]), and [invoke] reads the lock epoch only once the prompt has returned.
+     */
+    internal suspend fun <T> unlessLocked(prompt: suspend () -> T): T? {
+        val generation = window.lockGeneration
+        return coroutineScope {
+            val answer = async { prompt() }
+            val locked = async { window.lockGenerations.first { it != generation } }
+            select<T?> {
+                answer.onAwait { it }
+                locked.onAwait { null }
+            }.also {
+                answer.cancel()
+                locked.cancel()
+            }?.takeIf { window.lockGeneration == generation }
+        }
     }
 
     companion object {

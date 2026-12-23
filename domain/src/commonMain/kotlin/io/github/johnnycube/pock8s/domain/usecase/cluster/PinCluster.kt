@@ -13,7 +13,7 @@ import io.github.johnnycube.pock8s.domain.port.ClusterRepository
  */
 @Inject
 class PinCluster(private val clusters: ClusterRepository) {
-    suspend operator fun invoke(id: ClusterId, pinned: Boolean): Outcome<Unit> {
+    suspend operator fun invoke(id: ClusterId, pinned: Boolean): Outcome<Unit> = caught("Pinning the cluster") {
         val config = clusters.find(id) ?: return Outcome.Failure(KubeFailure.UnknownCluster(id))
         if (config.pinned != pinned) clusters.save(config.copy(pinned = pinned))
         return Outcome.Success(Unit)

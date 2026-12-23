@@ -68,6 +68,17 @@ class UntrustedStringTest {
         assertEquals("ok‹U+E0041›", UntrustedString.of(tag).visibleText)
     }
 
+    /** Invisible in the text, so they can carry bytes no one sees, as the variation selectors supplement can. */
+    @Test
+    fun brailleBlankAndVariationSelectorsAreEscaped() {
+        val hidden = listOf(0x2800, 0x180B, 0x180C, 0x180D, 0x180F) + (0xFE00..0xFE0F)
+        hidden.forEach { code ->
+            assertEquals(Segment.Escaped(code), UntrustedString.of("a" + code.toChar() + "b").segments[1], "U+${code.toString(16)}")
+            assertTrue(UntrustedString.hides(code), "U+${code.toString(16)}")
+        }
+        assertEquals("ok‹U+E0100›", UntrustedString.of("ok\uDB40\uDD00").visibleText)
+    }
+
     @Test
     fun aLoneSurrogateIsEscapedAsWhatItIs() {
         assertEquals(listOf(Segment.Plain("a"), Segment.Escaped(0xD800), Segment.Plain("b")), UntrustedString.of("a\uD800b").segments)

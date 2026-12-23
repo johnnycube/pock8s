@@ -107,7 +107,7 @@ class ClustersHarness(val oidc: OidcLogin = FakeOidcLogin(), root: Route = Route
         observeClusters = ObserveClusters(readClusters),
         previewKubeconfig = PreviewKubeconfig(reader, clusters, identities),
         importKubeconfig = import,
-        addCluster = AddCluster(clusters, consent, import, time, log),
+        addCluster = AddCluster(import),
         probeServer = ProbeServer(clusters, probe, CheckLocalNetwork(localNetwork)),
         pinServerCa = PinServerCa(clusters, consent, time, log, sessions),
         acceptCaChange = AcceptCaChange(clusters, authorize, FakeSha256, consent, sessions),
