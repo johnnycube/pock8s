@@ -138,10 +138,15 @@ class TerminalScreenTest {
         assertEquals(listOf(TerminalSize(vm.frame.value.columns, vm.frame.value.rows)), session.process.resizes.value)
     }
 
-    /** A command can hold a password or a token: the keyboard is asked not to suggest or learn from what is typed. */
+    /**
+     * A command can hold a password or a token: the keyboard is asked not to suggest or learn from what is typed, and for
+     * a keyboard of keys (emulator check S11: Gboard kept its suggestions with the two flags alone).
+     */
     @Test
-    fun theInputSitsInsideTheKeyboardPrivacy() = terminalTest { session ->
+    fun theInputSitsInsideTheKeyboardPrivacyOnAKeyboardOfKeys() = terminalTest { session ->
         onNode(hasTestTag(TERMINAL_INPUT_TAG) and hasAnyAncestor(hasTestTag(MarkingKeyboardPrivacy.PRIVATE_KEYBOARD_TAG)))
+            .assertExists()
+        onNode(hasTestTag(TERMINAL_INPUT_TAG) and hasAnyAncestor(hasTestTag(MarkingKeyboardPrivacy.KEYS_ONLY_TAG)))
             .assertExists()
         assertTrue(session.privacy.wrapped >= 1)
     }

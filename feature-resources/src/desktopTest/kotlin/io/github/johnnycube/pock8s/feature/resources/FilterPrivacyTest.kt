@@ -16,6 +16,8 @@ class FilterPrivacyTest {
         val privacy = MarkingKeyboardPrivacy()
         setContent { Themed(compactLight) { privacy.Provide { FilterBar(FilterModel(), onIntent = {}) } } }
         onNode(hasTestTag(FILTER_FIELD_TAG) and hasAnyAncestor(hasTestTag(MarkingKeyboardPrivacy.PRIVATE_KEYBOARD_TAG))).assertExists()
+        // Names and selectors are keys, never words: the keyboard is asked for keys only.
+        onNode(hasTestTag(FILTER_FIELD_TAG) and hasAnyAncestor(hasTestTag(MarkingKeyboardPrivacy.KEYS_ONLY_TAG))).assertExists()
         assertTrue(privacy.wrapped >= 1)
     }
 }

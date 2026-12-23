@@ -49,8 +49,11 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -160,6 +163,7 @@ fun YamlViewer(
     val visible = remember(document, state.collapsed) { document.visibleLines(state.collapsed) }
     val currentLine = matches.getOrNull(state.current)?.line
     val gutterDigits = document.lineCount.toString().length
+    val gutterWidth = rememberGutterWidth(gutterDigits, Pock8sTheme.type.monoSmall, (gutterDigits * 8 + 12).sp)
     val highlight = Pock8sTheme.colors.selected
 
     LaunchedEffect(currentLine, visible) {
@@ -234,6 +238,7 @@ fun YamlViewer(
                 YamlLineRow(
                     number = line + 1,
                     digits = gutterDigits,
+                    gutterWidth = gutterWidth,
                     text = remember(document, line, styles, escape) { render(document.lines[line], styles, escape) },
                     fold = if (foldEnd == null) null else collapsed,
                     folded = if (collapsed && foldEnd != null) stringResource(Res.string.yaml_folded, foldEnd - line) else null,
@@ -246,6 +251,29 @@ fun YamlViewer(
         }
     }
 }
+
+/**
+ * The width of a line-number gutter of [digits] cells in [style], a removal's sign counting as a cell: the widest such
+ * number measured in the font as drawn, plus a little, so it stands whole on one line at every font size. Never narrower
+ * than [atLeast], the width in sp the gutter had before, so it keeps its look where that fitted. A width in sp alone
+ * fell short on Android 14 and newer, which scale large sizes less than small ones (non-linear font scaling): at the
+ * largest font size four digits were cut to three on the YAML tab and wrapped over two rows in the editor (emulator
+ * check S11), while a desktop test, which scales linearly, saw them whole.
+ */
+@Composable
+internal fun rememberGutterWidth(digits: Int, style: TextStyle, atLeast: TextUnit): Dp {
+    val measurer = rememberTextMeasurer(cacheSize = 2)
+    val density = LocalDensity.current
+    return remember(digits, style, atLeast, density, measurer) {
+        val plain = "8".repeat(digits)
+        val signed = "−" + "8".repeat((digits - 1).coerceAtLeast(0))
+        val widest = listOf(plain, signed).maxOf { measurer.measure(it, style, softWrap = false, maxLines = 1).size.width }
+        with(density) { maxOf(atLeast.toDp(), widest.toDp() + GUTTER_SLACK) }
+    }
+}
+
+/** What a measured gutter adds to its widest number, for rounding: a text measured to a pixel may still break in it. */
+private val GUTTER_SLACK = 2.dp
 
 @Composable
 internal fun YamlLineRow(
@@ -262,11 +290,12 @@ internal fun YamlLineRow(
     inlineContent: Map<String, InlineTextContent> = emptyMap(),
     /** The editor took lines out just above this one ([YamlEditor.removeLines]): a sign before the number says so. */
     removedHere: Boolean = false,
+    /** The gutter's width, measured once for the whole list by the caller; measured here when absent. */
+    gutterWidth: Dp = rememberGutterWidth(digits, style, (digits * 8 + 12).sp),
 ) {
     val gutter = Pock8sTheme.colors.textMuted
-    // In sp, so the gutter grows with the font; without spaces to pad it, so the number never wraps onto the row's second
-    // line, where at twice the font size it read as the next line's number (emulator check S10).
-    val gutterWidth = with(LocalDensity.current) { (digits * 8 + 12).sp.toDp() }
+    // Without spaces to pad it, so the number never wraps onto the row's second line, where at twice the font size it read
+    // as the next line's number (emulator check S10); as wide as the widest number in the font as drawn (S11).
     Row(
         modifier
             .fillMaxWidth()

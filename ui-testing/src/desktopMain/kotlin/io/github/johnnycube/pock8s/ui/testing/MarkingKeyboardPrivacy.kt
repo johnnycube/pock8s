@@ -10,7 +10,8 @@ import io.github.johnnycube.pock8s.ui.input.LocalKeyboardPrivacy
 
 /**
  * A stand-in for the platform's keyboard privacy that marks what it wraps (A4 security review L2): a test finds a field
- * below a node tagged [PRIVATE_KEYBOARD_TAG] only when the field asks for privacy, and [wrapped] counts the requests.
+ * below a node tagged [PRIVATE_KEYBOARD_TAG] only when the field asks for privacy, and below [KEYS_ONLY_TAG] as well when
+ * it asks for a keyboard of keys; [wrapped] counts the requests.
  * Without it, dropping `PrivateKeyboard` from a field would pass every desktop test, since the default draws as it is.
  */
 class MarkingKeyboardPrivacy : KeyboardPrivacy {
@@ -18,9 +19,11 @@ class MarkingKeyboardPrivacy : KeyboardPrivacy {
         private set
 
     @Composable
-    override fun Private(content: @Composable () -> Unit) {
+    override fun Private(keysOnly: Boolean, content: @Composable () -> Unit) {
         wrapped++
-        Box(Modifier.testTag(PRIVATE_KEYBOARD_TAG)) { content() }
+        Box(Modifier.testTag(PRIVATE_KEYBOARD_TAG)) {
+            if (keysOnly) Box(Modifier.testTag(KEYS_ONLY_TAG)) { content() } else content()
+        }
     }
 
     /** Draws [content] with this privacy provided, as the app's root provides the platform's. */
@@ -31,5 +34,6 @@ class MarkingKeyboardPrivacy : KeyboardPrivacy {
 
     companion object {
         const val PRIVATE_KEYBOARD_TAG: String = "private-keyboard"
+        const val KEYS_ONLY_TAG: String = "private-keyboard-keys-only"
     }
 }

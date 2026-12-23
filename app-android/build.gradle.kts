@@ -466,6 +466,8 @@ dependencies {
     testImplementation(libs.androidx.test.core)
     testImplementation(libs.compose.ui.test.junit4)
     testImplementation(project(":domain-testing"))
+    // TerminalInputConnectionTest reads the keys the terminal's field hands to the shell.
+    testImplementation(project(":terminal-core"))
     testImplementation(kotlin("test"))
     // LiveHelmScreensTest reads `helm list -o json` and `helm history -o json`.
     testImplementation(libs.kotlinx.serialization.json)

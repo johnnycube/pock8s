@@ -40,7 +40,7 @@ resume with a marker and a fresh tail.
 
 | Control | Does |
 | --- | --- |
-| Filter lines | shows only matching lines and highlights the matches; the keyboard is asked not to suggest or learn from what you type |
+| Filter lines | shows only matching lines and highlights the matches; the keyboard is asked not to learn from what you type and to show no suggestions |
 | **Wrap** | wraps long lines; on by default on phones, off on larger windows |
 | **Time** | shows the timestamp of each line |
 | **Previous** | shows the log of the previous container, the one before the last restart |

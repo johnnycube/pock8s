@@ -17,7 +17,8 @@ You add clusters from a kubeconfig or by hand. Open **Add a cluster** from Home,
 
 A kubeconfig with several contexts becomes several clusters in one step. Credentials go straight into the
 [vault](../app-lock/). In the fields you fill in by hand, here and in a cluster's settings, the keyboard is asked not to
-suggest or learn from what you type: a server's address and a cluster's name are not words for other apps. A token or
+learn from what you type and to show no suggestions: a server's address and a cluster's name are not words for other
+apps ([what that asks](../edit/#the-editor)). A token or
 a key goes into a password field.
 
 The file picker is another app. While it is open, pock8s may lock, with the lock time **Immediately** as soon as the

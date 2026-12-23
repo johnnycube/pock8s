@@ -33,12 +33,12 @@ class KeyboardPrivacyWiringTest {
     @get:Rule
     val compose = createAndroidComposeRule<ComponentActivity>()
 
-    private fun focusedAttributes(private: Boolean): EditorInfo {
+    private fun focusedAttributes(private: Boolean, keysOnly: Boolean = false): EditorInfo {
         compose.setContent {
             ProvideKeyboardPrivacy {
                 val state = rememberTextFieldState("name: web")
                 if (private) {
-                    PrivateKeyboard { BasicTextField(state, Modifier.testTag(FIELD)) }
+                    PrivateKeyboard(keysOnly) { BasicTextField(state, Modifier.testTag(FIELD)) }
                 } else {
                     BasicTextField(state, Modifier.testTag(FIELD))
                 }
@@ -58,6 +58,21 @@ class KeyboardPrivacyWiringTest {
         assertTrue(attributes.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING != 0)
         assertTrue(attributes.inputType and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS != 0)
         assertEquals(0, attributes.inputType and InputType.TYPE_TEXT_FLAG_AUTO_CORRECT)
+    }
+
+    /** A field of keys gets a visible password's keyboard through the real session; a plain private field does not. */
+    @Test
+    fun aFieldOfKeysAsksForAVisiblePasswordsKeyboard() {
+        val attributes = focusedAttributes(private = true, keysOnly = true)
+        assertEquals(InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD, attributes.inputType and InputType.TYPE_MASK_VARIATION)
+        assertTrue(attributes.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING != 0)
+        assertTrue(attributes.inputType and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS != 0)
+    }
+
+    @Test
+    fun aPlainPrivateFieldGetsNoVisiblePasswordsKeyboard() {
+        val attributes = focusedAttributes(private = true)
+        assertEquals(0, attributes.inputType and InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD)
     }
 
     /** The control: a field that is not private keeps Compose's request, so the test above sees the provider's work. */

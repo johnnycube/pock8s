@@ -18,18 +18,22 @@ class KeyboardPrivacyTest {
 
     @Test
     fun theProvidedPrivacyWrapsTheContent() = runDesktopComposeUiTest {
-        var wrapped = 0
+        val asked = mutableListOf<Boolean>()
         val platform = object : KeyboardPrivacy {
             @Composable
-            override fun Private(content: @Composable () -> Unit) {
-                wrapped++
+            override fun Private(keysOnly: Boolean, content: @Composable () -> Unit) {
+                asked += keysOnly
                 content()
             }
         }
         setContent {
-            CompositionLocalProvider(LocalKeyboardPrivacy provides platform) { PrivateKeyboard { Text("field") } }
+            CompositionLocalProvider(LocalKeyboardPrivacy provides platform) {
+                PrivateKeyboard { Text("field") }
+                PrivateKeyboard(keysOnly = true) { Text("command") }
+            }
         }
         onNodeWithText("field").assertExists()
-        assertEquals(1, wrapped)
+        onNodeWithText("command").assertExists()
+        assertEquals(listOf(false, true), asked, "a plain field asks for words, a field of keys for keys")
     }
 }

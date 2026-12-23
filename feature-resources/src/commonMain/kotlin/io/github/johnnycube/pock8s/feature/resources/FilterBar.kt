@@ -79,8 +79,9 @@ private const val PROBLEM_MAX_LINES = 4
 @Composable
 internal fun FilterBar(filter: FilterModel, onIntent: (ListIntent) -> Unit, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
-        // Names and label selectors: technical text the keyboard is asked not to suggest from or learn (PrivateKeyboard).
-        PrivateKeyboard {
+        // Names and label selectors: technical text the keyboard is asked not to suggest from or learn, on a keyboard of
+        // keys (PrivateKeyboard).
+        PrivateKeyboard(keysOnly = true) {
             OutlinedTextField(
                 value = filter.draft,
                 onValueChange = { onIntent(ListIntent.FilterChanged(it)) },

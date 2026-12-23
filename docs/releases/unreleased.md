@@ -253,18 +253,39 @@ These were to be 0.4.1, which was never released.
 - **Line numbers at the largest font size** stood at the bottom of each tall line, so a number read as the next
   line's (found on the emulator). They now stand on the first line of their YAML line, on one line. The open block of
   **Edit YAML** had the same fault with 1,000 lines or more, or with the sign of removed lines before a three-digit
-  number: its numbers wrapped and drifted from their lines. They now keep one line each. Not yet tried on an emulator
-  or a device.
+  number: its numbers wrapped and drifted from their lines. They now keep one line each.
+- **Four-digit line numbers at the largest font size.** The emulator check of the 0.4.1 build found them still at
+  fault: on the YAML tab a number of 1,000 or more was cut to its first three digits, also on a 412 dp wide screen, and
+  in the open block of **Edit YAML** every number wrapped over two rows and drifted from its line. Android 14 and newer
+  grow large text less than small text, and the room for the numbers grew with the font size as small text does. It is
+  now measured from the widest number in the font as it is drawn. Not yet tried on an emulator or a device.
 
-### The keyboard learns nothing from searches, filters and the terminal
+### The keyboard and the terminal
 
-- The log's filter, the YAML tab's search, a list's filter, the command palette and the search of the cluster,
-  namespace and kind pickers now ask the keyboard not to suggest or learn from what you type, as the YAML editor and
-  its search already did: names, hosts and a Secret's keys are technical text a keyboard should not offer in other
-  apps. So do the terminal, where a command can hold a password or a token, the fields of **Add a cluster** and of a
-  cluster's settings, and the lines of **Edit labels** and **Edit annotations**. The terminal's autocorrect was off
-  before, but the guide's "suggestions are off" said more than it did. Most keyboards follow that request; pock8s
-  cannot make one that ignores it. Not yet tried on an emulator or a device.
+- **What pock8s asks of the keyboard.** The log's filter, the YAML tab's search, a list's filter, the command palette
+  and the search of the cluster, namespace and kind pickers now set Android's flags that ask the keyboard not to learn
+  from what you type and to show no suggestions, as the YAML editor and its search already did: names, hosts and a
+  Secret's keys are technical text a keyboard should not offer in other apps. So do the terminal, where a command can
+  hold a password or a token, the fields of **Add a cluster** and of a cluster's settings, and the lines of **Edit
+  labels** and **Edit annotations**. The terminal's autocorrect was off before, but the guide's "suggestions are off"
+  said more than it did.
+- **Keys only for names and commands.** The emulator check of the 0.4.1 build found that Gboard follows the first flag
+  (it shows its incognito mark) but still showed its strip of suggestions in the kind picker and the terminal. The
+  pickers' search, the command palette, a list's filter and the terminal now also ask for keys only, the input type of
+  a visible password, which is how Termux asks. It asks the keyboard only: the field is not marked as a password
+  in what pock8s tells Android about it. With it, many keyboards leave out their microphone and their clipboard chip in
+  these fields, so voice input and the chip may be gone there; **Actions > Paste** in the terminal always pastes. Not
+  yet tried on an emulator or a device.
+- **The terminal kept no word a keyboard held open.** pock8s turns each change of its hidden field into keys for the
+  shell and then empties the field. A keyboard that holds a word open while you type it, as Gboard does for its
+  suggestions and keyboards for Chinese or Japanese do, sends the whole word again with every key, and emptying the
+  field threw the open word away, so each update reached the shell whole. A test that drives the field through
+  Android's input connection as such a keyboard does got `eecechecho` for `echo` and now gets `echo`: the field keeps
+  an open word until the keyboard lets go of it and sends only what changed. This may be why the emulator check saw a
+  word typed twice, but it does not give that check's output (see Known problems). Asking for keys only, above, stays
+  as a second guard. Not yet tried on an emulator or a device.
+- All of these are requests: what a keyboard does with them is its own choice, and pock8s cannot make one show no
+  suggestions.
 
 ### The QR scanner
 
@@ -291,8 +312,25 @@ These were to be 0.4.1, which was never released.
   undo. No value is shown.
 - **Open from another app.** As in 0.4.0, after a request from poctos that opened its one matching cluster, Back goes
   to pock8s's Home first, not straight back to poctos.
+- **Edit YAML at the largest font size on a small phone.** On a screen of 320 by 718 dp the header, the notice about
+  the last-applied configuration, the search and **Review changes** take the whole height, and no line of the editor
+  is left (found in the emulator check of the 0.4.1 build).
+- **The YAML tab's place across a rotation.** Turning the phone switches between the detail of one pane and of two,
+  and each keeps its own place and search on the YAML tab: your place is not lost, but not carried across the turn.
+- **A word typed twice in the terminal.** In the emulator check of the 0.4.1 build, after Ctrl+C from the key row,
+  `echo s11ok` reached the shell as `echechos11ok` (1 of 3 lines). The fault fixed above garbles every word, so it does
+  not give this output. A keyboard that keeps its own copy of the text and opens a word over letters the field no
+  longer holds does, and pock8s cannot tell that from a new word. The cause is not known until an emulator check with
+  Gboard. Until then, look at what the shell echoes before you press Enter, above all on a production cluster.
+- **A paste in the terminal that printed nothing.** In the emulator check of the 0.4.1 build, a line pasted with
+  **Actions > Paste** printed nothing after Enter (1 run). Tests of the ViewModel and of the field, with Enter as a key
+  and as a typed line break, with and without the shell's bracketed paste, all run the line, so the cause is not known.
+  It may have come from the word typed twice above, which left the keyboard and the field out of step. If a pasted
+  command does not run, press Enter again or retype it, and look at what the shell echoes before you run it on a
+  production cluster.
 - **Not yet tried.** Everything above that says "checked on an emulator" was checked on an emulator with API level 37
-  and a debug build of the code before the last fixes of this release: the scanner's camera, the kept place on the
-  YAML tab, the line numbers of the tab and the editor and the keyboard request of the fields named above were not on
-  an emulator yet. Not yet tried at all: a phone, the release build, a hardware keyboard, a tablet, freeform windows
-  and the return from an OIDC sign-in.
+  and a debug build of the code before the last fixes of this release. The emulator check of the 0.4.1 build (S11)
+  then confirmed the scanner's camera (released 1.3 to 1.4 seconds after the power key, 3 of 3) and the kept place on
+  the YAML tab within one layout. The fixes made after it, the four-digit line numbers and the keyboard and terminal
+  above, were not on an emulator yet. Not yet tried at all: a phone, the release build, a hardware keyboard, a tablet,
+  freeform windows and the return from an OIDC sign-in.

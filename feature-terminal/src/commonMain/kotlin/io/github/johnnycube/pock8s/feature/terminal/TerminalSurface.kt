@@ -17,6 +17,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clipToBounds
@@ -177,14 +178,24 @@ internal fun TerminalSurface(
 }
 
 /**
- * Where the soft keyboard and a hardware keyboard type. The field always holds [SENTINEL]: every edit is turned into
- * keys (what was taken out is Backspace, what was put in is typed text) and then reverted, so the field never fills up
- * and a Backspace on an empty prompt still reaches the shell. An ASCII keyboard without correction or capitals keeps the
- * keyboard from correcting what was typed. It is not a password field, so no autofill service is offered the field or
- * what is typed into it. Text the keyboard puts in at once (a clipboard chip, an accessibility Paste, voice input) is
- * judged by the ViewModel: with a line break or a control character it takes the paste path. A command can hold a
- * password or a token, so the keyboard is also asked not to suggest or learn ([PrivateKeyboard]); that changes the
- * request to the keyboard only, not how the field turns edits into keys.
+ * Where the soft keyboard and a hardware keyboard type. Every edit is turned into keys against the field's text just before
+ * it (what was taken out is Backspace, what was put in is typed text). A keyboard may hold a word open while it is typed
+ * (Gboard with its suggestions, most keyboards for Chinese or Japanese): it sends the whole word again with every key and
+ * commits it at the end. The field keeps such an open word, so each update differs from the last by the key just typed,
+ * and goes back to [SENTINEL] once nothing is held open. It never fills up, and a Backspace on an empty prompt still
+ * reaches the shell. Reverting every edit at once, as the field did up to 0.4.0, threw the open word away, so each update
+ * arrived whole (`eecechecho` for `echo` in TerminalInputConnectionTest in app-android). That fault is fixed. It may
+ * explain the emulator check S11, which saw `echechos11ok` for `echo s11ok` in 1 line of 3, but it does not give that
+ * output. A keyboard that keeps its own copy of the text and opens a word over text the field no longer holds gives its
+ * shape; the field cannot tell that from a new word, so it is not fixed (pinned in the same test). The cause of S11 is
+ * not known, and none of this has been on an emulator yet.
+ *
+ * An ASCII keyboard without correction or capitals keeps the keyboard from correcting what was typed. It is not a
+ * password field, so no autofill service is offered the field or what is typed into it. Text the keyboard puts in at once
+ * (a clipboard chip, an accessibility Paste) is judged by the ViewModel: with a line break or a control character it takes
+ * the paste path. A command can hold a password or a token, so the keyboard is also asked not to suggest or learn, on a
+ * keyboard of keys ([PrivateKeyboard] with `keysOnly`, the input type of a visible password). Keyboards answer that with
+ * keys only, and many leave out their microphone and clipboard chip there; Actions > Paste always pastes.
  */
 @Composable
 private fun HiddenInput(focus: FocusRequester, onIntent: (TerminalIntent) -> Unit) {
@@ -192,12 +203,21 @@ private fun HiddenInput(focus: FocusRequester, onIntent: (TerminalIntent) -> Uni
     val state = rememberTextFieldState(SENTINEL, TextRange(SENTINEL.length))
     val latest by rememberUpdatedState(onIntent)
     val keys = remember {
-        InputTransformation {
-            edits(originalText.toString(), asCharSequence().toString()).forEach { latest(it) }
-            revertAllChanges()
+        InputTransformation { edits(originalText.toString(), asCharSequence().toString()).forEach { latest(it) } }
+    }
+    // Back to the sentinel once the keyboard holds no word open. An edit of the program's, so no keys go to the shell;
+    // an edit that comes before it is measured against the text as it is then, so the timing changes nothing.
+    LaunchedEffect(state) {
+        snapshotFlow { Triple(state.text.toString(), state.selection, state.composition) }.collect { (text, cursor, composition) ->
+            if (composition == null && (text != SENTINEL || cursor != TextRange(SENTINEL.length))) {
+                state.edit {
+                    replace(0, length, SENTINEL)
+                    selection = TextRange(SENTINEL.length)
+                }
+            }
         }
     }
-    PrivateKeyboard {
+    PrivateKeyboard(keysOnly = true) {
         BasicTextField(
             state = state,
             inputTransformation = keys,

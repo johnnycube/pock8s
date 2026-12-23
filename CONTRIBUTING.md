@@ -334,8 +334,10 @@ list is widened only with a case that shows the gap.
   (`LockGate`). When the prompt closes, for any reason, a clear that is due is tried again, always with a look. No refresh of a login
   starts once a lock began; a lock waits a moment for one already sent, except at screen off, at the device's lock and at a return after
   the device slept.
-- **The keyboard.** A field of technical text goes inside `KeyboardPrivacy`, which asks the keyboard for no suggestions and no
-  learning, with a `MarkingKeyboardPrivacy` test. Fields of digits only and password fields stay outside.
+- **The keyboard.** A field of technical text goes inside `PrivateKeyboard`, which sets Android's flags for no personalised
+  learning and no suggestions, with a `MarkingKeyboardPrivacy` test; a field of names or commands that never takes prose
+  passes `keysOnly`, which also asks for a visible password's keyboard. They are requests: Gboard still showed suggestions
+  with the two flags alone, so no text may promise that none appear. Fields of digits only and password fields stay outside.
 - **A picked file.** `DocumentReader`, one for the app, reads it after the unlock, within 30 seconds, two reads at once, and zeroes the
   bytes on every way out but the handover. An exception of the provider is caught in the read, as it would end the app.
 - **The scanner.** `QrScanActivity` is not exported, sets `FLAG_SECURE` itself and opens only while `scanWanted` holds. It ends at its

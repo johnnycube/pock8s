@@ -111,12 +111,14 @@ object ScreenshotMatrix {
     /**
      * Captures [content] with large text: font scale [LARGE_FONT_SCALE] in a compact window [LARGE_FONT_WIDTH] dp wide, in
      * every theme of [themes], as `screenshots/<name>/large-font-<theme>.png`. [height] is the window's: tall enough by
-     * default to show a whole settings page, so a golden shows every line wrapping and nothing cut.
+     * default to show a whole settings page, so a golden shows every line wrapping and nothing cut. [nonLinear] scales
+     * the font as Android 14 and newer do ([NonLinearFontScale]) instead of doubling every size.
      */
     fun captureLargeFont(
         name: String,
         themes: List<ScreenshotTheme> = this.themes,
         height: Int = 1600,
+        nonLinear: Boolean = false,
         content: @Composable (ScreenshotVariant) -> Unit,
     ) {
         for (theme in themes) {
@@ -124,7 +126,8 @@ object ScreenshotMatrix {
             runDesktopComposeUiTest(width = LARGE_FONT_WIDTH, height = height, testTimeout = TEST_TIMEOUT) {
                 setContent {
                     val density = LocalDensity.current
-                    CompositionLocalProvider(LocalDensity provides Density(density.density, LARGE_FONT_SCALE)) {
+                    val scaled = if (nonLinear) NonLinearFontScale(density.density) else Density(density.density, LARGE_FONT_SCALE)
+                    CompositionLocalProvider(LocalDensity provides scaled) {
                         Themed(variant) { content(variant) }
                     }
                 }

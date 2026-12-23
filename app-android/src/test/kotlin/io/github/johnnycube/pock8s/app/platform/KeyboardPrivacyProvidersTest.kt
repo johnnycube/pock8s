@@ -38,7 +38,7 @@ class KeyboardPrivacyProvidersTest {
         val debug = "app-android/src/debug/kotlin/d/Demo.kt"
         plant(root, feature, "fun Screen() { CompositionLocalProvider(LocalKeyboardPrivacy provides Learning) { Editor() } }")
         plant(root, aliased, "import io.github.johnnycube.pock8s.ui.input.LocalKeyboardPrivacy as Keys\nval k = Keys")
-        plant(root, kit, "object Learning : KeyboardPrivacy { override fun Private(content: () -> Unit) = content() }")
+        plant(root, kit, "object Learning : KeyboardPrivacy { override fun Private(keysOnly: Boolean, content: () -> Unit) = content() }")
         plant(root, debug, "val demo: KeyboardPrivacy = KeyboardPrivacy.None")
         plant(root, "feature-x/src/desktopTest/kotlin/x/ScreenTest.kt", "val p = LocalKeyboardPrivacy provides Learning")
         plant(root, "feature-x/build/generated/x/Gen.kt", "val p = LocalKeyboardPrivacy provides Learning")

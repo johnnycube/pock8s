@@ -31,6 +31,8 @@ class PalettePrivacyTest {
                 onNode(
                     hasTestTag(PaletteTags.INPUT) and hasAnyAncestor(hasTestTag(MarkingKeyboardPrivacy.PRIVATE_KEYBOARD_TAG)),
                 ).assertExists()
+                // A command line, never words: the keyboard is asked for keys only.
+                onNode(hasTestTag(PaletteTags.INPUT) and hasAnyAncestor(hasTestTag(MarkingKeyboardPrivacy.KEYS_ONLY_TAG))).assertExists()
                 assertTrue(privacy.wrapped >= 1)
             }
         } finally {

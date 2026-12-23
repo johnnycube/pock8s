@@ -44,8 +44,12 @@ pod and the container, never cut short. **Actions** at its end holds **Copy scre
 **Disconnect** and **Close**. Under the strip is the terminal, and under that the key row.
 
 - **Type** by tapping the terminal: the keyboard comes up and types into the shell. Autocorrect is off, and the
-  keyboard is asked not to suggest or learn from what you type, since a command can hold a password or a token; most
-  keyboards follow that request. A hardware keyboard works too, with Ctrl, Alt, the arrows and the function keys.
+  keyboard is asked not to learn from what you type, to show no suggestions and to show keys only, as for a visible
+  password, since a command can hold a password or a token. It is a request, and the keyboard decides
+  ([what that asks](../edit/#the-editor)). With keys only, many keyboards leave out their microphone and their
+  clipboard chip; use **Actions > Paste** to paste. A keyboard that still suggests words while you type may garble a
+  line: in one check, `echo s11ok` reached the shell as `echechos11ok`. The cause is not known yet, so look at what the
+  shell echoes before you press Enter, above all on a production cluster. A hardware keyboard works too, with Ctrl, Alt, the arrows and the function keys.
 - **The key row** has two pages. The first has `ESC`, `TAB`, `CTRL`, `ALT` and the arrows; `…` turns to the second,
   with `|`, `/`, `-`, `~`, `HOME`, `END`, `PGUP` and `PGDN`. `CTRL` and `ALT` stay on both pages.
 - **Ctrl and Alt** hold for the next key and then let go: tap `CTRL`, then `c` on the keyboard, to send Ctrl-C. Tap

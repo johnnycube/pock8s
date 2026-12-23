@@ -737,8 +737,9 @@ private fun CommandInput(
         Text(":", style = Pock8sTheme.type.command, color = colors.textMuted)
         Box(Modifier.weight(1f)) {
             if (text.isEmpty()) Text(hint, style = MaterialTheme.typography.bodyLarge, color = colors.textMuted)
-            // Kinds, names and namespaces: technical text the keyboard is asked not to suggest from or learn (PrivateKeyboard).
-            PrivateKeyboard {
+            // Kinds, names and namespaces: technical text the keyboard is asked not to suggest from or learn, on a keyboard
+            // of keys (PrivateKeyboard).
+            PrivateKeyboard(keysOnly = true) {
                 BasicTextField(
                     value = field,
                     onValueChange = {

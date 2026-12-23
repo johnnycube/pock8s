@@ -517,6 +517,7 @@ class SectionYamlEditor(
             val removals = removedMarks
             // A line where lines were removed carries a sign before its number: the gutter grows by one cell for it.
             val digits = (doc.lineCount + maxOf(shift, 0)).toString().length + if (removals.isEmpty()) 0 else 1
+            val rowGutter = rememberGutterWidth(digits, lineStyle, (digits * 8 + 12).sp)
             val marked = remember(diagnostics) { diagnostics.associate { it.line - 1 to it.blocking } }
             val highlight = Pock8sTheme.colors.selected
 
@@ -570,6 +571,7 @@ class SectionYamlEditor(
                         YamlLineRow(
                             number = shown + 1,
                             digits = digits,
+                            gutterWidth = rowGutter,
                             text = remember(doc, line, styles, escape, chip) { render(doc.lines[line], styles, escape, chip) },
                             fold = if (foldEnd == null) null else folded,
                             folded = if (folded && foldEnd != null) stringResource(Res.string.yaml_folded, foldEnd - line) else null,
@@ -763,12 +765,13 @@ class SectionYamlEditor(
                 }
             }
             // Without padding: a padded number wrapped at a space at twice the font size and pushed every number below it
-            // off its line, as in the viewer (emulator check S10).
-            val gutterWidth = with(LocalDensity.current) {
-                // At least 8 sp a digit, the mono font's advance rounded up, so the gutter grows with the font; never
-                // narrower than before, so a short object keeps its look.
+            // off its line, as in the viewer (emulator check S10). As wide as the widest number in the font as drawn, so
+            // a scale that grows large text less than small text cannot wrap it either (S11); never narrower than the
+            // width it had before, so a short object keeps its look.
+            val before = with(LocalDensity.current) {
                 maxOf((digits * 8 + 16).dp + style.fontSize.value.dp, (digits * 8).sp.toDp() + 8.dp)
             }
+            val gutterWidth = maxOf(before, rememberGutterWidth(digits, style, 0.sp))
             Text(
                 numbers,
                 style = style,

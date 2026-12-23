@@ -16,7 +16,10 @@ import kotlin.test.assertEquals
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
-/** The YAML editor's keyboard request (M4-1): no personalised learning, no suggestions, no correction. */
+/**
+ * The keyboard request of a private field (M4-1): no personalised learning, no suggestions, no correction; for a field
+ * of keys also a visible password's keyboard.
+ */
 @OptIn(ExperimentalComposeUiApi::class)
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [Build.VERSION_CODES.BAKLAVA])
@@ -50,6 +53,39 @@ class AndroidKeyboardPrivacyTest {
         assertEquals(EditorInfo.IME_ACTION_NONE, attributes.imeOptions and EditorInfo.IME_MASK_ACTION)
     }
 
+    /**
+     * A field of keys (the pickers' search, the palette, a list's filter, the terminal) is a visible password to the
+     * keyboard: Gboard kept its strip of suggestions with the two flags alone (emulator check S11). Only the variation
+     * changes; multi-line, the terminal's, stays.
+     */
+    @Test
+    fun aFieldOfKeysAsksForAVisiblePasswordsKeyboard() {
+        val attributes = EditorInfo()
+        PrivateRequest(compose, keysOnly = true).createInputConnection(attributes)
+        assertEquals(InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD, attributes.inputType and InputType.TYPE_MASK_VARIATION)
+        assertEquals(InputType.TYPE_CLASS_TEXT, attributes.inputType and InputType.TYPE_MASK_CLASS)
+        assertTrue(attributes.inputType and InputType.TYPE_TEXT_FLAG_MULTI_LINE != 0)
+        assertTrue(attributes.inputType and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS != 0)
+        assertEquals(0, attributes.inputType and InputType.TYPE_TEXT_FLAG_AUTO_CORRECT)
+        assertTrue(attributes.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING != 0)
+
+        // A variation Compose set, a URI's say, is replaced, not mixed into another variation's bits.
+        val uri = request { it.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI }
+        val replaced = EditorInfo()
+        PrivateRequest(uri, keysOnly = true).createInputConnection(replaced)
+        val expected = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD or
+            InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        assertEquals(expected, replaced.inputType)
+    }
+
+    /** A plain private field keeps Compose's variation: the YAML editor takes prose in a value, so it gets no such keyboard. */
+    @Test
+    fun aPlainPrivateFieldKeepsItsVariation() {
+        val attributes = EditorInfo()
+        PrivateRequest(compose).createInputConnection(attributes)
+        assertEquals(InputType.TYPE_TEXT_VARIATION_NORMAL, attributes.inputType and InputType.TYPE_MASK_VARIATION)
+    }
+
     /** A number field has no suggestions to turn off; its class is not changed into text. */
     @Test
     fun aFieldOtherThanTextKeepsItsClass() {
@@ -57,6 +93,9 @@ class AndroidKeyboardPrivacyTest {
         val attributes = EditorInfo()
         PrivateRequest(number).createInputConnection(attributes)
         assertEquals(InputType.TYPE_CLASS_NUMBER, attributes.inputType)
+        val keys = EditorInfo()
+        PrivateRequest(number, keysOnly = true).createInputConnection(keys)
+        assertEquals(InputType.TYPE_CLASS_NUMBER, keys.inputType, "a number field of keys stays a number field")
         assertTrue(attributes.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING != 0)
     }
 }

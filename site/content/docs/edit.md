@@ -33,13 +33,18 @@ block, one for each, so you see that they are there; the YAML keeps them as they
 On a phone, while you type, the cluster's card, the notices and the problems fold away to give the text the room; the
 first problem stays in one line. Tap a problem with a line to open that line in the editor.
 
-The keyboard is asked not to correct, capitalise, suggest or learn from what you type, so it cannot learn a key or a
-value of a Secret. The same holds for the editor's search, for every field where you type an object's name to
-confirm, for the fields where you search or filter: the YAML tab's search, a list's filter, the log's filter, the
-command palette and the pickers' search, and for the terminal, the fields of **Add a cluster** and of a cluster's
-settings, and the lines of **Edit labels** and **Edit annotations**. Fields for a number, such as a port, and password
-fields are not asked; keyboards do not learn from a password field. Most keyboards follow that request; pock8s cannot
-make one that ignores it.
+The editor turns correction and capitals off, and it asks the keyboard not to learn from what you type and to show no
+suggestions: it sets Android's flags for no personalised learning and for no suggestions. So a keyboard that follows
+them does not keep a key or a value of a Secret. The editor's search, every field where you type an object's name to
+confirm, the log's filter, the YAML tab's search, the fields of **Add a cluster** and of a cluster's settings, and the
+lines of **Edit labels** and **Edit annotations** ask the same. The fields of names and commands ask for keys only as
+well, as a field for a visible password does: the pickers' search, the command palette, a list's filter and the
+terminal. In those fields many keyboards leave out their microphone and their clipboard chip, so voice input is not
+offered there; the terminal's **Actions > Paste** still pastes. Fields for a number, such as a port, and password fields ask nothing; keyboards do not learn from a password
+field.
+
+All of this is a request, and the keyboard decides what it does with it. Gboard, for example, turns to its incognito
+mode for the two flags but may still show its suggestions; pock8s cannot make a keyboard show none.
 
 Above the editor pock8s says when a change may not last: when a controller owns the object (a ReplicaSet of a
 Deployment), when Flux or Argo CD applies it from a repository, or when it carries `kubectl apply`'s last applied

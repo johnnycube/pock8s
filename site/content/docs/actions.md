@@ -92,8 +92,8 @@ until the five seconds are over.
   `key-` removes it. The current keys are shown above the field. A line that is not a change, a key that is not a
   valid name, a label value longer than 63 characters or with other characters than letters, digits, `-`, `_` and
   `.`, or the same key twice is named with its line number, and nothing is sent. The last-applied configuration that
-  kubectl keeps in an annotation is neither shown nor changed here. The keyboard is asked not to suggest or learn
-  from the lines, since an annotation can hold a host or a token.
+  kubectl keeps in an annotation is neither shown nor changed here. The keyboard is asked not to learn from the lines
+  and to show no suggestions, since an annotation can hold a host or a token ([what that asks](../edit/#the-editor)).
 - **Delete** asks what happens to the objects it owns: **Background** (the default, as kubectl does) deletes the
   object now and what it owns after it, **Foreground** deletes what it owns first, **Orphan** leaves what it owns
   without an owner. pock8s deletes the object only if it is still the one it read: one recreated under the same name in

@@ -402,6 +402,43 @@ class TerminalViewModelTest {
     }
 
     /**
+     * The emulator check S11's steps, as the field hands them over: Ctrl from the key row interrupts, then a line typed key
+     * by key runs whole, then a paste from Actions followed by the keyboard's Enter runs and prints, with and without the
+     * shell's bracketed paste. On the emulator the line after Ctrl+C reached the shell as `echechos11ok` and the pasted
+     * line printed nothing. Neither shows here, in the ViewModel, so the cause lies before it: `TerminalInputConnectionTest` in
+     * app-android drives the field, and both are still open until an emulator says more.
+     */
+    @Test
+    fun afterCtrlCALineTypedKeyByKeyAndAPasteWithEnterRunWhole() = runTest(dispatcher, timeout = 20.seconds) {
+        val h = harness()
+        val vm = open(h)
+        measured(vm)
+        val process = h.port().opened.single()
+
+        type(vm, "sleep 30")
+        vm.onIntent(TerminalIntent.ToggleCtrl)
+        type(vm, "c")
+        assertEquals(listOf("CTRL-C"), h.shells.single().keys)
+        "echo s11ok".forEach { type(vm, it.toString()) }
+        type(vm, "\n")
+        assertTrue(vm.screen.lines().contains("s11ok"), vm.screen)
+
+        vm.onIntent(TerminalIntent.Paste("echo s11paste"))
+        runCurrent()
+        assertNull(vm.state.value.paste, "one line goes without the prompt")
+        type(vm, "\n")
+        assertTrue(vm.screen.lines().contains("s11paste"), vm.screen)
+
+        process.print("\u001b[?2004h")
+        runCurrent()
+        vm.onIntent(TerminalIntent.Paste("echo bracketed"))
+        runCurrent()
+        assertTrue(process.input.endsWith("\u001b[200~echo bracketed\u001b[201~"), process.input)
+        type(vm, "\n")
+        assertTrue(vm.screen.lines().contains("bracketed"), vm.screen)
+    }
+
+    /**
      * Text the keyboard puts in at once (a clipboard chip, an accessibility Paste, a dictation) takes the paste path when
      * it holds a line break or a control character: the prompt, then stripped and bracketed (review of M5-3).
      */

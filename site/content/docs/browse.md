@@ -53,8 +53,8 @@ and **Warnings** chips are kept per kind and cluster, also after a restart.
 
 ### Filter
 
-Type into the filter field above the list. As in every search and filter field of pock8s, the keyboard is asked not
-to suggest or learn from what you type (see [the editor](../edit/)):
+Type into the filter field above the list. The keyboard is asked not to learn from what you
+type, to show no suggestions and to show keys only, as for a visible password (see [the editor](../edit/#the-editor)):
 
 | Filter | Shows |
 | --- | --- |
@@ -336,7 +336,7 @@ same rules there: without `update` on the object it is greyed, with the permissi
 a narrow phone or with large text (the overview has **Copy check** for it), and a kind whose API offers no `update`
 has none. Your search and the place you scrolled to stay as they are: when you come back from the editor, the view
 shows the line you left it at, and only **Next**, **Previous** or a new search moves it to a match. The keyboard is
-asked not to suggest or learn from the search, as in the editor.
+asked not to learn from the search and to show no suggestions, as in the editor.
 
 `managedFields` are left out. Secret values and the `last-applied-configuration` annotation are masked as `'***'`. They stay
 masked here also while values are shown on the overview.

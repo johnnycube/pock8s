@@ -538,8 +538,9 @@ private fun SearchField(slot: ContextSlot, query: String, onChange: (String) -> 
             ContextSlot.KIND -> Res.string.picker_search_kind
         },
     )
-    // Cluster, namespace and kind names: technical text the keyboard is asked not to suggest from or learn (PrivateKeyboard).
-    PrivateKeyboard {
+    // Cluster, namespace and kind names: technical text the keyboard is asked not to suggest from or learn, on a keyboard
+    // of keys (PrivateKeyboard): Gboard kept its strip of suggestions here with the two flags alone (emulator check S11).
+    PrivateKeyboard(keysOnly = true) {
         OutlinedTextField(
             value = query,
             onValueChange = onChange,
