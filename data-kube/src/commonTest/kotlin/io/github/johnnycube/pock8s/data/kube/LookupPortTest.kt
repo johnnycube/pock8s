@@ -110,6 +110,16 @@ class LookupPortTest {
         assertEquals(listOf(pod("a"), pod("b")).associateWith { LookupAnswer.NotLooked(NotLookedUp.SIZE) }, answers)
     }
 
+    /** Under the size, but with more values than kube-kmp reads: it is said as a size too, not as an answer without a Table. */
+    @Test
+    fun anAnswerWithTooManyValuesIsTooLarge() = runTest {
+        val rig = Rig(this)
+        val many = """{"kind":"Table","rows":[""" + "1,".repeat(1_000_000) + "1]}"
+        assertTrue(many.length < RelationLimits.MAX_READ_BYTES)
+        rig.client.setRaw(pods(), RawResponse(200, LookupReads.TABLE, many.encodeToByteArray()))
+        assertEquals(mapOf(pod("a") to LookupAnswer.NotLooked(NotLookedUp.SIZE)), rig.resources.lookup(listOf(pod("a"))))
+    }
+
     /** The reviewer's plant "100 references leading to 100 GETs": 8 reads for 50 targets at most, the rest not looked up. */
     @Test
     fun theCapsHoldInFrontOfTheCluster() = runTest {

@@ -86,8 +86,8 @@ internal object ManifestTexts {
             KubeYaml.decodeAllWithPositions(text, LIMITS)
         } catch (error: YamlDecodeException) {
             val kind = when (error.kind) {
-                YamlDecodeException.Kind.DuplicateKey -> ManifestProblem.Kind.DUPLICATE_KEY
-                YamlDecodeException.Kind.Limit ->
+                YamlDecodeException.Kind.DUPLICATE_KEY -> ManifestProblem.Kind.DUPLICATE_KEY
+                YamlDecodeException.Kind.LIMIT ->
                     if (DOCUMENT_LIMIT.matches(error.reason)) ManifestProblem.Kind.TOO_MANY_DOCUMENTS else ManifestProblem.Kind.TOO_COMPLEX
                 else -> ManifestProblem.Kind.SYNTAX
             }

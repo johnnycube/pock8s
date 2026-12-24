@@ -1,5 +1,6 @@
 package io.github.johnnycube.pock8s.data.kube
 
+import io.github.johnnycube.kubekmp.core.KubeException
 import io.github.johnnycube.kubekmp.core.KubeObject
 import io.github.johnnycube.kubekmp.testing.Verb
 import io.github.johnnycube.pock8s.data.kube.EditFixtures.APPLIED_MARK
@@ -88,7 +89,8 @@ class EditPortTest {
     fun aTruncatedObjectOpensAsTruncatedWithoutItsTextAndCannotBePrepared() = runTest {
         val rig = Rig()
         val cut = EditFixtures.configMap()
-        rig.client.put(CONFIG_MAPS_RESOURCE, KubeObject(cut.raw, truncated = true))
+        rig.client.put(CONFIG_MAPS_RESOURCE, cut)
+        rig.client.failNext(Verb.GET, KubeException.Decode("too many values", overLimit = true))
         val base = rig.open(CONFIG_MAP_REF)
         assertTrue(base.truncated)
         assertEquals("", base.text)

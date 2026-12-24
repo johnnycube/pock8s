@@ -142,7 +142,12 @@ internal class KubeWritePort(
         val values = if (request.target == GroupKind.SECRET) SecretValues.NONE.overStored() else SecretValues.NONE
         return write(ticket, subject("delete", type, request, name), expected) { writer ->
             val answer = scrubbed(values) { writer.delete(resourceRef(type).obj(name, request.namespace), options) }
-            WriteResult.Accepted(pending = answer is DeleteResult.Object && answer.stillExists)
+            when (answer) {
+                is DeleteResult.Object -> WriteResult.Accepted(pending = answer.stillExists)
+                // A status without details is what kube-kmp makes of a success that is no JSON, such as a proxy's login page.
+                is DeleteResult.Deleted ->
+                    if (answer.status.details == null) WriteResult.Unknown(UnknownReason.UNREADABLE_ANSWER) else WriteResult.Accepted()
+            }
         }
     }
 
@@ -718,7 +723,12 @@ internal class KubeWritePort(
                     TimeoutPhase.WATCH_IDLE -> UnknownReason.READ_TIMEOUT
                 }
                 TransportFailure.ConnectionLost -> UnknownReason.CONNECTION_LOST
-                else -> null
+                // Something answered, and not in a way that tells what became of the write (kube-kmp's table in `KubeWriter`).
+                is TransportFailure.ResponseTooLarge, is TransportFailure.Protocol, TransportFailure.RedirectRefused ->
+                    UnknownReason.UNREADABLE_ANSWER
+                TransportFailure.Unreachable, TransportFailure.InsecureTransportRefused, is TransportFailure.CaChanged,
+                is TransportFailure.Tls,
+                -> null
             }
             else -> null
         }

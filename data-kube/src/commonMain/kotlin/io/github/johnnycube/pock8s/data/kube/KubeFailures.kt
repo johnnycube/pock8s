@@ -1,13 +1,16 @@
 package io.github.johnnycube.pock8s.data.kube
 
+import io.github.johnnycube.kubekmp.core.CredentialProblem
 import io.github.johnnycube.kubekmp.core.InvalidPathException
 import io.github.johnnycube.kubekmp.core.KubeClientClosedException
 import io.github.johnnycube.kubekmp.core.KubeException
 import io.github.johnnycube.kubekmp.core.KubeFenceRefusedException
 import io.github.johnnycube.kubekmp.core.Sha256Fingerprint
+import io.github.johnnycube.kubekmp.core.TlsProblem
 import io.github.johnnycube.kubekmp.core.TransportFailure
 import io.github.johnnycube.kubekmp.core.UnauthenticatedReason
 import io.github.johnnycube.pock8s.domain.model.CaFingerprint
+import io.github.johnnycube.pock8s.domain.model.ClusterViolation
 import io.github.johnnycube.pock8s.domain.model.IdentityId
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
 import io.github.johnnycube.pock8s.domain.model.Outcome
@@ -63,6 +66,25 @@ internal object KubeFailures {
         "kube-kmp refused to send the request, a fault of the library; nothing was sent",
     )
 
+    /** The identity provider gave no new token; the session is not over, so a later request may get one. */
+    val LOGIN_NOT_RENEWED: KubeFailure = KubeFailure.Unreachable("The login cannot be renewed right now")
+
+    private val NEVER_OVER_HTTP: KubeFailure = KubeFailure.Unexpected("Credentials are never sent over http")
+
+    /** kube-kmp sends no such token; nothing left the device, and only another token helps. */
+    private val MALFORMED_TOKEN: KubeFailure = KubeFailure.Unexpected(
+        "The cluster's token was not sent: it is empty or holds a character that no token has, such as a line break",
+    )
+
+    /** An answer with more values or a deeper nesting than kube-kmp reads: nothing of it arrives, not even a part. */
+    val OVER_LIMIT: KubeFailure = KubeFailure.Unexpected("The cluster's answer holds more than the app reads")
+
+    /** An answer with more bytes than the client or the call takes; it is not read to its end. */
+    val TOO_LARGE: KubeFailure = KubeFailure.Unexpected("The response is larger than the app accepts")
+
+    /** Whether [failure] is an answer past a limit of the app: the cluster was reached, and the same request brings the same answer. */
+    fun isPastLimit(failure: KubeFailure): Boolean = failure == OVER_LIMIT || failure == TOO_LARGE
+
     suspend fun of(error: Throwable, subject: RequestSubject? = null, auth: AuthContext = AuthContext.None): KubeFailure {
         if (error is CancellationException) throw error
         return when (error) {
@@ -70,7 +92,8 @@ internal object KubeFailures {
             is KubeException.Api -> api(error, subject)
             is KubeException.Unauthenticated -> unauthenticated(error, auth)
             is KubeException.Transport -> transport(error.failure, auth)
-            is KubeException.Decode -> KubeFailure.Unexpected("The cluster sent a response that cannot be read")
+            is KubeException.Decode ->
+                if (error.overLimit) OVER_LIMIT else KubeFailure.Unexpected("The cluster sent a response that cannot be read")
             is InvalidPathException -> KubeFailure.InvalidName(error.reason)
             // kube-kmp's run-time fence refused a request: a fault of the library, not the session's end.
             is KubeFenceRefusedException -> FENCE_REFUSED
@@ -98,7 +121,7 @@ internal object KubeFailures {
         // The server does not offer the read for the resource (a watch of metrics.k8s.io, a list of TokenReviews): a fact
         // about the cluster, told apart from any trouble with the connection and never tried again by itself. A 405 of a
         // write, or of a request without a subject, keeps the server's words and its audit code (review F7).
-        error.code == METHOD_NOT_ALLOWED && subject != null && subject.verb in READS -> KubeFailure.NotAllowed(
+        error.isMethodNotAllowed && subject != null && subject.verb in READS -> KubeFailure.NotAllowed(
             subject.verb,
             if (subject.group.isEmpty()) subject.resource else "${subject.resource}.${subject.group}",
             error.status.message?.serverText(),
@@ -106,23 +129,49 @@ internal object KubeFailures {
         else -> KubeFailure.Server(error.code, error.status.message?.serverText())
     }
 
-    private const val METHOD_NOT_ALLOWED = 405
     private val READS = setOf("get", "list", "watch")
 
     private fun unauthenticated(error: KubeException.Unauthenticated, auth: AuthContext): KubeFailure = when (error.reason) {
         // The credential source knows whether the login, the consent screen or the lock screen is needed.
         UnauthenticatedReason.LOGIN_REQUIRED ->
             auth.credentialFailure() ?: auth.identity?.let { KubeFailure.LoginRequired(it) } ?: KubeFailure.Unauthorized
-        UnauthenticatedReason.CREDENTIALS_UNAVAILABLE -> auth.credentialFailure() ?: KubeFailure.VaultLocked
+        // The token itself is said first: its source handed it out and recorded no failure.
+        UnauthenticatedReason.CREDENTIALS_UNAVAILABLE -> if (error.problem == CredentialProblem.MALFORMED_TOKEN) {
+            MALFORMED_TOKEN
+        } else {
+            auth.credentialFailure()
+                ?: (error.cause as? KubeFailureException)?.failure
+                ?: unavailable(error.problem)
+                ?: KubeFailure.VaultLocked
+        }
         // The API server's own 401 of a write, an exec or a port-forward, after which the source renewed the credentials:
         // kube-kmp did not send the request again with them (0.5.0), so nothing changed and confirming again sends it.
         // Never true for a read, which sends the renewed credentials itself.
         UnauthenticatedReason.REJECTED -> if (error.credentialsRenewed) KubeFailure.SignInRenewed else KubeFailure.Unauthorized
     }
 
+    /**
+     * What a credential source that has nothing to send now says is wrong, for the problems that say it by themselves; null for
+     * the others, which the source's own record or cause has to explain.
+     */
+    fun unavailable(problem: CredentialProblem): KubeFailure? = when (problem) {
+        CredentialProblem.STORE_LOCKED -> KubeFailure.VaultLocked
+        CredentialProblem.PROVIDER_UNREACHABLE -> LOGIN_NOT_RENEWED
+        CredentialProblem.NOT_HTTPS -> NEVER_OVER_HTTP
+        CredentialProblem.CA_NOT_VERIFIED -> KubeFailure.PolicyViolation(listOf(ClusterViolation.LOGIN_NEEDS_VERIFIED_TLS))
+        CredentialProblem.MALFORMED_TOKEN -> MALFORMED_TOKEN
+        // A source reports these as a login that is needed, never as nothing to send.
+        CredentialProblem.NO_SESSION, CredentialProblem.SESSION_EXPIRED, CredentialProblem.REAUTHENTICATION_REQUIRED,
+        CredentialProblem.ID_TOKEN_REJECTED, CredentialProblem.SERVER_NOT_CONFIRMED, CredentialProblem.CA_CHANGED,
+        CredentialProblem.UNSPECIFIED,
+        -> null
+    }
+
     private suspend fun transport(failure: TransportFailure, auth: AuthContext): KubeFailure = when (failure) {
-        // A handshake fails the same way when our own key does not sign, which says nothing about the server.
-        TransportFailure.Tls -> auth.clientKeyFailure?.invoke() ?: KubeFailure.TlsUntrusted()
+        // A handshake fails without a reason also when our own key does not sign, which says nothing about the server. With a
+        // reason it is the server's certificate that was refused, and the key is not asked.
+        is TransportFailure.Tls ->
+            (if (failure.reason == TlsProblem.UNKNOWN) auth.clientKeyFailure?.invoke() else null) ?: KubeFailure.TlsUntrusted()
         is TransportFailure.CaChanged -> {
             val presented = presentedCa(failure.presentedSpkiSha256)
             val pinned = auth.pin ?: failure.pinnedSpkiSha256.firstOrNull()?.let { CaFingerprint(it.hex) }
@@ -131,9 +180,9 @@ internal object KubeFailures {
         is TransportFailure.Timeout -> KubeFailure.Timeout
         TransportFailure.Unreachable -> KubeFailure.Unreachable()
         TransportFailure.ConnectionLost -> KubeFailure.Unreachable("connection lost")
-        is TransportFailure.ResponseTooLarge -> KubeFailure.Unexpected("The response is larger than the app accepts")
+        is TransportFailure.ResponseTooLarge -> TOO_LARGE
         TransportFailure.RedirectRefused -> KubeFailure.Unexpected("The cluster answered with a redirect, which the app never follows")
-        TransportFailure.InsecureTransportRefused -> KubeFailure.Unexpected("Credentials are never sent over http")
+        TransportFailure.InsecureTransportRefused -> NEVER_OVER_HTTP
         is TransportFailure.Protocol -> KubeFailure.Unexpected("The cluster broke the protocol")
     }
 

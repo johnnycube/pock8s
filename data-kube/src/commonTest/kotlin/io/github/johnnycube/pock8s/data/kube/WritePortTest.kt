@@ -4,7 +4,9 @@ import io.github.johnnycube.kubekmp.core.GroupVersionResource
 import io.github.johnnycube.kubekmp.core.KubeClientClosedException
 import io.github.johnnycube.kubekmp.core.KubeException
 import io.github.johnnycube.kubekmp.core.KubeStatus
+import io.github.johnnycube.kubekmp.core.SizeLimit
 import io.github.johnnycube.kubekmp.core.TimeoutPhase
+import io.github.johnnycube.kubekmp.core.TlsProblem
 import io.github.johnnycube.kubekmp.core.TransportFailure
 import io.github.johnnycube.kubekmp.testing.FakeKubeClient
 import io.github.johnnycube.kubekmp.testing.Verb
@@ -234,6 +236,14 @@ class WritePortTest {
             serverError(501) to WriteResult.Failed(KubeFailure.Server(501, "error 501")),
             // Only a success carries a body to read.
             KubeException.Decode("not an object") to WriteResult.Unknown(UnknownReason.UNREADABLE_ANSWER),
+            // Something answered after the request went out; what became of the write is not in it.
+            KubeException.Transport(TransportFailure.ResponseTooLarge(SizeLimit.BODY, 1)) to
+                WriteResult.Unknown(UnknownReason.UNREADABLE_ANSWER),
+            KubeException.Transport(TransportFailure.Protocol("bad answer")) to WriteResult.Unknown(UnknownReason.UNREADABLE_ANSWER),
+            KubeException.Transport(TransportFailure.RedirectRefused) to WriteResult.Unknown(UnknownReason.UNREADABLE_ANSWER),
+            // A handshake that failed sent nothing.
+            KubeException.Transport(TransportFailure.Tls(TlsProblem.CERTIFICATE_EXPIRED)) to
+                WriteResult.Failed(KubeFailure.TlsUntrusted()),
             // A cancellation from inside the call while the gate itself runs on. kube-kmp's client reports its own close
             // under the call otherwise: aSessionThatClosesWhileTheWriteIsOutLeavesItsOutcomeUnknown.
             CancellationException("cancelled inside the call") to WriteResult.Unknown(UnknownReason.SESSION_CLOSED),

@@ -1,6 +1,8 @@
 package io.github.johnnycube.pock8s.data.kube
 
 import app.cash.turbine.test
+import io.github.johnnycube.kubekmp.core.KubeClientClosedException
+import io.github.johnnycube.kubekmp.core.KubeException
 import io.github.johnnycube.kubekmp.core.KubeTable
 import io.github.johnnycube.kubekmp.core.TableWatchEvent
 import io.github.johnnycube.kubekmp.core.WatchEvent
@@ -252,6 +254,66 @@ class ResourcePortTest {
             assertEquals(table, unreachable.stale)
             assertEquals(lostAt, unreachable.since)
             assertEquals(KubeFailure.Unreachable(), unreachable.cause)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    /** The server refuses the watch of a list on screen: it is listed again at once and then at the interval, and stays readable. */
+    @Test
+    fun aKindThatCannotBeWatchedIsShownAndListedAgain() = runTest {
+        val rig = Rig(this)
+        rig.seedPods("web-1")
+        rig.resources.watchTable(PODS, named, Selectors.None).test {
+            awaitItem()
+            val shown = assertIs<ListState.Ready>(awaitItem())
+            assertNull(shown.refreshEvery)
+            rig.seedPods("web-1", "web-2")
+            rig.client.awaitTableWatch().fail(KubeFixtures.apiError(405, "MethodNotAllowed"))
+            assertEquals(ListState.Syncing(shown.table), awaitItem())
+            val later = assertIs<ListState.Ready>(awaitItem())
+            assertEquals(listOf("web-1", "web-2"), later.table.rows.map { it.ref.name })
+            assertEquals(30.seconds, later.refreshEvery)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun anAnswerPastTheLimitsKeepsTheLastTableAsStale() = runTest {
+        val rig = Rig(this)
+        rig.seedPods("web-1")
+        rig.resources.watchTable(PODS, named, Selectors.None).test {
+            awaitItem()
+            val table = assertIs<ListState.Ready>(awaitItem()).table
+            rig.client.awaitTableWatch().fail(KubeException.Decode("too many values", overLimit = true))
+            val stale = assertIs<ListState.Unreachable>(awaitItem())
+            assertEquals(table, stale.stale)
+            assertEquals(KubeFailures.OVER_LIMIT, stale.cause)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    /** Without rows there is nothing stale to show, and "unreachable" would blame the connection. */
+    @Test
+    fun aFirstAnswerPastTheLimitsIsAFailure() = runTest {
+        val rig = Rig(this)
+        rig.client.failNext(Verb.LIST_TABLE, KubeException.Decode("too many values", overLimit = true))
+        rig.resources.watchTable(PODS, named, Selectors.None).test {
+            assertEquals(ListState.Syncing(null), awaitItem())
+            assertEquals(ListState.Failed(KubeFailures.OVER_LIMIT), awaitItem())
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    /** kube-kmp's informer ends without an error when its client closes: the rows must not stay on screen as current. */
+    @Test
+    fun aClientThatClosesEndsTheListAsAClosedSession() = runTest {
+        val rig = Rig(this)
+        rig.seedPods("web-1")
+        rig.resources.watchTable(PODS, named, Selectors.None).test {
+            awaitItem()
+            assertIs<ListState.Ready>(awaitItem())
+            rig.client.awaitTableWatch().fail(KubeClientClosedException(maybeSent = true))
+            assertEquals(ListState.Failed(KubeFailure.SessionClosed), awaitItem())
             cancelAndIgnoreRemainingEvents()
         }
     }

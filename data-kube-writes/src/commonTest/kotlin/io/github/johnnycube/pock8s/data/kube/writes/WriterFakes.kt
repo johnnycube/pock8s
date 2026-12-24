@@ -51,6 +51,9 @@ internal class HookedClient(val fake: FakeKubeClient = FakeKubeClient()) : KubeC
     var afterSend: suspend () -> Unit = {}
     var beforeSend: suspend () -> Unit = {}
 
+    /** What the adapter gets for the server's answer to a delete. */
+    var deleteAnswer: (DeleteResult) -> DeleteResult = { it }
+
     /** Every attempt the check was asked about, as the fake showed it, before [alter]. */
     val asked = mutableListOf<OutgoingWrite>()
 
@@ -86,7 +89,7 @@ internal class HookedClient(val fake: FakeKubeClient = FakeKubeClient()) : KubeC
 
         override suspend fun delete(target: ObjectRef, options: DeleteOptions): DeleteResult {
             beforeSend()
-            return delegate.delete(target, options).also { afterSend() }
+            return deleteAnswer(delegate.delete(target, options)).also { afterSend() }
         }
 
         override suspend fun <R> exec(pod: ObjectRef, options: ExecOptions, block: suspend (ExecSession) -> R): R {

@@ -68,7 +68,6 @@ internal class KubeSecretValuePort(
             is Outcome.Success -> read.value
             is Outcome.Failure -> return SecretValueRead.Failed(read.failure)
         }
-        if (obj.truncated) return SecretValueRead.Failed(TRUNCATED)
         if (obj.uid != grant.uid) return SecretValueRead.Replaced
         val value = EditTexts.at(obj.raw, path) as? JsonPrimitive
         if (value == null || !value.isString) return SecretValueRead.Missing
@@ -78,8 +77,4 @@ internal class KubeSecretValuePort(
     }
 
     override fun toString(): String = "KubeSecretValuePort(${cluster.value})"
-
-    private companion object {
-        val TRUNCATED: KubeFailure = KubeFailure.Unexpected("The Secret was cut when it was read, so its values are not shown")
-    }
 }

@@ -103,6 +103,12 @@ class PrometheusPortTest {
     }
 
     @Test
+    fun servicesPastTheLimitsAreAFailureAndNotAnEmptyList() = runTest {
+        client.failNext(Verb.LIST, KubeException.Decode("too many values", overLimit = true))
+        assertEquals(Outcome.Failure(KubeFailures.OVER_LIMIT), prometheus().services(PrometheusLimits.SELECTORS[0]))
+    }
+
+    @Test
     fun aQueryIsOneBoundedProxyGetWithItsParameters() = runTest {
         client.setServiceProxy(request, RawResponse(200, "application/json", """{"status":"success"}""".encodeToByteArray()))
         val answer = prometheus().query(source, PrometheusLimits.QUERY_PATH, listOf("query" to "sum(up)", "time" to "1"))

@@ -14,7 +14,7 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 
 /**
- * Descriptor YAML into the domain's trees (0.5 design, section 2): kube-kmp's reader with [YamlLimits.Descriptor] (256 KiB,
+ * Descriptor YAML into the domain's trees (0.5 design, section 2): kube-kmp's reader with [YamlLimits.Small] (256 KiB,
  * depth 64, at most 10,000 values made by aliases, 100 documents), the position of every value, and nothing of the text in
  * a problem: the library's reasons are fixed words, and this adds only lines and counts. App-scoped and pure.
  *
@@ -50,15 +50,15 @@ class KubeDescriptorTexts : DescriptorTexts {
 
     /** The library's kind of problem as a code; its reason is English prose and stays out (A1 review, M4). */
     private fun code(error: YamlDecodeException): DescriptorProblem.Code = when (error.kind) {
-        YamlDecodeException.Kind.Syntax -> DescriptorProblem.Code.YAML_SYNTAX
-        YamlDecodeException.Kind.Limit -> DescriptorProblem.Code.YAML_LIMIT
-        YamlDecodeException.Kind.DuplicateKey -> DescriptorProblem.Code.YAML_DUPLICATE_KEY
-        YamlDecodeException.Kind.Unsupported -> DescriptorProblem.Code.YAML_UNSUPPORTED
-        YamlDecodeException.Kind.InvalidValue -> DescriptorProblem.Code.YAML_INVALID_VALUE
+        YamlDecodeException.Kind.SYNTAX -> DescriptorProblem.Code.YAML_SYNTAX
+        YamlDecodeException.Kind.LIMIT -> DescriptorProblem.Code.YAML_LIMIT
+        YamlDecodeException.Kind.DUPLICATE_KEY -> DescriptorProblem.Code.YAML_DUPLICATE_KEY
+        YamlDecodeException.Kind.UNSUPPORTED -> DescriptorProblem.Code.YAML_UNSUPPORTED
+        YamlDecodeException.Kind.INVALID_VALUE -> DescriptorProblem.Code.YAML_INVALID_VALUE
     }
 
     internal companion object {
-        val LIMITS: YamlLimits = YamlLimits.Descriptor
+        val LIMITS: YamlLimits = YamlLimits.Small
 
         /** 256 KiB of UTF-8, the descriptor's limit in the spec; the library counts characters. */
         const val MAX_BYTES: Int = 256 * 1024

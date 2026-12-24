@@ -6,6 +6,7 @@ import io.github.johnnycube.kubekmp.client.ListOptions
 import io.github.johnnycube.kubekmp.client.TableOptions
 import io.github.johnnycube.kubekmp.core.CollectionRef
 import io.github.johnnycube.kubekmp.core.GroupVersionResource
+import io.github.johnnycube.kubekmp.core.KubeException
 import io.github.johnnycube.kubekmp.core.KubeObject
 import io.github.johnnycube.kubekmp.core.KubeTable
 import io.github.johnnycube.kubekmp.testing.FakeKubeClient
@@ -218,6 +219,8 @@ class HelmStoragePortTest {
         )
         val large = FakeKubeClient().apply { put(secrets, storage("web", 1, value = above)) }
         assertEquals(HelmStoredRead.Refused(HelmRefusal.TOO_LARGE), session(large).helm.read("team-a", "web", 1))
+        fits.failNext(Verb.GET, KubeException.Decode("too many values", overLimit = true))
+        assertEquals(HelmStoredRead.Refused(HelmRefusal.TOO_LARGE), session(fits).helm.read("team-a", "web", 1))
     }
 
     @Test

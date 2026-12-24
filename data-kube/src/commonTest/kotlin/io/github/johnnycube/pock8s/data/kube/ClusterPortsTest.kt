@@ -5,12 +5,14 @@ import io.github.johnnycube.kubekmp.client.KubeClient
 import io.github.johnnycube.kubekmp.client.KubeClientImplementation
 import io.github.johnnycube.kubekmp.client.RawResponse
 import io.github.johnnycube.kubekmp.client.ReviewResource
+import io.github.johnnycube.kubekmp.core.CredentialProblem
 import io.github.johnnycube.kubekmp.core.GroupVersionResource
 import io.github.johnnycube.kubekmp.core.KubeClientClosedException
 import io.github.johnnycube.kubekmp.core.KubeException
 import io.github.johnnycube.kubekmp.core.KubeFenceRefusedException
 import io.github.johnnycube.kubekmp.core.KubeObject
 import io.github.johnnycube.kubekmp.core.TimeoutPhase
+import io.github.johnnycube.kubekmp.core.TlsProblem
 import io.github.johnnycube.kubekmp.core.TransportFailure
 import io.github.johnnycube.kubekmp.core.UnauthenticatedReason
 import io.github.johnnycube.kubekmp.testing.FakeKubeClient
@@ -22,6 +24,7 @@ import io.github.johnnycube.pock8s.domain.guard.ActionVerb
 import io.github.johnnycube.pock8s.domain.guard.PatchType
 import io.github.johnnycube.pock8s.domain.model.CaFingerprint
 import io.github.johnnycube.pock8s.domain.model.ClusterId
+import io.github.johnnycube.pock8s.domain.model.ClusterViolation
 import io.github.johnnycube.pock8s.domain.model.DiscoveryState
 import io.github.johnnycube.pock8s.domain.model.EventType
 import io.github.johnnycube.pock8s.domain.model.EventsState
@@ -393,7 +396,8 @@ class ClusterPortsTest {
         assertEquals(KubeFailure.Timeout, KubeFailures.of(KubeFixtures.apiError(504, "Timeout")))
         assertEquals(KubeFailure.Timeout, KubeFailures.of(KubeException.Transport(TransportFailure.Timeout(TimeoutPhase.CONNECT))))
         assertEquals(KubeFailure.Unreachable(), KubeFailures.of(KubeFixtures.unreachable()))
-        assertEquals(KubeFailure.TlsUntrusted(), KubeFailures.of(KubeException.Transport(TransportFailure.Tls)))
+        assertEquals(KubeFailure.TlsUntrusted(), KubeFailures.of(KubeException.Transport(TransportFailure.Tls())))
+        assertEquals(KubeFailures.OVER_LIMIT, KubeFailures.of(KubeException.Decode("too many values", overLimit = true)))
         assertEquals(
             KubeFailure.CaChanged(pin, CaFingerprint("03".repeat(32))),
             KubeFailures.of(KubeFixtures.caChanged(listOf(KubeFixtures.sha(2), KubeFixtures.sha(3))), auth = oidc),
@@ -457,7 +461,7 @@ class ClusterPortsTest {
     /** H2: a handshake fails the same way when the client's own key does not sign; that is no doubt about the server. */
     @Test
     fun aFailedHandshakeAsksTheClientKeyFirst() = runTest {
-        val tls = KubeException.Transport(TransportFailure.Tls)
+        val tls = KubeException.Transport(TransportFailure.Tls())
         var asked = 0
         val auth = AuthContext(clientKeyFailure = {
             asked++
@@ -466,7 +470,36 @@ class ClusterPortsTest {
         assertEquals(KubeFailure.ClientKeyNeedsAuthentication, KubeFailures.of(tls, auth = auth))
         assertEquals(KubeFailure.TlsUntrusted(), KubeFailures.of(tls, auth = AuthContext(clientKeyFailure = { null })))
         assertEquals(KubeFailure.Unreachable(), KubeFailures.of(KubeFixtures.unreachable(), auth = auth))
+        // A named reason is about the server's certificate: the key has no part in it, and is not asked.
+        for (reason in TlsProblem.entries - TlsProblem.UNKNOWN) {
+            val refused = KubeException.Transport(TransportFailure.Tls(reason))
+            assertEquals(KubeFailure.TlsUntrusted(), KubeFailures.of(refused, auth = auth), "$reason")
+        }
         assertEquals(1, asked)
+    }
+
+    /** What is wrong with the credentials is read from kube-kmp's code, and the source's own record says it more closely. */
+    @Test
+    fun missingCredentialsAreToldByTheirProblem() = runTest {
+        fun unavailable(problem: CredentialProblem, cause: Throwable? = null) =
+            KubeException.Unauthenticated(UnauthenticatedReason.CREDENTIALS_UNAVAILABLE, cause = cause, problem = problem)
+        val expected = mapOf(
+            CredentialProblem.STORE_LOCKED to KubeFailure.VaultLocked,
+            CredentialProblem.PROVIDER_UNREACHABLE to KubeFailures.LOGIN_NOT_RENEWED,
+            CredentialProblem.CA_NOT_VERIFIED to KubeFailure.PolicyViolation(listOf(ClusterViolation.LOGIN_NEEDS_VERIFIED_TLS)),
+            CredentialProblem.UNSPECIFIED to KubeFailure.VaultLocked,
+        )
+        for ((problem, failure) in expected) assertEquals(failure, KubeFailures.of(unavailable(problem)), "$problem")
+        assertTrue(KubeFailures.of(unavailable(CredentialProblem.PROVIDER_UNREACHABLE)).isConnectivity)
+        assertIs<KubeFailure.Unexpected>(KubeFailures.of(unavailable(CredentialProblem.NOT_HTTPS)))
+
+        val key = KubeFailureException(KubeFailure.KeystoreUnavailable)
+        assertEquals(KubeFailure.KeystoreUnavailable, KubeFailures.of(unavailable(CredentialProblem.UNSPECIFIED, key)))
+        val recorded = AuthContext(credentialFailure = { KubeFailure.CredentialMissing })
+        assertEquals(KubeFailure.CredentialMissing, KubeFailures.of(unavailable(CredentialProblem.PROVIDER_UNREACHABLE), auth = recorded))
+        // A token with a line break is no locked vault, whatever an earlier failure left in the record.
+        val malformed = assertIs<KubeFailure.Unexpected>(KubeFailures.of(unavailable(CredentialProblem.MALFORMED_TOKEN), auth = recorded))
+        assertTrue("line break" in malformed.toString())
     }
 
     private fun event(uid: String, pod: String, reason: String, type: String, last: String, count: Int = 1): KubeObject = KubeObject(

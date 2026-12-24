@@ -42,7 +42,7 @@ class DescriptorTextsTest {
      */
     @Test
     fun theReaderUsesTheDescriptorLimits() {
-        assertEquals(YamlLimits.Descriptor, KubeDescriptorTexts.LIMITS)
+        assertEquals(YamlLimits.Small, KubeDescriptorTexts.LIMITS)
         assertEquals(YamlLimits(256 * 1024, 64, 100_000, 10_000, 100, 4_096), KubeDescriptorTexts.LIMITS)
     }
 

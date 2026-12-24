@@ -1,6 +1,7 @@
 package io.github.johnnycube.pock8s.data.kube
 
 import io.github.johnnycube.kubekmp.client.RawGet
+import io.github.johnnycube.kubekmp.core.KubeException
 import io.github.johnnycube.kubekmp.core.KubeObject
 import io.github.johnnycube.pock8s.domain.model.GroupKind
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
@@ -120,8 +121,12 @@ internal class LookupReads(private val holder: ClientHolder, private val auth: A
         // list, which the request does not accept, would carry every object in full.
         val text = response.text()
         if (!TABLE_START.containsMatchIn(text)) return names.associateWith { NO_TABLE }
-        val table = rowsOf(text) ?: return names.associateWith { NO_TABLE }
-        if (table.truncated) return names.associateWith { LookupAnswer.NotLooked(NotLookedUp.SIZE) }
+        val table = try {
+            rowsOf(text)
+        } catch (error: KubeException.Decode) {
+            if (error.overLimit) return names.associateWith { LookupAnswer.NotLooked(NotLookedUp.SIZE) }
+            null
+        } ?: return names.associateWith { NO_TABLE }
         return names.associateWith {
             when {
                 it in table.names -> LookupAnswer.Found
@@ -132,16 +137,14 @@ internal class LookupReads(private val holder: ClientHolder, private val auth: A
         }
     }
 
-    private class Names(val names: Set<String>, val whole: Boolean, val truncated: Boolean)
+    private class Names(val names: Set<String>, val whole: Boolean)
 
-    /** The names of a Table's rows from its name column; null when the answer is no Table or has no such column. */
+    /**
+     * The names of a Table's rows from its name column; null when the answer is no Table or has no such column. Throws
+     * [KubeException.Decode] when it is no JSON object or past the limits.
+     */
     private fun rowsOf(text: String): Names? {
-        val table = try {
-            KubeObject.parse(text)
-        } catch (_: Exception) {
-            return null
-        }
-        val raw = table.raw
+        val raw = KubeObject.parse(text).raw
         if ((raw["kind"] as? JsonPrimitive)?.content != "Table") return null
         val columns = (raw["columnDefinitions"] as? JsonArray).orEmpty().map { (it as? JsonObject)?.get("name") as? JsonPrimitive }
         val column = columns.indexOfFirst { it?.content == "Name" }.takeIf { it >= 0 } ?: return null
@@ -149,7 +152,7 @@ internal class LookupReads(private val holder: ClientHolder, private val auth: A
             (((row as? JsonObject)?.get("cells") as? JsonArray)?.getOrNull(column) as? JsonPrimitive)?.takeIf { it.isString }?.content
         }
         val token = ((raw["metadata"] as? JsonObject)?.get("continue") as? JsonPrimitive)?.content
-        return Names(names, whole = token.isNullOrEmpty(), truncated = table.truncated)
+        return Names(names, whole = token.isNullOrEmpty())
     }
 
     companion object {

@@ -2,6 +2,7 @@ package io.github.johnnycube.pock8s.data.kube
 
 import io.github.johnnycube.kubekmp.auth.oidc.ServerAllowList
 import io.github.johnnycube.kubekmp.auth.oidc.TokenSet
+import io.github.johnnycube.kubekmp.core.CredentialProblem
 import io.github.johnnycube.kubekmp.core.Secret
 import io.github.johnnycube.kubekmp.transport.CredentialSource
 import io.github.johnnycube.kubekmp.transport.Credentials
@@ -205,6 +206,35 @@ class OidcAdaptersTest {
         answer = Credentials.Bearer(Secret("token"))
         source.onUnauthorized(Credentials.Bearer(Secret("old")))
         assertNull(failures.last)
+    }
+
+    /** kube-kmp's code tells a server to confirm from a login that ended; the text no longer has to. */
+    @Test
+    fun theRecordingSourceReadsTheProblem() = runTest {
+        val consent = KubeFailure.ConsentRequired(login.id, origin, 2)
+        val loginRequired = KubeFailure.LoginRequired(login.id)
+        val expected = mapOf<Credentials, Pair<KubeFailure, Boolean>>(
+            Credentials.LoginRequired("x", CredentialProblem.SERVER_NOT_CONFIRMED) to (consent to false),
+            Credentials.LoginRequired("x", CredentialProblem.CA_CHANGED) to (consent to false),
+            Credentials.LoginRequired("x", CredentialProblem.NO_SESSION) to (loginRequired to true),
+            Credentials.LoginRequired("x", CredentialProblem.SESSION_EXPIRED) to (loginRequired to true),
+            Credentials.LoginRequired("x", CredentialProblem.REAUTHENTICATION_REQUIRED) to (loginRequired to true),
+            Credentials.LoginRequired("x", CredentialProblem.ID_TOKEN_REJECTED) to (loginRequired to true),
+            Credentials.Unavailable("x", problem = CredentialProblem.STORE_LOCKED) to (KubeFailure.VaultLocked to false),
+            Credentials.Unavailable("x", problem = CredentialProblem.PROVIDER_UNREACHABLE) to (KubeFailures.LOGIN_NOT_RENEWED to false),
+        )
+        for ((answer, outcome) in expected) {
+            val failures = CredentialFailures()
+            val states = SessionStates()
+            val delegate = object : CredentialSource {
+                override suspend fun credentials(): Credentials = answer
+
+                override suspend fun onUnauthorized(rejected: Credentials): Credentials = answer
+            }
+            RecordingCredentialSource(delegate, login.id, failures, states) { consent }.credentials()
+            assertEquals(outcome.first, failures.last, "$answer")
+            assertEquals(outcome.second, states.isLoginRequired(login.id), "$answer")
+        }
     }
 
     @Test

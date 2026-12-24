@@ -58,7 +58,7 @@ internal object EditBodies {
         /** Not one object, or not the one confirmed: names, subresource, patch type, a standard change, or `force` on an update. */
         SHAPE,
 
-        /** Not JSON, cut by the limits, not the canonical text of its tree, or not text UTF-8 carries as it is. */
+        /** Not JSON, past the limits, not the canonical text of its tree, or not text UTF-8 carries as it is. */
         NOT_CANONICAL,
 
         /** It holds a token of a masked value. */
@@ -90,7 +90,7 @@ internal object EditBodies {
         } catch (_: KubeException.Decode) {
             return null to Refusal.NOT_CANONICAL
         }
-        if (obj.truncated || obj.raw.toString() != body) return null to Refusal.NOT_CANONICAL
+        if (obj.raw.toString() != body) return null to Refusal.NOT_CANONICAL
         val metadata = obj.raw["metadata"] as? JsonObject ?: return null to Refusal.TARGET
         if ("managedFields" in metadata) return null to Refusal.MANAGED_FIELDS
         val named = text(obj.raw, "apiVersion") == type.gvk.apiVersion &&

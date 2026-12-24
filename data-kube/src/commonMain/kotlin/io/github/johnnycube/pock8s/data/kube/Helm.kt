@@ -83,9 +83,13 @@ internal class KubeHelmStoragePort(private val holder: ClientHolder, private val
         val subject = RequestSubject("get", "", SECRETS.resource, namespace, name)
         val obj = when (val read = outcomeOf(subject, auth) { holder.get().get(SECRETS_REF.obj(name, namespace)) }) {
             is Outcome.Success -> read.value
-            is Outcome.Failure -> return HelmStoredRead.Failed(read.failure)
+            is Outcome.Failure ->
+                return if (read.failure == KubeFailures.OVER_LIMIT) {
+                    HelmStoredRead.Refused(HelmRefusal.TOO_LARGE)
+                } else {
+                    HelmStoredRead.Failed(read.failure)
+                }
         }
-        if (obj.truncated) return HelmStoredRead.Refused(HelmRefusal.TOO_LARGE)
         val entry = entryOf(obj)
         val uid = obj.uid
         if (entry == null || uid == null || entry.namespace != namespace || entry.release != release || entry.revision != revision ||

@@ -2,10 +2,13 @@ package io.github.johnnycube.pock8s.data.kube
 
 import app.cash.turbine.test
 import io.github.johnnycube.kubekmp.core.GroupVersionResource
+import io.github.johnnycube.kubekmp.core.KubeException
 import io.github.johnnycube.kubekmp.core.KubeObject
 import io.github.johnnycube.kubekmp.core.KubeTable
+import io.github.johnnycube.kubekmp.core.SizeLimit
 import io.github.johnnycube.kubekmp.core.TableColumn
 import io.github.johnnycube.kubekmp.core.TableRow
+import io.github.johnnycube.kubekmp.core.TransportFailure
 import io.github.johnnycube.kubekmp.testing.FakeKubeClient
 import io.github.johnnycube.kubekmp.testing.Verb
 import io.github.johnnycube.pock8s.data.kube.KubeFixtures.PODS
@@ -189,6 +192,39 @@ class UnwatchableKindsTest {
         assertEquals(2, rig.client.calls.count { it.verb == Verb.LIST_TABLE })
     }
 
+    /**
+     * An answer past the app's limits is no lost connection. With rows it leaves them as stale and is asked again at the
+     * interval, since the collection may shrink; without any it says so and waits for the user.
+     */
+    @Test
+    fun aListPastTheLimitsKeepsItsRowsOrSaysSo() = runTest {
+        val tooMany = KubeException.Decode("too many values", overLimit = true)
+        val rig = Rig(this)
+        rig.seedMetrics("web-1")
+        rig.client.failNext(Verb.LIST_TABLE, tooMany)
+        rig.resources.watchTable(POD_METRICS, NAMED, Selectors.None).test {
+            assertEquals(ListState.Syncing(null), awaitItem())
+            assertEquals(ListState.Failed(KubeFailures.OVER_LIMIT), awaitItem())
+            advanceTimeBy(5.minutes)
+            expectNoEvents()
+            rig.resources.refresh(POD_METRICS, NAMED, Selectors.None)
+            assertIs<ListState.Syncing>(awaitItem())
+            val table = assertIs<ListState.Ready>(awaitItem()).table
+
+            val tooLarge = KubeException.Transport(TransportFailure.ResponseTooLarge(SizeLimit.BODY, 1))
+            for ((error, cause) in listOf(tooMany to KubeFailures.OVER_LIMIT, tooLarge to KubeFailures.TOO_LARGE)) {
+                rig.client.failNext(Verb.LIST_TABLE, error)
+                advanceTimeBy(30.seconds)
+                val stale = assertIs<ListState.Unreachable>(awaitItem())
+                assertEquals(table, stale.stale)
+                assertEquals(cause, stale.cause)
+                advanceTimeBy(30.seconds)
+                assertIs<ListState.Ready>(awaitItem())
+            }
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
     /** The same for a detail (review F2): its Retry collects the object again, which must list again. */
     @Test
     fun aDetailThatFailedListsAgainWhenTheScreenCollectsItAgain() = runTest {
@@ -252,8 +288,9 @@ class UnwatchableKindsTest {
     }
 
     /**
-     * Discovery offers `watch`, the server refuses it with 405 after a list that worked. kube-kmp's informer reports that
-     * as reconnecting and lists again for ever; the list falls back to the interval with the rows it had, at once.
+     * Discovery offers `watch`, the server refuses it with 405 after a list that worked. kube-kmp's informer would list
+     * every minute by itself from there; it is ended, and the list goes on at the app's interval with the rows it had, at
+     * once. Its lists would show as more than one per 30 s here.
      */
     @Test
     fun aWatchTheServerRefusesFallsBackToTheIntervalInsteadOfReconnecting() = runTest {
@@ -340,13 +377,13 @@ class UnwatchableKindsTest {
         // Without a subject, or for a write, a 405 keeps the server's own words and audit code (review F7).
         assertEquals(KubeFailure.Server(405, MESSAGE), KubeFailures.of(METHOD_NOT_ALLOWED))
         assertEquals(KubeFailure.Server(405, MESSAGE), KubeFailures.of(METHOD_NOT_ALLOWED, RequestSubject("create", "", "pods", "team-a")))
-        // The screens name the kind, and the watch once the list before it was answered.
+        // The screens name the kind.
         val list = KubeFailures.of(METHOD_NOT_ALLOWED, RequestSubject("list", "metrics.k8s.io", "pods", "team-a"))
-        assertEquals(KubeFailure.NotAllowed("watch", "PodMetrics", MESSAGE), Phases.named(list, "PodMetrics", watched = true))
-        assertEquals(KubeFailure.NotAllowed("list", "PodMetrics", MESSAGE), Phases.named(list, "PodMetrics", watched = false))
+        assertEquals(KubeFailure.NotAllowed("list", "PodMetrics", MESSAGE), Phases.named(list, "PodMetrics"))
+        assertEquals(KubeFailure.NotAllowed("list", "pods.metrics.k8s.io", MESSAGE), Phases.named(list, null))
         // Other answers keep their own mapping.
         assertEquals(KubeFailure.Server(400, "denied"), KubeFailures.of(KubeFixtures.apiError(400), watch))
-        assertEquals(KubeFailure.Unreachable(), Phases.named(KubeFailure.Unreachable(), "PodMetrics", watched = true))
+        assertEquals(KubeFailure.Unreachable(), Phases.named(KubeFailure.Unreachable(), "PodMetrics"))
     }
 
     @Test

@@ -151,19 +151,17 @@ internal class KubeResourcePort(
             !type.canList -> Phases.failed(KubeFailure.NotAllowed(LIST, type.kind))
             !type.canWatch -> polled(null)
             else -> flow {
-                var last: InformerSnapshot<T>? = null
-                var refused = false
+                // The rows the informer held when the watch was refused. Ending its flow there ends its own listing too.
+                var refused: InformerSnapshot<T>? = null
                 emitAll(
-                    Phases.of(Informer(source, identity, options).snapshots, clock, subject, auth, type.kind).transformWhile { phase ->
-                        refused = Phases.watchNotAllowed(phase)
-                        if (!refused) {
-                            (phase as? Phase.Ready)?.let { last = it.snapshot }
-                            emit(phase)
-                        }
-                        !refused
-                    },
+                    Phases.of(Informer(source, identity, options).snapshots, clock, subject, auth, options, type.kind)
+                        .transformWhile { phase ->
+                            refused = (phase as? Phase.Ready)?.takeIf { it.polledEvery != null }?.snapshot
+                            if (refused == null) emit(phase)
+                            refused == null
+                        },
                 )
-                if (refused) emitAll(polled(last))
+                refused?.let { emitAll(polled(it)) }
             }
         }
     }

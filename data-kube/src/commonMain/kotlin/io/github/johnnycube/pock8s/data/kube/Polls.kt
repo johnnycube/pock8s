@@ -19,15 +19,16 @@ import kotlin.time.Instant
 
 /**
  * A collection that the server lists but does not watch (discovery without the `watch` verb: metrics.k8s.io's PodMetrics
- * and NodeMetrics, ComponentStatus), kept current by listing it again. A watch of such a kind is answered with 405, and
- * kube-kmp's informer would take that for a lost connection and list again after a backoff for ever, while the screen
- * said "Reconnecting".
+ * and NodeMetrics, ComponentStatus), kept current by listing it again. kube-kmp's informer would ask for a watch first, be
+ * refused with 405, and then list every minute by itself (`InformerState.Polling`): it knows no refresh by the user and no
+ * shorter interval for one collection. So it is not started for such a kind, and it is ended for one whose watch the server
+ * refuses although discovery offers it: one of the two lists a collection, never both.
  *
  * One list, all pages, then one every [INTERVAL] for as long as the flow is collected: the session's shared flows stop it
  * five seconds after the last screen left, and a list leaves its screen when the app goes to the background or locks. A
  * refresh lists at once. A connection that fails is unreachable with the last rows, and the next list is the retry, as
- * the next list after a denial is; a failure no list cures (a 405, a login) waits for a refresh instead, so nothing asks
- * again by itself.
+ * the next list after a denial is. So does an answer past a limit once there are rows, as a watched kind keeps them. A
+ * failure no list cures (a 405, a login) waits for a refresh instead, so nothing asks again by itself.
  */
 internal object Polls {
     /** As long as metrics-server's own window, so a refresh mostly brings new numbers. */
@@ -64,9 +65,9 @@ internal object Polls {
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (error: Exception) {
-                when (val failure = Phases.named(KubeFailures.of(error, subject, auth), kind, watched = false)) {
+                when (val failure = Phases.named(KubeFailures.of(error, subject, auth), kind)) {
                     is KubeFailure.Forbidden -> Phase.Forbidden(failure)
-                    else -> if (passing(failure)) {
+                    else -> if (passing(failure) || (last != null && KubeFailures.isPastLimit(failure))) {
                         Phase.Unreachable(last, since ?: clock.now().also { since = it }, failure)
                     } else {
                         Phase.Failed(failure)

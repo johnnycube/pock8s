@@ -79,7 +79,7 @@ class SummaryPortTest {
     @Test
     fun theVersionIsOneSmallRequest() = runTest {
         val client = FakeKubeClient()
-        assertEquals(Outcome.Success("v1.31.0"), port(client).serverVersion())
+        assertEquals(Outcome.Success("v1.37.0"), port(client).serverVersion())
         assertEquals(listOf(Verb.SERVER_VERSION), client.calls.map { it.verb })
 
         val away = FakeKubeClient().apply { failNext(Verb.SERVER_VERSION, KubeFixtures.unreachable()) }

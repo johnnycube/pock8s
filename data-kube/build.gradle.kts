@@ -48,6 +48,8 @@ kotlin {
             implementation(libs.ktor.client.mock)
         }
         jvmTest.dependencies {
+            // GatewayTlsTest looks into the engine's connection pool; kube-kmp brings the engine at run time only.
+            implementation(libs.ktor.client.okhttp)
             implementation(libs.okhttp.mockwebserver)
             implementation(libs.okhttp.tls)
         }

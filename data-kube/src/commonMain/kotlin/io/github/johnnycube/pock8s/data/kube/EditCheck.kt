@@ -79,7 +79,7 @@ internal object EditChecks {
         val documents = try {
             KubeYaml.decodeAllWithPositions(text, EditTexts.LIMITS)
         } catch (error: YamlDecodeException) {
-            val kind = if (error.kind == YamlDecodeException.Kind.DuplicateKey) EditProblem.Kind.DUPLICATE_KEY else EditProblem.Kind.SYNTAX
+            val kind = if (error.kind == YamlDecodeException.Kind.DUPLICATE_KEY) EditProblem.Kind.DUPLICATE_KEY else EditProblem.Kind.SYNTAX
             return Parsed.Problem(EditProblem(kind, error.line.takeIf { it > 0 }, error.column.takeIf { it > 0 }))
         }
         val first = documents.firstOrNull()

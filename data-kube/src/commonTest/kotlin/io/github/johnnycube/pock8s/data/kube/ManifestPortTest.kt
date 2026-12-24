@@ -1,5 +1,6 @@
 package io.github.johnnycube.pock8s.data.kube
 
+import io.github.johnnycube.kubekmp.core.KubeException
 import io.github.johnnycube.kubekmp.core.KubeObject
 import io.github.johnnycube.kubekmp.testing.Verb
 import io.github.johnnycube.pock8s.data.kube.EditFixtures.CONFIG_MAPS_RESOURCE
@@ -616,7 +617,8 @@ class ManifestPortTest {
     @Test
     fun aLiveObjectCutWhenReadCannotBeDiffed() = runTest {
         val rig = Rig()
-        rig.client.put(CONFIG_MAPS_RESOURCE, KubeObject(live().raw, truncated = true))
+        rig.client.put(CONFIG_MAPS_RESOURCE, live())
+        rig.client.failNext(Verb.GET, KubeException.Decode("too many values", overLimit = true))
         assertEquals(listOf(ManifestProblem(Kind.LIVE_OBJECT_CUT)), rig.invalid(rig.document(CONFIG_MAP)))
     }
 

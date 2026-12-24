@@ -58,7 +58,11 @@ internal class KubeEditPort(
     override suspend fun open(ref: ObjectRef, factory: EditFactory): Outcome<EditBase> = resolve(ref.kind).flatMap { type ->
         // A kind the server does not update has no editor, whatever the user may do.
         if (UPDATE !in type.verbs) return@flatMap Outcome.Failure(NOT_UPDATABLE)
-        read(type, ref).flatMap { obj -> base(type, ref, obj, factory) }
+        when (val read = read(type, ref)) {
+            is Outcome.Success -> base(type, ref, read.value, factory)
+            // Past the library's limits nothing of the object arrives, so it opens as one that cannot be edited.
+            is Outcome.Failure -> if (read.failure == KubeFailures.OVER_LIMIT) Outcome.Success(truncated(type, ref, factory)) else read
+        }
     }
 
     /**
@@ -67,7 +71,6 @@ internal class KubeEditPort(
      * `resourceVersion` its body carries.
      */
     internal suspend fun base(type: ResourceType, ref: ObjectRef, obj: KubeObject, factory: EditFactory): Outcome<EditBase> {
-        if (obj.truncated) return Outcome.Success(truncated(type, ref, obj, factory))
         val uid = obj.uid ?: return Outcome.Failure(NO_VERSION)
         val version = obj.resourceVersion ?: return Outcome.Failure(NO_VERSION)
         val raw = withoutManagedFields(obj.raw)
@@ -120,12 +123,12 @@ internal class KubeEditPort(
         null
     }
 
-    /** A cut object: neither its text nor its tree, which would carry the cut, only that it cannot be edited (S13). */
-    private fun truncated(type: ResourceType, ref: ObjectRef, obj: KubeObject, factory: EditFactory): EditBase = factory.base(
-        ref = Objects.ref(ref.kind, obj).takeIf { it.name.isNotEmpty() } ?: ref,
-        apiVersion = obj.apiVersion ?: type.gvk.let { if (it.groupKind.isCore) it.version else "${it.group}/${it.version}" },
-        uid = obj.uid.orEmpty(),
-        resourceVersion = obj.resourceVersion.orEmpty(),
+    /** An object past the limits of a read: neither its text nor its tree, only that it cannot be edited (S13). */
+    private fun truncated(type: ResourceType, ref: ObjectRef, factory: EditFactory): EditBase = factory.base(
+        ref = ref,
+        apiVersion = type.gvk.let { if (it.groupKind.isCore) it.version else "${it.group}/${it.version}" },
+        uid = "",
+        resourceVersion = "",
         text = "",
         content = FieldNode.Fields.Empty,
         truncated = true,
@@ -158,10 +161,10 @@ internal class KubeEditPort(
             }
         }
         val body = restored.toString()
-        // The channel refuses a body that is not its own canonical form; one that is cut or reads back otherwise is no
+        // The channel refuses a body that is not its own canonical form; one past the limits or that reads back otherwise is no
         // edit that can be sent (2.3, S13).
         val canonical = runCatching { KubeObject.parse(body) }.getOrNull()
-        if (canonical == null || canonical.truncated || canonical.raw.toString() != body) {
+        if (canonical == null || canonical.raw.toString() != body) {
             return Rendered.Not(EditPreparation.Failed(NOT_CANONICAL))
         }
         // The body goes out as UTF-8: a lone surrogate (a typed "\ud800") would be sent as `?` while the diff showed it.
@@ -190,7 +193,6 @@ internal class KubeEditPort(
         }
         return read(type, base.ref).flatMap { live ->
             when {
-                live.truncated -> Outcome.Failure(TRUNCATED)
                 live.uid != base.uid -> Outcome.Failure(KubeFailure.Changed(base.ref))
                 live.resourceVersion != base.resourceVersion -> Outcome.Failure(STALE)
                 else -> {
@@ -243,7 +245,7 @@ internal class KubeEditPort(
         val STALE: KubeFailure = KubeFailure.Conflict(ConflictReason.Stale)
         val NOT_UPDATABLE: KubeFailure = KubeFailure.Unexpected("The cluster does not update objects of this kind")
         val NO_VERSION: KubeFailure = KubeFailure.Unexpected("The object has no uid or resourceVersion to save against")
-        val TRUNCATED: KubeFailure = KubeFailure.Unexpected("The object was cut when it was read; saving it would write the cut")
+        val TRUNCATED: KubeFailure = KubeFailure.Unexpected("The object holds more than the app reads, so it cannot be edited")
         val NOT_AN_OPENING: KubeFailure = KubeFailure.Unexpected("The edit was not opened from this object's text")
         val NOT_CANONICAL: KubeFailure = KubeFailure.Unexpected("The edited object cannot be sent as it reads")
         val MASKED_VALUE_NOT_HELD: KubeFailure = KubeFailure.Unexpected("A masked value is not the object's at that place")

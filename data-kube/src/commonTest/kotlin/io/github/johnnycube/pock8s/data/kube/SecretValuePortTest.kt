@@ -1,6 +1,6 @@
 package io.github.johnnycube.pock8s.data.kube
 
-import io.github.johnnycube.kubekmp.core.KubeObject
+import io.github.johnnycube.kubekmp.core.KubeException
 import io.github.johnnycube.kubekmp.testing.FakeKubeClient
 import io.github.johnnycube.kubekmp.testing.Verb
 import io.github.johnnycube.pock8s.data.kube.EditFixtures.APPLIED_MARK
@@ -203,10 +203,10 @@ class SecretValuePortTest {
 
     @Test
     fun aCutSecretAndAFailedReadShowNothingOfAValue() = runTest {
-        client.put(SECRETS_RESOURCE, KubeObject(EditFixtures.secret().raw, truncated = true))
-        val cut = assertIs<SecretValueRead.Failed>(read(grant()))
-        assertFalse(PASSWORD in cut.toString())
         client.put(SECRETS_RESOURCE, EditFixtures.secret())
+        client.failNext(Verb.GET, KubeException.Decode("too many values", overLimit = true))
+        val cut = assertIs<SecretValueRead.Failed>(read(grant()))
+        assertEquals(KubeFailures.OVER_LIMIT, cut.failure)
         client.failNext(Verb.GET, KubeFixtures.apiError(500, message = "etcd timed out"))
         val failed = assertIs<SecretValueRead.Failed>(read(grant()))
         assertEquals(KubeFailure.Server(500, "etcd timed out"), failed.failure)

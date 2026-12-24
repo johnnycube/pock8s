@@ -20,6 +20,7 @@ import io.github.johnnycube.kubekmp.auth.oidc.ServerAllowList
 import io.github.johnnycube.kubekmp.auth.oidc.TokenEndpointTimeoutException
 import io.github.johnnycube.kubekmp.auth.oidc.TokenSet
 import io.github.johnnycube.kubekmp.auth.oidc.TokenStore
+import io.github.johnnycube.kubekmp.core.CredentialProblem
 import io.github.johnnycube.kubekmp.core.Secret
 import io.github.johnnycube.kubekmp.crypto.PlatformCrypto
 import io.github.johnnycube.kubekmp.transport.CredentialSource
@@ -219,11 +220,14 @@ internal class VaultTokenStore(
          */
         fun tokenSet(stored: VaultSecret.OidcTokens): TokenSet {
             val idToken = stored.idToken?.let { Secret(it.reveal()) }
+            val obtainedAt = stored.obtainedAt?.epochSeconds ?: 0L
+            val expiresAt = stored.expiresAt?.epochSeconds ?: idToken?.let(IdTokenClaims::decode)?.expiresAt ?: 0L
             return TokenSet(
                 idToken = idToken,
                 refreshToken = stored.refreshToken?.let { Secret(it.reveal()) },
-                expiresAtEpochSeconds = stored.expiresAt?.epochSeconds ?: idToken?.let(IdTokenClaims::decode)?.expiresAt ?: 0L,
-                obtainedAtEpochSeconds = stored.obtainedAt?.epochSeconds ?: 0L,
+                obtainedAtEpochSeconds = obtainedAt,
+                // The library refuses an expiry before the issue time; a token that ends as it was issued has expired too.
+                expiresAtEpochSeconds = maxOf(expiresAt, obtainedAt),
                 accessToken = stored.accessToken?.let { Secret(it.reveal()) },
                 needsReauthentication = stored.needsReauthentication,
             )
@@ -288,14 +292,29 @@ internal class RecordingCredentialSource(
 
     private suspend fun record(credentials: Credentials): Credentials {
         failures.last = when (credentials) {
-            is Credentials.LoginRequired -> consentOrNull() ?: KubeFailure.LoginRequired(identity).also { states.loginRequired(identity) }
+            is Credentials.LoginRequired -> loginRequired(credentials.problem)
             is Credentials.Unavailable -> (credentials.cause as? KubeFailureException)?.failure
                 ?: blockedProvider(credentials.cause)
-                ?: KubeFailure.Unreachable("The login cannot be renewed right now")
-            else -> null
+                ?: KubeFailures.unavailable(credentials.problem)
+                ?: KubeFailures.LOGIN_NOT_RENEWED
+            is Credentials.Bearer, Credentials.None -> null
         }
         return credentials
     }
+
+    /** The library says whether the server or the session is the reason; only a session that ended marks the identity. */
+    private suspend fun loginRequired(problem: CredentialProblem): KubeFailure = when (problem) {
+        CredentialProblem.SERVER_NOT_CONFIRMED, CredentialProblem.CA_CHANGED -> consentOrNull() ?: KubeFailure.LoginRequired(identity)
+        CredentialProblem.NO_SESSION, CredentialProblem.SESSION_EXPIRED, CredentialProblem.REAUTHENTICATION_REQUIRED,
+        CredentialProblem.ID_TOKEN_REJECTED,
+        -> sessionEnded()
+        // No reason, or one that is not of a login: the allow-list tells the two apart.
+        CredentialProblem.UNSPECIFIED, CredentialProblem.CA_NOT_VERIFIED, CredentialProblem.NOT_HTTPS, CredentialProblem.STORE_LOCKED,
+        CredentialProblem.PROVIDER_UNREACHABLE, CredentialProblem.MALFORMED_TOKEN,
+        -> consentOrNull() ?: sessionEnded()
+    }
+
+    private fun sessionEnded(): KubeFailure = KubeFailure.LoginRequired(identity).also { states.loginRequired(identity) }
 
     private suspend fun consentOrNull(): KubeFailure? = try {
         consentFailure()
@@ -424,13 +443,13 @@ internal class OidcRuntime(
                     RedirectStyle.LOOPBACK -> receivers
                     RedirectStyle.APP_LINK -> appLinks
                 },
+                beforeExchange = { readyToExchange(LOGIN_TIMEOUT - started.elapsedNow()) },
                 openBrowser = { url ->
                     when (val opened = browser.open(url)) {
                         is Outcome.Success -> Unit
                         is Outcome.Failure -> throw KubeFailureException(opened.failure)
                     }
                 },
-                beforeExchange = { readyToExchange(LOGIN_TIMEOUT - started.elapsedNow()) },
             )
             when (result) {
                 is LoginResult.Success -> {

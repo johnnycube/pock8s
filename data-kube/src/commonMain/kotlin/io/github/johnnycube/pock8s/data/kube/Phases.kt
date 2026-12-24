@@ -1,5 +1,6 @@
 package io.github.johnnycube.pock8s.data.kube
 
+import io.github.johnnycube.kubekmp.client.informer.InformerOptions
 import io.github.johnnycube.kubekmp.client.informer.InformerSnapshot
 import io.github.johnnycube.kubekmp.client.informer.InformerState
 import io.github.johnnycube.pock8s.domain.model.KubeFailure
@@ -21,7 +22,7 @@ internal sealed interface Phase<out T> {
     /** First load or relist. [previous] is set once the collection was synced before. */
     data class Syncing<T>(val previous: InformerSnapshot<T>?) : Phase<T>
 
-    /** [polledEvery] is set when the collection is listed at that interval instead of watched ([Polls]). */
+    /** [polledEvery] is set when the collection is listed at that interval instead of watched, by [Polls] or by the informer. */
     data class Ready<T>(val snapshot: InformerSnapshot<T>, val polledEvery: Duration? = null) : Phase<T>
 
     /** The connection failed and the informer retries. [stale] is the last synced data, [since] the first failure. */
@@ -51,19 +52,25 @@ internal object Phases {
      * The phases of [snapshots]. The flow never completes and never throws except for cancellation: after a terminal
      * snapshot (no credentials) it keeps the failure on screen until the collector leaves.
      *
-     * A 405 is no lost connection, whatever kube-kmp's informer calls it (it reports every other API error as
-     * reconnecting and lists again after a backoff, for ever): it becomes [KubeFailure.NotAllowed], named with [kind],
-     * and the informer is stopped there, so nothing asks again. After a list that worked it was the watch that the
-     * server refused.
+     * A 405 is no lost connection. On the watch it is kube-kmp's [InformerState.Polling]: the rows stay ready, with
+     * [Phase.Ready.polledEvery] set to [InformerOptions.parkedRetry] of [options], the options of the informer, which lists
+     * again at that interval; a caller with an interval of its own ends the informer there ([Polls]). On the list the
+     * informer reports it as reconnecting and asks again after a backoff, for ever: it becomes [KubeFailure.NotAllowed],
+     * named with [kind], and the informer is stopped there, so nothing asks again.
+     *
+     * An answer past a limit is no lost connection either: with rows from before they stay as stale, without any it is a
+     * failure in its own words. The informer lists again after [InformerOptions.parkedRetry] in both.
      */
     fun <T> of(
         snapshots: Flow<InformerSnapshot<T>>,
         clock: Clock,
         subject: RequestSubject,
         auth: AuthContext,
+        options: InformerOptions,
         kind: String? = null,
     ): Flow<Phase<T>> = flow {
         var since: Instant? = null
+        var failed = false
         emitAll(
             snapshots.transformWhile { snapshot ->
                 val synced = snapshot.takeIf { it.hasSynced }
@@ -74,7 +81,7 @@ internal object Phases {
                         Phase.Ready(snapshot)
                     }
                     is InformerState.Reconnecting -> {
-                        val failure = named(KubeFailures.of(state.cause, subject, auth), kind, watched = snapshot.hasSynced)
+                        val failure = named(KubeFailures.of(state.cause, subject, auth), kind)
                         if (needsUser(failure) || failure is KubeFailure.NotAllowed) {
                             Phase.Failed(failure)
                         } else {
@@ -82,37 +89,47 @@ internal object Phases {
                             Phase.Unreachable(synced, first, failure)
                         }
                     }
+                    is InformerState.OverLimit -> {
+                        val failure = KubeFailures.of(state.error, subject, auth)
+                        if (synced == null) {
+                            Phase.Failed(failure)
+                        } else {
+                            Phase.Unreachable(synced, since ?: clock.now().also { since = it }, failure)
+                        }
+                    }
+                    is InformerState.Polling -> {
+                        since = null
+                        if (synced == null) Phase.Syncing(null) else Phase.Ready(snapshot, polledEvery = options.parkedRetry)
+                    }
                     is InformerState.Forbidden -> Phase.Forbidden(KubeFailure.Forbidden(subject.query, subject.namespace))
                     is InformerState.NotFound -> Phase.Failed(KubeFailures.of(state.error, subject, auth))
                     is InformerState.Unauthenticated -> Phase.Failed(KubeFailures.of(state.error, subject, auth))
                 }
+                failed = phase is Phase.Failed
                 emit(phase)
                 !isNotAllowed(phase)
-            }.catch { error -> emit(Phase.Failed(named(KubeFailures.of(error, subject, auth), kind, watched = false))) },
+            }.catch { error ->
+                failed = true
+                emit(Phase.Failed(named(KubeFailures.of(error, subject, auth), kind)))
+            },
         )
+        // The informer ends without a word when its client closes, with the last snapshot as it was: data that nothing keeps
+        // current any more must not go on as ready.
+        if (!failed) emit(Phase.Failed(KubeFailure.SessionClosed))
         awaitCancellation()
     }
 
     /** True for the phase after which a collection stops asking: the server does not offer the verb. */
-    fun isNotAllowed(phase: Phase<*>): Boolean = phase is Phase.Failed && phase.failure is KubeFailure.NotAllowed
-
-    /** True when the server refused the watch of a collection whose list it answered. */
-    fun watchNotAllowed(phase: Phase<*>): Boolean =
-        phase is Phase.Failed && (phase.failure as? KubeFailure.NotAllowed)?.verb == WATCH
+    private fun isNotAllowed(phase: Phase<*>): Boolean = phase is Phase.Failed && phase.failure is KubeFailure.NotAllowed
 
     /**
      * [failure] in the words of the screen: a [KubeFailure.NotAllowed] names [kind] (`PodMetrics`, not `pods.metrics.k8s.io`)
-     * when the caller knows it, and the watch when [watched], since the list before it was answered.
+     * when the caller knows it.
      */
-    fun named(failure: KubeFailure, kind: String?, watched: Boolean): KubeFailure = when (failure) {
-        is KubeFailure.NotAllowed -> failure.copy(
-            verb = if (watched) WATCH else failure.verb,
-            resource = kind ?: failure.resource,
-        )
+    fun named(failure: KubeFailure, kind: String?): KubeFailure = when (failure) {
+        is KubeFailure.NotAllowed -> failure.copy(resource = kind ?: failure.resource)
         else -> failure
     }
-
-    private const val WATCH = "watch"
 
     /** A flow that reports [failure] and then waits, for ports whose client could not be opened. */
     fun <T> failed(failure: KubeFailure): Flow<Phase<T>> = flow {

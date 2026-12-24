@@ -1,5 +1,6 @@
 package io.github.johnnycube.pock8s.data.kube.writes
 
+import io.github.johnnycube.kubekmp.client.DeleteResult
 import io.github.johnnycube.kubekmp.core.GroupVersionResource
 import io.github.johnnycube.kubekmp.core.KubeClientClosedException
 import io.github.johnnycube.kubekmp.core.KubeException
@@ -167,6 +168,20 @@ class KubeWriteChannelsTest {
         val asked = rig.client.asked.single()
         assertEquals(WriteKind.DELETE, asked.kind)
         assertEquals("""{"kind":"DeleteOptions","apiVersion":"v1","propagationPolicy":"Background"}""", asked.body()?.decodeToString())
+    }
+
+    /**
+     * kube-kmp takes a success that is no JSON, a proxy's login page for example, as a delete without details: the API
+     * server may never have seen it, so it is not told as done.
+     */
+    @Test
+    fun aDeleteAnsweredWithoutDetailsHasAnUnknownOutcome() = runTest {
+        val rig = Rig(listOf(lab))
+        rig.fake.put(pods, pod("web-1"))
+        val (_, channel) = rig.channel(lab)
+        rig.client.deleteAnswer = { DeleteResult.Deleted(KubeStatus(code = 200, status = "Success")) }
+        assertEquals(WriteResult.Unknown(UnknownReason.UNREADABLE_ANSWER), channel.writes.send(rig.authority.ticket(lab.id, delete)))
+        assertEquals(1, rig.client.asked.size, "not sent again by itself")
     }
 
     /** A ticket another guard issued is refused before anything else, and the channel does not even open its client. */

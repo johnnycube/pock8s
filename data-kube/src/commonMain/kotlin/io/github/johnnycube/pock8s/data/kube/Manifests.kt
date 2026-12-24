@@ -204,9 +204,12 @@ internal class KubeManifestPort(
                 is Outcome.Success -> base.value
                 is Outcome.Failure -> return not(ManifestPreparation.Failed(base.failure))
             }
-            is Outcome.Failure -> if (read.failure is KubeFailure.NotFound) null else return not(ManifestPreparation.Failed(read.failure))
+            is Outcome.Failure -> when (read.failure) {
+                is KubeFailure.NotFound -> null
+                KubeFailures.OVER_LIMIT -> return not(ManifestPreparation.Invalid(listOf(ManifestProblem(Kind.LIVE_OBJECT_CUT))))
+                else -> return not(ManifestPreparation.Failed(read.failure))
+            }
         }
-        if (live != null && live.truncated) return not(ManifestPreparation.Invalid(listOf(ManifestProblem(Kind.LIVE_OBJECT_CUT))))
 
         // The sealed values go back here, into the body alone (A6): the text, the problems and the hints keep the tokens.
         val unsealed = SecretSealing.restored(root, mine.sealed, document.sealed, factory)
@@ -216,12 +219,10 @@ internal class KubeManifestPort(
             return not(ManifestPreparation.Invalid(listOf(ManifestTexts.problem(Kind.BODY_TOO_LARGE, mine.source))))
         }
         val body = withContext(work) { rendered.toString() }
-        // The channel refuses a body that is not its own canonical form; one that is cut or reads back otherwise is no
+        // The channel refuses a body that is not its own canonical form; one past the limits or that reads back otherwise is no
         // apply that can be sent (M4-1 2.3, S13). UTF-8 must carry every character as the diff shows it.
         val canonical = runCatching { KubeObject.parse(body) }.getOrNull()
-        if (canonical == null || canonical.truncated ||
-            canonical.raw.toString() != body
-        ) {
+        if (canonical == null || canonical.raw.toString() != body) {
             return not(ManifestPreparation.Failed(NOT_CANONICAL))
         }
         if (body.encodeToByteArray().decodeToString() != body) return not(ManifestPreparation.Failed(NOT_UTF8))
